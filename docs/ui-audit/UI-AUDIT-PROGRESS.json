@@ -7,7 +7,7 @@
     "status": "failure",
     "reason": "shallow checkout excluded baseline object"
   },
-  "registered": 76,
+  "registered": 80,
   "plannedRoutes": 47,
   "featureCount": 247,
   "codePartial": [
@@ -29,6 +29,7 @@
     "R01",
     "R02",
     "X01",
+    "X02",
     "V01",
     "M01",
     "M02",
@@ -85,7 +86,11 @@
     "A02",
     "X04",
     "R03",
-    "Z07"
+    "Z07",
+    "S03",
+    "S04",
+    "X05",
+    "B05"
   ],
   "fullyCompleted": [],
   "unverified": [
@@ -164,10 +169,15 @@
     "A02",
     "X04",
     "R03",
-    "Z07"
+    "Z07",
+    "S03",
+    "S04",
+    "X05",
+    "B05"
   ],
   "staticFindings": 14,
   "next": [
+    "Add four newly registered routes (S03 S04 X05 B05) and confirm current entry paths",
     "Read new Actions results and compare actual route state",
     "Review screenshots individually; record visual status",
     "Map all features to exact screens; add missing routes and special states",
