@@ -1228,8 +1228,10 @@
     "fullyExecuted": 3
   },
   "featureMapping": {
-    "candidate": 247,
-    "verified": 0
+    "total": 247,
+    "confirmed": 29,
+    "partial": 40,
+    "unresolved": 178
   },
   "sixthRun": {
     "id": 46239339190,
@@ -1276,5 +1278,15 @@
       "確認済み": 27,
       "未確認の候補": 4
     }
+  },
+  "historicalRouteClassification": {
+    "未実施（旧手順全体）": 101,
+    "実機必要（一部ブラウザー検査可）": 1
+  },
+  "visualReviewedDistinct": 186,
+  "visualReviewFile": "UI-VISUAL-REVIEW.csv",
+  "eighthRun": {
+    "id": 46245103632,
+    "status": "実行開始確認。報告時点の結果を別途照合する"
   }
 }
