@@ -1,0 +1,271 @@
+[
+  {
+    "id": "W05",
+    "group": "6",
+    "name": "色変更・通常描画へ復帰",
+    "width": 390,
+    "height": 844,
+    "key": "W05-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#colorPage",
+        "box": {
+          "x": 57,
+          "y": 1066.1875,
+          "width": 45,
+          "height": 43
+        }
+      },
+      {
+        "input": "#colorHex",
+        "value": "#CC3344"
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "gesture": "fixture draw"
+      }
+    ],
+    "attempt": {
+      "selector": "#dockCompactToggle",
+      "box": {
+        "x": 342,
+        "y": 3.5,
+        "width": 44,
+        "height": 44
+      },
+      "hit": {
+        "id": "dockCompactToggle",
+        "cls": "",
+        "tag": "BUTTON"
+      }
+    },
+    "workflow": "complete: color committed, brush selected, new drawing revision (not pixel comparison)",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+  },
+  {
+    "id": "W06",
+    "group": "5",
+    "name": "筆太さ・不透明度を変更",
+    "width": 390,
+    "height": 844,
+    "key": "W06-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "input": "#sizeNumber",
+        "value": 32
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#brushPage",
+        "box": {
+          "x": 57,
+          "y": 1023.1875,
+          "width": 45,
+          "height": 43
+        }
+      },
+      {
+        "input": "#brushOpacity",
+        "value": "1"
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "gesture": "fixture draw"
+      }
+    ],
+    "attempt": {
+      "selector": "#dockCompactToggle",
+      "box": {
+        "x": 342,
+        "y": 3.5,
+        "width": 44,
+        "height": 44
+      },
+      "hit": {
+        "id": "dockCompactToggle",
+        "cls": "",
+        "tag": "BUTTON"
+      }
+    },
+    "workflow": "complete: size and opacity input changed, return to drawing revision (not pixel comparison)",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Z05",
+    "group": "20",
+    "name": "共通数値・選択部品",
+    "width": 390,
+    "height": 844,
+    "key": "Z05-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#smartFill",
+      "box": {
+        "x": 3,
+        "y": 273,
+        "width": 49,
+        "height": 50
+      },
+      "hit": {
+        "id": "",
+        "cls": "ih-dialog-content",
+        "tag": "DIV"
+      }
+    },
+    "error": "TimeoutError: locator.tap: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#smartFill').filter({ visible: true }).first()\n    - locator resolved to <button type=\"button\" title=\"塗りつぶし\" id=\"smartFill\" aria-label=\"塗りつぶし\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting tap action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying tap action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying tap action\n      - waiting 100ms\n    12 × waiting for element to be visi",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  }
+]
