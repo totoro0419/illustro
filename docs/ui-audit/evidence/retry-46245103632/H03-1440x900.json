@@ -1,0 +1,592 @@
+{
+  "id": "H03",
+  "group": "1",
+  "name": "作品名変更",
+  "width": 1440,
+  "height": 900,
+  "key": "H03-1440x900",
+  "code": "not-reviewed",
+  "visual": "not-reviewed",
+  "capture": "not-acquired",
+  "operation": "route-reached",
+  "clicks": [
+    {
+      "selector": "#ihStart",
+      "box": {
+        "x": 100,
+        "y": 303.828125,
+        "width": 490,
+        "height": 103
+      }
+    },
+    {
+      "selector": "#ihCanvasSetup > summary",
+      "box": {
+        "x": 486,
+        "y": 418.5,
+        "width": 468,
+        "height": 42
+      }
+    },
+    {
+      "selector": "#ihNewCreate",
+      "box": {
+        "x": 763.890625,
+        "y": 832.6875,
+        "width": 200.109375,
+        "height": 50
+      }
+    },
+    {
+      "gesture": "fixture draw"
+    },
+    {
+      "selector": "#home",
+      "box": {
+        "x": 8,
+        "y": 5.5,
+        "width": 44,
+        "height": 44
+      }
+    },
+    {
+      "selector": "#ihMyWorks",
+      "box": {
+        "x": 100,
+        "y": 419.828125,
+        "width": 490,
+        "height": 91
+      }
+    },
+    {
+      "selector": ".ih-work-title",
+      "box": {
+        "x": 187,
+        "y": 856.078125,
+        "width": 80.015625,
+        "height": 44
+      }
+    }
+  ],
+  "attempt": {
+    "selector": ".ih-work-title",
+    "box": {
+      "x": 187,
+      "y": 856.078125,
+      "width": 80.015625,
+      "height": 44
+    },
+    "hit": {
+      "id": "",
+      "cls": "ih-work-title",
+      "tag": "BUTTON"
+    }
+  },
+  "dom": {
+    "fontJapanese": true,
+    "url": "http://127.0.0.1:4173/?backend=webgl2#works",
+    "bodyClass": "canvas-viewport",
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 1028,
+      "h": 771
+    },
+    "viewport": {
+      "width": 1440,
+      "height": 900,
+      "scrollWidth": 1440
+    },
+    "controls": [
+      {
+        "tag": "BUTTON",
+        "id": "ihBrand",
+        "cls": "ih-brand",
+        "label": "Illustro ホーム",
+        "role": null,
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 100,
+          "y": 15.5,
+          "w": 146.375,
+          "h": 51
+        },
+        "color": "rgb(34, 44, 64)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "16px",
+        "weight": "400",
+        "border": "8px",
+        "padding": "4px 0px",
+        "display": "flex",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "ihNavHome",
+        "cls": "ih-nav-item",
+        "label": "ホーム",
+        "role": null,
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 1088.453125,
+          "y": 16,
+          "w": 83.53125,
+          "h": 50
+        },
+        "color": "rgb(109, 124, 149)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "16px",
+        "weight": "400",
+        "border": "12px",
+        "padding": "13px 18px",
+        "display": "block",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "ihNavWorks",
+        "cls": "ih-nav-item is-active",
+        "label": "マイ作品",
+        "role": null,
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 1183.984375,
+          "y": 16,
+          "w": 100.015625,
+          "h": 50
+        },
+        "color": "rgb(53, 78, 155)",
+        "background": "rgb(237, 242, 255)",
+        "font": "16px",
+        "weight": "400",
+        "border": "12px",
+        "padding": "13px 18px",
+        "display": "block",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "ihNavSettings",
+        "cls": "ih-nav-icon",
+        "label": "設定",
+        "role": null,
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 1296,
+          "y": 19,
+          "w": 44,
+          "h": 44
+        },
+        "color": "rgb(96, 112, 140)",
+        "background": "rgb(255, 255, 255)",
+        "font": "16px",
+        "weight": "400",
+        "border": "13px",
+        "padding": "8px",
+        "display": "grid",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "ihWorksRecovery",
+        "cls": "ih-quiet-button",
+        "label": "作業を復元",
+        "role": null,
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 1112.34375,
+          "y": 338.078125,
+          "w": 114.015625,
+          "h": 50
+        },
+        "color": "rgb(100, 117, 144)",
+        "background": "rgb(255, 255, 255)",
+        "font": "16px",
+        "weight": "400",
+        "border": "12px",
+        "padding": "12px 16px",
+        "display": "block",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "INPUT",
+        "id": "ihWorkSearch",
+        "cls": "",
+        "label": "作品を検索",
+        "role": null,
+        "type": "search",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 170,
+          "y": 470.078125,
+          "w": 269,
+          "h": 44
+        },
+        "color": "rgb(34, 44, 64)",
+        "background": "rgb(255, 255, 255)",
+        "font": "14px",
+        "weight": "400",
+        "border": "12px",
+        "padding": "10px 14px",
+        "display": "block",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "workspace-choice",
+        "label": "並べ替え 更新が新しい順",
+        "role": "combobox",
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": "false",
+        "rect": {
+          "x": 447,
+          "y": 474.078125,
+          "w": 269,
+          "h": 40
+        },
+        "color": "rgb(79, 96, 122)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "14px",
+        "weight": "400",
+        "border": "0px",
+        "padding": "8px 6px",
+        "display": "flex",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "workspace-choice",
+        "label": "フォルダー すべてのフォルダー",
+        "role": "combobox",
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": "false",
+        "rect": {
+          "x": 724,
+          "y": 474.078125,
+          "w": 269,
+          "h": 40
+        },
+        "color": "rgb(79, 96, 122)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "14px",
+        "weight": "400",
+        "border": "0px",
+        "padding": "8px 6px",
+        "display": "flex",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "workspace-choice",
+        "label": "表示 すべて",
+        "role": "combobox",
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": "false",
+        "rect": {
+          "x": 1001,
+          "y": 474.078125,
+          "w": 269,
+          "h": 40
+        },
+        "color": "rgb(79, 96, 122)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "14px",
+        "weight": "400",
+        "border": "0px",
+        "padding": "8px 6px",
+        "display": "flex",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "SUMMARY",
+        "id": "",
+        "cls": "",
+        "label": "ゴミ箱（復元・完全削除）",
+        "role": null,
+        "type": null,
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 181,
+          "y": 558.078125,
+          "w": 1078,
+          "h": 38
+        },
+        "color": "rgb(34, 44, 64)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "13px",
+        "weight": "600",
+        "border": "0px",
+        "padding": "0px",
+        "display": "list-item",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "INPUT",
+        "id": "",
+        "cls": "",
+        "label": "新しい作品をまとめて操作する対象に選ぶ",
+        "role": null,
+        "type": "checkbox",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 357.984375,
+          "y": 647.078125,
+          "w": 18,
+          "h": 18
+        },
+        "color": "rgb(0, 0, 0)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "12px",
+        "weight": "400",
+        "border": "0px",
+        "padding": "0px",
+        "display": "block",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "ih-work-preview",
+        "label": "新しい作品を開く",
+        "role": null,
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 171,
+          "y": 620.078125,
+          "w": 255,
+          "h": 220
+        },
+        "color": "rgb(100, 115, 141)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "16px",
+        "weight": "400",
+        "border": "0px",
+        "padding": "18px",
+        "display": "flex",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "ih-work-title",
+        "label": "新しい作品の名前を変更",
+        "role": null,
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 187,
+          "y": 856.078125,
+          "w": 80.015625,
+          "h": 44
+        },
+        "color": "rgb(34, 44, 64)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "16px",
+        "weight": "400",
+        "border": "8px",
+        "padding": "0px",
+        "display": "block",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "ih-work-menu-toggle",
+        "label": "新しい作品の作品操作",
+        "role": null,
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": "false",
+        "rect": {
+          "x": 375,
+          "y": 847.078125,
+          "w": 44,
+          "h": 44
+        },
+        "color": "rgb(34, 44, 64)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "16px",
+        "weight": "400",
+        "border": "8px",
+        "padding": "0px",
+        "display": "grid",
+        "clipped": false,
+        "centerHit": false,
+        "inViewport": true
+      },
+      {
+        "tag": "INPUT",
+        "id": "",
+        "cls": "",
+        "label": "作品名",
+        "role": null,
+        "type": null,
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 476,
+          "y": 446.40625,
+          "w": 488,
+          "h": 44
+        },
+        "color": "rgb(34, 44, 64)",
+        "background": "rgb(255, 255, 255)",
+        "font": "14px",
+        "weight": "400",
+        "border": "12px",
+        "padding": "10px 14px",
+        "display": "block",
+        "clipped": false,
+        "centerHit": true,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "ih-quiet-button",
+        "label": "キャンセル",
+        "role": null,
+        "type": "button",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 734.96875,
+          "y": 506.40625,
+          "w": 114.015625,
+          "h": 50
+        },
+        "color": "rgb(100, 117, 144)",
+        "background": "rgb(255, 255, 255)",
+        "font": "16px",
+        "weight": "400",
+        "border": "12px",
+        "padding": "12px 16px",
+        "display": "block",
+        "clipped": false,
+        "centerHit": true,
+        "inViewport": true
+      },
+      {
+        "tag": "BUTTON",
+        "id": "",
+        "cls": "ih-solid-button",
+        "label": "変更する",
+        "role": null,
+        "type": "submit",
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 859.984375,
+          "y": 506.40625,
+          "w": 104.015625,
+          "h": 50
+        },
+        "color": "rgb(255, 255, 255)",
+        "background": "rgba(0, 0, 0, 0)",
+        "font": "16px",
+        "weight": "400",
+        "border": "12px",
+        "padding": "12px 19px",
+        "display": "flex",
+        "clipped": false,
+        "centerHit": true,
+        "inViewport": true
+      }
+    ],
+    "regions": [
+      {
+        "tag": "DIALOG",
+        "id": "",
+        "cls": "ih-new-dialog",
+        "label": "作品名を変更",
+        "role": null,
+        "type": null,
+        "disabled": false,
+        "pressed": null,
+        "expanded": null,
+        "rect": {
+          "x": 445,
+          "y": 312.59375,
+          "w": 550,
+          "h": 274.8125
+        },
+        "color": "rgb(41, 53, 78)",
+        "background": "rgb(255, 255, 255)",
+        "font": "16px",
+        "weight": "400",
+        "border": "24px",
+        "padding": "0px",
+        "display": "block",
+        "clipped": false,
+        "centerHit": true,
+        "inViewport": true
+      }
+    ]
+  },
+  "errors": []
+}
