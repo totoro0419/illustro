@@ -1,7 +1,7 @@
 {
   "sourceCommit": "e14a176bdafe6110851cd409e5a59418ddc88406",
   "branch": "qa/r2-ui-quality-audit",
-  "phase": "追検査部分完了・第4回事前試験完了",
+  "phase": "追検査部分完了・第5回結果確認済",
   "firstRun": {
     "id": 46224956661,
     "status": "failure",
@@ -175,14 +175,11 @@
     "X05",
     "B05"
   ],
-  "staticFindings": 23,
+  "staticFindings": 25,
   "next": [
-    "第5回46229911122の結果を再取得し、対象画面と作業結果を確認。実行成功だけで完了にしない。",
-    "第4回の有効な経路を残りへ適用",
-    "B02の開閉条件の修正",
-    "小型の通常経路障害は記録し代替入口から視覚確認",
-    "残画像の評価・特殊状態・102操作の作業完遂",
-    "247機能の個別対応確定"
+    "残りの未閲覧画像・未実装経路を確認",
+    "80画面の網羅性と247機能の個別対応を確定",
+    "残りの操作手順・特殊状態・サイズ検査"
   ],
   "historicalFeatures": 234,
   "historicalOperations": 102,
@@ -354,13 +351,52 @@
       "id": "W01",
       "size": "1440x900",
       "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "B02",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "B02",
+      "size": "800x1280",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "B02",
+      "size": "390x844",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "H04",
+      "size": "390x844",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "D03",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "X05",
+      "size": "1440x900",
+      "status": "適合"
     }
   ],
   "fifthRun": {
     "id": 46229911122,
-    "status": "in_progress at last observation",
-    "build": "success",
-    "note": "targeted follow-up; results not yet retrieved"
+    "status": "completed",
+    "attempts": 31,
+    "reached": 31,
+    "failed": 0,
+    "workflowRecords": 6,
+    "fullyExecuted": 3
   },
   "featureMapping": {
     "candidate": 247,
