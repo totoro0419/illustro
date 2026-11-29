@@ -21,6 +21,7 @@ jobs:
           node-version: '24'
       - name: Build pinned application
         run: |
+          git fetch --depth=1 origin "$EXPECTED_COMMIT_SHA"
           git diff --exit-code "$EXPECTED_COMMIT_SHA" HEAD -- apps packages prototypes
           npm ci --ignore-scripts --no-audit --no-fund
           npm run brush:build
@@ -45,6 +46,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! compgen -G "docs/ui-audit/evidence/run-*.json" >/dev/null; then exit 0; fi
           git add docs/ui-audit/evidence/run-*.json
           for id in E01 F01 F02 B01 L01; do
             for size in 1440x900 390x844; do
@@ -56,5 +58,7 @@ jobs:
           done
           if ! git diff --cached --quiet; then
             git commit -m "Preserve actual UI audit measurements"
+            git fetch origin qa/r2-ui-quality-audit
+            git rebase origin/qa/r2-ui-quality-audit
             git push origin HEAD:refs/heads/qa/r2-ui-quality-audit
           fi
