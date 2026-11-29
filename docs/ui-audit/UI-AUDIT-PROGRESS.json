@@ -177,6 +177,7 @@
   ],
   "staticFindings": 23,
   "next": [
+    "第5回46229911122の結果を再取得し、対象画面と作業結果を確認。実行成功だけで完了にしない。",
     "第4回の有効な経路を残りへ適用",
     "B02の開閉条件の修正",
     "小型の通常経路障害は記録し代替入口から視覚確認",
@@ -354,5 +355,15 @@
       "size": "1440x900",
       "status": "適合"
     }
-  ]
+  ],
+  "fifthRun": {
+    "id": 46229911122,
+    "status": "in_progress at last observation",
+    "build": "success",
+    "note": "targeted follow-up; results not yet retrieved"
+  },
+  "featureMapping": {
+    "candidate": 247,
+    "verified": 0
+  }
 }
