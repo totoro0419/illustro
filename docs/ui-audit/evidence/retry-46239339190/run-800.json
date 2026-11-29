@@ -1,0 +1,693 @@
+[
+  {
+    "id": "C01",
+    "group": "6",
+    "name": "色",
+    "width": 800,
+    "height": 1280,
+    "key": "C01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 608.5,
+          "width": 468,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 443.890625,
+          "y": 1022.6875,
+          "width": 200.109375,
+          "height": 50
+        }
+      },
+      {
+        "selector": "#colorPage",
+        "box": {
+          "x": 441,
+          "y": 1116,
+          "width": 45,
+          "height": 43
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#colorPage",
+      "box": {
+        "x": 441,
+        "y": 1116,
+        "width": 45,
+        "height": 43
+      },
+      "hit": {
+        "id": "",
+        "cls": "current-color",
+        "tag": "I"
+      }
+    },
+    "controls": 77,
+    "smallControls": [],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+  },
+  {
+    "id": "R01",
+    "group": "11",
+    "name": "図形",
+    "width": 800,
+    "height": 1280,
+    "key": "R01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 608.5,
+          "width": 468,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 443.890625,
+          "y": 1022.6875,
+          "width": 200.109375,
+          "height": 50
+        }
+      },
+      {
+        "selector": "#shapes",
+        "box": {
+          "x": 7,
+          "y": 546,
+          "width": 53,
+          "height": 56
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#shapes",
+      "box": {
+        "x": 7,
+        "y": 546,
+        "width": 53,
+        "height": 56
+      },
+      "hit": {
+        "id": "",
+        "cls": "tool-glyph",
+        "tag": "SPAN"
+      }
+    },
+    "controls": 64,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "線幅（px）",
+        "rect": {
+          "x": 646.5,
+          "y": 396,
+          "w": 61.25,
+          "h": 18
+        }
+      },
+      {
+        "id": "",
+        "label": "角の丸み（px）",
+        "rect": {
+          "x": 713.75,
+          "y": 396,
+          "w": 61.25,
+          "h": 18
+        }
+      },
+      {
+        "id": "",
+        "label": "角の数",
+        "rect": {
+          "x": 646.5,
+          "y": 463,
+          "w": 61.25,
+          "h": 18
+        }
+      },
+      {
+        "id": "",
+        "label": "内側を塗る",
+        "rect": {
+          "x": 730.765625,
+          "y": 530,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "",
+        "label": "道筋を閉じる",
+        "rect": {
+          "x": 676.515625,
+          "y": 600,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "",
+        "label": "縦と横の長さをそろえる",
+        "rect": {
+          "x": 756.375,
+          "y": 619,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "",
+        "label": "放射の縦横比（%、100で円）",
+        "rect": {
+          "x": 579.25,
+          "y": 835,
+          "w": 61.25,
+          "h": 18
+        }
+      },
+      {
+        "id": "",
+        "label": "始点 X",
+        "rect": {
+          "x": 646.5,
+          "y": 685,
+          "w": 128.5,
+          "h": 18
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "X01",
+    "group": "12",
+    "name": "補正・効果",
+    "width": 800,
+    "height": 1280,
+    "key": "X01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 608.5,
+          "width": 468,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 443.890625,
+          "y": 1022.6875,
+          "width": 200.109375,
+          "height": 50
+        }
+      },
+      {
+        "selector": "#workspaceEffects",
+        "box": {
+          "x": 441,
+          "y": 142,
+          "width": 45,
+          "height": 43
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#workspaceEffects",
+      "box": {
+        "x": 441,
+        "y": 142,
+        "width": 45,
+        "height": 43
+      },
+      "hit": {
+        "id": "workspaceEffects",
+        "cls": "",
+        "tag": "BUTTON"
+      }
+    },
+    "controls": 72,
+    "smallControls": [],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "M02",
+    "group": "14",
+    "name": "参考資料",
+    "width": 800,
+    "height": 1280,
+    "key": "M02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 608.5,
+          "width": 468,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 443.890625,
+          "y": 1022.6875,
+          "width": 200.109375,
+          "height": 50
+        }
+      },
+      {
+        "key": "Control+k"
+      },
+      {
+        "command": "参考資料ボード"
+      }
+    ],
+    "attempt": {
+      "selector": "#ihNewCreate",
+      "box": {
+        "x": 443.890625,
+        "y": 1022.6875,
+        "width": 200.109375,
+        "height": 50
+      },
+      "hit": {
+        "id": "ihNewDialog",
+        "cls": "ih-new-dialog",
+        "tag": "DIALOG"
+      }
+    },
+    "controls": 56,
+    "smallControls": [],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "B04",
+    "group": "5",
+    "name": "筆圧曲線",
+    "width": 800,
+    "height": 1280,
+    "key": "B04-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 608.5,
+          "width": 468,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 443.890625,
+          "y": 1022.6875,
+          "width": 200.109375,
+          "height": 50
+        }
+      },
+      {
+        "selector": "button:text-is(\"ブラシ設定\")",
+        "box": {
+          "x": 508,
+          "y": 856.59375,
+          "width": 271,
+          "height": 42
+        }
+      },
+      {
+        "selector": "summary:text-is(\"筆圧に対する反応の曲線\")",
+        "box": {
+          "x": 572,
+          "y": 900,
+          "width": 201,
+          "height": 41
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "summary:text-is(\"筆圧に対する反応の曲線\")",
+      "box": {
+        "x": 572,
+        "y": 900,
+        "width": 201,
+        "height": 41
+      },
+      "hit": {
+        "id": "",
+        "cls": "",
+        "tag": "SUMMARY"
+      }
+    },
+    "controls": 180,
+    "smallControls": [
+      {
+        "id": "paintBehind",
+        "label": "同じレイヤーの背面に描く",
+        "rect": {
+          "x": 222,
+          "y": 166,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "brushSearch",
+        "label": "ブラシを検索",
+        "rect": {
+          "x": 228,
+          "y": 987.59375,
+          "w": 285,
+          "h": 18
+        }
+      },
+      {
+        "id": "brushAzimuth",
+        "label": "ペンの傾きによる回転",
+        "rect": {
+          "x": 566,
+          "y": 588,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "brushTwist",
+        "label": "ペンのひねりによる回転",
+        "rect": {
+          "x": 566,
+          "y": 632,
+          "w": 13,
+          "h": 13
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "G02",
+    "group": "18",
+    "name": "ショートカット",
+    "width": 800,
+    "height": 1280,
+    "key": "G02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 608.5,
+          "width": 468,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 443.890625,
+          "y": 1022.6875,
+          "width": 200.109375,
+          "height": 50
+        }
+      },
+      {
+        "key": "Control+k"
+      },
+      {
+        "command": "作業欄の設定"
+      },
+      {
+        "selector": ".c04-shortcut-settings > summary",
+        "box": {
+          "x": 519,
+          "y": 1415,
+          "width": 249,
+          "height": 36
+        }
+      }
+    ],
+    "attempt": {
+      "selector": ".c04-shortcut-settings > summary",
+      "box": {
+        "x": 519,
+        "y": 1415,
+        "width": 249,
+        "height": 36
+      },
+      "hit": null
+    },
+    "controls": 149,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "左利き用に左右を入れ替える",
+        "rect": {
+          "x": 520,
+          "y": 573.5,
+          "w": 17,
+          "h": 17
+        }
+      },
+      {
+        "id": "",
+        "label": "画面の表示をコンパクトにする",
+        "rect": {
+          "x": 520,
+          "y": 635.5,
+          "w": 17,
+          "h": 17
+        }
+      },
+      {
+        "id": "",
+        "label": "キーボード上の位置を優先",
+        "rect": {
+          "x": 523,
+          "y": 1196.5,
+          "w": 13,
+          "h": 13
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "W06",
+    "group": "5",
+    "name": "筆太さ・不透明度を変更",
+    "width": 800,
+    "height": 1280,
+    "key": "W06-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 608.5,
+          "width": 468,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 443.890625,
+          "y": 1022.6875,
+          "width": 200.109375,
+          "height": 50
+        }
+      },
+      {
+        "input": "#sizeNumber",
+        "value": 32
+      }
+    ],
+    "attempt": {
+      "selector": "#ihNewCreate",
+      "box": {
+        "x": 443.890625,
+        "y": 1022.6875,
+        "width": 200.109375,
+        "height": 50
+      },
+      "hit": {
+        "id": "ihNewDialog",
+        "cls": "ih-new-dialog",
+        "tag": "DIALOG"
+      }
+    },
+    "workflow": "partial: size changed, opacity not verified",
+    "controls": 68,
+    "smallControls": [
+      {
+        "id": "paintBehind",
+        "label": "同じレイヤーの背面に描く",
+        "rect": {
+          "x": 512,
+          "y": 166,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "brushSearch",
+        "label": "ブラシを検索",
+        "rect": {
+          "x": 518,
+          "y": 987.59375,
+          "w": 251,
+          "h": 18
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  }
+]
