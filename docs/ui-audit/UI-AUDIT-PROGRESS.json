@@ -1,7 +1,7 @@
 {
   "sourceCommit": "e14a176bdafe6110851cd409e5a59418ddc88406",
   "branch": "qa/r2-ui-quality-audit",
-  "phase": "第7回再試験・画像直接確認（部分検査、最終未完）",
+  "phase": "第9回結果と画像照合、未完項目継続",
   "firstRun": {
     "id": 46224956661,
     "status": "failure",
@@ -175,11 +175,11 @@
     "X05",
     "B05"
   ],
-  "staticFindings": 44,
+  "staticFindings": 46,
   "next": [
-    "X04の実到達、F03/T03/Y02の必要状態、Q17の欠落分類",
-    "各画面の全状態・細部・統一性、AI感、102操作・247機能の個別対応",
-    "実機・明暗テーマ・多データ・異常・取消復帰、競合比較"
+    "全80UIの細部・情報・脱AI感、特殊状態、残り操作経路",
+    "機能個別照合・対象外13件分類",
+    "塗り候補、フィルター、保存等、未確認候補4件"
   ],
   "historicalFeatures": 234,
   "historicalOperations": 102,
@@ -1229,8 +1229,8 @@
   },
   "featureMapping": {
     "total": 247,
-    "confirmed": 29,
-    "partial": 40,
+    "confirmed": 33,
+    "partial": 36,
     "unresolved": 178
   },
   "sixthRun": {
@@ -1255,38 +1255,49 @@
   "metrics": {
     "registered": 80,
     "partial": 80,
-    "visual": 78,
-    "notEvaluated": [
-      "Q17",
-      "X04"
-    ],
-    "imageRows": 186,
-    "distinctImages": 186,
-    "findings": 44,
+    "visual": 79,
+    "notEvaluated": [],
+    "imageRows": 205,
+    "distinctImages": 205,
+    "findings": 46,
     "bySeverity": {
-      "B": 26,
+      "B": 28,
       "A": 7,
       "C": 11
     },
     "byAxis": {
-      "洗練度": 35,
-      "使いやすさ": 43,
-      "脱AI感": 27
+      "洗練度": 37,
+      "使いやすさ": 45,
+      "脱AI感": 29
     },
     "byStatus": {
-      "合理的な評価": 13,
-      "確認済み": 27,
+      "確認済み": 28,
+      "合理的な評価": 14,
       "未確認の候補": 4
-    }
+    },
+    "missingTarget": [
+      "Q17"
+    ]
   },
   "historicalRouteClassification": {
     "未実施（旧手順全体）": 101,
     "実機必要（一部ブラウザー検査可）": 1
   },
-  "visualReviewedDistinct": 186,
+  "visualReviewedDistinct": 205,
   "visualReviewFile": "UI-VISUAL-REVIEW.csv",
   "eighthRun": {
     "id": 46245103632,
-    "status": "実行開始確認。報告時点の結果を別途照合する"
+    "status": "completed",
+    "attempts": 11,
+    "reached": 5,
+    "visualReviewed": 11
+  },
+  "ninthRun": {
+    "id": 46255305855,
+    "status": "completed",
+    "attempts": 8,
+    "reached": 6,
+    "visualReviewed": 8,
+    "limitedCompleted": 3
   }
 }
