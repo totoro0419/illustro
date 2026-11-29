@@ -113,3 +113,20 @@
 "W06-800x1280","未確定","筆太さ・不透明度を変更","第6回自動経路","4（共通作成操作含む）","部分実施","evidence/retry-46239339190/W06-800x1280.png","太さ32表示を確認、不透明度変更なし。"
 "W05-1440x900","未確定","色変更・通常描画へ復帰","第6回自動経路","4（共通作成操作含む）","部分実施","evidence/retry-46239339190/W05-1440x900.png","色欄を開くまで。色変更・復帰未確認。"
 "W06-1440x900","未確定","筆太さ・不透明度を変更","第6回自動経路","4（共通作成操作含む）","部分実施","evidence/retry-46239339190/W06-1440x900.png","太さ32表示を確認、不透明度変更なし。"
+"W02-1440x900","未確定","レイヤー追加と選択","第7回再試験","5（初期化含む）","部分実施","evidence/retry-46243829685/W02-1440x900.png;evidence/retry-46243829685/run-summary.json","partial: layer added; selection and movement not verified"
+"W05-800x1280","未確定","色変更・通常描画へ復帰","第7回再試験","7（初期化含む）","実施済み（限定手順）","evidence/retry-46243829685/W05-800x1280.png;evidence/retry-46243829685/run-summary.json","色コード・赤い描線、通常ブラシ選択と新描画を確認。画素値比較なし。"
+"W05-1280x800","未確定","色変更・通常描画へ復帰","第7回再試験","7（初期化含む）","実施済み（限定手順）","evidence/retry-46243829685/W05-1280x800.png;evidence/retry-46243829685/run-summary.json","色コード・赤い描線、通常ブラシ選択と新描画を確認。画素値比較なし。"
+"W05-390x844","未確定","色変更・通常描画へ復帰","第7回再試験","6（初期化含む）","部分実施","evidence/retry-46243829685/W05-390x844.png;evidence/retry-46243829685/run-summary.json","TimeoutError: locator.tap: Timeout 7000ms exceeded.
+Call log:
+  - waiting for locator('#paint').filter({ visible: true }).first()
+    - locator resolved to <button id=""paint"" title=""ブラシ"" type=""button"" aria-label=""ブラシ"" class=""tool-button"" aria-pressed=""true"" aria-hidden=""false"">…</button>
+  - attempt"
+"W06-1280x800","未確定","筆太さ・不透明度を変更","第7回再試験","7（初期化含む）","実施済み（限定手順）","evidence/retry-46243829685/W06-1280x800.png;evidence/retry-46243829685/run-summary.json","太さ32px・不透明度1%・薄い描線、通常描画復帰。画素値比較なし。"
+"W06-800x1280","未確定","筆太さ・不透明度を変更","第7回再試験","7（初期化含む）","実施済み（限定手順）","evidence/retry-46243829685/W06-800x1280.png;evidence/retry-46243829685/run-summary.json","太さ32px・不透明度1%・薄い描線、通常描画復帰。画素値比較なし。"
+"W06-390x844","未確定","筆太さ・不透明度を変更","第7回再試験","4（初期化含む）","部分実施","evidence/retry-46243829685/W06-390x844.png;evidence/retry-46243829685/run-summary.json","TimeoutError: locator.tap: Timeout 7000ms exceeded.
+Call log:
+  - waiting for locator('#brushPage').filter({ visible: true }).first()
+    - locator resolved to <button type=""button"" id=""brushPage"" title=""ブラシを選ぶ"" aria-label=""ブラシを選ぶ"" aria-expanded=""false"" aria-controls=""brushBoxBody"">…</button>
+  - at"
+"W05-1440x900","未確定","色変更・通常描画へ復帰","第7回再試験","7（初期化含む）","実施済み（限定手順）","evidence/retry-46243829685/W05-1440x900.png;evidence/retry-46243829685/run-summary.json","色コード・赤い描線、通常ブラシ選択と新描画を確認。画素値比較なし。"
+"W06-1440x900","未確定","筆太さ・不透明度を変更","第7回再試験","7（初期化含む）","実施済み（限定手順）","evidence/retry-46243829685/W06-1440x900.png;evidence/retry-46243829685/run-summary.json","太さ32px・不透明度1%・薄い描線、通常描画復帰。画素値比較なし。"

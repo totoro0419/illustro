@@ -1,7 +1,7 @@
 {
   "sourceCommit": "e14a176bdafe6110851cd409e5a59418ddc88406",
   "branch": "qa/r2-ui-quality-audit",
-  "phase": "第6回結果確認・視覚評価済み（全体は部分検査）",
+  "phase": "第7回再試験・画像直接確認（部分検査、最終未完）",
   "firstRun": {
     "id": 46224956661,
     "status": "failure",
@@ -175,11 +175,11 @@
     "X05",
     "B05"
   ],
-  "staticFindings": 37,
+  "staticFindings": 44,
   "next": [
-    "S03/D04の入口修正、V02の実編集状態到達",
-    "未評価画面・サイズ・特殊状態の検査",
-    "247機能個別対応と操作完遂の確定"
+    "X04の実到達、F03/T03/Y02の必要状態、Q17の欠落分類",
+    "各画面の全状態・細部・統一性、AI感、102操作・247機能の個別対応",
+    "実機・明暗テーマ・多データ・異常・取消復帰、競合比較"
   ],
   "historicalFeatures": 234,
   "historicalOperations": 102,
@@ -220,6 +220,391 @@
     "failed": 8
   },
   "visualReviewed": [
+    {
+      "run": 46243829685,
+      "id": "W02",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/W02-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "W05",
+      "size": "800x1280",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/W05-800x1280.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "W05",
+      "size": "1280x800",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/W05-1280x800.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "S03",
+      "size": "1440x900",
+      "status": "対象一部",
+      "image": "evidence/retry-46243829685/S03-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "W05",
+      "size": "390x844",
+      "status": "失敗状態",
+      "image": "evidence/retry-46243829685/W05-390x844.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "D04",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/D04-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "W06",
+      "size": "1280x800",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/W06-1280x800.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "W06",
+      "size": "800x1280",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/W06-800x1280.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "W06",
+      "size": "390x844",
+      "status": "失敗状態",
+      "image": "evidence/retry-46243829685/W06-390x844.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "H03",
+      "size": "800x1280",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/H03-800x1280.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "H03",
+      "size": "390x844",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/H03-390x844.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "H03",
+      "size": "1280x800",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/H03-1280x800.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "V02",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/V02-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "L06",
+      "size": "1280x800",
+      "status": "対象一部",
+      "image": "evidence/retry-46243829685/L06-1280x800.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "L06",
+      "size": "800x1280",
+      "status": "対象一部",
+      "image": "evidence/retry-46243829685/L06-800x1280.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "L06",
+      "size": "390x844",
+      "status": "対象一部",
+      "image": "evidence/retry-46243829685/L06-390x844.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "W05",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/W05-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z03",
+      "size": "1280x800",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z03-1280x800.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z03",
+      "size": "800x1280",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z03-800x1280.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z03",
+      "size": "390x844",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z03-390x844.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z04",
+      "size": "1280x800",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z04-1280x800.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z04",
+      "size": "800x1280",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z04-800x1280.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z04",
+      "size": "390x844",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z04-390x844.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "W06",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/W06-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z05",
+      "size": "1280x800",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z05-1280x800.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z05",
+      "size": "800x1280",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z05-800x1280.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z05",
+      "size": "390x844",
+      "status": "失敗状態",
+      "image": "evidence/retry-46243829685/Z05-390x844.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z06",
+      "size": "1280x800",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z06-1280x800.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z06",
+      "size": "800x1280",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z06-800x1280.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Q17",
+      "size": "1440x900",
+      "status": "失敗状態",
+      "image": "evidence/retry-46243829685/Q17-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z06",
+      "size": "390x844",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z06-390x844.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "H03",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/H03-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "L06",
+      "size": "1440x900",
+      "status": "対象一部",
+      "image": "evidence/retry-46243829685/L06-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "F03",
+      "size": "1440x900",
+      "status": "対象一部",
+      "image": "evidence/retry-46243829685/F03-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "S02",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/S02-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "T03",
+      "size": "1440x900",
+      "status": "対象一部",
+      "image": "evidence/retry-46243829685/T03-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "T04",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/T04-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "T04",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/T04b-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "V02",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/V02b-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "D04",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/D04b-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "D04",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/D04c-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Q04",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Q04-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z03",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z03-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z04",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z04-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z05",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z05-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Z06",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/Z06-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "Y02",
+      "size": "1440x900",
+      "status": "対象一部",
+      "image": "evidence/retry-46243829685/Y02-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "C03",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/C03-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "C03",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/C03b-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "M03",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/M03-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "M03",
+      "size": "1440x900",
+      "status": "対象一部",
+      "image": "evidence/retry-46243829685/M03b-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "A02",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/A02-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "X04",
+      "size": "1440x900",
+      "status": "対象違い",
+      "image": "evidence/retry-46243829685/X04-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "R03",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/R03-1440x900.png"
+    },
+    {
+      "run": 46243829685,
+      "id": "S04",
+      "size": "1440x900",
+      "status": "適合",
+      "image": "evidence/retry-46243829685/S04-1440x900.png"
+    },
     {
       "run": 46226009415,
       "id": "E01",
@@ -855,5 +1240,41 @@
     "visualReviewed": 44,
     "wrongTarget": "V02",
     "partialWorkflowAttempts": 5
+  },
+  "seventhRun": {
+    "id": "46243829685",
+    "firstAttempt": 46243768903,
+    "attempts": 55,
+    "reached": 47,
+    "failed": 8,
+    "visualReviewed": 55,
+    "limitedCompleted": 6
+  },
+  "metrics": {
+    "registered": 80,
+    "partial": 80,
+    "visual": 78,
+    "notEvaluated": [
+      "Q17",
+      "X04"
+    ],
+    "imageRows": 186,
+    "distinctImages": 186,
+    "findings": 44,
+    "bySeverity": {
+      "B": 26,
+      "A": 7,
+      "C": 11
+    },
+    "byAxis": {
+      "洗練度": 35,
+      "使いやすさ": 43,
+      "脱AI感": 27
+    },
+    "byStatus": {
+      "合理的な評価": 13,
+      "確認済み": 27,
+      "未確認の候補": 4
+    }
   }
 }
