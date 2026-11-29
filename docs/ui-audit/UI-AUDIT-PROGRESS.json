@@ -1257,13 +1257,12 @@
     "registered": 80,
     "full": 0,
     "partial": 80,
-    "visualScreenCount": 85,
-    "images": 255,
+    "visualScreenCount": 79,
+    "images": 262,
     "visualCounts": {
-      "適合": 192,
+      "適合": 200,
       "画像異常": 2,
       "対象違い": 3,
-      "未閲覧": 1,
       "対象一部": 20,
       "失敗状態": 27,
       "対象違い・画像異常": 10
@@ -1295,7 +1294,10 @@
     "limitedWorkflowTypes": 16,
     "diagnosticExecutions": 5,
     "oldRoutes": 102,
-    "unviewedLatest": 8
+    "unviewedLatest": 0,
+    "noTargetImage": [
+      "Q17"
+    ]
   },
   "historicalRouteClassification": {
     "未実施（旧手順全体）": 101,

@@ -1,11 +1,3 @@
 # 第10〜12回の追加画像
-直接確認した画像 49枚。各行はUI-VISUAL-REVIEW.csvに追加。
-第12回の未直接閲覧 8枚（同経路の最終画像・途中経過画像。閲覧済みと扱わない）:
-- evidence/retry-46257377531/W25-1440x900.png
-- evidence/retry-46257377531/W26-390x844.png
-- evidence/retry-46257377531/W26-1440x900.png
-- evidence/retry-46257377531/W27-1440x900.png
-- evidence/retry-46257377531/W27-1440x900-brush-2.png
-- evidence/retry-46257377531/W27-1440x900-brush-3.png
-- evidence/retry-46257377531/W27-1440x900-brush-4.png
-- evidence/retry-46257377531/W28-1440x900.png
+直接確認した57枚をUI-VISUAL-REVIEW.csvに記載。第12回の未直接閲覧8枚も確認済み。
+画面登録IDと操作ID、画像パスの重複、空パスを区別して集計した。
