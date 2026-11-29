@@ -175,7 +175,7 @@
     "X05",
     "B05"
   ],
-  "staticFindings": 25,
+  "staticFindings": 28,
   "next": [
     "残りの未閲覧画像・未実装経路を確認",
     "80画面の網羅性と247機能の個別対応を確定",
@@ -387,6 +387,156 @@
       "id": "X05",
       "size": "1440x900",
       "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "B01",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "B01",
+      "size": "390x844",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "L04",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "L04",
+      "size": "800x1280",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "Q10",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "Q11",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "Q13",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "Q14",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "Q15",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "Q16",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "Q18",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "Q19",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "Q20",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "Q21",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "D03",
+      "size": "800x1280",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "H04",
+      "size": "800x1280",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "F02",
+      "size": "800x1280",
+      "status": "対象一部"
+    },
+    {
+      "run": 5,
+      "id": "F02",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "H04",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "W02",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "W03",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "W03",
+      "size": "800x1280",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "W04",
+      "size": "390x844",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "W04",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 5,
+      "id": "W01",
+      "size": "1440x900",
+      "status": "適合"
     }
   ],
   "fifthRun": {
@@ -401,5 +551,9 @@
   "featureMapping": {
     "candidate": 247,
     "verified": 0
+  },
+  "sixthRun": {
+    "id": 46239339190,
+    "status": "in_progress at last check"
   }
 }
