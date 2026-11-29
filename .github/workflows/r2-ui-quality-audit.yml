@@ -23,6 +23,8 @@ jobs:
         run: |
           git fetch --depth=1 origin "$EXPECTED_COMMIT_SHA"
           git diff --exit-code "$EXPECTED_COMMIT_SHA" HEAD -- apps packages prototypes
+          sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
+          fc-match :lang=ja
           npm ci --ignore-scripts --no-audit --no-fund
           npm run brush:build
           VITE_COMMIT_SHA="$EXPECTED_COMMIT_SHA" npm --workspace @illustro/editor exec -- vite build --base=/
@@ -46,12 +48,13 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! compgen -G "docs/ui-audit/evidence/run-*.json" >/dev/null; then exit 0; fi
-          git add docs/ui-audit/evidence/run-*.json
-          for id in E01 F01 F02 B01 L01; do
+          out="docs/ui-audit/evidence/retry-$GITHUB_RUN_ID"
+          if ! compgen -G "$out/run-*.json" >/dev/null; then exit 0; fi
+          git add "$out"/run-*.json
+          for id in H01 H02 E01 F01 F02 B01 L01 S01 T01 Q01 A01 M01; do
             for size in 1440x900 390x844; do
               for ext in png json; do
-                p="docs/ui-audit/evidence/$id-$size.$ext"
+                p="$out/$id-$size.$ext"
                 if test -f "$p"; then git add "$p"; fi
               done
             done
