@@ -1,7 +1,7 @@
 {
   "sourceCommit": "e14a176bdafe6110851cd409e5a59418ddc88406",
   "branch": "qa/r2-ui-quality-audit",
-  "phase": "partial static audit; browser reached home and new artwork; repaired retry",
+  "phase": "追検査部分完了・第4回事前試験完了",
   "firstRun": {
     "id": 46224956661,
     "status": "failure",
@@ -175,14 +175,13 @@
     "X05",
     "B05"
   ],
-  "staticFindings": 14,
+  "staticFindings": 23,
   "next": [
-    "Add four newly registered routes (S03 S04 X05 B05) and confirm current entry paths",
-    "Read new Actions results and compare actual route state",
-    "Review screenshots individually; record visual status",
-    "Map all features to exact screens; add missing routes and special states",
-    "Test complete workflows, not only entry clicks",
-    "Update findings and coverage; preserve evidence"
+    "第4回の有効な経路を残りへ適用",
+    "B02の開閉条件の修正",
+    "小型の通常経路障害は記録し代替入口から視覚確認",
+    "残画像の評価・特殊状態・102操作の作業完遂",
+    "247機能の個別対応確定"
   ],
   "historicalFeatures": 234,
   "historicalOperations": 102,
@@ -200,8 +199,11 @@
   },
   "thirdRun": {
     "id": 46226009415,
-    "status": "in_progress at observation",
-    "changes": "use existing proven force:true setup, isolated route contexts, install Noto CJK fonts"
+    "status": "completed",
+    "captureRecords": 112,
+    "failed": 76,
+    "distinct": 32,
+    "artifact": 15296088814
   },
   "imageRetrieval": {
     "tested": true,
@@ -211,5 +213,146 @@
       "F01-1440x900.png"
     ],
     "note": "all three depict new artwork dialog (not requested editor target). Japanese glyphs squares; incomplete visual evaluation."
-  }
+  },
+  "fourthRun": {
+    "id": 46229139261,
+    "status": "completed",
+    "attempts": 22,
+    "reached": 14,
+    "failed": 8
+  },
+  "visualReviewed": [
+    {
+      "run": 3,
+      "id": "E01",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "E01",
+      "size": "390x844",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "H01",
+      "size": "1440x900",
+      "status": "画像異常"
+    },
+    {
+      "run": 3,
+      "id": "H02",
+      "size": "390x844",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "F01",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "S01",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "B01",
+      "size": "1440x900",
+      "status": "対象違い"
+    },
+    {
+      "run": 3,
+      "id": "L01",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "L01",
+      "size": "390x844",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "T01",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "Q01",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "Q01",
+      "size": "390x844",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "A01",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 3,
+      "id": "M01",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 4,
+      "id": "H01",
+      "size": "1440x900",
+      "status": "画像異常"
+    },
+    {
+      "run": 4,
+      "id": "F02",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 4,
+      "id": "L03",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 4,
+      "id": "L03",
+      "size": "390x844",
+      "status": "適合"
+    },
+    {
+      "run": 4,
+      "id": "E02",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 4,
+      "id": "Q12",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 4,
+      "id": "Z07",
+      "size": "1440x900",
+      "status": "適合"
+    },
+    {
+      "run": 4,
+      "id": "W01",
+      "size": "1440x900",
+      "status": "適合"
+    }
+  ]
 }
