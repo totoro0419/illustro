@@ -25,17 +25,24 @@
     "F02",
     "S01",
     "T01",
+    "T02",
+    "R01",
+    "R02",
     "X01",
+    "V01",
     "M01",
     "M02",
     "Y01",
     "A01",
+    "D01",
+    "D02",
     "G01",
     "Q01",
     "Q02",
     "Z01",
     "Z02",
     "E03",
+    "C02",
     "L05",
     "X03",
     "Q10",
@@ -59,7 +66,12 @@
     "F03",
     "S02",
     "T03",
+    "T04",
+    "V02",
+    "D03",
+    "D04",
     "G02",
+    "G03",
     "G04",
     "Q03",
     "Q04",
@@ -67,9 +79,13 @@
     "Z04",
     "Z05",
     "Z06",
+    "Y02",
     "C03",
     "M03",
-    "A02"
+    "A02",
+    "X04",
+    "R03",
+    "Z07"
   ],
   "fullyCompleted": [],
   "unverified": [
@@ -150,7 +166,7 @@
     "R03",
     "Z07"
   ],
-  "staticFindings": 12,
+  "staticFindings": 14,
   "next": [
     "Read new Actions results and compare actual route state",
     "Review screenshots individually; record visual status",
@@ -165,7 +181,12 @@
     "status": "success (workflow only)",
     "build": "success",
     "capture": "8 target state captures; 180 failure-state-only",
-    "reason": "hidden native select; some click timeouts; no editor target reached"
+    "reason": "hidden native select; some click timeouts; no editor target reached",
+    "artifact": {
+      "id": 15295827957,
+      "name": "ui-audit-evidence",
+      "expires": "2027-02-27T04:33:16Z"
+    }
   },
   "thirdRun": {
     "id": 46226009415,
