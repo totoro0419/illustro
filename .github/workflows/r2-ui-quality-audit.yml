@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 35
     env:
       EXPECTED_COMMIT_SHA: e14a176bdafe6110851cd409e5a59418ddc88406
+      UI_AUDIT_MODE: pilot
       RT_PLAYWRIGHT_PATH: /tmp/r2-audit-browser/node_modules/playwright
     steps:
       - uses: actions/checkout@v4
@@ -41,7 +42,7 @@ jobs:
         if: always()
         with:
           name: ui-audit-evidence
-          path: docs/ui-audit/evidence/
+          path: docs/ui-audit/evidence/retry-${{ github.run_id }}/
           retention-days: 90
       - name: Preserve measurements and representative screenshots
         if: always() && !cancelled()
@@ -51,14 +52,7 @@ jobs:
           out="docs/ui-audit/evidence/retry-$GITHUB_RUN_ID"
           if ! compgen -G "$out/run-*.json" >/dev/null; then exit 0; fi
           git add "$out"/run-*.json
-          for id in H01 H02 E01 F01 F02 B01 L01 S01 T01 Q01 A01 M01; do
-            for size in 1440x900 390x844; do
-              for ext in png json; do
-                p="$out/$id-$size.$ext"
-                if test -f "$p"; then git add "$p"; fi
-              done
-            done
-          done
+          git add "$out"/*.png "$out"/*.json
           if ! git diff --cached --quiet; then
             git commit -m "Preserve actual UI audit measurements"
             git fetch origin qa/r2-ui-quality-audit
