@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 35
     env:
       EXPECTED_COMMIT_SHA: e14a176bdafe6110851cd409e5a59418ddc88406
-      UI_AUDIT_MODE: sixth
+      UI_AUDIT_MODE: seventh
       RT_PLAYWRIGHT_PATH: /tmp/r2-audit-browser/node_modules/playwright
     steps:
       - uses: actions/checkout@v4
