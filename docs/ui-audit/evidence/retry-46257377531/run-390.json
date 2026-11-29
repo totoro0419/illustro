@@ -1,0 +1,1078 @@
+[
+  {
+    "id": "W24",
+    "group": "19",
+    "name": "長い検索結果",
+    "width": 390,
+    "height": 844,
+    "key": "W24-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#ihNewCreate",
+      "box": {
+        "x": 159.3125,
+        "y": 862.453125,
+        "width": 192.6875,
+        "height": 74
+      },
+      "hit": null
+    },
+    "searchMeasure": [
+      {
+        "query": "レイヤー",
+        "matches": [
+          {
+            "text": "レイヤー画面",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "レイヤーを移動",
+            "width": 91,
+            "scrollWidth": 91,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "レイヤーを追加",
+            "width": 91,
+            "scrollWidth": 91,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "レイヤーをコピー",
+            "width": 104,
+            "scrollWidth": 104,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "レイヤーの合成モード",
+            "width": 130,
+            "scrollWidth": 130,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "レイヤーをクリッピング",
+            "width": 143,
+            "scrollWidth": 143,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "レイヤーを複数選択",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "レイヤーのフィルターを開く",
+            "width": 168,
+            "scrollWidth": 168,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "変形",
+            "width": 26,
+            "scrollWidth": 26,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "選んだレイヤーだけ表示",
+            "width": 143,
+            "scrollWidth": 143,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "透明部分を保護",
+            "width": 91,
+            "scrollWidth": 91,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "色の調整レイヤーを開く",
+            "width": 143,
+            "scrollWidth": 143,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "Layer 1",
+            "width": 54,
+            "scrollWidth": 54,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          }
+        ]
+      },
+      {
+        "query": "選択",
+        "matches": [
+          {
+            "text": "選択を解除する",
+            "width": 91,
+            "scrollWidth": 91,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "選択範囲をコピー",
+            "width": 104,
+            "scrollWidth": 104,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "選択範囲の合成をコピー",
+            "width": 143,
+            "scrollWidth": 143,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "選択範囲を切り取る",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "範囲を選択する",
+            "width": 91,
+            "scrollWidth": 91,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "レイヤーを複数選択",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "色の選択",
+            "width": 52,
+            "scrollWidth": 52,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "画像から候補を出す",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          }
+        ]
+      },
+      {
+        "query": "作品",
+        "matches": [
+          {
+            "text": "作品ファイルを保存",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "作品ファイルを開く",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "作品全体を表示",
+            "width": 91,
+            "scrollWidth": 91,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "作品の情報",
+            "width": 65,
+            "scrollWidth": 65,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "作品の大きさを変更",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "別名で作品を保存",
+            "width": 104,
+            "scrollWidth": 104,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "ホーム画面",
+            "width": 65,
+            "scrollWidth": 65,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "制作記録を開く",
+            "width": 91,
+            "scrollWidth": 91,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          }
+        ]
+      },
+      {
+        "query": "ブラシ",
+        "matches": [
+          {
+            "text": "ブラシで描く",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "ブラシの設定",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "ブラシの一覧",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "修復ブラシ",
+            "width": 65,
+            "scrollWidth": 65,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "Gペン",
+            "width": 37,
+            "scrollWidth": 37,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "丸ペン",
+            "width": 39,
+            "scrollWidth": 39,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "ミリペン / 製図ペン",
+            "width": 118,
+            "scrollWidth": 118,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "マーカー",
+            "width": 52,
+            "scrollWidth": 52,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "鉛筆",
+            "width": 26,
+            "scrollWidth": 26,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "硬い消しゴム",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "柔らかい消しゴム",
+            "width": 104,
+            "scrollWidth": 104,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "細線ペン",
+            "width": 52,
+            "scrollWidth": 52,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "柔らかい鉛筆",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "濃い塗りマーカー",
+            "width": 104,
+            "scrollWidth": 104,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "エアブラシ",
+            "width": 65,
+            "scrollWidth": 65,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          }
+        ]
+      },
+      {
+        "query": "設定",
+        "matches": [
+          {
+            "text": "直線定規の設定",
+            "width": 91,
+            "scrollWidth": 91,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "ブラシの設定",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "作業欄を開閉",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "Quick Controllerを開く",
+            "width": 158,
+            "scrollWidth": 158,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "ブラシの一覧",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "色の選択",
+            "width": 52,
+            "scrollWidth": 52,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "履歴",
+            "width": 26,
+            "scrollWidth": 26,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "作業欄の設定",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "表示の設定",
+            "width": 65,
+            "scrollWidth": 65,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "参考資料ボード",
+            "width": 91,
+            "scrollWidth": 91,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "素材庫",
+            "width": 39,
+            "scrollWidth": 39,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "端末で使える操作と処理時間",
+            "width": 169,
+            "scrollWidth": 169,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "画面の見やすさを調整",
+            "width": 130,
+            "scrollWidth": 130,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          }
+        ]
+      },
+      {
+        "query": "色",
+        "matches": [
+          {
+            "text": "色の画面",
+            "width": 52,
+            "scrollWidth": 52,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "色の選択",
+            "width": 52,
+            "scrollWidth": 52,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "色の調整レイヤーを開く",
+            "width": 143,
+            "scrollWidth": 143,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "色温度・色かぶりを調整",
+            "width": 143,
+            "scrollWidth": 143,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "ぼかし・混色",
+            "width": 78,
+            "scrollWidth": 78,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "スポイト",
+            "width": 52,
+            "scrollWidth": 52,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "レイヤーのフィルターを開く",
+            "width": 168,
+            "scrollWidth": 168,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "画像から候補を出す",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "グラデーションマップを開く",
+            "width": 169,
+            "scrollWidth": 169,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "描画色 #1F2633",
+            "width": 109,
+            "scrollWidth": 109,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "描画色 #FFFFFF",
+            "width": 108,
+            "scrollWidth": 108,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          }
+        ]
+      },
+      {
+        "query": "変形",
+        "matches": [
+          {
+            "text": "変形",
+            "width": 26,
+            "scrollWidth": 26,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "作品の大きさを変更",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          }
+        ]
+      },
+      {
+        "query": "保存",
+        "matches": [
+          {
+            "text": "作品ファイルを保存",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "別名で作品を保存",
+            "width": 104,
+            "scrollWidth": 104,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "作品ファイルを開く",
+            "width": 117,
+            "scrollWidth": 117,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "新しいキャンバス",
+            "width": 104,
+            "scrollWidth": 104,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "自動保存から復元",
+            "width": 104,
+            "scrollWidth": 104,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "PNG・JPEG・WebPで書き出す",
+            "width": 198,
+            "scrollWidth": 198,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "端末で使える操作と処理時間",
+            "width": 169,
+            "scrollWidth": 169,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "描画色 #1F2633",
+            "width": 109,
+            "scrollWidth": 109,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          },
+          {
+            "text": "描画色 #FFFFFF",
+            "width": 108,
+            "scrollWidth": 108,
+            "overflow": "ellipsis",
+            "title": "",
+            "buttonTitle": "",
+            "aria": null
+          }
+        ]
+      }
+    ],
+    "workflow": "complete: measure long result text in eight ordinary search queries",
+    "controls": 58,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+  },
+  {
+    "id": "W25",
+    "group": "9",
+    "name": "選択状態の文字計測",
+    "width": 390,
+    "height": 844,
+    "key": "W25-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#selection",
+      "box": {
+        "x": 3,
+        "y": 327,
+        "width": 49,
+        "height": 50
+      },
+      "hit": {
+        "id": "",
+        "cls": "resize-grip",
+        "tag": "SPAN"
+      }
+    },
+    "error": "TimeoutError: locator.tap: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#selection').filter({ visible: true }).first()\n    - locator resolved to <button title=\"選択範囲\" type=\"button\" id=\"selection\" aria-label=\"選択範囲\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting tap action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <span aria-hidden=\"true\" class=\"resize-grip\"></span> from <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> subtree intercepts pointer events\n    - retrying tap action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <span aria-hidden=\"true\" class=\"resize-grip\"></span> from <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\"",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "W26",
+    "group": "7",
+    "name": "長いレイヤー名・下端選択",
+    "width": 390,
+    "height": 844,
+    "key": "W26-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#layer",
+        "box": {
+          "x": 87.5,
+          "y": 801,
+          "width": 43,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 705,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#layerSettingsTrigger",
+        "box": {
+          "x": 288,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#layerSettingsTrigger",
+      "box": {
+        "x": 288,
+        "y": 235.8125,
+        "width": 44,
+        "height": 44
+      },
+      "hit": {
+        "id": "layerSettingsTrigger",
+        "cls": "",
+        "tag": "BUTTON"
+      }
+    },
+    "extraImages": [
+      "W26-390x844-long-name.png"
+    ],
+    "layerCount": 13,
+    "workflow": "partial: create many layers, select last, edit long name; verify screenshot",
+    "controls": 112,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  }
+]
