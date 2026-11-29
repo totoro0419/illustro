@@ -9,3 +9,9 @@
 - CLIP STUDIO PAINTの基本設定・詳細設定の区別と比較。第7回のZ04は詳細を開くとキャンバスを狭め、L06は上端が欠ける。T03/V02/D04では作業段階と無関係な設定や操作の同列配置を確認（UI-005/014/033/041）。配置を単純に模倣する必要はない。
 - Kritaのポップアップパレットは近い参照例だが、Illustroのよく使う操作・色履歴との同一条件操作比較は未実施。
 - レイヤー、選択・変形、ペン・タッチ、密度、完成度の追加公式比較は未完。
+
+## 第12回公式資料による追加設計比較
+- Procreate公式 https://help.procreate.com/procreate/handbook/selections/selections-interface と https://help.procreate.com/procreate/handbook/transform/transform-interface-gestures ：選択・変形専用ツールバー、モード別操作。Illustro W07/W08の多数ボタンを一律に並べる設計（UI-002/003）に対し、制作状態に応じた優先操作を考える。https://help.procreate.com/procreate/handbook/layers/layers-interface と https://help.procreate.com/procreate/handbook/layers/layers-organize ：レイヤー追加・選択の参照。W18/W26の13レイヤーでの一覧と選択確認に活用。
+- CLIP STUDIO PAINT公式 https://help.clip-studio.com/en-us/manual_en/330_selection/Selection_area_tool.htm と https://help.clip-studio.com/en-us/manual_en/150_tools/Customizing_the_Tool_and_Sub_Tool_palettes.htm ：選択モードと詳細設定の区別、入力部品変更。UI-001/003/023/029/044に関連。
+- Krita公式 https://docs.krita.org/en/user_manual/getting_started/navigation.html ：ドッキング可能なパネルとステータスバー。W23で浮動化・復帰の実操作を確認し、UI-042の重なりを比較対象とした。
+全て公式説明上の設計比較。競合の実機試験や優劣の断定ではない。

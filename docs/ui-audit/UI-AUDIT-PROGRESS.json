@@ -1,7 +1,7 @@
 {
   "sourceCommit": "e14a176bdafe6110851cd409e5a59418ddc88406",
   "branch": "qa/r2-ui-quality-audit",
-  "phase": "第9回結果と画像照合、未完項目継続",
+  "phase": "第12回結果保存・修正設計用台帳更新（全面検査未完）",
   "firstRun": {
     "id": 46224956661,
     "status": "failure",
@@ -175,11 +175,12 @@
     "X05",
     "B05"
   ],
-  "staticFindings": 46,
+  "staticFindings": 49,
   "next": [
-    "全80UIの細部・情報・脱AI感、特殊状態、残り操作経路",
-    "機能個別照合・対象外13件分類",
-    "塗り候補、フィルター、保存等、未確認候補4件"
+    "全画面・特殊状態・評価条件の確定",
+    "旧台本未実施部分の操作",
+    "実機検査",
+    "未確認候補と独立状態の検査"
   ],
   "historicalFeatures": 234,
   "historicalOperations": 102,
@@ -1254,30 +1255,47 @@
   },
   "metrics": {
     "registered": 80,
+    "full": 0,
     "partial": 80,
-    "visual": 79,
-    "notEvaluated": [],
-    "imageRows": 205,
-    "distinctImages": 205,
-    "findings": 46,
-    "bySeverity": {
-      "B": 28,
+    "visualScreenCount": 85,
+    "images": 255,
+    "visualCounts": {
+      "適合": 192,
+      "画像異常": 2,
+      "対象違い": 3,
+      "未閲覧": 1,
+      "対象一部": 20,
+      "失敗状態": 27,
+      "対象違い・画像異常": 10
+    },
+    "issues": 49,
+    "issueCounts": {
+      "合理的評価": 15,
+      "確認済み": 32,
+      "未確認候補": 2
+    },
+    "axes": {
+      "洗練度": 39,
+      "使いやすさ": 48,
+      "脱AI感": 32
+    },
+    "severity": {
+      "B": 29,
       "A": 7,
-      "C": 11
+      "C": 13
     },
-    "byAxis": {
-      "洗練度": 37,
-      "使いやすさ": 45,
-      "脱AI感": 29
+    "featureMapping": {
+      "個別UI対応確定（機能全体の動作判定と別）": 41,
+      "コード部分確定（個別操作未確認）": 121,
+      "部分確定": 34,
+      "現行R2対象外": 13,
+      "コード個別対応確定（個別操作未確認）": 38
     },
-    "byStatus": {
-      "確認済み": 28,
-      "合理的な評価": 14,
-      "未確認の候補": 4
-    },
-    "missingTarget": [
-      "Q17"
-    ]
+    "limitedWorkflowExecutions": 23,
+    "limitedWorkflowTypes": 16,
+    "diagnosticExecutions": 5,
+    "oldRoutes": 102,
+    "unviewedLatest": 8
   },
   "historicalRouteClassification": {
     "未実施（旧手順全体）": 101,
@@ -1299,5 +1317,20 @@
     "reached": 6,
     "visualReviewed": 8,
     "limitedCompleted": 3
+  },
+  "tenthRun": {
+    "id": 46256364385,
+    "attempted": 15,
+    "acquired": 13
+  },
+  "eleventhRun": {
+    "id": 46256823213,
+    "attempted": 7,
+    "acquired": 6
+  },
+  "twelfthRun": {
+    "id": 46257377531,
+    "attempted": 9,
+    "acquired": 8
   }
 }
