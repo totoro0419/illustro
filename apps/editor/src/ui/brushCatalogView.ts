@@ -32,6 +32,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
     const [canvas,preset]=next.value;
     waiting.delete(canvas);
     if(canvas.isConnected){
+      const sample=canvas.parentElement;
+      try{
       let image=cache.get(preset);
       if(!image){
         const sample={...preset,size:Math.min(23,Math.max(2,preset.size)),color:[.15,.18,.26] as [number,number,number]};
@@ -48,9 +50,16 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
         cache.set(preset,image);
         if(cache.size>72)cache.delete(cache.keys().next().value!);
       }
-      canvas.getContext('2d')?.putImageData(image,0,0);
-      canvas.parentElement?.removeAttribute('data-preview-pending');
-      observer.unobserve(canvas);
+      const context=canvas.getContext('2d');
+      if(!context)throw Error('見本を表示できません。');
+      context.putImageData(image,0,0);
+      sample?.removeAttribute('data-preview-pending');
+      sample?.removeAttribute('data-preview-error');
+      }catch{
+        // A broken preview must not stop the rest of the catalog queue.
+        sample?.removeAttribute('data-preview-pending');
+        sample?.setAttribute('data-preview-error','');
+      }finally{observer.unobserve(canvas);}
     }
     if((deadline?.timeRemaining()??0)>5&&waiting.size)draw(deadline);
     else queue();
@@ -59,7 +68,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
   const observer=new IntersectionObserver(entries=>{
     for(const entry of entries){
       const canvas=entry.target as HTMLCanvasElement,preset=presets.get(canvas);
-      if(entry.isIntersecting && preset)waiting.set(canvas,preset);
+      if(entry.isIntersecting && preset&&!canvas.parentElement?.hasAttribute('data-preview-error'))waiting.set(canvas,preset);
       else waiting.delete(canvas);
     }
     queue();
@@ -77,15 +86,24 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
       const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;canvas.setAttribute('aria-hidden','true');
       const sample=document.createElement('span');sample.className='brush-catalog-sample';
       const cached=cache.get(preset);
-      if(cached)canvas.getContext('2d')?.putImageData(cached,0,0);
-      else{
-        sample.setAttribute('data-preview-pending','');
-        presets.set(canvas,preset);observer.observe(canvas);
-      }
+      presets.set(canvas,preset);
+      // Keep cached and uncached previews on the same recoverable drawing path.
+      sample.setAttribute('data-preview-pending','');
+      if(cached){
+        try{
+          const context=canvas.getContext('2d');
+          if(!context)throw Error('見本を表示できません。');
+          context.putImageData(cached,0,0);sample.removeAttribute('data-preview-pending');
+        }catch{sample.removeAttribute('data-preview-pending');sample.setAttribute('data-preview-error','');}
+      }else observer.observe(canvas);
       sample.append(canvas);
       const label=document.createElement('span');label.textContent=option.label;
       button.append(sample,label);
       button.onclick=()=>{
+        if(sample.hasAttribute('data-preview-error')&&picker.value===option.value){
+          sample.removeAttribute('data-preview-error');sample.setAttribute('data-preview-pending','');
+          waiting.set(canvas,preset);queue();return;
+        }
         picker.value=option.value;picker.dispatchEvent(new Event('change',{bubbles:true}));
       };
       return [button];
