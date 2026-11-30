@@ -100,9 +100,10 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
       const label=document.createElement('span');label.textContent=option.label;
       button.append(sample,label);
       button.onclick=()=>{
-        if(sample.hasAttribute('data-preview-error')&&picker.value===option.value){
+        if(sample.hasAttribute('data-preview-error')){
           sample.removeAttribute('data-preview-error');sample.setAttribute('data-preview-pending','');
-          waiting.set(canvas,preset);queue();return;
+          waiting.set(canvas,preset);queue();
+          if(picker.value===option.value)return;
         }
         picker.value=option.value;picker.dispatchEvent(new Event('change',{bubbles:true}));
       };

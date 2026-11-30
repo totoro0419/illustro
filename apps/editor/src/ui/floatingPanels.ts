@@ -201,6 +201,8 @@ export function installFloatingPanels():FloatingPanelService{
   window.addEventListener('resize',reconcileLayout);
   const canvasArea=document.getElementById('canvasArea');
   if(canvasArea&&typeof ResizeObserver!=='undefined')new ResizeObserver(reconcileLayout).observe(canvasArea);
+  // Handedness can move the canvas without changing its size.
+  new MutationObserver(reconcileLayout).observe(document.body,{attributes:true,attributeFilter:['class']});
   reconcileLayout();
   return {snapshot:()=>[...placements.values()],restore,reset};
 }
