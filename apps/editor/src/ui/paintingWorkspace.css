@@ -550,13 +550,15 @@ body.workspace-sheet.workspace-left-handed .drawing-controls { left: 225px }
   position:relative; display:block; width:100%; aspect-ratio:116 / 36;
   background:var(--a-surface-soft); border-radius:4px;
 }
-.brush-catalog-sample[data-preview-pending]::after {
-  content:'見本を作成中'; position:absolute; inset:0; display:grid; place-items:center;
-  font-size:10px; color:var(--a-subtle);
+.brush-catalog-sample:is([data-preview-pending],[data-preview-error])::after {
+  position:absolute; inset:0; display:grid; place-items:center;
+  font-size:11px; color:var(--a-subtle);
 }
+.brush-catalog-sample[data-preview-pending]::after { content:'見本を作成中'; }
+.brush-catalog-sample[data-preview-error]::after { content:'押して再試行'; }
 @media (prefers-color-scheme: dark) {
   .brush-catalog-sample { background:#b9c3d5; }
-  .brush-catalog-sample[data-preview-pending]::after { color:#273247; }
+  .brush-catalog-sample:is([data-preview-pending],[data-preview-error])::after { color:#273247; }
 }
 #layerActionsMenu.layer-detail-active > :not(.layer-focused-detail,.layer-detail-back) { display:none; }
 #layerActionsMenu .layer-detail-back { position:sticky; top:0; z-index:1; min-height:44px; background:var(--a-surface); }
