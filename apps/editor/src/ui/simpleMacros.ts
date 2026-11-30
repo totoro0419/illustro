@@ -137,7 +137,13 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
   const actions=document.createElement('div');actions.className='c04-workspace-actions';
   const record=document.createElement('button');record.type='button';record.textContent='操作の記録を開始';
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='実行を中止';cancel.disabled=true;
-  cancel.onclick=()=>playback?.abort();
+  cancel.hidden=true;
+  cancel.onclick=()=>{
+    if(!playback)return;
+    status.textContent='操作セットを中止しています…';
+    cancel.disabled=true;
+    playback.abort();
+  };
   window.addEventListener('keydown',event=>{if(event.key==='Escape')playback?.abort();});
   const share=document.createElement('button'),asset=document.createElement('button');
   share.type=asset.type='button';share.textContent='操作セットを書き出す';asset.textContent='素材に登録';
@@ -159,7 +165,7 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
   management.append(manageTitle,manageActions);
   const dependencyNotice=document.createElement('p');
   dependencyNotice.className='macro-dependency-notice';dependencyNotice.setAttribute('role','status');
-  root.append(summary,help,setup,name,stepsList,dependencyNotice,addStep,actions,management,status);
+  root.append(summary,help,setup,name,stepsList,dependencyNotice,addStep,actions,status,management);
   workspace.append(root);
 
   const options=()=>[
@@ -193,6 +199,15 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
     const reason=missingReason(steps.filter((_,index)=>!muted[index]));
     run.disabled=!steps.some((_,index)=>!muted[index])||playing||!!unlisten||!!reason;
     run.title=reason??'';dependencyNotice.textContent=reason??'';dependencyNotice.hidden=!reason;
+    // The active run uses a snapshot of the selected sequence. Do not let the
+    // editor appear to change the sequence that is currently being executed.
+    for(const control of [select,reset,name,commandSelect,add,record,save,share,asset,undoView])control.disabled=playing;
+    remove.disabled=playing||!select.value;
+    for(const control of stepsList.querySelectorAll<HTMLInputElement|HTMLButtonElement>('input,button')){
+      if(playing)control.disabled=true;
+    }
+    cancel.hidden=!playing;
+    cancel.disabled=!playing||!!playback?.signal.aborted;
   }
   function refreshSteps(){
     const lookup=new Map(options().map(c=>[c.id,c.label]));
@@ -370,7 +385,8 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
   async function play(macro:SimpleMacro):Promise<void>{
     if(unlisten){status.textContent='記録を停止してから実行してください。';return;}
     if(playing){status.textContent='ほかの操作セットが実行中です。';return;}
-    playing=true;run.disabled=true;cancel.disabled=false;playback=new AbortController();
+    playing=true;playback=new AbortController();syncRunAvailability();
+    status.textContent='操作セット「'+macro.name+'」を準備しています…';
     try{
       const enabled=macro.steps.filter((_,index)=>!macro.disabled?.includes(index));
       if(!enabled.length)throw Error('少なくとも1つの手順を有効にしてください。');
@@ -378,6 +394,7 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
       if(reason)throw Error(reason);
       const context=commands.contextKey?.();
       if(api?.applyHistory&&enabled.every(step=>step==='undo'||step==='redo')){
+        status.textContent='履歴をまとめて処理しています…';
         const changed=await api.applyHistory(enabled as ('undo'|'redo')[],macro.name,playback.signal);
         status.textContent=changed?'履歴の候補をまとめて適用しました。一度の取り消しで戻せます。':'作品は変わりませんでした。';
         return;
@@ -386,9 +403,11 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
       if(!atomic&&enabled.some(step=>parameterStep(step)||isMacroArtwork(step)))throw Error('実行時の指定・描画・変形を使うときは、表示・履歴の手順をこのセットから外してください。');
       const layers=atomic?api.layers():[];
       if(atomic&&!layers.length)throw Error('操作できるレイヤーがありません。');
+      status.textContent='実行する内容を確認してください。';
       const target=await confirmSteps(macro,enabled,layers);
       if(target===null||playback.signal.aborted){status.textContent='実行を取り消しました。';return;}
       if(context!==commands.contextKey?.())throw Error('対象の作品が切り替わりました。');
+      status.textContent='操作セット「'+macro.name+'」を実行しています…（'+enabled.length+'手順）';
       if(atomic){
         const changed=await api.applyLayer(target.id,target.steps,macro.name,playback.signal);
         status.textContent=changed?'指定したレイヤーに適用しました。一度の取り消しで戻せます。':'指定した操作で変わる設定はありません。';
@@ -413,7 +432,7 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
       }
       status.textContent=error instanceof Error?error.message:'操作セットの実行に失敗しました。';
       throw error;
-    }finally{playing=false;playback=null;cancel.disabled=true;refreshSteps();}
+    }finally{playing=false;playback=null;refreshSteps();}
   }
   run.onclick=()=>{
     if(steps.length)void play(currentDraft(selectedId??'preview',name.value.trim()||'仮の操作セット')).catch(()=>{});
