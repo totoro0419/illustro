@@ -144,6 +144,8 @@ export function installAssetPanel(opts:PanelOptions){
       const haystack=[a.name,a.kind,a.folder,a.tags.join(' '),a.notes].join(' ').toLocaleLowerCase('ja-JP');
       return !q||haystack.includes(q);
     }).sort(filter.value==='recent'?(a,b)=>(b.lastUsedAt??0)-(a.lastUsedAt??0):sort);
+    const previousScroll=results.scrollTop;
+    if(selectedAsset&&!visible.some(item=>item.id===selectedAsset))selectedAsset=null;
     thumbnails.disconnect();results.replaceChildren();
     count.textContent=visible.length+'件 / '+all.length+'件（ゴミ箱を含む）';
     if(!visible.length){
@@ -157,14 +159,15 @@ export function installAssetPanel(opts:PanelOptions){
       const h=button(item.name,()=>{
         selectedAsset=selectedAsset===item.id?null:item.id;
         render();
-        results.querySelector<HTMLButtonElement>('[data-asset-card][aria-pressed=true]')?.focus({preventScroll:true});
+        [...results.querySelectorAll<HTMLButtonElement>('[data-asset-card]')]
+          .find(control=>control.dataset.assetCard===item.id)?.focus({preventScroll:true});
       },'c05-asset-name');
       h.dataset.assetCard=item.id;
       h.setAttribute('aria-pressed',String(selectedAsset===item.id));
       if(addedIds.has(item.id)){card.dataset.round3New='true';h.textContent+='（新しく追加）';}
       const meta=document.createElement('small');
       meta.textContent=[ASSET_LABELS[item.kind],item.folder,item.tags.join(' / '),
-        '第'+item.version+'版',item.parentId?'旧版 '+item.parentId.slice(0,8):'',
+        '第'+item.version+'版',item.parentId?'旧版あり':'',
         Math.round(item.bytes/1024)+'KB',item.license?'利用条件あり':''].filter(Boolean).join(' · ');
       if(item.mime.startsWith('image/')){
         const thumbnail=document.createElement('canvas');
@@ -175,13 +178,13 @@ export function installAssetPanel(opts:PanelOptions){
       head.append(h);
       if(selectedAsset===item.id)head.append(meta);
       const useRoute=materialUseRoute(item);
-      if(useRoute==='brush-tip'||useRoute==='brush-texture'){
+      if(selectedAsset===item.id&&(useRoute==='brush-tip'||useRoute==='brush-texture')){
         const hint=document.createElement('small');
         hint.textContent=useRoute==='brush-tip'?
           '透明部分のある画像は形を、白背景の画像は暗い部分を筆先に使います。現在のブラシを複製して保存します。':
           '画像の明暗を繰り返す紙質として使います。現在の質感を置き換えたブラシを複製して保存します。';
         head.append(hint);
-      }else if(!useRoute&&!['brush','palette','reference','font'].includes(item.kind)){
+      }else if(selectedAsset===item.id&&!useRoute&&!['brush','palette','reference','font'].includes(item.kind)){
         const hint=document.createElement('small');
         hint.textContent='保管・整理・書き出しに対応。現在の形式を制作へ直接適用する機能はありません。';
         head.append(hint);
@@ -271,11 +274,12 @@ export function installAssetPanel(opts:PanelOptions){
       if(!item.deleted&&selectedAsset===item.id)card.append(management);
       results.append(card);
     }
-    if(visible.length>displayLimit){
+    if(!showAdded&&visible.length>displayLimit){
       results.append(button('さらに'+Math.min(200,visible.length-displayLimit)+'件表示',()=>{
         displayLimit+=200;render();
       }));
     }
+    results.scrollTop=previousScroll;
   }
   async function editMetadata(item:AssetInfo){
     const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -360,7 +364,7 @@ export function installAssetPanel(opts:PanelOptions){
     file.addEventListener('cancel',()=>file.remove(),{once:true});
     file.click();
   }
-  const resetView=()=>{displayLimit=200;render();};
+  const resetView=()=>{showAdded=false;restoreFilters.hidden=true;displayLimit=200;results.scrollTop=0;render();};
   query.oninput=kind.onchange=filter.onchange=resetView;
   const syncImportAccept=()=>{
     importFile.accept=importKind.value==='reference'?'image/png,image/jpeg,image/webp,image/avif,image/gif':
