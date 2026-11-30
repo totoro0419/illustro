@@ -9,7 +9,7 @@ const out = process.env.R2_UI_EVIDENCE || '/tmp/illustro-r2-ui';
 const baseline = process.env.R2_UI_BASELINE === '1';
 const namespace = process.env.R2_UI_NAMESPACE;
 const expectedCommit = process.env.EXPECTED_COMMIT_SHA;
-const macroName = '前の作品から使っているブラシを準備して、線画と塗りの位置を比べるための長い名前の操作セット';
+const macroName = '前の作品から使っているブラシを準備して、線画と塗りの位置を比べるための長い名前の操作セットを仕上げと見直しで使い分ける調整手順の記録';
 const missingBrush = 'brush:imported-brush-no-longer-installed';
 const browser = await chromium.launch({
   executablePath: process.env.R2_CHROMIUM,
@@ -47,7 +47,11 @@ for (const [width,height] of viewports) for (const colorScheme of ['light','dark
       row.checks[name] = {pass:false, error:String(error).slice(0,900)};
       console.error(key,name,String(error).split('\n')[0]);
       const modal=page.locator('dialog:modal');
-      if(await modal.count())await page.keyboard.press('Escape');
+      if(await modal.count()){
+        const dismiss=modal.first().getByRole('button',{name:/^(閉じる|キャンセル)$/}).first();
+        if(await dismiss.isVisible())await dismiss.click().catch(()=>{});
+        else await page.keyboard.press('Escape');
+      }
     }
     console.log(key,name,row.checks[name].pass?'pass':'fail');
   };
@@ -251,8 +255,8 @@ for (const [width,height] of viewports) for (const colorScheme of ['light','dark
     await click('#allFeatures');
     await click('#commandSearchOpen');
     await loc('#commandSearchDialog input').fill('前の作品から使っている');
-    const reveal=loc('.c04-command-reveal:not([hidden])');
-    await reveal.tap();
+    const needsReveal=await loc('.c04-command-run strong').evaluate(el=>el.scrollHeight>el.clientHeight+1);
+    if(needsReveal)await loc('.c04-command-reveal:not([hidden])').tap();
     const full=await loc('.c04-command-run strong').evaluate(el=>({
       text:el.textContent,clip:el.scrollHeight>el.clientHeight+1,
     }));
@@ -267,7 +271,7 @@ for (const [width,height] of viewports) for (const colorScheme of ['light','dark
     assert((await macro.locator('.c04-macro-step label').innerText()).includes('見つからないブラシ'));
     await macro.getByText('使えない手順の詳細',{exact:true}).click();
     assert.equal(await macro.locator('code').innerText(),missingBrush);
-    return {expanded:full.text,diagnosticPreserved:true};
+    return {fullName:full.text,usedExpansion:needsReveal,diagnosticPreserved:true};
   });
   await checkpoint('drawing-and-undo', async()=>{
     await click('#paint');

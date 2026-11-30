@@ -1,4 +1,5 @@
 import {toolConfirmation} from '../ui/toolConfirmation';
+import {icon} from '../ui/icons';
 import {appConfirm,appPrompt} from '../ui/appDialogs';
 /** C06 selection workbench. Paint and geometry are intentionally different modes. */
 import type {BrushSurface} from '../brushSurface';
@@ -373,10 +374,14 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     callbacks.getSurface()?.setSelectionMode(false);
     refresh();overlayPath();
   }
-  for(const [name,label] of [
-    ['rectangle','四角形'],['ellipse','楕円'],['lasso','投げ縄'],['magnetic','輪郭に吸い付く投げ縄'],['polygon','多角形']
+  for(const [name,label,glyph] of [
+    ['rectangle','四角形','selectRectangle'],['ellipse','楕円','selectEllipse'],['lasso','投げ縄','selectLasso'],
+    ['magnetic','輪郭に吸い付く投げ縄','selectMagnetic'],['polygon','多角形','selectPolygon']
   ] as const){
-    const button=asButton(label,()=>arm(name));shapeButtons.set(name,button);tools.append(button);
+    const button=asButton(label,()=>arm(name));
+    const pictogram=document.createElement('span');pictogram.innerHTML=icon(glyph);
+    button.prepend(pictogram);
+    shapeButtons.set(name,button);tools.append(button);
   }
   const undoPoint=asButton('直前の点を戻す',()=>{
     if(tool==='polygon'){points.pop();overlayPath();refresh();}

@@ -2878,7 +2878,7 @@ async function applyGeometry(){
   await reloadGeometryProjection();scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);
   byId('status').textContent='作品を'+w+'×'+h+'pxに変更しました。元に戻すこともできます。';
  }catch(error){byId('geometryStatus').textContent=error instanceof Error?error.message:'変更できませんでした。';}
- finally{canvas.style.pointerEvents='';geometryBusy=false;if(surface===drawing)drawing.setInputBarrier(false);byId<HTMLButtonElement>('geometryApply').disabled=false;updateHistoryButtons();updateQa();}
+ finally{canvas.style.pointerEvents='';geometryBusy=false;if(surface===drawing)drawing.setInputBarrier(false);byId<HTMLButtonElement>('geometryApply').disabled=false;updateHistoryButtons();updateQa();c06ClipboardUI?.refresh();}
 }
 byId('geometryApply').onclick=()=>{void applyGeometry();};
 
@@ -3299,7 +3299,12 @@ byId<HTMLButtonElement>('addLayerPage').onclick=()=>byId<HTMLButtonElement>('add
 historyNavigation=new HistoryNavigation({
   admit:direction=>{const change=direction==='undo'?controller.undo():controller.redo();surface?.admitHistory(change);admittedHistoryChanges.push(change);},
   prepare:async()=>{await surface?.prepareHistory();},apply:applyHistoryBatch,
-  state:()=>{historyPending=historyNavigation?.pending??false;surface?.setInputBarrier(historyPending);if(!historyPending)surface?.resumeHistory();updateHistoryButtons();updatePersistenceDisplay();updateQa();},
+  state:()=>{
+    const pending=historyNavigation?.pending??false;
+    if(historyPending!==pending){historyPending=pending;c06ClipboardUI?.refresh();}
+    surface?.setInputBarrier(historyPending);if(!historyPending)surface?.resumeHistory();
+    updateHistoryButtons();updatePersistenceDisplay();updateQa();
+  },
   failed:(message,unprocessed)=>{
     // Preparation can fail before applyHistoryBatch owns the admitted changes.
     // Refused capacity requests have no admitted change and must keep the queue.

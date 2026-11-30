@@ -143,3 +143,6 @@ details[data-tool-panel="transform"]:not([data-transform-active]) > .tool-confir
 .gradient-map-stops { display:flex; flex-wrap:wrap; gap:6px; }
 .gradient-map-stops button { min-height:44px; min-width:52px; border-block-start:5px solid var(--stop-color); }
 .gradient-map-stops button[aria-pressed=true] { background:var(--a-accent-soft); }
+
+.selection-shapes button { display:flex; align-items:center; gap:5px; text-align:start; }
+.selection-shapes svg { flex:none; width:18px; height:18px; }

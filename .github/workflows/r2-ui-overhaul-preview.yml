@@ -3,6 +3,13 @@ name: Verify and publish isolated R2 UI preview
 on:
   push:
     branches: [implementation/r2-ui-overhaul]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'prototypes/brush-rt/**'
+      - 'scripts/r2-ui-overhaul/**'
+      - 'scripts/prepare-r2-preview.mjs'
+      - '.github/workflows/r2-ui-overhaul-preview.yml'
   workflow_dispatch:
 
 permissions:
