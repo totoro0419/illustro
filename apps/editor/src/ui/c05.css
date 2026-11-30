@@ -86,3 +86,5 @@ body.illustro-focus-mode .c05-reference-layer{display:none}
 .c05-asset-panel :is(.c05-asset-search,.c05-asset-actions)>label {
   min-width:0; display:grid; gap:4px; font-size:13px;
 }
+.c05-asset-name { min-height:44px; min-width:0; text-align:start; font-weight:650; overflow-wrap:anywhere; }
+.c05-asset-name[aria-pressed=true] { background:var(--a-accent-soft); }

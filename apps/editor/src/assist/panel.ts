@@ -22,13 +22,16 @@ type RequestSettings=AssistRequest extends infer T?T extends AssistRequest?Omit<
 export function installImageAssist(host:HTMLElement,capture:(kind:Kind)=>Promise<AssistFrame>){
   const open=document.createElement('button');open.type='button';open.textContent='画像から候補を出す';host.append(open);
   const show=()=>{
-    const dialog=document.createElement('dialog');dialog.className='export-dialog';dialog.setAttribute('aria-label','画像から候補を出す');
-    const panel=document.createElement('section');panel.className='c06-clipboard-grid';
+    const dialog=document.createElement('dialog');dialog.className='export-dialog image-assist-dialog';dialog.setAttribute('aria-label','画像から候補を出す');
+    const panel=document.createElement('section');panel.className='image-assist-layout';
     const title=document.createElement('h2');title.textContent='画像から候補を出す';
     const intro=document.createElement('p');intro.textContent='色や透明な部分をこの端末だけで調べます。案を選ぶまでは作品に反映されません。';
-    const activeLayer=document.createElement('p');panel.append(title,intro,activeLayer);
-    const mode=selectField(panel,'補助の内容',[['area','範囲の候補'],['color','パレットから色の候補'],['specks','ごみ取り・名前の候補']]);
-    const target=selectField(panel,'解析する範囲',[['whole','対象全体'],['selected','現在の選択範囲内']]);
+    const activeLayer=document.createElement('p');
+    const settings=document.createElement('div');settings.className='image-assist-settings';
+    const header=document.createElement('header');header.append(title,intro,activeLayer);
+    panel.append(header);
+    const mode=selectField(settings,'補助の内容',[['area','範囲の候補'],['color','パレットから色の候補'],['specks','ごみ取り・名前の候補']]);
+    const target=selectField(settings,'解析する範囲',[['whole','対象全体'],['selected','現在の選択範囲内']]);
     const area=document.createElement('div'),color=document.createElement('div'),repair=document.createElement('div');
     const tolerance=numberField(area,'色を拾う幅',32,1,160),combine=selectField(area,'選択への反映',[
       ['replace','置き換える'],['add','追加する'],['subtract','引く']
@@ -51,7 +54,24 @@ export function installImageAssist(host:HTMLElement,capture:(kind:Kind)=>Promise
       const figure=document.createElement('figure'),caption=document.createElement('figcaption');
       caption.textContent=label;figure.append(canvas,caption);return figure;
     }
+    const comparison=document.createElement('div');comparison.className='image-assist-comparison';
+    const compareButtons=document.createElement('div');compareButtons.className='image-assist-compare-buttons';
+    const choosePreview=(candidate:boolean)=>{
+      images.dataset.preview=candidate?'candidate':'source';
+      [...compareButtons.querySelectorAll('button')].forEach((item,i)=>item.setAttribute('aria-pressed',String((i===1)===candidate)));
+    };
+    const sourceButton=document.createElement('button'),candidateButton=document.createElement('button');
+    sourceButton.type=candidateButton.type='button';
+    sourceButton.textContent='元の画像';candidateButton.textContent='候補';
+    sourceButton.onclick=()=>choosePreview(false);candidateButton.onclick=()=>choosePreview(true);
+    candidateButton.disabled=true;
+    compareButtons.append(sourceButton,candidateButton);
     images.append(figure(before,'元の画像'),figure(after,'候補'));
+    comparison.append(compareButtons,images);choosePreview(false);
+    new MutationObserver(()=>{
+      candidateButton.disabled=after.hidden===true;
+      if(candidateButton.disabled)choosePreview(false);
+    }).observe(after,{attributes:true,attributeFilter:['hidden']});
     const areaMode=selectField(area,'範囲の出し方',[['connected','似た色でつながる範囲'],['examples','残す部分と外す部分の例から学習']]);
     const x=numberField(area,'起点・例の位置 X',0,0,8191),y=numberField(area,'起点・例の位置 Y',0,0,8191);
     const exampleOptions=document.createElement('div');exampleOptions.className='c06-clipboard-grid';exampleOptions.hidden=true;
@@ -64,7 +84,7 @@ export function installImageAssist(host:HTMLElement,capture:(kind:Kind)=>Promise
     const gallery=document.createElement('div');gallery.className='assist-previews';color.append(gallery);
     const styles=[['tone','明暗に合わせる'],['accent','中間色を強める'],['shadow','陰影を深める'],['light','光を強調する']] as const;
     let colorSession=0;
-    panel.append(area,color,repair,images);
+    settings.append(area,color,repair);panel.append(comparison,settings);
     let generation=0,frame:AssistFrame|null=null,result:AssistResult|null=null;
     let worker:Worker|null=null,stopJob:(()=>void)|null=null;
     let spotChecks:HTMLInputElement[]=[],nameChecks:HTMLInputElement[]=[];
@@ -274,8 +294,8 @@ export function installImageAssist(host:HTMLElement,capture:(kind:Kind)=>Promise
       dialog.close();
     },status);
     const reload=button('対象を読み込み直す',load,status),close=button('閉じる',()=>dialog.close(),status);
-    const actions=document.createElement('div');actions.className='box-actions';actions.append(analyze,apply,reload,close);
-    panel.append(actions,status);dialog.append(panel);document.body.append(dialog);dialog.showModal();
+    const actions=document.createElement('div');actions.className='box-actions image-assist-actions';actions.append(analyze,apply,reload,close,status);
+    panel.append(actions);dialog.append(panel);document.body.append(dialog);dialog.showModal();
     mode.onchange=()=>{visible(current());void load().catch(error=>{status.textContent=String(error.message??error);});};
     reference.onchange=async()=>{
       const file=reference.files?.[0];

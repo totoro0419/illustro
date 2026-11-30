@@ -524,10 +524,26 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
         if(dialog.open)dialog.close();
         if(isConfiguring){quick.hidden=false;quickButton.setAttribute('aria-expanded','true');}
       };
-      row.append(run,pin);results.append(row);
+      const reveal=document.createElement('button');
+      reveal.type='button';reveal.className='c04-command-reveal';reveal.hidden=true;
+      reveal.textContent='操作名をすべて見る';reveal.setAttribute('aria-expanded','false');
+      reveal.onclick=()=>{
+        const expanded=row.toggleAttribute('data-full-name');
+        reveal.setAttribute('aria-expanded',String(expanded));
+        reveal.textContent=expanded?'操作名を折りたたむ':'操作名をすべて見る';
+      };
+      row.append(run,pin,reveal);results.append(row);
     }
+    requestAnimationFrame(checkNames);
     status.textContent=sorted.length?sorted.length+'件見つかりました。':'一致する機能はありません。';
   }
+  const checkNames=()=>{
+    for(const row of results.querySelectorAll<HTMLElement>('.c04-command-result:not([data-full-name])')){
+      const name=row.querySelector('strong'),reveal=row.querySelector<HTMLButtonElement>('.c04-command-reveal');
+      if(name&&reveal&&name.clientHeight)reveal.hidden=name.scrollHeight<=name.clientHeight+1;
+    }
+  };
+  new ResizeObserver(checkNames).observe(results);
   field.addEventListener('input',renderSearch);
   field.addEventListener('keydown',e=>{
     if(e.isComposing)return;

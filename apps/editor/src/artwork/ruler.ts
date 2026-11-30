@@ -16,7 +16,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
 }>){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.toolPanel='rulers';
   const heading=document.createElement('summary');heading.textContent='定規・ガイド';
-  const fields=document.createElement('div');fields.className='c06-clipboard-grid';
+  const fields=document.createElement('div');fields.className='shape-gradient-fields';
   const output=document.createElement('output');output.setAttribute('role','status');
   const target=document.createElement('output');target.setAttribute('aria-live','polite');
   const selected=selectField(fields,'作品の定規',[] as [string,string][]);

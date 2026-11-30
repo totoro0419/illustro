@@ -273,7 +273,7 @@ export class ArtworkClipboard {
   }
   async paste(
     controller:EditorController,
-    placement:'center'|'original'|Readonly<{x:number;y:number}>='center'
+    placement:'center'|'original'|Readonly<{x:number;y:number;confirmed?:true}>='center'
   ){
     let record=this.item;
     if(!record)throw Error('先にコピーしてください。');
@@ -357,7 +357,12 @@ export class ArtworkClipboard {
       const missingLinks=record.editable.layers.some(({layer})=>layer.imageLink?.kind==='instance'&&!ids.has(layer.imageLink.sourceId));
       const detached=clipLoss?'別のレイヤーへのクリッピングは、元になるレイヤーがコピーに含まれないため引き継げません。':'';
       const originals=record.editable.layers.some(entry=>entry.transform)?'変形を再編集できるように、非表示の原本も一緒に置きます。':'';
-      if(!await appConfirm(`レイヤー ${ids.size} 枚を位置 (${x}, ${y}) に貼り付けます。レイヤー設定・マスク・文字・パスを保持します。元作品のUndo履歴は含みません。${originals}${hasRegions?'確認した線画の版も保持します。':''}${detached}${fontNotice}${missingLinks?'元が見つからない複製は現在の画像を埋め込みます。':''}`))
+      const copiedLayer=record.editable.layers[0]?.layer;
+      const alreadyConfirmed=custom?.confirmed===true&&record.sourceDocumentId===root.documentId&&
+        !convert&&ids.size===1&&record.editable.groups.length===0&&!!copiedLayer&&
+        !copiedLayer.editable&&!copiedLayer.vectorMask&&!copiedLayer.blend&&!copiedLayer.deformation&&
+        !copiedLayer.lineRegions&&!copiedLayer.imageLink&&!copiedLayer.clipSourceId&&fontIds.size===0;
+      if(!alreadyConfirmed&&!await appConfirm(`レイヤー ${ids.size} 枚を位置 (${x}, ${y}) に貼り付けます。レイヤー設定・マスク・文字・パスを保持します。元作品のUndo履歴は含みません。${originals}${hasRegions?'確認した線画の版も保持します。':''}${detached}${fontNotice}${missingLinks?'元が見つからない複製は現在の画像を埋め込みます。':''}`))
         throw Error('貼り付けを取り消しました。');
       const place=(pixels:Uint8Array|RasterPixelTiles)=>{
         if('tiles' in pixels)return {...pixels,x,y,width:record.width,height:record.height};

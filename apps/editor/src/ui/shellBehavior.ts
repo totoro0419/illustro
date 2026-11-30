@@ -98,6 +98,29 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(!byId<HTMLElement>('allFeaturesPanel').hidden)positionFeature();
   };
   const layerMenu=byId('layerActionsMenu'),layerTrigger=byId<HTMLButtonElement>('layerSettingsTrigger');
+  const layerDetails=[byId<HTMLDetailsElement>('layerComps'),byId<HTMLDetailsElement>('layerVectorMask')];
+  const layerDetailBack=document.createElement('button');
+  layerDetailBack.type='button';layerDetailBack.textContent='レイヤー操作に戻る';
+  layerDetailBack.className='layer-detail-back';layerDetailBack.hidden=true;
+  layerMenu.prepend(layerDetailBack);
+  let activeLayerDetail:HTMLDetailsElement|null=null;
+  function showLayerDetail(next:HTMLDetailsElement|null){
+    const previous=activeLayerDetail;activeLayerDetail=next;
+    for(const detail of layerDetails){
+      detail.classList.toggle('layer-focused-detail',detail===next);
+      detail.open=detail===next;
+    }
+    layerMenu.classList.toggle('layer-detail-active',!!next);
+    layerDetailBack.hidden=!next;
+    layerMenu.scrollTop=0;
+    if(previous&&!next&&layerMenu.matches(':popover-open'))previous.querySelector('summary')?.focus({preventScroll:true});
+  }
+  layerDetailBack.onclick=()=>showLayerDetail(null);
+  for(const detail of layerDetails)detail.querySelector('summary')!.addEventListener('click',event=>{
+    event.preventDefault();
+    showLayerDetail(detail);
+    if(event.detail===0)layerDetailBack.focus({preventScroll:true});
+  });
   const positionLayerMenu=()=>{
     const box=page.getBoundingClientRect();
     layerMenu.style.left=Math.max(8,box.left+8)+'px';
@@ -108,6 +131,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   };
   layerMenu.addEventListener('beforetoggle',event=>{
     if((event as ToggleEvent).newState==='open')positionLayerMenu();
+    else showLayerDetail(null);
   });
   window.addEventListener('resize',()=>{if(layerMenu.matches(':popover-open'))positionLayerMenu();});
   const setLayerPage=(open:boolean,keyboardNavigation=false)=>{
@@ -127,6 +151,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   vectorMask.addEventListener('illustro:open-layer-settings',()=>{
     if(!layerOpen||!dockOpen)setLayerPage(true);
     if(!layerMenu.matches(':popover-open'))layerMenu.showPopover({source:layerTrigger});
+    showLayerDetail(vectorMask);
   });
   const close=(focus=false)=>{
     if(layerMenu.matches(':popover-open'))layerMenu.hidePopover();
@@ -459,6 +484,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(event.target instanceof Element&&event.target.closest('.workspace-details-pane,#quickControllerPanel'))return;
     if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog:modal,#viewActions:popover-open,.workspace-options:popover-open,#quickControllerPanel:not([hidden])'))return;
     if(layerMenu.matches(':popover-open')){
+      if(activeLayerDetail){showLayerDetail(null);event.preventDefault();return;}
       layerMenu.hidePopover();layerTrigger.focus({preventScroll:true});event.preventDefault();return;
     }
     if(resizing){finish(true);event.preventDefault();return;}

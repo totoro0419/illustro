@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -7,6 +7,10 @@ const {chromium} = require(process.env.RT_PLAYWRIGHT_PATH || 'playwright');
 const base = process.env.R2_UI_URL || 'http://127.0.0.1:4173/';
 const out = process.env.R2_UI_EVIDENCE || '/tmp/illustro-r2-ui';
 const baseline = process.env.R2_UI_BASELINE === '1';
+const namespace = process.env.R2_UI_NAMESPACE;
+const expectedCommit = process.env.EXPECTED_COMMIT_SHA;
+const macroName = '前の作品から使っているブラシを準備して、線画と塗りの位置を比べるための長い名前の操作セット';
+const missingBrush = 'brush:imported-brush-no-longer-installed';
 const browser = await chromium.launch({
   executablePath: process.env.R2_CHROMIUM,
   channel: process.env.R2_CHROMIUM ? undefined : 'chrome',
@@ -19,6 +23,16 @@ for (const [width,height] of viewports) for (const colorScheme of ['light','dark
   const key = width+'x'+height+'-'+colorScheme;
   const context = await browser.newContext({viewport:{width,height}, colorScheme, hasTouch: width < 900, locale:'ja-JP'});
   const page = await context.newPage();
+  if(!baseline && width===390 && colorScheme==='light')await page.addInitScript(({namespace,macroName,missingBrush})=>{
+    const key='illustro.macros.simple.v1';
+    localStorage.setItem(namespace?namespace+':local:'+key:key,JSON.stringify({
+      schema:'illustro.macros.simple',version:1,items:[{id:'fixture-missing-brush',name:macroName,steps:[missingBrush]}],
+    }));
+  },{namespace,macroName,missingBrush});
+  if(namespace)await page.addInitScript(()=>{
+    localStorage.setItem('ui-audit-unscoped-local','legacy');
+    sessionStorage.setItem('ui-audit-unscoped-session','legacy');
+  });
   page.setDefaultTimeout(9000);
   const row = {key, checks:{}, errors:[]};
   all.push(row);
@@ -29,9 +43,27 @@ for (const [width,height] of viewports) for (const colorScheme of ['light','dark
   };
   const loc = selector=>page.locator(selector).first();
   const click = selector=>loc(selector).click();
+  const choose = async (selector,value) => {
+    const source=loc(selector);
+    if(await source.isVisible())await source.selectOption(value);
+    else{
+      const trigger=source.locator('xpath=following-sibling::button[contains(@class,"workspace-choice")][1]');
+      await trigger.click();
+      const key=await trigger.getAttribute('aria-controls');
+      const index=await source.evaluate((element,value)=>Array.from(element.options).findIndex(option=>option.value===value),value);
+      assert(index>=0,'Missing option '+value);
+      await page.locator('[id="'+key+'-'+index+'"]').click();
+    }
+    assert.equal(await source.inputValue(),value);
+  };
   const box = selector=>loc(selector).boundingBox();
   const snap = item=>page.screenshot({path:out+'/'+key+'-'+item+'.png'});
   await checkpoint('create', async()=>{
+    if(expectedCommit){
+      const response=await page.request.get(new URL('release.json',base).href);
+      assert(response.ok(),'release.json returned '+response.status());
+      assert.equal((await response.json()).sourceCommit,expectedCommit);
+    }
     await page.goto(base+'?backend=webgl2', {waitUntil:'domcontentloaded',timeout:30000});
     await click('#ihStart');
     const size = loc('#ihCanvasSetup');
@@ -63,7 +95,7 @@ for (const [width,height] of viewports) for (const colorScheme of ['light','dark
     continue;
   }
   await checkpoint('panel-details', async()=>{
-    const viewport=()=>loc('#canvas').evaluate(el=>({scale:el.parentElement.style.transform,zoom:document.querySelector('#zoomPercent').value}));
+    const viewport=()=>loc('#canvas').evaluate(el=>({view:JSON.parse(el.dataset.view||'null'),zoom:document.querySelector('#zoomPercent').value}));
     const reveal = async()=>{
       if (!await loc('#brushPage').isVisible()) await click('#dockCompactToggle');
       if (await loc('#brushPage').getAttribute('aria-expanded')!=='true') await click('#brushPage');
@@ -85,7 +117,10 @@ for (const [width,height] of viewports) for (const colorScheme of ['light','dark
     if (colorScheme==='light') await snap('brush-details');
     await click('.workspace-details-pane:not([hidden]) header button');
     if (!baseline) {
-      assert.equal((await viewport()).zoom,before.zoom);
+      const viewAfter=await viewport();
+      assert.equal(viewAfter.zoom,before.zoom);
+      assert.equal(viewAfter.view?.panX,before.view?.panX);
+      assert.equal(viewAfter.view?.panY,before.view?.panY);
       assert(await loc('.brush-detail-open').isVisible());
     }
     return {initial,canvas,dock,aside,splitter,before,after:await viewport()};
@@ -132,6 +167,76 @@ for (const [width,height] of viewports) for (const colorScheme of ['light','dark
       await click('#geometryCancel');
     }
   });
+  if(!baseline)await checkpoint('panel-list-and-hit-targets',async()=>{
+    const panel=await loc('#rightDock').getAttribute('data-panel');
+    await click('#allFeatures');
+    await click('#workspaceToggle');
+    assert.equal(await loc('#rightDock').getAttribute('data-panel'),panel);
+    await click('#workspacePanelBack');
+    await click('#featuresClose');
+    assert.equal(await loc('#rightDock').getAttribute('data-panel'),panel);
+    if(width<900){
+      assert(!(await loc('#splitter').isVisible()));
+      for(const id of ['paint','erase','smartFill','selection','transform','shapes','rulers']){
+        const tool=loc('#'+id);
+        await tool.scrollIntoViewIfNeeded();
+        await tool.tap();
+        const hit=await tool.evaluate(e=>{
+          const {x,y,width,height}=e.getBoundingClientRect();
+          return e.contains(document.elementFromPoint(x+width/2,y+height/2));
+        });
+        assert(hit,id+' is obstructed');
+      }
+    }else{
+      const splitter=loc('#splitter');
+      const old=await splitter.getAttribute('aria-valuenow');
+      await splitter.focus();await page.keyboard.press('ArrowLeft');
+      assert.notEqual(await splitter.getAttribute('aria-valuenow'),old);
+      await page.keyboard.press('Home');
+    }
+    return {panel};
+  });
+  if(!baseline)await checkpoint('shape-controls',async()=>{
+    await click('#shapes');
+    const region='[data-tool-panel="shapes"]';
+    const type=region+' .shape-gradient-fields select';
+    const fields=loc(region+' .shape-gradient-fields');
+    const selects=fields.locator('select');
+    for(const shape of ['rectangle','rounded','polygon','ellipse','polyline','bezier']){
+      const selector=region+' select:has(option[value="rectangle"])';
+      await choose(selector,shape);
+      const selected=loc(selector);
+      const picker=selected.locator('xpath=following-sibling::button[contains(@class,"workspace-choice")][1]');
+      const bounds=await picker.boundingBox();
+      assert(bounds?.width>=120,shape+' picker is too narrow');
+    }
+    await choose(type,'gradient');
+    assert(!(await selects.nth(1).evaluate(el=>el.parentElement.checkVisibility())));
+    await choose(type,'shape');
+    return {shapes:6};
+  });
+  if(!baseline && width===390 && colorScheme==='light')await checkpoint('long-command-and-missing-macro',async()=>{
+    await click('#allFeatures');
+    await click('#commandSearchOpen');
+    await loc('#commandSearchDialog input').fill('前の作品から使っている');
+    const reveal=loc('.c04-command-reveal:not([hidden])');
+    await reveal.tap();
+    const full=await loc('.c04-command-run strong').evaluate(el=>({
+      text:el.textContent,clip:el.scrollHeight>el.clientHeight+1,
+    }));
+    assert.equal(full.text,macroName);assert(!full.clip);
+    await loc('#commandSearchDialog input').fill('操作セットを記録・再生');
+    await page.getByRole('button',{name:/^操作セットを記録・再生/}).first().click();
+    if(await loc('#allFeaturesPanel').isVisible())await click('#featuresClose');
+    const macro=loc('.c04-simple-macros');
+    await macro.locator('[role=combobox]').first().click();
+    await page.getByRole('option',{name:/^前の作品から使っている/}).click();
+    assert(await macro.getByRole('button',{name:'実行',exact:true}).isDisabled());
+    assert((await macro.locator('.c04-macro-step label').innerText()).includes('見つからないブラシ'));
+    await macro.getByText('使えない手順の詳細',{exact:true}).click();
+    assert.equal(await macro.locator('code').innerText(),missingBrush);
+    return {expanded:full.text,diagnosticPreserved:true};
+  });
   await checkpoint('drawing-and-undo', async()=>{
     await click('#paint');
     const canvas=loc('#canvas');
@@ -153,6 +258,42 @@ for (const [width,height] of viewports) for (const colorScheme of ['light','dark
     await click('#undo');
     await page.waitForFunction(old=>document.querySelector('#canvas')?.dataset.revisionId!==old,current);
     return {samplesMs:timings};
+  });
+  if(!baseline && width===1280 && colorScheme==='light')await checkpoint('save-and-reopen',async()=>{
+    const canvas=loc('#canvas');
+    const original=await canvas.getAttribute('data-document-id'),revision=await canvas.getAttribute('data-revision-id');
+    const download=page.waitForEvent('download');
+    await click('#save');
+    const downloaded=await download;
+    const content=await readFile(await downloaded.path());
+    assert(content.length>32);
+    await click('#fileActionsOpen');await click('#new');await click('#ihNewCreate');
+    await page.waitForFunction(id=>document.querySelector('#canvas')?.dataset.documentId!==id,original);
+    await click('#fileActionsOpen');
+    await loc('#openFile').setInputFiles({name:downloaded.suggestedFilename(),mimeType:'application/octet-stream',buffer:content});
+    await page.waitForFunction(value=>document.querySelector('#canvas')?.dataset.documentId===value,original);
+    assert.equal(await canvas.getAttribute('data-revision-id'),revision);
+    return {bytes:content.length,revision};
+  });
+  if(namespace && width===1280 && colorScheme==='light')await checkpoint('storage-isolation',async()=>{
+    const details=await page.evaluate(async ns=>{
+      const databases=(await indexedDB.databases()).map(database=>database.name).filter(Boolean);
+      const folders=[];
+      for await(const [name] of await navigator.storage.getDirectory())folders.push(name);
+      const registrations=(await navigator.serviceWorker.getRegistrations()).map(registration=>new URL(registration.scope).pathname);
+      const cacheNames=await caches.keys();
+      return {legacyLocal:localStorage.getItem('ui-audit-unscoped-local'),
+        legacySession:sessionStorage.getItem('ui-audit-unscoped-session'),
+        databases,folders,registrations,cacheNames,storageNamespace:ns};
+    },namespace);
+    assert.equal(details.legacyLocal,null);
+    assert.equal(details.legacySession,null);
+    assert(details.databases.some(name=>name.startsWith(namespace+'-')));
+    assert(details.databases.every(name=>name.startsWith(namespace+'-')));
+    assert(details.folders.includes(namespace));
+    assert(details.registrations.some(path=>path===new URL(base).pathname));
+    assert(details.cacheNames.some(name=>name.startsWith('illustro-preview-cache:'+namespace+':')));
+    return details;
   });
   await context.close();
 }

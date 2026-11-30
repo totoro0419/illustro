@@ -8,7 +8,7 @@ type Actions=Readonly<{
   copy:(merged:boolean,selection:boolean,embedFonts?:boolean)=>Promise<void>;
   copyGroup:(embedFonts?:boolean)=>Promise<void>;
   cut:()=>Promise<void>;
-  paste:(placement:'center'|'original'|Readonly<{x:number;y:number}>)=>Promise<void>;
+  paste:(placement:'center'|'original'|Readonly<{x:number;y:number;confirmed?:true}>)=>Promise<void>;
   getView:()=>Readonly<{drawing:BrushSurface;width:number;height:number}>|null;
   exportPng:()=>Promise<void>;
   importFile:(file:File)=>Promise<void>;
@@ -111,7 +111,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       overlay.addEventListener(name,event=>event.stopPropagation());
     function position(){
       const live=actions.getView();
-      if(!live||!placementOverlay||clipboard.snapshotId!==originalId||!actions.canEdit()){
+      if(!live||live.drawing!==view!.drawing||!placementOverlay||clipboard.snapshotId!==originalId||!actions.canEdit()){
         closePlacement();return;
       }
       const base=live.drawing.documentToScreen({x,y});
@@ -193,12 +193,12 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
     cancel.onclick=cleanup;
     commit.onclick=async()=>{
       if(working)return;
-      if(clipboard.snapshotId!==originalId||!actions.canEdit()){
+      if(clipboard.snapshotId!==originalId||actions.getView()?.drawing!==view!.drawing||!actions.canEdit()){
         cleanup();message.textContent='コピー元や作品が変わったため、貼り付けを中止しました。';return;
       }
       working=true;commit.disabled=cancel.disabled=true;
       try{
-        await actions.paste({x,y});
+        await actions.paste({x,y,confirmed:true});
         message.textContent='選んだ位置に画像を貼り付けました。';
         cleanup();refresh();
       }catch(error){

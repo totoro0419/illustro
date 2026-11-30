@@ -1042,7 +1042,6 @@ function editLayerBlend(){
   stopMaskInspection();
   updateVectorMaskControls();
   if(drawing.inspectedLayer)drawing.setSoloLayer(null);
-  shellUi.setLayerPage(false);
   const root=artwork.root,clip=root.clippingSource(layer.id);
   const stages=[
     layer.deformation?'変形した絵と、その上に描いた線':layer.editable?'編集できる図形・文字・グラデーション':'レイヤーの絵',
@@ -1075,7 +1074,7 @@ function editLayerBlend(){
     cache.set(kind,loading);return loading;
   };
   const dialog=openLayerBlendDialog({
-    title:layer.name,stages,sampleTone,selectionMask:()=>{
+    title:layer.name,anchor:byId('layerBlendMode'),stages,sampleTone,selectionMask:()=>{
       const selection=c06Selection?.active();return selection?selectionAsLayerMask(selection):null;
     },
     current:{blend:layer.blend??{mode:'normal',space:'encoded',seed:parseInt(layer.id.slice(-8),16)>>>0},opacity:layer.opacity},
@@ -2677,7 +2676,8 @@ function openArtworkHistory(){
   function clearPreviews(){
     for(const dispose of disposePreviews.splice(0))dispose();
     for(const url of urls.splice(0))URL.revokeObjectURL(url);
-    previews.replaceChildren();
+    previews.replaceChildren();compareTabs.replaceChildren();compareTabs.hidden=true;
+    dialog.classList.remove('history-display-comparison');
   }
   function appendEntries(){
     const page=entries.slice(shown,shown+200);
@@ -2698,6 +2698,7 @@ function openArtworkHistory(){
   label.append(list);
   status.setAttribute('aria-live','polite');
   previews.className='artwork-history-previews';
+  const compareTabs=document.createElement('div');compareTabs.className='history-compare-tabs';compareTabs.hidden=true;
   appendEntries();
   list.value=head;
   const update=()=>{
@@ -2754,6 +2755,7 @@ function openArtworkHistory(){
     clearPreviews();
     status.textContent=fullResolution?'原寸画像を準備しています。':'表示用の比較画像を準備しています。';
     try{
+      const views:ReturnType<typeof createHistoryComparison>[]=[];
       for(const [revision,caption] of [[head,'現在'],[id,'選んだ時点']] as const){
         if(!dialog.open||request!==token)return;
         const result=fullResolution
@@ -2761,10 +2763,23 @@ function openArtworkHistory(){
           :await historyComparisonPreview(artwork,revision);
         if(!dialog.open||request!==token)return;
         const url=URL.createObjectURL(result.blob);urls.push(url);
-        const preview=createHistoryComparison(url,caption,result.width,result.height);
+        const preview=createHistoryComparison(url,caption,result.width,result.height,state=>{
+          for(const other of views)if(other!==preview)other.setView(state);
+        });
+        views.push(preview);
         disposePreviews.push(preview.dispose);
-        previews.append(preview.figure);
       }
+      const choose=(index:number)=>{
+        views.forEach((view,i)=>view.figure.toggleAttribute('data-current',i===index));
+        [...compareTabs.querySelectorAll('button')].forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
+      };
+      compareTabs.replaceChildren(...views.map((view,i)=>{
+        const button=document.createElement('button');
+        button.type='button';button.textContent=view.figure.querySelector('figcaption')?.textContent??'';
+        button.onclick=()=>choose(i);return button;
+      }));
+      previews.append(...views.map(view=>view.figure));
+      compareTabs.hidden=false;choose(0);dialog.classList.add('history-display-comparison');
       status.textContent=fullResolution?'原寸画像で比較しています。':
         '軽量な縮小画像で比較中です。細部は「原寸で比較」で確認できます。';
     }catch(error){
@@ -2775,7 +2790,7 @@ function openArtworkHistory(){
   };
   compare.onclick=()=>{void displayComparison(false);};
   compareFull.onclick=()=>{void displayComparison(true);};
-  form.append(title,pinnedTitle,pinned,morePinned,label,note,more,compare,compareFull,restore,pin,branch,close,partial,status,previews,settings);
+  form.append(title,pinnedTitle,pinned,morePinned,label,note,more,compare,compareFull,restore,pin,branch,close,partial,status,compareTabs,previews,settings);
   dialog.className='export-dialog artwork-history-dialog artwork-history-panel';
   dialog.setAttribute('aria-label','作品の履歴');
   dialog.append(form);
@@ -3360,7 +3375,7 @@ document.addEventListener('keydown',e=>{
   if(!documentReady||!surface||(surface.inputActive&&!historyPending)||geometryBusy||(!available&&!historyPending))return;e.preventDefault();performHistory(direction);
 });
 
-const renderBrushCatalog=installBrushCatalogView(byId('brush'));
+const {render:renderBrushCatalog,details:brushDetails}=installBrushCatalogView(byId('brush'));
 function refreshBrushOptions(){
  if(!surface)return;
  const search=byId<HTMLInputElement>('brushSearch').value;
@@ -5018,19 +5033,31 @@ installWetPad(byId('referenceBoxBody'),{
   }),
 });
 // Reuse the isolated drawing pad for both brush and wet settings; it does not touch the document.
-function openSharedBrushTestPad(){
-  shellUi.openBox('referenceBox');
-  const panel=byId<HTMLDetailsElement>('sharedBrushTestPad');
-  panel.open=true;
-  panel.scrollIntoView({block:'nearest'});
+const trialPad=byId<HTMLDetailsElement>('sharedBrushTestPad');
+const trialPadSlot=document.createComment('reference-panel brush pad');
+trialPad.before(trialPadSlot);
+function openSharedBrushTestPad(inBrushSettings=false){
+  if(inBrushSettings){
+    brushDetails.body.prepend(trialPad);
+    brushDetails.show(true);
+  }else{
+    trialPadSlot.after(trialPad);
+    shellUi.openBox('referenceBox');
+  }
+  trialPad.open=true;
+  trialPad.scrollIntoView({block:'nearest'});
 }
+const referencePad=document.createElement('button');
+referencePad.type='button';referencePad.textContent='試し描きを開く';
+referencePad.onclick=()=>openSharedBrushTestPad();
+trialPadSlot.before(referencePad);
 const openBrushPad=document.createElement('button');
 openBrushPad.type='button';openBrushPad.textContent='このブラシを試し描き';
-openBrushPad.onclick=openSharedBrushTestPad;
+openBrushPad.onclick=()=>openSharedBrushTestPad(true);
 byId('brushBoxBody').prepend(openBrushPad);
 const openWetPad=document.createElement('button');
 openWetPad.type='button';openWetPad.textContent='混色・水彩を試し描き';
-openWetPad.onclick=openSharedBrushTestPad;
+openWetPad.onclick=()=>openSharedBrushTestPad();
 byId('documentBoxBody').querySelector('[data-tool-panel="smudge"]')?.append(openWetPad);
 const pixelPanel=document.createElement('details');pixelPanel.className='c06-clipboard-panel';pixelPanel.dataset.toolPanel='pixels';
 const pixelTitle=document.createElement('summary');pixelTitle.textContent='1pxのドット絵';

@@ -8,7 +8,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
   catalog.setAttribute('role','group');catalog.setAttribute('aria-label','ブラシ一覧');
   const opener=document.createElement('button');opener.type='button';opener.className='brush-detail-open';
   opener.textContent='ブラシ設定';
-  const {body:settings}=installWorkspaceDetails('ブラシ設定','brushBox',opener);
+  const details=installWorkspaceDetails('ブラシ設定','brushBox',opener);
+  const settings=details.body;
   picker.closest('label')!.after(catalog,opener);
   picker.closest('label')!.setAttribute('hidden','');
   const search=basic.querySelector('details');
@@ -16,8 +17,6 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
   // The detailed controls are direct siblings of .m10-presets, not children of it.
   const brushSettings=Array.from(basic.parentElement!.querySelectorAll<HTMLDetailsElement>(':scope > details.brush-disclosure'));
   for(const disclosure of brushSettings)settings.append(disclosure);
-  const opacity=document.getElementById('brushOpacity')!.closest('label');
-  if(opacity)opener.before(opacity);
   if(brushSettings[0] instanceof HTMLDetailsElement)brushSettings[0].open=true;
 
   const cache=new Map<FoundationPreset,ImageData>(),waiting=new Map<HTMLCanvasElement,FoundationPreset>();
@@ -50,6 +49,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
         if(cache.size>72)cache.delete(cache.keys().next().value!);
       }
       canvas.getContext('2d')?.putImageData(image,0,0);
+      canvas.parentElement?.removeAttribute('data-preview-pending');
+      observer.unobserve(canvas);
     }
     if((deadline?.timeRemaining()??0)>5&&waiting.size)draw(deadline);
     else queue();
@@ -58,11 +59,12 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
   const observer=new IntersectionObserver(entries=>{
     for(const entry of entries){
       const canvas=entry.target as HTMLCanvasElement,preset=presets.get(canvas);
-      if(entry.isIntersecting&&preset){waiting.set(canvas,preset);observer.unobserve(canvas);}
+      if(entry.isIntersecting && preset)waiting.set(canvas,preset);
+      else waiting.delete(canvas);
     }
     queue();
   });
-  return (brushes:readonly FoundationPreset[])=>{
+  function render(brushes:readonly FoundationPreset[]){
     const focused=document.activeElement instanceof HTMLButtonElement&&catalog.contains(document.activeElement)
       ?document.activeElement.dataset.brushId:undefined;
     observer.disconnect();waiting.clear();
@@ -73,14 +75,22 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
       const button=document.createElement('button');button.type='button';button.dataset.brushId=option.value;
       button.setAttribute('aria-pressed',String(picker.value===option.value));
       const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;canvas.setAttribute('aria-hidden','true');
-      presets.set(canvas,preset);observer.observe(canvas);
+      const sample=document.createElement('span');sample.className='brush-catalog-sample';
+      const cached=cache.get(preset);
+      if(cached)canvas.getContext('2d')?.putImageData(cached,0,0);
+      else{
+        sample.setAttribute('data-preview-pending','');
+        presets.set(canvas,preset);observer.observe(canvas);
+      }
+      sample.append(canvas);
       const label=document.createElement('span');label.textContent=option.label;
-      button.append(canvas,label);
+      button.append(sample,label);
       button.onclick=()=>{
         picker.value=option.value;picker.dispatchEvent(new Event('change',{bubbles:true}));
       };
       return [button];
     }));
     if(focused)[...catalog.querySelectorAll('button')].find(button=>button.dataset.brushId===focused)?.focus({preventScroll:true});
-  };
+  }
+  return {render,details};
 }

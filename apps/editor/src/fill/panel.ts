@@ -76,8 +76,9 @@ export function installFillPanel(host:HTMLElement,api:{
     makeLabel(text,control);
     return control;
   };
-  const number=(text:string,value:number,min:number,max:number)=>{
-    const control=document.createElement('input');control.type='number';control.min=String(min);control.max=String(max);control.value=String(value);
+  const number=(text:string,value:number,min:number,max:number,unit?:string)=>{
+    const control=document.createElement('input');control.type=unit?'range':'number';control.min=String(min);control.max=String(max);control.step='1';control.value=String(value);
+    if(unit)control.dataset.unit=unit;
     makeLabel(text,control);
     return control;
   };
@@ -101,10 +102,10 @@ export function installFillPanel(host:HTMLElement,api:{
   const destination=select('塗る場所',[['active','選んだレイヤー'],['new','上の新しいレイヤー'],['under','下の新しいレイヤー'],['color-layer','色の名前でレイヤーを作る']]);
   const regionLayers=select('作品に保存した線画領域',[]);
   const view=select('解析の表示',[['regions','色分け'],['walls','境界と補完候補'],['outside','外側と閉領域'],['holes','囲まれた穴'],['original','元の線画']]);
-  const tolerance=number('色の近さ・線の濃さ（%）',15,0,100);
-  const alphaTolerance=number('透明度の違いの許容範囲（%）',15,0,100);
-  const gap=number('埋める隙間（px）',0,0,32);
-  const edge=number('塗りの拡張・縮小（px）',0,-24,24);
+  const tolerance=number('色の近さ・線の濃さ（%）',15,0,100,'%');
+  const alphaTolerance=number('透明度の違いの許容範囲（%）',15,0,100,'%');
+  const gap=number('埋める隙間（px）',0,0,32,'px');
+  const edge=number('塗りの拡張・縮小（px）',0,-24,24,'px');
   const inspectId=number('調べる領域の番号',1,1,1);
   const mergeTarget=select('つなぐ隣の領域',[]);
   const issue=select('確認する箇所',[]);
@@ -115,7 +116,7 @@ export function installFillPanel(host:HTMLElement,api:{
   const showHints=checkbox('色指示の線を表示',true);
   const clearHint=checkbox('透明にする指示');
   const hintList=select('取り消す色指示',[]);
-  const opacity=number('塗りの濃さ（%）',100,0,100);
+  const opacity=number('塗りの濃さ（%）',100,0,100,'%');
   const condition=select('塗る先の画素の条件',[['all','すべて'],['transparent','透明な画素だけ'],['color','指定した元の色に近い画素だけ']]);
   const matchColor=document.createElement('input');matchColor.type='color';
   matchColor.value=/^#[0-9a-f]{6}$/i.test(api.color())?api.color():'#000000';
@@ -1036,6 +1037,6 @@ export function installFillPanel(host:HTMLElement,api:{
   options.prepend(sources,behavior);
   advanced.append(advancedTitle,advancedOptions,advancedActions);
   panel.ontoggle=()=>{if(panel.open){sync();refreshReferences();refreshRegionList();}else stopGesture();};
-  panel.append(summary,targets,analysisState,options,actions,advanced,preview,detailPreview,gapZoom,output,confirmation);host.append(panel);sync();
+  panel.append(summary,targets,analysisState,preview,detailPreview,gapZoom,output,options,actions,advanced,confirmation);host.append(panel);sync();
   return {context:()=>context,focusReference:()=>reference.focus(),refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();startFill.click();},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
 }

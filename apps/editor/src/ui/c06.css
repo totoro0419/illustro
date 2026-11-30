@@ -110,3 +110,32 @@
 .tool-confirmation-actions button { min-height:44px; padding-inline:9px; }
 .tool-confirmation-actions button:last-child:not(:disabled) { background:var(--a-accent-soft); border-color:var(--a-border-strong); }
 details[data-tool-panel="transform"]:not([data-transform-active]) > .tool-confirmation-actions { display:none; }
+.image-assist-dialog { width:min(1100px,calc(100vw - 32px)); }
+.image-assist-layout { display:grid; grid-template-columns:minmax(0,2fr) minmax(240px,1fr); align-items:start; gap:16px; }
+.image-assist-layout > :is(header,.image-assist-actions) { grid-column:1/-1; }
+.image-assist-settings { display:grid; gap:10px; min-width:0; }
+.image-assist-comparison .assist-previews canvas { width:100%; max-height:min(55dvh,480px); }
+.image-assist-actions { position:sticky; bottom:-20px; z-index:2; padding:10px 0; background:var(--a-surface); border-top:1px solid var(--a-border); }
+.image-assist-actions > button { min-height:44px; }
+@media (max-width: 760px) {
+  .image-assist-layout { grid-template-columns:minmax(0,1fr); }
+  .image-assist-actions { bottom:-16px; }
+}
+:where(#documentBoxBody,.c05-asset-panel,.illustro-app-dialog) :is(input[type=text],input[type=search],textarea) {
+  min-width:0; max-width:100%; min-height:42px; padding:7px 9px;
+  color:var(--a-text); background:var(--a-surface); border:1px solid var(--a-border-strong); border-radius:6px;
+}
+:where(#documentBoxBody,.c05-asset-panel,.illustro-app-dialog) :is(input[type=text],input[type=search],textarea):focus-visible {
+  outline:2px solid var(--a-focus); outline-offset:1px;
+}
+
+.image-assist-compare-buttons { display:none; }
+@media (max-width:760px), (orientation:portrait) {
+  .image-assist-layout { grid-template-columns:minmax(0,1fr); }
+  .image-assist-compare-buttons { display:flex; gap:8px; margin-bottom:8px; }
+  .image-assist-compare-buttons button { min-height:44px; }
+  .image-assist-compare-buttons button[aria-pressed=true] { background:var(--a-accent-soft); }
+  .image-assist-comparison .assist-previews { grid-template-columns:minmax(0,1fr); }
+  .image-assist-comparison .assist-previews[data-preview=source] figure:nth-child(2),
+  .image-assist-comparison .assist-previews[data-preview=candidate] figure:first-child { display:none; }
+}

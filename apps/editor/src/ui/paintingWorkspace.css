@@ -546,3 +546,18 @@ body.workspace-sheet.workspace-left-handed .drawing-controls { left: 225px }
 }
 .layer-blend-fields .workspace-choice { min-height:44px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .layer-blend-fields #layerBlendMode { min-width:44px; min-height:44px; }
+.brush-catalog-sample {
+  position:relative; display:block; width:100%; aspect-ratio:116 / 36;
+  background:var(--a-surface-soft); border-radius:4px;
+}
+.brush-catalog-sample[data-preview-pending]::after {
+  content:'見本を作成中'; position:absolute; inset:0; display:grid; place-items:center;
+  font-size:10px; color:var(--a-subtle);
+}
+@media (prefers-color-scheme: dark) {
+  .brush-catalog-sample { background:#b9c3d5; }
+  .brush-catalog-sample[data-preview-pending]::after { color:#273247; }
+}
+#layerActionsMenu.layer-detail-active > :not(.layer-focused-detail,.layer-detail-back) { display:none; }
+#layerActionsMenu .layer-detail-back { position:sticky; top:0; z-index:1; min-height:44px; background:var(--a-surface); }
+#layerActionsMenu .layer-focused-detail > summary { font-size:15px; font-weight:700; list-style:none; cursor:default; }

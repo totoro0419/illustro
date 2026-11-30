@@ -11,13 +11,13 @@ export const layerBlendNames:Record<LayerBlendMode,string>={
 
 export type LayerBlendChoice=Readonly<{blend:LayerBlend;opacity:number;tonePreview?:boolean}>;
 export function openLayerBlendDialog(options:{
-  title:string;current:LayerBlendChoice;stages:readonly string[];
+  title:string;anchor:HTMLElement;current:LayerBlendChoice;stages:readonly string[];
   sampleTone:(source:LayerTone['source'])=>Promise<ImageData>;
   selectionMask:()=>LayerMask|null;
   preview:(choice:LayerBlendChoice|null)=>void;complete:(choice?:LayerBlendChoice)=>void;
 }){
   const dialog=document.createElement('dialog'),form=document.createElement('form');
-  dialog.className='layer-blend-dialog';
+  dialog.className='layer-blend-dialog export-dialog';
   dialog.setAttribute('aria-label','レイヤーの合成モード');
   form.method='dialog';
   const title=document.createElement('strong');title.textContent=options.title+' の合成モード';
@@ -199,13 +199,29 @@ export function openLayerBlendDialog(options:{
   const key=(event:KeyboardEvent)=>{
     if(event.key==='Escape'&&dialog.open){event.preventDefault();dialog.close('cancel');}
   };
+  const position=()=>{
+    const layer=options.anchor.closest('#layerPage');
+    const dock=layer?.getBoundingClientRect();
+    const sheet=document.body.classList.contains('workspace-sheet');
+    const rail=document.querySelector('.rail')?.getBoundingClientRect();
+    const width=Math.min(sheet&&dock?.width?dock.width:420,innerWidth-16);
+    const mirror=document.body.classList.contains('workspace-left-handed');
+    const left=dock?.width?(sheet?dock.left:mirror?dock.right+8:dock.left-width-8):
+      mirror?(rail?.left??innerWidth)-width-8:innerWidth-width-8;
+    dialog.style.left=Math.max(8,Math.min(innerWidth-width-8,left))+'px';
+    dialog.style.width=width+'px';
+    dialog.style.bottom=Math.max(8,dock?.height?innerHeight-dock.bottom:16)+'px';
+  };
+  window.addEventListener('resize',position);
   window.addEventListener('keydown',key);
   dialog.addEventListener('close',()=>{
     window.removeEventListener('keydown',key);
+    window.removeEventListener('resize',position);
     dialog.remove();
     options.complete(dialog.returnValue==='apply'?selected():undefined);
+    if(options.anchor.checkVisibility())options.anchor.focus({preventScroll:true});
   },{once:true});
-  dialog.show();
+  dialog.show();position();
   mode.focus();
   update();if(tonePanel.open)void loadToneImage();
   return dialog;

@@ -197,3 +197,14 @@ html[lang="en"] .illustro-app-dialog button{overflow-wrap:anywhere}
 .c04-macro-add { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-block:10px; }
 .c04-macro-add > :is(select,.workspace-choice) { flex: 1 1 100%; }
 .c04-macro-add > button { min-height:44px; }
+.c04-command-result { display:grid; grid-template-columns:minmax(0,1fr) 48px; }
+.c04-command-run strong {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+  white-space:normal; overflow-wrap:anywhere;
+}
+.c04-command-result[data-full-name] .c04-command-run strong { -webkit-line-clamp:unset; }
+.c04-command-reveal { grid-column:1/-1; min-height:44px; text-align:start; font-size:12px; background:var(--a-surface-soft); }
+.c04-command-reveal[hidden] { display:none; }
+.c04-macro-step details { grid-column:1/-1; min-width:0; }
+.c04-macro-step code { overflow-wrap:anywhere; }
+.macro-dependency-notice { border-inline-start:3px solid var(--a-focus); padding-inline-start:8px; }

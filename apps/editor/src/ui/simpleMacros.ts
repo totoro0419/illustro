@@ -157,7 +157,9 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
   actions.append(run,cancel,undoView);
   manageActions.append(save,share,asset,remove);
   management.append(manageTitle,manageActions);
-  root.append(summary,help,setup,name,stepsList,addStep,actions,management,status);
+  const dependencyNotice=document.createElement('p');
+  dependencyNotice.className='macro-dependency-notice';dependencyNotice.setAttribute('role','status');
+  root.append(summary,help,setup,name,stepsList,dependencyNotice,addStep,actions,management,status);
   workspace.append(root);
 
   const options=()=>[
@@ -185,12 +187,12 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
   };
   const missingReason=(enabled:readonly string[])=>{
     const missing=missingDependencies(enabled);
-    return missing.length?'この端末で使えない手順があります。'+missing.join('、'):null;
+    return missing.length?'使えない手順が'+missing.length+'件あります。手順のチェックを外すか削除すると実行できます。':null;
   };
   function syncRunAvailability(){
     const reason=missingReason(steps.filter((_,index)=>!muted[index]));
     run.disabled=!steps.some((_,index)=>!muted[index])||playing||!!unlisten||!!reason;
-    run.title=reason??'';
+    run.title=reason??'';dependencyNotice.textContent=reason??'';dependencyNotice.hidden=!reason;
   }
   function refreshSteps(){
     const lookup=new Map(options().map(c=>[c.id,c.label]));
@@ -199,7 +201,14 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
       const id=steps[i]!;
       const row=document.createElement('div');row.className='c04-macro-step';
       const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=!muted[i];
-      const label=document.createElement('label');label.append(enabled,(i+1)+'. '+(lookup.get(id)??(isMacroArtwork(id)?recordedLabel(id):id+'（この端末では未対応）')));
+      const publicName=lookup.get(id)??(isMacroArtwork(id)?recordedLabel(id):
+        id.startsWith('brush:')?'見つからないブラシ':'不明な操作');
+      const label=document.createElement('label');label.append(enabled,(i+1)+'. '+publicName);
+      if(!lookup.has(id)&&!isMacroArtwork(id)){
+        const diagnostic=document.createElement('details'),title=document.createElement('summary'),value=document.createElement('code');
+        title.textContent='使えない手順の詳細';value.textContent=id;
+        diagnostic.append(title,value);row.append(diagnostic);
+      }
       enabled.onchange=()=>{muted[i]=!enabled.checked;syncRunAvailability();};
       const up=document.createElement('button');up.type='button';up.textContent='↑';up.title='前へ移動';up.disabled=i===0;
       const down=document.createElement('button');down.type='button';down.textContent='↓';down.title='後へ移動';down.disabled=i===steps.length-1;
@@ -207,7 +216,7 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
       up.onclick=()=>{[steps[i-1],steps[i]]=[steps[i]!,steps[i-1]!];[muted[i-1],muted[i]]=[muted[i]!,muted[i-1]!];refreshSteps();};
       down.onclick=()=>{[steps[i+1],steps[i]]=[steps[i]!,steps[i+1]!];[muted[i+1],muted[i]]=[muted[i]!,muted[i+1]!];refreshSteps();};
       del.onclick=()=>{steps.splice(i,1);muted.splice(i,1);refreshSteps();};
-      row.append(label,up,down,del);stepsList.append(row);
+      row.prepend(label,up,down,del);stepsList.append(row);
     }
     if(!steps.length){const empty=document.createElement('p');empty.textContent='「操作を追加」から手順を登録してください。';stepsList.append(empty);}
     syncRunAvailability();

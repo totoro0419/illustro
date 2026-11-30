@@ -322,8 +322,10 @@ export function installRasterEffects(host:HTMLElement,api:{
   },status);
   controls.append(add,fresh,edit);
   const actions=document.createElement('div');actions.className='box-actions';
-  actions.append(compare,toolConfirmation(apply,'apply'),toolConfirmation(cancel,'cancel'),bakeCopy,bake,bakeComposite);
-  panel.append(title,controls,recipe,parameters,actions,status,comparison);
+  actions.append(compare,bakeCopy,bake,bakeComposite);
+  const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
+  confirmation.append(toolConfirmation(cancel,'cancel'),toolConfirmation(apply,'apply'));
+  panel.append(title,comparison,controls,recipe,parameters,actions,status,confirmation);
   panel.addEventListener('toggle',()=>{if(!panel.open){session=null;invalidate();}});
   host.append(panel);refresh();
   return {open:()=>{panel.open=true;}};

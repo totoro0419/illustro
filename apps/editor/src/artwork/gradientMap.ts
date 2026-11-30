@@ -195,7 +195,10 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     },status)
   );
   panel.addEventListener('toggle',()=>{if(!panel.open)close();});
-  editor.append(fields,mappingLabel,mapping,toneSwatch,toneInfo,comparison,exactLabel,exactPreview,stopFields,finish);
+  const diagnostics=document.createElement('details'),diagnosticsTitle=document.createElement('summary');
+  diagnosticsTitle.textContent='階調・色の詳しい確認';
+  diagnostics.append(diagnosticsTitle,fields,mappingLabel,toneSwatch,toneInfo,exactLabel,exactPreview);
+  editor.append(mapping,stopFields,comparison,diagnostics,finish);
   panel.append(heading,actions,showSettings,status);host.append(panel);
   return {show:(edit:boolean)=>{void start(edit).catch(error=>{status.textContent=String(error);});}};
 }

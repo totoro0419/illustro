@@ -280,7 +280,7 @@ body.right-overlay .right-dock{box-shadow:-9px 0 26px #2c302720}
 #historyBrushBar > .workspace-range { flex: 0 1 190px; margin: 0; }
 #maskEditingBar button[aria-pressed="true"] { outline: 2px solid #43bfea; outline-offset: -2px; }
 
-.layer-blend-dialog { position: fixed; inset: auto auto 1rem 1rem; z-index: 30; max-width: min(90vw, 26rem); }
+.layer-blend-dialog { position: fixed; inset: auto; margin:0; z-index:30; max-width:calc(100vw - 16px); max-height:min(70dvh,690px); }
 .layer-blend-dialog form { display: grid; gap: .6rem; }
 .layer-blend-dialog label { display: flex; gap: .6rem; align-items: center; justify-content: space-between; }
 .layer-blend-dialog menu { display: flex; gap: .6rem; margin: 0; padding: 0; }
