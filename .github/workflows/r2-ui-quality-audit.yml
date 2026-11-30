@@ -1,0 +1,61 @@
+name: R2 UI quality audit (isolated)
+on:
+  push:
+    branches: [qa/r2-ui-quality-audit]
+    paths:
+      - 'scripts/r2-ui-quality-audit/**'
+      - '.github/workflows/r2-ui-quality-audit.yml'
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      EXPECTED_COMMIT_SHA: e14a176bdafe6110851cd409e5a59418ddc88406
+      UI_AUDIT_MODE: twelfth
+      RT_PLAYWRIGHT_PATH: /tmp/r2-audit-browser/node_modules/playwright
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build pinned application
+        run: |
+          git fetch --depth=1 origin "$EXPECTED_COMMIT_SHA"
+          git diff --exit-code "$EXPECTED_COMMIT_SHA" HEAD -- apps packages prototypes
+          sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
+          fc-match :lang=ja
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run brush:build
+          VITE_COMMIT_SHA="$EXPECTED_COMMIT_SHA" npm --workspace @illustro/editor exec -- vite build --base=/
+          npm install --prefix /tmp/r2-audit-browser playwright@1.62.1 --no-audit --no-fund
+          mkdir -p docs/ui-audit/evidence
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory apps/editor/dist > /tmp/ui-server.log 2>&1 &
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && exit 0; sleep 1; done
+          exit 1
+      - name: Actual UI route and capture
+        run: |
+          node --check scripts/r2-ui-quality-audit/capture.mjs
+          node scripts/r2-ui-quality-audit/capture.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-audit-evidence
+          path: docs/ui-audit/evidence/retry-${{ github.run_id }}/
+          retention-days: 90
+      - name: Preserve measurements and representative screenshots
+        if: always() && !cancelled()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          out="docs/ui-audit/evidence/retry-$GITHUB_RUN_ID"
+          if ! compgen -G "$out/run-*.json" >/dev/null; then exit 0; fi
+          git add "$out"/run-*.json
+          git add "$out"/*.png "$out"/*.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Preserve actual UI audit measurements"
+            git fetch origin qa/r2-ui-quality-audit
+            git rebase origin/qa/r2-ui-quality-audit
+            git push origin HEAD:refs/heads/qa/r2-ui-quality-audit
+          fi

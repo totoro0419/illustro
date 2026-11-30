@@ -1,0 +1,2075 @@
+{
+  "sourceCommit": "e14a176bdafe6110851cd409e5a59418ddc88406",
+  "runId": "46256364385",
+  "results": [
+    {
+      "id": "W18",
+      "group": "7",
+      "name": "多数レイヤー",
+      "width": 800,
+      "height": 1280,
+      "key": "W18-800x1280",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 28,
+            "y": 306.9375,
+            "width": 377.765625,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 166,
+            "y": 608.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 443.890625,
+            "y": 1022.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "selector": "#layer",
+          "box": {
+            "x": 580,
+            "y": 1222,
+            "width": 43,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 652,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        }
+      ],
+      "attempt": {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 652,
+          "y": 68,
+          "width": 44,
+          "height": 44
+        },
+        "hit": {
+          "id": "addLayerPage",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "workflow": "partial: 13 layers created; scroll and rename not verified",
+      "layerCount": 13,
+      "controls": 108,
+      "smallControls": [],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 732,
+        "h": 1151
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ]
+    },
+    {
+      "id": "W18",
+      "group": "7",
+      "name": "多数レイヤー",
+      "width": 1280,
+      "height": 800,
+      "key": "W18-1280x800",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 44,
+            "y": 295.46875,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 406,
+            "y": 368.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 683.890625,
+            "y": 819.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "selector": "#layer",
+          "box": {
+            "x": 992.5,
+            "y": 742,
+            "width": 43,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1132,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        }
+      ],
+      "attempt": {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 1132,
+          "y": 68,
+          "width": 44,
+          "height": 44
+        },
+        "hit": {
+          "id": "addLayerPage",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "workflow": "partial: 13 layers created; scroll and rename not verified",
+      "layerCount": 13,
+      "controls": 108,
+      "smallControls": [],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 852,
+        "h": 671
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ]
+    },
+    {
+      "id": "W18",
+      "group": "7",
+      "name": "多数レイヤー",
+      "width": 390,
+      "height": 844,
+      "key": "W18-390x844",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 17,
+            "y": 178.859375,
+            "width": 356,
+            "height": 88
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 48,
+            "y": 378.5,
+            "width": 294,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 159.3125,
+            "y": 862.453125,
+            "width": 192.6875,
+            "height": 74
+          }
+        },
+        {
+          "selector": "#layer",
+          "box": {
+            "x": 87.5,
+            "y": 801,
+            "width": 43,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 645.8533935546875,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 242,
+            "y": 235.8125,
+            "width": 44,
+            "height": 44
+          }
+        }
+      ],
+      "attempt": {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        },
+        "hit": {
+          "id": "addLayerPage",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "workflow": "partial: 13 layers created; scroll and rename not verified",
+      "layerCount": 13,
+      "controls": 112,
+      "smallControls": [],
+      "canvas": {
+        "x": 56,
+        "y": 52,
+        "w": 334,
+        "h": 636
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ]
+    },
+    {
+      "id": "W07",
+      "group": "9",
+      "name": "選択・解除・復帰",
+      "width": 1440,
+      "height": 900,
+      "key": "W07-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "selector": "#selection",
+          "box": {
+            "x": 7,
+            "y": 366,
+            "width": 53,
+            "height": 56
+          }
+        },
+        {
+          "selector": "[data-tool-panel=\"selection\"] button:text-is(\"すべて選ぶ\")",
+          "box": {
+            "x": 1168,
+            "y": 1223.4375,
+            "width": 121,
+            "height": 40
+          }
+        },
+        {
+          "selector": "[data-tool-panel=\"selection\"] button:text-is(\"選択を解除\")",
+          "box": {
+            "x": 1294,
+            "y": 421.4375,
+            "width": 121,
+            "height": 40
+          }
+        },
+        {
+          "selector": "#paint",
+          "box": {
+            "x": 7,
+            "y": 66,
+            "width": 53,
+            "height": 56
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        }
+      ],
+      "attempt": {
+        "selector": "#paint",
+        "box": {
+          "x": 7,
+          "y": 66,
+          "width": 53,
+          "height": 56
+        },
+        "hit": {
+          "id": "",
+          "cls": "tool-glyph",
+          "tag": "SPAN"
+        }
+      },
+      "extraImages": [
+        "W07-1440x900-selected.png"
+      ],
+      "workflow": "complete: select all, clear, draw",
+      "controls": 447,
+      "smallControls": [],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": [
+        "Failed to load resource: the server responded with a status of 404 (File not found)"
+      ]
+    },
+    {
+      "id": "W08",
+      "group": "10",
+      "name": "反転変形の適用・取消",
+      "width": 1440,
+      "height": 900,
+      "key": "W08-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        },
+        {
+          "selector": "#transform",
+          "box": {
+            "x": 7,
+            "y": 426,
+            "width": 53,
+            "height": 56
+          }
+        },
+        {
+          "selector": "button:text-is(\"左右反転\")",
+          "box": {
+            "x": 1168,
+            "y": 208,
+            "width": 120.5,
+            "height": 43
+          }
+        },
+        {
+          "selector": "button:text-is(\"変形を適用\")",
+          "box": {
+            "x": 1294.5,
+            "y": 371.5,
+            "width": 120.5,
+            "height": 43
+          }
+        }
+      ],
+      "attempt": {
+        "selector": "button:text-is(\"変形を適用\")",
+        "box": {
+          "x": 1294.5,
+          "y": 371.5,
+          "width": 120.5,
+          "height": 43
+        },
+        "hit": {
+          "id": "",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "extraImages": [
+        "W08-1440x900-preview.png"
+      ],
+      "workflow": "partial: flip preview and revision committed; cancel/brush return not exercised",
+      "controls": 68,
+      "smallControls": [
+        {
+          "id": "",
+          "label": " 縦横比を保つ",
+          "rect": {
+            "x": 1172,
+            "y": 565.5,
+            "w": 13,
+            "h": 13
+          }
+        }
+      ],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    },
+    {
+      "id": "W09",
+      "group": "8",
+      "name": "塗り候補・適用・復帰",
+      "width": 1440,
+      "height": 900,
+      "key": "W09-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        },
+        {
+          "selector": "#smartFill",
+          "box": {
+            "x": 7,
+            "y": 306,
+            "width": 53,
+            "height": 56
+          }
+        },
+        {
+          "selector": "button:text-is(\"キャンバスで塗る\")",
+          "box": {
+            "x": 1294.5,
+            "y": 918,
+            "width": 120.5,
+            "height": 50
+          }
+        },
+        {
+          "selector": "#paint",
+          "box": {
+            "x": 7,
+            "y": 66,
+            "width": 53,
+            "height": 56
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        }
+      ],
+      "attempt": {
+        "selector": "#paint",
+        "box": {
+          "x": 7,
+          "y": 66,
+          "width": 53,
+          "height": 56
+        },
+        "hit": {
+          "id": "",
+          "cls": "tool-glyph",
+          "tag": "SPAN"
+        }
+      },
+      "extraImages": [
+        "W09-1440x900-candidate.png"
+      ],
+      "workflow": "complete: candidate shown, fill committed, return to brush and draw",
+      "controls": 447,
+      "smallControls": [],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    },
+    {
+      "id": "W10",
+      "group": "6",
+      "name": "パレット作成・復帰",
+      "width": 1440,
+      "height": 900,
+      "key": "W10-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "selector": "#colorPage",
+          "box": {
+            "x": 1097,
+            "y": 736,
+            "width": 45,
+            "height": 43
+          }
+        },
+        {
+          "selector": "#colorShowPalette",
+          "box": {
+            "x": 1293,
+            "y": 204,
+            "width": 122,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#colorPaletteTools > summary",
+          "box": {
+            "x": 1174,
+            "y": 588,
+            "width": 235,
+            "height": 42
+          }
+        },
+        {
+          "selector": "[data-color-action='new-palette']",
+          "box": {
+            "x": 1176,
+            "y": 640,
+            "width": 112,
+            "height": 40
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        }
+      ],
+      "attempt": {
+        "selector": "[data-color-action='new-palette']",
+        "box": {
+          "x": 1176,
+          "y": 640,
+          "width": 112,
+          "height": 40
+        },
+        "hit": {
+          "id": "",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "extraImages": [
+        "W10-1440x900-named.png"
+      ],
+      "workflow": "complete: create named palette, verify visible name, draw",
+      "controls": 62,
+      "smallControls": [],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    },
+    {
+      "id": "W11",
+      "group": "15",
+      "name": "履歴比較・復帰",
+      "width": 1440,
+      "height": 900,
+      "key": "W11-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        },
+        {
+          "selector": "#workspaceHistory",
+          "box": {
+            "x": 1097,
+            "y": 228,
+            "width": 45,
+            "height": 43
+          }
+        },
+        {
+          "selector": "#openArtworkHistory",
+          "box": {
+            "x": 1164,
+            "y": 115,
+            "width": 114.015625,
+            "height": 35
+          }
+        },
+        {
+          "selector": "dialog[open] [role=combobox][aria-label^=\"比較する時点\"]",
+          "box": {
+            "x": 1097.875,
+            "y": 590,
+            "width": 282.8125,
+            "height": 40
+          }
+        },
+        {
+          "selector": "[role=option]:text-is(\"描画 · 2026/11/29 11:17:34\")",
+          "box": {
+            "x": 1102.875,
+            "y": 683,
+            "width": 272.8125,
+            "height": 42
+          }
+        },
+        {
+          "selector": "button:text-is(\"現在と比較\")",
+          "box": {
+            "x": 1009,
+            "y": 639,
+            "width": 98.015625,
+            "height": 42
+          }
+        },
+        {
+          "selector": "dialog[open] button:text-is(\"閉じる\")",
+          "box": {
+            "x": 1203.015625,
+            "y": 338,
+            "width": 66.015625,
+            "height": 42
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        }
+      ],
+      "attempt": {
+        "selector": "dialog[open] button:text-is(\"閉じる\")",
+        "box": {
+          "x": 1203.015625,
+          "y": 338,
+          "width": 66.015625,
+          "height": 42
+        },
+        "hit": {
+          "id": "",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "extraImages": [
+        "W11-1440x900-comparison.png"
+      ],
+      "workflow": "complete: compare two history states, close, draw",
+      "controls": 37,
+      "smallControls": [],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    },
+    {
+      "id": "W12",
+      "group": "12",
+      "name": "グラデーションマップ取消",
+      "width": 1440,
+      "height": 900,
+      "key": "W12-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        },
+        {
+          "selector": "#workspaceEffects",
+          "box": {
+            "x": 1097,
+            "y": 142,
+            "width": 45,
+            "height": 43
+          }
+        },
+        {
+          "selector": "summary:text-is('グラデーションマップ・階調')",
+          "box": {
+            "x": 1169,
+            "y": 307,
+            "width": 245,
+            "height": 38
+          }
+        },
+        {
+          "selector": "button:text-is(\"調整レイヤーを作る\")",
+          "box": {
+            "x": 1169,
+            "y": 345,
+            "width": 119.5,
+            "height": 50
+          }
+        },
+        {
+          "selector": ".workspace-details-pane button:text-is(\"取り消す\")",
+          "box": {
+            "x": 1298.5,
+            "y": 1528.75,
+            "width": 134.5,
+            "height": 43
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        }
+      ],
+      "attempt": {
+        "selector": ".workspace-details-pane button:text-is(\"取り消す\")",
+        "box": {
+          "x": 1298.5,
+          "y": 1528.75,
+          "width": 134.5,
+          "height": 43
+        },
+        "hit": null
+      },
+      "extraImages": [
+        "W12-1440x900-detail.png"
+      ],
+      "workflow": "complete: gradient-map setup, cancel unchanged revision, draw; apply not verified",
+      "controls": 72,
+      "smallControls": [],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    },
+    {
+      "id": "W13",
+      "group": "17",
+      "name": "画像書き出し",
+      "width": 1440,
+      "height": 900,
+      "key": "W13-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        },
+        {
+          "selector": "#fileActionsOpen",
+          "box": {
+            "x": 56,
+            "y": 5.5,
+            "width": 66.015625,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#exportImage",
+          "box": {
+            "x": 20,
+            "y": 395,
+            "width": 258,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#exportRun",
+          "box": {
+            "x": 816.984375,
+            "y": 651.1875,
+            "width": 96.015625,
+            "height": 44
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        }
+      ],
+      "attempt": {
+        "selector": "#exportRun",
+        "box": {
+          "x": 816.984375,
+          "y": 651.1875,
+          "width": 96.015625,
+          "height": 44
+        },
+        "hit": {
+          "id": "exportRun",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "extraImages": [
+        "W13-1440x900-options.png"
+      ],
+      "download": {
+        "name": "新しい作品.png",
+        "bytes": 1586,
+        "signature": "89504e470d0a1a0a"
+      },
+      "workflow": "complete: export downloaded bytes, close and draw; pixel identity not checked",
+      "controls": 68,
+      "smallControls": [
+        {
+          "id": "paintBehind",
+          "label": "同じレイヤーの背面に描く",
+          "rect": {
+            "x": 1168,
+            "y": 166,
+            "w": 13,
+            "h": 13
+          }
+        }
+      ],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    },
+    {
+      "id": "W14",
+      "group": "17",
+      "name": "キャンバス寸法変更",
+      "width": 1440,
+      "height": 900,
+      "key": "W14-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "failure-state-only",
+      "operation": "partial",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        },
+        {
+          "selector": "#workspacePanel",
+          "box": {
+            "x": 1097,
+            "y": 99,
+            "width": 45,
+            "height": 43
+          }
+        },
+        {
+          "selector": "[aria-controls='documentBoxBody'].box-toggle",
+          "box": {
+            "x": 1154,
+            "y": 2530,
+            "width": 40,
+            "height": 40
+          }
+        },
+        {
+          "selector": "#canvasResizeStart",
+          "box": {
+            "x": 1294.5,
+            "y": 819,
+            "width": 124.5,
+            "height": 50
+          }
+        },
+        {
+          "selector": "#geometryApply",
+          "box": {
+            "x": 352.984375,
+            "y": 571,
+            "width": 58.015625,
+            "height": 38
+          }
+        }
+      ],
+      "attempt": {
+        "selector": "#geometryApply",
+        "box": {
+          "x": 352.984375,
+          "y": 571,
+          "width": 58.015625,
+          "height": 38
+        },
+        "hit": {
+          "id": "geometryApply",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "extraImages": [
+        "W14-1440x900-resize.png"
+      ],
+      "error": "TimeoutError: page.waitForFunction: Timeout 15000ms exceeded.",
+      "controls": 548,
+      "smallControls": [
+        {
+          "id": "brushSearch",
+          "label": "ブラシを検索",
+          "rect": {
+            "x": 1174,
+            "y": 206,
+            "w": 235,
+            "h": 18
+          }
+        }
+      ],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    },
+    {
+      "id": "W15",
+      "group": "9",
+      "name": "コピー・貼付け取消・適用",
+      "width": 1440,
+      "height": 900,
+      "key": "W15-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "failure-state-only",
+      "operation": "partial",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        },
+        {
+          "selector": "#workspacePanel",
+          "box": {
+            "x": 1097,
+            "y": 99,
+            "width": 45,
+            "height": 43
+          }
+        },
+        {
+          "selector": "[aria-controls='documentBoxBody'].box-toggle",
+          "box": {
+            "x": 1154,
+            "y": 2530,
+            "width": 40,
+            "height": 40
+          }
+        },
+        {
+          "selector": "summary:text-is('コピー・切り取り・貼り付け')",
+          "box": {
+            "x": 1168,
+            "y": 1767,
+            "width": 247,
+            "height": 38
+          }
+        },
+        {
+          "selector": "#c06CopyLayer",
+          "box": {
+            "x": 1168,
+            "y": 919.875,
+            "width": 120.5,
+            "height": 50
+          }
+        },
+        {
+          "selector": "#c06PastePreview",
+          "box": {
+            "x": 1294.5,
+            "y": 576.875,
+            "width": 120.5,
+            "height": 50
+          }
+        },
+        {
+          "selector": "button:text-is(\"取り消す\")",
+          "box": {
+            "x": 753.015625,
+            "y": 95,
+            "width": 74.015625,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#c06PastePreview",
+          "box": {
+            "x": 1294.5,
+            "y": 523.875,
+            "width": 120.5,
+            "height": 50
+          }
+        },
+        {
+          "selector": "button:text-is(\"この位置に確定\")",
+          "box": {
+            "x": 637,
+            "y": 95,
+            "width": 110.015625,
+            "height": 42
+          }
+        }
+      ],
+      "attempt": {
+        "selector": "button:text-is(\"この位置に確定\")",
+        "box": {
+          "x": 637,
+          "y": 95,
+          "width": 110.015625,
+          "height": 42
+        },
+        "hit": {
+          "id": "",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "extraImages": [
+        "W15-1440x900-paste-preview.png"
+      ],
+      "error": "TimeoutError: page.waitForFunction: Timeout 20000ms exceeded.",
+      "controls": 550,
+      "smallControls": [],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    },
+    {
+      "id": "W16",
+      "group": "11",
+      "name": "図形作成・適用",
+      "width": 1440,
+      "height": 900,
+      "key": "W16-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "selector": "#shapes",
+          "box": {
+            "x": 7,
+            "y": 546,
+            "width": 53,
+            "height": 56
+          }
+        },
+        {
+          "selector": "button:text-is(\"新しく作る\")",
+          "box": {
+            "x": 1168,
+            "y": 1694,
+            "width": 120.5,
+            "height": 50
+          }
+        },
+        {
+          "selector": "button:text-is(\"キャンバスで形や向きを指定\")",
+          "box": {
+            "x": 1294.5,
+            "y": 416,
+            "width": 120.5,
+            "height": 50
+          }
+        },
+        {
+          "selector": "[data-tool-panel=\"shapes\"] button:text-is(\"適用\")",
+          "box": {
+            "x": 1294.5,
+            "y": 528,
+            "width": 120.5,
+            "height": 43
+          }
+        }
+      ],
+      "attempt": {
+        "selector": "[data-tool-panel=\"shapes\"] button:text-is(\"適用\")",
+        "box": {
+          "x": 1294.5,
+          "y": 528,
+          "width": 120.5,
+          "height": 43
+        },
+        "hit": {
+          "id": "",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "extraImages": [
+        "W16-1440x900-preview.png"
+      ],
+      "workflow": "partial: shape preview and apply revision; brush return not verified",
+      "controls": 64,
+      "smallControls": [
+        {
+          "id": "",
+          "label": "形状に沿う候補を採用する",
+          "rect": {
+            "x": 1172,
+            "y": 257,
+            "w": 13,
+            "h": 13
+          }
+        },
+        {
+          "id": "",
+          "label": "始点 Y",
+          "rect": {
+            "x": 1168,
+            "y": 322,
+            "w": 120.5,
+            "h": 18
+          }
+        },
+        {
+          "id": "",
+          "label": "終点 X",
+          "rect": {
+            "x": 1294.5,
+            "y": 322,
+            "w": 120.5,
+            "h": 18
+          }
+        },
+        {
+          "id": "",
+          "label": "終点 Y",
+          "rect": {
+            "x": 1168,
+            "y": 389,
+            "w": 120.5,
+            "h": 18
+          }
+        }
+      ],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    },
+    {
+      "id": "W17",
+      "group": "12",
+      "name": "フィルター比較・適用",
+      "width": 1440,
+      "height": 900,
+      "key": "W17-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "gesture": "fixture draw"
+        },
+        {
+          "selector": "#workspaceEffects",
+          "box": {
+            "x": 1097,
+            "y": 142,
+            "width": 45,
+            "height": 43
+          }
+        },
+        {
+          "selector": "summary:text-is('レイヤーのフィルター')",
+          "box": {
+            "x": 1169,
+            "y": 133,
+            "width": 245,
+            "height": 38
+          }
+        },
+        {
+          "selector": "button:text-is(\"前後を比較\")",
+          "box": {
+            "x": 1169,
+            "y": 629,
+            "width": 119.5,
+            "height": 34
+          }
+        },
+        {
+          "selector": "button:text-is(\"レイヤーに適用\")",
+          "box": {
+            "x": 1294.5,
+            "y": 629,
+            "width": 119.5,
+            "height": 34
+          }
+        }
+      ],
+      "attempt": {
+        "selector": "button:text-is(\"レイヤーに適用\")",
+        "box": {
+          "x": 1294.5,
+          "y": 629,
+          "width": 119.5,
+          "height": 34
+        },
+        "hit": {
+          "id": "",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "extraImages": [
+        "W17-1440x900-comparison.png"
+      ],
+      "workflow": "partial: filter comparison and apply revision; brush return not verified",
+      "controls": 72,
+      "smallControls": [
+        {
+          "id": "",
+          "label": "ガウスぼかしを有効にする",
+          "rect": {
+            "x": 1173,
+            "y": 323,
+            "w": 13,
+            "h": 13
+          }
+        },
+        {
+          "id": "",
+          "label": "半径（px）",
+          "rect": {
+            "x": 1169,
+            "y": 393,
+            "w": 119.5,
+            "h": 18
+          }
+        },
+        {
+          "id": "",
+          "label": "元の透明度を保つ",
+          "rect": {
+            "x": 1298.5,
+            "y": 390,
+            "w": 13,
+            "h": 13
+          }
+        },
+        {
+          "id": "",
+          "label": "効果の強さ（%）",
+          "rect": {
+            "x": 1169,
+            "y": 602,
+            "w": 119.5,
+            "h": 18
+          }
+        }
+      ],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    },
+    {
+      "id": "W18",
+      "group": "7",
+      "name": "多数レイヤー",
+      "width": 1440,
+      "height": 900,
+      "key": "W18-1440x900",
+      "code": "not-reviewed",
+      "visual": "not-reviewed",
+      "capture": "acquired",
+      "operation": "route-reached",
+      "clicks": [
+        {
+          "selector": "#ihStart",
+          "box": {
+            "x": 100,
+            "y": 303.828125,
+            "width": 490,
+            "height": 103
+          }
+        },
+        {
+          "selector": "#ihCanvasSetup > summary",
+          "box": {
+            "x": 486,
+            "y": 418.5,
+            "width": 468,
+            "height": 42
+          }
+        },
+        {
+          "selector": "#ihNewCreate",
+          "box": {
+            "x": 763.890625,
+            "y": 832.6875,
+            "width": 200.109375,
+            "height": 50
+          }
+        },
+        {
+          "selector": "#layer",
+          "box": {
+            "x": 1160.5,
+            "y": 842,
+            "width": 43,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        },
+        {
+          "selector": "#addLayerPage",
+          "box": {
+            "x": 1292,
+            "y": 68,
+            "width": 44,
+            "height": 44
+          }
+        }
+      ],
+      "attempt": {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 1292,
+          "y": 68,
+          "width": 44,
+          "height": 44
+        },
+        "hit": {
+          "id": "addLayerPage",
+          "cls": "",
+          "tag": "BUTTON"
+        }
+      },
+      "workflow": "partial: 13 layers created; scroll and rename not verified",
+      "layerCount": 13,
+      "controls": 108,
+      "smallControls": [],
+      "canvas": {
+        "x": 68,
+        "y": 56,
+        "w": 1028,
+        "h": 771
+      },
+      "errors": []
+    }
+  ]
+}

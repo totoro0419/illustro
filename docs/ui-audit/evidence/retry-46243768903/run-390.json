@@ -1,0 +1,712 @@
+[
+  {
+    "id": "W05",
+    "group": "6",
+    "name": "色変更・通常描画へ復帰",
+    "width": 390,
+    "height": 844,
+    "key": "W05-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#colorPage",
+        "box": {
+          "x": 57,
+          "y": 1066.1875,
+          "width": 45,
+          "height": 43
+        }
+      },
+      {
+        "input": "#colorHex",
+        "value": "#CC3344"
+      }
+    ],
+    "attempt": {
+      "selector": "#paint",
+      "box": {
+        "x": 3,
+        "y": 57,
+        "width": 49,
+        "height": 50
+      },
+      "hit": {
+        "id": "splitter",
+        "cls": "",
+        "tag": "DIV"
+      }
+    },
+    "error": "TimeoutError: locator.tap: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#paint').filter({ visible: true }).first()\n    - locator resolved to <button id=\"paint\" title=\"ブラシ\" type=\"button\" aria-label=\"ブラシ\" class=\"tool-button\" aria-pressed=\"true\" aria-hidden=\"false\">…</button>\n  - attempting tap action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying tap action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying tap action\n      - waiting 100ms\n    10 × waiting for element to be visible, enabled ",
+    "controls": 81,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+  },
+  {
+    "id": "W06",
+    "group": "5",
+    "name": "筆太さ・不透明度を変更",
+    "width": 390,
+    "height": 844,
+    "key": "W06-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "input": "#sizeNumber",
+        "value": 32
+      }
+    ],
+    "attempt": {
+      "selector": "#brushPage",
+      "box": {
+        "x": 57,
+        "y": 1023.1875,
+        "width": 45,
+        "height": 43
+      },
+      "hit": null
+    },
+    "error": "TimeoutError: locator.tap: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#brushPage').filter({ visible: true }).first()\n    - locator resolved to <button type=\"button\" id=\"brushPage\" title=\"ブラシを選ぶ\" aria-label=\"ブラシを選ぶ\" aria-expanded=\"false\" aria-controls=\"brushBoxBody\">…</button>\n  - attempting tap action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - element is outside of the viewport\n    - retrying tap action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - element is outside of the viewport\n    - retrying tap action\n      - waiting 100ms\n    12 × waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - element is outside of the viewport\n     - retrying tap action\n       - waiting 500ms\n",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "H03",
+    "group": "1",
+    "name": "作品名変更",
+    "width": 390,
+    "height": 844,
+    "key": "H03-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "gesture": "fixture draw"
+      },
+      {
+        "selector": "#home",
+        "box": {
+          "x": 4,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#ihMyWorks",
+        "box": {
+          "x": 17,
+          "y": 277.859375,
+          "width": 356,
+          "height": 76
+        }
+      },
+      {
+        "selector": ".ih-work-title",
+        "box": {
+          "x": 28,
+          "y": 966.484375,
+          "width": 80.015625,
+          "height": 44
+        }
+      }
+    ],
+    "attempt": {
+      "selector": ".ih-work-title",
+      "box": {
+        "x": 28,
+        "y": 966.484375,
+        "width": 80.015625,
+        "height": 44
+      },
+      "hit": null
+    },
+    "controls": 17,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "L06",
+    "group": "7",
+    "name": "合成の明度範囲・色の効果",
+    "width": 390,
+    "height": 844,
+    "key": "L06-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#layer",
+        "box": {
+          "x": 87.5,
+          "y": 801,
+          "width": 43,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#layerBlendMode",
+        "box": {
+          "x": 341,
+          "y": 1027.44482421875,
+          "width": 37,
+          "height": 44
+        }
+      },
+      {
+        "selector": "summary:text-is('明るさで合成範囲を指定')",
+        "box": {
+          "x": 45,
+          "y": 595.21875,
+          "width": 245.234375,
+          "height": 24
+        }
+      },
+      {
+        "selector": "summary:text-is('再編集できる色の効果')",
+        "box": {
+          "x": 45,
+          "y": 655.8125,
+          "width": 293,
+          "height": 24
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "summary:text-is('再編集できる色の効果')",
+      "box": {
+        "x": 45,
+        "y": 655.8125,
+        "width": 293,
+        "height": 24
+      },
+      "hit": {
+        "id": "",
+        "cls": "",
+        "tag": "SUMMARY"
+      }
+    },
+    "controls": 122,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "色の効果を有効にする",
+        "rect": {
+          "x": 322,
+          "y": 301.8125,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "",
+        "label": "色を反転",
+        "rect": {
+          "x": 322,
+          "y": 546.8125,
+          "w": 13,
+          "h": 13
+        }
+      }
+    ],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Z03",
+    "group": "20",
+    "name": "浮動パネル",
+    "width": 390,
+    "height": 844,
+    "key": "Z03-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#brushPage",
+        "box": {
+          "x": 57,
+          "y": 963.8346557617188,
+          "width": 45,
+          "height": 43
+        }
+      },
+      {
+        "selector": "[aria-controls='brushBoxMoreMenu']",
+        "box": {
+          "x": 340,
+          "y": 225.8125,
+          "width": 36,
+          "height": 40
+        }
+      },
+      {
+        "selector": ".c04-float-menu:visible",
+        "box": {
+          "x": 135,
+          "y": 395.8125,
+          "width": 232,
+          "height": 40
+        }
+      }
+    ],
+    "attempt": {
+      "selector": ".c04-float-menu:visible",
+      "box": {
+        "x": 135,
+        "y": 395.8125,
+        "width": 232,
+        "height": 40
+      },
+      "hit": {
+        "id": "",
+        "cls": "c04-float-menu",
+        "tag": "BUTTON"
+      }
+    },
+    "controls": 75,
+    "smallControls": [
+      {
+        "id": "paintBehind",
+        "label": "同じレイヤーの背面に描く",
+        "rect": {
+          "x": 79,
+          "y": 325,
+          "w": 13,
+          "h": 13
+        }
+      }
+    ],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Z04",
+    "group": "20",
+    "name": "詳細ペイン",
+    "width": 390,
+    "height": 844,
+    "key": "Z04-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#brushPage",
+        "box": {
+          "x": 57,
+          "y": 964.4348754882812,
+          "width": 45,
+          "height": 43
+        }
+      },
+      {
+        "selector": "button:text-is('ブラシ設定')",
+        "box": {
+          "x": 124,
+          "y": 853.078125,
+          "width": 245,
+          "height": 42
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "button:text-is('ブラシ設定')",
+      "box": {
+        "x": 124,
+        "y": 853.078125,
+        "width": 245,
+        "height": 42
+      },
+      "hit": null
+    },
+    "controls": 173,
+    "smallControls": [
+      {
+        "id": "brushOpacity",
+        "label": "不透明度",
+        "rect": {
+          "x": 165,
+          "y": 423.078125,
+          "w": 19.8125,
+          "h": 28
+        }
+      },
+      {
+        "id": "brushSearch",
+        "label": "ブラシを検索",
+        "rect": {
+          "x": 134,
+          "y": 621.078125,
+          "w": 81.8125,
+          "h": 18
+        }
+      }
+    ],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Z05",
+    "group": "20",
+    "name": "共通数値・選択部品",
+    "width": 390,
+    "height": 844,
+    "key": "Z05-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#smartFill",
+      "box": {
+        "x": 3,
+        "y": 273,
+        "width": 49,
+        "height": 50
+      },
+      "hit": {
+        "id": "splitter",
+        "cls": "",
+        "tag": "DIV"
+      }
+    },
+    "error": "TimeoutError: locator.tap: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#smartFill').filter({ visible: true }).first()\n    - locator resolved to <button type=\"button\" title=\"塗りつぶし\" id=\"smartFill\" aria-label=\"塗りつぶし\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting tap action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying tap action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying tap action\n      - waiting 100ms\n    11 × waiting for element to be visi",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Z06",
+    "group": "20",
+    "name": "テーマ・寸法（既定状態）",
+    "width": 390,
+    "height": 844,
+    "key": "Z06-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#ihNewCreate",
+      "box": {
+        "x": 159.3125,
+        "y": 862.453125,
+        "width": 192.6875,
+        "height": 74
+      },
+      "hit": null
+    },
+    "workflow": "partial: default theme only, dark theme not exercised",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  }
+]

@@ -1,0 +1,2560 @@
+[
+  {
+    "id": "H01",
+    "group": "1",
+    "name": "ホーム",
+    "width": 390,
+    "height": 844,
+    "key": "H01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [],
+    "controls": 11,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+  },
+  {
+    "id": "H02",
+    "group": "2",
+    "name": "新規作品",
+    "width": 390,
+    "height": 844,
+    "key": "H02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      }
+    ],
+    "controls": 34,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "E01",
+    "group": "3",
+    "name": "描画画面",
+    "width": 390,
+    "height": 844,
+    "key": "E01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "E02",
+    "group": "4",
+    "name": "その他機能一覧",
+    "width": 390,
+    "height": 844,
+    "key": "E02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    10 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "B01",
+    "group": "5",
+    "name": "ブラシ一覧",
+    "width": 390,
+    "height": 844,
+    "key": "B01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#brushPage').first()\n    - locator resolved to <button type=\"button\" id=\"brushPage\" title=\"ブラシを選ぶ\" aria-label=\"ブラシを選ぶ\" aria-expanded=\"false\" aria-controls=\"brushBoxBody\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - element is outside of the viewport\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - element is outside of the viewport\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - element is outside of the viewport\n     - retrying click action\n       - waiting 500ms\n",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "C01",
+    "group": "6",
+    "name": "色",
+    "width": 390,
+    "height": 844,
+    "key": "C01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#colorPage').first()\n    - locator resolved to <button title=\"色を選ぶ\" type=\"button\" id=\"colorPage\" aria-label=\"色を選ぶ\" aria-expanded=\"false\" aria-controls=\"colorBoxBody\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - element is outside of the viewport\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - element is outside of the viewport\n    - retrying click action\n      - waiting 100ms\n    10 × waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - element is outside of the viewport\n     - retrying click action\n       - waiting 500ms\n",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "L01",
+    "group": "7",
+    "name": "レイヤー",
+    "width": 390,
+    "height": 844,
+    "key": "L01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#layer",
+        "box": {
+          "x": 87.5,
+          "y": 801,
+          "width": 43,
+          "height": 44
+        }
+      }
+    ],
+    "controls": 52,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "L02",
+    "group": "7",
+    "name": "レイヤー操作",
+    "width": 390,
+    "height": 844,
+    "key": "L02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#layer",
+        "box": {
+          "x": 87.5,
+          "y": 801,
+          "width": 43,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#layerSettingsTrigger",
+        "box": {
+          "x": 288,
+          "y": 705,
+          "width": 44,
+          "height": 44
+        }
+      }
+    ],
+    "controls": 103,
+    "smallControls": [
+      {
+        "id": "selectedLayerName",
+        "label": "選択レイヤーの名前",
+        "rect": {
+          "x": 124,
+          "y": 489.8125,
+          "w": 178,
+          "h": 21
+        }
+      }
+    ],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "L03",
+    "group": "7",
+    "name": "マスク",
+    "width": 390,
+    "height": 844,
+    "key": "L03-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#layer",
+        "box": {
+          "x": 87.5,
+          "y": 801,
+          "width": 43,
+          "height": 44
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#layerVectorMask > summary').first()\n    - locator resolved to <summary>レイヤーマスク</summary>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    12 × waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n",
+    "controls": 52,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "L04",
+    "group": "7",
+    "name": "表示案",
+    "width": 390,
+    "height": 844,
+    "key": "L04-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#layer",
+        "box": {
+          "x": 87.5,
+          "y": 801,
+          "width": 43,
+          "height": 44
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#layerComps > summary').first()\n    - locator resolved to <summary>表示案</summary>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is not visible\n    - retrying click action\n      - waiting 100ms\n    12 × waiting for element to be visible, enabled and stable\n       - element is not visible\n     - retrying click action\n       - waiting 500ms\n",
+    "controls": 52,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "F01",
+    "group": "8",
+    "name": "塗りつぶし",
+    "width": 390,
+    "height": 844,
+    "key": "F01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#smartFill').first()\n    - locator resolved to <button type=\"button\" title=\"塗りつぶし\" id=\"smartFill\" aria-label=\"塗りつぶし\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    12 × waiting for element to be visible, enabled and s",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "F02",
+    "group": "8",
+    "name": "線画詳細",
+    "width": 390,
+    "height": 844,
+    "key": "F02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#smartFill').first()\n    - locator resolved to <button type=\"button\" title=\"塗りつぶし\" id=\"smartFill\" aria-label=\"塗りつぶし\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    12 × waiting for element to be visible, enabled and s",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "S01",
+    "group": "9",
+    "name": "選択",
+    "width": 390,
+    "height": 844,
+    "key": "S01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#selection').first()\n    - locator resolved to <button title=\"選択範囲\" type=\"button\" id=\"selection\" aria-label=\"選択範囲\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <span aria-hidden=\"true\" class=\"resize-grip\"></span> from <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> subtree intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <span aria-hidden=\"true\" class=\"resize-grip\"></span> from <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> subtree int",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "T01",
+    "group": "10",
+    "name": "変形",
+    "width": 390,
+    "height": 844,
+    "key": "T01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#transform').first()\n    - locator resolved to <button title=\"変形\" type=\"button\" id=\"transform\" aria-label=\"変形\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    10 × waiting for element to be visible, enabled and stable\n",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "T02",
+    "group": "10",
+    "name": "移動",
+    "width": 390,
+    "height": 844,
+    "key": "T02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#move').first()\n    - locator resolved to <button id=\"move\" title=\"移動\" type=\"button\" aria-label=\"移動\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n       - e",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "R01",
+    "group": "11",
+    "name": "図形",
+    "width": 390,
+    "height": 844,
+    "key": "R01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#shapes').first()\n    - locator resolved to <button title=\"図形\" id=\"shapes\" type=\"button\" aria-label=\"図形\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n      ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "R02",
+    "group": "11",
+    "name": "定規",
+    "width": 390,
+    "height": 844,
+    "key": "R02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#rulers').first()\n    - locator resolved to <button title=\"定規\" id=\"rulers\" type=\"button\" aria-label=\"定規\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n      ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "X01",
+    "group": "12",
+    "name": "補正・効果",
+    "width": 390,
+    "height": 844,
+    "key": "X01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#workspaceEffects').first()\n    - locator resolved to <button type=\"button\" title=\"補正・効果\" aria-label=\"補正・効果\" aria-pressed=\"false\" id=\"workspaceEffects\" data-workspace-panel=\"effectsBox\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div role=\"group\" aria-label=\"レイヤー・履歴・反転\" class=\"fixed-workspace-actions\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div role=\"group\" aria-label=\"レイヤー・履歴・反転\" class=\"fixed-workspace-actions\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - <div role=\"group\" aria-label=\"レイヤー",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "X02",
+    "group": "12",
+    "name": "混色・修復",
+    "width": 390,
+    "height": 844,
+    "key": "X02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#smudge').first()\n    - locator resolved to <button id=\"smudge\" type=\"button\" title=\"ぼかし・混色\" class=\"tool-button\" aria-label=\"ぼかし・混色\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stabl",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "V01",
+    "group": "13",
+    "name": "ドット絵",
+    "width": 390,
+    "height": 844,
+    "key": "V01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "key": "Control+k"
+      },
+      {
+        "command": "1pxのドットペン"
+      }
+    ],
+    "controls": 280,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "M01",
+    "group": "14",
+    "name": "素材庫",
+    "width": 390,
+    "height": 844,
+    "key": "M01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "key": "Control+k"
+      },
+      {
+        "command": "素材庫"
+      }
+    ],
+    "controls": 47,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "M02",
+    "group": "14",
+    "name": "参考資料",
+    "width": 390,
+    "height": 844,
+    "key": "M02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "key": "Control+k"
+      },
+      {
+        "command": "参考資料ボード"
+      }
+    ],
+    "controls": 60,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Y01",
+    "group": "15",
+    "name": "履歴",
+    "width": 390,
+    "height": 844,
+    "key": "Y01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#workspaceHistory').first()\n    - locator resolved to <button title=\"履歴\" type=\"button\" aria-label=\"履歴\" aria-pressed=\"false\" id=\"workspaceHistory\" data-workspace-panel=\"historyBox\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - element is outside of the viewport\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - element is outside of the viewport\n    - retrying click action\n      - waiting 100ms\n    10 × waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - element is outside of the viewport\n     - retrying click action\n       - waiting 500ms\n",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "A01",
+    "group": "16",
+    "name": "自動操作",
+    "width": 390,
+    "height": 844,
+    "key": "A01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "key": "Control+k"
+      },
+      {
+        "command": "操作セットを記録・再生"
+      }
+    ],
+    "controls": 54,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "D01",
+    "group": "17",
+    "name": "作品メニュー",
+    "width": 390,
+    "height": 844,
+    "key": "D01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#fileActionsOpen",
+        "box": {
+          "x": 48,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      }
+    ],
+    "controls": 45,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "D02",
+    "group": "17",
+    "name": "作品情報",
+    "width": 390,
+    "height": 844,
+    "key": "D02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#fileActionsOpen",
+        "box": {
+          "x": 48,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#fileDocumentInfo",
+        "box": {
+          "x": 20,
+          "y": 236,
+          "width": 258,
+          "height": 44
+        }
+      }
+    ],
+    "controls": 53,
+    "smallControls": [
+      {
+        "id": "canvasTemplateGuides",
+        "label": "作品の定規も含める",
+        "rect": {
+          "x": 101,
+          "y": 597.71875,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "canvasTemplatePalette",
+        "label": "作品のパレットも含める",
+        "rect": {
+          "x": 101,
+          "y": 634.71875,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "canvasTemplateInfo",
+        "label": "作品名・作者・説明も含める",
+        "rect": {
+          "x": 101,
+          "y": 671.71875,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "canvasTemplateName",
+        "label": "テンプレート名",
+        "rect": {
+          "x": 97,
+          "y": 730.71875,
+          "w": 178,
+          "h": 21
+        }
+      }
+    ],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "G01",
+    "group": "18",
+    "name": "作業欄設定",
+    "width": 390,
+    "height": 844,
+    "key": "G01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "key": "Control+k"
+      },
+      {
+        "command": "作業欄の設定"
+      }
+    ],
+    "controls": 153,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q01",
+    "group": "19",
+    "name": "機能検索",
+    "width": 390,
+    "height": 844,
+    "key": "Q01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "key": "Control+k"
+      }
+    ],
+    "controls": 180,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q02",
+    "group": "19",
+    "name": "表示メニュー",
+    "width": 390,
+    "height": 844,
+    "key": "Q02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#viewActionsOpen",
+        "box": {
+          "x": 338,
+          "y": 743,
+          "width": 44,
+          "height": 44
+        }
+      }
+    ],
+    "controls": 49,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Z01",
+    "group": "20",
+    "name": "表示パネル",
+    "width": 390,
+    "height": 844,
+    "key": "Z01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#workspaceNavigator').first()\n    - locator resolved to <button title=\"表示\" type=\"button\" aria-label=\"表示\" aria-pressed=\"false\" id=\"workspaceNavigator\" data-workspace-panel=\"navigatorBox\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div role=\"group\" aria-label=\"レイヤー・履歴・反転\" class=\"fixed-workspace-actions\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div role=\"group\" aria-label=\"レイヤー・履歴・反転\" class=\"fixed-workspace-actions\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n       - element is visible, enabled and stable\n       - scrolling into view if needed\n       - done scrolling\n       - <div role=\"group\" aria-label=\"レイヤー",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Z02",
+    "group": "20",
+    "name": "右パネル折りたたみ",
+    "width": 390,
+    "height": 844,
+    "key": "Z02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#close').first()\n    - locator resolved to <button id=\"close\" type=\"button\" aria-expanded=\"false\" aria-label=\"作業パネルを広げる\" aria-controls=\"workspace\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <button type=\"button\" id=\"c04ContextTool\">道具: Gペン</button> from <div role=\"group\" id=\"c04ContextBar\" aria-label=\"今の操作対象\" class=\"phone-tool-context\">…</div> subtree intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <button type=\"button\" id=\"c04ContextTool\">道具: Gペン</button> from <div role=\"group\" id=\"c04ContextBar\" aria-label=\"今の操作対象\" class=\"phone-tool-context\">…</div> subtree intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n       - element is visible, ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "E03",
+    "group": "4",
+    "name": "消しゴム",
+    "width": 390,
+    "height": 844,
+    "key": "E03-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#erase').first()\n    - locator resolved to <button id=\"erase\" title=\"消しゴム\" type=\"button\" aria-label=\"消しゴム\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n    ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "C02",
+    "group": "6",
+    "name": "スポイト",
+    "width": 390,
+    "height": 844,
+    "key": "C02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#eyedropper').first()\n    - locator resolved to <button title=\"スポイト\" type=\"button\" id=\"eyedropper\" aria-label=\"スポイト\" class=\"tool-button\" aria-hidden=\"false\" aria-pressed=\"false\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and s",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "L05",
+    "group": "7",
+    "name": "合成モード",
+    "width": 390,
+    "height": 844,
+    "key": "L05-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#layer",
+        "box": {
+          "x": 87.5,
+          "y": 801,
+          "width": 43,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#layerBlendMode",
+        "box": {
+          "x": 341,
+          "y": 1087.1875,
+          "width": 37,
+          "height": 44
+        }
+      }
+    ],
+    "controls": 122,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "X03",
+    "group": "12",
+    "name": "レイヤーフィルター",
+    "width": 390,
+    "height": 844,
+    "key": "X03-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "key": "Control+k"
+      },
+      {
+        "command": "レイヤーのフィルターを開く"
+      }
+    ],
+    "controls": 76,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "ガウスぼかしを有効にする",
+        "rect": {
+          "x": 133,
+          "y": 497.8125,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "",
+        "label": "半径（px）",
+        "rect": {
+          "x": 129,
+          "y": 567.8125,
+          "w": 114.5,
+          "h": 18
+        }
+      },
+      {
+        "id": "",
+        "label": "元の透明度を保つ",
+        "rect": {
+          "x": 253.5,
+          "y": 564.8125,
+          "w": 13,
+          "h": 13
+        }
+      }
+    ],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q10",
+    "group": "19",
+    "name": "機能分類 drawing",
+    "width": 390,
+    "height": 844,
+    "key": "Q10-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q11",
+    "group": "19",
+    "name": "機能分類 fill-color-region",
+    "width": 390,
+    "height": 844,
+    "key": "Q11-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q12",
+    "group": "19",
+    "name": "機能分類 selection-transform",
+    "width": 390,
+    "height": 844,
+    "key": "Q12-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q13",
+    "group": "19",
+    "name": "機能分類 vector-text-shape",
+    "width": 390,
+    "height": 844,
+    "key": "Q13-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    10 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q14",
+    "group": "19",
+    "name": "機能分類 guides-rulers",
+    "width": 390,
+    "height": 844,
+    "key": "Q14-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    10 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q15",
+    "group": "19",
+    "name": "機能分類 layers-compositing",
+    "width": 390,
+    "height": 844,
+    "key": "Q15-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q16",
+    "group": "19",
+    "name": "機能分類 adjust-filter-retouch",
+    "width": 390,
+    "height": 844,
+    "key": "Q16-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q17",
+    "group": "19",
+    "name": "機能分類 reference-assets",
+    "width": 390,
+    "height": 844,
+    "key": "Q17-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    12 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q18",
+    "group": "19",
+    "name": "機能分類 history-automation",
+    "width": 390,
+    "height": 844,
+    "key": "Q18-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q19",
+    "group": "19",
+    "name": "機能分類 canvas-view",
+    "width": 390,
+    "height": 844,
+    "key": "Q19-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q20",
+    "group": "19",
+    "name": "機能分類 document-output",
+    "width": 390,
+    "height": 844,
+    "key": "Q20-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "Q21",
+    "group": "19",
+    "name": "機能分類 workspace-settings",
+    "width": 390,
+    "height": 844,
+    "key": "Q21-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 7000ms exceeded.\nCall log:\n  - waiting for locator('#allFeatures').first()\n    - locator resolved to <button class=\"all\" type=\"button\" title=\"すべての機能\" id=\"allFeatures\" aria-expanded=\"false\" aria-controls=\"allFeaturesPanel\">…</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n    - waiting 20ms\n    2 × waiting for element to be visible, enabled and stable\n      - element is visible, enabled and stable\n      - scrolling into view if needed\n      - done scrolling\n      - <div tabindex=\"0\" id=\"splitter\" role=\"separator\" aria-valuemin=\"320\" aria-valuemax=\"440\" aria-valuenow=\"360\" aria-label=\"作業パネルの幅\" aria-orientation=\"vertical\">…</div> intercepts pointer events\n    - retrying click action\n      - waiting 100ms\n    11 × waiting for element to be visible, enabled and stable\n  ",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  }
+]

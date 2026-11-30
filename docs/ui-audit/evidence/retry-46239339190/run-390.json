@@ -1,0 +1,423 @@
+[
+  {
+    "id": "C01",
+    "group": "6",
+    "name": "色",
+    "width": 390,
+    "height": 844,
+    "key": "C01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#colorPage",
+        "box": {
+          "x": 57,
+          "y": 1066.1875,
+          "width": 45,
+          "height": 43
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#colorPage",
+      "box": {
+        "x": 57,
+        "y": 1066.1875,
+        "width": 45,
+        "height": 43
+      },
+      "hit": null
+    },
+    "controls": 81,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+  },
+  {
+    "id": "B05",
+    "group": "5",
+    "name": "ブラシ試し描き",
+    "width": 390,
+    "height": 844,
+    "key": "B05-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#brushPage",
+        "box": {
+          "x": 57,
+          "y": 1023.1875,
+          "width": 45,
+          "height": 43
+        }
+      },
+      {
+        "selector": "button:text-is(\"このブラシを試し描き\")",
+        "box": {
+          "x": 124,
+          "y": 274.8125,
+          "width": 137.765625,
+          "height": 35
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "button:text-is(\"このブラシを試し描き\")",
+      "box": {
+        "x": 124,
+        "y": 274.8125,
+        "width": 137.765625,
+        "height": 35
+      },
+      "hit": {
+        "id": "",
+        "cls": "",
+        "tag": "BUTTON"
+      }
+    },
+    "controls": 60,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "共通の直径（px）",
+        "rect": {
+          "x": 129,
+          "y": 390.8125,
+          "w": 114.5,
+          "h": 18
+        }
+      },
+      {
+        "id": "",
+        "label": "次のタップで色を採る",
+        "rect": {
+          "x": 159.015625,
+          "y": 454.8125,
+          "w": 13,
+          "h": 13
+        }
+      },
+      {
+        "id": "",
+        "label": "次のタップで修復の採取元を指定",
+        "rect": {
+          "x": 344.515625,
+          "y": 454.8125,
+          "w": 13,
+          "h": 13
+        }
+      }
+    ],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "G02",
+    "group": "18",
+    "name": "ショートカット",
+    "width": 390,
+    "height": 844,
+    "key": "G02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "key": "Control+k"
+      },
+      {
+        "command": "作業欄の設定"
+      },
+      {
+        "selector": ".c04-shortcut-settings > summary",
+        "box": {
+          "x": 135,
+          "y": 2052,
+          "width": 223,
+          "height": 36
+        }
+      }
+    ],
+    "attempt": {
+      "selector": ".c04-shortcut-settings > summary",
+      "box": {
+        "x": 135,
+        "y": 2052,
+        "width": 223,
+        "height": 36
+      },
+      "hit": null
+    },
+    "controls": 153,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "W05",
+    "group": "6",
+    "name": "色変更・通常描画へ復帰",
+    "width": 390,
+    "height": 844,
+    "key": "W05-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#colorPage",
+        "box": {
+          "x": 57,
+          "y": 1066.1875,
+          "width": 45,
+          "height": 43
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#colorPage",
+      "box": {
+        "x": 57,
+        "y": 1066.1875,
+        "width": 45,
+        "height": 43
+      },
+      "hit": null
+    },
+    "workflow": "partial: color panel opened, color change not verified",
+    "controls": 81,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "W06",
+    "group": "5",
+    "name": "筆太さ・不透明度を変更",
+    "width": 390,
+    "height": 844,
+    "key": "W06-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "input": "#sizeNumber",
+        "value": 32
+      }
+    ],
+    "attempt": {
+      "selector": "#ihNewCreate",
+      "box": {
+        "x": 159.3125,
+        "y": 862.453125,
+        "width": 192.6875,
+        "height": 74
+      },
+      "hit": null
+    },
+    "workflow": "partial: size changed, opacity not verified",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  }
+]

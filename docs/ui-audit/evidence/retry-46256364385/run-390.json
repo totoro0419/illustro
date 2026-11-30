@@ -1,0 +1,187 @@
+[
+  {
+    "id": "W18",
+    "group": "7",
+    "name": "多数レイヤー",
+    "width": 390,
+    "height": 844,
+    "key": "W18-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#layer",
+        "box": {
+          "x": 87.5,
+          "y": 801,
+          "width": 43,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 645.8533935546875,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#addLayerPage",
+        "box": {
+          "x": 242,
+          "y": 235.8125,
+          "width": 44,
+          "height": 44
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#addLayerPage",
+      "box": {
+        "x": 242,
+        "y": 235.8125,
+        "width": 44,
+        "height": 44
+      },
+      "hit": {
+        "id": "addLayerPage",
+        "cls": "",
+        "tag": "BUTTON"
+      }
+    },
+    "workflow": "partial: 13 layers created; scroll and rename not verified",
+    "layerCount": 13,
+    "controls": 112,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+  }
+]

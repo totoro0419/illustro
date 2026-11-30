@@ -1,0 +1,2733 @@
+[
+  {
+    "id": "H01",
+    "group": "1",
+    "name": "ホーム",
+    "width": 800,
+    "height": 1280,
+    "key": "H01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [],
+    "controls": 11,
+    "smallControls": [],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+  },
+  {
+    "id": "H02",
+    "group": "2",
+    "name": "新規作品",
+    "width": 800,
+    "height": 1280,
+    "key": "H02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      }
+    ],
+    "controls": 34,
+    "smallControls": [],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "E01",
+    "group": "3",
+    "name": "描画画面",
+    "width": 800,
+    "height": 1280,
+    "key": "E01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "E02",
+    "group": "4",
+    "name": "その他機能一覧",
+    "width": 800,
+    "height": 1280,
+    "key": "E02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihCanvasSetup > summary').first()\n    - locator resolved to <summary>…</summary>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed\n",
+    "controls": 34,
+    "smallControls": [],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "B01",
+    "group": "5",
+    "name": "ブラシ一覧",
+    "width": 800,
+    "height": 1280,
+    "key": "B01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [],
+    "error": "TimeoutError: locator.click: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihStart').first()\n    - locator resolved to <button id=\"ihStart\" type=\"button\" class=\"ih-action ih-action-primary\">…</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed\n    - done scrolling\n",
+    "controls": 11,
+    "smallControls": [],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "C01",
+    "group": "6",
+    "name": "色",
+    "width": 800,
+    "height": 1280,
+    "key": "C01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "L01",
+    "group": "7",
+    "name": "レイヤー",
+    "width": 800,
+    "height": 1280,
+    "key": "L01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "L02",
+    "group": "7",
+    "name": "レイヤー操作",
+    "width": 800,
+    "height": 1280,
+    "key": "L02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "L03",
+    "group": "7",
+    "name": "マスク",
+    "width": 800,
+    "height": 1280,
+    "key": "L03-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "L04",
+    "group": "7",
+    "name": "表示案",
+    "width": 800,
+    "height": 1280,
+    "key": "L04-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    4 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "F01",
+    "group": "8",
+    "name": "塗りつぶし",
+    "width": 800,
+    "height": 1280,
+    "key": "F01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    5 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "F02",
+    "group": "8",
+    "name": "線画詳細",
+    "width": 800,
+    "height": 1280,
+    "key": "F02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "S01",
+    "group": "9",
+    "name": "選択",
+    "width": 800,
+    "height": 1280,
+    "key": "S01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "T01",
+    "group": "10",
+    "name": "変形",
+    "width": 800,
+    "height": 1280,
+    "key": "T01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "T02",
+    "group": "10",
+    "name": "移動",
+    "width": 800,
+    "height": 1280,
+    "key": "T02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    6 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "R01",
+    "group": "11",
+    "name": "図形",
+    "width": 800,
+    "height": 1280,
+    "key": "R01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    3 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n    - waiting for element to be visible and enabled\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "R02",
+    "group": "11",
+    "name": "定規",
+    "width": 800,
+    "height": 1280,
+    "key": "R02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihCanvasSetup > summary').first()\n    - locator resolved to <summary>…</summary>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n",
+    "controls": 34,
+    "smallControls": [],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "X01",
+    "group": "12",
+    "name": "補正・効果",
+    "width": 800,
+    "height": 1280,
+    "key": "X01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "X02",
+    "group": "12",
+    "name": "混色・修復",
+    "width": 800,
+    "height": 1280,
+    "key": "X02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    6 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "V01",
+    "group": "13",
+    "name": "ドット絵",
+    "width": 800,
+    "height": 1280,
+    "key": "V01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "M01",
+    "group": "14",
+    "name": "素材庫",
+    "width": 800,
+    "height": 1280,
+    "key": "M01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "M02",
+    "group": "14",
+    "name": "参考資料",
+    "width": 800,
+    "height": 1280,
+    "key": "M02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihCanvasSetup > summary').first()\n    - locator resolved to <summary>…</summary>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed\n",
+    "controls": 34,
+    "smallControls": [],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Y01",
+    "group": "15",
+    "name": "履歴",
+    "width": 800,
+    "height": 1280,
+    "key": "Y01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "A01",
+    "group": "16",
+    "name": "自動操作",
+    "width": 800,
+    "height": 1280,
+    "key": "A01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "D01",
+    "group": "17",
+    "name": "作品メニュー",
+    "width": 800,
+    "height": 1280,
+    "key": "D01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    3 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "D02",
+    "group": "17",
+    "name": "作品情報",
+    "width": 800,
+    "height": 1280,
+    "key": "D02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "G01",
+    "group": "18",
+    "name": "作業欄設定",
+    "width": 800,
+    "height": 1280,
+    "key": "G01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.click: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihCanvasSetup > summary').first()\n    - locator resolved to <summary>…</summary>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n",
+    "controls": 34,
+    "smallControls": [],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q01",
+    "group": "19",
+    "name": "機能検索",
+    "width": 800,
+    "height": 1280,
+    "key": "Q01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q02",
+    "group": "19",
+    "name": "表示メニュー",
+    "width": 800,
+    "height": 1280,
+    "key": "Q02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    6 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Z01",
+    "group": "20",
+    "name": "表示パネル",
+    "width": 800,
+    "height": 1280,
+    "key": "Z01-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Z02",
+    "group": "20",
+    "name": "右パネル折りたたみ",
+    "width": 800,
+    "height": 1280,
+    "key": "Z02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    - waiting for element to be visible and enabled\n    - element is not visible\n  - retrying select option action\n    - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "E03",
+    "group": "4",
+    "name": "消しゴム",
+    "width": 800,
+    "height": 1280,
+    "key": "E03-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "C02",
+    "group": "6",
+    "name": "スポイト",
+    "width": 800,
+    "height": 1280,
+    "key": "C02-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    - waiting for element to be visible and enabled\n    - element is not visible\n  - retrying select option action\n    - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "L05",
+    "group": "7",
+    "name": "合成モード",
+    "width": 800,
+    "height": 1280,
+    "key": "L05-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    6 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "X03",
+    "group": "12",
+    "name": "レイヤーフィルター",
+    "width": 800,
+    "height": 1280,
+    "key": "X03-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    - waiting for element to be visible and enabled\n    - element is not visible\n  - retrying select option action\n    - waiting 100ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q10",
+    "group": "19",
+    "name": "機能分類 drawing",
+    "width": 800,
+    "height": 1280,
+    "key": "Q10-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    6 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q11",
+    "group": "19",
+    "name": "機能分類 fill-color-region",
+    "width": 800,
+    "height": 1280,
+    "key": "Q11-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q12",
+    "group": "19",
+    "name": "機能分類 selection-transform",
+    "width": 800,
+    "height": 1280,
+    "key": "Q12-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q13",
+    "group": "19",
+    "name": "機能分類 vector-text-shape",
+    "width": 800,
+    "height": 1280,
+    "key": "Q13-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q14",
+    "group": "19",
+    "name": "機能分類 guides-rulers",
+    "width": 800,
+    "height": 1280,
+    "key": "Q14-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q15",
+    "group": "19",
+    "name": "機能分類 layers-compositing",
+    "width": 800,
+    "height": 1280,
+    "key": "Q15-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q16",
+    "group": "19",
+    "name": "機能分類 adjust-filter-retouch",
+    "width": 800,
+    "height": 1280,
+    "key": "Q16-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    5 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q17",
+    "group": "19",
+    "name": "機能分類 reference-assets",
+    "width": 800,
+    "height": 1280,
+    "key": "Q17-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q18",
+    "group": "19",
+    "name": "機能分類 history-automation",
+    "width": 800,
+    "height": 1280,
+    "key": "Q18-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    6 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q19",
+    "group": "19",
+    "name": "機能分類 canvas-view",
+    "width": 800,
+    "height": 1280,
+    "key": "Q19-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    7 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q20",
+    "group": "19",
+    "name": "機能分類 document-output",
+    "width": 800,
+    "height": 1280,
+    "key": "Q20-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n      - waiting 100ms\n    - waiting for element to be visible and enabled\n    - element is not visible\n  - retrying select option action\n    - waiting 500ms\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  },
+  {
+    "id": "Q21",
+    "group": "19",
+    "name": "機能分類 workspace-settings",
+    "width": 800,
+    "height": 1280,
+    "key": "Q21-800x1280",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "failure-state-only",
+    "operation": "partial",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 28,
+          "y": 306.9375,
+          "width": 377.765625,
+          "height": 103
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 166,
+          "y": 607,
+          "width": 468,
+          "height": 42
+        }
+      }
+    ],
+    "error": "TimeoutError: locator.selectOption: Timeout 3500ms exceeded.\nCall log:\n  - waiting for locator('#ihNewBackground')\n    - locator resolved to <select tabindex=\"-1\" aria-hidden=\"true\" id=\"ihNewBackground\" class=\"workspace-choice-source\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action\n    - waiting 20ms\n    - waiting for element to be visible and enabled\n    - element is not visible\n  - retrying select option action\n    - waiting 100ms\n    - waiting for element to be visible and enabled\n",
+    "controls": 34,
+    "smallControls": [
+      {
+        "id": "",
+        "label": "作品情報（任意）",
+        "rect": {
+          "x": 176,
+          "y": 822.84375,
+          "w": 448,
+          "h": 19
+        }
+      },
+      {
+        "id": "",
+        "label": "サイズ設定の保存・読み込み",
+        "rect": {
+          "x": 176,
+          "y": 868.84375,
+          "w": 448,
+          "h": 19
+        }
+      }
+    ],
+    "canvas": {
+      "x": 68,
+      "y": 56,
+      "w": 732,
+      "h": 1151
+    },
+    "errors": []
+  }
+]

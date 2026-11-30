@@ -1,0 +1,3 @@
+# 画像取得経路の確認
+
+旧Actions 45968232528の対象368c260ad7ecb66b417ea9825e69d97447037335と基準コミットの比較でapps/packages/prototypesの差分なし。旧画像 `docs/device-audit/03-chat-evidence/runs/45968232528/AUT-005/AUT-005/shortcut-visible-options.png`（blob 35c3449615bd557ebc37368e17694787e8662426）を実際に閲覧。日本語の字形が四角い記号になっていた。検査環境の日本語フォント不足が候補でありアプリの欠陥と断定しない。他画面の視覚評価を代替しない。

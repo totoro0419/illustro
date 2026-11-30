@@ -1,0 +1,348 @@
+[
+  {
+    "id": "B01",
+    "group": "5",
+    "name": "ブラシ一覧",
+    "width": 390,
+    "height": 844,
+    "key": "B01-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#brushPage",
+        "box": {
+          "x": 57,
+          "y": 1023.1875,
+          "width": 45,
+          "height": 43
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#brushPage",
+      "box": {
+        "x": 57,
+        "y": 1023.1875,
+        "width": 45,
+        "height": 43
+      },
+      "hit": null
+    },
+    "controls": 72,
+    "smallControls": [
+      {
+        "id": "paintBehind",
+        "label": "同じレイヤーの背面に描く",
+        "rect": {
+          "x": 128,
+          "y": 323.8125,
+          "w": 13,
+          "h": 13
+        }
+      }
+    ],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": [
+      "Failed to load resource: the server responded with a status of 404 (File not found)"
+    ]
+  },
+  {
+    "id": "B02",
+    "group": "5",
+    "name": "ブラシ詳細",
+    "width": 390,
+    "height": 844,
+    "key": "B02-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#dockCompactToggle",
+        "box": {
+          "x": 342,
+          "y": 3.5,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#brushPage",
+        "box": {
+          "x": 57,
+          "y": 843.97412109375,
+          "width": 45,
+          "height": 43
+        }
+      },
+      {
+        "selector": "button:text-is(\"ブラシ設定\")",
+        "box": {
+          "x": 124,
+          "y": 853.078125,
+          "width": 245,
+          "height": 42
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "button:text-is(\"ブラシ設定\")",
+      "box": {
+        "x": 124,
+        "y": 853.078125,
+        "width": 245,
+        "height": 42
+      },
+      "hit": null
+    },
+    "controls": 173,
+    "smallControls": [
+      {
+        "id": "brushOpacity",
+        "label": "不透明度",
+        "rect": {
+          "x": 165,
+          "y": 423.078125,
+          "w": 19.8125,
+          "h": 28
+        }
+      },
+      {
+        "id": "brushSearch",
+        "label": "ブラシを検索",
+        "rect": {
+          "x": 134,
+          "y": 621.078125,
+          "w": 81.8125,
+          "h": 18
+        }
+      }
+    ],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "H04",
+    "group": "2",
+    "name": "新規作品詳細",
+    "width": 390,
+    "height": 844,
+    "key": "H04-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#ihCanvasSetup > summary",
+      "box": {
+        "x": 48,
+        "y": 378.5,
+        "width": 294,
+        "height": 42
+      },
+      "hit": {
+        "id": "ihSizeSummary",
+        "cls": "",
+        "tag": "SPAN"
+      }
+    },
+    "controls": 34,
+    "smallControls": [],
+    "canvas": {
+      "x": 56,
+      "y": 52,
+      "w": 334,
+      "h": 636
+    },
+    "errors": []
+  },
+  {
+    "id": "W04",
+    "group": "20",
+    "name": "集中表示と通常復帰",
+    "width": 390,
+    "height": 844,
+    "key": "W04-390x844",
+    "code": "not-reviewed",
+    "visual": "not-reviewed",
+    "capture": "acquired",
+    "operation": "route-reached",
+    "clicks": [
+      {
+        "selector": "#ihStart",
+        "box": {
+          "x": 17,
+          "y": 178.859375,
+          "width": 356,
+          "height": 88
+        }
+      },
+      {
+        "selector": "#ihCanvasSetup > summary",
+        "box": {
+          "x": 48,
+          "y": 378.5,
+          "width": 294,
+          "height": 42
+        }
+      },
+      {
+        "selector": "#ihNewCreate",
+        "box": {
+          "x": 159.3125,
+          "y": 862.453125,
+          "width": 192.6875,
+          "height": 74
+        }
+      },
+      {
+        "selector": "#viewActionsOpen",
+        "box": {
+          "x": 338,
+          "y": 743,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#c04FocusToggle",
+        "box": {
+          "x": 257.03125,
+          "y": 578,
+          "width": 68.015625,
+          "height": 44
+        }
+      },
+      {
+        "selector": "#c04FocusExit",
+        "box": {
+          "x": 304,
+          "y": 3.5,
+          "width": 82,
+          "height": 44
+        }
+      }
+    ],
+    "attempt": {
+      "selector": "#c04FocusExit",
+      "box": {
+        "x": 304,
+        "y": 3.5,
+        "width": 82,
+        "height": 44
+      },
+      "hit": {
+        "id": "c04FocusExit",
+        "cls": "",
+        "tag": "BUTTON"
+      }
+    },
+    "workflow": "complete: enter focus, return to normal",
+    "controls": 38,
+    "smallControls": [],
+    "canvas": {
+      "x": 28,
+      "y": -26,
+      "w": 390,
+      "h": 792
+    },
+    "errors": []
+  }
+]
