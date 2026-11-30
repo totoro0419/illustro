@@ -80,3 +80,33 @@
 
 .exchange-print-preview { max-inline-size:100%;max-block-size:220px;object-fit:contain;
   background:repeating-conic-gradient(#bfc2c7 0% 25%,#ebebed 0% 50%) 0 0/16px 16px; }
+
+.shape-gradient-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.shape-gradient-fields [hidden],.shape-gradient-fields[hidden]{display:none}
+.shape-gradient-fields label{min-width:0;white-space:normal;line-height:1.4}
+.shape-gradient-fields label:not(:has(input[type=checkbox])){display:grid;gap:4px}
+.shape-gradient-fields :is(select,input[type=number]){width:100%;min-width:0;max-width:100%;min-height:44px}
+.shape-gradient-fields label:has(input[type=checkbox]){min-height:44px}
+.c06-selection-panel output,.c06-clipboard-panel output[role=status]{font-size:13px;line-height:1.45}
+.c06-selection-notice{font-size:13px;line-height:1.45}
+.clipboard-command-groups { display:grid; gap:14px; }
+.clipboard-command-groups fieldset { min-width:0; border:0; border-top:1px solid var(--a-border); padding:8px 0 0; margin:0; align-items:start; }
+.clipboard-command-groups legend { padding-inline-end:6px; font-weight:650; }
+.clipboard-format-option { grid-column:1/-1; min-height:44px; align-items:center; }
+.fill-field-group {
+  grid-column:1/-1; display:grid; gap:8px; min-width:0; margin:0;
+  border:0; border-top:1px solid var(--a-border); padding:8px 0;
+}
+.fill-field-group label { min-width:0; }
+.c06-clipboard-panel .fill-targets { font-size:13px; }
+.selection-shapes { grid-template-columns:repeat(auto-fit,minmax(95px,1fr)); }
+.selection-combine { grid-template-columns:minmax(0,1fr); border-block:1px solid var(--a-border); padding-block:8px; }
+.selection-actions button { background:var(--a-surface); }
+.tool-confirmation-actions {
+  position:sticky; bottom:0; z-index:2; display:flex; justify-content:flex-end; gap:8px;
+  padding:6px 0; background:var(--a-surface); border-top:1px solid var(--a-border);
+}
+.tool-confirmation-actions:has(> button[hidden] + button[hidden]) { display:none; }
+.tool-confirmation-actions button { min-height:44px; padding-inline:9px; }
+.tool-confirmation-actions button:last-child:not(:disabled) { background:var(--a-accent-soft); border-color:var(--a-border-strong); }
+details[data-tool-panel="transform"]:not([data-transform-active]) > .tool-confirmation-actions { display:none; }

@@ -48,9 +48,9 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   const summary=document.createElement('summary');summary.textContent='選択範囲を編集';
   const intro=document.createElement('p');
   intro.textContent='選択の形を作り、足す・引く・重なる部分だけ残す操作ができます。解除しても描いた画素は消えません。';
-  const tools=document.createElement('div');tools.className='c06-selection-tools';
-  const modes=document.createElement('div');modes.className='c06-selection-tools';
-  const actions=document.createElement('div');actions.className='c06-selection-tools';
+  const tools=document.createElement('div');tools.className='c06-selection-tools selection-shapes';
+  const modes=document.createElement('div');modes.className='c06-selection-tools selection-combine';
+  const actions=document.createElement('div');actions.className='c06-selection-tools selection-actions';
   const brushTools=document.createElement('div');brushTools.className='c06-selection-brush';
   const autoTools=document.createElement('div');autoTools.className='c06-auto-selection';
   const saveArea=document.createElement('div');saveArea.className='c06-selection-save';
@@ -721,7 +721,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!await appConfirm('保存した選択範囲を削除しますか？ 現在の選択は維持します。'))return;
     await deleteNamedSelection(named.value);await updateNamed();
   }
-  panel.append(summary,intro,modes,showSelectionLabel,fingerLabel,tools,brushTools,autoTools,actions,saveArea,status);host.append(panel);
+  panel.append(summary,status,tools,modes,intro,showSelectionLabel,fingerLabel,brushTools,autoTools,actions,saveArea);host.append(panel);
   panel.addEventListener('toggle',()=>{if(panel.open)void updateNamed();});
   function refresh(){
     for(const [name,button] of shapeButtons){button.setAttribute('aria-pressed',String(tool===name));}

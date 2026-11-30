@@ -6,6 +6,7 @@ import {appConfirm,appPrompt} from './appDialogs';
  */
 import type {ShellControl} from './shellBehavior';
 import {fromHex,hex,type ForegroundColor} from '../color/model';
+import {FAVORITE_ACTIONS_LABEL} from './focusMode';
 import {icon,type IconName} from './icons';
 
 export type CommandDefinition=Readonly<{
@@ -138,7 +139,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     ['colorPage','色の画面','色','カラーパレット'],
     ['brushPage','ブラシの設定','描画','筆 設定'],
     ['workspaceToggle','作業欄を開閉','設定','ワークスペース'],
-    ['quickControllerOpen','Quick Controllerを開く','設定','ショートカット 固定ボタン よく使う操作'],
+    ['quickControllerOpen',FAVORITE_ACTIONS_LABEL+'を開く','設定','ショートカット 固定ボタン よく使う操作'],
     ['c04FocusToggle','集中表示を切り替える','表示','Focus キャンバスだけ'],
     ['c04FullscreenToggle','画面いっぱいに表示','表示','全画面 Fullscreen'],
     ['home','ホーム画面','作品','作品一覧'],
@@ -242,13 +243,13 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
   el('featureShortcuts')?.prepend(searchButton);
   const quickButton=document.createElement('button');
   quickButton.id='quickControllerOpen';quickButton.type='button';quickButton.className='c04-quick-open';
-  quickButton.textContent='よく使う操作';quickButton.title='よく使う操作';
+  quickButton.textContent=quickButton.title=FAVORITE_ACTIONS_LABEL;
   el('featureShortcuts')?.append(quickButton);
   const dialog=document.createElement('dialog');
   dialog.id='commandSearchDialog';dialog.className='c04-command-dialog';
   const section=document.createElement('section');
   const heading=document.createElement('h2');heading.textContent='機能を探す';
-  const hint=document.createElement('p');hint.textContent='操作やブラシの名前を検索して実行できます。★でQuickに固定できます。';
+  const hint=document.createElement('p');hint.textContent='操作やブラシを検索できます。★で'+FAVORITE_ACTIONS_LABEL+'に追加できます。';
   const field=document.createElement('input');field.type='search';field.placeholder='機能・ブラシ・設定を検索';field.autocomplete='off';field.setAttribute('aria-label','機能検索');
   const results=document.createElement('div');results.className='c04-command-results';results.setAttribute('role','listbox');
   const footer=document.createElement('div');footer.className='c04-command-footer';
@@ -517,7 +518,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
       run.onclick=()=>execute(command);
       const pin=document.createElement('button');pin.type='button';pin.className='c04-command-pin';
       pin.textContent=editingSlot===null?(slots.includes(command.id)?'★':'☆'):'登録';
-      pin.title='Quickに固定';pin.setAttribute('aria-label',command.label+'をQuickに固定');
+      pin.title=FAVORITE_ACTIONS_LABEL+'に追加';pin.setAttribute('aria-label',command.label+'を'+pin.title);
       pin.onclick=()=>{
         pinIntoSlot(command.id);
         if(dialog.open)dialog.close();

@@ -371,7 +371,7 @@ export function gradientStopSwatchBackground(stop:Pick<GradientStop,'color'|'opa
 export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.toolPanel='shapes';
   const heading=document.createElement('summary');heading.textContent='図形・グラデーション';
-  const controls=document.createElement('div');controls.className='c06-clipboard-grid';
+  const controls=document.createElement('div');controls.className='shape-gradient-fields';
   const tools=document.createElement('div');tools.className='c06-clipboard-grid';
   const stopsArea=document.createElement('div'),status=document.createElement('output');
   const preview=document.createElement('canvas');preview.hidden=true;preview.style.maxWidth='100%';
@@ -379,8 +379,8 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   const type=selectField(controls,'描くもの',[
     ['shape','図形'],['gradient','グラデーション']
   ] as const);
-  const shapeFields=document.createElement('div');shapeFields.className='c06-clipboard-grid';
-  const gradientFields=document.createElement('div');gradientFields.className='c06-clipboard-grid';
+  const shapeFields=document.createElement('div');shapeFields.className='shape-gradient-fields';
+  const gradientFields=document.createElement('div');gradientFields.className='shape-gradient-fields';
   controls.append(shapeFields,gradientFields);
   const shape=selectField(shapeFields,'形',[
     ['rectangle','長方形'],['rounded','角丸長方形'],['polygon','多角形'],
@@ -409,7 +409,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   ] as const);
   const radialRatio=numberField(gradientFields,'放射の縦横比（%、100で円）',100,1,10000,1);
   mode.onchange=()=>{radialRatio.parentElement!.hidden=mode.value!=='radial';};
-  const followFields=document.createElement('div');followFields.className='c06-clipboard-grid';
+  const followFields=document.createElement('div');followFields.className='shape-gradient-fields';
   gradientFields.append(followFields);
   const boundary=selectField(followFields,'形状追従に使う範囲',[
     ['mask','レイヤーのマスク']
@@ -454,14 +454,28 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     if(path?.kind!=='path')throw Error('内側が閉じた図形を選んでください。');
     return {...(path.transform?{transform:path.transform}:{}),kind:'path',shape:path.shape,points:path.points,closed:path.closed,stroke:path.stroke,fill:path.fill,width:path.width};
   }
+  let coordinateValues=coords.map(field=>field.valueAsNumber);
+  const formatCoordinate=(value:number)=>String(Math.round(value*100)/100);
+  coords.forEach((field,index)=>{
+    field.addEventListener('focus',()=>{field.value=String(coordinateValues[index]);});
+    field.addEventListener('input',()=>{coordinateValues[index]=field.valueAsNumber;});
+    field.addEventListener('blur',()=>{
+      const value=coordinateValues[index];
+      if(value!==undefined&&Number.isFinite(value))field.value=formatCoordinate(value);
+    });
+  });
   function setPoints(next:readonly ArtPoint[]){
     points=[...next];
     if(!points.length)return;
-    shapeAnchorFieldValues(points).forEach((value,index)=>{coords[index]!.value=String(value);});
+    coordinateValues=shapeAnchorFieldValues(points);
+    coordinateValues.forEach((value,index)=>{
+      const field=coords[index]!;
+      field.value=field===document.activeElement?String(value):formatCoordinate(value);
+    });
   }
   let editedTransform:EditablePath['transform'];
   function data(follow=applied.checked){
-    const [x,y,endX,endY]=coords.map(i=>i.valueAsNumber);
+    const [x,y,endX,endY]=coordinateValues;
     const start={x:x??0,y:y??0},end={x:endX??0,y:endY??0};
     if(type.value==='gradient')return validateEditableArtwork({kind:'gradient',mode:mode.value,start,end,stops,
       ...(spread.value==='pad'?{}:{spread:spread.value}),

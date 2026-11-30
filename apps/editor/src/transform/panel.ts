@@ -649,6 +649,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         (liquify&&!['mode','interpolation','radius','strength'].includes(key));
     }
     start.disabled=busy||!!source;target.disabled=busy||!!source;cancel.disabled=!source||busy;
+    panel.toggleAttribute('data-transform-active',!!source);
     apply.disabled=!source||busy||editingOriginal;back.disabled=!source||busy||!undo.length;forward.disabled=!source||busy||!redo.length;
     direct.disabled=!source||busy||editingOriginal;direct.textContent=liquify?'キャンバスでゆがみブラシを使う':'絵の上で位置を指定';
     flipX.hidden=flipY.hidden=usingCorners||!!mesh||liquify;
@@ -754,8 +755,16 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   }
   compare.onchange=()=>void refreshPreview();
   toolConfirmation(apply,'apply');toolConfirmation(cancel,'cancel');
-  tools.append(start,direct,vanishing,flipX,flipY,back,forward,openOriginal,undoOriginal,redoOriginal,apply,cancel,newAbove,toggleEffect,removeEffect,bakeButton);
-  panel.append(summary,target,status,tools,controls,snapFields,cornerFields,meshFields,liquifyFields,comparison,preview,originalCanvas);host.append(panel);
+  const original=document.createElement('details');
+  const originalTitle=document.createElement('summary');originalTitle.textContent='元の絵と適用済みの変形';
+  const originalActions=document.createElement('div');originalActions.className='c06-clipboard-grid';
+  originalActions.append(openOriginal,undoOriginal,redoOriginal,newAbove,toggleEffect,removeEffect,bakeButton);
+  original.append(originalTitle,originalActions,originalCanvas);
+  const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
+  confirmation.append(cancel,apply);
+  tools.append(direct,vanishing,flipX,flipY,back,forward);
+  panel.append(summary,target,start,status,controls,snapFields,cornerFields,meshFields,liquifyFields,
+    tools,comparison,preview,original,confirmation);host.append(panel);
   panel.addEventListener('illustro:open-layer-settings',()=>{
     // A panel can remain open while the user selects another layer.
     // Never reuse the previous layer's preview and commit callback.

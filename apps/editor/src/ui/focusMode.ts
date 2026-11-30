@@ -1,4 +1,6 @@
 /** C04 UI-007: screen focus is personal UI state, not artwork transformation. */
+export const FAVORITE_ACTIONS_LABEL='よく使う操作';
+
 export function installFocusMode(){
   const topbar=document.querySelector<HTMLElement>('.topbar');
   const strip=document.querySelector<HTMLElement>('.canvas-view-strip');
@@ -8,8 +10,8 @@ export function installFocusMode(){
   focus.type=fullscreen.type=exit.type='button';
   focus.textContent='集中表示';fullscreen.textContent='画面いっぱい';exit.textContent='集中表示を終了';
   exit.hidden=true;exit.setAttribute('aria-label','集中表示を終了');
-  quick.id='c04FocusQuick';quick.type='button';quick.textContent='Quick';
-  quick.hidden=true;quick.setAttribute('aria-label','集中表示中にQuick Controllerを開く');
+  quick.id='c04FocusQuick';quick.type='button';quick.textContent=FAVORITE_ACTIONS_LABEL;
+  quick.hidden=true;quick.setAttribute('aria-label','集中表示中に'+FAVORITE_ACTIONS_LABEL+'を開く');
   quick.onclick=()=>document.getElementById('quickControllerOpen')?.click();
   strip.append(focus,fullscreen);topbar.append(quick,exit);
   const refresh=()=>{

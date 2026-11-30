@@ -47,7 +47,13 @@ export function installAssetPanel(opts:PanelOptions){
   const filter=document.createElement('select');filter.setAttribute('aria-label','素材の絞り込み');
   for(const [value,label] of [['normal','保存した素材'],['favorites','お気に入り'],['hidden','非表示'],['trash','ゴミ箱'],['recent','最近使った']] as const)
     filter.add(new Option(label,value));
-  const search=document.createElement('div');search.className='c05-asset-search';search.append(query,kind,filter);
+  const labelled=(label:string,control:HTMLElement)=>{
+    const field=document.createElement('label');
+    field.append(label,control);
+    return field;
+  };
+  const search=document.createElement('div');search.className='c05-asset-search';
+  search.append(query,labelled('素材の種類',kind),labelled('絞り込み',filter));
   const importFile=document.createElement('input');importFile.type='file';importFile.hidden=true;importFile.multiple=true;
   const packFile=document.createElement('input');packFile.type='file';packFile.accept='application/json,.json';packFile.hidden=true;
   const importKind=document.createElement('select');importKind.setAttribute('aria-label','取り込む素材の種類');
@@ -66,7 +72,7 @@ export function installAssetPanel(opts:PanelOptions){
   }));
   discardButton.hidden=true;
   const actions=document.createElement('div');actions.className='c05-asset-actions';
-  actions.append(importKind,add,importPack,exportPack,retryButton,discardButton);
+  actions.append(labelled('追加する素材の種類',importKind),add,importPack,exportPack,retryButton,discardButton);
   const results=document.createElement('div');results.className='c05-asset-results';
   const count=document.createElement('small'),status=document.createElement('output');status.setAttribute('role','status');
   const failedBox=document.createElement('details'),failedTitle=document.createElement('summary'),failedList=document.createElement('pre');

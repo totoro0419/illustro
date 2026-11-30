@@ -21,17 +21,27 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';
   const summary=document.createElement('summary');summary.textContent='コピー・切り取り・貼り付け';
   const intro=document.createElement('p');intro.textContent='コピーは作品を変えません。貼り付けは新しいレイヤーを作ります。';
-  const commands=document.createElement('div');commands.className='c06-clipboard-grid';
+  const commands=document.createElement('div');commands.className='clipboard-command-groups';
+  function createGroup(title:string){
+    const group=document.createElement('fieldset');
+    group.className='c06-clipboard-grid';
+    const caption=document.createElement('legend');caption.textContent=title;
+    group.append(caption);commands.append(group);
+    return group;
+  }
+  const copyGroup=createGroup('コピーする範囲');
+  const pasteGroup=createGroup('貼り付け');
+  const exchangeGroup=createGroup('端末・ファイル');
   const embedLabel=document.createElement('label'),embedFonts=document.createElement('input');
   embedFonts.type='checkbox';
   embedLabel.append(embedFonts,' 文字レイヤーのコピーにフォントも含める（作品に同梱できるフォントのみ）');
-  commands.append(embedLabel);
+  embedLabel.className='clipboard-format-option';
   const imageFile=document.createElement('input');imageFile.type='file';imageFile.id='c06ClipboardFile';imageFile.hidden=true;
   imageFile.accept='image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp';
   const message=document.createElement('output');message.setAttribute('role','status');
   const description=document.createElement('small');
   const buttons=new Map<string,HTMLButtonElement>();
-  const make=(id:string,label:string,callback:()=>Promise<void>)=>{
+  const make=(group:HTMLElement,id:string,label:string,callback:()=>Promise<void>)=>{
     const control=document.createElement('button');control.type='button';control.textContent=label;control.id=id;
     control.onclick=async()=>{
       if(control.disabled)return;
@@ -40,24 +50,25 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       catch(error){message.textContent=error instanceof Error?error.message:String(error);}
       finally{refresh();}
     };
-    buttons.set(id,control);commands.append(control);
+    buttons.set(id,control);group.append(control);
   };
-  make('c06CopySelection','選択範囲をコピー',()=>actions.copy(false,true));
-  make('c06CopyLayer','レイヤー全体をコピー',()=>actions.copy(false,false,embedFonts.checked));
-  make('c06CopyGroup','現在のグループをコピー',()=>actions.copyGroup(embedFonts.checked));
-  make('c06CopyMerged','見えている絵をコピー',()=>actions.copy(true,false));
-  make('c06CopyMergedSelection','選択範囲の見た目をコピー',()=>actions.copy(true,true));
-  make('c06CutSelection','選択範囲を切り取る',actions.cut);
-  make('c06Paste','中央に貼り付け',()=>actions.paste('center'));
-  make('c06PasteInPlace','元の位置に貼り付け',()=>actions.paste('original'));
+  make(copyGroup,'c06CopySelection','選択範囲をコピー',()=>actions.copy(false,true));
+  make(copyGroup,'c06CopyLayer','レイヤー全体をコピー',()=>actions.copy(false,false,embedFonts.checked));
+  make(copyGroup,'c06CopyGroup','現在のグループをコピー',()=>actions.copyGroup(embedFonts.checked));
+  make(copyGroup,'c06CopyMerged','見えている絵をコピー',()=>actions.copy(true,false));
+  make(copyGroup,'c06CopyMergedSelection','選択範囲の見た目をコピー',()=>actions.copy(true,true));
+  make(copyGroup,'c06CutSelection','選択範囲を切り取る',actions.cut);
+  copyGroup.append(embedLabel);
+  make(pasteGroup,'c06Paste','中央に貼り付け',()=>actions.paste('center'));
+  make(pasteGroup,'c06PasteInPlace','元の位置に貼り付け',()=>actions.paste('original'));
   const previewButton=document.createElement('button');
   previewButton.type='button';previewButton.id='c06PastePreview';
   previewButton.textContent='位置を見ながら貼り付け';
-  commands.append(previewButton);buttons.set(previewButton.id,previewButton);
-  make('c06CopyPng','コピーをPNGで取り出す',actions.exportPng);
-  make('c06ImportImage','画像ファイルを貼り付け用に読む',async()=>imageFile.click());
-  make('c06SystemCopy','端末へ画像をコピー',actions.writeSystem);
-  make('c06SystemPaste','端末から画像を読む',actions.readSystem);
+  pasteGroup.append(previewButton);buttons.set(previewButton.id,previewButton);
+  make(exchangeGroup,'c06CopyPng','コピーをPNGで取り出す',actions.exportPng);
+  make(exchangeGroup,'c06ImportImage','画像ファイルを貼り付け用に読む',async()=>imageFile.click());
+  make(exchangeGroup,'c06SystemCopy','端末へ画像をコピー',actions.writeSystem);
+  make(exchangeGroup,'c06SystemPaste','端末から画像を読む',actions.readSystem);
   let placementOverlay:HTMLElement|null=null;
   let placementCleanup:(()=>void)|null=null;
   function closePlacement(){

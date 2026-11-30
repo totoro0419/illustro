@@ -268,3 +268,36 @@ body.canvas-viewport main#canvasArea>.surface>.illustro-viewport-scene>#canvas{
 }
 /* Header flex buttons must still honor the saved/error visibility state. */
 #retryWorkSave[hidden]{display:none!important}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --a-background:#171B26;
+    --a-surround:#11151F;
+    --a-canvas-surround:#202735;
+    --a-surface:#202632;
+    --a-surface-soft:#272F3E;
+    --a-border:#3B465B;
+    --a-border-strong:#53617B;
+    --a-text:#EEF2FB;
+    --a-subtle:#B3BED1;
+    --a-accent:#A8B9FF;
+    --a-accent-soft:#394670;
+    --a-focus:#B7C3FF;
+    --aurora-selection:linear-gradient(125deg,#34456A,#443963);
+  }
+  .topbar,.rail { background:var(--a-surface); }
+  .rail .tool-button,.rail #allFeatures { color:var(--a-text); }
+  button:disabled,.topbar #save:disabled { background-color:var(--a-surface-soft); }
+  :is(#app,#ihNewDialog) :is(input:not([type=color]),textarea,select,.workspace-choice) {
+    color:var(--a-text);background-color:var(--a-surface);border-color:var(--a-border-strong);
+  }
+  #ihNewDialog,.ih-start-choices button,#ihNewDialog .ih-quiet-button {
+    color:var(--a-text);background:var(--a-surface);border-color:var(--a-border);
+  }
+  #ihNewDialog :is(.ih-dialog-hint,.ih-dimensions label,.ih-name-field) { color:var(--a-subtle); }
+  #ihNewDialog .ih-size-presets button { color:var(--a-text);background:var(--a-surface-soft);border-color:var(--a-border); }
+  #ihNewDialog .ih-size-presets button[aria-pressed=true] { background:var(--a-accent-soft);border-color:var(--a-accent); }
+  #ihNewDialog .ih-dialog-close { color:var(--a-text);background:var(--a-surface-soft);border-color:var(--a-border); }
+  #ihBlankForm > .ih-dialog-actions { border-color:var(--a-border); }
+}

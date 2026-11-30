@@ -41,7 +41,7 @@ export function installFillPanel(host:HTMLElement,api:{
   const options=document.createElement('div');options.className='c06-clipboard-grid';
   const actions=document.createElement('div');actions.className='c06-clipboard-grid';
   const output=document.createElement('output');output.setAttribute('role','status');
-  const targets=document.createElement('output');
+  const targets=document.createElement('output');targets.className='fill-targets';
   let context={reference:'',destination:'',pending:false};
   const analysisState=document.createElement('output');analysisState.setAttribute('role','status');
   const preview=document.createElement('canvas');preview.hidden=true;preview.style.cssText='max-width:100%;border:1px solid currentColor;image-rendering:auto';
@@ -563,7 +563,7 @@ export function installFillPanel(host:HTMLElement,api:{
       ...(usesRegions()&&currentGraph?{savedGraph:currentGraph,manual:manuals.get(source.key)??[]}:{} )};
     await refreshCandidate();
   }
-  button('表示中の絵から1枚を除外して参照',()=>{
+  const excludeReference=button('表示中の絵から1枚を除外して参照',()=>{
     const all=api.references(),ids=visibleFillReferenceIds(all,omittedLayer.value);
     reference.value='layers';refreshReferences();
     for(const input of selectedRefs.querySelectorAll<HTMLInputElement>('input'))input.checked=ids.includes(input.value);
@@ -640,7 +640,7 @@ export function installFillPanel(host:HTMLElement,api:{
     },method.value.startsWith('lasso'),'#ffb742',true,false,direct);
   }
   const startFill=button('キャンバスで塗る',armFill);
-  button('囲まれた領域だけ連続塗り',async()=>{
+  const continuousFill=button('囲まれた領域だけ連続塗り',async()=>{
     // First-time use must prepare the region graph, without writing a
     // separate analysis layer into the work or accepting uncertain repairs.
     stopGesture();
@@ -676,7 +676,7 @@ export function installFillPanel(host:HTMLElement,api:{
     armFill();
     output.textContent='閉じた領域だけを通過順に選びます。外側は塗りません。自由に塗る場合は方式を「同じ色」に戻してください。';
   });
-  button('領域を選択範囲にする',()=>onCanvas('選びたい領域をタップしてください。',(points,source,current)=>fill(points,true,source,current),method.value.startsWith('lasso'),'#ffb742',true,true));
+  const selectRegion=button('領域を選択範囲にする',()=>onCanvas('選びたい領域をタップしてください。',(points,source,current)=>fill(points,true,source,current),method.value.startsWith('lasso'),'#ffb742',true,true));
   const coordinateFill=button('座標で塗る場所を指定',async()=>{
     const drawing=api.drawing(),documentId=api.documentId();
     if(!drawing)throw Error('作品を開いてください。');
@@ -948,7 +948,7 @@ export function installFillPanel(host:HTMLElement,api:{
       await makeManualCandidate([from,to],true,true,true);
     }
   });
-  button('キャンバス操作をやめる',()=>{stopGesture();output.textContent='操作を取り消しました。';});
+  const stopCanvasAction=button('キャンバス操作をやめる',()=>{stopGesture();output.textContent='操作を取り消しました。';});
   reference.onchange=()=>{forgetAnalysis();refreshReferences();rememberRefs();sync();};
   referenceLayer.onchange=()=>{forgetAnalysis();rememberRefs();sync();};
   method.onchange=()=>{stopGesture();candidate=null;lastFill=null;pending=null;paint();sync();};
@@ -1021,14 +1021,21 @@ export function installFillPanel(host:HTMLElement,api:{
     if(parent)advancedOptions.append(parent);
   }
   const advancedActions=document.createElement('div');advancedActions.className='c06-clipboard-grid';
-  const basic=new Set([coordinateFill.textContent,'キャンバスで塗る','囲まれた領域だけ連続塗り','領域を選択範囲にする','候補を適用','塗り候補を取り消す',
-    '表示中の絵から1枚を除外して参照',
-    '直前の塗りを調整','キャンバス操作をやめる','計算を中止']);
+  const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
+  confirmation.append(dropPaint,applyPaint);
+  const basic=new Set<HTMLButtonElement>([coordinateFill,startFill,continuousFill,selectRegion,adjustPaint,stopCalculation,stopCanvasAction,excludeReference]);
   for(const control of Array.from(actions.querySelectorAll('button'))){
-    if(!basic.has(control.textContent??''))advancedActions.append(control);
+    if(!basic.has(control))advancedActions.append(control);
   }
+  const sources=document.createElement('fieldset');sources.className='fill-field-group';
+  const sourcesTitle=document.createElement('legend');sourcesTitle.textContent='参照と塗り先';
+  sources.append(sourcesTitle,reference.parentElement!,referenceLayer.parentElement!,omittedLayer.parentElement!,selectedRefs,destination.parentElement!);
+  const behavior=document.createElement('fieldset');behavior.className='fill-field-group';
+  const behaviorTitle=document.createElement('legend');behaviorTitle.textContent='塗り方';
+  behavior.append(behaviorTitle,method.parentElement!,tolerance.parentElement!,gap.parentElement!,edge.parentElement!);
+  options.prepend(sources,behavior);
   advanced.append(advancedTitle,advancedOptions,advancedActions);
   panel.ontoggle=()=>{if(panel.open){sync();refreshReferences();refreshRegionList();}else stopGesture();};
-  panel.append(summary,options,targets,analysisState,actions,advanced,preview,detailPreview,gapZoom,output);host.append(panel);sync();
+  panel.append(summary,targets,analysisState,options,actions,advanced,preview,detailPreview,gapZoom,output,confirmation);host.append(panel);sync();
   return {context:()=>context,focusReference:()=>reference.focus(),refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();startFill.click();},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
 }

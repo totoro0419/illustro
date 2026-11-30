@@ -23,8 +23,14 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     opener.setAttribute('aria-expanded',String(!detail.hidden));
     dock.classList.toggle('with-workspace-details',Boolean(dock.querySelector('.workspace-details-pane:not([hidden])')));
   };
+  detail.id=belongsTo+'Details';
+  opener.setAttribute('aria-controls',detail.id);
   opener.setAttribute('aria-expanded','false');
-  opener.onclick=()=>show(detail.hidden===true);
+  opener.onclick=()=>{
+    const opening=detail.hidden===true;
+    show(opening);
+    if(opening&&!detail.hidden)close.focus({preventScroll:true});
+  };
   close.onclick=()=>{show(false);opener.focus({preventScroll:true});};
   detail.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&!document.querySelector(':popover-open')){

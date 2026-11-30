@@ -147,8 +147,17 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
   undoView.onclick=()=>{
     status.textContent=api?.undoPresentation?.()?'操作セットの前の表示に戻しました。':'取り消せる表示操作がありません。';
   };
-  actions.append(record,add,save,run,cancel,undoView,reset,remove,share,asset);
-  root.append(summary,help,select,name,commandSelect,stepsList,actions,status);
+  const setup=document.createElement('div');setup.className='c04-workspace-actions';
+  const addStep=document.createElement('div');addStep.className='c04-macro-add';
+  const management=document.createElement('details');
+  const manageTitle=document.createElement('summary');manageTitle.textContent='保存・共有';
+  const manageActions=document.createElement('div');manageActions.className='c04-workspace-actions';
+  setup.append(select,reset);
+  addStep.append(commandSelect,add,record);
+  actions.append(run,cancel,undoView);
+  manageActions.append(save,share,asset,remove);
+  management.append(manageTitle,manageActions);
+  root.append(summary,help,setup,name,stepsList,addStep,actions,management,status);
   workspace.append(root);
 
   const options=()=>[
@@ -200,7 +209,7 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
       del.onclick=()=>{steps.splice(i,1);muted.splice(i,1);refreshSteps();};
       row.append(label,up,down,del);stepsList.append(row);
     }
-    if(!steps.length){const empty=document.createElement('p');empty.textContent='下の候補から操作を登録してください。';stepsList.append(empty);}
+    if(!steps.length){const empty=document.createElement('p');empty.textContent='「操作を追加」から手順を登録してください。';stepsList.append(empty);}
     syncRunAvailability();
   }
   function stopRecording(message?:string){
@@ -253,7 +262,7 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
     if(!persist(next)){status.textContent='端末に保存できませんでした。';return;}
     macros=next;selectedId=id;
     refreshSelect();refreshSteps();commands.refresh();
-    status.textContent='操作セットを保存しました。機能検索やQuickにも表示されます。';
+    status.textContent='操作セットを保存しました。機能検索や「よく使う操作」にも表示されます。';
   };
   remove.onclick=async()=>{
     if(!selectedId)return;

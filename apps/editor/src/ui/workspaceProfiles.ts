@@ -89,7 +89,16 @@ export function installWorkspaceProfiles(
   const densityLabel=document.createElement('label');densityLabel.append(density,document.createTextNode(' 画面の表示をコンパクトにする'));
   const status=document.createElement('output');status.setAttribute('role','status');
   const row=document.createElement('div');row.className='c04-workspace-actions';
-  row.append(save,apply,remove,reset,exportButton,importButton,bundleExport,bundleImport);
+  row.append(apply,save);
+  const transfer=document.createElement('details');
+  const transferSummary=document.createElement('summary');transferSummary.textContent='設定の読み込み・書き出し';
+  const transferActions=document.createElement('div');transferActions.className='c04-workspace-actions';
+  transferActions.append(importButton,exportButton,bundleImport,bundleExport);
+  transfer.append(transferSummary,transferActions);
+  const manage=document.createElement('details');
+  const manageSummary=document.createElement('summary');manageSummary.textContent='削除・初期化';
+  const manageActions=document.createElement('div');manageActions.className='c04-workspace-actions';
+  manageActions.append(remove,reset);manage.append(manageSummary,manageActions);
   const preview=document.createElement('dialog');preview.className='c04-layout-preview';
   const previewTitle=document.createElement('h3');previewTitle.textContent='この作業場を使いますか？';
   const previewText=document.createElement('p');previewText.textContent='背景の配置を確認してください。キャンセルすると以前の配置へ戻ります。';
@@ -105,7 +114,7 @@ export function installWorkspaceProfiles(
     ['pixel','ドット絵'],['minimal','最小限']
   ] as const)presetSelect.add(new Option(label,key));
   const presetApply=document.createElement('button');presetApply.type='button';presetApply.textContent='標準の配置を試す';
-  presetLabel.append(presetSelect);settings.append(title,presetLabel,presetApply,name,select,row,handedLabel,densityLabel,file,bundleFile,status);
+  presetLabel.append(presetSelect);settings.append(title,select,name,row,presetLabel,presetApply,handedLabel,densityLabel,transfer,manage,file,bundleFile,status);
   panel.append(settings);
   const orderSaved=()=>{
     try{const order=JSON.parse(read(ORDER_KEY)||'null');return Array.isArray(order)?order.filter((v):v is string=>typeof v==='string'):[]}catch{return [];}

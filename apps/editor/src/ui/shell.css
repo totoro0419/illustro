@@ -241,10 +241,16 @@ body.right-overlay .right-dock{box-shadow:-9px 0 26px #2c302720}
 .crop-handle{fill:white;stroke:#d38a13;stroke-width:3;vector-effect:non-scaling-stroke;pointer-events:all;cursor:move;touch-action:none;filter:drop-shadow(0 1px 2px #2334)}
 .geometry-dialog{position:fixed;left:max(80px,calc(var(--rail) + 12px));top:calc(var(--top) + 78px);margin:0;z-index:20;width:min(348px,calc(100vw - var(--rail) - 30px));max-height:calc(100dvh - var(--top) - 90px);overflow:auto;background:var(--a-surface);color:var(--a-text);border:1px solid var(--a-border-strong);border-radius:14px;padding:16px;box-shadow:0 14px 36px #24324638}
 .geometry-dialog h2{font-size:17px;margin:0 0 7px}.geometry-dialog p{font-size:12px;margin:6px 0 12px;color:var(--a-subtle)}
-.geometry-inputs{display:grid;grid-template-columns:1fr 1fr;gap:9px}.geometry-inputs label{display:flex;flex-direction:column;gap:4px;font-size:12px}.geometry-inputs input,.geometry-inputs select{width:100%;min-height:35px;padding:4px 7px;border:1px solid var(--a-border-strong);background:white;border-radius:8px;color:var(--a-text)}
-.geometry-dialog .export-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:12px}
-.geometry-dialog .export-actions button{min-height:38px;border-radius:9px;border:1px solid var(--a-border);padding:6px 12px;background:white}
-.geometry-dialog #geometryApply{background:#ffe49b;border-color:#e9bd53}
+.geometry-inputs{display:grid;grid-template-columns:1fr 1fr;gap:9px}.geometry-inputs label{display:flex;flex-direction:column;gap:4px;font-size:12px}.geometry-inputs input:not([type=checkbox]),.geometry-inputs select{width:100%;min-width:0;min-height:35px;padding:4px 7px;border:1px solid var(--a-border-strong);background:var(--a-surface);border-radius:8px;color:var(--a-text)}
+.geometry-dialog[open]{overflow:hidden;padding:0}
+.geometry-dialog form{display:flex;flex-direction:column;max-height:calc(100dvh - var(--top) - 90px);padding:14px}
+.geometry-dialog .geometry-body{min-height:0;overflow:auto;overscroll-behavior:contain}
+.geometry-dialog [hidden]{display:none}
+.geometry-dialog .export-actions{flex:none;display:flex;justify-content:flex-end;gap:9px;margin-top:12px}
+.geometry-dialog .export-actions button{min-height:44px;border-radius:9px;border:1px solid var(--a-border);padding:6px 12px;background:var(--a-surface);color:var(--a-text)}
+.geometry-dialog #geometryApply{background:var(--a-accent-soft);border-color:var(--a-border-strong)}
+.geometry-inputs :is(.resize-anchor,.crop-coordinate:has(input[type=checkbox]),.image-filter){grid-column:1/-1}
+.geometry-inputs label:has(input[type=checkbox]){flex-direction:row;align-items:center;min-height:44px}
 
 /* M10 brush controls: compact, scroll with the existing Brush workspace box. */
 .m10-presets{display:grid;gap:7px;min-width:0}

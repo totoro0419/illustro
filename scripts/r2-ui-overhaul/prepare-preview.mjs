@@ -1,0 +1,25 @@
+import {readFileSync, writeFileSync} from 'node:fs';
+import '../prepare-r2-preview.mjs';
+
+const baseNamespace = 'illustro-r2-preview';
+const namespace = 'illustro-r2-ui-overhaul';
+for (const file of [
+  'src/persistence/workLibrary.ts', 'src/persistence/persistence.worker.ts',
+  'src/export/rasterPresets.ts', 'src/assets/library.ts',
+  'src/assets/referenceBoardStore.ts', 'src/assets/assetImportRecovery.ts',
+  'src/assets/linkedImages.ts', 'src/selection/store.ts',
+  'src/r2-preview-bootstrap.js', 'public/sw.js',
+]) {
+  const path = 'apps/editor/'+file;
+  const original = readFileSync(path,'utf8');
+  if (!original.includes(baseNamespace)) throw Error('Storage marker missing in '+path);
+  let source = original.replaceAll(baseNamespace,namespace);
+  if (file === 'public/sw.js') {
+    const cachePrefix = "const CACHE_PREFIX='"+namespace+"-';";
+    if (!source.includes(cachePrefix)) throw Error('Unexpected service worker cache prefix');
+    source = source.replace(cachePrefix,"const CACHE_PREFIX='illustro-preview-cache:"+namespace+":';");
+  }
+  writeFileSync(path,source);
+}
+const html = 'apps/editor/index.html';
+writeFileSync(html,readFileSync(html,'utf8').replace('Illustro R2 preview — 開発中','Illustro R2 — UI改善版'));
