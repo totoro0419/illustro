@@ -139,3 +139,7 @@ details[data-tool-panel="transform"]:not([data-transform-active]) > .tool-confir
   .image-assist-comparison .assist-previews[data-preview=source] figure:nth-child(2),
   .image-assist-comparison .assist-previews[data-preview=candidate] figure:first-child { display:none; }
 }
+.gradient-map-stop-editor { display:grid; gap:8px; }
+.gradient-map-stops { display:flex; flex-wrap:wrap; gap:6px; }
+.gradient-map-stops button { min-height:44px; min-width:52px; border-block-start:5px solid var(--stop-color); }
+.gradient-map-stops button[aria-pressed=true] { background:var(--a-accent-soft); }

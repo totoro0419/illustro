@@ -28,12 +28,12 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node scripts/r2-ui-overhaul/prepare-preview.mjs
       - run: npm run brush:build > /tmp/illustro-brush-build.log 2>&1
       - run: npx --no-install vitest run apps/editor/src/{artwork,assets,assist,color,effects,export,fill,selection,transform,ui,wet}
       - run: npm install --prefix /tmp/illustro-ui-browser playwright@1.62.1 --no-audit --no-fund
       - name: Build in the isolated storage namespace
         run: |
-          node scripts/r2-ui-overhaul/prepare-preview.mjs
           npm --workspace @illustro/editor exec -- tsc --noEmit
           VITE_COMMIT_SHA="$GITHUB_SHA" npm --workspace @illustro/editor exec -- vite build --base=/illustro/r2-ui-overhaul/
           grep -q '/illustro/r2-ui-overhaul/assets/' apps/editor/dist/index.html

@@ -21,5 +21,10 @@ for (const file of [
   }
   writeFileSync(path,source);
 }
+const tileHistory='packages/brush-rt/src/history.worker.mjs';
+const history=readFileSync(tileHistory,'utf8');
+const historyName="'illustro-tile-history'";
+if(history.split(historyName).length!==3)throw Error('Unexpected brush history storage markers');
+writeFileSync(tileHistory,history.replaceAll(historyName,"'"+namespace+"-tile-history'"));
 const html = 'apps/editor/index.html';
 writeFileSync(html,readFileSync(html,'utf8').replace('Illustro R2 preview — 開発中','Illustro R2 — UI改善版'));

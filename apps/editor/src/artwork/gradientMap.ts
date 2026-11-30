@@ -63,7 +63,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   const view=selectField(fields,'見比べる',[
     ['after','反映後'],['before','反映前'],['split','左が反映前・右が反映後']
   ] as const);
-  const stopFields=document.createElement('div');stopFields.className='c06-clipboard-grid';
+  const stopFields=document.createElement('div');stopFields.className='gradient-map-stop-editor';
   const comparison=document.createElement('canvas');
   comparison.style.maxWidth='100%';comparison.setAttribute('aria-label','作品の加工前後のプレビュー');
   const exactLabel=document.createElement('p');
@@ -136,27 +136,48 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
   }
 
+  let selectedStop=0;
   function renderStops(){
-    stopFields.replaceChildren();
-    for(const [index,stop] of stops.entries()){
-      const row=document.createElement('div');row.className='c06-clipboard-grid';
-      const position=numberField(row,'明るさ（%）',stop.at*100,0,100,.1);
-      const color=document.createElement('input');color.type='color';color.value=stop.color;
-      labelledField(row,'出力色',color);
-      const midpoint=numberField(row,'次の色までの中間（%）',stop.midpoint*100,1,99,.1);
-      const opacity=numberField(row,'置き換える強さ（%）',stop.opacity*100,0,100,.1);
-      row.onchange=()=>{
-        stops[index]={at:position.valueAsNumber/100,color:color.value,midpoint:midpoint.valueAsNumber/100,opacity:opacity.valueAsNumber/100};
-        refresh();
+    selectedStop=Math.min(selectedStop,stops.length-1);
+    const stop=stops[selectedStop]!;
+    const markers=document.createElement('div');markers.className='gradient-map-stops';
+    const controls=document.createElement('div');controls.className='shape-gradient-fields';
+    markers.setAttribute('role','group');markers.setAttribute('aria-label','編集する色を選ぶ');
+    const createMarker=(index:number)=>{
+      const marker=document.createElement('button');
+      marker.type='button';marker.setAttribute('aria-pressed',String(index===selectedStop));
+      function update(){
+        const value=stops[index]!;
+        marker.textContent=Math.round(value.at*1000)/10+'%';
+        marker.style.setProperty('--stop-color',value.color);
+        marker.setAttribute('aria-label','明るさ '+marker.textContent+' の色 '+value.color);
+      }
+      update();
+      marker.onclick=()=>{
+        selectedStop=index;renderStops();
+        stopFields.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({preventScroll:true});
       };
-      if(stops.length>2)row.append(button('この色を外す',()=>{
-        stops.splice(index,1);renderStops();refresh();
-      },status));
-      stopFields.append(row);
-    }
-    if(stops.length<64)stopFields.append(button('色を追加',()=>{
-      stops.push({at:.5,color:'#a46870',opacity:1,midpoint:.5});renderStops();refresh();
+      return {marker,update};
+    };
+    const buttons=stops.map((_,index)=>createMarker(index));
+    markers.append(...buttons.map(item=>item.marker));
+    const color=document.createElement('input');color.type='color';color.value=stop.color;
+    labelledField(controls,'出力色',color);
+    const position=numberField(controls,'明るさ（%）',stop.at*100,0,100,.1);
+    const midpoint=numberField(controls,'次の色までの中間（%）',stop.midpoint*100,1,99,.1);
+    const opacity=numberField(controls,'置き換える強さ（%）',stop.opacity*100,0,100,.1);
+    controls.onchange=()=>{
+      stops[selectedStop]={at:position.valueAsNumber/100,color:color.value,midpoint:midpoint.valueAsNumber/100,opacity:opacity.valueAsNumber/100};
+      buttons[selectedStop]?.update();refresh();
+    };
+    if(stops.length>2)controls.append(button('この色を外す',()=>{
+      stops.splice(selectedStop,1);renderStops();refresh();
     },status));
+    if(stops.length<64)controls.append(button('色を追加',()=>{
+      stops.push({at:.5,color:'#a46870',opacity:1,midpoint:.5});
+      selectedStop=stops.length-1;renderStops();refresh();
+    },status));
+    stopFields.replaceChildren(markers,controls);
   }
   fields.onchange=refresh;
   tone.oninput=()=>{try{refreshTone();}catch(error){status.textContent=String(error);}};
@@ -169,7 +190,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     const next=await api.capture(edit);
     if(id!==sequence)return;
     draft=next;
-    stops=[...(next.map?.stops??defaults)];levels.value=String(next.map?.levels??256);
+    selectedStop=0;stops=[...(next.map?.stops??defaults)];levels.value=String(next.map?.levels??256);
     dither.checked=next.map?.dither??false;view.value='after';
     renderStops();editor.hidden=false;showSettings.hidden=false;settings.show(true);refresh();
   }

@@ -561,3 +561,21 @@ body.workspace-sheet.workspace-left-handed .drawing-controls { left: 225px }
 #layerActionsMenu.layer-detail-active > :not(.layer-focused-detail,.layer-detail-back) { display:none; }
 #layerActionsMenu .layer-detail-back { position:sticky; top:0; z-index:1; min-height:44px; background:var(--a-surface); }
 #layerActionsMenu .layer-focused-detail > summary { font-size:15px; font-weight:700; list-style:none; cursor:default; }
+
+@media (max-width:570px) {
+  body.workspace-sheet:not(.workspace-left-handed) .drawing-controls,
+  body.workspace-sheet.workspace-left-handed .drawing-controls { left:0; right:0; }
+  .drawing-controls > :is(.drawing-size,.drawing-opacity).workspace-range {
+    width:100%; max-width:none; margin:0;
+    grid-template-columns:2.6em 36px minmax(32px,1fr) 36px 52px;
+    gap:3px;
+  }
+  .drawing-controls .workspace-range-header { display:contents; }
+  .drawing-controls .workspace-range-header > label { grid-area:1/1; white-space:nowrap; }
+  .drawing-controls .workspace-range-value { grid-area:1/5; }
+  .drawing-controls .workspace-range > input[type=range] { grid-area:1/3; }
+  .drawing-controls .workspace-range-minus { grid-area:1/2; }
+  .drawing-controls .workspace-range-plus { grid-area:1/4; }
+  .drawing-controls :is(.workspace-range-minus,.workspace-range-plus) { min-width:36px; min-height:33px; padding:0; }
+  .drawing-controls .workspace-range-value > input[type=number] { min-height:32px; padding-inline:2px; }
+}
