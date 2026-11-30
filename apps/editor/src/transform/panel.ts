@@ -763,6 +763,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
   confirmation.append(cancel,apply);
   tools.append(direct,vanishing,flipX,flipY,back,forward);
+  for(const section of [controls,tools,confirmation])section.classList.add('transform-active-only');
   panel.append(summary,target,start,status,controls,snapFields,cornerFields,meshFields,liquifyFields,
     tools,comparison,preview,original,confirmation);host.append(panel);
   panel.addEventListener('illustro:open-layer-settings',()=>{

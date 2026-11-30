@@ -104,6 +104,30 @@ export function installAssetPanel(opts:PanelOptions){
     catch(e){error(e);}
   }
   const sort=(a:AssetInfo,b:AssetInfo)=>b.updatedAt-a.updatedAt;
+  const thumbnails=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting||!(entry.target instanceof HTMLCanvasElement))continue;
+      const canvas=entry.target,assetId=canvas.dataset.assetThumbnail;
+      thumbnails.unobserve(canvas);
+      if(assetId)void drawAssetThumbnail(canvas,assetId);
+    }
+  });
+  async function drawAssetThumbnail(canvas:HTMLCanvasElement,assetId:string){
+    try{
+      const entry=await getAsset(assetId);
+      if(!entry||!canvas.isConnected)return;
+      const bitmap=await createImageBitmap(entry.data);
+      try{
+        const context=canvas.getContext('2d');
+        if(!context||!canvas.isConnected)return;
+        const scale=Math.min(canvas.width/bitmap.width,canvas.height/bitmap.height);
+        const width=bitmap.width*scale,height=bitmap.height*scale;
+        context.drawImage(bitmap,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
+      }finally{bitmap.close();}
+    }catch{
+      canvas.hidden=true;
+    }
+  }
   function render(){
     const q=query.value.trim().toLocaleLowerCase('ja-JP');
     visible=all.filter(a=>{
@@ -120,7 +144,7 @@ export function installAssetPanel(opts:PanelOptions){
       const haystack=[a.name,a.kind,a.folder,a.tags.join(' '),a.notes].join(' ').toLocaleLowerCase('ja-JP');
       return !q||haystack.includes(q);
     }).sort(filter.value==='recent'?(a,b)=>(b.lastUsedAt??0)-(a.lastUsedAt??0):sort);
-    results.replaceChildren();
+    thumbnails.disconnect();results.replaceChildren();
     count.textContent=visible.length+'件 / '+all.length+'件（ゴミ箱を含む）';
     if(!visible.length){
       const empty=document.createElement('p');
@@ -142,7 +166,14 @@ export function installAssetPanel(opts:PanelOptions){
       meta.textContent=[ASSET_LABELS[item.kind],item.folder,item.tags.join(' / '),
         '第'+item.version+'版',item.parentId?'旧版 '+item.parentId.slice(0,8):'',
         Math.round(item.bytes/1024)+'KB',item.license?'利用条件あり':''].filter(Boolean).join(' · ');
-      head.append(h,meta);
+      if(item.mime.startsWith('image/')){
+        const thumbnail=document.createElement('canvas');
+        thumbnail.className='asset-card-thumbnail';thumbnail.width=112;thumbnail.height=80;
+        thumbnail.dataset.assetThumbnail=item.id;thumbnail.setAttribute('aria-hidden','true');
+        head.append(thumbnail);thumbnails.observe(thumbnail);
+      }
+      head.append(h);
+      if(selectedAsset===item.id)head.append(meta);
       const useRoute=materialUseRoute(item);
       if(useRoute==='brush-tip'||useRoute==='brush-texture'){
         const hint=document.createElement('small');

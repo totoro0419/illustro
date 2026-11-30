@@ -88,3 +88,9 @@ body.illustro-focus-mode .c05-reference-layer{display:none}
 }
 .c05-asset-name { min-height:44px; min-width:0; text-align:start; font-weight:650; overflow-wrap:anywhere; }
 .c05-asset-name[aria-pressed=true] { background:var(--a-accent-soft); }
+
+.asset-card-thumbnail { width:56px; height:40px; align-self:start; background:var(--a-surface-soft); border:1px solid var(--a-border); border-radius:5px; }
+.c05-asset-entry-head:has(.asset-card-thumbnail:not([hidden])) {
+  display:grid; grid-template-columns:56px minmax(0,1fr); align-items:center; column-gap:8px;
+}
+.c05-asset-entry-head:has(.asset-card-thumbnail:not([hidden])) > small { grid-column:1/-1; }

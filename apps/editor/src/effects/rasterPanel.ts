@@ -325,7 +325,11 @@ export function installRasterEffects(host:HTMLElement,api:{
   actions.append(compare,bakeCopy,bake,bakeComposite);
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
   confirmation.append(toolConfirmation(cancel,'cancel'),toolConfirmation(apply,'apply'));
-  panel.append(title,comparison,controls,recipe,parameters,actions,status,confirmation);
+  const results=document.createElement('section');results.className='tool-comparison-results';
+  const resultsTitle=document.createElement('h4');resultsTitle.textContent='補正の前後を見比べる';
+  results.setAttribute('aria-label',resultsTitle.textContent);
+  results.append(resultsTitle,comparison);
+  panel.append(title,results,controls,recipe,parameters,actions,status,confirmation);
   panel.addEventListener('toggle',()=>{if(!panel.open){session=null;invalidate();}});
   host.append(panel);refresh();
   return {open:()=>{panel.open=true;}};

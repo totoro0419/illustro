@@ -1037,6 +1037,10 @@ export function installFillPanel(host:HTMLElement,api:{
   options.prepend(sources,behavior);
   advanced.append(advancedTitle,advancedOptions,advancedActions);
   panel.ontoggle=()=>{if(panel.open){sync();refreshReferences();refreshRegionList();}else stopGesture();};
-  panel.append(summary,targets,analysisState,preview,detailPreview,gapZoom,output,options,actions,advanced,confirmation);host.append(panel);sync();
+  const results=document.createElement('section');results.className='tool-comparison-results';
+  const resultsTitle=document.createElement('h4');resultsTitle.textContent='塗る前と候補を見比べる';
+  results.setAttribute('aria-label',resultsTitle.textContent);
+  results.append(resultsTitle,preview,detailPreview,gapZoom);
+  panel.append(summary,targets,analysisState,results,output,options,actions,advanced,confirmation);host.append(panel);sync();
   return {context:()=>context,focusReference:()=>reference.focus(),refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();startFill.click();},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
 }

@@ -27,6 +27,7 @@ const select=async(element,index)=>{
 };
 const snapshots=filename=>page.screenshot({path:out+'/'+filename+'.png'});
 async function exercise(id,operation){
+  if(process.env.R2_UI_EDIT_ONLY&&!id.split('/').includes(process.env.R2_UI_EDIT_ONLY))return;
   try{outcomes[id]={pass:true,evidence:await operation()??null};}
   catch(error){
     outcomes[id]={pass:false,error:String(error).slice(0,1300)};
@@ -67,10 +68,14 @@ await exercise('UI-041',async()=>{
     await documentTools();await click('#'+id);await by('#geometryWidth').fill(width);
     await click('#geometryApply');
     await by('#geometryDialog').waitFor({state:'hidden'});
-    assert.equal(await by('#canvas').getAttribute('data-document-width'),width);
+    await page.waitForFunction(width=>document.querySelector('#canvas')?.dataset.documentWidth===width&&!document.querySelector('#geometryApply')?.disabled,width);
     await click('#undo');
-    await page.waitForFunction(()=>document.querySelector('#canvas')?.dataset.documentWidth==='512');
-    await idle();
+    try{
+      await page.waitForFunction(()=>document.querySelector('#canvas')?.dataset.documentWidth==='512');
+      await idle();
+    }catch(error){
+      throw Error(id+' · '+await by('#status').innerText()+' · '+String(error));
+    }
   }
   assert.equal(await current(),start);
   return {appliedAndUndone:tests.map(([id])=>id)};
@@ -143,6 +148,49 @@ await exercise('UI-027/UI-033',async()=>{
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
   assert.equal(await current(),head);
+});
+
+await exercise('UI-031/UI-032',async()=>{
+  if(await by('#colorPage').getAttribute('aria-expanded')!=='true')await click('#colorPage');
+  const ring=by('#colorOrbitPicker'),hint=by('#colorOrbitHint');
+  await ring.waitFor();await hint.waitFor();
+  const ringBox=await ring.boundingBox(),hintBox=await hint.boundingBox();
+  assert(ringBox.y+ringBox.height<=hintBox.y+1);
+  const wheel=by('#colorOrbitWheel');
+  await wheel.focus();
+  const hue=await wheel.getAttribute('aria-valuenow');
+  await wheel.press('ArrowRight');
+  assert.notEqual(await wheel.getAttribute('aria-valuenow'),hue);
+  return {explanationBelowRing:true,keyboardHueChanged:true};
+});
+
+await exercise('UI-036',async()=>{
+  if(await by('#brushPage').getAttribute('aria-expanded')!=='true')await click('#brushPage');
+  const head=await current();
+  await textButton('#brushBoxBody','このブラシを試し描き').click();
+  const trial=by('.workspace-details-pane:not([hidden]) #sharedBrushTestPad canvas');
+  await trial.waitFor();await trial.scrollIntoViewIfNeeded();
+  const bounds=await trial.boundingBox();
+  await page.mouse.move(bounds.x+bounds.width*.3,bounds.y+bounds.height*.47);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+bounds.width*.56,bounds.y+bounds.height*.55,{steps:9});
+  await page.mouse.up();
+  assert.equal(await current(),head);
+  await click('.workspace-details-pane:not([hidden]) header button');
+  assert.equal(await by('#rightDock').getAttribute('data-panel'),'brushBox');
+});
+
+await exercise('UI-042',async()=>{
+  if(await by('#brushPage').getAttribute('aria-expanded')!=='true')await click('#brushPage');
+  await click('[aria-controls="brushBoxMoreMenu"]');
+  await click('#brushBoxMoreMenu .c04-float-menu');
+  const floating=by('.c04-panel-float[data-box-id="right.brush"]');
+  await floating.waitFor();
+  const rect=await floating.boundingBox(),undo=await by('#undo').boundingBox();
+  assert(rect.y+rect.height<undo.y);
+  await floating.getByRole('button',{name:'元の位置へ',exact:true}).click();
+  await floating.waitFor({state:'hidden'});
+  assert(await by('#boxStack [data-box-id="right.brush"]').isVisible());
 });
 
 await browser.close();

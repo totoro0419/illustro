@@ -109,7 +109,7 @@
 .tool-confirmation-actions:has(> button[hidden] + button[hidden]) { display:none; }
 .tool-confirmation-actions button { min-height:44px; padding-inline:9px; }
 .tool-confirmation-actions button:last-child:not(:disabled) { background:var(--a-accent-soft); border-color:var(--a-border-strong); }
-details[data-tool-panel="transform"]:not([data-transform-active]) > .tool-confirmation-actions { display:none; }
+details[data-tool-panel="transform"]:not([data-transform-active]) > .transform-active-only { display:none; }
 .image-assist-dialog { width:min(1100px,calc(100vw - 32px)); }
 .image-assist-layout { display:grid; grid-template-columns:minmax(0,2fr) minmax(240px,1fr); align-items:start; gap:16px; }
 .image-assist-layout > :is(header,.image-assist-actions) { grid-column:1/-1; }
@@ -146,3 +146,7 @@ details[data-tool-panel="transform"]:not([data-transform-active]) > .tool-confir
 
 .selection-shapes button { display:flex; align-items:center; gap:5px; text-align:start; }
 .selection-shapes svg { flex:none; width:18px; height:18px; }
+
+.tool-comparison-results { margin-block:8px 14px; padding-block:8px; border-block:1px solid var(--a-border); }
+.tool-comparison-results h4 { margin:0 0 6px; font-size:13px; }
+.tool-comparison-results:not(:has(canvas:not([hidden]))),.tool-comparison-results:has(> .raster-effect-comparison[hidden]) { display:none; }
