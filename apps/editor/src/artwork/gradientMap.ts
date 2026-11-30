@@ -50,7 +50,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.editPanel='gradient-map';
   const heading=document.createElement('summary');heading.textContent='グラデーションマップ・階調';
   const actions=document.createElement('div');actions.className='c06-clipboard-grid';
-  const editor=document.createElement('div');editor.hidden=true;
+  const editor=document.createElement('div');editor.className='gradient-map-editor';editor.hidden=true;
   const showSettings=document.createElement('button');
   showSettings.type='button';showSettings.textContent='調整の設定を開く';showSettings.hidden=true;
   const settings=installWorkspaceDetails('色と階調の設定','effectsBox',showSettings);
@@ -60,7 +60,8 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   const levels=numberField(fields,'階調数',256,2,256);
   const dither=document.createElement('input');dither.type='checkbox';
   labelledField(fields,'色の段差を目立ちにくくする',dither);
-  const view=selectField(fields,'見比べる',[
+  const comparisonControls=document.createElement('div');comparisonControls.className='shape-gradient-fields';
+  const view=selectField(comparisonControls,'見比べる',[
     ['after','反映後'],['before','反映前'],['split','左が反映前・右が反映後']
   ] as const);
   const stopFields=document.createElement('div');stopFields.className='gradient-map-stop-editor';
@@ -180,28 +181,30 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     stopFields.replaceChildren(markers,controls);
   }
   fields.onchange=refresh;
+  view.onchange=refresh;
   tone.oninput=()=>{try{refreshTone();}catch(error){status.textContent=String(error);}};
 
   async function start(edit:boolean){
     panel.open=true;
     const id=++sequence;
-    status.textContent='元の絵を読み込んでいます。';
+    panel.append(status);status.textContent='元の絵を読み込んでいます。';
     editor.hidden=true;showSettings.hidden=true;settings.show(false);draft=null;exactLabel.hidden=true;exactPreview.hidden=true;
     const next=await api.capture(edit);
     if(id!==sequence)return;
     draft=next;
     selectedStop=0;stops=[...(next.map?.stops??defaults)];levels.value=String(next.map?.levels??256);
     dither.checked=next.map?.dither??false;view.value='after';
-    renderStops();editor.hidden=false;showSettings.hidden=false;settings.show(true);refresh();
+    renderStops();editor.hidden=false;showSettings.hidden=false;finish.before(status);settings.show(true);refresh();
   }
   const close=()=>{
     sequence++;draft=null;editor.hidden=true;showSettings.hidden=true;settings.show(false);exactLabel.hidden=true;exactPreview.hidden=true;
+    panel.append(status);
   };
   actions.append(
     button('調整レイヤーを作る',()=>start(false),status),
     button('選んだ調整レイヤーを編集',()=>start(true),status)
   );
-  const finish=document.createElement('div');finish.className='c06-clipboard-grid';
+  const finish=document.createElement('div');finish.className='tool-confirmation-actions gradient-map-finish';
   finish.append(
     toolConfirmation(button('確定',async()=>{
       if(!draft)throw Error('調整を開き直してください。');
@@ -209,17 +212,21 @@ export function installGradientMapPanel(host:HTMLElement,api:{
       await current.apply(data());
       if(draft===current){close();status.textContent='色の調整を作品に反映しました。';}
     },status),'apply'),
-    toolConfirmation(button('取り消す',()=>{close();status.textContent='色の調整を取り消しました。';},status),'cancel'),
-    button('停止点の色をパレットへ追加',()=>{
+    toolConfirmation(button('取り消す',()=>{close();status.textContent='色の調整を取り消しました。';},status),'cancel')
+  );
+  const paletteAction=button('停止点の色をパレットへ追加',()=>{
       api.storeColors(data().stops.map(stop=>stop.color));
       status.textContent='停止点の色をパレットへ追加しました。';
-    },status)
-  );
+    },status);
+  finish.prepend(finish.lastElementChild!);
   panel.addEventListener('toggle',()=>{if(!panel.open)close();});
   const diagnostics=document.createElement('details'),diagnosticsTitle=document.createElement('summary');
   diagnosticsTitle.textContent='階調・色の詳しい確認';
-  diagnostics.append(diagnosticsTitle,fields,mappingLabel,toneSwatch,toneInfo,exactLabel,exactPreview);
-  editor.append(mapping,stopFields,comparison,diagnostics,finish);
+  diagnostics.append(diagnosticsTitle,fields,toneSwatch,toneInfo,exactLabel,exactPreview);
+  const results=document.createElement('section');results.className='gradient-map-comparison';
+  const resultsTitle=document.createElement('h4');resultsTitle.textContent='作品の仕上がり';
+  results.append(resultsTitle,comparisonControls,comparison);
+  editor.append(mappingLabel,mapping,stopFields,results,diagnostics,paletteAction,finish);
   panel.append(heading,actions,showSettings,status);host.append(panel);
   return {show:(edit:boolean)=>{void start(edit).catch(error=>{status.textContent=String(error);});}};
 }
