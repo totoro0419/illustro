@@ -11,3 +11,5 @@
 .c04-float-menu{width:100%;min-height:36px;text-align:left}
 body.illustro-focus-mode>.c04-panel-float{display:none!important}
 @media(max-width:760px){.workspace-box.c04-panel-float{min-width:240px}.c04-float-handle{min-width:44px;min-height:40px}}
+.c04-float-return{min-height:36px;padding-inline:6px;white-space:nowrap}
+.c04-float-return[hidden]{display:none}

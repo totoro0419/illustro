@@ -1,6 +1,6 @@
 import type {CoreDocument,RevisionId} from '@illustro/core';
 import {CanvasNavigation} from '../canvasNavigation';
-import {CanvasView} from '../canvasView';
+import {CanvasView,type SavedCanvasView} from '../canvasView';
 import {captureExport,renderFrozenArtwork,renderFrozenArtworkTiledPreview,encodePng} from '../export/basicExport';
 import {HistoryPreviewQueue} from './historyPreviewQueue';
 import {HistoryThumbnailCache} from './historyThumbnailCache';
@@ -57,15 +57,16 @@ export function historyThumbnail(artwork:CoreDocument,revision:RevisionId):Promi
     ()=>renderHistoryPreview(artwork,revision,160,120).then(result=>result.blob)));
 }
 
-export function createHistoryComparison(url:string,caption:string,width:number,height:number){
+export function createHistoryComparison(url:string,caption:string,width:number,height:number,onChange?:(view:SavedCanvasView)=>void){
   const figure=document.createElement('figure'),viewport=document.createElement('div'),image=new Image();
   const controls=document.createElement('div'),description=document.createElement('figcaption');
   const view=new CanvasView(width,height,.93);
-  const render=()=>{
+  const render=(notify=true)=>{
     const origin=view.screen({x:0,y:0}),x=view.screen({x:1,y:0}),y=view.screen({x:0,y:1});
     image.style.transform='matrix('+[x.x-origin.x,x.y-origin.y,y.x-origin.x,y.y-origin.y,origin.x,origin.y].join(',')+')';
+    if(notify)onChange?.(view.state);
   };
-  const navigation=new CanvasNavigation(view,()=>{},render,()=>{});
+  const navigation=new CanvasNavigation(view,()=>{},()=>render(),()=>{});
   const abort=new AbortController(),signal=abort.signal;
   const point=(event:PointerEvent|WheelEvent)=>{
     const rect=viewport.getBoundingClientRect();
@@ -108,9 +109,9 @@ export function createHistoryComparison(url:string,caption:string,width:number,h
   figure.append(description,viewport,controls);
   const observer=new ResizeObserver(()=>{
     if(viewport.clientWidth&&viewport.clientHeight){
-      view.resize(viewport.clientWidth,viewport.clientHeight);render();
+      view.resize(viewport.clientWidth,viewport.clientHeight);render(false);
     }
   });
   observer.observe(viewport);
-  return {figure,dispose:()=>{observer.disconnect();abort.abort();navigation.dispose();}};
+  return {figure,setView:(next:SavedCanvasView)=>{view.restore(next);render(false);},dispose:()=>{observer.disconnect();abort.abort();navigation.dispose();}};
 }

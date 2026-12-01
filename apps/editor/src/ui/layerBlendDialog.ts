@@ -11,13 +11,13 @@ export const layerBlendNames:Record<LayerBlendMode,string>={
 
 export type LayerBlendChoice=Readonly<{blend:LayerBlend;opacity:number;tonePreview?:boolean}>;
 export function openLayerBlendDialog(options:{
-  title:string;current:LayerBlendChoice;stages:readonly string[];
+  title:string;anchor:HTMLElement;current:LayerBlendChoice;stages:readonly string[];
   sampleTone:(source:LayerTone['source'])=>Promise<ImageData>;
   selectionMask:()=>LayerMask|null;
   preview:(choice:LayerBlendChoice|null)=>void;complete:(choice?:LayerBlendChoice)=>void;
 }){
   const dialog=document.createElement('dialog'),form=document.createElement('form');
-  dialog.className='layer-blend-dialog';
+  dialog.className='layer-blend-dialog export-dialog';
   dialog.setAttribute('aria-label','レイヤーの合成モード');
   form.method='dialog';
   const title=document.createElement('strong');title.textContent=options.title+' の合成モード';
@@ -105,11 +105,13 @@ export function openLayerBlendDialog(options:{
     });
   }
   async function loadToneImage(){
-    const turn=++epoch;toneEnabled.checked&&tonePanel.open&&(message.textContent='色の分布を読み込み中…');
-    if(!toneEnabled.checked||!tonePanel.open)return;
+    const turn=++epoch;
+    sampled=null;image.hidden=true;drawHistogram();
+    if(!toneEnabled.checked||!tonePanel.open){message.textContent='';return;}
+    message.textContent='色の分布を読み込み中…';
     try{
       const value=await options.sampleTone(tone().source);
-      if(turn!==epoch)return;
+      if(turn!==epoch||!dialog.open)return;
       sampled=value;image.width=value.width;image.height=value.height;
       image.getContext('2d')?.putImageData(value,0,0);image.hidden=false;
       message.textContent='下の画像を押すと、選んだ境界にその場所の値が入ります。';
@@ -126,7 +128,7 @@ export function openLayerBlendDialog(options:{
   toneSource.onchange=()=>{before=false;update();void loadToneImage();};
   toneChannel.onchange=()=>{before=false;update();drawHistogram();};
   highlight.onchange=()=>{before=false;update();};
-  tonePanel.ontoggle=()=>{if(tonePanel.open)void loadToneImage();};
+  tonePanel.ontoggle=()=>{void loadToneImage();};
   histogram.onclick=(event)=>{
     const rect=histogram.getBoundingClientRect();
     changeBound(Number(pickBound.value),Math.round(255*(event.clientX-rect.left)/rect.width));
@@ -194,18 +196,47 @@ export function openLayerBlendDialog(options:{
   const transparency=document.createElement('p');
   transparency.textContent='透明部分は透明度の分だけ合成が弱まります。透明度が0の部分は下の絵に影響しません。';
   stages.append(stageTitle,order,transparency);
-  form.append(title,field('モード',mode),field('色の混ぜ方',space),strength,tonePanel,effectPanel,actions,stages);
+  title.className='layer-blend-title';
+  const fields=document.createElement('div');fields.className='layer-blend-fields';
+  fields.append(field('モード',mode),field('色の混ぜ方',space),strength,tonePanel,effectPanel,stages);
+  form.append(title,fields,actions);
   dialog.append(form);document.body.append(dialog);
   const key=(event:KeyboardEvent)=>{
     if(event.key==='Escape'&&dialog.open){event.preventDefault();dialog.close('cancel');}
   };
+  const position=()=>{
+    const layer=options.anchor.closest('#layerPage');
+    const dock=layer?.getBoundingClientRect();
+    const sheet=document.body.classList.contains('workspace-sheet');
+    const rail=document.querySelector('.rail')?.getBoundingClientRect();
+    const width=Math.min(sheet&&dock?.width?dock.width:420,innerWidth-16);
+    const mirror=document.body.classList.contains('workspace-left-handed');
+    const left=dock?.width?(sheet?dock.left:mirror?dock.right+8:dock.left-width-8):
+      mirror?(rail?.left??innerWidth)-width-8:innerWidth-width-8;
+    dialog.style.left=Math.max(8,Math.min(innerWidth-width-8,left))+'px';
+    dialog.style.width=width+'px';
+    const viewport=window.visualViewport;
+    const visibleHeight=viewport?.scale===1?viewport.height:innerHeight;
+    const visibleBottom=viewport?.scale===1?viewport.offsetTop+viewport.height:innerHeight;
+    const bottom=Math.max(8,innerHeight-visibleBottom+8,dock?.height?innerHeight-dock.bottom:16);
+    dialog.style.bottom=bottom+'px';
+    dialog.style.maxHeight=Math.max(0,Math.min(690,visibleHeight-16,innerHeight-bottom-8))+'px';
+  };
+  window.addEventListener('resize',position);
+  window.visualViewport?.addEventListener('resize',position);
+  window.visualViewport?.addEventListener('scroll',position);
   window.addEventListener('keydown',key);
   dialog.addEventListener('close',()=>{
     window.removeEventListener('keydown',key);
+    window.removeEventListener('resize',position);
+    window.visualViewport?.removeEventListener('resize',position);
+    window.visualViewport?.removeEventListener('scroll',position);
+    epoch++;sampled=null;
     dialog.remove();
     options.complete(dialog.returnValue==='apply'?selected():undefined);
+    if(options.anchor.checkVisibility())options.anchor.focus({preventScroll:true});
   },{once:true});
-  dialog.show();
+  dialog.show();position();
   mode.focus();
   update();if(tonePanel.open)void loadToneImage();
   return dialog;

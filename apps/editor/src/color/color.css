@@ -237,3 +237,8 @@
 #colorEyedropperOptions { width: min(400px, calc(100vw - 24px)); padding: 14px; border: 1px solid var(--a-border); border-radius: 12px; }
 #colorEyedropperOptions h3 { margin-block-start: 0 }
 #colorEyedropperOptions button { min-height: 44px }
+.color-orbit-hint { position:static; margin:0; font-size:12px; line-height:1.4; }
+body.workspace-sheet .color-workbench .color-current { order:2; }
+body.workspace-sheet :is(.color-picker,.color-orbit-picker) {
+  width:min(252px,100%,max(96px,calc(var(--sheet-height) - 112px)));
+}

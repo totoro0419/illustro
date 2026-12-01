@@ -239,6 +239,11 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
     stopDrawing=release;
     status.textContent='続けて線を描けます。1本ごとに保存します。終了ボタン・道具切替・Escapeで終了します。';
   }
+  function toolGroup(label:string){
+    const group=document.createElement('fieldset');group.className='c06-clipboard-grid fill-field-group';
+    const legend=document.createElement('legend');legend.textContent=label;group.append(legend);
+    return group;
+  }
   tools.append(
     button('全体の塗りをこの色にそろえる',()=>{
       const current=draft(),{fillRuns:_colors,...uniform}=current;
@@ -248,6 +253,9 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
     button('選んだレイヤーに連続して描く',()=>startDrawing(false),status),
     button('新しいレイヤーに連続して描く',()=>startDrawing(true),status),
     button('連続作画を終了',()=>{stopPoints();status.textContent='連続作画を終了しました。';},status),
+  );
+  const pointTools=toolGroup('点・曲線の編集');
+  pointTools.append(
     button('選んだベクターを編集',()=>{
       const context=api.context(),layer=context?.selected;
       if(layer?.content?.kind!=='path')throw Error('ベクター線や図形のレイヤーを選んでください。');
@@ -371,6 +379,9 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
         }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
       });
     },status),
+  );
+  const intersectionTools=toolGroup('線・交点の整理');
+  intersectionTools.append(
     button('線の区間を消す',()=>startErasePreview('segment'),status),
     button('線をまるごと消す',()=>startErasePreview('whole'),status),
     button('点を減らす',()=>{
@@ -391,6 +402,9 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
       status.textContent='つないだ線を新しいベクターレイヤーに作ります。';
     },status),
     button('交点まで消す',()=>startErasePreview('intersection'),status),
+  );
+  const shapeTools=toolGroup('形を組み合わせる');
+  shapeTools.append(
     button('演算前の形を直す',()=>{
       const current=draft(),operands=current.booleanOperands;
       if(!operands)throw Error('図形を組み合わせて作ったレイヤーを編集してください。');
@@ -415,6 +429,9 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
         status.textContent='新しい図形を保存するとき、元の2レイヤーを同時に隠せます。Undoは1回です。';
       }else status.textContent='演算結果を新しいレイヤーに作ります。元の形はそのまま残ります。';
     },status),
+  );
+  const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
+  confirmation.append(
     toolConfirmation(button('作品に反映',async()=>{
       const context=api.context(),candidate=draft();
       const request=sourceEdit?await booleanOperandSave(sourceEdit.operands,sourceEdit.side,candidate,editing,
@@ -437,5 +454,5 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
   pointIndex.onchange=()=>{clearErasePreview();syncPoint();};
   appearance.onchange=()=>{clearErasePreview();if(path)path=draft();void refresh();};
   panel.ontoggle=()=>{if(!panel.open)stopPoints();};
-  panel.append(title,appearance,coordinates,tools,eraseControls,preview,status);host.append(panel);
+  panel.append(title,tools,appearance,coordinates,pointTools,intersectionTools,eraseControls,shapeTools,preview,status,confirmation);host.append(panel);
 }

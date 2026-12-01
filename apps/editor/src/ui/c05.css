@@ -83,3 +83,25 @@ body.illustro-focus-mode .c05-reference-layer{display:none}
 .c05-reference-frame.c05-reference-picking{outline:2px solid var(--a-accent,#6085e8);outline-offset:1px}
 .c05-reference-frame.c05-reference-picking .c05-reference-image-area{cursor:crosshair}
 .c05-reference-frame.c05-reference-picking .c05-reference-image-area img{user-select:none}
+.c05-asset-panel :is(.c05-asset-search,.c05-asset-actions)>label {
+  min-width:0; display:grid; gap:4px; font-size:13px;
+}
+.c05-asset-name { min-height:44px; min-width:0; text-align:start; font-weight:650; overflow-wrap:anywhere; }
+.c05-asset-name[aria-pressed=true] { background:var(--a-accent-soft); }
+
+.asset-card-thumbnail { width:56px; height:40px; align-self:start; background:var(--a-surface-soft); border:1px solid var(--a-border); border-radius:5px; }
+.c05-asset-entry-head:has(.asset-card-thumbnail:not([hidden])) {
+  display:grid; grid-template-columns:56px minmax(0,1fr); align-items:center; column-gap:8px;
+}
+.c05-asset-entry-head:has(.asset-card-thumbnail:not([hidden])) > small { grid-column:1/-1; }
+
+/* UI-009: treat the library as a compact list; only the selected row expands. */
+.c05-asset-results{gap:0;border-top:1px solid var(--a-border)}
+.c05-asset-entry{border:0;border-bottom:1px solid var(--a-border);border-radius:0;background:transparent;padding:8px 4px;gap:6px;min-width:0;flex:none}
+.c05-asset-entry-head small{font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.c05-asset-entry-actions button{min-height:44px;font-size:12px;max-width:100%;overflow-wrap:anywhere;background:var(--a-surface)}
+.c05-asset-entry-actions button:focus-visible,.c05-asset-name:focus-visible{outline:2px solid var(--a-focus);outline-offset:2px}
+.c05-asset-entry>details>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:13px}
+.c05-asset-entry>details>summary::before{content:'›';margin-inline-end:6px}
+.c05-asset-entry>details[open]>summary::before{transform:rotate(90deg)}
+.c05-asset-entry>details .c05-asset-entry-actions{padding-bottom:4px}

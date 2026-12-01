@@ -8,7 +8,7 @@ type Actions=Readonly<{
   copy:(merged:boolean,selection:boolean,embedFonts?:boolean)=>Promise<void>;
   copyGroup:(embedFonts?:boolean)=>Promise<void>;
   cut:()=>Promise<void>;
-  paste:(placement:'center'|'original'|Readonly<{x:number;y:number}>)=>Promise<void>;
+  paste:(placement:'center'|'original'|Readonly<{x:number;y:number;confirmed?:true}>)=>Promise<void>;
   getView:()=>Readonly<{drawing:BrushSurface;width:number;height:number}>|null;
   exportPng:()=>Promise<void>;
   importFile:(file:File)=>Promise<void>;
@@ -21,60 +21,74 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';
   const summary=document.createElement('summary');summary.textContent='コピー・切り取り・貼り付け';
   const intro=document.createElement('p');intro.textContent='コピーは作品を変えません。貼り付けは新しいレイヤーを作ります。';
-  const commands=document.createElement('div');commands.className='c06-clipboard-grid';
+  const commands=document.createElement('div');commands.className='clipboard-command-groups';
+  function createGroup(title:string){
+    const group=document.createElement('fieldset');
+    group.className='c06-clipboard-grid';
+    const caption=document.createElement('legend');caption.textContent=title;
+    group.append(caption);commands.append(group);
+    return group;
+  }
+  const copyGroup=createGroup('コピーする範囲');
+  const pasteGroup=createGroup('貼り付け');
+  const exchangeGroup=createGroup('端末・ファイル');
   const embedLabel=document.createElement('label'),embedFonts=document.createElement('input');
   embedFonts.type='checkbox';
   embedLabel.append(embedFonts,' 文字レイヤーのコピーにフォントも含める（作品に同梱できるフォントのみ）');
-  commands.append(embedLabel);
+  embedLabel.className='clipboard-format-option';
   const imageFile=document.createElement('input');imageFile.type='file';imageFile.id='c06ClipboardFile';imageFile.hidden=true;
   imageFile.accept='image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp';
   const message=document.createElement('output');message.setAttribute('role','status');
   const description=document.createElement('small');
   const buttons=new Map<string,HTMLButtonElement>();
-  const make=(id:string,label:string,callback:()=>Promise<void>)=>{
+  let busy=false;
+  const make=(group:HTMLElement,id:string,label:string,callback:()=>Promise<void>)=>{
     const control=document.createElement('button');control.type='button';control.textContent=label;control.id=id;
     control.onclick=async()=>{
-      if(control.disabled)return;
-      control.disabled=true;
-      try{await callback();message.textContent=label+' を実行しました。';}
+      if(control.disabled||busy)return;
+      busy=true;refresh();message.textContent=label+'…';
+      try{await callback();message.textContent=id==='c06ImportImage'?'画像ファイルを選んでください。':label+' を実行しました。';}
       catch(error){message.textContent=error instanceof Error?error.message:String(error);}
-      finally{refresh();}
+      finally{busy=false;refresh();}
     };
-    buttons.set(id,control);commands.append(control);
+    buttons.set(id,control);group.append(control);
   };
-  make('c06CopySelection','選択範囲をコピー',()=>actions.copy(false,true));
-  make('c06CopyLayer','レイヤー全体をコピー',()=>actions.copy(false,false,embedFonts.checked));
-  make('c06CopyGroup','現在のグループをコピー',()=>actions.copyGroup(embedFonts.checked));
-  make('c06CopyMerged','見えている絵をコピー',()=>actions.copy(true,false));
-  make('c06CopyMergedSelection','選択範囲の見た目をコピー',()=>actions.copy(true,true));
-  make('c06CutSelection','選択範囲を切り取る',actions.cut);
-  make('c06Paste','中央に貼り付け',()=>actions.paste('center'));
-  make('c06PasteInPlace','元の位置に貼り付け',()=>actions.paste('original'));
+  make(copyGroup,'c06CopySelection','選択範囲をコピー',()=>actions.copy(false,true));
+  make(copyGroup,'c06CopyLayer','レイヤー全体をコピー',()=>actions.copy(false,false,embedFonts.checked));
+  make(copyGroup,'c06CopyGroup','現在のグループをコピー',()=>actions.copyGroup(embedFonts.checked));
+  make(copyGroup,'c06CopyMerged','見えている絵をコピー',()=>actions.copy(true,false));
+  make(copyGroup,'c06CopyMergedSelection','選択範囲の見た目をコピー',()=>actions.copy(true,true));
+  make(copyGroup,'c06CutSelection','選択範囲を切り取る',actions.cut);
+  copyGroup.append(embedLabel);
+  make(pasteGroup,'c06Paste','中央に貼り付け',()=>actions.paste('center'));
+  make(pasteGroup,'c06PasteInPlace','元の位置に貼り付け',()=>actions.paste('original'));
   const previewButton=document.createElement('button');
   previewButton.type='button';previewButton.id='c06PastePreview';
   previewButton.textContent='位置を見ながら貼り付け';
-  commands.append(previewButton);buttons.set(previewButton.id,previewButton);
-  make('c06CopyPng','コピーをPNGで取り出す',actions.exportPng);
-  make('c06ImportImage','画像ファイルを貼り付け用に読む',async()=>imageFile.click());
-  make('c06SystemCopy','端末へ画像をコピー',actions.writeSystem);
-  make('c06SystemPaste','端末から画像を読む',actions.readSystem);
+  pasteGroup.append(previewButton);buttons.set(previewButton.id,previewButton);
+  make(exchangeGroup,'c06CopyPng','コピーをPNGで取り出す',actions.exportPng);
+  make(exchangeGroup,'c06ImportImage','画像ファイルを貼り付け用に読む',async()=>imageFile.click());
+  make(exchangeGroup,'c06SystemCopy','端末へ画像をコピー',actions.writeSystem);
+  make(exchangeGroup,'c06SystemPaste','端末から画像を読む',actions.readSystem);
   let placementOverlay:HTMLElement|null=null;
+  let placementWorking=false;
   let placementCleanup:(()=>void)|null=null;
   function closePlacement(){
     const cleanup=placementCleanup;placementCleanup=null;
     cleanup?.();
     placementOverlay?.remove();
     placementOverlay=null;
-    previewButton.disabled=!clipboard.hasContent||!actions.canEdit();
+    previewButton.disabled=busy||!clipboard.hasContent||!actions.canEdit();
   }
   function beginPlacement(){
+    if(busy)return;
     if(placementOverlay){closePlacement();return;}
     const surface=document.querySelector<HTMLElement>('.surface'),view=actions.getView();
     const item=clipboard.preview();
     if(!surface||!view||!item||!actions.canEdit())return;
     const originalId=clipboard.snapshotId,previewName=item.sourceName,previewEditable=item.editable;
     let x=Math.round((view.width-item.width)/2),y=Math.round((view.height-item.height)/2);
-    let working=false,frame=0;
+    let working=false,frame=0,placementError='';
     const overlay=document.createElement('section');overlay.className='c06-placement-preview';
     // The BrushSurface uses this selector to ignore overlay pointer gestures.
     overlay.setAttribute('data-canvas-no-input','');
@@ -100,7 +114,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       overlay.addEventListener(name,event=>event.stopPropagation());
     function position(){
       const live=actions.getView();
-      if(!live||!placementOverlay||clipboard.snapshotId!==originalId||!actions.canEdit()){
+      if(!live||live.drawing!==view!.drawing||!placementOverlay||clipboard.snapshotId!==originalId||(!working&&!actions.canEdit())){
         closePlacement();return;
       }
       const base=live.drawing.documentToScreen({x,y});
@@ -113,7 +127,8 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       if(image.style.transform!==matrix)image.style.transform=matrix;
       const label=previewName+' · X '+x+' / Y '+y+
         (previewEditable?' · 編集できるレイヤーの配置案':' · 半透明の配置案');
-      if(caption.textContent!==label)caption.textContent=label;
+      const text=working?'貼り付けを処理しています…':placementError||label;
+      if(caption.textContent!==text)caption.textContent=text;
     }
     const tick=()=>{
       if(placementOverlay!==overlay)return;
@@ -123,7 +138,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
     frame=requestAnimationFrame(tick);
     const cleanup=()=>closePlacement();
     const keyGuard=(event:KeyboardEvent)=>{
-      if(event.key==='Escape'&&placementOverlay===overlay){
+      if(event.key==='Escape'&&placementOverlay===overlay&&!working&&!document.querySelector('dialog[open]')){
         event.preventDefault();event.stopPropagation();cleanup();
       }
     };
@@ -138,6 +153,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       const live=actions.getView();if(!live)return;
       const rect=surface.getBoundingClientRect();
       const at=live.drawing.screenToDocument({x:event.clientX-rect.left,y:event.clientY-rect.top});
+      placementError='';
       x=Math.round(at.x-item.width/2);
       y=Math.round(at.y-item.height/2);
       event.preventDefault();event.stopImmediatePropagation();
@@ -163,11 +179,12 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       image.setPointerCapture(event.pointerId);
     });
     image.addEventListener('pointermove',event=>{
-      if(!drag||drag.id!==event.pointerId)return;
+      if(!drag||drag.id!==event.pointerId||working)return;
       event.preventDefault();event.stopPropagation();
       const live=actions.getView();if(!live)return;
       const rect=surface.getBoundingClientRect();
       const next=live.drawing.screenToDocument({x:event.clientX-rect.left,y:event.clientY-rect.top});
+      placementError='';
       x=drag.x+Math.round(next.x-drag.screen.x);
       y=drag.y+Math.round(next.y-drag.screen.y);
       position();
@@ -178,35 +195,42 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
     };
     image.addEventListener('pointerup',endDrag);
     image.addEventListener('pointercancel',endDrag);
+    image.addEventListener('lostpointercapture',endDrag);
     image.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();});
     cancel.onclick=cleanup;
     commit.onclick=async()=>{
       if(working)return;
-      if(clipboard.snapshotId!==originalId||!actions.canEdit()){
+      if(clipboard.snapshotId!==originalId||actions.getView()?.drawing!==view!.drawing||!actions.canEdit()){
         cleanup();message.textContent='コピー元や作品が変わったため、貼り付けを中止しました。';return;
       }
-      working=true;commit.disabled=cancel.disabled=true;
+      working=placementWorking=true;busy=true;placementError='';commit.disabled=cancel.disabled=true;refresh();position();
       try{
-        await actions.paste({x,y});
+        await actions.paste({x,y,confirmed:true});
         message.textContent='選んだ位置に画像を貼り付けました。';
         cleanup();refresh();
       }catch(error){
-        caption.textContent=error instanceof Error?error.message:String(error);
-      }finally{working=false;commit.disabled=cancel.disabled=false;}
+        placementError=error instanceof Error?error.message:String(error);
+        message.textContent=placementError;
+      }finally{
+        working=placementWorking=false;busy=false;commit.disabled=cancel.disabled=false;refresh();
+        if(placementOverlay===overlay)position();
+      }
     };
     position();
   }
   previewButton.onclick=beginPlacement;
   imageFile.onchange=()=>{
-    const file=imageFile.files?.[0];imageFile.value='';if(!file)return;
+    const file=imageFile.files?.[0];imageFile.value='';if(!file||busy)return;
+    busy=true;refresh();message.textContent='画像を読み込んでいます…';
     void actions.importFile(file).then(()=>{message.textContent='画像を読み込みました。貼り付けできます。';})
       .catch(error=>{message.textContent=error instanceof Error?error.message:String(error);})
-      .finally(refresh);
+      .finally(()=>{busy=false;refresh();});
   };
   function refresh(){
     const ready=actions.canEdit(),selected=actions.hasSelection(),has=clipboard.hasContent;
-    if(placementOverlay&&(!has||!ready))closePlacement();
-    for(const [id,button] of buttons)button.disabled=!ready||(
+    if(placementOverlay&&(!has||(!ready&&!placementWorking)))closePlacement();
+    embedFonts.disabled=busy||!ready;
+    for(const [id,button] of buttons)button.disabled=busy||!ready||(
       (id==='c06CopySelection'||id==='c06CopyMergedSelection'||id==='c06CutSelection')&&!selected
     )||((id==='c06Paste'||id==='c06PasteInPlace'||id==='c06PastePreview'||id==='c06CopyPng'||id==='c06SystemCopy')&&!has);
     const current=clipboard.summary;
@@ -219,7 +243,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       description.textContent+=current.editable?' · 編集できる内容を保つにはコピー元以上の大きさの作品が必要です。':' · はみ出す部分は貼り付け時に確認します。';
     }
   }
-  panel.append(summary,intro,commands,imageFile,description,message);host.append(panel);
+  panel.append(summary,intro,description,commands,imageFile,message);host.append(panel);
   const editing=(target:EventTarget|null)=>target instanceof HTMLElement&&!!target.closest(
     'input,textarea,select,[contenteditable="true"],dialog[open]'
   );
@@ -234,11 +258,12 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       .map(item=>item.getAsFile()).find((item):item is File=>item!==null);
     if(file){
       event.preventDefault();
-      message.textContent='端末から画像を読み込んでいます。';
+      if(busy)return;
+      busy=true;refresh();message.textContent='端末から画像を読み込んでいます。';
       void actions.importFile(file).then(()=>actions.paste('center'))
         .then(()=>{message.textContent='端末の画像を新しいレイヤーへ貼り付けました。';})
         .catch(error=>{message.textContent=error instanceof Error?error.message:String(error);})
-        .finally(refresh);
+        .finally(()=>{busy=false;refresh();});
     }else if(clipboard.hasContent){
       event.preventDefault();buttons.get('c06Paste')?.click();
     }

@@ -1,0 +1,17 @@
+{
+  "UI-001/UI-023/UI-047": {
+    "pass": true,
+    "evidence": {
+      "candidateApplied": true,
+      "undone": true
+    }
+  },
+  "UI-002": {
+    "pass": true,
+    "evidence": {
+      "cancelled": true,
+      "applied": true,
+      "undone": true
+    }
+  }
+}

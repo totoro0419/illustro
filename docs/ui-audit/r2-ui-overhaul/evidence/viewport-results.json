@@ -1,0 +1,1191 @@
+[
+  {
+    "key": "1440x900-light",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 892,
+            "y": 776,
+            "width": 72,
+            "height": 50
+          },
+          "cancel": {
+            "x": 767,
+            "y": 776,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 68,
+            "y": 56,
+            "width": 1028,
+            "height": 771
+          },
+          "canvas": {
+            "x": 68,
+            "y": 56,
+            "width": 738,
+            "height": 771
+          },
+          "dock": {
+            "x": 806,
+            "y": 56,
+            "width": 634,
+            "height": 771
+          },
+          "aside": true,
+          "splitter": true,
+          "before": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 1028,
+              "cssHeight": 771,
+              "zoom": 1.8873437499999999,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "188.7"
+          },
+          "after": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 738,
+              "cssHeight": 771,
+              "zoom": 1.8873437499999999,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "188.7"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": []
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 972.578125,
+            "y": 842,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 618.578125,
+            "y": 619,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "panel-list-and-hit-targets": {
+        "pass": true,
+        "evidence": {
+          "panel": ""
+        }
+      },
+      "brush-width-and-opacity": {
+        "pass": true,
+        "evidence": null
+      },
+      "shape-controls": {
+        "pass": true,
+        "evidence": {
+          "shapes": 6
+        }
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            322,
+            178,
+            180,
+            173,
+            176,
+            178
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "1440x900-dark",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 892,
+            "y": 776,
+            "width": 72,
+            "height": 50
+          },
+          "cancel": {
+            "x": 767,
+            "y": 776,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "dark"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 68,
+            "y": 56,
+            "width": 1028,
+            "height": 771
+          },
+          "canvas": {
+            "x": 68,
+            "y": 56,
+            "width": 738,
+            "height": 771
+          },
+          "dock": {
+            "x": 806,
+            "y": 56,
+            "width": 634,
+            "height": 771
+          },
+          "aside": true,
+          "splitter": true,
+          "before": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 1028,
+              "cssHeight": 771,
+              "zoom": 1.8873437499999999,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "188.7"
+          },
+          "after": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 1028,
+              "cssHeight": 771,
+              "zoom": 1.8873437499999999,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "188.7"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": []
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 972.578125,
+            "y": 842,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 618.578125,
+            "y": 619,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "panel-list-and-hit-targets": {
+        "pass": true,
+        "evidence": {
+          "panel": ""
+        }
+      },
+      "brush-width-and-opacity": {
+        "pass": true,
+        "evidence": null
+      },
+      "shape-controls": {
+        "pass": true,
+        "evidence": {
+          "shapes": 6
+        }
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            174,
+            171,
+            277,
+            177,
+            179,
+            181
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "1280x800-light",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 812,
+            "y": 707,
+            "width": 72,
+            "height": 50
+          },
+          "cancel": {
+            "x": 687,
+            "y": 707,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 68,
+            "y": 56,
+            "width": 868,
+            "height": 671
+          },
+          "canvas": {
+            "x": 68,
+            "y": 56,
+            "width": 868,
+            "height": 671
+          },
+          "dock": {
+            "x": 936,
+            "y": 56,
+            "width": 344,
+            "height": 671
+          },
+          "aside": false,
+          "splitter": true,
+          "before": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 868,
+              "cssHeight": 671,
+              "zoom": 1.59359375,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "159.4"
+          },
+          "after": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 868,
+              "cssHeight": 671,
+              "zoom": 1.59359375,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "159.4"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": []
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 852,
+            "y": 742,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 498,
+            "y": 519,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "panel-list-and-hit-targets": {
+        "pass": true,
+        "evidence": {
+          "panel": ""
+        }
+      },
+      "brush-width-and-opacity": {
+        "pass": true,
+        "evidence": null
+      },
+      "shape-controls": {
+        "pass": true,
+        "evidence": {
+          "shapes": 6
+        }
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            170,
+            196,
+            209,
+            196,
+            178,
+            178
+          ]
+        }
+      },
+      "save-and-reopen": {
+        "pass": true,
+        "evidence": {
+          "bytes": 138715,
+          "revision": "68debd29-2492-4e32-8fd0-1fa66dd9880f"
+        }
+      },
+      "storage-isolation": {
+        "pass": true,
+        "evidence": {
+          "legacyLocal": null,
+          "legacySession": null,
+          "databases": [
+            "illustro-r2-ui-overhaul-c05-assets-v1",
+            "illustro-r2-ui-overhaul-c05-import-recovery-v1",
+            "illustro-r2-ui-overhaul-c05-reference-boards-v1",
+            "illustro-r2-ui-overhaul-c06-selections-v1",
+            "illustro-r2-ui-overhaul-work-library-v1"
+          ],
+          "folders": [
+            "illustro-r2-ui-overhaul-tile-history",
+            "illustro-r2-ui-overhaul"
+          ],
+          "registrations": [
+            "/illustro/r2-ui-overhaul/"
+          ],
+          "cacheNames": [
+            "illustro-preview-cache:illustro-r2-ui-overhaul:eae9f7616e2e7b062cfc2f8ac6fa55547d0d3725"
+          ],
+          "storageNamespace": "illustro-r2-ui-overhaul"
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "1280x800-dark",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 812,
+            "y": 707,
+            "width": 72,
+            "height": 50
+          },
+          "cancel": {
+            "x": 687,
+            "y": 707,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "dark"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 68,
+            "y": 56,
+            "width": 868,
+            "height": 671
+          },
+          "canvas": {
+            "x": 68,
+            "y": 56,
+            "width": 868,
+            "height": 671
+          },
+          "dock": {
+            "x": 936,
+            "y": 56,
+            "width": 344,
+            "height": 671
+          },
+          "aside": false,
+          "splitter": true,
+          "before": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 868,
+              "cssHeight": 671,
+              "zoom": 1.59359375,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "159.4"
+          },
+          "after": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 868,
+              "cssHeight": 671,
+              "zoom": 1.59359375,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "159.4"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": []
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 852,
+            "y": 742,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 498,
+            "y": 519,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "panel-list-and-hit-targets": {
+        "pass": true,
+        "evidence": {
+          "panel": ""
+        }
+      },
+      "brush-width-and-opacity": {
+        "pass": true,
+        "evidence": null
+      },
+      "shape-controls": {
+        "pass": true,
+        "evidence": {
+          "shapes": 6
+        }
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            191,
+            203,
+            187,
+            177,
+            178,
+            176
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "800x1280-light",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 572,
+            "y": 966,
+            "width": 72,
+            "height": 50
+          },
+          "cancel": {
+            "x": 447,
+            "y": 966,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 56,
+            "y": 56,
+            "width": 744,
+            "height": 731
+          },
+          "canvas": {
+            "x": 56,
+            "y": 56,
+            "width": 744,
+            "height": 731
+          },
+          "dock": {
+            "x": 56,
+            "y": 787,
+            "width": 744,
+            "height": 420
+          },
+          "aside": false,
+          "splitter": false,
+          "before": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 744,
+              "cssHeight": 731,
+              "zoom": 1.3659375,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "136.6"
+          },
+          "after": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 744,
+              "cssHeight": 731,
+              "zoom": 1.3659375,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "136.6"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": []
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 491,
+            "y": 1222,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 137,
+            "y": 999,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "panel-list-and-hit-targets": {
+        "pass": true,
+        "evidence": {
+          "panel": ""
+        }
+      },
+      "brush-width-and-opacity": {
+        "pass": true,
+        "evidence": null
+      },
+      "shape-controls": {
+        "pass": true,
+        "evidence": {
+          "shapes": 6
+        }
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            203,
+            180,
+            227,
+            192,
+            175,
+            194
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "800x1280-dark",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 572,
+            "y": 966,
+            "width": 72,
+            "height": 50
+          },
+          "cancel": {
+            "x": 447,
+            "y": 966,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "dark"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 56,
+            "y": 56,
+            "width": 744,
+            "height": 731
+          },
+          "canvas": {
+            "x": 56,
+            "y": 56,
+            "width": 744,
+            "height": 731
+          },
+          "dock": {
+            "x": 56,
+            "y": 787,
+            "width": 744,
+            "height": 420
+          },
+          "aside": false,
+          "splitter": false,
+          "before": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 744,
+              "cssHeight": 1151,
+              "zoom": 1.3659375,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "136.6"
+          },
+          "after": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 744,
+              "cssHeight": 731,
+              "zoom": 1.3659375,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "136.6"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": []
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 491,
+            "y": 1222,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 137,
+            "y": 999,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "panel-list-and-hit-targets": {
+        "pass": true,
+        "evidence": {
+          "panel": ""
+        }
+      },
+      "brush-width-and-opacity": {
+        "pass": true,
+        "evidence": null
+      },
+      "shape-controls": {
+        "pass": true,
+        "evidence": {
+          "shapes": 6
+        }
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            172,
+            244,
+            194,
+            180,
+            171,
+            188
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "390x844-light",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 280,
+            "y": 755,
+            "width": 72,
+            "height": 50
+          },
+          "cancel": {
+            "x": 155,
+            "y": 755,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 56,
+            "y": 52,
+            "width": 334,
+            "height": 379.796875
+          },
+          "canvas": {
+            "x": 56,
+            "y": 52,
+            "width": 334,
+            "height": 379.796875
+          },
+          "dock": {
+            "x": 56,
+            "y": 431.8125,
+            "width": 334,
+            "height": 256.1875
+          },
+          "aside": false,
+          "splitter": false,
+          "before": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 334,
+              "cssHeight": 636,
+              "zoom": 0.613203125,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "61.3"
+          },
+          "after": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 334,
+              "cssHeight": 379.796875,
+              "zoom": 0.613203125,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "61.3"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": [
+            {
+              "text": "前の作品から使っているブラシを準備して、線画と塗りの位置を比べるための長い名前の操作セット",
+              "horizontal": false,
+              "vertical": true
+            }
+          ]
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 338,
+            "y": 743,
+            "width": 44,
+            "height": 44
+          },
+          "menu": {
+            "x": 64,
+            "y": 547,
+            "width": 318,
+            "height": 190
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "panel-list-and-hit-targets": {
+        "pass": true,
+        "evidence": {
+          "panel": ""
+        }
+      },
+      "brush-width-and-opacity": {
+        "pass": true,
+        "evidence": null
+      },
+      "shape-controls": {
+        "pass": true,
+        "evidence": {
+          "shapes": 6
+        }
+      },
+      "long-command-and-missing-macro": {
+        "pass": true,
+        "evidence": {
+          "expanded": "前の作品から使っているブラシを準備して、線画と塗りの位置を比べるための長い名前の操作セット",
+          "diagnosticPreserved": true
+        }
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            208,
+            193,
+            261,
+            178,
+            178,
+            182
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "390x844-dark",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 280,
+            "y": 755,
+            "width": 72,
+            "height": 50
+          },
+          "cancel": {
+            "x": 155,
+            "y": 755,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "dark"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 56,
+            "y": 52,
+            "width": 334,
+            "height": 379.796875
+          },
+          "canvas": {
+            "x": 56,
+            "y": 52,
+            "width": 334,
+            "height": 379.796875
+          },
+          "dock": {
+            "x": 56,
+            "y": 431.8125,
+            "width": 334,
+            "height": 256.1875
+          },
+          "aside": false,
+          "splitter": false,
+          "before": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 334,
+              "cssHeight": 636,
+              "zoom": 0.613203125,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "61.3"
+          },
+          "after": {
+            "view": {
+              "documentWidth": 512,
+              "documentHeight": 384,
+              "cssWidth": 334,
+              "cssHeight": 379.796875,
+              "zoom": 0.613203125,
+              "rotation": 0,
+              "panX": 0,
+              "panY": 0,
+              "flipX": false,
+              "flipY": false,
+              "seamless": false,
+              "repeatRadius": 0,
+              "reference": false
+            },
+            "zoom": "61.3"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": []
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 338,
+            "y": 743,
+            "width": 44,
+            "height": 44
+          },
+          "menu": {
+            "x": 64,
+            "y": 547,
+            "width": 318,
+            "height": 190
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "panel-list-and-hit-targets": {
+        "pass": true,
+        "evidence": {
+          "panel": ""
+        }
+      },
+      "brush-width-and-opacity": {
+        "pass": true,
+        "evidence": null
+      },
+      "shape-controls": {
+        "pass": true,
+        "evidence": {
+          "shapes": 6
+        }
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            207,
+            183,
+            264,
+            195,
+            180,
+            175
+          ]
+        }
+      }
+    },
+    "errors": []
+  }
+]

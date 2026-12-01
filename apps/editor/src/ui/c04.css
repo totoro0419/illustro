@@ -9,14 +9,14 @@
 .c04-command-dialog p{margin:0;color:var(--a-subtle,#62666d);font-size:12px}
 .c04-command-dialog input{min-height:45px;width:100%;padding:10px 12px;border:1px solid var(--a-border-strong,#ccc);border-radius:10px;font:inherit}
 .c04-command-results{min-height:0;max-height:55dvh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px}
-.c04-command-result{display:flex;gap:4px;align-items:stretch;min-height:48px;border-radius:8px}
+.c04-command-result{display:flex;flex:none;gap:4px;align-items:stretch;min-height:48px;border-radius:8px}
 .c04-command-result:focus-within{background:var(--a-accent-soft,#fff6d7)}
 .c04-command-run{flex:1;min-width:0;padding:8px 10px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:transparent;border:1px solid transparent;border-radius:8px;color:inherit;cursor:pointer}
 .c04-command-run:hover{background:var(--a-accent-soft,#fff6d7)}
-.c04-command-run strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.c04-command-run small{font-size:11px;color:var(--a-subtle,#707070)}
+.c04-command-run strong{font-size:14px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;flex:none}
+.c04-command-run small{font-size:12px;line-height:1.4;color:var(--a-subtle,#707070);overflow-wrap:anywhere}
 .c04-command-run:disabled{opacity:.53;cursor:not-allowed}
-.c04-command-pin{min-width:48px;border:1px solid var(--a-border,#ddd);border-radius:8px;background:transparent;color:inherit;cursor:pointer;font-size:20px}
+.c04-command-pin{flex:0 0 48px;min-width:48px;border:1px solid var(--a-border,#ddd);border-radius:8px;background:transparent;color:inherit;cursor:pointer;font-size:20px}
 .c04-command-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
 .c04-command-footer button{min-height:36px;border-radius:8px;border:1px solid var(--a-border,#ddd);background:transparent;color:inherit;padding:6px 12px}
 .c04-quick-controller[hidden]{display:none!important}
@@ -194,3 +194,17 @@ body.illustro-focus-mode .topbar #saveState{display:inline;max-width:65vw;overfl
 html[lang="en"] .box-heading .box-name,
 html[lang="en"] .c06-clipboard-panel summary,
 html[lang="en"] .illustro-app-dialog button{overflow-wrap:anywhere}
+.c04-macro-add { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-block:10px; }
+.c04-macro-add > :is(select,.workspace-choice) { flex: 1 1 100%; }
+.c04-macro-add > button { min-height:44px; }
+.c04-command-result { display:grid; grid-template-columns:minmax(0,1fr) 48px; }
+.c04-command-run strong {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+  white-space:normal; overflow-wrap:anywhere;
+}
+.c04-command-result[data-full-name] .c04-command-run strong { -webkit-line-clamp:unset; }
+.c04-command-reveal { grid-column:1/-1; min-height:44px; text-align:start; font-size:12px; background:var(--a-surface-soft); }
+.c04-command-reveal[hidden] { display:none; }
+.c04-macro-step details { grid-column:1/-1; min-width:0; }
+.c04-macro-step code { overflow-wrap:anywhere; }
+.macro-dependency-notice { border-inline-start:3px solid var(--a-focus); padding-inline-start:8px; }

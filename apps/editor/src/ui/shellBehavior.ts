@@ -10,18 +10,19 @@ const actionLabels:Readonly<Record<string,readonly [string,string][]>>={
   drawing:[['ブラシ','paint'],['消しゴム','erase'],['ぼかし・混色','smudge']],
   'fill-color-region':[['スマート塗り','smartFill'],['スポイト','eyedropper'],['色を選ぶ','colorPage']],
   'vector-text-shape':[['図形・グラデーション','shapes']],
+  'reference-assets':[['参考資料ボード','referenceBox'],['素材庫','assetsBox']],
   'guides-rulers':[['定規・ガイド','rulers']],
   'adjust-filter-retouch':[['補正・効果','workspaceEffects'],['修復ブラシ','repair:heal'],['範囲パッチ','repair:patch'],['クローン','repair:clone']],
   'selection-transform':[['選択範囲','selection'],['変形','transform'],['レイヤーを移動','move']],
   'layers-compositing':[['レイヤー画面','layer'],['レイヤー追加','addLayerPage']],
   'canvas-view':[['画面を移動する','panView'],['全体表示','fitView'],['回転を戻す','resetRotation']],
-  'history-automation':[['元に戻す','undo'],['やり直す','redo'],['操作セットを記録・再生','automationBox']],
+  'history-automation':[['作品の履歴','openArtworkHistory'],['元に戻す','undo'],['やり直す','redo'],['操作セットを記録・再生','automationBox']],
   'document-output':[['新規キャンバス','new'],['作品を開く','open'],['作品情報','documentInfoOpen'],['作品を保存','save'],['別名保存','saveCopy'],['自動保存から戻す','recover'],['PNG / JPEG / WebP','exportImage']],
-  'workspace-settings':[['右側の表示を切り替え','workspaceToggle']],
+  'workspace-settings':[['パネル一覧','workspaceToggle']],
 };
 export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellControl{
   const workspace=byId<HTMLElement>('workspace'),rightDock=byId<HTMLElement>('rightDock'),page=byId<HTMLElement>('layerPage');
-  const drawer=byId<HTMLButtonElement>('drawer'),compact=matchMedia('(max-width:760px)'),coarse=matchMedia('(any-pointer:coarse)'),touch=()=>coarse.matches||navigator.maxTouchPoints>0;
+  const drawer=byId<HTMLButtonElement>('drawer'),compact=matchMedia('(max-width: 920px), (orientation: portrait)'),coarse=matchMedia('(any-pointer:coarse)'),touch=()=>coarse.matches||navigator.maxTouchPoints>0;
   const toggle=byId<HTMLButtonElement>('workspaceToggle'),layer=byId<HTMLButtonElement>('layer');
   // Browsers can leave :hover visually latched after a touchscreen tap.
   // Track the ACTUAL last pointing device, not just viewport width / UA:
@@ -59,6 +60,9 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const clamp=(value:number)=>Math.min(440,Math.max(minimum(),Math.round(value)));
   const syncPresentation=()=>{
     const isCompact=compact.matches;
+    document.body.classList.toggle('workspace-sheet',isCompact);
+    document.body.classList.toggle('workspace-sheet-open',isCompact&&dockOpen);
+    rightDock.inert=isCompact&&!dockOpen;
     rightDock.classList.toggle('open',dockOpen);
     rightDock.dataset.panel=layerOpen?'layers':panel;
     rightDock.dataset.box=boxId(panel);
@@ -70,14 +74,11 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
     rightDock.classList.toggle('dock-collapsed',!dockOpen);
     document.body.classList.toggle('right-collapsed',!isCompact&&!dockOpen);
-    const overlay=dockOpen&&!isCompact&&innerWidth-width<620;
-    document.body.classList.toggle('right-overlay',overlay);
     workspace.style.display=layerOpen?'none':'';
     page.hidden=!layerOpen;
     workspace.inert=!dockOpen||layerOpen;
     page.inert=!dockOpen||!layerOpen;
     drawer.setAttribute('aria-expanded',String(dockOpen&&!layerOpen&&!panel));
-    toggle.setAttribute('aria-expanded',String(dockOpen&&!layerOpen&&!panel));
     layer.setAttribute('aria-expanded',String(dockOpen&&layerOpen));
     byId('workspaceLayers').setAttribute('aria-pressed',String(dockOpen&&layerOpen));
     collapse.setAttribute('aria-expanded',String(dockOpen));
@@ -97,6 +98,29 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(!byId<HTMLElement>('allFeaturesPanel').hidden)positionFeature();
   };
   const layerMenu=byId('layerActionsMenu'),layerTrigger=byId<HTMLButtonElement>('layerSettingsTrigger');
+  const layerDetails=[byId<HTMLDetailsElement>('layerComps'),byId<HTMLDetailsElement>('layerVectorMask')];
+  const layerDetailBack=document.createElement('button');
+  layerDetailBack.type='button';layerDetailBack.textContent='レイヤー操作に戻る';
+  layerDetailBack.className='layer-detail-back';layerDetailBack.hidden=true;
+  layerMenu.prepend(layerDetailBack);
+  let activeLayerDetail:HTMLDetailsElement|null=null;
+  function showLayerDetail(next:HTMLDetailsElement|null){
+    const previous=activeLayerDetail;activeLayerDetail=next;
+    for(const detail of layerDetails){
+      detail.classList.toggle('layer-focused-detail',detail===next);
+      detail.open=detail===next;
+    }
+    layerMenu.classList.toggle('layer-detail-active',!!next);
+    layerDetailBack.hidden=!next;
+    layerMenu.scrollTop=0;
+    if(previous&&!next&&layerMenu.matches(':popover-open'))previous.querySelector('summary')?.focus({preventScroll:true});
+  }
+  layerDetailBack.onclick=()=>showLayerDetail(null);
+  for(const detail of layerDetails)detail.querySelector('summary')!.addEventListener('click',event=>{
+    event.preventDefault();
+    showLayerDetail(detail);
+    if(event.detail===0)layerDetailBack.focus({preventScroll:true});
+  });
   const positionLayerMenu=()=>{
     const box=page.getBoundingClientRect();
     layerMenu.style.left=Math.max(8,box.left+8)+'px';
@@ -107,6 +131,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   };
   layerMenu.addEventListener('beforetoggle',event=>{
     if((event as ToggleEvent).newState==='open')positionLayerMenu();
+    else showLayerDetail(null);
   });
   window.addEventListener('resize',()=>{if(layerMenu.matches(':popover-open'))positionLayerMenu();});
   const setLayerPage=(open:boolean,keyboardNavigation=false)=>{
@@ -126,6 +151,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   vectorMask.addEventListener('illustro:open-layer-settings',()=>{
     if(!layerOpen||!dockOpen)setLayerPage(true);
     if(!layerMenu.matches(':popover-open'))layerMenu.showPopover({source:layerTrigger});
+    showLayerDetail(vectorMask);
   });
   const close=(focus=false)=>{
     if(layerMenu.matches(':popover-open'))layerMenu.hidePopover();
@@ -137,6 +163,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
   };
   function openBox(id:string,trigger?:HTMLElement,keyboard=false){
+    if(id==='historyBox'){byId('openArtworkHistory').click();return;}
     if(id==='documentBox')delete byId('documentBoxBody').dataset.activeToolPanel;
     setLayerPage(false);
     dockOpen=true;
@@ -158,12 +185,11 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   }
   const toggleWorkspace=(event:MouseEvent)=>{
     if(dockOpen){close(event.detail===0);return;}
-    setLayerPage(false);
-    dockOpen=true;panel='';dockTrigger=byId('allFeatures');
+    dockOpen=true;dockTrigger=event.currentTarget as HTMLElement;
     showFeature(false);syncPresentation();
     if(event.detail===0)byId('close').focus({preventScroll:true});
   };
-  toggle.onclick=toggleWorkspace;
+  toggle.onclick=event=>showPanelList(event.detail===0);
   drawer.onclick=toggleWorkspace;
   mobileToggle.onclick=toggleWorkspace;
   collapse.onclick=()=>{if(dockOpen)close();else{dockOpen=true;syncPresentation();if(layerOpen)onLayerPageChange?.(true);}};
@@ -247,7 +273,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   }
   const splitter=byId<HTMLElement>('splitter');
   splitter.addEventListener('pointerdown',e=>{
-    if(compact.matches||document.body.classList.contains('right-collapsed')||resizing)return;
+    if(compact.matches||!dockOpen||resizing)return;
     // Pen/touch resizing must explicitly begin on the visible grip, never on canvas.
     if(e.pointerType!=='mouse'&&!(e.target instanceof Element&&e.target.closest('.resize-grip')))return;
     resizing={pointerId:e.pointerId,original:width};
@@ -269,8 +295,12 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   byId('wider').onclick=()=>applyWidth(width+24,true);
   byId('resetWidth').onclick=()=>applyWidth(defaultWidth(),true);
   byId('hideWorkspace').onclick=event=>close(event.detail===0);
-  window.addEventListener('resize',()=>applyWidth(width));
-  compact.addEventListener('change',syncPresentation);
+  const refreshLayout=()=>{
+    if(compact.matches&&resizing)finish(true);
+    else applyWidth(width);
+  };
+  window.addEventListener('resize',refreshLayout);
+  compact.addEventListener('change',refreshLayout);
   const featurePanel=byId<HTMLElement>('allFeaturesPanel'),featureButton=byId<HTMLButtonElement>('allFeatures');
   const categories=byId<HTMLElement>('featuresCategories'),actions=byId<HTMLElement>('featuresActions'),items=byId<HTMLElement>('featuresItems');
   // Keep the palette beside its launcher and inside the usable viewport.
@@ -298,13 +328,39 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     const panelTop=Math.max(topLimit,Math.min(targetTop,innerHeight-margin-panelHeight));
     featurePanel.style.setProperty('--features-top',Math.round(panelTop)+'px');
   }
+  const list=byId<HTMLElement>('workspacePanelList');
+  const listTitle=byId('workspacePanelTitle');
+  function showPanelList(keyboard:boolean){
+    if(featurePanel.hidden)showFeature(true);
+    categories.hidden=true;actions.hidden=true;list.hidden=false;
+    const entries=[['','すべてのパネル'],...RIGHT_BOXES.map(([,label,id])=>[id,label]),['layers','レイヤー']];
+    listTitle.replaceChildren();
+    for(const [id,label] of entries){
+      const button=document.createElement('button');
+      button.type='button';button.textContent=label??'';
+      if(dockOpen&&(layerOpen?id==='layers':id===panel))button.setAttribute('aria-current','true');
+      button.onclick=event=>{
+        const keyboardSelection=event.detail===0;
+        showFeature(false,keyboardSelection);
+        if(id==='layers')setLayerPage(true,keyboardSelection);
+        else if(id!==panel||!dockOpen||layerOpen)openBox(id??'',featureButton,keyboardSelection);
+      };
+      listTitle.append(button);
+    }
+    positionFeature();featurePanel.scrollTop=0;
+    if(keyboard)listTitle.querySelector('button')?.focus({preventScroll:true});
+  }
+  byId('workspacePanelBack').onclick=event=>{
+    categories.hidden=false;list.hidden=true;positionFeature();
+    if(event.detail===0)toggle.focus({preventScroll:true});
+  };
   let previousCategory:HTMLButtonElement|null=null;
   const showFeature=(open:boolean,returnFocus=false,keyboardOpen=false)=>{
     if(open)closeBoxMenus();
     const focusWasInside=featurePanel.contains(document.activeElement);
     featurePanel.hidden=!open;featureButton.setAttribute('aria-expanded',String(open));
     if(open){
-      categories.hidden=false;actions.hidden=true;
+      categories.hidden=false;actions.hidden=true;list.hidden=true;
       const qa=document.getElementById('qaSummary') as HTMLDetailsElement|null;
       if(qa?.open)qa.open=false; // no overlapping floating panels
       positionFeature();featurePanel.scrollTop=0;
@@ -327,17 +383,23 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       const id=button.dataset.category||'',cat=FEATURE_CATEGORIES.find(entry=>entry[1]===id);
       byId('featuresTitle').textContent=cat?.[0]||'機能';
       items.replaceChildren();
-      for(const [label,action] of actionLabels[id]||[]){
-        const btn=document.createElement('button');btn.type='button';btn.textContent=label;
+      const entries=(actionLabels[id]??[]).map(([label,action])=>{
         const repair=action.startsWith('repair:');
         const control=byId<HTMLButtonElement>(repair?'smudge':action);
-        btn.disabled=action==='automationBox'?!byId('automationBoxBody'):!control||control.disabled;
-        btn.onclick=event=>{
-          showFeature(false,event.detail===0);
-          if(action==='automationBox')openBox(action,byId('allFeatures'),event.detail===0);
-          else if(repair)control?.dispatchEvent(new CustomEvent('illustro:repair',{detail:action.slice(7)}));
-          else control?.click();
-        };items.append(btn);
+        const targetBox=boxId(action);
+        return {label,enabled:targetBox?!!byId(action+'Body'):!!control&&!control.disabled,
+          run(keyboard:boolean){
+            showFeature(false,keyboard);
+            if(targetBox)openBox(action,featureButton,keyboard);
+            else if(repair)control?.dispatchEvent(new CustomEvent('illustro:repair',{detail:action.slice(7)}));
+            else control?.click();
+          }};
+      });
+      const available=entries.filter(entry=>entry.enabled);
+      if(available.length===1){available[0]!.run(event.detail===0);return;}
+      for(const {label,enabled,run} of entries){
+        const btn=document.createElement('button');btn.type='button';btn.textContent=label;
+        btn.disabled=!enabled;btn.onclick=event=>run(event.detail===0);items.append(btn);
       }
       categories.hidden=true;actions.hidden=false;positionFeature();
       if(event.detail===0){
@@ -346,10 +408,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     };
   });
   document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach(button=>button.onclick=()=>byId<HTMLButtonElement>(button.dataset.action||'')?.click());
-  // ONE light-dismiss coordinator for temporary surfaces. Keep persistent
-  // inline Workspace untouched; only the tablet-overlay / compact drawer close
-  // when the user returns to artwork. Pointerdown is intentionally not blocked:
-  // the same first pen/finger contact can begin a real Canvas stroke.
+  // Light-dismiss transient menus without moving the canvas during a stroke.
   const qaEntry=document.getElementById('qaEntry') as HTMLButtonElement|null;
   const qaCard=document.getElementById('qaSummary') as HTMLDetailsElement|null;
   const qaPanel=document.getElementById('qaPanel') as HTMLDetailsElement|null;
@@ -386,11 +445,6 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     // removing its inline layout during pointerdown shifts neighboring More
     // buttons away from pointerup and silently loses the click.
     if(!rightDock.contains(t)&&!(t instanceof Element&&t.closest('.c04-panel-float')))closeBoxMenus();
-    if(floatingDockOpen()&&t instanceof Element&&t.closest('#canvas')){
-      // Artwork does not change position on dismiss. Closing here leaves the
-      // initiating pen/touch pointerdown available to the Canvas renderer.
-      close(false);
-    }
   },{capture:true});
   document.addEventListener('click',event=>{
     const t=event.target;
@@ -404,8 +458,6 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(path.some(node=>node instanceof HTMLDialogElement))return;
     const clickedInsideDock=path.includes(rightDock)||
       (t instanceof Element&&!!t.closest('.c04-panel-float'));
-    if(floatingDockOpen()&&!clickedInsideDock&&
-      ![toggle,drawer,layer,colorButton,brushButton,mobileToggle,featurePanel].some(trigger=>trigger.contains(t)))close(false);
     if(!clickedInsideDock)return;
     if(t instanceof Element&&t.closest('.box-more'))return;
     for(const menu of document.querySelectorAll<HTMLElement>('.box-more-menu')){
@@ -430,8 +482,9 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   });
   document.addEventListener('keydown',event=>{
     if(event.target instanceof Element&&event.target.closest('.workspace-details-pane,#quickControllerPanel'))return;
-    if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog:modal,.workspace-options:popover-open,#quickControllerPanel:not([hidden])'))return;
+    if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog:modal,#viewActions:popover-open,.workspace-options:popover-open,#quickControllerPanel:not([hidden])'))return;
     if(layerMenu.matches(':popover-open')){
+      if(activeLayerDetail){showLayerDetail(null);event.preventDefault();return;}
       layerMenu.hidePopover();layerTrigger.focus({preventScroll:true});event.preventDefault();return;
     }
     if(resizing){finish(true);event.preventDefault();return;}
@@ -463,7 +516,24 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     fileButton.toggleAttribute('data-storage-error',error);
     fileButton.setAttribute('aria-label',error?'作品・自動保存に問題があります':'作品');
   }).observe(saveState,{childList:true,characterData:true,subtree:true});
-  const view=byId<HTMLElement>('viewActions');
+  const view=byId<HTMLElement>('viewActions'),viewTrigger=byId('viewActionsOpen');
+  const positionView=()=>{
+    if(!view.matches(':popover-open'))return;
+    const anchor=viewTrigger.getBoundingClientRect();
+    const viewport=window.visualViewport;
+    const left=(viewport?.offsetLeft??0)+8,top=(viewport?.offsetTop??0)+8;
+    const right=left+(viewport?.width??innerWidth)-16,bottom=top+(viewport?.height??innerHeight)-16;
+    view.style.maxWidth=Math.max(0,right-left)+'px';
+    view.style.maxHeight=Math.max(0,Math.max(anchor.top-top,bottom-anchor.bottom)-6)+'px';
+    const {width,height}=view.getBoundingClientRect();
+    view.style.left=Math.max(left,Math.min(right-width,anchor.right-width))+'px';
+    view.style.top=Math.max(top,Math.min(bottom-height,anchor.top-top>=height+6?anchor.top-height-6:anchor.bottom+6))+'px';
+  };
+  view.addEventListener('toggle',positionView);
+  window.addEventListener('resize',positionView);
+  window.visualViewport?.addEventListener('resize',positionView);
+  new ResizeObserver(positionView).observe(viewTrigger);
+  new MutationObserver(positionView).observe(document.body,{attributes:true,attributeFilter:['class']});
   files.addEventListener('click',event=>{
     if(event.target instanceof Element&&event.target.closest('#new,#open,#recover,#saveCopy,#exportImage'))files.hidePopover();
   });

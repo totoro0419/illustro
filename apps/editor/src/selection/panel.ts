@@ -1,4 +1,5 @@
 import {toolConfirmation} from '../ui/toolConfirmation';
+import {icon} from '../ui/icons';
 import {appConfirm,appPrompt} from '../ui/appDialogs';
 /** C06 selection workbench. Paint and geometry are intentionally different modes. */
 import type {BrushSurface} from '../brushSurface';
@@ -48,9 +49,9 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   const summary=document.createElement('summary');summary.textContent='選択範囲を編集';
   const intro=document.createElement('p');
   intro.textContent='選択の形を作り、足す・引く・重なる部分だけ残す操作ができます。解除しても描いた画素は消えません。';
-  const tools=document.createElement('div');tools.className='c06-selection-tools';
-  const modes=document.createElement('div');modes.className='c06-selection-tools';
-  const actions=document.createElement('div');actions.className='c06-selection-tools';
+  const tools=document.createElement('div');tools.className='c06-selection-tools selection-shapes';
+  const modes=document.createElement('div');modes.className='c06-selection-tools selection-combine';
+  const actions=document.createElement('div');actions.className='c06-selection-tools selection-actions';
   const brushTools=document.createElement('div');brushTools.className='c06-selection-brush';
   const autoTools=document.createElement('div');autoTools.className='c06-auto-selection';
   const saveArea=document.createElement('div');saveArea.className='c06-selection-save';
@@ -373,10 +374,14 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     callbacks.getSurface()?.setSelectionMode(false);
     refresh();overlayPath();
   }
-  for(const [name,label] of [
-    ['rectangle','四角形'],['ellipse','楕円'],['lasso','投げ縄'],['magnetic','輪郭に吸い付く投げ縄'],['polygon','多角形']
+  for(const [name,label,glyph] of [
+    ['rectangle','四角形','selectRectangle'],['ellipse','楕円','selectEllipse'],['lasso','投げ縄','selectLasso'],
+    ['magnetic','輪郭に吸い付く投げ縄','selectMagnetic'],['polygon','多角形','selectPolygon']
   ] as const){
-    const button=asButton(label,()=>arm(name));shapeButtons.set(name,button);tools.append(button);
+    const button=asButton(label,()=>arm(name));
+    const pictogram=document.createElement('span');pictogram.innerHTML=icon(glyph);
+    button.prepend(pictogram);
+    shapeButtons.set(name,button);tools.append(button);
   }
   const undoPoint=asButton('直前の点を戻す',()=>{
     if(tool==='polygon'){points.pop();overlayPath();refresh();}
@@ -721,7 +726,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!await appConfirm('保存した選択範囲を削除しますか？ 現在の選択は維持します。'))return;
     await deleteNamedSelection(named.value);await updateNamed();
   }
-  panel.append(summary,intro,modes,showSelectionLabel,fingerLabel,tools,brushTools,autoTools,actions,saveArea,status);host.append(panel);
+  panel.append(summary,status,tools,modes,intro,showSelectionLabel,fingerLabel,brushTools,autoTools,actions,saveArea);host.append(panel);
   panel.addEventListener('toggle',()=>{if(panel.open)void updateNamed();});
   function refresh(){
     for(const [name,button] of shapeButtons){button.setAttribute('aria-pressed',String(tool===name));}

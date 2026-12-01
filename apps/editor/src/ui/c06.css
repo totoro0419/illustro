@@ -80,3 +80,91 @@
 
 .exchange-print-preview { max-inline-size:100%;max-block-size:220px;object-fit:contain;
   background:repeating-conic-gradient(#bfc2c7 0% 25%,#ebebed 0% 50%) 0 0/16px 16px; }
+
+.shape-gradient-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+.shape-gradient-fields [hidden],.shape-gradient-fields[hidden]{display:none}
+.shape-gradient-fields label{min-width:0;white-space:normal;line-height:1.4}
+.shape-gradient-fields label:not(:has(input[type=checkbox])){display:grid;gap:4px}
+.shape-gradient-fields :is(select,input[type=number]){width:100%;min-width:0;max-width:100%;min-height:44px}
+.shape-gradient-fields label:has(input[type=checkbox]){min-height:44px}
+.c06-selection-panel output,.c06-clipboard-panel output[role=status]{font-size:13px;line-height:1.45}
+.c06-selection-notice{font-size:13px;line-height:1.45}
+.clipboard-command-groups { display:grid; gap:14px; }
+.clipboard-command-groups fieldset { min-width:0; border:0; border-top:1px solid var(--a-border); padding:8px 0 0; margin:0; align-items:start; }
+.clipboard-command-groups legend { padding-inline-end:6px; font-weight:650; }
+.clipboard-format-option { grid-column:1/-1; min-height:44px; align-items:center; }
+.fill-field-group {
+  grid-column:1/-1; display:grid; gap:8px; min-width:0; margin:0;
+  border:0; border-top:1px solid var(--a-border); padding:8px 0;
+}
+.fill-field-group label { min-width:0; }
+.c06-clipboard-panel .fill-targets { font-size:13px; }
+.selection-shapes { grid-template-columns:repeat(auto-fit,minmax(95px,1fr)); }
+.selection-combine { grid-template-columns:minmax(0,1fr); border-block:1px solid var(--a-border); padding-block:8px; }
+.selection-actions button { background:var(--a-surface); }
+.tool-confirmation-actions {
+  position:sticky; bottom:0; z-index:2; display:flex; justify-content:flex-end; gap:8px;
+  padding:6px 0; background:var(--a-surface); border-top:1px solid var(--a-border);
+}
+.tool-confirmation-actions:has(> button[hidden] + button[hidden]) { display:none; }
+.tool-confirmation-actions button { min-height:44px; padding-inline:9px; }
+.tool-confirmation-actions button:last-child:not(:disabled) { background:var(--a-accent-soft); border-color:var(--a-border-strong); }
+details[data-tool-panel="transform"]:not([data-transform-active]) > .transform-active-only { display:none; }
+.image-assist-dialog { width:min(1100px,calc(100vw - 32px)); }
+.image-assist-layout { display:grid; grid-template-columns:minmax(0,2fr) minmax(240px,1fr); align-items:start; gap:16px; }
+.image-assist-layout > :is(header,.image-assist-actions) { grid-column:1/-1; }
+.image-assist-settings { display:grid; gap:10px; min-width:0; }
+.image-assist-comparison .assist-previews canvas { width:100%; max-height:min(55dvh,480px); }
+.image-assist-actions { position:sticky; bottom:-20px; z-index:2; padding:10px 0; background:var(--a-surface); border-top:1px solid var(--a-border); }
+.image-assist-actions > button { min-height:44px; }
+@media (max-width: 760px) {
+  .image-assist-layout { grid-template-columns:minmax(0,1fr); }
+  .image-assist-actions { bottom:-16px; }
+}
+:where(#documentBoxBody,.c05-asset-panel,.illustro-app-dialog) :is(input[type=text],input[type=search],textarea) {
+  min-width:0; max-width:100%; min-height:42px; padding:7px 9px;
+  color:var(--a-text); background:var(--a-surface); border:1px solid var(--a-border-strong); border-radius:6px;
+}
+:where(#documentBoxBody,.c05-asset-panel,.illustro-app-dialog) :is(input[type=text],input[type=search],textarea):focus-visible {
+  outline:2px solid var(--a-focus); outline-offset:1px;
+}
+
+.image-assist-compare-buttons { display:none; }
+@media (max-width:760px), (orientation:portrait) {
+  .image-assist-layout { grid-template-columns:minmax(0,1fr); }
+  .image-assist-compare-buttons { display:flex; gap:8px; margin-bottom:8px; }
+  .image-assist-compare-buttons button { min-height:44px; }
+  .image-assist-compare-buttons button[aria-pressed=true] { background:var(--a-accent-soft); }
+  .image-assist-comparison .assist-previews { grid-template-columns:minmax(0,1fr); }
+  .image-assist-comparison .assist-previews[data-preview=source] figure:nth-child(2),
+  .image-assist-comparison .assist-previews[data-preview=candidate] figure:first-child { display:none; }
+}
+.gradient-map-stop-editor { display:grid; gap:8px; }
+.gradient-map-stops { display:flex; flex-wrap:wrap; gap:6px; }
+.gradient-map-stops button { min-height:44px; min-width:52px; border-block-start:5px solid var(--stop-color); }
+.gradient-map-stops button[aria-pressed=true] { background:var(--a-accent-soft); }
+
+.selection-shapes button { display:flex; align-items:center; gap:5px; text-align:start; }
+.selection-shapes svg { flex:none; width:18px; height:18px; }
+
+.tool-comparison-results { margin-block:8px 14px; padding-block:8px; border-block:1px solid var(--a-border); }
+.tool-comparison-results h4 { margin:0 0 6px; font-size:13px; }
+.tool-comparison-results:not(:has(canvas:not([hidden]))),.tool-comparison-results:has(> .raster-effect-comparison[hidden]) { display:none; }
+
+/* UI-046: editing and the before/after view stay in the same work area. */
+.gradient-map-editor:not([hidden]){display:grid;gap:12px;min-width:0;font-size:13px}
+.gradient-map-editor>p{margin:0;line-height:1.45;color:var(--a-subtle)}
+.gradient-map-editor canvas{display:block;max-width:100%;height:auto}
+.gradient-map-editor canvas[hidden]{display:none}
+.gradient-map-comparison{display:grid;gap:8px;border-block:1px solid var(--a-border);padding-block:10px;min-width:0}
+.gradient-map-comparison h4{font-size:13px;margin:0}
+.gradient-map-comparison canvas{width:100%;max-height:220px;object-fit:contain;background:repeating-conic-gradient(#bfc2c7 0% 25%,#ebebed 0% 50%) 0 0/16px 16px}
+.gradient-map-editor>details>summary{font-size:13px;min-height:44px;cursor:pointer;padding-block:10px}
+.gradient-map-editor output{font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.gradient-map-finish>button{flex:1;min-height:44px}
+
+/* UI-043: clipboard contents and action groups have distinct visual roles. */
+.clipboard-command-groups legend{font-size:13px;line-height:1.4}
+.clipboard-command-groups button{min-height:44px;font-size:12px;white-space:normal;overflow-wrap:anywhere;background:var(--a-surface)}
+.clipboard-format-option{font-size:12px;line-height:1.5;display:flex;gap:8px}
+.clipboard-format-option input{flex:none}

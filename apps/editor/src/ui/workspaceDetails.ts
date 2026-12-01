@@ -1,5 +1,9 @@
 import {icon} from './icons';
 
+// Only one details pane may occupy a dock at a time, even when several
+// editors share the same parent panel.
+const detailClosers=new WeakMap<HTMLElement,()=>void>();
+
 export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTMLButtonElement){
   const dock=document.getElementById('rightDock')!;
   const detail=document.createElement('aside');
@@ -19,13 +23,27 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
 
   const belongs=()=>dock.dataset.panel===belongsTo&&!dock.classList.contains('dock-collapsed');
   const show=(open:boolean)=>{
-    detail.hidden=!(open&&belongs());
+    const visible=open&&belongs();
+    if(visible)for(const other of dock.querySelectorAll<HTMLElement>('.workspace-details-pane:not([hidden])')){
+      if(other!==detail)detailClosers.get(other)?.();
+    }
+    detail.hidden=!visible;
     opener.setAttribute('aria-expanded',String(!detail.hidden));
     dock.classList.toggle('with-workspace-details',Boolean(dock.querySelector('.workspace-details-pane:not([hidden])')));
   };
+  const baseId=belongsTo+'Details';
+  let uniqueId=baseId,index=2;
+  while(document.getElementById(uniqueId))uniqueId=baseId+'-'+index++;
+  detail.id=uniqueId;
+  detailClosers.set(detail,()=>show(false));
+  opener.setAttribute('aria-controls',detail.id);
   opener.setAttribute('aria-expanded','false');
-  opener.onclick=()=>show(detail.hidden===true);
-  close.onclick=()=>{show(false);opener.focus({preventScroll:true});};
+  opener.onclick=()=>{
+    const opening=detail.hidden===true;
+    show(opening);
+    if(opening&&!detail.hidden)close.focus({preventScroll:true});
+  };
+  close.onclick=()=>{show(false);if(opener.checkVisibility())opener.focus({preventScroll:true});};
   detail.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&!document.querySelector(':popover-open')){
       event.preventDefault();close.click();

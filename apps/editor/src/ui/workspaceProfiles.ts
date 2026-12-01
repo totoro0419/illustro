@@ -30,9 +30,11 @@ function normalLayout(value:unknown,existing:readonly string[]):WorkspaceLayout{
     const entry=value.expanded[key];
     if(typeof entry==='boolean')expanded[key]=entry;
   }
+  const floats=Array.isArray(value.floats)?value.floats.filter((p):p is FloatPlacement=>!!p&&typeof p==='object'&&typeof p.id==='string'&&p.id.length>0&&p.id.length<=80&&['x','y','width','height'].every(k=>Number.isFinite(p[k]))):[];
+  if(floats.length>32||new Set(floats.map(p=>p.id)).size!==floats.length)throw Error('持ち出したパネルの位置が正しくありません。');
   return {width:Math.min(440,Math.max(288,Math.round(value.width))),
     leftHanded:value.leftHanded,compact:value.compact,boxes,expanded,
-    floats:Array.isArray(value.floats)?value.floats.filter((p):p is FloatPlacement=>!!p&&typeof p==='object'&&typeof p.id==='string'&&['x','y','width','height'].every(k=>Number.isFinite(p[k]))):[],
+    floats,
     tools:own(value.tools)&&Array.isArray(value.tools.order)&&Array.isArray(value.tools.hidden)?
       {order:value.tools.order.filter((id):id is string=>typeof id==='string'),
        hidden:value.tools.hidden.filter((id):id is string=>typeof id==='string')}:{order:[],hidden:[]}};
@@ -71,9 +73,10 @@ export function installWorkspaceProfiles(
   let profiles:Profile[]=[];
   try{profiles=parseFile(JSON.parse(read(KEY)||'null'),boxIds());}catch{/* initial state */}
   const settings=document.createElement('section');settings.className='c04-workspace-settings';
-  const title=document.createElement('h4');title.textContent='作業場を保存する';
+  const title=document.createElement('h4');title.textContent='作業場の配置';
   const select=document.createElement('select');select.setAttribute('aria-label','保存した作業場');
   const name=document.createElement('input');name.type='text';name.maxLength=80;name.placeholder='作業場の名前';
+  name.setAttribute('aria-label','保存する作業場の名前');
   const save=document.createElement('button'),apply=document.createElement('button'),remove=document.createElement('button');
   const reset=document.createElement('button'),exportButton=document.createElement('button'),importButton=document.createElement('button');
   const bundleExport=document.createElement('button'),bundleImport=document.createElement('button');
@@ -89,7 +92,16 @@ export function installWorkspaceProfiles(
   const densityLabel=document.createElement('label');densityLabel.append(density,document.createTextNode(' 画面の表示をコンパクトにする'));
   const status=document.createElement('output');status.setAttribute('role','status');
   const row=document.createElement('div');row.className='c04-workspace-actions';
-  row.append(save,apply,remove,reset,exportButton,importButton,bundleExport,bundleImport);
+  row.append(apply,save);
+  const transfer=document.createElement('details');
+  const transferSummary=document.createElement('summary');transferSummary.textContent='設定の読み込み・書き出し';
+  const transferActions=document.createElement('div');transferActions.className='c04-workspace-actions';
+  transferActions.append(importButton,exportButton,bundleImport,bundleExport);
+  transfer.append(transferSummary,transferActions);
+  const manage=document.createElement('details');
+  const manageSummary=document.createElement('summary');manageSummary.textContent='削除・初期化';
+  const manageActions=document.createElement('div');manageActions.className='c04-workspace-actions';
+  manageActions.append(remove,reset);manage.append(manageSummary,manageActions);
   const preview=document.createElement('dialog');preview.className='c04-layout-preview';
   const previewTitle=document.createElement('h3');previewTitle.textContent='この作業場を使いますか？';
   const previewText=document.createElement('p');previewText.textContent='背景の配置を確認してください。キャンセルすると以前の配置へ戻ります。';
@@ -105,7 +117,7 @@ export function installWorkspaceProfiles(
     ['pixel','ドット絵'],['minimal','最小限']
   ] as const)presetSelect.add(new Option(label,key));
   const presetApply=document.createElement('button');presetApply.type='button';presetApply.textContent='標準の配置を試す';
-  presetLabel.append(presetSelect);settings.append(title,presetLabel,presetApply,name,select,row,handedLabel,densityLabel,file,bundleFile,status);
+  presetLabel.append(presetSelect);settings.append(title,select,name,row,presetLabel,presetApply,handedLabel,densityLabel,transfer,manage,file,bundleFile,status);
   panel.append(settings);
   const orderSaved=()=>{
     try{const order=JSON.parse(read(ORDER_KEY)||'null');return Array.isArray(order)?order.filter((v):v is string=>typeof v==='string'):[]}catch{return [];}
@@ -133,8 +145,9 @@ export function installWorkspaceProfiles(
   function applyLayout(layout:WorkspaceLayout){
     setHanded(layout.leftHanded);setDensity(layout.compact);
     floating.reset();rearrange(layout.boxes);
-    floating.restore(layout.floats);toolbar.restore(layout.tools);
+    toolbar.restore(layout.tools);
     width.value=String(layout.width);width.dispatchEvent(new Event('input',{bubbles:true}));
+    floating.restore(layout.floats);
     for(const box of knownBoxes()){
       const desired=layout.expanded[box.dataset.boxId!];
       const toggle=box.querySelector<HTMLButtonElement>('.box-toggle');
@@ -144,6 +157,8 @@ export function installWorkspaceProfiles(
   function choices(selected?:string){
     const current=selected??select.value;
     select.replaceChildren(...profiles.map(profile=>new Option(profile.name,profile.name)));
+    if(!profiles.length)select.add(new Option('保存済みの配置はありません',''));
+    select.disabled=!profiles.length;
     if(profiles.some(profile=>profile.name===current))select.value=current;
     const available=profiles.length>0;
     apply.disabled=remove.disabled=!available;
@@ -165,7 +180,7 @@ export function installWorkspaceProfiles(
         button.type='button';button.textContent=caption;
         button.onclick=()=>{
           const nodes=knownBoxes(),i=nodes.indexOf(box),j=i+delta;
-          if(j<0||j>=nodes.length)return;
+          if(i<0||j<0||j>=nodes.length)return;
           if(delta<0)stack.insertBefore(box,nodes[j]!);
           else stack.insertBefore(nodes[j]!,box);
           write(ORDER_KEY,JSON.stringify(boxIds()));
@@ -193,12 +208,18 @@ export function installWorkspaceProfiles(
   const revert=()=>{if(rollback)applyLayout(rollback);rollback=null;};
   previewAccept.onclick=()=>{rollback=null;preview.close();status.textContent='この作業場を使います。';};
   previewReject.onclick=()=>{revert();preview.close();status.textContent='元の配置に戻しました。';};
-  preview.addEventListener('cancel',revert);
+  preview.addEventListener('cancel',()=>{revert();status.textContent='元の配置に戻しました。';});
+  preview.addEventListener('close',revert);
   function tryLayout(layout:WorkspaceLayout,label:string){
     if(preview.open)return;
-    rollback=snapshot();applyLayout(layout);
-    previewTitle.textContent='「'+label+'」の配置を使いますか？';
-    preview.showModal();
+    rollback=snapshot();
+    try{
+      applyLayout(layout);
+      previewTitle.textContent='「'+label+'」の配置を使いますか？';
+      preview.showModal();
+    }catch(error){
+      revert();status.textContent=error instanceof Error?error.message:'配置を変更できませんでした。';
+    }
   }
   apply.onclick=()=>{
     const profile=profiles.find(p=>p.name===select.value);if(!profile)return;

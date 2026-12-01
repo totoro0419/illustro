@@ -1,0 +1,47 @@
+{
+  "UI-041": {
+    "pass": true,
+    "evidence": {
+      "appliedAndUndone": [
+        "canvasResizeStart",
+        "imageResizeStart",
+        "cropStart"
+      ]
+    }
+  },
+  "UI-034/UI-045": {
+    "pass": true,
+    "evidence": null
+  },
+  "UI-043/UI-048": {
+    "pass": true,
+    "evidence": {
+      "cancelled": true,
+      "confirmedInOneStep": true,
+      "undone": true
+    }
+  },
+  "UI-021/UI-026/UI-040": {
+    "pass": true,
+    "evidence": null
+  },
+  "UI-027/UI-033": {
+    "pass": true,
+    "evidence": null
+  },
+  "UI-031/UI-032": {
+    "pass": true,
+    "evidence": {
+      "explanationBelowRing": true,
+      "keyboardHueChanged": true
+    }
+  },
+  "UI-036": {
+    "pass": true,
+    "evidence": null
+  },
+  "UI-042": {
+    "pass": true,
+    "evidence": null
+  }
+}

@@ -47,7 +47,13 @@ export function installAssetPanel(opts:PanelOptions){
   const filter=document.createElement('select');filter.setAttribute('aria-label','素材の絞り込み');
   for(const [value,label] of [['normal','保存した素材'],['favorites','お気に入り'],['hidden','非表示'],['trash','ゴミ箱'],['recent','最近使った']] as const)
     filter.add(new Option(label,value));
-  const search=document.createElement('div');search.className='c05-asset-search';search.append(query,kind,filter);
+  const labelled=(label:string,control:HTMLElement)=>{
+    const field=document.createElement('label');
+    field.append(label,control);
+    return field;
+  };
+  const search=document.createElement('div');search.className='c05-asset-search';
+  search.append(query,labelled('素材の種類',kind),labelled('絞り込み',filter));
   const importFile=document.createElement('input');importFile.type='file';importFile.hidden=true;importFile.multiple=true;
   const packFile=document.createElement('input');packFile.type='file';packFile.accept='application/json,.json';packFile.hidden=true;
   const importKind=document.createElement('select');importKind.setAttribute('aria-label','取り込む素材の種類');
@@ -66,14 +72,14 @@ export function installAssetPanel(opts:PanelOptions){
   }));
   discardButton.hidden=true;
   const actions=document.createElement('div');actions.className='c05-asset-actions';
-  actions.append(importKind,add,importPack,exportPack,retryButton,discardButton);
+  actions.append(labelled('追加する素材の種類',importKind),add,importPack,exportPack,retryButton,discardButton);
   const results=document.createElement('div');results.className='c05-asset-results';
   const count=document.createElement('small'),status=document.createElement('output');status.setAttribute('role','status');
   const failedBox=document.createElement('details'),failedTitle=document.createElement('summary'),failedList=document.createElement('pre');
   failedTitle.textContent='読み込めなかった素材の詳細';
   failedBox.append(failedTitle,failedList);failedBox.hidden=true;
   const info=document.createElement('small');info.textContent='削除はゴミ箱へ移動します。資料やブラシの実際の適用先は種類ごとに確認します。';
-  let addedIds=new Set<string>(),showAdded=false;
+  let addedIds=new Set<string>(),showAdded=false,selectedAsset:string|null=null;
   const viewAdded=button('追加した素材を見る',()=>{showAdded=true;render();restoreFilters.hidden=false;results.querySelector<HTMLElement>('[data-round3-new]')?.scrollIntoView({block:'nearest'});});
   const restoreFilters=button('元の絞り込みに戻す',()=>{showAdded=false;restoreFilters.hidden=true;render();});
   viewAdded.hidden=restoreFilters.hidden=true;
@@ -98,6 +104,30 @@ export function installAssetPanel(opts:PanelOptions){
     catch(e){error(e);}
   }
   const sort=(a:AssetInfo,b:AssetInfo)=>b.updatedAt-a.updatedAt;
+  const thumbnails=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting||!(entry.target instanceof HTMLCanvasElement))continue;
+      const canvas=entry.target,assetId=canvas.dataset.assetThumbnail;
+      thumbnails.unobserve(canvas);
+      if(assetId)void drawAssetThumbnail(canvas,assetId);
+    }
+  });
+  async function drawAssetThumbnail(canvas:HTMLCanvasElement,assetId:string){
+    try{
+      const entry=await getAsset(assetId);
+      if(!entry||!canvas.isConnected)return;
+      const bitmap=await createImageBitmap(entry.data);
+      try{
+        const context=canvas.getContext('2d');
+        if(!context||!canvas.isConnected)return;
+        const scale=Math.min(canvas.width/bitmap.width,canvas.height/bitmap.height);
+        const width=bitmap.width*scale,height=bitmap.height*scale;
+        context.drawImage(bitmap,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
+      }finally{bitmap.close();}
+    }catch{
+      canvas.hidden=true;
+    }
+  }
   function render(){
     const q=query.value.trim().toLocaleLowerCase('ja-JP');
     visible=all.filter(a=>{
@@ -114,7 +144,9 @@ export function installAssetPanel(opts:PanelOptions){
       const haystack=[a.name,a.kind,a.folder,a.tags.join(' '),a.notes].join(' ').toLocaleLowerCase('ja-JP');
       return !q||haystack.includes(q);
     }).sort(filter.value==='recent'?(a,b)=>(b.lastUsedAt??0)-(a.lastUsedAt??0):sort);
-    results.replaceChildren();
+    const previousScroll=results.scrollTop;
+    if(selectedAsset&&!visible.some(item=>item.id===selectedAsset))selectedAsset=null;
+    thumbnails.disconnect();results.replaceChildren();
     count.textContent=visible.length+'件 / '+all.length+'件（ゴミ箱を含む）';
     if(!visible.length){
       const empty=document.createElement('p');
@@ -124,41 +156,59 @@ export function installAssetPanel(opts:PanelOptions){
     for(const item of visible.slice(0,showAdded?visible.length:displayLimit)){
       const card=document.createElement('article');card.className='c05-asset-entry';
       const head=document.createElement('div');head.className='c05-asset-entry-head';
-      const h=document.createElement('strong');h.textContent=item.name;
+      const h=button(item.name,()=>{
+        selectedAsset=selectedAsset===item.id?null:item.id;
+        render();
+        [...results.querySelectorAll<HTMLButtonElement>('[data-asset-card]')]
+          .find(control=>control.dataset.assetCard===item.id)?.focus({preventScroll:true});
+      },'c05-asset-name');
+      h.dataset.assetCard=item.id;
+      h.setAttribute('aria-pressed',String(selectedAsset===item.id));
       if(addedIds.has(item.id)){card.dataset.round3New='true';h.textContent+='（新しく追加）';}
       const meta=document.createElement('small');
       meta.textContent=[ASSET_LABELS[item.kind],item.folder,item.tags.join(' / '),
-        '第'+item.version+'版',item.parentId?'旧版 '+item.parentId.slice(0,8):'',
+        '第'+item.version+'版',item.parentId?'旧版あり':'',
         Math.round(item.bytes/1024)+'KB',item.license?'利用条件あり':''].filter(Boolean).join(' · ');
-      head.append(h,meta);
+      if(item.mime.startsWith('image/')){
+        const thumbnail=document.createElement('canvas');
+        thumbnail.className='asset-card-thumbnail';thumbnail.width=112;thumbnail.height=80;
+        thumbnail.dataset.assetThumbnail=item.id;thumbnail.setAttribute('aria-hidden','true');
+        head.append(thumbnail);thumbnails.observe(thumbnail);
+      }
+      head.append(h);
+      if(selectedAsset===item.id)head.append(meta);
       const useRoute=materialUseRoute(item);
-      if(useRoute==='brush-tip'||useRoute==='brush-texture'){
+      if(selectedAsset===item.id&&(useRoute==='brush-tip'||useRoute==='brush-texture')){
         const hint=document.createElement('small');
         hint.textContent=useRoute==='brush-tip'?
           '透明部分のある画像は形を、白背景の画像は暗い部分を筆先に使います。現在のブラシを複製して保存します。':
           '画像の明暗を繰り返す紙質として使います。現在の質感を置き換えたブラシを複製して保存します。';
         head.append(hint);
-      }else if(!useRoute&&!['brush','palette','reference','font'].includes(item.kind)){
+      }else if(selectedAsset===item.id&&!useRoute&&!['brush','palette','reference','font'].includes(item.kind)){
         const hint=document.createElement('small');
         hint.textContent='保管・整理・書き出しに対応。現在の形式を制作へ直接適用する機能はありません。';
         head.append(hint);
       }
       const controls=document.createElement('div');controls.className='c05-asset-entry-actions';
+      const management=document.createElement('details');
+      const managementTitle=document.createElement('summary');managementTitle.textContent='素材の管理';
+      const managementActions=document.createElement('div');managementActions.className='c05-asset-entry-actions';
+      management.append(managementTitle,managementActions);
       const edit=button('整理',()=>void run(async()=>editMetadata(item)));
       if(item.deleted){
         controls.append(button('ゴミ箱から戻す',()=>void run(async()=>{
           await restoreAsset(item.id);status.textContent='素材を元に戻しました。';await refresh();
         })));
       }else{
-        controls.append(edit);
-        controls.append(button('複製',()=>void run(async()=>{
+        managementActions.append(edit);
+        managementActions.append(button('複製',()=>void run(async()=>{
           const copy=await duplicateAsset(item.id);status.textContent='「'+copy.name+'」を複製しました。';await refresh();
         })));
-        controls.append(button('新版を保存',()=>chooseNewVersion(item)));
-        controls.append(button(item.favorite?'★ お気に入り解除':'☆ お気に入り',()=>void run(async()=>{
+        managementActions.append(button('新版を保存',()=>chooseNewVersion(item)));
+        managementActions.append(button(item.favorite?'★ お気に入り解除':'☆ お気に入り',()=>void run(async()=>{
           await updateAsset(item.id,{favorite:!item.favorite});await refresh();
         })));
-        controls.append(button(item.hidden?'再表示':'非表示',()=>void run(async()=>{
+        managementActions.append(button(item.hidden?'再表示':'非表示',()=>void run(async()=>{
           await updateAsset(item.id,{hidden:!item.hidden});await refresh();
         })));
         if(item.mime.startsWith('image/'))controls.append(button('プレビュー',()=>void run(async()=>previewAsset(item.id))));
@@ -196,11 +246,11 @@ export function installAssetPanel(opts:PanelOptions){
           }
           await markAssetUsed(entry.id);await refresh();
         })));
-        controls.append(button('ファイルを出す',()=>void run(async()=>{
+        managementActions.append(button('ファイルを出す',()=>void run(async()=>{
           const saved=await getAsset(item.id);if(!saved)throw Error('素材がありません。');
           saveBlob(saved.name,saved.data);await markAssetUsed(item.id);
         })));
-        controls.append(button('ゴミ箱へ',()=>void run(async()=>{
+        managementActions.append(button('ゴミ箱へ',()=>void run(async()=>{
           if(item.kind==='reference'){
             // Protect references queued moments ago and references in other works.
             // A failed scan also blocks removal rather than assuming no users.
@@ -220,13 +270,16 @@ export function installAssetPanel(opts:PanelOptions){
           await removeAsset(item.id);status.textContent='素材をゴミ箱へ移しました。';await refresh();
         })));
       }
-      card.append(head,controls);results.append(card);
+      card.append(head,controls);
+      if(!item.deleted&&selectedAsset===item.id)card.append(management);
+      results.append(card);
     }
-    if(visible.length>displayLimit){
+    if(!showAdded&&visible.length>displayLimit){
       results.append(button('さらに'+Math.min(200,visible.length-displayLimit)+'件表示',()=>{
         displayLimit+=200;render();
       }));
     }
+    results.scrollTop=previousScroll;
   }
   async function editMetadata(item:AssetInfo){
     const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -311,7 +364,7 @@ export function installAssetPanel(opts:PanelOptions){
     file.addEventListener('cancel',()=>file.remove(),{once:true});
     file.click();
   }
-  const resetView=()=>{displayLimit=200;render();};
+  const resetView=()=>{showAdded=false;restoreFilters.hidden=true;displayLimit=200;results.scrollTop=0;render();};
   query.oninput=kind.onchange=filter.onchange=resetView;
   const syncImportAccept=()=>{
     importFile.accept=importKind.value==='reference'?'image/png,image/jpeg,image/webp,image/avif,image/gif':

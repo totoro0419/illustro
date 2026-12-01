@@ -46,8 +46,7 @@ export function colorMarkup():string {
    '<svg id="colorOrbitHueHit" class="color-orbit-hue-hit color-orbit-hue-front" viewBox="0 0 '+ORBIT_WHEEL.width+' '+ORBIT_WHEEL.height+'" preserveAspectRatio="none" aria-hidden="true">'+
     '<path id="colorOrbitFrontArc" d="'+arcs.front+'" fill="transparent"/>'+
    '</svg>'+
-   '<span class="color-orbit-hint">タップで選色・円周をなぞって回転・手前は左右スライド</span>'+
-  '</div>'+
+  '</div><p id="colorOrbitHint" class="color-orbit-hint" hidden>タップで色を選び、円周をなぞって回します。</p>'+
   '<div class="paint-color-values">'+
   '<label class="color-hex-label" for="colorHex"><span>カラーコード</span><input id="colorHex" maxlength="7" spellcheck="false" inputmode="text" autocomplete="off" aria-describedby="colorHexError" value="#1F2633"></label>'+
   '<small id="colorHexError" class="color-error" role="status"></small>'+
@@ -107,7 +106,7 @@ export function installColorPanel(state:ForegroundColor,options:{onPickTool:()=>
    commit:()=>state.commit(),cancel:()=>{saturationMemory=orbitStartSaturation;state.cancel();},
  });
  function setPickerMode(mode:'classic'|'orbit',store=true){
-  pickerMode=mode;classicPicker.hidden=mode!=='classic';orbitPicker.hidden=mode!=='orbit';
+  pickerMode=mode;classicPicker.hidden=mode!=='classic';orbitPicker.hidden=mode!=='orbit';id('colorOrbitHint').hidden=orbitPicker.hidden===true;
   modeSelect.value=mode;
   const color=rgbToHsv(state.current);
   if(mode==='orbit')orbit.reflect(hueMemory,color.v<=1e-7?saturationMemory:color.s,color.v);
