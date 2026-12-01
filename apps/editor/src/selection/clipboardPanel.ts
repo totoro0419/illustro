@@ -71,6 +71,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
   make(exchangeGroup,'c06SystemCopy','端末へ画像をコピー',actions.writeSystem);
   make(exchangeGroup,'c06SystemPaste','端末から画像を読む',actions.readSystem);
   let placementOverlay:HTMLElement|null=null;
+  let placementWorking=false;
   let placementCleanup:(()=>void)|null=null;
   function closePlacement(){
     const cleanup=placementCleanup;placementCleanup=null;
@@ -87,7 +88,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
     if(!surface||!view||!item||!actions.canEdit())return;
     const originalId=clipboard.snapshotId,previewName=item.sourceName,previewEditable=item.editable;
     let x=Math.round((view.width-item.width)/2),y=Math.round((view.height-item.height)/2);
-    let working=false,frame=0;
+    let working=false,frame=0,placementError='';
     const overlay=document.createElement('section');overlay.className='c06-placement-preview';
     // The BrushSurface uses this selector to ignore overlay pointer gestures.
     overlay.setAttribute('data-canvas-no-input','');
@@ -113,7 +114,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       overlay.addEventListener(name,event=>event.stopPropagation());
     function position(){
       const live=actions.getView();
-      if(!live||live.drawing!==view!.drawing||!placementOverlay||clipboard.snapshotId!==originalId||!actions.canEdit()){
+      if(!live||live.drawing!==view!.drawing||!placementOverlay||clipboard.snapshotId!==originalId||(!working&&!actions.canEdit())){
         closePlacement();return;
       }
       const base=live.drawing.documentToScreen({x,y});
@@ -126,7 +127,8 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       if(image.style.transform!==matrix)image.style.transform=matrix;
       const label=previewName+' · X '+x+' / Y '+y+
         (previewEditable?' · 編集できるレイヤーの配置案':' · 半透明の配置案');
-      if(caption.textContent!==label)caption.textContent=label;
+      const text=working?'貼り付けを処理しています…':placementError||label;
+      if(caption.textContent!==text)caption.textContent=text;
     }
     const tick=()=>{
       if(placementOverlay!==overlay)return;
@@ -151,6 +153,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       const live=actions.getView();if(!live)return;
       const rect=surface.getBoundingClientRect();
       const at=live.drawing.screenToDocument({x:event.clientX-rect.left,y:event.clientY-rect.top});
+      placementError='';
       x=Math.round(at.x-item.width/2);
       y=Math.round(at.y-item.height/2);
       event.preventDefault();event.stopImmediatePropagation();
@@ -176,11 +179,12 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       image.setPointerCapture(event.pointerId);
     });
     image.addEventListener('pointermove',event=>{
-      if(!drag||drag.id!==event.pointerId)return;
+      if(!drag||drag.id!==event.pointerId||working)return;
       event.preventDefault();event.stopPropagation();
       const live=actions.getView();if(!live)return;
       const rect=surface.getBoundingClientRect();
       const next=live.drawing.screenToDocument({x:event.clientX-rect.left,y:event.clientY-rect.top});
+      placementError='';
       x=drag.x+Math.round(next.x-drag.screen.x);
       y=drag.y+Math.round(next.y-drag.screen.y);
       position();
@@ -199,14 +203,18 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       if(clipboard.snapshotId!==originalId||actions.getView()?.drawing!==view!.drawing||!actions.canEdit()){
         cleanup();message.textContent='コピー元や作品が変わったため、貼り付けを中止しました。';return;
       }
-      working=true;busy=true;commit.disabled=cancel.disabled=true;refresh();
+      working=placementWorking=true;busy=true;placementError='';commit.disabled=cancel.disabled=true;refresh();position();
       try{
         await actions.paste({x,y,confirmed:true});
         message.textContent='選んだ位置に画像を貼り付けました。';
         cleanup();refresh();
       }catch(error){
-        caption.textContent=error instanceof Error?error.message:String(error);
-      }finally{working=false;busy=false;commit.disabled=cancel.disabled=false;refresh();}
+        placementError=error instanceof Error?error.message:String(error);
+        message.textContent=placementError;
+      }finally{
+        working=placementWorking=false;busy=false;commit.disabled=cancel.disabled=false;refresh();
+        if(placementOverlay===overlay)position();
+      }
     };
     position();
   }
@@ -220,7 +228,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
   };
   function refresh(){
     const ready=actions.canEdit(),selected=actions.hasSelection(),has=clipboard.hasContent;
-    if(placementOverlay&&(!has||!ready))closePlacement();
+    if(placementOverlay&&(!has||(!ready&&!placementWorking)))closePlacement();
     embedFonts.disabled=busy||!ready;
     for(const [id,button] of buttons)button.disabled=busy||!ready||(
       (id==='c06CopySelection'||id==='c06CopyMergedSelection'||id==='c06CutSelection')&&!selected
