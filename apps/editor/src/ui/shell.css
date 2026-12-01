@@ -298,3 +298,18 @@ body.right-overlay .right-dock{box-shadow:-9px 0 26px #2c302720}
   mask: var(--brush-cursor-mask) 50% / 100% 100% no-repeat;
   outline: 1px solid white;
 }
+
+/* UI-033: title and decision buttons remain visible when details are long. */
+.layer-blend-dialog[open]{display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.layer-blend-dialog form{display:flex;flex-direction:column;min-height:0;gap:8px;overflow:hidden}
+.layer-blend-title{flex:none;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.layer-blend-fields{display:grid;gap:10px;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:2px 2px 6px;font-size:13px}
+.layer-blend-fields label{min-width:0;gap:6px;flex-wrap:wrap;line-height:1.4}
+.layer-blend-fields :is(select,input[type=range]){max-width:100%;min-width:0;min-height:44px}
+.layer-blend-fields canvas{max-width:100%;height:auto}
+.layer-blend-fields output{display:block;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.layer-blend-fields summary{min-height:44px;padding-block:10px;cursor:pointer}
+.layer-blend-dialog menu{flex:none;flex-wrap:wrap;gap:6px;padding-top:8px;border-top:1px solid var(--a-border);background:var(--a-surface)}
+.layer-blend-dialog menu button{flex:1;min-height:44px;min-width:0;overflow-wrap:anywhere}
+.layer-blend-dialog menu button[value=apply]{background:var(--a-accent-soft);font-weight:650}
+@media(max-width:570px){.layer-blend-dialog menu button:first-child{flex-basis:100%}}

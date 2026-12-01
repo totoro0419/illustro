@@ -162,3 +162,9 @@ details[data-tool-panel="transform"]:not([data-transform-active]) > .transform-a
 .gradient-map-editor>details>summary{font-size:13px;min-height:44px;cursor:pointer;padding-block:10px}
 .gradient-map-editor output{font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 .gradient-map-finish>button{flex:1;min-height:44px}
+
+/* UI-043: clipboard contents and action groups have distinct visual roles. */
+.clipboard-command-groups legend{font-size:13px;line-height:1.4}
+.clipboard-command-groups button{min-height:44px;font-size:12px;white-space:normal;overflow-wrap:anywhere;background:var(--a-surface)}
+.clipboard-format-option{font-size:12px;line-height:1.5;display:flex;gap:8px}
+.clipboard-format-option input{flex:none}
