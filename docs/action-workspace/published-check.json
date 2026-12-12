@@ -1,0 +1,22 @@
+{
+  "checks": [
+    "stroke / change color / split / undo redo / erase",
+    "temporary pick / pinned reference",
+    "tap / adjust / to selection / move preview cancel and commit / undo to original",
+    "loop / reinterpret / cancel / apply",
+    "blank / two shapes / continuous fill / one undo",
+    "automatic rectangular sweep / narrow closed lasso retains its shape",
+    "select / paint / separate / tone compare",
+    "layer lock / add shadow / undo / history",
+    "PNG signature / reject invalid file / layered save and reload pixel equality",
+    "dialog focus / keyboard",
+    "touch draw / undo / layers",
+    "emulated pen input",
+    "second finger navigation rolls back ink",
+    "14 viewport sizes x 4 action states / horizontal overflow"
+  ],
+  "errors": [],
+  "source": "https://totoro0419.github.io/illustro/action-workspace/?v=2e7527c",
+  "sha256": "32fd129f7c3eb0cedbc2fa3a4a815287ac6c933cc0096c0e1a72d0883c5dbd2a",
+  "method": "Downloaded over HTTPS (200), compared byte-for-byte, executed the downloaded file in headless Chromium using verify.py"
+}
