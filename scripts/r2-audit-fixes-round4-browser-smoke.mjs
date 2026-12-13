@@ -8,6 +8,8 @@ const {chromium}=require(process.env.RT_PLAYWRIGHT_PATH??'playwright');
 const {PNG}=require(process.env.PREP_PNG_PATH??'pngjs');
 const base=(process.env.R2_AUDIT_FIX_URL??'https://totoro0419.github.io/illustro/r2-audit-fixes-round4/').replace(/\/$/,'')+'/';
 const id=process.argv[2],expected=process.env.EXPECTED_COMMIT_SHA;
+const stage6=process.env.ILLUSTRO_STAGE6==='1';
+const namespace=stage6?'illustro-action-workspace-editor':'illustro-r2-audit-fixes-round4';
 const browser=await chromium.launch({headless:true,...(process.env.R2_CHROME_CHANNEL?{channel:process.env.R2_CHROME_CHANNEL}:{}),args:['--no-sandbox','--enable-unsafe-webgpu','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 let context=await browser.newContext({viewport:{width:1440,height:900},deviceScaleFactor:1,acceptDownloads:true});
 let page=await context.newPage(),canvas=page.locator('#canvas');
@@ -34,7 +36,7 @@ async function create(name){
   const setup=page.locator('#ihCanvasSetup');
   if(!await setup.evaluate(e=>e.open))await setup.locator(':scope > summary').click();
   await page.locator('#ihNewWidth').fill('512');await page.locator('#ihNewHeight').fill('384');
-  await page.locator('#ihNewBackground').selectOption('transparent',{force:true});
+  if(stage6)await choose(page.locator('#ihNewBackground'),'transparent');else await page.locator('#ihNewBackground').selectOption('transparent',{force:true});
   await page.locator('#ihNewCreate').click();await canvas.waitFor({state:'visible'});await page.waitForFunction(old=>{const id=document.querySelector('#canvas')?.dataset.documentId;return !!id&&id!==old;},old,{timeout:60000});await idle();
   await wait(()=>!document.querySelector('#new')?.disabled&&document.querySelector('#status')?.textContent?.includes('描画できます'));
 }
@@ -55,7 +57,7 @@ async function coords(x,y){
 }
 async function verifyRelease(){
   const r=await page.request.get(base+'release.json');assert.ok(r.ok());const release=await r.json();
-  assert.equal(release.sourceCommit,expected);assert.equal(release.isolatedStorage,true);
+  assert.equal(release.sourceCommit,expected);if(stage6)assert.equal(release.storageNamespace,namespace);else assert.equal(release.isolatedStorage,true);
 }
 
 async function home(){await page.goto(base+'?backend=webgl2&r4='+id+'#home',{waitUntil:'domcontentloaded',timeout:60000});await page.locator('#ihStart').waitFor({timeout:60000});}
@@ -76,7 +78,7 @@ async function mask(name,expectedMask){
   const expected=expectedMask.toString('base64');
   await page.waitForFunction(async expected=>{
     const doc=document.querySelector('#canvas')?.dataset.documentId;
-    const db=await new Promise((resolve,reject)=>{const q=indexedDB.open('illustro-r2-audit-fixes-round4-c06-selections-v1',1);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
+    const db=await new Promise((resolve,reject)=>{const q=indexedDB.open((document.body.classList.contains('studio')?'illustro-action-workspace-editor':'illustro-r2-audit-fixes-round4')+'-c06-selections-v1',1);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
     try{
       const entry=await new Promise((resolve,reject)=>{const q=db.transaction('selections','readonly').objectStore('selections').get('current:'+doc);q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
       const bytes=entry?new Uint8Array(await entry.alpha.arrayBuffer()):new Uint8Array(512*384);
@@ -94,7 +96,7 @@ async function nativeMask(name){
   const out=[];for(let i=0;i<a.bytes.length;){const c=a.bytes[i++];if(c<128){for(let j=0;j<=c;j++)out.push(a.bytes[i++]);}else{const x=a.bytes[i++];for(let j=0;j<c-127;j++)out.push(x);}}
   assert.equal(out.length,512*384);return Buffer.from(out);
 }
-async function openPanel(id){await page.locator('#'+id).click();const p=page.locator('[data-tool-panel="'+id+'"]');if(!await p.evaluate(e=>e.open))await p.locator('summary').first().click();return p;}
+async function openPanel(id){if(stage6){await page.locator('[data-action-id="'+id+'"]').click();await page.locator('#studioContext').evaluate(()=>{});if(id==='smartFill')await page.locator('#studioContext [data-command=repair]').click();else await page.getByRole('button',{name:'調整',exact:true}).click();}else await page.locator('#'+id).click();const p=page.locator('[data-tool-panel="'+id+'"]');if(!await p.evaluate(e=>e.open))await p.locator('summary').first().click();return p;}
 async function numeric(p,rect){
   await b('座標と大きさで四角く選ぶ',p).click();
   const d=page.locator('dialog.illustro-app-dialog[open]');await d.locator('input').fill(rect.join(', '));await b('確定',d).click();await d.waitFor({state:'hidden'});
@@ -161,7 +163,7 @@ try{
     console.log('PASS original fixture local candidate UI at both gaps, explicit rejection and save');
   }else throw Error('unknown case '+id);
   const names=await page.evaluate(async()=> (await indexedDB.databases()).map(db=>db.name));
-  assert.ok(names.length>0&&names.every(n=>n?.startsWith('illustro-r2-audit-fixes-round4')),JSON.stringify(names));
+  assert.ok(names.length>0&&names.every(n=>n?.startsWith(namespace)),JSON.stringify(names));
   console.log('PASS '+id+' '+expected);
 }catch(error){await page.screenshot({path:'r2-'+id+'-failure.png',fullPage:true}).catch(()=>{});console.error('FAIL',id,await page.evaluate(()=>({status:document.querySelector('#status')?.textContent,outputs:[...document.querySelectorAll('[data-tool-panel="smartFill"] output,.c06-selection-panel output')].map(e=>e.textContent),dialogs:[...document.querySelectorAll('dialog[open]')].map(e=>e.textContent),canvas:document.querySelector('#canvas')?.dataset})).catch(()=>null),error);throw error;}
 finally{await browser.close();await rm(dir,{recursive:true,force:true});}
