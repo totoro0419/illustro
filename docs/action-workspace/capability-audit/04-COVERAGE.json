@@ -1,5 +1,5 @@
 {
-  "status": "static_first_pass_completed_with_unconfirmed",
+  "status": "gap_audit_decisions_recorded_with_explicit_unresolved",
   "baseline": {
     "old": "b6170f6137749b57550c1ca0cf190a7bcefe57e3",
     "design": "b40c1021878ca5c8b52992b02e1d80bd6e432716",
@@ -48,11 +48,12 @@
   "reviewed_capabilities": {
     "total": 915,
     "by_status": {
-      "設計のみ": 51,
-      "簡略化": 68,
-      "未確認": 629,
-      "維持": 166,
-      "改善・統合": 1
+      "設計のみ": 126,
+      "簡略化": 102,
+      "欠落": 454,
+      "未確認": 19,
+      "維持": 212,
+      "改善・統合": 2
     },
     "by_domain": {
       "ブラシ": 67,
@@ -118,9 +119,9 @@
     "duplicate_ids": 0
   },
   "findings": {
-    "total": 74,
+    "total": 78,
     "by_severity": {
-      "A": 42,
+      "A": 46,
       "B": 30,
       "S": 1,
       "C": 1
@@ -128,10 +129,10 @@
     "unlinked": []
   },
   "limitations": [
-    "旧R2と試作の全能力の意味・処理・状態・組合せの等価性は未確定。",
-    "旧入力生成52ファイル567箇所の出典照合・1474標本の文字列候補照合は終了。標本と個別能力の厳密な意味対応は未確定。",
-    "ブラウザー既存試作検査22＋10群成功。実機入力・旧R2との全処理比較・性能版の回帰は未実施。",
-    "設計のみ判定は明示経路・選択肢の範囲。全条件の具体性は未確定。未確認は維持としない。"
+    "欠落判定は試作の能力未接続かつ個別設計を特定できないことを指す。継承方針はあり、旧本体の削除ではない。",
+    "設計の記載・画面標本と実動作を区別。旧ソースパスの存在は個別の全動作証明ではない。",
+    "36効果の562条件は比較済み。物理入力、全組合せ、旧ネイティブ形式との移行、性能版の全回帰は別。",
+    "12-DECISIONS.csvに個別根拠と残条件。自動文字列一致は補助であり意味対応や完成を保証しない。"
   ],
   "integrity": {
     "duplicate_capability_ids": 0,
@@ -163,6 +164,52 @@
     "library_checks": 10,
     "latest_ledger_structural_check": "checked in JavaScript before commit",
     "old_new_full_parity": false,
-    "physical_input": false
+    "physical_input": false,
+    "latest_structural_run": 49091206134,
+    "latest_structural_rows": 915,
+    "latest_structural_findings": 74,
+    "effect_differential": {
+      "run": 49091206164,
+      "cases": 562,
+      "equal": 558,
+      "both_rejected": 4,
+      "mismatch": 0
+    },
+    "live_ui": {
+      "run": 49091436969,
+      "conclusion": "success",
+      "old_brushes": 11,
+      "trial_brushes": 4,
+      "old_blends": 25,
+      "trial_blends": 5,
+      "old_size_max": 4096,
+      "trial_size_max": 160,
+      "old_4000_form_enabled": true,
+      "trial_4000_form_enabled": false
+    }
+  },
+  "decision_review": {
+    "prior_unconfirmed": 629,
+    "remaining_unconfirmed": 19,
+    "by_completion": {
+      "既存の差分記録": 118,
+      "試作未接続・設計記載確認": 75,
+      "試作未接続・個別設計不足": 453,
+      "個別処理比較待ち": 5,
+      "差・限定経路を確認": 48,
+      "旧出典要再確認": 8,
+      "限定範囲確認": 166,
+      "効果計算の比較済": 36,
+      "設計資料の不整合": 2,
+      "実在範囲・個別比較待ち": 4
+    },
+    "old_reference_path_unresolved": 8,
+    "method": "independent design detail / trial structure / evidence axes; generic inheritance is not removal proof; no identical-output claim beyond tested effects",
+    "new_issues": [
+      "GAP-075",
+      "GAP-076",
+      "GAP-077",
+      "GAP-078"
+    ]
   }
 }
