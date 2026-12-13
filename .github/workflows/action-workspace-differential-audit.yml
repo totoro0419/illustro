@@ -1,0 +1,28 @@
+name: Action workspace differential audit
+on:
+  push:
+    branches: ['qa/action-workspace-capability-audit']
+    paths:
+      - '.github/workflows/action-workspace-differential-audit.yml'
+      - 'docs/action-workspace/capability-audit/effect-parity.mjs'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Compare R2 and actual embedded trial worker
+        run: node docs/action-workspace/capability-audit/effect-parity.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: effect-parity
+          path: audit-results/
