@@ -53,7 +53,13 @@ fill('findWork','海');p.select_option('#folder','風景')
 p.locator('.tile .star:visible').first.click();wait('.tile .star[aria-pressed=true]')
 click('stars');click('pickAll');click('duplicate')
 p.wait_for_function("document.querySelectorAll('#cards .pic').length===2")
-click('pickAll');click('moveTrash');wait('#clearSearch');click('trashTab');wait('#cards .pic')
+click('pickAll');click('batchOut')
+with p.expect_download() as archive:click('manyStart')
+from zipfile import ZipFile
+with ZipFile(archive.value.path()) as bundle:
+ assert len(bundle.namelist())==2 and all(bundle.read(name)[:4]==b'\x89PNG' for name in bundle.namelist())
+check('two PNGs in one ZIP with intact CRCs')
+click('moveTrash');wait('#clearSearch');click('trashTab');wait('#cards .pic')
 click('pickAll');click('moveTrash');wait('#clearSearch');click('trashTab')
 p.locator('.pic:visible').first.click();wait('#art');assert digest()==after
 check('write failure / retry / tags / folder / favorite / batch copy / trash and restore')

@@ -32,8 +32,26 @@ self.onmessage=({data:{pixels,width,height,mask,step}})=>{
  }catch(e){self.postMessage({error:e.message})}
 };
 `);
+const license=await readFile('node_modules/fflate/LICENSE','utf8');
+const archive=await bundle(String.raw`
+import {Zip,ZipPassThrough} from 'fflate';
+const chunks=[];
+const pack=new Zip((error,data,final)=>{
+ if(error)throw error;
+ chunks.push(new Blob([data]));
+ if(final)self.postMessage({archive:new Blob(chunks,{type:'application/zip'})})
+});
+self.onmessage=async({data:{name,file,end}})=>{
+ try{
+  if(end){pack.end();return}
+  const entry=new ZipPassThrough(name);pack.add(entry);
+  entry.push(new Uint8Array(await file.arrayBuffer()),true);self.postMessage({done:true})
+ }catch(e){self.postMessage({error:e.message})}
+};
+`);
+
 const api=await bundle("import {newEffect,rasterEffects} from './rasterSettings';import {parseCube,readDisplacementImage} from './imageEffectResources';window.trialFX={newEffect,rasterEffects,parseCube,readDisplacementImage};");
 const html=await readFile(target,'utf8');
 const marker=/\/\* begin R2 effects \*\/[\s\S]*?\/\* end R2 effects \*\//;
 if(!marker.test(html))throw Error('Missing marker');
-await writeFile(target,html.replace(marker,()=>['/* begin R2 effects */',api,'const filterWorkerCode='+JSON.stringify(worker)+';','/* end R2 effects */'].join('\n')));
+await writeFile(target,html.replace(marker,()=>['/* begin R2 effects */',api,'/* fflate '+license.trim()+' */','const archiveCode='+JSON.stringify(archive)+';','const filterWorkerCode='+JSON.stringify(worker)+';','/* end R2 effects */'].join('\n')));
