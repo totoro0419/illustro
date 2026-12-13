@@ -763,6 +763,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     setPoints([{x:current.width*.22,y:current.height*.25},{x:current.width*.78,y:current.height*.75}]);
     status.textContent='新しいレイヤーに作ります。';void refresh();
   }
+  panel.addEventListener("studio:gradient",()=>{type.value="gradient";updateFields();});
   function updateFields(){shapeFields.hidden=type.value!=='shape';gradientFields.hidden=type.value!=='gradient';shape.onchange?.(new Event('change'));mode.onchange?.(new Event('change'));redrawStops();}
   shape.onchange=()=>{
     radius.parentElement!.hidden=shape.value!=='rounded';

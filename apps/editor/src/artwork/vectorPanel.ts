@@ -10,7 +10,7 @@ import {appendPathStroke,combineShapes,eraseBetweenIntersections,eraseSegment,er
 import {button,labelledField,locate,numberField,paintPreview,selectField,type ArtworkActions} from './tools';
 
 export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
-  const panel=document.createElement('details');panel.className='c06-clipboard-panel';
+  const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.studioPanel='vector';
   const title=document.createElement('summary');title.textContent='ベクター線・点の編集';
   const appearance=document.createElement('div'),coordinates=document.createElement('div'),tools=document.createElement('div');
   for(const area of [appearance,coordinates,tools])area.className='c06-clipboard-grid';

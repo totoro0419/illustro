@@ -160,6 +160,7 @@ function measureCanvasStage(stage:string,started:number){
 }
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=shellMarkup(qaMode,qaMode?(m09Mode?qaM09Markup():m08Mode?qaM08Markup():qaMarkup()):'');
+let studioRefresh:(()=>void)|undefined;
 const contextBar=document.createElement('div');
 contextBar.id='c04ContextBar';contextBar.setAttribute('role','group');contextBar.setAttribute('aria-label','今の操作対象');
 for(const [id,label] of [['c04ContextTool','ブラシ'],['c04ContextLayer','描画先'],['c04ContextReference','採色元'],['c04ContextSelection','選択なし']] as const){
@@ -2104,6 +2105,7 @@ function updateContextBar(){
   },controller.layers.map(item=>({id:item.id,name:item.name})));
   tool.textContent=translateUi('道具')+': '+(fill?'塗りつぶし':wet?wet.tool:contextToolLabels[activeCanvasTool]??(selectedTool==='eraser'?'消しゴム':selectedTool==='eyedropper'?'スポイト':(surface?.brushName??'ブラシ')+(inputPreferences.paintBehind?'（背面）':'')));
   layer.textContent=fill?'塗り先: '+fill.destination:wet?.separate?'描画先: 新規レイヤー':translateUi('描画先')+': '+(active?controller.selectedLayer.name:'作品なし');
+  studioRefresh?.();
   const selected=surface?.selectedRectangle;
   selection.textContent=selected?'選択: '+Math.round(selected.width)+'×'+Math.round(selected.height):c06Selection?.active()?'選択範囲あり':'選択なし';
   byId('c04ContextPending').textContent=historyPending?'履歴を反映中':
@@ -4112,7 +4114,7 @@ byId<HTMLButtonElement>('rasterExportPresetRemove').onclick=()=>{
   catch(error){byId('exportStatus').textContent=error instanceof Error?error.message:String(error);}
 };
 updateExportOptions();
-byId<HTMLButtonElement>('exportImage').onclick=()=>{
+function showStudioExport(){
   if(!documentReady)return;
   byId('exportStatus').textContent='';
   clearRasterComparison();refreshRasterPresets();profileRequest++;
@@ -4132,6 +4134,7 @@ byId<HTMLButtonElement>('exportImage').onclick=()=>{
   syncPositionLabel(true);
   exportDialog.showModal();
 };
+byId<HTMLButtonElement>('exportImage').onclick=showStudioExport;
 const exportSeparateLayers=document.createElement('button');exportSeparateLayers.type='button';
 exportSeparateLayers.textContent='レイヤーを別々の画像に書き出す';
 byId('exchangeExport').before(exportSeparateLayers);
@@ -6369,3 +6372,41 @@ if(perfMode){
   if(byId<HTMLDetailsElement>('performanceRawDetails').open)byId('performanceRaw').textContent=JSON.stringify({backend:surface?.backend,...data,historyInputs,historyNavigation:historyNavigation?.diagnostics,checkpointErrors},null,2);
  },500);
 }
+
+import {installActionBar} from './ui/actionBar';
+function studioCommand(id:string){
+ if(!documentReady||!surface)return;
+ switch(id){
+   case 'paint':case 'erase':
+    selectPreset(id==='paint'?lastBrushPresetId:lastEraserPresetId);
+    if(document.body.classList.contains('workspace-sheet'))shellUi.close();
+    else shellUi.openBox('colorBox');
+    break;
+   case 'adjust':leaveCanvasTool();activeCanvasTool='adjust';reflectRailTool();shellUi.openBox('effectsBox');break;
+   case 'detail':if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
+    else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else shellUi.openBox('brushBox');break;
+   case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
+   case 'export':showStudioExport();break;
+   case 'eyedropper':activateEyedropper();break;
+   case 'smartFill':selectCanvasTool(id,()=>fillPanel?.open());break;
+   case 'selection':selectCanvasTool(id,()=>c06Selection?.open());break;
+   case 'shapes':case 'rulers':selectCanvasTool(id);break;
+   case 'gradient':selectCanvasTool('shapes',()=>byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new Event('studio:gradient')));break;
+   case 'text':case 'vector':{
+     shellUi.openBox('documentBox');
+     const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('[data-studio-panel='+id+']');
+     if(panel){panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'nearest'}));}
+     break;
+   }
+   case 'history':shellUi.openBox('historyBox');break;
+   case 'clear':c06Selection?.clear();break;
+   case 'smudge':selectCanvasTool(id,()=>wetTools?.open());break;
+   case 'transform':case 'move':selectCanvasTool(id,()=>transformPanel?.open(Boolean(c06Selection?.active()),id==='move'));break;
+ }
+}
+if(!qaMode)studioRefresh=installActionBar(shellUi,{
+ run:studioCommand,
+ read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
+   target:documentReady?controller.selectedLayer.name:'レイヤー',tool:activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
+   brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
+});

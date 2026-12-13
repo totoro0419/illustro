@@ -1,4 +1,6 @@
 import {installSettingBindings} from './settingBindings';
+import {blendArtworkPixel} from '@illustro/brush-rt';
+import {LAYER_BLEND_MODES} from '@illustro/core';
 import {icon} from './icons';
 import './workspaceControls.css';
 
@@ -82,6 +84,20 @@ function bindSelect(select: HTMLSelectElement) {
       item.setAttribute('aria-selected', String(option.selected));
       item.setAttribute('aria-disabled', String(!usable(option)));
       item.textContent = option.label;
+      if (select.id==='layerBlendChoice') {
+        const mode=LAYER_BLEND_MODES.find(m=>m===option.value);
+        if(mode){
+          const sample=document.createElement('canvas');sample.width=54;sample.height=18;sample.ariaHidden='true';
+          const ctx=sample.getContext('2d')!,img=ctx.createImageData(54,18);
+          const pixel=new Uint8ClampedArray(4),ink=new Uint8Array([226,108,56,255]);
+          for(let y=0;y<18;y++)for(let x=0;x<54;x++){
+            pixel.set(x<18?[52,67,108,255]:x<36?[113,158,188,255]:[228,225,210,255]);
+            if(Math.abs(y-9+Math.sin(x/10)*4)<5)blendArtworkPixel(pixel,0,ink,.88,{mode,space:'encoded',seed:1},x,y);
+            img.data.set(pixel,(y*54+x)*4);
+          }
+          ctx.putImageData(img,0,0);item.append(sample);
+        }
+      }
       item.onpointerdown = event => { if (event.pointerType === 'mouse') event.preventDefault(); };
       item.onclick = () => choose(index);
       return [item];

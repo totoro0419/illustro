@@ -1,0 +1,103 @@
+import {icon,type IconName} from './icons';
+import type {ShellControl} from './shellBehavior';
+import './actionBar.css';
+
+const el=(id:string)=>document.getElementById(id)!;
+function button(label:string,glyph:IconName,run:()=>void){
+ const b=document.createElement('button');
+ b.type='button';b.title=label;b.setAttribute('aria-label',label);
+ b.innerHTML=icon(glyph)+'<span>'+label+'</span>';b.onclick=run;
+ return b;
+}
+const actions=[
+ ['paint','描く','brush'],['erase','消す','eraser'],['smartFill','塗る','smartFill'],
+ ['selection','囲む','selectLasso'],['shapes','形を作る','shape'],['adjust','整える','effects'],
+] as const;
+
+export function installActionBar(shell:ShellControl,api:{
+ run:(id:string)=>void;
+ read:()=>{ready:boolean;name:string;target:string;tool:string;brush:string;stroke:boolean};
+}){
+ document.body.classList.add('studio');
+ const top=document.querySelector<HTMLElement>('.topbar')!,canvas=el('canvasArea');
+ const group=document.createElement('nav');group.id='studioActions';group.ariaLabel='制作';
+ const tabs=actions.map(([id,label,glyph])=>{
+   const b=button(label,glyph,()=>api.run(id));b.dataset.actionId=id;group.append(b);return b;
+ });
+ const title=el('fileActionsOpen').querySelector('span')!;
+ const state=document.createElement('small');state.id='studioSave';state.role='status';
+ const save=el('saveState');
+ const mirror=()=>{
+  const value=save.dataset.saving==='true'?'保存中…':save.textContent??'';
+  if(state.textContent!==value)state.textContent=value;
+ };
+ new MutationObserver(mirror).observe(save,{childList:true,attributes:true,attributeFilter:['data-saving']});mirror();
+ el('fileActionsOpen').append(state);
+ const settings=button('設定','settings',()=>shell.openBox('workspaceBox'));
+ const output=button('出力','document',()=>api.run('export'));
+ output.id='studioExport';
+ top.querySelector('.top-spacer')!.before(group);
+ const search=el('commandSearchOpen');search.textContent='機能を探す';search.ariaLabel='全機能検索';
+ top.insertBefore(el('undo'),el('save'));top.insertBefore(el('redo'),el('save'));
+ el('save').after(output,settings);
+ top.querySelector('.top-spacer')!.after(el('undo'),el('redo'),el('save'),output,settings);
+ const objects=document.createElement('div');objects.id='studioTarget';
+ const target=button('レイヤー','layers',()=>shell.setLayerPage(true));
+ const pick=button('絵から選ぶ','selection',()=>api.run('pick'));pick.id='studioPick';
+ const stroke=button('この一筆','brush',()=>api.run('stroke'));stroke.id='studioStroke';
+ const color=button('色','color',()=>shell.openBox('colorBox'));
+ color.querySelector('svg')?.replaceWith(Object.assign(document.createElement('i'),{className:'current-color'}));
+ const panels=button('パネル','workspace',()=>shell.openBox(''));
+ objects.append(target,pick,stroke,color,button('資料','reference',()=>shell.openBox('referenceBox')),panels,search,el('c04FocusToggle'));
+ canvas.prepend(objects);
+ const controls=document.querySelector<HTMLElement>('.drawing-controls')!;
+ const brush=button('ブラシ','brush',()=>shell.openBox('brushBox'));brush.id='studioBrush';
+ const context=document.createElement('div');context.id='studioContext';
+ controls.prepend(brush,context);
+ const tabsPanel=el('rightDock').querySelector('.workspace-tabs')!;
+ const expand=button('広げる','workspace',()=>{
+   const full=el('rightDock').classList.toggle('studio-expanded');
+   expand.querySelector('span')!.textContent=full?'縮める':'広げる';
+   expand.ariaPressed=String(full);
+ });
+ expand.id='studioExpand';tabsPanel.append(expand);
+ const back=button('戻す','back',()=>shell.openBox('colorBox'));
+ back.id='studioBack';tabsPanel.append(back);
+ const detail=button('調整','settings',()=>api.run('detail'));
+ const menu=button('道具','all',()=>{
+   const show=document.body.classList.toggle('studio-tools');
+   menu.ariaExpanded=String(show);
+ });
+ menu.id='studioTools';
+ controls.append(detail,menu);
+ const barItems:Record<string,[string,IconName,string][]>={
+   smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','gradient']],
+   selection:[['範囲を調整','selection','detail'],['変形','transform','transform'],['移動','move','move'],['解除','close','clear']],
+   shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector']],
+   adjust:[['効果','effects','adjust'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
+ };
+ let previous='';
+ const render=()=>{
+   const s=api.read();
+   const tool=['move','transform','smudge'].includes(s.tool)?'adjust':s.tool==='rulers'?'shapes':s.tool;
+   const key=JSON.stringify(s);if(previous===key)return;previous=key;
+   title.textContent=s.name;target.querySelector('span')!.textContent=s.target;
+   brush.querySelector('span')!.textContent=s.brush;
+   output.disabled=pick.disabled=!s.ready;stroke.hidden=!s.stroke;
+   tabs.forEach(b=>{b.disabled=!s.ready;b.ariaPressed=String(b.dataset.actionId===tool);});
+   if(controls.dataset.action!==tool){
+     controls.dataset.action=tool;
+     const items=barItems[tool]??[['採色','eyedropper','eyedropper'],['定規','guide','rulers']] as const;
+     context.replaceChildren(...items.map(([name,glyph,id])=>{
+       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;return b;
+     }));
+     controls.classList.toggle('studio-alternate',!!barItems[tool]);
+     controls.scrollLeft=0;
+   }
+ };
+ let frame=0;
+ const refresh=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;render();});};
+ new MutationObserver(refresh).observe(el('rightDock'),{attributes:true,attributeFilter:['data-panel']});
+ new MutationObserver(refresh).observe(el('canvas'),{attributes:true,attributeFilter:['data-revision','data-document-id']});
+ render();return refresh;
+}
