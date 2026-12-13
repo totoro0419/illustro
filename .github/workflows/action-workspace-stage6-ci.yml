@@ -2,6 +2,7 @@ name: Stage 6 isolated verification and performance
 on:
   push:
     branches: [implementation/action-workspace-stage6]
+    paths-ignore: ['docs/action-workspace/stage6/**', '.github/workflows/action-workspace-stage6-publish.yml', 'scripts/action-workspace-editor/layout-offline.py']
   workflow_dispatch:
 permissions:
   contents: read
