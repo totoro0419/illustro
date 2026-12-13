@@ -1,0 +1,70 @@
+{
+  "status": "partial",
+  "baseline": {
+    "old": "b6170f6137749b57550c1ca0cf190a7bcefe57e3",
+    "design": "b40c1021878ca5c8b52992b02e1d80bd6e432716",
+    "performance": "dfbb1fe4603ba76c808471dd4c84dd090bb4f802"
+  },
+  "feature_inventory": {
+    "count": 247,
+    "scope": {
+      "範囲内": 234,
+      "限定": 2,
+      "保留": 10,
+      "対象外": 1
+    },
+    "related_action": 114,
+    "specification_only": 133,
+    "missing_ids": [],
+    "duplicate_ids": 0,
+    "features_with_reviewed_capability": 62,
+    "features_without_reviewed_capability": 185,
+    "all_capabilities_exhaustively_reviewed": false
+  },
+  "source_inventories": {
+    "ui_samples": 1474,
+    "dynamic_sites": 567,
+    "raw_samples_not_counted_as_capabilities": true,
+    "effect_definitions_old": 36,
+    "effect_definitions_prototype": 36,
+    "effect_parameter_count": 155,
+    "effect_parameter_exact_matches": 155,
+    "effect_parameter_differences": []
+  },
+  "reviewed_capabilities": {
+    "total": 327,
+    "by_status": {
+      "設計のみ": 109,
+      "簡略化": 21,
+      "未確認": 42,
+      "維持": 155
+    },
+    "by_domain": {
+      "ブラシ": 45,
+      "レイヤー": 62,
+      "効果": 9,
+      "色": 10,
+      "保存": 4,
+      "書き出し": 2,
+      "塗り": 4,
+      "効果設定": 155,
+      "効果処理": 36
+    },
+    "duplicate_ids": 0
+  },
+  "findings": {
+    "total": 13,
+    "by_severity": {
+      "A": 9,
+      "B": 3,
+      "S": 1
+    },
+    "unlinked": []
+  },
+  "limitations": [
+    "コード静的検査。実操作なし。旧コードの全設定と全処理は未監査。",
+    "旧能力の一部は既存の採取標本・設計資料に基づく。現行の実動作は独立に確認していない。",
+    "性能PRは基準コミット確認済みだが全差分の能力回帰は未検査。",
+    "設計のみは設計上の入口／継承方針あり、試作未接続。個別設計の十分性は別途要確認。"
+  ]
+}
