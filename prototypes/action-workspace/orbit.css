@@ -1,0 +1,46 @@
+.color-orbit-picker{
+ position:relative;width:min(306px,100%);height:auto;aspect-ratio:1;
+ min-width:0;margin:2px auto 3px;overflow:hidden;user-select:none;
+ isolation:isolate;touch-action:pan-y;
+}
+.color-orbit-plane{
+ position:absolute;z-index:2;
+ top:23%;left:27.75%;width:44.5%;height:auto;aspect-ratio:1;
+ box-sizing:border-box;transform:rotate(45deg);transform-origin:center;
+ border:1px solid rgba(52,69,94,.5);border-radius:3px;
+ background:var(--pure,#f33);
+ box-shadow:0 1px 5px rgba(30,48,73,.18),0 0 0 2px rgba(255,255,255,.88);
+ touch-action:none;cursor:crosshair;overflow:visible;
+}
+.color-orbit-white,.color-orbit-black{position:absolute;inset:0;pointer-events:none;border-radius:inherit}
+.color-orbit-white{background:linear-gradient(to right,#fff,transparent)}
+.color-orbit-black{background:linear-gradient(to top,#000,transparent)}
+.color-orbit-sv-marker{
+ position:absolute;z-index:3;width:17px;height:17px;border-radius:50%;
+ border:3px solid #fff;box-shadow:0 0 0 1.4px #263344,0 1px 4px #23344880;
+ transform:translate(-50%,-50%);pointer-events:none;
+}
+/* Canvas transparency exposes the diamond underneath the inner opening.
+   The colored ring itself is in front, so it can be traced all the way around. */
+.color-orbit-wheel{
+ position:absolute;z-index:0;left:0;top:48%;width:100%;
+ height:auto;aspect-ratio:2/1;display:block;
+ pointer-events:none;touch-action:pan-y;outline:none;
+}
+/* SVG input layers follow the visible back/SV/front order.
+   Front hue wins above SV; only exposed back hue is clickable. */
+.color-orbit-wheel-front{z-index:3}
+.color-orbit-hue-hit{
+ position:absolute;left:0;top:48%;width:100%;
+ height:auto;aspect-ratio:2/1;display:block;overflow:visible;
+ pointer-events:none;touch-action:none;
+}
+.color-orbit-hue-back{z-index:1}
+.color-orbit-hue-front{z-index:4}
+.color-orbit-hue-hit path{pointer-events:fill;touch-action:none;cursor:grab}
+.color-orbit-hue-hit path:active{cursor:grabbing}
+/* Never inherit the global opaque canvas background. */
+#colorOrbitWheel.color-orbit-wheel,
+#colorOrbitWheelFront.color-orbit-wheel{background:transparent}
+.color-orbit-wheel:active{cursor:grabbing}
+.color-orbit-wheel:focus-visible{outline:3px solid var(--a-focus);outline-offset:-3px;border-radius:35%}

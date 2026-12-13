@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F7F9FC">
 <meta name="robots" content="noindex,nofollow">
-<title>Illustro ・ 制作と作品管理の試作</title>
+<title>Illustro ・ 統合試作 05</title>
 <style>
 *{box-sizing:border-box}
 /* R2 Aurora. Shared light/dark definitions copied from ui/aurora.css. */
@@ -476,6 +476,7 @@ header #saveFlag{position:static;white-space:nowrap;padding:0 5px;max-width:95px
 @media(max-width:720px){#resume small{display:none}}
 
 </style>
+<link rel="stylesheet" href="orbit.css"><link rel="stylesheet" href="stage5.css">
 <body class="away">
 <div id="landing" role="main" aria-label="作品とホーム">
  <div id="mast"><div class="shell row">
@@ -490,7 +491,7 @@ header #saveFlag{position:static;white-space:nowrap;padding:0 5px;max-width:95px
  <div class="shell" id="hub">
   <div class="hero">
    <div class="intro">
-    <h1>Illustro<span>.</span></h1>
+    <h1>Illustro<span>.</span></h1><small class="trial5">統合試作 05　作例で色・筆・効果を試す</small>
     <button id="create" class="start"><i data-i="plus"></i>新しい作品<span>↗</span></button>
     <button id="resume"><i data-i="layers"></i><span>マイ作品を開く</span><b>›</b></button>
     <button id="openFile"><i data-i="folder-open"></i>ファイルから開く<b>›</b></button>
@@ -538,7 +539,7 @@ header #saveFlag{position:static;white-space:nowrap;padding:0 5px;max-width:95px
  <div id="studio">
   <div class="row" id="strip">
    <button id="target" title="描くレイヤーを選ぶ"><i data-i="layers"></i><span></span></button>
-   <button id="pickObject" aria-label="絵から選ぶ" title="絵から選ぶ"><i data-i="mouse-pointer-2"></i><span>絵から選ぶ</span></button><span id="info">1200 × 900 px</span><button id="recent" hidden><i data-i="wand-sparkles"></i>この一筆</button>
+   <button id="pickObject" aria-label="絵から選ぶ" title="絵から選ぶ"><i data-i="mouse-pointer-2"></i><span>絵から選ぶ</span></button><span id="info">1200 × 900 px</span><button id="open5" aria-label="全機能を開く"><i data-i="all"></i>全機能</button><button id="recent" hidden><i data-i="wand-sparkles"></i>この一筆</button>
    <div class="grow"></div>
    <div class="row" id="mobile">
     <button id="miniColor" aria-label="色を選ぶ"><span id="miniDot"></span>色</button>
@@ -564,21 +565,26 @@ header #saveFlag{position:static;white-space:nowrap;padding:0 5px;max-width:95px
  <aside aria-label="色とレイヤー" id="side">
   <section id="colors">
    <div class="row"><h2 class="grow"><i data-i="color"></i>色</h2><button id="chip" title="色の数値を調整" aria-label="色の数値を調整"></button><input id="hex" aria-label="カラーコード" maxlength="7" spellcheck="false"><button class="icon" id="sample" title="絵から色を取る  I" aria-label="絵から色を取る"><i data-i="pipette"></i></button><button id="asideClose" class="icon" aria-label="パネルを閉じる"><i data-i="x"></i></button></div>
-   <div id="field"><div id="dot"></div></div>
-   <input type="range" id="hue" min="0" max="359" aria-label="色相">
+   <div id="orbitHere"></div>
+   <div id="channels" class="row"><select id="space5" aria-label="色の指定方法"><option>HSV</option><option>RGB</option><option>HSL</option></select></div>
+   <div class="row small" id="colorMemory"><button id="memory">履歴</button><div id="recentColors" class="grow row"></div></div>
    <div class="row small"><span class="grow">作品の色</span><button id="rangePick" title="絵をなぞって配色を取る">配色を取る</button><button id="previous" title="前の色に戻る" aria-label="前の色に戻る" class="icon"><i data-i="arrow-left-right"></i></button></div>
    <div id="swatches"></div><div class="row" id="sampled" hidden></div>
   </section>
   <section id="stack">
    <div class="row"><h2 class="grow"><i data-i="layers"></i>レイヤー</h2><button class="icon" id="shadow" aria-label="影・光を重ねる" title="影・光を重ねる"><i data-i="sun-moon"></i></button><button class="icon" id="add" title="レイヤーを追加" aria-label="レイヤーを追加"><i data-i="plus"></i></button><button class="icon" id="more" title="レイヤーの操作" aria-label="レイヤーの操作"><i data-i="ellipsis"></i></button></div>
-   <div class="row"><select aria-label="合成方法" id="blend"><option value="source-over">通常</option><option value="multiply">乗算</option><option value="screen">スクリーン</option><option value="lighter">加算</option><option value="overlay">オーバーレイ</option></select><label id="alpha" class="meter"><span>濃さ</span><input id="opacity" type="range" min="0" max="100"><b></b></label></div>
    <div id="list"></div>
+   <div id="stackFoot">
+    <div class="row"><button id="mix5" class="grow">合成を比較</button><button class="grow" id="fx5"><i data-i="sliders-horizontal"></i>効果</button></div>
+   <div class="row"><select aria-label="合成方法" id="blend"><option value="source-over">通常</option><option value="multiply">乗算</option><option value="screen">スクリーン</option><option value="lighter">加算（簡易）</option><option value="overlay">オーバーレイ</option></select><label id="alpha" class="meter"><span>濃さ</span><input id="opacity" type="range" min="0" max="100"><b></b></label></div>
+   </div>
   </section>
-  <footer><button id="timeline"><i data-i="history"></i>履歴</button><button id="blank"><i data-i="file-plus-2"></i>白紙から描く</button></footer>
+  <footer><button id="all5"><i data-i="all"></i>全機能</button><button id="timeline"><i data-i="history"></i>履歴</button><button id="blank"><i data-i="file-plus-2"></i>白紙から描く</button></footer>
  </aside>
 </main>
 <dialog aria-labelledby="heading"><div class="row heading"><h3 id="heading" class="grow"></h3><button class="icon" aria-label="閉じる" id="close"><i data-i="x"></i></button></div><div id="body"></div></dialog>
 <input type="file" accept="image/png,image/jpeg,image/webp" id="image" hidden>
+<script src="r2-controls.js"></script>
 <script>
 'use strict';
 /* ISC License
@@ -730,7 +736,7 @@ const ctx=$('art').getContext('2d',{willReadFrequently:true}), g=$('guide').getC
 const dialog=document.querySelector('dialog'), stage=$('stage'), art=$('art');
 const tools=[['draw','brush','描く','B'],['erase','eraser','消す','E'],['fill','paint-bucket','塗る','F'],['area','lasso','囲む','S'],['shape','shapes','形を作る','U'],['tone','sliders-horizontal','整える','T']];
 const colors=['#172c43','#2c5874','#2387ad','#59bcd3','#3d9479','#9bbb60','#f4e7c9','#fff7db','#935359','#c24935','#f26941','#ff963c','#ffcb52','#f5c593','#b398b8','#fafafa'];
-let layers=[layer("描き込み")],active=layers.at(-1).id,tool='draw',held='',temporary='',color='#f26941',prev='#172c43',hsv=[0,0,0],size=18,strength=100,brush='丸筆',shape='直線',snap=false;
+let layers=[layer("描き込み")],active=layers.at(-1).id,tool='draw',held='',temporary='',color='#f26941',prev='#172c43',hsv=[0,0,0],size=18,strength=100,brush='丸ペン',shape='直線',snap=false;
 let recent=null,selection=null,draft=null,drag=null,lastFill=null,history=[],future=[],dirty=false,titleText='潮風の午後',panX=0,panY=0,scale=1,zoom=1;
 let fixedLasso=false;
 let tolerance=26,fillMode='auto',rectSelect=false,noticeTimer,keyPoint=null,palm=false,modalFrom=null,sideFrom=null,alphaStart=null;
@@ -748,13 +754,15 @@ function btn(id,t,i='',on=null,tip=''){
 function meter(id,t,v,min,max,u='%',step=1){return '<div class="meter"><label for="'+id+'">'+t+'</label><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'" data-unit="'+u+'"><button type="button" id="'+id+'Value" class="number" aria-label="'+t+'を数値で指定"></button></div>'}
 function track(el){el.style.setProperty('--val',100*(el.value-el.min)/(el.max-el.min)+'%');el.nextElementSibling.textContent=el.value+(el.dataset.unit??'%');
  if(el.nextElementSibling.matches('button'))el.nextElementSibling.setAttribute('aria-label',el.labels[0].textContent+' '+el.nextElementSibling.textContent+' を数値で指定')}
-function listen(id,fn){const el=$(id);track(el);
+function listen(id,fn){const el=$(id);
+ if(id==='size')scaleDiameter(el,brush,size);
+ track(el);
  const label=el.nextElementSibling;
  if(label.matches('button'))label.onclick=()=>{
  const field=document.createElement('input');field.type='number';field.className='number';
  for(const prop of ['min','max','step','value'])field[prop]=el[prop];
- field.setAttribute('aria-label',label.getAttribute('aria-label'));label.replaceWith(field);
- field.onblur=()=>{field.replaceWith(label);if(field.value!==''){el.value=field.value;el.oninput();el.onchange?.()}else track(el)};
+ if(el.dataset.fullSize)field.max='4096';field.setAttribute('aria-label',label.getAttribute('aria-label'));label.replaceWith(field);
+ field.onblur=()=>{field.replaceWith(label);if(field.value!==''){if(el.dataset.fullSize)el.max=Math.max(+el.dataset.fullSize,Math.min(4096,+field.value));el.value=field.value;el.oninput();el.onchange?.()}else track(el)};
  field.onkeydown=e=>{if(e.key==='Enter'||e.key==='Escape'){e.preventDefault();e.stopPropagation();if(e.key==='Escape')field.value='';field.blur();label.focus()}};
  field.focus();field.select()
  };
@@ -806,6 +814,9 @@ function listLayers(){
  click('lock'+l.id,()=>act('ロック変更',()=>layers=layers.map(x=>x===l?{...x,lock:!x.lock}:x)));
  click('layer'+l.id,()=>{if(!ready())return;anchor=null;active=l.id;lastFill=recent=null;temporary='';panel(false);refresh()})
  }
+ $('mix5').disabled=!!draft||cur().lock||!cur().show;
+ $('fx5').disabled=$('mix5').disabled;
+ $('fx5').lastChild.textContent=stackCache.has(cur().canvas)?'効果を編集':'効果';
  $('blend').value=cur().mode;$('opacity').value=cur().opacity;track($('opacity'));
  $('opacity').disabled=$('blend').disabled=!!draft||cur().lock;
  if(focus&&$(focus)&&$('list').contains($(focus)))$(focus).focus({preventScroll:true})
@@ -825,7 +836,7 @@ click('shadow',()=>{
  btn('createDark','影を描く　乗算','moon')+btn('createLight','光を描く　スクリーン','sun'));
  for(const dark of [true,false])click(dark?'createDark':'createLight',()=>{dialog.close();panel(false);
  const mask=$('confine')?.checked?cur().canvas:selection;
- addLayer(dark?'影':'光',dark?'multiply':'screen',null,mask);setColor(dark?'#67558c':'#ffde88');strength=45;choose('draw')})
+ addLayer(dark?'影':'光',dark?'multiply':'screen',null,mask);switchNib('draw');setColor(dark?'#67558c':'#ffde88');strength=45;choose('draw')})
 });
 click('more',()=>{
  if(!ready())return;const l=cur(),idx=layers.indexOf(l);
@@ -847,8 +858,7 @@ function setColor(s,save=true,calc=true){
  if(calc){
  const [r,g,b]=s.slice(1).match(/../g).map(h=>parseInt(h,16)/255),v=Math.max(r,g,b),d=v-Math.min(r,g,b);
  hsv=[d?((v===r?(g-b)/d:v===g?(b-r)/d+2:(r-g)/d+4)*60+360)%360:hsv[0],v?d/v:0,v]}
- const [h,a,v]=hsv;$('field').style.background='linear-gradient(transparent,#000),linear-gradient(90deg,#fff,hsl('+h+' 100% 50%))';
- $('dot').style.left=a*100+'%';$('dot').style.top=(1-v)*100+'%';$('hue').value=h;
+ reflectOrbit();
  $('hex').value=color.toUpperCase();$('chip').style.background=$('miniDot').style.background=color;
  document.querySelectorAll('.swatch').forEach(e=>e.classList.toggle('current',e.dataset.color===color));
  if(draft?.kind==='gradient'){draft.stops[draft.stop]=color;previewGradient();showStopColors()}
@@ -857,17 +867,9 @@ function setColor(s,save=true,calc=true){
 function rgb(){
  const [h,s,v]=hsv;return '#'+[5,3,1].map(n=>{let k=(n+h/60)%6;return Math.round(255*v*(1-s*clamp(Math.min(k,4-k),0,1))).toString(16).padStart(2,'0')}).join('')
 }
-function fromField(e){const b=$('field').getBoundingClientRect();hsv[1]=clamp((e.clientX-b.left)/b.width,0,1);hsv[2]=clamp(1-(e.clientY-b.top)/b.height,0,1);setColor(rgb(),false,false)}
-$('field').onpointerdown=e=>{prev=color;$('field').setPointerCapture(e.pointerId);fromField(e)};
-$('field').onpointermove=e=>{if($('field').hasPointerCapture(e.pointerId))fromField(e)};
-$('hue').onpointerdown=()=>prev=color;
-$('hue').oninput=e=>{hsv[0]=+e.target.value;setColor(rgb(),false,false)};
 $('hex').onchange=e=>setColor(e.target.value);
 click('previous',()=>setColor(prev));
-click('chip',()=>{
- openBox('色を数値で指定',meter('h','色相',Math.round(hsv[0]),0,359,'°')+meter('s','鮮やかさ',Math.round(hsv[1]*100),0,100)+meter('v','明るさ',Math.round(hsv[2]*100),0,100)+'<output id="readout">'+color+'</output>');
- prev=color;['h','s','v'].forEach((id,i)=>listen(id,n=>{hsv[i]=i?n/100:n;setColor(rgb(),false,false);$('readout').textContent=color}))
-});
+click('chip',()=>$('space5').focus());
 colors.forEach(s=>{const b=document.createElement('button');b.className='swatch';b.style.background=s;b.dataset.color=s;b.title=s;b.setAttribute('aria-label','色 '+s);b.onclick=()=>{setColor(s);panel(false)};$('swatches').append(b)});
 function temp(m){if(!ready())return;anchor=null;temporary=temporary===m?'':m;panel(false);guide();dock()}
 function choose(t){
@@ -875,7 +877,7 @@ function choose(t){
  if(document.body.classList.contains('focus'))document.body.classList.remove('focus');
  if(!ready())return;
  if(t==='tone'){temporary=held='';dock();return adjust()}
- temporary=held='';lastFill=null;tool=t;guide();dock()
+ switchNib(t);temporary=held='';lastFill=null;tool=t;guide();dock()
 }
 $('actions').innerHTML=tools.map(([id,i,label,key])=>btn(id,label,i,false,label+'  '+key)).join('');
 tools.forEach(([id])=>click(id,()=>choose(id)));
@@ -925,19 +927,19 @@ function dock(){
  }else if(selection&&m==='area'){
  h='選択中  ·  描く、消す、塗る操作も内側に限定されます';
  s=btn('move','動かす','move')+btn('solid','単色','paint-bucket')+btn('gradient','色を流す','blend')+btn('cutout','範囲をPNGに','download')+btn('copy','別の層へ複製','copy')+btn('invert','反転','contrast')+btn('clear','解除','x');
- bind=()=>{click('cutout',exportSelection);click('gradient',gradientStart);click('move',moveStart);click('solid',()=>{if(editable())act('範囲を塗る',()=>replace({canvas:paintMask(cur().canvas,selection)}))});click('copy',()=>{const a=maskPart(cur().canvas,selection);if(!hasInk(a))return say('この層の範囲内には絵がありません');addLayer('切り抜き', 'source-over',a)});click('invert',()=>{const a=paper();a.getContext('2d').fillRect(0,0,W,H);setSelection(maskPart(a,selection,true))})}
+ bind=()=>{click('cutout',exportSelection);click('gradient',gradientStart);click('move',moveStart);click('solid',()=>{if(editable())act('範囲を塗る',()=>replace({canvas:paintMask(cur().canvas,selection)}))});click('copy',()=>{const a=maskPart(cur().canvas,selection);if(!hasInk(a))return say('この層の範囲内には絵がありません');addLayer('切り抜き', 'source-over',a)});click('invert',()=>{const a=paper();a.getContext('2d').fillRect(0,0,W,H);const inverse=maskPart(a,selection,true);if(hasInk(inverse))setSelection(inverse);else act('選択を反転',()=>{selection=null;temporary=''})})}
  }else if(m==='fill'){
  h='タップで一面、なぞって連続、囲むと内側を確認';
  s='<select id="region" aria-label="塗る範囲"><option value="auto">自動</option><option value="through">通った面</option><option value="inside">囲みの中</option></select>'+meter('tol','色の幅',tolerance,0,90,'')+btn('detail','参照元','layers')+(lastFill?div+btn('tweak','色を直す','palette')+btn('reuse','範囲にする','lasso'):'');
  bind=()=>{$('region').value=fillMode;$('region').onchange=e=>fillMode=e.target.value;listen('tol',v=>tolerance=v);click('detail',fillOptions);if(lastFill){click('tweak',()=>{draft={...lastFill,bridges:lastFill.bridges?.slice(),redo:true};previewFill();listLayers();dock()});click('reuse',()=>setSelection(lastFill.mask))}}
  }else if(m==='area'){
  h=rectSelect?'対角線を引いて四角く選ぶ':fixedLasso?'線に沿って自由に囲む':'対角線をまっすぐ引くと四角、曲げると線に沿って選択';
- s=btn('autoArea','自動','scan-line',!fixedLasso&&!rectSelect)+btn('free','自由','lasso',fixedLasso)+btn('square','四角','square-dashed',rectSelect)+btn('all','層全体','scan')+btn('hit','絵から層を選ぶ','mouse-pointer-2');
+ s=btn('autoArea','自動','scan-line',!fixedLasso&&!rectSelect)+btn('free','自由','lasso',fixedLasso)+btn('square','四角','square-dashed',rectSelect)+btn('all','全選択','scan')+btn('hit','絵から層を選ぶ','mouse-pointer-2');
  bind=()=>{click('autoArea',()=>{anchor=null;fixedLasso=rectSelect=false;guide();dock()});click('free',()=>{anchor=null;fixedLasso=true;rectSelect=false;guide();dock()});click('square',()=>{fixedLasso=false;rectSelect=true;dock()});click('hit',()=>temp('layer'));click('all',()=>{const a=paper();a.getContext('2d').fillRect(0,0,W,H);setSelection(a)})}
  }else{
  const shapes=m==='shape',erase=m==='erase';
  h=shapes?'始点から引くと形をプレビュー':erase?'今のレイヤーだけを透明にします':'そのまま描く ・ Altで色を取る ・ スペースで表示を移動';
- s=(shapes?'<select id="shapeType" aria-label="形"><option>直線</option><option>楕円</option><option>四角</option></select>':btn('penType',stroke()+(erase?'消しゴム':brush)+icon('chevron-down')))+div+meter('size','太さ',size,1,160,' px')+div+meter('strength','濃さ',strength,1,100)+div+btn('diameter','','diameter',null,'絵の上で太さを決める')+btn('quickPick','','pipette',null,'絵から色を取る')+btn('ruler','','ruler',snap,parallel?'平行定規を解除':'水平・垂直・斜め45度に固定');
+ s=(shapes?'<select id="shapeType" aria-label="形"><option>直線</option><option>楕円</option><option>四角</option></select>':btn('penType',stroke()+esc(brush)+icon('chevron-down')))+div+meter('size','太さ',size,.01,4096,' px',.01)+div+meter('strength','濃さ',strength,0,100)+div+btn('diameter','','diameter',null,'絵の上で太さを決める')+btn('quickPick','','pipette',null,'絵から色を取る')+btn('ruler','','ruler',snap,parallel?'平行定規を解除':'水平・垂直・斜め45度に固定');
  bind=()=>{if(shapes){$('shapeType').value=shape;$('shapeType').onchange=e=>shape=e.target.value}else click('penType',brushBox);
  listen('size',v=>size=v);listen('strength',v=>strength=v);click('diameter',()=>temp('diameter'));click('quickPick',()=>temp('sample'));click('ruler',()=>{parallel=null;snap=!snap;guide();dock();say(snap?'直線に固定しました':'直線の固定を解除しました')})}
  }
@@ -950,33 +952,6 @@ function dock(){
  if($('clear'))click('clear',()=>act('選択解除',()=>selection=null));
  if(had)($(focus)||box.querySelector('button'))?.focus({preventScroll:true})
 }
-function brushBox(){
- const pens=['丸筆','細ペン','マーカー','やわらかい筆'],erase=tool==='erase';
- let next=brush,testSize=size,path=[],pointer;
- openBox(erase?'消し跡を比べる':'一筆で描き味を比べる',
- '<canvas id="pad" width="720" height="230" aria-label="筆を試す場所"></canvas><p>ここに一筆描くと、同じ線のまま筆と太さを比べられます。絵には残りません。</p>'+
- '<div class="optionGrid">'+pens.map((v,i)=>btn('pen'+i,v,'',brush===v)).join('')+'</div>'+
- meter('trialSize','太さ',testSize,1,160,' px')+btn('done','この設定で'+(erase?'消す':'描く'),'check'));
- const pad=$('pad'),c=pad.getContext('2d');
- $('body').insertAdjacentHTML('beforeend',btn('savePreset','登録した筆を開く','list'));click('savePreset',penShelf);
- function compare(){
- c.clearRect(0,0,pad.width,pad.height);c.save();
- if(erase){c.fillStyle='#4B5975';c.fillRect(0,0,720,230);c.globalCompositeOperation='destination-out'}
- else if(hsv[2]>.88&&hsv[1]<.25){c.fillStyle='#4B5975';c.fillRect(0,0,720,230)}
- const points=path.length?path:Array.from({length:112},(_,i)=>({x:83+5*i,y:116+56*Math.sin(i*.064+1.7),p:.35+.65*Math.sin(Math.PI*i/112)}));
- const trace={kind:'trial',points:[],ink:pad};c.globalAlpha=strength*.01*(next==='やわらかい筆'?.56:1);
- for(const point of points){trace.points.push(point);paint(trace,point,next,testSize)}
- c.restore()
- }
- function follow(e){path.push({...localPoint(pad,e),p:e.pointerType==='pen'&&e.pressure?e.pressure:1});compare()}
- pad.onpointerdown=e=>{if(pointer!=null)return;pointer=e.pointerId;pad.setPointerCapture(pointer);path=[];follow(e)};
- pad.onpointermove=e=>{if(e.pointerId===pointer)follow(e)};
- pad.onlostpointercapture=()=>pointer=null;
- pens.forEach((v,i)=>click('pen'+i,()=>{next=v;testSize=[18,5,42,68][i];$('trialSize').value=testSize;track($('trialSize'));pens.forEach((s,k)=>$('pen'+k).setAttribute('aria-pressed',s===v));compare()}));
- listen('trialSize',n=>{testSize=n;compare()});compare();
- click('done',()=>{brush=next;size=testSize;dialog.close();dock()})
-}
-
 // One gesture writes one new surface. Old surfaces are immutable and shared by undo entries.
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 function maskPart(canvas,mask,subtract=false){
@@ -1173,8 +1148,11 @@ function sample(c,p){
 }
 function paint(d,p,nib=brush,diameter=size){
  const c=d.ink.getContext('2d'),first=d.points[0],prev=d.points.at(-2)||p;
- c.strokeStyle=c.fillStyle=color;c.lineCap=nib==='マーカー'?'square':'round';c.lineJoin='round';c.lineWidth=diameter*(p.p||1);
- if(nib==='やわらかい筆'){c.shadowColor=color;c.shadowBlur=diameter*.48}
+ c.strokeStyle=c.fillStyle=color;c.lineCap=nib.includes('マーカー')?'square':'round';c.lineJoin='round';const pressure=p.p||1,curve=d.testCurve||penCurves.get(nib);
+ const amount=curve?brushUI.curveAt(curve,pressure):pressure;
+ if(amount===0)return;
+ c.lineWidth=diameter*amount;
+ if(softNib(nib)){c.shadowColor=color;c.shadowBlur=diameter*.48}
  let a=prev,b=p;
  if(d.kind!=='trial'&&(snap||d.kind==='shape')){
  c.clearRect(0,0,W,H);a=first;
@@ -1189,7 +1167,7 @@ function paint(d,p,nib=brush,diameter=size){
 function flush(d){
  if(!d.ink)return;
  d.out??=paper();
- const c=d.out.getContext('2d');c.save();c.clearRect(0,0,W,H);c.drawImage(cur().canvas,0,0);c.globalAlpha=strength*.01*(brush==='やわらかい筆'?.56:1);
+ const c=d.out.getContext('2d');c.save();c.clearRect(0,0,W,H);c.drawImage(cur().canvas,0,0);c.globalAlpha=strength*.01*(softNib(brush)?.56:1);
  if(d.kind==='erase')c.globalCompositeOperation='destination-out';
  c.drawImage(selection?maskPart(d.ink,selection):d.ink,0,0);c.restore();show(d.out)
 }
@@ -1252,7 +1230,7 @@ function finish(){
  if(d.kind==='knob'){previewMove();return}
  if(d.kind==='layer'){temporary='';dock();inspectPoint(d.points.at(-1));return}
  if(d.kind==='sample'){temporary='';takeColors(art,d.points,scale);guide();dock();return}
- if(d.kind==='diameter'){const n=dist(d.points[0],d.points.at(-1));if(n*scale>=3)size=clamp(Math.round(n),1,160);temporary='';guide();dock();return}
+ if(d.kind==='diameter'){const n=dist(d.points[0],d.points.at(-1));if(n*scale>=3)size=clamp(Math.round(n),1,4096);temporary='';guide();dock();return}
  if(d.kind==='tone'){previewTone();return}
  if(d.kind==='gradient'){previewGradient();return}
  if(two&&(d.kind==='shape'||d.kind==='area'&&rectSelect)){
@@ -1267,7 +1245,7 @@ function finish(){
  const thumb=$('layer'+active).querySelector('canvas'),tc=thumb.getContext('2d');
  tc.clearRect(0,0,92,72);tc.imageSmoothingQuality='high';tc.drawImage(d.out,0,0,92,72);
  $('undo').disabled=false;$('redo').disabled=true;flag();
- if(d.kind!=='erase'){recent={base,vector:direction(d),id:active,mask:selection?maskPart(d.ink,selection):d.ink,color,alpha:Math.max(1,Math.round(strength*(brush==='やわらかい筆'?.56:1)))}}
+ if(d.kind!=='erase'){recent={base,vector:direction(d),id:active,mask:selection?maskPart(d.ink,selection):d.ink,color,alpha:Math.max(1,Math.round(strength*(softNib(brush)?.56:1)))}}
  $('recent').hidden=!recent||!['draw','shape'].includes(mode())
  }
  else if(d.kind==='fill')fill(d.points);
@@ -1305,7 +1283,7 @@ click('undo',()=>undo());click('redo',()=>undo(true));
 // A point names a stack, not necessarily its uppermost member.
 let parallel=null,mirror=false,recipe=null,sampled=[],scheme='auto';
 const systemTheme=matchMedia('(prefers-color-scheme:dark)');
-try{const value=localStorage.getItem('illustro-demo-theme');if(['dark','light'].includes(value))scheme=value}catch{}
+try{const value=localStorage.getItem('illustro-stage5-theme');if(['dark','light'].includes(value))scheme=value}catch{}
 function applyTheme(){
  document.documentElement.dataset.scheme=scheme==='auto'?(systemTheme.matches?'dark':'light'):scheme;
  document.querySelector('meta[name=theme-color]').content=getComputedStyle(document.documentElement).getPropertyValue('--a-surface').trim()
@@ -1319,18 +1297,20 @@ function inspectPoint(p){
  const hits=[...layers].reverse().filter(l=>l.show&&l.opacity&&l.canvas.getContext('2d').getImageData(p.x,p.y,1,1).data[3]);
  if(!hits.length)return say('ここは透明です。描いてある場所に触れてください');
  openBox('ここに重なる絵',hits.map((l,i)=>btn('hit'+i,'<canvas class="mini" width="144" height="108"></canvas><span>'+esc(l.name)+'</span>'+(l.lock?icon('lock'):''),'',!i)).join('')+
- '<p id="hitInfo"></p><div class="optionGrid">'+btn('here','この層を選ぶ','layers')+btn('material','輪郭を選ぶ','lasso')+btn('lights','影・光を描く','sun-moon')+btn('correct','色を整える','sliders-horizontal')+'</div>');
+ '<p id="hitInfo"></p><div class="optionGrid">'+btn('here','この層を選ぶ','layers')+btn('material','輪郭を選ぶ','lasso')+btn('lights','影・光を描く','sun-moon')+btn('correct','色を整える','sliders-horizontal')+btn('effectHere','効果を重ねる','contrast')+btn('blendHere','合成を比較','blend')+'</div>');
  let picked;
  function select(l){
  picked=l;hits.forEach((v,i)=>$('hit'+i).setAttribute('aria-pressed',v===l));
- $('correct').disabled=l.lock;$('lights').disabled=layers.length>=12;
+ $('effectHere').disabled=$('blendHere').disabled=$('correct').disabled=l.lock;$('lights').disabled=layers.length>=12;
  $('hitInfo').textContent=l.name+'　'+l.opacity+'%'+(l.lock?'　ロック中':'')+(selection?'　選択範囲あり。輪郭を選ぶと置き換わります。':'')
  }
  hits.forEach((l,i)=>{const el=$('hit'+i);el.classList.add('choice');el.querySelector('canvas').getContext('2d').drawImage(l.canvas,0,0,144,108);el.onclick=()=>select(l)});
  select(hits[0]);
- for(const id of ['here','material','lights','correct'])click(id,()=>{
+ for(const id of ['here','material','lights','correct','effectHere','blendHere'])click(id,()=>{
  const before=active;dialog.close();active=picked.id;lastFill=recent=null;temporary='';refresh();
  if(id==='correct')adjust(before);
+ if(id==='effectHere')openRecipe();
+ if(id==='blendHere')mixSheet();
  if(id==='lights')$('shadow').click();
  if(id==='material')setSelection(picked.canvas)
  })
@@ -1421,7 +1401,7 @@ function drawHelpers(line){
  if(draft?.kind==='gradient'){
  const d=draft;line(pathOf([d.a,d.b]));ring(d.a,8/scale,d.stops[0]);ring(d.b,8/scale,d.stops.at(-1))
  }else if(drag?.kind==='diameter'){
- const a=drag.points[0],b=drag.points.at(-1),n=clamp(Math.round(dist(a,b)),1,160);
+ const a=drag.points[0],b=drag.points.at(-1),n=clamp(Math.round(dist(a,b)),1,4096);
  ring({x:(a.x+b.x)/2,y:(a.y+b.y)/2},n/2,color);$('hint').textContent=n+' px　離して決定'
  }else if(drag?.kind==='sample')line(pathOf(drag.points));
  else if(parallel&&snap&&!draft&&['draw','erase','shape'].includes(mode())){
@@ -1567,7 +1547,7 @@ click('referenceOpen',()=>{
 });
 click('refMove',()=>$('reference').classList.toggle('right'));click('refClose',()=>$('reference').hidden=true);
 window.addEventListener('keydown',e=>{
- if(dialog.open||e.isComposing)return;
+ if(dialog.open||e.isComposing||e.defaultPrevented)return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(ready())commands();return}
  if(!inStudio())return;
  if(e.key==='Escape'){if(document.body.classList.contains('panel'))panel(false);else if(draft||drag||temporary||anchor)cancel();else if(document.body.classList.contains('focus'))$('expand').click();else if(selection)$('clear')?.click();else{keyPoint=null;guide()}return}
@@ -1598,7 +1578,7 @@ new ResizeObserver(()=>document.body.classList.toggle('large',$('em').offsetWidt
 // Lifecycle of the trial. The R2 database and file writer are never opened here.
 const inStudio=()=>!$('landing').hidden?false:true;
 const randomId=()=>crypto.randomUUID();
-const prefsKey='illustro-action-3-preferences';
+const prefsKey='illustro-stage5-preferences';
 let prefs={auto:true,side:'right',hint:true,templates:[],pens:[],last:null};
 try{Object.assign(prefs,JSON.parse(localStorage.getItem(prefsKey)||'{}'))}catch{}
 function preferences(){
@@ -1610,7 +1590,7 @@ function preferences(){
 let connection;
 function database(){
  if(!connection)connection=new Promise((ok,fail)=>{
- const r=indexedDB.open('illustro-action-trial-v3',1);
+ const r=indexedDB.open('illustro-stage5-trial',1);
  r.onupgradeneeded=()=>{for(const store of ['index','works','covers','assets'])r.result.createObjectStore(store,{keyPath:'id'})};
  r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error)
  }).catch(e=>{connection=null;throw e});
@@ -1753,7 +1733,7 @@ function useWork(m,next,modified){
  history=[];future=[];selection=recent=lastFill=parallel=recipe=anchor=drag=draft=null;
  pointers.clear();$('reference').hidden=true;temporary=held='';snap=false;rectSelect=fixedLasso=false;
  if(mirror)$('flip').click();
- strength=100;brush='丸筆';size=18;dirty=false;stored=version=0;errorText='';
+ strength=100;brush='丸ペン';size=18;resetNibs();dirty=false;stored=version=0;errorText='';
  tool='draw';choose('draw');refresh();resetView();flag();if(modified)changed();art.focus({preventScroll:true})
 }
 function newWork(opt,sample=false){
@@ -2232,7 +2212,7 @@ function optionsBox(){
  '<label><input type="checkbox" id="hints">手元に操作のヒントを表示</label><label><input type="checkbox" id="two">四角・図形は始点と終点のタップで指定</label><label><input type="checkbox" id="palm">指は表示移動に使い、ペンで描く</label>'+
  (editing?'<div class="row wrap">'+btn('viewFlip','表示を左右反転','flipH',mirror)+btn('pointTool','絵の上で太さを決める','diameter')+btn('selectLayer','絵から選ぶ','mouse-pointer-2')+'</div>':'')+
  '<div class="form">'+btn('listAll','全機能','all')+btn('paneList','パネル一覧','dock')+btn('howTo','使い方','info')+btn('assetView','素材管理','images')+'</div><p>この試作では簡易描画を使います。筆圧曲線や入力割当など本体の設定は、別の保存先を使うR2で調整できます。</p>'+nativeLink);
- $('scheme').value=scheme;$('scheme').onchange=e=>{scheme=e.target.value;applyTheme();try{localStorage.setItem('illustro-demo-theme',scheme)}catch{}};
+ $('scheme').value=scheme;$('scheme').onchange=e=>{scheme=e.target.value;applyTheme();try{localStorage.setItem('illustro-stage5-theme',scheme)}catch{}};
  $('whichSide').value=prefs.side;$('whichSide').onchange=e=>{prefs.side=e.target.value;preferences()};
  for(const [id,key] of [['auto','auto'],['hints','hint'],['two','two'],['palm','palm']]){
  $(id).checked=!!prefs[key];$(id).onchange=()=>{prefs[key]=$(id).checked;preferences();anchor=null;guide();queueProtection()}
@@ -2257,7 +2237,7 @@ function help3(){
 function panels(){
  openBox('パネル一覧','<div class="form" id="paneButtons"></div>'+(!inStudio()?'<p>制作中のパネルは、作品を開いてから使えます。</p>'+btn('trySample','作例を開く','brush'):'')+btn('listAll','全機能・詳細設定','all'));
  for(const [name,graphic,fn,home] of [
- ['色・採色','color',()=>panel(true)],['レイヤー','layers',()=>panel(true,'stack')],['描き味・試し描き','brush',brushBox],['保存した筆','pen',penShelf,true],['効果とフィルター','contrast',()=>effectLab()],['塗り方','paint-bucket',()=>{choose('fill');fillOptions()}],['履歴','history',review],['資料','reference',()=>$('referenceOpen').click()],['素材','images',assets,true],['作品・保存','save',fileBox],['書き出し','download',output],['設定','settings-2',optionsBox,true],['使い方','info',help3,true]]){
+ ['色・採色','color',()=>panel(true)],['レイヤー','layers',()=>panel(true,'stack')],['描き味・試し描き','brush',brushBox],['保存した筆','pen',penShelf,true],['効果を重ねる','contrast',()=>openRecipe()],['合成を比較','blend',mixSheet],['効果とフィルター','contrast',()=>effectLab()],['塗り方','paint-bucket',()=>{choose('fill');fillOptions()}],['履歴','history',review],['資料','reference',()=>$('referenceOpen').click()],['素材','images',assets,true],['作品・保存','save',fileBox],['書き出し','download',output],['設定','settings-2',optionsBox,true],['使い方','info',help3,true]]){
  const b=document.createElement('button');b.innerHTML=icon(graphic)+name;b.disabled=!inStudio()&&!home;b.onclick=()=>{dialog.close();fn()};$('paneButtons').append(b)
  }
  if($('trySample'))click('trySample',demo);click('listAll',commands)
@@ -2266,12 +2246,12 @@ function penShelf(){
  openBox('保存した筆',(inStudio()?'<label>名前<input id="penName" maxlength="36"></label>'+btn('savePen','今の筆・太さ・濃さを登録','plus'):'')+'<div id="savedPens"></div>');
  if(inStudio()){
  $('penName').value=brush+' '+size+'px';
- click('savePen',()=>{prefs.pens.push({name:$('penName').value.trim()||brush,brush,size,strength});preferences();penShelf()})
+ click('savePen',()=>{prefs.pens.push({name:$('penName').value.trim()||brush,brush,size,strength,curve:penCurves.get(brush)});preferences();penShelf()})
  }
  if(!prefs.pens.length)$('savedPens').textContent='登録した筆はここから呼び出せます。';
  prefs.pens.forEach((p,i)=>{
  const line=document.createElement('div');line.className='row';line.innerHTML='<button class="grow">'+esc(p.name)+' · '+p.strength+'%</button>'+btn('removePen'+i,'','trash-2',null,'登録を外す');
- line.firstChild.disabled=!inStudio();line.firstChild.onclick=()=>{dialog.close();brush=p.brush;size=p.size;strength=p.strength;choose('draw')};
+ line.firstChild.disabled=!inStudio();line.firstChild.onclick=()=>{dialog.close();choose(p.brush.includes('消しゴム')?'erase':'draw');brush=p.brush;size=p.size;strength=p.strength;if(p.curve)penCurves.set(brush,p.curve);else penCurves.delete(brush);dock()};
  line.lastChild.onclick=()=>{prefs.pens.splice(i,1);preferences();penShelf()};$('savedPens').append(line)
  })
 }
@@ -2318,7 +2298,7 @@ function openShelf(page){
  if(inStudio()){returnPage=page;scrollY3=0;goHome()}else goPage(page)
 }
 const routes3={new:createForm,works:()=>openShelf('works'),restore:()=>openShelf('restore'),open:()=>inStudio()?fileBox():$('openFile').click(),help:help3,prefs:optionsBox,assets,pens:penShelf,panels,
- brush:brushBox,draw:()=>choose('draw'),shape:()=>choose('shape'),color:()=>panel(true),layer:()=>panel(true,'stack'),history:review,fill:()=>choose('fill'),area:()=>choose('area'),pick:()=>temp('layer'),tone:()=>choose('tone'),file:fileBox,output,reference:()=>$('referenceOpen').click(),view:resetView,flip:()=>$('flip').click()};
+ stack5:()=>openRecipe(),mix5:()=>mixSheet(),brush:()=>brushBox(),draw:()=>choose('draw'),shape:()=>choose('shape'),color:()=>panel(true),layer:()=>panel(true,'stack'),history:review,fill:()=>choose('fill'),area:()=>choose('area'),pick:()=>temp('layer'),tone:()=>choose('tone'),file:fileBox,output,reference:()=>$('referenceOpen').click(),view:resetView,flip:()=>$('flip').click()};
 const index3=[["CAN-001","新規作品","直ちに描き始める","用紙・寸法・背景を選んで「描き始める」。前回と同じ用紙ならホームのサイズを押す","幅高さ・px/mm・DPI・背景・ICC。標準は直前の安全な新規条件を表示、未選択時はsRGB","範囲内","new"],["CAN-002","表示移動・拡縮・回転","描く位置を自由に変える","表示倍率→手で移動／二指で拡縮・回転→角度欄で固定","倍率・角度・移動量、回転吸着ON/OFF。ペンと指の役割を表示","範囲内","view"],["CAN-003","Fit・100%・表示反転","全体と細部を素早く確認する","倍率を押して全体／長辺横の表示→等倍・上下左右反転","Fit・100%・水平/垂直反転・回転0。既定は反転なし","範囲内","flip"],["CAN-004","高倍率・ピクセル確認","細部のずれを発見する","表示→画素を確認→格子・実画素倍率を切り替える","倍率入力・グリッド閾値・格子色。64000%は目標で達成値ではない","範囲内",""],["CAN-005","トリミング・キャンバス拡張","構図を変える","作品名→紙の端を変える→四辺を引く→外側の扱いを確認","枠比率・幅高さ・基準点・外側保持。標準は保持","範囲内",""],["CAN-006","画像サイズ変更","出力画素数を変更する","作品名→絵ごと拡縮→比率と補間を見て適用","幅高さ・比率ロック・DPI・補間用途。標準は比率ロック","範囲内",""],["CAN-007","複数作品・文書切替","並行作業する","保護を確認して一覧へ戻る。画像を押して再開。絞り込みは維持する","文書タブ・保存状態・保留編集数。標準は現在文書を維持","範囲内","works"],["CAN-008","シームレス反復描画","継ぎ目のない素材を描く","表示→つながりを確認→隣の面にまたいで描く","反復ON/OFF・原タイル枠・繰返し数","範囲内",""],["CAN-009","文書属性・テンプレート","同条件で制作を始める","用紙の設定に名前を付けて登録。次回は用紙名で選ぶ","作品名・作者・説明・新規条件・ガイドを含める範囲","範囲内","new"],["CAN-010","キャンバス外の内容保持","構図変更で素材を失わない","紙の端を変える→外側を残す／残した縁を復元","外側保持/完全切除・保持範囲表示・書出し枠","範囲内",""],["INP-001","入力役割の切替","ペンと指の意図を分ける","ペン・指・マウスの絵を押し描く手と動かす手を分ける","入力別の描画/表示・指描きON/OFF。既定はペン描画と指ナビ","範囲内","prefs"],["INP-002","筆圧・傾き・方位・回転","手の表現を線に反映する","実際に一本引いて、届いた筆圧・傾き・方位・回転を確認","全体筆圧曲線・最小最大・傾き/方位/軸回転の対応状況","範囲内",""],["INP-003","ペンボタン・後端消しゴム","素早く一時ツールを使う","押したボタンに一時消去や採色を割り当てて試す","ボタン単発/保持/切替、後端の筆種・サイズ独立/連動","範囲内",""],["INP-004","手のひら・誤接触対策","余計な線を防ぐ","手を置いた状態で指の描画だけを止める","パーム抑止・指ナビ許可・指描き切替","範囲内","prefs"],["INP-005","割込み・接続喪失","未完の線を安全に扱う","割込通知→最後に確定した線を表示→復帰後に描き直す","中断通知・筆全取消/受理済部分の救出候補","範囲内",""],["INP-006","カーソル・接地点表示","描画範囲を予測する","筆先→輪郭・中心・接地点を実寸の線で比べる","輪郭/中心/実寸・高コントラスト・最小表示径","範囲内",""],["INP-007","高頻度入力の忠実性","高速な線も意図どおり残す","診断→取れた点と筆跡を重ね、欠落と補正を区別","診断用入力波形・筆圧履歴の任意表示","範囲内",""],["INP-008","キーボードとIMEの調停","文字入力を壊さない","文字入力中はキーを文字へ、変換終了後に操作へ返す","IME変換中/確定・数値編集中・キー捕捉の優先","範囲内","prefs"],["BRU-001","基本ブラシと消しゴム","線と面を意図どおり作る","描く／消す→筆跡を選び引く。消し側の独立設定も記憶","丸/Gペン/鉛筆/マーカー/エアブラシ/硬軟消し。汎用筆は強制入り抜きOFF","範囲内","brush"],["BRU-002","サイズ・不透明度・流量","その場で描き味を調整する","下帯で太さと濃さを引く→数値を押して直接入力。流量も固定可","サイズpx・不透明度%・流量%、最小最大、連動OFF","範囲内","brush"],["BRU-003","筆圧・速度・位置補正","震えを抑え意図を残す","試線に沿って補正前後を比較し、筆圧・速度応答を調整","補正OFF/軽い/強い・強度・速度依存・筆圧平滑・全体/筆別","範囲内",""],["BRU-004","プリセット検索・履歴・お気に入り","探す時間を減らす","筆跡→検索・直近・星から選び同じ位置の試線で比べる","用途タグ・お気に入り・最近・名前検索・リセット","範囲内","pens"],["BRU-005","ブラシ編集・試し描き","独自の描き味を作る","試し紙に描く→調整→元に戻すか別の筆として残す","形/硬さ/間隔/散布/回転/粒子/形状変形、元筆との差。ブラシの硬さと形状変形は独立制御","範囲内","brush"],["BRU-006","入力からの変調","表現を連動させる","太さ等の出力を押す→入力を足し曲線と上下限を動かす","入力:圧/傾き/方位/軸回転/速度/方向/距離/時間/始終端/乱数/カーブ。出力:径/不透明度/流量/間隔/回転/散布/形変形/HSV/硬さ/質感/混色/水/顔料/粒子","範囲内",""],["BRU-007","テクスチャ・紙質ブラシ","自然な表面を描く","筆跡→先端と紙を重ね、素材をその枠へ渡す","先端画像/生成形・紙目の倍率/角度/深さ/固定先","範囲内",""],["BRU-008","強制入り抜き","筆圧と独立に先端を整える","試線の両端を引いて入り抜きの長さと最低幅を指定","ON/OFF・開始/終了長・長さの単位・幅/不透明度・形・先端最小幅","範囲内",""],["BRU-009","連続描画・重ね塗り・合成","重なりの表現を制御する","筆跡→重なる部分を拡大し、間隔・流量・合成を比較","一筆内蓄積/次筆蓄積・流量/不透明度・Erase/Behind/Alpha関連","範囲内","draw"],["BRU-010","定規・選択との併用","制限内で描く","定規や範囲を置いたまま引く→帯で拘束を個別解除","ガイド吸着強度・消しも吸着・選択の濃度","範囲内","draw"],["BRU-011","ブラシ版と結果の再現","後から同じ見た目を戻す","筆跡の版→保存済みと編集状態を比較し版を複製・復元","筆の版・依存資源・互換状態","範囲内",""],["BRU-012","一時消しゴム・前ツール復帰","描画を中断せず修正する","消すを保持する間だけ消去→離すと元の筆・太さへ","保持消し/独立消し・径の連動/独立","範囲内","draw"],["WET-001","ぼかし・引きずり・混色","色をつなぎ調整する","筆の作用をぼかす・引く・混ぜるにして境界をなでる","ぼかし/引きずり/色追加混色・径/強さ/色量・参照元","範囲内",""],["WET-002","水彩・顔料・にじみ","湿式表現を制御して描く","〔限定〕水彩風を選び試し紙で水量・顔料・にじみを比較","水彩風プリセット・混色量・エッジ・粒状感・筆触。水分場や時間拡散なし","限定",""],["WET-003","濡れの可視化・加水・乾燥","広がる場所を理解する","〔保留〕濡れの表示面で加水・乾燥を選ぶ","湿潤表示・局所加水/乾燥・層全体乾燥・水だけ除去","保留",""],["WET-004","拡散の停止・再開","待たずに別作業へ進む","〔保留〕拡散の進行表示を止める／再開する","拡散停止/再開・非アクティブ時停止","保留",""],["WET-005","紙・吸収・質感編集","素材感を統一する","〔限定〕紙見本を替え、目の大きさと吸収を動かす","紙目・テクスチャ・粒状感・適用先（筆／素材）。時間吸収モデルなし","限定",""],["WET-006","混色・試し描きパッド","作品を汚さず試す","試し紙で混ぜた色を取り、そのまま作品に戻す","パッド寸法/背景/紙/クリア/保存読込","範囲内",""],["WET-007","厚塗り・油彩・乾式媒体","多様な絵を描く","厚塗り風・パステル風の試線を選び盛り上がりを動かす","油量/色の引き/厚み感/乾き/かすれ・照明表示","範囲内",""],["COL-001","色相環・HSV・RGB・HSL","意図する色を選ぶ","色面を指す→色値を押しHSV・RGB・HSLで追い込む","色相環/HSV/HSL/RGB/Hex・不透明度、作品色空間","範囲内","color"],["COL-002","色履歴・前色・背景色","直近の色を再利用する","色見本の前色と入替／履歴から拾い背景色に渡す","現在/前色・背景色・履歴件数・重複整理","範囲内","color"],["COL-003","作品・資料スポイト","見ている色を取る","採色を押して絵か資料に触れる→元の動作へ。径と参照先を指定","合成/現在層/指定層/資料・点/平均サンプル径・透明の扱い","範囲内","color"],["COL-004","パレット編集・交換","制作色を整理する","色を作品パレットへ追加し並べ替え、組ごと交換","名前/タグ/フォルダー・色順・取込形式","範囲内","color"],["COL-005","調和・明度・色覚支援","配色を比較する","選択色の隣に調和色を出す→白黒・色の見え方で比較","調和方式/基準色/候補数・グレー/色覚プレビュー","範囲内",""],["COL-006","ICC保持・色変換","作品の色を取り違えない","作品名→色の扱い→プロファイルの維持・変換を選ぶ","埋込ICC/仮定色空間・割当/変換・変換先","範囲内",""],["COL-007","広色域・高精度・HDR","階調と発光表現を保つ","表示→色の確認→入力精度と表示先の対応範囲を確認","sRGB／Display P3、8U／16U／16F。安全な前回条件、なければsRGB8。32F/HDRは将来比較枠","範囲内",""],["COL-008","Soft Proof・色域警告","印刷前に色変化を知る","書き出す→仕上がり確認→出力先と色域外の箇所を重ねる","出力ICC・Intent・黒点補正・色域警告","範囲内",""],["COL-009","色温度・全体色調","仕上がりを調整する","整える→色温度→中立にしたい部分を見ながら調整","色温度/Tint・全体/現在層/選択・強度","範囲内","tone"],["COL-010","CMYK編集と出力","印刷で必要な色を渡す","〔保留〕印刷色の作業空間を選ぶ。既存の出力変換と別に扱う","Proof/CMYK変換出力/Native編集を分離","保留",""],["COL-011","知覚的な色選択・色域マスク","選べる配色を制約する","色面→明るさを保って色を動かす→使える色域だけ囲む","知覚的明度/彩度/色相・色域マスク・警告","範囲内",""],["FIL-001","通常塗りつぶし","閉じた面を素早く塗る","面をタップ→安全な一面は離した時に確定","色差/透明度許容・連続/全体・不透明度。初回は指定参照層、なければ現在層","範囲内","fill"],["FIL-002","隙間補完・塗り残し修正","漏れと白縁を減らす","漏れた縁を指す→隙間と拡張幅を変え拡大比較","隙間幅・許容・拡張/縮小px・角の扱い・塗り残し検査","範囲内","fill"],["FIL-003","参照元・塗り先の明示","別レイヤーへ安全に塗る","帯の「見る絵→塗る層」を押し参照・除外・出力先を固定","現在/複数選択/指定参照/表示合成/線画区分、除外層","範囲内","fill"],["FIL-004","連続・ドラッグ塗り","同色の離れた面を塗る","面を横切る→通過面だけを列挙し外側を外して一括","ドラッグ軌跡・同領域重複除外・追加/除外","範囲内","fill"],["FIL-005","囲って塗る・消す","細かい面をまとめて処理する","終点を始点に戻す→囲み全体か閉じた面、消去を選び適用","閉領域のみ/囲い全体・透明/色の対象条件・塗り/消し","範囲内","fill"],["FIL-006","なぞって領域指定","小さい面を選びやすくする","なぞり幅を変えて線で横切った領域だけを指定","軌跡幅・接触領域・追加/除外","範囲内","fill"],["FIL-007","線画領域基準の塗り・再配色","確認済みの区分で塗る","保存した線画領域に色を置く→同じ面を押して再配色","参照線画版・対象領域・色/透明・境界被覆","範囲内",""],["FIL-008","色指示による面の補助","塗り指定をまとめる","面に短い色指示を置く→点を動かす／透明を指示→候補確認","指示色/透明指示・対象範囲・更新・出力/指示表示","範囲内",""],["FIL-009","塗り結果のその場修正","Undoして全設定をやり直さない","直後の「色を直す」→対象面を足す・外す、条件を変更","許容・補完・拡張・前後比較、直近塗りの対象名","範囲内","fill"],["FIL-010","透明塗り・下地・自動彩色レイヤー","線を保護して彩色する","塗る先→透明のみ・特定の元色、下地・色別の新規層を選ぶ","現在へ/下地新設/色別層・透明塗り・挿入位置","範囲内",""],["LIN-001","ラスター線画から領域用レイヤー生成","塗り分けを編集可能にする","線の層を参照に指定→境界を解析し作品に保存","生成元Raster/選択層群・処理範囲・候補設定","範囲内",""],["LIN-002","境界・接続・閉領域・穴の表示","判定結果を検査する","線・壁・外側・穴の表示を同じ倍率で見比べる","境界/接続/閉領域/穴/外側/隣接の表示切替","範囲内",""],["LIN-003","手動の接続・分割・統合","自動誤判定を直す","隙間を線で渡す／壁を切る→隣の面を結合・分割","境界追加/切断・接続許可/拒否・領域統合","範囲内",""],["LIN-004","塗り・選択の共通参照","機能間で領域が食い違わない","解析面を触れ、色を入れるか範囲として渡す","確認済み区分版・塗り/選択の利用先","範囲内",""],["LIN-005","元線画変更後の比較更新","既存彩色を守る","参照変更の印から新旧を比較→手修正を残して再解析","旧区分/新候補・差分だけ/全体・手修正の保護","範囲内",""],["LIN-006","隙間候補・毛先・顎の補助","誤った閉領域を減らす","途切れを押し拡大窓で補完を採用・除外","端点対端点/線途中/交差/近接・候補強さ","範囲内",""],["LIN-007","未解決・低信頼・無効の扱い","誤判定を確定と見せない","未解決の印を順にたどり、曖昧な場所を保留して再計算","未解析/解析中/候補/確認済/元変更あり/無効","範囲内",""],["LIN-008","ベクター線画の領域利用","異なる線表現で同じ彩色を行う","参照にベクターの経路または描かれた見た目を選ぶ","見た目基準/パス基準候補・線幅と閉路の差","範囲内",""],["LAY-001","追加・選択・描画対象固定","描きたい層へ描く","行を選ぶ／その上に追加→描き先名で固定","種別・挿入位置・選択層・描画対象サムネイル","範囲内","layer"],["LAY-002","表示・不透明度・合成","見え方を調整する","目で表示、濃さを引き、合成を絵で比較","目・不透明度・合成モード","範囲内","layer"],["LAY-003","グループ・並替・複数選択","構成を整理する","行をまとめて選ぶ→束にする。挿入線へ移すか上下キー","複数選択・親子/折畳・移動先・挿入位置","範囲内","layer"],["LAY-004","クリッピング・不透明度ロック","下地からはみ出さず塗る","行の重なり印から下の形に収める／透明を保護","クリップ元・クリップON/OFF・透明度ロック","範囲内",""],["LAY-005","ピクセル・ベクターマスク","消さずに隠す","絵とマスクの縮小画を選び分け、結合・反転・形の編集","画素/ベクターマスク・白黒/濃度・リンク・反転/無効/適用","範囲内",""],["LAY-006","複製・結合・統合コピー","構成を安全にまとめる","行→複製／指定層を結合／見える絵だけコピー","複製/下へ結合/選択結合/可視結合/統合コピー","範囲内","layer"],["LAY-007","名前・タグ・検索・フィルター","大量層から対象を探す","名前を押して変更、タグを付け絞り込む","名前・色タグ・種別・検索・フィルター","範囲内","layer"],["LAY-008","位置・内容・全体ロック","誤編集を防ぐ","行の鍵→位置・絵・全体を選ぶ","位置/画素内容/全体ロック","範囲内","layer"],["LAY-009","Solo・一時表示検査","対象だけを見て戻る","目を保持または行→単独確認→元の表示組を復元","Solo/Isolate・戻る","範囲内",""],["LAY-010","キャンバスから層選択","レイヤー一覧を探さない","描き先名→絵を指す→重なり候補から選び戻る","見える対象/ロック含有・透明度判定・候補巡回","範囲内","pick"],["LAY-011","レイヤーカンプ","見え方の案を保存する","表示案を保存→表示・濃さ・合成の取込範囲を選び比較","表示/不透明度/合成・保存する属性","範囲内",""],["LAY-012","空・非描画対象での開始","描けない理由を理解する","空の層や非描画層を押す→上に描ける層を作る","空文書/非描画対象・新層作成の範囲","範囲内",""],["SEL-001","矩形・楕円・投げ縄・多角形","必要な部分だけ編集する","自由に囲む／形を選ぶ→四角・楕円・点列・数値で確定","矩形/楕円/自由/多角形・置換/加算/減算/交差、既定置換。選択筆/消し選択は径/硬さ/濃度、筆で選択Maskを加減し一筆一Undo","範囲内","area"],["SEL-002","色域・明度・自動選択","色や明るさで範囲を作る","面や色を指す→明度・許容幅・参照を調整","色差/明度範囲・連続/全体・参照層・許容。磁気投げ縄は参照層/吸着幅/固定点追加/直前点取消、候補境界を確認して閉じる","範囲内",""],["SEL-003","拡張・縮小・ぼかし・境界","選択の縁を整える","縁を引いて広げる／ぼかす。筆で追加・除去","拡張/縮小px・フェザー半径・境界帯幅","範囲内",""],["SEL-004","全選択・解除・再選択・反転","範囲を素早く切り替える","範囲帯から全体・解除・再選択・反転","全選択/解除/再選択/反転","範囲内","area"],["SEL-005","線画領域・層内容から選択","既存形状を再利用する","塗った面・線画領域・レイヤーの絵から範囲にする","線画区分版/層α・置換/加減算","範囲内","area"],["SEL-006","保存選択・選択マスク","同じ範囲を使い回す","範囲を名前で保存、読み戻すかマスクへ渡す","名前・選択マスク・読込時の置換/加算/減算/交差","範囲内",""],["SEL-007","境界移動と内容移動","意図せず絵を動かさない","枠を動かすか絵ごと動かすかを帯で明示して引く","境界のみ/内容・移動/拡縮/回転","範囲内",""],["SEL-008","選択の表示・抑制","邪魔な点線を隠す","点線のみ隠す→帯の範囲印から再表示","境界/濃度重ね/非表示","範囲内",""],["TRN-001","移動・拡縮・回転・反転","形と配置を直す","内側を引く、角で拡縮、外周で回す。反転と数値は帯","支点・位置px・角度・縦横比ロック・反転","範囲内","area"],["TRN-002","自由・パース・傾斜","見え方に合わせる","四隅を独立に動かし遠近・傾斜を指定","自由/パース/傾斜・四隅・消失方向","範囲内",""],["TRN-003","メッシュ・ケージ・ワープ","局所の形を整える","網や囲いを置く→動かさない点を留めて引く","メッシュ分割・固定点/可動点・ケージ・点追加削除","範囲内",""],["TRN-004","ゆがみ・液状化","描き直さず局所修正する","ゆがみ筆を選び半径と作用を変えて押す","押す/膨張/収縮/回転/復元・径/強さ/筆圧・保護マスク","範囲内",""],["TRN-005","スナップ・整列・分布","精密にそろえる","複数対象を選ぶ→整列の基準に触れて間隔をそろえる","ガイド/画素/物体・整列基準・分布間隔・吸着ON","範囲内",""],["TRN-006","補間・連続調整","再操作で劣化を積まない","拡大窓で補間を比べ、連続調整後に一度だけ再計算","補間用途・整数整列・最近傍/滑らか候補","範囲内",""],["TRN-007","セッション内Undoと全体Undo","試行錯誤を保つ","枠の「一手戻る」で候補を戻し、適用後は作品履歴へ","セッション内履歴/全体履歴・対象名","範囲内",""],["TRN-008","非破壊変形と描画","変形後も自由に描く","変形を残す→原画と処理後を比べて描画位置を選ぶ","変形後の見た目へ描く（既定）／元内容を編集／独立レイヤー／明示焼込","範囲内",""],["VEC-001","自由描線・パス・図形","後から線を直す","線を引くか始終点を指定→点を残す形として作る","自由線/開閉パス・塗り/線・ベジェ/図形","範囲内",""],["VEC-002","オブジェクト・点・ハンドル編集","狙った箇所だけ直す","形に触れ点・方向線をつかむ／値を入力","物体/点選択・角/滑らか・点追加削除・分割接続","範囲内",""],["VEC-003","線幅・筆風・ベクター消去","線の表情を残して修正する","線をなぞり幅と筆を変更、交点まで消す","全線/接触部分/交点まで・線幅点・筆風先端","範囲内",""],["VEC-004","簡略化・平滑化・ブーリアン","図形を整理する","形を複数選び結合結果を比較、点を整理する","簡略化許容量・平滑量・和/差/交差/排他・元形状保持","範囲内",""],["VEC-005","文字・縦横書き・IME","日本語の文字を配置する","文字を置き本文を編集→部分選択で書式・縦横を指定","点/枠文字・縦横・font/style/size/整列/字間/行間/基線/色","範囲内",""],["VEC-006","フォント取込・不足解決","文字の外観を守る","不足マークからフォントを読み込むか置換見本を選ぶ","font取込・不足一覧・代替候補・使用箇所","範囲内",""],["VEC-007","文字のパス化・Raster化","他形式へ安全に渡す","文字を複製し線や画素に変換、再編集可否を表示","パス化/画素化・元文字を残すコピー","範囲内",""],["VEC-008","パス上文字・高度組版","必要な装飾文字を作る","〔保留〕文字を経路に載せて組み方向を指定","パス上開始位置/方向/オフセット・ルビ/縦中横/OpenType候補","保留",""],["GUI-001","直線・平行・円・楕円定規","正確な線を引く","絵の上で軸と半径を置き直線・平行・円・楕円を切替","直線/平行/円/楕円・中心/角/径・ロック","範囲内","draw"],["GUI-002","2D・等角・透視ガイド","構造を描く","消失点・格子の間隔を絵の上で合わせる","2D/等角/透視1点2点3点・間隔/角/消失点","範囲内",""],["GUI-003","対称・放射・万華鏡","対称形を描く","軸を引き写し先と本数を確認して描く","軸数・中心・回転・鏡映/放射・一時解除","範囲内",""],["GUI-004","図形・ベジェ・折線","幾何形状を置く","形を作る→始終点、折点、曲線の方向線を置く","直線/矩形/角丸/楕円/多角形/ベジェ/折線・線/塗り・比率","範囲内","shape"],["GUI-005","描いた後の形状補正","ツールを探さず整える","直前の一筆→補正量を変え、元線と比較して残す","保持で補正ON/OFF・候補形・待ち時間","範囲内",""],["GUI-006","吸着表示・一時解除・範囲","補助が邪魔しないようにする","吸着中の線を強調→帯から一時解除・距離を変更","対象ガイド・吸着強度・範囲・可視/ロック","範囲内",""],["GUI-007","ガイド・図形プリセット","再配置を減らす","今の軸と形を見本に登録、別の絵で呼び出す","プリセット名・寸法追従/元座標・含むガイド","範囲内",""],["GRA-001","線形・放射・反射・角度","色の連続変化を作る","始点から引いて向きと長さ、放射などの広がりを選ぶ","線形/放射/反射/角度・中心/半径/角・繰返し","範囲内","area"],["GRA-002","停止点・透明度・中間点","色の変わり方を調整する","線上に色を置き、点と中間点を動かし透明度を変える","色停止点/α停止点・位置/中間点・反転/反復","範囲内","area"],["GRA-003","再編集・マスク・形状追従","塗り直しを減らす","形や範囲に沿わせ、あとから線を押して開き直す","塗り層/マスク・形状追従候補・範囲","範囲内",""],["GRA-004","グラデーションマップ・階調","明度を配色へ置換する","整える→階調の各点に色を割当て白黒で比較","明度→色停止点・階調数・ディザON/OFF","範囲内",""],["FX-001","色調整レイヤー","色を壊さず仕上げる","調整を上に重ねる→対象とマスクを指定","調整種別・全体/クリップ先・初期マスク","範囲内",""],["FX-002","高度色調整","特定の色・階調を作る","色の各成分をグラフの点で調整","白黒/色温度/チャンネル/選択色/反転/階調/LUT","範囲内","FX-101"],["FX-003","ぼかし","距離感や光を作る","焦点の外や筆で示した境界をぼかす","ガウス/ボックス/移動/放射/深度","範囲内","FX-116"],["FX-004","鮮鋭化・ノイズ・掃除","細部を整える","拡大窓で細部と粒を見て鮮明さ・ノイズを調整","シャープ/アンシャープ/HighPass/Noise/Median","範囲内","FX-121"],["FX-005","変位・オフセット・モザイク","質感と位置を加工する","絵の上でずれの向きや区画幅を指定","モザイク/オフセット/変位","範囲内","FX-126"],["FX-006","網点・線画抽出・縁・発光","仕上げ表現を作る","縁を指し内外の光・線・模様を比較","網点/線抽出/線色/縁/影/光/Overlay/立体","範囲内","FX-129"],["FX-007","修復・パッチ・クローン","不要部分を直す","描く→直す→採取点を置いて修復先をなぞる","修復/パッチ/クローン・源点/整列・参照層・径/境界なじみ","範囲内",""],["FX-008","フィルター順序・マスク・強度","効果を組み合わせる","効果の順番を入替え目で比較、マスクと強さを調整","有効/無効・並替・不透明度・合成・効果マスク","範囲内","FX-101"],["FX-009","明示的な焼込み","確定画像として扱う","絵に固定→戻せる版を確認し対象名を明示して適用","現在へ焼込/複製して焼込・解像度/色深度","範囲内","FX-101"],["FX-101","明るさ・コントラスト","仕上げ時に明部暗部と差を調整","光と色→明るさ・コントラスト→明るさから調整、元と比較して適用","明るさ/コントラスト・輝度のみ/色成分、初期は明るさ0/UI Contrast0（内部係数1）　明るさ　-100〜100（刻み 1、初期 0） / コントラスト　-100〜100（刻み 1、初期 0） / 明るさだけを調整　0〜1（刻み 1、初期 0）","範囲内","FX-101"],["FX-102","レベル","仕上げ時に黒白点と中間階調を指定","光と色→レベル→入力 黒から調整、元と比較して適用","入力黒/中間/白・出力黒白・RGB/各成分、初期は全域　入力 黒　0〜254（刻み 1、初期 0） / 入力 白　1〜255（刻み 1、初期 255） / 中間の明るさ　0.1〜5（刻み 0.01、初期 1） / 出力 黒　0〜255（刻み 1、初期 0） / 出力 白　0〜255（刻み 1、初期 255） / 成分（0: RGB、1: 赤、2: 緑、3: 青）　0〜3（刻み 1、初期 0）","範囲内","FX-102"],["FX-103","トーンカーブ","仕上げ時に入出力階調の点を編集","光と色→トーンカーブ→成分（0: RGB、1: 赤、2: 緑、3: 青）から調整、元と比較して適用","RGB/各成分・制御点の入力出力・点追加削除・初期対角　成分（0: RGB、1: 赤、2: 緑、3: 青）　0〜3（刻み 1、初期 0） / 暗部 入力　1〜253（刻み 1、初期 64） / 暗部 出力　0〜255（刻み 1、初期 64） / 中間 入力　2〜254（刻み 1、初期 128） / 中間 出力　0〜255（刻み 1、初期 128） / 明部 入力　3〜254（刻み 1、初期 192） / 明部 出力　0〜255（刻み 1、初期 192）","範囲内","FX-103"],["FX-104","露出","仕上げ時に露出量と暗部階調を調整","光と色→露出→露出（EV）から調整、元と比較して適用","露出EV/Offset/Gamma、初期0/0/1　露出（EV）　-8〜8（刻み 0.1、初期 0） / 黒の位置　-0.5〜0.5（刻み 0.01、初期 0） / ガンマ　0.1〜5（刻み 0.05、初期 1）","範囲内","FX-104"],["FX-105","色相・彩度・明度","仕上げ時に色相移動と彩度明度を調整","光と色→色相・彩度・明度→色相（°）から調整、元と比較して適用","Hue角/Saturation/Lightness・全体/色域・Colorize、初期移動0　色相（°）　-180〜180（刻み 1、初期 0） / 彩度　-100〜100（刻み 1、初期 0） / 明度　-100〜100（刻み 1、初期 0） / 色を統一する　0〜1（刻み 1、初期 0）","範囲内","FX-105"],["FX-106","自然な彩度","仕上げ時に彩度の低い色を中心に調整","光と色→自然な彩度→自然な彩度から調整、元と比較して適用","Vibrance/Saturation、初期0　自然な彩度　-100〜100（刻み 1、初期 0） / 全体の彩度　-100〜100（刻み 1、初期 0）","範囲内","FX-106"],["FX-107","カラーバランス","仕上げ時に明中暗域の色偏りを調整","光と色→カラーバランス→暗部（1）・中間（2）・明部（3）から調整、元と比較して適用","Shadows/Midtones/Highlights・補色3軸・輝度維持　暗部（1）・中間（2）・明部（3）　1〜3（刻み 1、初期 2） / シアン ↔ 赤　-100〜100（刻み 1、初期 0） / マゼンタ ↔ 緑　-100〜100（刻み 1、初期 0） / 黄 ↔ 青　-100〜100（刻み 1、初期 0） / 元の明るさを保つ　0〜1（刻み 1、初期 1）","範囲内","FX-107"],["FX-108","色温度・Tint","仕上げ時に暖寒と緑赤の偏りを調整","光と色→色温度・色かぶり→冷たい ↔ 暖かいから調整、元と比較して適用","Temperature/Tint・相対暖寒/基準白、初期中立　冷たい ↔ 暖かい　-100〜100（刻み 1、初期 0） / マゼンタ ↔ 緑　-100〜100（刻み 1、初期 0）","範囲内","FX-108"],["FX-109","白黒","仕上げ時に色ごとの明度寄与を調整","光と色→白黒→赤の明るさから調整、元と比較して適用","赤/黄/緑/シアン/青/マゼンタの寄与・Tint任意　赤の明るさ　-300〜300（刻み 1、初期 0） / 黄の明るさ　-300〜300（刻み 1、初期 0） / 緑の明るさ　-300〜300（刻み 1、初期 0） / シアンの明るさ　-300〜300（刻み 1、初期 0） / 青の明るさ　-300〜300（刻み 1、初期 0） / マゼンタの明るさ　-300〜300（刻み 1、初期 0） / 色を付ける　0〜1（刻み 1、初期 0） / 色　0〜16777215（刻み 1、初期 11107408）","範囲内","FX-109"],["FX-110","チャンネルミキサー","仕上げ時に出力色の成分寄与を指定","光と色→チャンネルミキサー→出力赤 ← 赤から調整、元と比較して適用","出力R/G/B毎の入力R/G/B係数+定数・Monochrome　出力赤 ← 赤　-300〜300（刻み 1、初期 100） / 出力赤 ← 緑　-300〜300（刻み 1、初期 0） / 出力赤 ← 青　-300〜300（刻み 1、初期 0） / 出力赤の加算　-300〜300（刻み 1、初期 0） / 出力緑 ← 赤　-300〜300（刻み 1、初期 0） / 出力緑 ← 緑　-300〜300（刻み 1、初期 100） / 出力緑 ← 青　-300〜300（刻み 1、初期 0） / 出力緑の加算　-300〜300（刻み 1、初期 0） / 出力青 ← 赤　-300〜300（刻み 1、初期 0） / 出力青 ← 緑　-300〜300（刻み 1、初期 0） / 出力青 ← 青　-300〜300（刻み 1、初期 100） / 出力青の加算　-300〜300（刻み 1、初期 0） / 赤の出力を白黒にする　0〜1（刻み 1、初期 0）","範囲内","FX-110"],["FX-111","選択色補正","仕上げ時に特定色系統の成分を調整","光と色→選択色補正→対象色（1〜6: 赤・黄・緑・シアン・青・マゼンタ、7〜9: 中立・白・黒）から調整、元と比較して適用","対象色/中立/白/黒・成分補正量・相対/絶対　対象色（1〜6: 赤・黄・緑・シアン・青・マゼンタ、7〜9: 中立・白・黒）　1〜9（刻み 1、初期 1） / シアン　-100〜100（刻み 1、初期 0） / マゼンタ　-100〜100（刻み 1、初期 0） / 黄　-100〜100（刻み 1、初期 0） / 黒　-100〜100（刻み 1、初期 0） / 絶対値で補正　0〜1（刻み 1、初期 0）","範囲内","FX-111"],["FX-112","反転","仕上げ時に色値を反転","光と色→色を反転→明るさだけを反転から調整、元と比較して適用","RGB/輝度・α反転は別で初期OFF　明るさだけを反転　0〜1（刻み 1、初期 0） / 透明度も反転　0〜1（刻み 1、初期 0）","範囲内","FX-112"],["FX-113","階調化","仕上げ時に段階数を制限","光と色→階調を減らす→段階数から調整、元と比較して適用","段階数・成分/輝度・ディザ、初期は見本候補4段　段階数　2〜32（刻み 1、初期 4） / 明るさだけを階調化　0〜1（刻み 1、初期 0） / 格子状のディザを加える　0〜1（刻み 1、初期 0）","範囲内","FX-113"],["FX-114","二値化","仕上げ時にしきいで明暗を二分","光と色→二値化→しきい値から調整、元と比較して適用","閾値・入力輝度/成分・二値の色、初期中央　しきい値　0〜255（刻み 1、初期 128） / 明度（0）または赤・緑・青（1〜3）　0〜3（刻み 1、初期 0） / 暗い側の色　0〜16777215（刻み 1、初期 0） / 明るい側の色　0〜16777215（刻み 1、初期 16777215）","範囲内","FX-114"],["FX-115","LUT","仕上げ時に参照表で色調を変換","光と色→LUT（色変換表）→元と比較して適用","LUT資源/強度・入力色空間/出力空間・補間候補","範囲内","FX-115"],["FX-116","ガウスぼかし","仕上げ時に半径でなめらかにする","ぼかし→ガウスぼかし→半径（px）から調整、元と比較して適用","半径px・縁処理/α保護、初期半径0　半径（px）　0〜64（刻み 1、初期 4） / 元の透明度を保つ　0〜1（刻み 1、初期 1）","範囲内","FX-116"],["FX-117","ボックスぼかし","仕上げ時に一定範囲の平滑化を比較","ぼかし→ボックスぼかし→横半径（px）から調整、元と比較して適用","横/縦範囲px・連動・縁処理、初期0　横半径（px）　0〜128（刻み 1、初期 4） / 縦半径（px）　0〜128（刻み 1、初期 4） / 縦横を連動　0〜1（刻み 1、初期 1） / 元の透明度を保つ　0〜1（刻み 1、初期 1）","範囲内","FX-117"],["FX-118","移動ぼかし","仕上げ時に方向と距離を指定","ぼかし→移動ぼかし→距離（px）から調整、元と比較して適用","角度/距離px・中心/片方向・α保護　距離（px）　0〜256（刻み 1、初期 14） / 角度（°）　-180〜180（刻み 1、初期 0） / 片方向　0〜1（刻み 1、初期 0） / 元の透明度を保つ　0〜1（刻み 1、初期 1）","範囲内","FX-118"],["FX-119","放射ぼかし","仕上げ時に中心と回転/ズームを指定","ぼかし→放射ぼかし→量から調整、元と比較して適用","中心X/Y・回転/Zoom・量・保護域　量　0〜100（刻み 1、初期 20） / 中心 X（%）　0〜100（刻み 1、初期 50） / 中心 Y（%）　0〜100（刻み 1、初期 50） / 回転（オフでズーム）　0〜1（刻み 1、初期 0） / 中心を保護（%）　0〜100（刻み 1、初期 8）","範囲内","FX-119"],["FX-120","レンズ・深度ぼかし","仕上げ時に焦点領域とボケを指定","ぼかし→レンズぼかし→最大半径（px）から調整、元と比較して適用","焦点/範囲・深度Map/反転・ボケ半径・絞り形/回転　最大半径（px）　0〜48（刻み 1、初期 12） / 焦点の位置・深度（%）　0〜100（刻み 1、初期 50） / 焦点付近を保つ幅（%）　0〜100（刻み 1、初期 20） / 絞りの辺数（0: 円、3〜12: 多角形）　0〜12（刻み 1、初期 6） / 絞りの角度（°）　-180〜180（刻み 1、初期 0）","範囲内","FX-120"],["FX-121","シャープ","仕上げ時に局所コントラストを強調","細部・粒→シャープ→強さ（%）から調整、元と比較して適用","強さ・微細領域/縁保護、初期0　強さ（%）　0〜300（刻み 1、初期 50） / 細かさ（px）　1〜8（刻み 1、初期 1） / 強い輪郭を保護（%）　0〜100（刻み 1、初期 50）","範囲内","FX-121"],["FX-122","アンシャープマスク","仕上げ時に半径・強さ・閾値を指定","細部・粒→アンシャープマスク→強さ（%）から調整、元と比較して適用","Amount/Radius/Threshold・輝度のみ、初期量0　強さ（%）　0〜300（刻み 1、初期 60） / 半径（px）　0〜64（刻み 1、初期 4） / しきい値　0〜255（刻み 1、初期 5） / 明るさだけ　0〜1（刻み 1、初期 1）","範囲内","FX-122"],["FX-123","High Pass","仕上げ時に高周波を抽出し合成","細部・粒→細部を抽出（High Pass）→半径（px）から調整、元と比較して適用","半径・中立値・単独/合成表示　半径（px）　0〜64（刻み 1、初期 4） / 中間の明るさ　0〜255（刻み 1、初期 128） / 元の画像に重ねる　0〜1（刻み 1、初期 0）","範囲内","FX-123"],["FX-124","ノイズ","仕上げ時に量・色/単色・粒度を指定","細部・粒→ノイズ→量から調整、元と比較して適用","量・単色/色・分布・粒径・乱数条件　量　0〜100（刻み 1、初期 12） / 色付き　0〜1（刻み 1、初期 0） / 中央に集中する分布　0〜1（刻み 1、初期 0） / 粒の大きさ（px）　1〜24（刻み 1、初期 1） / 模様の番号　0〜1000000（刻み 1、初期 1）","範囲内","FX-124"],["FX-125","Median・ごみ取り","仕上げ時に点状ごみを範囲限定で除去","細部・粒→メディアン・ごみ取り→ごみの半径（px）から調整、元と比較して適用","Median半径・ごみサイズ/閾値・局所Mask　ごみの半径（px）　1〜5（刻み 1、初期 2） / 色・不透明度の差のしきい値　0〜255（刻み 1、初期 18） / 孤立した点だけを除く　0〜1（刻み 1、初期 1）","範囲内","FX-125"],["FX-126","モザイク","仕上げ時にブロック寸法を指定","ずれ・区画→モザイク→ブロックの幅（px）から調整、元と比較して適用","横縦ブロックpx・連動・格子原点・代表色　ブロックの幅（px）　1〜256（刻み 1、初期 12） / ブロックの高さ（px）　1〜256（刻み 1、初期 12） / 縦横を連動　0〜1（刻み 1、初期 1） / 格子の開始 X（px）　-256〜256（刻み 1、初期 0） / 格子の開始 Y（px）　-256〜256（刻み 1、初期 0） / 中心色を使う（オフで平均色）　0〜1（刻み 1、初期 0）","範囲内","FX-126"],["FX-127","オフセット","仕上げ時に移動と端部の巻戻しを指定","ずれ・区画→オフセット→横に移動（px）から調整、元と比較して適用","X/Y移動px・巻戻し/透明/端延長・半幅ボタン　横に移動（px）　-8192〜8192（刻み 1、初期 0） / 縦に移動（px）　-8192〜8192（刻み 1、初期 0） / 端の処理（0: 循環、1: 透明、2: 端の色）　0〜2（刻み 1、初期 0） / 作品の縦横の半分を移動　0〜1（刻み 1、初期 0）","範囲内","FX-127"],["FX-128","変位","仕上げ時に参照画像で位置を変位","ずれ・区画→画像で位置をずらす→赤で横にずらす（px）から調整、元と比較して適用","変位元/版・X/Y強さ・基準値・座標Fit/原寸・縁　赤で横にずらす（px）　-512〜512（刻み 1、初期 20） / 緑で縦にずらす（px）　-512〜512（刻み 1、初期 20） / 端の処理（0: 循環、1: 透明、2: 端の色）　0〜2（刻み 1、初期 0） / 参照画像を繰り返す　0〜1（刻み 1、初期 0）","範囲内","FX-128"],["FX-129","網点・スクリーントーン","仕上げ時に密度・線数・角度を指定","線と質感→網点・スクリーントーン→点の間隔（px）から調整、元と比較して適用","線数lpi/間隔px・角度・点形・密度・基準DPI・AA　点の間隔（px）　2〜128（刻み 1、初期 12） / 網点の角度（°）　-180〜180（刻み 1、初期 45） / 点の色　0〜16777215（刻み 1、初期 2172214） / 点以外を透明にする　0〜1（刻み 1、初期 1）","範囲内","FX-129"],["FX-130","輪郭検出・線画抽出","仕上げ時に線の候補を元絵と比較","線と質感→輪郭検出・線画抽出→検出しきい値から調整、元と比較して適用","輪郭強度/細さ・ノイズ除去・白背景/透明・明暗反転　検出しきい値　0〜254（刻み 1、初期 30） / 線の強さ（%）　1〜300（刻み 1、初期 100） / 線の色　0〜16777215（刻み 1、初期 2172214） / 線以外を透明にする　0〜1（刻み 1、初期 1）","範囲内","FX-130"],["FX-131","線画色変更","仕上げ時に透明度を保ち線色を変更","線と質感→線画の色を変える→線の色から調整、元と比較して適用","単色/グラデ色・輝度保持/置換・対象色域　線の色　0〜16777215（刻み 1、初期 2504016） / 明るい画素を透明にする　0〜1（刻み 1、初期 0） / 線と判定する明るさ　0〜255（刻み 1、初期 200）","範囲内","FX-131"],["FX-132","内外の縁取","仕上げ時に太さと位置を指定","線と質感→縁取り→幅（px）から調整、元と比較して適用","内/中央/外・幅px・色/Gradient/Pattern・角/結合　幅（px）　1〜64（刻み 1、初期 4） / 縁の色　0〜16777215（刻み 1、初期 2107979） / 内側に付ける　0〜1（刻み 1、初期 0） / 縁の濃さ（%）　0〜100（刻み 1、初期 100）","範囲内","FX-132"],["FX-133","内外の影","仕上げ時に光源・距離・ぼけを指定","線と質感→影→横のずれ（px）から調整、元と比較して適用","内/外・光角/距離px・Spread/Blur・色/不透明度・共有光源　横のずれ（px）　-256〜256（刻み 1、初期 6） / 縦のずれ（px）　-256〜256（刻み 1、初期 6） / 半径（px）　0〜64（刻み 1、初期 4） / 影の色　0〜16777215（刻み 1、初期 1316642） / 内側に付ける　0〜1（刻み 1、初期 0） / 影の濃さ（%）　0〜100（刻み 1、初期 60）","範囲内","FX-133"],["FX-134","内外光彩","仕上げ時に光の色と広がりを指定","線と質感→光彩→半径（px）から調整、元と比較して適用","内/外・色・広がり/ぼけ・輪郭Curve・合成・強度　半径（px）　0〜64（刻み 1、初期 4） / 光の色　0〜16777215（刻み 1、初期 16768432） / 内側に付ける　0〜1（刻み 1、初期 0） / 光の濃さ（%）　0〜100（刻み 1、初期 75）","範囲内","FX-134"],["FX-135","色・グラデ・模様Overlay","仕上げ時に元の形へ塗りを重ねる","線と質感→色・グラデーション・模様を重ねる→模様（0: 単色、1: グラデーション、2: 縞）から調整、元と比較して適用","単色/Gradient/Pattern・不透明度/合成・模様倍率/角度/原点・形連動　模様（0: 単色、1: グラデーション、2: 縞）　0〜2（刻み 1、初期 0） / 色1　0〜16777215（刻み 1、初期 8887541） / 色2　0〜16777215（刻み 1、初期 16756954） / 角度（°）　-180〜180（刻み 1、初期 0） / 縞の幅（px）　1〜256（刻み 1、初期 12） / 重ねる濃さ（%）　0〜100（刻み 1、初期 60）","範囲内","FX-135"],["FX-136","ベベル・エンボス","仕上げ時に立体的な縁と光を比較","線と質感→エンボス→光の角度（°）から調整、元と比較して適用","内/外Bevel/Emboss・深さ/向き/Size/Softness・光角/高度・Highlight/Shadow　光の角度（°）　-180〜180（刻み 1、初期 45） / 距離（px）　1〜24（刻み 1、初期 2） / 深さ（%）　0〜300（刻み 1、初期 100） / 元の色を残す　0〜1（刻み 1、初期 0）","範囲内","FX-136"],["NDE-001","合成モードと比較","光と影を試す","合成候補を送り仮表示→選んだものだけ残す","Normal/Dissolve、暗く/明るく、Multiply/Screen/Burn/Dodge、Overlay/Soft/Hard/Vivid/Linear/Pin/HardMix、Difference/Exclusion/Subtract/Divide、Hue/Saturation/Color/Luminosity","範囲内",""],["NDE-002","階調依存合成","下地の明暗に合わせる","階調バーでどの明るさに効かせるか指定","自層/下地・輝度/RGB成分・上下境界と滑らかさ","範囲内",""],["NDE-003","編集可能な効果・変形","何度でも直す","行の効果・変形印から元の条件を再編集","効果/変形の再編集・無効/削除・マスク","範囲内",""],["NDE-004","リンク・埋込・インスタンス","同じ素材を再利用する","画像の出所から参照更新・埋込・同じ元の複製","リンク/埋込・独立複製/同源インスタンス・更新","範囲内",""],["NDE-005","安全な構造変換","見た目と編集性を守る","構造の変換先を選び失う編集能力を確認、元を複製","通過/隔離・マスク/クリップ/効果順","範囲内",""],["REF-001","複数資料・グループ","資料を見ながら描く","画像を資料へ置く→複数枚を組で切り替える","複数画像・グループ・前面表示・作品内/個人セット。Always-on-topはアプリ内資料の前面表示、OS全体最前面は利用環境ごと未確認","範囲内","reference"],["REF-002","移動・拡縮・回転・ピン","必要箇所を見やすくする","枠を引くか数値指定、倍率・回転を固定","枠移動/画像内Pan・倍率/角度・ピン","範囲内","reference"],["REF-003","反転・グレー・一時非表示","形や明度を確認する","資料枠の反転・白黒・一時非表示を操作","水平/垂直反転・グレー・一時非表示","範囲内","reference"],["REF-004","資料採色と色の出典","元の色を作品へ使う","資料上の色を押す→履歴に出典を伴って元の筆へ","元色/表示色・点/平均・資料ICC","範囲内","reference"],["REF-005","Navigator・全体/細部別ビュー","拡大したまま構図を見る","全体像の枠を動かして細部へ移動","Navigator倍率/表示枠・独立ビューの倍率/反転/明度","範囲内",""],["REF-006","資料保存・不足・権利メモ","他端末で資料を復元する","資料の情報で同梱方法と出典を指定、不足時は再指定","埋込/リンク・出典URL/作者/利用メモ・再指定","範囲内","assets"],["HIS-001","Undo・Redo","自由に試す","戻す・進むの対象名を見て一手ずつ移動","Undo/Redo・対象名・履歴範囲","範囲内","history"],["HIS-002","履歴一覧・比較","前の状態を見つける","縮小画をたどり現在と指定時点を比べる","時点/対象/比較・復元","範囲内","history"],["HIS-003","名前付きSnapshot","重要な状態を残す","今の状態に名前を付けて残す","名前・メモ・縮小像・固定時点","範囲内",""],["HIS-004","分岐・比較・復帰","別案を安心して試す","戻る前に現在を残す→別案を比較し復帰","分岐名・比較元・復帰先","範囲内",""],["HIS-005","部分復元・履歴ブラシ","良かった箇所を取り戻す","見本にする時点を決め、戻したい部分だけ筆でなぞる","Snapshot/層/範囲・座標対応・復元筆強度","範囲内","history"],["HIS-006","履歴の容量・保持範囲","戻れる範囲を理解する","履歴の末尾で残せる範囲と容量を確認","通常Undo保持範囲・Snapshot固定・容量","範囲内",""],["SAV-001","作品一覧・検索・整理","作品を見失わない","名前・タグ・フォルダーを検索。画像で再開、作品名で整理。星で絞り込む","名前/タグ/フォルダー・サムネイル/日時・検索/並替","範囲内","works"],["SAV-002","複製・削除・ゴミ箱","原本を守って管理する","チェックを付けて複製・移動・整理。ゴミ箱で選び直して復元","複製/ゴミ箱/復元/完全削除・保存先","範囲内","works"],["SAV-003","ネイティブ保存・Save As","編集能力ごと持ち出す","試作はレイヤー付きJSONをダウンロードへ渡す。ネイティブ形式はR2で保存する","Save/Save As・Native保存先・依存含有・保存時点","範囲内","file"],["SAV-004","自動保護・保存状態","保存の不安を減らす","未保護・保護中・保護済み・保護失敗を確認。押すと端末への記録を要求できる","自動保護ON・最後の保護時点・持出し保存時点","範囲内","prefs"],["SAV-005","クラッシュ・背景終了復元","突然の終了から戻る","画像で再開。「前の版」で直前の保護内容を別の作品として開く","復元候補/正常保存/未保護部分・比較/別名救出","範囲内","restore"],["SAV-006","容量不足・外部変更・複数起動","大切な版の上書きを防ぐ","変更を残して再試行。競合したら別作品として保護するか、作品ファイルに退避","容量/権限/外部版/競合・コピー保存先","範囲内","file"],["SAV-007","Offline・ログイン不要制作","場所を選ばず描く","接続不要の作品を開き、端末だけで作業を継続","接続/ログイン不要の通常制作・所持素材","範囲内",""],["SAV-008","バックアップ・版移行・旧形式","将来も作品を開く","ファイルから旧版を読み、元を保持して新形式に保存","バックアップ先・版・移行/検証結果","範囲内","file"],["IO-001","画像を開く・配置する","目的の文書に画像を入れる","画像は新しい作品として開く。制作中なら作品名から重ねるか、資料として置く","開く/新層配置/資料・向き/ICC/倍率","範囲内","open"],["IO-002","PNG・JPEG・WebP","作品を画像で渡す","画像形式・倍率・背景を指定。JPEG・WebPの品質を決めて画像を出力","PNGα/JPEG背景と品質/WebP可逆/非可逆・寸法/ICC/範囲/名前","範囲内","output"],["IO-003","PSD・PSB互換","他アプリへ層を渡す","層を渡す→PSD・PSBの対応差と変換項目を確認","機能別読込/書込・外観/再編集・PSD/PSB","範囲内",""],["IO-004","ORA・TIFF","汎用の層/高品質画像を渡す","他アプリへ→ORA・TIFFの形式別条件を比較","ORA層構造、TIFF色深度/圧縮/ICC/α/層対応","範囲内",""],["IO-005","SVG","線・図形を交換する","形を渡す→SVGの対象を確認、読込時は形をプレビュー","SVGパス/文字/可変幅/筆風外観・外観優先/編集優先","範囲内",""],["IO-006","EXR・AVIF・HEIF","高精度・新形式を扱う","高精度・圧縮→端末で扱える形式と精度だけ有効化","EXR精度/チャンネル、AVIF/HEIF圧縮/α/HDR・端末対応","範囲内",""],["IO-007","出力色・メタデータ","意図した色と情報を渡す","ファイル情報→プロファイル・著者・位置情報の引継ぎを選ぶ","ICC埋込/変換・作者/権利/位置/その他メタデータ","範囲内",""],["IO-008","レイヤー・選択範囲・一括出力","必要な成果物だけ作る","複数作品に連番を付けて画像をまとめる。制作画面では選択した範囲からも出力可能","選択層/可視層/選択範囲・命名/重複/プリセット","範囲内","output"],["IO-009","印刷向け確認","入稿前に欠落を知る","印刷確認→寸法・解像度・色の違いを比較","実寸/DPI/塗足し/背景/透明/出力ICC","範囲内",""],["AST-001","素材種別の管理","再利用資産を集める","使い回す画像を登録。制作中は同じ素材を資料にもレイヤーにもできる","筆/先端/紙/質感/模様/グラデ/色/マクロ/Workspace/資料/図形の種別","範囲内","assets"],["AST-002","検索・タグ・お気に入り","必要な素材を探す","名前・タグを変更し、その言葉で検索。お気に入り管理はR2で行う","フォルダー/Collection/タグ/用途/最近/お気に入り","範囲内","assets"],["AST-003","取込・書出・束ね","他環境へ持ち出す","素材を読み込む→追加分に移動し組で書き出す","パック形式・依存・ライセンス・含有項目","範囲内","assets"],["AST-004","同名・上書き・削除・版","過去作品を壊さない","同名時は差を比較→別名・置換・削除を選ぶ","同名別ID/版・置換/複製・使用中依存","範囲内","assets"],["AST-005","ローカル素材と任意の配布","Offlineで制作する","端末内で使う→配布するものだけ選びファイル化","ローカル庫・任意配布元・接続状態","範囲内",""],["AUT-001","記録・編集・再生","繰返し作業を減らす","繰り返す手順を記録し順番と有効状態を編集","記録開始/停止・コマンド順/有効無効・パラメータ","範囲内",""],["AUT-002","実行時パラメータ・対象指定","別作品でも再利用する","対象と毎回変える値を実行直前に指定","現在対象/指定対象・実行時入力/既定値","範囲内",""],["AUT-003","実行比較・失敗・取消","まとめ処理で作品を壊さない","結果比較→失敗した段階を示し未確定分を中止","試行/実行・取消・全体戻し/途中採用","範囲内",""],["AUT-004","バッチ出力","複数作品を同条件で渡す","複数作品を選び出力条件を共有、失敗分のみ再試行","対象作品・出力先・命名/上書き・形式","範囲内",""],["AUT-005","高速入口・共有","よく使う処理を手元に置く","よく使う枠に固定／手順をファイルで渡す","マクロパネル/検索/キー/Quick Controller・依存","範囲内",""],["AUT-006","スクリプトと外部アクセス","高度自動化を安全に使う","〔保留〕外部処理の権限を確認してから実行","記録マクロ/任意コード・外部送信/ファイル変更の境界","保留",""],["UI-001","明色Auroraの制作画面","作品に集中する","明るい配色を選ぶ→絵とは独立して外観を変更","明るいAurora・黄橙アクセント・左ツール・右Workspace幅・中央Canvas","範囲内","prefs"],["UI-002","パネルの折畳・並替・持出","必要な情報を手元に置く","開きたい対象を選ぶ。作業中の手元の帯には、その対象の操作を残す","折畳/並替/持出/Float/Dock/幅高さ・閉じる","範囲内","panels"],["UI-003","コンテキスト操作・対象帯","今どこを編集するか分かる","対象の名前を押して範囲・参照・描き先を確認","ツール・描画先・参照元・選択・未確定の対象帯","範囲内","prefs"],["UI-004","Quick Controller","頻出操作を身体で覚える","手元の6枠を使う→よく使う操作を固定","明示トリガー・固定スロット・登録種別/ラベル/アイコン/キー/グループ","範囲内",""],["UI-005","横断コマンド検索","知らない機能を見つける","機能名・目的・設定名・IDを入力。関連操作か詳細を選ぶ。Ctrl / ⌘ + K でも開く","機能/ツール/筆/層/設定/マクロ・日本語別名","範囲内","panels"],["UI-006","Workspace保存・復元・左右反転","自分の作業場を保つ","配置・ヒントの表示を変更して次の起動でも使う。名前付きの配置はR2側で管理","配置/密度/利き手・Toolbar編集・Drawing/Painting/Coloring/Photo/Pixel/Minimal","範囲内","prefs"],["UI-007","Focus・全画面・一時UI","広い面で描く","全体表示の隣で集中表示→同じ位置で戻る","Focus/全画面/一時UI・解除","範囲内","panels"],["UI-008","ホーム・情報・ヘルプ","迷わず開始・復帰する","操作例を読み、作例で試す。必要なら全機能を検索する","新規/開く/最近/復元・ヘルプ・初回ヒント","範囲内","help"],["GST-001","既定ジェスチャーと代替","手間なく操作する","指の操作を試す→同じ働きのボタンを横に表示","ピンチ/回転/Pan・二指Undo/三指Redo候補・ON/OFF","範囲内",""],["GST-002","実キー登録・衝突検知","好きなキーを使う","使いたいキーを押して衝突を解消し適用","修飾/論理キー/物理キー/表示名・複数割当・衝突/予約。修飾単体は既定で割当対象外。高度許可は比較検証待ち","範囲内",""],["GST-003","指・ペン・マウス割当","機器を自分に合わせる","入力機器ごとの役割と押すボタンを割当てる","入力種/文脈・保持/単発/切替・OS競合","範囲内",""],["GST-004","一時ツールと戻り先","手数を減らす","押している間だけ動作を借り、解除で直前へ戻る","スポイト/消し/表示移動の保持、戻り先","範囲内",""],["GST-005","登録設定の移行","端末を替えても使う","設定を読み込み対応しない割当てを確認して残す","論理/物理優先・利き手・対応不能一覧","範囲内",""],["DEV-001","PC操作","精密で高速に描く","広い画面は絵と色・層を並べ、キーやマウスで直接調整","マウス/ペン/Trackpad/Keyboard・密度・複数パネル","範囲内",""],["DEV-002","タブレット操作","ペンと指を併用する","片手で色や太さ、もう一方で描く。左右入替","ペン描画/指ナビ・片手到達・分割画面","範囲内",""],["DEV-003","スマートフォン操作","小画面でも完成させる","小画面では下の帯と一時パネルで対象を確認","下部シート・指描き・対象帯・精密数値","範囲内",""],["DEV-004","回転・リサイズ・キーボード","途中で作業を失わない","回転やキーボード表示時に作業位置を保ち再配置","Safe area・表示中心・Keyboard・Split view","範囲内",""],["DEV-005","能力差・低負荷・端末間移送","意味を保ち利用する","処理時間と端末能力を確認→軽量表示／持ち運び保存","実入力/画面/保存余裕/実測負荷・機能差","範囲内",""],["REC-001","Timelapse記録と再生","制作過程を振り返る","記録状態を明示して開始、再生位置を動かす","記録ON/OFF・区間・UI除外・再生。設計既定OFF。開始を明示するまで記録しない","範囲内",""],["REC-002","動画の範囲・速度・解像度","見せたい過程を渡す","残す区間と速度・寸法を決めて出力","区間/速度/停止圧縮/解像度/Frame pacing/最終静止/透かし","範囲内",""],["REC-003","記録の除外・機密資料","見せたくない内容を守る","資料と不要なコマを除外、含める範囲を見直す","資料/UI/削除案・記録停止/既存記録削除","範囲内",""],["REC-004","実作業時間","制作時間を知る","作品情報で作業時間を確認し補正履歴を残す","Session/Today/Total/Average・Idle除外・停止/手動補正。設計既定は端末内ON、Idle閾値60秒。手動停止/削除可","範囲内",""],["A11-001","文字・UI・コントラスト拡大","見やすく操作する","文字や部品の大きさ・コントラストをプレビュー","UI/Text倍率・高Contrast・状態記号","範囲内",""],["A11-002","単指・非ドラッグ代替","複雑な動作なしで使う","始点と終点を別々に押す、数値と上下ボタンで代替","表示倍率/角度・並替/移動先・ボタン標的サイズ","範囲内",""],["A11-003","キーボード・支援技術","非描画操作へ到達する","キーで順に移り、対象名と結果を読み上げへ渡す","フォーカス順・対象/状態/値・ラベル","範囲内",""],["A11-004","色説明・グレー・補正","色差や震えを補う","色→白黒・色名・明度の差で確認","色名/数値・グレー/色覚表示・補正","範囲内",""],["A11-005","動き・音・振動","負担を調整する","動き・音・振動を選び通知を試す","Reduced Motion・音/振動の個別ON/OFF","範囲内",""],["A11-006","日本語・翻訳・単位","言語で操作を壊さない","言語や寸法の単位を変更して表示量を確認","UI言語・CJK/IME・数値/単位/日時・翻訳長","範囲内",""],["AI-001","選択・領域の補助","面倒な範囲指定を減らす","選択例を置き似た範囲を比較・修正する","入力範囲・候補・追加/減算・手修正","範囲内",""],["AI-002","色・陰影の候補","自分の配色を試す","資料から配色や陰影の候補を取り込み比較","既存絵/資料/パレット・候補数/対象・強度","範囲内",""],["AI-003","整理・修復の候補","単純な手間を減らす","小さなごみを拡大し残す箇所を外して適用","修復候補/名称/整理対象・見た目維持","範囲内",""],["AI-004","送信・費用・生成の境界","制作を自分で制御する","実行前に処理場所・送信の有無を表示。未提供の送信は行わない","送信先/範囲/費用/保存/学習条件・外部送信既定OFF","範囲内",""],["EXT-001","拡張機能","必要な能力を後で増やす","〔保留〕追加機能の利用範囲を個別に確認","Command/筆/効果/入出力/Panelの拡張候補","保留",""],["EXT-002","共同描画・絵チャ","同じ場で描く","〔保留〕作品を共有する相手と権限を指定","共同編集/絵チャ・参加/権限/競合候補","保留",""],["EXT-003","3D資料・ポーズ・照明","形の参照を助ける","〔保留〕資料として向きと光を調整","3D資料のポーズ/視点/照明・読込","保留",""],["EXT-004","アニメ・漫画・DTP一式","一枚絵の焦点を守る","〔対象外〕別製品相当の制作環境は導線を設けない","動画編集/複数ページ漫画/DTP一式は不要推奨","対象外",""],["EXT-005","自由キャンバスと遠隔操作","用途の広がりを検討する","〔保留〕表示範囲を離れた端末と共有","無限Canvas/有限出力枠・遠隔Controller候補","保留",""],["CLP-001","コピー・切取・貼付","部分を再利用する","範囲をコピー・切取→貼る場所を確認して確定","Copy/Cut/Paste・範囲/層/物体・内部Clipboard","範囲内",""],["CLP-002","統合コピー・同位置貼付","見た目や座標を保つ","見た目でまとめてコピー→同じ位置へ貼る","Copy Merged/Paste in Place・可視範囲","範囲内",""],["CLP-003","文書間の編集データ移送","編集性を保ち再利用する","作品を替えた先で保持内容を確認し配置","Native層/文字/パス/Mask/依存・色空間","範囲内",""],["CLP-004","システム共有・ドロップ","外部データを入出力する","ファイルを落とす／選ぶ→取込先を選び、失敗時は再試行","OS共有/Clipboard/DragDrop・開く/置く/資料/素材","範囲内",""],["PIX-001","1px・整数・アンチエイリアスOFF","ドットを正確に置く","1画素の筆で格子に合わせ、縁の補間を止める","1px・整数座標・AA OFF・Pixel格子","範囲内",""],["PIX-002","画素を守る変形と出力","ぼけずに拡大する","囲む→整数移動と最近傍を選び、整数倍で書き出す","整数倍率・最近傍・端数位置/回転","範囲内",""],["PIX-003","固定パレット・Indexed候補","色数を管理する","〔保留〕作品のパレットを固定し番号で色を指定","固定Palette/色数/透明index/置換/ディザ候補","保留",""]];
 for(const [key,def] of Object.entries(fxAPI.rasterEffects))routes3[def.id]=()=>effectLab(key);
 function commands(){
@@ -2328,7 +2308,7 @@ function commands(){
  function find(){
  const words=field.value.normalize('NFKC').toLowerCase().trim().split(/\s+/);
  const score=r=>words.reduce((n,w)=>{if(!w)return n;const name=r[1].normalize('NFKC').toLowerCase();return n+(r[0].toLowerCase()===w||name===w?8:name.startsWith(w)?5:name.includes(w)?3:0)},0);
- const items=index3.filter(r=>words.every(w=>r.slice(0,-1).join(' ').normalize('NFKC').toLowerCase().includes(w))).sort((a,b)=>score(b)-score(a));
+ const items=index3.filter(r=>words.every(w=>(r.slice(0,-1).join(' ')+(extraTerms5.get(r[0])||'')).normalize('NFKC').toLowerCase().includes(w))).sort((a,b)=>score(b)-score(a));
  $('hits').textContent=items.length+' 件';results.replaceChildren();results.scrollTop=0;
  if(!items.length)results.textContent='別の言葉で探すか、パネル一覧を開いてください。';
  let offset=0;
@@ -2345,17 +2325,27 @@ function commands(){
  }
  field.oninput=find;find();field.focus();
  function detail([id,name,purpose,op,params,cat,route],query,top,offset){
- const editing=inStudio(),can=route&&(editing||['new','works','restore','prefs','help','assets','open','pens','panels'].includes(route));
+ const editing=inStudio();
+ if(editing&&['BRU-004','BRU-006'].includes(id))route='brush';
+ if(['FX-008','FX-009','NDE-003'].includes(id))route='stack5';
+ if(['NDE-001','LAY-002'].includes(id))route='mix5';
+ const can=route&&(editing||['new','works','restore','prefs','help','assets','open','pens','panels'].includes(route));
  openBox(name,'<p>'+esc(id)+' · '+esc(cat)+'</p><strong>'+esc(purpose)+'</strong><p>'+esc(op)+'</p>'+
  (params?'<details><summary>詳細設定・対応範囲</summary><p class="note">'+esc(params)+'</p></details>':'')+
  (can?btn('jump3','試作で関連操作を開く','all'):route?'<p>作品を開くと試せます。</p>'+btn('trySample','作例から試す','brush'):'<p>この試作では仕様を確認できます。本体の実装状況とは異なります。</p>')+
  (cat==='範囲内'?nativeLink:'')+btn('returnFind','検索に戻る','back'));
+ const region=document.createElement('div');region.id='routes5';$('returnFind').before(region);
+ showSettings('routes5',entry=>entry[0]===id);
  if(can)click('jump3',()=>{dialog.close();routes3[route]()});
  else if(route)click('trySample',async()=>{if(await demo())routes3[route]()});
  click('returnFind',()=>{commands();$('lookup').value=query;const more=$('lookup').oninput();for(let i=30;i<offset;i+=30)more();$('results').scrollTop=top})
  }
 }
 click('settings',optionsBox);click('prefs',optionsBox);click('findNav',commands);click('learn',help3);click('materialsHome',assets);
+</script>
+<script src="settings.js"></script>
+<script src="stage5.js"></script>
+<script>
 preferences();papers();goPage('home');loadIndex();
 
 setColor(color);refresh();fit()
