@@ -1,0 +1,179 @@
+{
+  "blend": {
+    "normal": {
+      "cases": 108,
+      "exact": 65,
+      "max": 12,
+      "opaqueMax": 2,
+      "example": {
+        "a": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "z": [
+          40,
+          220,
+          120,
+          64
+        ],
+        "opacity": 25,
+        "old": [
+          40,
+          219,
+          120,
+          16
+        ],
+        "trial": [
+          32,
+          207,
+          112,
+          16
+        ]
+      }
+    },
+    "multiply": {
+      "cases": 108,
+      "exact": 53,
+      "max": 8,
+      "opaqueMax": 1,
+      "example": {
+        "a": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "z": [
+          40,
+          220,
+          120,
+          64
+        ],
+        "opacity": 25,
+        "old": [
+          40,
+          219,
+          120,
+          16
+        ],
+        "trial": [
+          48,
+          223,
+          128,
+          16
+        ]
+      }
+    },
+    "screen": {
+      "cases": 108,
+      "exact": 75,
+      "max": 8,
+      "opaqueMax": 0,
+      "example": {
+        "a": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "z": [
+          40,
+          220,
+          120,
+          64
+        ],
+        "opacity": 25,
+        "old": [
+          40,
+          219,
+          120,
+          16
+        ],
+        "trial": [
+          48,
+          223,
+          128,
+          16
+        ]
+      }
+    },
+    "overlay": {
+      "cases": 108,
+      "exact": 62,
+      "max": 8,
+      "opaqueMax": 1,
+      "example": {
+        "a": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "z": [
+          40,
+          220,
+          120,
+          64
+        ],
+        "opacity": 25,
+        "old": [
+          40,
+          219,
+          120,
+          16
+        ],
+        "trial": [
+          48,
+          223,
+          128,
+          16
+        ]
+      }
+    },
+    "linear-dodge": {
+      "cases": 108,
+      "exact": 71,
+      "max": 63,
+      "opaqueMax": 1,
+      "example": {
+        "a": [
+          220,
+          140,
+          80,
+          128
+        ],
+        "z": [
+          20,
+          100,
+          180,
+          255
+        ],
+        "opacity": 50,
+        "old": [
+          160,
+          159,
+          173,
+          192
+        ],
+        "trial": [
+          120,
+          120,
+          130,
+          255
+        ]
+      }
+    }
+  },
+  "catalog": {
+    "total": 247,
+    "found": 247,
+    "jump": 114,
+    "mismatches": []
+  },
+  "selection_all_invert": {
+    "before_nonempty": true,
+    "after_nonempty": true
+  }
+}

@@ -10,3 +10,6 @@
 ## 追加の独立効果比較
 
 [Run 49091970613](https://github.com/totoro0419/illustro/actions/runs/49091970613): 36効果・通常条件527件（523画素一致、4同じ不正入力拒否）。別の不透明度ロック36条件で9効果に差。GAP-080として記録。先行562条件とは別試験。
+
+## 最終ブラウザー実行
+[Run 49093012636](https://github.com/totoro0419/illustro/actions/runs/49093012636) success、artifact 16667088094。{"blend":{"normal":{"cases":108,"exact":65,"max":12,"opaqueMax":2,"example":{"a":[0,0,0,0],"z":[40,220,120,64],"opacity":25,"old":[40,219,120,16],"trial":[32,207,112,16]}},"multiply":{"cases":108,"exact":53,"max":8,"opaqueMax":1,"example":{"a":[0,0,0,0],"z":[40,220,120,64],"opacity":25,"old":[40,219,120,16],"trial":[48,223,128,16]}},"screen":{"cases":108,"exact":75,"max":8,"opaqueMax":0,"example":{"a":[0,0,0,0],"z":[40,220,120,64],"opacity":25,"old":[40,219,120,16],"trial":[48,223,128,16]}},"overlay":{"cases":108,"exact":62,"max":8,"opaqueMax":1,"example":{"a":[0,0,0,0],"z":[40,220,120,64],"opacity":25,"old":[40,219,120,16],"trial":[48,223,128,16]}},"linear-dodge":{"cases":108,"exact":71,"max":63,"opaqueMax":1,"example":{"a":[220,140,80,128],"z":[20,100,180,255],"opacity":50,"old":[160,159,173,192],"trial":[120,120,130,255]}}},"catalog":{"total":247,"found":247,"jump":114,"mismatches":[]},"selection_all_invert":{"before_nonempty":true,"after_nonempty":true}}

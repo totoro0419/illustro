@@ -1,5 +1,1 @@
 ﻿"能力ID","機能ID","能力","未確認理由","必要な検査","根拠"
-"CAP-0046","NDE-001","合成：通常","個別処理比較待ち","旧演算との画素比較","b40c102:prototypes/action-workspace/index.html#L773"
-"CAP-0049","NDE-001","合成：乗算","個別処理比較待ち","旧演算との画素比較","b40c102:prototypes/action-workspace/index.html#L773"
-"CAP-0050","NDE-001","合成：スクリーン","個別処理比較待ち","旧演算との画素比較","b40c102:prototypes/action-workspace/index.html#L773"
-"CAP-0054","NDE-001","合成：オーバーレイ","個別処理比較待ち","旧演算との画素比較","b40c102:prototypes/action-workspace/index.html#L773"

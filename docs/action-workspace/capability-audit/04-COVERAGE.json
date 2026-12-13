@@ -1,5 +1,5 @@
 {
-  "status": "gap_audit_decisions_recorded_with_explicit_unresolved",
+  "status": "known_capability_ledger_classification_complete",
   "baseline": {
     "old": "b6170f6137749b57550c1ca0cf190a7bcefe57e3",
     "design": "b40c1021878ca5c8b52992b02e1d80bd6e432716",
@@ -49,10 +49,9 @@
     "total": 924,
     "by_status": {
       "設計のみ": 137,
-      "簡略化": 115,
+      "簡略化": 120,
       "欠落": 454,
-      "未確認": 4,
-      "維持": 212,
+      "維持": 211,
       "改善・統合": 2
     },
     "by_domain": {
@@ -119,9 +118,9 @@
     "duplicate_ids": 0
   },
   "findings": {
-    "total": 80,
+    "total": 82,
     "by_severity": {
-      "A": 48,
+      "A": 50,
       "B": 30,
       "S": 1,
       "C": 1
@@ -132,7 +131,8 @@
     "欠落判定は試作の能力未接続かつ個別設計を特定できないことを指す。継承方針はあり、旧本体の削除ではない。",
     "設計の記載・画面標本と実動作を区別。旧ソースパスの存在は個別の全動作証明ではない。",
     "36効果の562条件は比較済み。物理入力、全組合せ、旧ネイティブ形式との移行、性能版の全回帰は別。",
-    "12-DECISIONS.csvに個別根拠と残条件。自動文字列一致は補助であり意味対応や完成を保証しない。"
+    "12-DECISIONS.csvに個別根拠と残条件。自動文字列一致は補助であり意味対応や完成を保証しない。",
+    "924個別能力の分類未確認は0。これは抽出済み台帳の欠落・差分の判定完了であり、全1474画面標本の意味的1対1照合・全設定組合せ・実機・性能版回帰の完了を意味しない。"
   ],
   "integrity": {
     "duplicate_capability_ids": 0,
@@ -205,19 +205,202 @@
         "FX-133",
         "FX-134"
       ]
+    },
+    "closing_browser": {
+      "run": 49093012636,
+      "job": 151013573639,
+      "artifact": 16667088094,
+      "blend": {
+        "normal": {
+          "cases": 108,
+          "exact": 65,
+          "max": 12,
+          "opaqueMax": 2,
+          "example": {
+            "a": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "z": [
+              40,
+              220,
+              120,
+              64
+            ],
+            "opacity": 25,
+            "old": [
+              40,
+              219,
+              120,
+              16
+            ],
+            "trial": [
+              32,
+              207,
+              112,
+              16
+            ]
+          }
+        },
+        "multiply": {
+          "cases": 108,
+          "exact": 53,
+          "max": 8,
+          "opaqueMax": 1,
+          "example": {
+            "a": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "z": [
+              40,
+              220,
+              120,
+              64
+            ],
+            "opacity": 25,
+            "old": [
+              40,
+              219,
+              120,
+              16
+            ],
+            "trial": [
+              48,
+              223,
+              128,
+              16
+            ]
+          }
+        },
+        "screen": {
+          "cases": 108,
+          "exact": 75,
+          "max": 8,
+          "opaqueMax": 0,
+          "example": {
+            "a": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "z": [
+              40,
+              220,
+              120,
+              64
+            ],
+            "opacity": 25,
+            "old": [
+              40,
+              219,
+              120,
+              16
+            ],
+            "trial": [
+              48,
+              223,
+              128,
+              16
+            ]
+          }
+        },
+        "overlay": {
+          "cases": 108,
+          "exact": 62,
+          "max": 8,
+          "opaqueMax": 1,
+          "example": {
+            "a": [
+              0,
+              0,
+              0,
+              0
+            ],
+            "z": [
+              40,
+              220,
+              120,
+              64
+            ],
+            "opacity": 25,
+            "old": [
+              40,
+              219,
+              120,
+              16
+            ],
+            "trial": [
+              48,
+              223,
+              128,
+              16
+            ]
+          }
+        },
+        "linear-dodge": {
+          "cases": 108,
+          "exact": 71,
+          "max": 63,
+          "opaqueMax": 1,
+          "example": {
+            "a": [
+              220,
+              140,
+              80,
+              128
+            ],
+            "z": [
+              20,
+              100,
+              180,
+              255
+            ],
+            "opacity": 50,
+            "old": [
+              160,
+              159,
+              173,
+              192
+            ],
+            "trial": [
+              120,
+              120,
+              130,
+              255
+            ]
+          }
+        }
+      },
+      "catalog": {
+        "total": 247,
+        "found": 247,
+        "jump": 114,
+        "mismatches": []
+      },
+      "selection_all_invert": {
+        "before_nonempty": true,
+        "after_nonempty": true
+      }
     }
   },
   "decision_review": {
     "prior_unconfirmed": 629,
-    "remaining_unconfirmed": 4,
+    "remaining_unconfirmed": 0,
     "by_completion": {
       "既存の差分記録": 118,
       "試作未接続・設計記載確認": 75,
       "試作未接続・個別設計不足": 453,
-      "個別処理比較待ち": 4,
-      "差・限定経路を確認": 72,
+      "画素差を確認": 5,
+      "差・限定経路を確認": 70,
       "限定範囲確認": 166,
-      "効果計算の比較済": 36
+      "効果計算の比較済": 36,
+      "動作不具合を再現": 1
     },
     "old_reference_path_unresolved": 0,
     "method": "independent design detail / trial structure / evidence axes; generic inheritance is not removal proof; no identical-output claim beyond tested effects",
@@ -227,7 +410,9 @@
       "GAP-077",
       "GAP-078",
       "GAP-079",
-      "GAP-080"
+      "GAP-080",
+      "GAP-081",
+      "GAP-082"
     ]
   }
 }
