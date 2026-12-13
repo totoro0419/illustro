@@ -2161,7 +2161,7 @@ function leaveCanvasTool(){
  if(activeCanvasTool==='selection')c06Selection?.stop();
  if(activeCanvasTool==='smudge')wetTools?.stop();
  if(activeCanvasTool==='smartFill')fillPanel?.stop();
- if(activeCanvasTool==='shapes'||activeCanvasTool==='rulers'||activeCanvasTool==='pixels')surface?.setCanvasEditGesture(null);
+ if(activeCanvasTool==='trail'||activeCanvasTool==='shapes'||activeCanvasTool==='rulers'||activeCanvasTool==='pixels')surface?.setCanvasEditGesture(null);
  const tools=byId('documentBoxBody');
  if(activeCanvasTool)tools.querySelector<HTMLDetailsElement>('[data-tool-panel="'+(activeCanvasTool==='move'?'transform':activeCanvasTool)+'"]')?.removeAttribute('open');
  delete tools.dataset.activeToolPanel;
@@ -3984,7 +3984,9 @@ async function saveWork(asCopy=false){
     : drawing.hasUncommittedInput?drawing.saveBoundary():undefined;
   byId('status').textContent='作品ファイルを作成しています。';
   try{
-    const result=await persistence.save(document,layer,asCopy,pending,drawing.selectedRectangle);
+    const result=await persistence.save(document,layer,asCopy,pending,drawing.selectedRectangle,step=>{
+      byId('saveState').dataset.step=step;
+    });
     byId('status').textContent=explicitSaveStatus(result.output,result.verified,asCopy,formatFileSize(result.byteLength));
     accessibilityFeedback();
   }catch(error){
@@ -3992,6 +3994,7 @@ async function saveWork(asCopy=false){
     byId('status').textContent=error instanceof DOMException&&error.name==='AbortError'
       ?'保存をキャンセルしました。':'作品ファイルを保存できませんでした。'+(error instanceof Error?error.message:String(error));
   }
+  finally{delete byId('saveState').dataset.step;}
   updateQa();
 }
 byId('save').onclick=()=>{void saveWork();};
@@ -6070,7 +6073,7 @@ const studioCatalog=[
  })),
  ...Object.entries({
    stroke:'直前の一筆を調整・分離・定規にする',test:'試し描きで筆を調整',pick:'絵からレイヤーを選ぶ',
-   gradient:'絵の上でグラデーションを作る',all:'全選択',invert:'選択範囲を反転',
+   trail:'絵をなぞって配色を拾う',gradient:'絵の上でグラデーションを作る',all:'全選択',invert:'選択範囲を反転',
    text:'文字の編集',vector:'ベクターの編集',history:'履歴から取り出す'
  }).map(([id,label])=>({
    id:'studio:'+id,label,category:'制作',aliases:'直接操作',
@@ -6407,6 +6410,47 @@ if(perfMode){
 }
 
 import {installActionBar} from './ui/actionBar';
+import {showTrail,trailPoints} from './color/trail';
+import type {RGB,ColorSource} from './color/model';
+
+function offerPalette(colors:RGB[],source:ColorSource|null){
+ showTrail(foreground,colors,source,values=>startGradient(values));
+}
+document.addEventListener('studio:palette',event=>{
+ const {colors,source}=(event as CustomEvent).detail;
+ offerPalette(colors,source);
+});
+function startGradient(colors?:string[]){
+ beginDirectTool('shapes',()=>byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new CustomEvent('studio:gradient',{detail:colors})));
+}
+function pickColorTrail(){
+ const drawing=surface,doc=controller.document;
+ if(!drawing||drawing.inputActive)return;
+ leaveCanvasTool();
+ drawing.panTool=false;drawing.setEyedropper(false);drawing.setSelectionMode(false);
+ drawing.configureSample(eyedropperSettings.options());
+ const composite=eyedropperSettings.options().source==='composite';
+ activeCanvasTool='trail';reflectRailTool();
+ if(document.body.classList.contains('workspace-sheet'))shellUi.close();
+ const head=doc.head,request=++canvasToolRequest;
+ const finish=()=>{if(request===canvasToolRequest&&activeCanvasTool==='trail'&&surface===drawing){leaveCanvasTool();reflectRailTool();}};
+ drawing.setCanvasEditGesture({path:true,width:2,color:'#7384ff',cancel:finish,complete:points=>{
+   void (async()=>{
+     const sampled=await Promise.all(trailPoints(points,drawing.viewState?.zoom??1).map(point=>drawing.readSampleArea(point)));
+     if(request!==canvasToolRequest||surface!==drawing||controller.document!==doc||head!==doc.head||activeCanvasTool!=='trail')return;
+     const colors=sampled.flatMap(c=>{
+       if(!c)return [];
+       const scale=composite&&c[3]?c[3]:255;
+       return [rgb(Math.min(1,c[0]!/scale),Math.min(1,c[1]!/scale),Math.min(1,c[2]!/scale))];
+     });
+     if(!colors.length)throw Error('採色できる場所をなぞってください。');
+     foreground.choose(colors.at(-1)!);
+     if(colors.length>1)offerPalette(colors,null);
+     byId('status').textContent=colors.length+'色を拾いました。';
+   })().catch(studioFailure).finally(finish);
+ }});
+ byId('status').textContent='絵をなぞって配色を拾います。タップすると1色を取ります。';
+}
 function beginDirectTool(id:string,start:()=>void){
  selectCanvasTool(id,()=>{
    start();
@@ -6445,7 +6489,9 @@ function studioCommand(id:string){
    case 'shapes':case 'rulers':selectCanvasTool(id,()=>{
      if(id==='shapes')byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new Event('studio:shape'));
    });break;
-   case 'gradient':beginDirectTool('shapes',()=>byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new Event('studio:gradient')));break;
+   case 'gradient':startGradient();break;
+   case 'trail':pickColorTrail();break;
+   case 'repair':openCanvasTool('smartFill');fillPanel?.repair();break;
    case 'text':case 'vector':{
      shellUi.openBox('documentBox');
      const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('[data-studio-panel='+id+']');

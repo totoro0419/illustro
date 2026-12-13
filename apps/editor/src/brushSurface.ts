@@ -1696,7 +1696,7 @@ export class BrushSurface{
     if(epoch!==this.sampleEpoch||this.disposed)return;if(this.pendingSample&&requested.phase!=='commit')continue;if(requested.phase==='commit')this.commitSamplePending=false;this.onSample(rgba,requested.phase,requested.point);
    }}finally{this.sampleRunning=false;if(this.pendingSample&&!this.disposed)void this.flushSamples();}}
   /** Read 3x3 or 5x5 with one Worker request rather than 9-25 GPU RPCs. */
-  private async readSampleArea(point:Point):Promise<readonly number[]|null>{
+  async readSampleArea(point:Point):Promise<readonly number[]|null>{
     const diameter=this.sampleDiameter,mode=this.sampleTransparency;
     if(diameter===1){
       const rgba=await this.readOnePixel(point);

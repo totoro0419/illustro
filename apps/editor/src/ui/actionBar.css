@@ -177,3 +177,6 @@ body.studio.workspace-sheet #studioDismiss{display:flex;order:-2;flex:none}
  .studio #layerPage .layer-properties,.studio #workspace .box-heading{background:var(--a-surface);color:var(--a-text)}
  .studio #studioTarget .current-color{outline:1px solid var(--a-subtle)}
 }
+.studio #studioTrail{display:flex;align-items:center;border-inline-end:1px solid var(--a-border);padding-right:6px}
+.studio #studioTrail button[style]{min-width:30px;min-height:32px;padding:0;border-radius:0;background:var(--sample);box-shadow:inset 0 0 0 1px #8883}
+.studio #studioTrail button[style]:focus-visible{outline:2px solid var(--a-focus);outline-offset:-3px}

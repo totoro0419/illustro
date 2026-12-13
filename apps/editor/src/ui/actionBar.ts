@@ -29,11 +29,21 @@ export function installActionBar(shell:ShellControl,api:{
  const title=el('fileActionsOpen').querySelector('span')!;
  const state=document.createElement('small');state.id='studioSave';state.role='status';
  const save=el('saveState');
+ let timeout=0,lastStep='';
  const mirror=()=>{
-  const value=save.dataset.saving==='true'?'保存中…':save.textContent??'';
-  if(state.textContent!==value)state.textContent=value;
+  const step=save.dataset.step??(save.dataset.saving==='true'?'保存中':'');
+  if(step!==lastStep){
+    window.clearTimeout(timeout);lastStep=step;
+    if(step)timeout=window.setTimeout(()=>{
+      state.textContent=step+'・時間がかかっています';
+      state.title=state.textContent;
+    },12000);
+    state.textContent=step;
+  }
+  if(!step)state.textContent=save.textContent;
+  state.title=state.textContent??'';
  };
- new MutationObserver(mirror).observe(save,{childList:true,attributes:true,attributeFilter:['data-saving']});mirror();
+ new MutationObserver(mirror).observe(save,{childList:true,attributes:true,attributeFilter:['data-saving','data-step']});mirror();
  el('fileActionsOpen').append(state);
  const settings=button('設定','settings',()=>shell.openBox('workspaceBox'));
  const output=button('出力','document',()=>api.run('export'));
@@ -75,7 +85,7 @@ export function installActionBar(shell:ShellControl,api:{
  menu.id='studioTools';
  controls.append(detail,menu);
  const barItems:Record<string,[string,IconName,string][]>={
-   smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
+   smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['すべて選ぶ','selectRectangle','all'],['反転','selection','invert'],['変形','transform','transform'],['移動','move','move'],['解除','close','clear']],
    shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector']],
    adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['画像解析','selection','imageAssist'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
@@ -91,7 +101,7 @@ export function installActionBar(shell:ShellControl,api:{
    tabs.forEach(b=>{b.disabled=!s.ready;b.ariaPressed=String(b.dataset.actionId===tool);});
    if(controls.dataset.action!==tool){
      controls.dataset.action=tool;
-     const items=barItems[tool]??[['採色','eyedropper','eyedropper'],['定規','guide','rulers'],['試し描き','brush','test']] as const;
+     const items=barItems[tool]??[['採色','eyedropper','eyedropper'],['配色を拾う','color','trail'],['定規','guide','rulers'],['試し描き','brush','test']] as const;
      const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items]:[...items];
      context.replaceChildren(...choices.map(([name,glyph,id])=>{
        const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;return b;

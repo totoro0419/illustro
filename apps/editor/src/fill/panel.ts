@@ -947,7 +947,7 @@ export function installFillPanel(host:HTMLElement,api:{
   }
   const nextGap=button('次の隙間候補',()=>focusGap(1));
   const previousGap=button('前の隙間候補',()=>focusGap(excludedGap<0?0:-1));
-  button('キャンバスで隙間を調べる',()=>onCanvas('隙間の近くをタップしてください。',async (points,_prepared,current)=>{
+  const inspectGap=()=>onCanvas('隙間の近くをタップしてください。',async (points,_prepared,current)=>{
     if(!currentGraph||!capture||manualDraft)throw Error('線画を解析し、手直し中の候補を確定するか取り消してください。');
     const graph=currentGraph,source=capture,documentId=api.documentId(),gapValue=value(gap),toleranceValue=value(tolerance);
     const patch=cropGapNeighborhood(graph,points[0]!,gapValue||8,manuals.get(source.key)??[]);
@@ -957,7 +957,8 @@ export function installFillPanel(host:HTMLElement,api:{
     localGaps=(result.gaps??[]).map(g=>({...g,from:restore(g.from),to:restore(g.to)}));excludedGap=-1;
     if(localGaps.length)focusGap(1);
     else{paint();output.textContent='周囲に候補がありません。必要なら境界線を手で足せます。';}
-  }));
+  });
+  button('キャンバスで隙間を調べる',inspectGap);
   const acceptGap=button('この接続を採用',async()=>{
     const item=gapCandidates()[excludedGap];
     if(item)await makeManualCandidate([item.from,item.to],false,false,true);
@@ -1084,7 +1085,18 @@ export function installFillPanel(host:HTMLElement,api:{
     if(!area.alpha.some(Boolean))throw Error('塗った面がありません。');
     painted.source.select(area);painted=null;
   }
-  return {reinterpret,takeArea,intent:()=>method.value==='color'?intent:null,
+  function repair(){
+    void work(async()=>{
+      stopGesture();
+      advanced.open=true;
+      if(!currentGraph||!capture?.referenceValid())await analyze();
+      if(!currentGraph||!panel.open)return;
+      if(manualDraft){output.textContent='境界の候補を確定するか取り消してください。';return;}
+      inspectGap();
+      nextGap.scrollIntoView({block:'center'});
+    });
+  }
+  return {repair,reinterpret,takeArea,intent:()=>method.value==='color'?intent:null,
     apply:()=>work(applyCandidate),cancel:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;
       if(directRunning)dropQueuedFills('塗りを中止しました。');paint();sync();armFill();},
     context:()=>context,focusReference:()=>reference.focus(),refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();void work(armFill);},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
