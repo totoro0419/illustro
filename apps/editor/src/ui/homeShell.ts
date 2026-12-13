@@ -140,6 +140,14 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const previewPending=new Set<string>();
   const selectedWorkIds=new Set<string>();
   let visibleWorkIds:string[]=[];
+  const paintPreview=(button:HTMLButtonElement,work:WorkEntry)=>{
+    const cached=workUrls.get(work.documentId);
+    if(cached&&cached.revision===work.thumbnailRevision&&cached.revision===work.revisionId){
+      const image=document.createElement('img');image.alt='';image.loading='lazy';image.src=cached.url;
+      button.replaceChildren(image);return true;
+    }
+    button.textContent='プレビューを準備中';return false;
+  };
   const fetchVisiblePreview=async(work:WorkEntry)=>{
     if(!work.thumbnailRevision||work.thumbnailRevision!==work.revisionId)return;
     const id=work.documentId,revision=work.thumbnailRevision,key=id+':'+revision;
@@ -247,9 +255,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     const makeCard=(work:WorkEntry)=>{
       const card=document.createElement('article');card.className='ih-work-card';card.dataset.workId=work.documentId;card.dataset.workRevision=work.revisionId;card.dataset.thumbnailRevision=work.thumbnailRevision??'';
       const open=document.createElement('button');open.type='button';open.className='ih-work-preview';open.setAttribute('aria-label',work.name+'を開く');
-      const cached=workUrls.get(work.documentId);
-      if(cached?.revision===work.thumbnailRevision&&work.thumbnailRevision===work.revisionId){const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=cached.url;open.append(img);}
-      else{open.textContent='プレビューを準備中';}
+      paintPreview(open,work);
       open.onclick=()=>void run(async()=>{if(await actions.openWork(work.documentId))navigate('editor');},open);
       const info=document.createElement('div');info.className='ih-work-info';
       const title=document.createElement('button');title.type='button';title.className='ih-work-title';title.dataset.userContent='';title.textContent=work.name;title.setAttribute('aria-label',work.name+'の名前を変更');
@@ -270,6 +276,11 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         details.style.width=width+'px';
         details.style.left=Math.max(8,Math.min(rect.right-width,innerWidth-width-8))+'px';
         details.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-264))+'px';
+      });
+      // A background catalog refresh may have arrived while this menu was in use.
+      details.addEventListener('toggle',event=>{
+        if((event as ToggleEvent).newState==='closed'&&dirty&&screen==='works'&&
+          !root.querySelector('.ih-work-menu:popover-open'))renderWorks();
       });
       // Build each menu only on its first opening, including keyboard activation.
       details.addEventListener('beforetoggle',event=>{
@@ -370,14 +381,38 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   // The worker returns fresh objects on every visit. Compare only data
   // consumed by filtering, sorting, commands, tooltips and thumbnails.
   const sameCard=(a:WorkEntry,b:WorkEntry)=>
-    a.documentId===b.documentId&&a.revisionId===b.revisionId&&a.thumbnailRevision===b.thumbnailRevision&&
+    a.documentId===b.documentId&&a.revisionId===b.revisionId&&
     a.name===b.name&&a.width===b.width&&a.height===b.height&&a.createdAt===b.createdAt&&
-    a.updatedAt===b.updatedAt&&a.openedAt===b.openedAt&&a.favorite===b.favorite&&
+    a.updatedAt===b.updatedAt&&a.favorite===b.favorite&&
     a.catalogFolder===b.catalogFolder&&JSON.stringify(a.catalogTags)===JSON.stringify(b.catalogTags);
   const setWorks=(values:readonly WorkEntry[],last:string|null)=>{
-    dirty ||= works.length!==values.length||values.some((work,i)=>!sameCard(work,works[i]!));
+    const previous=works;
     works=values;lastWorkId=last;
-    if(screen==='works'&&dirty)renderWorks();
+    dirty ||= previous.length!==values.length||values.some((work,i)=>!sameCard(work,previous[i]!));
+    // Thumbnail delivery should never replace a focused card or its open menu.
+    if(!dirty){
+      for(const [index,work] of values.entries()){
+        if(work.thumbnailRevision===previous[index]!.thumbnailRevision)continue;
+        if(!complete){dirty=true;break;}
+        const id=work.documentId,card=cards.get(id);
+        if(!card)continue;
+        shown.set(id,work);card.dataset.thumbnailRevision=work.thumbnailRevision??'';
+        const button=card.querySelector<HTMLButtonElement>('.ih-work-preview')!;
+        if(!paintPreview(button,work)){
+          if(previewObserver)previewObserver.observe(card);else void fetchVisiblePreview(work);
+        }
+      }
+    }
+    if(screen!=='works'||!dirty)return;
+    const active=root.querySelector<HTMLElement>('.ih-work-menu:popover-open')?.closest<HTMLElement>('[data-work-id]');
+    if(active){
+      const old=shown.get(active.dataset.workId!);
+      // Keep commands bound to their original document only while still valid.
+      if(old&&values.some(item=>item.documentId===old.documentId&&item.revisionId===old.revisionId&&
+        item.name===old.name&&item.favorite===old.favorite&&item.catalogFolder===old.catalogFolder&&
+        JSON.stringify(item.catalogTags)===JSON.stringify(old.catalogTags)))return;
+    }
+    renderWorks();
   };
   const loadWorks=async()=>{
     const ticket=++requestId;
