@@ -1,3 +1,4 @@
+import {interpretFill,type FillIntent} from '../interaction/route';
 import {appPrompt} from '../ui/appDialogs';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import type {ColorHint,LayerId,LineRegions,RevisionId} from '@illustro/core';
@@ -24,7 +25,7 @@ export type FillCapture=Readonly<{
   selection:MaskData|null;targetMask:MaskData|null;alphaLocked:boolean;valid:()=>boolean;canAdjust:()=>boolean;referenceValid:()=>boolean;
   apply:(pixels:Uint8ClampedArray,color:string,hints?:{id:LayerId;recipe:LineRegions})=>Promise<void>;select:(mask:MaskData)=>void;
 }>;
-type Candidate={source:FillCapture;points:readonly Point[];asSelection:boolean;excluded:number[];included:number[];adjustment?:boolean;savedGraph?:RegionGraph;workingGraph?:RegionGraph;workingGraphKey?:string;manual?:Walls;hints?:readonly ColorHint[]};
+type Candidate={intent?:FillIntent;zoom?:number;source:FillCapture;points:readonly Point[];asSelection:boolean;excluded:number[];included:number[];adjustment?:boolean;savedGraph?:RegionGraph;workingGraph?:RegionGraph;workingGraphKey?:string;manual?:Walls;hints?:readonly ColorHint[]};
 type Entry={id:LayerId;name:string;data:LineRegions};
 
 export function installFillPanel(host:HTMLElement,api:{
@@ -42,6 +43,8 @@ export function installFillPanel(host:HTMLElement,api:{
   const actions=document.createElement('div');actions.className='c06-clipboard-grid';
   const output=document.createElement('output');output.setAttribute('role','status');
   const targets=document.createElement('output');targets.className='fill-targets';
+  let intent:FillIntent='auto';
+  let painted:{source:FillCapture;mask:MaskData}|null=null;
   let context={reference:'',destination:'',pending:false};
   const analysisState=document.createElement('output');analysisState.setAttribute('role','status');
   const preview=document.createElement('canvas');preview.hidden=true;preview.style.cssText='max-width:100%;border:1px solid currentColor;image-rendering:auto';
@@ -514,7 +517,11 @@ export function installFillPanel(host:HTMLElement,api:{
     previewAbort=abort;
     pending=null;paint();
     if(!candidate||!candidateValid(candidate))throw Error('塗る対象が変わりました。');
-    const edit=candidate,{source,asSelection,points}=edit,options=settings();
+    const edit=candidate,{source,asSelection}=edit;
+    const resolved=edit.intent?interpretFill(edit.points,edit.intent,edit.zoom):null;
+    const points=resolved==='single'?edit.points.slice(0,1):edit.points;
+    const options:FillSettings=resolved?{...settings(),method:resolved==='loop'?'lasso':'color'}:settings();
+    if(resolved==='loop'&&points.length<3)throw Error('囲いには3点以上の軌跡が必要です。');
     if(options.erase&&destination.value!=='active'&&!asSelection)
       throw Error('透明にする場合は、既存のレイヤーを選んでください。');
     const selection=intersectFillMasks(source.selection,source.targetMask);
@@ -560,7 +567,8 @@ export function installFillPanel(host:HTMLElement,api:{
     if(usesRegions()&&(!currentGraph||source.width!==currentGraph.width||source.height!==currentGraph.height||source.key!==capture?.key))
       throw Error('塗る作品と解析した線画の版が一致しません。');
     lastFill=null;
-    candidate={source,points,asSelection,excluded:[],included:[],
+    candidate={source,points,asSelection,
+      ...(method.value==='color'&&!asSelection?{intent,zoom:api.drawing()?.viewState?.zoom??1}:{}),excluded:[],included:[],
       ...(usesRegions()&&currentGraph?{savedGraph:currentGraph,manual:manuals.get(source.key)??[]}:{} )};
     await refreshCandidate();
   }
@@ -596,6 +604,12 @@ export function installFillPanel(host:HTMLElement,api:{
           dropQueuedFills('塗り先または設定が変わったため、古い塗り候補を破棄しました。');break;
         }
         if(!candidate||!pending?.pixels)throw Error('塗りつぶせる画素がありませんでした。');
+        const interpretation=method.value==='color'?interpretFill(points,intent,api.drawing()?.viewState?.zoom??1):null;
+        if(interpretation==='loop'||(interpretation==='cross'&&intent==='auto')){
+          directQueue.length=0;
+          output.textContent='範囲を確認し、一面・横切り・囲いを選び直すか、適用してください。';
+          return;
+        }
         if(pending.mask&&needsLeakingFillReview(pending.mask,points[0],settings().gap)){
           directQueue.length=0;
           output.textContent='塗りが外側へ漏れる可能性があります。候補を確認してから適用してください。';
@@ -636,7 +650,10 @@ export function installFillPanel(host:HTMLElement,api:{
   function armFill(){
     const direct=(method.value==='color'||method.value==='line')&&!confirmBeforeFill.checked;
     onCanvas('塗る場所をタップするか、範囲をなぞって指定してください。',async(points,source,current)=>{
-      if(direct){enqueueDirect(points);return;}
+      if(direct){
+        if(candidate&&pending&&!directRunning){output.textContent='前の候補を適用するか、取り消してください。';return;}
+        enqueueDirect(points);return;
+      }
       await fill(points,false,source,current);
     },method.value.startsWith('lasso'),'#ffb742',true,false,direct);
   }
@@ -707,8 +724,10 @@ export function installFillPanel(host:HTMLElement,api:{
         saved=api.regionLayers().find(entry=>entry.id===target.id);
         lastFill=null;
       }else{
+        const mask=pending.mask,applied=candidate;
         await source.apply(pending.pixels,pendingColor);
-        lastFill={...candidate,adjustment:true};
+        painted=mask?{source,mask}:null;
+        lastFill={...applied,adjustment:true};
       }
     }else throw Error('変更される画素がありません。');
     candidate=null;pending=null;paint();output.textContent=asSelection?'領域を選択しました。':'塗りを反映しました。すぐに直すには「直前の塗りを調整」を押してください。';
@@ -1042,5 +1061,28 @@ export function installFillPanel(host:HTMLElement,api:{
   results.setAttribute('aria-label',resultsTitle.textContent);
   results.append(resultsTitle,preview,detailPreview,gapZoom);
   panel.append(summary,targets,analysisState,results,output,options,actions,advanced,confirmation);host.append(panel);sync();
-  return {context:()=>context,focusReference:()=>reference.focus(),refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();startFill.click();},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
+  function reinterpret(next:FillIntent){
+    if(running||directRunning){output.textContent='処理が終わってから選び直してください。';return;}
+    intent=next;
+    if(method.value!=='color'){
+      method.value='color';candidate=null;pending=null;lastFill=null;
+    }
+    const prior=candidate??lastFill;
+    if(!prior||!candidateValid(prior)||prior.hints||prior.asSelection||prior.savedGraph){
+      armFill();sync();return;
+    }
+    stopGesture();candidate={...prior,intent:next};
+    void work(refreshCandidate);
+  }
+  function takeArea(){
+    if(candidate||running||directRunning)throw Error('先に塗りの候補を適用してください。');
+    if(!painted?.source.canAdjust())throw Error('塗りを確定した直後に使えます。');
+    const area=painted.mask;
+    if(!area.alpha.some(Boolean))throw Error('塗った面がありません。');
+    painted.source.select(area);painted=null;
+  }
+  return {reinterpret,takeArea,intent:()=>method.value==='color'?intent:null,
+    apply:()=>work(applyCandidate),cancel:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;
+      if(directRunning)dropQueuedFills('塗りを中止しました。');paint();sync();armFill();},
+    context:()=>context,focusReference:()=>reference.focus(),refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();void work(armFill);},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
 }

@@ -87,7 +87,7 @@ import {replayBrushPasses} from './selection/brush';
 import {digestLayerMask,readSelectionMask,transformLinkedMask} from './transform/mask';
 import {cornerMode,initialTransform,meshMode,type Transform} from './transform/geometry';
 import {alphaBounds} from './transform/quadrilateral';
-import {boundsOfSelection} from './selection/mask';
+import {boundsOfSelection,fullSelection,invertSelection} from './selection/mask';
 import type {LayerDeformation} from '@illustro/core';
 import {ArtworkClipboard} from './selection/clipboard';
 import {installClipboardPanel,type ClipboardUI} from './selection/clipboardPanel';
@@ -6382,16 +6382,30 @@ function studioCommand(id:string){
     if(document.body.classList.contains('workspace-sheet'))shellUi.close();
     else shellUi.openBox('colorBox');
     break;
-   case 'adjust':leaveCanvasTool();activeCanvasTool='adjust';reflectRailTool();shellUi.openBox('effectsBox');break;
+   case 'adjust':case 'filters':case 'colorAdjustment':case 'gradientMap':case 'imageAssist':
+     leaveCanvasTool();activeCanvasTool='adjust';reflectRailTool();shellUi.openBox('effectsBox');
+     if(id==='filters')rasterEffectPanel.open();
+     else if(id!=='adjust')void c04Commands.invokeAsync(id).then(r=>{if(!r.ok)studioFailure(r.reason);});
+     break;
+   case 'assets':case 'automation':case 'reference':shellUi.openBox(id+'Box');break;
+   case 'test':openSharedBrushTestPad();break;
    case 'detail':if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
     else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else shellUi.openBox('brushBox');break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
    case 'stroke':void editStudioStroke().catch(studioFailure);break;
    case 'export':showStudioExport();break;
    case 'eyedropper':activateEyedropper();break;
+   case 'auto':case 'single':case 'cross':case 'loop':
+     fillPanel?.reinterpret(id);studioRefresh?.();break;
+   case 'commitFill':void fillPanel?.apply();break;
+   case 'cancelFill':fillPanel?.cancel();break;
+   case 'mask':case 'moveFill':case 'shade':case 'light':case 'pour':
+     void usePaintedArea(id).catch(studioFailure);break;
    case 'smartFill':selectCanvasTool(id,()=>fillPanel?.open());break;
    case 'selection':selectCanvasTool(id,()=>c06Selection?.open());break;
-   case 'shapes':case 'rulers':selectCanvasTool(id);break;
+   case 'shapes':case 'rulers':selectCanvasTool(id,()=>{
+     if(id==='shapes')byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new Event('studio:shape'));
+   });break;
    case 'gradient':selectCanvasTool('shapes',()=>byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new Event('studio:gradient')));break;
    case 'text':case 'vector':{
      shellUi.openBox('documentBox');
@@ -6400,6 +6414,11 @@ function studioCommand(id:string){
      break;
    }
    case 'history':shellUi.openBox('historyBox');break;
+   case 'all':case 'invert':{
+     const {width,height}=controller.document.root;
+     c06Selection?.replaceActive(id==='all'?fullSelection(width,height):invertSelection(c06Selection.active()??fullSelection(width,height)));
+     break;
+   }
    case 'clear':c06Selection?.clear();break;
    case 'smudge':selectCanvasTool(id,()=>wetTools?.open());break;
    case 'transform':case 'move':selectCanvasTool(id,()=>transformPanel?.open(Boolean(c06Selection?.active()),id==='move'));break;
@@ -6409,7 +6428,7 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
  run:studioCommand,
  read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
    target:documentReady?controller.selectedLayer.name:'レイヤー',tool:activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
-   brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
+   fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
 
 import {lineGuide,restyleStroke} from './interaction/lastResult';
@@ -6434,6 +6453,10 @@ async function editStudioStroke(){
    required:true,validate:t=>Number.isFinite(+t)&&+t>=0&&+t<=100?null:'0〜100の数値を入力してください。'
  }):null;
  if(choice==='opacity'&&opacity===null)return;
+ if(drawing.hasPendingStrokes){
+   byId('status').textContent='線の反映を待っています…';
+   await drawing.settleStrokes();
+ }
  await withClipboardAccess(async()=>{
    if(!current())throw Error('直前の一筆が変わりました。');
    if(choice==='guide'){
@@ -6467,3 +6490,22 @@ async function editStudioStroke(){
  if(choice==='guide'){rulerPanel?.refresh();studioCommand('rulers');}
 }
 function studioFailure(error:unknown){byId('status').textContent=error instanceof Error?error.message:String(error);}
+
+async function usePaintedArea(id:string){
+ if(!fillPanel||!c06Selection||activeCanvasTool!=='smartFill')return;
+ fillPanel.takeArea();
+ if(id==='moveFill')studioCommand('transform');
+ else if(id==='pour')studioCommand('gradient');
+ else if(id==='mask'){studioCommand('paint');byId('status').textContent='塗った面を選択しました。';}
+ else{
+   const light=id==='light',label=light?'光':'影',doc=controller.document,head=doc.head,layer=controller.selectedLayerId;
+   await withClipboardAccess(async()=>{
+     if(doc!==controller.document||head!==doc.head||controller.selectedLayerId!==layer)throw Error('レイヤーが変わりました。');
+     const tx=doc.begin(label+'を塗った面に追加');
+     const added=tx.addRasterLayerAbove(layer);tx.renameLayer(added,label);
+     tx.setLayerBlend(added,{mode:light?'screen':'multiply',space:'encoded',seed:1});
+     controller.lastPersistenceHandoff=tx.commit().persistence;controller.selectLayer(added);return 'edit';
+   });
+   studioCommand('paint');byId('status').textContent=label+'のレイヤーを追加しました。塗った面を選択中です。';
+ }
+}

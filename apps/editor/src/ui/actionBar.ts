@@ -16,7 +16,7 @@ const actions=[
 
 export function installActionBar(shell:ShellControl,api:{
  run:(id:string)=>void;
- read:()=>{ready:boolean;name:string;target:string;tool:string;brush:string;stroke:boolean};
+ read:()=>{ready:boolean;name:string;target:string;tool:string;brush:string;stroke:boolean;fill:string|null;pending:boolean};
 }){
  document.body.classList.add('studio');
  const top=document.querySelector<HTMLElement>('.topbar')!,canvas=el('canvasArea');
@@ -48,7 +48,9 @@ export function installActionBar(shell:ShellControl,api:{
  const color=button('色','color',()=>shell.openBox('colorBox'));
  color.querySelector('svg')?.replaceWith(Object.assign(document.createElement('i'),{className:'current-color'}));
  const panels=button('パネル','workspace',()=>shell.openBox(''));
- objects.append(target,pick,stroke,color,button('資料','reference',()=>shell.openBox('referenceBox')),panels,search,el('c04FocusToggle'));
+ objects.append(target,pick,stroke,color,button('資料','reference',()=>api.run('reference')),panels,search,el('c04FocusToggle'));
+ const utility=document.querySelector('.fixed-workspace-actions')!;
+ utility.prepend(button('素材','all',()=>api.run('assets')),button('操作セット','settings',()=>api.run('automation')),button('履歴','history',()=>api.run('history')));
  canvas.prepend(objects);
  const controls=document.querySelector<HTMLElement>('.drawing-controls')!;
  const brush=button('ブラシ','brush',()=>shell.openBox('brushBox'));brush.id='studioBrush';
@@ -71,10 +73,10 @@ export function installActionBar(shell:ShellControl,api:{
  menu.id='studioTools';
  controls.append(detail,menu);
  const barItems:Record<string,[string,IconName,string][]>={
-   smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','gradient']],
-   selection:[['範囲を調整','selection','detail'],['変形','transform','transform'],['移動','move','move'],['解除','close','clear']],
+   smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
+   selection:[['すべて選ぶ','selectRectangle','all'],['反転','selection','invert'],['変形','transform','transform'],['移動','move','move'],['解除','close','clear']],
    shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector']],
-   adjust:[['効果','effects','adjust'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
+   adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['画像解析','selection','imageAssist'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
  };
  let previous='';
  const render=()=>{
@@ -87,12 +89,23 @@ export function installActionBar(shell:ShellControl,api:{
    tabs.forEach(b=>{b.disabled=!s.ready;b.ariaPressed=String(b.dataset.actionId===tool);});
    if(controls.dataset.action!==tool){
      controls.dataset.action=tool;
-     const items=barItems[tool]??[['採色','eyedropper','eyedropper'],['定規','guide','rulers']] as const;
-     context.replaceChildren(...items.map(([name,glyph,id])=>{
+     const items=barItems[tool]??[['採色','eyedropper','eyedropper'],['定規','guide','rulers'],['試し描き','brush','test']] as const;
+     const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items]:[...items];
+     context.replaceChildren(...choices.map(([name,glyph,id])=>{
        const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;return b;
      }));
      controls.classList.toggle('studio-alternate',!!barItems[tool]);
      controls.scrollLeft=0;
+   }
+   if(tool==='smartFill'){
+     for(const b of context.querySelectorAll<HTMLButtonElement>('button')){
+       const id=b.dataset.command!;
+       if(['single','loop','cross','auto'].includes(id))b.ariaPressed=String(id===s.fill);
+       if(id==='commitFill'||id==='cancelFill'){
+         if(b.hidden&&s.pending)controls.scrollLeft=0;
+         b.hidden=!s.pending;
+       }
+     }
    }
  };
  let frame=0;
