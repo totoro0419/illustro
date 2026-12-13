@@ -68,23 +68,29 @@ const penChoices=[
 ];
 function scaleDiameter(input,name,actual){
  const preferred=[30,60,60,500,120,1000,1000,24,160,500,1400][penChoices.findIndex(p=>p[0]===name)]||160;
+ input.min=name==='Gペン'?.75:.01;
  input.dataset.fullSize=preferred;input.max=Math.max(preferred,actual);input.value=actual
 }
 function softNib(name){return ['柔らかい消しゴム','エアブラシ','やわらかい筆'].includes(name)}
+const penCurves=new Map();
+const linear5=()=>[[0,0],[.5,.5],[1,1]];
 let nibSlot,nibs;
-function resetNibs(){nibSlot='draw';nibs={draw:['丸ペン',18,100],erase:['硬い消しゴム',128,100]}}
+function resetNibs(){penCurves.clear();nibSlot='draw';nibs={draw:['丸ペン',18,100],erase:['硬い消しゴム',128,100]}}
 resetNibs();
 function switchNib(t){
  if(!['draw','erase'].includes(t)||nibSlot===t)return;
  nibs[nibSlot]=[brush,size,strength];[brush,size,strength]=nibs[t];nibSlot=t
 }
 function brushBox(){
+ const changes=new Map(penCurves);
  let next=brush,diameter=size,power=strength,path=[],pointer,onlyStars=false;
  openBox('筆を選ぶ','<div id="brushView"><div class="shelf5"><div class="row"><input id="brushSearch" class="grow" type="search" placeholder="筆名・用途" aria-label="筆名・用途">'+
  btn('favOnly','★','',false,'お気に入りだけ')+'</div><div id="penList"></div></div>'+
  '<section class="trialPaper"><div class="row"><strong class="grow" id="penName5"></strong>'+btn('star5','☆','',false,'お気に入り')+'</div>'+
  '<canvas id="pad" width="720" height="230" aria-label="筆を試す場所"></canvas><div class="row"><small class="grow">試し線を描いて筆を切り替え</small>'+btn('padReset','見本に戻す')+'</div>'+
  meter('trialSize','太さ',diameter,.01,4096,' px',.01)+meter('trialInk','濃さ',power,0,100)+
+ '<details id="pressure5"><summary>筆圧で太さを変える</summary><div class="row"><svg viewBox="0 0 100 100" width="80" height="80" aria-hidden="true"><path d="M0 0V100H100M0 100L100 0"/><path id="curve5"/><circle r="4" id="knot5"/></svg><div class="grow">'+
+ meter('in5','筆圧',50,1,99)+meter('out5','太さ',50,0,100)+'</div></div><div class="row"><small class="grow" id="meaning5"></small>'+btn('straight5','直線に戻す')+'</div></details>'+
  '<details><summary>筆先・補正・入力の設定範囲</summary><div id="advancedPen"></div></details>'+
  '<small>筆跡は簡易見本です。紙目や筆圧の再現は本体で確認します。</small>'+
  '<div class="row wrap">'+btn('savePreset','登録した筆','list')+btn('done','この筆で描く','check')+'</div></section></div>');
@@ -103,7 +109,7 @@ function brushBox(){
     [next,diameter,power]=penChoices[i];
     for(const [id,value] of [['trialSize',diameter],['trialInk',power]]){if(id==='trialSize')scaleDiameter($(id),next,value);$(id).value=value;track($(id))}
     for(const el of list.children)el.setAttribute('aria-pressed',el===b);
-    compare()
+    syncPressure();compare()
    };list.append(b)
   }
   if(!list.children.length)list.textContent='該当なし。検索語か星の条件を外してください。'
@@ -117,7 +123,7 @@ function brushBox(){
   if(erase||hsv[2]>.88&&hsv[1]<.25){ctx.fillStyle='#4B5975';ctx.fillRect(0,0,720,230)}
   if(erase)ctx.globalCompositeOperation='destination-out';
   const points=path.length?path:Array.from({length:112},(_,i)=>({x:83+5*i,y:116+56*Math.sin(i*.064+1.7),p:.35+.65*Math.sin(Math.PI*i/112)}));
-  const trace={kind:'trial',points:[],ink:pad};ctx.globalAlpha=power*.01*(softNib(next)?.56:1);
+  const trace={kind:'trial',points:[],ink:pad,testCurve:changes.get(next)||linear5()};ctx.globalAlpha=power*.01*(softNib(next)?.56:1);
   for(const point of points){trace.points.push(point);paint(trace,point,next,diameter)}
   ctx.restore()
  }
@@ -135,9 +141,23 @@ function brushBox(){
  click('done',()=>{
   if(!ready())return;
   dialog.close();choose(next.includes('消しゴム')?'erase':'draw');
-  brush=next;size=diameter;strength=power;dock();$('penType')?.focus()
+  brush=next;penCurves.set(next,changes.get(next)||linear5());size=diameter;strength=power;dock();$('penType')?.focus()
  });
- rows();compare();
+ function syncPressure(){
+  const [x,y]=(changes.get(next)||linear5())[1];
+  $('curve5').setAttribute('d','M0 100L'+x*100+' '+(100-y*100)+'L100 0');
+  $('knot5').setAttribute('cx',x*100);$('knot5').setAttribute('cy',100-y*100);
+  $('in5').value=x*100;$('out5').value=y*100;
+  track($('in5'));track($('out5'));
+  $('meaning5').textContent='筆圧'+$('in5').value+'%で指定した太さの'+$('out5').value+'%';
+ }
+ function pressure(){
+  changes.set(next,brushUI.moveCurvePoint(linear5(),1,+$('in5').value/100,+$('out5').value/100));
+  syncPressure();compare()
+ }
+ listen('in5',pressure);listen('out5',pressure);
+ click('straight5',()=>{changes.set(next,linear5());syncPressure();compare()});
+ syncPressure();rows();compare();
  showSettings('advancedPen',entry=>entry[4]==='GAP-002')
 }
 

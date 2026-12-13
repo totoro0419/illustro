@@ -84,3 +84,10 @@ dialog:has(#brushView),dialog:has(#recipe5),dialog:has(#blendGrid){width:min(740
  #body .edit5 .meter label{max-width:6em}
  #body .edit5 #stackPreview,#body .edit5 #mixPic{max-height:21dvh}
 }
+#pressure5 svg{width:76px;height:76px;stroke:var(--a-border-strong);stroke-width:2;overflow:visible}
+#pressure5 #curve5{stroke:var(--selected);stroke-width:3;fill:none}
+#pressure5 #knot5{fill:var(--selected);stroke:var(--card)}
+#body #pressure5 .meter .number{width:54px}
+#body #pressure5 .meter{gap:4px}
+#body #pressure5 .meter label{font-size:.84rem}
+@media(max-width:380px){#pressure5 svg{width:44px;height:44px}}

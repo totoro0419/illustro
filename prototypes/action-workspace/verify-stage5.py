@@ -46,6 +46,10 @@ with sync_playwright() as pw:
     report('orbit drag / keyboard / HEX RGB HSV HSL / memory')
     click('penType');assert p.locator('#penList button').count()==11
     click('pen4');click('star5');click('favOnly');assert p.locator('#penList button').count()==1
+    click('pressure5 > summary');initial=ink('pad');p.focus('#out5');key('Home')
+    assert ink('pad')!=initial
+    click('straight5');assert ink('pad')==initial
+    click('pressure5 > summary')
     click('trialSizeValue');p.fill('#body input.number','4096');key('Enter')
     assert float(value('trialSize'))==4096
     key('Escape');assert float(value('size'))==18
