@@ -29,7 +29,7 @@ assert caps.keys()==dec.keys() and Counter(c[10] for c in caps.values())=={'維�
 pairs=Counter((c,g) for g,line in original.items() for c in line[2].split(';'))
 assert pairs==Counter((c,x[14]) for c,x in caps.items() if x[14]) and len(pairs)==693
 for key,row in issues.items():
-    assert len(row)==5 and all(row) and key==row[0]
+    assert len(row)==7 and all(row) and key==row[0]
     for path in re.findall(r'[\w/.-]+\.(?:ts|mjs)\b',row[3]):
         base=root if path.startswith('packages/') else root/'apps/editor/src'
         assert (base/path).is_file() or any((base/d/path).is_file() for d in re.findall(r'([\w/-]+)/[\w.-]+\.ts',row[3])),(key,path)
@@ -89,7 +89,9 @@ for first,last,destination in [
         fixed[i]=destination
 out=io.StringIO()
 writer=csv.writer(out,lineterminator='\n')
-writer.writerow(['能力ID','機能ID','第4段階','対応','入口と操作面','操作・項目','値域・選択肢・処理条件（R2）','問題ID','参照実装・原根拠'])
+status=indexed('routes.csv',924)
+assert all(len(r)==11 and all(r[9:]) for r in status.values())
+writer.writerow(['能力ID','機能ID','第4段階','対応','入口と操作面','操作・項目','値域・選択肢・処理条件（R2）','問題ID','参照実装・原根拠','本体状態','第6段階の根拠・確認範囲'])
 for i in range(1,925):
     key=f'CAP-{i:04d}'
     row=caps[key]
@@ -112,7 +114,7 @@ for i in range(1,925):
     sources=re.findall(r'[\w/.-]+\.(?:ts|mjs)\b',ref)
     assert sources and all((root/path).is_file() for path in sources),(key,sources)
     assert route and label and ref and spec,(i,route,spec)
-    writer.writerow([key,fid,row[10],action,route,label,spec,gap,ref])
+    writer.writerow([key,fid,row[10],action,route,label,spec,gap,ref,*status[key][9:]])
 target=here/'routes.csv'
 if '--write' in sys.argv: target.write_text(out.getvalue(),encoding='utf-8-sig')
 assert read('routes.csv')==out.getvalue()
@@ -125,4 +127,6 @@ for line in read('implementation.md').splitlines():
 assert sorted(assigned)==list(range(1,83)),Counter(assigned)
 counts=Counter(r[3] for r in rows('routes.csv'))
 assert counts=={'候補に経路指定':452,'統合設計':257,'経路維持':213,'承認廃止':2}
+assert {k for k,r in status.items() if r[9]=='承認済み廃止'}=={'CAP-0117','CAP-0119'}
+print(Counter(r[9] for r in status.values()),Counter(r[5] for r in issues.values()))
 print('924 unique capabilities / 82 issues / 693 links, 231 standalone / 2 approved retirements')
