@@ -1026,6 +1026,7 @@ function paint(d,p,nib=brush,diameter=size){
 }
 function flush(d){
  if(!d.ink)return;
+ d.out??=paper();
  const c=d.out.getContext('2d');c.save();c.clearRect(0,0,W,H);c.drawImage(cur().canvas,0,0);c.globalAlpha=strength*.01*(brush==='やわらかい筆'?.56:1);
  if(d.kind==='erase')c.globalCompositeOperation='destination-out';
  c.drawImage(selection?maskPart(d.ink,selection):d.ink,0,0);c.restore();show(d.out)
@@ -1047,7 +1048,16 @@ function start(p,e){
  if(kind==='knob'){d.center={x:draft.cx+draft.x,y:draft.cy+draft.y};d.startAngle=draft.angle;d.startFactor=draft.factor}
  if(kind==='tone'){d.light=draft.light;d.sat=draft.sat}
  if(kind==='gradient'){const a=dist(p,draft.a),b=dist(p,draft.b);d.handle=Math.min(a,b)*scale<16?(a<b?'a':'b'):''}
- if(['draw','erase','shape'].includes(kind)){d.ink=paper();d.out=paper();paint(d,p);schedule()}
+ if(['draw','erase','shape'].includes(kind)){
+ d.ink=paper();paint(d,p);
+ // A plain top-layer dot is equivalent to a source-over preview on the guide.
+ // No layer reads on contact. Movement, release and cancellation restore the regular path.
+ const top=layers.at(-1);
+ if(kind==='draw'&&!snap&&!selection&&brush!=='やわらかい筆'&&top.id===active&&top.mode==='source-over'&&top.opacity===100){
+ const r=size+2,x=Math.max(0,Math.floor(p.x)-r),y=Math.max(0,Math.floor(p.y)-r);
+ g.save();g.globalAlpha=strength/100;g.drawImage(d.ink,x,y,2*r,2*r,x,y,2*r,2*r);g.restore()
+ }else schedule()
+ }
 }
 function extend(p,e){
  const d=drag;if(!d)return;
