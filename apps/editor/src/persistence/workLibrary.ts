@@ -24,13 +24,20 @@ function db(){return dbPromise??=new Promise<IDBDatabase>((resolve,reject)=>{
   request.onsuccess=()=>resolve(request.result);request.onerror=()=>{dbPromise=null;reject(request.error);};
 });}
 export async function listWorks(includeDeleted=false):Promise<WorkEntry[]>{const database=await db();return new Promise((resolve,reject)=>{
-  const result:WorkEntry[]=[],tx=database.transaction('works','readonly'),request=tx.objectStore('works').openCursor();
-  request.onsuccess=()=>{
-    const cursor=request.result;if(!cursor)return;
-    const work=cursor.value as WorkEntry;
-    // Blobs remain durable for old clients, but never cross to the gallery UI.
-    if(!work.trashedAt||includeDeleted)result.push({...work,thumbnail:null,thumbnailRevision:work.thumbnail instanceof Blob?work.thumbnailRevision:null});cursor.continue();
+  const result:WorkEntry[]=[],tx=database.transaction('works','readonly'),store=tx.objectStore('works');
+  // A bounded batch retains neither a gallery-wide array of blobs nor a
+  // separate IndexedDB task per card. The key is the documentId in v1.
+  const read=(range?:IDBKeyRange)=>{
+    const page=store.getAll(range,64);
+    page.onsuccess=()=>{
+      const rows:WorkEntry[]=page.result;
+      for(const work of rows)if(!work.trashedAt||includeDeleted){
+        result.push({...work,thumbnail:null,thumbnailRevision:work.thumbnail instanceof Blob?work.thumbnailRevision:null});
+      }
+      if(rows.length===64)read(IDBKeyRange.lowerBound(rows[63]!.documentId,true));
+    };
   };
+  read();
   tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(tx.error);
 });}
 export async function getWork(id:string):Promise<WorkEntry|null>{const database=await db();return new Promise((resolve,reject)=>{

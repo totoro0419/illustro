@@ -73,7 +73,7 @@ async function handle(message:RequestMessage){
     case 'library-thumbnail-read':{
       const entry=await getWork(uuid(message.documentId,'document id'));
       const revisionId=String(message.revisionId??'');
-      const image=entry?.thumbnailRevision===revisionId?await getWorkThumbnail(entry.documentId,revisionId):null;
+      const image=entry?.thumbnailRevision===revisionId?entry.thumbnail:null;
       reply(message.id,true,{image});break;
     }
     case 'library-selection':{

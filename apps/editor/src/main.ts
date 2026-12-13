@@ -1480,10 +1480,10 @@ const renderLayers=()=>{
       }else entry.append(visibility,row,rename,lock,grip);
       entries.push(entry);
     }
-    const scrollTop=list.scrollTop;
+    const scrollTop=(!documentReady||app.inert)?null:list.scrollTop;
     list.replaceChildren(...entries);
     if(focusedRow)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
-    list.scrollTop=scrollTop;
+    if(scrollTop!==null)list.scrollTop=scrollTop;
     if(!entries.length)list.textContent=selectedLayer.implicitRaster?'ひと筆描くとレイヤーができます。':'一致するレイヤーがありません。';
   }
   }
@@ -1514,6 +1514,9 @@ function updatePersistenceDisplay(){
   const rescue=document.getElementById('rescueWorkSave');if(rescue)rescue.hidden=!state.storageError||!documentReady;
   if(state.storageError&&state.queueLength)indicator.textContent='保存待ち '+state.queueLength+'件。再試行または作品ファイルに救出できます。';
   indicator.dataset.autosavePending=String(inputPending||state.protectionPending||state.queueLength>0);indicator.dataset.saving=String(state.saving||librarySaving);indicator.dataset.protectedThrough=state.protectedThrough;
+  const fileButton=byId('save');
+  if(state.saving)fileButton.setAttribute('aria-busy','true');
+  else fileButton.removeAttribute('aria-busy');
   const homeSaveState=document.getElementById('ihHomeSaveState');
   if(homeSaveState){
     const pending=inputPending||state.protectionPending||state.queueLength>0;
@@ -3048,7 +3051,7 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
   }
   embeddedWorkBrush=state?.preset??null;
   surface.setBrushes(currentBrushCatalog());
-  refreshBrushOptions();
+  // selectPreset below rebuilds the options after applying the work draft.
   if(brushPresets.loadError)byId('brushLibraryStatus').textContent='保存済みブラシを読み取れませんでした: '+brushPresets.loadError;
   const defaultBrush=surface.brushes.find(p=>p.id==='foundation-g-pen')??surface.brushes.find(p=>p.blend!=='erase')??surface.brushes[0]!;
   lastBrushPresetId=surface.brushes.some(p=>p.id===lastBrushPresetId)?lastBrushPresetId:defaultBrush.id;
@@ -3083,7 +3086,9 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
     measureCanvasStage('projection-restore',replayStarted);
   }
   for(const id of ['brush','size','sizeNumber','force','addLayer','addLayerPage','save','saveCopy','exportImage','flipH','flipV','brushDuplicate','brushSave','brushOpacity','brushOpacityNumber','brushFlow','brushFlowNumber','brushSpacing','brushPressure','brushStabilization','brushStabilizationNumber','brushTexture','brushAzimuth','brushTwist'])(byId(id) as HTMLInputElement).disabled=false;
-  syncPreset();surface.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity);documentReady=true;c06Selection?.documentChanged();renderLayers();void c05ReferenceBoard?.refreshIfChanged();updateHistoryButtons();
+  // selectPreset already synced both editors and foreground on a fresh host.
+  if(replay){syncPreset();surface.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity);}
+  documentReady=true;c06Selection?.documentChanged();renderLayers();void c05ReferenceBoard?.refreshIfChanged();updateHistoryButtons();
 }
 async function activateOpened(opened:PortableOpenResult,recovered=false,expectedEpoch:string|null=null,freshWhiteSurfaceKey:string|null=null){
   if(documentActivationPending)throw new Error('別の作品を開いています。');
