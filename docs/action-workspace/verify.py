@@ -87,3 +87,19 @@ for target,source in aliases.items():check(icons[target]==motifs[source],target)
 palette=re.findall(r':root\s*\{([^}]+)\}',(src/'ui/aurora.css').read_text())[:2]
 check(len(palette)==2 and all(block.strip() in html for block in palette),'R2 theme mismatch')
 print('R2 themes',len(palette),'key pictograms',len(aliases))
+
+# Stage 3 search is built into the offline HTML. Keep labels, capability status,
+# routes and the complete numeric effect catalogue in sync with R2.
+index=json.loads(re.search(r'^const index3=(\[.*\]);$',html,re.M)[1])
+check(Counter(r[0] for r in index)==Counter(lookup.keys()),'Trial menu IDs')
+for ident,label,purpose,operation,settings,scope,route in index:
+ row=lookup[ident]
+ check([label,purpose,operation,scope]==[row[2],row[3],row[5],row[1]] and settings.startswith(row[7]),ident)
+ if scope!='範囲内':check(not route,ident)
+by_id={r[0]:r for r in index}
+for definition in effects.values():
+ ident=definition['id']
+ check(by_id[ident][-1]==ident and ident in html,ident)
+for ident,_,_,_,label,lo,hi,step,initial,_ in params:
+ check(f'{label}　{lo}〜{hi}（刻み {step}、初期 {initial}）' in by_id[ident][4],ident)
+print('Trial search',len(index),'related actions',sum(bool(r[-1]) for r in index))

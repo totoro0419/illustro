@@ -24,30 +24,27 @@
     "14 viewport sizes x 4 action states / horizontal overflow"
   ],
   "errors": [],
-  "source": "https://totoro0419.github.io/illustro/action-workspace/?v=5e84f84",
-  "pages_commit": "5e84f84e8ebaeea60fd7847caf215915fc5a2af6",
+  "library_checks": [
+    "catalog / empty list / dimensions / px-mm / atomic creation",
+    "concurrent edits survive close and reopen",
+    "two PNGs in one ZIP with intact CRCs",
+    "write failure / retry / tags / folder / favorite / batch copy / trash and restore",
+    "R2 filter worker / full resolution / reversible result",
+    "scaled JPEG / trial file round trip",
+    "non-destructive previous revision / saved asset / reference",
+    "double activation / interrupted open / retry",
+    "second tab refuses to overwrite a newer version",
+    "home / gallery / restore / new dialog / light and dark / 5 sizes"
+  ],
+  "source": "0469a0f791ac8221f36812c21836b155adefdcb4",
+  "pages_commit": "865e3e778cf255c199c429c4a25628084512b14a",
   "unchanged_r2_tree": "fc783ce42441089fb7408817b80709fbf690df48",
-  "sha256": "a7ae69a3717da5bd512486f3f6f5a63910f6bed069980beed06cd4772ad4fba2",
-  "bytes": 126925,
-  "method": "HTTPS 200, byte-for-byte check vs gh-pages and prototype, executed downloaded HTML in headless Chromium using prototypes/action-workspace/verify.py",
-  "extra_dark_layout": {
-    "states": [
-      "brush",
-      "object",
-      "tone",
-      "selection",
-      "gradient",
-      "move",
-      "timeline"
-    ],
-    "viewports": [
-      "320×640",
-      "390×844",
-      "844×390",
-      "768×1024",
-      "1024×768",
-      "1440×920"
-    ],
-    "horizontal_overflow": []
+  "sha256": "266a352bc49ef65aa7d193facc426b7eed2fa72f0b5a1b8b8dbc3d57100456e2",
+  "bytes": 566317,
+  "method": "Same bytes on GitHub Pages, branch and local Playwright tests. HTTP response supplied via curl to Chromium for published dark touch smoke.",
+  "speed": {
+    "source": "57f5370b88e43066f6500ee1a69850a8df48656d",
+    "pagesFilesMatched": 52,
+    "priorReleaseMatched": true
   }
 }
