@@ -13,7 +13,7 @@ with sync_playwright() as pw:
       function canvas(rgba){let c=document.createElement('canvas');c.width=c.height=1;let x=c.getContext('2d');x.putImageData(new ImageData(new Uint8ClampedArray(rgba),1,1),0,0);return c}
       function read(c){return [...c.getContext('2d').getImageData(0,0,1,1).data]}
       let modes={};
-      for(const [mode,op] of [['normal','source-over'],['multiply','multiply'],['screen','screen'],['overlay','overlay'],['add','lighter']]){
+      for(const [mode,op] of [['normal','source-over'],['multiply','multiply'],['screen','screen'],['overlay','overlay'],['linear-dodge','lighter']]){
         let cases=0,exact=0,max=0,opaqueMax=0,example=null;
         for(const a of colors)for(const z of colors)for(const opacity of [25,50,100]){
           const back=canvas(a),src=canvas(z),dest=canvas([0,0,0,0]),d=new Uint8ClampedArray(read(back)),s=read(src);
