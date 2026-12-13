@@ -7,6 +7,7 @@ import {appConfirm,appPrompt} from './appDialogs';
 import type {ShellControl} from './shellBehavior';
 import {fromHex,hex,type ForegroundColor} from '../color/model';
 import {FAVORITE_ACTIONS_LABEL} from './focusMode';
+import vocabulary from './searchVocabulary.json';
 import {icon,type IconName} from './icons';
 
 export type CommandDefinition=Readonly<{
@@ -68,7 +69,9 @@ const disabledReason=(id:string)=>{
   if(element.disabled)return '作品や操作状態により現在は使えません。';
   // A command can target a collapsed presentation surface or an unpinned rail tool.
   // Disabled controls and contextual visibility still guard mode-specific actions.
-  if(element.closest('[hidden],[inert]')&&
+  if(element.closest('[inert]'))return '制作画面で使えます。';
+  if(!element.hidden&&element.matches('.c06-clipboard-panel button,#cropStart,#canvasResizeStart,#imageResizeStart,#restoreCropOutside'))return null;
+  if(element.closest('[hidden]')&&
     !element.matches('.rail > .tool-button, #addLayer, #workspaceToggle, #quickControllerOpen'))return '現在の画面では操作できません。';
   return null;
 };
@@ -134,7 +137,11 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     ['layerAlphaLock','透明部分を保護','レイヤー','不透明度ロック'],
     ['layerBatchToggle','レイヤーを複数選択','レイヤー','一括'],
     ['documentInfoOpen','作品の情報','作品','DPI 名前'],
-    ['geometryOpen','作品の大きさを変更','編集','変形 キャンバス'],
+    ['cropStart','絵を切り抜く','編集','トリミング'],
+    ['canvasResizeStart','キャンバスの大きさを変更','編集','用紙の拡張 縮小'],
+    ['imageResizeStart','画像の大きさを変更','編集','補間 リサイズ'],
+    ['restoreCropOutside','切り抜きの外側を復元','編集','キャンバス外'],
+
     ['guideEnabled','直線定規の設定','描画','ガイド'],
     ['colorPage','色の画面','色','カラーパレット'],
     ['brushPage','ブラシの設定','描画','筆 設定'],
@@ -208,6 +215,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
   })();
   const savePins=()=>write(PIN_KEY,JSON.stringify({version:1,slots,names:pinMeta.names,groups:pinMeta.groups}));
   const find=(id:string)=>{
+    if(id==='geometryOpen')id='canvasResizeStart';
     const found=dynamicCommands().find(command=>command.id===id);
     if(found)return found;
     // A saved brush remains usable while the visible catalog is filtered.
@@ -486,13 +494,17 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     savePins();
     renderQuick();
   };
+  // The index only points to existing actions. It never creates a second command
+  // or changes slot, shortcut, macro or availability semantics.
+  const vocabularyByCommand=new Map(Object.entries(vocabulary).map(([id,s])=>[id,s.toLocaleLowerCase('ja-JP')]));
   function renderSearch(){
     const commands=dynamicCommands();
     const q=field.value.trim().toLocaleLowerCase('ja-JP');
     const tokens=q.split(/\s+/).filter(Boolean);
     const sorted=commands.filter(command=>{
       const haystack=[command.label,translateUi(command.label),command.category,translateUi(command.category),command.aliases,command.id].join(' ').toLocaleLowerCase('ja-JP');
-      return tokens.every(token=>haystack.includes(token));
+      const related=vocabularyByCommand.get(command.id)??'';
+      return tokens.every(token=>haystack.includes(token)||related.includes(token));
     }).sort((a,b)=>{
       const score=(c:CommandDefinition)=>(slots.includes(c.id)?2:0)+(recents.includes(c.id)?1:0)+((q&&c.label.toLocaleLowerCase('ja-JP').startsWith(q))?5:0);
       return score(b)-score(a);
@@ -545,6 +557,11 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
   };
   new ResizeObserver(checkNames).observe(results);
   field.addEventListener('input',renderSearch);
+  dialog.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&!event.isComposing){
+      event.preventDefault();event.stopPropagation();dialog.close();
+    }
+  });
   field.addEventListener('keydown',e=>{
     if(e.isComposing)return;
     if(e.key==='Enter'){

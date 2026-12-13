@@ -6072,6 +6072,8 @@ const studioCatalog=[
    execute:()=>applyLayerBlend(mode)
  })),
  ...Object.entries({
+   document:'作品・キャンバスの設定',export:'画像・交換形式を書き出す',clipboard:'コピーと貼り付けの設定',
+   rulers:'定規とガイドの編集',shapes:'絵の上で図形を作る',
    stroke:'直前の一筆を調整・分離・定規にする',test:'試し描きで筆を調整',pick:'絵からレイヤーを選ぶ',
    trail:'絵をなぞって配色を拾う',gradient:'絵の上でグラデーションを作る',all:'全選択',invert:'選択範囲を反転',
    text:'文字の編集',vector:'ベクターの編集',history:'履歴から取り出す'
@@ -6496,6 +6498,13 @@ function studioCommand(id:string){
      shellUi.openBox('documentBox');
      const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('[data-studio-panel='+id+']');
      if(panel){panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'nearest'}));}
+     break;
+   }
+   case 'document':shellUi.openBox('documentBox');break;
+   case 'clipboard':{
+     shellUi.openBox('documentBox');
+     const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('.c06-clipboard-panel');
+     if(panel){panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'start'}));}
      break;
    }
    case 'history':shellUi.openBox('historyBox');break;
