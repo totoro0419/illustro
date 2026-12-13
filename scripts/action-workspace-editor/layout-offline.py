@@ -45,6 +45,8 @@ with sync_playwright() as pw:
     expect(box).to_have_class(__import__('re').compile('c04-panel-float'))
     expect(box).to_be_visible()
     assert pos() == next(f for f in profile['floats'] if f['id']=='right.color'), (pos(),profile)
+    # The earlier regression allowed the floating panel to cover this button.
+    assert box.bounding_box()['y'] >= p.locator('#studioTarget').bounding_box()['y']+p.locator('#studioTarget').bounding_box()['height']
     p.click('#c04FocusToggle')
     expect(box).to_be_hidden()
     p.click('#c04FocusQuick')

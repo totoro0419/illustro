@@ -1,8 +1,6 @@
-name: Stage 6 acceptance and isolated publish
+name: Stage 6 historical acceptance (superseded)
 on:
-  push:
-    branches: [implementation/action-workspace-stage6]
-    paths: ['.github/workflows/action-workspace-stage6-publish.yml', 'scripts/action-workspace-editor/layout-offline.py']
+  workflow_dispatch:
 permissions:
   contents: write
   actions: read
