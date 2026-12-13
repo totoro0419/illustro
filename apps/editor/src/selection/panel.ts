@@ -17,6 +17,7 @@ import {exportSelectionSections,importSelectionSections} from './native';
 
 export type SelectionWorkbench=Readonly<{
   active:()=>MaskData|null;
+  hasArea:()=>boolean;
   open:()=>void;
   stop:()=>void;
   isPending:()=>boolean;
@@ -44,7 +45,7 @@ const asButton=(label:string,fn:()=>void)=>{
 };
 export function installSelectionWorkbench(callbacks:SelectionCallbacks):SelectionWorkbench{
   const host=document.getElementById('documentBoxBody');
-  if(!host)return {active:()=>null,open:()=>{},stop:()=>{},isPending:()=>false,documentChanged:()=>{},refresh:()=>{},updateView:()=>{},applyRectangle:()=>{},clear:()=>{},shiftActive:()=>{},replaceActive:()=>{},exportNative:async()=>[],importNative:async()=>{}};
+  if(!host)return {active:()=>null,hasArea:()=>false,open:()=>{},stop:()=>{},isPending:()=>false,documentChanged:()=>{},refresh:()=>{},updateView:()=>{},applyRectangle:()=>{},clear:()=>{},shiftActive:()=>{},replaceActive:()=>{},exportNative:async()=>[],importNative:async()=>{}};
   const panel=document.createElement('details');panel.className='c06-selection-panel';panel.dataset.toolPanel='selection';
   const summary=document.createElement('summary');summary.textContent='選択範囲を編集';
   const intro=document.createElement('p');
@@ -321,7 +322,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     box.hidden=!active;
     box.textContent=bounds?'選択中：'+bounds.width+'×'+bounds.height+'px'+
       ' · 加算・減算・解除ができます。':'選択範囲はありません。';
-    status.textContent=bounds?'選択範囲を更新しました。':'選択を解除しました。';
+    status.textContent=bounds?'選択範囲を更新しました。':active?'選択範囲は空です。解除すると全体に描けます。':'選択を解除しました。';
     refresh();
   }
   function applyShape(shape:SelectionShape){
@@ -825,7 +826,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     void updateNamed();};
   refresh();documentChanged();
   return {
-    active:()=>active,
+    active:()=>active,hasArea:()=>!!selectionBounds,
     open:()=>{panel.open=true;if(!tool)arm('rectangle');},
     stop:()=>{
       if(pendingMagneticJob===job&&pendingMagneticJob!==0){

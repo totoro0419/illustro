@@ -113,10 +113,10 @@ function bindSelect(select: HTMLSelectElement) {
     const below = bottom - rect.bottom - 8;
     const above = rect.top - top - 8;
     const upwards = below < 220 && above > below;
-    const width = Math.min(right - left - 16, Math.max(rect.width, 190));
+    const width = Math.min(right - left - 16, Math.max(rect.width,select.id==='layerBlendChoice'?254:190));
     list.style.width = width + 'px';
     list.style.left = Math.max(left + 8, Math.min(rect.left, right - width - 8)) + 'px';
-    list.style.maxHeight = Math.max(32, upwards ? above : below) + 'px';
+    list.style.maxHeight = Math.min(480,Math.max(32,(upwards ? above : below)-4)) + 'px';
     list.style.top = (upwards ? Math.max(top + 8, rect.top - list.offsetHeight - 4) : rect.bottom + 4) + 'px';
   };
   const open = () => {

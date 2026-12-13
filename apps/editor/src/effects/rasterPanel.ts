@@ -332,5 +332,15 @@ export function installRasterEffects(host:HTMLElement,api:{
   panel.append(title,results,controls,recipe,parameters,actions,status,confirmation);
   panel.addEventListener('toggle',()=>{if(!panel.open){session=null;invalidate();}});
   host.append(panel);refresh();
-  return {open:()=>{panel.open=true;}};
+  return {open:(kind?:RasterEffect)=>{
+    panel.open=true;
+    if(!kind)return;
+    choose.value=kind;
+    choose.dispatchEvent(new Event('change',{bubbles:true}));
+    requestAnimationFrame(()=>{
+      choose.scrollIntoView({block:'center'});
+      choose.focus({preventScroll:true});
+      status.textContent='「'+rasterEffects[kind].label+'」を選択中です。現在の効果に追加できます。';
+    });
+  }};
 }

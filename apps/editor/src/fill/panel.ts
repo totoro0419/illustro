@@ -714,6 +714,7 @@ export function installFillPanel(host:HTMLElement,api:{
   async function applyCandidate(){
     if(!candidate||!candidateValid(candidate))throw Error('塗る対象が変わりました。');
     const {source,asSelection}=candidate;
+    const epoch=gestureEpoch;
     if(asSelection&&pending?.mask)source.select(pending.mask);
     else if(pending?.pixels){
       const target=saved;
@@ -730,7 +731,9 @@ export function installFillPanel(host:HTMLElement,api:{
         lastFill={...applied,adjustment:true};
       }
     }else throw Error('変更される画素がありません。');
-    candidate=null;pending=null;paint();output.textContent=asSelection?'領域を選択しました。':'塗りを反映しました。すぐに直すには「直前の塗りを調整」を押してください。';
+    candidate=null;pending=null;paint();
+    if(!gesture&&epoch===gestureEpoch&&!asSelection&&method.value==='color')armFill();
+    output.textContent=asSelection?'領域を選択しました。':'塗りを反映しました。すぐに直すには「直前の塗りを調整」を押してください。';
   }
   const applyPaint=button('候補を適用',applyCandidate);
   const adjustPaint=button('直前の塗りを調整',async()=>{

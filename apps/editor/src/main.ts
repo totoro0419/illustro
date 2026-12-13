@@ -30,7 +30,7 @@ import {openBatchExport} from './export/batchExport';
 import {installTimeline} from './recording/timeline';
 import {installWorkTime} from './recording/workTime';
 import {installRasterEffects} from './effects/rasterPanel';
-import {readEffectSteps} from './effects/rasterSettings';
+import {readEffectSteps,rasterEffects,type RasterEffect} from './effects/rasterSettings';
 import {installPassiveTouchProbe} from './passiveTouchProbe';
 import {installInputFreezeTrace} from './inputFreezeTrace';
 import {HistoryNavigation,type HistoryDirection} from './historyNavigation';
@@ -1600,8 +1600,9 @@ byId<HTMLButtonElement>('layerBatchToggle').onclick=()=>{
 byId<HTMLButtonElement>('layerBlendMode').onclick=editLayerBlend;
 const blendChoice=byId<HTMLSelectElement>('layerBlendChoice');
 blendChoice.replaceChildren(...LAYER_BLEND_MODES.map(mode=>new Option(layerBlendNames[mode],mode)));
-blendChoice.onchange=()=>{
-  const layer=controller.selectedLayer,mode=blendChoice.value as LayerBlendMode;
+blendChoice.onchange=()=>applyLayerBlend(blendChoice.value as LayerBlendMode);
+function applyLayerBlend(mode:LayerBlendMode){
+  const layer=controller.selectedLayer;
   if(!LAYER_BLEND_MODES.includes(mode)||blendChoice.disabled)return;
   changeLayer('合成モードを'+layerBlendNames[mode]+'に変更しました。',tx=>tx.setLayerBlend(layer.id,{
     ...(layer.blend??{space:'encoded',seed:parseInt(layer.id.slice(-8),16)>>>0}),mode,
@@ -2107,7 +2108,7 @@ function updateContextBar(){
   layer.textContent=fill?'塗り先: '+fill.destination:wet?.separate?'描画先: 新規レイヤー':translateUi('描画先')+': '+(active?controller.selectedLayer.name:'作品なし');
   studioRefresh?.();
   const selected=surface?.selectedRectangle;
-  selection.textContent=selected?'選択: '+Math.round(selected.width)+'×'+Math.round(selected.height):c06Selection?.active()?'選択範囲あり':'選択なし';
+  selection.textContent=selected?'選択: '+Math.round(selected.width)+'×'+Math.round(selected.height):c06Selection?.active()?(c06Selection.hasArea()?'選択範囲あり':'選択範囲は空'):'選択なし';
   byId('c04ContextPending').textContent=historyPending?'履歴を反映中':
     wet?.pending?'混色を確定中':surface?.inputActive?'描画中':surface?.busy?'線の反映中':
     geometryBusy?'変更を処理中':surface?.hasCanvasEditPreview?'操作候補・未確定':fill?.pending?'塗り候補・未確定':surface?.selectingRectangle?'範囲を指定中':'';
@@ -6052,6 +6053,38 @@ c04Commands.registerProvider(()=>[{
   availability:()=>documentReady?null:'先に作品を開いてください。',
   execute:()=>{shellUi.openBox('effectsBox');rasterEffectPanel.open();}
 }]);
+// Search and quick slots resolve the same catalog and document as the panels.
+const studioReady=()=>documentReady?null:'先に作品を開いてください。';
+const studioCatalog=[
+ ...Object.entries(rasterEffects).map(([kind,effect])=>({
+   id:'filter:'+kind,label:effect.label+' を選ぶ',category:'画像効果',
+   aliases:['フィルター',effect.id,...effect.parameters.map(p=>p.label)].join(' '),
+   availability:studioReady,
+   execute:()=>{shellUi.openBox('effectsBox');rasterEffectPanel.open(kind as RasterEffect);}
+ })),
+ ...LAYER_BLEND_MODES.map(mode=>({
+   id:'blend:'+mode,label:'合成を「'+layerBlendNames[mode]+'」に変更',category:'レイヤー',
+   aliases:'合成モード '+mode,
+   availability:()=>studioReady()??(blendChoice.disabled?'変更できるレイヤーを選んでください。':null),
+   execute:()=>applyLayerBlend(mode)
+ })),
+ ...Object.entries({
+   stroke:'直前の一筆を調整・分離・定規にする',test:'試し描きで筆を調整',pick:'絵からレイヤーを選ぶ',
+   gradient:'絵の上でグラデーションを作る',all:'全選択',invert:'選択範囲を反転',
+   text:'文字の編集',vector:'ベクターの編集',history:'履歴から取り出す'
+ }).map(([id,label])=>({
+   id:'studio:'+id,label,category:'制作',aliases:'直接操作',
+   availability:()=>studioReady()??(id==='stroke'&&!surface?.correctionStroke?'編集できる一筆がありません。':null),
+   execute:()=>studioCommand(id)
+ }))
+];
+c04Commands.registerProvider(()=>{
+ const visible=new Set(Array.from(byId<HTMLSelectElement>('brush').options,o=>o.value));
+ return [...studioCatalog,...(surface?.brushes??[]).filter(b=>!visible.has(b.id)).map(b=>({
+   id:'brush:'+b.id,label:b.name,category:'ブラシ',aliases:'筆 ペン プリセット',
+   availability:studioReady,execute:()=>selectPreset(b.id),completion:true
+ }))];
+});
 const imageAssist=installImageAssist(byId('effectsBoxBody'),async kind=>{
   const artwork=controller.document,drawing=surface;
   if(!drawing||!documentReady)throw Error('作品を開いてください。');
@@ -6374,6 +6407,12 @@ if(perfMode){
 }
 
 import {installActionBar} from './ui/actionBar';
+function beginDirectTool(id:string,start:()=>void){
+ selectCanvasTool(id,()=>{
+   start();
+   if(document.body.classList.contains('workspace-sheet'))shellUi.close();
+ });
+}
 function studioCommand(id:string){
  if(!documentReady||!surface)return;
  switch(id){
@@ -6401,12 +6440,12 @@ function studioCommand(id:string){
    case 'cancelFill':fillPanel?.cancel();break;
    case 'mask':case 'moveFill':case 'shade':case 'light':case 'pour':
      void usePaintedArea(id).catch(studioFailure);break;
-   case 'smartFill':selectCanvasTool(id,()=>fillPanel?.open());break;
-   case 'selection':selectCanvasTool(id,()=>c06Selection?.open());break;
+   case 'smartFill':beginDirectTool(id,()=>fillPanel?.open());break;
+   case 'selection':beginDirectTool(id,()=>c06Selection?.open());break;
    case 'shapes':case 'rulers':selectCanvasTool(id,()=>{
      if(id==='shapes')byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new Event('studio:shape'));
    });break;
-   case 'gradient':selectCanvasTool('shapes',()=>byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new Event('studio:gradient')));break;
+   case 'gradient':beginDirectTool('shapes',()=>byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new Event('studio:gradient')));break;
    case 'text':case 'vector':{
      shellUi.openBox('documentBox');
      const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('[data-studio-panel='+id+']');

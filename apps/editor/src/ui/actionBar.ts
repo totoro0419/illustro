@@ -21,6 +21,8 @@ export function installActionBar(shell:ShellControl,api:{
  document.body.classList.add('studio');
  const top=document.querySelector<HTMLElement>('.topbar')!,canvas=el('canvasArea');
  const group=document.createElement('nav');group.id='studioActions';group.ariaLabel='制作';
+ const dismiss=button('パネルを閉じる','close',()=>shell.close());
+ dismiss.id='studioDismiss';
  const tabs=actions.map(([id,label,glyph])=>{
    const b=button(label,glyph,()=>api.run(id));b.dataset.actionId=id;group.append(b);return b;
  });
@@ -62,7 +64,7 @@ export function installActionBar(shell:ShellControl,api:{
    expand.querySelector('span')!.textContent=full?'縮める':'広げる';
    expand.ariaPressed=String(full);
  });
- expand.id='studioExpand';tabsPanel.append(expand);
+ expand.id='studioExpand';tabsPanel.append(dismiss,expand);
  const back=button('戻す','back',()=>shell.openBox('colorBox'));
  back.id='studioBack';tabsPanel.append(back);
  const detail=button('調整','settings',()=>api.run('detail'));

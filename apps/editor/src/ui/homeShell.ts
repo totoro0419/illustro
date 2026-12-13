@@ -271,24 +271,28 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         details.style.left=Math.max(8,Math.min(rect.right-width,innerWidth-width-8))+'px';
         details.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-264))+'px';
       });
-      for(const [glyph,label,action] of [
-        ['document','名前を変更',async()=>showRename(work)],
-        ['effects',work.favorite?'お気に入りを解除':'お気に入り',async()=>{
-          await actions.updateWorkCatalog(work.documentId,{favorite:!work.favorite});await loadWorks();
-        }],
-        ['open','整理する',async()=>{
-          const folder=await appPrompt('フォルダー名（空欄なら未分類）',work.catalogFolder??'');if(folder===null)return;
-          const tags=await appPrompt('タグ（カンマで区切ってください）',(work.catalogTags??[]).join(', '));if(tags===null)return;
-          await actions.updateWorkCatalog(work.documentId,{folder,tags:tags.split(/[,、，]+/)});await loadWorks();
-        }],
-        ['copy','複製',async()=>{await actions.duplicateWork(work.documentId);await loadWorks();}],
-        ['trash','ゴミ箱へ移動',async()=>{await actions.deleteWork(work.documentId);await loadWorks();await loadTrash();}]
-      ] as const){
-        const button=document.createElement('button');button.type='button';button.innerHTML=icon(glyph);
-        button.append(document.createTextNode(label));button.dataset.workAction=label;
-        button.onclick=()=>{details.hidePopover();menuToggle.focus({preventScroll:true});void run(action,menuToggle);};
-        details.append(button);
-      }
+      // Build each menu only on its first opening, including keyboard activation.
+      details.addEventListener('beforetoggle',event=>{
+        if((event as ToggleEvent).newState!=='open'||details.childElementCount)return;
+        for(const [glyph,label,action] of [
+          ['document','名前を変更',async()=>showRename(work)],
+          ['effects',work.favorite?'お気に入りを解除':'お気に入り',async()=>{
+            await actions.updateWorkCatalog(work.documentId,{favorite:!work.favorite});await loadWorks();
+          }],
+          ['open','整理する',async()=>{
+            const folder=await appPrompt('フォルダー名（空欄なら未分類）',work.catalogFolder??'');if(folder===null)return;
+            const tags=await appPrompt('タグ（カンマで区切ってください）',(work.catalogTags??[]).join(', '));if(tags===null)return;
+            await actions.updateWorkCatalog(work.documentId,{folder,tags:tags.split(/[,、，]+/)});await loadWorks();
+          }],
+          ['copy','複製',async()=>{await actions.duplicateWork(work.documentId);await loadWorks();}],
+          ['trash','ゴミ箱へ移動',async()=>{await actions.deleteWork(work.documentId);await loadWorks();await loadTrash();}]
+        ] as const){
+          const button=document.createElement('button');button.type='button';button.innerHTML=icon(glyph);
+          button.append(document.createTextNode(label));button.dataset.workAction=label;
+          button.onclick=()=>{details.hidePopover();menuToggle.focus({preventScroll:true});void run(action,menuToggle);};
+          details.append(button);
+        }
+      });
       const select=document.createElement('label');select.className='ih-work-pick';
       const checkbox=document.createElement('input');checkbox.type='checkbox';
       checkbox.checked=selectedWorkIds.has(work.documentId);

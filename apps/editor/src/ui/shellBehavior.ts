@@ -181,7 +181,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       if(id==='automationBox'){
         const macros=section.querySelector<HTMLDetailsElement>('.c04-simple-macros');if(macros)macros.open=true;
       }
-      section.scrollIntoView({block:'nearest'});
+      if(!section.classList.contains('c04-panel-float'))byId('boxStack').scrollTop=0;
       if(keyboard)(id==='brushBox'?section.querySelector<HTMLElement>('.brush-catalog button')??section.querySelector<HTMLElement>('.box-toggle'):section.querySelector<HTMLElement>('.box-toggle'))?.focus({preventScroll:true});
     }
   }
