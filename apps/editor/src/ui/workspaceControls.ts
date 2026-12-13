@@ -1,3 +1,4 @@
+import {installSettingBindings} from './settingBindings';
 import {icon} from './icons';
 import './workspaceControls.css';
 
@@ -129,7 +130,8 @@ function bindSelect(select: HTMLSelectElement) {
     const indices = choices.flatMap((choice, index) => usable(choice) ? [index] : []);
     if (!indices.length) return;
     const key = event.key;
-    if (key === 'Escape' && opened()) {
+    if (key === "Escape" && opened()) {
+      event.stopPropagation();
       event.preventDefault();
       list.hidePopover();
       return;
@@ -308,6 +310,7 @@ function bindRange(range: HTMLInputElement) {
 }
 
 export function installWorkspaceControls() {
+  installSettingBindings();
   window.addEventListener('resize', () =>
     document.querySelector<HTMLElement>('.workspace-options:popover-open')?.hidePopover());
   const bound = new WeakSet<Element>();
