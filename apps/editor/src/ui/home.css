@@ -348,3 +348,17 @@ body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [d
 #ihBlankForm > .ih-dialog-actions{padding-top:10px;border-top:1px solid #DAE4F5}
 #ihBlankForm > .ih-dialog-actions button{min-height:44px}
 #ihBlankForm > .ih-dialog-actions button{white-space:nowrap}
+
+/* The command stays in place and labelled while a real operation runs. */
+@keyframes ih-spin{to{transform:rotate(360deg)}}
+:is(#ihNewCreate,.ih-work-preview,#save)[aria-busy=true],#ihWorksLoading:not([hidden]){cursor:progress}
+:is(#ihNewCreate,.ih-work-preview,#save)[aria-busy=true]::before,#ihWorksLoading:not([hidden])::before{
+ content:'';display:inline-block;inline-size:.85em;block-size:.85em;flex:none;
+ border:2px solid currentColor;border-inline-end-color:transparent;
+ border-radius:50%;margin-inline-end:4px;vertical-align:middle;animation:ih-spin .9s linear infinite
+}
+@media(prefers-reduced-motion:reduce){
+ :is(#ihNewCreate,.ih-work-preview,#save)[aria-busy=true]::before,#ihWorksLoading:not([hidden])::before{animation:none}
+}
+.ih-work-grid.ih-many .ih-work-card{content-visibility:auto;contain-intrinsic-block-size:auto 355px}
+@media(max-width:720px){.ih-work-grid.ih-many .ih-work-card{contain-intrinsic-block-size:auto 270px}}

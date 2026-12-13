@@ -18,7 +18,7 @@ async function chunksFingerprint(size:number,read:(from:number,to:number)=>Promi
   return 'sha256-chunks-v1:'+Array.from(fingerprint,byte=>byte.toString(16).padStart(2,'0')).join('');
 }
 export function fingerprintOwnedBytes(bytes:Uint8Array):Promise<string>{
-  return chunksFingerprint(bytes.byteLength,async(start,end)=>bytes.slice(start,end));
+  return chunksFingerprint(bytes.byteLength,async(start,end)=>bytes.subarray(start,end));
 }
 export function fingerprintFileChunks(file:Blob):Promise<string>{
   return chunksFingerprint(file.size,async(start,end)=>new Uint8Array(await file.slice(start,end).arrayBuffer()));
