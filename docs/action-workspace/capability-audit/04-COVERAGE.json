@@ -1,5 +1,5 @@
 {
-  "status": "partial",
+  "status": "static_first_pass_completed_with_unconfirmed",
   "baseline": {
     "old": "b6170f6137749b57550c1ca0cf190a7bcefe57e3",
     "design": "b40c1021878ca5c8b52992b02e1d80bd6e432716",
@@ -30,44 +30,56 @@
     "effect_definitions_prototype": 36,
     "effect_parameter_count": 155,
     "effect_parameter_exact_matches": 155,
-    "effect_parameter_differences": []
+    "effect_parameter_differences": [],
+    "source_file_count": 52,
+    "site_source_results": {
+      "exact": 558,
+      "token-only": 9
+    },
+    "control_literal_trace": {
+      "samples": 1474,
+      "with_nonempty_id": 372,
+      "old_id_located": 352,
+      "prototype_literal_id": 15,
+      "prototype_literal_label": 173,
+      "semantic_equivalence_not_proven": true
+    }
   },
   "reviewed_capabilities": {
-    "total": 834,
+    "total": 915,
     "by_status": {
-      "設計のみ": 259,
+      "設計のみ": 51,
       "簡略化": 68,
-      "未確認": 338,
+      "未確認": 629,
       "維持": 166,
-      "欠落": 2,
       "改善・統合": 1
     },
     "by_domain": {
-      "ブラシ": 49,
+      "ブラシ": 67,
       "レイヤー": 63,
-      "効果": 16,
+      "効果": 19,
       "色": 34,
       "保存": 4,
-      "書き出し": 20,
+      "書き出し": 28,
       "塗り": 30,
       "効果設定": 155,
       "効果処理": 36,
-      "選択": 31,
-      "変形": 25,
+      "選択": 34,
+      "変形": 37,
       "定規": 29,
-      "ベクター": 17,
-      "文字": 20,
+      "ベクター": 30,
+      "文字": 24,
       "図形": 12,
       "グラデーション": 22,
       "画材": 29,
-      "資料": 12,
+      "資料": 17,
       "素材": 5,
       "作業画面": 7,
       "アクセシビリティ": 9,
       "制作記録": 15,
       "自動化": 9,
       "入力": 26,
-      "表示": 6,
+      "表示": 7,
       "新規作品": 4,
       "レイヤー効果": 5,
       "コピー": 10,
@@ -82,8 +94,8 @@
       "画像レイヤー": 4,
       "履歴": 9,
       "作品管理": 4,
-      "作業環境": 11,
-      "ピクセル": 2,
+      "作業環境": 14,
+      "ピクセル": 5,
       "PIX": 1,
       "CAN": 5,
       "INP": 5,
@@ -100,27 +112,26 @@
       "A11": 1,
       "AI": 1,
       "REF": 2,
-      "AUT": 1
+      "AUT": 1,
+      "定規・図形": 8
     },
     "duplicate_ids": 0
   },
   "findings": {
-    "total": 72,
+    "total": 74,
     "by_severity": {
       "A": 42,
-      "B": 28,
+      "B": 30,
       "S": 1,
       "C": 1
     },
     "unlinked": []
   },
   "limitations": [
-    "コード静的検査。実操作なし。旧コードの全設定と全処理は未監査。",
-    "旧能力の一部は既存の採取標本・設計資料に基づく。現行の実動作は独立に確認していない。",
-    "性能PRは基準コミット確認済みだが全差分の能力回帰は未検査。",
-    "設計のみは設計上の入口／継承方針あり、試作未接続。個別設計の十分性は別途要確認。",
-    "第2回の未確認は旧ソースに操作・設定が存在し試作側に同等入口が見当たらないものを含む。設計の具体性や実操作が未確定であるため欠落と断定しない。旧範囲限定の画材は限定のまま。",
-    "52ソースファイルの一括標本照合はコネクタの1回あたり呼出上限で失敗。原始標本1474件・動的箇所567件の全対応は未完了。"
+    "旧R2と試作の全能力の意味・処理・状態・組合せの等価性は未確定。",
+    "旧入力生成52ファイル567箇所の出典照合・1474標本の文字列候補照合は終了。標本と個別能力の厳密な意味対応は未確定。",
+    "ブラウザー既存試作検査22＋10群成功。実機入力・旧R2との全処理比較・性能版の回帰は未実施。",
+    "設計のみ判定は明示経路・選択肢の範囲。全条件の具体性は未確定。未確認は維持としない。"
   ],
   "integrity": {
     "duplicate_capability_ids": 0,
@@ -134,6 +145,24 @@
     "old_to_performance_changed_files": 11,
     "ahead_by": 3,
     "changed_app_files": 7,
-    "status": "PR124の実変更7ファイルを静的確認。機能削除は差分上見当たらない。ブラシ初期化・保存・一覧の動作回帰未検査"
+    "status": "PR124の変更7アプリファイルを静的比較。機能削除は差分上見当たらない。実動作回帰未確認"
+  },
+  "design_review": {
+    "generic_inheritance_downgraded_to_unconfirmed": 208,
+    "conflicting_AST_002": true
+  },
+  "verification": {
+    "tested_commit": "96c976b087df0470f08aedd34a54ed418eb2bc39",
+    "run_id": 49089329078,
+    "job_id": 151002017661,
+    "artifact_id": 16666106230,
+    "conclusion": "success",
+    "structural_rows_at_run": 834,
+    "findings_at_run": 72,
+    "prototype_checks": 22,
+    "library_checks": 10,
+    "latest_ledger_structural_check": "checked in JavaScript before commit",
+    "old_new_full_parity": false,
+    "physical_input": false
   }
 }
