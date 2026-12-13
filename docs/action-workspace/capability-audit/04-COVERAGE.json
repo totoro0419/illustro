@@ -46,12 +46,12 @@
     }
   },
   "reviewed_capabilities": {
-    "total": 915,
+    "total": 924,
     "by_status": {
-      "設計のみ": 126,
-      "簡略化": 102,
+      "設計のみ": 137,
+      "簡略化": 115,
       "欠落": 454,
-      "未確認": 19,
+      "未確認": 4,
       "維持": 212,
       "改善・統合": 2
     },
@@ -64,7 +64,7 @@
       "書き出し": 28,
       "塗り": 30,
       "効果設定": 155,
-      "効果処理": 36,
+      "効果処理": 45,
       "選択": 34,
       "変形": 37,
       "定規": 29,
@@ -119,9 +119,9 @@
     "duplicate_ids": 0
   },
   "findings": {
-    "total": 78,
+    "total": 80,
     "by_severity": {
-      "A": 46,
+      "A": 48,
       "B": 30,
       "S": 1,
       "C": 1
@@ -186,30 +186,48 @@
       "trial_size_max": 160,
       "old_4000_form_enabled": true,
       "trial_4000_form_enabled": false
+    },
+    "effect_differential_independent": {
+      "run": 49091970613,
+      "normal_cases": 527,
+      "exact": 523,
+      "both_rejected": 4,
+      "alpha_lock_probes": 36,
+      "alpha_lock_differences": 9,
+      "features": [
+        "FX-119",
+        "FX-120",
+        "FX-126",
+        "FX-128",
+        "FX-129",
+        "FX-130",
+        "FX-132",
+        "FX-133",
+        "FX-134"
+      ]
     }
   },
   "decision_review": {
     "prior_unconfirmed": 629,
-    "remaining_unconfirmed": 19,
+    "remaining_unconfirmed": 4,
     "by_completion": {
       "既存の差分記録": 118,
       "試作未接続・設計記載確認": 75,
       "試作未接続・個別設計不足": 453,
-      "個別処理比較待ち": 5,
-      "差・限定経路を確認": 48,
-      "旧出典要再確認": 8,
+      "個別処理比較待ち": 4,
+      "差・限定経路を確認": 72,
       "限定範囲確認": 166,
-      "効果計算の比較済": 36,
-      "設計資料の不整合": 2,
-      "実在範囲・個別比較待ち": 4
+      "効果計算の比較済": 36
     },
-    "old_reference_path_unresolved": 8,
+    "old_reference_path_unresolved": 0,
     "method": "independent design detail / trial structure / evidence axes; generic inheritance is not removal proof; no identical-output claim beyond tested effects",
     "new_issues": [
       "GAP-075",
       "GAP-076",
       "GAP-077",
-      "GAP-078"
+      "GAP-078",
+      "GAP-079",
+      "GAP-080"
     ]
   }
 }
