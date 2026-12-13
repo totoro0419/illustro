@@ -1,0 +1,50 @@
+{
+  "checks": [
+    "automatic dark / explicit light after reload / mirrored position",
+    "brush replay without touching artwork / image drop into reference",
+    "overlap / preview by dragging / compare / reuse / shadow inside silhouette only",
+    "sample from art and reference / place / gradient / cropped PNG size / corner drag",
+    "measure diameter / numeric entry / parallel guide / isolate region of history without global rewind",
+    "close gap on existing fill preview / remove fence / no new ink / undo",
+    "empty layer / merged preview to copy / undo / quick save",
+    "first contact preview / abort without a document edit",
+    "stroke / change color / split / undo redo / erase",
+    "temporary pick / pinned reference",
+    "tap / adjust / to selection / move preview cancel and commit / undo to original",
+    "loop / reinterpret / cancel / apply",
+    "blank / two shapes / continuous fill / one undo",
+    "automatic rectangular sweep / narrow closed lasso retains its shape",
+    "select / paint / separate / tone compare",
+    "layer lock / add shadow / undo / history",
+    "PNG signature / reject invalid file / layered save and reload pixel equality",
+    "dialog focus / keyboard",
+    "touch draw / undo / layers",
+    "emulated pen input",
+    "second finger navigation rolls back ink",
+    "14 viewport sizes x 4 action states / horizontal overflow"
+  ],
+  "errors": [],
+  "library_checks": [
+    "catalog / empty list / dimensions / px-mm / atomic creation",
+    "concurrent edits survive close and reopen",
+    "two PNGs in one ZIP with intact CRCs",
+    "write failure / retry / tags / folder / favorite / batch copy / trash and restore",
+    "R2 filter worker / full resolution / reversible result",
+    "scaled JPEG / trial file round trip",
+    "non-destructive previous revision / saved asset / reference",
+    "double activation / interrupted open / retry",
+    "second tab refuses to overwrite a newer version",
+    "home / gallery / restore / new dialog / light and dark / 5 sizes"
+  ],
+  "source": "0469a0f791ac8221f36812c21836b155adefdcb4",
+  "pages_commit": "865e3e778cf255c199c429c4a25628084512b14a",
+  "unchanged_r2_tree": "fc783ce42441089fb7408817b80709fbf690df48",
+  "sha256": "266a352bc49ef65aa7d193facc426b7eed2fa72f0b5a1b8b8dbc3d57100456e2",
+  "bytes": 566317,
+  "method": "Same bytes on GitHub Pages, branch and local Playwright tests. HTTP response supplied via curl to Chromium for published dark touch smoke.",
+  "speed": {
+    "source": "57f5370b88e43066f6500ee1a69850a8df48656d",
+    "pagesFilesMatched": 52,
+    "priorReleaseMatched": true
+  }
+}

@@ -1,0 +1,1475 @@
+﻿標本番号,既存ID,既存の所属,表示名・用途,要素,型,最小/最大/刻み,選択肢の標本,移行先（該当する操作・値は同名で継承）
+R0000,home,app,ホーム,button,button,,,作品名
+R0001,fileActionsOpen,app,作品,button,button,,,作品名
+R0002,save,app,作品ファイルを保存,button,button,,,作品名
+R0003,quickRingToggle,app,よく使う操作,button,button,,,手元の6枠・集中表示
+R0004,dockCompactToggle,app,作業パネルを開閉,button,button,,,手元の6枠・集中表示
+R0005,c04FocusQuick,app,集中表示中によく使う操作を開く,button,button,,,手元の6枠・集中表示
+R0006,c04FocusExit,app,集中表示を終了,button,button,,,手元の6枠・集中表示
+R0007,paint,app,ブラシ,button,button,,,描く→筆跡
+R0008,erase,app,消しゴム,button,button,,,消す→筆跡
+R0009,smudge,app,ぼかし・混色,button,button,,,描く→絵の具
+R0010,eyedropper,app,スポイト,button,button,,,色→採色
+R0011,smartFill,app,塗りつぶし,button,button,,,塗る
+R0012,selection,app,選択範囲,button,button,,,囲む
+R0013,transform,app,変形,button,button,,,囲む→動かす
+R0014,move,app,移動,button,button,,,囲む→動かす
+R0015,shapes,app,図形,button,button,,,形を作る
+R0016,rulers,app,定規,button,button,,,描く→定規
+R0017,allFeatures,app,すべての機能,button,button,,,設定→操作を探す
+R0018,featuresClose,app/allFeaturesPanel,閉じる,button,submit,,,設定→操作を探す
+R0019,commandSearchOpen,app/allFeaturesPanel/featuresCategories/featureShortcuts,機能を探す（Ctrl+K）,button,button,,,設定→操作を探す
+R0020,workspaceToggle,app/allFeaturesPanel/featuresCategories/featureShortcuts,パネル一覧,button,button,,,設定→操作を探す
+R0021,quickControllerOpen,app/allFeaturesPanel/featuresCategories/featureShortcuts,よく使う操作,button,button,,,設定→操作を探す
+R0022,c04HelpOpen,app/allFeaturesPanel/featuresCategories/featureShortcuts,使い方を見る,button,button,,,設定→操作を探す
+R0023,,app/allFeaturesPanel/featuresCategories,描画の機能一覧,button,button,,,設定→操作を探す
+R0024,,app/allFeaturesPanel/featuresCategories,塗り・色の機能一覧,button,button,,,設定→操作を探す
+R0025,,app/allFeaturesPanel/featuresCategories,選択・変形の機能一覧,button,button,,,設定→操作を探す
+R0026,,app/allFeaturesPanel/featuresCategories,ベクター・文字・図形の機能一覧,button,button,,,設定→操作を探す
+R0027,,app/allFeaturesPanel/featuresCategories,定規・ガイドの機能一覧,button,button,,,設定→操作を探す
+R0028,,app/allFeaturesPanel/featuresCategories,レイヤー・合成の機能一覧,button,button,,,設定→操作を探す
+R0029,,app/allFeaturesPanel/featuresCategories,補正・フィルター・修復の機能一覧,button,button,,,設定→操作を探す
+R0030,,app/allFeaturesPanel/featuresCategories,資料・アセットの機能一覧,button,button,,,設定→操作を探す
+R0031,,app/allFeaturesPanel/featuresCategories,履歴・自動化の機能一覧,button,button,,,設定→操作を探す
+R0032,,app/allFeaturesPanel/featuresCategories,キャンバス・表示の機能一覧,button,button,,,設定→操作を探す
+R0033,,app/allFeaturesPanel/featuresCategories,ドキュメント・編集・出力の機能一覧,button,button,,,設定→操作を探す
+R0034,,app/allFeaturesPanel/featuresCategories,ワークスペース・設定の機能一覧,button,button,,,設定→操作を探す
+R0035,featuresBack,app/allFeaturesPanel/featuresActions,カテゴリへ戻る,button,button,,,設定→操作を探す
+R0036,workspacePanelBack,app/allFeaturesPanel/workspacePanelList,カテゴリへ戻る,button,button,,,設定→配置
+R0037,maskPaintHide,app/canvasArea/maskEditingBar,隠す（黒）,button,button,,,レイヤー→マスク
+R0038,maskPaintReveal,app/canvasArea/maskEditingBar,戻す（白）,button,button,,,レイヤー→マスク
+R0039,doneMaskEditing,app/canvasArea/maskEditingBar,絵を編集,button,button,,,レイヤー→マスク
+R0040,,app/canvasArea/historyBrushBar,強さの数値,input,number,0/100/,,履歴→部分復元
+R0041,,app/canvasArea/historyBrushBar,強さを減らす,button,button,,,履歴→部分復元
+R0042,historyBrushStrength,app/canvasArea/historyBrushBar,強さ,input,range,0/100/,,履歴→部分復元
+R0043,,app/canvasArea/historyBrushBar,強さを増やす,button,button,,,履歴→部分復元
+R0044,doneHistoryBrush,app/canvasArea/historyBrushBar,終了,button,button,,,履歴→部分復元
+R0045,doneMaskInspection,app/canvasArea/maskInspectionBar,マスク確認を終了,button,button,,,レイヤー→マスク
+R0046,,app/canvasArea/選択の操作,選択の操作,summary,,,,囲む→選択中の帯
+R0047,,app/canvasArea/選択の操作,変形,button,button,,,囲む→選択中の帯
+R0048,,app/canvasArea/選択の操作,移動,button,button,,,囲む→選択中の帯
+R0049,,app/canvasArea/選択の操作,コピー,button,button,,,囲む→選択中の帯
+R0050,,app/canvasArea/選択の操作,切り取る,button,button,,,囲む→選択中の帯
+R0051,,app/canvasArea/選択の操作,反転,button,button,,,囲む→選択中の帯
+R0052,,app/canvasArea/選択の操作,ぼかす,button,button,,,囲む→選択中の帯
+R0053,switchDrawingTool,app,消しゴムに切り替え,button,button,,,描く／消す→太さ・濃さ
+R0054,sizeNumber,app,ブラシの太さの数値,input,number,0.75/4096/any,,描く／消す→太さ・濃さ
+R0055,,app,太さを減らす,button,button,,,描く／消す→太さ・濃さ
+R0056,size,app,ブラシの太さ,input,range,0.75/30/0.01,,描く／消す→太さ・濃さ
+R0057,,app,太さを増やす,button,button,,,描く／消す→太さ・濃さ
+R0058,brushOpacityNumber,app,不透明度の数値,input,number,0/100/1,,描く／消す→太さ・濃さ
+R0059,,app,濃さを減らす,button,button,,,描く／消す→太さ・濃さ
+R0060,brushOpacity,app,濃さ,input,range,0/100/1,,描く／消す→太さ・濃さ
+R0061,,app,濃さを増やす,button,button,,,描く／消す→太さ・濃さ
+R0062,viewActionsOpen,app,表示,button,button,,,表示
+R0063,layer,app,レイヤー,button,button,,,レイヤー
+R0064,undo,app,元に戻す,button,button,,,履歴
+R0065,redo,app,やり直す,button,button,,,履歴
+R0066,flipH,app,表示を左右反転,button,button,,,表示→反転
+R0067,flipV,app,表示を上下反転,button,button,,,表示→反転
+R0068,retryWorkSave,app/fileActions,保存を再試行,button,button,,,作品名→保存・救出
+R0069,rescueWorkSave,app/fileActions,作品ファイルに救出,button,button,,,作品名→保存・救出
+R0070,new,app/fileActions,新規キャンバス,button,button,,,作品名
+R0071,open,app/fileActions,開く,button,button,,,作品名
+R0072,fileDocumentInfo,app/fileActions,作品情報,button,button,,,作品名
+R0073,recover,app/fileActions,復元,button,button,,,作品名
+R0074,saveCopy,app/fileActions,別名保存,button,button,,,作品名
+R0075,exportImage,app/fileActions,画像を書き出す,button,button,,,書き出す
+R0076,fitView,app/viewActions,全体を表示,button,button,,,表示→倍率・角度
+R0077,zoomOut,app/viewActions,縮小,button,button,,,表示→倍率・角度
+R0078,zoomPercent,app/viewActions,倍率%,input,number,1/6400/0.1,,表示→倍率・角度
+R0079,zoomIn,app/viewActions,拡大,button,button,,,表示→倍率・角度
+R0080,angleDegree,app/viewActions,回転°,input,number,-360/360/1,,表示→倍率・角度
+R0081,resetRotation,app/viewActions,回転を元に戻す,button,button,,,表示→倍率・角度
+R0082,view100,app/viewActions,作品の1pxを画面の1pxとして表示,button,button,,,表示→倍率・角度
+R0083,actualPixels,app/viewActions,作品の1pxを端末の1pxとして表示,button,button,,,表示→倍率・角度
+R0084,panView,app/viewActions,キャンバスを移動,button,button,,,表示→倍率・角度
+R0085,c04ContextTool,app/viewActions/c04ContextBar,道具: Gペン,button,button,,,作業帯→対象名と候補
+R0086,c04ContextLayer,app/viewActions/c04ContextBar,描画先: Layer 1,button,button,,,作業帯→対象名と候補
+R0087,c04ContextReference,app/viewActions/c04ContextBar,採色元: 見えている作品全体,button,button,,,作業帯→対象名と候補
+R0088,c04ContextSelection,app/viewActions/c04ContextBar,選択なし,button,button,,,作業帯→対象名と候補
+R0089,,app/viewActions/c04ContextBar,確定,button,button,,,作業帯→対象名と候補
+R0090,,app/viewActions/c04ContextBar,取消,button,button,,,作業帯→対象名と候補
+R0091,c04FocusToggle,app/viewActions,集中表示,button,button,,,集中表示・手元の6枠
+R0092,c04FullscreenToggle,app/viewActions,画面いっぱい,button,button,,,集中表示・手元の6枠
+R0093,close,app/rightDock,作業パネルを折りたたむ,button,button,,,設定→配置
+R0094,workspacePanel,app/rightDock,作業パネル,button,button,,,設定→配置
+R0095,workspaceEffects,app/rightDock,補正・効果,button,button,,,設定→配置
+R0096,workspaceNavigator,app/rightDock,表示,button,button,,,設定→配置
+R0097,workspaceHistory,app/rightDock,履歴,button,button,,,設定→配置
+R0098,brushPage,app/rightDock,ブラシを選ぶ,button,button,,,設定→配置
+R0099,colorPage,app/rightDock,色を選ぶ,button,button,,,設定→配置
+R0100,workspaceLayers,app/rightDock,レイヤー,button,button,,,設定→配置
+R0101,,app/rightDock/workspace/boxStack/レイヤー,レイヤーを折りたたむ,button,button,,,レイヤー→見出しと配置
+R0102,,app/rightDock/workspace/boxStack/レイヤー,レイヤーの操作,button,button,,,レイヤー→見出しと配置
+R0103,,app/rightDock/workspace/boxStack/レイヤー,ドラッグで移動、矢印キーでも移動,button,button,,,レイヤー→見出しと配置
+R0104,,app/rightDock/workspace/boxStack/レイヤー,元の位置へ,button,button,,,レイヤー→見出しと配置
+R0105,,app/rightDock/workspace/boxStack/layersBoxMoreMenu,折りたたむ,button,button,,,レイヤー→見出しと配置
+R0106,,app/rightDock/workspace/boxStack/layersBoxMoreMenu,開く,button,button,,,レイヤー→見出しと配置
+R0107,,app/rightDock/workspace/boxStack/layersBoxMoreMenu,パネルを持ち出す,button,button,,,レイヤー→見出しと配置
+R0108,,app/rightDock/workspace/boxStack/layersBoxMoreMenu,上へ移動,button,button,,,レイヤー→見出しと配置
+R0109,,app/rightDock/workspace/boxStack/layersBoxMoreMenu,下へ移動,button,button,,,レイヤー→見出しと配置
+R0110,,app/rightDock/workspace/boxStack/layersBoxBody/layerList,Layer 1を非表示にする,button,button,,,レイヤー→対象行
+R0111,,app/rightDock/workspace/boxStack/layersBoxBody/layerList,Layer 1、選択中、描画先,button,button,,,レイヤー→対象行
+R0112,,app/rightDock/workspace/boxStack/layersBoxBody/layerList,Layer 1の名前を変更,button,button,,,レイヤー→対象行
+R0113,,app/rightDock/workspace/boxStack/layersBoxBody/layerList,Layer 1をロックする,button,button,,,レイヤー→対象行
+R0114,,app/rightDock/workspace/boxStack/layersBoxBody/layerList,Layer 1の順番を変更,button,button,,,レイヤー→対象行
+R0115,addLayer,app/rightDock/workspace/boxStack/layersBoxBody,レイヤー追加,button,button,,,レイヤー→対象行
+R0116,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置
+R0117,,app/rightDock/workspace/boxStack/色,色を折りたたむ,button,button,,,色→見出しと配置
+R0118,,app/rightDock/workspace/boxStack/色,色の操作,button,button,,,色→見出しと配置
+R0119,,app/rightDock/workspace/boxStack/色,ドラッグで移動、矢印キーでも移動,button,button,,,色→見出しと配置
+R0120,,app/rightDock/workspace/boxStack/色,元の位置へ,button,button,,,色→見出しと配置
+R0121,,app/rightDock/workspace/boxStack/colorBoxMoreMenu,折りたたむ,button,button,,,色→見出しと配置
+R0122,,app/rightDock/workspace/boxStack/colorBoxMoreMenu,開く,button,button,,,色→見出しと配置
+R0123,,app/rightDock/workspace/boxStack/colorBoxMoreMenu,パネルを持ち出す,button,button,,,色→見出しと配置
+R0124,,app/rightDock/workspace/boxStack/colorBoxMoreMenu,上へ移動,button,button,,,色→見出しと配置
+R0125,,app/rightDock/workspace/boxStack/colorBoxMoreMenu,下へ移動,button,button,,,色→見出しと配置
+R0126,colorCurrent,app/rightDock/workspace/boxStack/colorBoxBody,現在の色 暗い青（目安） #1F2633,button,button,,,色→色面・数値
+R0127,colorShowColor,app/rightDock/workspace/boxStack/colorBoxBody,カラー,button,button,,,色→色面・数値
+R0128,colorShowPalette,app/rightDock/workspace/boxStack/colorBoxBody,パレット,button,button,,,色→色面・数値
+R0129,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/配色・明るさの比較,配色・明るさの比較,summary,,,,色→調和・比較
+R0130,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/配色・明るさの比較,配色候補の種類,select,select-one,,近い色 / 反対の色 / 3色の組合せ / 反対色の両隣,色→調和・比較
+R0131,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/配色・明るさの比較,配色候補の種類 近い色,button,button,,,色→調和・比較
+R0132,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/配色・明るさの比較,作品を白黒表示で確認する（元の色は変更しません）,input,checkbox,,,色→調和・比較
+R0133,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/配色・明るさの比較,色覚の見え方を比べる,select,select-one,,通常の表示 / 赤の違いを感じにくい見え方（参考） / 緑の違いを感じにくい見え方（参考） / 青の違いを感じにくい見え方（参考）,色→調和・比較
+R0134,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/配色・明るさの比較,色覚の見え方を比べる 通常の表示,button,button,,,色→調和・比較
+R0135,colorHex,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen,カラーコード,input,text,,,色→数値
+R0136,colorModelHSV,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen,HSV,button,button,,,色→数値
+R0137,colorModelRGB,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen,RGB,button,button,,,色→数値
+R0138,colorModelHSL,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen,HSL,button,button,,,色→数値
+R0139,colorNumber0,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,色相の数値,input,number,0/360/0.1,,色→数値
+R0140,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,色相を減らす,button,button,,,色→数値
+R0141,colorSlider0,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,色相のスライダー,input,range,0/360/0.1,,色→数値
+R0142,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,色相を増やす,button,button,,,色→数値
+R0143,colorNumber1,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,鮮やかさの数値,input,number,0/100/0.1,,色→数値
+R0144,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,鮮やかさを減らす,button,button,,,色→数値
+R0145,colorSlider1,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,鮮やかさのスライダー,input,range,0/100/0.1,,色→数値
+R0146,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,鮮やかさを増やす,button,button,,,色→数値
+R0147,colorNumber2,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,明るさの数値,input,number,0/100/0.1,,色→数値
+R0148,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,明るさを減らす,button,button,,,色→数値
+R0149,colorSlider2,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,明るさのスライダー,input,range,0/100/0.1,,色→数値
+R0150,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen/colorValueChannels,明るさを増やす,button,button,,,色→数値
+R0151,c04ColorOpacityNumber,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen,描画色の不透明度の数値,input,number,0/100/1,,色→数値
+R0152,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen,色の不透明度を減らす,button,button,,,色→数値
+R0153,c04ColorOpacity,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen,描画色の不透明度,input,range,0/100/1,,色→数値
+R0154,,app/rightDock/workspace/boxStack/colorBoxBody/colorScreen,色の不透明度を増やす,button,button,,,色→数値
+R0155,,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen/カラーパレット,＋ 色を追加,button,button,,,色→パレット・履歴
+R0156,colorPaletteSelect,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen,使うパレット,select,select-one,,マイパレット / 作品のパレット,色→パレット・履歴
+R0157,,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen,使うパレット 作品のパレット,button,button,,,色→パレット・履歴
+R0158,,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen/カラー履歴,履歴を消去,button,button,,,色→パレット・履歴
+R0159,,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen/colorPaletteTools,パレットの編集・管理,summary,,,,色→パレット・履歴
+R0160,,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen/colorPaletteTools,新規作成,button,button,,,色→パレット・履歴
+R0161,,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen/colorPaletteTools,名前の変更,button,button,,,色→パレット・履歴
+R0162,,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen/colorPaletteTools,書き出す,button,button,,,色→パレット・履歴
+R0163,,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen/colorPaletteTools,読み込む,button,button,,,色→パレット・履歴
+R0164,c04PaletteFolder,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen/colorPaletteTools,整理用フォルダー名,input,text,,,色→パレット・履歴
+R0165,colorPaletteFile,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteScreen/colorPaletteTools,パレット取込,input,file,,,色→パレット・履歴
+R0166,colorPaletteName,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteDialog/colorPaletteForm,パレットの名前,input,text,,,色→パレット・履歴
+R0167,colorPaletteCancel,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteDialog/colorPaletteForm,やめる,button,button,,,色→パレット・履歴
+R0168,colorPaletteConfirm,app/rightDock/workspace/boxStack/colorBoxBody/colorPaletteDialog/colorPaletteForm,保存,button,submit,,,色→パレット・履歴
+R0169,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）,明るさと色域（OKLCH）,summary,,,,色→色域
+R0170,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）,見た目の明るさ L（%）,input,number,0/100/0.0001,,色→色域
+R0171,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）,色の鮮やかさ C,input,number,0/0.4/0.000001,,色→色域
+R0172,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）,色相 H（°）,input,number,0/360/0.0001,,色→色域
+R0173,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）,描画色に使う,button,button,,,色→色域
+R0174,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）,現在の色に戻す,button,button,,,色→色域
+R0175,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）/使う色の範囲を絞る,使う色の範囲を絞る,summary,,,,色→色域
+R0176,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）/使う色の範囲を絞る,このパレットの色域マスクを有効にする,input,checkbox,,,色→色域
+R0177,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）/使う色の範囲を絞る,許可する色相の中心（°）,input,number,0/360/1,,色→色域
+R0178,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）/使う色の範囲を絞る,許可する色相の幅（°）,input,number,0/360/1,,色→色域
+R0179,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）/使う色の範囲を絞る,最小の明るさ（%）,input,number,0/100/1,,色→色域
+R0180,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）/使う色の範囲を絞る,最大の明るさ（%）,input,number,0/100/1,,色→色域
+R0181,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）/使う色の範囲を絞る,最大の鮮やかさ,input,number,0/0.4/0.001,,色→色域
+R0182,,app/rightDock/workspace/boxStack/colorBoxBody/明るさと色域（OKLCH）/使う色の範囲を絞る,色域マスクを保存,button,button,,,色→色域
+R0183,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置
+R0184,,app/rightDock/workspace/boxStack/ブラシ,ブラシを折りたたむ,button,button,,,描く→筆の見出しと配置
+R0185,,app/rightDock/workspace/boxStack/ブラシ,ブラシの操作,button,button,,,描く→筆の見出しと配置
+R0186,,app/rightDock/workspace/boxStack/ブラシ,ドラッグで移動、矢印キーでも移動,button,button,,,描く→筆の見出しと配置
+R0187,,app/rightDock/workspace/boxStack/ブラシ,元の位置へ,button,button,,,描く→筆の見出しと配置
+R0188,,app/rightDock/workspace/boxStack/brushBoxMoreMenu,折りたたむ,button,button,,,描く→筆の見出しと配置
+R0189,,app/rightDock/workspace/boxStack/brushBoxMoreMenu,開く,button,button,,,描く→筆の見出しと配置
+R0190,,app/rightDock/workspace/boxStack/brushBoxMoreMenu,パネルを持ち出す,button,button,,,描く→筆の見出しと配置
+R0191,,app/rightDock/workspace/boxStack/brushBoxMoreMenu,上へ移動,button,button,,,描く→筆の見出しと配置
+R0192,,app/rightDock/workspace/boxStack/brushBoxMoreMenu,下へ移動,button,button,,,描く→筆の見出しと配置
+R0193,,app/rightDock/workspace/boxStack/brushBoxBody,このブラシを試し描き,button,button,,,描く→筆跡と試し紙
+R0194,paintBehind,app/rightDock/workspace/boxStack/brushBoxBody,同じレイヤーの背面に描く,input,checkbox,,,描く→筆跡と試し紙
+R0195,brush,app/rightDock/workspace/boxStack/brushBoxBody,ブラシの種類,select,select-one,,Gペン / 丸ペン / ミリペン / 製図ペン / マーカー / 鉛筆 / 硬い消しゴム / 柔らかい消しゴム / 細線ペン / 柔らかい鉛筆 / 濃い塗りマーカー / エアブラシ,描く→筆跡と試し紙
+R0196,,app/rightDock/workspace/boxStack/brushBoxBody,ブラシの種類 Gペン,button,button,,,描く→筆跡と試し紙
+R0197,,app/rightDock/workspace/boxStack/brushBoxBody,Gペン,button,button,,,描く→筆跡と試し紙
+R0198,,app/rightDock/workspace/boxStack/brushBoxBody,丸ペン,button,button,,,描く→筆跡と試し紙
+R0199,,app/rightDock/workspace/boxStack/brushBoxBody,ミリペン / 製図ペン,button,button,,,描く→筆跡と試し紙
+R0200,,app/rightDock/workspace/boxStack/brushBoxBody,マーカー,button,button,,,描く→筆跡と試し紙
+R0201,,app/rightDock/workspace/boxStack/brushBoxBody,鉛筆,button,button,,,描く→筆跡と試し紙
+R0202,,app/rightDock/workspace/boxStack/brushBoxBody,硬い消しゴム,button,button,,,描く→筆跡と試し紙
+R0203,,app/rightDock/workspace/boxStack/brushBoxBody,柔らかい消しゴム,button,button,,,描く→筆跡と試し紙
+R0204,,app/rightDock/workspace/boxStack/brushBoxBody,細線ペン,button,button,,,描く→筆跡と試し紙
+R0205,,app/rightDock/workspace/boxStack/brushBoxBody,柔らかい鉛筆,button,button,,,描く→筆跡と試し紙
+R0206,,app/rightDock/workspace/boxStack/brushBoxBody,濃い塗りマーカー,button,button,,,描く→筆跡と試し紙
+R0207,,app/rightDock/workspace/boxStack/brushBoxBody,エアブラシ,button,button,,,描く→筆跡と試し紙
+R0208,,app/rightDock/workspace/boxStack/brushBoxBody,ブラシ設定,button,button,,,描く→筆跡と試し紙
+R0209,,app/rightDock/workspace/boxStack/brushBoxBody/検索・絞り込み,検索・絞り込み,summary,,,,描く→筆跡と試し紙
+R0210,brushSearch,app/rightDock/workspace/boxStack/brushBoxBody/検索・絞り込み,ブラシを検索,input,search,,,描く→筆跡と試し紙
+R0211,brushGroup,app/rightDock/workspace/boxStack/brushBoxBody/検索・絞り込み,ブラシの種類で絞り込む,select,select-one,,すべて / ★ お気に入り / 最近使った / ペン・線画 / 鉛筆・下描き / 塗り / 消しゴム / 自作ブラシ / その他,描く→筆跡と試し紙
+R0212,,app/rightDock/workspace/boxStack/brushBoxBody/検索・絞り込み,ブラシの種類で絞り込む すべて,button,button,,,描く→筆跡と試し紙
+R0213,,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,ブラシの管理,summary,,,,描く→筆跡→管理
+R0214,brushFavorite,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,☆ お気に入り,button,button,,,描く→筆跡→管理
+R0215,brushDuplicate,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,複製,button,button,,,描く→筆跡→管理
+R0216,brushRecoverLast,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,この作品で直前に描いた線のブラシ設定を取り出す,button,button,,,描く→筆跡→管理
+R0217,brushRename,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,名前変更,button,button,,,描く→筆跡→管理
+R0218,brushSave,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,保存,button,button,,,描く→筆跡→管理
+R0219,brushDelete,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,削除,button,button,,,描く→筆跡→管理
+R0220,brushImport,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,ブラシを読み込む,button,button,,,描く→筆跡→管理
+R0221,brushExport,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,ブラシを書き出す,button,button,,,描く→筆跡→管理
+R0222,brushImportFile,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,ブラシ取込,input,file,,,描く→筆跡→管理
+R0223,brushReset,app/rightDock/workspace/boxStack/brushBoxBody/ブラシの管理,変更を元に戻す,button,button,,,描く→筆跡→管理
+R0224,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置・対象帯
+R0225,,app/rightDock/workspace/boxStack/選んでいる対象,選んでいる対象を開く,button,button,,,設定→配置・対象帯
+R0226,,app/rightDock/workspace/boxStack/選んでいる対象,選んでいる対象の操作,button,button,,,設定→配置・対象帯
+R0227,,app/rightDock/workspace/boxStack/選んでいる対象,ドラッグで移動、矢印キーでも移動,button,button,,,設定→配置・対象帯
+R0228,,app/rightDock/workspace/boxStack/選んでいる対象,元の位置へ,button,button,,,設定→配置・対象帯
+R0229,,app/rightDock/workspace/boxStack/inspectorBoxMoreMenu,折りたたむ,button,button,,,設定→配置・対象帯
+R0230,,app/rightDock/workspace/boxStack/inspectorBoxMoreMenu,開く,button,button,,,設定→配置・対象帯
+R0231,,app/rightDock/workspace/boxStack/inspectorBoxMoreMenu,パネルを持ち出す,button,button,,,設定→配置・対象帯
+R0232,,app/rightDock/workspace/boxStack/inspectorBoxMoreMenu,上へ移動,button,button,,,設定→配置・対象帯
+R0233,,app/rightDock/workspace/boxStack/inspectorBoxMoreMenu,下へ移動,button,button,,,設定→配置・対象帯
+R0234,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置・対象帯
+R0235,,app/rightDock/workspace/boxStack/参考資料,参考資料を開く,button,button,,,資料→見出しと配置
+R0236,,app/rightDock/workspace/boxStack/参考資料,参考資料の操作,button,button,,,資料→見出しと配置
+R0237,,app/rightDock/workspace/boxStack/参考資料,ドラッグで移動、矢印キーでも移動,button,button,,,資料→見出しと配置
+R0238,,app/rightDock/workspace/boxStack/参考資料,元の位置へ,button,button,,,資料→見出しと配置
+R0239,,app/rightDock/workspace/boxStack/referenceBoxMoreMenu,折りたたむ,button,button,,,資料→見出しと配置
+R0240,,app/rightDock/workspace/boxStack/referenceBoxMoreMenu,開く,button,button,,,資料→見出しと配置
+R0241,,app/rightDock/workspace/boxStack/referenceBoxMoreMenu,パネルを持ち出す,button,button,,,資料→見出しと配置
+R0242,,app/rightDock/workspace/boxStack/referenceBoxMoreMenu,上へ移動,button,button,,,資料→見出しと配置
+R0243,,app/rightDock/workspace/boxStack/referenceBoxMoreMenu,下へ移動,button,button,,,資料→見出しと配置
+R0244,,app/rightDock/workspace/boxStack/referenceBoxBody,資料を一時的に隠す,button,button,,,資料→資料枠
+R0245,,app/rightDock/workspace/boxStack/referenceBoxBody,資料の操作を戻す,button,button,,,資料→資料枠
+R0246,,app/rightDock/workspace/boxStack/referenceBoxBody,資料をやり直す,button,button,,,資料→資料枠
+R0247,,app/rightDock/workspace/boxStack/referenceBoxBody,配置を書き出す,button,button,,,資料→資料枠
+R0248,,app/rightDock/workspace/boxStack/referenceBoxBody,表示を更新,button,button,,,資料→資料枠
+R0249,,app/rightDock/workspace/boxStack/referenceBoxBody,作品ファイルに参考画像を含めるか,select,select-one,,画像を作品ファイルに含める（別端末でも開ける） / この端末の素材庫を参照（画像は含めない）,資料→資料枠
+R0250,,app/rightDock/workspace/boxStack/referenceBoxBody,作品ファイルに参考画像を含めるか 画像を作品ファイルに含める（別端末でも開ける）,button,button,,,資料→資料枠
+R0251,,app/rightDock/workspace/boxStack/referenceBoxBody/資料の全体と細部を見る,資料の全体と細部を見る,summary,,,,資料→資料枠
+R0252,,app/rightDock/workspace/boxStack/referenceBoxBody/資料の全体と細部を見る,ナビゲーターで見る資料,select,select-one,,,資料→資料枠
+R0253,,app/rightDock/workspace/boxStack/referenceBoxBody/資料の全体と細部を見る,ナビゲーターで見る資料 選択してください,button,button,,,資料→資料枠
+R0254,,app/rightDock/workspace/boxStack/referenceBoxBody,資料のグループ,select,select-one,,グループを選ぶ,資料→資料枠
+R0255,,app/rightDock/workspace/boxStack/referenceBoxBody,資料のグループ グループを選ぶ,button,button,,,資料→資料枠
+R0256,,app/rightDock/workspace/boxStack/referenceBoxBody,グループを隠す,button,button,,,資料→資料枠
+R0257,,app/rightDock/workspace/boxStack/referenceBoxBody,試し描きを開く,button,button,,,資料→資料枠
+R0258,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,ブラシ共通の試し描き,summary,,,,描く→試し紙
+R0259,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,大きさ,select,select-one,,192 × 120 / 320 × 200 / 480 × 300,描く→試し紙
+R0260,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,大きさ 192 × 120,button,button,,,描く→試し紙
+R0261,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,使う筆,select,select-one,,現在のブラシ / 色を引きずる / 筆でぼかす / 色を足して混ぜる / 水彩風 / 厚塗り風 / パステル風 / クローン / 修復ブラシ / 範囲パッチ,描く→試し紙
+R0262,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,使う筆 現在のブラシ,button,button,,,描く→試し紙
+R0263,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,共通の直径（px）,input,number,1/256/1,,描く→試し紙
+R0264,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,背景,select,select-one,,白い紙 / 暗い紙 / 透明,描く→試し紙
+R0265,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,背景 白い紙,button,button,,,描く→試し紙
+R0266,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,次のタップで色を採る,input,checkbox,,,描く→試し紙
+R0267,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,次のタップで修復の採取元を指定,input,checkbox,,,描く→試し紙
+R0268,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,同じ筆跡で今の筆を比べる,button,button,,,描く→試し紙
+R0269,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,パッドだけ戻す,button,button,,,描く→試し紙
+R0270,,app/rightDock/workspace/boxStack/referenceBoxBody/sharedBrushTestPad,パッドを消す,button,button,,,描く→試し紙
+R0271,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置
+R0272,,app/rightDock/workspace/boxStack/素材,素材を開く,button,button,,,資料→素材の見出しと配置
+R0273,,app/rightDock/workspace/boxStack/素材,素材の操作,button,button,,,資料→素材の見出しと配置
+R0274,,app/rightDock/workspace/boxStack/素材,ドラッグで移動、矢印キーでも移動,button,button,,,資料→素材の見出しと配置
+R0275,,app/rightDock/workspace/boxStack/素材,元の位置へ,button,button,,,資料→素材の見出しと配置
+R0276,,app/rightDock/workspace/boxStack/assetsBoxMoreMenu,折りたたむ,button,button,,,資料→素材の見出しと配置
+R0277,,app/rightDock/workspace/boxStack/assetsBoxMoreMenu,開く,button,button,,,資料→素材の見出しと配置
+R0278,,app/rightDock/workspace/boxStack/assetsBoxMoreMenu,パネルを持ち出す,button,button,,,資料→素材の見出しと配置
+R0279,,app/rightDock/workspace/boxStack/assetsBoxMoreMenu,上へ移動,button,button,,,資料→素材の見出しと配置
+R0280,,app/rightDock/workspace/boxStack/assetsBoxMoreMenu,下へ移動,button,button,,,資料→素材の見出しと配置
+R0281,,app/rightDock/workspace/boxStack/assetsBoxBody,素材を検索,input,search,,,資料→素材
+R0282,,app/rightDock/workspace/boxStack/assetsBoxBody,素材の種類,select,select-one,,すべての素材 / ブラシ / ブラシ先端 / 紙 / 質感 / 模様 / グラデーション / 色セット / 自動操作 / 作業場 / 参考画像 / 図形 / フォント,資料→素材
+R0283,,app/rightDock/workspace/boxStack/assetsBoxBody,素材の種類 すべての素材,button,button,,,資料→素材
+R0284,,app/rightDock/workspace/boxStack/assetsBoxBody,素材の絞り込み,select,select-one,,保存した素材 / お気に入り / 非表示 / ゴミ箱 / 最近使った,資料→素材
+R0285,,app/rightDock/workspace/boxStack/assetsBoxBody,素材の絞り込み 保存した素材,button,button,,,資料→素材
+R0286,,app/rightDock/workspace/boxStack/assetsBoxBody,取り込む素材の種類,select,select-one,,ブラシ / ブラシ先端 / 紙 / 質感 / 模様 / グラデーション / 色セット / 自動操作 / 作業場 / 参考画像 / 図形 / フォント,資料→素材
+R0287,,app/rightDock/workspace/boxStack/assetsBoxBody,取り込む素材の種類 ブラシ,button,button,,,資料→素材
+R0288,,app/rightDock/workspace/boxStack/assetsBoxBody,素材を追加,button,button,,,資料→素材
+R0289,,app/rightDock/workspace/boxStack/assetsBoxBody,素材セットを読み込む,button,button,,,資料→素材
+R0290,,app/rightDock/workspace/boxStack/assetsBoxBody,表示中をまとめて書き出す,button,button,,,資料→素材
+R0291,,app/rightDock/workspace/boxStack/assetsBoxBody,保存した続きから再開,button,button,,,資料→素材
+R0292,,app/rightDock/workspace/boxStack/assetsBoxBody,再開記録を破棄,button,button,,,資料→素材
+R0293,,app/rightDock/workspace/boxStack/assetsBoxBody,追加した素材を見る,button,button,,,資料→素材
+R0294,,app/rightDock/workspace/boxStack/assetsBoxBody,元の絞り込みに戻す,button,button,,,資料→素材
+R0295,,app/rightDock/workspace/boxStack/assetsBoxBody/読み込めなかった素材の詳細,読み込めなかった素材の詳細,summary,,,,資料→素材
+R0296,,app/rightDock/workspace/boxStack/assetsBoxBody,素材ファイル選択 1,input,file,,,資料→素材
+R0297,,app/rightDock/workspace/boxStack/assetsBoxBody,素材ファイル選択 2,input,file,,,資料→素材
+R0298,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置
+R0299,,app/rightDock/workspace/boxStack/補正・効果,補正・効果を開く,button,button,,,整える→見出しと配置
+R0300,,app/rightDock/workspace/boxStack/補正・効果,補正・効果の操作,button,button,,,整える→見出しと配置
+R0301,,app/rightDock/workspace/boxStack/補正・効果,ドラッグで移動、矢印キーでも移動,button,button,,,整える→見出しと配置
+R0302,,app/rightDock/workspace/boxStack/補正・効果,元の位置へ,button,button,,,整える→見出しと配置
+R0303,,app/rightDock/workspace/boxStack/effectsBoxMoreMenu,折りたたむ,button,button,,,整える→見出しと配置
+R0304,,app/rightDock/workspace/boxStack/effectsBoxMoreMenu,開く,button,button,,,整える→見出しと配置
+R0305,,app/rightDock/workspace/boxStack/effectsBoxMoreMenu,パネルを持ち出す,button,button,,,整える→見出しと配置
+R0306,,app/rightDock/workspace/boxStack/effectsBoxMoreMenu,上へ移動,button,button,,,整える→見出しと配置
+R0307,,app/rightDock/workspace/boxStack/effectsBoxMoreMenu,下へ移動,button,button,,,整える→見出しと配置
+R0308,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,レイヤーのフィルター,summary,,,,整える→効果の重なり
+R0309,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,比較に表示,select,select-one,,適用後 / 変更予定（ピンク） / 変更された画素 / 選択中の効果の作用範囲,整える→効果の重なり
+R0310,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,比較に表示 適用後,button,button,,,整える→効果の重なり
+R0311,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,追加する効果,select,select-one,,ガウスぼかし / ボックスぼかし / 移動ぼかし / 放射ぼかし / レンズぼかし / シャープ / アンシャープマスク / 細部を抽出（High Pass） / ノイズ / メディアン・ごみ取り / 明るさ・コントラスト / レベル / トーンカーブ / 露出 / 色相・彩度・明度 / 自然な彩度 / カラーバランス / 色温度・色かぶり / 白黒 / チャンネルミキサー / 選択色補正 / 色を反転 / 階調を減らす / 二値化 / LUT（色変換表） / モザイク / オフセット / 画像で位置をずらす / 網点・スクリーントーン / 輪郭検出・線画抽出 / 線画の色を変える / 縁取り / 影 / 光彩 / 色・グラデーション・模様を重ねる / エンボス,整える→効果の重なり
+R0312,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,追加する効果 ガウスぼかし,button,button,,,整える→効果の重なり
+R0313,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,効果を追加,button,button,,,整える→効果の重なり
+R0314,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,新しい効果,button,button,,,整える→効果の重なり
+R0315,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,保存した設定を開く,button,button,,,整える→効果の重なり
+R0316,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,ガウスぼかしを有効にする,input,checkbox,,,整える→効果の重なり
+R0317,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,ガウスぼかし,button,button,,,整える→効果の重なり
+R0318,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,効果を前へ,button,button,,,整える→効果の重なり
+R0319,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,効果を後ろへ,button,button,,,整える→効果の重なり
+R0320,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,削除,button,button,,,整える→効果の重なり
+R0321,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,半径（px）,input,number,0/64/1,,整える→効果の重なり
+R0322,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,元の透明度を保つ,input,checkbox,,,整える→効果の重なり
+R0323,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,効果の合成,select,select-one,,通常 / 乗算 / スクリーン / 差の絶対値,整える→効果の重なり
+R0324,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,効果の合成 通常,button,button,,,整える→効果の重なり
+R0325,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,現在の選択範囲をこの効果に固定,button,button,,,整える→効果の重なり
+R0326,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,この効果のマスクを外す,button,button,,,整える→効果の重なり
+R0327,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,効果の強さ（%）,input,number,0/100/1,,整える→効果の重なり
+R0328,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,前後を比較,button,button,,,整える→効果の重なり
+R0329,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,元を残して固定コピーを作る,button,button,,,整える→効果の重なり
+R0330,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,効果を画素に固定,button,button,,,整える→効果の重なり
+R0331,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,マスク・合成を含めて外観を固定,button,button,,,整える→効果の重なり
+R0332,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,計算を中止,button,button,,,整える→効果の重なり
+R0333,,app/rightDock/workspace/boxStack/effectsBoxBody/レイヤーのフィルター,レイヤーに適用,button,button,,,整える→効果の重なり
+R0334,,app/rightDock/workspace/boxStack/effectsBoxBody,画像から候補を出す,button,button,,,整える→候補
+R0335,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,色の調整レイヤー,summary,,,,整える→調整層
+R0336,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,調整レイヤーを追加,button,button,,,整える→調整層
+R0337,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,選んだ調整レイヤーを編集,button,button,,,整える→調整層
+R0338,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,調整の種類,select,select-one,,明るさ・コントラスト / レベル / トーンカーブ / 露出 / 色相・彩度・明度 / 自然な彩度 / カラーバランス / 色温度・色かぶり,整える→調整層
+R0339,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,調整の種類 明るさ・コントラスト,button,button,,,整える→調整層
+R0340,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,作用先,select,select-one,,この層より下の全体 / 直下のクリッピング元の範囲,整える→調整層
+R0341,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,作用先 この層より下の全体,button,button,,,整える→調整層
+R0342,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,現在の選択に範囲を限定する,input,checkbox,,,整える→調整層
+R0343,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,強さ（%）,input,number,0/100/1,,整える→調整層
+R0344,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,前後を比較,button,button,,,整える→調整層
+R0345,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,確定,button,button,,,整える→調整層
+R0346,,app/rightDock/workspace/boxStack/effectsBoxBody/色の調整レイヤー,取り消す,button,button,,,整える→調整層
+R0347,,app/rightDock/workspace/boxStack/effectsBoxBody/グラデーションマップ・階調,グラデーションマップ・階調,summary,,,,整える→階調
+R0348,,app/rightDock/workspace/boxStack/effectsBoxBody/グラデーションマップ・階調,調整レイヤーを作る,button,button,,,整える→階調
+R0349,,app/rightDock/workspace/boxStack/effectsBoxBody/グラデーションマップ・階調,選んだ調整レイヤーを編集,button,button,,,整える→階調
+R0350,,app/rightDock/workspace/boxStack/effectsBoxBody/グラデーションマップ・階調,調整の設定を開く,button,button,,,整える→階調
+R0351,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置
+R0352,,app/rightDock/workspace/boxStack/ナビゲーター,ナビゲーターを開く,button,button,,,表示→全体と細部
+R0353,,app/rightDock/workspace/boxStack/ナビゲーター,ナビゲーターの操作,button,button,,,表示→全体と細部
+R0354,,app/rightDock/workspace/boxStack/ナビゲーター,ドラッグで移動、矢印キーでも移動,button,button,,,表示→全体と細部
+R0355,,app/rightDock/workspace/boxStack/ナビゲーター,元の位置へ,button,button,,,表示→全体と細部
+R0356,,app/rightDock/workspace/boxStack/navigatorBoxMoreMenu,折りたたむ,button,button,,,表示→全体と細部
+R0357,,app/rightDock/workspace/boxStack/navigatorBoxMoreMenu,開く,button,button,,,表示→全体と細部
+R0358,,app/rightDock/workspace/boxStack/navigatorBoxMoreMenu,パネルを持ち出す,button,button,,,表示→全体と細部
+R0359,,app/rightDock/workspace/boxStack/navigatorBoxMoreMenu,上へ移動,button,button,,,表示→全体と細部
+R0360,,app/rightDock/workspace/boxStack/navigatorBoxMoreMenu,下へ移動,button,button,,,表示→全体と細部
+R0361,,app/rightDock/workspace/boxStack/navigatorBoxBody,全体表示,button,button,,,表示→全体と細部
+R0362,,app/rightDock/workspace/boxStack/navigatorBoxBody,100%,button,button,,,表示→全体と細部
+R0363,,app/rightDock/workspace/boxStack/navigatorBoxBody,実画素表示,button,button,,,表示→全体と細部
+R0364,,app/rightDock/workspace/boxStack/navigatorBoxBody,回転を戻す,button,button,,,表示→全体と細部
+R0365,,app/rightDock/workspace/boxStack/navigatorBoxBody/直線定規,直線定規,summary,,,,描く→直線定規
+R0366,guideEnabled,app/rightDock/workspace/boxStack/navigatorBoxBody/直線定規,直線に沿って描く,input,checkbox,,,描く→直線定規
+R0367,guideAngle,app/rightDock/workspace/boxStack/navigatorBoxBody/直線定規,定規の角度 °,input,number,0/359/1,,描く→直線定規
+R0368,,app/rightDock/workspace/boxStack/navigatorBoxBody/直線定規,定規への吸着の数値,input,number,0/100/1,,描く→直線定規
+R0369,,app/rightDock/workspace/boxStack/navigatorBoxBody/直線定規,定規への吸着を減らす,button,button,,,描く→直線定規
+R0370,guideStrength,app/rightDock/workspace/boxStack/navigatorBoxBody/直線定規,定規への吸着,input,range,0/100/1,,描く→直線定規
+R0371,,app/rightDock/workspace/boxStack/navigatorBoxBody/直線定規,定規への吸着を増やす,button,button,,,描く→直線定規
+R0372,guideApplyEraser,app/rightDock/workspace/boxStack/navigatorBoxBody/直線定規,消しゴムにも適用,input,checkbox,,,描く→直線定規
+R0373,seamless,app/rightDock/workspace/boxStack/navigatorBoxBody,繰り返し表示,input,checkbox,,,表示→反復・画素・角度
+R0374,seamlessCount,app/rightDock/workspace/boxStack/navigatorBoxBody,繰り返し数,select,select-one,,制限なし / 3 × 3 / 5 × 5 / 7 × 7 / 9 × 9,表示→反復・画素・角度
+R0375,,app/rightDock/workspace/boxStack/navigatorBoxBody,繰り返し数 制限なし,button,button,,,表示→反復・画素・角度
+R0376,pixelGridToggle,app/rightDock/workspace/boxStack/navigatorBoxBody,ピクセルグリッド,input,checkbox,,,表示→反復・画素・角度
+R0377,pixelGridThreshold,app/rightDock/workspace/boxStack/navigatorBoxBody,グリッドの表示倍率 %,input,number,400/6400/100,,表示→反復・画素・角度
+R0378,pixelGridColor,app/rightDock/workspace/boxStack/navigatorBoxBody,グリッドの色,input,color,,,表示→反復・画素・角度
+R0379,rotationSnap,app/rightDock/workspace/boxStack/navigatorBoxBody,回転を直角で止めやすくする,input,checkbox,,,表示→反復・画素・角度
+R0380,selectionStart,app/rightDock/workspace/boxStack/navigatorBoxBody,四角く範囲を選ぶ,button,button,,,表示→反復・画素・角度
+R0381,selectionClear,app/rightDock/workspace/boxStack/navigatorBoxBody,選択を解除,button,button,,,表示→反復・画素・角度
+R0382,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置
+R0383,,app/rightDock/workspace/boxStack/履歴,履歴を開く,button,button,,,履歴
+R0384,,app/rightDock/workspace/boxStack/履歴,履歴の操作,button,button,,,履歴
+R0385,,app/rightDock/workspace/boxStack/履歴,ドラッグで移動、矢印キーでも移動,button,button,,,履歴
+R0386,,app/rightDock/workspace/boxStack/履歴,元の位置へ,button,button,,,履歴
+R0387,,app/rightDock/workspace/boxStack/historyBoxMoreMenu,折りたたむ,button,button,,,履歴
+R0388,,app/rightDock/workspace/boxStack/historyBoxMoreMenu,開く,button,button,,,履歴
+R0389,,app/rightDock/workspace/boxStack/historyBoxMoreMenu,パネルを持ち出す,button,button,,,履歴
+R0390,,app/rightDock/workspace/boxStack/historyBoxMoreMenu,上へ移動,button,button,,,履歴
+R0391,,app/rightDock/workspace/boxStack/historyBoxMoreMenu,下へ移動,button,button,,,履歴
+R0392,openArtworkHistory,app/rightDock/workspace/boxStack/historyBoxBody,作品の履歴を開く,button,button,,,履歴
+R0393,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置
+R0394,,app/rightDock/workspace/boxStack/操作セット,操作セットを開く,button,button,,,履歴→操作セット
+R0395,,app/rightDock/workspace/boxStack/操作セット,操作セットの操作,button,button,,,履歴→操作セット
+R0396,,app/rightDock/workspace/boxStack/操作セット,ドラッグで移動、矢印キーでも移動,button,button,,,履歴→操作セット
+R0397,,app/rightDock/workspace/boxStack/操作セット,元の位置へ,button,button,,,履歴→操作セット
+R0398,,app/rightDock/workspace/boxStack/automationBoxMoreMenu,折りたたむ,button,button,,,履歴→操作セット
+R0399,,app/rightDock/workspace/boxStack/automationBoxMoreMenu,開く,button,button,,,履歴→操作セット
+R0400,,app/rightDock/workspace/boxStack/automationBoxMoreMenu,パネルを持ち出す,button,button,,,履歴→操作セット
+R0401,,app/rightDock/workspace/boxStack/automationBoxMoreMenu,上へ移動,button,button,,,履歴→操作セット
+R0402,,app/rightDock/workspace/boxStack/automationBoxMoreMenu,下へ移動,button,button,,,履歴→操作セット
+R0403,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,よく使う操作をまとめる,summary,,,,履歴→操作セット
+R0404,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,保存した操作セット,select,select-one,,新しい操作セット,履歴→操作セット
+R0405,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,保存した操作セット 新しい操作セット,button,button,,,履歴→操作セット
+R0406,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,新しく作る,button,button,,,履歴→操作セット
+R0407,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,操作セットの名前,input,text,,,履歴→操作セット
+R0408,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,追加する操作,select,select-one,,元に戻す · 履歴 / やり直す · 履歴 / ブラシで描く · 描画 / 消しゴム · 描画 / スポイト · 色 / レイヤー画面 · レイヤー / 範囲を選択する · 編集 / 選択を解除する · 編集 / 作品全体を表示 · 表示 / 100%表示 · 表示 / 実画素の倍率 · 表示 / 表示の回転を戻す · 表示 / 左右反転して確認 · 表示 / 上下反転して確認 · 表示 / 画面を拡大 · 表示 / 画面を縮小 · 表示 / キャンバス移動 · 表示 / 選んだレイヤーだけ表示 · レイヤー / レイヤーをクリッピング · レイヤー / 透明部分を保護 · レイヤー / 直線定規の設定 · 描画 / 色の画面 · 色 / ブラシの設定 · 描画 / 作業欄を開閉 · 設定 / 集中表示を切り替える · 表示 / ブラシの一覧 · 設定 / 色の選択 · 設定 / 履歴 · 設定 / 作業欄の設定 · 設定 / 表示の設定 · 設定 / 参考資料ボード · 設定 / 素材庫 · 設定 / 操作セットを記録・再生 · 履歴・自動化 / 描画色 #1F2633 · 色 / 描画色 #FFFFFF · 色 / 不透明度を設定 · 実行時に入力 / レイヤー名を設定 · 実行時に入力,履歴→操作セット
+R0409,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,追加する操作 元に戻す · 履歴,button,button,,,履歴→操作セット
+R0410,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,操作を追加,button,button,,,履歴→操作セット
+R0411,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,操作の記録を開始,button,button,,,履歴→操作セット
+R0412,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,実行,button,button,,,履歴→操作セット
+R0413,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,実行を中止,button,button,,,履歴→操作セット
+R0414,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる,前回の表示操作を取り消す,button,button,,,履歴→操作セット
+R0415,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる/保存・共有,保存・共有,summary,,,,履歴→操作セット
+R0416,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる/保存・共有,保存,button,button,,,履歴→操作セット
+R0417,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる/保存・共有,操作セットを書き出す,button,button,,,履歴→操作セット
+R0418,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる/保存・共有,素材に登録,button,button,,,履歴→操作セット
+R0419,,app/rightDock/workspace/boxStack/automationBoxBody/よく使う操作をまとめる/保存・共有,削除,button,button,,,履歴→操作セット
+R0420,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置
+R0421,,app/rightDock/workspace/boxStack/作品,作品を開く,button,button,,,作品名→用紙と画像
+R0422,,app/rightDock/workspace/boxStack/作品,作品の操作,button,button,,,作品名→用紙と画像
+R0423,,app/rightDock/workspace/boxStack/作品,ドラッグで移動、矢印キーでも移動,button,button,,,作品名→用紙と画像
+R0424,,app/rightDock/workspace/boxStack/作品,元の位置へ,button,button,,,作品名→用紙と画像
+R0425,,app/rightDock/workspace/boxStack/documentBoxMoreMenu,折りたたむ,button,button,,,作品名→用紙と画像
+R0426,,app/rightDock/workspace/boxStack/documentBoxMoreMenu,開く,button,button,,,作品名→用紙と画像
+R0427,,app/rightDock/workspace/boxStack/documentBoxMoreMenu,パネルを持ち出す,button,button,,,作品名→用紙と画像
+R0428,,app/rightDock/workspace/boxStack/documentBoxMoreMenu,上へ移動,button,button,,,作品名→用紙と画像
+R0429,,app/rightDock/workspace/boxStack/documentBoxMoreMenu,下へ移動,button,button,,,作品名→用紙と画像
+R0430,newCanvasWidth,app/rightDock/workspace/boxStack/documentBoxBody,新しい作品の横幅（px）,input,number,1/8192/,,作品名→用紙と画像
+R0431,newCanvasHeight,app/rightDock/workspace/boxStack/documentBoxBody,新しい作品の縦幅（px）,input,number,1/8192/,,作品名→用紙と画像
+R0432,documentInfoOpen,app/rightDock/workspace/boxStack/documentBoxBody,作品情報,button,button,,,作品名→用紙と画像
+R0433,cropStart,app/rightDock/workspace/boxStack/documentBoxBody,切り抜き,button,button,,,作品名→用紙と画像
+R0434,restoreCropOutside,app/rightDock/workspace/boxStack/documentBoxBody,切り抜きの外側を復元,button,button,,,作品名→用紙と画像
+R0435,canvasResizeStart,app/rightDock/workspace/boxStack/documentBoxBody,キャンバスサイズを変更,button,button,,,作品名→用紙と画像
+R0436,imageResizeStart,app/rightDock/workspace/boxStack/documentBoxBody,画像の大きさを変更,button,button,,,作品名→用紙と画像
+R0437,,app/rightDock/workspace/boxStack/documentBoxBody,新規作成,button,button,,,作品名→用紙と画像
+R0438,,app/rightDock/workspace/boxStack/documentBoxBody,作品を開く,button,button,,,作品名→用紙と画像
+R0439,,app/rightDock/workspace/boxStack/documentBoxBody,作品を保存,button,button,,,作品名→用紙と画像
+R0440,,app/rightDock/workspace/boxStack/documentBoxBody,画像を書き出す,button,button,,,作品名→用紙と画像
+R0441,,app/rightDock/workspace/boxStack/documentBoxBody,自動保存から戻す,button,button,,,作品名→用紙と画像
+R0442,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,混色・水彩・修復,summary,,,,描く→絵の具・直す
+R0443,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,筆の作用,select,select-one,,色を引きずる / 筆でぼかす / 色を足して混ぜる / 水彩風 / 厚塗り風 / パステル風 / クローン / 修復ブラシ / 範囲パッチ,描く→絵の具・直す
+R0444,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,筆の作用 色を引きずる,button,button,,,描く→絵の具・直す
+R0445,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,参照元,select,select-one,,描画先のレイヤー / 見えている絵の全体 / 指定したレイヤー,描く→絵の具・直す
+R0446,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,参照元 描画先のレイヤー,button,button,,,描く→絵の具・直す
+R0447,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,採取するレイヤー,select,select-one,,選択してください,描く→絵の具・直す
+R0448,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,採取するレイヤー 選択してください,button,button,,,描く→絵の具・直す
+R0449,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,直径（px）,input,number,1/256/1,,描く→絵の具・直す
+R0450,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,強さ（%）,input,number,1/100/1,,描く→絵の具・直す
+R0451,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,顔料量・足す色の量（%）,input,number,0/100/1,,描く→絵の具・直す
+R0452,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,水量（%）,input,number,0/100/1,,描く→絵の具・直す
+R0453,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,新しいレイヤーに結果を置く,input,checkbox,,,描く→絵の具・直す
+R0454,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,次の一筆にも採取元との位置関係を保つ,input,checkbox,,,描く→絵の具・直す
+R0455,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,選択中の形を採取し、ドラッグの終点へコピー,input,checkbox,,,描く→絵の具・直す
+R0456,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,顔料・にじみ・紙,summary,,,,描く→絵の具→顔料・紙
+R0457,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,にじみ（%）,input,number,0/100/1,,描く→絵の具→顔料・紙
+R0458,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,水彩のふち（%）,input,number,0/100/1,,描く→絵の具→顔料・紙
+R0459,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,粒状感（%）,input,number,0/100/1,,描く→絵の具→顔料・紙
+R0460,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,紙目の大きさ（px）,input,number,1/32/1,,描く→絵の具→顔料・紙
+R0461,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,紙の吸収・かすれ（%）,input,number,0/100/1,,描く→絵の具→顔料・紙
+R0462,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,厚塗りの明るい盛り上がり（%）,input,number,0/100/1,,描く→絵の具→顔料・紙
+R0463,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,筆圧による水量の変化（%）,input,number,-100/100/1,,描く→絵の具→顔料・紙
+R0464,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,筆圧による顔料量の変化（%）,input,number,-100/100/1,,描く→絵の具→顔料・紙
+R0465,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,速さによる水量の変化（%）,input,number,-100/100/1,,描く→絵の具→顔料・紙
+R0466,,app/rightDock/workspace/boxStack/documentBoxBody/smudge/顔料・にじみ・紙,速さによる顔料量の変化（%）,input,number,-100/100/1,,描く→絵の具→顔料・紙
+R0467,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,元を指定,button,button,,,描く→直す
+R0468,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,キャンバスで使う,button,button,,,描く→直す
+R0469,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,パッチを確定,button,button,,,描く→直す
+R0470,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,パッチを取消,button,button,,,描く→直す
+R0471,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,筆を終了,button,button,,,描く→直す
+R0472,,app/rightDock/workspace/boxStack/documentBoxBody/smudge,混色・水彩を試し描き,button,button,,,描く→直す
+R0473,,app/rightDock/workspace/boxStack/documentBoxBody/pixels,1pxのドット絵,summary,,,,描く→画素
+R0474,,app/rightDock/workspace/boxStack/documentBoxBody/pixels,1pxで描く,button,button,,,描く→画素
+R0475,,app/rightDock/workspace/boxStack/documentBoxBody/pixels,1pxで消す,button,button,,,描く→画素
+R0476,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択範囲を編集,summary,,,,囲む→方法と境界
+R0477,,app/rightDock/workspace/boxStack/documentBoxBody/selection,四角形,button,button,,,囲む→方法と境界
+R0478,,app/rightDock/workspace/boxStack/documentBoxBody/selection,楕円,button,button,,,囲む→方法と境界
+R0479,,app/rightDock/workspace/boxStack/documentBoxBody/selection,投げ縄,button,button,,,囲む→方法と境界
+R0480,,app/rightDock/workspace/boxStack/documentBoxBody/selection,輪郭に吸い付く投げ縄,button,button,,,囲む→方法と境界
+R0481,,app/rightDock/workspace/boxStack/documentBoxBody/selection,多角形,button,button,,,囲む→方法と境界
+R0482,,app/rightDock/workspace/boxStack/documentBoxBody/selection,直前の点を戻す,button,button,,,囲む→方法と境界
+R0483,,app/rightDock/workspace/boxStack/documentBoxBody/selection,多角形を閉じる,button,button,,,囲む→方法と境界
+R0484,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選んでいる点を取り消す,button,button,,,囲む→方法と境界
+R0485,,app/rightDock/workspace/boxStack/documentBoxBody/selection,座標と大きさで四角く選ぶ,button,button,,,囲む→方法と境界
+R0486,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択範囲を組み合わせる方法,select,select-one,,新しい範囲に置き換える / 範囲を足す / 範囲を引く / 重なる部分だけ残す / 重なる部分だけ除く,囲む→方法と境界
+R0487,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択範囲を組み合わせる方法 新しい範囲に置き換える,button,button,,,囲む→方法と境界
+R0488,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択の境界を表示する（隠しても選択は有効）,input,checkbox,,,囲む→方法と境界
+R0489,,app/rightDock/workspace/boxStack/documentBoxBody/selection,指で選択範囲を描く（OFFなら指はキャンバス移動）,input,checkbox,,,囲む→方法と境界
+R0490,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択を筆で足す,button,button,,,囲む→足す・引く
+R0491,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択を筆で消す,button,button,,,囲む→足す・引く
+R0492,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択ブラシの太さ（px）,input,number,1/800/1,,囲む→足す・引く
+R0493,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択の濃さの数値,input,number,1/100/,,囲む→足す・引く
+R0494,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択の濃さを減らす,button,button,,,囲む→足す・引く
+R0495,workspace-slider-1,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択の濃さ,input,range,1/100/,,囲む→足す・引く
+R0496,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択の濃さを増やす,button,button,,,囲む→足す・引く
+R0497,,app/rightDock/workspace/boxStack/documentBoxBody/selection,縁の硬さの数値,input,number,0/100/,,囲む→足す・引く
+R0498,,app/rightDock/workspace/boxStack/documentBoxBody/selection,縁の硬さを減らす,button,button,,,囲む→足す・引く
+R0499,workspace-slider-2,app/rightDock/workspace/boxStack/documentBoxBody/selection,縁の硬さ,input,range,0/100/,,囲む→足す・引く
+R0500,,app/rightDock/workspace/boxStack/documentBoxBody/selection,縁の硬さを増やす,button,button,,,囲む→足す・引く
+R0501,,app/rightDock/workspace/boxStack/documentBoxBody/selection,自動選択に使う画像,select,select-one,,選択中のレイヤー / 見えている絵の合成,囲む→自動と修正
+R0502,,app/rightDock/workspace/boxStack/documentBoxBody/selection,自動選択に使う画像 選択中のレイヤー,button,button,,,囲む→自動と修正
+R0503,,app/rightDock/workspace/boxStack/documentBoxBody/selection,色の許容範囲の数値,input,number,0/100/1,,囲む→自動と修正
+R0504,,app/rightDock/workspace/boxStack/documentBoxBody/selection,色の許容範囲を減らす,button,button,,,囲む→自動と修正
+R0505,workspace-slider-3,app/rightDock/workspace/boxStack/documentBoxBody/selection,色の許容範囲,input,range,0/100/1,,囲む→自動と修正
+R0506,,app/rightDock/workspace/boxStack/documentBoxBody/selection,色の許容範囲を増やす,button,button,,,囲む→自動と修正
+R0507,,app/rightDock/workspace/boxStack/documentBoxBody/selection,つながった部分だけ選ぶ,input,checkbox,,,囲む→自動と修正
+R0508,,app/rightDock/workspace/boxStack/documentBoxBody/selection,明るさの下限,input,number,0/255/1,,囲む→自動と修正
+R0509,,app/rightDock/workspace/boxStack/documentBoxBody/selection,明るさの上限,input,number,0/255/1,,囲む→自動と修正
+R0510,,app/rightDock/workspace/boxStack/documentBoxBody/selection,色をタップして選ぶ,button,button,,,囲む→自動と修正
+R0511,,app/rightDock/workspace/boxStack/documentBoxBody/selection,明るさをタップして選ぶ,button,button,,,囲む→自動と修正
+R0512,,app/rightDock/workspace/boxStack/documentBoxBody/selection,線画で囲まれた部分を選ぶ,button,button,,,囲む→自動と修正
+R0513,,app/rightDock/workspace/boxStack/documentBoxBody/selection,レイヤーの描いた部分,button,button,,,囲む→自動と修正
+R0514,,app/rightDock/workspace/boxStack/documentBoxBody/selection,すべて選ぶ,button,button,,,囲む→自動と修正
+R0515,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択を解除,button,button,,,囲む→自動と修正
+R0516,,app/rightDock/workspace/boxStack/documentBoxBody/selection,直前を選び直す,button,button,,,囲む→自動と修正
+R0517,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択を反転,button,button,,,囲む→自動と修正
+R0518,,app/rightDock/workspace/boxStack/documentBoxBody/selection,境界だけ移動,button,button,,,囲む→自動と修正
+R0519,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選んだ絵そのものを移動,button,button,,,囲む→自動と修正
+R0520,,app/rightDock/workspace/boxStack/documentBoxBody/selection,範囲を広げる,button,button,,,囲む→自動と修正
+R0521,,app/rightDock/workspace/boxStack/documentBoxBody/selection,範囲を縮める,button,button,,,囲む→自動と修正
+R0522,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択の縁をぼかす,button,button,,,囲む→自動と修正
+R0523,,app/rightDock/workspace/boxStack/documentBoxBody/selection,境界だけ選ぶ,button,button,,,囲む→自動と修正
+R0524,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択だけ元に戻す,button,button,,,囲む→自動と修正
+R0525,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選択だけやり直す,button,button,,,囲む→自動と修正
+R0526,,app/rightDock/workspace/boxStack/documentBoxBody/selection,保存した選択範囲,select,select-one,,保存した範囲を選ぶ,囲む→自動と修正
+R0527,,app/rightDock/workspace/boxStack/documentBoxBody/selection,保存した選択範囲 保存した範囲を選ぶ,button,button,,,囲む→自動と修正
+R0528,,app/rightDock/workspace/boxStack/documentBoxBody/selection,名前を付けて保存,button,button,,,囲む→自動と修正
+R0529,,app/rightDock/workspace/boxStack/documentBoxBody/selection,選んだ保存を上書き,button,button,,,囲む→自動と修正
+R0530,,app/rightDock/workspace/boxStack/documentBoxBody/selection,保存した範囲を使う,button,button,,,囲む→自動と修正
+R0531,,app/rightDock/workspace/boxStack/documentBoxBody/selection,保存した範囲を削除,button,button,,,囲む→自動と修正
+R0532,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,リンク画像・埋め込み・同じ画像の複製,summary,,,,レイヤー→画像の出所
+R0533,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,元にする画像レイヤー,select,select-one,,,レイヤー→画像の出所
+R0534,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,元にする画像レイヤー 選択してください,button,button,,,レイヤー→画像の出所
+R0535,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,配置する座標を指定,input,checkbox,,,レイヤー→画像の出所
+R0536,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,左端 X（px）,input,number,0/8192/1,,レイヤー→画像の出所
+R0537,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,上端 Y（px）,input,number,0/8192/1,,レイヤー→画像の出所
+R0538,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,ファイルをリンクして配置,button,button,,,レイヤー→画像の出所
+R0539,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,ファイルを埋め込んで配置,button,button,,,レイヤー→画像の出所
+R0540,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,外部ファイルの更新を確認,button,button,,,レイヤー→画像の出所
+R0541,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,元ファイルを選び直す,button,button,,,レイヤー→画像の出所
+R0542,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,同じ画像を参照する複製を作る,button,button,,,レイヤー→画像の出所
+R0543,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,選んだ画像の位置を変更,button,button,,,レイヤー→画像の出所
+R0544,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,複製の元を選び直す,button,button,,,レイヤー→画像の出所
+R0545,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,選択レイヤーの現在の画像を埋め込む,button,button,,,レイヤー→画像の出所
+R0546,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,参照を解除して独立した描画レイヤーにする,button,button,,,レイヤー→画像の出所
+R0547,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,表示した候補を確定,button,button,,,レイヤー→画像の出所
+R0548,,app/rightDock/workspace/boxStack/documentBoxBody/リンク画像・埋め込み・同じ画像の複製,候補を取り消す,button,button,,,レイヤー→画像の出所
+R0549,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置,レイヤーの整列・均等配置,summary,,,,レイヤー→そろえる
+R0550,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置,並べ方,select,select-one,,左端をそろえる / 横の中心をそろえる / 右端をそろえる / 上端をそろえる / 縦の中心をそろえる / 下端をそろえる / 横に等間隔 / 縦に等間隔,レイヤー→そろえる
+R0551,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置,並べ方 左端をそろえる,button,button,,,レイヤー→そろえる
+R0552,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置,動かさない基準,select,select-one,,,レイヤー→そろえる
+R0553,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置,動かさない基準 選択してください,button,button,,,レイヤー→そろえる
+R0554,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置,複数選択したレイヤーを確認,button,button,,,レイヤー→そろえる
+R0555,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置,この位置に適用,button,button,,,レイヤー→そろえる
+R0556,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置,候補を取り消す,button,button,,,レイヤー→そろえる
+R0557,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,横へ移動（px）,input,number,-8192/8192/1,,レイヤー→まとめて動かす
+R0558,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,縦へ移動（px）,input,number,-8192/8192/1,,レイヤー→まとめて動かす
+R0559,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,横の倍率,input,number,-16/16/0.01,,レイヤー→まとめて動かす
+R0560,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,縦の倍率,input,number,-16/16/0.01,,レイヤー→まとめて動かす
+R0561,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,回転角度（°）,input,number,-360/360/0.5,,レイヤー→まとめて動かす
+R0562,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,画像の補間方法,select,select-one,,なめらか / ドット絵 / 縮小向け,レイヤー→まとめて動かす
+R0563,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,画像の補間方法 なめらか,button,button,,,レイヤー→まとめて動かす
+R0564,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,絵の種類（おすすめ用）,select,select-one,,一般的なイラスト / 線画 / ドット絵 / 写真,レイヤー→まとめて動かす
+R0565,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,絵の種類（おすすめ用） 一般的なイラスト,button,button,,,レイヤー→まとめて動かす
+R0566,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,おすすめを選ぶ,button,button,,,レイヤー→まとめて動かす
+R0567,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,まとめて変形する位置を確認,button,button,,,レイヤー→まとめて動かす
+R0568,,app/rightDock/workspace/boxStack/documentBoxBody/レイヤーの整列・均等配置/選択したレイヤーをまとめて変形,選択したレイヤーをまとめて変形する,button,button,,,レイヤー→まとめて動かす
+R0569,,app/rightDock/workspace/boxStack/documentBoxBody/transform,変形,summary,,,,囲む→動かす
+R0570,,app/rightDock/workspace/boxStack/documentBoxBody/transform,変形する対象,select,select-one,,レイヤー全体 / 選択した絵 / 選択の枠だけ,囲む→動かす
+R0571,,app/rightDock/workspace/boxStack/documentBoxBody/transform,変形する対象 レイヤー全体,button,button,,,囲む→動かす
+R0572,,app/rightDock/workspace/boxStack/documentBoxBody/transform,変形を始める,button,button,,,囲む→動かす
+R0573,,app/rightDock/workspace/boxStack/documentBoxBody/transform,縦横比を保つ,input,checkbox,,,囲む→動かす
+R0574,,app/rightDock/workspace/boxStack/documentBoxBody/transform,変形の方法,select,select-one,,移動・回転・拡縮・傾斜 / 自由変形・四隅 / 遠近・四隅 / 傾斜・辺をずらす / 遠近・強さで指定 / 網で曲げる / 囲いで曲げる / 中央を曲げる / ゆがみブラシ,囲む→動かす
+R0575,,app/rightDock/workspace/boxStack/documentBoxBody/transform,変形の方法 移動・回転・拡縮・傾斜,button,button,,,囲む→動かす
+R0576,,app/rightDock/workspace/boxStack/documentBoxBody/transform,変形後の画素,select,select-one,,なめらか / ドット絵向け / 縮小向け,囲む→動かす
+R0577,,app/rightDock/workspace/boxStack/documentBoxBody/transform,変形後の画素 なめらか,button,button,,,囲む→動かす
+R0578,,app/rightDock/workspace/boxStack/documentBoxBody/transform,絵の種類（おすすめ用）,select,select-one,,一般的なイラスト / 線画 / ドット絵 / 写真,囲む→動かす
+R0579,,app/rightDock/workspace/boxStack/documentBoxBody/transform,絵の種類（おすすめ用） 一般的なイラスト,button,button,,,囲む→動かす
+R0580,,app/rightDock/workspace/boxStack/documentBoxBody/transform,おすすめを選ぶ,button,button,,,囲む→動かす
+R0581,,app/rightDock/workspace/boxStack/documentBoxBody/transform,横の移動（px）,input,number,-8192/8192/0.5,,囲む→動かす
+R0582,,app/rightDock/workspace/boxStack/documentBoxBody/transform,縦の移動（px）,input,number,-8192/8192/0.5,,囲む→動かす
+R0583,,app/rightDock/workspace/boxStack/documentBoxBody/transform,横の倍率,input,number,-16/16/0.01,,囲む→動かす
+R0584,,app/rightDock/workspace/boxStack/documentBoxBody/transform,縦の倍率,input,number,-16/16/0.01,,囲む→動かす
+R0585,,app/rightDock/workspace/boxStack/documentBoxBody/transform,角度（°）,input,number,-360/360/0.1,,囲む→動かす
+R0586,,app/rightDock/workspace/boxStack/documentBoxBody/transform,傾き,input,number,-4/4/0.01,,囲む→動かす
+R0587,,app/rightDock/workspace/boxStack/documentBoxBody/transform,遠近の強さ,input,number,-0.79/0.79/0.01,,囲む→動かす
+R0588,,app/rightDock/workspace/boxStack/documentBoxBody/transform,曲げる方向・横（px）,input,number,-8192/8192/1,,囲む→動かす
+R0589,,app/rightDock/workspace/boxStack/documentBoxBody/transform,曲げる方向・縦（px）,input,number,-8192/8192/1,,囲む→動かす
+R0590,,app/rightDock/workspace/boxStack/documentBoxBody/transform,中心 X（px）,input,number,0/8192/0.5,,囲む→動かす
+R0591,,app/rightDock/workspace/boxStack/documentBoxBody/transform,中心 Y（px）,input,number,0/8192/0.5,,囲む→動かす
+R0592,,app/rightDock/workspace/boxStack/documentBoxBody/transform,ゆがみの半径（px）,input,number,1/4096/1,,囲む→動かす
+R0593,,app/rightDock/workspace/boxStack/documentBoxBody/transform,ゆがみの強さ,input,number,0/0.85/0.01,,囲む→動かす
+R0594,,app/rightDock/workspace/boxStack/documentBoxBody/transform/吸着,画素,input,checkbox,,,囲む→動かす→吸着
+R0595,,app/rightDock/workspace/boxStack/documentBoxBody/transform/吸着,キャンバスの端・中央,input,checkbox,,,囲む→動かす→吸着
+R0596,,app/rightDock/workspace/boxStack/documentBoxBody/transform/吸着,複数選択した他のレイヤー,input,checkbox,,,囲む→動かす→吸着
+R0597,,app/rightDock/workspace/boxStack/documentBoxBody/transform/吸着,定規の基準位置,input,checkbox,,,囲む→動かす→吸着
+R0598,,app/rightDock/workspace/boxStack/documentBoxBody/transform/吸着,吸着する距離（px）,input,number,0/64/,,囲む→動かす→吸着
+R0599,,app/rightDock/workspace/boxStack/documentBoxBody/transform/吸着,次の操作だけ吸着を解除,button,button,,,囲む→動かす→吸着
+R0600,,app/rightDock/workspace/boxStack/documentBoxBody/transform/四隅の位置（px）,左上 X,input,number,//.5,,囲む→動かす→遠近
+R0601,,app/rightDock/workspace/boxStack/documentBoxBody/transform/四隅の位置（px）,左上 Y,input,number,//.5,,囲む→動かす→遠近
+R0602,,app/rightDock/workspace/boxStack/documentBoxBody/transform/四隅の位置（px）,右上 X,input,number,//.5,,囲む→動かす→遠近
+R0603,,app/rightDock/workspace/boxStack/documentBoxBody/transform/四隅の位置（px）,右上 Y,input,number,//.5,,囲む→動かす→遠近
+R0604,,app/rightDock/workspace/boxStack/documentBoxBody/transform/四隅の位置（px）,右下 X,input,number,//.5,,囲む→動かす→遠近
+R0605,,app/rightDock/workspace/boxStack/documentBoxBody/transform/四隅の位置（px）,右下 Y,input,number,//.5,,囲む→動かす→遠近
+R0606,,app/rightDock/workspace/boxStack/documentBoxBody/transform/四隅の位置（px）,左下 X,input,number,//.5,,囲む→動かす→遠近
+R0607,,app/rightDock/workspace/boxStack/documentBoxBody/transform/四隅の位置（px）,左下 Y,input,number,//.5,,囲む→動かす→遠近
+R0608,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,点の配置・固定,button,button,,,囲む→動かす→網
+R0609,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,制御点,select,select-one,,,囲む→動かす→網
+R0610,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,制御点 選択してください,button,button,,,囲む→動かす→網
+R0611,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,この点を固定,input,checkbox,,,囲む→動かす→網
+R0612,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,X（px）,input,number,//.5,,囲む→動かす→網
+R0613,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,Y（px）,input,number,//.5,,囲む→動かす→網
+R0614,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,横方向の点の数,select,select-one,,2 / 3 / 4 / 5 / 6,囲む→動かす→網
+R0615,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,横方向の点の数 2,button,button,,,囲む→動かす→網
+R0616,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,縦方向の点の数,select,select-one,,2 / 3 / 4 / 5 / 6,囲む→動かす→網
+R0617,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,縦方向の点の数 2,button,button,,,囲む→動かす→網
+R0618,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,この点の次に追加,button,button,,,囲む→動かす→網
+R0619,,app/rightDock/workspace/boxStack/documentBoxBody/transform/網と囲いの制御点,追加した点を削除,button,button,,,囲む→動かす→網
+R0620,,app/rightDock/workspace/boxStack/documentBoxBody/transform/ゆがみブラシ,作用,select,select-one,,押す / 膨らませる / 縮める / 回す / なぞった場所を戻す / なぞった場所を保護 / 保護を消す,囲む→動かす→ゆがみ
+R0621,,app/rightDock/workspace/boxStack/documentBoxBody/transform/ゆがみブラシ,作用 押す,button,button,,,囲む→動かす→ゆがみ
+R0622,,app/rightDock/workspace/boxStack/documentBoxBody/transform/ゆがみブラシ,仮表示に保護した範囲を表示,input,checkbox,,,囲む→動かす→ゆがみ
+R0623,,app/rightDock/workspace/boxStack/documentBoxBody/transform,絵の上で位置を指定,button,button,,,囲む→動かす
+R0624,,app/rightDock/workspace/boxStack/documentBoxBody/transform,消失点を置く,button,button,,,囲む→動かす
+R0625,,app/rightDock/workspace/boxStack/documentBoxBody/transform,左右反転,button,button,,,囲む→動かす
+R0626,,app/rightDock/workspace/boxStack/documentBoxBody/transform,上下反転,button,button,,,囲む→動かす
+R0627,,app/rightDock/workspace/boxStack/documentBoxBody/transform,直前の調整を戻す,button,button,,,囲む→動かす
+R0628,,app/rightDock/workspace/boxStack/documentBoxBody/transform,調整をやり直す,button,button,,,囲む→動かす
+R0629,,app/rightDock/workspace/boxStack/documentBoxBody/transform,変形前を見る,input,checkbox,,,囲む→動かす
+R0630,,app/rightDock/workspace/boxStack/documentBoxBody/transform/元の絵と適用済みの変形,元の絵と適用済みの変形,summary,,,,囲む→動かす→原画と比較
+R0631,,app/rightDock/workspace/boxStack/documentBoxBody/transform/元の絵と適用済みの変形,元の絵に描く,button,button,,,囲む→動かす→原画と比較
+R0632,,app/rightDock/workspace/boxStack/documentBoxBody/transform/元の絵と適用済みの変形,元の絵の編集を戻す,button,button,,,囲む→動かす→原画と比較
+R0633,,app/rightDock/workspace/boxStack/documentBoxBody/transform/元の絵と適用済みの変形,元の絵の編集をやり直す,button,button,,,囲む→動かす→原画と比較
+R0634,,app/rightDock/workspace/boxStack/documentBoxBody/transform/元の絵と適用済みの変形,変形の上に描画用レイヤーを追加,button,button,,,囲む→動かす→原画と比較
+R0635,,app/rightDock/workspace/boxStack/documentBoxBody/transform/元の絵と適用済みの変形,変形を表示・非表示,button,button,,,囲む→動かす→原画と比較
+R0636,,app/rightDock/workspace/boxStack/documentBoxBody/transform/元の絵と適用済みの変形,元の絵に戻して変形を外す,button,button,,,囲む→動かす→原画と比較
+R0637,,app/rightDock/workspace/boxStack/documentBoxBody/transform/元の絵と適用済みの変形,適用済みの変形を画像に焼き込む,button,button,,,囲む→動かす→原画と比較
+R0638,,app/rightDock/workspace/boxStack/documentBoxBody/transform,取り消す,button,button,,,囲む→動かす→候補
+R0639,,app/rightDock/workspace/boxStack/documentBoxBody/transform,変形を適用,button,button,,,囲む→動かす→候補
+R0640,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,塗りつぶし・線画の領域,summary,,,,塗る→見る絵と塗る層
+R0641,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/参照と塗り先,参照する絵,select,select-one,,選んだレイヤー / 見えている絵の全体 / 指定するレイヤー / 指定する複数のレイヤー / ベクターのパス / ベクターの見た目,塗る→見る絵と塗る層
+R0642,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/参照と塗り先,参照する絵 選んだレイヤー,button,button,,,塗る→見る絵と塗る層
+R0643,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/参照と塗り先,参照するレイヤー,select,select-one,,選択してください / Layer 1,塗る→見る絵と塗る層
+R0644,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/参照と塗り先,参照するレイヤー 選択してください,button,button,,,塗る→見る絵と塗る層
+R0645,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/参照と塗り先,全体参照から外すレイヤー,select,select-one,,選択してください / Layer 1,塗る→見る絵と塗る層
+R0646,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/参照と塗り先,全体参照から外すレイヤー 選択してください,button,button,,,塗る→見る絵と塗る層
+R0647,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/参照と塗り先,Layer 1,input,checkbox,,,塗る→見る絵と塗る層
+R0648,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/参照と塗り先,塗る場所,select,select-one,,選んだレイヤー / 上の新しいレイヤー / 下の新しいレイヤー / 色の名前でレイヤーを作る,塗る→見る絵と塗る層
+R0649,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/参照と塗り先,塗る場所 選んだレイヤー,button,button,,,塗る→見る絵と塗る層
+R0650,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,塗る範囲,select,select-one,,同じ色 / 線をなぞって領域を指定 / 囲い全体 / 囲いの中の閉じた領域,塗る→面の条件
+R0651,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,塗る範囲 同じ色,button,button,,,塗る→面の条件
+R0652,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,色の近さ・線の濃さ（%）の数値,input,number,0/100/1,,塗る→面の条件
+R0653,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,色の近さ・線の濃さ（%）を減らす,button,button,,,塗る→面の条件
+R0654,workspace-slider-4,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,色の近さ・線の濃さ（%）,input,range,0/100/1,,塗る→面の条件
+R0655,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,色の近さ・線の濃さ（%）を増やす,button,button,,,塗る→面の条件
+R0656,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,埋める隙間（px）の数値,input,number,0/32/1,,塗る→面の条件
+R0657,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,埋める隙間（px）を減らす,button,button,,,塗る→面の条件
+R0658,workspace-slider-5,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,埋める隙間（px）,input,range,0/32/1,,塗る→面の条件
+R0659,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,埋める隙間（px）を増やす,button,button,,,塗る→面の条件
+R0660,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,塗りの拡張・縮小（px）の数値,input,number,-24/24/1,,塗る→面の条件
+R0661,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,塗りの拡張・縮小（px）を減らす,button,button,,,塗る→面の条件
+R0662,workspace-slider-6,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,塗りの拡張・縮小（px）,input,range,-24/24/1,,塗る→面の条件
+R0663,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/塗り方,塗りの拡張・縮小（px）を増やす,button,button,,,塗る→面の条件
+R0664,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,通常塗りも候補を確認してから適用,input,checkbox,,,塗る→面の条件
+R0665,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,透明度の違いの許容範囲（%）の数値,input,number,0/100/1,,塗る→面の条件
+R0666,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,透明度の違いの許容範囲（%）を減らす,button,button,,,塗る→面の条件
+R0667,workspace-slider-7,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,透明度の違いの許容範囲（%）,input,range,0/100/1,,塗る→面の条件
+R0668,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,透明度の違いの許容範囲（%）を増やす,button,button,,,塗る→面の条件
+R0669,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,輪郭を滑らかにする（1pxの薄い縁を追加）,input,checkbox,,,塗る→面の条件
+R0670,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,塗りの濃さ（%）の数値,input,number,0/100/1,,塗る→面の条件
+R0671,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,塗りの濃さ（%）を減らす,button,button,,,塗る→面の条件
+R0672,workspace-slider-8,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,塗りの濃さ（%）,input,range,0/100/1,,塗る→面の条件
+R0673,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,塗りの濃さ（%）を増やす,button,button,,,塗る→面の条件
+R0674,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,塗る先の画素の条件,select,select-one,,すべて / 透明な画素だけ / 指定した元の色に近い画素だけ,塗る→面の条件
+R0675,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,塗る先の画素の条件 すべて,button,button,,,塗る→面の条件
+R0676,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,塗り替えたい元の色,input,color,,,塗る→面の条件
+R0677,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,続いている部分だけ,input,checkbox,,,塗る→面の条件
+R0678,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,指定部分を透明にする,input,checkbox,,,塗る→面の条件
+R0679,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,表示中の絵から1枚を除外して参照,button,button,,,塗る→面の条件
+R0680,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,キャンバスで塗る,button,button,,,塗る→面と直前の塗り
+R0681,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,囲まれた領域だけ連続塗り,button,button,,,塗る→面と直前の塗り
+R0682,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,領域を選択範囲にする,button,button,,,塗る→面と直前の塗り
+R0683,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,座標で塗る場所を指定,button,button,,,塗る→面と直前の塗り
+R0684,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,直前の塗りを調整,button,button,,,塗る→面と直前の塗り
+R0685,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,計算を中止,button,button,,,塗る→面と直前の塗り
+R0686,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,キャンバス操作をやめる,button,button,,,塗る→面と直前の塗り
+R0687,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,線画の解析・細かい調整,summary,,,,塗る→境界を直す
+R0688,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,作品に保存した線画領域,select,select-one,,,塗る→境界を直す
+R0689,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,作品に保存した線画領域 選択してください,button,button,,,塗る→境界を直す
+R0690,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,解析の表示,select,select-one,,色分け / 境界と補完候補 / 外側と閉領域 / 囲まれた穴 / 元の線画,塗る→境界を直す
+R0691,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,解析の表示 色分け,button,button,,,塗る→境界を直す
+R0692,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,調べる領域の番号,input,number,1/1/1,,塗る→境界を直す
+R0693,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,つなぐ隣の領域,select,select-one,,,塗る→境界を直す
+R0694,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,つなぐ隣の領域 選択してください,button,button,,,塗る→境界を直す
+R0695,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,確認する箇所,select,select-one,,,塗る→境界を直す
+R0696,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,確認する箇所 選択してください,button,button,,,塗る→境界を直す
+R0697,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,拡張・縮小の角,select,select-one,,角を保つ / 角を丸める,塗る→境界を直す
+R0698,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,拡張・縮小の角 角を保つ,button,button,,,塗る→境界を直す
+R0699,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,補完と塗り残しの候補を表示,input,checkbox,,,塗る→境界を直す
+R0700,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,なぞりの幅（px）,input,number,1/25/1,,塗る→境界を直す
+R0701,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,色指示の線を表示,input,checkbox,,,塗る→境界を直す
+R0702,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,透明にする指示,input,checkbox,,,塗る→境界を直す
+R0703,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,取り消す色指示,select,select-one,,,塗る→境界を直す
+R0704,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,取り消す色指示 選択してください,button,button,,,塗る→境界を直す
+R0705,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,閉じた領域だけ,input,checkbox,,,塗る→境界を直す
+R0706,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,比較する解析結果を表示,input,checkbox,,,塗る→境界を直す
+R0707,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,塗る前を表示,input,checkbox,,,塗る→境界を直す
+R0708,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,直前の調整を終える,button,button,,,塗る→境界を直す
+R0709,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,線画を解析・更新,button,button,,,塗る→境界を直す
+R0710,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,ベクターのパスと見た目を比較,button,button,,,塗る→境界を直す
+R0711,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,線画領域を確定・保存,button,button,,,塗る→境界を直す
+R0712,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,保存した領域を使う,button,button,,,塗る→境界を直す
+R0713,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,色指示を描く,button,button,,,塗る→境界を直す
+R0714,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,選んだ色指示の色を変更,button,button,,,塗る→境界を直す
+R0715,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,選んだ色指示を移動,button,button,,,塗る→境界を直す
+R0716,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,選んだ色指示をキャンバスで直接ドラッグ,button,button,,,塗る→境界を直す
+R0717,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,選んだ色指示を取り消す,button,button,,,塗る→境界を直す
+R0718,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,色指示で塗る候補を作る,button,button,,,塗る→境界を直す
+R0719,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,色指示だけを保存,button,button,,,塗る→境界を直す
+R0720,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,境界線を足す,button,button,,,塗る→境界を直す
+R0721,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,境界線を切る,button,button,,,塗る→境界を直す
+R0722,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,選んだ二つの領域をつなぐ候補,button,button,,,塗る→境界を直す
+R0723,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,この領域の除外を切り替える,button,button,,,塗る→境界を直す
+R0724,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,見えている絵を参照して通常の色で塗る,button,button,,,塗る→境界を直す
+R0725,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,手直し・解析候補を取り消す,button,button,,,塗る→境界を直す
+R0726,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,次の隙間候補,button,button,,,塗る→境界を直す
+R0727,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,前の隙間候補,button,button,,,塗る→境界を直す
+R0728,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,キャンバスで隙間を調べる,button,button,,,塗る→境界を直す
+R0729,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,この接続を採用,button,button,,,塗る→境界を直す
+R0730,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill/線画の解析・細かい調整,この接続を取り消す,button,button,,,塗る→境界を直す
+R0731,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,塗り候補を取り消す,button,button,,,塗る→候補
+R0732,,app/rightDock/workspace/boxStack/documentBoxBody/smartFill,候補を適用,button,button,,,塗る→候補
+R0733,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,手描き線の形状補正,summary,,,,描く→この一筆→線の補正
+R0734,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,形状補正を使う,input,checkbox,,,描く→この一筆→線の補正
+R0735,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,ペンを止めて候補を出す,input,checkbox,,,描く→この一筆→線の補正
+R0736,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,候補が出るまで（ミリ秒）,input,number,250/2000/50,,描く→この一筆→線の補正
+R0737,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,直前の線を補正,button,button,,,描く→この一筆→線の補正
+R0738,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,選んだ補正を元の手描き線に戻す,button,button,,,描く→この一筆→線の補正
+R0739,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,候補の形,select,select-one,,直線 / 楕円 / 長方形,描く→この一筆→線の補正
+R0740,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,候補の形 直線,button,button,,,描く→この一筆→線の補正
+R0741,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,線幅（px）,input,number,0.1/4096/0.1,,描く→この一筆→線の補正
+R0742,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,回転（度）,input,number,-360/360/1,,描く→この一筆→線の補正
+R0743,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,大きさ（%）,input,number,1/400/1,,描く→この一筆→線の補正
+R0744,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,この形を適用,button,button,,,描く→この一筆→線の補正
+R0745,,app/rightDock/workspace/boxStack/documentBoxBody/手描き線の形状補正,取り消す,button,button,,,描く→この一筆→線の補正
+R0746,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,図形・グラデーション,summary,,,,形を作る→形と色の流れ
+R0747,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,描くもの,select,select-one,,図形 / グラデーション,形を作る→形と色の流れ
+R0748,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,描くもの 図形,button,button,,,形を作る→形と色の流れ
+R0749,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,形,select,select-one,,長方形 / 角丸長方形 / 多角形 / 楕円 / 直線・折れ線 / ベジェ曲線,形を作る→形と色の流れ
+R0750,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,形 長方形,button,button,,,形を作る→形と色の流れ
+R0751,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,保存する形式,select,select-one,,形を後から直せる図形 / ブラシで描き直せる画像,形を作る→形と色の流れ
+R0752,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,保存する形式 形を後から直せる図形,button,button,,,形を作る→形と色の流れ
+R0753,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,線幅（px）,input,number,0/4096/1,,形を作る→形と色の流れ
+R0754,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,角の丸み（px）,input,number,0/4096/0.5,,形を作る→形と色の流れ
+R0755,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,角の数,input,number,3/64/1,,形を作る→形と色の流れ
+R0756,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,線の色,input,color,,,形を作る→形と色の流れ
+R0757,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,内側の色,input,color,,,形を作る→形と色の流れ
+R0758,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,内側を塗る,input,checkbox,,,形を作る→形と色の流れ
+R0759,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,道筋を閉じる,input,checkbox,,,形を作る→形と色の流れ
+R0760,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,縦と横の長さをそろえる,input,checkbox,,,形を作る→形と色の流れ
+R0761,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,色の並びを反転,button,button,,,形を作る→形と色の流れ
+R0762,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,広がり方,select,select-one,,直線 / 放射 / 反射 / 角度,形を作る→形と色の流れ
+R0763,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,広がり方 直線,button,button,,,形を作る→形と色の流れ
+R0764,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,色の繰り返し,select,select-one,,端の色を延ばす / 同じ並びを繰り返す / 往復して繰り返す,形を作る→形と色の流れ
+R0765,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,色の繰り返し 端の色を延ばす,button,button,,,形を作る→形と色の流れ
+R0766,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,放射の縦横比（%、100で円）,input,number,1/10000/1,,形を作る→形と色の流れ
+R0767,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,形状追従に使う範囲,select,select-one,,レイヤーのマスク,形を作る→形と色の流れ
+R0768,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,形状追従に使う範囲 レイヤーのマスク,button,button,,,形を作る→形と色の流れ
+R0769,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,見比べる,select,select-one,,通常 / 形状に沿う候補 / 左右で比較,形を作る→形と色の流れ
+R0770,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,見比べる 通常,button,button,,,形を作る→形と色の流れ
+R0771,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,形状に沿う候補を採用する,input,checkbox,,,形を作る→形と色の流れ
+R0772,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,始点 X,input,number,-8192/16384/any,,形を作る→形と色の流れ
+R0773,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,始点 Y,input,number,-8192/16384/any,,形を作る→形と色の流れ
+R0774,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,終点 X,input,number,-8192/16384/any,,形を作る→形と色の流れ
+R0775,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,終点 Y,input,number,-8192/16384/any,,形を作る→形と色の流れ
+R0776,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,新しく作る,button,button,,,形を作る→形と色の流れ
+R0777,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,キャンバスで形や向きを指定,button,button,,,形を作る→形と色の流れ
+R0778,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,選んだレイヤーを編集,button,button,,,形を作る→形と色の流れ
+R0779,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,キャンバスで編集点を動かす,button,button,,,形を作る→形と色の流れ
+R0780,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,編集点の操作を終了,button,button,,,形を作る→形と色の流れ
+R0781,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,適用,button,button,,,形を作る→形と色の流れ
+R0782,,app/rightDock/workspace/boxStack/documentBoxBody/shapes,変更を取り消す,button,button,,,形を作る→形と色の流れ
+R0783,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,ベクター線・点の編集,summary,,,,形を作る→線と点
+R0784,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,全体の塗りをこの色にそろえる,button,button,,,形を作る→線と点
+R0785,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,選んだレイヤーに連続して描く,button,button,,,形を作る→線と点
+R0786,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,新しいレイヤーに連続して描く,button,button,,,形を作る→線と点
+R0787,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,連続作画を終了,button,button,,,形を作る→線と点
+R0788,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,線の色,input,color,,,形を作る→線と点
+R0789,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,内側の色,input,color,,,形を作る→線と点
+R0790,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,内側を塗る,input,checkbox,,,形を作る→線と点
+R0791,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,線を閉じる,input,checkbox,,,形を作る→線と点
+R0792,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,線幅（px）,input,number,0/4096/0.1,,形を作る→線と点
+R0793,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,線の見た目,select,select-one,,実線 / 破線 / 点線 / 筆圧で太さを変える,形を作る→線と点
+R0794,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,線の見た目 筆圧で太さを変える,button,button,,,形を作る→線と点
+R0795,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,編集する点の番号,input,number,1/4096/1,,形を作る→線と点
+R0796,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,この点の線幅（全体の線幅に対する%）,input,number,0/100/1,,形を作る→線と点
+R0797,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,点の X,input,number,-8192/16384/0.1,,形を作る→線と点
+R0798,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,点の Y,input,number,-8192/16384/0.1,,形を作る→線と点
+R0799,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,前の曲線ハンドル X,input,number,-8192/16384/0.1,,形を作る→線と点
+R0800,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,前の曲線ハンドル Y,input,number,-8192/16384/0.1,,形を作る→線と点
+R0801,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,次の曲線ハンドル X,input,number,-8192/16384/0.1,,形を作る→線と点
+R0802,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,次の曲線ハンドル Y,input,number,-8192/16384/0.1,,形を作る→線と点
+R0803,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,点を減らす許容幅（px）,input,number,0.1/80/0.1,,形を作る→線と点
+R0804,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,組み合わせるレイヤー,select,select-one,,,形を作る→線と点
+R0805,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,組み合わせるレイヤー 選択してください,button,button,,,形を作る→線と点
+R0806,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,直す元の形,select,select-one,,1つ目の形 / 2つ目の形,形を作る→線と点
+R0807,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,直す元の形 1つ目の形,button,button,,,形を作る→線と点
+R0808,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,演算結果を作ったら元の2レイヤーを隠す（Undoで戻せます）,input,checkbox,,,形を作る→線と点
+R0809,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,形の組み合わせ方,select,select-one,,重ね合わせる / 重なる部分だけ / 重なる部分を引く / 重ならない部分だけ,形を作る→線と点
+R0810,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,形の組み合わせ方 重ね合わせる,button,button,,,形を作る→線と点
+R0811,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/点・曲線の編集,選んだベクターを編集,button,button,,,形を作る→線と点
+R0812,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/点・曲線の編集,絵の上で点・曲線ハンドルを動かす,button,button,,,形を作る→線と点
+R0813,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/点・曲線の編集,選んだ点に曲線ハンドルを付ける,button,button,,,形を作る→線と点
+R0814,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/点・曲線の編集,この点の線幅を変更,button,button,,,形を作る→線と点
+R0815,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/点・曲線の編集,選んだ点の幅を絵の上で調整,button,button,,,形を作る→線と点
+R0816,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/点・曲線の編集,点と曲線ハンドルを更新,button,button,,,形を作る→線と点
+R0817,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/点・曲線の編集,選んだ点を角にする,button,button,,,形を作る→線と点
+R0818,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/点・曲線の編集,次の点との間に点を足す,button,button,,,形を作る→線と点
+R0819,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/点・曲線の編集,選んだ点を外す,button,button,,,形を作る→線と点
+R0820,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/点・曲線の編集,線の途中に幅の点を追加,button,button,,,形を作る→線と点
+R0821,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/線・交点の整理,線の区間を消す,button,button,,,形を作る→交点と結合
+R0822,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/線・交点の整理,線をまるごと消す,button,button,,,形を作る→交点と結合
+R0823,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/線・交点の整理,点を減らす,button,button,,,形を作る→交点と結合
+R0824,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/線・交点の整理,曲線をなめらかにする,button,button,,,形を作る→交点と結合
+R0825,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/線・交点の整理,選んだ点で線を分ける,button,button,,,形を作る→交点と結合
+R0826,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/線・交点の整理,別の線と端をつなぐ,button,button,,,形を作る→交点と結合
+R0827,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/線・交点の整理,交点まで消す,button,button,,,形を作る→交点と結合
+R0828,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,赤い範囲を消す,button,button,,,形を作る→交点と結合
+R0829,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,消去を取り消す,button,button,,,形を作る→交点と結合
+R0830,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/形を組み合わせる,演算前の形を直す,button,button,,,形を作る→交点と結合
+R0831,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/形を組み合わせる,元の形から演算を更新,button,button,,,形を作る→交点と結合
+R0832,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集/形を組み合わせる,2つの形を組み合わせる,button,button,,,形を作る→交点と結合
+R0833,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,作品に反映,button,button,,,形を作る→交点と結合
+R0834,,app/rightDock/workspace/boxStack/documentBoxBody/ベクター線・点の編集,候補を取り消す,button,button,,,形を作る→交点と結合
+R0835,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字,summary,,,,形を作る→文字
+R0836,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字を入力,textarea,textarea,,,形を作る→文字
+R0837,,app/rightDock/workspace/boxStack/documentBoxBody/文字,配置 X,input,number,-8192/16384/0.5,,形を作る→文字
+R0838,,app/rightDock/workspace/boxStack/documentBoxBody/文字,配置 Y,input,number,-8192/16384/0.5,,形を作る→文字
+R0839,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字サイズ（px）,input,number,1/4096/0.5,,形を作る→文字
+R0840,,app/rightDock/workspace/boxStack/documentBoxBody/文字,横書きの揃え方,select,select-one,,左 / 中央 / 右,形を作る→文字
+R0841,,app/rightDock/workspace/boxStack/documentBoxBody/文字,横書きの揃え方 左,button,button,,,形を作る→文字
+R0842,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字間隔（px）,input,number,-4096/4096/0.5,,形を作る→文字
+R0843,,app/rightDock/workspace/boxStack/documentBoxBody/文字,行間（文字サイズに対する倍率）,input,number,0.2/8/0.05,,形を作る→文字
+R0844,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字枠の幅（px、0で制限なし）,input,number,0/32768/1,,形を作る→文字
+R0845,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字枠の高さ（px、0で制限なし）,input,number,0/32768/1,,形を作る→文字
+R0846,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字の向き,select,select-one,,横書き / 縦書き,形を作る→文字
+R0847,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字の向き 横書き,button,button,,,形を作る→文字
+R0848,,app/rightDock/workspace/boxStack/documentBoxBody/文字,縦書きの2桁数字を横に並べる,input,checkbox,,,形を作る→文字
+R0849,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字の色,input,color,,,形を作る→文字
+R0850,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択した文字だけ書式を変える,summary,,,,形を作る→文字→部分指定
+R0851,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択部分の色,input,color,,,形を作る→文字→部分指定
+R0852,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択部分の文字サイズ（px）,input,number,1/4096/0.5,,形を作る→文字→部分指定
+R0853,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択部分の書体,select,select-one,,ゴシック / 明朝 / 等幅,形を作る→文字→部分指定
+R0854,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択部分の書体 ゴシック,button,button,,,形を作る→文字→部分指定
+R0855,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択した文字の色を変更,button,button,,,形を作る→文字→部分指定
+R0856,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択した文字のサイズを変更,button,button,,,形を作る→文字→部分指定
+R0857,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択した文字の書体を変更,button,button,,,形を作る→文字→部分指定
+R0858,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択した文字を太字に,button,button,,,形を作る→文字→部分指定
+R0859,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択した文字の太字を解除,button,button,,,形を作る→文字→部分指定
+R0860,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択した文字を斜体に,button,button,,,形を作る→文字→部分指定
+R0861,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択した文字の斜体を解除,button,button,,,形を作る→文字→部分指定
+R0862,,app/rightDock/workspace/boxStack/documentBoxBody/文字/選択した文字だけ書式を変える,選択部分の書式を解除,button,button,,,形を作る→文字→部分指定
+R0863,,app/rightDock/workspace/boxStack/documentBoxBody/文字,フォント,select,select-one,,,形を作る→文字→フォント
+R0864,,app/rightDock/workspace/boxStack/documentBoxBody/文字,フォント 選択してください,button,button,,,形を作る→文字→フォント
+R0865,,app/rightDock/workspace/boxStack/documentBoxBody/文字,端末のフォント,select,select-one,,ゴシック / 明朝 / 等幅,形を作る→文字→フォント
+R0866,,app/rightDock/workspace/boxStack/documentBoxBody/文字,端末のフォント ゴシック,button,button,,,形を作る→文字→フォント
+R0867,,app/rightDock/workspace/boxStack/documentBoxBody/文字,共有が許可されたフォントを作品ファイルに同梱,input,checkbox,,,形を作る→文字→フォント
+R0868,,app/rightDock/workspace/boxStack/documentBoxBody/文字,新しい文字,button,button,,,形を作る→文字→フォント
+R0869,,app/rightDock/workspace/boxStack/documentBoxBody/文字,選んだ文字を編集,button,button,,,形を作る→文字→フォント
+R0870,,app/rightDock/workspace/boxStack/documentBoxBody/文字,キャンバスで配置を指定,button,button,,,形を作る→文字→フォント
+R0871,,app/rightDock/workspace/boxStack/documentBoxBody/文字,フォントを読み込む,button,button,,,形を作る→文字→フォント
+R0872,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字を適用,button,button,,,形を作る→文字→フォント
+R0873,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字の変更を取り消す,button,button,,,形を作る→文字→フォント
+R0874,,app/rightDock/workspace/boxStack/documentBoxBody/文字,文字の輪郭をパスへ変換,button,button,,,形を作る→文字→フォント
+R0875,,app/rightDock/workspace/boxStack/documentBoxBody/文字,描画用レイヤーへ変換,button,button,,,形を作る→文字→フォント
+R0876,,app/rightDock/workspace/boxStack/documentBoxBody/文字,フォント取込,input,file,,,形を作る→文字→フォント
+R0877,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,定規・ガイド,summary,,,,描く→定規・ガイド
+R0878,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,作品の定規,select,select-one,,新しい定規,描く→定規・ガイド
+R0879,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,作品の定規 新しい定規,button,button,,,描く→定規・ガイド
+R0880,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,名前,input,text,,,描く→定規・ガイド
+R0881,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,種類,select,select-one,,直線 / 平行線 / 円 / 楕円 / 格子 / 等角図 / 一点透視 / 二点透視 / 三点透視,描く→定規・ガイド
+R0882,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,種類 直線,button,button,,,描く→定規・ガイド
+R0883,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,描くときに使う,input,checkbox,,,描く→定規・ガイド
+R0884,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,位置をロック,input,checkbox,,,描く→定規・ガイド
+R0885,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,定規を表示,input,checkbox,,,描く→定規・ガイド
+R0886,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,消しゴムにも使う,input,checkbox,,,描く→定規・ガイド
+R0887,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,選んだ定規を優先,input,checkbox,,,描く→定規・ガイド
+R0888,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,水平・垂直に吸着する,input,checkbox,,,描く→定規・ガイド
+R0889,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,角度（°）,input,number,-360/360/0.1,,描く→定規・ガイド
+R0890,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,横の半径（px）,input,number,1/8192/1,,描く→定規・ガイド
+R0891,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,縦の半径（px）,input,number,1/8192/1,,描く→定規・ガイド
+R0892,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,線の間隔（px）,input,number,1/4096/1,,描く→定規・ガイド
+R0893,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,吸着の強さ（%）,input,number,0/100/1,,描く→定規・ガイド
+R0894,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,吸着の範囲（px）,input,number,0/1024/1,,描く→定規・ガイド
+R0895,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,透視で使う方向,select,select-one,,第1消失点 / 第2消失点 / 第3消失点,描く→定規・ガイド
+R0896,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,透視で使う方向 第1消失点,button,button,,,描く→定規・ガイド
+R0897,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,中心・第1消失点 X,input,number,-100000/100000/0.1,,描く→定規・ガイド
+R0898,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,中心・第1消失点 Y,input,number,-100000/100000/0.1,,描く→定規・ガイド
+R0899,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,第2消失点 X,input,number,-100000/100000/0.1,,描く→定規・ガイド
+R0900,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,第2消失点 Y,input,number,-100000/100000/0.1,,描く→定規・ガイド
+R0901,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,第3消失点 X,input,number,-100000/100000/0.1,,描く→定規・ガイド
+R0902,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,第3消失点 Y,input,number,-100000/100000/0.1,,描く→定規・ガイド
+R0903,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,キャンバスで配置,button,button,,,描く→定規・ガイド
+R0904,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,位置・向きのハンドルを動かす,button,button,,,描く→定規・ガイド
+R0905,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,定規を確定,button,button,,,描く→定規・ガイド
+R0906,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,配置を取り消す,button,button,,,描く→定規・ガイド
+R0907,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,定規を削除,button,button,,,描く→定規・ガイド
+R0908,,app/rightDock/workspace/boxStack/documentBoxBody/rulers,次の一筆だけ吸着を解除,button,button,,,描く→定規・ガイド
+R0909,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,定規・図形のプリセット,summary,,,,描く→定規→見本
+R0910,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,プリセットの名前,input,text,,,描く→定規→見本
+R0911,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,素材庫のプリセット,select,select-one,,,描く→定規→見本
+R0912,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,素材庫のプリセット 選択してください,button,button,,,描く→定規→見本
+R0913,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,配置サイズ,select,select-one,,元の座標と大きさ / この作品の縦横に合わせる,描く→定規→見本
+R0914,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,配置サイズ 元の座標と大きさ,button,button,,,描く→定規→見本
+R0915,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,横の移動（px）,input,number,-100000/100000/0.1,,描く→定規→見本
+R0916,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,縦の移動（px）,input,number,-100000/100000/0.1,,描く→定規→見本
+R0917,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,定規セットを登録,button,button,,,描く→定規→見本
+R0918,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,選んだ図形を登録,button,button,,,描く→定規→見本
+R0919,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,配置をプレビュー,button,button,,,描く→定規→見本
+R0920,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,配置を確定,button,button,,,描く→定規→見本
+R0921,,app/rightDock/workspace/boxStack/documentBoxBody/定規・図形のプリセット,取消,button,button,,,描く→定規→見本
+R0922,,app/rightDock/workspace/boxStack/documentBoxBody/対称描画,対称描画,summary,,,,描く→定規→対称
+R0923,,app/rightDock/workspace/boxStack/documentBoxBody/対称描画,反映方法,select,select-one,,使わない / 鏡写し / 放射 / 万華鏡,描く→定規→対称
+R0924,,app/rightDock/workspace/boxStack/documentBoxBody/対称描画,反映方法 使わない,button,button,,,描く→定規→対称
+R0925,,app/rightDock/workspace/boxStack/documentBoxBody/対称描画,中心 X（px）,input,number,-16384/16384/0.5,,描く→定規→対称
+R0926,,app/rightDock/workspace/boxStack/documentBoxBody/対称描画,中心 Y（px）,input,number,-16384/16384/0.5,,描く→定規→対称
+R0927,,app/rightDock/workspace/boxStack/documentBoxBody/対称描画,基準の角度（°）,input,number,-360/360/0.5,,描く→定規→対称
+R0928,,app/rightDock/workspace/boxStack/documentBoxBody/対称描画,分割数,input,number,2/12/1,,描く→定規→対称
+R0929,,app/rightDock/workspace/boxStack/documentBoxBody/対称描画,消しゴムにも使う,input,checkbox,,,描く→定規→対称
+R0930,,app/rightDock/workspace/boxStack/documentBoxBody/対称描画,キャンバスで軸を置く,button,button,,,描く→定規→対称
+R0931,,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け,コピー・切り取り・貼り付け,summary,,,,囲む→渡す
+R0932,c06CopySelection,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/コピーする範囲,選択範囲をコピー,button,button,,,囲む→渡す
+R0933,c06CopyLayer,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/コピーする範囲,レイヤー全体をコピー,button,button,,,囲む→渡す
+R0934,c06CopyGroup,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/コピーする範囲,現在のグループをコピー,button,button,,,囲む→渡す
+R0935,c06CopyMerged,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/コピーする範囲,見えている絵をコピー,button,button,,,囲む→渡す
+R0936,c06CopyMergedSelection,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/コピーする範囲,選択範囲の見た目をコピー,button,button,,,囲む→渡す
+R0937,c06CutSelection,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/コピーする範囲,選択範囲を切り取る,button,button,,,囲む→渡す
+R0938,,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/コピーする範囲,文字レイヤーのコピーにフォントも含める（作品に同梱できるフォントのみ）,input,checkbox,,,囲む→渡す
+R0939,c06Paste,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/貼り付け,中央に貼り付け,button,button,,,囲む→渡す
+R0940,c06PasteInPlace,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/貼り付け,元の位置に貼り付け,button,button,,,囲む→渡す
+R0941,c06PastePreview,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/貼り付け,位置を見ながら貼り付け,button,button,,,囲む→渡す
+R0942,c06CopyPng,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/端末・ファイル,コピーをPNGで取り出す,button,button,,,囲む→渡す
+R0943,c06ImportImage,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/端末・ファイル,画像ファイルを貼り付け用に読む,button,button,,,囲む→渡す
+R0944,c06SystemCopy,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/端末・ファイル,端末へ画像をコピー,button,button,,,囲む→渡す
+R0945,c06SystemPaste,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け/端末・ファイル,端末から画像を読む,button,button,,,囲む→渡す
+R0946,c06ClipboardFile,app/rightDock/workspace/boxStack/documentBoxBody/コピー・切り取り・貼り付け,貼付ファイル,input,file,,,囲む→渡す
+R0947,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置
+R0948,,app/rightDock/workspace/boxStack/作業画面,作業画面を開く,button,button,,,設定→配置
+R0949,,app/rightDock/workspace/boxStack/作業画面,作業画面の操作,button,button,,,設定→配置
+R0950,,app/rightDock/workspace/boxStack/作業画面,ドラッグで移動、矢印キーでも移動,button,button,,,設定→配置
+R0951,,app/rightDock/workspace/boxStack/作業画面,元の位置へ,button,button,,,設定→配置
+R0952,,app/rightDock/workspace/boxStack/workspaceBoxMoreMenu,折りたたむ,button,button,,,設定→配置
+R0953,,app/rightDock/workspace/boxStack/workspaceBoxMoreMenu,開く,button,button,,,設定→配置
+R0954,,app/rightDock/workspace/boxStack/workspaceBoxMoreMenu,パネルを持ち出す,button,button,,,設定→配置
+R0955,,app/rightDock/workspace/boxStack/workspaceBoxMoreMenu,上へ移動,button,button,,,設定→配置
+R0956,,app/rightDock/workspace/boxStack/workspaceBoxMoreMenu,下へ移動,button,button,,,設定→配置
+R0957,c04BackgroundColor,app/rightDock/workspace/boxStack/workspaceBoxBody,背景色を選ぶ,input,color,,,設定→配置
+R0958,c04SwapColor,app/rightDock/workspace/boxStack/workspaceBoxBody,描画色と交換,button,button,,,設定→配置
+R0959,openEyedropperSettings,app/rightDock/workspace/boxStack/workspaceBoxBody,スポイトの設定,button,button,,,設定→配置
+R0960,,app/rightDock/workspace/boxStack/workspaceBoxBody,右側の幅の数値,input,number,288/440/,,設定→配置
+R0961,,app/rightDock/workspace/boxStack/workspaceBoxBody,右側の幅を減らす,button,button,,,設定→配置
+R0962,width,app/rightDock/workspace/boxStack/workspaceBoxBody,右側の幅,input,range,288/440/,,設定→配置
+R0963,,app/rightDock/workspace/boxStack/workspaceBoxBody,右側の幅を増やす,button,button,,,設定→配置
+R0964,narrower,app/rightDock/workspace/boxStack/workspaceBoxBody,狭く,button,button,,,設定→配置
+R0965,wider,app/rightDock/workspace/boxStack/workspaceBoxBody,広く,button,button,,,設定→配置
+R0966,resetWidth,app/rightDock/workspace/boxStack/workspaceBoxBody,元の幅,button,button,,,設定→配置
+R0967,hideWorkspace,app/rightDock/workspace/boxStack/workspaceBoxBody,右側を閉じる,button,button,,,設定→配置
+R0968,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,左のツール欄を編集,summary,,,,設定→操作の並び
+R0969,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,描画の基本操作のため表示を固定しています。,input,checkbox,,,設定→操作の並び
+R0970,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,上へ,button,button,,,設定→操作の並び
+R0971,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,下へ,button,button,,,設定→操作の並び
+R0972,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,描画の基本操作のため表示を固定しています。,input,checkbox,,,設定→操作の並び
+R0973,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,上へ,button,button,,,設定→操作の並び
+R0974,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,下へ,button,button,,,設定→操作の並び
+R0975,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,表示を切り替える,input,checkbox,,,設定→操作の並び
+R0976,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,上へ,button,button,,,設定→操作の並び
+R0977,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,下へ,button,button,,,設定→操作の並び
+R0978,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,表示を切り替える,input,checkbox,,,設定→操作の並び
+R0979,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,上へ,button,button,,,設定→操作の並び
+R0980,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,下へ,button,button,,,設定→操作の並び
+R0981,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,表示を切り替える,input,checkbox,,,設定→操作の並び
+R0982,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,上へ,button,button,,,設定→操作の並び
+R0983,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,下へ,button,button,,,設定→操作の並び
+R0984,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,表示を切り替える,input,checkbox,,,設定→操作の並び
+R0985,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,上へ,button,button,,,設定→操作の並び
+R0986,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,下へ,button,button,,,設定→操作の並び
+R0987,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,表示を切り替える,input,checkbox,,,設定→操作の並び
+R0988,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,上へ,button,button,,,設定→操作の並び
+R0989,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,下へ,button,button,,,設定→操作の並び
+R0990,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,表示を切り替える,input,checkbox,,,設定→操作の並び
+R0991,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,上へ,button,button,,,設定→操作の並び
+R0992,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,下へ,button,button,,,設定→操作の並び
+R0993,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,表示を切り替える,input,checkbox,,,設定→操作の並び
+R0994,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,上へ,button,button,,,設定→操作の並び
+R0995,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,下へ,button,button,,,設定→操作の並び
+R0996,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,表示を切り替える,input,checkbox,,,設定→操作の並び
+R0997,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,上へ,button,button,,,設定→操作の並び
+R0998,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,下へ,button,button,,,設定→操作の並び
+R0999,,app/rightDock/workspace/boxStack/workspaceBoxBody/左のツール欄を編集,初期の並びに戻す,button,button,,,設定→操作の並び
+R1000,,app/rightDock/workspace/boxStack/workspaceBoxBody,保存した作業場,select,select-one,,保存済みの配置はありません,設定→配置の保存と移送
+R1001,,app/rightDock/workspace/boxStack/workspaceBoxBody,保存した作業場 保存済みの配置はありません,button,button,,,設定→配置の保存と移送
+R1002,,app/rightDock/workspace/boxStack/workspaceBoxBody,保存する作業場の名前,input,text,,,設定→配置の保存と移送
+R1003,,app/rightDock/workspace/boxStack/workspaceBoxBody,この配置に戻す,button,submit,,,設定→配置の保存と移送
+R1004,,app/rightDock/workspace/boxStack/workspaceBoxBody,今の配置を保存,button,submit,,,設定→配置の保存と移送
+R1005,,app/rightDock/workspace/boxStack/workspaceBoxBody,用途に合わせた標準の配置,select,select-one,,線画 / 塗り / 色塗り / 写真・資料 / ドット絵 / 最小限,設定→配置の保存と移送
+R1006,,app/rightDock/workspace/boxStack/workspaceBoxBody,用途に合わせた標準の配置 線画,button,button,,,設定→配置の保存と移送
+R1007,,app/rightDock/workspace/boxStack/workspaceBoxBody,標準の配置を試す,button,button,,,設定→配置の保存と移送
+R1008,,app/rightDock/workspace/boxStack/workspaceBoxBody,左利き用に左右を入れ替える,input,checkbox,,,設定→配置の保存と移送
+R1009,,app/rightDock/workspace/boxStack/workspaceBoxBody,画面の表示をコンパクトにする,input,checkbox,,,設定→配置の保存と移送
+R1010,,app/rightDock/workspace/boxStack/workspaceBoxBody/設定の読み込み・書き出し,設定の読み込み・書き出し,summary,,,,設定→配置の保存と移送
+R1011,,app/rightDock/workspace/boxStack/workspaceBoxBody/設定の読み込み・書き出し,設定を読み込む,button,submit,,,設定→配置の保存と移送
+R1012,,app/rightDock/workspace/boxStack/workspaceBoxBody/設定の読み込み・書き出し,設定を書き出す,button,submit,,,設定→配置の保存と移送
+R1013,,app/rightDock/workspace/boxStack/workspaceBoxBody/設定の読み込み・書き出し,作業場とキー設定をまとめて読み込む,button,submit,,,設定→配置の保存と移送
+R1014,,app/rightDock/workspace/boxStack/workspaceBoxBody/設定の読み込み・書き出し,作業場とキー設定をまとめて書き出す,button,submit,,,設定→配置の保存と移送
+R1015,,app/rightDock/workspace/boxStack/workspaceBoxBody/削除・初期化,削除・初期化,summary,,,,設定→配置の保存と移送
+R1016,,app/rightDock/workspace/boxStack/workspaceBoxBody/削除・初期化,削除,button,submit,,,設定→配置の保存と移送
+R1017,,app/rightDock/workspace/boxStack/workspaceBoxBody/削除・初期化,初期配置に戻す,button,submit,,,設定→配置の保存と移送
+R1018,,app/rightDock/workspace/boxStack/workspaceBoxBody,設定取込 1,input,file,,,設定→配置の保存と移送
+R1019,,app/rightDock/workspace/boxStack/workspaceBoxBody,設定取込 2,input,file,,,設定→配置の保存と移送
+R1020,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,指・ペン・マウスの操作設定,summary,,,,設定→入力と確認
+R1021,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,指,select,select-one,,絵を動かす・拡大 / 描く,設定→入力と確認
+R1022,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,指 絵を動かす・拡大,button,button,,,設定→入力と確認
+R1023,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,ペン先,select,select-one,,描く / 絵を動かす / 色を取る,設定→入力と確認
+R1024,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,ペン先 描く,button,button,,,設定→入力と確認
+R1025,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,マウス左ボタン,select,select-one,,描く / 絵を動かす / 色を取る,設定→入力と確認
+R1026,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,マウス左ボタン 描く,button,button,,,設定→入力と確認
+R1027,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,ペン使用中の大きな手のひら入力を抑える,input,checkbox,,,設定→入力と確認
+R1028,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,ペンの消去ボタンで消す（対応端末のみ）,input,checkbox,,,設定→入力と確認
+R1029,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,接続した機器を確認,button,button,,,設定→入力と確認
+R1030,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,初期設定に戻す,button,button,,,設定→入力と確認
+R1031,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,登録する動作,select,select-one,,押している間だけ表示を移動 / 表示移動を切り替え / 消しゴムを切り替え / 一度だけ色を取る / 一度だけ元に戻す / 一度だけやり直す / 全体を表示,設定→入力と確認
+R1032,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,登録する動作 押している間だけ表示を移動,button,button,,,設定→入力と確認
+R1033,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,使う場面,select,select-one,,キャンバス全般 / 筆や消しゴムを使用中 / 選択・変形などを使用中,設定→入力と確認
+R1034,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,使う場面 キャンバス全般,button,button,,,設定→入力と確認
+R1035,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定,ペン・マウスのボタンを登録,button,button,,,設定→入力と確認
+R1036,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定/ペン入力の確認・筆圧の調整,ペン入力の確認・筆圧の調整,summary,,,,設定→入力と確認
+R1037,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定/ペン入力の確認・筆圧の調整,筆圧を拾い始める点（%）,input,number,0/95/1,,設定→入力と確認
+R1038,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定/ペン入力の確認・筆圧の調整,最大の強さとして扱う点（%）,input,number,5/100/1,,設定→入力と確認
+R1039,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定/ペン入力の確認・筆圧の調整,ペンの筆圧を一定値にする,input,checkbox,,,設定→入力と確認
+R1040,,app/rightDock/workspace/boxStack/workspaceBoxBody/指・ペン・マウスの操作設定/ペン入力の確認・筆圧の調整,一定時の強さ（%）,input,number,0/100/1,,設定→入力と確認
+R1041,,app/rightDock/workspace/boxStack/workspaceBoxBody/入力と筆跡の軌跡を比較,入力と筆跡の軌跡を比較,summary,,,,設定→入力と確認
+R1042,,app/rightDock/workspace/boxStack/workspaceBoxBody/指で戻す・やり直す,指で戻す・やり直す,summary,,,,設定→入力と確認
+R1043,,app/rightDock/workspace/boxStack/workspaceBoxBody/指で戻す・やり直す,二本指で短くタップして元に戻す,input,checkbox,,,設定→入力と確認
+R1044,,app/rightDock/workspace/boxStack/workspaceBoxBody/指で戻す・やり直す,三本指で短くタップしてやり直す,input,checkbox,,,設定→入力と確認
+R1045,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,画面の見やすさ・通知,summary,,,,設定→見やすさ
+R1046,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,操作画面の文字,select,select-one,,標準 / 大きい / さらに大きい,設定→見やすさ
+R1047,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,操作画面の文字 標準,button,button,,,設定→見やすさ
+R1048,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,操作ボタンの間隔と大きさ,select,select-one,,標準 / 詰める（PC） / ボタンを大きく,設定→見やすさ
+R1049,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,操作ボタンの間隔と大きさ 標準,button,button,,,設定→見やすさ
+R1050,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,操作と文字のコントラストを上げる,input,checkbox,,,設定→見やすさ
+R1051,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,画面の動きを減らす,input,checkbox,,,設定→見やすさ
+R1052,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,作品の色の見え方,select,select-one,,元の色 / グレー / 1型（赤の感度が低い場合） / 2型（緑の感度が低い場合） / 3型（青の感度が低い場合）,設定→見やすさ
+R1053,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,作品の色の見え方 元の色,button,button,,,設定→見やすさ
+R1054,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,ファイル作成時に音を鳴らす,input,checkbox,,,設定→見やすさ
+R1055,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,ファイル作成時に振動する,input,checkbox,,,設定→見やすさ
+R1056,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,通知を試す,button,button,,,設定→見やすさ
+R1057,,app/rightDock/workspace/boxStack/workspaceBoxBody/画面の見やすさ・通知,標準に戻す,button,button,,,設定→見やすさ
+R1058,,app/rightDock/workspace/boxStack/workspaceBoxBody/端末で使える操作と処理時間,端末で使える操作と処理時間,summary,,,,設定→端末
+R1059,,app/rightDock/workspace/boxStack/workspaceBoxBody/端末で使える操作と処理時間,画面の描画を軽くする（作品の画素数は保持）,input,checkbox,,,設定→端末
+R1060,,app/rightDock/workspace/boxStack/workspaceBoxBody/端末で使える操作と処理時間,現在の状態を確認,button,button,,,設定→端末
+R1061,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,キーボードのショートカットを設定,summary,,,,設定→キーの割当て
+R1062,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,登録する機能,select,select-one,,元に戻す · 履歴 / やり直す · 履歴 / ブラシで描く · 描画 / 消しゴム · 描画 / ぼかし・混色 · 描画 / スマート塗り · 描画 / 変形 · 編集 / レイヤーを移動 · 編集 / スポイト · 色 / レイヤーを追加 · レイヤー / レイヤー画面 · レイヤー / 作品ファイルを保存 · 保存 / 別名で作品を保存 · 保存 / 作品ファイルを開く · 保存 / 新しいキャンバス · 保存 / 自動保存から復元 · 保存 / PNG・JPEG・WebPで書き出す · 保存 / 範囲を選択する · 編集 / 選択を解除する · 編集 / 選択範囲をコピー · 編集 / レイヤーをコピー · 編集 / 見えている絵をコピー · 編集 / 選択範囲の合成をコピー · 編集 / 選択範囲を切り取る · 編集 / コピーした絵を中央へ貼り付け · 編集 / 元の位置に貼り付け · 編集 / 画像を端末のクリップボードへ · 編集 / 端末から画像を取り込む · 編集 / 画像ファイルを配置する · 編集 / 作品全体を表示 · 表示 / 100%表示 · 表示 / 実画素の倍率 · 表示 / 表示の回転を戻す · 表示 / 左右反転して確認 · 表示 / 上下反転して確認 · 表示 / 画面を拡大 · 表示 / 画面を縮小 · 表示 / キャンバス移動 · 表示 / レイヤーの合成モード · レイヤー / 選んだレイヤーだけ表示 · レイヤー / レイヤーをクリッピング · レイヤー / 透明部分を保護 · レイヤー / レイヤーを複数選択 · レイヤー / 作品の情報 · 作品 / 作品の大きさを変更 · 編集 / 直線定規の設定 · 描画 / 色の画面 · 色 / ブラシの設定 · 描画 / 作業欄を開閉 · 設定 / よく使う操作を開く · 設定 / 集中表示を切り替える · 表示 / 画面いっぱいに表示 · 表示 / ホーム画面 · 作品 / ブラシの一覧 · 設定 / 色の選択 · 設定 / 履歴 · 設定 / 作業欄の設定 · 設定 / 表示の設定 · 設定 / 参考資料ボード · 設定 / 素材庫 · 設定 / 操作セットを記録・再生 · 履歴・自動化 / 端末で使える操作と処理時間 · 設定 / 画面の見やすさを調整 · 設定 / 描画色 #1F2633 · 色 / 描画色 #FFFFFF · 色,設定→キーの割当て
+R1063,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,登録する機能 元に戻す · 履歴,button,button,,,設定→キーの割当て
+R1064,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,キーを押したときの動作,select,select-one,,一度だけ実行 / 押すたび切替 / 押している間だけ,設定→キーの割当て
+R1065,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,キーを押したときの動作 一度だけ実行,button,button,,,設定→キーの割当て
+R1066,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,キーボード上の位置を優先,input,checkbox,,,設定→キーの割当て
+R1067,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,キーを押して登録,button,button,,,設定→キーの割当て
+R1068,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,設定を初期状態に戻す,button,button,,,設定→キーの割当て
+R1069,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,キー設定を書き出す,button,button,,,設定→キーの割当て
+R1070,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,キー設定を読み込む,button,button,,,設定→キーの割当て
+R1071,,app/rightDock/workspace/boxStack/workspaceBoxBody/キーボードのショートカットを設定,ショートカット取込,input,file,,,設定→キーの割当て
+R1072,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,制作記録,summary,,,,作品名→制作記録
+R1073,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,最初のコマ,input,number,1/240/1,,作品名→制作記録
+R1074,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,最後のコマ,input,number,1/240/1,,作品名→制作記録
+R1075,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,1秒あたりのコマ,input,number,1/12/1,,作品名→制作記録
+R1076,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,画像の長辺（px）,select,select-one,,360 / 720 / 1080,作品名→制作記録
+R1077,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,画像の長辺（px） 360,button,button,,,作品名→制作記録
+R1078,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,最後の絵を止める秒数,input,number,0/10/0.5,,作品名→制作記録
+R1079,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,フレームの間隔,select,select-one,,一定の間隔 / 実際の間隔（最大6秒） / 長い休止を短縮,作品名→制作記録
+R1080,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,フレームの間隔 一定の間隔,button,button,,,作品名→制作記録
+R1081,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,動画に入れる透かし（任意）,input,text,,,作品名→制作記録
+R1082,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録/記録したコマの採用・除外,記録したコマの採用・除外,summary,,,,作品名→制作記録
+R1083,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録/記録したコマの採用・除外,除外したコマを記録一覧から外す,button,button,,,作品名→制作記録
+R1084,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,記録を開始,button,button,,,作品名→制作記録
+R1085,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,再生,button,button,,,作品名→制作記録
+R1086,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,WebMを書き出す,button,button,,,作品名→制作記録
+R1087,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,中止,button,button,,,作品名→制作記録
+R1088,,app/rightDock/workspace/boxStack/workspaceBoxBody/制作記録,制作記録を消去,button,button,,,作品名→制作記録
+R1089,,app/rightDock/workspace/boxStack,ドラッグで幅と高さを変更、矢印キーでも変更,button,button,,,設定→配置
+R1090,addLayerPage,app/rightDock/layerPage/レイヤー,レイヤーを追加,button,button,,,レイヤー→対象行
+R1091,layerSettingsTrigger,app/rightDock/layerPage/レイヤー,レイヤーの操作,button,button,,,レイヤー→対象行
+R1092,closeLayerPage,app/rightDock/layerPage/レイヤー,レイヤー画面を閉じる,button,button,,,レイヤー→対象行
+R1093,,app/rightDock/layerPage/layerPageList,Layer 1を非表示にする,button,button,,,レイヤー→対象行
+R1094,,app/rightDock/layerPage/layerPageList,Layer 1、選択中、描画先,button,button,,,レイヤー→対象行
+R1095,,app/rightDock/layerPage/layerPageList,Layer 1の名前を変更,button,button,,,レイヤー→対象行
+R1096,,app/rightDock/layerPage/layerPageList,Layer 1をロックする,button,button,,,レイヤー→対象行
+R1097,,app/rightDock/layerPage/layerPageList,Layer 1の順番を変更,button,button,,,レイヤー→対象行
+R1098,layerBlendChoice,app/rightDock/layerPage,合成モード,select,select-one,,通常 / 比較（暗） / 比較（明） / 乗算 / スクリーン / 焼き込みカラー / 覆い焼きカラー / ハードライト / オーバーレイ / ソフトライト / 差の絶対値 / 除外 / 焼き込み（リニア） / 加算（発光） / ビビッドライト / リニアライト / ピンライト / ハードミックス / 減算 / 除算 / 色相 / 彩度 / カラー / 輝度 / ディザ合成,レイヤー→合成・濃さ
+R1099,,app/rightDock/layerPage,合成モード 通常,button,button,,,レイヤー→合成・濃さ
+R1100,layerBlendMode,app/rightDock/layerPage,合成モード 通常,button,button,,,レイヤー→合成・濃さ
+R1101,,app/rightDock/layerPage,不透明度の数値,input,number,0/100/,,レイヤー→合成・濃さ
+R1102,,app/rightDock/layerPage,不透明度を減らす,button,button,,,レイヤー→合成・濃さ
+R1103,layerOpacity,app/rightDock/layerPage,不透明度,input,range,0/100/,,レイヤー→合成・濃さ
+R1104,,app/rightDock/layerPage,不透明度を増やす,button,button,,,レイヤー→合成・濃さ
+R1105,,app/rightDock/layerPage/layerActionsMenu,レイヤー操作に戻る,button,button,,,レイヤー→まとめて変更
+R1106,layerBatchShow,app/rightDock/layerPage/layerActionsMenu/layerBatchActions,表示,button,button,,,レイヤー→まとめて変更
+R1107,layerBatchHide,app/rightDock/layerPage/layerActionsMenu/layerBatchActions,非表示,button,button,,,レイヤー→まとめて変更
+R1108,layerBatchLock,app/rightDock/layerPage/layerActionsMenu/layerBatchActions,ロック,button,button,,,レイヤー→まとめて変更
+R1109,layerBatchUnlock,app/rightDock/layerPage/layerActionsMenu/layerBatchActions,ロック解除,button,button,,,レイヤー→まとめて変更
+R1110,layerBatchMerge,app/rightDock/layerPage/layerActionsMenu/layerBatchActions,まとめて結合,button,button,,,レイヤー→まとめて変更
+R1111,layerBatchDelete,app/rightDock/layerPage/layerActionsMenu/layerBatchActions,まとめて削除,button,button,,,レイヤー→まとめて変更
+R1112,layerBatchDestination,app/rightDock/layerPage/layerActionsMenu/layerBatchActions,移動先,button,button,,,レイヤー→まとめて変更
+R1113,layerBatchGroup,app/rightDock/layerPage/layerActionsMenu/layerBatchActions,グループ化,button,button,,,レイヤー→まとめて変更
+R1114,layerBatchUp,app/rightDock/layerPage/layerActionsMenu/layerBatchActions,まとめて上へ,button,button,,,レイヤー→まとめて変更
+R1115,layerBatchDown,app/rightDock/layerPage/layerActionsMenu/layerBatchActions,まとめて下へ,button,button,,,レイヤー→まとめて変更
+R1116,,app/rightDock/layerPage/layerActionsMenu/レイヤーを絞り込む,レイヤーを絞り込む,summary,,,,レイヤー→絞り込み・タグ
+R1117,layerSearch,app/rightDock/layerPage/layerActionsMenu/レイヤーを絞り込む,名前で検索,input,search,,,レイヤー→絞り込み・タグ
+R1118,layerTagFilter,app/rightDock/layerPage/layerActionsMenu/レイヤーを絞り込む,色タグで絞り込む,select,select-one,,すべて / タグなし / 赤 / オレンジ / 黄 / 緑 / 青 / 紫,レイヤー→絞り込み・タグ
+R1119,,app/rightDock/layerPage/layerActionsMenu/レイヤーを絞り込む,色タグで絞り込む すべて,button,button,,,レイヤー→絞り込み・タグ
+R1120,layerKindFilter,app/rightDock/layerPage/layerActionsMenu/レイヤーを絞り込む,種類で絞り込む,select,select-one,,すべて / 描画レイヤー / 白背景 / グループ,レイヤー→絞り込み・タグ
+R1121,,app/rightDock/layerPage/layerActionsMenu/レイヤーを絞り込む,種類で絞り込む すべて,button,button,,,レイヤー→絞り込み・タグ
+R1122,selectedLayerTag,app/rightDock/layerPage/layerActionsMenu,選択レイヤーの色タグ,select,select-one,,なし / 赤 / オレンジ / 黄 / 緑 / 青 / 紫,レイヤー→絞り込み・タグ
+R1123,,app/rightDock/layerPage/layerActionsMenu,選択レイヤーの色タグ なし,button,button,,,レイヤー→対象の操作
+R1124,selectedLayerName,app/rightDock/layerPage/layerActionsMenu,選択レイヤーの名前,input,text,,,レイヤー→対象の操作
+R1125,layerClipping,app/rightDock/layerPage/layerActionsMenu,下のレイヤーの絵がある範囲だけ表示します,button,button,,,レイヤー→対象の操作
+R1126,layerAlphaLock,app/rightDock/layerPage/layerActionsMenu,すでに描いた部分だけを塗り、不透明度は変えません,button,button,,,レイヤー→対象の操作
+R1127,layerFullLock,app/rightDock/layerPage/layerActionsMenu,レイヤー全体をロック,button,button,,,レイヤー→対象の操作
+R1128,layerContentLock,app/rightDock/layerPage/layerActionsMenu,内容をロック,button,button,,,レイヤー→対象の操作
+R1129,layerPositionLock,app/rightDock/layerPage/layerActionsMenu,位置をロック,button,button,,,レイヤー→対象の操作
+R1130,duplicateLayer,app/rightDock/layerPage/layerActionsMenu,複製,button,button,,,レイヤー→対象の操作
+R1131,mergeLayerDown,app/rightDock/layerPage/layerActionsMenu,下へ結合,button,button,,,レイヤー→対象の操作
+R1132,mergeVisibleLayers,app/rightDock/layerPage/layerActionsMenu,表示中を結合,button,button,,,レイヤー→対象の操作
+R1133,flattenLayerCopy,app/rightDock/layerPage/layerActionsMenu,統合コピー,button,button,,,レイヤー→対象の操作
+R1134,deleteLayer,app/rightDock/layerPage/layerActionsMenu,削除,button,button,,,レイヤー→対象の操作
+R1135,layerDestination,app/rightDock/layerPage/layerActionsMenu,移動先,button,button,,,レイヤー→対象の操作
+R1136,moveLayerUp,app/rightDock/layerPage/layerActionsMenu,一つ上へ,button,button,,,レイヤー→対象の操作
+R1137,moveLayerDown,app/rightDock/layerPage/layerActionsMenu,一つ下へ,button,button,,,レイヤー→対象の操作
+R1138,pickLayerOnCanvas,app/rightDock/layerPage/layerActionsMenu,絵からレイヤーを選ぶ,button,button,,,レイヤー→対象の操作
+R1139,layerSoloToggle,app/rightDock/layerPage/layerActionsMenu,選択レイヤーだけ表示,button,button,,,レイヤー→対象の操作
+R1140,layerBatchToggle,app/rightDock/layerPage/layerActionsMenu,複数選択,button,button,,,レイヤー→対象の操作
+R1141,layerGroupSelected,app/rightDock/layerPage/layerActionsMenu,フォルダにまとめる,button,button,,,レイヤー→対象の操作
+R1142,,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,レイヤーマスク,summary,,,,レイヤー→マスク
+R1143,maskThumbnail,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,このマスクを編集,button,button,,,レイヤー→マスク
+R1144,pixelMaskAdd,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,塗って隠すマスクを追加,button,button,,,レイヤー→マスク
+R1145,maskPathEdit,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,輪郭を手描き,button,button,,,レイヤー→マスク
+R1146,maskPointEdit,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,輪郭の点を動かす,button,button,,,レイヤー→マスク
+R1147,maskInspectOnly,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,マスクだけ見る,button,button,,,レイヤー→マスク
+R1148,maskInspectRed,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,赤を重ねて見る,button,button,,,レイヤー→マスク
+R1149,vectorMaskShape,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,形,select,select-one,,選択の形と濃さ / 長方形 / 楕円,レイヤー→マスク
+R1150,,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,形 選択の形と濃さ,button,button,,,レイヤー→マスク
+R1151,vectorMaskFromSelection,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,選択範囲から作成,button,button,,,レイヤー→マスク
+R1152,vectorMaskEnabled,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,有効,input,checkbox,,,レイヤー→マスク
+R1153,maskLinked,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,レイヤーと一緒に移動,input,checkbox,,,レイヤー→マスク
+R1154,vectorMaskInverted,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,内側と外側を反転,input,checkbox,,,レイヤー→マスク
+R1155,,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,濃さの数値,input,number,0/100/,,レイヤー→マスク
+R1156,,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,濃さを減らす,button,button,,,レイヤー→マスク
+R1157,vectorMaskDensity,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,濃さ,input,range,0/100/,,レイヤー→マスク
+R1158,,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,濃さを増やす,button,button,,,レイヤー→マスク
+R1159,vectorMaskApply,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,絵に適用,button,button,,,レイヤー→マスク
+R1160,vectorMaskRemove,app/rightDock/layerPage/layerActionsMenu/layerVectorMask,マスクを外す,button,button,,,レイヤー→マスク
+R1161,,app/rightDock/layerPage/layerActionsMenu/layerComps,表示案,summary,,,,レイヤー→表示案
+R1162,layerCompList,app/rightDock/layerPage/layerActionsMenu/layerComps,保存済み,select,select-one,,,レイヤー→表示案
+R1163,,app/rightDock/layerPage/layerActionsMenu/layerComps,保存済み 選択してください,button,button,,,レイヤー→表示案
+R1164,layerCompName,app/rightDock/layerPage/layerActionsMenu/layerComps,名前,input,text,,,レイヤー→表示案
+R1165,layerCompVisibility,app/rightDock/layerPage/layerActionsMenu/layerComps,表示,input,checkbox,,,レイヤー→表示案
+R1166,layerCompOpacity,app/rightDock/layerPage/layerActionsMenu/layerComps,不透明度,input,checkbox,,,レイヤー→表示案
+R1167,layerCompBlend,app/rightDock/layerPage/layerActionsMenu/layerComps,合成モード,input,checkbox,,,レイヤー→表示案
+R1168,layerCompSave,app/rightDock/layerPage/layerActionsMenu/layerComps,別の案として保存,button,button,,,レイヤー→表示案
+R1169,layerCompCompare,app/rightDock/layerPage/layerActionsMenu/layerComps,比較,button,button,,,レイヤー→表示案
+R1170,layerCompApply,app/rightDock/layerPage/layerActionsMenu/layerComps,適用,button,button,,,レイヤー→表示案
+R1171,layerCompUpdate,app/rightDock/layerPage/layerActionsMenu/layerComps,更新,button,button,,,レイヤー→表示案
+R1172,layerCompDelete,app/rightDock/layerPage/layerActionsMenu/layerComps,削除,button,button,,,レイヤー→表示案
+R1173,,app/rightDock/brushBoxDetails,ブラシ設定だけ閉じる,button,button,,,描く→筆跡→描き味
+R1174,,app/rightDock/brushBoxDetails/描き味を調整,描き味を調整,summary,,,,描く→筆跡→描き味
+R1175,showBrushSize,app/rightDock/brushBoxDetails/描き味を調整,ブラシの太さを確認,button,button,,,描く→筆跡→描き味
+R1176,brushFlowNumber,app/rightDock/brushBoxDetails/描き味を調整,塗りの強さの数値,input,number,0/100/1,,描く→筆跡→描き味
+R1177,,app/rightDock/brushBoxDetails/描き味を調整,塗りの強さを減らす,button,button,,,描く→筆跡→描き味
+R1178,brushFlow,app/rightDock/brushBoxDetails/描き味を調整,塗りの強さ,input,range,0/100/1,,描く→筆跡→描き味
+R1179,,app/rightDock/brushBoxDetails/描き味を調整,塗りの強さを増やす,button,button,,,描く→筆跡→描き味
+R1180,,app/rightDock/brushBoxDetails/描き味を調整,点の間隔の数値,input,number,1/100/1,,描く→筆跡→描き味
+R1181,,app/rightDock/brushBoxDetails/描き味を調整,点の間隔を減らす,button,button,,,描く→筆跡→描き味
+R1182,brushSpacing,app/rightDock/brushBoxDetails/描き味を調整,点の間隔,input,range,1/100/1,,描く→筆跡→描き味
+R1183,,app/rightDock/brushBoxDetails/描き味を調整,点の間隔を増やす,button,button,,,描く→筆跡→描き味
+R1184,,app/rightDock/brushBoxDetails/描き味を調整,筆圧変化の滑らかさの数値,input,number,0/100/1,,描く→筆跡→描き味
+R1185,,app/rightDock/brushBoxDetails/描き味を調整,筆圧変化の滑らかさを減らす,button,button,,,描く→筆跡→描き味
+R1186,brushPressure,app/rightDock/brushBoxDetails/描き味を調整,筆圧変化の滑らかさ,input,range,0/100/1,,描く→筆跡→描き味
+R1187,,app/rightDock/brushBoxDetails/描き味を調整,筆圧変化の滑らかさを増やす,button,button,,,描く→筆跡→描き味
+R1188,brushStabilizationNumber,app/rightDock/brushBoxDetails/描き味を調整,手ブレ補正の数値,input,number,0/100/1,,描く→筆跡→描き味
+R1189,,app/rightDock/brushBoxDetails/描き味を調整,手ブレ補正を減らす,button,button,,,描く→筆跡→描き味
+R1190,brushStabilization,app/rightDock/brushBoxDetails/描き味を調整,手ブレ補正,input,range,0/100/1,,描く→筆跡→描き味
+R1191,,app/rightDock/brushBoxDetails/描き味を調整,手ブレ補正を増やす,button,button,,,描く→筆跡→描き味
+R1192,,app/rightDock/brushBoxDetails/描き味を調整,紙の質感の数値,input,number,0/100/1,,描く→筆跡→描き味
+R1193,,app/rightDock/brushBoxDetails/描き味を調整,紙の質感を減らす,button,button,,,描く→筆跡→描き味
+R1194,brushTexture,app/rightDock/brushBoxDetails/描き味を調整,紙の質感,input,range,0/100/1,,描く→筆跡→描き味
+R1195,,app/rightDock/brushBoxDetails/描き味を調整,紙の質感を増やす,button,button,,,描く→筆跡→描き味
+R1196,brushAzimuth,app/rightDock/brushBoxDetails/描き味を調整,ペンの傾きによる回転,input,checkbox,,,描く→筆跡→描き味
+R1197,brushTwist,app/rightDock/brushBoxDetails/描き味を調整,ペンのひねりによる回転,input,checkbox,,,描く→筆跡→描き味
+R1198,brushStabilizationScope,app/rightDock/brushBoxDetails/描き味を調整,手ブレ補正の使い方,select,select-one,,このブラシ固有 / 全ブラシ共通の値,描く→筆跡→描き味
+R1199,,app/rightDock/brushBoxDetails/描き味を調整,手ブレ補正の使い方 このブラシ固有,button,button,,,描く→筆跡→描き味
+R1200,,app/rightDock/brushBoxDetails/描き味を調整,端末の筆圧感度の数値,input,number,0/100/1,,描く→筆跡→描き味
+R1201,,app/rightDock/brushBoxDetails/描き味を調整,端末の筆圧感度を減らす,button,button,,,描く→筆跡→描き味
+R1202,devicePressureSensitivity,app/rightDock/brushBoxDetails/描き味を調整,端末の筆圧感度,input,range,0/100/1,,描く→筆跡→描き味
+R1203,,app/rightDock/brushBoxDetails/描き味を調整,端末の筆圧感度を増やす,button,button,,,描く→筆跡→描き味
+R1204,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/筆圧に対する反応の曲線,筆圧に対する反応の曲線,summary,,,,描く→筆跡→筆圧曲線
+R1205,brushCurvePoint,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/筆圧に対する反応の曲線,点,select,select-one,,始点 / 終点,描く→筆跡→筆圧曲線
+R1206,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/筆圧に対する反応の曲線,点 終点,button,button,,,描く→筆跡→筆圧曲線
+R1207,brushCurveAdd,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/筆圧に対する反応の曲線,点を追加,button,button,,,描く→筆跡→筆圧曲線
+R1208,brushCurveDelete,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/筆圧に対する反応の曲線,点を削除,button,button,,,描く→筆跡→筆圧曲線
+R1209,brushCurveStraight,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/筆圧に対する反応の曲線,直線に戻す,button,button,,,描く→筆跡→筆圧曲線
+R1210,brushCurveX,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/筆圧に対する反応の曲線,入力 %,input,number,0/100/.01,,描く→筆跡→筆圧曲線
+R1211,brushCurveY,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/筆圧に対する反応の曲線,出力 %,input,number,0/100/.01,,描く→筆跡→筆圧曲線
+R1212,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,入り抜きの細かな調整,summary,,,,描く→筆跡→入り抜き
+R1213,brushFadeStartNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,入りの長さの数値,input,number,0/100/1,,描く→筆跡→入り抜き
+R1214,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,入りの長さを減らす,button,button,,,描く→筆跡→入り抜き
+R1215,brushFadeStart,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,入りの長さ,input,range,0/100/1,,描く→筆跡→入り抜き
+R1216,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,入りの長さを増やす,button,button,,,描く→筆跡→入り抜き
+R1217,brushFadeEndNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,抜きの長さの数値,input,number,0/100/1,,描く→筆跡→入り抜き
+R1218,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,抜きの長さを減らす,button,button,,,描く→筆跡→入り抜き
+R1219,brushFadeEnd,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,抜きの長さ,input,range,0/100/1,,描く→筆跡→入り抜き
+R1220,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,抜きの長さを増やす,button,button,,,描く→筆跡→入り抜き
+R1221,brushFadeMinNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,最小の太さの数値,input,number,0/100/1,,描く→筆跡→入り抜き
+R1222,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,最小の太さを減らす,button,button,,,描く→筆跡→入り抜き
+R1223,brushFadeMin,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,最小の太さ,input,range,0/100/1,,描く→筆跡→入り抜き
+R1224,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/入り抜きの細かな調整,最小の太さを増やす,button,button,,,描く→筆跡→入り抜き
+R1225,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,ブラシ先端,summary,,,,描く→筆跡→先端
+R1226,brushTipShape,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,先端の形,select,select-one,,丸 / 楕円 / 四角 / 毛束 / 星 / 葉 / 読み込んだ画像,描く→筆跡→先端
+R1227,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,先端の形 丸,button,button,,,描く→筆跡→先端
+R1228,brushTipFile,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,先端画像を読み込む（最大64 pxに縮小）,input,file,,,描く→筆跡→先端
+R1229,brushHardnessNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,輪郭の硬さの数値,input,number,0/100/1,,描く→筆跡→先端
+R1230,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,輪郭の硬さを減らす,button,button,,,描く→筆跡→先端
+R1231,brushHardness,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,輪郭の硬さ,input,range,0/100/1,,描く→筆跡→先端
+R1232,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,輪郭の硬さを増やす,button,button,,,描く→筆跡→先端
+R1233,brushTipAspectNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,縦横比の数値,input,number,1/100/1,,描く→筆跡→先端
+R1234,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,縦横比を減らす,button,button,,,描く→筆跡→先端
+R1235,brushTipAspect,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,縦横比,input,range,1/100/1,,描く→筆跡→先端
+R1236,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,縦横比を増やす,button,button,,,描く→筆跡→先端
+R1237,brushTipAngleNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,先端の角度の数値,input,number,-180/180/1,,描く→筆跡→先端
+R1238,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,先端の角度を減らす,button,button,,,描く→筆跡→先端
+R1239,brushTipAngle,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,先端の角度,input,range,-180/180/1,,描く→筆跡→先端
+R1240,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,先端の角度を増やす,button,button,,,描く→筆跡→先端
+R1241,brushTipFollow,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ブラシ先端,線の向きに合わせて先端を回す,input,checkbox,,,描く→筆跡→先端
+R1242,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,紙の質感,summary,,,,描く→筆跡→紙
+R1243,brushTextureKind,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様,select,select-one,,紙 / 粒状 / 斜線 / 読み込んだ画像,描く→筆跡→紙
+R1244,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様 紙,button,button,,,描く→筆跡→紙
+R1245,brushTextureFile,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,紙の質感に使う画像（最大64 pxに縮小）,input,file,,,描く→筆跡→紙
+R1246,brushTextureSpace,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様の固定先,select,select-one,,用紙 / ブラシ先端,描く→筆跡→紙
+R1247,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様の固定先 用紙,button,button,,,描く→筆跡→紙
+R1248,brushTextureScaleNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様の細かさの数値,input,number,0.1/64/0.1,,描く→筆跡→紙
+R1249,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様の細かさを減らす,button,button,,,描く→筆跡→紙
+R1250,brushTextureScale,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様の細かさ,input,range,0.1/64/0.1,,描く→筆跡→紙
+R1251,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様の細かさを増やす,button,button,,,描く→筆跡→紙
+R1252,brushTextureRotationNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様の角度の数値,input,number,-180/180/1,,描く→筆跡→紙
+R1253,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様の角度を減らす,button,button,,,描く→筆跡→紙
+R1254,brushTextureRotation,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様の角度,input,range,-180/180/1,,描く→筆跡→紙
+R1255,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/紙の質感,模様の角度を増やす,button,button,,,描く→筆跡→紙
+R1256,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,手ブレ補正の詳細,summary,,,,描く→筆跡→手ブレ補正
+R1257,brushStabilizationFastNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,速く動かしたときの補正の数値,input,number,0/100/1,,描く→筆跡→手ブレ補正
+R1258,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,速く動かしたときの補正を減らす,button,button,,,描く→筆跡→手ブレ補正
+R1259,brushStabilizationFast,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,速く動かしたときの補正,input,range,0/100/1,,描く→筆跡→手ブレ補正
+R1260,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,速く動かしたときの補正を増やす,button,button,,,描く→筆跡→手ブレ補正
+R1261,brushStabilizationMode,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,速いときの補正の方向,select,select-one,,速いほど強くする / 速いほど弱くする,描く→筆跡→手ブレ補正
+R1262,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,速いときの補正の方向 速いほど強くする,button,button,,,描く→筆跡→手ブレ補正
+R1263,brushPrediction,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,先端の動きを予測して表示する,input,checkbox,,,描く→筆跡→手ブレ補正
+R1264,brushWidthChangeNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,太さ変化の上限の数値,input,number,0/16/.25,,描く→筆跡→手ブレ補正
+R1265,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,筆圧による太さの急変を抑えるを減らす,button,button,,,描く→筆跡→手ブレ補正
+R1266,brushWidthChange,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,筆圧による太さの急変を抑える,input,range,0/16/.25,,描く→筆跡→手ブレ補正
+R1267,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/手ブレ補正の詳細,筆圧による太さの急変を抑えるを増やす,button,button,,,描く→筆跡→手ブレ補正
+R1268,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/粒の散らばり,粒の散らばり,summary,,,,描く→筆跡→散布
+R1269,brushScatterEnabled,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/粒の散らばり,粒を散らして描く,input,checkbox,,,描く→筆跡→散布
+R1270,brushScatterRadiusNumber,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/粒の散らばり,散らばる範囲の数値,input,number,0/200/1,,描く→筆跡→散布
+R1271,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/粒の散らばり,散らばる範囲を減らす,button,button,,,描く→筆跡→散布
+R1272,brushScatterRadius,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/粒の散らばり,散らばる範囲,input,range,0/200/1,,描く→筆跡→散布
+R1273,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/粒の散らばり,散らばる範囲を増やす,button,button,,,描く→筆跡→散布
+R1274,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定,ペンの動きに反応する設定,summary,,,,描く→筆跡→入力との連動
+R1275,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定/brushDynamicsList,反応する入力 1,select,select-one,,筆圧 / ペンの速さ / ペンの傾き / ペンの向き / ペンのひねり / 線の向き / 描いた距離 / 経過時間 / ランダム,描く→筆跡→入力との連動
+R1276,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定/brushDynamicsList,反応する入力 1 筆圧,button,button,,,描く→筆跡→入力との連動
+R1277,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定/brushDynamicsList,変化するもの 1,select,select-one,,太さ / 濃さ / 塗りの量 / 間隔 / 先端の角度 / 先端の縦横比 / 散らばる範囲 / 粒の密度 / 紙の質感 / 色相 / 彩度 / 明度,描く→筆跡→入力との連動
+R1278,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定/brushDynamicsList,変化するもの 1 太さ,button,button,,,描く→筆跡→入力との連動
+R1279,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定/brushDynamicsList,最小の反応 1,input,number,0/100/0.1,,描く→筆跡→入力との連動
+R1280,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定/brushDynamicsList,最大の反応 1,input,number,0/100/0.1,,描く→筆跡→入力との連動
+R1281,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定/brushDynamicsList,反応設定 1 の強弱を反転,button,button,,,描く→筆跡→入力との連動
+R1282,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定/brushDynamicsList,反応設定 1 を削除,button,button,,,描く→筆跡→入力との連動
+R1283,brushDynamicsSource,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定,反応させる入力,select,select-one,,筆圧 / ペンの速さ / ペンの傾き / ペンの向き / ペンのひねり / 線の向き / 描いた距離 / 経過時間 / ランダム,描く→筆跡→入力との連動
+R1284,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定,反応させる入力 筆圧,button,button,,,描く→筆跡→入力との連動
+R1285,brushDynamicsTarget,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定,変える対象,select,select-one,,太さ / 濃さ / 塗りの量 / 間隔 / 先端の角度 / 先端の縦横比 / 散らばる範囲 / 粒の密度 / 紙の質感 / 色相 / 彩度 / 明度,描く→筆跡→入力との連動
+R1286,,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定,変える対象 太さ,button,button,,,描く→筆跡→入力との連動
+R1287,brushDynamicsAdd,app/rightDock/brushBoxDetails/描き味を調整/brushEditorAdvanced/ペンの動きに反応する設定,反応を追加,button,button,,,描く→筆跡→入力との連動
+R1288,force,app/rightDock/brushBoxDetails/描き味を調整,強制入り抜き,input,checkbox,,,設定→ペン・指
+R1289,,app/rightDock/brushBoxDetails/ペン・指の設定,ペン・指の設定,summary,,,,設定→ペン・指
+R1290,finger,app/rightDock/brushBoxDetails/ペン・指の設定,指で描く,input,checkbox,,,設定→ペン・指
+R1291,palmGuard,app/rightDock/brushBoxDetails/ペン・指の設定,ペン使用中に手のひらの接触を抑える,input,checkbox,,,設定→ペン・指
+R1292,penBarrelErase,app/rightDock/brushBoxDetails/ペン・指の設定,対応ペンの横ボタンを押しながら消す,input,checkbox,,,設定→ペン・指
+R1293,eraserSizeLink,app/rightDock/brushBoxDetails/ペン・指の設定,一時消しゴムをブラシと同じ太さにする,input,checkbox,,,設定→ペン・指
+R1294,brushCursorEnabled,app/rightDock/brushBoxDetails/ペン・指の設定,ブラシの輪郭と中心を表示,input,checkbox,,,設定→ペン・指
+R1295,,app/rightDock/effectsBoxDetails,色と階調の設定だけ閉じる,button,button,,,整える→階調
+R1296,,app/rightDock/effectsBoxDetails,見比べる,select,select-one,,反映後 / 反映前 / 左が反映前・右が反映後,整える→階調
+R1297,,app/rightDock/effectsBoxDetails,見比べる 反映後,button,button,,,整える→階調
+R1298,,app/rightDock/effectsBoxDetails/階調・色の詳しい確認,階調・色の詳しい確認,summary,,,,整える→階調
+R1299,,app/rightDock/effectsBoxDetails/階調・色の詳しい確認,階調数,input,number,2/256/1,,整える→階調
+R1300,,app/rightDock/effectsBoxDetails/階調・色の詳しい確認,色の段差を目立ちにくくする,input,checkbox,,,整える→階調
+R1301,,app/rightDock/effectsBoxDetails/階調・色の詳しい確認,元の明るさを1段階ずつ確認の数値,input,number,0/255/1,,整える→階調
+R1302,,app/rightDock/effectsBoxDetails/階調・色の詳しい確認,元の明るさを1段階ずつ確認を減らす,button,button,,,整える→階調
+R1303,workspace-slider-9,app/rightDock/effectsBoxDetails/階調・色の詳しい確認,元の明るさを1段階ずつ確認,input,range,0/255/1,,整える→階調
+R1304,,app/rightDock/effectsBoxDetails/階調・色の詳しい確認,元の明るさを1段階ずつ確認を増やす,button,button,,,整える→階調
+R1305,,app/rightDock/effectsBoxDetails,停止点の色をパレットへ追加,button,button,,,整える→階調
+R1306,,app/rightDock/effectsBoxDetails,取り消す,button,button,,,整える→階調
+R1307,,app/rightDock/effectsBoxDetails,確定,button,button,,,整える→階調
+R1308,compactUndo,app,元に戻す,button,button,,,履歴・表示
+R1309,compactRedo,app,やり直す,button,button,,,履歴・表示
+R1310,drawer,app,drawer,button,button,,,履歴・表示
+R1311,layersPage,app,layersPage,button,button,,,履歴・表示
+R1312,exportFormat,app/exportDialog/exportForm,画像の種類,select,select-one,,PNG（透明な背景を保持） / JPEG（背景を白にする） / WebP（透明な背景を保持）,書き出す→画像
+R1313,,app/exportDialog/exportForm,画像の種類 PNG（透明な背景を保持）,button,button,,,書き出す→画像
+R1314,,app/exportDialog/exportForm/exportQualityRow,画質の数値,input,number,1/100/1,,書き出す→画像
+R1315,,app/exportDialog/exportForm/exportQualityRow,画質を減らす,button,button,,,書き出す→画像
+R1316,exportQuality,app/exportDialog/exportForm/exportQualityRow,画質,input,range,1/100/1,,書き出す→画像
+R1317,,app/exportDialog/exportForm/exportQualityRow,画質を増やす,button,button,,,書き出す→画像
+R1318,exportLayerScope,app/exportDialog/exportForm/exportLayerScopeRow,書き出す範囲,select,select-one,,作品の表示どおり / 単独表示レイヤーだけ / 選択中のレイヤー / 選択範囲を切り出す,書き出す→画像
+R1319,,app/exportDialog/exportForm/exportLayerScopeRow,書き出す範囲 作品の表示どおり,button,button,,,書き出す→画像
+R1320,exportPixelScale,app/exportDialog/exportForm,画素を保って拡大（整数倍）,input,number,1/8/1,,書き出す→画像
+R1321,exportDpi,app/exportDialog/exportForm/exportDpiRow,作品のDPIを入れる,input,checkbox,,,書き出す→画像
+R1322,exportLosslessWebp,app/exportDialog/exportForm/exportWebpMode,可逆圧縮（画素を保つ）,input,checkbox,,,書き出す→画像
+R1323,,app/exportDialog/exportForm/exportPngMetadata,色とファイル情報,summary,,,,書き出す→色と情報
+R1324,exportIncludeIcc,app/exportDialog/exportForm/exportPngMetadata,ICCを埋め込む,input,checkbox,,,書き出す→色と情報
+R1325,exportColorProfile,app/exportDialog/exportForm/exportPngMetadata,出力用RGB ICC（任意）,input,file,,,書き出す→色と情報
+R1326,exportIncludeAuthor,app/exportDialog/exportForm/exportPngMetadata,作品の作者名を含める,input,checkbox,,,書き出す→色と情報
+R1327,exportCopyright,app/exportDialog/exportForm/exportPngMetadata,権利表示（任意）,input,text,,,書き出す→色と情報
+R1328,,app/exportDialog/exportForm/exportPngMetadata,元画像の位置情報を含める,input,checkbox,,,書き出す→色と情報
+R1329,,app/exportDialog/exportForm/書き出し設定を保存・読み込み,書き出し設定を保存・読み込み,summary,,,,書き出す→見本と比較
+R1330,rasterExportPreset,app/exportDialog/exportForm/書き出し設定を保存・読み込み,保存済みの設定,select,select-one,,,書き出す→見本と比較
+R1331,,app/exportDialog/exportForm/書き出し設定を保存・読み込み,保存済みの設定 選択してください,button,button,,,書き出す→見本と比較
+R1332,rasterExportPresetSave,app/exportDialog/exportForm/書き出し設定を保存・読み込み,名前を付けて保存,button,button,,,書き出す→見本と比較
+R1333,rasterExportPresetRemove,app/exportDialog/exportForm/書き出し設定を保存・読み込み,選んだ設定を削除,button,button,,,書き出す→見本と比較
+R1334,exportCompareRaster,app/exportDialog/exportForm,中央を原寸で比較,button,button,,,書き出す→見本と比較
+R1335,exportCancel,app/exportDialog/exportForm,閉じる,button,button,,,書き出す→見本と比較
+R1336,exportRun,app/exportDialog/exportForm,書き出す,button,button,,,書き出す→見本と比較
+R1337,,app/exportDialog/exportForm,レイヤーを別々の画像に書き出す,button,button,,,書き出す→見本と比較
+R1338,exchangeExport,app/exportDialog/exportForm,PSDなどで書き出す,button,button,,,書き出す→見本と比較
+R1339,geometryWidth,app/geometryDialog/作品を変更,横幅（px）,input,number,1/8192/1,,作品名→用紙と画像の大きさ
+R1340,geometryHeight,app/geometryDialog/作品を変更,高さ（px）,input,number,1/8192/1,,作品名→用紙と画像の大きさ
+R1341,geometryKeepOutside,app/geometryDialog/作品を変更,切り抜きの外側を残す,input,checkbox,,,作品名→用紙と画像の大きさ
+R1342,geometryX,app/geometryDialog/作品を変更,左から（px）,input,number,0//1,,作品名→用紙と画像の大きさ
+R1343,geometryY,app/geometryDialog/作品を変更,上から（px）,input,number,0//1,,作品名→用紙と画像の大きさ
+R1344,geometryAnchor,app/geometryDialog/作品を変更,配置,select,select-one,,中央 / 左上 / 右上 / 左下 / 右下,作品名→用紙と画像の大きさ
+R1345,,app/geometryDialog/作品を変更,配置 中央,button,button,,,作品名→用紙と画像の大きさ
+R1346,geometryKeepRatio,app/geometryDialog/作品を変更,縦横比を固定,input,checkbox,,,作品名→用紙と画像の大きさ
+R1347,geometryFilter,app/geometryDialog/作品を変更,画像の補間,select,select-one,,自動（推奨） / 最も近い色（ドット絵） / 滑らか / 高品質 / 縮小時の平均化,作品名→用紙と画像の大きさ
+R1348,,app/geometryDialog/作品を変更,画像の補間 自動（推奨）,button,button,,,作品名→用紙と画像の大きさ
+R1349,geometryCompare,app/geometryDialog/作品を変更,中央を原寸で比較,button,button,,,作品名→用紙と画像の大きさ
+R1350,geometryDpiOnly,app/geometryDialog/作品を変更,DPIだけを変更,button,button,,,作品名→用紙と画像の大きさ
+R1351,geometryCancel,app/geometryDialog/作品を変更,キャンセル,button,button,,,作品名→用紙と画像の大きさ
+R1352,geometryApply,app/geometryDialog/作品を変更,適用,button,button,,,作品名→用紙と画像の大きさ
+R1353,documentInfoName,app/documentInfoDialog/documentInfoForm,作品名,input,text,,,作品名→作品情報
+R1354,documentInfoAuthor,app/documentInfoDialog/documentInfoForm,作者,input,text,,,作品名→作品情報
+R1355,documentInfoDpi,app/documentInfoDialog/documentInfoForm,解像度（DPI）,input,number,1/2400/1,,作品名→作品情報
+R1356,documentInfoDescription,app/documentInfoDialog/documentInfoForm,説明,textarea,textarea,,,作品名→作品情報
+R1357,documentInfoClose,app/documentInfoDialog/documentInfoForm,キャンセル,button,button,,,作品名→作品情報
+R1358,,app/documentInfoDialog/documentInfoForm,適用,button,submit,,,作品名→作品情報
+R1359,,app/documentInfoDialog/documentInfoForm/作業時間,作業時間,summary,,,,作品名→作業時間
+R1360,,app/documentInfoDialog/documentInfoForm/作業時間,計測を開始,button,button,,,作品名→作業時間
+R1361,,app/documentInfoDialog/documentInfoForm/作業時間,今日の時間を補正,button,button,,,作品名→作業時間
+R1362,,app/documentInfoDialog/documentInfoForm/作業時間/補正の履歴,補正の履歴,summary,,,,作品名→作業時間
+R1363,canvasTemplateGuides,app/documentInfoDialog/canvasTemplateForm,作品の定規も含める,input,checkbox,,,作品名→ひな型
+R1364,canvasTemplatePalette,app/documentInfoDialog/canvasTemplateForm,作品のパレットも含める,input,checkbox,,,作品名→ひな型
+R1365,canvasTemplateInfo,app/documentInfoDialog/canvasTemplateForm,作品名・作者・説明も含める,input,checkbox,,,作品名→ひな型
+R1366,canvasTemplateName,app/documentInfoDialog/canvasTemplateForm,テンプレート名,input,text,,,作品名→ひな型
+R1367,,app/documentInfoDialog/canvasTemplateForm,テンプレートを保存,button,submit,,,作品名→ひな型
+R1368,colorSampleSource,app/colorEyedropperOptions,取得する場所,select,select-one,,見えている絵全体 / 選んでいるレイヤー / 指定したレイヤー,色→採色
+R1369,,app/colorEyedropperOptions,取得する場所 見えている絵全体,button,button,,,色→採色
+R1370,colorSampleLayerId,app/colorEyedropperOptions/colorSampleLayerLabel,取得するレイヤー,select,select-one,,レイヤーを選んでください / Layer 1,色→採色
+R1371,,app/colorEyedropperOptions/colorSampleLayerLabel,取得するレイヤー レイヤーを選んでください,button,button,,,色→採色
+R1372,colorSampleDiameter,app/colorEyedropperOptions,取得する範囲,select,select-one,,1画素（点） / 3×3画素の平均 / 5×5画素の平均,色→採色
+R1373,,app/colorEyedropperOptions,取得する範囲 1画素（点）,button,button,,,色→採色
+R1374,colorSampleTransparency,app/colorEyedropperOptions,透明の扱い,select,select-one,,透明な画素は除外 / 透明も平均に含める / 白背景上の見た目,色→採色
+R1375,,app/colorEyedropperOptions,透明の扱い 透明な画素は除外,button,button,,,色→採色
+R1376,referenceSampleOpen,app/colorEyedropperOptions,参考画像から色を取る,button,button,,,色→採色
+R1377,,app/colorEyedropperOptions,閉じる,button,submit,,,色→採色
+R1378,,,採色用資料選択,input,file,,,資料→採色
+R1379,,referenceSampleDialog,別の画像を開く,button,button,,,資料→採色
+R1380,,referenceSampleDialog,閉じる,button,button,,,資料→採色
+R1381,openFile,,作品ファイル選択,input,file,,,作品名→開く
+R1382,ihBrand,ihApp,Illustro ホーム,button,button,,,作品名→作品一覧と使い方
+R1383,ihNavHome,ihApp,ホーム,button,button,,,作品名→作品一覧と使い方
+R1384,ihNavWorks,ihApp,マイ作品,button,button,,,作品名→作品一覧と使い方
+R1385,ihNavSettings,ihApp,設定,button,button,,,作品名→作品一覧と使い方
+R1386,ihStart,ihApp/ihMain,新しい作品↗,button,button,,,作品名→作品一覧と使い方
+R1387,ihMyWorks,ihApp/ihMain,マイ作品へ,button,button,,,作品名→作品一覧と使い方
+R1388,ihSelectFile,ihApp/ihMain,ファイルから開く,button,button,,,作品名→作品一覧と使い方
+R1389,ihFeatureVisual,ihApp/ihMain,紹介中の機能について詳しく見る,button,button,,,作品名→作品一覧と使い方
+R1390,ihFeatureMore,ihApp/ihMain/キャンバスは、好きな角度で。,機能を詳しく見る ↗,button,button,,,作品名→作品一覧と使い方
+R1391,ihFeaturePrev,ihApp/ihMain/キャンバスは、好きな角度で。,前の機能,button,button,,,作品名→作品一覧と使い方
+R1392,ihFeatureNext,ihApp/ihMain/キャンバスは、好きな角度で。,次の機能,button,button,,,作品名→作品一覧と使い方
+R1393,ihWorksRecovery,ihApp/ihMain,作業を復元,button,button,,,作品名→作品一覧と使い方
+R1394,ihWorksReset,ihApp/ihMain,初期化（全作品を削除）,button,button,,,作品名→作品一覧と使い方
+R1395,ihWorkSearch,ihApp/ihMain,作品を検索,input,search,,,作品名→作品一覧と使い方
+R1396,ihWorkSort,ihApp/ihMain,並べ替え,select,select-one,,更新が新しい順 / 名前順 / 作成が新しい順 / お気に入り優先,作品名→作品一覧と使い方
+R1397,,ihApp/ihMain,並べ替え 更新が新しい順,button,button,,,作品名→作品一覧と使い方
+R1398,ihWorkFolder,ihApp/ihMain,フォルダー,select,select-one,,すべてのフォルダー,作品名→作品一覧と使い方
+R1399,,ihApp/ihMain,フォルダー すべてのフォルダー,button,button,,,作品名→作品一覧と使い方
+R1400,ihWorkFavorites,ihApp/ihMain,表示,select,select-one,,すべて / お気に入りだけ,作品名→作品一覧と使い方
+R1401,,ihApp/ihMain,表示 すべて,button,button,,,作品名→作品一覧と使い方
+R1402,ihWorkSelectAll,ihApp/ihMain/ihWorkBatch,表示中をすべて選ぶ,button,button,,,作品名→作品一覧と使い方
+R1403,ihWorkExportSelected,ihApp/ihMain/ihWorkBatch,一括出力,button,button,,,作品名→作品一覧と使い方
+R1404,ihWorkMoveSelected,ihApp/ihMain/ihWorkBatch,フォルダーへ,button,button,,,作品名→作品一覧と使い方
+R1405,ihWorkFavoriteSelected,ihApp/ihMain/ihWorkBatch,お気に入りにする,button,button,,,作品名→作品一覧と使い方
+R1406,ihWorkTrashSelected,ihApp/ihMain/ihWorkBatch,ゴミ箱へ移動,button,button,,,作品名→作品一覧と使い方
+R1407,ihWorkClearSelected,ihApp/ihMain/ihWorkBatch,選択解除,button,button,,,作品名→作品一覧と使い方
+R1408,,ihApp/ihMain/ihWorkTrash,ゴミ箱（復元・完全削除）,summary,,,,作品名→作品一覧と使い方
+R1409,ihWorksStart,ihApp/ihMain/最初の作品を、ここから。,新しい作品を作る ↗,button,button,,,作品名→作品一覧と使い方
+R1410,ihDetailEditor,ihApp/ihMain/こんな場面で便利です,描画画面へ ↗,button,button,,,作品名→作品一覧と使い方
+R1411,colorPickerMode,ihApp/ihMain/ihColorSettings/workspaceColorSettings,色選択の表示モード,select,select-one,,クラシック / オービット,設定→色・言語
+R1412,,ihApp/ihMain/ihColorSettings/workspaceColorSettings,色選択の表示モード オービット,button,button,,,設定→色・言語
+R1413,,ihApp/ihMain/ihLanguageSettings,表示言語,select,select-one,,日本語 / English,設定→色・言語
+R1414,,ihApp/ihMain/ihLanguageSettings,表示言語 日本語,button,button,,,設定→色・言語
+R1415,ihSettingsEditor,ihApp/ihMain,描画画面へ,button,button,,,設定→色・言語
+R1416,,ihApp/作品名を変更,作品名,input,text,,,作品名→名前
+R1417,,ihApp/作品名を変更,キャンセル,button,button,,,作品名→名前
+R1418,,ihApp/作品名を変更,変更する,button,submit,,,作品名→名前
+R1419,ihNewClose,ihNewDialog,閉じる,button,button,,,作品名→新規
+R1420,ihNewName,ihNewDialog/ihBlankForm,新規作品名（内部値）,input,hidden,,,作品名→新規
+R1421,,ihNewDialog/ihBlankForm/ihCanvasSetup,サイズ・背景 512 × 384 px,summary,,,,作品名→新規
+R1422,,ihNewDialog/ihBlankForm/ihCanvasSetup,標準,button,button,,,作品名→新規
+R1423,,ihNewDialog/ihBlankForm/ihCanvasSetup,フルHD,button,button,,,作品名→新規
+R1424,,ihNewDialog/ihBlankForm/ihCanvasSetup,高解像度,button,button,,,作品名→新規
+R1425,,ihNewDialog/ihBlankForm/ihCanvasSetup,超高画質（4000×4000）,button,button,,,作品名→新規
+R1426,ihA4Preset,ihNewDialog/ihBlankForm/ihCanvasSetup,A4（300 DPI）,button,button,,,作品名→新規
+R1427,ihNewWidth,ihNewDialog/ihBlankForm/ihCanvasSetup,幅,input,number,1/8192/1,,作品名→新規
+R1428,ihNewHeight,ihNewDialog/ihBlankForm/ihCanvasSetup,高さ,input,number,1/8192/1,,作品名→新規
+R1429,ihNewUnit,ihNewDialog/ihBlankForm/ihCanvasSetup,単位,select,select-one,,px（画素） / mm（ミリメートル）,作品名→新規
+R1430,,ihNewDialog/ihBlankForm/ihCanvasSetup,単位 px（画素）,button,button,,,作品名→新規
+R1431,ihNewDpi,ihNewDialog/ihBlankForm/ihCanvasSetup,解像度（DPI）,input,number,1/2400/1,,作品名→新規
+R1432,ihNewBackground,ihNewDialog/ihBlankForm/ihCanvasSetup,背景,select,select-one,,透明 / 白い背景レイヤー,作品名→新規
+R1433,,ihNewDialog/ihBlankForm/ihCanvasSetup,背景 透明,button,button,,,作品名→新規
+R1434,ihNewEmptyLayers,ihNewDialog/ihBlankForm/ihCanvasSetup,空のレイヤー構成で始める,input,checkbox,,,作品名→新規
+R1435,,ihNewDialog/ihBlankForm/ihCanvasSetup/作品情報（任意）,作品情報（任意）,summary,,,,作品名→新規
+R1436,ihNewAuthor,ihNewDialog/ihBlankForm/ihCanvasSetup/作品情報（任意）,作者,input,text,,,作品名→新規
+R1437,ihNewDescription,ihNewDialog/ihBlankForm/ihCanvasSetup/作品情報（任意）,説明,textarea,textarea,,,作品名→新規
+R1438,,ihNewDialog/ihBlankForm/ihCanvasSetup/サイズ設定の保存・読み込み,サイズ設定の保存・読み込み,summary,,,,作品名→新規
+R1439,ihTemplateSelect,ihNewDialog/ihBlankForm/ihCanvasSetup/サイズ設定の保存・読み込み,保存した設定,select,select-one,,選択してください,作品名→新規
+R1440,,ihNewDialog/ihBlankForm/ihCanvasSetup/サイズ設定の保存・読み込み,保存した設定 選択してください,button,button,,,作品名→新規
+R1441,ihTemplateName,ihNewDialog/ihBlankForm/ihCanvasSetup/サイズ設定の保存・読み込み,新しいテンプレート名,input,text,,,作品名→新規
+R1442,ihTemplateSave,ihNewDialog/ihBlankForm/ihCanvasSetup/サイズ設定の保存・読み込み,設定を保存,button,button,,,作品名→新規
+R1443,ihTemplateDelete,ihNewDialog/ihBlankForm/ihCanvasSetup/サイズ設定の保存・読み込み,選択した設定を削除,button,button,,,作品名→新規
+R1444,ihNewCancel,ihNewDialog/ihBlankForm,キャンセル,button,button,,,作品名→新規
+R1445,ihNewCreate,ihNewDialog/ihBlankForm,作成,button,submit,,,作品名→新規
+R1446,,commandSearchDialog/機能を探す,機能検索,input,search,,,設定→操作を探す
+R1447,,commandSearchDialog/機能を探す,閉じる,button,button,,,設定→操作を探す
+R1448,,quickControllerPanel,編集,button,button,,,手元の6枠
+R1449,,quickControllerPanel,よく使う操作を閉じる,button,button,,,手元の6枠
+R1450,,quickControllerPanel,元に戻す,button,button,,,手元の6枠
+R1451,,quickControllerPanel,やり直す,button,button,,,手元の6枠
+R1452,,quickControllerPanel,ブラシで描く,button,button,,,手元の6枠
+R1453,,quickControllerPanel,消しゴム,button,button,,,手元の6枠
+R1454,,quickControllerPanel,レイヤー画面,button,button,,,手元の6枠
+R1455,,quickControllerPanel,作品ファイルを保存,button,button,,,手元の6枠
+R1456,,quickControllerPanel,ペンのサイドボタンで開く（対応機種のみ）,input,checkbox,,,手元の6枠
+R1457,,quickControllerPanel,ペンを離した位置に表示する,input,checkbox,,,手元の6枠
+R1458,,c04HelpDialog,この操作を開く,button,button,,,設定→使い方
+R1459,,c04HelpDialog,この操作を開く,button,button,,,設定→使い方
+R1460,,c04HelpDialog,この操作を開く,button,button,,,設定→使い方
+R1461,,c04HelpDialog,この操作を開く,button,button,,,設定→使い方
+R1462,,c04HelpDialog,この操作を開く,button,button,,,設定→使い方
+R1463,,c04HelpDialog,この操作を開く,button,button,,,設定→使い方
+R1464,,c04HelpDialog,この操作を開く,button,button,,,設定→使い方
+R1465,,c04HelpDialog,この操作を開く,button,button,,,設定→使い方
+R1466,,c04HelpDialog,この操作を開く,button,button,,,設定→使い方
+R1467,,c04HelpDialog,閉じる,button,button,,,設定→使い方
+R1468,,この作業場を使いますか？,この配置を使う,button,button,,,設定→配置
+R1469,,この作業場を使いますか？,元の配置に戻す,button,button,,,設定→配置
+R1470,,画像をどこで使いますか？,作品に新しいレイヤーとして貼る,button,button,,,画像を置く→行先
+R1471,,画像をどこで使いますか？,参考資料として開く,button,button,,,画像を置く→行先
+R1472,,画像をどこで使いますか？,素材庫に保存する,button,button,,,画像を置く→行先
+R1473,,画像をどこで使いますか？,キャンセル,button,button,,,画像を置く→行先

@@ -1,0 +1,568 @@
+﻿実装ファイル,行,行内順,検出した書き方,該当部の抜粋,受け渡し先
+artwork/gradientMap.ts,60,1,numberField(,"const levels=numberField(fields,'階調数',256,2,256);",整える→階調
+artwork/gradientMap.ts,61,1,createElement('input',const dither=document.createElement('input');dither.type='checkbox';,整える→階調
+artwork/gradientMap.ts,62,1,labelledField(,"labelledField(fields,'色の段差を目立ちにくくする',dither);",整える→階調
+artwork/gradientMap.ts,64,1,selectField(,"const view=selectField(comparisonControls,'見比べる',[",整える→階調
+artwork/gradientMap.ts,79,1,createElement('input',const tone=document.createElement('input');tone.type='range';tone.min='0';tone.max='255';tone.step='1';tone.value='128';,整える→階調
+artwork/gradientMap.ts,80,1,labelledField(,"labelledField(fields,'元の明るさを1段階ずつ確認',tone);",整える→階調
+artwork/gradientMap.ts,165,1,createElement('input',const color=document.createElement('input');color.type='color';color.value=stop.color;,整える→階調
+artwork/gradientMap.ts,166,1,labelledField(,"labelledField(controls,'出力色',color);",整える→階調
+artwork/gradientMap.ts,167,1,numberField(,"const position=numberField(controls,'明るさ（%）',stop.at*100,0,100,.1);",整える→階調
+artwork/gradientMap.ts,168,1,numberField(,"const midpoint=numberField(controls,'次の色までの中間（%）',stop.midpoint*100,1,99,.1);",整える→階調
+artwork/gradientMap.ts,169,1,numberField(,"const opacity=numberField(controls,'置き換える強さ（%）',stop.opacity*100,0,100,.1);",整える→階調
+artwork/presets.ts,56,1,createElement('input',"const name=document.createElement('input');name.maxLength=100;labelledField(controls,'プリセットの名前',name);",形を作る→見本
+artwork/presets.ts,56,2,labelledField(,"t('input');name.maxLength=100;labelledField(controls,'プリセットの名前',name);",形を作る→見本
+artwork/presets.ts,57,1,selectField(,"const saved=selectField(controls,'素材庫のプリセット',[] as [string,string][]);",形を作る→見本
+artwork/presets.ts,58,1,selectField(,"const placement=selectField(controls,'配置サイズ',[['original','元の座標と大きさ'],['relative','この作品の縦横に合わせる']] as const);",形を作る→見本
+artwork/presets.ts,59,1,numberField(,"const x=numberField(controls,'横の移動（px）',0,-100000,100000,.1);",形を作る→見本
+artwork/presets.ts,60,1,numberField(,"const y=numberField(controls,'縦の移動（px）',0,-100000,100000,.1);",形を作る→見本
+artwork/presets.ts,78,1,createElement('input',const input=document.createElement('input');input.type='checkbox';input.checked=use.has(guide.id);,形を作る→見本
+artwork/presets.ts,80,1,labelledField(,"labelledField(guides,guide.name,input);",形を作る→見本
+artwork/ruler.ts,22,1,selectField(,"const selected=selectField(fields,'作品の定規',[] as [string,string][]);",描く→定規
+artwork/ruler.ts,23,1,createElement('input',"const name=document.createElement('input');name.type='text';name.maxLength=80;labelledField(fields,'名前',name);",描く→定規
+artwork/ruler.ts,23,2,labelledField(,"type='text';name.maxLength=80;labelledField(fields,'名前',name);",描く→定規
+artwork/ruler.ts,24,1,selectField(,"const kind=selectField(fields,'種類',kinds);",描く→定規
+artwork/ruler.ts,26,1,createElement('input',"const field=document.createElement('input');field.type='checkbox';field.checked=checked;labelledField(fields,label,field);",描く→定規
+artwork/ruler.ts,26,2,labelledField(,"eckbox';field.checked=checked;labelledField(fields,label,field);",描く→定規
+artwork/ruler.ts,33,1,numberField(,"const angle=numberField(fields,'角度（°）',0,-360,360,.1);",描く→定規
+artwork/ruler.ts,34,1,numberField(,"const rx=numberField(fields,'横の半径（px）',120,1,8192),ry=numberField(fields,'縦の半径（px）',72,1,8192);",描く→定規
+artwork/ruler.ts,34,2,numberField(,"lds,'横の半径（px）',120,1,8192),ry=numberField(fields,'縦の半径（px）',72,1,8192);",描く→定規
+artwork/ruler.ts,35,1,numberField(,"const spacing=numberField(fields,'線の間隔（px）',32,1,4096);",描く→定規
+artwork/ruler.ts,36,1,numberField(,"const strength=numberField(fields,'吸着の強さ（%）',100,0,100);",描く→定規
+artwork/ruler.ts,37,1,numberField(,"const range=numberField(fields,'吸着の範囲（px）',24,0,1024);",描く→定規
+artwork/ruler.ts,38,1,selectField(,"const axis=selectField(fields,'透視で使う方向',[['0','第1消失点'],['1','第2消失点'],['2','第3消失点']] as const);",描く→定規
+artwork/ruler.ts,40,1,numberField(,"const x=numberField(fields,label+' X',index*240,-100000,100000,.1);",描く→定規
+artwork/ruler.ts,41,1,numberField(,"const y=numberField(fields,label+' Y',index===2?320:0,-100000,100000,.1);",描く→定規
+artwork/shapeGradient.ts,379,1,selectField(,"const type=selectField(controls,'描くもの',[",形を作る→色の流れ
+artwork/shapeGradient.ts,385,1,selectField(,"const shape=selectField(shapeFields,'形',[",形を作る→色の流れ
+artwork/shapeGradient.ts,389,1,selectField(,"const output=selectField(shapeFields,'保存する形式',[",形を作る→色の流れ
+artwork/shapeGradient.ts,392,1,numberField(,"const width=numberField(shapeFields,'線幅（px）',8,0,4096);",形を作る→色の流れ
+artwork/shapeGradient.ts,393,1,numberField(,"const radius=numberField(shapeFields,'角の丸み（px）',24,0,4096,.5);",形を作る→色の流れ
+artwork/shapeGradient.ts,394,1,numberField(,"const sides=numberField(shapeFields,'角の数',6,3,64);",形を作る→色の流れ
+artwork/shapeGradient.ts,395,1,createElement('input',"const stroke=document.createElement('input');stroke.type='color';labelledField(shapeFields,'線の色',stroke);",形を作る→色の流れ
+artwork/shapeGradient.ts,395,2,labelledField(,"('input');stroke.type='color';labelledField(shapeFields,'線の色',stroke);",形を作る→色の流れ
+artwork/shapeGradient.ts,396,1,createElement('input',"const fill=document.createElement('input');fill.type='color';fill.value='#faac49';labelledField(shapeFields,'内側の色',fill);",形を作る→色の流れ
+artwork/shapeGradient.ts,396,2,labelledField(,"'='color';fill.value='#faac49';labelledField(shapeFields,'内側の色',fill);",形を作る→色の流れ
+artwork/shapeGradient.ts,397,1,createElement('input',"const filled=document.createElement('input');filled.type='checkbox';labelledField(shapeFields,'内側を塗る',filled);",形を作る→色の流れ
+artwork/shapeGradient.ts,397,2,labelledField(,"nput');filled.type='checkbox';labelledField(shapeFields,'内側を塗る',filled);",形を作る→色の流れ
+artwork/shapeGradient.ts,398,1,createElement('input',"const closed=document.createElement('input');closed.type='checkbox';labelledField(shapeFields,'道筋を閉じる',closed);",形を作る→色の流れ
+artwork/shapeGradient.ts,398,2,labelledField(,"nput');closed.type='checkbox';labelledField(shapeFields,'道筋を閉じる',closed);",形を作る→色の流れ
+artwork/shapeGradient.ts,399,1,createElement('input',"const square=document.createElement('input');square.type='checkbox';labelledField(shapeFields,'縦と横の長さをそろえる',square);",形を作る→色の流れ
+artwork/shapeGradient.ts,399,2,labelledField(,"nput');square.type='checkbox';labelledField(shapeFields,'縦と横の長さをそろえる',square);",形を作る→色の流れ
+artwork/shapeGradient.ts,404,1,selectField(,"const mode=selectField(gradientFields,'広がり方',[",形を作る→色の流れ
+artwork/shapeGradient.ts,407,1,selectField(,"const spread=selectField(gradientFields,'色の繰り返し',[",形を作る→色の流れ
+artwork/shapeGradient.ts,410,1,numberField(,"const radialRatio=numberField(gradientFields,'放射の縦横比（%、100で円）',100,1,10000,1);",形を作る→色の流れ
+artwork/shapeGradient.ts,414,1,selectField(,"const boundary=selectField(followFields,'形状追従に使う範囲',[",形を作る→色の流れ
+artwork/shapeGradient.ts,417,1,selectField(,"const view=selectField(followFields,'見比べる',[",形を作る→色の流れ
+artwork/shapeGradient.ts,420,1,createElement('input',const applied=document.createElement('input');applied.type='checkbox';,形を作る→色の流れ
+artwork/shapeGradient.ts,421,1,labelledField(,"labelledField(followFields,'形状に沿う候補を採用する',applied);",形を作る→色の流れ
+artwork/shapeGradient.ts,423,1,numberField(,".map(label=>numberField(controls,label,0,-8192,16384,.5));",形を作る→色の流れ
+artwork/shapeGradient.ts,698,1,numberField(,"const position=numberField(row,'位置（%）',stop.at*100,0,100,.1);",形を作る→色の流れ
+artwork/shapeGradient.ts,700,1,createElement('input',"const color=document.createElement('input');color.type='color';color.value=stop.color;labelledField(row,'色',color);",形を作る→色の流れ
+artwork/shapeGradient.ts,700,2,labelledField(,"color';color.value=stop.color;labelledField(row,'色',color);",形を作る→色の流れ
+artwork/shapeGradient.ts,701,1,numberField(,"const opacity=numberField(row,'不透明度（%）',stop.opacity*100,0,100,.1);",形を作る→色の流れ
+artwork/shapeGradient.ts,702,1,numberField(,"const midpoint=numberField(row,'次の色との中間（%）',stop.midpoint*100,1,99,.1);",形を作る→色の流れ
+artwork/strokeCorrection.ts,65,1,createElement('input',"const enabled=document.createElement('input'),hold=document.createElement('input');",描く→この一筆
+artwork/strokeCorrection.ts,65,2,createElement('input',"lement('input'),hold=document.createElement('input');",描く→この一筆
+artwork/strokeCorrection.ts,67,1,labelledField(,"labelledField(fields,'形状補正を使う',enabled);labelledField(fields,'ペンを止めて候補を出す',hold);",描く→この一筆
+artwork/strokeCorrection.ts,67,2,labelledField(,"eld(fields,'形状補正を使う',enabled);labelledField(fields,'ペンを止めて候補を出す',hold);",描く→この一筆
+artwork/strokeCorrection.ts,68,1,numberField(,"const delay=numberField(fields,'候補が出るまで（ミリ秒）',650,250,2000,50);",描く→この一筆
+artwork/strokeCorrection.ts,70,1,selectField(,"const shape=selectField(editor,'候補の形',shapes);",描く→この一筆
+artwork/strokeCorrection.ts,71,1,numberField(,"const width=numberField(editor,'線幅（px）',5,0.1,4096,.1);",描く→この一筆
+artwork/strokeCorrection.ts,72,1,numberField(,"const angle=numberField(editor,'回転（度）',0,-360,360);",描く→この一筆
+artwork/strokeCorrection.ts,73,1,numberField(,"const scale=numberField(editor,'大きさ（%）',100,1,400);",描く→この一筆
+artwork/symmetryPanel.ts,9,1,selectField(,"const kind=selectField(rows,'反映方法',[['off','使わない'],['mirror','鏡写し'],['radial','放射'],['kaleidoscope','万華鏡']] as const);",描く→対称
+artwork/symmetryPanel.ts,10,1,numberField(,"const x=numberField(rows,'中心 X（px）',0,-16384,16384,.5),y=numberField(rows,'中心 Y（px）',0,-16384,16384,.5);",描く→対称
+artwork/symmetryPanel.ts,10,2,numberField(,"心 X（px）',0,-16384,16384,.5),y=numberField(rows,'中心 Y（px）',0,-16384,16384,.5);",描く→対称
+artwork/symmetryPanel.ts,11,1,numberField(,"const angle=numberField(rows,'基準の角度（°）',0,-360,360,.5),count=numberField(rows,'分割数',4,2,12);",描く→対称
+artwork/symmetryPanel.ts,11,2,numberField(,"準の角度（°）',0,-360,360,.5),count=numberField(rows,'分割数',4,2,12);",描く→対称
+artwork/symmetryPanel.ts,12,1,createElement('input',"const erase=document.createElement('input');erase.type='checkbox';labelledField(rows,'消しゴムにも使う',erase);",描く→対称
+artwork/symmetryPanel.ts,12,2,labelledField(,"input');erase.type='checkbox';labelledField(rows,'消しゴムにも使う',erase);",描く→対称
+artwork/textPanel.ts,20,1,createElement('textarea',"const text=document.createElement('textarea');text.rows=4;text.maxLength=8192;labelledField(controls,'文字を入力',text);",形を作る→文字
+artwork/textPanel.ts,20,2,labelledField(,"xt.rows=4;text.maxLength=8192;labelledField(controls,'文字を入力',text);",形を作る→文字
+artwork/textPanel.ts,21,1,numberField(,"const x=numberField(controls,'配置 X',0,-8192,16384,.5),y=numberField(controls,'配置 Y',0,-8192,16384,.5);",形を作る→文字
+artwork/textPanel.ts,21,2,numberField(,"ls,'配置 X',0,-8192,16384,.5),y=numberField(controls,'配置 Y',0,-8192,16384,.5);",形を作る→文字
+artwork/textPanel.ts,22,1,numberField(,"const size=numberField(controls,'文字サイズ（px）',48,1,4096,.5);",形を作る→文字
+artwork/textPanel.ts,23,1,selectField(,"const align=selectField(controls,'横書きの揃え方',[['left','左'],['center','中央'],['right','右']] as const);",形を作る→文字
+artwork/textPanel.ts,24,1,numberField(,"const spacing=numberField(controls,'文字間隔（px）',0,-4096,4096,.5);",形を作る→文字
+artwork/textPanel.ts,25,1,numberField(,"const lineHeight=numberField(controls,'行間（文字サイズに対する倍率）',1.25,.2,8,.05);",形を作る→文字
+artwork/textPanel.ts,26,1,numberField(,"const boxWidth=numberField(controls,'文字枠の幅（px、0で制限なし）',0,0,32768,1);",形を作る→文字
+artwork/textPanel.ts,27,1,numberField(,"const boxHeight=numberField(controls,'文字枠の高さ（px、0で制限なし）',0,0,32768,1);",形を作る→文字
+artwork/textPanel.ts,31,1,selectField(,"const direction=selectField(controls,'文字の向き',[['horizontal','横書き'],['vertical','縦書き']] as const);",形を作る→文字
+artwork/textPanel.ts,32,1,createElement('input',const combineDigits=document.createElement('input');combineDigits.type='checkbox';,形を作る→文字
+artwork/textPanel.ts,33,1,labelledField(,"labelledField(controls,'縦書きの2桁数字を横に並べる',combineDigits);",形を作る→文字
+artwork/textPanel.ts,34,1,createElement('input',"const color=document.createElement('input');color.type='color';labelledField(controls,'文字の色',color);",形を作る→文字
+artwork/textPanel.ts,34,2,labelledField(,"t('input');color.type='color';labelledField(controls,'文字の色',color);",形を作る→文字
+artwork/textPanel.ts,39,1,createElement('input',const partialColor=document.createElement('input');partialColor.type='color';,形を作る→文字
+artwork/textPanel.ts,40,1,labelledField(,"labelledField(partialControls,'選択部分の色',partialColor);",形を作る→文字
+artwork/textPanel.ts,41,1,numberField(,"const partialSize=numberField(partialControls,'選択部分の文字サイズ（px）',48,1,4096,.5);",形を作る→文字
+artwork/textPanel.ts,42,1,selectField(,"const partialFamily=selectField(partialControls,'選択部分の書体',[",形を作る→文字
+artwork/textPanel.ts,49,1,selectField(,"const family=selectField(controls,'フォント',[]);",形を作る→文字
+artwork/textPanel.ts,50,1,selectField(,"const systemFont=selectField(controls,'端末のフォント',[",形を作る→文字
+artwork/textPanel.ts,53,1,createElement('input',"const embed=document.createElement('input');embed.type='checkbox';labelledField(controls,'共有が許可されたフォントを作品ファイルに同梱',embed);",形を作る→文字
+artwork/textPanel.ts,53,2,labelledField(,"input');embed.type='checkbox';labelledField(controls,'共有が許可されたフォントを作品ファイルに同梱',embed);",形を作る→文字
+artwork/textPanel.ts,55,1,createElement('input',"const file=document.createElement('input');file.type='file';file.hidden=true;file.accept='.ttf,.otf,.woff,.woff2';",形を作る→文字
+artwork/tools.ts,29,1,numberField(,"export function numberField(parent:HTMLElement,label:string,value:number,min:number,max:number,step=1){",各呼出元の帯→数値・選択肢
+artwork/tools.ts,30,1,createElement('input',const input=document.createElement('input');input.type='number';input.value=String(value);,各呼出元の帯→数値・選択肢
+artwork/tools.ts,32,1,labelledField(,"labelledField(parent,label,input);",各呼出元の帯→数値・選択肢
+artwork/tools.ts,35,1,labelledField(,"export function labelledField(parent:HTMLElement,label:string,element:HTMLElement){",各呼出元の帯→数値・選択肢
+artwork/tools.ts,39,1,createElement('select',const control=document.createElement('select');,各呼出元の帯→数値・選択肢
+artwork/tools.ts,41,1,labelledField(,"labelledField(parent,label,control);",各呼出元の帯→数値・選択肢
+artwork/vectorPanel.ts,19,1,createElement('input',"const color=document.createElement('input');color.type='color';labelledField(appearance,'線の色',color);",形を作る→線と点
+artwork/vectorPanel.ts,19,2,labelledField(,"t('input');color.type='color';labelledField(appearance,'線の色',color);",形を作る→線と点
+artwork/vectorPanel.ts,20,1,createElement('input',"const fill=document.createElement('input');fill.type='color';fill.value='#ffb742';labelledField(appearance,'内側の色',fill);",形を作る→線と点
+artwork/vectorPanel.ts,20,2,labelledField(,"'='color';fill.value='#ffb742';labelledField(appearance,'内側の色',fill);",形を作る→線と点
+artwork/vectorPanel.ts,21,1,createElement('input',"const filled=document.createElement('input');filled.type='checkbox';labelledField(appearance,'内側を塗る',filled);",形を作る→線と点
+artwork/vectorPanel.ts,21,2,labelledField(,"nput');filled.type='checkbox';labelledField(appearance,'内側を塗る',filled);",形を作る→線と点
+artwork/vectorPanel.ts,22,1,createElement('input',"const closed=document.createElement('input');closed.type='checkbox';labelledField(appearance,'線を閉じる',closed);",形を作る→線と点
+artwork/vectorPanel.ts,22,2,labelledField(,"nput');closed.type='checkbox';labelledField(appearance,'線を閉じる',closed);",形を作る→線と点
+artwork/vectorPanel.ts,23,1,numberField(,"const thickness=numberField(appearance,'線幅（px）',5,0,4096,.1);",形を作る→線と点
+artwork/vectorPanel.ts,24,1,selectField(,"const lineStyle=selectField(appearance,'線の見た目',[",形を作る→線と点
+artwork/vectorPanel.ts,28,1,numberField(,"const pointIndex=numberField(coordinates,'編集する点の番号',1,1,4096);",形を作る→線と点
+artwork/vectorPanel.ts,29,1,numberField(,"const pointWidth=numberField(coordinates,'この点の線幅（全体の線幅に対する%）',100,0,100,1);",形を作る→線と点
+artwork/vectorPanel.ts,30,1,numberField(,"const pointX=numberField(coordinates,'点の X',0,-8192,16384,.1),pointY=numberField(coordinates,'点の Y',0,-8192,16384,.1);",形を作る→線と点
+artwork/vectorPanel.ts,30,2,numberField(,"の X',0,-8192,16384,.1),pointY=numberField(coordinates,'点の Y',0,-8192,16384,.1);",形を作る→線と点
+artwork/vectorPanel.ts,31,1,numberField(,"const inX=numberField(coordinates,'前の曲線ハンドル X',0,-8192,16384,.1),inY=numberField(coordinates,'前の曲線ハンドル Y',0,-8192,163",形を作る→線と点
+artwork/vectorPanel.ts,31,2,numberField(,"ハンドル X',0,-8192,16384,.1),inY=numberField(coordinates,'前の曲線ハンドル Y',0,-8192,16384,.1);",形を作る→線と点
+artwork/vectorPanel.ts,32,1,numberField(,"const outX=numberField(coordinates,'次の曲線ハンドル X',0,-8192,16384,.1),outY=numberField(coordinates,'次の曲線ハンドル Y',0,-8192,16",形を作る→線と点
+artwork/vectorPanel.ts,32,2,numberField(,"ンドル X',0,-8192,16384,.1),outY=numberField(coordinates,'次の曲線ハンドル Y',0,-8192,16384,.1);",形を作る→線と点
+artwork/vectorPanel.ts,33,1,numberField(,"const tolerance=numberField(coordinates,'点を減らす許容幅（px）',2,.1,80,.1);",形を作る→線と点
+artwork/vectorPanel.ts,34,1,selectField(,"const secondary=selectField(coordinates,'組み合わせるレイヤー',[]);",形を作る→線と点
+artwork/vectorPanel.ts,35,1,selectField(,"const sourceSide=selectField(coordinates,'直す元の形',[",形を作る→線と点
+artwork/vectorPanel.ts,38,1,createElement('input',const hideOperands=document.createElement('input');hideOperands.type='checkbox';hideOperands.checked=true;,形を作る→線と点
+artwork/vectorPanel.ts,39,1,labelledField(,"labelledField(coordinates,'演算結果を作ったら元の2レイヤーを隠す（Undoで戻せます）',hideOperands);",形を作る→線と点
+artwork/vectorPanel.ts,41,1,selectField(,"const combination=selectField(coordinates,'形の組み合わせ方',[",形を作る→線と点
+assets/assetPanel.ts,27,1,createElement('input',const e=document.createElement('input');e.type='text';e.placeholder=placeholder;e.maxLength=100;return e;,資料→素材
+assets/assetPanel.ts,42,1,createElement('input',const query=document.createElement('input');query.type='search';query.placeholder='素材名・フォルダー・タグで検索';,資料→素材
+assets/assetPanel.ts,44,1,createElement('select',"const kind=document.createElement('select');kind.setAttribute('aria-label','素材の種類');",資料→素材
+assets/assetPanel.ts,47,1,createElement('select',"const filter=document.createElement('select');filter.setAttribute('aria-label','素材の絞り込み');",資料→素材
+assets/assetPanel.ts,57,1,createElement('input',const importFile=document.createElement('input');importFile.type='file';importFile.hidden=true;importFile.multiple=true;,資料→素材
+assets/assetPanel.ts,58,1,createElement('input',"const packFile=document.createElement('input');packFile.type='file';packFile.accept='application/json,.json';packFile.hidden=true;",資料→素材
+assets/assetPanel.ts,59,1,createElement('select',"const importKind=document.createElement('select');importKind.setAttribute('aria-label','取り込む素材の種類');",資料→素材
+assets/assetPanel.ts,295,1,createElement('textarea',onst input=multiline?document.createElement('textarea'):document.createElement('input');,資料→素材
+assets/assetPanel.ts,295,2,createElement('input',eElement('textarea'):document.createElement('input');,資料→素材
+assets/assetPanel.ts,353,1,createElement('input',const file=document.createElement('input');file.type='file';file.hidden=true;file.accept=item.mime||'*/*';,資料→素材
+assets/linkedImages.ts,36,1,createElement('input',const input=document.createElement('input');input.type='file';,レイヤー→出所
+assets/referenceBoard.ts,63,1,createElement('select',"const navSelect=document.createElement('select');navSelect.setAttribute('aria-label','ナビゲーターで見る資料');",資料→画像
+assets/referenceBoard.ts,79,1,createElement('select',"const groupSelect=document.createElement('select');groupSelect.setAttribute('aria-label','資料のグループ');",資料→画像
+assets/referenceBoard.ts,82,1,createElement('select',const nativeMode=document.createElement('select');,資料→画像
+assets/referenceBoard.ts,236,1,createElement('input',const filePicker=document.createElement('input');,資料→画像
+assets/referenceBoard.ts,272,1,createElement('textarea',const notes=document.createElement('textarea');,資料→画像
+assist/panel.ts,33,1,selectField(,"const mode=selectField(settings,'補助の内容',[['area','範囲の候補'],['color','パレットから色の候補'],['specks','ごみ取り・名前の候補']]);",整える→候補
+assist/panel.ts,34,1,selectField(,"const target=selectField(settings,'解析する範囲',[['whole','対象全体'],['selected','現在の選択範囲内']]);",整える→候補
+assist/panel.ts,36,1,numberField(,"const tolerance=numberField(area,'色を拾う幅',32,1,160),combine=selectField(area,'選択への反映',[",整える→候補
+assist/panel.ts,36,2,selectField(,"rea,'色を拾う幅',32,1,160),combine=selectField(area,'選択への反映',[",整える→候補
+assist/panel.ts,39,1,selectField(,"const palette=selectField(color,'使うパレット',[] as [string,string][]);",整える→候補
+assist/panel.ts,40,1,createElement('input',"const reference=document.createElement('input');reference.type='file';reference.accept='image/png,image/jpeg,image/webp,image/avif';",整える→候補
+assist/panel.ts,41,1,labelledField(,"labelledField(color,'資料画像から色を取り出す（任意）',reference);",整える→候補
+assist/panel.ts,44,1,numberField(,"const strength=numberField(color,'強さ（%）',70,1,100);",整える→候補
+assist/panel.ts,45,1,numberField(,"const size=numberField(repair,'ごみ候補の最大の画素数',6,1,48);",整える→候補
+assist/panel.ts,46,1,selectField(,"const cleanup=selectField(repair,'ごみの背景',[['transparent','透明'],['opaque','ほぼ均一な色の背景']]);",整える→候補
+assist/panel.ts,75,1,selectField(,"const areaMode=selectField(area,'範囲の出し方',[['connected','似た色でつながる範囲'],['examples','残す部分と外す部分の例から学習']]);",整える→候補
+assist/panel.ts,76,1,numberField(,"const x=numberField(area,'起点・例の位置 X',0,0,8191),y=numberField(area,'起点・例の位置 Y',0,0,8191);",整える→候補
+assist/panel.ts,76,2,numberField(,"(area,'起点・例の位置 X',0,0,8191),y=numberField(area,'起点・例の位置 Y',0,0,8191);",整える→候補
+assist/panel.ts,78,1,selectField(,"const sampleType=selectField(exampleOptions,'次に追加する例',[['include','残す'],['exclude','外す']]);",整える→候補
+assist/panel.ts,79,1,numberField(,"const confidence=numberField(exampleOptions,'残す判断の厳しさ（%）',50,0,100);",整える→候補
+assist/panel.ts,182,1,createElement('input',"const field=document.createElement('input');field.type='checkbox';field.onchange=update;labelledField(host,text,field);return field;",整える→候補
+assist/panel.ts,182,2,labelledField(,"eckbox';field.onchange=update;labelledField(host,text,field);return field;",整える→候補
+assist/panel.ts,284,1,numberField(,"const variantCount=numberField(color,'比較する案の数',4,2,4);",整える→候補
+brushDynamicsEditor.ts,43,1,createElement('select',"const node=document.createElement('select');node.setAttribute('aria-label',aria);",描く→筆跡→入力との連動
+brushDynamicsEditor.ts,56,1,createElement('input',const input=document.createElement('input');input.type='number';input.min='0';input.max=String(maximum);input.step='0.1';,描く→筆跡→入力との連動
+color/gamutPicker.ts,19,1,numberField(,"const light=numberField(controls,'見た目の明るさ L（%）',50,0,100,.0001);",色→色域
+color/gamutPicker.ts,20,1,numberField(,"const chroma=numberField(controls,'色の鮮やかさ C',.1,0,.4,.000001);",色→色域
+color/gamutPicker.ts,21,1,numberField(,"const hue=numberField(controls,'色相 H（°）',0,0,360,.0001);",色→色域
+color/gamutPicker.ts,28,1,createElement('input',const enabled=document.createElement('input');enabled.type='checkbox';,色→色域
+color/gamutPicker.ts,29,1,labelledField(,"labelledField(maskInputs,'このパレットの色域マスクを有効にする',enabled);",色→色域
+color/gamutPicker.ts,30,1,numberField(,"const centre=numberField(maskInputs,'許可する色相の中心（°）',0,0,360);",色→色域
+color/gamutPicker.ts,31,1,numberField(,"const spread=numberField(maskInputs,'許可する色相の幅（°）',360,0,360);",色→色域
+color/gamutPicker.ts,32,1,numberField(,"const minLight=numberField(maskInputs,'最小の明るさ（%）',0,0,100);",色→色域
+color/gamutPicker.ts,33,1,numberField(,"const maxLight=numberField(maskInputs,'最大の明るさ（%）',100,0,100);",色→色域
+color/gamutPicker.ts,34,1,numberField(,"const maxChroma=numberField(maskInputs,'最大の鮮やかさ',.4,0,.4,.001);",色→色域
+color/harmony.ts,59,1,createElement('select',"const mode=document.createElement('select');mode.setAttribute('aria-label','配色候補の種類');",色→調和
+color/harmony.ts,65,1,createElement('select',"const vision=document.createElement('select');vision.setAttribute('aria-label','色覚の見え方を比べる');",色→調和
+color/harmony.ts,73,1,createElement('input',const gray=document.createElement('input');gray.type='checkbox';,色→調和
+color/panel.ts,18,1,<select,"olorSettings""><label>色相環の表示形式 <select id=""colorPickerMode"" aria-label=""色選択の表示モード"" title=""色選択の表示モード""><option value=""classic"">クラシック</o",色→数値とパレット
+color/panel.ts,19,1,<input,"'-secondary-color""><label>背景の色 <input id=""c04BackgroundColor"" type=""color"" value=""#FFFFFF"" aria-label=""背景色を選ぶ""></label><button id=""c",色→数値とパレット
+color/panel.ts,51,1,<input,"""colorHex""><span>カラーコード</span><input id=""colorHex"" maxlength=""7"" spellcheck=""false"" inputmode=""text"" autocomplete=""off"" aria-descri",色→数値とパレット
+color/panel.ts,56,1,<input,"04ColorOpacity"">色の不透明度</label><input id=""c04ColorOpacity"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""100"" aria-la",色→数値とパレット
+color/panel.ts,56,2,<input,"e=""100"" aria-label=""描画色の不透明度""><input id=""c04ColorOpacityNumber"" type=""number"" min=""0"" max=""100"" step=""1"" value=""100"" aria-label=""描画",色→数値とパレット
+color/panel.ts,59,1,<select,"for=""colorSampleSource"">取得する場所<select id=""colorSampleSource""><option value=""composite"">見えている絵全体</option><option value=""layer"">選んでいるレ",色→数値とパレット
+color/panel.ts,60,1,<select,"pleLayerLabel"" hidden>取得するレイヤー<select id=""colorSampleLayerId""></select></label>'+",色→数値とパレット
+color/panel.ts,61,1,<select,"s=""color-sample-source"">取得する範囲<select id=""colorSampleDiameter""><option value=""1"">1画素（点）</option><option value=""3"">3×3画素の平均</option><",色→数値とパレット
+color/panel.ts,62,1,<select,"ss=""color-sample-source"">透明の扱い<select id=""colorSampleTransparency""><option value=""skip"">透明な画素は除外</option><option value=""keep"">透明も平均に",色→数値とパレット
+color/panel.ts,68,1,<select,"ette-choice""><span>パレット</span><select id=""colorPaletteSelect"" aria-label=""使うパレット""></select></label>'+",色→数値とパレット
+color/panel.ts,75,1,<input,"alette-folder-label"">整理用フォルダー名<input id=""c04PaletteFolder"" type=""text"" maxlength=""80"" placeholder=""例：背景・人物・資料""></label>'+",色→数値とパレット
+color/panel.ts,76,1,<input,"'<input type=""file"" id=""colorPaletteFile"" accept="".json,application/json"" hidden>'+",色→数値とパレット
+color/panel.ts,82,1,<input,"for=""colorPaletteName"">パレットの名前<input id=""colorPaletteName"" type=""text"" maxlength=""80"" required autocomplete=""off""></label><small id",色→数値とパレット
+color/panel.ts,270,1,<input,"Slider'+i+'"">'+label+'</label><input type=""range"" id=""colorSlider'+i+'"" min=""0"" max=""'+max+'"" step=""0.1"" data-unit=""'+(model==='RGB",色→数値とパレット
+color/panel.ts,270,2,<input,"aria-label=""'+label+'のスライダー""><input type=""number"" id=""colorNumber'+i+'"" min=""0"" max=""'+max+'"" step=""0.1"" aria-label=""'+label+'の数値""",色→数値とパレット
+color/panel.ts,315,1,createElement('input',const tags=document.createElement('input');tags.type='text';tags.className='c04-color-tags';,色→数値とパレット
+color/referenceSampler.ts,14,1,createElement('input',const file=document.createElement('input');file.type='file';file.hidden=true;,資料→採色
+effects/adjustmentPanel.ts,28,1,selectField(,"const kind=selectField(fields,'調整の種類',ADJUSTMENT_KINDS.map(id=>[id,toneEffects[id].label] as const));",整える→調整層
+effects/adjustmentPanel.ts,29,1,selectField(,"const target=selectField(fields,'作用先',[['below','この層より下の全体'],['clip','直下のクリッピング元の範囲']]);",整える→調整層
+effects/adjustmentPanel.ts,30,1,createElement('input',"const mask=document.createElement('input');mask.type='checkbox';labelledField(fields,'現在の選択に範囲を限定する',mask);",整える→調整層
+effects/adjustmentPanel.ts,30,2,labelledField(,"'input');mask.type='checkbox';labelledField(fields,'現在の選択に範囲を限定する',mask);",整える→調整層
+effects/adjustmentPanel.ts,31,1,numberField(,"const strength=numberField(fields,'強さ（%）',100,0,100);",整える→調整層
+effects/adjustmentPanel.ts,49,1,numberField(,"const field=numberField(parameters,param.label,step.values[index]!,param.min,param.max,param.step);",整える→調整層
+effects/rasterPanel.ts,94,1,selectField(,"const display=selectField(comparison,'比較に表示',[['result','適用後'],['highlight','変更予定（ピンク）'],['difference','変更された画素'],['scope",整える→効果の重なり
+effects/rasterPanel.ts,96,1,createElement('select',const choose=document.createElement('select');,整える→効果の重なり
+effects/rasterPanel.ts,102,1,labelledField(,"labelledField(controls,'追加する効果',choose);",整える→効果の重なり
+effects/rasterPanel.ts,146,1,createElement('input',const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=step.enabled;enabled.ariaLabel=rasterEffects[step.kin,整える→効果の重なり
+effects/rasterPanel.ts,174,1,createElement('input',const field=document.createElement('input');field.type='color';,整える→効果の重なり
+effects/rasterPanel.ts,176,1,labelledField(,"labelledField(parameters,param.label,field);field.oninput=()=>write(Number.parseInt(field.value.slice(1),16))",整える→効果の重なり
+effects/rasterPanel.ts,178,1,createElement('input',const control=document.createElement('input');control.type='checkbox';control.checked=!!step.values[index];,整える→効果の重なり
+effects/rasterPanel.ts,179,1,labelledField(,"labelledField(parameters,param.label,control);control.onchange=()=>write(Number(control.checked));",整える→効果の重なり
+effects/rasterPanel.ts,181,1,numberField(,"const field=numberField(parameters,param.label,step.values[index]!,param.min,param.max,param.step);",整える→効果の重なり
+effects/rasterPanel.ts,186,1,createElement('input',const input=document.createElement('input');input.type='file';,整える→効果の重なり
+effects/rasterPanel.ts,189,1,labelledField(,"labelledField(parameters,lut?'LUTファイル（.cube、出力色は8ビット）':step.kind==='lens'?'深度画像（任意。グレー画像の赤成分を使う）':'変位画像（赤: 横、",整える→効果の重なり
+effects/rasterPanel.ts,207,1,selectField(,"const blend=selectField(parameters,'効果の合成',[",整える→効果の重なり
+effects/rasterPanel.ts,224,1,numberField(,"const strength=numberField(parameters,'効果の強さ（%）',step.strength,0,100,1);",整える→効果の重なり
+effects/toneCurvePanel.ts,8,1,selectField(,"const channel=selectField(host,'成分',[['0','RGB'],['1','赤'],['2','緑'],['3','青']]);",整える→トーンカーブ
+effects/toneCurvePanel.ts,13,1,createElement('select',"const point=document.createElement('select');labelledField(host,'編集する点',point);",整える→トーンカーブ
+effects/toneCurvePanel.ts,13,2,labelledField(,"ument.createElement('select');labelledField(host,'編集する点',point);",整える→トーンカーブ
+effects/toneCurvePanel.ts,14,1,numberField(,"const x=numberField(host,'入力',0,0,255),y=numberField(host,'出力',0,0,255);",整える→トーンカーブ
+effects/toneCurvePanel.ts,14,2,numberField(,"berField(host,'入力',0,0,255),y=numberField(host,'出力',0,0,255);",整える→トーンカーブ
+export/batchExport.ts,22,1,createElement('select',"ment('label'),format=document.createElement('select');",書き出す→複数作品
+export/batchExport.ts,25,1,createElement('input',"ment('label'),prefix=document.createElement('input');",書き出す→複数作品
+export/batchExport.ts,29,1,createElement('select',"ment('label'),preset=document.createElement('select'),presets=readPresets();",書き出す→複数作品
+export/exchangePanel.ts,20,1,selectField(,"const format=selectField(section,'形式',[",書き出す→他アプリへ
+export/exchangePanel.ts,23,1,selectField(,"const style=selectField(section,'出力内容',[['flat','見た目を1枚にまとめる'],['layered','レイヤーを保つ']]);",書き出す→他アプリへ
+export/exchangePanel.ts,24,1,numberField(,"const quality=numberField(section,'AVIFの画質',90,1,100);",書き出す→他アプリへ
+export/exchangePanel.ts,25,1,createElement('input',"const lossless=document.createElement('input');lossless.type='checkbox';labelledField(section,'AVIFを可逆圧縮する',lossless);",書き出す→他アプリへ
+export/exchangePanel.ts,25,2,labelledField(,"ut');lossless.type='checkbox';labelledField(section,'AVIFを可逆圧縮する',lossless);",書き出す→他アプリへ
+export/exchangePanel.ts,26,1,createElement('input',"const base=document.createElement('input');base.value=doc.root.name;base.maxLength=120;labelledField(section,'ファイル名',base);",書き出す→他アプリへ
+export/exchangePanel.ts,26,2,labelledField(,".root.name;base.maxLength=120;labelledField(section,'ファイル名',base);",書き出す→他アプリへ
+export/exchangePanel.ts,29,1,selectField(,"const outputColor=selectField(metadata,'色のプロファイル',[",書き出す→他アプリへ
+export/exchangePanel.ts,32,1,createElement('input',"const outputProfile=document.createElement('input');outputProfile.type='file';outputProfile.accept='.icc,.icm';",書き出す→他アプリへ
+export/exchangePanel.ts,33,1,labelledField(,"labelledField(metadata,'RGB ICC',outputProfile);",書き出す→他アプリへ
+export/exchangePanel.ts,34,1,numberField(,"const outputDensity=numberField(metadata,'DPI',doc.root.info.dpi??96,1,2400);",書き出す→他アプリへ
+export/exchangePanel.ts,35,1,createElement('input',"const author=document.createElement('input');author.maxLength=500;labelledField(metadata,'作者',author);",書き出す→他アプリへ
+export/exchangePanel.ts,35,2,labelledField(,"'input');author.maxLength=500;labelledField(metadata,'作者',author);",書き出す→他アプリへ
+export/exchangePanel.ts,36,1,createElement('input',"const rights=document.createElement('input');rights.maxLength=500;labelledField(metadata,'権利',rights);",書き出す→他アプリへ
+export/exchangePanel.ts,36,2,labelledField(,"'input');rights.maxLength=500;labelledField(metadata,'権利',rights);",書き出す→他アプリへ
+export/exchangePanel.ts,37,1,createElement('input',onst includePosition=document.createElement('input');includePosition.type='checkbox';,書き出す→他アプリへ
+export/exchangePanel.ts,38,1,labelledField(,"if(position)labelledField(metadata,'読み込み元の位置情報を含める（'+describePosition(position)+'）',includePosition);",書き出す→他アプリへ
+export/exchangePanel.ts,53,1,selectField(,"const presets=selectField(preferences,'保存済みの設定',[]),profileStatus=document.createElement('output');",書き出す→他アプリへ
+export/exchangePanel.ts,122,1,numberField(,"const dpi=numberField(print,'印刷の解像度（DPI）',doc.root.info.dpi??300,1,2400);",書き出す→他アプリへ
+export/exchangePanel.ts,123,1,numberField(,"const bleed=numberField(print,'片側の塗り足し（mm）',3,0,50,.1);",書き出す→他アプリへ
+export/exchangePanel.ts,124,1,createElement('input',const paper=document.createElement('input');paper.type='color';paper.value='#ffffff';,書き出す→他アプリへ
+export/exchangePanel.ts,125,1,labelledField(,"labelledField(print,'確認する紙の色',paper);",書き出す→他アプリへ
+export/exchangePanel.ts,126,1,createElement('input',const transparency=document.createElement('input');transparency.type='checkbox';transparency.checked=true;,書き出す→他アプリへ
+export/exchangePanel.ts,127,1,labelledField(,"labelledField(print,'透明部分を市松模様で表示する',transparency);",書き出す→他アプリへ
+export/exchangePanel.ts,130,1,createElement('input',"const profileFile=document.createElement('input');profileFile.type='file';profileFile.accept='.icc,.icm';",書き出す→他アプリへ
+export/exchangePanel.ts,131,1,labelledField(,"labelledField(print,'出力先のICCプロファイル（確認用）',profileFile);",書き出す→他アプリへ
+export/exchangePanel.ts,132,1,selectField(,"const intent=selectField(print,'色域に収める方法',[",書き出す→他アプリへ
+export/exchangePanel.ts,135,1,createElement('input',const black=document.createElement('input');black.type='checkbox';black.checked=true;,書き出す→他アプリへ
+export/exchangePanel.ts,136,1,labelledField(,"labelledField(print,'出力先に合わせて黒を補正する',black);",書き出す→他アプリへ
+export/exchangePanel.ts,137,1,createElement('input',const gamut=document.createElement('input');gamut.type='checkbox';,書き出す→他アプリへ
+export/exchangePanel.ts,138,1,labelledField(,"labelledField(print,'出力先の範囲外の色をピンクで強調する',gamut);",書き出す→他アプリへ
+export/exchangePanel.ts,139,1,selectField(,"const display=selectField(print,'作品の表示',[['original','元の色'],['proof','出力先の色']]);",書き出す→他アプリへ
+export/icc.ts,48,1,<input,for(let start=0;start<input.length;start+=blockSize){,書き出す→色の扱い
+export/layerBatch.ts,13,1,selectField(,"const scope=selectField(fields,'対象',[['selection','選んだレイヤー'],['visible','表示中のレイヤー']]);",書き出す→対象レイヤー
+export/layerBatch.ts,14,1,selectField(,"const format=selectField(fields,'画像の設定',kinds);",書き出す→対象レイヤー
+fill/panel.ts,74,1,createElement('select',const control=document.createElement('select');,塗る→面と境界
+fill/panel.ts,76,1,makeLabel(,"makeLabel(text,control);",塗る→面と境界
+fill/panel.ts,80,1,createElement('input',const control=document.createElement('input');control.type=unit?'range':'number';control.min=String(min);control.max=String(max);control.st,塗る→面と境界
+fill/panel.ts,82,1,makeLabel(,"makeLabel(text,control);",塗る→面と境界
+fill/panel.ts,86,1,createElement('input',const control=document.createElement('input');control.type='checkbox';control.checked=initial;,塗る→面と境界
+fill/panel.ts,87,1,makeLabel(,"makeLabel(text,control);",塗る→面と境界
+fill/panel.ts,121,1,createElement('input',const matchColor=document.createElement('input');matchColor.type='color';,塗る→面と境界
+fill/panel.ts,123,1,makeLabel(,"makeLabel('塗り替えたい元の色',matchColor);",塗る→面と境界
+fill/panel.ts,174,1,createElement('input',const input=document.createElement('input');input.type='checkbox';input.value=id;input.checked=checked.includes(id);,塗る→面と境界
+inputFreezeTrace.ts,120,1,createElement('textarea',catch{const box=document.createElement('textarea');box.value=data;box.style.cssText='position:fixed;inset:42% 5% 2% 5%;z-index:2147483647;backgr,設定→入力→診断
+main.ts,799,1,createElement('select',"ment('label'),select=document.createElement('select');",レイヤー→グループの移動先
+main.ts,864,1,createElement('input',"k.getLayer(id),radio=document.createElement('input'),label=document.createElement('label');",描き先名→重なり候補
+main.ts,978,1,createElement('select',const mode=document.createElement('select');,レイヤー→グループ合成範囲
+main.ts,1365,1,createElement('input',const field=document.createElement('input');,レイヤー→名前
+main.ts,2399,1,createElement('input',"const input=document.createElement('input'),memo=document.createElement('textarea');",履歴→名前とメモ
+main.ts,2399,2,createElement('textarea',"lement('input'),memo=document.createElement('textarea');",履歴→名前とメモ
+main.ts,2560,1,createElement('select',"ement('label'),limit=document.createElement('select'),status=document.createElement('output');",履歴→保持回数
+main.ts,2621,1,createElement('select',"lement('label'),list=document.createElement('select');",履歴→比較と復元
+main.ts,2627,1,createElement('select',"ent('label'),sources=document.createElement('select');",履歴→部分復元の元
+main.ts,3732,1,createElement('input',"lement('label'),file=document.createElement('input');",作品名→読込→色の指定
+main.ts,4005,1,createElement('input',onst includePosition=document.createElement('input');includePosition.type='checkbox';,書き出す→位置情報
+main.ts,4480,1,<select,"ort""></pre></details><label>結果<select id=""qaState""><option value=""unchecked"">まだ確認していない</option><option value=""ok"">問題なし</option><opti",診断専用→検査結果
+main.ts,4480,2,<textarea,"label id=""qaNoteLabel"">気になったこと<textarea id=""qaNote"" rows=""3""></textarea></label><button id=""qaCopy"" type=""button"">確認結果をコピー</button><de",診断専用→検査結果
+main.ts,4499,1,<input,"><label class=""checkbox-line""><input id=""referencePattern"" type=""checkbox""> 画質確認用の細かい模様を表示（作品には影響しません）</label><details class=""qa-au",診断専用→画質と検査結果
+main.ts,4499,2,<select,"ort""></pre></details><label>結果<select id=""qaState""><option value=""unchecked"">まだ確認していない</option><option value=""ok"">問題なし</option><opti",診断専用→画質と検査結果
+main.ts,4499,3,<textarea,"label id=""qaNoteLabel"">気になったこと<textarea id=""qaNote"" rows=""3""></textarea></label><button id=""qaCopy"" type=""button"">確認結果をコピー</button><de",診断専用→画質と検査結果
+main.ts,4502,1,<select,"ort""></pre></details><label>結果<select id=""qaState""><option value=""unchecked"">まだ確認していない</option><option value=""ok"">問題なし</option><opti",診断専用→検査結果
+main.ts,4502,2,<textarea,"label id=""qaNoteLabel"">気になったこと<textarea id=""qaNote"" rows=""3"" placeholder=""具体的に教えてください""></textarea></label><button id=""qaCopy"" type=""bu",診断専用→検査結果
+main.ts,6351,1,<input,"""display:block;padding:8px 0""><input id=""performanceEnabled"" type=""checkbox""> 動作の測定を表示する</label><p>数値はGPUへの表示要求を測った目安です。画面そのものの更新や指",設定→端末→動作計測
+recording/timeline.ts,43,1,numberField(,"const first=numberField(controls,'最初のコマ',1,1,maxFrames);",作品名→制作記録
+recording/timeline.ts,44,1,numberField(,"const last=numberField(controls,'最後のコマ',1,1,maxFrames);",作品名→制作記録
+recording/timeline.ts,45,1,numberField(,"const fps=numberField(controls,'1秒あたりのコマ',4,1,12);",作品名→制作記録
+recording/timeline.ts,46,1,selectField(,"const resolution=selectField(controls,'画像の長辺（px）',[['360','360'],['720','720'],['1080','1080']]);",作品名→制作記録
+recording/timeline.ts,47,1,numberField(,"const hold=numberField(controls,'最後の絵を止める秒数',1,0,10,.5);",作品名→制作記録
+recording/timeline.ts,48,1,selectField(,"const pacing=selectField(controls,'フレームの間隔',[['even','一定の間隔'],['recorded','実際の間隔（最大6秒）'],['compress','長い休止を短縮']]);",作品名→制作記録
+recording/timeline.ts,49,1,createElement('input',const watermark=document.createElement('input');watermark.type='text';watermark.maxLength=80;,作品名→制作記録
+recording/timeline.ts,50,1,labelledField(,"labelledField(controls,'動画に入れる透かし（任意）',watermark);",作品名→制作記録
+recording/timeline.ts,94,1,createElement('input',const control=document.createElement('input');control.type='checkbox';control.checked=!excluded.has(id);,作品名→制作記録
+recording/timeline.ts,100,1,labelledField(,"labelledField(fragment,'コマ '+(index+1)+' を動画に含める',control);",作品名→制作記録
+selection/clipboardPanel.ts,35,1,createElement('input',"('label'),embedFonts=document.createElement('input');",囲む→渡す
+selection/clipboardPanel.ts,39,1,createElement('input',const imageFile=document.createElement('input');imageFile.type='file';imageFile.id='c06ClipboardFile';imageFile.hidden=true;,囲む→渡す
+selection/panel.ts,59,1,createElement('input',const allowFinger=document.createElement('input');allowFinger.type='checkbox';allowFinger.checked=true;,囲む→境界
+selection/panel.ts,62,1,createElement('input',const showSelection=document.createElement('input');showSelection.type='checkbox';showSelection.checked=true;,囲む→境界
+selection/panel.ts,74,1,createElement('select',"const mode=document.createElement('select');mode.setAttribute('aria-label','選択範囲を組み合わせる方法');",囲む→境界
+selection/panel.ts,399,1,createElement('select',"const autoSource=document.createElement('select');autoSource.setAttribute('aria-label','自動選択に使う画像');",囲む→境界
+selection/panel.ts,402,1,createElement('input',const tolerance=document.createElement('input');tolerance.type='range';tolerance.min='0';tolerance.max='100';tolerance.step='1';tolerance.val,囲む→境界
+selection/panel.ts,404,1,createElement('input',const connected=document.createElement('input');connected.type='checkbox';connected.checked=true;,囲む→境界
+selection/panel.ts,406,1,createElement('input',const low=document.createElement('input');low.type='number';low.min='0';low.max='255';low.step='1';low.value='0';,囲む→境界
+selection/panel.ts,407,1,createElement('input',const high=document.createElement('input');high.type='number';high.min='0';high.max='255';high.step='1';high.value='255';,囲む→境界
+selection/panel.ts,452,1,createElement('input',const brushSize=document.createElement('input');brushSize.type='number';brushSize.min='1';brushSize.max='800';brushSize.step='1';brushSize.va,囲む→境界
+selection/panel.ts,453,1,createElement('input',const brushDensity=document.createElement('input');brushDensity.type='range';brushDensity.min='1';brushDensity.max='100';brushDensity.value='100,囲む→境界
+selection/panel.ts,454,1,createElement('input',const brushHardness=document.createElement('input');brushHardness.type='range';brushHardness.min='0';brushHardness.max='100';brushHardness.value=,囲む→境界
+selection/panel.ts,459,1,brushLabel(,"brushLabel('選択ブラシの太さ（px）',brushSize),",囲む→境界
+selection/panel.ts,460,1,brushLabel(,"brushLabel('選択の濃さ',brushDensity),",囲む→境界
+selection/panel.ts,461,1,brushLabel(,"brushLabel('縁の硬さ',brushHardness));",囲む→境界
+selection/panel.ts,641,1,createElement('select',"const named=document.createElement('select');named.setAttribute('aria-label','保存した選択範囲');",囲む→境界
+transform/imageLinkPanel.ts,17,1,selectField(,"const source=selectField(options,'元にする画像レイヤー',[]);",レイヤー→出所
+transform/imageLinkPanel.ts,18,1,createElement('input',"const positioned=document.createElement('input');positioned.type='checkbox';labelledField(options,'配置する座標を指定',positioned);",レイヤー→出所
+transform/imageLinkPanel.ts,18,2,labelledField(,"');positioned.type='checkbox';labelledField(options,'配置する座標を指定',positioned);",レイヤー→出所
+transform/imageLinkPanel.ts,19,1,numberField(,"const x=numberField(options,'左端 X（px）',0,0,8192),y=numberField(options,'上端 Y（px）',0,0,8192);",レイヤー→出所
+transform/imageLinkPanel.ts,19,2,numberField(,"ptions,'左端 X（px）',0,0,8192),y=numberField(options,'上端 Y（px）',0,0,8192);",レイヤー→出所
+transform/layoutPanel.ts,17,1,selectField(,"const mode=selectField(controls,'並べ方',[",レイヤー→そろえる
+transform/layoutPanel.ts,22,1,selectField(,"const reference=selectField(controls,'動かさない基準',[]);",レイヤー→そろえる
+transform/layoutPanel.ts,29,1,createElement('input',"ement('label'),input=document.createElement('input');",レイヤー→そろえる
+transform/layoutPanel.ts,36,1,createElement('select',const interp=document.createElement('select');,レイヤー→そろえる
+transform/layoutPanel.ts,41,1,createElement('select',const genre=document.createElement('select');,レイヤー→そろえる
+transform/panel.ts,31,1,createElement('select',"const target=document.createElement('select');target.setAttribute('aria-label','変形する対象');",囲む→動かす
+transform/panel.ts,43,1,createElement('input',"ent('label'),compare=document.createElement('input');",囲む→動かす
+transform/panel.ts,67,1,createElement('input',const keepRatio=document.createElement('input');keepRatio.type='checkbox';keepRatio.checked=true;,囲む→動かす
+transform/panel.ts,72,1,createElement('input',"ement('label'),input=document.createElement('input');",囲む→動かす
+transform/panel.ts,78,1,createElement('input',const snapRange=document.createElement('input');snapRange.type='number';snapRange.min='0';snapRange.max='64';snapRange.value='8';,囲む→動かす
+transform/panel.ts,126,1,createElement('select',const select=document.createElement('select');,囲む→動かす
+transform/panel.ts,131,1,createElement('input',const input=document.createElement('input');,囲む→動かす
+transform/panel.ts,141,1,createElement('select',const artworkKind=document.createElement('select');,囲む→動かす
+transform/panel.ts,173,1,createElement('input',const input=document.createElement('input');input.type='number';input.step='.5';,囲む→動かす
+transform/panel.ts,208,1,createElement('select',const pointSelect=document.createElement('select');,囲む→動かす
+transform/panel.ts,210,1,createElement('input',const lockPoint=document.createElement('input');lockPoint.type='checkbox';,囲む→動かす
+transform/panel.ts,212,1,createElement('input',"const positionX=document.createElement('input'),positionY=document.createElement('input');",囲む→動かす
+transform/panel.ts,212,2,createElement('input',"t('input'),positionY=document.createElement('input');",囲む→動かす
+transform/panel.ts,216,1,createElement('select',"const gridCols=document.createElement('select'),gridRows=document.createElement('select');",囲む→動かす
+transform/panel.ts,216,2,createElement('select',"t('select'),gridRows=document.createElement('select');",囲む→動かす
+transform/panel.ts,525,1,createElement('select',const brushMode=document.createElement('select');,囲む→動かす
+transform/panel.ts,531,1,createElement('input',st protectionVisible=document.createElement('input');protectionVisible.type='checkbox';protectionVisible.checked=true;,囲む→動かす
+ui/accessibility.ts,65,1,createElement('select',const text=document.createElement('select');,設定→見やすさ
+ui/accessibility.ts,69,1,createElement('input',const field=document.createElement('input');field.type='checkbox';,設定→見やすさ
+ui/accessibility.ts,72,1,createElement('select',const density=document.createElement('select');,設定→見やすさ
+ui/accessibility.ts,77,1,createElement('select',const vision=document.createElement('select');,設定→見やすさ
+ui/appDialogs.ts,33,1,createElement('input',input=kind==='input'?document.createElement('input'):null;,呼び出した操作の確認欄
+ui/commandPalette.ts,253,1,createElement('input',const field=document.createElement('input');field.type='search';field.placeholder='機能・ブラシ・設定を検索';field.autocomplete='off';field.setAttrib,手元の6枠→操作を探す
+ui/commandPalette.ts,273,1,createElement('input',const penButton=document.createElement('input');penButton.type='checkbox';,手元の6枠→操作を探す
+ui/commandPalette.ts,277,1,createElement('input',const followPen=document.createElement('input');followPen.type='checkbox';,手元の6枠→操作を探す
+ui/deviceCapabilities.ts,14,1,createElement('input',"ent('label'),lowLoad=document.createElement('input');",設定→端末
+ui/gestureShortcuts.ts,23,1,createElement('input',"const undo=document.createElement('input'),redo=document.createElement('input');",設定→指の割当て
+ui/gestureShortcuts.ts,23,2,createElement('input',"lement('input'),redo=document.createElement('input');",設定→指の割当て
+ui/homeShell.ts,95,1,<input,"'=""ih-works-tools""><label>作品を検索<input id=""ihWorkSearch"" type=""search"" placeholder=""作品名・タグ・フォルダーで検索""></label><label>並べ替え<select id=""i",作品名→作品一覧・新規
+ui/homeShell.ts,95,2,<select,"・フォルダーで検索""></label><label>並べ替え<select id=""ihWorkSort""><option value=""updated"">更新が新しい順</option><option value=""name"">名前順</option><opti",作品名→作品一覧・新規
+ui/homeShell.ts,95,3,<select,"></select></label><label>フォルダー<select id=""ihWorkFolder""><option value="""">すべてのフォルダー</option></select></label><label>表示<select id=""ihW",作品名→作品一覧・新規
+ui/homeShell.ts,95,4,<select,"ion></select></label><label>表示<select id=""ihWorkFavorites""><option value=""all"">すべて</option><option value=""only"">お気に入りだけ</option></se",作品名→作品一覧・新規
+ui/homeShell.ts,117,1,<input,"orm""><div class=""ih-new-body""><input id=""ihNewName"" name=""name"" type=""hidden"" value=""新しい作品""><details id=""ihCanvasSetup"" class=""ih-c",作品名→作品一覧・新規
+ui/homeShell.ts,118,1,<input,"lass=""ih-dimensions""><label>幅 <input name=""width"" id=""ihNewWidth"" type=""number"" min=""1"" max=""8192"" step=""1"" required value=""512"" in",作品名→作品一覧・新規
+ui/homeShell.ts,118,2,<input,"dden=""true"">×</span><label>高さ <input name=""height"" id=""ihNewHeight"" type=""number"" min=""1"" max=""8192"" step=""1"" required value=""384""",作品名→作品一覧・新規
+ui/homeShell.ts,118,3,<select,"lass=""ih-dimensions""><label>単位<select id=""ihNewUnit""><option value=""px"">px（画素）</option><option value=""mm"">mm（ミリメートル）</option></selec",作品名→作品一覧・新規
+ui/homeShell.ts,118,4,<input,"select></label><label>解像度（DPI）<input id=""ihNewDpi"" type=""number"" min=""1"" max=""2400"" step=""1"" value=""72"" inputmode=""numeric""></label",作品名→作品一覧・新規
+ui/homeShell.ts,119,1,<select,"label class=""ih-name-field"">背景<select id=""ihNewBackground""><option value=""transparent"">透明</option><option value=""white"">白い背景レイヤー</op",作品名→作品一覧・新規
+ui/homeShell.ts,119,2,<input,"><label class=""ih-name-field""><input type=""checkbox"" id=""ihNewEmptyLayers""> 空のレイヤー構成で始める</label><details><summary>作品情報（任意）</summary",作品名→作品一覧・新規
+ui/homeShell.ts,119,3,<input,"label class=""ih-name-field"">作者<input id=""ihNewAuthor"" maxlength=""160"" autocomplete=""off""></label><label class=""ih-name-field"">説明<te",作品名→作品一覧・新規
+ui/homeShell.ts,119,4,<textarea,"label class=""ih-name-field"">説明<textarea id=""ihNewDescription"" maxlength=""2000"" rows=""2""></textarea></label></details><details><summary",作品名→作品一覧・新規
+ui/homeShell.ts,119,5,<select,"保存・読み込み</summary><label>保存した設定<select id=""ihTemplateSelect""><option value="""">選択してください</option></select></label><label>新しいテンプレート名<inp",作品名→作品一覧・新規
+ui/homeShell.ts,119,6,<input,"lect></label><label>新しいテンプレート名<input id=""ihTemplateName"" maxlength=""80"" placeholder=""例：A4 300DPI""></label><div class=""ih-dialog-act",作品名→作品一覧・新規
+ui/homeShell.ts,280,1,createElement('input',const checkbox=document.createElement('input');checkbox.type='checkbox';,作品名→作品一覧・新規
+ui/homeShell.ts,382,1,<input,"abel class=""ih-name-field"">作品名<input name=""title"" maxlength=""120"" required></label><p role=""status""></p><div class=""ih-dialog-actio",作品名→作品一覧・新規
+ui/inputDeviceProfiles.ts,30,1,createElement('select',"const select=document.createElement('select');select.setAttribute('aria-label',title);",設定→機器別入力
+ui/inputDeviceProfiles.ts,41,1,createElement('input',"lement('label'),palm=document.createElement('input');",設定→機器別入力
+ui/inputDeviceProfiles.ts,44,1,createElement('input',"abel'),barrelEnabled=document.createElement('input');",設定→機器別入力
+ui/inputDiagnostics.ts,28,1,numberField(,"const minimum=numberField(fields,'筆圧を拾い始める点（%）',Math.round(initial.minimum*100),0,95);",設定→入力確認
+ui/inputDiagnostics.ts,29,1,numberField(,"const maximum=numberField(fields,'最大の強さとして扱う点（%）',Math.round(initial.maximum*100),5,100);",設定→入力確認
+ui/inputDiagnostics.ts,30,1,createElement('input',const constant=document.createElement('input');constant.type='checkbox';constant.checked=initial.fixed!==null;,設定→入力確認
+ui/inputDiagnostics.ts,31,1,labelledField(,"labelledField(fields,'ペンの筆圧を一定値にする',constant);",設定→入力確認
+ui/inputDiagnostics.ts,32,1,numberField(,"const fixed=numberField(fields,'一定時の強さ（%）',Math.round((initial.fixed??.5)*100),0,100);",設定→入力確認
+ui/language.ts,69,1,createElement('select',"ement('span'),select=document.createElement('select');",設定→言語
+ui/layerBlendDialog.ts,24,1,createElement('select',const mode=document.createElement('select');,レイヤー→合成
+ui/layerBlendDialog.ts,27,1,createElement('select',const space=document.createElement('select');,レイヤー→合成
+ui/layerBlendDialog.ts,30,1,createElement('input',const amount=document.createElement('input');amount.type='range';,レイヤー→合成
+ui/layerBlendDialog.ts,38,1,createElement('input',const toneEnabled=document.createElement('input');toneEnabled.type='checkbox';toneEnabled.checked=!!options.current.blend.tone;,レイヤー→合成
+ui/layerBlendDialog.ts,39,1,createElement('select',"const toneSource=document.createElement('select');toneSource.add(new Option('このレイヤー','self'));toneSource.add(new Option('下の絵','backdrop'));",レイヤー→合成
+ui/layerBlendDialog.ts,41,1,createElement('select',const toneChannel=document.createElement('select');,レイヤー→合成
+ui/layerBlendDialog.ts,47,1,createElement('input',const input=document.createElement('input');input.type='range';input.min='0';input.max='255';input.step='1';,レイヤー→合成
+ui/layerBlendDialog.ts,56,1,createElement('input',const highlight=document.createElement('input');highlight.type='checkbox';,レイヤー→合成
+ui/layerBlendDialog.ts,61,1,createElement('select',const pickBound=document.createElement('select');,レイヤー→合成
+ui/layerBlendDialog.ts,150,1,createElement('input',const effectEnabled=document.createElement('input');effectEnabled.type='checkbox';,レイヤー→合成
+ui/layerBlendDialog.ts,151,1,createElement('input',const invert=document.createElement('input');invert.type='checkbox';,レイヤー→合成
+ui/layerBlendDialog.ts,153,1,createElement('input',const input=document.createElement('input');input.type='range';,レイヤー→合成
+ui/shell.ts,50,1,<input,"'<label class=""checkbox-line""><input id=""paintBehind"" type=""checkbox""> 同じレイヤーの背面に描く</label><div class=""m10-presets""><label>ブラシの種類<s",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,2,<select,"ss=""m10-presets""><label>ブラシの種類<select id=""brush"" disabled></select></label><details class=""brush-disclosure""><summary>検索・絞り込み</summa",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,3,<input,"検索・絞り込み</summary><label>ブラシを検索<input id=""brushSearch"" type=""search"" placeholder=""名前・用途で検索"" autocomplete=""off""></label><label>種類で絞り込",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,4,<select,"e=""off""></label><label>種類で絞り込む<select id=""brushGroup"" aria-label=""ブラシの種類で絞り込む""><option value=""all"">すべて</option><option value=""favori",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,5,<input,"ype=""button"">ブラシを書き出す</button><input id=""brushImportFile"" type=""file"" accept="".json,application/json"" hidden></div><small id=""brush",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,6,<input,"""brushFlowValue"">100%</output><input id=""brushFlow"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""100"" disabled><inp",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,7,<input,"step=""1"" value=""100"" disabled><input id=""brushFlowNumber"" type=""number"" min=""0"" max=""100"" step=""1"" value=""100"" aria-label=""塗りの強さの数値",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,8,<input,"brushSpacingValue"">9%</output><input id=""brushSpacing"" type=""range"" data-unit=""%"" min=""1"" max=""100"" step=""1"" value=""9"" disabled></l",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,9,<input,"ushPressureValue"">20%</output><input id=""brushPressure"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""20"" disabled><",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,10,<input,"abilizationValue"">25%</output><input id=""brushStabilization"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""25"" disab",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,11,<input,"step=""1"" value=""25"" disabled><input id=""brushStabilizationNumber"" type=""number"" min=""0"" max=""100"" step=""1"" value=""100"" aria-label=",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,12,<input,"brushTextureValue"">0%</output><input id=""brushTexture"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""0"" disabled></l",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,13,<input,"><label class=""checkbox-line""><input id=""brushAzimuth"" type=""checkbox"" disabled> ペンの傾きによる回転</label><label class=""checkbox-line""><in",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,14,<input,"><label class=""checkbox-line""><input id=""brushTwist"" type=""checkbox"" disabled> ペンのひねりによる回転</label></div><div class=""m10-brush-setti",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,15,<select,"ush-settings""><label>手ブレ補正の使い方<select id=""brushStabilizationScope""><option value=""brush"">このブラシ固有</option><option value=""common"">全ブラシ",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,16,<input,"eSensitivityValue"">標準</output><input id=""devicePressureSensitivity"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""50",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,17,<select,"brush-curve-actions""><label>点 <select id=""brushCurvePoint""></select></label><button id=""brushCurveAdd"" type=""button"">点を追加</button><b",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,18,<input,"'-curve-coordinates""><label>入力 <input id=""brushCurveX"" type=""number"" min=""0"" max=""100"" step="".01"" value=""0"">%</label><label>出力 <inpu",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,19,<input,"value=""0"">%</label><label>出力 <input id=""brushCurveY"" type=""number"" min=""0"" max=""100"" step="".01"" value=""0"">%</label></div></div></d",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,20,<input,"""brushFadeStart"">入りの長さ</label><input id=""brushFadeStart"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""12""><input id",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,21,<input,"max=""100"" step=""1"" value=""12""><input id=""brushFadeStartNumber"" type=""number"" min=""0"" max=""100"" step=""1"" value=""12"" aria-label=""入りの長",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,22,<input,"r=""brushFadeEnd"">抜きの長さ</label><input id=""brushFadeEnd"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""40""><input id=""",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,23,<input,"max=""100"" step=""1"" value=""40""><input id=""brushFadeEndNumber"" type=""number"" min=""0"" max=""100"" step=""1"" value=""40"" aria-label=""抜きの長さの",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,24,<input,"r=""brushFadeMin"">最小の太さ</label><input id=""brushFadeMin"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""3""><input id=""b",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,25,<input,"max=""100"" step=""1"" value=""3""><input id=""brushFadeMinNumber"" type=""number"" min=""0"" max=""100"" step=""1"" value=""3"" aria-label=""最小の太さの数",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,26,<select,"tor-section-body""><label>先端の形 <select id=""brushTipShape""><option value=""round"">丸</option><option value=""ellipse"">楕円</option><option",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,27,<input,"l><label>先端画像を読み込む（最大64 pxに縮小）<input id=""brushTipFile"" type=""file"" accept=""image/png,image/jpeg,image/webp""></label><div class=""bru",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,28,<input,"'=""brushHardness"">輪郭の硬さ</label><input id=""brushHardness"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""100""><input id",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,29,<input,"ax=""100"" step=""1"" value=""100""><input id=""brushHardnessNumber"" type=""number"" min=""0"" max=""100"" step=""1"" value=""100"" aria-label=""輪郭の硬",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,30,<input,"r=""brushTipAspect"">縦横比</label><input id=""brushTipAspect"" type=""range"" data-unit=""%"" min=""1"" max=""100"" step=""1"" value=""100""><input i",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,31,<input,"ax=""100"" step=""1"" value=""100""><input id=""brushTipAspectNumber"" type=""number"" min=""1"" max=""100"" step=""1"" value=""100"" aria-label=""縦横比",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,32,<input,"'=""brushTipAngle"">先端の角度</label><input id=""brushTipAngle"" type=""range"" data-unit=""°"" min=""-180"" max=""180"" step=""1"" value=""0""><input i",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,33,<input,"max=""180"" step=""1"" value=""0""><input id=""brushTipAngleNumber"" type=""number"" min=""-180"" max=""180"" step=""1"" value=""0"" aria-label=""先端の",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,34,<input,"><label class=""checkbox-line""><input id=""brushTipFollow"" type=""checkbox""> 線の向きに合わせて先端を回す</label><p>鉛筆など専用の描画方式を使うブラシは、先端形状を固定します。</",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,35,<select,"ditor-section-body""><label>模様 <select id=""brushTextureKind""><option value=""paper"">紙</option><option value=""noise"">粒状</option><option",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,36,<input,"l><label>紙の質感に使う画像（最大64 pxに縮小）<input id=""brushTextureFile"" type=""file"" accept=""image/png,image/jpeg,image/webp""></label><label>模様の固",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,37,<select,"ge/webp""></label><label>模様の固定先<select id=""brushTextureSpace""><option value=""paper"">用紙</option><option value=""tip"">ブラシ先端</option></se",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,38,<input,"shTextureScale"">模様の細かさ</label><input id=""brushTextureScale"" type=""range"" data-unit=""倍"" min=""0.1"" max=""64"" step=""0.1"" value=""2""><inp",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,39,<input,"max=""64"" step=""0.1"" value=""2""><input id=""brushTextureScaleNumber"" type=""number"" min=""0.1"" max=""64"" step=""0.1"" value=""2"" aria-label=",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,40,<input,"TextureRotation"">模様の角度</label><input id=""brushTextureRotation"" type=""range"" data-unit=""°"" min=""-180"" max=""180"" step=""1"" value=""0""><",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,41,<input,"max=""180"" step=""1"" value=""0""><input id=""brushTextureRotationNumber"" type=""number"" min=""-180"" max=""180"" step=""1"" value=""0"" aria-lab",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,42,<input,"ationFast"">速く動かしたときの補正</label><input id=""brushStabilizationFast"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""0""><i",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,43,<input,"max=""100"" step=""1"" value=""0""><input id=""brushStabilizationFastNumber"" type=""number"" min=""0"" max=""100"" step=""1"" value=""0"" aria-labe",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,44,<select,"正の数値""></div><label>速いときの補正の方向 <select id=""brushStabilizationMode""><option value=""increase"">速いほど強くする</option><option value=""reduce"">速",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,45,<input,"><label class=""checkbox-line""><input id=""brushPrediction"" type=""checkbox""> 先端の動きを予測して表示する</label><p>予測は画面表示だけに使い、作品の線や保存内容は変更しません。<",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,46,<input,"Change"">筆圧による太さの急変を抑える</label><input id=""brushWidthChange"" type=""range"" min=""0"" max=""16"" step="".25"" value=""0""><input id=""brushWidth",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,47,<input,"max=""16"" step="".25"" value=""0""><input id=""brushWidthChangeNumber"" type=""number"" min=""0"" max=""16"" step="".25"" value=""0"" aria-label=""太さ",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,48,<input,"><label class=""checkbox-line""><input id=""brushScatterEnabled"" type=""checkbox""> 粒を散らして描く</label><div class=""brush-editor-control""><l",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,49,<input,"hScatterRadius"">散らばる範囲</label><input id=""brushScatterRadius"" type=""range"" data-unit=""%"" min=""0"" max=""200"" step=""1"" value=""0""><input",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,50,<input,"max=""200"" step=""1"" value=""0""><input id=""brushScatterRadiusNumber"" type=""number"" min=""0"" max=""200"" step=""1"" value=""0"" aria-label=""散",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,51,<select,"iv class=""brush-dynamics-add""><select id=""brushDynamicsSource"" aria-label=""反応させる入力""><option value=""pressure"">筆圧</option><option valu",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,52,<select,"""tilt"">ペンの傾き</option></select><select id=""brushDynamicsTarget"" aria-label=""変える対象""><option value=""size"">太さ</option><option value=""opa",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,53,<input,"><label class=""checkbox-line""><input id=""force"" type=""checkbox"" disabled> 強制入り抜き</label></details><details class=""brush-disclosure""",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,54,<input,"><label class=""checkbox-line""><input id=""finger"" type=""checkbox""> 指で描く</label><label class=""checkbox-line""><input id=""palmGuard"" ty",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,55,<input,"><label class=""checkbox-line""><input id=""palmGuard"" type=""checkbox"" checked> ペン使用中に手のひらの接触を抑える</label><label class=""checkbox-line"">",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,56,<input,"><label class=""checkbox-line""><input id=""penBarrelErase"" type=""checkbox""> 対応ペンの横ボタンを押しながら消す</label><label class=""checkbox-line""><in",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,57,<input,"><label class=""checkbox-line""><input id=""eraserSizeLink"" type=""checkbox""> 一時消しゴムをブラシと同じ太さにする</label><label class=""checkbox-line""><i",controls.csv の既存IDと対象で分配
+ui/shell.ts,50,58,<input,"><label class=""checkbox-line""><input id=""brushCursorEnabled"" type=""checkbox""> ブラシの輪郭と中心を表示</label></details>';",controls.csv の既存IDと対象で分配
+ui/shell.ts,51,1,<input,"><label class=""checkbox-line""><input id=""guideEnabled"" type=""checkbox""> 直線に沿って描く</label><label>定規の角度 <input id=""guideAngle"" type=""n",controls.csv の既存IDと対象で分配
+ui/shell.ts,51,2,<input,"直線に沿って描く</label><label>定規の角度 <input id=""guideAngle"" type=""number"" min=""0"" max=""359"" step=""1"" value=""0"">°</label><label>定規への吸着 <inp",controls.csv の既存IDと対象で分配
+ui/shell.ts,51,3,<input,"ue=""0"">°</label><label>定規への吸着 <input id=""guideStrength"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""100""> <output",controls.csv の既存IDと対象で分配
+ui/shell.ts,51,4,<input,"><label class=""checkbox-line""><input id=""guideApplyEraser"" type=""checkbox""> 消しゴムにも適用</label><small>線を描き始めた場所を通る定規です。Shiftを押しながら描くと一",controls.csv の既存IDと対象で分配
+ui/shell.ts,51,5,<input,"><label class=""checkbox-line""><input id=""seamless"" type=""checkbox""> 繰り返し表示</label><label>繰り返し数 <select id=""seamlessCount"" disabled>",controls.csv の既存IDと対象で分配
+ui/shell.ts,51,6,<select,"""> 繰り返し表示</label><label>繰り返し数 <select id=""seamlessCount"" disabled><option value=""0"">制限なし</option><option value=""1"">3 × 3</option><op",controls.csv の既存IDと対象で分配
+ui/shell.ts,51,7,<input,"><label class=""checkbox-line""><input id=""pixelGridToggle"" type=""checkbox""> ピクセルグリッド</label><label>グリッドの表示倍率 <input id=""pixelGridThr",controls.csv の既存IDと対象で分配
+ui/shell.ts,51,8,<input,"ルグリッド</label><label>グリッドの表示倍率 <input id=""pixelGridThreshold"" type=""number"" min=""400"" max=""6400"" step=""100"" value=""800"">%</label><la",controls.csv の既存IDと対象で分配
+ui/shell.ts,51,9,<input,"'=""800"">%</label><label>グリッドの色 <input id=""pixelGridColor"" type=""color"" value=""#596984""></label><label class=""checkbox-line""><input i",controls.csv の既存IDと対象で分配
+ui/shell.ts,51,10,<input,"><label class=""checkbox-line""><input id=""rotationSnap"" type=""checkbox""> 回転を直角で止めやすくする</label><div class=""box-actions""><button id=""s",controls.csv の既存IDと対象で分配
+ui/shell.ts,55,1,<input,"""newCanvasWidth"">新しい作品</label><input id=""newCanvasWidth"" aria-label=""新しい作品の横幅（px）"" type=""number"" min=""1"" max=""8192"" value=""512""><sp",controls.csv の既存IDと対象で分配
+ui/shell.ts,55,2,<input,"92"" value=""512""><span>×</span><input id=""newCanvasHeight"" aria-label=""新しい作品の縦幅（px）"" type=""number"" min=""1"" max=""8192"" value=""384""></",controls.csv の既存IDと対象で分配
+ui/shell.ts,56,1,<input,"id=""widthValue"">344px</output><input id=""width"" type=""range"" data-unit=""px"" min=""288"" max=""440"" value=""344""></label><div class=""box",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,1,<select,"ーを1枚の画像にまとめます。</p><label>画像の種類<select id=""exportFormat""><option value=""png"">PNG（透明な背景を保持）</option><option value=""jpeg"">JPEG（背景を白にする）",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,2,<input,"portQualityValue"">90%</output><input id=""exportQuality"" type=""range"" data-unit=""%"" min=""1"" max=""100"" step=""1"" value=""90""></label><l",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,3,<select,"'=""exportLayerScopeRow"">書き出す範囲 <select id=""exportLayerScope""><option value=""artwork"">作品の表示どおり</option><option id=""exportSoloOption"" v",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,4,<input,"t></label><label>画素を保って拡大（整数倍）<input id=""exportPixelScale"" type=""number"" min=""1"" max=""8"" step=""1"" value=""1"" required></label><label",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,5,<input,"abel><label id=""exportDpiRow""><input id=""exportDpi"" type=""checkbox"" checked> 作品のDPIを入れる</label><label id=""exportWebpMode"" hidden><i",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,6,<input,"el id=""exportWebpMode"" hidden><input id=""exportLosslessWebp"" type=""checkbox""> 可逆圧縮（画素を保つ）</label><details id=""exportPngMetadata""><s",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,7,<input,"mary>色とファイル情報</summary><label><input id=""exportIncludeIcc"" type=""checkbox""> ICCを埋め込む</label><label>出力用RGB ICC（任意）<input id=""exportC",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,8,<input,"む</label><label>出力用RGB ICC（任意）<input id=""exportColorProfile"" type=""file"" accept="".icc,.icm""></label><output id=""exportProfileStatus",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,9,<input,"rofileStatus""></output><label><input id=""exportIncludeAuthor"" type=""checkbox""> 作品の作者名を含める</label><label>権利表示（任意）<input id=""exportCo",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,10,<input,"作者名を含める</label><label>権利表示（任意）<input id=""exportCopyright"" type=""text"" maxlength=""500""></label></details><details><summary>書き出し設定を保存",controls.csv の既存IDと対象で分配
+ui/shell.ts,63,11,<select,"存・読み込み</summary><label>保存済みの設定<select id=""rasterExportPreset""></select></label><div class=""box-actions""><button id=""rasterExportPres",controls.csv の既存IDと対象で分配
+ui/shell.ts,69,1,<input,"<label>作品名<input id=""documentInfoName"" maxlength=""4096"" required></label>",controls.csv の既存IDと対象で分配
+ui/shell.ts,70,1,<input,"<label>作者<input id=""documentInfoAuthor"" maxlength=""160""></label>",controls.csv の既存IDと対象で分配
+ui/shell.ts,71,1,<input,"<label>解像度（DPI）<input id=""documentInfoDpi"" type=""number"" min=""1"" max=""2400"" step=""1""></label>",controls.csv の既存IDと対象で分配
+ui/shell.ts,72,1,<textarea,"<label>説明<textarea id=""documentInfoDescription"" maxlength=""2000"" rows=""3""></textarea></label>",controls.csv の既存IDと対象で分配
+ui/shell.ts,80,1,<input,"<label><input id=""canvasTemplateGuides"" type=""checkbox""> 作品の定規も含める</label>",controls.csv の既存IDと対象で分配
+ui/shell.ts,81,1,<input,"<label><input id=""canvasTemplatePalette"" type=""checkbox""> 作品のパレットも含める</label>",controls.csv の既存IDと対象で分配
+ui/shell.ts,82,1,<input,"<label><input id=""canvasTemplateInfo"" type=""checkbox""> 作品名・作者・説明も含める</label>",controls.csv の既存IDと対象で分配
+ui/shell.ts,83,1,<input,"<label>テンプレート名<input id=""canvasTemplateName"" maxlength=""80"" required></label>",controls.csv の既存IDと対象で分配
+ui/shell.ts,87,1,<input,"geometry-inputs""><label>横幅（px）<input id=""geometryWidth"" type=""number"" min=""1"" max=""8192"" step=""1"" required></label><label>高さ（px）<in",controls.csv の既存IDと対象で分配
+ui/shell.ts,87,2,<input,"required></label><label>高さ（px）<input id=""geometryHeight"" type=""number"" min=""1"" max=""8192"" step=""1"" required></label><label class=""c",controls.csv の既存IDと対象で分配
+ui/shell.ts,87,3,<input,"label class=""crop-coordinate""><input id=""geometryKeepOutside"" type=""checkbox"" checked> 切り抜きの外側を残す</label><label class=""crop-coordin",controls.csv の既存IDと対象で分配
+ui/shell.ts,87,4,<input,"lass=""crop-coordinate"">左から（px）<input id=""geometryX"" type=""number"" min=""0"" step=""1""></label><label class=""crop-coordinate"">上から（px）<i",controls.csv の既存IDと対象で分配
+ui/shell.ts,87,5,<input,"lass=""crop-coordinate"">上から（px）<input id=""geometryY"" type=""number"" min=""0"" step=""1""></label><label class=""resize-anchor"">配置<select i",controls.csv の既存IDと対象で分配
+ui/shell.ts,87,6,<select,"label class=""resize-anchor"">配置<select id=""geometryAnchor""><option value=""center"">中央</option><option value=""top-left"">左上</option><opt",controls.csv の既存IDと対象で分配
+ui/shell.ts,87,7,<input,"l><label class=""image-filter""><input id=""geometryKeepRatio"" type=""checkbox"" checked> 縦横比を固定</label><label class=""image-filter"">画像の補",controls.csv の既存IDと対象で分配
+ui/shell.ts,87,8,<select,"bel class=""image-filter"">画像の補間<select id=""geometryFilter""><option value=""auto"">自動（推奨）</option><option value=""nearest"">最も近い色（ドット絵）</o",controls.csv の既存IDと対象で分配
+ui/shell.ts,109,1,<input,"rushTarget""></span> <label>強さ <input id=""historyBrushStrength"" type=""range"" data-unit=""%"" min=""0"" max=""100"" value=""100""></label> <b",controls.csv の既存IDと対象で分配
+ui/shell.ts,112,1,<input,"""><label for=""size"">太さ</label><input id=""size"" aria-label=""ブラシの太さ"" type=""range"" data-unit=""px"" min=""0.1"" max=""1024"" step=""0.1"" valu",controls.csv の既存IDと対象で分配
+ui/shell.ts,112,2,<input,"tep=""0.1"" value=""16"" disabled><input id=""sizeNumber"" aria-label=""ブラシの太さの数値"" type=""number"" min=""0.01"" max=""4096"" step=""any"" inputmod",controls.csv の既存IDと対象で分配
+ui/shell.ts,113,1,<input,"ushOpacityValue"">100%</output><input id=""brushOpacity"" type=""range"" data-unit=""%"" min=""0"" max=""100"" step=""1"" value=""100"" disabled><",controls.csv の既存IDと対象で分配
+ui/shell.ts,113,2,<input,"step=""1"" value=""100"" disabled><input id=""brushOpacityNumber"" type=""number"" min=""0"" max=""100"" step=""1"" value=""100"" aria-label=""不透明度の",controls.csv の既存IDと対象で分配
+ui/shell.ts,122,1,<input,"n('export')+' 画像を書き出す</button><input id=""openFile"" type=""file"" accept="".illustro,.json,application/octet-stream,application/json"" h",controls.csv の既存IDと対象で分配
+ui/shell.ts,123,1,<input,""" class=""view-number-label"">倍率<input id=""zoomPercent"" type=""number"" min=""1"" max=""6400"" step=""0.1"" value=""100"">%</label><button id=""",controls.csv の既存IDと対象で分配
+ui/shell.ts,123,2,<input,""" class=""view-number-label"">回転<input id=""angleDegree"" type=""number"" min=""-360"" max=""360"" step=""1"" value=""0"">°</label><button id=""re",controls.csv の既存IDと対象で分配
+ui/shell.ts,134,1,<select,"iv class=""layer-blend-fields""><select id=""layerBlendChoice"" aria-label=""合成モード"" disabled></select><button id=""layerBlendMode"" type=""b",controls.csv の既存IDと対象で分配
+ui/shell.ts,134,2,<input,")+'</button></div><label>不透明度 <input id=""layerOpacity"" type=""range"" data-unit=""%"" min=""0"" max=""100"" value=""100"" disabled> <output i",controls.csv の既存IDと対象で分配
+ui/shell.ts,139,1,<input,"ヤーを絞り込む</summary><label>名前で検索 <input id=""layerSearch"" type=""search""></label><label>色タグで絞り込む <select id=""layerTagFilter""><option val",controls.csv の既存IDと対象で分配
+ui/shell.ts,139,2,<select,"arch""></label><label>色タグで絞り込む <select id=""layerTagFilter""><option value="""">すべて</option><option value=""none"">タグなし</option></select></",controls.csv の既存IDと対象で分配
+ui/shell.ts,139,3,<select,"select></label><label>種類で絞り込む <select id=""layerKindFilter""><option value="""">すべて</option><option value=""raster"">描画レイヤー</option><optio",controls.csv の既存IDと対象で分配
+ui/shell.ts,139,4,<select,"l></details><label>選択レイヤーの色タグ <select id=""selectedLayerTag"" disabled><option value="""">なし</option></select></label><label>選択レイヤーの名前 <",controls.csv の既存IDと対象で分配
+ui/shell.ts,139,5,<input,"lect></label><label>選択レイヤーの名前 <input id=""selectedLayerName"" type=""text"" maxlength=""4096"" disabled></label><div class=""layer-order-a",controls.csv の既存IDと対象で分配
+ui/shell.ts,141,1,<select,"ton"">赤を重ねて見る</button><label>形 <select id=""vectorMaskShape""><option value=""selection"">選択の形と濃さ</option><option value=""rectangle"">長方形</",controls.csv の既存IDと対象で分配
+ui/shell.ts,141,2,<input,"abled>選択範囲から作成</button><label><input id=""vectorMaskEnabled"" type=""checkbox"" disabled> 有効</label><label><input id=""maskLinked"" type=",controls.csv の既存IDと対象で分配
+ui/shell.ts,141,3,<input,"x"" disabled> 有効</label><label><input id=""maskLinked"" type=""checkbox"" checked disabled> レイヤーと一緒に移動</label><label><input id=""vectorMa",controls.csv の既存IDと対象で分配
+ui/shell.ts,141,4,<input,"led> レイヤーと一緒に移動</label><label><input id=""vectorMaskInverted"" type=""checkbox"" disabled> 内側と外側を反転</label><label>濃さ <input id=""vectorM",controls.csv の既存IDと対象で分配
+ui/shell.ts,141,5,<input,"ed> 内側と外側を反転</label><label>濃さ <input id=""vectorMaskDensity"" type=""range"" data-unit=""%"" min=""0"" max=""100"" value=""100"" disabled></lab",controls.csv の既存IDと対象で分配
+ui/shell.ts,142,1,<select,"mary>表示案</summary><label>保存済み <select id=""layerCompList""></select></label><label>名前 <input id=""layerCompName"" maxlength=""4096""></lab",controls.csv の既存IDと対象で分配
+ui/shell.ts,142,2,<input,"t""></select></label><label>名前 <input id=""layerCompName"" maxlength=""4096""></label><label><input id=""layerCompVisibility"" type=""check",controls.csv の既存IDと対象で分配
+ui/shell.ts,142,3,<input,"xlength=""4096""></label><label><input id=""layerCompVisibility"" type=""checkbox"" checked> 表示</label><label><input id=""layerCompOpacity",controls.csv の既存IDと対象で分配
+ui/shell.ts,142,4,<input,"ox"" checked> 表示</label><label><input id=""layerCompOpacity"" type=""checkbox"" checked> 不透明度</label><label><input id=""layerCompBlend"" t",controls.csv の既存IDと対象で分配
+ui/shell.ts,142,5,<input,""" checked> 不透明度</label><label><input id=""layerCompBlend"" type=""checkbox"" checked> 合成モード</label><output id=""layerCompStatus"" aria-li",controls.csv の既存IDと対象で分配
+ui/shortcutSettings.ts,79,1,createElement('select',"const commandSelect=document.createElement('select');commandSelect.setAttribute('aria-label','登録する機能');",設定→キー割当て
+ui/shortcutSettings.ts,80,1,createElement('select',"const mode=document.createElement('select');mode.setAttribute('aria-label','キーを押したときの動作');",設定→キー割当て
+ui/shortcutSettings.ts,82,1,createElement('input',const physical=document.createElement('input');physical.type='checkbox';,設定→キー割当て
+ui/shortcutSettings.ts,88,1,createElement('input',"const file=document.createElement('input');file.type='file';file.accept='.json,application/json';file.hidden=true;",設定→キー割当て
+ui/simpleMacros.ts,127,1,createElement('select',"const select=document.createElement('select');select.setAttribute('aria-label','保存した操作セット');",履歴→操作セット
+ui/simpleMacros.ts,128,1,createElement('input',const name=document.createElement('input');name.type='text';name.maxLength=80;name.placeholder='操作セットの名前';,履歴→操作セット
+ui/simpleMacros.ts,130,1,createElement('select',"const commandSelect=document.createElement('select');commandSelect.setAttribute('aria-label','追加する操作');",履歴→操作セット
+ui/simpleMacros.ts,218,1,createElement('input',const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=!muted[i];,履歴→操作セット
+ui/simpleMacros.ts,316,1,createElement('select',"Element('ol'),target=document.createElement('select');",履歴→操作セット
+ui/simpleMacros.ts,327,1,createElement('input',"const input=document.createElement('input'),wrapper=document.createElement('label');",履歴→操作セット
+ui/simpleMacros.ts,335,1,createElement('input',field=document.createElement('input');field.required=true;,履歴→操作セット
+ui/toolbarSettings.ts,67,1,createElement('input',const check=document.createElement('input');check.type='checkbox';,設定→操作の並び
+ui/workspaceControls.ts,219,1,createElement('input',number = existing ?? document.createElement('input');,設定→配置
+ui/workspaceProfiles.ts,77,1,createElement('select',"const select=document.createElement('select');select.setAttribute('aria-label','保存した作業場');",設定→配置の持ち運び
+ui/workspaceProfiles.ts,78,1,createElement('input',const name=document.createElement('input');name.type='text';name.maxLength=80;name.placeholder='作業場の名前';,設定→配置の持ち運び
+ui/workspaceProfiles.ts,87,1,createElement('input',"const file=document.createElement('input');file.type='file';file.accept='application/json,.json';file.hidden=true;",設定→配置の持ち運び
+ui/workspaceProfiles.ts,88,1,createElement('input',"const bundleFile=document.createElement('input');bundleFile.type='file';bundleFile.accept='application/json,.json';bundleFile.hidden=true;",設定→配置の持ち運び
+ui/workspaceProfiles.ts,89,1,createElement('input',const handed=document.createElement('input');handed.type='checkbox';,設定→配置の持ち運び
+ui/workspaceProfiles.ts,90,1,createElement('input',const density=document.createElement('input');density.type='checkbox';,設定→配置の持ち運び
+ui/workspaceProfiles.ts,114,1,createElement('select',"const presetSelect=document.createElement('select');presetSelect.setAttribute('aria-label','用途に合わせた標準の配置');",設定→配置の持ち運び
+wet/pad.ts,11,1,selectField(,"const size=selectField(settings,'大きさ',[['192','192 × 120'],['320','320 × 200'],['480','480 × 300']]);",描く→試し紙
+wet/pad.ts,12,1,selectField(,"const mode=selectField(settings,'使う筆',[['active','現在のブラシ'],...wetModes] as const);",描く→試し紙
+wet/pad.ts,20,1,numberField(,"const sizeBrush=numberField(settings,'共通の直径（px）',32,1,256);",描く→試し紙
+wet/pad.ts,21,1,selectField(,"const background=selectField(settings,'背景',[['light','白い紙'],['dark','暗い紙'],['plain','透明']]);",描く→試し紙
+wet/pad.ts,22,1,createElement('input',"const pick=document.createElement('input');pick.type='checkbox';labelledField(settings,'次のタップで色を採る',pick);",描く→試し紙
+wet/pad.ts,22,2,labelledField(,"'input');pick.type='checkbox';labelledField(settings,'次のタップで色を採る',pick);",描く→試し紙
+wet/pad.ts,23,1,createElement('input',"const sourcePick=document.createElement('input');sourcePick.type='checkbox';labelledField(settings,'次のタップで修復の採取元を指定',sourcePick);",描く→試し紙
+wet/pad.ts,23,2,labelledField(,"');sourcePick.type='checkbox';labelledField(settings,'次のタップで修復の採取元を指定',sourcePick);",描く→試し紙
+wet/panel.ts,28,1,selectField(,"const mode=selectField(options,'筆の作用',wetModes);",描く→絵の具
+wet/panel.ts,29,1,selectField(,"const reference=selectField(options,'参照元',[['active','描画先のレイヤー'],['merged','見えている絵の全体'],['layer','指定したレイヤー']]);",描く→絵の具
+wet/panel.ts,30,1,selectField(,"const sourceLayer=selectField(options,'採取するレイヤー',[]);",描く→絵の具
+wet/panel.ts,31,1,numberField(,"const size=numberField(options,'直径（px）',defaultWet.size,1,256);",描く→絵の具
+wet/panel.ts,32,1,numberField(,"const strength=numberField(options,'強さ（%）',65,1,100);",描く→絵の具
+wet/panel.ts,36,1,numberField(,"const pigment=numberField(options,'顔料量・足す色の量（%）',45,0,100);",描く→絵の具
+wet/panel.ts,37,1,numberField(,"const water=numberField(options,'水量（%）',50,0,100);",描く→絵の具
+wet/panel.ts,38,1,numberField(,"const diffusion=numberField(fine,'にじみ（%）',40,0,100);",描く→絵の具
+wet/panel.ts,39,1,numberField(,"const edge=numberField(fine,'水彩のふち・パッチの硬さ（%）',35,0,100);",描く→絵の具
+wet/panel.ts,40,1,numberField(,"const grain=numberField(fine,'粒状感（%）',25,0,100);",描く→絵の具
+wet/panel.ts,41,1,numberField(,"const paperScale=numberField(fine,'紙目の大きさ（px）',3,1,32);",描く→絵の具
+wet/panel.ts,42,1,numberField(,"const absorb=numberField(fine,'紙の吸収・かすれ（%）',45,0,100);",描く→絵の具
+wet/panel.ts,43,1,numberField(,"const thickness=numberField(fine,'厚塗りの明るい盛り上がり（%）',50,0,100);",描く→絵の具
+wet/panel.ts,44,1,numberField(,"const waterInput=numberField(fine,'筆圧による水量の変化（%）',0,-100,100);",描く→絵の具
+wet/panel.ts,45,1,numberField(,"const pigmentInput=numberField(fine,'筆圧による顔料量の変化（%）',0,-100,100);",描く→絵の具
+wet/panel.ts,46,1,numberField(,"const waterSpeed=numberField(fine,'速さによる水量の変化（%）',0,-100,100);",描く→絵の具
+wet/panel.ts,47,1,numberField(,"const pigmentSpeed=numberField(fine,'速さによる顔料量の変化（%）',0,-100,100);",描く→絵の具
+wet/panel.ts,52,1,createElement('input',const separate=document.createElement('input');separate.type='checkbox';,描く→絵の具
+wet/panel.ts,53,1,labelledField(,"labelledField(options,'新しいレイヤーに結果を置く',separate);",描く→絵の具
+wet/panel.ts,54,1,createElement('input',const aligned=document.createElement('input');aligned.type='checkbox';aligned.checked=true;,描く→絵の具
+wet/panel.ts,55,1,labelledField(,"labelledField(options,'次の一筆にも採取元との位置関係を保つ',aligned);",描く→絵の具
+wet/panel.ts,56,1,createElement('input',const selectedPatch=document.createElement('input');selectedPatch.type='checkbox';,描く→絵の具
+wet/panel.ts,57,1,labelledField(,"labelledField(options,'選択中の形を採取し、ドラッグの終点へコピー',selectedPatch);",描く→絵の具
