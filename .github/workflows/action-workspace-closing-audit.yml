@@ -1,0 +1,30 @@
+name: Action workspace closing audit
+on:
+  push:
+    branches: ['qa/action-workspace-capability-audit']
+    paths: ['docs/action-workspace/capability-audit/closing/**', '.github/workflows/action-workspace-closing-audit.yml']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python -m http.server 8765 --bind 127.0.0.1 >/tmp/server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..30}; do curl -fsS http://127.0.0.1:8765/prototypes/action-workspace/index.html >/dev/null && break; sleep 1; done
+          python docs/action-workspace/capability-audit/closing/compare.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: closing-results
+          path: audit-results/closing.json
