@@ -17,9 +17,10 @@
     "specification_only": 133,
     "missing_ids": [],
     "duplicate_ids": 0,
-    "features_with_reviewed_capability": 119,
-    "features_without_reviewed_capability": 128,
-    "all_capabilities_exhaustively_reviewed": false
+    "features_with_reviewed_capability": 143,
+    "features_without_reviewed_capability": 104,
+    "all_capabilities_exhaustively_reviewed": false,
+    "in_scope_without_reviewed_capability": 93
   },
   "source_inventories": {
     "ui_samples": 1474,
@@ -32,18 +33,19 @@
     "effect_parameter_differences": []
   },
   "reviewed_capabilities": {
-    "total": 553,
+    "total": 643,
     "by_status": {
-      "設計のみ": 109,
-      "簡略化": 44,
-      "未確認": 245,
-      "維持": 155
+      "設計のみ": 133,
+      "簡略化": 48,
+      "未確認": 305,
+      "維持": 155,
+      "欠落": 2
     },
     "by_domain": {
       "ブラシ": 45,
       "レイヤー": 62,
-      "効果": 9,
-      "色": 10,
+      "効果": 16,
+      "色": 25,
       "保存": 4,
       "書き出し": 20,
       "塗り": 14,
@@ -56,23 +58,31 @@
       "文字": 17,
       "図形": 12,
       "グラデーション": 18,
-      "画材": 20,
-      "資料": 10,
+      "画材": 29,
+      "資料": 12,
       "素材": 5,
       "作業画面": 7,
       "アクセシビリティ": 9,
       "制作記録": 11,
       "自動化": 9,
-      "入力": 2
+      "入力": 19,
+      "表示": 6,
+      "新規作品": 4,
+      "レイヤー効果": 5,
+      "コピー": 10,
+      "端末・言語": 2,
+      "言語": 1,
+      "制作補助": 12
     },
     "duplicate_ids": 0
   },
   "findings": {
-    "total": 33,
+    "total": 47,
     "by_severity": {
-      "A": 22,
-      "B": 10,
-      "S": 1
+      "A": 27,
+      "B": 18,
+      "S": 1,
+      "C": 1
     },
     "unlinked": []
   },
@@ -81,6 +91,21 @@
     "旧能力の一部は既存の採取標本・設計資料に基づく。現行の実動作は独立に確認していない。",
     "性能PRは基準コミット確認済みだが全差分の能力回帰は未検査。",
     "設計のみは設計上の入口／継承方針あり、試作未接続。個別設計の十分性は別途要確認。",
-    "第2回の未確認は旧ソースに操作・設定が存在し試作側に同等入口が見当たらないものを含む。設計の具体性や実操作が未確定であるため欠落と断定しない。旧範囲限定の画材は限定のまま。"
-  ]
+    "第2回の未確認は旧ソースに操作・設定が存在し試作側に同等入口が見当たらないものを含む。設計の具体性や実操作が未確定であるため欠落と断定しない。旧範囲限定の画材は限定のまま。",
+    "52ソースファイルの一括標本照合はコネクタの1回あたり呼出上限で失敗。原始標本1474件・動的箇所567件の全対応は未完了。"
+  ],
+  "integrity": {
+    "duplicate_capability_ids": 0,
+    "duplicate_issue_ids": 0,
+    "invalid_feature_ids": 0,
+    "invalid_issue_links": 0,
+    "feature_rows": 247,
+    "checked": "行構造・ID・集計。意味上の重複や全能力網羅は未確認"
+  },
+  "performance_compare": {
+    "old_to_performance_changed_files": 11,
+    "ahead_by": 3,
+    "changed_app_files": 7,
+    "status": "差分一覧確認、処理内容の回帰未検査"
+  }
 }
