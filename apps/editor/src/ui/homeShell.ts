@@ -199,7 +199,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el<HTMLDetailsElement>('ihCanvasSetup').open=false;
     el('ihNewError').textContent='';
     dialog.showModal();
-    prefetchDraft();
+    schedulePrefetch();
   };
   const chooseTrivia=(next:number)=>{
     featureIndex=(next+HOME_TRIVIA.length)%HOME_TRIVIA.length;const card=HOME_TRIVIA[featureIndex]!;
@@ -223,12 +223,12 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     const validIds=new Set(works.map(work=>work.documentId));
     for(const [id,cached] of workUrls){if(!validIds.has(id)){URL.revokeObjectURL(cached.url);workUrls.delete(id);}}
     const query=el<HTMLInputElement>('ihWorkSearch').value.trim().toLocaleLowerCase('ja-JP'),sort=el<HTMLSelectElement>('ihWorkSort').value;
-    const folder=el<HTMLSelectElement>('ihWorkFolder').value;
+    let folder=el<HTMLSelectElement>('ihWorkFolder').value;
     const favoriteOnly=el<HTMLSelectElement>('ihWorkFavorites').value==='only';
     const folderSelector=el<HTMLSelectElement>('ihWorkFolder');
     const folders=[...new Set(works.map(w=>w.catalogFolder??'').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja-JP'));
     folderSelector.replaceChildren(new Option('すべてのフォルダー',''),...folders.map(v=>new Option(v,v)));
-    if(folders.includes(folder))folderSelector.value=folder;
+    if(folders.includes(folder))folderSelector.value=folder;else folder='';
     const filtered=works.filter(work=>
       [work.name,work.catalogFolder??'',...(work.catalogTags??[])].join(' ').toLocaleLowerCase('ja-JP').includes(query)&&
       (!folder||work.catalogFolder===folder)&&(!favoriteOnly||work.favorite)
@@ -239,6 +239,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el('ihWorkNoResults').hidden=works.length===0||filtered.length>0;
     previewObserver?.disconnect();
     const grid=el('ihWorkGrid'),ticket=++generation;
+    grid.classList.toggle('ih-many',filtered.length>48);
     const format=new Intl.DateTimeFormat(uiLocale(),{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
     dirty=false;complete=false;
     cards.clear();shown.clear();grid.replaceChildren();
@@ -305,7 +306,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     let at=0;
     const append=()=>{
       if(ticket!==generation)return;
-      const end=Math.min(at+24,filtered.length),chunk=document.createDocumentFragment();
+      const end=Math.min(at+(at?64:16),filtered.length),chunk=document.createDocumentFragment();
       for(;at<end;at++){
         const work=filtered[at]!,element=makeCard(work);
         cards.set(work.documentId,element);shown.set(work.documentId,work);chunk.append(element);
@@ -314,7 +315,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       }
       grid.append(chunk);
       if(at===filtered.length){complete=true;grid.removeAttribute('aria-busy');return;}
-      if(at===24)requestAnimationFrame(()=>setTimeout(append,0));
+      if(at===16)requestAnimationFrame(()=>setTimeout(append,0));
       else setTimeout(append,0);
     };
     append();
@@ -553,7 +554,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   };
   const schedulePrefetch=()=>{
     if(draftTimer!==null)clearTimeout(draftTimer);
-    draftTimer=setTimeout(prefetchDraft,180);
+    draftTimer=setTimeout(()=>{if(dialog.open&&!createButton.disabled)prefetchDraft();},110);
   };
   const setFromPixels=(width:number,height:number)=>{
     const dpi=Number(el<HTMLInputElement>('ihNewDpi').value);
@@ -661,6 +662,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   el<HTMLFormElement>('ihBlankForm').addEventListener('submit',event=>{event.preventDefault();void(async()=>{
     if(createButton.disabled)return;
     const d=sizePreview();if(!d){el('ihNewError').textContent='サイズと解像度を確認してください。';return;}
+    if(draftTimer!==null){clearTimeout(draftTimer);draftTimer=null;}
     createButton.disabled=true;createButton.setAttribute('aria-busy','true');
     for(const button of closeButtons)button.disabled=true;
     el('ihNewError').textContent='キャンバスを準備しています。';

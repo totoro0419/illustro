@@ -4430,7 +4430,9 @@ if(!qaMode){
   // 512×384 document. High-resolution users would otherwise compile a throwaway
   // renderer before the 4000×4000 renderer was even requested.
   window.setTimeout(()=>{
-    if(initialBlankWarmup)return;
+    // Other home routes and an open size chooser have their own load path.
+    // Do not race a gallery/library restore or an in-flight draft change.
+    if(initialBlankWarmup||location.hash!=='#home'||byId<HTMLDialogElement>('ihNewDialog').open||document.hidden)return;
     try{
       const unit=byId<HTMLSelectElement>('ihNewUnit').value as 'px'|'mm';
       const selected=resolveDocumentDimensions(
