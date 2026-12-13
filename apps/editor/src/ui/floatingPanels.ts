@@ -67,6 +67,7 @@ export function installFloatingPanels():FloatingPanelService{
     const menu=box.querySelector<HTMLElement>('.box-more-menu');
     menu?.querySelector<HTMLButtonElement>('.c04-float-menu')?.replaceChildren(document.createTextNode('パネルを持ち出す'));
     if(persist)save();
+    document.dispatchEvent(new Event('illustro:panel-placement-change'));
   }
   function float(box:HTMLElement,initial?:FloatPlacement,persist=true){
     const id=box.dataset.boxId;if(!id)return;
@@ -80,6 +81,7 @@ export function installFloatingPanels():FloatingPanelService{
       const back=document.createElement('button');back.type='button';back.textContent='元に戻す';back.onclick=()=>dock(box);
       slot.append(back);box.replaceWith(slot);document.body.append(box);slots.set(id,slot);
       box.classList.add('c04-panel-float');
+      box.hidden=false;
     }
     const pos=initial??{id,x:Math.max(8,Math.min(innerWidth-320-8,current.left)),y:Math.max(8,Math.min(innerHeight-360-8,current.top)),width:Math.max(240,Math.min(360,current.width)),height:360};
     placements.set(id,enforce(box,pos));
@@ -91,6 +93,7 @@ export function installFloatingPanels():FloatingPanelService{
     const menu=box.querySelector<HTMLElement>('.box-more-menu');
     menu?.querySelector<HTMLButtonElement>('.c04-float-menu')?.replaceChildren(document.createTextNode('元の作業欄に戻す'));
     if(persist)save();
+    document.dispatchEvent(new Event('illustro:panel-placement-change'));
   }
   function dragButton(button:HTMLButtonElement,box:HTMLElement,resize:boolean){
     let drag:{pointer:number;x:number;y:number;original:FloatPlacement}|null=null;

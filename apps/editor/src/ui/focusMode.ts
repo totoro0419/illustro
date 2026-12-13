@@ -41,7 +41,7 @@ export function installFocusMode(){
   // even when the operating system does not provide keyboard access.
   document.addEventListener('keydown',event=>{
     if(event.defaultPrevented||event.key!=='Escape'||document.fullscreenElement)return;
-    if(document.body.classList.contains('illustro-focus-mode')&&!document.querySelector('dialog[open]')){
+    if(document.body.classList.contains('illustro-focus-mode')&&!document.querySelector('dialog[open], :popover-open, #quickControllerPanel:not([hidden])')){
       event.preventDefault();toggle();
     }
   });

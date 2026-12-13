@@ -69,8 +69,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     // When a specific tool/settings panel is selected, show only its section.
     // The general workspace view (panel='') keeps the full configurable stack.
     const selectedBox=boxId(panel);
-    for(const section of rightDock.querySelectorAll<HTMLElement>('#boxStack > .workspace-box')){
-      section.hidden=Boolean(selectedBox&&section.dataset.boxId!==selectedBox);
+    for(const section of rightDock.querySelectorAll<HTMLElement>('#boxStack > .workspace-box, #boxStack > .c04-panel-placeholder')){
+      section.hidden=Boolean(selectedBox&&(section.dataset.boxId??section.dataset.placeholderFor)!==selectedBox);
     }
     rightDock.classList.toggle('dock-collapsed',!dockOpen);
     document.body.classList.toggle('right-collapsed',!isCompact&&!dockOpen);
@@ -90,6 +90,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     colorButton.setAttribute('aria-expanded',String(dockOpen&&panel==='colorBox'&&!layerOpen));
     brushButton.setAttribute('aria-expanded',String(dockOpen&&panel==='brushBox'&&!layerOpen));
   };
+  document.addEventListener('illustro:panel-placement-change',syncPresentation);
   const applyWidth=(value:number,persist=false)=>{
     if(!compact.matches&&value<minimum()-36&&resizing){dockOpen=false;syncPresentation();return;}
     width=clamp(value);document.documentElement.style.setProperty('--workspace',width+'px');
