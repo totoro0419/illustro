@@ -11,7 +11,7 @@ def page(w,h,t=False):
  p.set_default_timeout(9000)
  p.on('pageerror',lambda e:errs.append(str(e)))
  p.on('console',lambda m:errs.append(m.text) if m.type=='error' else None)
- p.goto(url);p.wait_for_timeout(220)
+ p.goto(url);p.click('#demo');p.wait_for_selector('#art')
  return p
 def ok(name):
  assert not errs,errs
@@ -36,7 +36,7 @@ def number(name):return int(p.input_value('#'+name))
 p.emulate_media(color_scheme='dark')
 p.wait_for_function("document.documentElement.dataset.scheme==='dark'")
 assert p.evaluate("getComputedStyle(document.querySelector('#stack')).backgroundColor")=='rgb(32, 38, 50)'
-tap('settings');p.select_option('#scheme','light');key('Escape');p.reload()
+tap('settings');p.select_option('#scheme','light');key('Escape');p.reload();p.click('#demo');p.wait_for_selector('#art')
 assert p.evaluate("document.documentElement.dataset.scheme")=='light'
 tap('flip');stroke((400,112));assert pixel(800,112)[:3]==[242,105,65];tap('undo');tap('flip')
 ok('automatic dark / explicit light after reload / mirrored position')
@@ -85,7 +85,7 @@ assert 265<=int.from_bytes(blob[16:20],'big')<=269 and 223<=int.from_bytes(blob[
 tap('move');stroke((986,364),(917,349));assert 40<number('factor')<95 and number('angle')!=0
 tap('cancel');tap('clear')
 ok('sample from art and reference / place / gradient / cropped PNG size / corner drag')
-tap('blank');tap('proceed')
+tap('blank');tap('goDraw');p.wait_for_selector('#task',state='hidden')
 tap('diameter');stroke((148,160),(178,160));assert abs(number('size')-30)<=1
 tap('sizeValue');p.locator('#dock input.number').fill('14');key('Enter');assert number('size')==14
 stroke((120,230),(480,230));tap('recent');tap('parallel');stroke((120,380),(480,590))
@@ -95,7 +95,7 @@ p.locator('#moment').press('ArrowLeft');tap('bring')
 assert count()==3 and pixel(237,380)[:3]==[255,255,255] and pixel(455,380)[:3]!=[255,255,255]
 tap('undo');assert pixel(237,380)[:3]!=[255,255,255]
 ok('measure diameter / numeric entry / parallel guide / isolate region of history without global rewind')
-tap('blank');tap('proceed');p.click('[data-color="#172c43"]')
+tap('blank');tap('goDraw');p.wait_for_selector('#task',state='hidden');p.click('[data-color="#172c43"]')
 stroke((300,200),(150,200),(150,480),(460,480),(460,200),(350,200))
 tap('fill');p.click('[data-color="#f26941"]');stroke((275,350))
 assert pixel(600,600)[:3]==[242,105,65];tap('bridge');stroke((285,200),(370,200))
@@ -151,7 +151,7 @@ base=pixel(710,320);stroke(*path);assert not hidden('through')
 tap('through');tap('inside');tap('cancel');assert pixel(710,320)==base
 stroke(*path);tap('apply');assert pixel(710,320)[:3]==[255,203,82]
 tap('undo');ok('loop / reinterpret / cancel / apply')
-tap('file');tap('new');tap('proceed')
+tap('file');tap('new');tap('goDraw');p.wait_for_selector('#task',state='hidden')
 tap('shape');p.select_option('#shapeType',label='四角')
 for x in (240,420):stroke((x,215),(x+140,350))
 tap('fill');p.click('[data-color="#2387ad"]');stroke((290,280),(505,280))
@@ -175,16 +175,16 @@ tap('shadow');tap('createDark');assert p.locator('#blend').input_value()=='multi
 tap('undo');tap('timeline');key('Escape')
 ok('layer lock / add shadow / undo / history')
 with tempfile.TemporaryDirectory() as tmp:
- with p.expect_download() as ev:tap('export')
+ with p.expect_download() as ev:tap('export');tap('renderFile')
  assert ev.value.path().read_bytes()[:8]==b'\x89PNG\r\n\x1a\n'
  tap('file')
  with p.expect_download() as ev:tap('project')
  f=tmp+'/work.json';ev.value.save_as(f)
  saved=p.evaluate('document.getElementById("art").toDataURL()')
- tap('file');tap('again');tap('proceed');tap('file')
+ tap('file');tap('again');p.wait_for_selector('#task',state='hidden');tap('file')
  p.locator('#openProject').set_input_files(dict(name='invalid.json',mimeType='application/json',buffer=b'{}'))
  p.locator('#fileError').get_by_text('試作用のファイル',exact=False).wait_for()
- p.locator('#openProject').set_input_files(f);tap('read')
+ p.locator('#openProject').set_input_files(f);tap('read');p.wait_for_selector('dialog',state='hidden')
  assert saved==p.evaluate('document.getElementById("art").toDataURL()')
 ok('PNG signature / reject invalid file / layered save and reload pixel equality')
 p.focus('#settings');key('Enter');key('Tab');key('Escape');assert p.evaluate('document.activeElement.id')=='settings'
