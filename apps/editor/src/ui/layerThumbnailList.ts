@@ -19,30 +19,39 @@ export class LayerThumbnailList{
   const size=view?view.width+'×'+view.height:'';
   if(view&&(view.document!==this.cachedDocument||size!==this.cachedSize)){
    this.cache.clear();
+   const target=document.getElementById('studioLayerThumb');
+   if(target)target.hidden=true;
    this.cachedDocument=view.document;
    this.cachedSize=size;
    this.painted=new WeakMap();
   }
   this.view=view;
-  this.paintCached();
   if(!this.running)this.schedule(32);
  }
  private cachedDocument:object|null=null;
  private cachedSize='';
 
  private entries(){
-  return this.lists.filter(list=>list.checkVisibility()).flatMap(list=>
+  const entries=this.lists.filter(list=>list.checkVisibility()).flatMap(list=>
    [...list.querySelectorAll<HTMLCanvasElement>('canvas[data-thumbnail-layer]')]);
+  const target=document.getElementById('studioLayerThumb') as HTMLCanvasElement|null;
+  if(target?.dataset.thumbnailLayer&&target.parentElement?.checkVisibility())entries.push(target);
+  return entries;
  }
- private paintCached(){
+ private paintCached(entries=this.entries()){
   if(!this.view)return;
-  for(const canvas of this.entries()){
+  for(const canvas of entries){
    const cached=this.cache.get(canvas.dataset.thumbnailLayer as LayerId);
    if(!cached||this.painted.get(canvas)===cached.image)continue;
    const {data,bounds}=cached.image,ctx=canvas.getContext('2d');
    if(!ctx)continue;
    ctx.clearRect(0,0,canvas.width,canvas.height);
    if(data)ctx.putImageData(new ImageData(new Uint8ClampedArray(data),canvas.width,canvas.height),0,0);
+   if(canvas.id==='studioLayerThumb'){
+    canvas.hidden=!data;
+    this.painted.set(canvas,cached.image);
+    continue;
+   }
    const location=canvas.nextElementSibling as HTMLElement;
    location.hidden=!bounds||bounds[2]-bounds[0]>.92&&bounds[3]-bounds[1]>.92;
    if(bounds&&!location.hidden){
@@ -61,9 +70,13 @@ export class LayerThumbnailList{
  private async refresh(){
   const view=this.view;
   if(!view||this.running)return;
-  const displayed=new Set(this.entries().map(canvas=>canvas.dataset.thumbnailLayer));
-  if(!displayed.size)return;
+  // Don't force layout while the layer stack is being rebuilt. Read once after
+  // the updates settle, and wait for painting and file writes to finish.
   if(view.busy()){this.schedule(65);return;}
+  const entries=this.entries();
+  this.paintCached(entries);
+  const displayed=new Set(entries.map(canvas=>canvas.dataset.thumbnailLayer));
+  if(!displayed.size)return;
   const ids=new Set(view.layers.map(layer=>layer.id));
   for(const id of this.cache.keys())if(!ids.has(id))this.cache.delete(id);
   const layer=view.layers.find(layer=>{

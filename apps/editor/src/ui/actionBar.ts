@@ -16,7 +16,7 @@ const actions=[
 
 export function installActionBar(shell:ShellControl,api:{
  run:(id:string)=>void;
- read:()=>{ready:boolean;name:string;target:string;tool:string;brush:string;stroke:boolean;fill:string|null;pending:boolean};
+ read:()=>{ready:boolean;name:string;target:string;parent:string;tool:string;brush:string;stroke:boolean;fill:string|null;pending:boolean};
 }){
  document.body.classList.add('studio');
  const top=document.querySelector<HTMLElement>('.topbar')!,canvas=el('canvasArea');
@@ -40,8 +40,8 @@ export function installActionBar(shell:ShellControl,api:{
     },12000);
     state.textContent=step;
   }
-  if(!step)state.textContent=save.textContent;
-  state.title=state.textContent??'';
+  if(!step&&state.textContent!==save.textContent)state.textContent=save.textContent;
+  if(state.title!==state.textContent)state.title=state.textContent??'';
  };
  new MutationObserver(mirror).observe(save,{childList:true,attributes:true,attributeFilter:['data-saving','data-step']});mirror();
  el('fileActionsOpen').append(state);
@@ -55,12 +55,19 @@ export function installActionBar(shell:ShellControl,api:{
  top.querySelector('.top-spacer')!.after(el('undo'),el('redo'),el('save'),output,settings);
  const objects=document.createElement('div');objects.id='studioTarget';
  const target=button('レイヤー','layers',()=>shell.setLayerPage(true));
+ target.id='studioLayerTarget';
+ const preview=document.createElement('canvas');
+ preview.width=preview.height=96;preview.id='studioLayerThumb';
+ preview.setAttribute('aria-hidden','true');preview.hidden=true;
+ target.prepend(preview);
+ const zoom=button('100%','zoom',()=>shell.openBox('navigatorBox'));
+ zoom.id='studioZoom';zoom.title='表示倍率と回転';
  const pick=button('絵から選ぶ','selection',()=>api.run('pick'));pick.id='studioPick';
  const stroke=button('この一筆','brush',()=>api.run('stroke'));stroke.id='studioStroke';
  const color=button('色','color',()=>shell.openBox('colorBox'));
  color.querySelector('svg')?.replaceWith(Object.assign(document.createElement('i'),{className:'current-color'}));
  const panels=button('パネル','workspace',()=>shell.openBox(''));
- objects.append(target,pick,stroke,color,button('資料','reference',()=>api.run('reference')),panels,search,el('c04FocusToggle'));
+ objects.append(target,pick,stroke,color,button('資料','reference',()=>api.run('reference')),panels,search,zoom,el('c04FocusToggle'));
  const utility=document.querySelector('.fixed-workspace-actions')!;
  utility.prepend(button('素材','all',()=>api.run('assets')),button('操作セット','settings',()=>api.run('automation')),button('履歴','history',()=>api.run('history')));
  canvas.prepend(objects);
@@ -86,7 +93,7 @@ export function installActionBar(shell:ShellControl,api:{
  controls.append(detail,menu);
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
-   selection:[['すべて選ぶ','selectRectangle','all'],['反転','selection','invert'],['変形','transform','transform'],['移動','move','move'],['解除','close','clear']],
+   selection:[['すべて選ぶ','selectRectangle','all'],['反転','selection','invert'],['変形','transform','transform'],['移動','move','move'],['解除','close','clear'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
    shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector']],
    adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['画像解析','selection','imageAssist'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
  };
@@ -96,6 +103,7 @@ export function installActionBar(shell:ShellControl,api:{
    const tool=['move','transform','smudge'].includes(s.tool)?'adjust':s.tool==='rulers'?'shapes':s.tool;
    const key=JSON.stringify(s);if(previous===key)return;previous=key;
    title.textContent=s.name;target.querySelector('span')!.textContent=s.target;
+   target.title=target.ariaLabel='描画先を変更　'+(s.parent?s.parent+' / ':'')+s.target;
    brush.querySelector('span')!.textContent=s.brush;
    output.disabled=pick.disabled=!s.ready;stroke.hidden=!s.stroke;
    tabs.forEach(b=>{b.disabled=!s.ready;b.ariaPressed=String(b.dataset.actionId===tool);});
@@ -123,6 +131,6 @@ export function installActionBar(shell:ShellControl,api:{
  let frame=0;
  const refresh=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;render();});};
  new MutationObserver(refresh).observe(el('rightDock'),{attributes:true,attributeFilter:['data-panel']});
- new MutationObserver(refresh).observe(el('canvas'),{attributes:true,attributeFilter:['data-revision','data-document-id']});
+ new MutationObserver(refresh).observe(el('canvas'),{attributes:true,attributeFilter:['data-revision-id','data-document-id']});
  render();return refresh;
 }

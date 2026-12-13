@@ -235,13 +235,16 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     if(command.completion===false)return;
     for(const receive of listeners)if(completionListeners.has(receive))receive(command.id);
   }
+  function reportFailure(error:unknown){
+    const message=error instanceof Error?error.message:'操作を実行できませんでした。';
+    const output=dialog.open?status:el('status');
+    if(output)output.textContent=message;
+  }
   function launch(command:CommandDefinition){
     const listeners=[...completionListeners],context=execution?.contextKey();
     const outcome=command.execute();
     const complete=()=>{if(!execution||execution.contextKey()===context)notifyCompletion(command,listeners);};
-    if(outcome instanceof Promise)void outcome.then(complete,error=>{
-      status.textContent=error instanceof Error?error.message:'操作を実行できませんでした。';
-    });
+    if(outcome instanceof Promise)void outcome.then(complete,reportFailure);
     else complete();
   }
   const searchButton=document.createElement('button');
@@ -337,7 +340,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     try{
       launch(command);
       remember(command.id);renderQuick();
-    }catch(error){status.textContent=error instanceof Error?error.message:'操作を実行できませんでした。';}
+    }catch(error){reportFailure(error);}
   }
   function renderQuick(){
     quick.classList.toggle('quick-ring',!isConfiguring);
@@ -604,8 +607,8 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     if(!(event.target instanceof Node)||quick.contains(event.target)||quickButton.contains(event.target)||ringTopbar.contains(event.target))return;
     quick.hidden=true;quickButton.setAttribute('aria-expanded','false');
   },{capture:true});
-  renderQuick();
-  const refresh=()=>{renderQuick();if(dialog.open)renderSearch();};
+  // The ring is rebuilt on opening. Registration shouldn't create hidden slots.
+  const refresh=()=>{if(!quick.hidden)renderQuick();if(dialog.open)renderSearch();};
   window.addEventListener('illustro:language-change',refresh);
   return {
     list:()=>dynamicCommands().map(({id,label,category})=>({id,label:translateUi(label),category:translateUi(category)})),

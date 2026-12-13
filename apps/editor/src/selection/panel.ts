@@ -18,6 +18,7 @@ import {exportSelectionSections,importSelectionSections} from './native';
 export type SelectionWorkbench=Readonly<{
   active:()=>MaskData|null;
   hasArea:()=>boolean;
+  undoSelection:()=>void;redoSelection:()=>void;
   open:()=>void;
   stop:()=>void;
   isPending:()=>boolean;
@@ -45,7 +46,7 @@ const asButton=(label:string,fn:()=>void)=>{
 };
 export function installSelectionWorkbench(callbacks:SelectionCallbacks):SelectionWorkbench{
   const host=document.getElementById('documentBoxBody');
-  if(!host)return {active:()=>null,hasArea:()=>false,open:()=>{},stop:()=>{},isPending:()=>false,documentChanged:()=>{},refresh:()=>{},updateView:()=>{},applyRectangle:()=>{},clear:()=>{},shiftActive:()=>{},replaceActive:()=>{},exportNative:async()=>[],importNative:async()=>{}};
+  if(!host)return {active:()=>null,hasArea:()=>false,undoSelection:()=>{},redoSelection:()=>{},open:()=>{},stop:()=>{},isPending:()=>false,documentChanged:()=>{},refresh:()=>{},updateView:()=>{},applyRectangle:()=>{},clear:()=>{},shiftActive:()=>{},replaceActive:()=>{},exportNative:async()=>[],importNative:async()=>{}};
   const panel=document.createElement('details');panel.className='c06-selection-panel';panel.dataset.toolPanel='selection';
   const summary=document.createElement('summary');summary.textContent='選択範囲を編集';
   const intro=document.createElement('p');
@@ -600,16 +601,18 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
     finally{if(pendingSelectionJob===current)pendingSelectionJob=0;}
   }
-  const undo=asButton('選択だけ元に戻す',()=>{
+  function undoSelection(){
     if(!history.length)return;
     const prior=history.pop()??null;future.push(active);boundUndo(future);
     publish(prior,false);
-  });
-  const redo=asButton('選択だけやり直す',()=>{
+  }
+  function redoSelection(){
     if(!future.length)return;
     history.push(active);boundUndo(history);
     publish(future.pop()??null,false);
-  });
+  }
+  const undo=asButton('選択だけ元に戻す',undoSelection);
+  const redo=asButton('選択だけやり直す',redoSelection);
   actions.append(all,clear,reselect,invert,shift,movePixels,grow,shrink,feather,border,undo,redo);
   // Collapsed, position-aware edit tools save a round-trip to the side panel.
   // The user can ignore or close these without losing the active selection.
@@ -826,7 +829,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     void updateNamed();};
   refresh();documentChanged();
   return {
-    active:()=>active,hasArea:()=>!!selectionBounds,
+    active:()=>active,undoSelection,redoSelection,hasArea:()=>!!selectionBounds,
     open:()=>{panel.open=true;if(!tool)arm('rectangle');},
     stop:()=>{
       if(pendingMagneticJob===job&&pendingMagneticJob!==0){

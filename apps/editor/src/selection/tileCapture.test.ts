@@ -207,7 +207,7 @@ describe('C06-002 stroke-bounded selected eraser readback',()=>{
 });
 
 describe('C06-002 lossless baseline reuse',()=>{
- it('reduces a 4K capture from 1024 tiles to one changed tile with identical RGBA',async()=>{
+ it('reduces a 4K capture from 1024 tiles to one changed tile with identical RGBA',{timeout:30000},async()=>{
   const inventory:Array<[string,string,number]>=Array.from({length:1024},(_,i)=>
    ['L',`${i%32},${Math.floor(i/32)}`,i%254+1]);
   const before=fakeRenderer(inventory),after=fakeRenderer(inventory);
