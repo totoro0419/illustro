@@ -1,5 +1,13 @@
 {
   "checks": [
+    "automatic dark / explicit light after reload / mirrored position",
+    "brush replay without touching artwork / image drop into reference",
+    "overlap / preview by dragging / compare / reuse / shadow inside silhouette only",
+    "sample from art and reference / place / gradient / cropped PNG size / corner drag",
+    "measure diameter / numeric entry / parallel guide / isolate region of history without global rewind",
+    "close gap on existing fill preview / remove fence / no new ink / undo",
+    "empty layer / merged preview to copy / undo / quick save",
+    "first contact preview / abort without a document edit",
     "stroke / change color / split / undo redo / erase",
     "temporary pick / pinned reference",
     "tap / adjust / to selection / move preview cancel and commit / undo to original",
@@ -16,7 +24,30 @@
     "14 viewport sizes x 4 action states / horizontal overflow"
   ],
   "errors": [],
-  "source": "https://totoro0419.github.io/illustro/action-workspace/?v=2e7527c",
-  "sha256": "32fd129f7c3eb0cedbc2fa3a4a815287ac6c933cc0096c0e1a72d0883c5dbd2a",
-  "method": "Downloaded over HTTPS (200), compared byte-for-byte, executed the downloaded file in headless Chromium using verify.py"
+  "source": "https://totoro0419.github.io/illustro/action-workspace/?v=5e84f84",
+  "pages_commit": "5e84f84e8ebaeea60fd7847caf215915fc5a2af6",
+  "unchanged_r2_tree": "fc783ce42441089fb7408817b80709fbf690df48",
+  "sha256": "a7ae69a3717da5bd512486f3f6f5a63910f6bed069980beed06cd4772ad4fba2",
+  "bytes": 126925,
+  "method": "HTTPS 200, byte-for-byte check vs gh-pages and prototype, executed downloaded HTML in headless Chromium using prototypes/action-workspace/verify.py",
+  "extra_dark_layout": {
+    "states": [
+      "brush",
+      "object",
+      "tone",
+      "selection",
+      "gradient",
+      "move",
+      "timeline"
+    ],
+    "viewports": [
+      "320×640",
+      "390×844",
+      "844×390",
+      "768×1024",
+      "1024×768",
+      "1440×920"
+    ],
+    "horizontal_overflow": []
+  }
 }

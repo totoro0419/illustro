@@ -63,3 +63,27 @@ if '--write-sites' in sys.argv:
   w=csv.writer(f,lineterminator='\n');w.writerow(['実装ファイル','行','行内順','検出した書き方','該当部の抜粋','受け渡し先']);w.writerows(entries)
 check(entries==read('sites.csv'),'Source sites changed. Review before refreshing')
 print('Source matches',len(entries),'files',len(set(r[0] for r in entries)))
+
+# One primary creative situation per contract. Keep all routes and fallback controls.
+scenes=(doc/'flows.md').read_text()
+catalog=(doc/'catalog.md').read_text()
+entries=re.findall(r'^### (F\d+)　(.+)\n\n(.+?)\n\n- \*\*守る条件\*\*　(.+?)\n- \*\*試作\*\*　(.+?)\n- \*\*対応\*\*　(.+)$',scenes,re.M)
+seen=[]
+for code,title,interaction,guard,trial,ids in entries:
+ check(f'<a id="{code.lower()}"></a>' in scenes,code)
+ for feature in ids.split('、'):
+  seen.append(feature)
+  check(lookup[feature][14:]==[code,title],feature)
+  links=[line for line in catalog.splitlines() if line.startswith('| '+feature+' |')]
+  check(len(links)==1 and f'(flows.md#{code.lower()})' in links[0],feature)
+check(Counter(seen)==Counter(lookup.keys()),'Unmapped or repeated scenario')
+print('Situations',len(entries),'contracts',len(seen))
+# The prototype embeds the original paths and shared palette, not an external font or icon script.
+html=(base/'prototypes/action-workspace/index.html').read_text()
+icons=json.loads(re.search(r'const icons=(\{.*\});',html)[1])
+motifs=dict(re.findall(r"^  (\w+):'([^']+)'",(src/'ui/icons.ts').read_text(),re.M))
+aliases={'brush':'brush','eraser':'eraser','paint-bucket':'smartFill','lasso':'selectLasso','shapes':'shape','sliders-horizontal':'effects','undo-2':'undo','redo-2':'redo','save':'save','download':'export','settings-2':'settings','layers':'layers','pipette':'eyedropper','images':'reference','ruler':'guide','color':'color','history':'history','mouse-pointer-2':'selection','flipH':'flipH'}
+for target,source in aliases.items():check(icons[target]==motifs[source],target)
+palette=re.findall(r':root\s*\{([^}]+)\}',(src/'ui/aurora.css').read_text())[:2]
+check(len(palette)==2 and all(block.strip() in html for block in palette),'R2 theme mismatch')
+print('R2 themes',len(palette),'key pictograms',len(aliases))

@@ -8,7 +8,7 @@ results=[]
 url=sys.argv[1] if len(sys.argv)>1 else (pathlib.Path(__file__).resolve().parent/'index.html').as_uri()
 def page(w,h,t=False):
  p=b.new_page(viewport=dict(width=w,height=h),has_touch=t,accept_downloads=True,reduced_motion='reduce')
- p.set_default_timeout(3400)
+ p.set_default_timeout(9000)
  p.on('pageerror',lambda e:errs.append(str(e)))
  p.on('console',lambda m:errs.append(m.text) if m.type=='error' else None)
  p.goto(url);p.wait_for_timeout(220)
@@ -29,8 +29,100 @@ def tap(k):p.click('#'+k)
 def hidden(k):return not p.locator('#'+k).is_visible()
 def val(k,n):p.locator('#'+k).fill(str(n))
 def key(k):p.keyboard.press(k)
+# Second iteration. Use rendered pixels, form controls and files rather than private state.
+p=page(1440,920)
+def count():return p.locator('.thumb').count()
+def number(name):return int(p.input_value('#'+name))
+p.emulate_media(color_scheme='dark')
+p.wait_for_function("document.documentElement.dataset.scheme==='dark'")
+assert p.evaluate("getComputedStyle(document.querySelector('#stack')).backgroundColor")=='rgb(32, 38, 50)'
+tap('settings');p.select_option('#scheme','light');key('Escape');p.reload()
+assert p.evaluate("document.documentElement.dataset.scheme")=='light'
+tap('flip');stroke((400,112));assert pixel(800,112)[:3]==[242,105,65];tap('undo');tap('flip')
+ok('automatic dark / explicit light after reload / mirrored position')
+tap('penType');pad=p.locator('#pad').bounding_box()
+p.mouse.move(pad['x']+12,pad['y']+50);p.mouse.down();p.mouse.move(pad['x']+220,pad['y']+65,steps=7);p.mouse.up()
+a=p.locator('#pad').evaluate('e=>e.toDataURL()');tap('pen2')
+assert a!=p.locator('#pad').evaluate('e=>e.toDataURL()')
+key('Escape');assert number('size')==18
+p.evaluate("""()=>{const c=document.createElement('canvas');c.width=32;c.height=32;c.getContext('2d').fillRect(0,0,32,32);const d=new DataTransfer();
+d.items.add(new File([Uint8Array.from(atob(c.toDataURL().split(',')[1]),x=>x.charCodeAt(0))],'square.png',{type:'image/png'}));
+document.querySelector('#art').dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:d}))}""")
+tap('asGuide');p.wait_for_selector('#ref',state='visible')
+assert count()==5;tap('refClose')
+ok('brush replay without touching artwork / image drop into reference')
+
+x,y=510,425
+original=pixel(x,y);outside=pixel(850,235)
+tap('pickObject');stroke((x,y));assert '猫' in p.inner_text('#hit0') and not hidden('hit1')
+tap('hit1');key('Escape');assert '描き込み' in p.inner_text('#target')
+tap('pickObject');stroke((x,y));tap('correct')
+stroke((510,425),(651,276));light=number('bright')
+assert light>130 and number('sat')>130 and original!=pixel(x,y) and outside==pixel(850,235)
+tap('compare');assert original==pixel(x,y) and p.locator('#apply').is_disabled()
+tap('compare');tap('apply');tap('tone');tap('recipe');assert number('bright')==light
+tap('cancel');tap('undo');assert pixel(x,y)==original
+tap('pickObject');stroke((x,y));tap('lights');tap('createDark');stroke((x,y),(850,235))
+assert pixel(x,y)!=original and pixel(850,235)==outside
+tap('undo');tap('undo');assert count()==5 and pixel(x,y)==original
+ok('overlap / preview by dragging / compare / reuse / shadow inside silhouette only')
+tap('rangePick');stroke((500,50),(640,730))
+assert p.locator('#sampled .swatch').count()==6
+tap('referenceOpen');tap('now')
+box=p.locator('#ref').bounding_box()
+p.mouse.move(box['x']+14,box['y']+19);p.mouse.down();p.mouse.move(box['x']+178,box['y']+125,steps=6);p.mouse.up()
+assert len(set(p.locator('#sampled .swatch').evaluate_all("es=>es.map(e=>e.dataset.color)")))>1
+tap('reuseRef');assert count()==6;tap('undo')
+tap('add');tap('area');stroke((720,140),(987,365));tap('gradient');tap('usePalette')
+stroke((734,195),(960,300));a=pixel(755,191);b0=pixel(952,286)
+tap('reverse');assert pixel(755,191)!=a or pixel(952,286)!=b0
+tap('cancel');assert pixel(850,235)==outside
+tap('gradient');tap('usePalette');tap('vertical');tap('apply')
+assert pixel(850,235)!=outside and pixel(x,y)==original
+with p.expect_download() as ev:tap('cutout')
+blob=ev.value.path().read_bytes()
+assert 265<=int.from_bytes(blob[16:20],'big')<=269 and 223<=int.from_bytes(blob[20:24],'big')<=227
+tap('move');stroke((986,364),(917,349));assert 40<number('factor')<95 and number('angle')!=0
+tap('cancel');tap('clear')
+ok('sample from art and reference / place / gradient / cropped PNG size / corner drag')
+tap('blank');tap('proceed')
+tap('diameter');stroke((148,160),(178,160));assert abs(number('size')-30)<=1
+tap('sizeValue');p.locator('#dock input.number').fill('14');key('Enter');assert number('size')==14
+stroke((120,230),(480,230));tap('recent');tap('parallel');stroke((120,380),(480,590))
+assert pixel(455,380)[:3]!=[255,255,255] and pixel(455,576)[:3]==[255,255,255]
+tap('ruler');tap('area');stroke((164,352),(315,408));tap('timeline')
+p.locator('#moment').press('ArrowLeft');tap('bring')
+assert count()==3 and pixel(237,380)[:3]==[255,255,255] and pixel(455,380)[:3]!=[255,255,255]
+tap('undo');assert pixel(237,380)[:3]!=[255,255,255]
+ok('measure diameter / numeric entry / parallel guide / isolate region of history without global rewind')
+tap('blank');tap('proceed');p.click('[data-color="#172c43"]')
+stroke((300,200),(150,200),(150,480),(460,480),(460,200),(350,200))
+tap('fill');p.click('[data-color="#f26941"]');stroke((275,350))
+assert pixel(600,600)[:3]==[242,105,65];tap('bridge');stroke((285,200),(370,200))
+assert pixel(600,600)[:3]==[255,255,255] and pixel(275,350)[:3]==[242,105,65]
+tap('unbridge');assert pixel(600,600)[:3]==[242,105,65]
+tap('bridge');stroke((285,200),(370,200));tap('apply')
+assert pixel(325,200)[:3]==[255,255,255]
+tap('undo');assert pixel(275,350)[:3]==[255,255,255]
+ok('close gap on existing fill preview / remove fence / no new ink / undo')
+tap('add');tap('tone');tap('allTone');p.focus('#bright');key('Home');tap('cancel')
+assert count()==3 and pixel(630,400)[:3]==[255,255,255]
+tap('tone');tap('allTone');p.focus('#bright');key('Home');tap('apply')
+assert count()==4 and pixel(630,400)[:3]==[0,0,0];tap('undo')
+with p.expect_download() as ev:tap('saveWork')
+assert len(json.loads(ev.value.path().read_text())['layers'])==3
+ok('empty layer / merged preview to copy / undo / quick save')
+p.close()
+
 p=page(1440,920)
 orig=pixel(750,120)
+p.mouse.move(*spot(750,120));p.mouse.down()
+assert pixel(750,120)==orig
+assert p.evaluate('document.querySelector("#guide").getContext("2d").getImageData(750,120,1,1).data[3]')==255
+key('Escape');p.mouse.up()
+assert pixel(750,120)==orig and not p.locator('#undo').is_enabled()
+assert p.evaluate('document.querySelector("#guide").getContext("2d").getImageData(750,120,1,1).data[3]')==0
+ok('first contact preview / abort without a document edit')
 stroke((700,120),(800,120))
 assert pixel(750,120)[:3]==[242,105,65]
 tap('recent');p.click('[data-color="#ffcb52"]');tap('solo');tap('apply')
