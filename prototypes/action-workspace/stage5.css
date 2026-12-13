@@ -39,3 +39,48 @@ dialog:has(#brushView),dialog:has(#recipe5),dialog:has(#blendGrid){width:min(740
  .trialPaper{gap:6px}
 }
 @media(any-pointer:coarse){#channels input,#channels select{min-height:38px}}
+#side{gap:8px}
+#colors{gap:5px}
+#colors,#stack{flex-shrink:0}
+#stack{min-height:258px;gap:6px}
+#list{max-height:42dvh;min-height:110px;overflow:auto;scrollbar-width:thin}
+#list button{min-height:41px}
+#list .row{min-height:44px}
+#stackFoot{background:var(--panel);border-top:1px solid var(--line);padding-top:6px}
+#stackFoot button{font-size:.85rem;background:var(--card);border:1px solid var(--line);min-height:35px;padding:3px;white-space:normal}
+#stackFoot .row{gap:4px}
+#stackFoot .meter{min-width:0}
+#blend{width:39%;max-width:126px;min-width:0;padding:3px}
+#alpha input{width:40px}
+#alpha b{min-width:36px}
+#blendGrid,#recipeList{display:grid;max-height:48dvh;overflow:auto;gap:4px;scrollbar-width:thin;padding:3px}
+#blendGrid[data-empty=true]::after{content:"該当なし。別の名前で検索してください。";color:var(--soft)}
+#blendGrid [hidden]{display:none!important}
+#recipeList button,#blendGrid button{border:1px solid var(--line);text-align:left;overflow-wrap:anywhere}
+#recipeList{max-height:29dvh}
+#mixTitle,#recipeTarget{overflow-wrap:anywhere}
+#body :is(#mixPic,#stackPreview){margin:auto;max-width:100%;height:auto;max-height:30dvh;background:repeating-conic-gradient(#dce2eb 0 25%,#fff 0 50%) 0 0/18px 18px}
+#mixNote,#stackStatus{font-size:.87rem;line-height:1.5;color:var(--soft)}
+#body .edit5 .meter{display:grid;grid-template-columns:minmax(3em,auto) minmax(36px,1fr) auto;padding:2px;gap:6px}
+#body .edit5 .meter input[type=range]{min-width:0;width:100%}
+#body .edit5 .meter label{max-width:9em}
+#body .edit5 .meter input.number{width:66px}
+#stackParams{display:grid;gap:5px}
+#body #stackApply,#body #mixApply{justify-content:center}
+#body .edit5 label{flex-wrap:wrap;font-size:.92rem}
+#body .edit5 input[type=checkbox]{width:19px;height:19px}
+#body #recipeKind{max-width:calc(100% - 48px)}
+#body .edit5 .row button{padding-inline:8px}
+#body #stepAdd{min-width:38px}
+@media(min-width:1001px) and (min-height:650px){
+ body:not(.large) #list{max-height:none;flex:1 1 110px}
+ body:not(.large) #stack{flex:1 0 260px}
+}
+@media(max-width:1190px){#strip #open5{display:none}}
+@media(max-width:680px){
+ #blendGrid,#recipeList{max-height:20dvh}
+ #body:has(.split5){padding:12px}
+ #body .edit5{gap:7px}
+ #body .edit5 .meter label{max-width:6em}
+ #body .edit5 #stackPreview,#body .edit5 #mixPic{max-height:21dvh}
+}

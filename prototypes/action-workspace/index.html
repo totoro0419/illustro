@@ -539,7 +539,7 @@ header #saveFlag{position:static;white-space:nowrap;padding:0 5px;max-width:95px
  <div id="studio">
   <div class="row" id="strip">
    <button id="target" title="描くレイヤーを選ぶ"><i data-i="layers"></i><span></span></button>
-   <button id="pickObject" aria-label="絵から選ぶ" title="絵から選ぶ"><i data-i="mouse-pointer-2"></i><span>絵から選ぶ</span></button><span id="info">1200 × 900 px</span><button id="recent" hidden><i data-i="wand-sparkles"></i>この一筆</button>
+   <button id="pickObject" aria-label="絵から選ぶ" title="絵から選ぶ"><i data-i="mouse-pointer-2"></i><span>絵から選ぶ</span></button><span id="info">1200 × 900 px</span><button id="open5" aria-label="全機能を開く"><i data-i="all"></i>全機能</button><button id="recent" hidden><i data-i="wand-sparkles"></i>この一筆</button>
    <div class="grow"></div>
    <div class="row" id="mobile">
     <button id="miniColor" aria-label="色を選ぶ"><span id="miniDot"></span>色</button>
@@ -573,8 +573,11 @@ header #saveFlag{position:static;white-space:nowrap;padding:0 5px;max-width:95px
   </section>
   <section id="stack">
    <div class="row"><h2 class="grow"><i data-i="layers"></i>レイヤー</h2><button class="icon" id="shadow" aria-label="影・光を重ねる" title="影・光を重ねる"><i data-i="sun-moon"></i></button><button class="icon" id="add" title="レイヤーを追加" aria-label="レイヤーを追加"><i data-i="plus"></i></button><button class="icon" id="more" title="レイヤーの操作" aria-label="レイヤーの操作"><i data-i="ellipsis"></i></button></div>
-   <div class="row"><select aria-label="合成方法" id="blend"><option value="source-over">通常</option><option value="multiply">乗算</option><option value="screen">スクリーン</option><option value="lighter">加算</option><option value="overlay">オーバーレイ</option></select><label id="alpha" class="meter"><span>濃さ</span><input id="opacity" type="range" min="0" max="100"><b></b></label></div>
    <div id="list"></div>
+   <div id="stackFoot">
+    <div class="row"><button id="mix5" class="grow">合成を比較</button><button class="grow" id="fx5"><i data-i="sliders-horizontal"></i>効果</button></div>
+   <div class="row"><select aria-label="合成方法" id="blend"><option value="source-over">通常</option><option value="multiply">乗算</option><option value="screen">スクリーン</option><option value="lighter">加算（簡易）</option><option value="overlay">オーバーレイ</option></select><label id="alpha" class="meter"><span>濃さ</span><input id="opacity" type="range" min="0" max="100"><b></b></label></div>
+   </div>
   </section>
   <footer><button id="all5"><i data-i="all"></i>全機能</button><button id="timeline"><i data-i="history"></i>履歴</button><button id="blank"><i data-i="file-plus-2"></i>白紙から描く</button></footer>
  </aside>
@@ -811,6 +814,9 @@ function listLayers(){
  click('lock'+l.id,()=>act('ロック変更',()=>layers=layers.map(x=>x===l?{...x,lock:!x.lock}:x)));
  click('layer'+l.id,()=>{if(!ready())return;anchor=null;active=l.id;lastFill=recent=null;temporary='';panel(false);refresh()})
  }
+ $('mix5').disabled=!!draft||cur().lock||!cur().show;
+ $('fx5').disabled=$('mix5').disabled;
+ $('fx5').lastChild.textContent=stackCache.has(cur().canvas)?'効果を編集':'効果';
  $('blend').value=cur().mode;$('opacity').value=cur().opacity;track($('opacity'));
  $('opacity').disabled=$('blend').disabled=!!draft||cur().lock;
  if(focus&&$(focus)&&$('list').contains($(focus)))$(focus).focus({preventScroll:true})
@@ -1288,18 +1294,20 @@ function inspectPoint(p){
  const hits=[...layers].reverse().filter(l=>l.show&&l.opacity&&l.canvas.getContext('2d').getImageData(p.x,p.y,1,1).data[3]);
  if(!hits.length)return say('ここは透明です。描いてある場所に触れてください');
  openBox('ここに重なる絵',hits.map((l,i)=>btn('hit'+i,'<canvas class="mini" width="144" height="108"></canvas><span>'+esc(l.name)+'</span>'+(l.lock?icon('lock'):''),'',!i)).join('')+
- '<p id="hitInfo"></p><div class="optionGrid">'+btn('here','この層を選ぶ','layers')+btn('material','輪郭を選ぶ','lasso')+btn('lights','影・光を描く','sun-moon')+btn('correct','色を整える','sliders-horizontal')+'</div>');
+ '<p id="hitInfo"></p><div class="optionGrid">'+btn('here','この層を選ぶ','layers')+btn('material','輪郭を選ぶ','lasso')+btn('lights','影・光を描く','sun-moon')+btn('correct','色を整える','sliders-horizontal')+btn('effectHere','効果を重ねる','contrast')+btn('blendHere','合成を比較','blend')+'</div>');
  let picked;
  function select(l){
  picked=l;hits.forEach((v,i)=>$('hit'+i).setAttribute('aria-pressed',v===l));
- $('correct').disabled=l.lock;$('lights').disabled=layers.length>=12;
+ $('effectHere').disabled=$('blendHere').disabled=$('correct').disabled=l.lock;$('lights').disabled=layers.length>=12;
  $('hitInfo').textContent=l.name+'　'+l.opacity+'%'+(l.lock?'　ロック中':'')+(selection?'　選択範囲あり。輪郭を選ぶと置き換わります。':'')
  }
  hits.forEach((l,i)=>{const el=$('hit'+i);el.classList.add('choice');el.querySelector('canvas').getContext('2d').drawImage(l.canvas,0,0,144,108);el.onclick=()=>select(l)});
  select(hits[0]);
- for(const id of ['here','material','lights','correct'])click(id,()=>{
+ for(const id of ['here','material','lights','correct','effectHere','blendHere'])click(id,()=>{
  const before=active;dialog.close();active=picked.id;lastFill=recent=null;temporary='';refresh();
  if(id==='correct')adjust(before);
+ if(id==='effectHere')openRecipe();
+ if(id==='blendHere')mixSheet();
  if(id==='lights')$('shadow').click();
  if(id==='material')setSelection(picked.canvas)
  })
@@ -2226,7 +2234,7 @@ function help3(){
 function panels(){
  openBox('パネル一覧','<div class="form" id="paneButtons"></div>'+(!inStudio()?'<p>制作中のパネルは、作品を開いてから使えます。</p>'+btn('trySample','作例を開く','brush'):'')+btn('listAll','全機能・詳細設定','all'));
  for(const [name,graphic,fn,home] of [
- ['色・採色','color',()=>panel(true)],['レイヤー','layers',()=>panel(true,'stack')],['描き味・試し描き','brush',brushBox],['保存した筆','pen',penShelf,true],['効果とフィルター','contrast',()=>effectLab()],['塗り方','paint-bucket',()=>{choose('fill');fillOptions()}],['履歴','history',review],['資料','reference',()=>$('referenceOpen').click()],['素材','images',assets,true],['作品・保存','save',fileBox],['書き出し','download',output],['設定','settings-2',optionsBox,true],['使い方','info',help3,true]]){
+ ['色・採色','color',()=>panel(true)],['レイヤー','layers',()=>panel(true,'stack')],['描き味・試し描き','brush',brushBox],['保存した筆','pen',penShelf,true],['効果を重ねる','contrast',()=>openRecipe()],['合成を比較','blend',mixSheet],['効果とフィルター','contrast',()=>effectLab()],['塗り方','paint-bucket',()=>{choose('fill');fillOptions()}],['履歴','history',review],['資料','reference',()=>$('referenceOpen').click()],['素材','images',assets,true],['作品・保存','save',fileBox],['書き出し','download',output],['設定','settings-2',optionsBox,true],['使い方','info',help3,true]]){
  const b=document.createElement('button');b.innerHTML=icon(graphic)+name;b.disabled=!inStudio()&&!home;b.onclick=()=>{dialog.close();fn()};$('paneButtons').append(b)
  }
  if($('trySample'))click('trySample',demo);click('listAll',commands)
