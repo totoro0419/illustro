@@ -6386,6 +6386,7 @@ function studioCommand(id:string){
    case 'detail':if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
     else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else shellUi.openBox('brushBox');break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
+   case 'stroke':void editStudioStroke().catch(studioFailure);break;
    case 'export':showStudioExport();break;
    case 'eyedropper':activateEyedropper();break;
    case 'smartFill':selectCanvasTool(id,()=>fillPanel?.open());break;
@@ -6410,3 +6411,59 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
    target:documentReady?controller.selectedLayer.name:'レイヤー',tool:activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
    brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
+
+import {lineGuide,restyleStroke} from './interaction/lastResult';
+async function editStudioStroke(){
+ const drawing=surface,source=drawing?.correctionStroke,doc=controller.document;
+ if(!drawing||!source)throw Error('描いた直後の線で操作してください。');
+ const {record,layer,revision}=source;
+ const current=()=>surface===drawing&&controller.document===doc&&drawing.correctionStroke===source&&doc.head===revision;
+ const choice=await appChoose('この一筆',[
+  {value:'color',label:'描画色 '+hex(foreground.current)+' に変更'},
+  {value:'opacity',label:'濃さを変える'},{value:'separate',label:'別レイヤーへ分離'},
+  {value:'guide',label:'始点と終点から定規を作る'},{value:'brush',label:'筆を取り出す'},
+ ]);
+ if(!choice)return;
+ if(!current())throw Error('対象の線が変わりました。');
+ if(choice==='brush'){
+   if(record.version!==3)throw Error('この形式の筆は取り出せません。');
+   const pen=brushPresets.duplicate(structuredClone(record.foundation),record.foundation.name+'（一筆から）');
+   refreshBrushCatalog(pen.id);shellUi.openBox('brushBox');return;
+ }
+ const opacity=choice==='opacity'?await appPrompt('一筆の濃さ（0〜100%）',String(Math.round(record.preset.opacity*100)),{
+   required:true,validate:t=>Number.isFinite(+t)&&+t>=0&&+t<=100?null:'0〜100の数値を入力してください。'
+ }):null;
+ if(choice==='opacity'&&opacity===null)return;
+ await withClipboardAccess(async()=>{
+   if(!current())throw Error('直前の一筆が変わりました。');
+   if(choice==='guide'){
+     const tx=doc.begin('線から直線定規を作成');
+     tx.setArtworkGuides([...doc.root.artworkGuides,lineGuide(record)]);
+     controller.lastPersistenceHandoff=tx.commit().persistence;return 'edit';
+   }
+   const separate=choice==='separate',prior=doc.currentRevision.parentIds[0],target=doc.root.getLayer(layer);
+   if(!prior||target.locked||target.alphaLocked||target.editable||target.deformation||target.imageLink||target.lineRegions||
+      record.preset.blend!=='normal'||record.version!==3||record.context.paintBehind||record.context.alphaLocked)
+      throw Error('この線は元の画素を保ったまま編集できません。筆を取り出して描き直せます。');
+   if(separate&&(target.vectorMask||target.blend||target.opacity!==1||target.clipSourceId))
+     throw Error('マスクや合成・不透明度の影響を受ける線はそのまま分離できません。');
+   const previous=doc.revision(prior).root;
+   if(!previous.hasLayer(layer))throw Error('一筆前のレイヤーが見つかりません。');
+   const {width,height}=previous;
+   const color=choice==='color'?foreground.current:null;
+   if(color&&record.foundation.color.every((v,i)=>v===[color.r,color.g,color.b][i]))return 'read';
+   if(opacity!==null&&Number(opacity)/100===record.foundation.opacity)return 'read';
+   const edited=separate?record:restyleStroke(record,color,opacity===null?null:+opacity/100);
+   const base=await originalTransformPixels(doc,previous.getLayer(layer),prior);
+   const selection=source.selection?selectionAsLayerMask(source.selection):null;
+   const pixels=await replayBrushPasses([{selection,records:[edited]}],width,height,separate?new Uint8Array(width*height*4):base);
+   if(!current())throw Error('対象が変わったため編集を中止しました。');
+   const tx=separate?doc.begin('一筆を別レイヤーへ'):doc.beginAdjustment(revision,'一筆を再編集');
+   tx.replaceLayerRaster(layer,separate?base:pixels);
+   const selected=separate?tx.addRasterSnapshotAbove(layer,pixels,'取り出した一筆'):layer;
+   controller.lastPersistenceHandoff=tx.commit().persistence;
+   controller.selectLayer(selected);return 'edit';
+ });
+ if(choice==='guide'){rulerPanel?.refresh();studioCommand('rulers');}
+}
+function studioFailure(error:unknown){byId('status').textContent=error instanceof Error?error.message:String(error);}
