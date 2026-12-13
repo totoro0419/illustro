@@ -1,0 +1,134 @@
+name: Stage 6 isolated verification and performance
+on:
+  push:
+    branches: [implementation/action-workspace-stage6]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: stage6-verification
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare locked dependencies and browser
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run brush:build
+          pip install playwright Pillow
+          python -m playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/browser-tools" playwright pngjs --no-audit --no-fund
+          python scripts/r2-round4-line-fixture.py "$RUNNER_TEMP/line-fixture"
+          mkdir -p evidence
+      - name: Typecheck, unit tests and trace
+        env:
+          R2_ROUND4_FIXTURE_DIR: ${{ runner.temp }}/line-fixture
+        run: |
+          set -o pipefail
+          npm --workspace @illustro/editor exec -- tsc --noEmit |& tee evidence/typecheck.log
+          npm run core:check |& tee evidence/core.log
+          npm run brush:regression |& tee evidence/brush.log
+          npm --workspace @illustro/editor exec -- vitest run --maxWorkers=2 |& tee evidence/editor.log
+          python docs/action-workspace/stage5/trace.py |& tee evidence/trace.log
+      - name: Build the exact baseline and current preview
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          baseline=dfbb1fe4603ba76c808471dd4c84dd090bb4f802
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$baseline"
+          (
+            cd "$RUNNER_TEMP/baseline"
+            npm ci --ignore-scripts --no-audit --no-fund
+            sed -i "s/const namespace = 'illustro-r2-ui-overhaul';/const namespace = 'illustro-r2-speed-20261213';/" scripts/r2-ui-overhaul/prepare-preview.mjs
+            node scripts/r2-ui-overhaul/prepare-preview.mjs
+            npm run brush:build
+            VITE_COMMIT_SHA="$baseline" npm --workspace @illustro/editor exec -- vite build --base=/illustro/r2-speed/
+            printf '{"sourceCommit":"%s","storageNamespace":"illustro-r2-speed-20261213"}\n' "$baseline" > apps/editor/dist/release.json
+          )
+          bash scripts/action-workspace-editor/build.sh
+          mkdir -p "$RUNNER_TEMP/site/illustro"
+          cp -a "$RUNNER_TEMP/baseline/apps/editor/dist" "$RUNNER_TEMP/site/illustro/r2-speed"
+          cp -a dist/action-workspace-editor "$RUNNER_TEMP/site/illustro/action-workspace-editor"
+          python -m http.server 8193 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > "$RUNNER_TEMP/http.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8193/illustro/action-workspace-editor/release.json; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8193/illustro/r2-speed/release.json
+          echo "CHROMIUM=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Compare exact builds on the same runner
+        if: ${{ !cancelled() }}
+        env:
+          STOP: '1'
+        run: |
+          set -o pipefail
+          for i in 1 2 3; do
+            if [ "$i" = 2 ]; then order="action-workspace-editor r2-speed"; else order="r2-speed action-workspace-editor"; fi
+            for version in $order; do
+              python scripts/r2-speed/measure.py "http://127.0.0.1:8193/illustro/$version/" 1 >> "evidence/$version.jsonl"
+            done
+          done
+          python - <<'PY'
+          import json,statistics
+          from pathlib import Path
+          keys=['create.response','create.ready','gallery.response','gallery.image','gallery.cards','repeat.cards','reloadList.image','open.0','open.1','save.response','save.done','export']
+          data={v:[json.loads(s) for s in Path('evidence/'+v+'.jsonl').read_text().splitlines()] for v in ('r2-speed','action-workspace-editor')}
+          assert all(len(rows)==6 for rows in data.values())
+          def value(row,key):
+              for part in key.split('.'):
+                  row=row[int(part)] if isinstance(row,list) else row[part]
+              return row
+          summary={}
+          for size in ([512,384],[2048,1536]):
+              report={}
+              for key in keys:
+                  a,b=[[value(row,key) for row in data[v] if row['size']==size] for v in data]
+                  assert len(a)==len(b)==3
+                  report[key]={'baseline_median_ms':statistics.median(a),'baseline_max_ms':max(a),'stage6_median_ms':statistics.median(b),'stage6_max_ms':max(b)}
+              summary['x'.join(map(str,size))]=report
+          Path('evidence/performance-summary.json').write_text(json.dumps(summary,indent=2))
+          print(json.dumps(summary,indent=2))
+          PY
+      - name: Built editor smoke test
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          python scripts/action-workspace-editor/smoke.py http://127.0.0.1:8193/illustro/action-workspace-editor/ "$GITHUB_SHA" |& tee evidence/smoke.log
+      - name: Original line-art fixture through production UI
+        if: ${{ !cancelled() }}
+        env:
+          R2_AUDIT_FIX_URL: http://127.0.0.1:8193/illustro/action-workspace-editor/
+          EXPECTED_COMMIT_SHA: ${{ github.sha }}
+          ILLUSTRO_STAGE6: '1'
+          R2_ROUND4_FIXTURE_DIR: ${{ runner.temp }}/line-fixture
+          RT_PLAYWRIGHT_PATH: ${{ runner.temp }}/browser-tools/node_modules/playwright
+          PREP_PNG_PATH: ${{ runner.temp }}/browser-tools/node_modules/pngjs
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/browser-tools/node_modules/.bin/playwright" install chromium
+          node scripts/r2-audit-fixes-round4-browser-smoke.mjs LIN-006 |& tee evidence/line-art.log
+      - name: Blend and effect comparison
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          python scripts/action-workspace-editor/compare.py dist/action-workspace-editor |& tee evidence/compare.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage6-evidence-${{ github.sha }}
+          path: |
+            evidence/
+            r2-*-failure.png
+          if-no-files-found: warn
