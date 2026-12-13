@@ -1,15 +1,15 @@
 ﻿能力ID,機能ID,第4段階,対応,入口と操作面,操作・項目,値域・選択肢・処理条件（R2）,問題ID,参照実装・原根拠,本体状態,第6段階の根拠・確認範囲
-CAP-0001,BRU-001,設計のみ,統合設計,描く→筆,標準筆：Gペン,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L161,本体で接続・確認済み,Chromium Gペンで描画
-CAP-0002,BRU-001,簡略化,統合設計,描く→筆,標準筆：丸ペン,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L162,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0003,BRU-001,設計のみ,統合設計,描く→筆,標準筆：ミリペン / 製図ペン,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L163,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0004,BRU-001,簡略化,統合設計,描く→筆,標準筆：マーカー,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L164,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0005,BRU-001,設計のみ,統合設計,描く→筆,標準筆：鉛筆,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L165,本体で接続・確認済み,Chromium 鉛筆で描画
-CAP-0006,BRU-001,設計のみ,統合設計,消す→筆,標準筆：硬い消しゴム,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L166,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0007,BRU-001,設計のみ,統合設計,消す→筆,標準筆：柔らかい消しゴム,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L167,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0008,BRU-001,簡略化,統合設計,描く→筆,標準筆：細線ペン,独立プリセット登録,GAP-001,b6170f6:apps/editor/src/brushStarterPresets.ts#L14,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0009,BRU-001,設計のみ,統合設計,描く→筆,標準筆：柔らかい鉛筆,独立プリセット登録,GAP-001,b6170f6:apps/editor/src/brushStarterPresets.ts#L14,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0010,BRU-001,設計のみ,統合設計,描く→筆,標準筆：濃い塗りマーカー,独立プリセット登録,GAP-001,b6170f6:apps/editor/src/brushStarterPresets.ts#L14,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0011,BRU-001,簡略化,統合設計,描く→筆,標準筆：エアブラシ,独立プリセット登録,GAP-001,b6170f6:apps/editor/src/brushStarterPresets.ts#L14,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0001,BRU-001,設計のみ,統合設計,描く→筆,標準筆：Gペン,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L161,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
+CAP-0002,BRU-001,簡略化,統合設計,描く→筆,標準筆：丸ペン,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L162,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
+CAP-0003,BRU-001,設計のみ,統合設計,描く→筆,標準筆：ミリペン / 製図ペン,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L163,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
+CAP-0004,BRU-001,簡略化,統合設計,描く→筆,標準筆：マーカー,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L164,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
+CAP-0005,BRU-001,設計のみ,統合設計,描く→筆,標準筆：鉛筆,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L165,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
+CAP-0006,BRU-001,設計のみ,統合設計,消す→筆,標準筆：硬い消しゴム,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L166,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
+CAP-0007,BRU-001,設計のみ,統合設計,消す→筆,標準筆：柔らかい消しゴム,独立プリセット登録,GAP-001,b6170f6:packages/brush-rt/src/foundation.mjs#L167,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
+CAP-0008,BRU-001,簡略化,統合設計,描く→筆,標準筆：細線ペン,独立プリセット登録,GAP-001,b6170f6:apps/editor/src/brushStarterPresets.ts#L14,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
+CAP-0009,BRU-001,設計のみ,統合設計,描く→筆,標準筆：柔らかい鉛筆,独立プリセット登録,GAP-001,b6170f6:apps/editor/src/brushStarterPresets.ts#L14,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
+CAP-0010,BRU-001,設計のみ,統合設計,描く→筆,標準筆：濃い塗りマーカー,独立プリセット登録,GAP-001,b6170f6:apps/editor/src/brushStarterPresets.ts#L14,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
+CAP-0011,BRU-001,簡略化,統合設計,描く→筆,標準筆：エアブラシ,独立プリセット登録,GAP-001,b6170f6:apps/editor/src/brushStarterPresets.ts#L14,本体で接続・確認済み,Chromium 検索で選択し描画または消去、保護状態の更新を確認。筆跡の個別比較は別
 CAP-0012,BRU-002,簡略化,統合設計,筆→調整→基本,太さ（数値）,0.01–4096 px,GAP-002,b6170f6:apps/editor/src/ui/shell.ts / b40c102:docs/action-workspace/controls.csv#L56 (sizeNumber),本体で接続・確認済み,Chromium 29px・4096px・ペン調整
 CAP-0013,BRU-002,簡略化,統合設計,筆→調整→基本,濃さ,0–100%,GAP-002,b6170f6:apps/editor/src/ui/shell.ts / b40c102:docs/action-workspace/controls.csv#L62 (brushOpacity),既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0014,BRU-002,設計のみ,統合設計,筆→調整→基本,流量,0–100%,GAP-002,b6170f6:apps/editor/src/ui/shell.ts / b40c102:docs/action-workspace/controls.csv#L1180 (brushFlow),既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -44,31 +44,31 @@ CAP-0042,BRU-005,簡略化,統合設計,筆→管理,保存される筆設定,Fo
 CAP-0043,BRU-005,欠落,候補に経路指定,筆→管理,自作ブラシの編集と上書き,save(preset),GAP-003,b6170f6:apps/editor/src/brushPresets.ts#L46,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0044,BRU-005,欠落,候補に経路指定,筆→管理,標準ブラシの複製,duplicate,GAP-003,b6170f6:apps/editor/src/brushPresets.ts#L46,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0045,BRU-005,欠落,候補に経路指定,筆→管理,ブラシプリセットの読み込み,import,GAP-003,b6170f6:apps/editor/src/brushPresets.ts#L46,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0046,NDE-001,簡略化,統合設計,レイヤー→合成→通常・乗算・スクリーン・オーバーレイ,合成：通常,normal,GAP-081,b6170f6:packages/brush-rt/src/layer-blending.mjs#L120-L151,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0047,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：比較（暗）,darken,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0048,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：比較（明）,lighten,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0049,NDE-001,簡略化,統合設計,レイヤー→合成→通常・乗算・スクリーン・オーバーレイ,合成：乗算,multiply,GAP-081,b6170f6:packages/brush-rt/src/layer-blending.mjs#L120-L151,本体で接続・確認済み,Chromium 検索から乗算に変更
-CAP-0050,NDE-001,簡略化,統合設計,レイヤー→合成→通常・乗算・スクリーン・オーバーレイ,合成：スクリーン,screen,GAP-081,b6170f6:packages/brush-rt/src/layer-blending.mjs#L120-L151,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0051,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：焼き込みカラー,color-burn,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0052,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：覆い焼きカラー,color-dodge,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0053,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ハードライト,hard-light,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0054,NDE-001,簡略化,統合設計,レイヤー→合成→通常・乗算・スクリーン・オーバーレイ,合成：オーバーレイ,overlay,GAP-081,b6170f6:packages/brush-rt/src/layer-blending.mjs#L120-L151,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0055,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ソフトライト,soft-light,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0056,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：差の絶対値,difference,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0057,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：除外,exclusion,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0058,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：焼き込み（リニア）,linear-burn,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0059,NDE-001,簡略化,統合設計,レイヤー→合成→加算（発光）,合成：加算（発光）,linear-dodge,GAP-077,b6170f6:packages/brush-rt/src/layer-blending.mjs#L120-L151,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0060,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ビビッドライト,vivid-light,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0061,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：リニアライト,linear-light,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0062,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ピンライト,pin-light,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0063,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ハードミックス,hard-mix,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0064,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：減算,subtract,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0065,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：除算,divide,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0066,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：色相,hue,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0067,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：彩度,saturation,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0068,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：カラー,color,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0069,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：輝度,luminosity,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0070,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ディザ合成,dissolve,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0046,NDE-001,簡略化,統合設計,レイヤー→合成→通常・乗算・スクリーン・オーバーレイ,合成：通常,normal,GAP-081,b6170f6:packages/brush-rt/src/layer-blending.mjs#L120-L151,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0047,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：比較（暗）,darken,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0048,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：比較（明）,lighten,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0049,NDE-001,簡略化,統合設計,レイヤー→合成→通常・乗算・スクリーン・オーバーレイ,合成：乗算,multiply,GAP-081,b6170f6:packages/brush-rt/src/layer-blending.mjs#L120-L151,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0050,NDE-001,簡略化,統合設計,レイヤー→合成→通常・乗算・スクリーン・オーバーレイ,合成：スクリーン,screen,GAP-081,b6170f6:packages/brush-rt/src/layer-blending.mjs#L120-L151,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0051,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：焼き込みカラー,color-burn,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0052,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：覆い焼きカラー,color-dodge,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0053,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ハードライト,hard-light,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0054,NDE-001,簡略化,統合設計,レイヤー→合成→通常・乗算・スクリーン・オーバーレイ,合成：オーバーレイ,overlay,GAP-081,b6170f6:packages/brush-rt/src/layer-blending.mjs#L120-L151,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0055,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ソフトライト,soft-light,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0056,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：差の絶対値,difference,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0057,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：除外,exclusion,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0058,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：焼き込み（リニア）,linear-burn,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0059,NDE-001,簡略化,統合設計,レイヤー→合成→加算（発光）,合成：加算（発光）,linear-dodge,GAP-077,b6170f6:packages/brush-rt/src/layer-blending.mjs#L120-L151,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0060,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ビビッドライト,vivid-light,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0061,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：リニアライト,linear-light,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0062,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ピンライト,pin-light,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0063,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ハードミックス,hard-mix,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0064,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：減算,subtract,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0065,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：除算,divide,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0066,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：色相,hue,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0067,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：彩度,saturation,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0068,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：カラー,color,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0069,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：輝度,luminosity,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
+CAP-0070,NDE-001,設計のみ,統合設計,レイヤー→下部の合成,合成：ディザ合成,dissolve,GAP-004,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L3,本体で接続・確認済み,Chromium 検索から合成ID変更、.illustro往復はlayerStackRoundTrip.test.ts。画素比較は別
 CAP-0071,LAY-003,設計のみ,統合設計,レイヤー→複数,グループ化,フォルダにまとめる,GAP-005,b6170f6:apps/editor/src/ui/shell.ts#L137,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0072,LAY-003,欠落,候補に経路指定,レイヤー→複数,グループ間の移動,移動先を選択,GAP-005,b6170f6:apps/editor/src/ui/shell.ts#L137,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0073,LAY-003,設計のみ,統合設計,レイヤー→複数,複数レイヤーの選択,複数選択モード,GAP-005,b6170f6:apps/editor/src/ui/shell.ts#L137,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -77,8 +77,8 @@ CAP-0075,LAY-003,欠落,候補に経路指定,レイヤー→複数,複数レイ
 CAP-0076,LAY-003,欠落,候補に経路指定,レイヤー→複数,複数レイヤーの一括結合,まとめて結合,GAP-005,b6170f6:apps/editor/src/ui/shell.ts#L137,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0077,LAY-003,欠落,候補に経路指定,レイヤー→複数,複数レイヤーの一括削除,まとめて削除,GAP-005,b6170f6:apps/editor/src/ui/shell.ts#L137,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0078,LAY-003,欠落,候補に経路指定,レイヤー→複数,複数レイヤーの一括上下移動,まとめて上・下へ,GAP-005,b6170f6:apps/editor/src/ui/shell.ts#L137,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0079,LAY-004,簡略化,統合設計,レイヤー→対象行→クリッピング→保護,クリッピング,下の絵へ追従,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L139,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0080,LAY-004,設計のみ,統合設計,レイヤー→対象行→保護とマスク→保護,不透明度ロック,既描画画素の透明度維持,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L139,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0079,LAY-004,簡略化,統合設計,レイヤー→対象行→クリッピング→保護,クリッピング,下の絵へ追従,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L139,本体で接続・確認済み,layerStackRoundTrip.test.ts で設定・保存再開。画面は未確認
+CAP-0080,LAY-004,設計のみ,統合設計,レイヤー→対象行→保護とマスク→保護,不透明度ロック,既描画画素の透明度維持,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L139,本体で接続・確認済み,layerStackRoundTrip.test.ts で設定・保存再開。画面は未確認
 CAP-0081,LAY-005,設計のみ,統合設計,レイヤー→対象行→保護とマスク→マスク,ピクセルマスク追加,塗って隠す,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L141,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0082,LAY-005,設計のみ,統合設計,レイヤー→対象行→保護とマスク→マスク,ベクターマスク追加,輪郭手描き、形指定,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L141,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0083,LAY-005,欠落,候補に経路指定,レイヤー→対象行→保護とマスク→マスク,ベクターマスク点編集,輪郭の点を動かす,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L141,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -91,8 +91,8 @@ CAP-0089,LAY-005,設計のみ,統合設計,レイヤー→対象行→保護と�
 CAP-0090,LAY-005,設計のみ,統合設計,レイヤー→対象行→保護とマスク→マスク,マスク濃さ,0–100%,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L141,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0091,LAY-005,設計のみ,統合設計,レイヤー→対象行→保護とマスク→マスク,マスクの適用,絵に適用,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L141,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0092,LAY-005,欠落,候補に経路指定,レイヤー→対象行→保護とマスク→マスク,マスクの削除,マスクのみ外す,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L141,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0093,LAY-008,設計のみ,統合設計,レイヤー→対象行→保護とマスク→保護,内容ロック,内容のみ,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L139,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0094,LAY-008,設計のみ,統合設計,レイヤー→対象行→保護とマスク→保護,位置ロック,位置のみ,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L139,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0093,LAY-008,設計のみ,統合設計,レイヤー→対象行→保護とマスク→保護,内容ロック,内容のみ,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L139,本体で接続・確認済み,layerStackRoundTrip.test.ts で設定・保存再開。画面は未確認
+CAP-0094,LAY-008,設計のみ,統合設計,レイヤー→対象行→保護とマスク→保護,位置ロック,位置のみ,GAP-006,b6170f6:apps/editor/src/ui/shell.ts#L139,本体で接続・確認済み,layerStackRoundTrip.test.ts で設定・保存再開。画面は未確認
 CAP-0095,LAY-006,設計のみ,統合設計,レイヤー→結合,下へ結合,単層と直下を結合,GAP-007,b6170f6:apps/editor/src/ui/shell.ts#L139,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0096,LAY-006,設計のみ,統合設計,レイヤー→結合,表示中を結合,表示中の層を結合,GAP-007,b6170f6:apps/editor/src/ui/shell.ts#L139,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0097,LAY-006,設計のみ,統合設計,レイヤー→結合,統合コピー,外観を統合コピー,GAP-007,b6170f6:apps/editor/src/ui/shell.ts#L139,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -770,10 +770,10 @@ CAP-0768,UI-002,欠落,候補に経路指定,パネル見出し→配置,持ち�
 CAP-0769,UI-002,欠落,候補に経路指定,パネル見出し→配置,持ち出したパネルのサイズ変更,resize,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L95,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0770,UI-002,欠落,候補に経路指定,パネル見出し→配置,元の位置へ戻す,returnButton,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L149,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0771,A11-002,欠落,候補に経路指定,パネル見出し→配置,矢印キーでパネル移動,keydown,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L121,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0772,UI-004,設計のみ,統合設計,クイック→編集,クイック枠の編集,configure,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L265,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0773,UI-004,設計のみ,統合設計,全機能→固定,検索からクイック枠へ登録,星,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L252,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0774,UI-004,設計のみ,統合設計,クイック→編集,固定枠に操作を割り当てる,quickPinTarget,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L57,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0775,UI-005,簡略化,統合設計,全機能→固定,検索からクイック操作へ登録,星,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L252,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0772,UI-004,設計のみ,統合設計,クイック→編集,クイック枠の編集,configure,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L265,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
+CAP-0773,UI-004,設計のみ,統合設計,全機能→固定,検索からクイック枠へ登録,星,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L252,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
+CAP-0774,UI-004,設計のみ,統合設計,クイック→編集,固定枠に操作を割り当てる,quickPinTarget,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L57,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
+CAP-0775,UI-005,簡略化,統合設計,全機能→固定,検索からクイック操作へ登録,星,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L252,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0776,UI-007,欠落,候補に経路指定,倍率→全画面,ブラウザー全画面への切替,fullscreen,GAP-070,b6170f6:apps/editor/src/ui/focusMode.ts#L30,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0777,UI-007,欠落,候補に経路指定,集中表示→クイック,集中表示中クイック操作,c04FocusQuick,GAP-070,b6170f6:apps/editor/src/ui/focusMode.ts#L15,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0778,REC-004,欠落,候補に経路指定,作品名→作業時間,作業時間の計測開始・停止,toggle,GAP-071,b6170f6:apps/editor/src/recording/workTime.ts#L73,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -804,25 +804,25 @@ CAP-0802,LAY-002,維持,経路維持,レイヤー→行の目,表示切替,レ�
 CAP-0803,LAY-002,維持,経路維持,レイヤー→下部の不透明度,不透明度の指定,0–100%,,b6170f6:apps/editor/src/ui/shell.ts#L134,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0804,LAY-010,簡略化,統合設計,絵から指定→重なり候補→層を選択,絵から重なり候補を選択,候補選択と輪郭表示,,b6170f6:apps/editor/src/main.ts#L1747,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0805,SEL-004,維持,経路維持,囲む→全選択,全選択,fullSelection,,b6170f6:apps/editor/src/selection/panel.ts#L505,本体で接続・確認済み,Chromium 720×640を全選択
-CAP-0806,SEL-004,簡略化,統合設計,囲む→反転,選択反転,invertSelection,GAP-082,b6170f6:apps/editor/src/selection/panel.ts#L508,本体で接続・確認済み,Chromium 全域→空
-CAP-0807,SEL-004,維持,経路維持,囲む→解除,選択解除,publish(null),,b6170f6:apps/editor/src/selection/panel.ts#L506,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
+CAP-0806,SEL-004,簡略化,統合設計,囲む→反転,選択反転,invertSelection,GAP-082,b6170f6:apps/editor/src/selection/panel.ts#L508,本体で接続・確認済み,Chromium 全域→空、選択だけUndo/Redo。部分・半透明は単体検査
+CAP-0807,SEL-004,維持,経路維持,囲む→解除,選択解除,publish(null),,b6170f6:apps/editor/src/selection/panel.ts#L506,本体で接続・確認済み,Chromium 空の選択を明示解除
 CAP-0808,HIS-001,簡略化,統合設計,上段→戻る・進む,Undo・Redo,HistoryNavigation,GAP-076,b6170f6:apps/editor/src/historyNavigation.ts#L7,本体で接続・確認済み,Chromium 鉛筆をUndo/Redo
 CAP-0809,HIS-002,簡略化,統合設計,履歴→時点を指して比較,履歴時点の表示,履歴比較プレビュー,,b6170f6:apps/editor/src/ui/artworkHistoryView.ts#L47,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0810,HIS-006,簡略化,統合設計,履歴→保持設定,通常履歴の保持,作品に残っている全履歴または50/100/200/500/1000回を設定、名前付き時点は別に保持,GAP-076,b6170f6:apps/editor/src/main.ts#L2551-L2585; b6170f6:packages/core/src/history.ts#L17-L34,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0811,SAV-001,維持,経路維持,ホーム→作品一覧→検索条件,名前・タグ・フォルダーで作品検索,ihWorkSearch,,b6170f6:apps/editor/src/ui/homeShell.ts#L95,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0812,SAV-001,維持,経路維持,ホーム→作品一覧→星,お気に入り絞り込み,ihWorkFavorites,,b6170f6:apps/editor/src/ui/homeShell.ts#L220,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0813,SAV-002,維持,経路維持,ホーム→作品一覧→複数→ごみ箱,作品の複数選択とゴミ箱,ihWorkTrashSelected,,b6170f6:apps/editor/src/ui/homeShell.ts#L332,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0814,SAV-004,維持,経路維持,作品名→保護状態→自動保護,保存状態表示と自動保護,persistenceState・saveState,,b6170f6:apps/editor/src/main.ts#L1510,本体で接続・確認済み,Chromium 自動保護とファイル照合
+CAP-0814,SAV-004,維持,経路維持,作品名→保護状態→自動保護,保存状態表示と自動保護,persistenceState・saveState,,b6170f6:apps/editor/src/main.ts#L1510,本体で接続・確認済み,Chromium 自動保護・ファイル書込失敗後に再試行し照合
 CAP-0815,SAV-005,簡略化,統合設計,ホーム→復元→前の版,以前の版を別作品として開く,recovered/lastGood/previousGood,GAP-078,b6170f6:apps/editor/src/persistence/coordinator.ts#L20,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0816,SAV-006,簡略化,統合設計,作品名→保存→競合時の退避,外部ファイル競合の通知,ExternalFileConflict,GAP-078,b6170f6:apps/editor/src/persistence/coordinator.ts#L14,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
+CAP-0816,SAV-006,簡略化,統合設計,作品名→保存→競合時の退避,外部ファイル競合の通知,ExternalFileConflict,GAP-078,b6170f6:apps/editor/src/persistence/coordinator.ts#L14,本体で接続・確認済み,Chromium 別版を検知、閉じて保存先の内容を維持
 CAP-0817,SAV-007,簡略化,統合設計,作品名→保護状態→端末に保存,オフライン・ローカル保存,online/offlineと端末保護,,b6170f6:apps/editor/src/persistence/coordinator.ts#L47,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0818,IO-001,維持,経路維持,作品名→画像を置く→貼付か新規層,画像配置先の指定,貼付用画像・作品の新規レイヤー,,b6170f6:apps/editor/src/selection/clipboardPanel.ts#L70,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0819,IO-002,維持,経路維持,作品名→書き出し→画像→形式,PNG/JPEG/WebPの出力,基本出力の選択肢,,b6170f6:apps/editor/src/ui/shell.ts#L63,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0820,AST-001,簡略化,統合設計,素材→種類→配置先,素材の種別と適用先,素材ライブラリーの管理,,b6170f6:apps/editor/src/assets/assetPanel.ts#L39,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0821,AST-005,維持,経路維持,素材→端末の素材庫,ローカル素材,端末の素材庫,,b6170f6:apps/editor/src/assets/assetPanel.ts#L41,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0822,UI-001,改善・統合,経路維持,設定→外観→明暗,明暗の外観選択,Auroraの作業画面,,b6170f6:apps/editor/src/ui/shell.ts#L88,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0823,UI-003,簡略化,統合設計,制作画面→操作帯の対象名→変更,対象表示,キャンバスの描画先と操作欄,,b6170f6:apps/editor/src/ui/shell.ts#L109,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0824,UI-005,簡略化,統合設計,全機能→IDを入力→対象の操作へ,機能ID検索,検索と操作コマンド,,b6170f6:apps/editor/src/ui/commandPalette.ts#L251,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0823,UI-003,簡略化,統合設計,制作画面→操作帯の対象名→変更,対象表示,キャンバスの描画先と操作欄,,b6170f6:apps/editor/src/ui/shell.ts#L109,本体で接続・確認済み,Chromium 上部の描画先・倍率と制作操作欄を確認
+CAP-0824,UI-005,簡略化,統合設計,全機能→IDを入力→対象の操作へ,機能ID検索,検索と操作コマンド,,b6170f6:apps/editor/src/ui/commandPalette.ts#L251,本体で接続・確認済み,Chromium CAP番号で922件各1件、廃止2件は結果なし。全操作完遂とは別
 CAP-0825,UI-008,維持,経路維持,ホーム→新しい作品／作品一覧,ホームから新規作成と作品一覧,ホーム・新規作品画面,,b6170f6:apps/editor/src/ui/homeShell.ts#L115,本体で接続・確認済み,Chromium 新規→一覧→再開
 CAP-0826,DEV-001,簡略化,統合設計,制作画面→道具を押す／設定→入力→キー,マウス・キーで基本操作,ショートカット設定,,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L77,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0827,DEV-002,簡略化,統合設計,制作画面→ペンで描く・二指で表示移動,ペン描画・二指表示移動,入力機器設定,,b6170f6:apps/editor/src/ui/inputDeviceProfiles.ts#L26,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
