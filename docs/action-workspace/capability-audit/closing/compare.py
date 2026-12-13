@@ -17,7 +17,7 @@ with sync_playwright() as pw:
         let cases=0,exact=0,max=0,opaqueMax=0,example=null;
         for(const a of colors)for(const z of colors)for(const opacity of [25,50,100]){
           const back=canvas(a),src=canvas(z),dest=canvas([0,0,0,0]),d=new Uint8ClampedArray(read(back)),s=read(src);
-          blendArtworkPixel(d,0,s,s[3]/255*opacity/100,mode,0,0);
+          blendArtworkPixel(d,0,s,s[3]/255*opacity/100,{mode,space:'srgb'},0,0);
           render(dest.getContext('2d'),[{id:1,canvas:back,show:true,mode:'source-over',opacity:100},{id:2,canvas:src,show:true,mode:op,opacity}]);
           const out=read(dest),delta=Math.max(...out.map((x,i)=>Math.abs(x-d[i])));cases++;if(!delta)exact++;if(a[3]===255&&z[3]===255)opaqueMax=Math.max(opaqueMax,delta);
           if(delta>max){max=delta;example={a,z,opacity,old:[...d],trial:out}}
