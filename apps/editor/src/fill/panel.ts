@@ -234,7 +234,7 @@ export function installFillPanel(host:HTMLElement,api:{
     confirmGraph.disabled=running||!usable||!capture||confirmed;
     excludeIssue.disabled=running||!usable||!issue.value.startsWith('area:')||manualDraft;
     useOrdinary.disabled=running;
-    confirmation.hidden=!candidate&&!pending;
+    confirmation.hidden=!candidate&&!pending;applyPaint.hidden=dropPaint.hidden=confirmation.hidden;
     applyPaint.disabled=running||!pending||!candidate;
     dropPaint.disabled=!candidate&&!pending;
     stopCalculation.disabled=!running&&!analysisAbort&&!previewAbort;
@@ -485,7 +485,7 @@ export function installFillPanel(host:HTMLElement,api:{
     // Admit pointer input immediately. Capturing a 4K reference image must
     // never hold the gesture setup hostage; a late preview is simply skipped.
     drawing.setCanvasEditGesture({path:closed,width:usesRegions()?value(trace):2,color:traceColor,
-      queueInputWhileBusy:()=>repeatDirect&&directRunning&&!!directSession&&directIdentity()===directSession,
+      queueInputWhileBusy:()=>repeatDirect&&(drawing.hasPendingStrokes||directRunning&&!!directSession&&directIdentity()===directSession),
       ...(graph||previewColor?{update}:{}),
       complete:points=>{
         if(repeatDirect){
@@ -598,6 +598,11 @@ export function installFillPanel(host:HTMLElement,api:{
     directRunning=true;const generation=directGeneration;
     sync();
     try{
+      // A tap immediately after closing a contour belongs to the completed
+      // stroke. Wait for the worker to finish it before reading the reference.
+      const drawing=api.drawing();
+      if(drawing?.hasPendingStrokes)await drawing.settleStrokes();
+      if(drawing!==api.drawing())return;
       while(directQueue.length){
         if(generation!==directGeneration||!directSession||directIdentity()!==directSession){
           dropQueuedFills('塗り先または設定が変わったため、待機中の塗りを取り消しました。');break;
@@ -620,7 +625,7 @@ export function installFillPanel(host:HTMLElement,api:{
       }
       if(!directQueue.length&&directSession)output.textContent='連続塗りを反映しました。';
     }catch(error){
-      directQueue.length=0;
+      candidate=null;pending=null;paint();directQueue.length=0;
       output.textContent=error instanceof Error?error.message:String(error);
     }finally{
       directRunning=false;directSession=null;directTargetId=null;directQueue.length=0;sync();

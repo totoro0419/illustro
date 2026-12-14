@@ -109,6 +109,8 @@ def run(browser,url):
         handle.wait_for()
         pos=handle.bounding_box()
         drag([(pos['x']+6,pos['y']+6),(pos['x']+53,pos['y']+18)])
+        # Drag on empty canvas as well as editing endpoints.
+        drag([(230,305),(775,520)])
         tool('adjust')
         expect(l('#canvas')).to_have_attribute('data-selected-layer-name','グラデーション')
         gradient=png()
@@ -122,6 +124,11 @@ def run(browser,url):
         x,y=pin['x']+10,pin['y']+10
         drag([(x,y),(x+60,y)])
         assert rail.locator('button').last.bounding_box()['x']>pin['x']+45
+        c('.gradient-map-stop-editor input[type=color]')
+        code=l('.studio-color input[aria-label=HEX]')
+        code.fill('#21d371')
+        expect(l('.gradient-map-stop-editor input[type=color]')).to_have_value('#21d371')
+        code.press('Enter')
         tool('paint')
         expect(l('#canvas')).to_have_attribute('data-selected-layer-name','グラデーションマップ')
         assert png().tobytes()!=gradient.tobytes()

@@ -74,7 +74,7 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     step=saved?{...newEffect(saved.kind),values:saved.values,...(saved.curve?{curve:saved.curve}:{})}:newEffect(initialKind??'brightness');
     kind.value=step.kind;target.value=opened.clipped?'clip':'below';
     mask.checked=false;mask.disabled=!opened.selected;strength.value=String(opened.strength);
-    fields.hidden=false;invalidate();render();
+    fields.hidden=false;render();if(!saved)invalidate();
     status.textContent=saved?'保存した調整を開きました。':'元の絵を保ったまま、現在のレイヤーの上に調整を追加します。';
   }
   kind.onchange=()=>{step=newEffect(kind.value as LayerAdjustment['kind']);invalidate();render();};

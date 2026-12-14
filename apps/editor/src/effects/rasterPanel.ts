@@ -130,14 +130,17 @@ export function installRasterEffects(host:HTMLElement,api:{
     try{
       const ready=await calculate();if(!ready)throw Error('効果の計算を中止しました。');
       await ready.capture.apply(ready.pixels,[...steps]);
-      session=null;clearResult();api.preview(null);
+      session=null;clearResult();api.preview(null);cancel.disabled=true;
       status.textContent='レイヤーに反映しました。取り消しや設定の再編集ができます。';
     }finally{applying=false;}
   },status);
   function invalidate(dirty=true){
     running?.abort();running=null;clearResult();clearTimeout(timer);
     const ticket=++revision;
-    if(!dirty||!panel.open||applying){draft.cancel();api.preview(null);return;}
+    if(!dirty||!panel.open||applying||!steps.some(step=>step.enabled&&step.strength>0)){
+      draft.cancel();api.preview(null);cancel.disabled=true;return;
+    }
+    cancel.disabled=false;
     draft.mark();
     timer=window.setTimeout(async()=>{
       try{

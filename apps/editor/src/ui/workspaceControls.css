@@ -135,11 +135,12 @@ body input:indeterminate:after{content:'';width:9px;border-bottom:2px solid var(
 body :is(input,button):disabled{opacity:.52;cursor:default}
 *{scrollbar-width:thin;scrollbar-color:var(--a-border-strong) transparent}
 .studio-color{background:var(--a-surface);color:var(--a-text);border:1px solid var(--a-border);border-radius:8px;width:min(340px,94vw);padding:18px}
-.studio-color h2{font-size:16px;margin:0 0 12px}
-.studio-color form>div:first-of-type,.studio-color footer{display:flex;gap:10px;align-items:center;justify-content:flex-end}
+.studio-color{margin:0;inset:auto;max-height:95dvh;overflow:auto}
+.studio-color-head{display:flex;gap:10px;align-items:center}
+.studio-color input[aria-invalid=true]{outline:2px solid #ce5731}
 .studio-color i{width:50px;height:34px}
 .studio-color input[type=text]{flex:1;min-width:0}
 .studio-color button{min-height:40px;padding:4px 14px}
-.studio-color button[type=submit]{background:var(--a-accent-soft);color:var(--a-focus)}
+
 @media(any-pointer:coarse){body input[type=number],body .workspace-options [role=option]{min-height:40px}}
 @media(forced-colors:active){body input:is([type=checkbox],[type=radio],[type=range]){appearance:auto}}

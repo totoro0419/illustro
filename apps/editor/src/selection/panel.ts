@@ -112,7 +112,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   }
   const viewport=document.querySelector<HTMLElement>('.surface');
   const visual=viewport?new SelectionOverlay(viewport,callbacks.getSurface):null;
-  let previewDialog:HTMLDialogElement|null=null;
   const box=document.createElement('div');box.className='c06-selection-notice';box.hidden=true;
   const preview=document.createElementNS('http://www.w3.org/2000/svg','svg');
   preview.classList.add('c06-selection-preview');preview.setAttribute('aria-hidden','true');
@@ -150,7 +149,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const identity=info.id+':'+info.width+'x'+info.height;
     if(identity!==currentWork){
       raster.destroy();raster=new MaskRasterWorker();
-      if(previewDialog?.open)previewDialog.close();
       flushStoredSelection();
       currentWork=identity;active=null;lastSelection=null;selectionBounds=null;history.length=0;future.length=0;
       pendingSelectionJob=0;
@@ -445,7 +443,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!Number.isInteger(levelMin)||!Number.isInteger(levelMax)||levelMin<0||levelMax>255||levelMin>levelMax){
       status.textContent='明るさの範囲は0〜255の正しい順序で入力してください。';return;
     }
-    tool=null;points=[];overlayPath();refresh();
+    tool='autoShape';points=[];overlayPath();refresh();
     pendingSelectionJob=request;
     status.textContent='画像から選択範囲を調べています。';
     try{
@@ -531,7 +529,8 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!Number.isFinite(Number(dx))||!Number.isFinite(Number(dy)))return;
     publish(translateSelection(active,Number(dx),Number(dy)));
   });
-  const movePixels=asButton('選んだ絵そのものを移動',()=>void moveSelectedArtwork());
+  const moveOnCanvas=asButton('選んだ絵を移動',()=>document.getElementById('move')?.click());
+  const movePixels=asButton('数値で移動',()=>void moveSelectedArtwork());
   const moveSelectedArtwork=async()=>{
     if(!active)return;
     const x=await appPrompt('絵を横に何px移動しますか？（負の数も使用可）','0');
@@ -542,7 +541,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)>16384||Math.abs(dy)>16384||(dx===0&&dy===0)){
       status.textContent='移動距離を正しく入力してください。';return;
     }
-    if(!await appConfirm('選択した絵を移動します。選択枠だけの移動とは異なり、作品の画素も変わります。実行しますか？'))return;
     status.textContent='絵を移動しています。';
     try{
       await callbacks.moveContent(dx,dy);
@@ -550,36 +548,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       status.textContent='絵を移動しました。元に戻すで取り消せます。';
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
   };
-  function previewAdjustment(before:MaskData,after:MaskData,label:string):Promise<boolean>{
-    if(!visual)return appConfirm(label+'の変更を適用しますか？');
-    visual.set(after);
-    return new Promise(resolve=>{
-      const dialog=document.createElement('dialog');
-      previewDialog=dialog;
-      dialog.style.cssText='position:fixed;top:12px;right:12px;left:auto;bottom:auto;margin:0;max-width:min(340px,90vw);padding:14px;border:1px solid #75bacb;border-radius:12px;background:var(--a-surface,#fff);color:inherit;box-shadow:0 12px 40px #1115;';
-      const info=document.createElement('p');
-      info.textContent=label+'の変更案をキャンバスに表示しています。変更前と比較して決められます。';
-      const compare=asButton('変更前を見る',()=>{
-        if(compare.textContent==='変更前を見る'){
-          visual.set(before);compare.textContent='変更後を見る';
-        }else{visual.set(after);compare.textContent='変更前を見る';}
-      });
-      const apply=asButton('この変更を適用',()=>{accepted=true;dialog.close();});
-      const cancel=asButton('変更せず戻る',()=>dialog.close());
-      for(const button of [compare,apply,cancel])button.style.cssText='min-height:40px;margin:3px;padding:7px;border:1px solid #aaa;border-radius:7px;';
-      dialog.append(info,compare,apply,cancel);
-      let accepted=false;
-      dialog.addEventListener('close',()=>{
-        if(previewDialog===dialog)previewDialog=null;
-        dialog.remove();
-        if(!accepted)visual.set(active);
-        resolve(accepted);
-      },{once:true});
-      document.body.append(dialog);
-      try{dialog.showModal();}
-      catch{dialog.remove();previewDialog=null;visual.set(active);resolve(false);}
-    });
-  }
   const feather=asButton('選択の縁をぼかす',async()=>{
     if(!active)return;
     const value=await appPrompt('ぼかし幅 0〜32px','3');if(value===null)return;
@@ -589,8 +557,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     status.textContent='選択の縁を整えています。';
     void raster.feather(original,amount).then(async next=>{
       if(current!==job||callbacks.getDocument()?.id!==doc.id)return;
-      if(await previewAdjustment(original,next,'選択のぼかし')&&current===job&&callbacks.getDocument()?.id===doc.id)
-        publish(next);
+      publish(next);
     }).catch(error=>{status.textContent=String(error);})
       .finally(()=>{if(pendingSelectionJob===current)pendingSelectionJob=0;});
   });
@@ -610,8 +577,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     try{
       const next=await raster.adjust(initial,radius,operation);
       if(job!==current||callbacks.getDocument()?.id!==doc.id)return;
-      if(await previewAdjustment(initial,next,question)&&job===current&&callbacks.getDocument()?.id===doc.id)
-        publish(next);
+      publish(next);
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
     finally{if(pendingSelectionJob===current)pendingSelectionJob=0;}
   }
@@ -627,7 +593,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   }
   const undo=asButton('選択だけ元に戻す',undoSelection);
   const redo=asButton('選択だけやり直す',redoSelection);
-  actions.append(all,clear,reselect,invert,shift,movePixels,grow,shrink,feather,border,undo,redo);
+  actions.append(all,clear,reselect,invert,shift,moveOnCanvas,movePixels,grow,shrink,feather,border,undo,redo);
   // Collapsed, position-aware edit tools save a round-trip to the side panel.
   // The user can ignore or close these without losing the active selection.
   // Keep clipboard and feather commands accessible off the drawing surface.
@@ -737,7 +703,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     finishPolygon.disabled=tool!=='polygon'||points.length<3;
     cancelPolygon.hidden=tool!=='polygon'||!points.length;
     const enabled=!!active;
-    for(const button of [clear,invert,shift,movePixels,grow,shrink,feather,border])button.disabled=!enabled;
+    for(const button of [clear,invert,shift,moveOnCanvas,movePixels,grow,shrink,feather,border])button.disabled=!enabled;
     reselect.disabled=!lastSelection;undo.disabled=!history.length;redo.disabled=!future.length;
     save.disabled=!enabled;overwrite.disabled=!enabled||!named.value;
   }
@@ -817,7 +783,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     drawing=null;points=[];brushPoints=[];overlayPath();brushOverlayPath();
   },true);
   const documentChanged=()=>{
-    if(previewDialog?.open)previewDialog.close();
     job++;pendingSelectionJob=0;currentWork=null;source();
     callbacks.getSurface()?.setSelectionVisible(showSelection.checked&&!visual);
     void updateNamed();};

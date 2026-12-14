@@ -114,6 +114,14 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   function field(key:keyof Omit<Transform,'quadrilateral'|'mesh'|'liquify'>,label:string,control:HTMLInputElement|HTMLSelectElement){
     const wrapper=document.createElement('label');wrapper.append(label,control);controls.append(wrapper);
     inputs.set(key,control);
+    if(control instanceof HTMLInputElement)control.oninput=()=>{
+      if(!source||busy||!control.validity.valid||!Number.isFinite(control.valueAsNumber))return;
+      const value=control.valueAsNumber;
+      const next={...settings,[key]:value};
+      if(keepRatio.checked&&key==='sx'&&settings.sx!==0)next.sy=settings.sy*value/settings.sx;
+      if(keepRatio.checked&&key==='sy'&&settings.sy!==0)next.sx=settings.sx*value/settings.sy;
+      void refreshPreview(next);
+    };
     control.onchange=()=>{
       const value=control instanceof HTMLInputElement?control.valueAsNumber:control.value;
       if(typeof value==='number'&&!Number.isFinite(value)){sync();return;}
@@ -280,7 +288,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(busy||!source?.valid())return;
     if(!finish){void refreshPreview(next);return;}
     change(next);
-    if(next.mode==='affine'){directCommit=true;apply.click();directCommit=false;}
+    if(next.mode==='affine'){directCommit=true;void draft.finish().catch(()=>{});directCommit=false;}
   }
   function refreshHandles(){
     if(!usesHandles(settings.mode)){if(editingHandles)stopGesture();return;}
@@ -440,7 +448,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         current.width,current.height,prior.slice());
       if(!current.valid()||source!==current||!editingOriginal)
         throw Error('編集する作品が変わりました。');
-      saveOriginalStep(originalUndo,prior);originalRedo.length=0;originalDraft=edited;
+      saveOriginalStep(originalUndo,prior);originalRedo.length=0;originalDraft=edited;draft.mark();
       paintOriginal();status.textContent='元の絵に反映しました。続けて描くか「変形後の確認」で戻れます。';
     }catch(error){
       status.textContent=error instanceof Error?error.message:String(error);
@@ -488,7 +496,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     const next=originalRedo.pop();
     if(!next||!source)return;
     saveOriginalStep(originalUndo,originalDraft??source.pixels);
-    originalDraft=next===source.pixels?undefined:next;paintOriginal();sync();
+    draft.mark();originalDraft=next===source.pixels?undefined:next;paintOriginal();sync();
   });
   const newAbove=button('変形の上に描画用レイヤーを追加',async()=>{
     await addAbove();status.textContent='新しい描画用レイヤーを選びました。';
@@ -607,7 +615,6 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       if(resume)queueMicrotask(()=>{if(panel.open&&!busy&&!source){target.value='layer';start.click();}});
     }finally{busy=false;sync();}
   },status);
-  const apply=button('変形を適用',draft.finish);
   function reset(message:string){
     draft.cancel();
     stopGesture();source?.drawing.showArtworkPreview(null);source=null;originalPointer=null;originalInput=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;originalCanvas.hidden=true;marks=null;skipSnap=false;snapStatus.textContent='';previewId++;previewAbort?.abort();previewRunner?.dispose();previewRunner=null;
@@ -671,7 +678,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     start.disabled=busy||!!source;target.disabled=busy||!!source;cancel.disabled=!source||busy;
     panel.toggleAttribute('data-transform-active',!!source);
     panel.setAttribute('aria-busy',String(busy));
-    apply.hidden=!undo.length&&!originalDraft;apply.disabled=!source||busy||editingOriginal||apply.hidden;back.disabled=!source||busy||!undo.length;forward.disabled=!source||busy||!redo.length;
+    back.disabled=!source||busy||!undo.length;forward.disabled=!source||busy||!redo.length;
     direct.disabled=!source||busy||editingOriginal;direct.textContent=liquify?'キャンバスでゆがみブラシを使う':'絵の上で位置を指定';
     flipX.hidden=flipY.hidden=usingCorners||!!mesh||liquify;
     flipX.disabled=flipY.disabled=!source||busy;
@@ -776,14 +783,14 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     }catch(error){if(id===previewId&&!controller.signal.aborted){current.drawing.showArtworkPreview(null);preview.hidden=true;status.textContent=error instanceof Error?error.message:String(error);}}
   }
   compare.onchange=()=>void refreshPreview();
-  toolConfirmation(apply,'apply');toolConfirmation(cancel,'cancel');
+  toolConfirmation(cancel,'cancel');
   const original=document.createElement('details');
   const originalTitle=document.createElement('summary');originalTitle.textContent='元の絵と適用済みの変形';
   const originalActions=document.createElement('div');originalActions.className='c06-clipboard-grid';
   originalActions.append(openOriginal,undoOriginal,redoOriginal,newAbove,toggleEffect,removeEffect,bakeButton);
   original.append(originalTitle,originalActions,originalCanvas);
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
-  confirmation.append(cancel,apply);
+  confirmation.append(cancel);
   tools.append(direct,vanishing,flipX,flipY,back,forward);
   for(const section of [controls,tools,confirmation])section.classList.add('transform-active-only');
   panel.append(summary,target,start,status,controls,snapFields,cornerFields,meshFields,liquifyFields,
@@ -797,8 +804,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(source&&!source.valid()&&!busy)
       reset('編集するレイヤーが変わったため、以前の変形候補を取り消しました。');
     else if(!panel.open&&!busy&&source){
-      if(undo.length||originalDraft){if(draft.dirty())apply.click();}
-      else reset('変形を終了しました。');
+      if(!draft.dirty())reset('変形を終了しました。');
     }
   };
   sync();

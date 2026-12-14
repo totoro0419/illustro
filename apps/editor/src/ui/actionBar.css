@@ -199,7 +199,7 @@ body.studio.workspace-sheet #studioDismiss{display:flex;order:-2;flex:none}
 .studio #canvasArea>#studioContext button{display:flex;align-items:center;flex:none;gap:5px;border:0;background:transparent;min-height:38px}
 .studio #canvasArea>#studioContext button:hover{background:var(--a-accent-soft)}
 body.studio:not(.illustro-focus-mode) .fixed-workspace-actions{
- display:flex;position:fixed;inset:auto 0 0 auto;width:100px;align-items:center;justify-content:center;gap:2px
+ display:flex;position:fixed;inset:auto 0 0 auto;width:100px;min-width:100px;align-items:center;justify-content:center;gap:2px
 }
 body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{right:100px;width:auto}
 .studio .workspace-details-body>details{border:0;border-top:1px solid var(--a-border);padding-block:6px}

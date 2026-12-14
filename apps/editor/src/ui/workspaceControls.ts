@@ -77,7 +77,13 @@ function bindSelect(select: HTMLSelectElement) {
     select.dispatchEvent(new Event('change', {bubbles: true}));
     sync();
   };
+  let renderedOptions='';
   const populate = () => {
+    // A validation refresh can set the same attributes between down and up.
+    // Keep option nodes alive until the actual list or selection changes.
+    const key=select.selectedIndex+'|'+select.innerHTML;
+    if(key===renderedOptions&&list.childElementCount)return;
+    renderedOptions=key;
     list.replaceChildren(...options().flatMap((option, index) => {
       if (option.hidden || option.closest('optgroup[hidden]')) return [];
       const item = document.createElement('div');

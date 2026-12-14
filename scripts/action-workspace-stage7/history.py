@@ -38,9 +38,14 @@ def run(browser,url,size):
     p.wait_for_timeout(1500);print(size,url,p.locator('#status').text_content(),panel.locator('output').first.text_content(),file=sys.stderr)
     if not dx.is_visible():panel.get_by_role('button',name='変形を始める',exact=True).click(timeout=5000)
     dx.fill('24');dx.press('Tab')
-    panel.get_by_role('button',name='変形を適用',exact=True).click()
-    expect(panel).to_contain_text('変形を適用しました。',timeout=120000)
-    c('[data-action-id=paint]')
+    if url.rstrip('/').endswith('before'):
+        panel.get_by_role('button',name='変形を適用',exact=True).click()
+        expect(panel).to_contain_text('変形を適用しました。',timeout=120000)
+        c('[data-action-id=paint]')
+    else:
+        c('[data-action-id=paint]')
+        expect(panel).to_contain_text('変形を適用しました。',timeout=120000)
+        expect(panel).not_to_have_attribute('open','',timeout=120000)
     results['transform']=[sample() for _ in range(3)]
     p.context.close()
     return results

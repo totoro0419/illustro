@@ -55,7 +55,7 @@ def test_routes(page):
       return missing;
     }""")
     # Explicit removals in stage 7: scratch pad and image analysis.
-    removed=[117,119,*range(620,629),*range(632,644),831] if not page.locator('[data-command=test]').count() else [117,119]
+    removed=[117,119,*range(620,629),*range(632,644),831] if page.locator('#studioProgress').count() else [117,119]
     assert missing==[[i,0] for i in removed],missing
     page.keyboard.press('Escape')
     page.locator('#commandSearchDialog').wait_for(state='hidden')

@@ -82,7 +82,7 @@ import type {SnapMark} from './transform/layout';
 import {runTransform} from './transform/run';
 import {replayBrushPasses} from './selection/brush';
 import {digestLayerMask,readSelectionMask,transformLinkedMask} from './transform/mask';
-import {cornerMode,initialTransform,meshMode,type Transform} from './transform/geometry';
+import {cornerMode,initialTransform,inverseTransform,meshMode,type Transform} from './transform/geometry';
 import {alphaBounds} from './transform/quadrilateral';
 import {boundsOfSelection,fullSelection,invertSelection} from './selection/mask';
 import type {LayerDeformation} from '@illustro/core';
@@ -3369,6 +3369,11 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
     }else await surface!.syncHistoryBatch(changes);
     for(const change of changes){
       const backwards=change.direction==='undo',id=backwards?change.fromRevision:change.toRevision;
+      const move=selectionMoves.get(id);
+      if(move){
+        const expected=(backwards?move.after:move.before).deref(),next=(backwards?move.before:move.after).deref();
+        if(expected&&next&&c06Selection?.active()===expected)c06Selection.replaceActive(next);
+      }
       const view=macroViews?.get(id);
       if(view){
         const expected=backwards?view.after:view.before,prepared=backwards?view.before:view.after;
@@ -5532,6 +5537,17 @@ function savedTransformSettings(saved:NonNullable<ReturnType<CoreDocument['root'
         {quadrilateral:{bounds:saved.bounds,corners:saved.corners}})};
 }
 // Reselecting a moved layer reuses the same immutable original revision.
+type ActiveMask=NonNullable<ReturnType<NonNullable<typeof c06Selection>['active']>>;
+const selectionMoves=new Map<RevisionId,{before:WeakRef<ActiveMask>;after:WeakRef<ActiveMask>}>();
+function moveSelection(mask:ActiveMask,settings:Transform){
+  const {width,height}=mask,alpha=new Uint8Array(width*height);
+  const inverse=inverseTransform(settings,width,height);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const p=inverse(x+.5,y+.5);
+    if(p.x>=0&&p.y>=0&&p.x<width&&p.y<height)alpha[y*width+x]=mask.alpha[Math.floor(p.y)*width+Math.floor(p.x)]!;
+  }
+  return {width,height,alpha};
+}
 let transformOriginal:{doc:WeakRef<CoreDocument>;revision:RevisionId;layer:LayerId;pixels:Uint8Array}|undefined;
 async function originalTransformPixels(artwork:CoreDocument,original:ReturnType<CoreDocument['root']['getLayer']>,revision:RevisionId){
   if(transformOriginal?.doc.deref()===artwork&&transformOriginal.revision===revision&&transformOriginal.layer===original.id)
@@ -5649,6 +5665,8 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         if(meshMode(mode)&&settings.mesh)deformation={...base,mode,mesh:settings.mesh.controls};
         if(mode==='liquify')deformation={...base,mode,strokes:settings.liquify??[]};
       }
+      const moved=selection&&activeSelection&&(target==='selected'||saved?.selection&&selectionMoves.get(head)?.after.deref()===activeSelection)
+        ?moveSelection(selection,settings):null;
       const pixels=saved?.postPaint?.length?await replayBrushPasses(saved.postPaint,width,height,new Uint8Array(result)):result;
       await withClipboardAccess(async()=>{
         if(!valid())throw Error('作品が変更されました。');
@@ -5658,6 +5676,11 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         if(mask)tx.setVectorLayerMask(layer.id,mask);
         if(editedOriginal)tx.replaceDeformationOriginal(layer.id,editedOriginal,original.vectorMask??null);
         controller.lastPersistenceHandoff=tx.commit().persistence;
+        if(moved&&activeSelection){
+          c06Selection?.replaceActive(moved);
+          selectionMoves.set(artwork.head,{before:new WeakRef(activeSelection),after:new WeakRef(moved)});
+          if(selectionMoves.size>128)selectionMoves.delete(selectionMoves.keys().next().value!);
+        }
         activeMacroService?.recordArtwork(()=>target==='layer'&&deformation?.mode==='affine'&&!deformation.postPaint?.length
           ?{kind:'affine',affine:deformation.affine}:null);
         return 'edit';
