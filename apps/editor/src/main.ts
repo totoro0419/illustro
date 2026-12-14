@@ -6134,6 +6134,8 @@ const studioCatalog=[
    execute:()=>applyLayerBlend(mode)
  })),
  ...Object.entries({
+   links:'リンク画像・埋め込みの編集',proof:'印刷時の色を確認する',works:'作品一覧で検索・整理する',protection:'保存と自動保護の状態を確認する',
+   presets:'登録した図形・定規を配置する',workTime:'作業時間を確認・補正する',batch:'複数の作品を一括出力する',
    document:'作品・キャンバスの設定',export:'画像・交換形式を書き出す',clipboard:'コピーと貼り付けの設定',
    rulers:'定規とガイドの編集',shapes:'絵の上で図形を作る',
    stroke:'直前の一筆を調整・分離・定規にする',test:'試し描きで筆を調整',pick:'絵からレイヤーを選ぶ',
@@ -6556,7 +6558,24 @@ function studioCommand(id:string){
    case 'gradient':startGradient();break;
    case 'trail':pickColorTrail();break;
    case 'repair':openCanvasTool('smartFill');fillPanel?.repair();break;
-   case 'text':case 'vector':{
+   case 'workTime':
+     byId('documentInfoOpen').click();
+     if(documentInfoDialog.open)workTime.open();
+     break;
+   case 'protection':byId('fileActions').showPopover();break;
+   case 'proof':{
+     const artwork=controller.document;
+     openExchangePanel(artwork,()=>documentReady&&controller.document===artwork,c06Download,savedImagePosition(),true);
+     break;
+   }
+   case 'works':case 'batch':
+     if(homeUi&&!surface.inputActive){
+       byId('home').click();
+       byId('ihNavWorks').click();
+       if(id==='batch')homeUi.notify('作品にチェックを入れ、「一括出力」を選んでください。');
+     }
+     break;
+   case 'links':case 'presets':case 'text':case 'vector':{
      shellUi.openBox('documentBox');
      const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('[data-studio-panel='+id+']');
      if(panel){panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'nearest'}));}

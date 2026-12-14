@@ -12,7 +12,7 @@ import {button,labelledField,numberField,selectField} from '../artwork/tools';
 import {exchangeFileName,exchangeWarnings,exportExchange,importExchange,convertExchangeColors} from './exchange';
 import type {ExchangeFormat} from './exchangeTypes';
 
-export function openExchangePanel(doc:CoreDocument,active:()=>boolean,download:(blob:Blob,name:string)=>void,position?:ImagePosition){
+export function openExchangePanel(doc:CoreDocument,active:()=>boolean,download:(blob:Blob,name:string)=>void,position?:ImagePosition,showProof=false){
   const dialog=document.createElement('dialog');
   dialog.className='export-dialog';dialog.setAttribute('aria-label','他の形式で書き出す');
   const section=document.createElement('section');section.className='c06-clipboard-grid';
@@ -281,5 +281,7 @@ export function openExchangePanel(doc:CoreDocument,active:()=>boolean,download:(
   const close=button('閉じる',()=>dialog.close(),status);
   dialog.onclose=()=>{proofTicket++;comparison=proof=null;dialog.remove();};
   actions.append(see,compareExchange,run,close);section.append(notes,preview,svgComparison,metadata,preferences,print,actions,status);dialog.append(section);
+  print.open=showProof;
   document.body.append(dialog);refresh();dialog.showModal();
+  if(showProof)printTitle.focus();
 }

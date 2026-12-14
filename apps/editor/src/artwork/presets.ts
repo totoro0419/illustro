@@ -48,7 +48,7 @@ function place(preset:Preset,sx:number,sy:number,x:number,y:number):Preset{
 export function installArtworkPresets(host:HTMLElement,api:ArtworkActions,store:{
   read:()=>readonly ArtworkGuide[];save:(values:readonly ArtworkGuide[],label:string)=>Promise<void>;
 }){
-  const panel=document.createElement('details');panel.className='c06-clipboard-panel';
+  const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.studioPanel='presets';
   const title=document.createElement('summary');title.textContent='定規・図形のプリセット';
   const controls=document.createElement('div');controls.className='c06-clipboard-grid';
   const guides=document.createElement('fieldset');const legend=document.createElement('legend');legend.textContent='登録する定規';

@@ -45,6 +45,19 @@ export function installActionBar(shell:ShellControl,api:{
  };
  new MutationObserver(mirror).observe(save,{childList:true,attributes:true,attributeFilter:['data-saving','data-step']});mirror();
  el('fileActionsOpen').append(state);
+ const fileCommand=(label:string,glyph:IconName,id:string)=>button(label,glyph,()=>{
+   el('fileActions').hidePopover();
+   api.run(id);
+ });
+ el('fileDocumentInfo').after(fileCommand('作業時間','history','workTime'));
+ el('exportImage').after(fileCommand('複数の作品を一括出力','export','batch'));
+ const fullscreen=el('c04FullscreenToggle');
+ const toggleScreen=button(fullscreen.textContent!,'zoom',()=>fullscreen.click());
+ const syncScreen=()=>{
+   toggleScreen.querySelector('span')!.textContent=toggleScreen.title=toggleScreen.ariaLabel=fullscreen.textContent!;
+ };
+ new MutationObserver(syncScreen).observe(fullscreen,{childList:true});
+ el('navigatorBoxBody').querySelector('.box-actions')?.append(toggleScreen);
  const settings=button('設定','settings',()=>shell.openBox('workspaceBox'));
  const output=button('出力','document',()=>api.run('export'));
  output.id='studioExport';
@@ -94,7 +107,7 @@ export function installActionBar(shell:ShellControl,api:{
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['すべて選ぶ','selectRectangle','all'],['反転','selection','invert'],['変形','transform','transform'],['移動','move','move'],['解除','close','clear'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
-   shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector']],
+   shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
    adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['画像解析','selection','imageAssist'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
  };
  let previous='';

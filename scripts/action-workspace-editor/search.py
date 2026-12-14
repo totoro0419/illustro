@@ -18,18 +18,20 @@ group=dict(CAN='studio:document',INP='workspace:workspace',BRU='workspace:brush'
     DEV='deviceCapabilities',REC='workTimeline',A11='editorAccessibility',AI='imageAssist',
     CLP='studio:clipboard',PIX='pixelPen')
 specific={
- 'new':'CAN-001','workspace:navigator':'CAN-002 CAN-003 CAN-004 CAN-008 REF-005',
+ 'new':'CAN-001','workspace:navigator':'CAN-002 CAN-003 CAN-004 CAN-008',
  'canvasResizeStart':'CAN-005','imageResizeStart':'CAN-006','home':'CAN-007 UI-008','documentInfoOpen':'CAN-009',
- 'studio:test':'BRU-005','workspace:reference':'WET-006','eyedropper':'COL-003','studio:document':'COL-006 COL-007 COL-008 COL-010',
+ 'studio:test':'WET-006','workspace:reference':'REF-005','eyedropper':'COL-003','studio:document':'COL-006 COL-007 COL-010','studio:proof':'COL-008',
  'colorTemperatureAdjustment':'COL-009','studio:pick':'LAY-010','layerBatchToggle':'LAY-003',
- 'studio:text':'VEC-005 VEC-006 VEC-007','studio:shapes':'GUI-004 GUI-007','strokeCorrection':'GUI-005',
+ 'studio:text':'VEC-005 VEC-006 VEC-007','studio:shapes':'GUI-004','studio:presets':'GUI-007','strokeCorrection':'GUI-005',
  'gradientMap':'GRA-004','colorAdjustment':'FX-001 FX-002','repair:heal':'FX-007',
- 'layerBlendMode':'NDE-001 NDE-002','rasterEffects':'NDE-003','workspace:assets':'NDE-004',
+ 'layerBlendMode':'NDE-001 NDE-002','rasterEffects':'NDE-003','studio:links':'NDE-004',
  'open':'IO-001','save':'SAV-003','recover':'SAV-005','quickControllerOpen':'UI-004',
- 'c04FocusToggle':'UI-007','transform':'PIX-002','studio:history':'HIS-005',
+ 'studio:batch':'AUT-004','studio:workTime':'REC-004','c04FocusToggle':'UI-007','transform':'PIX-002','studio:history':'HIS-005',
 }
 override={fid:cmd for cmd,ids in specific.items() for fid in ids.split()}
-direct={644:'cropStart',646:'cropStart',649:'restoreCropOutside',610:'c06CopySelection',611:'c06CopyLayer',613:'c06CopyMerged',614:'c06CopyMergedSelection',615:'c06Paste',616:'c06PasteInPlace',618:'c06SystemCopy',805:'studio:all',806:'studio:invert',807:'selectionClear',808:'undo',825:'home'}
+direct={377:'studio:rulers',378:'studio:rulers',427:'studio:shapes',839:'studio:stroke',818:'c06ImportImage',
+    811:'studio:works',812:'studio:works',813:'studio:works',814:'studio:protection',816:'studio:protection',817:'studio:protection',
+    776:'c04FullscreenToggle',644:'cropStart',646:'cropStart',649:'restoreCropOutside',610:'c06CopySelection',611:'c06CopyLayer',613:'c06CopyMerged',614:'c06CopyMergedSelection',615:'c06Paste',616:'c06PasteInPlace',618:'c06SystemCopy',805:'studio:all',806:'studio:invert',807:'selectionClear',808:'undo',825:'home'}
 index=collections.defaultdict(list)
 for row in rows('stage5/routes.csv'):
     cap,fid=row[:2]
