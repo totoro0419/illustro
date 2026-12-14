@@ -12,7 +12,7 @@ export function installSettingBindings(){
  // ours, rather than a browser or OS spinner.
  let focused:HTMLInputElement|null=null,keyboardChanged:{field:HTMLInputElement;value:string}|null=null;
  const stepper=document.createElement('div');stepper.className='studio-number-stepper';
- stepper.popover='manual';stepper.setAttribute('role','group');stepper.setAttribute('aria-label','数値の微調整');
+ stepper.hidden=true;stepper.setAttribute('role','group');stepper.setAttribute('aria-label','数値の微調整');
  const stepButtons=[-1,1].map(dir=>{
    const b=document.createElement('button');b.type='button';b.tabIndex=-1;
    b.textContent=dir<0?'−':'＋';b.ariaLabel=dir<0?'1段階減らす':'1段階増やす';
@@ -39,11 +39,14 @@ export function installSettingBindings(){
    stepper.style.top=Math.max(top,Math.min(bottom-h,rect.top-h-4>=top?rect.top-h-4:rect.bottom+4))+'px';
    stepButtons.forEach(b=>b.disabled=f.disabled||f.readOnly);
  };
- function hideStepper(){if(stepper.matches(':popover-open'))stepper.hidePopover();focused=null;}
+ function hideStepper(){stepper.hidden=true;focused=null;}
  function showStepper(f:HTMLInputElement){
    focused=f;
-   if(!stepper.matches(':popover-open'))stepper.showPopover();
-   positionStepper();
+   // Keep focus on the numeric field. A second top-layer popover can
+   // redirect browser focus away from the field inside a popover/dialog.
+   const host=f.closest('dialog[open], [popover]:popover-open')??document.body;
+   if(stepper.parentElement!==host)host.append(stepper);
+   stepper.hidden=false;positionStepper();
  }
  function commitKeyboard(){
    if(!keyboardChanged)return;
@@ -62,12 +65,14 @@ export function installSettingBindings(){
  });
  document.addEventListener('keyup',event=>{if(event.key==='ArrowUp'||event.key==='ArrowDown')commitKeyboard();},true);
  let drag:{field:HTMLInputElement;id:number;x:number;start:number;original:string;value:string;moved:boolean}|undefined;
+ let lastScrub=0;
  function finish(cancel:boolean){
    const d=drag;drag=undefined;
    if(!d)return;
    const f=d.field;
    if(f.hasPointerCapture(d.id))f.releasePointerCapture(d.id);
    if(!d.moved)return;
+   lastScrub=performance.now();
    if(cancel){f.value=d.original;emit(f);}
    else if(d.value!==d.original&&f.isConnected&&!f.disabled){f.value=d.value;emit(f,'change');before.set(f,f.value);}
    f.classList.remove('scrubbing');
@@ -75,6 +80,9 @@ export function installSettingBindings(){
  document.addEventListener('focusin',event=>{
    const f=number(event.target);if(f){before.set(f,f.value);showStepper(f);}
  });
+ document.addEventListener('click',event=>{
+   const f=number(event.target);if(f&&document.activeElement===f&&performance.now()-lastScrub>250)showStepper(f);
+ },true);
  document.addEventListener('keydown',event=>{
    if(event.isComposing)return;
    if(event.key==='Escape'&&drag?.moved){event.preventDefault();event.stopPropagation();finish(true);return;}

@@ -32,6 +32,7 @@ def check(browser,url,width,height,touch):
             },true);
         }""")
         f.focus()
+        assert f.evaluate("e=>document.activeElement===e"),p.evaluate("document.activeElement?.outerHTML.slice(0,300)")
         p.keyboard.down("Shift");p.keyboard.press("ArrowUp");p.keyboard.up("Shift")
         actual=float(f.input_value())
         assert abs(actual-before-1.1)<.00001,(before,actual,p.evaluate("window.numberEvents"))

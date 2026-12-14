@@ -147,9 +147,8 @@ body :is(input,button):disabled{opacity:.52;cursor:default}
 
 /* Explicit numeric micro-adjustment. Original constraints and text entry stay
    on the value field; the browser's spinner is not part of the visible UI. */
-.studio-number-stepper{position:fixed;inset:auto;margin:0;padding:2px;gap:2px;align-items:center;background:var(--a-surface);color:var(--a-text);border:1px solid var(--a-border-strong);border-radius:4px;box-shadow:none}
-.studio-number-stepper:popover-open{display:flex}
-.studio-number-stepper:not(:popover-open){display:none}
+.studio-number-stepper{position:fixed;z-index:9999;inset:auto;margin:0;padding:2px;gap:2px;align-items:center;background:var(--a-surface);color:var(--a-text);border:1px solid var(--a-border-strong);border-radius:4px;box-shadow:none;display:flex}
+.studio-number-stepper[hidden]{display:none!important}
 .studio-number-stepper button{width:40px;min-width:40px;height:36px;min-height:36px;border:0;border-radius:2px;background:transparent;font-size:20px;line-height:1;cursor:pointer}
 .studio-number-stepper button:enabled:hover,.studio-number-stepper button:active{background:var(--a-accent-soft);color:var(--a-focus)}
 @media(any-pointer:coarse){.studio-number-stepper button{width:44px;height:44px;min-height:44px}}
