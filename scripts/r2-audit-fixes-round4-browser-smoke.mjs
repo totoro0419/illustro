@@ -185,6 +185,11 @@ try{
       assert.equal(pixel(before,20,20)[3],0);assert.equal(pixel(after,20,20)[3],255);
       for(const [x,y] of [[2,2],[55,20],[20,8]])assert.deepEqual(pixel(after,x,y),pixel(before,x,y));
       console.log('PASS fixture single-region fill interior, exterior, adjacent region, original ink');
+      await page.locator('#studioContext [data-command=shade]').click();
+      await wait(()=>document.querySelector('#canvas').dataset.selectedLayerName==='影');
+      assert.equal(await canvas.getAttribute('data-layer-count'),'2');
+      assert.deepEqual(await nativeMask('shade'),selection);
+      console.log('PASS shade layer inherits the exact saved closed-region mask');
     }else{
     const p=await openPanel('smartFill');const advanced=p.getByText('線画の解析・細かい調整',{exact:true});if(await advanced.isVisible()&&!await b('線画を解析・更新',p).isVisible())await advanced.click();
     const g=p.getByLabel('埋める隙間（px）',{exact:true});await g.fill('8');await g.press('Tab');await b('線画を解析・更新',p).click();

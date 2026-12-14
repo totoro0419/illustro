@@ -6586,7 +6586,7 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
  run:studioCommand,
  read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
    parent:documentReady?controller.document.root.groupsForLayer(controller.selectedLayer.id).map(group=>group.name).join(' / '):'',
-   target:documentReady?controller.selectedLayer.name:'レイヤー',tool:activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
+   target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
    fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
 

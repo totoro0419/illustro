@@ -85,7 +85,7 @@ export function installAccessibility(host:HTMLElement){
   vibration.disabled=typeof navigator.vibrate!=='function';
   const sample=document.createElement('button');sample.type='button';sample.textContent='通知を試す';
   const saveStatus=document.createElement('output');saveStatus.setAttribute('role','status');
-  const reset=document.createElement('button');reset.type='button';reset.textContent='標準に戻す';
+  const reset=document.createElement('button');reset.type='button';reset.textContent='見やすさと通知を標準に戻す';
   async function feedback(){
     let sounded=false,vibrated=false;
     if(settings.vibration&&!vibration.disabled){
@@ -134,7 +134,10 @@ export function installAccessibility(host:HTMLElement){
       view:vision.value as ViewingMode,sound:sound.checked,vibration:vibration.checked};
     save();
   };
-  reset.onclick=()=>{settings={...defaults};save();};
+  reset.onclick=()=>{
+    settings={...defaults};save();
+    if(!saveStatus.textContent)saveStatus.textContent='見やすさと通知の設定を標準に戻しました。';
+  };
   panel.append(summary,controls,note,sample,reset,saveStatus);host.append(panel);
   apply();
   return ()=>{panel.open=true;panel.scrollIntoView({block:'nearest'});};
