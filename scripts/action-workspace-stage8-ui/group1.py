@@ -17,8 +17,8 @@ def check(browser, url, width, height, touch):
         p.click("#ihNewCreate")
         p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
         expect(l(".rail")).to_be_visible()
-        expect(l(".fixed-workspace-actions > button")).to_have_count(2)
-        assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.id)") == ["undo","redo"]
+        expect(l(".fixed-workspace-actions > button")).to_have_count(5)
+        assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.id)") == ["undo","redo","flipH","flipV","switchDrawingTool"]
         expect(l("#undo")).to_be_visible()
         expect(l("#redo")).to_be_visible()
         for tool in ["paint","smartFill","selection","shapes","adjust"]:
@@ -32,14 +32,16 @@ def check(browser, url, width, height, touch):
         expect(l("#layerPage")).to_be_hidden()
         p.click("[data-action-id=paint]")
         if touch and p.is_visible("#studioDismiss"):p.click("#studioDismiss")
-        p.click("#viewActionsOpen")
         for id in ["flipH","flipV"]:
             expect(l("#"+id)).to_be_visible()
             p.click("#"+id)
             expect(l("#"+id)).to_have_attribute("aria-pressed","true")
             p.click("#"+id)
             expect(l("#"+id)).to_have_attribute("aria-pressed","false")
-        p.keyboard.press("Escape")
+        p.click("#switchDrawingTool")
+        expect(l("#erase")).to_have_attribute("aria-pressed","true")
+        p.click("#switchDrawingTool")
+        expect(l("#paint")).to_have_attribute("aria-pressed","true")
         p.click("[data-action-id=paint]")
         if width<1100 and p.is_visible("#studioDismiss"):p.click("#studioDismiss")
         canvas=l("#canvas")
@@ -58,13 +60,40 @@ def check(browser, url, width, height, touch):
         history=l(".fixed-workspace-actions").bounding_box()
         assert rail["width"]<=64 and rail["width"]>=40,rail
         assert bar["x"]>=rail["x"]+rail["width"]-2,(rail,bar)
-        assert bar["x"]+bar["width"]<=history["x"]+2,(bar,history)
+        if width>620:assert bar["x"]+bar["width"]<=history["x"]+2,(bar,history)
+        else:assert bar["y"]+bar["height"]<=history["y"]+2,(bar,history)
         assert history["x"]+history["width"]<=width+1,history
         assert history["y"]+history["height"]<=height+1,history
         assert bar["height"]<=75,bar
         p.screenshot(path=f"evidence/group1-{width}x{height}.png")
+        # Change all five assignments with the actual custom choice UI.
+        p.click("#studioSettings")
+        l("#studioCornerSettings > summary").click()
+        values=["eyedropper","layer","paint","fitView","selection"]
+        labels=["スポイト","レイヤー","ブラシ","全体表示","選択範囲"]
+        for i,(value,label) in enumerate(zip(values,labels),1):
+            sel=l("#studioCornerSlot"+str(i))
+            sel.locator("xpath=following-sibling::button[1]").click()
+            l(".workspace-options:popover-open [role=option]").get_by_text(label,exact=True).click()
+            expect(sel).to_have_value(value)
+        assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.dataset.cornerAction)")==values
+        l(".fixed-workspace-actions [data-corner-action=layer]").click()
+        expect(l("#layerPage")).to_be_visible()
+        l("#closeLayerPage").click()
+        p.reload()
+        l(".fixed-workspace-actions > button").last.wait_for(state="attached")
+        assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.dataset.cornerAction)")==values
+        if p.is_visible("#ihStart"):
+            p.click("#ihStart")
+            if not p.is_visible("#ihNewWidth"):p.click("#ihCanvasSetup > summary")
+            p.click('[data-ih-preset="512x384"]');p.click("#ihNewCreate")
+            p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
+        p.click("#studioSettings")
+        if not l("#studioCornerSettings").evaluate("e=>e.open"):l("#studioCornerSettings > summary").click()
+        l("#studioCornerReset").click()
+        assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.id)")==["undo","redo","flipH","flipV","switchDrawingTool"]
         assert not errors,errors
-        print(f"PASS {width}x{height}: layer visibility, persistent rail, history, flip, bottom geometry")
+        print(f"PASS {width}x{height}: five corner actions, pen/eraser, settings, persistence, reset, layer visibility, layout")
     finally:
         p.close()
 
