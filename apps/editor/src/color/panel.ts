@@ -232,7 +232,11 @@ hexField=id<HTMLInputElement>('colorHex'),
   area.addEventListener('pointermove',move);
   area.addEventListener('pointerup',e=>finish(e));
   area.addEventListener('pointercancel',e=>finish(e,true));
-  area.addEventListener('lostpointercapture',e=>finish(e,true));
+  // Touch implicitly captures the tab itself; moving capture to the swipe
+  // surface must not cancel the gesture when the child's loss bubbles up.
+  area.addEventListener('lostpointercapture',e=>{if(e.target===area)finish(e,true);});
+  document.addEventListener('pointerup',e=>{if(g&&g.id===e.pointerId&&!g.active)g=null;});
+  document.addEventListener('pointercancel',e=>{if(g&&g.id===e.pointerId&&!g.active)g=null;});
   area.addEventListener('click',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
  }
  const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;

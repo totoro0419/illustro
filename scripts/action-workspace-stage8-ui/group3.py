@@ -1,5 +1,5 @@
 """Stage 8 group 3: directional swipes, panel dragging, snapping, flat settings."""
-import sys
+import sys,re
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
@@ -15,7 +15,9 @@ def check(browser,url,width,height,touch):
             ev("touchStart",x,y)
             for i in range(1,9):
                 ev("touchMove",x+dx*i/8,y+dy*i/8)
-                if mid and i==4:mid()
+                if mid and i==4:
+                    p.evaluate("() => new Promise(requestAnimationFrame)")
+                    mid()
             ev("touchEnd",x+dx,y+dy);c.detach()
         else:
             p.mouse.move(x,y);p.mouse.down()
@@ -33,9 +35,10 @@ def check(browser,url,width,height,touch):
         p.click('[data-ih-preset="512x384"]');p.click("#ihNewCreate")
         p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
         p.click("#studioColor");expect(l("#colorScreen")).to_be_visible()
+        l(".color-mode-switch").scroll_into_view_if_needed()
         tab=l(".color-mode-switch").bounding_box()
         def preview():
-            assert l("#colorScreen").evaluate("e=>!!e.style.transform && e.style.transform!=='translateX(0px)'")
+            p.wait_for_function("!!document.querySelector('#colorScreen').style.transform && document.querySelector('#colorScreen').style.transform!=='translateX(0px)'",timeout=1500)
             assert l("#colorPaletteScreen").evaluate("e=>e.inert && e.hasAttribute('data-swipe-preview')")
         drag_at(tab["x"]+tab["width"]*.75,tab["y"]+tab["height"]/2,-tab["width"]*.5,0,preview)
         expect(l("#colorShowPalette")).to_have_attribute("aria-selected","true")
@@ -57,7 +60,7 @@ def check(browser,url,width,height,touch):
         heading=box.locator(".box-name");heading.scroll_into_view_if_needed()
         b=heading.bounding_box()
         drag_at(b["x"]+min(12,b["width"]/2),b["y"]+b["height"]/2,-min(180,max(45,width*.23)),12)
-        expect(box).to_have_class("workspace-box c04-panel-float",timeout=5000) if box.evaluate("e=>e.className==='workspace-box c04-panel-float'") else expect(box).to_have_class(__import__("re").compile("c04-panel-float"))
+        expect(box).to_have_class(re.compile("c04-panel-float"),timeout=5000)
         rail=l(".rail").bounding_box();r=box.bounding_box()
         assert r["x"]>=rail["x"]+rail["width"]-1,(rail,r)
         p.screenshot(path=f"evidence/group3-float-{width}x{height}.png")
