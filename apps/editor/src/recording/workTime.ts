@@ -112,5 +112,10 @@ export function installWorkTime(host:HTMLElement,canvasArea:HTMLElement,document
   details.ontoggle=adjustments.ontoggle=()=>{if(details.open)refresh();};
   window.setInterval(()=>{flush();if(details.open&&host.closest('dialog')?.open)refresh();},5000);
   host.append(details);
-  return {refresh};
+  return {refresh,open:()=>{
+    details.open=true;
+    refresh();
+    toggle.focus();
+    details.scrollIntoView({block:'nearest'});
+  }};
 }

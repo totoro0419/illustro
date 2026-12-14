@@ -8,7 +8,7 @@ import {applyTextSelectionStyle,layoutStyledText,rebaseTextStyles,textCanvasFont
 import {button,labelledField,locate,numberField,paintPreview,selectField,type ArtworkActions} from './tools';
 
 export function installTextPanel(host:HTMLElement,api:ArtworkActions){
-  const panel=document.createElement('details');panel.className='c06-clipboard-panel';
+  const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.studioPanel='text';
   const title=document.createElement('summary');title.textContent='文字';
   const controls=document.createElement('div'),actions=document.createElement('div');
   controls.className=actions.className='c06-clipboard-grid';

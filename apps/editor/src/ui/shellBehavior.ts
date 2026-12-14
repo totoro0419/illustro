@@ -22,7 +22,7 @@ const actionLabels:Readonly<Record<string,readonly [string,string][]>>={
 };
 export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellControl{
   const workspace=byId<HTMLElement>('workspace'),rightDock=byId<HTMLElement>('rightDock'),page=byId<HTMLElement>('layerPage');
-  const drawer=byId<HTMLButtonElement>('drawer'),compact=matchMedia('(max-width: 920px), (orientation: portrait)'),coarse=matchMedia('(any-pointer:coarse)'),touch=()=>coarse.matches||navigator.maxTouchPoints>0;
+  const drawer=byId<HTMLButtonElement>('drawer'),compact=matchMedia('(max-width: 1000px), (max-height: 540px), (orientation: portrait)'),coarse=matchMedia('(any-pointer:coarse)'),touch=()=>coarse.matches||navigator.maxTouchPoints>0;
   const toggle=byId<HTMLButtonElement>('workspaceToggle'),layer=byId<HTMLButtonElement>('layer');
   // Browsers can leave :hover visually latched after a touchscreen tap.
   // Track the ACTUAL last pointing device, not just viewport width / UA:
@@ -50,7 +50,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const colorButton=byId<HTMLButtonElement>('colorPage'),brushButton=byId<HTMLButtonElement>('brushPage');
   const collapse=byId<HTMLButtonElement>('close'), mobileToggle=byId<HTMLButtonElement>('dockCompactToggle');
   const panelButtons=[...rightDock.querySelectorAll<HTMLButtonElement>('[data-workspace-panel]')];
-  let dockOpen=!compact.matches,panel='brushBox',dockTrigger:HTMLElement=layer;
+  let dockOpen=!compact.matches,panel='colorBox',dockTrigger:HTMLElement=layer;
   const boxId=(domId:string)=>RIGHT_BOXES.find(box=>box[2]===domId)?.[0]??'';
   let width=touch()?360:344,resizing:{pointerId:number;original:number}|null=null,layerOpen=false,expanded:Record<string,boolean>={};
   const savedWidth=Number(safeRead(WIDTH_KEY));if(Number.isFinite(savedWidth)&&savedWidth>0)width=savedWidth;
@@ -69,15 +69,17 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     // When a specific tool/settings panel is selected, show only its section.
     // The general workspace view (panel='') keeps the full configurable stack.
     const selectedBox=boxId(panel);
-    for(const section of rightDock.querySelectorAll<HTMLElement>('#boxStack > .workspace-box')){
-      section.hidden=Boolean(selectedBox&&section.dataset.boxId!==selectedBox);
+    for(const section of rightDock.querySelectorAll<HTMLElement>('#boxStack > .workspace-box, #boxStack > .c04-panel-placeholder')){
+      section.hidden=Boolean(selectedBox&&(section.dataset.boxId??section.dataset.placeholderFor)!==selectedBox);
     }
     rightDock.classList.toggle('dock-collapsed',!dockOpen);
     document.body.classList.toggle('right-collapsed',!isCompact&&!dockOpen);
+    const split=!isCompact&&dockOpen&&!layerOpen&&!!panel&&panel!=='layersBox';
+    rightDock.classList.toggle('studio-split',split);
     workspace.style.display=layerOpen?'none':'';
-    page.hidden=!layerOpen;
+    page.hidden=!layerOpen&&!split;
     workspace.inert=!dockOpen||layerOpen;
-    page.inert=!dockOpen||!layerOpen;
+    page.inert=!dockOpen||(!layerOpen&&!split);
     drawer.setAttribute('aria-expanded',String(dockOpen&&!layerOpen&&!panel));
     layer.setAttribute('aria-expanded',String(dockOpen&&layerOpen));
     byId('workspaceLayers').setAttribute('aria-pressed',String(dockOpen&&layerOpen));
@@ -88,6 +90,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     colorButton.setAttribute('aria-expanded',String(dockOpen&&panel==='colorBox'&&!layerOpen));
     brushButton.setAttribute('aria-expanded',String(dockOpen&&panel==='brushBox'&&!layerOpen));
   };
+  document.addEventListener('illustro:panel-placement-change',syncPresentation);
   const applyWidth=(value:number,persist=false)=>{
     if(!compact.matches&&value<minimum()-36&&resizing){dockOpen=false;syncPresentation();return;}
     width=clamp(value);document.documentElement.style.setProperty('--workspace',width+'px');
@@ -179,7 +182,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       if(id==='automationBox'){
         const macros=section.querySelector<HTMLDetailsElement>('.c04-simple-macros');if(macros)macros.open=true;
       }
-      section.scrollIntoView({block:'nearest'});
+      if(!section.classList.contains('c04-panel-float'))byId('boxStack').scrollTop=0;
       if(keyboard)(id==='brushBox'?section.querySelector<HTMLElement>('.brush-catalog button')??section.querySelector<HTMLElement>('.box-toggle'):section.querySelector<HTMLElement>('.box-toggle'))?.focus({preventScroll:true});
     }
   }
@@ -300,7 +303,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     else applyWidth(width);
   };
   window.addEventListener('resize',refreshLayout);
-  compact.addEventListener('change',refreshLayout);
+  compact.addEventListener('change',()=>{dockOpen=!compact.matches;refreshLayout();});
   const featurePanel=byId<HTMLElement>('allFeaturesPanel'),featureButton=byId<HTMLButtonElement>('allFeatures');
   const categories=byId<HTMLElement>('featuresCategories'),actions=byId<HTMLElement>('featuresActions'),items=byId<HTMLElement>('featuresItems');
   // Keep the palette beside its launcher and inside the usable viewport.

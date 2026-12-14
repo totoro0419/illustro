@@ -1,3 +1,4 @@
+import {interpretFill,type FillIntent} from '../interaction/route';
 import {appPrompt} from '../ui/appDialogs';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import type {ColorHint,LayerId,LineRegions,RevisionId} from '@illustro/core';
@@ -24,7 +25,7 @@ export type FillCapture=Readonly<{
   selection:MaskData|null;targetMask:MaskData|null;alphaLocked:boolean;valid:()=>boolean;canAdjust:()=>boolean;referenceValid:()=>boolean;
   apply:(pixels:Uint8ClampedArray,color:string,hints?:{id:LayerId;recipe:LineRegions})=>Promise<void>;select:(mask:MaskData)=>void;
 }>;
-type Candidate={source:FillCapture;points:readonly Point[];asSelection:boolean;excluded:number[];included:number[];adjustment?:boolean;savedGraph?:RegionGraph;workingGraph?:RegionGraph;workingGraphKey?:string;manual?:Walls;hints?:readonly ColorHint[]};
+type Candidate={intent?:FillIntent;zoom?:number;source:FillCapture;points:readonly Point[];asSelection:boolean;excluded:number[];included:number[];adjustment?:boolean;savedGraph?:RegionGraph;workingGraph?:RegionGraph;workingGraphKey?:string;manual?:Walls;hints?:readonly ColorHint[]};
 type Entry={id:LayerId;name:string;data:LineRegions};
 
 export function installFillPanel(host:HTMLElement,api:{
@@ -42,6 +43,8 @@ export function installFillPanel(host:HTMLElement,api:{
   const actions=document.createElement('div');actions.className='c06-clipboard-grid';
   const output=document.createElement('output');output.setAttribute('role','status');
   const targets=document.createElement('output');targets.className='fill-targets';
+  let intent:FillIntent='auto';
+  let painted:{source:FillCapture;mask:MaskData}|null=null;
   let context={reference:'',destination:'',pending:false};
   const analysisState=document.createElement('output');analysisState.setAttribute('role','status');
   const preview=document.createElement('canvas');preview.hidden=true;preview.style.cssText='max-width:100%;border:1px solid currentColor;image-rendering:auto';
@@ -150,7 +153,7 @@ export function installFillPanel(host:HTMLElement,api:{
   async function work(handler:()=>void|Promise<void>){
     if(running)return;
     running=true;
-    try{await handler();}catch(error){
+    try{sync();await handler();}catch(error){
       if(!(error instanceof Error&&error.name==='AbortError'))output.textContent=error instanceof Error?error.message:String(error);
     }
     finally{running=false;sync();}
@@ -224,6 +227,10 @@ export function installFillPanel(host:HTMLElement,api:{
       !confirmed?'○ 確定待ち。問題箇所を確認できます。':
       capture&&!capture.referenceValid()?'△ 元の線画は変更済み。塗りは確定した版を使用します。':
       currentGraph.candidates.length||saved?.data.review==='needs-review'?'△ 確定済み。補完に要確認の箇所があります。':'● 確定済み';
+    // Don't present an actionable button when work() cannot accept input.
+    panel.setAttribute('aria-busy',String(running||directRunning));
+    selectRegion.disabled=startFill.disabled=continuousFill.disabled=coordinateFill.disabled=running||directRunning;
+    analyzeButton.disabled=running||directRunning;
     confirmGraph.disabled=running||!usable||!capture||confirmed;
     excludeIssue.disabled=running||!usable||!issue.value.startsWith('area:')||manualDraft;
     useOrdinary.disabled=running;
@@ -514,7 +521,11 @@ export function installFillPanel(host:HTMLElement,api:{
     previewAbort=abort;
     pending=null;paint();
     if(!candidate||!candidateValid(candidate))throw Error('塗る対象が変わりました。');
-    const edit=candidate,{source,asSelection,points}=edit,options=settings();
+    const edit=candidate,{source,asSelection}=edit;
+    const resolved=edit.intent?interpretFill(edit.points,edit.intent,edit.zoom):null;
+    const points=resolved==='single'?edit.points.slice(0,1):edit.points;
+    const options:FillSettings=resolved?{...settings(),method:resolved==='loop'?'lasso':'color'}:settings();
+    if(resolved==='loop'&&points.length<3)throw Error('囲いには3点以上の軌跡が必要です。');
     if(options.erase&&destination.value!=='active'&&!asSelection)
       throw Error('透明にする場合は、既存のレイヤーを選んでください。');
     const selection=intersectFillMasks(source.selection,source.targetMask);
@@ -560,7 +571,8 @@ export function installFillPanel(host:HTMLElement,api:{
     if(usesRegions()&&(!currentGraph||source.width!==currentGraph.width||source.height!==currentGraph.height||source.key!==capture?.key))
       throw Error('塗る作品と解析した線画の版が一致しません。');
     lastFill=null;
-    candidate={source,points,asSelection,excluded:[],included:[],
+    candidate={source,points,asSelection,
+      ...(method.value==='color'&&!asSelection?{intent,zoom:api.drawing()?.viewState?.zoom??1}:{}),excluded:[],included:[],
       ...(usesRegions()&&currentGraph?{savedGraph:currentGraph,manual:manuals.get(source.key)??[]}:{} )};
     await refreshCandidate();
   }
@@ -583,6 +595,7 @@ export function installFillPanel(host:HTMLElement,api:{
   async function processDirectQueue(){
     if(directRunning)return;
     directRunning=true;const generation=directGeneration;
+    sync();
     try{
       while(directQueue.length){
         if(generation!==directGeneration||!directSession||directIdentity()!==directSession){
@@ -596,6 +609,12 @@ export function installFillPanel(host:HTMLElement,api:{
           dropQueuedFills('塗り先または設定が変わったため、古い塗り候補を破棄しました。');break;
         }
         if(!candidate||!pending?.pixels)throw Error('塗りつぶせる画素がありませんでした。');
+        const interpretation=method.value==='color'?interpretFill(points,intent,api.drawing()?.viewState?.zoom??1):null;
+        if(interpretation==='loop'||(interpretation==='cross'&&intent==='auto')){
+          directQueue.length=0;
+          output.textContent='範囲を確認し、一面・横切り・囲いを選び直すか、適用してください。';
+          return;
+        }
         if(pending.mask&&needsLeakingFillReview(pending.mask,points[0],settings().gap)){
           directQueue.length=0;
           output.textContent='塗りが外側へ漏れる可能性があります。候補を確認してから適用してください。';
@@ -636,7 +655,10 @@ export function installFillPanel(host:HTMLElement,api:{
   function armFill(){
     const direct=(method.value==='color'||method.value==='line')&&!confirmBeforeFill.checked;
     onCanvas('塗る場所をタップするか、範囲をなぞって指定してください。',async(points,source,current)=>{
-      if(direct){enqueueDirect(points);return;}
+      if(direct){
+        if(candidate&&pending&&!directRunning){output.textContent='前の候補を適用するか、取り消してください。';return;}
+        enqueueDirect(points);return;
+      }
       await fill(points,false,source,current);
     },method.value.startsWith('lasso'),'#ffb742',true,false,direct);
   }
@@ -697,6 +719,7 @@ export function installFillPanel(host:HTMLElement,api:{
   async function applyCandidate(){
     if(!candidate||!candidateValid(candidate))throw Error('塗る対象が変わりました。');
     const {source,asSelection}=candidate;
+    const epoch=gestureEpoch;
     if(asSelection&&pending?.mask)source.select(pending.mask);
     else if(pending?.pixels){
       const target=saved;
@@ -707,11 +730,15 @@ export function installFillPanel(host:HTMLElement,api:{
         saved=api.regionLayers().find(entry=>entry.id===target.id);
         lastFill=null;
       }else{
+        const mask=pending.mask,applied=candidate;
         await source.apply(pending.pixels,pendingColor);
-        lastFill={...candidate,adjustment:true};
+        painted=mask?{source,mask}:null;
+        lastFill={...applied,adjustment:true};
       }
     }else throw Error('変更される画素がありません。');
-    candidate=null;pending=null;paint();output.textContent=asSelection?'領域を選択しました。':'塗りを反映しました。すぐに直すには「直前の塗りを調整」を押してください。';
+    candidate=null;pending=null;paint();
+    if(!gesture&&epoch===gestureEpoch&&!asSelection&&method.value==='color')armFill();
+    output.textContent=asSelection?'領域を選択しました。':'塗りを反映しました。すぐに直すには「直前の塗りを調整」を押してください。';
   }
   const applyPaint=button('候補を適用',applyCandidate);
   const adjustPaint=button('直前の塗りを調整',async()=>{
@@ -740,7 +767,7 @@ export function installFillPanel(host:HTMLElement,api:{
   toolConfirmation(dropPaint,'cancel',2);
   toolConfirmation(stopCalculation,'cancel',1);
   actions.append(stopCalculation);
-  button('線画を解析・更新',async()=>{await analyze();confirmed=false;});
+  const analyzeButton=button('線画を解析・更新',async()=>{await analyze();confirmed=false;});
   const vectorCompare=button('ベクターのパスと見た目を比較',async()=>{
     const original=capture;
     if(!original||!currentGraph||!(original.reference==='vector'||original.reference==='vector-visible'))
@@ -925,7 +952,7 @@ export function installFillPanel(host:HTMLElement,api:{
   }
   const nextGap=button('次の隙間候補',()=>focusGap(1));
   const previousGap=button('前の隙間候補',()=>focusGap(excludedGap<0?0:-1));
-  button('キャンバスで隙間を調べる',()=>onCanvas('隙間の近くをタップしてください。',async (points,_prepared,current)=>{
+  const inspectGap=()=>onCanvas('隙間の近くをタップしてください。',async (points,_prepared,current)=>{
     if(!currentGraph||!capture||manualDraft)throw Error('線画を解析し、手直し中の候補を確定するか取り消してください。');
     const graph=currentGraph,source=capture,documentId=api.documentId(),gapValue=value(gap),toleranceValue=value(tolerance);
     const patch=cropGapNeighborhood(graph,points[0]!,gapValue||8,manuals.get(source.key)??[]);
@@ -935,7 +962,8 @@ export function installFillPanel(host:HTMLElement,api:{
     localGaps=(result.gaps??[]).map(g=>({...g,from:restore(g.from),to:restore(g.to)}));excludedGap=-1;
     if(localGaps.length)focusGap(1);
     else{paint();output.textContent='周囲に候補がありません。必要なら境界線を手で足せます。';}
-  }));
+  });
+  button('キャンバスで隙間を調べる',inspectGap);
   const acceptGap=button('この接続を採用',async()=>{
     const item=gapCandidates()[excludedGap];
     if(item)await makeManualCandidate([item.from,item.to],false,false,true);
@@ -1042,5 +1070,39 @@ export function installFillPanel(host:HTMLElement,api:{
   results.setAttribute('aria-label',resultsTitle.textContent);
   results.append(resultsTitle,preview,detailPreview,gapZoom);
   panel.append(summary,targets,analysisState,results,output,options,actions,advanced,confirmation);host.append(panel);sync();
-  return {context:()=>context,focusReference:()=>reference.focus(),refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();startFill.click();},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
+  function reinterpret(next:FillIntent){
+    if(running||directRunning){output.textContent='処理が終わってから選び直してください。';return;}
+    intent=next;
+    if(method.value!=='color'){
+      method.value='color';candidate=null;pending=null;lastFill=null;
+    }
+    const prior=candidate??lastFill;
+    if(!prior||!candidateValid(prior)||prior.hints||prior.asSelection||prior.savedGraph){
+      armFill();sync();return;
+    }
+    stopGesture();candidate={...prior,intent:next};
+    void work(refreshCandidate);
+  }
+  function takeArea(){
+    if(candidate||running||directRunning)throw Error('先に塗りの候補を適用してください。');
+    if(!painted?.source.canAdjust())throw Error('塗りを確定した直後に使えます。');
+    const area=painted.mask;
+    if(!area.alpha.some(Boolean))throw Error('塗った面がありません。');
+    painted.source.select(area);painted=null;
+  }
+  function repair(){
+    void work(async()=>{
+      stopGesture();
+      advanced.open=true;
+      if(!currentGraph||!capture?.referenceValid())await analyze();
+      if(!currentGraph||!panel.open)return;
+      if(manualDraft){output.textContent='境界の候補を確定するか取り消してください。';return;}
+      inspectGap();
+      nextGap.scrollIntoView({block:'center'});
+    });
+  }
+  return {repair,reinterpret,takeArea,intent:()=>method.value==='color'?intent:null,
+    apply:()=>work(applyCandidate),cancel:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;
+      if(directRunning)dropQueuedFills('塗りを中止しました。');paint();sync();armFill();},
+    context:()=>context,focusReference:()=>{panel.open=true;reference.focus();},refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();void work(armFill);},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
 }

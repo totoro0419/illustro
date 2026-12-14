@@ -32,12 +32,14 @@ export function installToolbarSettings():ToolbarSettingsService{
   const root=rail(),workspace=document.getElementById('workspaceBoxBody');
   if(!root||!workspace)return {snapshot:defaultLayout,restore:()=>{},reset:()=>{}};
   const editor=document.createElement('details');editor.className='c04-toolbar-settings';
-  const heading=document.createElement('summary');heading.textContent='左のツール欄を編集';
-  const help=document.createElement('p');help.textContent='表示する道具と順番を変更できます。ブラシと消しゴムは必ず残ります。';
+  const heading=document.createElement('summary');heading.textContent='「道具」の並びと表示';
+  const help=document.createElement('p');help.textContent='画面下の「道具」で開く列に反映します。ブラシと消しゴムは常に表示されます。';
   const entries=document.createElement('div');entries.className='c04-toolbar-list';
+  const preview=document.createElement('p');
+  preview.setAttribute('aria-label','表示順の見本');
   const reset=document.createElement('button');reset.type='button';reset.textContent='初期の並びに戻す';
   const status=document.createElement('output');status.setAttribute('role','status');
-  editor.append(heading,help,entries,reset,status);workspace.append(editor);
+  editor.append(heading,help,preview,entries,reset,status);workspace.append(editor);
   let state=read();
   const available=()=>new Map(buttons().map(button=>[button.id,button]));
   const visible=(id:string)=>MUST_SHOW.has(id)||!state.hidden.includes(id);
@@ -51,6 +53,8 @@ export function installToolbarSettings():ToolbarSettingsService{
       button.style.display=visible(id)?'':'none';
       button.setAttribute('aria-hidden',String(!visible(id)));
     }
+    preview.textContent=state.order.filter(id=>visible(id)&&actual.has(id))
+      .map(id=>actual.get(id)!.getAttribute('aria-label')||actual.get(id)!.title).join(' → ');
     save(state);
   };
   const move=(id:string,offset:number)=>{
@@ -58,18 +62,24 @@ export function installToolbarSettings():ToolbarSettingsService{
     if(index<0||next<0||next>=order.length)return;
     [order[index],order[next]]=[order[next]!,order[index]!];
     state={...state,order};apply();render();
+    const row=[...entries.querySelectorAll<HTMLElement>('.c04-toolbar-row')].find(node=>node.dataset.tool===id);
+    const preferred=row?.querySelector<HTMLButtonElement>(offset<0?'button:first-of-type':'button:last-of-type');
+    (preferred&&!preferred.disabled?preferred:row?.querySelector<HTMLButtonElement>('button:enabled'))?.focus();
+    status.textContent=(row?.querySelector('span')?.textContent??'道具')+'を'+(next+1)+'番目に移動しました。';
   };
   function render(){
     const actual=available();entries.replaceChildren();
     for(const id of state.order){
       const button=actual.get(id);if(!button)continue;
-      const line=document.createElement('div');line.className='c04-toolbar-row';
+      const line=document.createElement('div');line.className='c04-toolbar-row';line.dataset.tool=id;
       const check=document.createElement('input');check.type='checkbox';
       check.checked=visible(id);check.disabled=MUST_SHOW.has(id);
       check.title=MUST_SHOW.has(id)?'描画の基本操作のため表示を固定しています。':'表示を切り替える';
       const name=document.createElement('span');name.textContent=button.getAttribute('aria-label')??button.title??id;
       const up=document.createElement('button');up.type='button';up.textContent='↑';up.title='上へ';
       const down=document.createElement('button');down.type='button';down.textContent='↓';down.title='下へ';
+      up.setAttribute('aria-label',name.textContent+'を上へ');
+      down.setAttribute('aria-label',name.textContent+'を下へ');
       const index=state.order.indexOf(id);
       up.disabled=index===0;down.disabled=index===state.order.length-1;
       up.onclick=()=>move(id,-1);down.onclick=()=>move(id,1);

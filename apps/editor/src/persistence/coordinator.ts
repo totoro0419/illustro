@@ -134,7 +134,7 @@ export class PersistenceCoordinator{
     const sections=new Map<string,{descriptor:PortableManifestSection;bytes:Uint8Array}>();for(const item of raw.sections as {descriptor:PortableManifestSection;bytes:Uint8Array}[])sections.set(item.descriptor.id,item);
     const decoded:Object={manifest:raw.manifest,sections},opened=openDecodedPortableDocument(decoded as DecodedPortableFile),projectionCache=isProjectionCache(raw.projectionCache)?raw.projectionCache:undefined;this.patch({reloadDurationMs:performance.now()-started});return Object.freeze({...opened,...(projectionCache?{projectionCache}:{})});
   }
-  async save(document:CoreDocument,selectedLayerId:LayerId,forceSaveCopy=false,pending?:Promise<RevisionId>,selection:SelectionRect|null=null){
+  async save(document:CoreDocument,selectedLayerId:LayerId,forceSaveCopy=false,pending?:Promise<RevisionId>,selection:SelectionRect|null=null,report?:(step:string)=>void){
     if(this.stateValue.saving)throw new Error('保存中です。');
     const existingHandle=this.fileHandle,previousFingerprint=this.externalFingerprint;
     const requestedRevision=document.head,requestedThrough=document.commitSequence,old=this.preserved??{manifestExtras:{},optionalSections:[]};
@@ -147,6 +147,7 @@ export class PersistenceCoordinator{
         ? w.showSaveFilePicker({suggestedName,types:[{description:'Illustro作品',accept:{'application/octet-stream':['.illustro']}}]})
           .then(handle=>({handle,error:null}),error=>({handle:null,error}))
         : null;
+      report?.(pending?'描画を反映中':picker?'保存先を選択':'作品を準備中');
       const attachments=this.saveAttachmentProvider?.();
       const saveRevision=pending?await pending:requestedRevision;
       const captureStart=performance.now(),snapshot=document.captureSaveSnapshot(saveRevision,requestedThrough),
@@ -154,6 +155,7 @@ export class PersistenceCoordinator{
         generationId=crypto.randomUUID(),createdAt=Date.now();
       const destination=picker?await picker:null;
       if(destination?.error)throw destination.error;
+      report?.('作品をまとめています');
       const extras=await attachments?.(document.revision(saveRevision).root)??[];
       const ids=new Set(extras.map(section=>section.id));
       if(ids.size!==extras.length||extras.some(section=>section.required))
@@ -171,16 +173,18 @@ export class PersistenceCoordinator{
         }),...extras]
       };
       const transfer=blockEntries.map(x=>x.bytes.buffer as ArrayBuffer);
+      report?.('作品を変換・検査中');
       const raw=await this.request('encode-save',{snapshot,blocks:blockEntries,selectedLayerId,generationId,createdAt,preserved,selection},transfer) as {bytes:Uint8Array};
       const bytes=raw.bytes;
       let output:'picker'|'download';
+      report?.('書き込み中');
       if(destination?.handle){
         const same=existingHandle as {isSameEntry?:(other:unknown)=>Promise<boolean>}|null;
         const reuse=existingHandle===destination.handle||await same?.isSameEntry?.(destination.handle)===true;
-        const fingerprint=await this.writeExternal(destination.handle,bytes,reuse?previousFingerprint:null);
+        const fingerprint=await this.writeExternal(destination.handle,bytes,reuse?previousFingerprint:null,report);
         this.fileHandle=destination.handle;this.externalFingerprint=fingerprint;output='picker';
       }else if(existingHandle&&!forceSaveCopy){
-        this.externalFingerprint=await this.writeExternal(existingHandle,bytes,previousFingerprint);output='picker';
+        this.externalFingerprint=await this.writeExternal(existingHandle,bytes,previousFingerprint,report);output='picker';
       }else{downloadBlob(bytes,suggestedName);output='download';}
       // A browser download click cannot confirm that the file was retained by the OS.
       // Only the file-picker path performs read-back verification.
@@ -239,7 +243,7 @@ export class PersistenceCoordinator{
     this.stateValue=Object.freeze(next);this.onChange(this.stateValue);
   }
   private applyStorage(value:unknown){if(!value||typeof value!=='object')return;const x=value as {persisted?:unknown;usage?:unknown;quota?:unknown};this.patch({storagePersisted:typeof x.persisted==='boolean'?x.persisted:null,storageUsage:typeof x.usage==='number'?x.usage:null,storageQuota:typeof x.quota==='number'?x.quota:null});}
-  private async writeExternal(handle:unknown,bytes:Uint8Array,expectedFingerprint:string|null){
+  private async writeExternal(handle:unknown,bytes:Uint8Array,expectedFingerprint:string|null,report?:(step:string)=>void){
     type Writable={write:(b:Blob|BufferSource|string)=>Promise<void>;truncate?:(size:number)=>Promise<void>;close:()=>Promise<void>;abort?:()=>Promise<void>};
     const h=handle as {getFile:()=>Promise<File>;createWritable:(options?:{keepExistingData?:boolean})=>Promise<Writable>};if(!h?.getFile||!h?.createWritable)throw new Error('保存先を使用できません。');
     if(expectedFingerprint&&await fingerprintHandle(handle)!==expectedFingerprint)throw new ExternalFileConflict(await h.getFile());
@@ -247,13 +251,19 @@ export class PersistenceCoordinator{
     // not modified while this awaited write and read-back verification run.
     // Avoid cloning a potentially huge native save file before writing it.
     const stable=bytes,writable=await h.createWritable({keepExistingData:false});
+    let expectedHash:string;
     try{
       await writable.truncate?.(0);
-      await writable.write(new Blob([exactBlobBuffer(stable)],{type:'application/octet-stream'}));
+      // Hash the immutable source while writing. A failed digest aborts before close.
+      [expectedHash]=await Promise.all([
+        fingerprintOwnedBytes(stable),
+        writable.write(new Blob([exactBlobBuffer(stable)],{type:'application/octet-stream'}))
+      ]);
       await writable.truncate?.(stable.byteLength);
       await writable.close();
     }catch(error){try{await writable.abort?.();}catch{}throw error;}
-    return await verifyExternalWrite(h,stable);
+    report?.('保存内容を照合中');
+    return await verifyExternalWrite(h,stable,expectedHash);
   }
   // This is a best-effort warning only. Android and background tab termination
   // may bypass beforeunload entirely, so checkpointing continues normally.
@@ -276,8 +286,8 @@ async function fingerprintHandle(handle:unknown){
   const file=await (handle as {getFile:()=>Promise<File>}).getFile();
   return file.size+':'+file.lastModified+':'+await fingerprintFileChunks(file);
 }
-async function verifyExternalWrite(handle:{getFile:()=>Promise<File>},expected:Uint8Array){
-  const expectedHash=await fingerprintOwnedBytes(expected),delays=[0,30,80,160,320,640,1200,2000];
+async function verifyExternalWrite(handle:{getFile:()=>Promise<File>},expected:Uint8Array,expectedHash:string){
+  const delays=[0,30,80,160,320,640,1200,2000];
   let lastSize:number|null=null,lastReason='読み戻しできませんでした';
   for(const delay of delays){
     if(delay)await sleep(delay);

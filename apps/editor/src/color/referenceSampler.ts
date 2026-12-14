@@ -3,6 +3,7 @@
  * may provide the source image; this independent picker supports files now.
  * The file stays in this dialog and is not injected into the artwork bitmap.
  */
+import {trailPoints} from './trail';
 import {type RGB,type ForegroundColor,type ColorSource,rgb,hex} from './model';
 
 type Transparency='skip'|'keep'|'white';
@@ -50,7 +51,7 @@ export function installReferenceColorPicker(
     const caption=document.createElement('span');caption.textContent=name+' '+hex(color);
     node.append(colorChip,caption);
   };
-  function average(event:PointerEvent):RGB|null{
+  function average(event:Pick<PointerEvent,"clientX"|"clientY">):RGB|null{
     if(!ready||!sampleContext||!sourceBitmap)return null;
     const rect=canvas.getBoundingClientRect();
     if(rect.width<=0||rect.height<=0)return null;
@@ -98,19 +99,27 @@ export function installReferenceColorPicker(
       feedback.textContent='参考画像から '+hex(sampled)+' を取得しました。';
     }
   }
+  let trail:{x:number;y:number}[]=[];
   canvas.addEventListener('pointerdown',event=>{
     if(event.button!==0||pointer!==null||!ready)return;
     event.preventDefault();pointer=event.pointerId;baseColor=foreground.current;
     swatch(previous,'変更前',baseColor);
-    foreground.begin();canvas.setPointerCapture(event.pointerId);
+    trail=[{x:event.clientX,y:event.clientY}];foreground.begin();canvas.setPointerCapture(event.pointerId);
     preview(event);
   });
   canvas.addEventListener('pointermove',event=>{
-    if(pointer===event.pointerId){event.preventDefault();preview(event);}
+    if(pointer===event.pointerId){event.preventDefault();trail.push({x:event.clientX,y:event.clientY});preview(event);}
   });
   canvas.addEventListener('pointerup',event=>{
     if(pointer!==event.pointerId)return;
     event.preventDefault();pointer=null;preview(event,true);
+    trail.push({x:event.clientX,y:event.clientY});
+    const colors=trailPoints(trail,1).map(({x,y})=>average({clientX:x,clientY:y})).filter((x):x is RGB=>!!x);
+    if(colors.length>1&&document.getElementById('studioTarget')){
+      document.dispatchEvent(new CustomEvent('studio:palette',{detail:{colors,source:sourceInfo}}));
+      feedback.textContent=colors.length+'色を拾いました。閉じると作品の上に配色が表示されます。';
+    }
+    trail=[];
   });
   canvas.addEventListener('pointercancel',event=>{
     if(pointer!==event.pointerId)return;

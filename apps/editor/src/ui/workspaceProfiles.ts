@@ -18,7 +18,7 @@ const BUNDLE_SCHEMA='illustro.c04.workspace-shortcuts';
 const own=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const read=(k:string)=>{try{return localStorage.getItem(k)}catch{return null;}};
 const write=(k:string,v:string)=>{try{localStorage.setItem(k,v);return true;}catch{return false;}};
-const knownBoxes=()=>[...document.querySelectorAll<HTMLElement>('#boxStack .workspace-box[data-box-id]')];
+const knownBoxes=()=>[...document.querySelectorAll<HTMLElement>('#boxStack > .workspace-box[data-box-id], body > .c04-panel-float[data-box-id]')];
 function normalLayout(value:unknown,existing:readonly string[]):WorkspaceLayout{
   if(!own(value)||typeof value.width!=='number'||!Number.isFinite(value.width)||
     typeof value.leftHanded!=='boolean'||typeof value.compact!=='boolean'||
@@ -179,10 +179,12 @@ export function installWorkspaceProfiles(
         const button=document.createElement('button');button.className='c04-move-action';
         button.type='button';button.textContent=caption;
         button.onclick=()=>{
-          const nodes=knownBoxes(),i=nodes.indexOf(box),j=i+delta;
+          const nodes=[...stack.children].filter((node):node is HTMLElement=>node instanceof HTMLElement&&Boolean(node.dataset.boxId??node.dataset.placeholderFor));
+          const i=nodes.findIndex(node=>(node.dataset.boxId??node.dataset.placeholderFor)===box.dataset.boxId),j=i+delta;
           if(i<0||j<0||j>=nodes.length)return;
-          if(delta<0)stack.insertBefore(box,nodes[j]!);
-          else stack.insertBefore(nodes[j]!,box);
+          const slot=nodes[i]!,neighbor=nodes[j]!;
+          if(delta<0)stack.insertBefore(slot,neighbor);
+          else stack.insertBefore(neighbor,slot);
           write(ORDER_KEY,JSON.stringify(boxIds()));
           menu.hidden=true;
           menu.closest('.workspace-box')?.querySelector('.box-more')?.setAttribute('aria-expanded','false');

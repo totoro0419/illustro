@@ -1,0 +1,28 @@
+import {it,expect} from 'vitest';
+import {interpretFill} from './route';
+import {fillMask} from '../fill/pixels';
+import type {FillSettings} from '../fill/pixels';
+import {fullSelection,invertSelection,boundsOfSelection} from '../selection/mask';
+it('keeps tap tolerance relative to zoom and explicit mode ahead of geometry',()=>{
+ const a={x:0,y:0},b={x:30,y:0},c={x:30,y:30},d={x:0,y:30};
+ expect(interpretFill([a,b],'auto',.1)).toBe('single');
+ expect(interpretFill([a,b,a,a],'auto')).toBe('cross');
+ expect(interpretFill([a,b,c,d,a],'auto')).toBe('loop');
+ expect(interpretFill([a,b,c,d,a],'single')).toBe('single');
+});
+it('crossing adds a disconnected area on the same source, excluding the boundary',()=>{
+ const source=new Uint8Array(7*5*4);
+ for(let y=0;y<5;y++)source[(7*y+3)*4+3]=255;
+ const options:FillSettings={method:'color',contiguous:true,closedOnly:false,tolerance:0,gap:0,opacity:1,color:'#123456',erase:false};
+ const points=[{x:1,y:2},{x:5,y:2}];
+ const mask=(n:number)=>fillMask(source,7,5,options,points.slice(0,n),null,null).alpha;
+ expect([...mask(1).slice(0,7)]).toEqual([255,255,255,0,0,0,0]);
+ expect([...mask(2).slice(0,7)]).toEqual([255,255,255,0,255,255,255]);
+});
+it('full selection inverts to an empty but present mask, including partial coverage',()=>{
+ const mask=invertSelection(fullSelection(4,2));
+ expect(boundsOfSelection(mask)).toBeNull();
+ expect([...mask.alpha]).toEqual(Array(8).fill(0));
+ mask.alpha[3]=36;
+ expect(invertSelection(mask).alpha[3]).toBe(219);
+});

@@ -38,7 +38,13 @@ export function installFloatingPanels():FloatingPanelService{
   function availableSpace(){
     const area=document.getElementById('canvasArea')?.getBoundingClientRect();
     if(!area?.width||!area.height)return {left:8,top:8,right:innerWidth-8,bottom:innerHeight-8};
-    return {left:area.left+8,top:area.top+8,right:area.right-8,bottom:area.bottom-8};
+    // The canvas area also contains the action strip in Studio. Do not
+    // let floating panels block persistent creation/display controls.
+    const strip=document.getElementById('studioTarget')?.getBoundingClientRect();
+    const controls=document.querySelector<HTMLElement>('.drawing-controls')?.getBoundingClientRect();
+    const top=strip?.height?Math.max(area.top,strip.bottom):area.top;
+    const bottom=controls?.height?Math.min(area.bottom,controls.top):area.bottom;
+    return {left:area.left+8,top:top+8,right:area.right-8,bottom:bottom-8};
   }
   function canFloat(){
     const space=availableSpace();
@@ -67,6 +73,7 @@ export function installFloatingPanels():FloatingPanelService{
     const menu=box.querySelector<HTMLElement>('.box-more-menu');
     menu?.querySelector<HTMLButtonElement>('.c04-float-menu')?.replaceChildren(document.createTextNode('パネルを持ち出す'));
     if(persist)save();
+    document.dispatchEvent(new Event('illustro:panel-placement-change'));
   }
   function float(box:HTMLElement,initial?:FloatPlacement,persist=true){
     const id=box.dataset.boxId;if(!id)return;
@@ -80,6 +87,7 @@ export function installFloatingPanels():FloatingPanelService{
       const back=document.createElement('button');back.type='button';back.textContent='元に戻す';back.onclick=()=>dock(box);
       slot.append(back);box.replaceWith(slot);document.body.append(box);slots.set(id,slot);
       box.classList.add('c04-panel-float');
+      box.hidden=false;
     }
     const pos=initial??{id,x:Math.max(8,Math.min(innerWidth-320-8,current.left)),y:Math.max(8,Math.min(innerHeight-360-8,current.top)),width:Math.max(240,Math.min(360,current.width)),height:360};
     placements.set(id,enforce(box,pos));
@@ -91,6 +99,7 @@ export function installFloatingPanels():FloatingPanelService{
     const menu=box.querySelector<HTMLElement>('.box-more-menu');
     menu?.querySelector<HTMLButtonElement>('.c04-float-menu')?.replaceChildren(document.createTextNode('元の作業欄に戻す'));
     if(persist)save();
+    document.dispatchEvent(new Event('illustro:panel-placement-change'));
   }
   function dragButton(button:HTMLButtonElement,box:HTMLElement,resize:boolean){
     let drag:{pointer:number;x:number;y:number;original:FloatPlacement}|null=null;
@@ -178,7 +187,7 @@ export function installFloatingPanels():FloatingPanelService{
       pendingLayout=0;
       const area=document.getElementById('canvasArea')?.getBoundingClientRect();
       // Do not erase saved positions while the editor is hidden on Home.
-      if(!area?.width||!area.height)return;
+      if(!area?.width||!area.height||document.body.classList.contains('illustro-focus-mode'))return;
       const fits=canFloat();
       const before=JSON.stringify([...placements.values()]);
       for(const box of all()){

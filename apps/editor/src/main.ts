@@ -30,7 +30,7 @@ import {openBatchExport} from './export/batchExport';
 import {installTimeline} from './recording/timeline';
 import {installWorkTime} from './recording/workTime';
 import {installRasterEffects} from './effects/rasterPanel';
-import {readEffectSteps} from './effects/rasterSettings';
+import {readEffectSteps,rasterEffects,type RasterEffect} from './effects/rasterSettings';
 import {installPassiveTouchProbe} from './passiveTouchProbe';
 import {installInputFreezeTrace} from './inputFreezeTrace';
 import {HistoryNavigation,type HistoryDirection} from './historyNavigation';
@@ -87,7 +87,7 @@ import {replayBrushPasses} from './selection/brush';
 import {digestLayerMask,readSelectionMask,transformLinkedMask} from './transform/mask';
 import {cornerMode,initialTransform,meshMode,type Transform} from './transform/geometry';
 import {alphaBounds} from './transform/quadrilateral';
-import {boundsOfSelection} from './selection/mask';
+import {boundsOfSelection,fullSelection,invertSelection} from './selection/mask';
 import type {LayerDeformation} from '@illustro/core';
 import {ArtworkClipboard} from './selection/clipboard';
 import {installClipboardPanel,type ClipboardUI} from './selection/clipboardPanel';
@@ -160,6 +160,7 @@ function measureCanvasStage(stage:string,started:number){
 }
 const app=document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML=shellMarkup(qaMode,qaMode?(m09Mode?qaM09Markup():m08Mode?qaM08Markup():qaMarkup()):'');
+let studioRefresh:(()=>void)|undefined;
 const contextBar=document.createElement('div');
 contextBar.id='c04ContextBar';contextBar.setAttribute('role','group');contextBar.setAttribute('aria-label','今の操作対象');
 for(const [id,label] of [['c04ContextTool','ブラシ'],['c04ContextLayer','描画先'],['c04ContextReference','採色元'],['c04ContextSelection','選択なし']] as const){
@@ -1151,9 +1152,17 @@ function loadLayerCompFields(){
 const thumbnails=new LayerThumbnailList([byId('layerPageList'),byId('layerList')]);
 function scheduleLayerDrawingThumbnail(){
   const drawing=surface,artwork=controller.document;
+  const preview=document.getElementById('studioLayerThumb') as HTMLCanvasElement|null;
+  if(preview){
+    const id=documentReady?controller.selectedLayer.id:'';
+    if(preview.dataset.thumbnailLayer!==id){
+      preview.dataset.thumbnailLayer=id;
+      preview.hidden=true;
+    }
+  }
   thumbnails.update(drawing&&documentReady&&!app.inert?{
     document:artwork,width:artwork.root.width,height:artwork.root.height,layers:controller.layers,
-    busy:()=>drawing.busy||geometryBusy||historyPending,
+    busy:()=>drawing.busy||geometryBusy||historyPending||persistence.state.saving,
     read:(id)=>drawing.layerThumbnail(id),
   }:null);
 }
@@ -1506,14 +1515,21 @@ function updateHistoryButtons(){
   for(const id of ['undo','compactUndo'])byId(id).title=undoLabel?'元に戻す · '+undoLabel:'元に戻す';
   for(const id of ['redo','compactRedo'])byId(id).title=redoLabel?'やり直す · '+redoLabel:'やり直す';
 }
+// Keep public diagnostics synchronous without repeatedly invalidating the DOM.
+function publishData(node:HTMLElement,key:string,value:string){
+  if(node.dataset[key]!==value)node.dataset[key]=value;
+}
 function updatePersistenceDisplay(){
   const state=persistenceState,indicator=byId('saveState'),inputPending=historyPending||(surface?.hasUncommittedInput??false);
   if(!state){indicator.textContent='自動保存準備中';return;}
-  indicator.textContent=state.storageError?'保存できません・再試行してください':inputPending||state.protectionPending||state.queueLength>0?'アプリ内に保存中':qaMode?'自動保存済み':documentReady?'アプリ内に保存済み':'作品はまだ開かれていません';
+  let message=state.storageError?'保存できません・再試行してください':inputPending||state.protectionPending||state.queueLength>0?'アプリ内に保存中':qaMode?'自動保存済み':documentReady?'アプリ内に保存済み':'作品はまだ開かれていません';
   const retry=document.getElementById('retryWorkSave');if(retry)retry.hidden=!state.storageError;
   const rescue=document.getElementById('rescueWorkSave');if(rescue)rescue.hidden=!state.storageError||!documentReady;
-  if(state.storageError&&state.queueLength)indicator.textContent='保存待ち '+state.queueLength+'件。再試行または作品ファイルに救出できます。';
-  indicator.dataset.autosavePending=String(inputPending||state.protectionPending||state.queueLength>0);indicator.dataset.saving=String(state.saving||librarySaving);indicator.dataset.protectedThrough=state.protectedThrough;
+  if(state.storageError&&state.queueLength)message='保存待ち '+state.queueLength+'件。再試行または作品ファイルに救出できます。';
+  if(indicator.textContent!==message)indicator.textContent=message;
+  publishData(indicator,'autosavePending',String(inputPending||state.protectionPending||state.queueLength>0));
+  publishData(indicator,'saving',String(state.saving||librarySaving));
+  publishData(indicator,'protectedThrough',state.protectedThrough);
   const fileButton=byId('save');
   if(state.saving)fileButton.setAttribute('aria-busy','true');
   else fileButton.removeAttribute('aria-busy');
@@ -1530,9 +1546,31 @@ function updatePersistenceDisplay(){
 if(qaMode){document.addEventListener('pointerdown',e=>{const canvas=byId<HTMLCanvasElement>('canvas'),target=e.target instanceof HTMLElement?e.target:null;canvas.dataset.lastPointerTarget=target?.id||target?.tagName.toLowerCase()||'unknown';canvas.dataset.lastPointerType=e.pointerType;canvas.dataset.lastPointerX=String(Math.round(e.clientX));canvas.dataset.lastPointerY=String(Math.round(e.clientY));queueMicrotask(updateQa);},{capture:true});}
 const updateQa=()=>{
   const canvas=byId<HTMLCanvasElement>('canvas'),selected=controller.selectedLayer;
-  canvas.dataset.commit=import.meta.env.VITE_COMMIT_SHA??'unknown';canvas.dataset.documentId=controller.document.root.documentId;canvas.dataset.documentName=controller.document.root.name;canvas.dataset.documentDpi=String(controller.document.root.metadata.dpi??72);canvas.dataset.documentWidth=String(controller.document.root.width);canvas.dataset.documentHeight=String(controller.document.root.height);canvas.dataset.backend=surface?.backend??'';canvas.dataset.view=JSON.stringify(surface?.viewState??null);canvas.dataset.committedStrokes=String(controller.committedStrokeCount);canvas.dataset.revisionId=controller.document.head;canvas.dataset.dirtyTiles=String(controller.lastCommit?.dirtyTileCount??0);
-  canvas.dataset.layerCount=String(controller.layers.length);canvas.dataset.selectedLayerId=controller.selectedLayerId;canvas.dataset.selectedLayerName=selected.name;
-  canvas.dataset.canUndo=String(surface?.canUndo??controller.canUndo);canvas.dataset.canRedo=String(surface?.canRedo??controller.canRedo);canvas.dataset.historyBusy=String(historyPending||surface?.busy===true);canvas.dataset.historyPatchHits=String(surface?.historyPatchHits??0);canvas.dataset.historyReplayFallbacks=String(surface?.historyReplayFallbacks??0);canvas.dataset.selectedTool=selectedTool;canvas.dataset.selectedPresetId=surface?.brushId??'未選択';canvas.dataset.selectedBlend=surface?.blendMode??'normal';canvas.dataset.eraserStrokes=String(controller.committedEraserStrokeCount);
+  publishData(canvas,'commit',import.meta.env.VITE_COMMIT_SHA??'unknown');
+  publishData(canvas,'documentId',controller.document.root.documentId);
+  publishData(canvas,'documentName',controller.document.root.name);
+  publishData(canvas,'documentDpi',String(controller.document.root.metadata.dpi??72));
+  publishData(canvas,'documentWidth',String(controller.document.root.width));
+  publishData(canvas,'documentHeight',String(controller.document.root.height));
+  publishData(canvas,'backend',surface?.backend??'');
+  publishData(canvas,'view',JSON.stringify(surface?.viewState??null));
+  publishData(canvas,'committedStrokes',String(controller.committedStrokeCount));
+  publishData(canvas,'revisionId',controller.document.head);
+  publishData(canvas,'dirtyTiles',String(controller.lastCommit?.dirtyTileCount??0));
+
+  publishData(canvas,'layerCount',String(controller.layers.length));
+  publishData(canvas,'selectedLayerId',controller.selectedLayerId);
+  publishData(canvas,'selectedLayerName',selected.name);
+
+  publishData(canvas,'canUndo',String(surface?.canUndo??controller.canUndo));
+  publishData(canvas,'canRedo',String(surface?.canRedo??controller.canRedo));
+  publishData(canvas,'historyBusy',String(historyPending||surface?.busy===true));
+  publishData(canvas,'historyPatchHits',String(surface?.historyPatchHits??0));
+  publishData(canvas,'historyReplayFallbacks',String(surface?.historyReplayFallbacks??0));
+  publishData(canvas,'selectedTool',selectedTool);
+  publishData(canvas,'selectedPresetId',surface?.brushId??'未選択');
+  publishData(canvas,'selectedBlend',surface?.blendMode??'normal');
+  publishData(canvas,'eraserStrokes',String(controller.committedEraserStrokeCount));
   if(!qaMode)return;
   const data={display:surface?.displayDiagnostics??null,milestone:m09Mode?'M09':m08Mode?'M08':'M07',commit:(import.meta.env.VITE_COMMIT_SHA??'unknown'),backend:surface?.backend??'未取得',backendSelection:surface?.backendSelection??null,initializationError:surface?.initializationError??null,viewport:`${innerWidth}x${innerHeight}`,userAgent:navigator.userAgent,
     selectedTool,selectedPresetId:surface?.brushId??'未選択',selectedPresetName:surface?.brushName??'未選択',blendMode:surface?.blendMode??'normal',eraserType:surface?.eraserType,size:surface?.brushSize??0,
@@ -1599,8 +1637,9 @@ byId<HTMLButtonElement>('layerBatchToggle').onclick=()=>{
 byId<HTMLButtonElement>('layerBlendMode').onclick=editLayerBlend;
 const blendChoice=byId<HTMLSelectElement>('layerBlendChoice');
 blendChoice.replaceChildren(...LAYER_BLEND_MODES.map(mode=>new Option(layerBlendNames[mode],mode)));
-blendChoice.onchange=()=>{
-  const layer=controller.selectedLayer,mode=blendChoice.value as LayerBlendMode;
+blendChoice.onchange=()=>applyLayerBlend(blendChoice.value as LayerBlendMode);
+function applyLayerBlend(mode:LayerBlendMode){
+  const layer=controller.selectedLayer;
   if(!LAYER_BLEND_MODES.includes(mode)||blendChoice.disabled)return;
   changeLayer('合成モードを'+layerBlendNames[mode]+'に変更しました。',tx=>tx.setLayerBlend(layer.id,{
     ...(layer.blend??{space:'encoded',seed:parseInt(layer.id.slice(-8),16)>>>0}),mode,
@@ -1786,7 +1825,7 @@ function noteCheckpointOperations(operations:readonly SemanticOperation[]){
 }
 async function createProjectionCheckpoint(){
   if(projectionCheckpointBusy||!surface||!documentReady){if(documentReady)scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
-  if(historyPending||geometryBusy||surface.interacting){scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
+  if(persistence.state.saving||historyPending||geometryBusy||surface.interacting){scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
   const activeSurface=surface,revisionId=controller.document.head,operations=checkpointOperations.slice(),fullSeed=checkpointNeedsFullSeed;projectionCheckpointBusy=true;
   try{
     const delta=await activeSurface.captureProjectionDelta(revisionId,fullSeed?undefined:operations);
@@ -1835,6 +1874,19 @@ function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentControl
  else{byId('colorSampleLoupe').hidden=true;foreground.begin();foreground.commit(color);byId('status').textContent='キャンバスから '+hex(foreground.current)+' を取得しました。';if(!holdingColorKey&&selectedTool==='eyedropper')restoreDrawingTool();}
  });
  drawing.onStrokeComparison=strokeComparisonListener;
+ drawing.brushBlockedReason=()=>activeCanvasTool==='smartFill'
+   ?'塗りの操作中です。塗り方を選ぶか、線を描くには「描く」に戻ってください。':null;
+ drawing.onDrawingLayerNeeded=()=>{
+   if(surface!==drawing||!documentReady||activeCanvasTool||document.querySelector('dialog[open]'))return;
+   const doc=controller.document,head=doc.head,layer=controller.selectedLayerId;
+   void appChoose('このレイヤーには直接描けません。元の内容を残して描きますか？',[
+     {value:'add',label:'上に描画レイヤーを追加'},
+   ]).then(choice=>{
+     if(choice!=='add'||surface!==drawing||!documentReady||controller.document!==doc||
+       doc.head!==head||controller.selectedLayerId!==layer||activeCanvasTool)return;
+     byId('addLayer').click();
+   }).catch(studioFailure);
+ };
  drawing.onInputInterrupted=async()=>{
    if(surface!==drawing||!documentReady)return false;
    const root=documentController.document.root;
@@ -1884,6 +1936,11 @@ function applyInputPreferences(drawing:BrushSurface){
 surface=makeSurface();
 function updateViewControls(){const state=surface?.viewState;if(!state)return;
   const zoom=byId<HTMLInputElement>('zoomPercent'),zoomValue=String(Math.round(state.zoom*1000)/10);if(zoom.value!==zoomValue)zoom.value=zoomValue;
+  const badge=document.getElementById('studioZoom');
+  if(badge&&badge.lastElementChild&&badge.lastElementChild.textContent!==zoomValue+'%'){
+    badge.lastElementChild.textContent=zoomValue+'%';
+    badge.ariaLabel='表示倍率と回転　'+zoomValue+'%';
+  }
   const angle=byId<HTMLInputElement>('angleDegree'),angleValue=String(Math.round(state.rotation*180/Math.PI*10)/10);if(angle.value!==angleValue)angle.value=angleValue;
   for(const [id,on] of [['flipH',state.flipX],['flipV',state.flipY]] as const){const button=byId<HTMLButtonElement>(id),value=String(on);if(button.getAttribute('aria-pressed')!==value)button.setAttribute('aria-pressed',value);}
   const tile=byId<HTMLInputElement>('seamless');if(tile)tile.checked=state.seamless;
@@ -2104,8 +2161,9 @@ function updateContextBar(){
   },controller.layers.map(item=>({id:item.id,name:item.name})));
   tool.textContent=translateUi('道具')+': '+(fill?'塗りつぶし':wet?wet.tool:contextToolLabels[activeCanvasTool]??(selectedTool==='eraser'?'消しゴム':selectedTool==='eyedropper'?'スポイト':(surface?.brushName??'ブラシ')+(inputPreferences.paintBehind?'（背面）':'')));
   layer.textContent=fill?'塗り先: '+fill.destination:wet?.separate?'描画先: 新規レイヤー':translateUi('描画先')+': '+(active?controller.selectedLayer.name:'作品なし');
+  studioRefresh?.();
   const selected=surface?.selectedRectangle;
-  selection.textContent=selected?'選択: '+Math.round(selected.width)+'×'+Math.round(selected.height):c06Selection?.active()?'選択範囲あり':'選択なし';
+  selection.textContent=selected?'選択: '+Math.round(selected.width)+'×'+Math.round(selected.height):c06Selection?.active()?(c06Selection.hasArea()?'選択範囲あり':'選択範囲は空'):'選択なし';
   byId('c04ContextPending').textContent=historyPending?'履歴を反映中':
     wet?.pending?'混色を確定中':surface?.inputActive?'描画中':surface?.busy?'線の反映中':
     geometryBusy?'変更を処理中':surface?.hasCanvasEditPreview?'操作候補・未確定':fill?.pending?'塗り候補・未確定':surface?.selectingRectangle?'範囲を指定中':'';
@@ -2119,6 +2177,7 @@ byId<HTMLButtonElement>('c04ContextTool').onclick=()=>{
 byId<HTMLButtonElement>('c04ContextLayer').onclick=()=>shellUi.setLayerPage(true);
 byId<HTMLButtonElement>('c04ContextSelection').onclick=()=>byId<HTMLButtonElement>('selection').click();
 byId<HTMLButtonElement>('c04ContextReference').onclick=()=>{
+  if(activeCanvasTool==='smartFill'||activeCanvasTool==='smudge')shellUi.openBox('documentBox');
   if(activeCanvasTool==='smartFill')fillPanel?.focusReference();
   else if(activeCanvasTool==='smudge')wetTools?.focusReference();
   else byId('openEyedropperSettings').click();
@@ -2158,7 +2217,7 @@ function leaveCanvasTool(){
  if(activeCanvasTool==='selection')c06Selection?.stop();
  if(activeCanvasTool==='smudge')wetTools?.stop();
  if(activeCanvasTool==='smartFill')fillPanel?.stop();
- if(activeCanvasTool==='shapes'||activeCanvasTool==='rulers'||activeCanvasTool==='pixels')surface?.setCanvasEditGesture(null);
+ if(activeCanvasTool==='trail'||activeCanvasTool==='shapes'||activeCanvasTool==='rulers'||activeCanvasTool==='pixels')surface?.setCanvasEditGesture(null);
  const tools=byId('documentBoxBody');
  if(activeCanvasTool)tools.querySelector<HTMLDetailsElement>('[data-tool-panel="'+(activeCanvasTool==='move'?'transform':activeCanvasTool)+'"]')?.removeAttribute('open');
  delete tools.dataset.activeToolPanel;
@@ -2197,7 +2256,7 @@ document.addEventListener('keyup',event=>{if(event.key==='Alt')releaseColorHold(
 window.addEventListener('blur',releaseColorHold);
 byId('eyedropper').onclick=activateEyedropper;
 byId<HTMLSelectElement>('colorSampleSource').onchange=()=>{eyedropperSettings.apply();if(selectedTool==='eyedropper'){surface?.setEyedropper(true,eyedropperSettings.options().source);}updateContextBar();};
-addEventListener('keydown',e=>{if(e.key.toLowerCase()!=='i'||e.altKey||e.ctrlKey||e.metaKey||e.repeat||(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable]')))return;e.preventDefault();if(selectedTool==='eyedropper')restoreDrawingTool();else activateEyedropper();});
+addEventListener('keydown',e=>{if(e.key.toLowerCase()!=='i'||e.altKey||e.ctrlKey||e.metaKey||e.repeat||(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable],[role=combobox]')))return;e.preventDefault();if(selectedTool==='eyedropper')restoreDrawingTool();else activateEyedropper();});
 
 function currentBrushCatalog(){
  const catalog=brushPresets.all(builtInBrushes);
@@ -3375,7 +3434,7 @@ function bindHistoryButton(id:string,direction:'undo'|'redo'){
 }
 bindHistoryButton('undo','undo');bindHistoryButton('compactUndo','undo');bindHistoryButton('redo','redo');bindHistoryButton('compactRedo','redo');
 
-function isTextEditingTarget(target:EventTarget|null){if(!(target instanceof HTMLElement))return false;if(target.isContentEditable||target instanceof HTMLTextAreaElement||target instanceof HTMLSelectElement)return true;if(target instanceof HTMLInputElement){return !['button','checkbox','radio','range','submit','reset'].includes(target.type);}return false;}
+function isTextEditingTarget(target:EventTarget|null){if(!(target instanceof HTMLElement))return false;if(target.closest('[role=combobox]')||target.isContentEditable||target instanceof HTMLTextAreaElement||target instanceof HTMLSelectElement)return true;if(target instanceof HTMLInputElement){return !['button','checkbox','radio','range','submit','reset'].includes(target.type);}return false;}
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&e.defaultPrevented)return;
   if(isTextEditingTarget(e.target)||e.altKey)return;
@@ -3981,7 +4040,9 @@ async function saveWork(asCopy=false){
     : drawing.hasUncommittedInput?drawing.saveBoundary():undefined;
   byId('status').textContent='作品ファイルを作成しています。';
   try{
-    const result=await persistence.save(document,layer,asCopy,pending,drawing.selectedRectangle);
+    const result=await persistence.save(document,layer,asCopy,pending,drawing.selectedRectangle,step=>{
+      byId('saveState').dataset.step=step;
+    });
     byId('status').textContent=explicitSaveStatus(result.output,result.verified,asCopy,formatFileSize(result.byteLength));
     accessibilityFeedback();
   }catch(error){
@@ -3989,6 +4050,7 @@ async function saveWork(asCopy=false){
     byId('status').textContent=error instanceof DOMException&&error.name==='AbortError'
       ?'保存をキャンセルしました。':'作品ファイルを保存できませんでした。'+(error instanceof Error?error.message:String(error));
   }
+  finally{delete byId('saveState').dataset.step;}
   updateQa();
 }
 byId('save').onclick=()=>{void saveWork();};
@@ -4112,7 +4174,7 @@ byId<HTMLButtonElement>('rasterExportPresetRemove').onclick=()=>{
   catch(error){byId('exportStatus').textContent=error instanceof Error?error.message:String(error);}
 };
 updateExportOptions();
-byId<HTMLButtonElement>('exportImage').onclick=()=>{
+function showStudioExport(){
   if(!documentReady)return;
   byId('exportStatus').textContent='';
   clearRasterComparison();refreshRasterPresets();profileRequest++;
@@ -4132,6 +4194,7 @@ byId<HTMLButtonElement>('exportImage').onclick=()=>{
   syncPositionLabel(true);
   exportDialog.showModal();
 };
+byId<HTMLButtonElement>('exportImage').onclick=showStudioExport;
 const exportSeparateLayers=document.createElement('button');exportSeparateLayers.type='button';
 exportSeparateLayers.textContent='レイヤーを別々の画像に書き出す';
 byId('exchangeExport').before(exportSeparateLayers);
@@ -4153,8 +4216,10 @@ async function captureRasterExport(){
   const scale=byId<HTMLInputElement>('exportPixelScale');
   if(!scale.value||!scale.validity.valid)throw Error('整数倍の拡大率は1〜8で指定してください。');
   if(exportIncludeIcc.checked&&needsOutputIcc&&!outputIcc)throw Error('出力用のRGB ICCを選んでください。');
+  const drawing=surface;
   await historyNavigation?.barrier();
-  if(controller.document!==artwork||!exportDialog.open)throw Error('書き出し対象が変わりました。');
+  if(drawing?.hasPendingStrokes)await drawing.settleStrokes();
+  if(surface!==drawing||controller.document!==artwork||!exportDialog.open)throw Error('書き出し対象が変わりました。');
   const solo=surface?.inspectedLayer;
   if(scope==='solo'&&!solo)throw Error('単独表示を切り替えたため、書き出し範囲を選び直してください。');
   const selection=scope==='selection'?c06Selection?.active():null;
@@ -4527,10 +4592,14 @@ function macroExecutor(id:string):(()=>void|Promise<void>)|null{
     if(controller.document!==artwork||surface!==drawing)throw Error('作品が切り替わりました。');
   };
   if(id.startsWith('brush:'))return ()=>{
-    ready();const preset=id.slice(6);
-    if(!surface!.brushes.some(brush=>brush.id===preset))throw Error('このブラシはもうありません。');
+    // A released stroke owns its preset and may still be presenting. Use the
+    // same input gate as the brush picker, without blocking on those GPU jobs.
+    if(!documentReady||!surface||surface.inputActive||historyPending||geometryBusy||documentActivationPending)
+      throw Error('今の操作が終わってからブラシを切り替えてください。');
+    const preset=id.slice(6);
+    if(!surface.brushes.some(brush=>brush.id===preset))throw Error('このブラシはもうありません。');
     selectPreset(preset);
-    if(surface!.brushId!==preset)throw Error('ブラシを切り替えられませんでした。');
+    if(surface.brushId!==preset)throw Error('ブラシを切り替えられませんでした。');
   };
   if(id==='guideEnabled')return ()=>{
     ready();const field=byId<HTMLInputElement>(id);field.checked=!field.checked;refreshGuideSettings();
@@ -6049,6 +6118,42 @@ c04Commands.registerProvider(()=>[{
   availability:()=>documentReady?null:'先に作品を開いてください。',
   execute:()=>{shellUi.openBox('effectsBox');rasterEffectPanel.open();}
 }]);
+// Search and quick slots resolve the same catalog and document as the panels.
+const studioReady=()=>documentReady?null:'先に作品を開いてください。';
+const studioCatalog=[
+ ...Object.entries(rasterEffects).map(([kind,effect])=>({
+   id:'filter:'+kind,label:effect.label+' を選ぶ',category:'画像効果',
+   aliases:['フィルター',effect.id,...effect.parameters.map(p=>p.label)].join(' '),
+   availability:studioReady,
+   execute:()=>{shellUi.openBox('effectsBox');rasterEffectPanel.open(kind as RasterEffect);}
+ })),
+ ...LAYER_BLEND_MODES.map(mode=>({
+   id:'blend:'+mode,label:'合成を「'+layerBlendNames[mode]+'」に変更',category:'レイヤー',
+   aliases:'合成モード '+mode,
+   availability:()=>studioReady()??(blendChoice.disabled?'変更できるレイヤーを選んでください。':null),
+   execute:()=>applyLayerBlend(mode)
+ })),
+ ...Object.entries({
+   links:'リンク画像・埋め込みの編集',proof:'印刷時の色を確認する',works:'作品一覧で検索・整理する',protection:'保存と自動保護の状態を確認する',
+   presets:'登録した図形・定規を配置する',workTime:'作業時間を確認・補正する',batch:'複数の作品を一括出力する',
+   document:'作品・キャンバスの設定',export:'画像・交換形式を書き出す',clipboard:'コピーと貼り付けの設定',
+   rulers:'定規とガイドの編集',shapes:'絵の上で図形を作る',
+   stroke:'直前の一筆を調整・分離・定規にする',test:'試し描きで筆を調整',pick:'絵からレイヤーを選ぶ',
+   trail:'絵をなぞって配色を拾う',gradient:'絵の上でグラデーションを作る',all:'全選択',invert:'選択範囲を反転',undoSelection:'選択だけ元に戻す',redoSelection:'選択だけやり直す',
+   text:'文字の編集',vector:'ベクターの編集',history:'履歴から取り出す'
+ }).map(([id,label])=>({
+   id:'studio:'+id,label,category:'制作',aliases:'直接操作',
+   availability:()=>studioReady()??(id==='stroke'&&!surface?.correctionStroke?'編集できる一筆がありません。':null),
+   execute:()=>studioCommand(id)
+ }))
+];
+c04Commands.registerProvider(()=>{
+ const visible=new Set(Array.from(byId<HTMLSelectElement>('brush').options,o=>o.value));
+ return [...studioCatalog,...(surface?.brushes??[]).filter(b=>!visible.has(b.id)).map(b=>({
+   id:'brush:'+b.id,label:b.name,category:'ブラシ',aliases:'筆 ペン プリセット',
+   availability:studioReady,execute:macroExecutor('brush:'+b.id)!,completion:true
+ }))];
+});
 const imageAssist=installImageAssist(byId('effectsBoxBody'),async kind=>{
   const artwork=controller.document,drawing=surface;
   if(!drawing||!documentReady)throw Error('作品を開いてください。');
@@ -6368,4 +6473,217 @@ if(perfMode){
   if(receipt){const up=historyInputs.findLast(x=>x.phase==='up'&&x.button===receipt.button&&x.at<=receipt.at),visibility=data?.handoff.historyVisibility.findLast(x=>x.direction==='undo'&&x.at<=receipt.at);byId('performanceReadout').textContent+='\n取り消しの受付まで：'+value(receipt.at-receipt.eventAt)+' ms';if(up&&visibility)byId('performanceReadout').textContent+='\n線の表示を消す指示まで：'+value(visibility.invalidatedAt-up.at)+' ms';}
   if(byId<HTMLDetailsElement>('performanceRawDetails').open)byId('performanceRaw').textContent=JSON.stringify({backend:surface?.backend,...data,historyInputs,historyNavigation:historyNavigation?.diagnostics,checkpointErrors},null,2);
  },500);
+}
+
+import {installActionBar} from './ui/actionBar';
+import {showTrail,trailPoints} from './color/trail';
+import type {RGB,ColorSource} from './color/model';
+
+function offerPalette(colors:RGB[],source:ColorSource|null){
+ showTrail(foreground,colors,source,values=>startGradient(values));
+}
+document.addEventListener('studio:palette',event=>{
+ const {colors,source}=(event as CustomEvent).detail;
+ offerPalette(colors,source);
+});
+function startGradient(colors?:string[]){
+ beginDirectTool('shapes',()=>byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new CustomEvent('studio:gradient',{detail:colors})));
+}
+function pickColorTrail(){
+ const drawing=surface,doc=controller.document;
+ if(!drawing||drawing.inputActive)return;
+ leaveCanvasTool();
+ drawing.panTool=false;drawing.setEyedropper(false);drawing.setSelectionMode(false);
+ drawing.configureSample(eyedropperSettings.options());
+ const composite=eyedropperSettings.options().source==='composite';
+ activeCanvasTool='trail';reflectRailTool();
+ if(document.body.classList.contains('workspace-sheet'))shellUi.close();
+ const head=doc.head,request=++canvasToolRequest;
+ const finish=()=>{if(request===canvasToolRequest&&activeCanvasTool==='trail'&&surface===drawing){leaveCanvasTool();reflectRailTool();}};
+ drawing.setCanvasEditGesture({path:true,width:2,color:'#7384ff',cancel:finish,complete:points=>{
+   void (async()=>{
+     const sampled=await Promise.all(trailPoints(points,drawing.viewState?.zoom??1).map(point=>drawing.readSampleArea(point)));
+     if(request!==canvasToolRequest||surface!==drawing||controller.document!==doc||head!==doc.head||activeCanvasTool!=='trail')return;
+     const colors=sampled.flatMap(c=>{
+       if(!c)return [];
+       const scale=composite&&c[3]?c[3]:255;
+       return [rgb(Math.min(1,c[0]!/scale),Math.min(1,c[1]!/scale),Math.min(1,c[2]!/scale))];
+     });
+     if(!colors.length)throw Error('採色できる場所をなぞってください。');
+     foreground.choose(colors.at(-1)!);
+     if(colors.length>1)offerPalette(colors,null);
+     byId('status').textContent=colors.length+'色を拾いました。';
+   })().catch(studioFailure).finally(finish);
+ }});
+ byId('status').textContent='絵をなぞって配色を拾います。タップすると1色を取ります。';
+}
+function beginDirectTool(id:string,start:()=>void){
+ selectCanvasTool(id,()=>{
+   start();
+   if(document.body.classList.contains('workspace-sheet'))shellUi.close();
+ });
+}
+function studioCommand(id:string){
+ if(!documentReady||!surface)return;
+ switch(id){
+   case 'paint':case 'erase':
+    selectPreset(id==='paint'?lastBrushPresetId:lastEraserPresetId);
+    if(document.body.classList.contains('workspace-sheet'))shellUi.close();
+    else shellUi.openBox('colorBox');
+    break;
+   case 'adjust':case 'filters':case 'colorAdjustment':case 'gradientMap':case 'imageAssist':
+     leaveCanvasTool();activeCanvasTool='adjust';reflectRailTool();shellUi.openBox('effectsBox');
+     if(id==='filters')rasterEffectPanel.open();
+     else if(id!=='adjust')void c04Commands.invokeAsync(id).then(r=>{if(!r.ok)studioFailure(r.reason);});
+     break;
+   case 'assets':case 'automation':case 'reference':shellUi.openBox(id+'Box');break;
+   case 'test':openSharedBrushTestPad();break;
+   case 'detail':if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
+    else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else shellUi.openBox('brushBox');break;
+   case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
+   case 'stroke':void editStudioStroke().catch(studioFailure);break;
+   case 'export':showStudioExport();break;
+   case 'eyedropper':activateEyedropper();break;
+   case 'auto':case 'single':case 'cross':case 'loop':
+     fillPanel?.reinterpret(id);studioRefresh?.();break;
+   case 'commitFill':void fillPanel?.apply();break;
+   case 'cancelFill':fillPanel?.cancel();break;
+   case 'mask':case 'moveFill':case 'shade':case 'light':case 'pour':
+     void usePaintedArea(id).catch(studioFailure);break;
+   case 'smartFill':beginDirectTool(id,()=>fillPanel?.open());break;
+   case 'selection':beginDirectTool(id,()=>c06Selection?.open());break;
+   case 'shapes':case 'rulers':selectCanvasTool(id,()=>{
+     if(id==='shapes')byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new Event('studio:shape'));
+   });break;
+   case 'gradient':startGradient();break;
+   case 'trail':pickColorTrail();break;
+   case 'repair':openCanvasTool('smartFill');fillPanel?.repair();break;
+   case 'workTime':
+     byId('documentInfoOpen').click();
+     if(documentInfoDialog.open)workTime.open();
+     break;
+   case 'protection':byId('fileActions').showPopover();break;
+   case 'proof':{
+     const artwork=controller.document;
+     openExchangePanel(artwork,()=>documentReady&&controller.document===artwork,c06Download,savedImagePosition(),true);
+     break;
+   }
+   case 'works':case 'batch':
+     if(homeUi&&!surface.inputActive){
+       byId('home').click();
+       byId('ihNavWorks').click();
+       if(id==='batch')homeUi.notify('作品にチェックを入れ、「一括出力」を選んでください。');
+     }
+     break;
+   case 'links':case 'presets':case 'text':case 'vector':{
+     shellUi.openBox('documentBox');
+     const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('[data-studio-panel='+id+']');
+     if(panel){panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'nearest'}));}
+     break;
+   }
+   case 'document':shellUi.openBox('documentBox');break;
+   case 'clipboard':{
+     shellUi.openBox('documentBox');
+     const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('.c06-clipboard-panel');
+     if(panel){panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'start'}));}
+     break;
+   }
+   case 'history':shellUi.openBox('historyBox');break;
+   case 'all':case 'invert':{
+     const {width,height}=controller.document.root;
+     c06Selection?.replaceActive(id==='all'?fullSelection(width,height):invertSelection(c06Selection.active()??fullSelection(width,height)));
+     break;
+   }
+   case 'clear':c06Selection?.clear();break;
+   case 'undoSelection':c06Selection?.undoSelection();break;
+   case 'redoSelection':c06Selection?.redoSelection();break;
+   case 'smudge':selectCanvasTool(id,()=>wetTools?.open());break;
+   case 'transform':case 'move':selectCanvasTool(id,()=>transformPanel?.open(Boolean(c06Selection?.active()),id==='move'));break;
+ }
+}
+if(!qaMode)studioRefresh=installActionBar(shellUi,{
+ run:studioCommand,
+ read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
+   parent:documentReady?controller.document.root.groupsForLayer(controller.selectedLayer.id).map(group=>group.name).join(' / '):'',
+   target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
+   fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
+});
+
+import {lineGuide,restyleStroke} from './interaction/lastResult';
+async function editStudioStroke(){
+ const drawing=surface,source=drawing?.correctionStroke,doc=controller.document;
+ if(!drawing||!source)throw Error('描いた直後の線で操作してください。');
+ const {record,layer,revision}=source;
+ const current=()=>surface===drawing&&controller.document===doc&&drawing.correctionStroke===source&&doc.head===revision;
+ const choice=await appChoose('この一筆',[
+  {value:'color',label:'描画色 '+hex(foreground.current)+' に変更'},
+  {value:'opacity',label:'濃さを変える'},{value:'separate',label:'別レイヤーへ分離'},
+  {value:'guide',label:'始点と終点から定規を作る'},{value:'brush',label:'筆を取り出す'},
+ ]);
+ if(!choice)return;
+ if(!current())throw Error('対象の線が変わりました。');
+ if(choice==='brush'){
+   if(record.version!==3)throw Error('この形式の筆は取り出せません。');
+   const pen=brushPresets.duplicate(structuredClone(record.foundation),record.foundation.name+'（一筆から）');
+   refreshBrushCatalog(pen.id);shellUi.openBox('brushBox');return;
+ }
+ const opacity=choice==='opacity'?await appPrompt('一筆の濃さ（0〜100%）',String(Math.round(record.preset.opacity*100)),{
+   required:true,validate:t=>Number.isFinite(+t)&&+t>=0&&+t<=100?null:'0〜100の数値を入力してください。'
+ }):null;
+ if(choice==='opacity'&&opacity===null)return;
+ if(drawing.hasPendingStrokes){
+   byId('status').textContent='線の反映を待っています…';
+   await drawing.settleStrokes();
+ }
+ await withClipboardAccess(async()=>{
+   if(!current())throw Error('直前の一筆が変わりました。');
+   if(choice==='guide'){
+     const tx=doc.begin('線から直線定規を作成');
+     tx.setArtworkGuides([...doc.root.artworkGuides,lineGuide(record)]);
+     controller.lastPersistenceHandoff=tx.commit().persistence;return 'edit';
+   }
+   const separate=choice==='separate',prior=doc.currentRevision.parentIds[0],target=doc.root.getLayer(layer);
+   if(!prior||target.locked||target.alphaLocked||target.editable||target.deformation||target.imageLink||target.lineRegions||
+      record.preset.blend!=='normal'||record.version!==3||record.context.paintBehind||record.context.alphaLocked)
+      throw Error('この線は元の画素を保ったまま編集できません。筆を取り出して描き直せます。');
+   if(separate&&(target.vectorMask||target.blend||target.opacity!==1||target.clipSourceId))
+     throw Error('マスクや合成・不透明度の影響を受ける線はそのまま分離できません。');
+   const previous=doc.revision(prior).root;
+   if(!previous.hasLayer(layer))throw Error('一筆前のレイヤーが見つかりません。');
+   const {width,height}=previous;
+   const color=choice==='color'?foreground.current:null;
+   if(color&&record.foundation.color.every((v,i)=>v===[color.r,color.g,color.b][i]))return 'read';
+   if(opacity!==null&&Number(opacity)/100===record.foundation.opacity)return 'read';
+   const edited=separate?record:restyleStroke(record,color,opacity===null?null:+opacity/100);
+   const base=await originalTransformPixels(doc,previous.getLayer(layer),prior);
+   const selection=source.selection?selectionAsLayerMask(source.selection):null;
+   const pixels=await replayBrushPasses([{selection,records:[edited]}],width,height,separate?new Uint8Array(width*height*4):base);
+   if(!current())throw Error('対象が変わったため編集を中止しました。');
+   const tx=separate?doc.begin('一筆を別レイヤーへ'):doc.beginAdjustment(revision,'一筆を再編集');
+   tx.replaceLayerRaster(layer,separate?base:pixels);
+   const selected=separate?tx.addRasterSnapshotAbove(layer,pixels,'取り出した一筆'):layer;
+   controller.lastPersistenceHandoff=tx.commit().persistence;
+   controller.selectLayer(selected);return 'edit';
+ });
+ if(choice==='guide'){rulerPanel?.refresh();studioCommand('rulers');}
+}
+function studioFailure(error:unknown){byId('status').textContent=error instanceof Error?error.message:String(error);}
+
+async function usePaintedArea(id:string){
+ if(!fillPanel||!c06Selection||activeCanvasTool!=='smartFill')return;
+ fillPanel.takeArea();
+ if(id==='moveFill')studioCommand('transform');
+ else if(id==='pour')studioCommand('gradient');
+ else if(id==='mask'){studioCommand('paint');byId('status').textContent='塗った面を選択しました。';}
+ else{
+   const light=id==='light',label=light?'光':'影',doc=controller.document,head=doc.head,layer=controller.selectedLayerId;
+   await withClipboardAccess(async()=>{
+     if(doc!==controller.document||head!==doc.head||controller.selectedLayerId!==layer)throw Error('レイヤーが変わりました。');
+     const tx=doc.begin(label+'を塗った面に追加');
+     const added=tx.addRasterLayerAbove(layer);tx.renameLayer(added,label);
+     tx.setLayerBlend(added,{mode:light?'screen':'multiply',space:'encoded',seed:1});
+     controller.lastPersistenceHandoff=tx.commit().persistence;controller.selectLayer(added);return 'edit';
+   });
+   studioCommand('paint');byId('status').textContent=label+'のレイヤーを追加しました。塗った面を選択中です。';
+ }
 }

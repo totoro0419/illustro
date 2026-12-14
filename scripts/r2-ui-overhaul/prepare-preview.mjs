@@ -2,7 +2,8 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import '../prepare-r2-preview.mjs';
 
 const baseNamespace = 'illustro-r2-preview';
-const namespace = 'illustro-r2-ui-overhaul';
+const studio = process.argv.includes('--action-workspace-editor');
+const namespace = studio?'illustro-action-workspace-editor':'illustro-r2-ui-overhaul';
 for (const file of [
   'src/persistence/workLibrary.ts', 'src/persistence/persistence.worker.ts',
   'src/export/rasterPresets.ts', 'src/assets/library.ts',
@@ -27,4 +28,4 @@ const historyName="'illustro-tile-history'";
 if(history.split(historyName).length!==3)throw Error('Unexpected brush history storage markers');
 writeFileSync(tileHistory,history.replaceAll(historyName,"'"+namespace+"-tile-history'"));
 const html = 'apps/editor/index.html';
-writeFileSync(html,readFileSync(html,'utf8').replace('Illustro R2 preview — 開発中','Illustro R2 — UI改善版'));
+writeFileSync(html,readFileSync(html,'utf8').replace('Illustro R2 preview — 開発中',studio?'Illustro — 制作画面':'Illustro R2 — UI改善版'));

@@ -1,3 +1,6 @@
+import {installSettingBindings} from './settingBindings';
+import {blendArtworkPixel} from '@illustro/brush-rt';
+import {LAYER_BLEND_MODES} from '@illustro/core';
 import {icon} from './icons';
 import './workspaceControls.css';
 
@@ -28,6 +31,8 @@ function bindSelect(select: HTMLSelectElement) {
   list.setAttribute('popover', 'auto');
   select.after(trigger, list);
   select.classList.add('workspace-choice-source');
+  // Existing commands focus the model control. Forward to the visible editor.
+  select.focus = options => trigger.focus(options);
   select.tabIndex = -1;
   select.setAttribute('aria-hidden', 'true');
 
@@ -81,6 +86,20 @@ function bindSelect(select: HTMLSelectElement) {
       item.setAttribute('aria-selected', String(option.selected));
       item.setAttribute('aria-disabled', String(!usable(option)));
       item.textContent = option.label;
+      if (select.id==='layerBlendChoice') {
+        const mode=LAYER_BLEND_MODES.find(m=>m===option.value);
+        if(mode){
+          const sample=document.createElement('canvas');sample.width=54;sample.height=18;sample.ariaHidden='true';
+          const ctx=sample.getContext('2d')!,img=ctx.createImageData(54,18);
+          const pixel=new Uint8ClampedArray(4),ink=new Uint8Array([226,108,56,255]);
+          for(let y=0;y<18;y++)for(let x=0;x<54;x++){
+            pixel.set(x<18?[52,67,108,255]:x<36?[113,158,188,255]:[228,225,210,255]);
+            if(Math.abs(y-9+Math.sin(x/10)*4)<5)blendArtworkPixel(pixel,0,ink,.88,{mode,space:'encoded',seed:1},x,y);
+            img.data.set(pixel,(y*54+x)*4);
+          }
+          ctx.putImageData(img,0,0);item.append(sample);
+        }
+      }
       item.onpointerdown = event => { if (event.pointerType === 'mouse') event.preventDefault(); };
       item.onclick = () => choose(index);
       return [item];
@@ -96,10 +115,10 @@ function bindSelect(select: HTMLSelectElement) {
     const below = bottom - rect.bottom - 8;
     const above = rect.top - top - 8;
     const upwards = below < 220 && above > below;
-    const width = Math.min(right - left - 16, Math.max(rect.width, 190));
+    const width = Math.min(right - left - 16, Math.max(rect.width,select.id==='layerBlendChoice'?254:190));
     list.style.width = width + 'px';
     list.style.left = Math.max(left + 8, Math.min(rect.left, right - width - 8)) + 'px';
-    list.style.maxHeight = Math.max(32, upwards ? above : below) + 'px';
+    list.style.maxHeight = Math.min(480,Math.max(32,(upwards ? above : below)-4)) + 'px';
     list.style.top = (upwards ? Math.max(top + 8, rect.top - list.offsetHeight - 4) : rect.bottom + 4) + 'px';
   };
   const open = () => {
@@ -129,7 +148,8 @@ function bindSelect(select: HTMLSelectElement) {
     const indices = choices.flatMap((choice, index) => usable(choice) ? [index] : []);
     if (!indices.length) return;
     const key = event.key;
-    if (key === 'Escape' && opened()) {
+    if (key === "Escape" && opened()) {
+      event.stopPropagation();
       event.preventDefault();
       list.hidePopover();
       return;
@@ -308,6 +328,7 @@ function bindRange(range: HTMLInputElement) {
 }
 
 export function installWorkspaceControls() {
+  installSettingBindings();
   window.addEventListener('resize', () =>
     document.querySelector<HTMLElement>('.workspace-options:popover-open')?.hidePopover());
   const bound = new WeakSet<Element>();

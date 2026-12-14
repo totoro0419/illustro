@@ -175,7 +175,28 @@ export function installAssetPanel(opts:PanelOptions){
         thumbnail.dataset.assetThumbnail=item.id;thumbnail.setAttribute('aria-hidden','true');
         head.append(thumbnail);thumbnails.observe(thumbnail);
       }
-      head.append(h);
+      const row=document.createElement('div');row.className='c05-asset-title';
+      row.append(h);
+      if(!item.deleted){
+        const star=button(item.favorite?'★':'☆',()=>void run(async()=>{
+          const index=visible.findIndex(entry=>entry.id===item.id);
+          await updateAsset(item.id,{favorite:!item.favorite});
+          const restore=document.activeElement===star;
+          await refresh();
+          status.textContent='「'+item.name+'」をお気に入り'+(item.favorite?'から外しました。':'に追加しました。');
+          if(!restore||document.activeElement!==document.body)return;
+          const stars=[...results.querySelectorAll<HTMLButtonElement>('[data-favorite-id]')];
+          const focus=stars.find(entry=>entry.dataset.favoriteId===item.id)??stars[index]??stars.at(-1)
+            ??filter.parentElement?.querySelector<HTMLButtonElement>('.workspace-choice')??filter;
+          focus.focus();
+        }),'c05-favorite');
+        star.dataset.favoriteId=item.id;
+        star.setAttribute('aria-label',item.name+'のお気に入り');
+        star.setAttribute('aria-pressed',String(item.favorite));
+        star.title=item.favorite?'お気に入り解除':'お気に入りに追加';
+        row.append(star);
+      }
+      head.append(row);
       if(selectedAsset===item.id)head.append(meta);
       const useRoute=materialUseRoute(item);
       if(selectedAsset===item.id&&(useRoute==='brush-tip'||useRoute==='brush-texture')){
@@ -205,9 +226,6 @@ export function installAssetPanel(opts:PanelOptions){
           const copy=await duplicateAsset(item.id);status.textContent='「'+copy.name+'」を複製しました。';await refresh();
         })));
         managementActions.append(button('新版を保存',()=>chooseNewVersion(item)));
-        managementActions.append(button(item.favorite?'★ お気に入り解除':'☆ お気に入り',()=>void run(async()=>{
-          await updateAsset(item.id,{favorite:!item.favorite});await refresh();
-        })));
         managementActions.append(button(item.hidden?'再表示':'非表示',()=>void run(async()=>{
           await updateAsset(item.id,{hidden:!item.hidden});await refresh();
         })));

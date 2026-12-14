@@ -13,9 +13,8 @@ const hueLimits=[15,43,66,93,148,182,214,252,292,342,361];
 const id=<T extends HTMLElement>(name:string)=>document.getElementById(name) as T;
 const button=(label:string,action:string,cls='')=>'<button type="button" class="'+cls+'" data-color-action="'+action+'">'+label+'</button>';
 
-/** Familiar two-view Color/Palette panel with a compact Classic/Orbit selector. */
 export function colorSettingsMarkup(){
- return '<div id="workspaceColorSettings"><label>色相環の表示形式 <select id="colorPickerMode" aria-label="色選択の表示モード" title="色選択の表示モード"><option value="classic">クラシック</option><option value="orbit">オービット</option></select></label></div>'+
+ return '<div id="workspaceColorSettings"></div>'+
  '<div class="c04-secondary-color"><label>背景の色 <input id="c04BackgroundColor" type="color" value="#FFFFFF" aria-label="背景色を選ぶ"></label><button id="c04SwapColor" type="button">描画色と交換</button></div>'+
  '<button type="button" id="openEyedropperSettings">スポイトの設定</button>';
 }
@@ -31,12 +30,7 @@ export function colorMarkup():string {
   '<button type="button" id="colorShowPalette" role="tab" aria-controls="colorPaletteScreen" aria-selected="false" tabindex="-1">パレット</button>'+
  '</div>'+
  '<section id="colorScreen" role="tabpanel" aria-labelledby="colorShowColor" class="color-primary">'+
-  '<div class="color-picker" id="colorPicker">'+
-   '<div id="colorRing" class="color-ring" role="slider" tabindex="0" aria-label="色相" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"></div>'+
-   '<i id="colorHueMarker" class="color-ring-marker" aria-hidden="true"></i>'+
-   '<div id="colorPlane" class="color-plane" role="group" aria-label="彩度と明度"><div class="color-plane-white"></div><div class="color-plane-black"></div><i id="colorSvMarker" class="color-sv-marker"></i></div>'+
-  '</div>'+
-  '<div id="colorOrbitPicker" class="color-orbit-picker" hidden aria-label="オービット色選択">'+
+  '<div id="colorOrbitPicker" class="color-orbit-picker" aria-label="オービット色選択">'+
    '<div id="colorOrbitPlane" class="color-orbit-plane" role="group" aria-label="彩度・明るさの調整"><div class="color-orbit-white"></div><div class="color-orbit-black"></div><span id="colorOrbitSvMarker" class="color-orbit-sv-marker" aria-hidden="true"></span></div>'+
    '<canvas id="colorOrbitWheel" class="color-orbit-wheel" role="slider" tabindex="0" width="640" height="320" aria-label="色相。短くタップして表示中の色を選択。円周をなぞって回転、手前は左右スライド" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"></canvas>'+
    '<svg id="colorOrbitHueBackHit" class="color-orbit-hue-hit color-orbit-hue-back" viewBox="0 0 '+ORBIT_WHEEL.width+' '+ORBIT_WHEEL.height+'" preserveAspectRatio="none" aria-hidden="true">'+
@@ -90,14 +84,11 @@ export function installColorPanel(state:ForegroundColor,options:{onPickTool:()=>
  // coordinate separately when Value reaches zero.
  let saturationMemory=rgbToHsv(state.current).s,orbitStartSaturation=saturationMemory;
  const current=id<HTMLElement>('colorCurrent'),code=id<HTMLOutputElement>('colorCode'),name=id<HTMLElement>('colorName'),
-  ring=id<HTMLElement>('colorRing'),plane=id<HTMLElement>('colorPlane'),hexField=id<HTMLInputElement>('colorHex'),
+hexField=id<HTMLInputElement>('colorHex'),
   notice=id<HTMLElement>('colorActionNotice'),
   colorScreen=id<HTMLElement>('colorScreen'),paletteScreen=id<HTMLElement>('colorPaletteScreen'),
   showColor=id<HTMLButtonElement>('colorShowColor'),showPalette=id<HTMLButtonElement>('colorShowPalette');
- const classicPicker=id<HTMLElement>('colorPicker'),orbitPicker=id<HTMLElement>('colorOrbitPicker'),
-  modeSelect=id<HTMLSelectElement>('colorPickerMode');
- const readStoredMode=()=>{try{return localStorage.getItem('illustro-color-picker-mode');}catch{return null;}};
- let pickerMode:'classic'|'orbit'='classic';
+ const orbitPicker=id<HTMLElement>('colorOrbitPicker');
  const orbit=installOrbitPicker(orbitPicker,{
   getHue:()=>hueMemory,
   getSv:()=>{const c=rgbToHsv(state.current);return {s:c.v<=1e-7?saturationMemory:c.s,v:c.v};},
@@ -105,20 +96,12 @@ export function installColorPanel(state:ForegroundColor,options:{onPickTool:()=>
   begin:()=>{orbitStartSaturation=saturationMemory;state.begin();},
    commit:()=>state.commit(),cancel:()=>{saturationMemory=orbitStartSaturation;state.cancel();},
  });
- function setPickerMode(mode:'classic'|'orbit',store=true){
-  pickerMode=mode;classicPicker.hidden=mode!=='classic';orbitPicker.hidden=mode!=='orbit';id('colorOrbitHint').hidden=orbitPicker.hidden===true;
-  modeSelect.value=mode;
-  const color=rgbToHsv(state.current);
-  if(mode==='orbit')orbit.reflect(hueMemory,color.v<=1e-7?saturationMemory:color.s,color.v);
-  if(store){try{localStorage.setItem('illustro-color-picker-mode',mode);}catch{/* browser storage may be restricted */}}
- }
- modeSelect.onchange=()=>setPickerMode(modeSelect.value==='orbit'?'orbit':'classic');
- setPickerMode(readStoredMode()==='classic'?'classic':'orbit',false);
  let channelEditing=false,editingHex=false;
  const selectScreen=(next:'color'|'palette',focus=false)=>{
   colorScreen.hidden=next!=='color';paletteScreen.hidden=next!=='palette';
   showColor.setAttribute('aria-selected',String(next==='color'));showPalette.setAttribute('aria-selected',String(next==='palette'));
   showColor.tabIndex=next==='color'?0:-1;showPalette.tabIndex=next==='palette'?0:-1;
+  if(next==='color')orbit.request();
   if(focus)(next==='color'?showColor:showPalette).focus();
  };
  showColor.onclick=()=>selectScreen('color');showPalette.onclick=()=>selectScreen('palette');
@@ -146,13 +129,7 @@ export function installColorPanel(state:ForegroundColor,options:{onPickTool:()=>
   const opacityNumber=id<HTMLInputElement>('c04ColorOpacityNumber');
   if(document.activeElement!==opacityNumber)opacityNumber.value=String(opacity);
   id<HTMLElement>('colorBoxSummary').textContent=hex(c);
-  plane.style.setProperty('--pure',hex(hsvToRgb(hueMemory,1,1)));
-  const angle=hueMemory*Math.PI/180,hue=id<HTMLElement>('colorHueMarker');
-  hue.style.left=(50+45.5*Math.cos(angle))+'%';hue.style.top=(50+45.5*Math.sin(angle))+'%';
-  const marker=id<HTMLElement>('colorSvMarker');marker.style.left=(displayS*100)+'%';marker.style.top=((1-hsv.v)*100)+'%';
-  ring.setAttribute('aria-valuenow',String(Math.round(hueMemory)%360));
-  ring.setAttribute('aria-valuetext',en?'Hue '+Math.round(hueMemory)+' degrees':'色相 '+Math.round(hueMemory)+'度');
-  if(pickerMode==='orbit')orbit.reflect(hueMemory,displayS,hsv.v);
+  orbit.reflect(hueMemory,displayS,hsv.v);
   if(document.activeElement!==hexField)hexField.value=hex(c);
   if(!channelEditing)updateChannels();
   // Preview can fire on every pointer move. Touch only chips whose selected
@@ -184,7 +161,7 @@ export function installColorPanel(state:ForegroundColor,options:{onPickTool:()=>
   if(event.key==='Enter'){event.preventDefault();if(finishOpacity())opacityNumeric.blur();}
   if(event.key==='Escape'){event.preventDefault();opacityNumeric.value=String(Math.round(state.opacity*100));opacityStatus.textContent='';opacityNumeric.blur();}
  };
- current.onclick=()=>{(pickerMode==='orbit'?id<HTMLElement>('colorOrbitWheel'):ring).focus({preventScroll:true});};
+ current.onclick=()=>id<HTMLElement>('colorOrbitWheel').focus({preventScroll:true});
  id<HTMLInputElement>('c04BackgroundColor').onchange=event=>{const next=fromHex((event.target as HTMLInputElement).value);if(next)state.setBackground(next);};
  id<HTMLButtonElement>('c04SwapColor').onclick=()=>state.swapBackground();
  const commitHex=()=>{if(!editingHex)return;const parsed=fromHex(hexField.value);
@@ -196,45 +173,6 @@ export function installColorPanel(state:ForegroundColor,options:{onPickTool:()=>
  hexField.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();editingHex=false;state.cancel();hexField.value=hex(state.current);id('colorHexError').textContent='';hexField.blur();}else if(e.key==='Enter'){e.preventDefault();commitHex();hexField.blur();}});
  hexField.addEventListener('blur',commitHex);
  // Use inverse 45-degree rotation for the ibisPaint-style HSB diamond.
- let pointer:number|null=null,part:'ring'|'plane'|null=null;
- const picker=id<HTMLElement>('colorPicker');
- function movePicker(e:PointerEvent){
-  if(pointer!==e.pointerId||!part)return;
-  if(part==='ring'){
-   const r=ring.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
-   hueMemory=(Math.atan2(y,x)*180/Math.PI+360)%360;
-   const sv=rgbToHsv(state.current);state.preview(hsvToRgb(hueMemory,sv.v<=1e-7?saturationMemory:sv.s,sv.v));
-  }else{
-   const r=plane.getBoundingClientRect(),side=plane.offsetWidth;
-   const dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
-   const saturation=clamp(.5+(dx+dy)/(Math.SQRT2*side));
-   saturationMemory=saturation;
-   const brightness=1-clamp(.5+(-dx+dy)/(Math.SQRT2*side));
-   state.preview(hsvToRgb(hueMemory,saturation,brightness));
-  }
- }
- picker.addEventListener('pointerdown',e=>{
-  if(pointer!==null)return;
-  const target=e.target as HTMLElement;
-  part=target.closest('#colorPlane')?'plane':target.closest('#colorRing,#colorHueMarker')?'ring':null;
-  if(part==='ring'){
-   // Masked-out center must NOT act as a hue control. The hue band alone is interactive.
-   const r=ring.getBoundingClientRect(),dist=Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2);
-   const band=parseFloat(getComputedStyle(ring).getPropertyValue('--hue-ring-width'))||22;
-   if(dist<r.width/2-band-3||dist>r.width/2+3)part=null;
-  }
-  if(!part)return;pointer=e.pointerId;state.begin();picker.setPointerCapture(e.pointerId);movePicker(e);e.preventDefault();
- });
- picker.addEventListener('pointermove',movePicker);
- picker.addEventListener('pointerup',e=>{if(e.pointerId!==pointer)return;movePicker(e);pointer=null;part=null;state.commit();});
- picker.addEventListener('pointercancel',e=>{if(e.pointerId!==pointer)return;pointer=null;part=null;state.cancel();});
- picker.addEventListener('lostpointercapture',e=>{if(e.pointerId!==pointer)return;pointer=null;part=null;state.cancel();});
- ring.addEventListener('keydown',e=>{
-  const delta=e.key==='ArrowRight'||e.key==='ArrowUp'?1:e.key==='ArrowLeft'||e.key==='ArrowDown'?-1:e.key==='PageUp'?10:e.key==='PageDown'?-10:null;
-  if(delta===null&&e.key!=='Home'&&e.key!=='End')return;
-  e.preventDefault();const h=e.key==='Home'?0:e.key==='End'?359:(hueMemory+delta!+360)%360,sv=rgbToHsv(state.current);
-  hueMemory=h;state.choose(hsvToRgb(h,sv.v<=1e-7?saturationMemory:sv.s,sv.v));
- });
  const models=[...document.querySelectorAll<HTMLButtonElement>('.color-models [role=tab]')];
  const channels=id<HTMLElement>('colorValueChannels');
  const selectModel=(next:typeof model,focus=false)=>{

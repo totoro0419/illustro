@@ -140,6 +140,14 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const previewPending=new Set<string>();
   const selectedWorkIds=new Set<string>();
   let visibleWorkIds:string[]=[];
+  const paintPreview=(button:HTMLButtonElement,work:WorkEntry)=>{
+    const cached=workUrls.get(work.documentId);
+    if(cached&&cached.revision===work.thumbnailRevision&&cached.revision===work.revisionId){
+      const image=document.createElement('img');image.alt='';image.loading='lazy';image.src=cached.url;
+      button.replaceChildren(image);return true;
+    }
+    button.textContent='プレビューを準備中';return false;
+  };
   const fetchVisiblePreview=async(work:WorkEntry)=>{
     if(!work.thumbnailRevision||work.thumbnailRevision!==work.revisionId)return;
     const id=work.documentId,revision=work.thumbnailRevision,key=id+':'+revision;
@@ -247,9 +255,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     const makeCard=(work:WorkEntry)=>{
       const card=document.createElement('article');card.className='ih-work-card';card.dataset.workId=work.documentId;card.dataset.workRevision=work.revisionId;card.dataset.thumbnailRevision=work.thumbnailRevision??'';
       const open=document.createElement('button');open.type='button';open.className='ih-work-preview';open.setAttribute('aria-label',work.name+'を開く');
-      const cached=workUrls.get(work.documentId);
-      if(cached?.revision===work.thumbnailRevision&&work.thumbnailRevision===work.revisionId){const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=cached.url;open.append(img);}
-      else{open.textContent='プレビューを準備中';}
+      paintPreview(open,work);
       open.onclick=()=>void run(async()=>{if(await actions.openWork(work.documentId))navigate('editor');},open);
       const info=document.createElement('div');info.className='ih-work-info';
       const title=document.createElement('button');title.type='button';title.className='ih-work-title';title.dataset.userContent='';title.textContent=work.name;title.setAttribute('aria-label',work.name+'の名前を変更');
@@ -271,24 +277,33 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         details.style.left=Math.max(8,Math.min(rect.right-width,innerWidth-width-8))+'px';
         details.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-264))+'px';
       });
-      for(const [glyph,label,action] of [
-        ['document','名前を変更',async()=>showRename(work)],
-        ['effects',work.favorite?'お気に入りを解除':'お気に入り',async()=>{
-          await actions.updateWorkCatalog(work.documentId,{favorite:!work.favorite});await loadWorks();
-        }],
-        ['open','整理する',async()=>{
-          const folder=await appPrompt('フォルダー名（空欄なら未分類）',work.catalogFolder??'');if(folder===null)return;
-          const tags=await appPrompt('タグ（カンマで区切ってください）',(work.catalogTags??[]).join(', '));if(tags===null)return;
-          await actions.updateWorkCatalog(work.documentId,{folder,tags:tags.split(/[,、，]+/)});await loadWorks();
-        }],
-        ['copy','複製',async()=>{await actions.duplicateWork(work.documentId);await loadWorks();}],
-        ['trash','ゴミ箱へ移動',async()=>{await actions.deleteWork(work.documentId);await loadWorks();await loadTrash();}]
-      ] as const){
-        const button=document.createElement('button');button.type='button';button.innerHTML=icon(glyph);
-        button.append(document.createTextNode(label));button.dataset.workAction=label;
-        button.onclick=()=>{details.hidePopover();menuToggle.focus({preventScroll:true});void run(action,menuToggle);};
-        details.append(button);
-      }
+      // A background catalog refresh may have arrived while this menu was in use.
+      details.addEventListener('toggle',event=>{
+        if((event as ToggleEvent).newState==='closed'&&dirty&&screen==='works'&&
+          !root.querySelector('.ih-work-menu:popover-open'))renderWorks();
+      });
+      // Build each menu only on its first opening, including keyboard activation.
+      details.addEventListener('beforetoggle',event=>{
+        if((event as ToggleEvent).newState!=='open'||details.childElementCount)return;
+        for(const [glyph,label,action] of [
+          ['document','名前を変更',async()=>showRename(work)],
+          ['effects',work.favorite?'お気に入りを解除':'お気に入り',async()=>{
+            await actions.updateWorkCatalog(work.documentId,{favorite:!work.favorite});await loadWorks();
+          }],
+          ['open','整理する',async()=>{
+            const folder=await appPrompt('フォルダー名（空欄なら未分類）',work.catalogFolder??'');if(folder===null)return;
+            const tags=await appPrompt('タグ（カンマで区切ってください）',(work.catalogTags??[]).join(', '));if(tags===null)return;
+            await actions.updateWorkCatalog(work.documentId,{folder,tags:tags.split(/[,、，]+/)});await loadWorks();
+          }],
+          ['copy','複製',async()=>{await actions.duplicateWork(work.documentId);await loadWorks();}],
+          ['trash','ゴミ箱へ移動',async()=>{await actions.deleteWork(work.documentId);await loadWorks();await loadTrash();}]
+        ] as const){
+          const button=document.createElement('button');button.type='button';button.innerHTML=icon(glyph);
+          button.append(document.createTextNode(label));button.dataset.workAction=label;
+          button.onclick=()=>{details.hidePopover();menuToggle.focus({preventScroll:true});void run(action,menuToggle);};
+          details.append(button);
+        }
+      });
       const select=document.createElement('label');select.className='ih-work-pick';
       const checkbox=document.createElement('input');checkbox.type='checkbox';
       checkbox.checked=selectedWorkIds.has(work.documentId);
@@ -366,14 +381,38 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   // The worker returns fresh objects on every visit. Compare only data
   // consumed by filtering, sorting, commands, tooltips and thumbnails.
   const sameCard=(a:WorkEntry,b:WorkEntry)=>
-    a.documentId===b.documentId&&a.revisionId===b.revisionId&&a.thumbnailRevision===b.thumbnailRevision&&
+    a.documentId===b.documentId&&a.revisionId===b.revisionId&&
     a.name===b.name&&a.width===b.width&&a.height===b.height&&a.createdAt===b.createdAt&&
-    a.updatedAt===b.updatedAt&&a.openedAt===b.openedAt&&a.favorite===b.favorite&&
+    a.updatedAt===b.updatedAt&&a.favorite===b.favorite&&
     a.catalogFolder===b.catalogFolder&&JSON.stringify(a.catalogTags)===JSON.stringify(b.catalogTags);
   const setWorks=(values:readonly WorkEntry[],last:string|null)=>{
-    dirty ||= works.length!==values.length||values.some((work,i)=>!sameCard(work,works[i]!));
+    const previous=works;
     works=values;lastWorkId=last;
-    if(screen==='works'&&dirty)renderWorks();
+    dirty ||= previous.length!==values.length||values.some((work,i)=>!sameCard(work,previous[i]!));
+    // Thumbnail delivery should never replace a focused card or its open menu.
+    if(!dirty){
+      for(const [index,work] of values.entries()){
+        if(work.thumbnailRevision===previous[index]!.thumbnailRevision)continue;
+        if(!complete){dirty=true;break;}
+        const id=work.documentId,card=cards.get(id);
+        if(!card)continue;
+        shown.set(id,work);card.dataset.thumbnailRevision=work.thumbnailRevision??'';
+        const button=card.querySelector<HTMLButtonElement>('.ih-work-preview')!;
+        if(!paintPreview(button,work)){
+          if(previewObserver)previewObserver.observe(card);else void fetchVisiblePreview(work);
+        }
+      }
+    }
+    if(screen!=='works'||!dirty)return;
+    const active=root.querySelector<HTMLElement>('.ih-work-menu:popover-open')?.closest<HTMLElement>('[data-work-id]');
+    if(active){
+      const old=shown.get(active.dataset.workId!);
+      // Keep commands bound to their original document only while still valid.
+      if(old&&values.some(item=>item.documentId===old.documentId&&item.revisionId===old.revisionId&&
+        item.name===old.name&&item.favorite===old.favorite&&item.catalogFolder===old.catalogFolder&&
+        JSON.stringify(item.catalogTags)===JSON.stringify(old.catalogTags)))return;
+    }
+    renderWorks();
   };
   const loadWorks=async()=>{
     const ticket=++requestId;
