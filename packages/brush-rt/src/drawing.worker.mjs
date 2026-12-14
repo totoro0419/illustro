@@ -131,7 +131,12 @@ async function layerThumbnail(surfaceKey,white){
  return {data:ctx.getImageData(0,0,side,side).data,bounds:[left/width,top/height,right/width,bottom/height]};
 }
 
-async function seed(cache){const b=renderer.backend,upload=(surfaceId,key,pixels)=>{if(!pixels.some(x=>x!==0))return;const t=b.tile(key,surfaceId),image=t.layer[t.l];
+function occupiedTile(pixels){
+ const words=pixels.byteOffset%4?pixels:new Uint32Array(pixels.buffer,pixels.byteOffset,pixels.byteLength/4);
+ for(let i=0;i<words.length;i++)if(words[i])return true;
+ return false;
+}
+async function seed(cache){const b=renderer.backend,upload=(surfaceId,key,pixels)=>{if(!occupiedTile(pixels))return;const t=b.tile(key,surfaceId),image=t.layer[t.l];
  if(b.gl){const g=b.gl;g.bindTexture(g.TEXTURE_2D,image.t);g.texSubImage2D(g.TEXTURE_2D,0,0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,pixels);}else b.device.queue.writeTexture({texture:image},pixels,{bytesPerRow:TILE*4},[TILE,TILE]);t.committedId=-1;b.dirtyConfirmed.add(key);};
  if(cache.version===2){for(const l of cache.layers)for(const t of l.tiles)upload(l.surfaceId,t.key,t.pixels);}
  else for(const l of cache.layers)for(let ty=0;ty<Math.ceil(cache.height/TILE);ty++)for(let tx=0;tx<Math.ceil(cache.width/TILE);tx++){const a=new Uint8Array(TILE*TILE*4),w=Math.min(TILE,cache.width-tx*TILE),h=Math.min(TILE,cache.height-ty*TILE);for(let y=0;y<h;y++){const from=((ty*TILE+y)*cache.width+tx*TILE)*4;a.set(l.pixels.subarray(from,from+w*4),y*TILE*4);}upload(l.surfaceId,tx+','+ty,a);}
@@ -171,7 +176,10 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
    b.imageHistory?.clear();
    for(const id of [...b.historyPatches.keys()])b.historyRelease(id);
    const keys=new Set(patch.tiles.map(t=>t.key));
-   b.invalidateTiles(keys,patch.surfaceId);
+   // Reuse existing textures on writes. Fully erased tiles must disappear
+   // from the inventory as well as the composite.
+   const removed=new Set(patch.tiles.filter(t=>!occupiedTile(t.pixels)).map(t=>t.key));
+   if(removed.size)b.invalidateTiles(removed,patch.surfaceId);
    for(const key of keys)pendingTiles.add(key);
    await seed({version:2,layers:[patch]});
   }else await r.reset();

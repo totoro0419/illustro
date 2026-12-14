@@ -74,6 +74,30 @@ def run(b,url,n):
     p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
     assert png().tobytes()==out.tobytes()
     print('saved, library reopened, pixel match')
+    import base64
+    saved=p.evaluate("""async()=>{
+     const file=await (await showSaveFilePicker()).getFile()
+     return await new Promise((resolve,reject)=>{
+      const reader=new FileReader()
+      reader.onload=()=>resolve(reader.result.split(',')[1])
+      reader.onerror=reject
+      reader.readAsDataURL(file)
+     })
+    }""")
+    restored=b.new_page(viewport={'width':1440,'height':900},locale='ja-JP')
+    try:
+     restored.goto(url);restored.click('#ihStart');restored.keyboard.press('Escape')
+     restored.locator('#openFile').set_input_files(dict(name='reopen.illustro',mimeType='application/octet-stream',buffer=base64.b64decode(saved)))
+     restored.wait_for_function("document.querySelector('#ihApp').hidden&&!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
+     for key2,expected in [(None,out),('undo',before),('redo',out)]:
+      if key2:
+       restored.click('#'+key2)
+       expect(restored.locator('#'+key2)).to_have_attribute('aria-busy','false')
+      restored.click('#studioExport')
+      with restored.expect_download() as item:restored.click('#exportRun')
+      with Image.open(item.value.path()) as result:assert result.convert('RGBA').tobytes()==expected.tobytes()
+      print('portable pixel match',key2)
+    finally:restored.context.close()
    bounds=before.getchannel('A').getbbox()
    assert bounds
    x,y,X,Y=bounds

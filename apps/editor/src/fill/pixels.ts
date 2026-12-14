@@ -608,6 +608,19 @@ function destinationEligible(destination:Uint8Array|null|undefined,index:number,
 export function colorMask(target:Uint8Array|null,mask:MaskData,settings:FillSettings,alphaLocked:boolean){
   const result=target?new Uint8ClampedArray(target):new Uint8ClampedArray(mask.alpha.length*4);
   const rgb=colorChannels(settings.color);
+  if(settings.opacity===1&&!settings.erase&&!alphaLocked){
+    // Native byte order on both sides. Partial edge coverage still uses
+    // the original straight-alpha blend, including its rounding rules.
+    const rgba=new Uint8ClampedArray([...rgb,255]);
+    const ink=new Uint32Array(rgba.buffer)[0]!,out=new Uint32Array(result.buffer);
+    const coverage=mask.alpha;
+    for(let i=0;i<coverage.length;i++){
+      const a=coverage[i]!;
+      if(a===255)out[i]=ink;
+      else if(a)applyColor(result,i*4,rgb,a/255,false,false);
+    }
+    return result;
+  }
   for(let i=0;i<mask.alpha.length;i++){
     const a=mask.alpha[i]!*settings.opacity/255;
     if(a===1&&!settings.erase&&!alphaLocked){
@@ -621,8 +634,10 @@ export function colorMask(target:Uint8Array|null,mask:MaskData,settings:FillSett
  * Diagnostics still use the ordinary path to preserve their exact output. */
 export function fillGuaranteedUnchanged(mask:MaskData,settings:Pick<FillSettings,'opacity'|'erase'>,
  alphaLocked:boolean,target:Uint8Array|null):boolean{
- return settings.opacity===0||(settings.erase&&(alphaLocked||target===null))||
-   !mask.alpha.some(Boolean);
+ if(settings.opacity===0||(settings.erase&&(alphaLocked||target===null)))return true;
+ const alpha=mask.alpha;
+ for(let i=0;i<alpha.length;i++)if(alpha[i])return false;
+ return true;
 }
 
 /** Only pixels inside the fill mask can differ from the original layer.

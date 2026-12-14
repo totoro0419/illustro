@@ -566,7 +566,10 @@ export function installFillPanel(host:HTMLElement,api:{
         settings:{...input.settings,included:edit.included},points,
         output:asSelection?'selection':'pixels',diagnostics:diagnostic.checked},abort.signal));
     if(candidate!==edit||request!==candidateGeneration||!candidateValid(edit))return;
-    pending=result;pendingColor=options.color;if(previewAbort===abort)previewAbort=null;paint();
+    pending=result;pendingColor=options.color;if(previewAbort===abort)previewAbort=null;
+    // A direct fill is committed in this task. Only build the candidate
+    // thumbnail for the explicit confirmation and diagnostic paths.
+    if(!directRunning||diagnostic.checked)paint();
     output.textContent=diagnostic.checked
       ?'オレンジは補った隙間、ピンクは縁の未塗り候補です。範囲と角を調整して適用できます。'
       :'塗り候補を表示しました。範囲や濃さを調整してから適用できます。';
