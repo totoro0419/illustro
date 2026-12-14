@@ -10,10 +10,11 @@ export type FillJob={type:'live-fill';id:string;context?:LiveFillContext;setting
 {type:'graph-edit';graph:RegionGraph;points:readonly Point[];remove:boolean}|{type:'local-gaps';graph:Parameters<typeof inspectLocalGaps>[0];point:Point;reach:number;manual:Walls}|{type:'boundary';graph:RegionGraph;first:number;second:number;near?:Point}|(FillImage&(
   |{type:'graph';manual:Walls}
   |{type:'hints';target:Uint8Array|null;selection:MaskData|null;graph:RegionGraph;hints:readonly ColorHint[];alphaLocked:boolean}
-  |{type:'fill';target:Uint8Array|null;selection:MaskData|null;graph:RegionGraph|null;
+  |{type:'fill';sourceId?:number;target:Uint8Array|null;selection:MaskData|null;graph:RegionGraph|null;
     points:readonly Point[];output:'selection'|'pixels';alphaLocked:boolean;diagnostics?:boolean}
 ));
 
+let recent:{key:string;graph:RegionGraph}|null=null;
 let live:{id:string;fill:ExactColorFillPreview}|null=null;
 self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
   try{
@@ -57,9 +58,19 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
       post.postMessage(result,[result.pixels.buffer,result.mask.alpha.buffer]);
       return;
     }
-    const repairs=data.graph??(settings.method==='color'&&settings.contiguous&&settings.gap
+    let graph=data.graph;
+    if(!graph&&(settings.method==='line'||settings.method==='lasso-closed')){
+      const key=[data.sourceId,width,height,settings.tolerance,settings.gap].join('/');
+      if(data.sourceId&&recent?.key===key)graph=recent.graph;
+      else{
+        recent=null;
+        graph=buildRegions(source,width,height,settings.tolerance,settings.gap,[],true);
+        if(data.sourceId)recent={key,graph};
+      }
+    }
+    const repairs=graph??(settings.method==='color'&&settings.contiguous&&settings.gap
       ?fillBoundaries(source,width,height,settings.tolerance,settings.gap):null);
-    const mask=fillMask(source,width,height,settings,data.points,data.graph,data.selection,repairs?.bridges,data.target);
+    const mask=fillMask(source,width,height,settings,data.points,graph,data.selection,repairs?.bridges,data.target);
     if(data.output==='selection'){
       post.postMessage({mask},[mask.alpha.buffer as ArrayBuffer]);return;
     }

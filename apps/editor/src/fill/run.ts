@@ -9,6 +9,9 @@ type Task={job:FillJob;resolve:(value:Response)=>void;reject:(error:Error)=>void
 
 // A single reusable worker avoids repeated startup and prevents simultaneous
 // 4000x4000 fill jobs from exhausting memory. Jobs are executed in input order.
+// Captured source arrays are immutable for the lifetime of a fill candidate.
+const sourceIds=new WeakMap<Uint8Array,number>();
+let serial=0;
 const queue:Task[]=[];
 let active:Task|null=null,worker:Worker|null=null,idleTimer:ReturnType<typeof setTimeout>|undefined;
 const TIMEOUT_MS=120_000;
@@ -57,7 +60,11 @@ function pump(){
     task.timeout=setTimeout(()=>{
       if(active===task)failActive(new Error('塗りつぶしの計算が長時間終わりませんでした。再試行してください。'));
     },TIMEOUT_MS);
-    worker.postMessage(task.job);
+    const job=task.job;
+    if(job.type==='fill'&&!job.graph&&(job.settings.method==='line'||job.settings.method==='lasso-closed')){
+      if(!sourceIds.has(job.source))sourceIds.set(job.source,++serial);
+      worker.postMessage({...job,sourceId:sourceIds.get(job.source)});
+    }else worker.postMessage(job);
   }catch(error){
     failActive(error instanceof Error?error:new Error(String(error)));
   }

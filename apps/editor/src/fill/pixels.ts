@@ -1,3 +1,4 @@
+import {spans} from './spans';
 import type {ColorHint,RegionWalls} from '@illustro/core';
 import {combineSelection,growOrShrink,rasterizeSelection,type MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
@@ -21,21 +22,6 @@ export type RegionGraph=Readonly<{
 }>;
 
 const limit=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
-function flood(width:number,height:number,seed:number,hit:(index:number)=>boolean,write:(index:number)=>void,queue:Uint32Array){
-  if(seed<0||seed>=width*height||!hit(seed))return false;
-  let front=0,back=1,touchesEdge=false;
-  queue[0]=seed;write(seed);
-  const visit=(i:number)=>{if(hit(i)){write(i);queue[back++]=i;}};
-  while(front<back){
-    const p=queue[front++]!,x=p%width,y=Math.floor(p/width);
-    if(x>0)visit(p-1);else touchesEdge=true;
-    if(x+1<width)visit(p+1);else touchesEdge=true;
-    if(y>0)visit(p-width);else touchesEdge=true;
-    if(y+1<height)visit(p+width);else touchesEdge=true;
-  }
-  return touchesEdge;
-}
-
 export function regionTopology(labels:Uint32Array,width:number,height:number,external:Uint8Array){
   // Consecutive labels separated by a wall share a boundary. Label 0 is
   // outside the canvas and accounts for strokes touching the canvas edge.
@@ -232,9 +218,21 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
         for(let cx=cellX-1;cx<=cellX+1;cx++)
           for(const b of bins.get(cx+','+cy)??[]){
             if(b.at<=a.at||bridges[b.at])continue;
-            if(Math.abs(a.dx*b.dx+a.dy*b.dy)>0.01)continue;
+            // Also accept staggered, facing tips. Look two samples back
+            // to reject a one-pixel spur or a sudden turn at either end.
+            const staggered=a.dx*b.dx+a.dy*b.dy<0;
+            if(!staggered&&Math.abs(a.dx*b.dx+a.dy*b.dy)>0.01)continue;
             const vx=b.x-a.x,vy=b.y-a.y,distance=Math.hypot(vx,vy);
             if(distance<=1.5||distance>edgeReach)continue;
+            if(staggered){
+              const sustained=(p:CornerTip)=>{
+                const x=p.x+2*p.dx,y=p.y+2*p.dy;
+                return x>=0&&x<width&&y>=0&&y<height&&original[y*width+x];
+              };
+              if(!vx||!vy||Math.abs(vx)===Math.abs(vy)||!sustained(a)||!sustained(b)||
+                 -(a.dx*vx+a.dy*vy)<.88*distance*Math.hypot(a.dx,a.dy)||
+                 b.dx*vx+b.dy*vy<.88*distance*Math.hypot(b.dx,b.dy))continue;
+            }
             if((-a.dx*vx-a.dy*vy)/distance<.35||
                (b.dx*vx+b.dy*vy)/distance<.35)continue;
             possible.push(b);
@@ -291,13 +289,13 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
     }
     if(caps.length<=8192){
       // Label original ink lazily only when a plausible thick-cap pair exists.
-      let components:Uint32Array|undefined,queue:Uint32Array|undefined,component=0;
+      let components:Uint32Array|undefined,component=0;
       const componentAt=(at:number)=>{
-        components??=new Uint32Array(count);queue??=new Uint32Array(count);
+        components??=new Uint32Array(count);
         const labels=components;
         if(!labels[at]){
           component++;
-          flood(width,height,at,i=>!!original[i]&&!labels[i],i=>{labels[i]=component;},queue);
+          spans(width,height,at,i=>!!original[i]&&!labels[i],i=>{labels[i]=component;});
         }
         return labels[at];
       };
@@ -393,27 +391,27 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
   return {walls,bridges,candidates:remaining};
 }
 
-export function buildRegions(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls):RegionGraph{
+export function buildRegions(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls,compact=false):RegionGraph{
   const count=width*height,{walls,bridges,candidates}=fillBoundaries(source,width,height,tolerance,gap,manual);
   // A blank image has one outside region. Avoid a 4K flood-fill queue and
   // two full-canvas topology scans when there are no boundary pixels.
-  if(!walls.some(Boolean)){
+  if(walls.indexOf(1)<0){
     return {width,height,walls,bridges,labels:new Uint32Array(count).fill(1),
       external:Uint8Array.of(0,1),count:1,candidates,anchors:Uint32Array.of(0,0),hasInk:false,
       neighborOffsets:Uint32Array.of(0,1,2),neighbors:Uint32Array.of(1,0),depth:Int32Array.of(0,0)};
   }
-  const labels=new Uint32Array(count),queue=new Uint32Array(count),external:number[]=[0],anchors=[0];
+  const labels=new Uint32Array(count),external:number[]=[0],anchors=[0];
   let regions=0,hasInk=false;
   for(let i=0;i<count;i++){
     if(walls[i]){hasInk=true;continue;}
     if(labels[i])continue;
     regions++;anchors.push(i);
-    const outside=flood(width,height,i,j=>!walls[j]&&!labels[j],j=>{labels[j]=regions;},queue);
+    const outside=spans(width,height,i,j=>!walls[j]&&!labels[j],j=>{labels[j]=regions;});
     external.push(outside?1:0);
   }
   const externalFlags=Uint8Array.from(external);
   return {width,height,walls,bridges,labels,external:externalFlags,count:regions,candidates,anchors:Uint32Array.from(anchors),hasInk,
-    ...regionTopology(labels,width,height,externalFlags)};
+    ...(compact?{neighborOffsets:new Uint32Array(),neighbors:new Uint32Array(),depth:new Int32Array()}:regionTopology(labels,width,height,externalFlags))};
 }
 
 function roundedEdge(mask:MaskData,radius:number,grow:boolean){
@@ -495,15 +493,16 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
     alpha=rasterizeSelection({type:'lasso',points},width,height).alpha;
     if(settings.method==='lasso-closed'){
       if(!graph)throw Error('先に線画を解析してください。');
-      const rejected=new Set<number>(settings.excluded),inside=new Set<number>();
+      const rejected=new Uint8Array(graph.count+1);
+      for(const id of settings.excluded??[])rejected[id]=1;
       for(let i=0;i<length;i++){
         const id=graph.labels[i]!;
         if(!id)continue;
-        if(alpha[i])inside.add(id);else rejected.add(id);
+        if(!alpha[i])rejected[id]=1;
       }
       for(let i=0;i<length;i++){
         const id=graph.labels[i]!;
-        if(!id||!inside.has(id)||rejected.has(id)||graph.external[id])alpha[i]=0;
+        if(!id||rejected[id]||graph.external[id])alpha[i]=0;
       }
     }
   }else if(settings.method==='line'){
@@ -519,7 +518,9 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
       }
     }
     if(!regions.size)throw Error('塗れる領域がありません。線の上や開いた領域を避けてください。');
-    for(let i=0;i<length;i++)if(regions.has(graph.labels[i]!))alpha[i]=255;
+    const selected=new Uint8Array(graph.count+1);
+    for(const id of regions)selected[id]=255;
+    for(let i=0;i<length;i++)alpha[i]=selected[graph.labels[i]!]!;
   }else{
     const target=seed(points[0]??{x:-1,y:-1});
     if(target<0)throw Error('キャンバスの中を指定してください。');
@@ -532,11 +533,11 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
       return rgb<=tolerance&&Math.abs(sa-ta)<=alphaTolerance;
     };
     if(settings.contiguous){
-      const queue=new Uint32Array(length);
+
       for(const point of sampledPath(points)){
         const start=seed(point);
         if(start<0||alpha[start]||bridges?.[start]||!equalColor(start))continue;
-        flood(width,height,start,i=>!alpha[i]&&!bridges?.[i]&&equalColor(i),i=>{alpha[i]=255;},queue);
+        spans(width,height,start,i=>!alpha[i]&&!bridges?.[i]&&equalColor(i),i=>{alpha[i]=255;});
       }
     }else for(let i=0;i<length;i++)if(equalColor(i))alpha[i]=255;
   }
@@ -551,11 +552,12 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
     alpha=roundedEdge({width,height,alpha},1,true);
   // Parse the source-match color once, not once for every filled 4K pixel.
   const matchRgb=settings.condition==='color'?colorChannels(settings.matchColor??settings.color):undefined;
+  if(!selection&&(!settings.condition||settings.condition==='all')&&(!graph||!edge&&!settings.antialias))return {width,height,alpha};
   for(let i=0;i<length;i++){
     if(!alpha[i])continue;
     // Expansion / smoothing may cover ink, but a closed-region trace must
     // never spill into the exterior label even at its boundary.
-    if(settings.method==='line'&&settings.closedOnly&&graph&&graph.external[graph.labels[i]!]){
+    if((settings.method==='line'&&settings.closedOnly||settings.method==='lasso-closed')&&graph&&graph.external[graph.labels[i]!]){
       alpha[i]=0;continue;
     }
     if(selection)alpha[i]=Math.round(alpha[i]!*selection.alpha[i]!/255);

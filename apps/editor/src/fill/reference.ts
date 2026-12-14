@@ -11,6 +11,9 @@ export function visibleFillReferenceIds<T extends {id:string;visible:boolean}>(l
   return ids;
 }
 
+function bytes(image:Uint8ClampedArray){
+  return new Uint8Array(image.buffer as ArrayBuffer,image.byteOffset,image.byteLength);
+}
 export async function readFillReference(document:CoreDocument,revision:RevisionId,mode:LineRegions['reference'],ids:readonly LayerId[]){
   const root=document.revision(revision).root,{width,height}=root;
   if(mode!=='merged'&&(!ids.length||ids.some(id=>!root.hasLayer(id)||root.getLayer(id).lineRegions)))
@@ -23,11 +26,11 @@ export async function readFillReference(document:CoreDocument,revision:RevisionI
       width,height,outputWidth:width,outputHeight:height}));
   }
   const frozen=captureExport(document,undefined,revision);
-  if(mode==='merged')return new Uint8Array(await renderFrozenArtwork(frozen));
+  if(mode==='merged')return bytes(await renderFrozenArtwork(frozen));
   const sources=new Set<string>(ids.map(id=>root.getLayer(id).surface.descriptor.surfaceId));
   const dependencies=new Set(sources);
   for(const item of frozen.layers)if(sources.has(item.surfaceId)&&item.clipSurfaceId)dependencies.add(item.clipSurfaceId);
-  return new Uint8Array(await renderFrozenArtwork({...frozen,
+  return bytes(await renderFrozenArtwork({...frozen,
     layers:frozen.layers.filter(item=>dependencies.has(item.surfaceId)).map(item=>({
       ...item,visible:true,referenceOnly:!sources.has(item.surfaceId)
     })),
