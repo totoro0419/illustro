@@ -1,4 +1,4 @@
-body.studio:not(.illustro-focus-mode){--top:52px;--bottom:calc(60px + env(safe-area-inset-bottom,0px));--rail:58px;--studio-history:96px}
+body.studio:not(.illustro-focus-mode){--top:52px;--bottom:calc(60px + env(safe-area-inset-bottom,0px));--rail:58px;--studio-history:224px}
 .studio .topbar{gap:2px;padding-inline:8px}
 .studio #studioActions,.studio #studioTarget,.studio #studioContext{display:flex;align-items:center;gap:2px}
 .studio #studioActions{margin-inline-start:auto}
@@ -31,7 +31,7 @@ body.studio:not(.illustro-focus-mode) #app>.drawing-controls{height:var(--bottom
 .studio #studioBrush{max-width:160px}
 .studio .drawing-controls:not(.studio-alternate) #studioContext{order:2}
 .studio #viewActionsOpen,.studio #studioTools{order:4}
-.studio #switchDrawingTool,.studio .studio-alternate :is(.drawing-size,.drawing-opacity,#studioBrush){display:none!important}
+.studio .drawing-controls #switchDrawingTool,.studio .studio-alternate :is(.drawing-size,.drawing-opacity,#studioBrush){display:none!important}
 .studio .drawing-controls :is(.drawing-size,.drawing-opacity){flex:1 0 116px;max-width:280px;gap:0;grid-template-columns:1fr!important;padding-inline:5px}
 .studio .drawing-controls .workspace-range-header{height:30px}
 .studio .drawing-controls input[type=range]{grid-column:1/-1!important;height:22px;width:100%}
@@ -269,7 +269,7 @@ body.studio.workspace-left-handed:not(.illustro-focus-mode) .fixed-workspace-act
 .studio .drawing-controls #studioContext button[aria-pressed=true]{color:var(--a-focus);background:var(--a-accent-soft)}
 .studio .drawing-controls #studioContext button{border-radius:4px}
 @media(max-width:820px){
- body.studio:not(.illustro-focus-mode){--rail:48px;--studio-history:88px}
+ body.studio:not(.illustro-focus-mode){--rail:48px;--studio-history:212px}
  body.studio:not(.illustro-focus-mode) #app>.drawing-controls{padding-inline:3px;gap:2px}
  body.studio.workspace-sheet:not(.illustro-focus-mode) main#canvasArea{margin-inline:var(--rail) 0}
  body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) main#canvasArea{margin-inline:0 var(--rail)}
@@ -279,4 +279,28 @@ body.studio.workspace-left-handed:not(.illustro-focus-mode) .fixed-workspace-act
  .studio .drawing-controls #studioContext button{padding-inline:7px}
  .studio .drawing-controls #viewActionsOpen span,.studio .drawing-controls #studioDetail span{display:none}
  .studio .fixed-workspace-actions button{min-width:40px;width:40px}
+}
+
+/* Five corner commands remain accessible; on narrow phones the main controls retain a full row. */
+.studio .fixed-workspace-actions button[aria-busy=true]{opacity:.6}
+.studio .fixed-workspace-actions button:disabled{opacity:.38}
+.studio .fixed-workspace-actions button .ui-icon{width:23px;height:23px}
+.studio #viewActions button[hidden]{display:none!important}
+.studio #studioCornerSettings{padding:8px 0}
+.studio #studioCornerSettings>summary{font-weight:650;padding:7px 0}
+.studio #studioCornerSettings>p{font-size:12px;color:var(--a-subtle);margin:4px 0 8px;line-height:1.5}
+.studio .studio-corner-preview{display:flex;justify-content:flex-end;gap:2px;padding:4px 0;border-bottom:1px solid var(--a-border)}
+.studio .studio-corner-preview span{width:34px;height:34px;display:grid;place-items:center;color:var(--a-text)}
+.studio .studio-corner-fields{display:grid;gap:5px;margin:7px 0}
+.studio .studio-corner-fields label{display:grid;grid-template-columns:50px minmax(0,1fr);align-items:center;gap:8px;font-size:12px}
+.studio .studio-corner-fields .workspace-choice{min-width:0;width:100%}
+.studio #studioCornerReset{min-height:36px;background:transparent;border:0;text-decoration:underline;text-underline-offset:4px;color:var(--a-focus)}
+.studio #studioCornerSettings output{display:block;font-size:11px;color:var(--a-subtle)}
+@media(max-width:620px){
+ body.studio:not(.illustro-focus-mode){--bottom:calc(102px + env(safe-area-inset-bottom,0px));--studio-history:212px}
+ body.studio:not(.illustro-focus-mode) #app>.drawing-controls{left:var(--rail);right:0;bottom:calc(44px + env(safe-area-inset-bottom,0px));height:58px;padding-bottom:0}
+ body.studio.workspace-left-handed:not(.illustro-focus-mode) #app>.drawing-controls{left:0;right:var(--rail)}
+ body.studio:not(.illustro-focus-mode) .fixed-workspace-actions{height:calc(44px + env(safe-area-inset-bottom,0px));gap:2px}
+ .studio .fixed-workspace-actions button{height:44px;min-height:44px}
+ body.studio:not(.illustro-focus-mode) .rail{bottom:var(--bottom)}
 }
