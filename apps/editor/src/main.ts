@@ -6017,7 +6017,10 @@ const rasterEffectPanel=installRasterEffects(byId('effectsBoxBody'),{
     const mask=saved?(saved.mask?readSelectionMask(saved.mask,width,height):null):explicitMasks?null:currentSelection;
     const valid=()=>artwork===controller.document&&head===artwork.head&&controller.selectedLayer.id===layer.id&&
       surface===drawing&&(edit||(c06Selection?.active()??null)===currentSelection);
-    const pixels=await originalTransformPixels(artwork,original.getLayer(layer.id),source);
+    const pixels=source===head&&!drawing.busy&&!drawing.inputActive&&!drawing.hasUncommittedInput
+      ?(await drawing.captureDocumentLayers(new Set([layer.id]))).get(layer.id)
+      :await originalTransformPixels(artwork,original.getLayer(layer.id),source);
+    if(!pixels)throw Error('対象レイヤーの画素を取得できませんでした。');
     if(!valid())throw Error('選んだレイヤーや範囲が変更されました。');
     return {source:pixels,width,height,mask:mask?.alpha??null,alphaLocked:!!layer.alphaLocked,name:layer.name,
       steps:saved?.steps??[],valid,apply:async(result,steps)=>withClipboardAccess(async()=>{

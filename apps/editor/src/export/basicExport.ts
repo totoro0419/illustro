@@ -114,8 +114,22 @@ function createRenderCanvas(width:number,height:number):HTMLCanvasElement{
 }
 
 export async function renderFrozenArtwork(frozen:FrozenExport):Promise<Uint8ClampedArray>{
-  const {width,height,layers,strokes}=frozen;
+  const {width,height,strokes}=frozen;
+  // Empty raster surfaces cannot contribute pixels. Preserve group boundaries,
+  // adjustments and clipping identities (a transparent clip is significant).
+  const content=new Set(strokes.map(s=>s.surfaceId));
+  for(const item of frozen.basePixels??[])content.add(item.surfaceId);
+  for(const item of frozen.layers)if(item.clipSurfaceId)content.add(item.clipSurfaceId);
+  const layers=frozen.layers.filter(l=>l.baseColor||l.isolation||l.blend?.gradientMap||l.blend?.adjustment||
+    l.blend?.effect?.enabled||content.has(l.surfaceId));
   if(!layers.length)return new Uint8ClampedArray(width*height*4);
+  if(!strokes.length){
+    const seeds=new Map(frozen.basePixels?.map(s=>[s.surfaceId,s.pixels]));
+    let empty:Uint8Array|undefined;
+    const image=await compositeArtworkRegion(layers,{x:0,y:0,width,height},async id=>
+      seeds.get(id)??(empty??=new Uint8Array(width*height*4)));
+    if(image)return image;
+  }
   const canvas=createRenderCanvas(width,height);
   let renderer:GpuRenderer|null=null;
   try{
