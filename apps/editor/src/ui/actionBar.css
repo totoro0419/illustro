@@ -1,6 +1,4 @@
-body.studio:not(.illustro-focus-mode){--top:52px;--bottom:calc(64px + env(safe-area-inset-bottom,0px));--rail:0px}
-.studio:not(.studio-tools) .rail{display:none!important}
-body.studio.studio-tools{--rail:62px}
+body.studio:not(.illustro-focus-mode){--top:52px;--bottom:calc(60px + env(safe-area-inset-bottom,0px));--rail:58px;--studio-history:96px}
 .studio .topbar{gap:2px;padding-inline:8px}
 .studio #studioActions,.studio #studioTarget,.studio #studioContext{display:flex;align-items:center;gap:2px}
 .studio #studioActions{margin-inline-start:auto}
@@ -238,3 +236,47 @@ body.studio.layer-details-open.workspace-sheet #rightDock{left:0;max-width:51vw}
 .studio .gradient-map-track button{position:absolute;bottom:-14px;padding:0;min-width:22px!important;min-height:24px!important;transform:translateX(-50%);border:2px solid var(--a-surface);outline:1px solid var(--a-border-strong);cursor:grab;touch-action:none}
 .studio .gradient-map-track button[aria-pressed=true]{outline:2px solid var(--a-focus)}
 .studio .tone-labels{display:flex;justify-content:space-between;font-size:12px}
+
+/* Stage 8 group 1 — one persistent tool rail and one compact bottom strip. */
+body.studio:not(.illustro-focus-mode) .rail{display:flex;overflow-y:auto;scrollbar-width:thin}
+.studio .rail #layer .ui-icon{width:24px;height:24px}
+.studio .rail #layer[aria-expanded=true]{background:var(--a-accent-soft);color:var(--a-focus)}
+.studio #layerPage[hidden]{display:none!important}
+body.studio:not(.illustro-focus-mode) #app>.drawing-controls{
+ left:var(--rail);right:var(--studio-history);width:auto;height:var(--bottom);
+ gap:4px;padding-inline:6px;justify-content:flex-start;scrollbar-width:none;
+ overscroll-behavior-x:contain;touch-action:pan-x;
+}
+body.studio.workspace-left-handed:not(.illustro-focus-mode) #app>.drawing-controls{left:var(--studio-history);right:var(--rail)}
+body.studio:not(.illustro-focus-mode) .fixed-workspace-actions{
+ width:var(--studio-history);min-width:var(--studio-history);left:auto;right:0;
+ border-inline-start:1px solid var(--a-border);padding-inline:2px;box-sizing:border-box;
+}
+body.studio.workspace-left-handed:not(.illustro-focus-mode) .fixed-workspace-actions{left:0;right:auto}
+.studio .fixed-workspace-actions button{width:44px;min-width:44px;min-height:44px;border-radius:4px;box-shadow:none}
+.studio .fixed-workspace-actions button:enabled:hover{background:var(--a-surround)}
+.studio .drawing-controls #studioBrush{order:0;min-width:44px;max-width:144px}
+.studio .drawing-controls .drawing-size{order:1}
+.studio .drawing-controls .drawing-opacity{order:2}
+.studio .drawing-controls #studioContext{order:3}
+.studio .drawing-controls #studioDetail{order:4}
+.studio .drawing-controls #viewActionsOpen{order:5}
+.studio .drawing-controls :is(#studioBrush,#studioDetail,#viewActionsOpen,#studioContext button){min-height:44px;flex-shrink:0}
+.studio .drawing-controls :is(.drawing-size,.drawing-opacity){flex:1 0 110px;min-width:110px;max-width:220px;grid-template-rows:27px 22px}
+.studio .drawing-controls .workspace-range-header{height:27px}
+.studio .drawing-controls .drawing-opacity{border-inline-end:1px solid var(--a-border);padding-inline-end:8px}
+.studio .drawing-controls #studioContext{gap:2px}
+.studio .drawing-controls #studioContext button[aria-pressed=true]{color:var(--a-focus);background:var(--a-accent-soft)}
+.studio .drawing-controls #studioContext button{border-radius:4px}
+@media(max-width:820px){
+ body.studio:not(.illustro-focus-mode){--rail:48px;--studio-history:88px}
+ body.studio:not(.illustro-focus-mode) #app>.drawing-controls{padding-inline:3px;gap:2px}
+ body.studio.workspace-sheet:not(.illustro-focus-mode) main#canvasArea{margin-inline:var(--rail) 0}
+ body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) main#canvasArea{margin-inline:0 var(--rail)}
+ .studio .rail .tool-caption{font-size:10px}
+ .studio .drawing-controls #studioBrush{max-width:66px;min-width:44px}
+ .studio .drawing-controls :is(.drawing-size,.drawing-opacity){flex:0 0 104px;min-width:104px;width:104px;padding-inline:3px}
+ .studio .drawing-controls #studioContext button{padding-inline:7px}
+ .studio .drawing-controls #viewActionsOpen span,.studio .drawing-controls #studioDetail span{display:none}
+ .studio .fixed-workspace-actions button{min-width:40px;width:40px}
+}
