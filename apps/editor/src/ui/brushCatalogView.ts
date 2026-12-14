@@ -16,7 +16,11 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
   if(search)search.open=true;
   // The detailed controls are direct siblings of .m10-presets, not children of it.
   const brushSettings=Array.from(basic.parentElement!.querySelectorAll<HTMLDetailsElement>(':scope > details.brush-disclosure'));
-  for(const disclosure of brushSettings)settings.append(disclosure);
+  for(const disclosure of brushSettings){
+    disclosure.open=true;
+    settings.append(disclosure);
+  }
+  catalog.after(document.getElementById('force')!.closest('label')!);
   if(brushSettings[0] instanceof HTMLDetailsElement)brushSettings[0].open=true;
 
   const cache=new Map<FoundationPreset,ImageData>(),waiting=new Map<HTMLCanvasElement,FoundationPreset>();
@@ -95,7 +99,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
           if(!context)throw Error('見本を表示できません。');
           context.putImageData(cached,0,0);sample.removeAttribute('data-preview-pending');
         }catch{sample.removeAttribute('data-preview-pending');sample.setAttribute('data-preview-error','');}
-      }else observer.observe(canvas);
+      }else if(preset.id.startsWith('foundation-')||preset.id.startsWith('illustro-'))waiting.set(canvas,preset);
+      else observer.observe(canvas);
       sample.append(canvas);
       const label=document.createElement('span');label.textContent=option.label;
       button.append(sample,label);
@@ -109,6 +114,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
       };
       return [button];
     }));
+    queue();
     if(focused)[...catalog.querySelectorAll('button')].find(button=>button.dataset.brushId===focused)?.focus({preventScroll:true});
   }
   return {render,details};

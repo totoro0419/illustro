@@ -1,3 +1,4 @@
+import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {ADJUSTMENT_KINDS,type LayerAdjustment,type LayerBlend} from '@illustro/core';
 import {button,labelledField,numberField,paintPreview,selectField} from '../artwork/tools';
@@ -6,6 +7,7 @@ import {newEffect,readEffectSteps,toneEffects,type EffectStep} from './rasterSet
 import {installToneCurvePanel} from './toneCurvePanel';
 
 type Session=Readonly<{
+  display:(image:ImageData|null)=>void;
   initial:LayerAdjustment|null;strength:number;clipped:boolean;selected:boolean;
   preview:(blend:LayerBlend,strength:number,clipped:boolean,useSelection:boolean)=>Promise<readonly [ImageData,ImageData]>;
   apply:(blend:LayerBlend,strength:number,clipped:boolean,useSelection:boolean,label:string)=>Promise<void>;
@@ -38,7 +40,21 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   }
   const status=document.createElement('output');status.setAttribute('role','status');
   let session:Session|null=null,step=newEffect('brightness'),version=0;
-  function invalidate(){version++;comparison.hidden=true;}
+  let timer=0;
+  const draft=editSession(panel,async()=>{
+    if(!session)return;
+    const current=session;
+    await current.apply(...options(),toneEffects[step.kind as LayerAdjustment['kind']].label);
+    current.display(null);session=null;fields.hidden=true;invalidate();
+    status.textContent='調整を作品に保存しました。';
+  },status);
+  function invalidate(){
+    version++;comparison.hidden=true;clearTimeout(timer);
+    if(session){
+      draft.mark();
+      timer=window.setTimeout(()=>{if(session)void compare().catch(error=>{status.textContent=String(error);});},90);
+    }
+  }
   function render(){
     parameters.replaceChildren();
     if(step.kind==='curves'){
@@ -58,7 +74,7 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     step=saved?{...newEffect(saved.kind),values:saved.values,...(saved.curve?{curve:saved.curve}:{})}:newEffect(initialKind??'brightness');
     kind.value=step.kind;target.value=opened.clipped?'clip':'below';
     mask.checked=false;mask.disabled=!opened.selected;strength.value=String(opened.strength);
-    fields.hidden=false;invalidate();render();
+    fields.hidden=false;render();if(!saved)invalidate();
     status.textContent=saved?'保存した調整を開きました。':'元の絵を保ったまま、現在のレイヤーの上に調整を追加します。';
   }
   kind.onchange=()=>{step=newEffect(kind.value as LayerAdjustment['kind']);invalidate();render();};
@@ -69,20 +85,18 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     return [blend,strength.valueAsNumber/100,target.value==='clip',mask.checked] as const;
   }
   const actions=document.createElement('div');actions.className='box-actions';
-  actions.append(button('前後を比較',async()=>{
+  async function compare(){
     const ticket=++version,values=options();
     status.textContent='比較画像を作っています。';
     const [a,b]=await session!.preview(...values);
     if(ticket!==version)return;
-    paintPreview(before,a.data,a.width,a.height);paintPreview(after,b.data,b.width,b.height);comparison.hidden=false;
+    session?.display(b);paintPreview(before,a.data,a.width,a.height);paintPreview(after,b.data,b.width,b.height);comparison.hidden=false;
     status.textContent='選んだ範囲と強さを反映した比較です。';
-  },status),toolConfirmation(button('確定',async()=>{
-    await session!.apply(...options(),toneEffects[step.kind as LayerAdjustment['kind']].label);
-    session=null;fields.hidden=true;invalidate();status.textContent='調整を作品に保存しました。いつでも調整を開き直せます。';
-  },status),'apply'),toolConfirmation(button('取り消す',()=>{session=null;fields.hidden=true;invalidate();},status),'cancel'));
+  }
+  actions.append(button('前後を比較',compare,status),toolConfirmation(button('取り消す',()=>{session?.display(null);draft.cancel();session=null;fields.hidden=true;invalidate();},status),'cancel'));
   fields.append(actions);
   panel.append(title,button('調整レイヤーを追加',()=>start(false),status),
     button('選んだ調整レイヤーを編集',()=>start(true),status),fields,status);host.append(panel);
-  panel.ontoggle=()=>{if(!panel.open){session=null;fields.hidden=true;invalidate();}};
+  strength.oninput=invalidate;
   return {show:(edit:boolean,initialKind?:LayerAdjustment['kind'])=>{panel.open=true;return start(edit,initialKind);}};
 }

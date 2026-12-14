@@ -234,6 +234,7 @@ export function installFillPanel(host:HTMLElement,api:{
     confirmGraph.disabled=running||!usable||!capture||confirmed;
     excludeIssue.disabled=running||!usable||!issue.value.startsWith('area:')||manualDraft;
     useOrdinary.disabled=running;
+    confirmation.hidden=!candidate&&!pending;applyPaint.hidden=dropPaint.hidden=confirmation.hidden;
     applyPaint.disabled=running||!pending||!candidate;
     dropPaint.disabled=!candidate&&!pending;
     stopCalculation.disabled=!running&&!analysisAbort&&!previewAbort;
@@ -484,7 +485,7 @@ export function installFillPanel(host:HTMLElement,api:{
     // Admit pointer input immediately. Capturing a 4K reference image must
     // never hold the gesture setup hostage; a late preview is simply skipped.
     drawing.setCanvasEditGesture({path:closed,width:usesRegions()?value(trace):2,color:traceColor,
-      queueInputWhileBusy:()=>repeatDirect&&directRunning&&!!directSession&&directIdentity()===directSession,
+      queueInputWhileBusy:()=>repeatDirect&&(drawing.hasPendingStrokes||directRunning&&!!directSession&&directIdentity()===directSession),
       ...(graph||previewColor?{update}:{}),
       complete:points=>{
         if(repeatDirect){
@@ -597,6 +598,11 @@ export function installFillPanel(host:HTMLElement,api:{
     directRunning=true;const generation=directGeneration;
     sync();
     try{
+      // A tap immediately after closing a contour belongs to the completed
+      // stroke. Wait for the worker to finish it before reading the reference.
+      const drawing=api.drawing();
+      if(drawing?.hasPendingStrokes)await drawing.settleStrokes();
+      if(drawing!==api.drawing())return;
       while(directQueue.length){
         if(generation!==directGeneration||!directSession||directIdentity()!==directSession){
           dropQueuedFills('塗り先または設定が変わったため、待機中の塗りを取り消しました。');break;
@@ -609,17 +615,6 @@ export function installFillPanel(host:HTMLElement,api:{
           dropQueuedFills('塗り先または設定が変わったため、古い塗り候補を破棄しました。');break;
         }
         if(!candidate||!pending?.pixels)throw Error('塗りつぶせる画素がありませんでした。');
-        const interpretation=method.value==='color'?interpretFill(points,intent,api.drawing()?.viewState?.zoom??1):null;
-        if(interpretation==='loop'||(interpretation==='cross'&&intent==='auto')){
-          directQueue.length=0;
-          output.textContent='範囲を確認し、一面・横切り・囲いを選び直すか、適用してください。';
-          return;
-        }
-        if(pending.mask&&needsLeakingFillReview(pending.mask,points[0],settings().gap)){
-          directQueue.length=0;
-          output.textContent='塗りが外側へ漏れる可能性があります。候補を確認してから適用してください。';
-          return;
-        }
         await applyCandidate();
         // A new paint layer becomes selected after each commit. For queued taps,
         // restore the ORIGINAL reference layer before resolving the next source.
@@ -630,10 +625,11 @@ export function installFillPanel(host:HTMLElement,api:{
       }
       if(!directQueue.length&&directSession)output.textContent='連続塗りを反映しました。';
     }catch(error){
-      directQueue.length=0;
+      candidate=null;pending=null;paint();directQueue.length=0;
       output.textContent=error instanceof Error?error.message:String(error);
     }finally{
       directRunning=false;directSession=null;directTargetId=null;directQueue.length=0;sync();
+      if(gesture&&panel.open&&!candidate&&method.value==='color'&&!gesture.inputActive)armFill();
     }
   }
   function enqueueDirect(points:readonly Point[]){
@@ -1081,7 +1077,7 @@ export function installFillPanel(host:HTMLElement,api:{
       armFill();sync();return;
     }
     stopGesture();candidate={...prior,intent:next};
-    void work(refreshCandidate);
+    void work(async()=>{await refreshCandidate();if(candidate?.adjustment&&pending)await applyCandidate();});
   }
   function takeArea(){
     if(candidate||running||directRunning)throw Error('先に塗りの候補を適用してください。');

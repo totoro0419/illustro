@@ -1,3 +1,4 @@
+import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {mapArtworkPoint,inverseArtworkAffine,validateEditableArtwork,type ArtPoint,type EditableGradient,type EditablePath,type GradientStop,type LayerId,type LayerMask} from '@illustro/core';
 import {layerMaskCoverage,samplePixelMask} from '@illustro/brush-rt';
@@ -496,6 +497,24 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       ...(editedOpacity===undefined?{}:{opacity:editedOpacity}),
       ...(originalStrokeLayer?{originalStrokeLayer}:{})}) as EditablePath;
   }
+  let releaseHandles:(()=>void)|undefined;
+  const draft=editSession(panel,async()=>{
+      if(api.context()?.drawing!==draftDrawing)throw Error('作品を開き直したため、「新しく作る」か「選んだレイヤーを編集」を選んでください。');
+      const content=data();
+      previewAbort?.abort();
+      // Freeze the handle position before the asynchronous save. A second
+      // pointer move must not change the preview while older data is saved.
+      stopHandles();
+      // Commit the exact selection mask shown in the preview. Without this
+      // snapshot, a newly created path would use whichever selection happened
+      // to be active when Save ran, even though the preview used draftMask.
+      // Existing editable layers keep their own stored vector mask.
+      await api.save(content,content.kind==='gradient'?'グラデーション':'図形',editing,
+        shapeGradientInitialMask(editing,draftMask),undefined,
+        content.kind==='path'?output.value as 'vector'|'raster':'vector');
+      status.textContent=content.kind==='path'&&output.value==='raster'
+        ?'画像として反映しました。ブラシや消しゴムで編集できます。':'作品に反映しました。';
+  },status);
   function stopHandles(){
     const wasEditing=editingHandles;
     editingHandles=false;
@@ -504,7 +523,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     liveAbort?.abort();
     if(wasEditing){
       draftDrawing?.showArtworkPreview(null);
-      draftDrawing?.setCanvasEditGesture(null);
+      releaseHandles?.();releaseHandles=undefined;
     }
   }
   /** Keep at most one raster preview in flight, coalescing fast pointer events.
@@ -598,13 +617,22 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       }
     }
     if(edits.length>256)throw Error('表示する編集点が多すぎます。');
-    current.drawing.setCanvasEditGesture({path:false,width:2,color:'#43bfea',complete:()=>{},
+    releaseHandles=current.drawing.setCanvasEditGesture({path:false,width:2,color:'#43bfea',complete:()=>{},
       cancel:()=>{
         editingHandles=false;++liveVersion;livePending=null;liveAbort?.abort();
         current.drawing.showArtworkPreview(null);
         status.textContent='編集点の移動を取り消しました。';
       },
       pointEdit:{points:edits.map(item=>mapArtworkPoint(item.point,content.kind==='path'?content.transform:undefined)),edges,closed:false,
+        ...(content.kind==='gradient'?{segment:(start:ArtPoint,end:ArtPoint,finish:boolean)=>{
+          if(Math.hypot(end.x-start.x,end.y-start.y)<.01)return;
+          if(finish){
+            stopHandles();draft.mark();setPoints([start,end]);void refresh();editOnCanvas();
+          }else{
+            livePending={content:{...content,start,end},mask:getMask(),context:current,version:++liveVersion,replacement:editing};
+            void pumpLive();
+          }
+        }}:{}),
         preview:(index,point)=>{
           const local=content.kind==='path'&&content.transform?mapArtworkPoint(point,inverseArtworkAffine(content.transform)):point;
           const candidate=edits[index]?.preview(local);
@@ -620,12 +648,12 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         },
         commit:(index,point)=>{
           stopHandles();
-          edits[index]?.change(content.kind==='path'&&content.transform?mapArtworkPoint(point,inverseArtworkAffine(content.transform)):point);
+          draft.mark();edits[index]?.change(content.kind==='path'&&content.transform?mapArtworkPoint(point,inverseArtworkAffine(content.transform)):point);
           void refresh();
           editOnCanvas();
         }}});
     editingHandles=true;
-    status.textContent='丸い編集点を直接ドラッグできます。位置を確認してから「適用」を押してください。';
+    status.textContent='丸い編集点を直接ドラッグできます。編集を終えると作品に反映します。';
   }
   function redrawStops(){
     stopsArea.replaceChildren();
@@ -746,7 +774,10 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
           base.set(followed.subarray(start,(y+1)*outputWidth*4),start);
         }
         applyShapePreviewMask(pixels,size.mask,current.width,current.height,outputWidth,outputHeight);
-        if(id===previewId)paintPreview(preview,pixels,outputWidth,outputHeight);
+        if(id===previewId){
+          paintPreview(preview,pixels,outputWidth,outputHeight);
+          if(editingHandles&&type.value==='gradient')current.drawing.showArtworkPreview(new ImageData(pixels,outputWidth,outputHeight),false,editing??null);
+        }
       }catch(error){if(id===previewId){
         preview.hidden=true;status.textContent=error instanceof Error?error.message:String(error);
       }}
@@ -787,7 +818,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   boundary.onchange=()=>{applied.checked=false;view.value='follow';};
   applied.onchange=()=>{view.value=applied.checked?'follow':'normal';};
   controls.addEventListener('change',()=>{
-    if(editingHandles){try{editOnCanvas();}catch(error){status.textContent=String(error);stopHandles();}}
+    draft.mark();if(editingHandles){try{editOnCanvas();}catch(error){status.textContent=String(error);stopHandles();}}
     void refresh();
   });
   tools.append(
@@ -803,7 +834,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         const guided=type.value==='gradient'||shape.value==='polyline'||shape.value==='bezier';
         const located=guided&&current.snapGuidedPath?current.snapGuidedPath(path):path;
         const a=located[0]!,b=located.at(-1)!;
-        if(path.length===1)return;
+        if(path.length===1)return;draft.mark();
         setPoints(type.value==='gradient'||['rectangle','rounded','polygon','ellipse'].includes(shape.value)?[a,b]:
           shape.value==='bezier'?curve(a,located[Math.floor(located.length/2)]!,b):located);
         void refresh();
@@ -834,30 +865,16 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       status.textContent=current.selected.name+'を編集します。';updateFields();void refresh();
     },status),
     button('キャンバスで編集点を動かす',()=>editOnCanvas(),status),
-    button('編集点の操作を終了',()=>{stopHandles();status.textContent='キャンバス上の編集点を閉じました。';},status),
-    toolConfirmation(button('適用',async()=>{
-      if(api.context()?.drawing!==draftDrawing)throw Error('作品を開き直したため、「新しく作る」か「選んだレイヤーを編集」を選んでください。');
-      const content=data();
-      previewAbort?.abort();
-      // Freeze the handle position before the asynchronous save. A second
-      // pointer move must not change the preview while older data is saved.
-      stopHandles();
-      // Commit the exact selection mask shown in the preview. Without this
-      // snapshot, a newly created path would use whichever selection happened
-      // to be active when Save ran, even though the preview used draftMask.
-      // Existing editable layers keep their own stored vector mask.
-      await api.save(content,content.kind==='gradient'?'グラデーション':'図形',editing,
-        shapeGradientInitialMask(editing,draftMask),undefined,
-        content.kind==='path'?output.value as 'vector'|'raster':'vector');
-      status.textContent=content.kind==='path'&&output.value==='raster'
-        ?'画像として反映しました。ブラシや消しゴムで編集できます。':'作品に反映しました。';
-    },status),'apply'),
+    button('編集点の操作を終了',async()=>{await draft.finish();stopHandles();status.textContent='キャンバス上の編集点を閉じました。';},status),
     toolConfirmation(button('変更を取り消す',()=>{
-      stopHandles();
+      draft.cancel();stopHandles();
       ++previewId;editing=undefined;editingMask=null;points=[];draftDrawing=undefined;draftMask=null;
       preview.hidden=true;panel.open=false;status.textContent='変更を取り消しました。';
     },status),'cancel')
   );
+  stopsArea.addEventListener('input',()=>draft.mark());
+  stopsArea.addEventListener('change',()=>draft.mark());
+  stopsArea.addEventListener('click',e=>{if((e.target as Element).closest('button'))draft.mark();});
   panel.ontoggle=()=>{
     if(!panel.open){stopHandles();++previewId;previewAbort?.abort();}
     else if(api.context()&&(!points.length||draftDrawing!==api.context()?.drawing))reset();

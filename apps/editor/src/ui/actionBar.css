@@ -184,3 +184,57 @@ body.studio.workspace-sheet #studioDismiss{display:flex;order:-2;flex:none}
 .studio #studioLayerThumb[hidden],.studio #studioLayerThumb:not([hidden])~svg{display:none}
 .studio #studioZoom{font-variant-numeric:tabular-nums}
 @media(max-width:720px){.studio #studioTarget #studioZoom{display:none}}
+
+/* Keep gestures in the panel that owns them. */
+.studio :is(#app,#ihNewDialog),.studio button,.studio summary{
+ user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent
+}
+.studio :is(input:not([type=range]),textarea,[contenteditable=true]){user-select:text;-webkit-user-select:text}
+.studio :is(.brush-catalog,.color-swatch-grid,.workspace-details-body,.color-manage-grid){overscroll-behavior-y:auto}
+.studio #workspace .box-stack{overflow-y:auto;touch-action:pan-y}
+.studio #colorBoxBody,.studio #colorBoxBody .color-primary{height:auto;overflow:visible;max-height:none}
+.studio #colorBoxBody .color-swatch[data-palette-index]{touch-action:none;cursor:grab}
+.studio .palette-drop{outline:3px solid var(--a-focus);outline-offset:1px}
+.studio #canvasArea>#studioContext{flex:none;overflow-x:auto;min-height:42px;background:var(--a-surface);border-bottom:1px solid var(--a-border)}
+.studio #canvasArea>#studioContext button{display:flex;align-items:center;flex:none;gap:5px;border:0;background:transparent;min-height:38px}
+.studio #canvasArea>#studioContext button:hover{background:var(--a-accent-soft)}
+body.studio:not(.illustro-focus-mode) .fixed-workspace-actions{
+ display:flex;position:fixed;inset:auto 0 0 auto;width:100px;min-width:100px;align-items:center;justify-content:center;gap:2px
+}
+body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{right:100px;width:auto}
+.studio .workspace-details-body>details{border:0;border-top:1px solid var(--a-border);padding-block:6px}
+body.studio:has(#rightDock.with-workspace-details):not(.workspace-sheet){
+ --workspace-visible:min(calc(var(--workspace) + 290px),70vw)
+}
+body.studio #rightDock.with-workspace-details>#workspace{display:flex;min-width:0;flex:1 1 46%}
+body.studio #rightDock.with-workspace-details .workspace-details-pane{
+ flex:1 1 54%;min-width:0;border-inline-start:1px solid var(--a-border)
+}
+body.studio.layer-details-open:not(.workspace-left-handed) #rightDock{right:min(318px,48vw)}
+body.studio.layer-details-open.workspace-sheet #rightDock{left:0;max-width:51vw}
+.studio #layerActionsMenu:not(.layer-detail-active) :is(.layer-mode-actions,.layer-order-actions,.layer-batch-actions):not([hidden]){
+ display:flex;flex-direction:column;gap:0;align-items:stretch
+}
+.studio #layerActionsMenu :is(.layer-mode-actions,.layer-order-actions,.layer-batch-actions) button{
+ background:transparent;border:0;text-align:start;border-bottom:1px solid var(--a-border)
+}
+.studio .studio-clip{display:flex;align-items:center;gap:6px;font-size:12px}
+.studio #layerClipping[aria-pressed=true]{background:var(--a-accent-soft);color:var(--a-focus)}
+.studio #layerPageList .layer-entry{grid-template-columns:32px 58px minmax(0,1fr) 32px 32px;min-height:60px}
+.studio #layerPageList .layer-preview{width:54px;height:54px}
+.studio .layer-preview .layer-mask-mini{position:absolute;right:0;bottom:0;width:44%;height:44%;outline:1px solid var(--a-border)}
+.studio-layer-ghost{display:flex;position:fixed;top:0;left:0;z-index:99999;background:var(--a-surface);border:1px solid var(--a-focus);color:var(--a-text);pointer-events:none;align-items:center;gap:8px;padding:3px 12px 3px 3px;max-width:280px;opacity:.9}
+.studio-layer-ghost canvas{width:42px;height:42px}
+.studio .layer-drop-target[data-insert=before]{box-shadow:inset 0 3px var(--a-focus)!important}
+.studio .layer-drop-target[data-insert=after]{box-shadow:inset 0 -3px var(--a-focus)!important}
+@keyframes studio-spin{to{transform:rotate(1turn)}}
+.studio :is(#ihNewCreate[aria-busy=true],.studio-busy)::before{
+ content:"";display:inline-block;vertical-align:middle;margin-inline-end:6px;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:studio-spin .8s linear infinite
+}
+@media(prefers-reduced-motion:reduce){.studio :is(#ihNewCreate,.studio-busy)::before{animation:none!important}}
+#studioProgress:not([hidden]){position:fixed;pointer-events:none;z-index:100;top:calc(var(--top) + 48px);left:12px;padding:7px 12px;background:var(--a-surface);color:var(--a-text);border:1px solid var(--a-border);font-size:13px}
+.studio .gradient-map-track{position:relative;margin:8px 12px 24px;touch-action:none;cursor:crosshair}
+.studio .gradient-map-track canvas{display:block;width:100%;height:48px}
+.studio .gradient-map-track button{position:absolute;bottom:-14px;padding:0;min-width:22px!important;min-height:24px!important;transform:translateX(-50%);border:2px solid var(--a-surface);outline:1px solid var(--a-border-strong);cursor:grab;touch-action:none}
+.studio .gradient-map-track button[aria-pressed=true]{outline:2px solid var(--a-focus)}
+.studio .tone-labels{display:flex;justify-content:space-between;font-size:12px}

@@ -66,38 +66,49 @@ export function installSettingBindings(){
    document.addEventListener(type,event=>{if(drag?.id===event.pointerId)finish(type!=='pointerup');},true);
  window.addEventListener('blur',()=>finish(true));
 
- // A draft color cannot notify or mutate the target until accepted.
+ // Keep the original color field as the value owner. Input is live,
+ // while change fires once on dismissal, including keyboard dismissal.
  document.addEventListener('click',event=>{
    const f=event.target;
    if(!(f instanceof HTMLInputElement)||f.type!=='color'||f.disabled)return;
    event.preventDefault();
-   const initial=f.value;
-   const dialog=document.createElement('dialog');dialog.className='studio-color';
-   dialog.innerHTML='<form method="dialog"><h2>色を指定</h2><div><i></i><input type="text" aria-label="HEX" maxlength="7" spellcheck="false"></div>'+
-     ['色相','彩度','明るさ'].map((label,i)=>'<label>'+label+'<input type="range" min="0" max="'+(i?100:359)+'" step="1"></label>').join('')+
-     '<footer><button type="button">取消</button><button type="submit">適用</button></footer></form>';
+   const initial=f.value,dialog=document.createElement('div');
+   dialog.className='studio-color';dialog.popover='auto';dialog.role='dialog';dialog.ariaLabel='色を指定';
+   dialog.innerHTML='<div class="studio-color-head"><i></i><input type="text" aria-label="HEX" maxlength="7" spellcheck="false"><button aria-label="閉じる" type="button">×</button></div>'+
+     ['色相','彩度','明るさ'].map((label,i)=>'<label>'+label+'<input type="range" min="0" max="'+(i?100:359)+'" step="1"></label>').join('');
    document.body.append(dialog);
    const input=dialog.querySelector('input')!,chip=dialog.querySelector('i')!,ranges=dialog.querySelectorAll<HTMLInputElement>('[type=range]');
+   const update=(value:string)=>{
+     chip.style.background=value;
+     if(f.isConnected&&!f.disabled&&f.value!==value.toLowerCase()){f.value=value;emit(f);}
+   };
    const sync=()=>{
      const color=fromHex(input.value);
-     dialog.querySelector('button[type=submit]')!.toggleAttribute('disabled',!color);
+     input.ariaInvalid=String(!color);
      if(!color)return;
      const {h,s,v}=rgbToHsv(color);
      [h,s*100,v*100].forEach((val,i)=>ranges[i]!.value=String(Math.round(val)));
-     chip.style.background=hex(color);
+     update(hex(color));
    };
    input.value=initial;input.oninput=sync;sync();
    ranges.forEach(r=>r.oninput=()=>{
      input.value=hex(hsvToRgb(+ranges[0]!.value,+ranges[1]!.value/100,+ranges[2]!.value/100));
-     chip.style.background=input.value;dialog.querySelector('button[type=submit]')!.removeAttribute('disabled');
+     input.ariaInvalid='false';update(input.value);
    });
-   dialog.querySelector('button')!.onclick=()=>dialog.close();
-   dialog.onsubmit=e=>{
-     e.preventDefault();const c=fromHex(input.value);if(!c)return;
-     dialog.close();
-     if(!f.isConnected||f.disabled||f.value!==initial)return;
-     f.value=hex(c);if(f.value!==initial){emit(f);emit(f,'change');}
+   dialog.querySelector('button')!.onclick=()=>dialog.hidePopover();
+   dialog.onkeydown=e=>{
+     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();update(initial);dialog.hidePopover();}
+     if(e.key==='Enter'&&e.target===input){e.preventDefault();if(input.ariaInvalid!=='true')dialog.hidePopover();}
    };
-   dialog.onclose=()=>dialog.remove();dialog.showModal();input.select();
+   dialog.addEventListener('beforetoggle',e=>{
+     if((e as ToggleEvent).newState!=='closed')return;
+     if(f.isConnected&&!f.disabled&&f.value!==initial)emit(f,'change');
+     queueMicrotask(()=>dialog.remove());
+   });
+   dialog.showPopover({source:f});
+   const rect=f.getBoundingClientRect();
+   dialog.style.left=Math.max(4,Math.min(innerWidth-dialog.offsetWidth-4,rect.right-dialog.offsetWidth))+'px';
+   dialog.style.top=Math.max(4,Math.min(innerHeight-245,rect.bottom+6))+'px';
+   input.select();
  },true);
 }

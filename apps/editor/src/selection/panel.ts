@@ -39,7 +39,7 @@ type SelectionCallbacks=Readonly<{
   capturePixels:(source:'layer'|'merged')=>Promise<Uint8ClampedArray>;
   moveContent:(dx:number,dy:number)=>Promise<void>;
 }>;
-type Tool='rectangle'|'ellipse'|'lasso'|'magnetic'|'polygon'|'autoColor'|'autoBrightness'|'autoInk'|'brushAdd'|'brushSubtract';
+type Tool='autoShape'|'rectangle'|'ellipse'|'lasso'|'magnetic'|'polygon'|'autoColor'|'autoBrightness'|'autoInk'|'brushAdd'|'brushSubtract';
 const asButton=(label:string,fn:()=>void)=>{
   const button=document.createElement('button');button.type='button';button.textContent=label;button.onclick=fn;
   return button;
@@ -68,7 +68,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     // The true mask overlay is more precise than a rectangular bounds frame.
     callbacks.getSurface()?.setSelectionVisible(showSelection.checked&&!visual);
     visual?.setVisible(showSelection.checked);
-    preview.hidden=!showSelection.checked;
+    preview.style.display=showSelection.checked?'':'none';
     brushRaster.hidden=!showSelection.checked||!brushPoints.length;
     updateQuickPosition();
     status.textContent=showSelection.checked?'選択範囲の表示を戻しました。':'選択範囲は有効なまま、境界を隠しました。';
@@ -112,9 +112,8 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   }
   const viewport=document.querySelector<HTMLElement>('.surface');
   const visual=viewport?new SelectionOverlay(viewport,callbacks.getSurface):null;
-  let previewDialog:HTMLDialogElement|null=null;
   const box=document.createElement('div');box.className='c06-selection-notice';box.hidden=true;
-  const preview=document.createElement('svg');
+  const preview=document.createElementNS('http://www.w3.org/2000/svg','svg');
   preview.classList.add('c06-selection-preview');preview.setAttribute('aria-hidden','true');
   const path=document.createElementNS('http://www.w3.org/2000/svg','path');
   const svgNs='http://www.w3.org/2000/svg';
@@ -150,7 +149,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const identity=info.id+':'+info.width+'x'+info.height;
     if(identity!==currentWork){
       raster.destroy();raster=new MaskRasterWorker();
-      if(previewDialog?.open)previewDialog.close();
       flushStoredSelection();
       currentWork=identity;active=null;lastSelection=null;selectionBounds=null;history.length=0;future.length=0;
       pendingSelectionJob=0;
@@ -174,6 +172,18 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!drawing||!rect)return {x:0,y:0};
     return drawing.screenToDocument({x:e.clientX-rect.left,y:e.clientY-rect.top});
   };
+  function shapeFromPath(){
+    if(tool!=='autoShape')return tool;
+    const a=points[0],b=points.at(-1);
+    if(!a||!b||points.length<4)return 'rectangle';
+    const dx=b.x-a.x,dy=b.y-a.y,chord=Math.hypot(dx,dy);
+    const tolerance=Math.max(5/(callbacks.getSurface()?.viewState?.zoom??1),chord*.09);
+    for(const p of points){
+      const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(chord*chord||1)));
+      if(Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)>tolerance)return 'lasso';
+    }
+    return 'rectangle';
+  }
   function overlayPath(){
     const drawingSurface=callbacks.getSurface();
     if(!viewport||!drawingSurface||!tool||points.length===0){
@@ -181,14 +191,15 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       preview.setAttribute('data-empty',brushPoints.length?'false':'true');return;
     }
     const viewPoints=points.map(p=>drawingSurface.documentToScreen(p));
-    const d=(tool==='rectangle'||tool==='ellipse')&&viewPoints.length>=2?
+    const shape=shapeFromPath();
+    const d=(shape==='rectangle'||shape==='ellipse')&&viewPoints.length>=2?
       (()=>{const a=viewPoints[0]!,b=viewPoints.at(-1)!;
-        if(tool==='rectangle')return [
+        if(shape==='rectangle')return [
           'M',a.x,a.y,'L',b.x,a.y,'L',b.x,b.y,'L',a.x,b.y,'Z'].join(' ');
         const x=(a.x+b.x)/2,y=(a.y+b.y)/2,rx=Math.abs(b.x-a.x)/2,ry=Math.abs(b.y-a.y)/2;
         return 'M '+(x-rx)+' '+y+' a '+rx+' '+ry+' 0 1 0 '+2*rx+' 0 a '+rx+' '+ry+' 0 1 0 '+(-2*rx)+' 0';
       })():viewPoints.map((p,i)=>(i?'L ':'M ')+p.x+' '+p.y).join(' ');
-    path.setAttribute('d',d);preview.setAttribute('data-empty','false');
+    path.setAttribute('d',d+(shape==='lasso'||shape==='magnetic'?' Z':''));preview.setAttribute('data-empty','false');
   }
   let brushPreviewFrame=0;
   let liveBrushKey='',liveBrushRequest='',liveBrushImageRequest='',liveBrushSettings='',liveBrushDocument='';
@@ -331,7 +342,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const current=++job,currentMode=mode.value as CombineMode,previous=active;
     pendingSelectionJob=current;
     points=[];drawing=null;overlayPath();
-    if(tool==='polygon'||tool==='magnetic')tool=null;
+    if(tool==='polygon'||tool==='magnetic')tool='autoShape';
     magneticPixels=null;refresh();
     status.textContent='選択の形を反映しています。キャンバス操作は続けられます。';
     void raster.shape(shape,previous,currentMode,doc.width,doc.height)
@@ -344,10 +355,11 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   function endStroke(){
     if(!drawing||!tool)return;
     if(points.length<2){points=[];drawing=null;overlayPath();return;}
-    if(tool==='rectangle'||tool==='ellipse'){
+    const shape=shapeFromPath();
+    if(shape==='rectangle'||shape==='ellipse'){
       const a=points[0]!,b=points.at(-1)!;
-      applyShape({type:tool,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(b.x-a.x),height:Math.abs(b.y-a.y)});
-    }else if((tool==='lasso'||tool==='magnetic')&&points.length>=3)applyShape({type:'lasso',points});
+      applyShape({type:shape,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(b.x-a.x),height:Math.abs(b.y-a.y)});
+    }else if((tool==='autoShape'||tool==='lasso'||tool==='magnetic')&&points.length>=3)applyShape({type:'lasso',points});
     else{points=[];drawing=null;overlayPath();}
   }
   function arm(shape:Tool){
@@ -362,7 +374,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       callbacks.getSurface()?.setSelectionMode(false);
       refresh();overlayPath();
       status.textContent='磁気選択のため、画像の輪郭を準備しています。';
-      void callbacks.capturePixels('layer').then(pixels=>{
+      void callbacks.capturePixels(autoSource.value==='merged'?'merged':'layer').then(pixels=>{
         if(request!==job||callbacks.getDocument()?.id!==doc.id)return;
         magneticPixels=pixels;
         tool='magnetic';refresh();
@@ -377,10 +389,10 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     refresh();overlayPath();
   }
   for(const [name,label,glyph] of [
-    ['rectangle','四角形','selectRectangle'],['ellipse','楕円','selectEllipse'],['lasso','投げ縄','selectLasso'],
+    ['autoShape','自動','selection'],['rectangle','四角形','selectRectangle'],['ellipse','楕円','selectEllipse'],['lasso','投げ縄','selectLasso'],
     ['magnetic','輪郭に吸い付く投げ縄','selectMagnetic'],['polygon','多角形','selectPolygon']
   ] as const){
-    const button=asButton(label,()=>arm(name));
+    const button=asButton(label,()=>{if(tool!==name)arm(name);});
     const pictogram=document.createElement('span');pictogram.innerHTML=icon(glyph);
     button.prepend(pictogram);
     shapeButtons.set(name,button);tools.append(button);
@@ -431,7 +443,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!Number.isInteger(levelMin)||!Number.isInteger(levelMax)||levelMin<0||levelMax>255||levelMin>levelMax){
       status.textContent='明るさの範囲は0〜255の正しい順序で入力してください。';return;
     }
-    tool=null;points=[];overlayPath();refresh();
+    tool='autoShape';points=[];overlayPath();refresh();
     pendingSelectionJob=request;
     status.textContent='画像から選択範囲を調べています。';
     try{
@@ -517,7 +529,8 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!Number.isFinite(Number(dx))||!Number.isFinite(Number(dy)))return;
     publish(translateSelection(active,Number(dx),Number(dy)));
   });
-  const movePixels=asButton('選んだ絵そのものを移動',()=>void moveSelectedArtwork());
+  const moveOnCanvas=asButton('選んだ絵を移動',()=>document.getElementById('move')?.click());
+  const movePixels=asButton('数値で移動',()=>void moveSelectedArtwork());
   const moveSelectedArtwork=async()=>{
     if(!active)return;
     const x=await appPrompt('絵を横に何px移動しますか？（負の数も使用可）','0');
@@ -528,7 +541,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!Number.isInteger(dx)||!Number.isInteger(dy)||Math.abs(dx)>16384||Math.abs(dy)>16384||(dx===0&&dy===0)){
       status.textContent='移動距離を正しく入力してください。';return;
     }
-    if(!await appConfirm('選択した絵を移動します。選択枠だけの移動とは異なり、作品の画素も変わります。実行しますか？'))return;
     status.textContent='絵を移動しています。';
     try{
       await callbacks.moveContent(dx,dy);
@@ -536,36 +548,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       status.textContent='絵を移動しました。元に戻すで取り消せます。';
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
   };
-  function previewAdjustment(before:MaskData,after:MaskData,label:string):Promise<boolean>{
-    if(!visual)return appConfirm(label+'の変更を適用しますか？');
-    visual.set(after);
-    return new Promise(resolve=>{
-      const dialog=document.createElement('dialog');
-      previewDialog=dialog;
-      dialog.style.cssText='position:fixed;top:12px;right:12px;left:auto;bottom:auto;margin:0;max-width:min(340px,90vw);padding:14px;border:1px solid #75bacb;border-radius:12px;background:var(--a-surface,#fff);color:inherit;box-shadow:0 12px 40px #1115;';
-      const info=document.createElement('p');
-      info.textContent=label+'の変更案をキャンバスに表示しています。変更前と比較して決められます。';
-      const compare=asButton('変更前を見る',()=>{
-        if(compare.textContent==='変更前を見る'){
-          visual.set(before);compare.textContent='変更後を見る';
-        }else{visual.set(after);compare.textContent='変更前を見る';}
-      });
-      const apply=asButton('この変更を適用',()=>{accepted=true;dialog.close();});
-      const cancel=asButton('変更せず戻る',()=>dialog.close());
-      for(const button of [compare,apply,cancel])button.style.cssText='min-height:40px;margin:3px;padding:7px;border:1px solid #aaa;border-radius:7px;';
-      dialog.append(info,compare,apply,cancel);
-      let accepted=false;
-      dialog.addEventListener('close',()=>{
-        if(previewDialog===dialog)previewDialog=null;
-        dialog.remove();
-        if(!accepted)visual.set(active);
-        resolve(accepted);
-      },{once:true});
-      document.body.append(dialog);
-      try{dialog.showModal();}
-      catch{dialog.remove();previewDialog=null;visual.set(active);resolve(false);}
-    });
-  }
   const feather=asButton('選択の縁をぼかす',async()=>{
     if(!active)return;
     const value=await appPrompt('ぼかし幅 0〜32px','3');if(value===null)return;
@@ -575,8 +557,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     status.textContent='選択の縁を整えています。';
     void raster.feather(original,amount).then(async next=>{
       if(current!==job||callbacks.getDocument()?.id!==doc.id)return;
-      if(await previewAdjustment(original,next,'選択のぼかし')&&current===job&&callbacks.getDocument()?.id===doc.id)
-        publish(next);
+      publish(next);
     }).catch(error=>{status.textContent=String(error);})
       .finally(()=>{if(pendingSelectionJob===current)pendingSelectionJob=0;});
   });
@@ -596,8 +577,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     try{
       const next=await raster.adjust(initial,radius,operation);
       if(job!==current||callbacks.getDocument()?.id!==doc.id)return;
-      if(await previewAdjustment(initial,next,question)&&job===current&&callbacks.getDocument()?.id===doc.id)
-        publish(next);
+      publish(next);
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
     finally{if(pendingSelectionJob===current)pendingSelectionJob=0;}
   }
@@ -613,35 +593,15 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   }
   const undo=asButton('選択だけ元に戻す',undoSelection);
   const redo=asButton('選択だけやり直す',redoSelection);
-  actions.append(all,clear,reselect,invert,shift,movePixels,grow,shrink,feather,border,undo,redo);
+  actions.append(all,clear,reselect,invert,shift,moveOnCanvas,movePixels,grow,shrink,feather,border,undo,redo);
   // Collapsed, position-aware edit tools save a round-trip to the side panel.
   // The user can ignore or close these without losing the active selection.
-  const quick=document.createElement('details');quick.className='c06-selection-quick';quick.hidden=true;
-  quick.style.cssText='position:absolute;z-index:13;min-width:128px;max-width:200px;border:1px solid #66aec7;border-radius:8px;background:var(--a-surface,#fff);box-shadow:0 4px 14px #0003;color:inherit;font-size:12px;';
-  const quickTitle=document.createElement('summary');
-  quickTitle.textContent='選択の操作';quickTitle.style.cssText='min-height:34px;padding:8px;cursor:pointer;';
-  const quickButtons=document.createElement('div');
-  quickButtons.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:5px;';
-  const quickCopy=asButton('コピー',()=>document.getElementById('c06CopySelection')?.click());
-  const quickCut=asButton('切り取る',()=>document.getElementById('c06CutSelection')?.click());
-  const quickTransform=asButton('変形',()=>document.getElementById('transform')?.click());
-  const quickMove=asButton('移動',()=>document.getElementById('move')?.click());
-  const quickInvert=asButton('反転',()=>invert.click());
-  const quickFeather=asButton('ぼかす',()=>feather.click());
-  for(const button of [quickTransform,quickMove,quickCopy,quickCut,quickInvert,quickFeather])
-    button.style.cssText='min-height:40px;padding:5px;border:1px solid #aab9c1;border-radius:5px;background:var(--a-accent-soft,#fff5e7);color:inherit;';
-  quickButtons.append(quickTransform,quickMove,quickCopy,quickCut,quickInvert,quickFeather);
-  quick.append(quickTitle,quickButtons);viewport?.append(quick);
-  function updateQuickPosition(){
-    const bounds=selectionBounds,drawingSurface=callbacks.getSurface();
-    if(!viewport||!bounds||!drawingSurface||!showSelection.checked){
-      quick.hidden=true;quick.open=false;return;
-    }
-    const at=drawingSurface.documentToScreen({x:bounds.x,y:bounds.y});
-    quick.style.left=Math.max(4,Math.min(viewport.clientWidth-138,at.x))+'px';
-    quick.style.top=Math.max(4,Math.min(viewport.clientHeight-50,at.y-46))+'px';
-    quick.hidden=false;
-  }
+  // Keep clipboard and feather commands accessible off the drawing surface.
+  const quick=document.createElement('div');quick.className='box-actions';
+  quick.append(asButton('コピー',()=>document.getElementById('c06CopySelection')?.click()),
+    asButton('切り取る',()=>document.getElementById('c06CutSelection')?.click()));
+  panel.append(quick);
+  function updateQuickPosition(){quick.hidden=!selectionBounds;}
   const named=document.createElement('select');named.setAttribute('aria-label','保存した選択範囲');
   const save=asButton('名前を付けて保存',()=>void saveCurrent());
   const overwrite=asButton('選んだ保存を上書き',()=>void overwriteCurrent());
@@ -743,7 +703,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     finishPolygon.disabled=tool!=='polygon'||points.length<3;
     cancelPolygon.hidden=tool!=='polygon'||!points.length;
     const enabled=!!active;
-    for(const button of [clear,invert,shift,movePixels,grow,shrink,feather,border])button.disabled=!enabled;
+    for(const button of [clear,invert,shift,moveOnCanvas,movePixels,grow,shrink,feather,border])button.disabled=!enabled;
     reselect.disabled=!lastSelection;undo.disabled=!history.length;redo.disabled=!future.length;
     save.disabled=!enabled;overwrite.disabled=!enabled||!named.value;
   }
@@ -792,7 +752,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       addBrushPoint(event);return;
     }
     const point=toDoc(event);
-    if(tool==='lasso'||tool==='magnetic'){
+    if(tool==='autoShape'||tool==='lasso'||tool==='magnetic'){
       const last=points.at(-1)!;
       const current=tool==='magnetic'&&magneticPixels&&source()?
         snapMagneticPoint(magneticPixels,source()!.width,source()!.height,point,last):point;
@@ -809,7 +769,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       return;
     }
     const point=toDoc(event);
-    if(tool==='lasso'||tool==='magnetic'){
+    if(tool==='autoShape'||tool==='lasso'||tool==='magnetic'){
       const last=points.at(-1)??point;
       const current=tool==='magnetic'&&magneticPixels&&source()?
         snapMagneticPoint(magneticPixels,source()!.width,source()!.height,point,last):point;
@@ -823,19 +783,18 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     drawing=null;points=[];brushPoints=[];overlayPath();brushOverlayPath();
   },true);
   const documentChanged=()=>{
-    if(previewDialog?.open)previewDialog.close();
     job++;pendingSelectionJob=0;currentWork=null;source();
     callbacks.getSurface()?.setSelectionVisible(showSelection.checked&&!visual);
     void updateNamed();};
   refresh();documentChanged();
   return {
     active:()=>active,undoSelection,redoSelection,hasArea:()=>!!selectionBounds,
-    open:()=>{panel.open=true;if(!tool)arm('rectangle');},
+    open:()=>{panel.open=true;if(!tool)arm('autoShape');},
     stop:()=>{
       if(pendingMagneticJob===job&&pendingMagneticJob!==0){
         job++;pendingSelectionJob=0;pendingMagneticJob=0;
       }
-      if(tool)arm(tool);
+      tool=null;points=[];drawing=null;magneticPixels=null;brushPoints=[];overlayPath();brushOverlayPath();refresh();
     },
     isPending:()=>pendingSelectionJob!==0&&pendingSelectionJob===job,
     documentChanged,

@@ -1,3 +1,4 @@
+import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {installWorkspaceDetails} from '../ui/workspaceDetails';
 import {validateGradientMap,type GradientMap,type GradientStop} from '@illustro/core';
@@ -44,6 +45,7 @@ const defaults:readonly GradientStop[]=[
 ];
 
 export function installGradientMapPanel(host:HTMLElement,api:{
+  preview:(image:ImageData|null)=>void;
   capture:(edit:boolean)=>Promise<GradientMapDraft>;
   storeColors:(colors:readonly string[])=>void;
 }){
@@ -117,6 +119,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
           mapGradientPixel(pixels,i*4,table,map,originalX,originalY,coverage[i]!/255);
         }
         paintPreview(target,pixels,width,height);
+        if(target===comparison)api.preview(new ImageData(pixels,width,height));
       };
       paintMapped(comparison,draft);
       if(draft.exact){
@@ -138,9 +141,57 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   }
 
   let selectedStop=0;
+  const track=document.createElement('div');track.className='gradient-map-track';track.append(mapping);
+  const labels=document.createElement('div');labels.className='tone-labels';
+  labels.innerHTML='<span>暗部</span><span>中間部</span><span>明部</span>';
+  const session=editSession(panel,async()=>{
+    const current=draft;if(!current)return;
+    await current.apply(data());
+    if(draft===current){close();status.textContent='色の調整を作品に反映しました。';}
+  },status);
+  const changed=()=>{session.mark();refresh();};
+  const positionAt=(event:PointerEvent)=>{
+    const rect=track.getBoundingClientRect();
+    return Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
+  };
+  let drag:number|null=null;
+  track.onpointerdown=e=>{
+    if(e.button!==0||!draft||drag!==null)return;
+    const index=(e.target as HTMLElement).closest<HTMLElement>('[data-stop]')?.dataset.stop;
+    if(index===undefined){
+      if(stops.length>=64)return;
+      const at=positionAt(e),ctx=mapping.getContext('2d')!;
+      const rgb=ctx.getImageData(Math.round(at*255),20,1,1).data;
+      const color='#'+Array.from(rgb.slice(0,3),v=>v.toString(16).padStart(2,'0')).join('');
+      selectedStop=stops.length;stops.push({at,color,opacity:1,midpoint:.5});changed();
+    }else selectedStop=Number(index);
+    drag=e.pointerId;track.setPointerCapture(drag);renderStops();e.preventDefault();
+  };
+  track.onpointermove=e=>{
+    if(drag!==e.pointerId)return;
+    const at=positionAt(e);
+    stops[selectedStop]={...stops[selectedStop]!,at};
+    track.querySelector<HTMLElement>('[aria-pressed=true]')!.style.left=at*100+'%';changed();
+  };
+  track.onlostpointercapture=()=>{drag=null;renderStops();};
+  const presets=document.createElement('div');presets.className='box-actions';
+  for(const [label,colors] of [['夕暮れ',['#232037','#b55352','#fff0ac']],['寒色',['#142241','#5484af','#f1fbff']],['白黒',['#000000','#ffffff']]] as const){
+    presets.append(button(label,()=>{
+      stops=colors.map((color,i)=>({color,at:i/(colors.length-1),midpoint:.5,opacity:1}));
+      selectedStop=0;renderStops();changed();
+    },status));
+  }
+
   function renderStops(){
     selectedStop=Math.min(selectedStop,stops.length-1);
     const stop=stops[selectedStop]!;
+    track.replaceChildren(mapping,...stops.map((s,i)=>{
+      const pin=document.createElement('button');pin.type='button';pin.dataset.stop=String(i);
+      pin.ariaPressed=String(i===selectedStop);pin.ariaLabel='明るさ '+Math.round(s.at*100)+'% '+s.color;
+      pin.style.left=s.at*100+'%';pin.style.background=s.color;
+      pin.onclick=()=>{selectedStop=i;renderStops();};
+      return pin;
+    }));
     const markers=document.createElement('div');markers.className='gradient-map-stops';
     const controls=document.createElement('div');controls.className='shape-gradient-fields';
     markers.setAttribute('role','group');markers.setAttribute('aria-label','編集する色を選ぶ');
@@ -167,20 +218,22 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     const position=numberField(controls,'明るさ（%）',stop.at*100,0,100,.1);
     const midpoint=numberField(controls,'次の色までの中間（%）',stop.midpoint*100,1,99,.1);
     const opacity=numberField(controls,'置き換える強さ（%）',stop.opacity*100,0,100,.1);
-    controls.onchange=()=>{
+    controls.oninput=controls.onchange=()=>{
       stops[selectedStop]={at:position.valueAsNumber/100,color:color.value,midpoint:midpoint.valueAsNumber/100,opacity:opacity.valueAsNumber/100};
-      buttons[selectedStop]?.update();refresh();
+      buttons[selectedStop]?.update();
+      const pin=track.querySelector<HTMLElement>('[aria-pressed=true]')!;
+      pin.style.left=position.value+'%';pin.style.background=color.value;changed();
     };
     if(stops.length>2)controls.append(button('この色を外す',()=>{
-      stops.splice(selectedStop,1);renderStops();refresh();
+      stops.splice(selectedStop,1);renderStops();changed();
     },status));
     if(stops.length<64)controls.append(button('色を追加',()=>{
       stops.push({at:.5,color:'#a46870',opacity:1,midpoint:.5});
-      selectedStop=stops.length-1;renderStops();refresh();
+      selectedStop=stops.length-1;renderStops();changed();
     },status));
     stopFields.replaceChildren(markers,controls);
   }
-  fields.onchange=refresh;
+  levels.oninput=dither.onchange=changed;
   view.onchange=refresh;
   tone.oninput=()=>{try{refreshTone();}catch(error){status.textContent=String(error);}};
 
@@ -194,10 +247,10 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     draft=next;
     selectedStop=0;stops=[...(next.map?.stops??defaults)];levels.value=String(next.map?.levels??256);
     dither.checked=next.map?.dither??false;view.value='after';
-    renderStops();editor.hidden=false;showSettings.hidden=false;finish.before(status);settings.show(true);refresh();
+    renderStops();editor.hidden=false;if(!edit)session.mark();showSettings.hidden=false;finish.before(status);settings.show(true);refresh();
   }
   const close=()=>{
-    sequence++;draft=null;editor.hidden=true;showSettings.hidden=true;settings.show(false);exactLabel.hidden=true;exactPreview.hidden=true;
+    session.cancel();api.preview(null);sequence++;draft=null;editor.hidden=true;showSettings.hidden=true;settings.show(false);exactLabel.hidden=true;exactPreview.hidden=true;
     panel.append(status);
   };
   actions.append(
@@ -206,12 +259,6 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   );
   const finish=document.createElement('div');finish.className='tool-confirmation-actions gradient-map-finish';
   finish.append(
-    toolConfirmation(button('確定',async()=>{
-      if(!draft)throw Error('調整を開き直してください。');
-      const current=draft;
-      await current.apply(data());
-      if(draft===current){close();status.textContent='色の調整を作品に反映しました。';}
-    },status),'apply'),
     toolConfirmation(button('取り消す',()=>{close();status.textContent='色の調整を取り消しました。';},status),'cancel')
   );
   const paletteAction=button('停止点の色をパレットへ追加',()=>{
@@ -219,14 +266,21 @@ export function installGradientMapPanel(host:HTMLElement,api:{
       status.textContent='停止点の色をパレットへ追加しました。';
     },status);
   finish.prepend(finish.lastElementChild!);
-  panel.addEventListener('toggle',()=>{if(!panel.open)close();});
+  panel.addEventListener('toggle',()=>{if(!panel.open&&!session.dirty()&&draft)close();});
+  const pane=settings.body.parentElement!;
+  new MutationObserver(()=>{
+    if(pane.hidden&&draft&&!editor.hidden){
+      if(session.dirty())void session.finish().catch(()=>settings.show(true));
+      else close();
+    }
+  }).observe(pane,{attributes:true,attributeFilter:['hidden']});
   const diagnostics=document.createElement('details'),diagnosticsTitle=document.createElement('summary');
   diagnosticsTitle.textContent='階調・色の詳しい確認';
   diagnostics.append(diagnosticsTitle,fields,toneSwatch,toneInfo,exactLabel,exactPreview);
   const results=document.createElement('section');results.className='gradient-map-comparison';
   const resultsTitle=document.createElement('h4');resultsTitle.textContent='作品の仕上がり';
   results.append(resultsTitle,comparisonControls,comparison);
-  editor.append(mappingLabel,mapping,stopFields,results,diagnostics,paletteAction,finish);
+  editor.append(labels,track,presets,stopFields,results,diagnostics,paletteAction,finish);
   panel.append(heading,actions,showSettings,status);host.append(panel);
   return {show:(edit:boolean)=>{void start(edit).catch(error=>{status.textContent=String(error);});}};
 }

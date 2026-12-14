@@ -63,9 +63,7 @@ export function installActionBar(shell:ShellControl,api:{
  output.id='studioExport';
  top.querySelector('.top-spacer')!.before(group);
  const search=el('commandSearchOpen');search.textContent='機能を探す';search.ariaLabel='全機能検索';
- top.insertBefore(el('undo'),el('save'));top.insertBefore(el('redo'),el('save'));
  el('save').after(output,settings);
- top.querySelector('.top-spacer')!.after(el('undo'),el('redo'),el('save'),output,settings);
  const objects=document.createElement('div');objects.id='studioTarget';
  const target=button('レイヤー','layers',()=>shell.setLayerPage(true));
  target.id='studioLayerTarget';
@@ -82,7 +80,8 @@ export function installActionBar(shell:ShellControl,api:{
  const panels=button('パネル','workspace',()=>shell.openBox(''));
  objects.append(target,pick,stroke,color,button('資料','reference',()=>api.run('reference')),panels,search,zoom,el('c04FocusToggle'));
  const utility=document.querySelector('.fixed-workspace-actions')!;
- utility.prepend(button('素材','all',()=>api.run('assets')),button('操作セット','settings',()=>api.run('automation')),button('履歴','history',()=>api.run('history')));
+ utility.setAttribute('aria-label','取り消しとやり直し');
+ objects.append(el('layer'),el('flipH'),el('flipV'),button('素材','all',()=>api.run('assets')),button('操作セット','settings',()=>api.run('automation')),button('履歴','history',()=>api.run('history')));
  canvas.prepend(objects);
  const controls=document.querySelector<HTMLElement>('.drawing-controls')!;
  const brush=button('ブラシ','brush',()=>shell.openBox('brushBox'));brush.id='studioBrush';
@@ -106,9 +105,9 @@ export function installActionBar(shell:ShellControl,api:{
  controls.append(detail,menu);
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
-   selection:[['すべて選ぶ','selectRectangle','all'],['反転','selection','invert'],['変形','transform','transform'],['移動','move','move'],['解除','close','clear'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
-   shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
-   adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['画像解析','selection','imageAssist'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
+   selection:[['解除','close','clear'],['反転','selection','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','layers','copySelection'],['切り取り','selection','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
+   shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['直線','guide','straight'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
+   adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
  };
  let previous='';
  const render=()=>{
@@ -122,10 +121,12 @@ export function installActionBar(shell:ShellControl,api:{
    tabs.forEach(b=>{b.disabled=!s.ready;b.ariaPressed=String(b.dataset.actionId===tool);});
    if(controls.dataset.action!==tool){
      controls.dataset.action=tool;
-     const items=barItems[tool]??[['採色','eyedropper','eyedropper'],['配色を拾う','color','trail'],['定規','guide','rulers'],['試し描き','brush','test']] as const;
+     if(tool==='selection')canvas.insertBefore(context,objects);
+     else brush.after(context);
+     const items=barItems[tool]??[['採色','eyedropper','eyedropper'],['配色を拾う','color','trail'],['直線','guide','straight'],['定規','guide','rulers']] as const;
      const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items]:[...items];
      context.replaceChildren(...choices.map(([name,glyph,id])=>{
-       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;return b;
+       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(id==='straight')b.ariaPressed=String((el('guideEnabled') as HTMLInputElement).checked);return b;
      }));
      controls.classList.toggle('studio-alternate',!!barItems[tool]);
      controls.scrollLeft=0;

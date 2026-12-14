@@ -57,6 +57,9 @@ type CanvasEditGesture=Readonly<{
   /** At most once per animation frame while tracing a canvas interaction. */
   update?:(points:readonly MaskStrokePoint[])=>void;
   pointEdit?:Readonly<{points:readonly MaskPoint[];edges?:readonly (readonly [number,number])[];fixed?:readonly boolean[];closed?:boolean;
+    segment?:(start:MaskPoint,end:MaskPoint,finish:boolean)=>void;
+    translate?:(dx:number,dy:number,finish:boolean)=>void;
+    geometry?:(index:number,point:MaskPoint)=>readonly MaskPoint[];
     /** Called at most once per animation frame while a handle is dragged. */
     preview?:(index:number,point:MaskPoint)=>void;
     commit:(index:number,point:MaskPoint)=>void}>;
@@ -314,6 +317,7 @@ export class BrushSurface{
   private symmetryAnchor:Point|null=null;
   private symmetryFrame=0;
   private activeGuide:LockedGuide|null=null;
+  private straightOrigin:Point|null=null;
   private pendingPerspectiveHeading:{origin:Point;eraser:boolean}|null=null;
   constructor(private canvas:HTMLCanvasElement,private controller:EditorController,private status:(text:string)=>void,private onCommitted:()=>void=()=>{},private onStateChanged:(reason?:'view'|'view-command'|'state')=>void=()=>{},private backendOverride:'auto'|'webgl2'|'webgpu'|null=null,private onSample:(rgba:readonly number[]|null,phase:'preview'|'commit'|'cancel',point:Point|null)=>void=()=>{}){}
   async initialize(){const target=this.controller.document.root;this.view=new CanvasView(target.width,target.height,document.body.classList.contains('canvas-viewport')?.94:1);
@@ -826,7 +830,12 @@ export class BrushSurface{
     }
     const path=this.editStrokeOutline.firstElementChild!;
     if(gesture.pointEdit){
-      const points=gesture.pointEdit.points.map((p,i)=>v.screen(i===this.editPointIndex?(this.editPoints.at(-1)??p):p));
+      const first=this.editPoints[0],last=this.editPoints.at(-1),handle=this.editPointIndex;
+      const moving=handle===-1&&first&&last;
+      const segment=handle===-1&&first&&last&&gesture.pointEdit.segment;
+      const geometry=handle!==null&&handle>=0&&last?gesture.pointEdit.geometry?.(handle,last):undefined;
+      const points=(segment?[first!,last!]:geometry??gesture.pointEdit.points).map((p,i)=>v.screen(moving&&!segment?
+        {x:p.x+last.x-first.x,y:p.y+last.y-first.y}:!geometry&&i===handle&&last?last:p));
       if(this.editStrokeOutline.childElementCount!==points.length+1){
         const svg='http://www.w3.org/2000/svg';
         this.editStrokeOutline.replaceChildren(path,...points.map(()=>{
@@ -857,7 +866,9 @@ export class BrushSurface{
       // modifies the committed artwork or creates history transactions.
       if(this.editPointIndex!==null&&this.editPoints.length){
         const point=this.editPoints.at(-1)!;
-        gesture.pointEdit.preview?.(this.editPointIndex,{x:point.x,y:point.y});
+        if(segment)segment(first!,last!,false);
+        else if(moving)gesture.pointEdit.translate?.(last.x-first.x,last.y-first.y,false);
+        else gesture.pointEdit.preview?.(this.editPointIndex,{x:point.x,y:point.y});
       }
       return;
     }
@@ -902,7 +913,9 @@ export class BrushSurface{
     this.clearCanvasEditGestureStroke(false);
     if(gesture?.pointEdit){
       const finalPoint=points.at(-1);
-      if(index!==null&&finalPoint)gesture.pointEdit.commit(index,{x:finalPoint.x,y:finalPoint.y});
+      if(index===-1&&finalPoint&&points[0]&&gesture.pointEdit.segment)gesture.pointEdit.segment(points[0],finalPoint,true);
+      else if(index===-1&&finalPoint&&points[0])gesture.pointEdit.translate?.(finalPoint.x-points[0].x,finalPoint.y-points[0].y,true);
+      else if(index!==null&&finalPoint)gesture.pointEdit.commit(index,{x:finalPoint.x,y:finalPoint.y});
       if(this.editGesture?.pointEdit)this.updateEditStrokeOutline();
       return;
     }
@@ -928,7 +941,7 @@ export class BrushSurface{
         const screen=v.screen(point),d=Math.hypot(location.x-screen.x,location.y-screen.y);
         if(d<distance){index=i;distance=d;}
       });
-      if(index>=0){
+      if(index>=0||this.editGesture.pointEdit.translate||this.editGesture.pointEdit.segment){
         e.preventDefault();this.editPointIndex=index;this.editPointer=e.pointerId;
         this.editPointerType=e.pointerType;this.appendEditPoint(e);
         this.inputViewport.setPointerCapture(e.pointerId);this.updateEditStrokeOutline();return;
@@ -1050,6 +1063,8 @@ export class BrushSurface{
         ?{origin:guideOrigin,eraser:preset.blend==='erase'}:null;
       const picked=!bypass&&this.artworkGuides.length?lockArtworkGuide(guideOrigin,this.artworkGuides,preset.blend==='erase',this.preferredGuide):null;
       this.activeGuide=picked?.guide??lockStraightGuide(guideOrigin,this.guideSettings,preset.blend==='erase',bypass);
+      this.straightOrigin=!picked&&this.activeGuide&&this.guideSettings.kind==='straight'?guideOrigin:null;
+      if(this.straightOrigin&&this.activeGuide)this.activeGuide={...this.activeGuide,origin:guideOrigin};
       if(this.artworkGuides.length||bypass)this.onArtworkGuideTarget(picked?picked.name+'へ吸着（'+picked.distance.toFixed(1)+' px）':bypass?'この一筆は吸着を解除':'作品の定規への吸着なし');
       this.updateGuideOverlay();
       this.renderer?.setSeamlessPreview(false);
@@ -1057,7 +1072,7 @@ export class BrushSurface{
         ...(this.paintBehind&&preset.blend!=='erase'?{paintBehind:true}:{}),
         ...(this.view.seamless?{wrapDimensions:[w,h] as const}:{}),
         // Ruler strokes already have a prescribed path. Preserve their existing evaluation.
-        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view.zoom}:{stabilizationGeometry:'adaptive-v2' as const}),
+        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view.zoom,strongFreehand:true}:{stabilizationGeometry:'adaptive-v2' as const}),
         ...(layer.alphaLocked?{alphaLocked:true}:{}),
         ...(this.pressureCalibrationMidpoint===0.5?{}:{deviceCurve:[[0,0],[0.5,this.pressureCalibrationMidpoint],[1,1]] as const}),
         ...(preset.stabilization.scope==='common'?{commonStabilization:{constant:this.commonStabilization,fast:preset.stabilization.fast,speedMode:preset.stabilization.speedMode,post:preset.stabilization.post}}:{})
@@ -1105,6 +1120,14 @@ export class BrushSurface{
     if(e.pointerType==='touch'&&this.navigation?.touchMove(e.pointerId,this.pointerLocation(e))){e.preventDefault();return;}
      if(this.navigation?.mouseMove(e.pointerId,this.pointerLocation(e))){e.preventDefault();return;}
      if(e.pointerId!==this.pointer||!this.session||this.interruptedStroke!==null)return;e.preventDefault();if(this.holdStroke)this.trackCorrectionHold(this.pointerLocation(e));const coalesced=e.getCoalescedEvents?.()??[],events=coalesced.length?coalesced:[e],actual:Sample[]=[];
+     if(this.straightOrigin&&this.activeGuide&&this.view){
+       const p=this.view.document(this.pointerLocation(e)),a=this.straightOrigin;
+       const dx=p.x-(this.wrapOrigin?.x??0)-a.x,dy=p.y-(this.wrapOrigin?.y??0)-a.y;
+       if(Math.hypot(dx,dy)*this.view.state.zoom<6)return;
+       const raw=Math.atan2(dy,dx),axis=Math.round(raw/(Math.PI/4))*Math.PI/4;
+       this.activeGuide={...this.activeGuide,angle:Math.abs(raw-axis)<Math.PI/28?axis:raw};
+       this.straightOrigin=null;this.updateGuideOverlay();
+     }
      if(this.pendingPerspectiveHeading&&this.view){
        const pending=this.pendingPerspectiveHeading;
        const documentPoint=this.view.document(this.pointerLocation(events[0]!));
@@ -1413,7 +1436,8 @@ export class BrushSurface{
       this.syncLayerStack();const steps:import('@illustro/brush-rt').DerivedHistoryStep[]=[];
       for(const change of changes){const operations=change.direction==='undo'?[...change.operations].reverse():change.operations;
         for(const operation of operations){if(operation.kind!=='brush.stroke')continue;steps.push({direction:change.direction,record:this.strokeRecord(operation),keys:this.runtimeKeys(operation),surfaceKey:this.surfaceForOperation(operation,change.direction==='undo'?change.fromRevision:change.toRevision)});}
-      }try{await this.session.navigateDerived(steps);}catch(error){
+      }if(!steps.length&&changes.every(change=>change.operations.length>0&&change.operations.every(op=>op.kind==='layer.metadata'||op.kind==='layer.add-raster')))return;
+      try{await this.session.navigateDerived(steps);}catch(error){
         if(!(error instanceof Error)||error.message!=='Raster baseline restore required')throw error;
         // A cold GPU history cache cannot rebuild a baked patch from brush
         // records alone. Restore the authoritative Core head only on a miss;
@@ -1552,6 +1576,31 @@ export class BrushSurface{
     try{host.update(await host.call('restore',{entries:[],cache:null,geometry:true,solidWhiteSurfaceKey:surfaceKey}));}
     finally{host.worker?.removeEventListener('message',monitor);}
   }
+  // Immutable surface objects are shared by revisions. Keep a small working
+  // set of decoded sparse seeds. Never retain additional full document buffers.
+  private readonly seeds=new Map<object,{tiles:ReturnType<EditorController['document']['readBaseRasterTiles']>;bytes:number;width:number;height:number}>();
+  private seedBytes=0;
+  private historySeed(id:LayerId){
+    const doc=this.controller.document,{width,height}=doc.root;
+    const key=doc.root.getLayer(id).surface,hit=this.seeds.get(key);
+    if(hit){
+      this.seeds.delete(key);
+      if(hit.width===width&&hit.height===height){
+        this.seeds.set(key,hit);return hit.tiles;
+      }
+      this.seedBytes-=hit.bytes;
+    }
+    const tiles=doc.readBaseRasterTiles(id,doc.head,'replay');
+    const bytes=tiles.reduce((sum,t)=>sum+t.pixels.byteLength,0),limit=24*1024*1024;
+    if(bytes&&bytes<=limit){
+      while(this.seedBytes+bytes>limit||this.seeds.size>=32){
+        const oldest=this.seeds.keys().next().value!;
+        this.seedBytes-=this.seeds.get(oldest)!.bytes;this.seeds.delete(oldest);
+      }
+      this.seeds.set(key,{tiles,bytes,width,height});this.seedBytes+=bytes;
+    }
+    return tiles;
+  }
   async restoreDocumentProjection(cache?:ProjectionCache){
     if(!this.session||!this.renderer)throw new Error('Renderer is not initialized');if(this.busy)throw new Error('Renderer is busy');
     const started=performance.now();this.historySyncing=true;this.onStateChanged();    try{
@@ -1563,7 +1612,7 @@ export class BrushSurface{
       const entries:Array<{operation:SemanticOperation;record:StrokeRecord;surfaceKey:string;keys:string[]}>=[];for(const operation of visibleOperations){
         const target=operation.targetEntityIds[0];
         if(target&&!root.hasLayer(target))continue;
-        if(operation.kind==='brush.stroke'){const record=validateRecord(operation.parameters.strokeRecord);this.restoredRecords.set(operation.parameters.strokeRecord as object,record);entries.push({operation,record,surfaceKey:this.surfaceForOperation(operation),keys:this.runtimeKeys(operation)});}
+        if(operation.kind==='brush.stroke'){const record=this.restoredRecords.get(operation.parameters.strokeRecord as object)??validateRecord(operation.parameters.strokeRecord);this.restoredRecords.set(operation.parameters.strokeRecord as object,record);entries.push({operation,record,surfaceKey:this.surfaceForOperation(operation),keys:this.runtimeKeys(operation)});}
         else if(operation.kind==='raster.strict-delta')throw new Error('Direct raster deltas outside geometry need materialization');
       }
       const savedCache=this.validProjectionCache(cache);
@@ -1575,7 +1624,7 @@ export class BrushSurface{
             }))}
           :{version:2,revisionId:this.controller.document.head,width:root.width,height:root.height,tileSize:TILE,
             layers:this.controller.layers.filter(layer=>seededLayers.has(layer.id)).map(layer=>({
-              surfaceId:layer.surface.descriptor.surfaceId,tiles:this.controller.document.readBaseRasterTiles(layer.id,this.controller.document.head,'replay')
+              surfaceId:layer.surface.descriptor.surfaceId,tiles:this.historySeed(layer.id)
             }))}
         :undefined;
       const validCache=savedCache??baseGeometry;

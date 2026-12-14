@@ -45,7 +45,7 @@ function bindSelect(select: HTMLSelectElement) {
   const opened = () => list.matches(':popover-open');
   const sync = () => {
     const value = select.selectedOptions[0]?.label ?? '選択してください';
-    caption.textContent = value;
+    if(caption.textContent!==value)caption.textContent = value;
     trigger.setAttribute('aria-label', label ? label + ' ' + value : value);
     trigger.disabled = select.matches(':disabled');
     trigger.hidden = select.hidden;
@@ -77,7 +77,13 @@ function bindSelect(select: HTMLSelectElement) {
     select.dispatchEvent(new Event('change', {bubbles: true}));
     sync();
   };
+  let renderedOptions='';
   const populate = () => {
+    // A validation refresh can set the same attributes between down and up.
+    // Keep option nodes alive until the actual list or selection changes.
+    const key=select.selectedIndex+'|'+select.innerHTML;
+    if(key===renderedOptions&&list.childElementCount)return;
+    renderedOptions=key;
     list.replaceChildren(...options().flatMap((option, index) => {
       if (option.hidden || option.closest('optgroup[hidden]')) return [];
       const item = document.createElement('div');
@@ -126,7 +132,7 @@ function bindSelect(select: HTMLSelectElement) {
     sync();
     if (trigger.disabled) return;
     populate();
-    list.showPopover();
+    list.showPopover({source:trigger});
     position();
     trigger.setAttribute('aria-expanded', 'true');
     const choices = options();
@@ -298,6 +304,11 @@ function bindRange(range: HTMLInputElement) {
     for (const button of steps) if (button.disabled !== range.disabled) button.disabled = range.disabled;
   };
   if (!existing) {
+    number.oninput=()=>{
+      if(!number.validity.valid||!Number.isFinite(number.valueAsNumber))return;
+      range.value=number.value;
+      range.dispatchEvent(new Event('input',{bubbles:true}));
+    };
     number.onchange = () => {
       if (Number.isFinite(number.valueAsNumber)) {
         range.value = number.value;

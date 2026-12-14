@@ -54,10 +54,12 @@ def test_routes(page):
       }
       return missing;
     }""")
-    assert missing==[[117,0],[119,0]],missing
+    # Explicit removals in stage 7: scratch pad and image analysis.
+    removed=[117,119,*range(620,629),*range(632,644),831] if page.locator('#studioProgress').count() else [117,119]
+    assert missing==[[i,0] for i in removed],missing
     page.keyboard.press('Escape')
     page.locator('#commandSearchDialog').wait_for(state='hidden')
-    print('922 search matches, two retired. This checks discovery only.')
+    print(924-len(removed),'search matches, retired',removed)
 
 def catalog(page):
     import csv

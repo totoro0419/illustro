@@ -60,7 +60,6 @@ export function installWetTools(host:HTMLElement,api:{
   const target=document.createElement('p');target.setAttribute('role','status');
   let anchor:{point:Point;documentId:string;layerId:string;layerName:string}|null=null,offset:Point|null=null;
   let cancelDrawing:(()=>void)|null=null,pending:AbortController|null=null,revision=0;
-  let draft:{job:WetStroke;drawing:BrushSurface;token:number}|null=null;
   const fields=[size,strength,pigment,diffusion,edge,grain,paperScale,absorb,thickness,water,waterInput,pigmentInput,waterSpeed,pigmentSpeed];
   const key='illustro.round2.wet.v1';
   function restorePreferences(raw:string|null){
@@ -107,14 +106,13 @@ export function installWetTools(host:HTMLElement,api:{
     for(const control of [water,waterInput,waterSpeed])control.parentElement!.hidden=selected()!=='water';
     for(const control of [pigmentInput,pigmentSpeed])control.parentElement!.hidden=!['water','mix','oil','pastel'].includes(selected());
     pigment.parentElement!.hidden=!['water','mix','oil','pastel'].includes(selected());
-    patchApply.hidden=patchCancel.hidden=selected()!=='patch';
     sourceButton.hidden=!needsSource(selected())||transfer();
     selectedPatch.parentElement!.hidden=selected()!=='patch';
     if(transfer())target.textContent+=' ／ 選択範囲の形を採取';
     api.onContext?.();
   }
   function leave(){
-    revision++;pending?.abort();pending=null;draft=null;patchApply.disabled=patchCancel.disabled=true;
+    revision++;pending?.abort();pending=null;panel.ariaBusy="false";
     const cancel=cancelDrawing;cancelDrawing=null;cancel?.();
   }
   function arm(pick=false){
@@ -153,7 +151,7 @@ export function installWetTools(host:HTMLElement,api:{
       continuous:true,path:false,width:pick||brush==='patch'?2:Math.max(1,size.valueAsNumber),color:repair?'#2a8cc8':'#5c8c68',
       referencePoint:()=>repair&&!pick&&anchor?.documentId===context.documentId?anchor.point:null,
       cancel:clear,
-      end:()=>{clear();if(current()){pending?.abort();pending=null;draft=null;patchApply.disabled=patchCancel.disabled=true;cancelDrawing=null;api.left();}},
+      end:()=>{clear();if(current()){pending?.abort();pending=null;panel.ariaBusy="false";cancelDrawing=null;api.left();}},
       update:points=>{
         if(!points.length||pick||repair||pending||preview||performance.now()<previewAfter)return;
         const controller=new AbortController();
@@ -186,20 +184,7 @@ export function installWetTools(host:HTMLElement,api:{
         let job:WetStroke|null;
         try{job=request(points,controller.signal);}catch(error){status.textContent=(error as Error).message;return;}
         if(!job)return;
-        pending=controller;api.onContext?.();
-        if(brush==='patch'){
-          status.textContent='パッチのプレビューを作っています…';
-          void api.preview(job).then(shown=>{
-            if(!current()||controller.signal.aborted)return;
-            if(!shown){pending=null;status.textContent='プレビューを作れませんでした。範囲を小さくして試してください。';api.onContext?.();return;}
-            draft={job:job!,drawing:context.drawing,token};
-            patchApply.disabled=patchCancel.disabled=false;
-            status.textContent='貼り付ける位置を確認し、確定または取消を選んでください。';
-          }).catch(error=>{
-            if(current()&&!controller.signal.aborted){pending=null;status.textContent=error instanceof Error?error.message:String(error);api.onContext?.();}
-          });
-          return;
-        }
+        pending=controller;panel.ariaBusy="true";api.onContext?.();
         status.textContent='画素を処理しています…';
         void api.draw(job)
           .then(changed=>{
@@ -208,33 +193,15 @@ export function installWetTools(host:HTMLElement,api:{
             status.textContent=changed?'一筆を反映しました。取り消しで戻せます。':'この範囲で変わる画素がありません。';
           }).catch(error=>{
             if(current()&&!controller.signal.aborted)status.textContent=error instanceof Error?error.message:String(error);
-          }).finally(()=>{if(pending===controller){pending=null;api.onContext?.();}});
+          }).finally(()=>{if(pending===controller){pending=null;panel.ariaBusy="false";api.onContext?.();}});
       },
     });
   }
   const sourceButton=button('元を指定',()=>api.activate(()=>arm(true)),status);
   const start=button('キャンバスで使う',()=>api.activate(()=>arm()),status);
   const stop=button('筆を終了',()=>{leave();api.left();},status);
-  const patchApply=toolConfirmation(button('パッチを確定',async()=>{
-    const next=draft;if(!next)return;draft=null;patchApply.disabled=patchCancel.disabled=true;
-    next.drawing.showFillGesturePreview(null);
-    try{
-      const changed=await api.draw(next.job);
-      if(revision!==next.token)return;
-      if(changed&&aligned.checked)offset=next.job.offset;
-      status.textContent=changed?'パッチを反映しました。取り消しで戻せます。':'変わる画素がありません。';
-    }catch(error){if(revision===next.token)status.textContent=error instanceof Error?error.message:String(error);}
-    finally{if(revision===next.token){pending=null;api.onContext?.();}}
-  },status),'apply',1);
-  const patchCancel=toolConfirmation(button('パッチを取消',()=>{
-    const next=draft;if(!next)return;
-    draft=null;pending?.abort();pending=null;next.drawing.showFillGesturePreview(null);
-    patchApply.disabled=patchCancel.disabled=true;status.textContent='パッチを取り消しました。';api.onContext?.();
-  },status),'cancel',1);
-  patchApply.disabled=patchCancel.disabled=true;
-  const actions=document.createElement('div');actions.className='box-actions';actions.append(sourceButton,start,patchApply,patchCancel,toolConfirmation(stop,'cancel'));
+  const actions=document.createElement('div');actions.className='box-actions';actions.append(sourceButton,start,toolConfirmation(stop,'cancel'));
   for(const field of [mode,reference,sourceLayer,...fields,separate,aligned,selectedPatch])field.onchange=()=>{
-    if(draft)patchCancel.click();
     if(field===mode||field===reference||field===sourceLayer){offset=null;anchor=null;}
     try{localStorage.setItem(key,snapshot());}catch{/* the current tool still works */}
     describe();
