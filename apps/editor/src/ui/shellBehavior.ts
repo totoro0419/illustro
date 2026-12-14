@@ -74,12 +74,12 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
     rightDock.classList.toggle('dock-collapsed',!dockOpen);
     document.body.classList.toggle('right-collapsed',!isCompact&&!dockOpen);
-    const split=!isCompact&&dockOpen&&!layerOpen&&!!panel&&panel!=='layersBox'&&panel!=='colorBox'&&panel!=='brushBox';
-    rightDock.classList.toggle('studio-split',split);
+    // Layer management is an explicit destination, not a companion to every tool.
+    rightDock.classList.remove('studio-split');
     workspace.style.display=layerOpen?'none':'';
-    page.hidden=!layerOpen&&!split;
+    page.hidden=!layerOpen;
     workspace.inert=!dockOpen||layerOpen;
-    page.inert=!dockOpen||(!layerOpen&&!split);
+    page.inert=!dockOpen||!layerOpen;
     drawer.setAttribute('aria-expanded',String(dockOpen&&!layerOpen&&!panel));
     layer.setAttribute('aria-expanded',String(dockOpen&&layerOpen));
     byId('workspaceLayers').setAttribute('aria-pressed',String(dockOpen&&layerOpen));
