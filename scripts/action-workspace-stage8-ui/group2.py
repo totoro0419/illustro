@@ -15,44 +15,49 @@ def check(browser,url,width,height,touch):
         if not p.is_visible("#ihNewWidth"):p.click("#ihCanvasSetup > summary")
         p.click('[data-ih-preset="512x384"]');p.click("#ihNewCreate")
         p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
-        # Numeric controls keep their real field, step constraints and handlers.
+        # Actual app keypad taps, not native input injection.
+        def key(k):
+            l('#studioNumberPad [data-key="'+k+'"]').first.click()
+        def enter(field,value):
+            field.click()
+            expect(l("#studioNumberPad")).to_be_visible()
+            expect(field).to_have_attribute("inputmode","none")
+            assert p.evaluate("!document.activeElement.matches('input,textarea,[contenteditable=true]')")
+            key("clear")
+            for ch in value:key("sign" if ch=="-" else ch)
+            key("ok")
+            expect(l("#studioNumberPad")).to_be_hidden()
         p.click("#viewActionsOpen")
-        f=l("#zoomPercent");f.fill("125");f.press("Tab")
+        f=l("#zoomPercent");enter(f,"125")
         expect(l("#studioZoom")).to_contain_text("125")
-        f.click()
-        expect(l(".studio-number-stepper")).to_be_visible()
-        before=float(f.input_value())
-        l(".studio-number-stepper button").last.click()
-        assert abs(float(f.input_value())-before-.1)<.00001
-        expect(l("#studioZoom")).to_contain_text("125.1")
-        p.evaluate("""() => {
-            window.numberEvents=[];
-            for(const type of ['keydown','keyup','input','change'])window.addEventListener(type,e=>{
-                if(e.target.id==='zoomPercent')window.numberEvents.push([type,e.key,e.shiftKey,e.target.value]);
-            },true);
-        }""")
-        f.focus()
-        assert f.evaluate("e=>document.activeElement===e"),p.evaluate("document.activeElement?.outerHTML.slice(0,300)")
-        p.keyboard.down("Shift");p.keyboard.press("ArrowUp");p.keyboard.up("Shift")
-        actual=float(f.input_value())
-        assert abs(actual-before-1.1)<.00001,(before,actual,p.evaluate("window.numberEvents"))
-        expect(l("#studioZoom")).to_contain_text("126.1")
-        f.fill("6400")
-        l(".studio-number-stepper button").last.click()
-        assert float(f.input_value())<=6400, f.input_value()
-        f.fill("100");f.press("Tab")
-        expect(l("#studioZoom")).to_contain_text("100")
-        angle=l("#angleDegree");angle.fill("0");angle.press("Tab");angle.click()
-        p.keyboard.press("ArrowUp")
-        expect(angle).to_have_value("1")
-        p.keyboard.press("Shift+ArrowUp")
-        expect(angle).to_have_value("11")
-        angle.fill("0");angle.press("Tab")
+        f.click();key("plus");key("ok")
+        expect(f).to_have_value("125.1")
+        f.click();p.keyboard.press("Shift+ArrowUp");p.keyboard.press("Enter")
+        expect(f).to_have_value("126.1")
+        f.click();key("clear")
+        for ch in "6401":key(ch)
+        expect(l("#studioNumberPad [data-key=ok]")).to_be_disabled()
+        key("cancel");expect(f).to_have_value("126.1")
+        enter(f,"100")
+        angle=l("#angleDegree");enter(angle,"-15")
+        expect(angle).to_have_value("-15")
+        enter(angle,"0")
         p.keyboard.press("Escape")
+        assert p.evaluate("[...document.querySelectorAll('input[type=number]')].every(e=>e.inputMode==='none')")
+        p.click("#sizeNumber")
+        expect(l("#studioNumberPad")).to_be_visible()
+        p.screenshot(path=f"evidence/group2-keypad-{width}x{height}.png")
+        key("cancel")
         # Layer operations are in a dock child, not in the top layer.
-        p.click("#studioLayerTarget");p.click("#layerSettingsTrigger")
+        p.click("#studioLayerTarget");dock=l("#rightDock")
+        original_width=dock.bounding_box()["width"]
+        p.click("#layerSettingsTrigger")
         pane=l(".workspace-details-pane[data-owner-panel=layers]")
         expect(pane).to_be_visible()
+        assert dock.bounding_box()["width"]<=original_width+2
+        rail=l(".rail").bounding_box();r=dock.bounding_box()
+        assert r["x"]>=rail["x"]+rail["width"]-1,(rail,r)
+        assert r["width"]<=min(440,width*.74)+2,(width,r)
         expect(l("#layerActionsMenu")).to_be_visible()
         assert l("#layerActionsMenu").evaluate("e=>!e.hasAttribute('popover') && !!e.closest('#rightDock .workspace-details-pane')")
         for id in ["duplicateLayer","mergeLayerDown","mergeVisibleLayers","deleteLayer","moveLayerUp","moveLayerDown","layerDestination","layerBatchLock"]:
@@ -86,7 +91,7 @@ def check(browser,url,width,height,touch):
         expect(brush).to_be_hidden()
         expect(l(".brush-catalog")).to_be_visible()
         assert not errors,errors
-        print(f"PASS {width}x{height}: custom stepper, direct number entry, bounded stepping, operation icons, independent layer and brush details")
+        print(f"PASS {width}x{height}: app-owned numeric keypad, no IME focus, bounded stepping, operation icons, independent layer and brush details")
     finally:
         p.close()
 

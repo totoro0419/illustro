@@ -145,12 +145,23 @@ body :is(input,button):disabled{opacity:.52;cursor:default}
 @media(any-pointer:coarse){body input[type=number],body .workspace-options [role=option]{min-height:40px}}
 @media(forced-colors:active){body input:is([type=checkbox],[type=radio],[type=range]){appearance:auto}}
 
-/* Explicit numeric micro-adjustment. Original constraints and text entry stay
-   on the value field; the browser's spinner is not part of the visible UI. */
-.studio-number-stepper{position:fixed;z-index:9999;inset:auto;margin:0;padding:2px;gap:2px;align-items:center;background:var(--a-surface);color:var(--a-text);border:1px solid var(--a-border-strong);border-radius:4px;box-shadow:none;display:flex}
-.studio-number-stepper[hidden]{display:none!important}
-.studio-number-stepper button{width:40px;min-width:40px;height:36px;min-height:36px;border:0;border-radius:2px;background:transparent;font-size:20px;line-height:1;cursor:pointer}
-.studio-number-stepper button:enabled:hover,.studio-number-stepper button:active{background:var(--a-accent-soft);color:var(--a-focus)}
-@media(any-pointer:coarse){.studio-number-stepper button{width:44px;height:44px;min-height:44px}}
+
+/* App-owned keypad; no editable input or native keyboard inside. */
+.studio-number-pad{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(252px,calc(100vw - 12px));max-height:calc(100dvh - 12px);overflow:auto;padding:8px;background:var(--a-surface,#fff);color:var(--a-text,#222);border:1px solid var(--a-border-strong,#a8acb0);border-radius:5px;box-shadow:0 3px 12px #0002;outline:none}
+.studio-number-pad header,.studio-number-pad footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.studio-number-pad header strong{font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.studio-number-pad header button{min-width:36px;min-height:36px;border:0;background:none;font-size:20px}
+.studio-number-display{display:block;text-align:right;font-variant-numeric:tabular-nums;font-size:25px;line-height:1.3;padding:6px 4px;border-bottom:1px solid var(--a-focus);overflow-wrap:anywhere}
+.studio-number-display.fresh{color:var(--a-focus)}
+.studio-number-limits,.studio-number-error{display:block;font-size:10px;min-height:14px;line-height:1.4;padding:3px 0;color:var(--a-subtle)}
+.studio-number-error{color:#b44338}
+.studio-number-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+.studio-number-grid button,.studio-number-pad footer button{min-width:0;min-height:42px;border:0;border-radius:3px;background:var(--a-surround,#eee);color:inherit;font-size:18px;touch-action:manipulation}
+.studio-number-grid button:active,.studio-number-pad footer button:active{background:var(--a-accent-soft)}
+.studio-number-pad footer button{flex:1;font-size:13px}
+.studio-number-pad footer [data-key=ok]{background:var(--a-focus,#565aad);color:white}
+body input[type=number].studio-number-active{border-color:var(--a-focus)!important;caret-color:transparent}
+body input[type=number]{caret-color:transparent}
+@media(max-height:440px){.studio-number-pad{padding:4px}.studio-number-grid button,.studio-number-pad footer button{min-height:34px}.studio-number-pad header button{min-height:28px}.studio-number-display{font-size:20px;padding:2px}}
 .studio-operation-icon>.ui-icon{width:18px;height:18px;flex:none;vertical-align:middle;margin-inline-end:5px}
 .studio-operation-icon:disabled>.ui-icon{opacity:.6}

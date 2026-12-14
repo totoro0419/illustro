@@ -403,13 +403,26 @@ body.studio #layerActionsMenu .layer-detail-back{width:100%;position:static;bord
 body.studio #layerActionsMenu details{border:0;border-top:1px solid var(--a-border);padding:8px 0}
 body.studio #studioContext button[data-icon-only]{padding-inline:8px;min-width:44px}
 body.studio #studioContext button[data-icon-only]>span{display:none}
-@media(min-width:1360px){
- body.studio:has(#rightDock.with-workspace-details):not(.workspace-sheet){
-  --workspace-visible:min(calc(var(--workspace) + 320px),calc(100vw - var(--rail) - max(45vw,360px)))
- }
- body.studio:not(.workspace-sheet) #rightDock.with-workspace-details[data-panel=layers]>#layerPage:not([hidden]),
- body.studio:not(.workspace-sheet) #rightDock.with-workspace-details:not([data-panel=layers])>#workspace{display:flex!important;flex:1 1 0;min-width:0}
- body.studio:not(.workspace-sheet) #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
-  flex:0 0 min(320px,52%);border-inline-start:1px solid var(--a-border)
- }
+
+/* Details replace the panel body rather than enlarging the workspace. */
+body.studio:not(.workspace-sheet):has(#rightDock.with-workspace-details){
+ --workspace-visible:min(var(--workspace),var(--workspace-budget),calc(100vw - var(--rail) - 160px))
+}
+body.studio.workspace-sheet:not(.illustro-focus-mode){
+ --studio-compact-dock:min(340px,72vw,calc(100vw - var(--rail) - 24px));
+ --studio-history:var(--studio-compact-dock)
+}
+body.studio.workspace-sheet:not(.workspace-left-handed,.illustro-focus-mode) #rightDock.open,
+body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #rightDock.open,
+body.studio.workspace-sheet:not(.illustro-focus-mode) #rightDock.open.studio-expanded{
+ width:var(--studio-compact-dock);max-width:var(--studio-compact-dock);min-width:0
+}
+body.studio.workspace-sheet:not(.workspace-left-handed,.illustro-focus-mode) #rightDock.open{left:auto;right:0}
+body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #rightDock.open{right:auto;left:0}
+body.studio:not(.illustro-focus-mode) .rail{z-index:10}
+body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){flex:1 1 0;border-inline-start:0;min-width:0}
+body.studio #rightDock .workspace-details-body{overflow-x:hidden;overflow-y:auto;min-width:0}
+body.studio #rightDock .workspace-details-body :is(label,fieldset,details){min-width:0;max-width:100%}
+@media(max-width:480px){body.studio #rightDock .workspace-details-body{padding:5px 6px}
+ body.studio #layerActionsMenu :is(.layer-order-actions,.layer-batch-actions,.layer-mode-actions):not([hidden]){grid-template-columns:minmax(0,1fr)}
 }
