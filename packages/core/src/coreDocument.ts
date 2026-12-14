@@ -212,7 +212,10 @@ export class CoreDocument{
             block.subarray(((dy+row)*canonical+dx)*4,((dy+row)*canonical+dx+width)*4),
             row*size*4
           );
-          if(pixels.some(value=>value!==0))out.push({key:outputKey,pixels});
+          const words=new Uint32Array(pixels.buffer);
+          let k=0;
+          while(k<words.length&&!words[k])k++;
+          if(k<words.length)out.push({key:outputKey,pixels});
         }
     }
     return out;

@@ -693,7 +693,22 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     artworkKind.disabled=!source||busy;acceptAdvice.disabled=!source||busy;
     showInterpolationAdvice();
   }
+  // Keep one in-flight drag and the latest pose. Canceling every frame
+  // starves presentation when a worker needs longer than the input interval.
+  let draggingPreview=false,latestPose:Transform|null=null;
   async function refreshPreview(settingsOverride:Transform=settings){
+    if(settingsOverride===settings){latestPose=null;return renderPreview(settingsOverride,false);}
+    latestPose=settingsOverride;
+    if(draggingPreview)return;
+    draggingPreview=true;
+    try{
+      while(latestPose){
+        const pose:Transform=latestPose;latestPose=null;
+        await renderPreview(pose,true);
+      }
+    }finally{draggingPreview=false;}
+  }
+  async function renderPreview(settingsOverride:Transform,moving:boolean){
     const settings=settingsOverride;
     const current=source,id=++previewId,runner=previewRunner;
     if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
@@ -709,10 +724,10 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(compare.checked)current.drawing.showArtworkPreview(null);
     const controller=new AbortController();previewAbort=controller;
     try{
-      const scale=Math.min(1,280/Math.max(current.width,current.height));
+      const scale=Math.min(1,(moving?192:280)/Math.max(current.width,current.height));
       const outputWidth=Math.max(1,Math.round(current.width*scale)),outputHeight=Math.max(1,Math.round(current.height*scale));
       const pixels=await runner.run({pixels:compare.checked?current.pixels:originalDraft??current.pixels,width:current.width,height:current.height,
-        settings:compare.checked?{...initialTransform,cx:settings.cx,cy:settings.cy}:settings,
+        settings:compare.checked?{...initialTransform,cx:settings.cx,cy:settings.cy}:moving&&settings.interpolation==='area'?{...settings,interpolation:'bilinear'}:settings,
         selection:current.selection,outputWidth,outputHeight,
         ...(compare.checked?{}:current.postPaint?{postPaint:current.postPaint}:{}),
         showProtection:!compare.checked&&protectionVisible.checked},controller.signal);
@@ -723,7 +738,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         status.textContent='作品が変更されたため、古い変形候補を表示しません。';
         return;
       }
-      preview.width=outputWidth;preview.height=outputHeight;
+      if(preview.width!==outputWidth)preview.width=outputWidth;
+      if(preview.height!==outputHeight)preview.height=outputHeight;
       const context=preview.getContext('2d'),image=new ImageData(pixels,outputWidth,outputHeight);
       context?.putImageData(image,0,0);
       // This responsive canvas overlay is approximate: the original layer remains below it.

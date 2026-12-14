@@ -1072,7 +1072,7 @@ export class BrushSurface{
         ...(this.paintBehind&&preset.blend!=='erase'?{paintBehind:true}:{}),
         ...(this.view.seamless?{wrapDimensions:[w,h] as const}:{}),
         // Ruler strokes already have a prescribed path. Preserve their existing evaluation.
-        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view.zoom,strongFreehand:true}:{stabilizationGeometry:'adaptive-v2' as const}),
+        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view.zoom,strongFreehand:true,distanceCorrection:true}:{stabilizationGeometry:'adaptive-v2' as const}),
         ...(layer.alphaLocked?{alphaLocked:true}:{}),
         ...(this.pressureCalibrationMidpoint===0.5?{}:{deviceCurve:[[0,0],[0.5,this.pressureCalibrationMidpoint],[1,1]] as const}),
         ...(preset.stabilization.scope==='common'?{commonStabilization:{constant:this.commonStabilization,fast:preset.stabilization.fast,speedMode:preset.stabilization.speedMode,post:preset.stabilization.post}}:{})
@@ -1591,7 +1591,9 @@ export class BrushSurface{
       this.seedBytes-=hit.bytes;
     }
     const tiles=doc.readBaseRasterTiles(id,doc.head,'replay');
-    const bytes=tiles.reduce((sum,t)=>sum+t.pixels.byteLength,0),limit=24*1024*1024;
+    // Keep one dense 4K seed on higher-memory devices for immediate redo.
+    const bytes=tiles.reduce((sum,t)=>sum+t.pixels.byteLength,0);
+    const limit=((navigator as Navigator&{deviceMemory?:number}).deviceMemory??0)>=8?64*1024*1024:24*1024*1024;
     if(bytes&&bytes<=limit){
       while(this.seedBytes+bytes>limit||this.seeds.size>=32){
         const oldest=this.seeds.keys().next().value!;

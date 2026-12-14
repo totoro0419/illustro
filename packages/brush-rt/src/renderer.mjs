@@ -310,14 +310,20 @@ export class GpuRenderer {
   const b=this.backend;
   if(!b.sparsePreview)throw Error('Surface styles require the layered renderer');
   const next=new Map(),previous=b.surfaceStyles??new Map();
-  let changed=previous.size!==styles.length;
+  const dirtySurfaces=new Set();
+  let changed=previous.size!==styles.length,globalChange=changed;
   for(const {surfaceKey,visible,opacity,clipKey,mask,blend,white,isolation} of styles){
    if(typeof surfaceKey!=='string'||next.has(surfaceKey)||typeof visible!=='boolean'||!Number.isFinite(opacity)||opacity<0||opacity>1)throw Error('Invalid surface style');
    if(clipKey!==undefined&&typeof clipKey!=='string')throw Error('Invalid clipping source');
    const before=previous.get(surfaceKey),blendTone=blend?.tone||blend?.effect||blend?.gradientMap||blend?.adjustment?JSON.stringify([blend.tone,!!blend.tonePreview,blend.effect,blend.gradientMap,blend.adjustment]):null,maskSignature=mask?.enabled?JSON.stringify(mask):null;
    const activeMask=maskSignature===before?.maskSignature?before.mask:maskSignature?mask:null;
-   changed||=!before||before.visible!==visible||before.opacity!==opacity||before.clipKey!==clipKey||before.mask!==activeMask||
+   const modified=!before||before.visible!==visible||before.opacity!==opacity||before.clipKey!==clipKey||before.mask!==activeMask||
     before.blend?.mode!==blend?.mode||before.blend?.space!==blend?.space||before.blend?.seed!==blend?.seed||before.blendTone!==blendTone||before.white!==white||before.isolationKey!==(isolation?.join(',')??'');
+   if(modified){
+    changed=true;dirtySurfaces.add(surfaceKey);
+    if(!before||white||before.white||blend?.gradientMap||blend?.adjustment||before.blend?.gradientMap||before.blend?.adjustment||
+       before.isolationKey!==(isolation?.join(',')??''))globalChange=true;
+   }
    next.set(surfaceKey,{visible,opacity,clipKey,mask:activeMask,maskSignature,blend,blendTone,white,isolation,isolationKey:isolation?.join(',')??''});
   }
   if(!changed)return;
@@ -332,7 +338,9 @@ export class GpuRenderer {
   if((b.paperOpacity||previousStyles.some(style=>style.white&&style.visible&&style.opacity))&&
      (maps.size||previousStyles.some(style=>style.blend?.gradientMap||style.blend?.adjustment)))
    for(let y=0;y<Math.ceil(b.height/TILE);y++)for(let x=0;x<Math.ceil(b.width/TILE);x++)b.dirtyConfirmed.add(x+','+y);
-  for(const t of b.tiles.values())b.dirtyConfirmed.add(t.key);
+  // A clip source can affect a corresponding tile of a dependent layer.
+  for(const style of [...next.values(),...previousStyles])if(style.clipKey&&dirtySurfaces.has(style.clipKey))globalChange=true;
+  for(const t of b.tiles.values())if(globalChange||dirtySurfaces.has(t.surfaceKey))b.dirtyConfirmed.add(t.key);
   for(const v of b.previews.values())for(const key of v.keys)b.dirtyConfirmed.add(key);
   if(this.proxy?.footprints.size)this.proxy.fallback=true;else this.proxy?.invalidate();
   this.needsFrame=true;this.requestWork();

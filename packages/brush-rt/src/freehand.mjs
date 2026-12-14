@@ -3,7 +3,8 @@ const clamp = (value, minimum = 0, maximum = 1) => Math.max(minimum, Math.min(ma
 // Operate in screen pixels so the same hand movement gets the same correction
 // at different zoom levels. Keep the original timestamps and brush sensors.
 export class FreehandPath {
-  constructor(scale, constant, fast, speedMode, strong = false) {
+  constructor(scale, constant, fast, speedMode, strong = false, distance = false) {
+    this.distance = distance;
     this.recent = strong ? [] : null;
     this.scale = scale;
     this.constant = constant;
@@ -54,7 +55,10 @@ export class FreehandPath {
     // Two time-based position averages estimate a trend without amplifying
     // the changes in direction between individual input points.
     const time = strength * (1 + 72 * (1 - pace) ** 2);
-    const weight = -Math.expm1(-dt / time);
+    // A spatial low pass keeps smoothing active even for sparse, slow input.
+    // Fade it out on fast strokes and keep the corner reset above.
+    const spatial = this.distance ? 4.5*strength**2*(1-pace)**2 : 0;
+    const weight = -Math.expm1(-Math.min(dt / time, spatial ? length/spatial : Infinity));
     this.x += (point.x - this.x) * weight;
     this.y += (point.y - this.y) * weight;
     this.trendX += (this.x - this.trendX) * weight;
