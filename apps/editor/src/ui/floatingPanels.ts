@@ -241,7 +241,7 @@ export function installFloatingPanels():FloatingPanelService{
     box.append(resize);controls.set(box,{grip,resize});dragButton(resize,box,true);
     let drag:{pointer:number;x:number;y:number;old:FloatPlacement;started:boolean;wasFloat:boolean;offsetY:number;leftDock:boolean;dockTarget:boolean;lock:Magnet}|null=null;
     grip.addEventListener('pointerdown',e=>{
-      if(drag||activeDrag||!e.isPrimary||e.button!==0||!canFloat())return;
+      if(drag||activeDrag||!e.isPrimary||e.button!==0)return;
       const r=box.getBoundingClientRect(),id=box.dataset.boxId!;
       const old=placements.get(id)??{id,x:r.left,y:r.top,width:Math.max(240,Math.min(340,r.width)),height:Math.min(360,Math.max(170,r.height))};
       drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,old,started:false,wasFloat:isFloat(box),offsetY:e.clientY-r.top,leftDock:!nearDock(box,e.clientX,e.clientY),dockTarget:false,lock:{}};
@@ -251,6 +251,7 @@ export function installFloatingPanels():FloatingPanelService{
       const dx=e.clientX-d.x,dy=e.clientY-d.y;
       if(!d.started){
         if(Math.hypot(dx,dy)<9)return;
+        if(!canFloat()){drag=null;blockClickUntil=performance.now()+350;return;}
         d.started=true;activeDrag=true;
         menu.hidden=true;grip.setAttribute('aria-expanded','false');
         if(!d.wasFloat)float(box,{...d.old,x:e.clientX-d.old.width/2,y:e.clientY-d.offsetY},false);
@@ -272,7 +273,14 @@ export function installFloatingPanels():FloatingPanelService{
     },true);
     const finishGrip=(e:PointerEvent,cancel:boolean)=>{
       const d=drag;if(!d||d.pointer!==e.pointerId)return;drag=null;
-      if(!d.started)return;
+      if(!d.started){
+        // Touch browsers may suppress a compatibility click after scrolling a
+        // dock into view. A stationary tap on the grip has one explicit action.
+        if(!cancel&&e.pointerType!=='mouse'&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<9){
+          e.preventDefault();e.stopPropagation();blockClickUntil=performance.now()+450;grip.click();
+        }
+        return;
+      }
       activeDrag=false;blockClickUntil=performance.now()+350;hideGuides();box.classList.remove('c04-panel-moving');delete box.dataset.magnet;
       if(cancel){if(d.wasFloat)placements.set(d.old.id,enforce(box,d.old));else dock(box,false);}
       else if(d.dockTarget)reconnect(box);
