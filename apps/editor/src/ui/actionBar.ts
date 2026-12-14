@@ -81,7 +81,13 @@ export function installActionBar(shell:ShellControl,api:{
  objects.append(target,pick,stroke,color,button('資料','reference',()=>api.run('reference')),panels,search,zoom,el('c04FocusToggle'));
  const utility=document.querySelector('.fixed-workspace-actions')!;
  utility.setAttribute('aria-label','取り消しとやり直し');
- objects.append(el('layer'),el('flipH'),el('flipV'),button('素材','all',()=>api.run('assets')),button('操作セット','settings',()=>api.run('automation')),button('履歴','history',()=>api.run('history')));
+ // Preserve the original buttons and their event bindings; move them to their own destinations.
+ const layerShortcut=el('layer');
+ layerShortcut.classList.add('tool-button');
+ const layerCaption=document.createElement('span');layerCaption.className='tool-caption';layerCaption.textContent='レイヤー';layerShortcut.append(layerCaption);
+ el('allFeatures').before(layerShortcut);
+ el('viewActions').append(el('flipH'),el('flipV'));
+ objects.append(button('素材','all',()=>api.run('assets')),button('操作セット','settings',()=>api.run('automation')),button('履歴','history',()=>api.run('history')));
  canvas.prepend(objects);
  const controls=document.querySelector<HTMLElement>('.drawing-controls')!;
  const brush=button('ブラシ','brush',()=>shell.openBox('brushBox'));brush.id='studioBrush';
@@ -97,12 +103,8 @@ export function installActionBar(shell:ShellControl,api:{
  const back=button('戻す','back',()=>shell.openBox('colorBox'));
  back.id='studioBack';tabsPanel.append(back);
  const detail=button('調整','settings',()=>api.run('detail'));
- const menu=button('道具','all',()=>{
-   const show=document.body.classList.toggle('studio-tools');
-   menu.ariaExpanded=String(show);
- });
- menu.id='studioTools';
- controls.append(detail,menu);
+ controls.append(detail);
+ detail.id='studioDetail';
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['解除','close','clear'],['反転','selection','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','layers','copySelection'],['切り取り','selection','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
