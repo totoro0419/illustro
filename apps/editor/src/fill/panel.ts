@@ -153,7 +153,7 @@ export function installFillPanel(host:HTMLElement,api:{
   async function work(handler:()=>void|Promise<void>){
     if(running)return;
     running=true;
-    try{await handler();}catch(error){
+    try{sync();await handler();}catch(error){
       if(!(error instanceof Error&&error.name==='AbortError'))output.textContent=error instanceof Error?error.message:String(error);
     }
     finally{running=false;sync();}
@@ -227,6 +227,10 @@ export function installFillPanel(host:HTMLElement,api:{
       !confirmed?'○ 確定待ち。問題箇所を確認できます。':
       capture&&!capture.referenceValid()?'△ 元の線画は変更済み。塗りは確定した版を使用します。':
       currentGraph.candidates.length||saved?.data.review==='needs-review'?'△ 確定済み。補完に要確認の箇所があります。':'● 確定済み';
+    // Don't present an actionable button when work() cannot accept input.
+    panel.setAttribute('aria-busy',String(running||directRunning));
+    selectRegion.disabled=startFill.disabled=continuousFill.disabled=coordinateFill.disabled=running||directRunning;
+    analyzeButton.disabled=running||directRunning;
     confirmGraph.disabled=running||!usable||!capture||confirmed;
     excludeIssue.disabled=running||!usable||!issue.value.startsWith('area:')||manualDraft;
     useOrdinary.disabled=running;
@@ -591,6 +595,7 @@ export function installFillPanel(host:HTMLElement,api:{
   async function processDirectQueue(){
     if(directRunning)return;
     directRunning=true;const generation=directGeneration;
+    sync();
     try{
       while(directQueue.length){
         if(generation!==directGeneration||!directSession||directIdentity()!==directSession){
@@ -762,7 +767,7 @@ export function installFillPanel(host:HTMLElement,api:{
   toolConfirmation(dropPaint,'cancel',2);
   toolConfirmation(stopCalculation,'cancel',1);
   actions.append(stopCalculation);
-  button('線画を解析・更新',async()=>{await analyze();confirmed=false;});
+  const analyzeButton=button('線画を解析・更新',async()=>{await analyze();confirmed=false;});
   const vectorCompare=button('ベクターのパスと見た目を比較',async()=>{
     const original=capture;
     if(!original||!currentGraph||!(original.reference==='vector'||original.reference==='vector-visible'))

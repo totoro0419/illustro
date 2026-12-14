@@ -1874,6 +1874,19 @@ function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentControl
  else{byId('colorSampleLoupe').hidden=true;foreground.begin();foreground.commit(color);byId('status').textContent='キャンバスから '+hex(foreground.current)+' を取得しました。';if(!holdingColorKey&&selectedTool==='eyedropper')restoreDrawingTool();}
  });
  drawing.onStrokeComparison=strokeComparisonListener;
+ drawing.brushBlockedReason=()=>activeCanvasTool==='smartFill'
+   ?'塗りの操作中です。塗り方を選ぶか、線を描くには「描く」に戻ってください。':null;
+ drawing.onDrawingLayerNeeded=()=>{
+   if(surface!==drawing||!documentReady||activeCanvasTool||document.querySelector('dialog[open]'))return;
+   const doc=controller.document,head=doc.head,layer=controller.selectedLayerId;
+   void appChoose('このレイヤーには直接描けません。元の内容を残して描きますか？',[
+     {value:'add',label:'上に描画レイヤーを追加'},
+   ]).then(choice=>{
+     if(choice!=='add'||surface!==drawing||!documentReady||controller.document!==doc||
+       doc.head!==head||controller.selectedLayerId!==layer||activeCanvasTool)return;
+     byId('addLayer').click();
+   }).catch(studioFailure);
+ };
  drawing.onInputInterrupted=async()=>{
    if(surface!==drawing||!documentReady)return false;
    const root=documentController.document.root;

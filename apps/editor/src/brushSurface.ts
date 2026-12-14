@@ -108,6 +108,9 @@ export class BrushSurface{
     return true;
   }
 
+  // A tool may own the canvas without an active gesture (analysis or preview).
+  brushBlockedReason:()=>string|null=()=>null;
+  onDrawingLayerNeeded:()=>void=()=>{};
   onInputInterrupted:()=>Promise<boolean>=async()=>false;
 
   private editTraceVisible=true;
@@ -1004,6 +1007,8 @@ export class BrushSurface{
       this.updateEditStrokeOutline();
       return;
     }
+    const blocked=this.brushBlockedReason();
+    if(blocked){e.preventDefault();this.status(blocked);return;}
     const eraser=penEraserInput(e,this.barrelErases)?this.eraserPreset():null,preset=eraser??this.preset;
     if(this.selectionPending()){this.status('選択範囲の計算・復元中です。完了後に描画してください。');return;}
     const mask=this.selectionMask();
@@ -1017,8 +1022,8 @@ export class BrushSurface{
       this.status(locked?'このレイヤーはロック中です。解除するか、別のレイヤーを選んでください。':'このレイヤーは非表示です。表示するか、別のレイヤーを選んでください。');
       return;
     }
-    if(layer.imageLink){this.status('参照画像に描くには、リンク・埋め込みの管理で独立した描画レイヤーにしてください。');return;}
-    if(layer.editable||layer.blend?.gradientMap||layer.blend?.adjustment){this.status('このレイヤーは専用の操作画面で編集できます。筆で描くには描画用レイヤーを選んでください。');return;}
+    if(layer.imageLink){this.status('参照画像に描くには、リンク・埋め込みの管理で独立した描画レイヤーにしてください。');if(e.button===0&&!this.busy&&!this.inputBarrier)this.onDrawingLayerNeeded();return;}
+    if(layer.editable||layer.blend?.gradientMap||layer.blend?.adjustment){this.status('このレイヤーは専用の操作画面で編集できます。筆で描くには描画用レイヤーを選んでください。');if(e.button===0&&!this.busy&&!this.inputBarrier)this.onDrawingLayerNeeded();return;}
     if(layer.alphaLocked&&preset.blend==='erase'){
       this.status('不透明度をロックしているため消しゴムは使えません。');
       return;

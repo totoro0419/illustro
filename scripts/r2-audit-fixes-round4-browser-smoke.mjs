@@ -97,7 +97,7 @@ async function nativeMask(name){
   const out=[];for(let i=0;i<a.bytes.length;){const c=a.bytes[i++];if(c<128){for(let j=0;j<=c;j++)out.push(a.bytes[i++]);}else{const x=a.bytes[i++];for(let j=0;j<c-127;j++)out.push(x);}}
   assert.equal(out.length,area);return Buffer.from(out);
 }
-async function openPanel(id){if(stage6){await page.locator('[data-action-id="'+id+'"]').click();await page.locator('#studioContext').evaluate(()=>{});if(id==='smartFill')await page.locator('#studioContext [data-command=repair]').click();else await page.getByRole('button',{name:'調整',exact:true}).click();}else await page.locator('#'+id).click();const p=page.locator('[data-tool-panel="'+id+'"]');if(!await p.evaluate(e=>e.open))await p.locator('summary').first().click();return p;}
+async function openPanel(id){if(stage6){await page.locator('[data-action-id="'+id+'"]').click();await page.locator('#studioContext').locator('..').getByRole('button',{name:'調整',exact:true}).click();}else await page.locator('#'+id).click();const p=page.locator('[data-tool-panel="'+id+'"]');if(!await p.evaluate(e=>e.open))await p.locator('summary').first().click();return p;}
 async function numeric(p,rect){
   await b('座標と大きさで四角く選ぶ',p).click();
   const d=page.locator('dialog.illustro-app-dialog[open]');await d.locator('input').fill(rect.join(', '));await b('確定',d).click();await d.waitFor({state:'hidden'});
@@ -159,6 +159,7 @@ try{
       await b('領域を選択範囲にする',panel).click();
       await page.mouse.click(...await coords(20,20));
       await b('候補を適用',panel).click();
+      assert.equal(await canvas.getAttribute('data-committed-strokes'),'0','selection must not draw a stroke');
       await wait(()=>[...document.querySelectorAll('[data-tool-panel="smartFill"] output')].some(e=>e.textContent.includes('領域を選択しました')));
       const selection=await nativeMask('closed-region');
       assert.equal(selection.length,128*96);
