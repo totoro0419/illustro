@@ -14,3 +14,13 @@ body.illustro-focus-mode>.c04-panel-float{display:none!important}
 @media(max-width:760px){.workspace-box.c04-panel-float{min-width:240px}.c04-float-handle{min-width:44px;min-height:40px}}
 .c04-float-return{min-height:36px;padding-inline:6px;white-space:nowrap}
 .c04-float-return[hidden]{display:none}
+
+/* Drag affordance belongs to the actual header, not an extra settings card. */
+.c04-panel-drag-heading{touch-action:none;cursor:grab;user-select:none}
+.c04-panel-drag-heading button{cursor:pointer}
+.c04-panel-moving .c04-panel-drag-heading,.c04-panel-moving .c04-float-handle{cursor:grabbing}
+.workspace-box.c04-panel-float{border:0!important;border-radius:4px!important;box-shadow:0 4px 18px #10182828;background:var(--a-surface)}
+.c04-panel-float .box-heading{border:0;background:var(--a-surface-soft)}
+.c04-float-handle,.c04-float-return,.c04-float-resize{border:0!important;border-radius:0!important;background:transparent}
+.c04-panel-placeholder,.c04-panel-placeholder button{border:0!important;border-radius:0!important;background:transparent}
+body:has(#app[inert])>.c04-panel-float{display:none!important}

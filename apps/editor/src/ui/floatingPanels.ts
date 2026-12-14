@@ -33,6 +33,7 @@ export function installFloatingPanels():FloatingPanelService{
   const stack=anchor;
   const slots=new Map<string,HTMLElement>();
   const placements=new Map<string,FloatPlacement>();
+  const suspended=new Set<string>();
   const controls=new Map<HTMLElement,{handle:HTMLButtonElement;resize:HTMLButtonElement;returnButton:HTMLButtonElement}>();
   function save(){try{localStorage.setItem(KEY,JSON.stringify([...placements.values()]));}catch{/* unsupported storage */}}
   function availableSpace(){
@@ -59,7 +60,7 @@ export function installFloatingPanels():FloatingPanelService{
     box.style.left=x+'px';box.style.top=y+'px';box.style.width=width+'px';box.style.height=height+'px';
     return {id:placement.id,x,y,width,height};
   }
-  function dock(box:HTMLElement,persist=true){
+  function dock(box:HTMLElement,persist=true,preserve=false){
     if(!isFloat(box))return;
     const id=box.dataset.boxId??'';
     box.classList.remove('c04-panel-float');
@@ -67,7 +68,7 @@ export function installFloatingPanels():FloatingPanelService{
     const slot=slots.get(id);
     if(slot?.isConnected)slot.replaceWith(box);
     else stack.append(box);
-    slot?.remove();slots.delete(id);placements.delete(id);
+    slot?.remove();slots.delete(id);if(preserve)suspended.add(id);else{placements.delete(id);suspended.delete(id);}
     const actions=controls.get(box);
     if(actions){actions.handle.hidden=true;actions.resize.hidden=true;actions.returnButton.hidden=true;}
     const menu=box.querySelector<HTMLElement>('.box-more-menu');
@@ -77,7 +78,8 @@ export function installFloatingPanels():FloatingPanelService{
   }
   function float(box:HTMLElement,initial?:FloatPlacement,persist=true){
     const id=box.dataset.boxId;if(!id)return;
-    if(!canFloat()){dock(box,persist);return;}
+    if(!canFloat()){if(initial){placements.set(id,initial);suspended.add(id);}dock(box,persist,!!initial);return;}
+    suspended.delete(id);
     const current=box.getBoundingClientRect();
     if(!isFloat(box)){
       const slot=document.createElement('div');slot.className='c04-panel-placeholder';
@@ -101,6 +103,19 @@ export function installFloatingPanels():FloatingPanelService{
     if(persist)save();
     document.dispatchEvent(new Event('illustro:panel-placement-change'));
   }
+  function snap(box:HTMLElement,p:FloatPlacement):FloatPlacement{
+    const space=availableSpace(),threshold=14;
+    const xs=[space.left,space.right-p.width],ys=[space.top,space.bottom-p.height];
+    for(const other of all()){
+      if(other===box||!isFloat(other)||!other.checkVisibility())continue;
+      const r=other.getBoundingClientRect();
+      if(p.y+p.height>=r.top-20&&p.y<=r.bottom+20)xs.push(r.left,r.right-p.width,r.left-p.width-6,r.right+6);
+      if(p.x+p.width>=r.left-20&&p.x<=r.right+20)ys.push(r.top,r.bottom-p.height,r.top-p.height-6,r.bottom+6);
+    }
+    const nearest=(value:number,targets:number[])=>targets.reduce((best,target)=>Math.abs(target-value)<Math.abs(best-value)?target:best,Infinity);
+    const x=nearest(p.x,xs),y=nearest(p.y,ys);
+    return {...p,x:Math.abs(x-p.x)<=threshold?x:p.x,y:Math.abs(y-p.y)<=threshold?y:p.y};
+  }
   function dragButton(button:HTMLButtonElement,box:HTMLElement,resize:boolean){
     let drag:{pointer:number;x:number;y:number;original:FloatPlacement}|null=null;
     button.addEventListener('pointerdown',event=>{
@@ -115,7 +130,7 @@ export function installFloatingPanels():FloatingPanelService{
       const deltaX=event.clientX-drag.x,deltaY=event.clientY-drag.y;
       const old=drag.original;
       const next=resize?{...old,width:old.width+deltaX,height:old.height+deltaY}:{...old,x:old.x+deltaX,y:old.y+deltaY};
-      placements.set(old.id,enforce(box,next));
+      placements.set(old.id,enforce(box,resize?next:snap(box,next)));
     });
     const finish=(cancel:boolean)=>{
       if(!drag)return;
@@ -166,6 +181,35 @@ export function installFloatingPanels():FloatingPanelService{
     resize.textContent='↘';resize.title='ドラッグで幅と高さを変更、矢印キーでも変更';
     heading.append(handle,returnButton);box.append(resize);
     controls.set(box,{handle,resize,returnButton});dragButton(handle,box,false);dragButton(resize,box,true);
+    // The heading itself can detach a docked panel or move a floating one.
+    // Buttons, controls and ordinary scrolling are unaffected.
+    heading.classList.add('c04-panel-drag-heading');
+    let drag:{pointer:number;x:number;y:number;old:FloatPlacement;started:boolean;wasFloat:boolean}|null=null;
+    heading.addEventListener('pointerdown',e=>{
+      if(drag||!e.isPrimary||e.button!==0||!(e.target instanceof Element)||e.target.closest('button,input,select,summary')||!canFloat())return;
+      const r=box.getBoundingClientRect();const id=box.dataset.boxId!;
+      const old=placements.get(id)??{id,x:r.left,y:r.top,width:Math.max(240,Math.min(340,r.width)),height:Math.min(360,Math.max(170,r.height))};
+      drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,old,started:false,wasFloat:isFloat(box)};
+    });
+    document.addEventListener('pointermove',e=>{
+      const d=drag;if(!d||d.pointer!==e.pointerId)return;
+      const dx=e.clientX-d.x,dy=e.clientY-d.y;
+      if(!d.started){if(Math.hypot(dx,dy)<9)return;d.started=true;
+        if(!d.wasFloat)float(box,{...d.old,x:d.old.x+dx,y:d.old.y+dy},false);
+        try{heading.setPointerCapture(e.pointerId);}catch{/* pointer may be released */}
+        box.classList.add('c04-panel-moving');
+      }
+      if(!isFloat(box))return;e.preventDefault();e.stopPropagation();
+      placements.set(d.old.id,enforce(box,snap(box,{...d.old,x:d.old.x+dx,y:d.old.y+dy})));
+    },true);
+    const finishHeading=(e:PointerEvent,cancel:boolean)=>{
+      const d=drag;if(!d||d.pointer!==e.pointerId)return;drag=null;
+      if(!d.started)return;box.classList.remove('c04-panel-moving');
+      if(cancel){if(d.wasFloat)placements.set(d.old.id,enforce(box,d.old));else dock(box,false);}
+      save();if(heading.hasPointerCapture(e.pointerId))heading.releasePointerCapture(e.pointerId);
+    };
+    document.addEventListener('pointerup',e=>finishHeading(e,false),true);
+    document.addEventListener('pointercancel',e=>finishHeading(e,true),true);
   }
   function restore(input:readonly FloatPlacement[]){
     const validated=parsePlacements(input);
@@ -173,7 +217,7 @@ export function installFloatingPanels():FloatingPanelService{
     for(const box of all()){
       const id=box.dataset.boxId??'',next=expected.get(id);
       if(next)float(box,next,false);
-      else dock(box,false);
+      else{dock(box,false);placements.delete(id);suspended.delete(id);}
     }
     save();
   }
@@ -192,11 +236,14 @@ export function installFloatingPanels():FloatingPanelService{
       const before=JSON.stringify([...placements.values()]);
       for(const box of all()){
         if(isFloat(box)){
-          if(!fits)dock(box,false);
+          if(!fits)dock(box,false,true);
           else{
             const pos=placements.get(box.dataset.boxId??'');
             if(pos)placements.set(pos.id,enforce(box,pos));
           }
+        }
+        else if(fits&&suspended.has(box.dataset.boxId??'')){
+          const pos=placements.get(box.dataset.boxId??'');if(pos)float(box,pos,false);
         }
         const command=box.querySelector<HTMLButtonElement>('.c04-float-menu');
         if(command){

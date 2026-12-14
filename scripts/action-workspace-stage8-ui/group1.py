@@ -125,7 +125,7 @@ def check(browser, url, width, height, touch):
         p.click("#studioSettings")
         expect(l('[data-ih-screen=settings]')).to_be_visible()
         expect(l("#ihLanguageSettings")).to_be_visible()
-        l("#studioCornerSettings > summary").click()
+        expect(l("#studioCornerSettings h3")).to_be_visible()
         values=["eyedropper","layer","paint","fitView","selection"]
         labels=["スポイト","レイヤー","ブラシ","全体表示","選択範囲"]
         for i,(value,label) in enumerate(zip(values,labels),1):
@@ -135,7 +135,7 @@ def check(browser, url, width, height, touch):
             expect(sel).to_have_value(value)
         assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.dataset.cornerAction)")==values
         # Register a simulated keyboard-style left-hand device key on the same global page.
-        l("#ihShortcutSettings .c04-shortcut-settings > summary").click()
+        expect(l("#ihShortcutSettings .c04-shortcut-settings h3")).to_be_visible()
         command=l("#shortcutCommand")
         command.locator("xpath=following-sibling::button[1]").click()
         label=command.locator("option[value=flipH]").evaluate("e=>e.label")
@@ -163,9 +163,9 @@ def check(browser, url, width, height, touch):
             p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
         p.click("#studioSettings")
         expect(l('[data-ih-screen=settings]')).to_be_visible()
-        l("#ihShortcutSettings .c04-shortcut-settings > summary").click()
+        expect(l("#ihShortcutSettings .c04-shortcut-settings h3")).to_be_visible()
         expect(l("#ihShortcutSettings .c04-shortcut-list")).to_contain_text("F8")
-        if not l("#studioCornerSettings").evaluate("e=>e.open"):l("#studioCornerSettings > summary").click()
+        assert l("#studioCornerSettings").evaluate("e=>e.tagName==='SECTION'")
         l("#studioCornerReset").click()
         assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.id)")==["undo","redo","flipH","flipV","switchDrawingTool"]
         assert not errors,errors

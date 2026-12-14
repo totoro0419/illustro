@@ -73,8 +73,8 @@ export function installShortcutSettings(commands:CommandService,canSwitchTools:(
   const parent=el('ihShortcutSettings')??el('workspaceBoxBody');if(!parent)return;
   let bindings:Binding[]=[];
   try{const saved=read();if(saved)bindings=parse(JSON.parse(saved));}catch{/* invalid old settings remain in storage; user may import a valid file */}
-  const details=document.createElement('details');details.className='c04-shortcut-settings';
-  const summary=document.createElement('summary');summary.textContent='左手デバイス・キーボードのショートカット';
+  const details=document.createElement('section');details.className='c04-shortcut-settings ih-setting-section';
+  const summary=document.createElement('h3');summary.textContent='左手デバイス・キーボード';
   const help=document.createElement('p');help.textContent='キー入力に対応した左手デバイスやキーボードのキーを押して登録します。システムや既定のキーとの衝突は防ぎます。';
   const commandSelect=document.createElement('select');commandSelect.id='shortcutCommand';commandSelect.setAttribute('aria-label','登録する機能');
   const mode=document.createElement('select');mode.setAttribute('aria-label','キーを押したときの動作');

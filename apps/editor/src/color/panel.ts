@@ -88,6 +88,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   notice=id<HTMLElement>('colorActionNotice'),
   colorScreen=id<HTMLElement>('colorScreen'),paletteScreen=id<HTMLElement>('colorPaletteScreen'),
   showColor=id<HTMLButtonElement>('colorShowColor'),showPalette=id<HTMLButtonElement>('colorShowPalette');
+ const screenStage=document.createElement('div');screenStage.className='color-swipe-stage';colorScreen.before(screenStage);screenStage.append(colorScreen,paletteScreen);
  const orbitPicker=id<HTMLElement>('colorOrbitPicker');
  const orbit=installOrbitPicker(orbitPicker,{
   getHue:()=>hueMemory,
@@ -194,26 +195,110 @@ hexField=id<HTMLInputElement>('colorHex'),
    selectModel(models[at]!.value as typeof model,true);
   };
  }
- function swipe(area:HTMLElement,move:(step:number)=>void){
-  let start:Touch|undefined;
-  area.addEventListener('touchstart',event=>{
-   start=event.touches.length===1&&!(event.target as Element).closest('input,.color-swatch,.color-orbit-plane,.color-orbit-hue-hit path,.color-history-strip')?event.touches[0]:undefined;
-  },{passive:true});
-  area.addEventListener('touchend',event=>{
-   const a=start,b=event.changedTouches[0];start=undefined;
-   if(!a||!b||a.identifier!==b.identifier)return;
-   const dx=b.clientX-a.clientX;
-   if(Math.abs(dx)>38&&Math.abs(dx)>1.6*Math.abs(b.clientY-a.clientY)){
-    event.preventDefault();event.stopPropagation();move(dx<0?1:-1);
+ // Horizontal gestures claim only non-editing regions, after direction lock.
+ // The surface follows the pointer in the same frame; vertical scrolling,
+ // the orbit wheel, swatches, and sliders retain their existing gestures.
+ function swipe(area:HTMLElement,handlers:{allowed:(step:number)=>boolean;move:(dx:number,step:number)=>void;end:(step:number,commit:boolean)=>void},nested=false){
+  let g:{id:number;x:number;y:number;dx:number;step:number;active:boolean;time:number}|null=null;
+  let suppressUntil=0;
+  area.addEventListener('pointerdown',e=>{
+   if(g||!e.isPrimary||e.button!==0||!(e.target instanceof Element))return;
+   if(e.target.closest('input,select,textarea,.workspace-choice,.workspace-options,.color-swatch,.color-orbit-picker,.color-history-strip,dialog,[data-key]'))return;
+   if(!nested&&e.target.closest('.color-models,.color-value-channels'))return;
+   if(e.target.closest('button:not([role=tab]),summary'))return;
+   g={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,step:0,active:false,time:performance.now()};
+  });
+  const move=(e:PointerEvent)=>{
+   if(!g||e.pointerId!==g.id)return;
+   const dx=e.clientX-g.x,dy=e.clientY-g.y;
+   if(!g.active){
+    if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){g=null;return;}
+    if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)*1.25)return;
+    g.active=true;
+    try{area.setPointerCapture(e.pointerId);}catch{/* pointer already cancelled */}
    }
-  },{passive:false});
-  area.addEventListener('touchcancel',()=>{start=undefined;});
+   e.preventDefault();e.stopPropagation();
+   const step=dx<0?1:-1;g.dx=dx;g.step=step;
+   handlers.move(handlers.allowed(step)?dx:dx*.18,step);
+  };
+  const finish=(e:PointerEvent,cancel=false)=>{
+   if(!g||g.id!==e.pointerId)return;const previous=g;g=null;
+   if(!previous.active)return;
+   e.preventDefault();e.stopPropagation();suppressUntil=performance.now()+320;
+   const distance=Math.abs(previous.dx),fast=distance/Math.max(1,performance.now()-previous.time)>.45;
+   handlers.end(previous.step,!cancel&&handlers.allowed(previous.step)&&(distance>Math.min(72,area.clientWidth*.22)||(fast&&distance>28)));
+   if(area.hasPointerCapture(e.pointerId))area.releasePointerCapture(e.pointerId);
+  };
+  area.addEventListener('pointermove',move);
+  area.addEventListener('pointerup',e=>finish(e));
+  area.addEventListener('pointercancel',e=>finish(e,true));
+  area.addEventListener('lostpointercapture',e=>finish(e,true));
+  area.addEventListener('click',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
  }
- swipe(showColor.closest<HTMLElement>('#colorBoxBody')!,()=>selectScreen(colorScreen.hidden?'color':'palette'));
+ const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const activeScreen=()=>colorScreen.hidden?paletteScreen:colorScreen;
+ let screenMotion:Animation|null=null;
+ const resetScreenMotion=()=>{
+  screenMotion?.cancel();screenMotion=null;
+  for(const s of [colorScreen,paletteScreen]){s.style.removeProperty('transform');s.removeAttribute('data-swipe-preview');s.inert=false;}
+  screenStage.classList.remove('swiping');
+ };
+ const screenAllowed=(step:number)=>step===1?!colorScreen.hidden:!paletteScreen.hidden;
+ swipe(showColor.closest<HTMLElement>('#colorBoxBody')!,{
+  allowed:screenAllowed,
+  move:(dx,step)=>{
+   if(screenMotion)resetScreenMotion();
+   const current=activeScreen(),next=current===colorScreen?paletteScreen:colorScreen,w=screenStage.clientWidth;
+   screenStage.classList.add('swiping');const offset=Math.max(-w,Math.min(w,dx));
+   current.style.transform='translateX('+offset+'px)';
+   if(screenAllowed(step)){next.dataset.swipePreview='';next.inert=true;next.style.transform='translateX('+(offset+step*w)+'px)';if(next===colorScreen)orbit.request();}
+   else{next.removeAttribute('data-swipe-preview');next.style.removeProperty('transform');next.inert=false;}
+  },
+  end:(step,commit)=>{
+   const current=activeScreen(),next=current===colorScreen?paletteScreen:colorScreen;
+   const from=(commit?next:current).style.transform||'translateX(0px)';
+   resetScreenMotion();
+   if(commit)selectScreen(next===colorScreen?'color':'palette');
+   if(reduced())return;
+   const target=activeScreen();screenStage.classList.add('swiping');
+   screenMotion=target.animate([{transform:from},{transform:'translateX(0px)'}],{duration:150,easing:'cubic-bezier(.2,.75,.25,1)'});
+   screenMotion.onfinish=()=>{screenMotion=null;screenStage.classList.remove('swiping');};
+  }
+ });
+ const modelTabs=models[0]!.parentElement!;
+ let modelMotion:Animation|null=null;
  const cycle=(step:number)=>selectModel(models[(models.findIndex(t=>t.value===model)+step+models.length)%models.length]!.value as typeof model);
- swipe(models[0]!.parentElement!,cycle);swipe(channels,cycle);
- const channelDef=()=>model==='RGB'?[['R','R',255],['G','G',255],['B','B',255]] as const:model==='HSL'?[['H','色相',360],['S','鮮やかさ',100],['L','明るさ',100]] as const:[['H','色相',360],['S','鮮やかさ',100],['V','明るさ',100]] as const;
- const values=()=>{const c=state.current,hsv=rgbToHsv(c),hsl=rgbToHsl(c);return model==='RGB'?[c.r*255,c.g*255,c.b*255]:model==='HSL'?[hsl.h,hsl.s*100,hsl.l*100]:[hueMemory,(hsv.v<=1e-7?saturationMemory:hsv.s)*100,hsv.v*100];};
+ const modelStage=document.createElement('div');modelStage.className='color-model-swipe-stage';channels.before(modelStage);modelStage.append(channels);
+ const preview=document.createElement('div');preview.className='color-model-preview';preview.hidden=true;preview.inert=true;preview.ariaHidden='true';modelStage.append(preview);
+ let previewModel='';
+ const modelHandlers={
+  allowed:(_step:number)=>true,
+  move:(dx:number,step:number)=>{
+   modelMotion?.cancel();modelMotion=null;
+   const next=models[(models.findIndex(t=>t.value===model)+step+models.length)%models.length]!.value as typeof model,w=modelStage.clientWidth;
+   const offset=Math.max(-w,Math.min(w,dx));
+   if(previewModel!==next){previewModel=next;const v=values(next);preview.replaceChildren(...channelDef(next).map(([,label,max],i)=>{
+    const row=document.createElement('div');row.className='color-model-preview-row';
+    const name=document.createElement('span');name.textContent=label;
+    const value=document.createElement('span');value.textContent=String(Math.round(v[i]!*10)/10);
+    const bar=document.createElement('i');bar.style.setProperty('--channel-progress',String(clamp(v[i]!/max)*100)+'%');
+    row.append(name,value,bar);return row;
+   }));}
+   modelStage.classList.add('swiping');preview.hidden=false;channels.style.transform='translateX('+offset+'px)';preview.style.transform='translateX('+(offset+step*w)+'px)';
+  },
+  end:(step:number,commit:boolean)=>{
+   const from=(commit?preview:channels).style.transform||'translateX(0px)';
+   preview.hidden=true;channels.style.removeProperty('transform');preview.style.removeProperty('transform');previewModel='';
+   if(commit)cycle(step);
+   modelStage.classList.remove('swiping');
+   if(reduced())return;
+   modelStage.classList.add('swiping');modelMotion=channels.animate([{transform:from},{transform:'translateX(0px)'}],{duration:150,easing:'cubic-bezier(.2,.75,.25,1)'});
+   modelMotion.onfinish=()=>{modelMotion=null;modelStage.classList.remove('swiping');};
+  }
+ };
+ swipe(modelTabs,modelHandlers,true);swipe(channels,modelHandlers,true);
+ const channelDef=(format:typeof model=model)=>format==='RGB'?[['R','R',255],['G','G',255],['B','B',255]] as const:format==='HSL'?[['H','色相',360],['S','鮮やかさ',100],['L','明るさ',100]] as const:[['H','色相',360],['S','鮮やかさ',100],['V','明るさ',100]] as const;
+ const values=(format:typeof model=model)=>{const c=state.current,hsv=rgbToHsv(c),hsl=rgbToHsl(c);return format==='RGB'?[c.r*255,c.g*255,c.b*255]:format==='HSL'?[hsl.h,hsl.s*100,hsl.l*100]:[hueMemory,(hsv.v<=1e-7?saturationMemory:hsv.s)*100,hsv.v*100];};
  function previewValue(index:number,value:number){
   if(!Number.isFinite(value))return false;const defs=channelDef();if(value<0||value>defs[index]![2])return false;
   const v=values();v[index]=value;if(model!=='RGB'&&index===0)hueMemory=value;
@@ -228,7 +313,7 @@ hexField=id<HTMLInputElement>('colorHex'),
    slider.onpointerdown=()=>state.begin();slider.oninput=()=>{state.begin();previewValue(i,Number(slider.value));};
    slider.onchange=()=>state.commit();slider.onpointercancel=()=>state.cancel();
    number.onfocus=()=>{channelEditing=true;state.begin();};
-   number.oninput=()=>{number.setCustomValidity('');if(number.value!==''&&number.validity.valid)previewValue(i,Number(number.value));};
+   number.oninput=()=>{number.setCustomValidity('');if(number.value!==''&&number.validity.valid){if(!channelEditing){channelEditing=true;state.begin();}previewValue(i,Number(number.value));}};
    const finish=()=>{if(!channelEditing)return;const n=Number(number.value);
     if(number.value===''||!Number.isFinite(n)||!number.validity.valid||!previewValue(i,n)){
      if(document.activeElement===number){
@@ -238,7 +323,7 @@ hexField=id<HTMLInputElement>('colorHex'),
     }number.setCustomValidity('');channelEditing=false;state.commit();
    };
    number.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();channelEditing=false;number.setCustomValidity('');state.cancel();updateChannels();number.blur();}else if(e.key==='Enter'){e.preventDefault();finish();if(!channelEditing)number.blur();}};
-   number.onblur=finish;
+   number.onchange=finish;number.onblur=finish;
   });updateChannels();
  }
  function updateChannels(){const v=values();v.forEach((n,i)=>{const s=document.getElementById('colorSlider'+i) as HTMLInputElement|null,f=document.getElementById('colorNumber'+i) as HTMLInputElement|null;if(s)s.value=String(n);if(f&&document.activeElement!==f)f.value=String(Math.round(n*10)/10);});}

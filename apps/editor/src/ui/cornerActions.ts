@@ -31,8 +31,8 @@ export function installCornerActions(utility:HTMLElement){
  const view=document.getElementById('viewActions')!;
  let assignments=read();
  utility.setAttribute('aria-label','右下のクイック操作');
- const details=document.createElement('details');details.id='studioCornerSettings';
- const summary=document.createElement('summary');summary.textContent='右下の5ボタン';
+ const details=document.createElement('section');details.id='studioCornerSettings';details.className='ih-setting-section';
+ const summary=document.createElement('h3');summary.textContent='右下の5ボタン';
  const intro=document.createElement('p');intro.textContent='左から順に機能を選択できます。割当済みの機能を選ぶと、その位置と入れ替わります。';
  const preview=document.createElement('div');preview.className='studio-corner-preview';preview.setAttribute('aria-hidden','true');
  const fields=document.createElement('div');fields.className='studio-corner-fields';
