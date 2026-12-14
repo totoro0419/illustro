@@ -14,7 +14,7 @@ jobs:
         run: |
           set -euo pipefail
           base=https://totoro0419.github.io/illustro/action-workspace-stage8-ui/
-          expected=9cbf1cf089b2bc45e1233b536da92f1330013052
+          expected=e74917941ae97b256cd09d80df57a8ba254470b0
           for i in $(seq 1 24); do
             if curl -fsS "${base}release.json?check=$GITHUB_RUN_ID-$i" -o release.json && EXPECTED="$expected" python -c 'import os,json; r=json.load(open("release.json")); assert r["sourceCommit"]==os.environ["EXPECTED"] and r["storageNamespace"]=="illustro-action-workspace-stage8-ui",r'; then
               break
