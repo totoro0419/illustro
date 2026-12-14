@@ -77,7 +77,10 @@ with sync_playwright() as pw:
     p.wait_for_function("navigator.serviceWorker.controller!==null",timeout=90000)
     context.set_offline(True)
     p.reload(wait_until='domcontentloaded')
-    p.click('#ihStart')
+    p.locator('#ihNavWorks').wait_for(state='visible')
+    if p.locator('#ihNewDialog').is_visible():
+        p.keyboard.press('Escape')
+        expect(p.locator('#ihNewDialog')).to_be_hidden()
     p.click('#ihNavWorks')
     p.click('.ih-work-preview')
     p.wait_for_function(ready)
