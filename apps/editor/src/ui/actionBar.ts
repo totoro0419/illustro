@@ -1,6 +1,7 @@
 import {icon,type IconName} from './icons';
 import type {ShellControl} from './shellBehavior';
 import './actionBar.css';
+import {installCornerActions} from './cornerActions';
 
 const el=(id:string)=>document.getElementById(id)!;
 function button(label:string,glyph:IconName,run:()=>void){
@@ -58,7 +59,7 @@ export function installActionBar(shell:ShellControl,api:{
  };
  new MutationObserver(syncScreen).observe(fullscreen,{childList:true});
  el('navigatorBoxBody').querySelector('.box-actions')?.append(toggleScreen);
- const settings=button('設定','settings',()=>shell.openBox('workspaceBox'));
+ const settings=button('設定','settings',()=>shell.openBox('workspaceBox'));settings.id='studioSettings';
  const output=button('出力','document',()=>api.run('export'));
  output.id='studioExport';
  top.querySelector('.top-spacer')!.before(group);
@@ -80,13 +81,13 @@ export function installActionBar(shell:ShellControl,api:{
  const panels=button('パネル','workspace',()=>shell.openBox(''));
  objects.append(target,pick,stroke,color,button('資料','reference',()=>api.run('reference')),panels,search,zoom,el('c04FocusToggle'));
  const utility=document.querySelector('.fixed-workspace-actions')!;
- utility.setAttribute('aria-label','取り消しとやり直し');
+
  // Preserve the original buttons and their event bindings; move them to their own destinations.
  const layerShortcut=el('layer');
  layerShortcut.classList.add('tool-button');
  const layerCaption=document.createElement('span');layerCaption.className='tool-caption';layerCaption.textContent='レイヤー';layerShortcut.append(layerCaption);
  el('allFeatures').before(layerShortcut);
- el('viewActions').append(el('flipH'),el('flipV'));
+ installCornerActions(utility as HTMLElement);
  objects.append(button('素材','all',()=>api.run('assets')),button('操作セット','settings',()=>api.run('automation')),button('履歴','history',()=>api.run('history')));
  canvas.prepend(objects);
  const controls=document.querySelector<HTMLElement>('.drawing-controls')!;
