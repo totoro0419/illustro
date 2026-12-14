@@ -16,13 +16,13 @@ export function intersectFillMasks(selection:MaskData|null,targetMask:MaskData|n
 export type Walls=RegionWalls;
 export type GapCandidate=Readonly<{from:Point;to:Point;length:number;kind?:'tips'|'edge'|'junction'|'near';review?:'automatic'|'likely'|'confirm'}>;
 export type RegionGraph=Readonly<{
-  width:number;height:number;walls:Uint8Array;bridges:Uint8Array;labels:Uint32Array;external:Uint8Array;count:number;
+  width:number;height:number;walls:Uint8Array;bridges:Uint8Array;labels:Uint32Array|Uint16Array|Uint8Array;external:Uint8Array;count:number;
   candidates:readonly GapCandidate[];
   neighborOffsets:Uint32Array;neighbors:Uint32Array;depth:Int32Array;anchors:Uint32Array;hasInk:boolean;
 }>;
 
 const limit=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
-export function regionTopology(labels:Uint32Array,width:number,height:number,external:Uint8Array){
+export function regionTopology(labels:RegionGraph['labels'],width:number,height:number,external:Uint8Array){
   // Consecutive labels separated by a wall share a boundary. Label 0 is
   // outside the canvas and accounts for strokes touching the canvas edge.
   const contacts=new Map<number,Set<number>>();
@@ -396,16 +396,21 @@ export function buildRegions(source:Uint8Array,width:number,height:number,tolera
   // A blank image has one outside region. Avoid a 4K flood-fill queue and
   // two full-canvas topology scans when there are no boundary pixels.
   if(walls.indexOf(1)<0){
-    return {width,height,walls,bridges,labels:new Uint32Array(count).fill(1),
+    return {width,height,walls,bridges,labels:(compact?new Uint8Array(count):new Uint32Array(count)).fill(1),
       external:Uint8Array.of(0,1),count:1,candidates,anchors:Uint32Array.of(0,0),hasInk:false,
       neighborOffsets:Uint32Array.of(0,1,2),neighbors:Uint32Array.of(1,0),depth:Int32Array.of(0,0)};
   }
-  const labels=new Uint32Array(count),external:number[]=[0],anchors=[0];
+  // Compact graphs are transient and never manually edited. Grow before
+  // assigning the first ID that cannot be represented, never truncate IDs.
+  let labels:RegionGraph['labels']=compact?new Uint8Array(count):new Uint32Array(count);
+  const external:number[]=[0],anchors=[0];
   let regions=0,hasInk=false;
   for(let i=0;i<count;i++){
     if(walls[i]){hasInk=true;continue;}
     if(labels[i])continue;
     regions++;anchors.push(i);
+    if(regions===256&&labels instanceof Uint8Array)labels=new Uint16Array(labels);
+    if(regions===65536&&labels instanceof Uint16Array)labels=new Uint32Array(labels);
     const outside=spans(width,height,i,j=>!walls[j]&&!labels[j],j=>{labels[j]=regions;});
     external.push(outside?1:0);
   }

@@ -1,3 +1,4 @@
+import {fillTiles} from './fill/tileHistory';
 import {gradientRender} from './artwork/gradientRender';
 import {transformTargetIsCurrent} from './transform/sessionValidity';
 import {translateUi,uiLocale} from './ui/language';
@@ -3366,7 +3367,7 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
       // pointer listeners, navigation, the GPU device or the current tool.
       checkpointNeedsFullSeed=true;
       surface!.resumeHistory();
-      await surface!.restoreDocumentProjection();
+      await surface!.restoreDocumentProjection(undefined,changes.length===1?changes[0]!.fromRevision:undefined);
     }else await surface!.syncHistoryBatch(changes);
     for(const change of changes){
       const backwards=change.direction==='undo',id=backwards?change.fromRevision:change.toRevision;
@@ -5027,7 +5028,7 @@ async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'
     if(result==='edit'){
       if(head===artwork.head)throw Error('編集内容が作品に反映されませんでした。');
       queueLatestCommit();checkpointNeedsFullSeed=true;
-      await drawing.restoreDocumentProjection();
+      await drawing.restoreDocumentProjection(undefined,head);
       renderLayers();updateHistoryButtons();updateQa();
     }
   }finally{
@@ -5803,16 +5804,10 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     let target:Uint8Array|null=null;
     const {width,height}=root;
     if(referenceRoot.width!==width||referenceRoot.height!==height)throw Error('保存した領域と現在の作品の大きさが違います。解析を更新してください。');
-    if(previewOnly){
-      // Frozen rendering reads committed artwork without taking the drawing
-      // input barrier. A fill gesture can start while these pixels are prepared.
-      if(needTarget&&destination==='active')target=!drawing.busy&&!drawing.hasUncommittedInput
-        ?(await drawing.captureDocumentLayers(new Set([layer.id]))).get(layer.id)??null
-        :await originalTransformPixels(artwork,layer,head);
-    }else await withClipboardAccess(async active=>{
-      if(needTarget&&destination==='active')target=(await active.captureDocumentLayers(new Set([layer.id]))).get(layer.id)??null;
-      return 'read';
-    });
+    if(needTarget&&destination==='active'){
+      if(previewOnly)target=await drawing.fillReference(layer.id);
+      else await withClipboardAccess(async()=>{target=await drawing.fillReference(layer.id);return 'read';});
+    }
     // The raw target is already the exact reference on a plain active layer.
     const reuse=target&&mode==='active'&&revision===head&&sourceIds.length===1&&sourceIds[0]===layer.id&&
       layer.opacity===1&&!layer.vectorMask?.enabled&&!layer.clipSourceId&&!layer.blend&&!root.groupsForLayer(layer.id).length;
@@ -5845,10 +5840,14 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(applied?!canAdjust():!valid())throw Error('作品が変わったため塗りを取り消しました。');
         const tx=applied?artwork.beginAdjustment(applied.revision,'調整した塗りつぶし'):artwork.begin('塗りつぶす');
         const id=destination==='active'?layer.id:tx.addRasterSnapshotAbove(layer.id,pixels,hints?'色指示の彩色':fillLayerName(destination,color),false,true,destination==='under');
-        if(destination==='active')tx.replaceLayerRaster(id,pixels);
+        const delta=target&&!applied&&!hints&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1'
+          ?fillTiles(target,pixels,width,height):undefined;
+        if(delta)tx.patchLayerRasterTiles(id,delta.blocks,delta.next);
+        else if(destination==='active')tx.replaceLayerRaster(id,pixels);
         if(hints)tx.setLineRegions(hints.id,hints.recipe);
         const receipt=tx.commit();
         controller.lastPersistenceHandoff=receipt.persistence;
+        if(delta)drawing.rememberFill(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
         controller.selectLayer(id);applied={revision:receipt.revision.id,id};
         return 'edit';
         });

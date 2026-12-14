@@ -15,13 +15,15 @@ export class ExactColorFillPreview{
  private regionKey='';
  private bridgeKey='';
  private bridges:Uint8Array|undefined;
- constructor(private readonly context:LiveFillContext){}
+ constructor(private readonly context:LiveFillContext,
+   private readonly lookup?:(source:Uint8Array,w:number,h:number,settings:FillSettings,id?:number)=>ReturnType<typeof buildRegions>,
+   private readonly sourceId?:number){}
  render(settings:FillSettings,points:readonly Point[],maxDimension=512){
   const {source,target,width,height,selection,alphaLocked,asSelection}=this.context;
   const closed=settings.method==='line'||settings.method==='lasso-closed';
   const regionKey=settings.tolerance+':'+settings.gap;
   if(closed&&regionKey!==this.regionKey){
-   this.regions=buildRegions(source,width,height,settings.tolerance,settings.gap,[],true);
+   this.regions=this.lookup?.(source,width,height,settings,this.sourceId)??buildRegions(source,width,height,settings.tolerance,settings.gap,[],true);
    this.regionKey=regionKey;
   }
   const key=!closed&&settings.contiguous&&settings.gap?settings.tolerance+':'+settings.gap:'';

@@ -1549,7 +1549,21 @@ export class BrushSurface{
     if(!valid())throw Error('コピー中に作品が変更されました。');
     return result;
   }
-  async captureDocumentLayers(ids?:ReadonlySet<LayerId>){if(!this.renderer||this.busy)throw new Error('画像を変更できません。描画終了後に操作してください。');
+  // The edit pointer draws a guide only. Never start another renderer for it.
+  private fillRead?:{head:RevisionId;id:LayerId;pixels:Promise<Uint8Array|null>};
+  fillReference(id:LayerId){
+    const head=this.controller.document.head;
+    if(this.fillRead?.head===head&&this.fillRead.id===id)return this.fillRead.pixels;
+    const pixels=this.captureDocumentLayers(new Set([id]),true).then(rows=>rows.get(id)??null);
+    this.fillRead={head,id,pixels};
+    void pixels.catch(()=>{if(this.fillRead?.pixels===pixels)delete this.fillRead;});
+    return pixels;
+  }
+  private fillPair?:{from:RevisionId;to:RevisionId;surfaceId:string;delta:NonNullable<ReturnType<typeof import('./fill/tileHistory').fillTiles>>};
+  rememberFill(from:RevisionId,to:RevisionId,surfaceId:string,delta:NonNullable<ReturnType<typeof import('./fill/tileHistory').fillTiles>>){
+    this.fillPair={from,to,surfaceId,delta};
+  }
+  async captureDocumentLayers(ids?:ReadonlySet<LayerId>,duringFill=false){if(!this.renderer||(duringFill?this.pointer!==null||this.finishing||this.historySyncing||this.hasPendingStrokes:this.busy))throw new Error('画像を変更できません。描画終了後に操作してください。');
     await this.renderer.drain();
     const result=new Map<ReturnType<EditorController['target']>['layerId'],Uint8Array>();
     for(const layer of this.controller.layers){
@@ -1604,7 +1618,7 @@ export class BrushSurface{
     }
     return tiles;
   }
-  async restoreDocumentProjection(cache?:ProjectionCache){
+  async restoreDocumentProjection(cache?:ProjectionCache,from?:RevisionId){
     if(!this.session||!this.renderer)throw new Error('Renderer is not initialized');if(this.busy)throw new Error('Renderer is busy');
     const started=performance.now();this.historySyncing=true;this.onStateChanged();    try{
       this.syncLayerStack();
@@ -1619,7 +1633,11 @@ export class BrushSurface{
         else if(operation.kind==='raster.strict-delta')throw new Error('Direct raster deltas outside geometry need materialization');
       }
       const savedCache=this.validProjectionCache(cache);
-      const baseGeometry:ProjectionCache|undefined=needsSeed&&!savedCache
+      const pair=this.fillPair,to=this.controller.document.head;
+      const tiles=pair&&from&&!cache&&this.backend!=='canvas2d'
+        ?pair.from===from&&pair.to===to?pair.delta.next:pair.to===from&&pair.from===to?pair.delta.previous:null:null;
+      const patch=tiles&&pair?{surfaceId:pair.surfaceId,tiles}:undefined;
+      const baseGeometry:ProjectionCache|undefined=needsSeed&&!savedCache&&!patch
         ?geometry
           ?{version:1,revisionId:this.controller.document.head,width:root.width,height:root.height,
             layers:this.controller.layers.map(layer=>({
@@ -1632,7 +1650,7 @@ export class BrushSurface{
         :undefined;
       const validCache=savedCache??baseGeometry;
       const cachedKeys=needsSeed&&!savedCache?new Set<SemanticOperation['key']>():new Set(validCache?this.controller.document.rasterReplayPlan(validCache.revisionId as RevisionId).operations.filter(op=>op.kind==='brush.stroke').map(op=>op.key):[]);
-      await (this.session as any).restore(entries.map(e=>({...e,cached:cachedKeys.has(e.operation.key)})),validCache,needsSeed);
+      await (this.session as any).restore(entries.map(e=>({...e,cached:!!patch||cachedKeys.has(e.operation.key)})),validCache,needsSeed,patch);
       this._projectionRestoreMode=validCache?'cache':'replay-fallback';this._projectionCacheRevision=validCache?.revisionId??null;
     }finally{
       this._projectionRestoreMs=performance.now()-started;this.historySyncing=false;this.onStateChanged();

@@ -15,6 +15,15 @@ export type FillJob={type:'live-fill';id:string;context?:LiveFillContext;setting
 ));
 
 let recent:{key:string;graph:RegionGraph}|null=null;
+let resident:{id:number;pixels:Uint8Array}|undefined;
+function regions(source:Uint8Array,width:number,height:number,settings:FillSettings,sourceId?:number){
+  const key=[sourceId,width,height,settings.tolerance,settings.gap].join('/');
+  if(sourceId&&recent?.key===key)return recent.graph;
+  recent=null;
+  const graph=buildRegions(source,width,height,settings.tolerance,settings.gap,[],true);
+  if(sourceId)recent={key,graph};
+  return graph;
+}
 let live:{id:string;fill:ExactColorFillPreview}|null=null;
 self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
   try{
@@ -22,8 +31,16 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
       if(live?.id===data.id)live=null;
       return; // Release is deliberately silent: it must not settle a queued job.
     }
+    const wire=data as {shared?:boolean;sourceId?:number};
+    if(wire.shared&&wire.sourceId){
+      const image=data.type==='fill'?data:data.type==='live-fill'?data.context:null;
+      if(!image)throw Error('塗り画像がありません。');
+      if(image.source)resident={id:wire.sourceId,pixels:image.source};
+      if(resident?.id!==wire.sourceId)throw Error('塗り画像の版が違います。');
+      Object.assign(image,{source:resident.pixels,target:resident.pixels});
+    }
     if(data.type==='live-fill'){
-      if(data.context)live={id:data.id,fill:new ExactColorFillPreview(data.context)};
+      if(data.context)live={id:data.id,fill:new ExactColorFillPreview(data.context,regions,wire.sourceId)};
       if(live?.id!==data.id){self.postMessage({previewMissing:true});return;}
       const {preview}=live.fill.render(data.settings,data.points);
       (self as unknown as Worker).postMessage({preview},[preview.pixels.buffer]);
@@ -60,13 +77,7 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
     }
     let graph=data.graph;
     if(!graph&&(settings.method==='line'||settings.method==='lasso-closed')){
-      const key=[data.sourceId,width,height,settings.tolerance,settings.gap].join('/');
-      if(data.sourceId&&recent?.key===key)graph=recent.graph;
-      else{
-        recent=null;
-        graph=buildRegions(source,width,height,settings.tolerance,settings.gap,[],true);
-        if(data.sourceId)recent={key,graph};
-      }
+      graph=regions(source,width,height,settings,data.sourceId);
     }
     const repairs=graph??(settings.method==='color'&&settings.contiguous&&settings.gap
       ?fillBoundaries(source,width,height,settings.tolerance,settings.gap):null);

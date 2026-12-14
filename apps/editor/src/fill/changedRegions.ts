@@ -6,6 +6,7 @@ import type {Point} from '../transform/geometry';
  * reserved for the worker's exclusive structured clone. */
 export function updateChangedRegions(graph:RegionGraph,points:readonly Point[],remove:boolean,owned=false):RegionGraph|null{
  const {width,height,count,anchors,external}=graph,n=width*height;
+ if(!(graph.labels instanceof Uint32Array))return null;
  if(!points.length||!Number.isSafeInteger(n)||width<1||height<1||
     graph.walls.length!==n||graph.labels.length!==n||graph.bridges.length!==n||
     anchors.length!==count+1||external.length!==count+1)return null;

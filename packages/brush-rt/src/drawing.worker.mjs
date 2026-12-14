@@ -155,7 +155,7 @@ function seedFreshWhite(surfaceKey){
   t.committedId=-1;b.dirtyConfirmed.add(key);
  }
 }
-async function restore({entries,cache,geometry,solidWhiteSurfaceKey=null}){
+async function restore({entries,cache,geometry,patch,solidWhiteSurfaceKey=null}){
  const stage=name=>{if(solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:name,at:performance.now()});};
  stage('start');
  if(solidWhiteSurfaceKey&&(typeof solidWhiteSurfaceKey!=='string'||!geometry||cache||entries.length))throw Error('Invalid fresh white seed');
@@ -163,8 +163,19 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
  try{
   // Reset replaces a projection in the SAME display host. Clear every old
   // occupied region as well as seeding the new ones, including removed ink.
-  for(const t of b.tiles.values())pendingTiles.add(t.key);for(const v of b.previews.values())for(const key of v.keys??[])pendingTiles.add(key);
-  await r.reset();stage('reset');records.clear();s.records=[];s.redoRecords=[];s.id=0;s.recordSurfaces=new WeakMap;s.recordTiles=new WeakMap;s.recordIds=new WeakMap;s.recordOrder=new WeakMap;s.tileRecords=new Map;s.nextRecordOrder=0;s.hasRasterBase=!!geometry;
+  if(!patch)for(const t of b.tiles.values())pendingTiles.add(t.key);for(const v of b.previews.values())for(const key of v.keys??[])pendingTiles.add(key);
+  if(patch){
+   // Keep the exact current projection outside changed blocks. Clear history
+   // tokens before rebuilding the semantic stroke index for the target head.
+   await r.drain();
+   b.imageHistory?.clear();
+   for(const id of [...b.historyPatches.keys()])b.historyRelease(id);
+   const keys=new Set(patch.tiles.map(t=>t.key));
+   b.invalidateTiles(keys,patch.surfaceId);
+   for(const key of keys)pendingTiles.add(key);
+   await seed({version:2,layers:[patch]});
+  }else await r.reset();
+  stage('reset');records.clear();s.records=[];s.redoRecords=[];s.id=0;s.recordSurfaces=new WeakMap;s.recordTiles=new WeakMap;s.recordIds=new WeakMap;s.recordOrder=new WeakMap;s.tileRecords=new Map;s.nextRecordOrder=0;s.hasRasterBase=!!geometry;
   if(solidWhiteSurfaceKey)seedFreshWhite(solidWhiteSurfaceKey);
   else if(cache)await seed(cache);
   stage('seeded');
