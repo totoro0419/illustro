@@ -124,7 +124,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
     layerMenu.classList.toggle('layer-detail-active',!!next);
     layerDetailBack.hidden=!next;
-    layerMenu.scrollTop=0;
+    layerSettings.body.scrollTop=0;
     layerSettings.label.textContent=next===layerDetails[0]?'表示案':next===layerDetails[1]?'レイヤーマスク':'レイヤー操作';
     if(previous&&!next&&!layerSettings.detail.hidden)previous.querySelector('summary')?.focus({preventScroll:true});
   }

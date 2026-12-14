@@ -24,13 +24,29 @@ def check(browser,url,width,height,touch):
         before=float(f.input_value())
         l(".studio-number-stepper button").last.click()
         assert abs(float(f.input_value())-before-.1)<.00001
-        f.press("Shift+ArrowUp")
-        assert abs(float(f.input_value())-before-1.1)<.00001
+        expect(l("#studioZoom")).to_contain_text("125.1")
+        p.evaluate("""() => {
+            window.numberEvents=[];
+            for(const type of ['keydown','keyup','input','change'])window.addEventListener(type,e=>{
+                if(e.target.id==='zoomPercent')window.numberEvents.push([type,e.key,e.shiftKey,e.target.value]);
+            },true);
+        }""")
+        f.focus()
+        p.keyboard.down("Shift");p.keyboard.press("ArrowUp");p.keyboard.up("Shift")
+        actual=float(f.input_value())
+        assert abs(actual-before-1.1)<.00001,(before,actual,p.evaluate("window.numberEvents"))
+        expect(l("#studioZoom")).to_contain_text("126.1")
         f.fill("6400")
         l(".studio-number-stepper button").last.click()
-        assert float(f.input_value())<=6400
+        assert float(f.input_value())<=6400, f.input_value()
         f.fill("100");f.press("Tab")
         expect(l("#studioZoom")).to_contain_text("100")
+        angle=l("#angleDegree");angle.fill("0");angle.press("Tab");angle.click()
+        p.keyboard.press("ArrowUp")
+        expect(angle).to_have_value("1")
+        p.keyboard.press("Shift+ArrowUp")
+        expect(angle).to_have_value("11")
+        angle.fill("0");angle.press("Tab")
         p.keyboard.press("Escape")
         # Layer operations are in a dock child, not in the top layer.
         p.click("#studioLayerTarget");p.click("#layerSettingsTrigger")

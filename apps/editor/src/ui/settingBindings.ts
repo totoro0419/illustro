@@ -10,7 +10,7 @@ export function installSettingBindings(){
  // The number field remains the value owner, so all existing validators and
  // form handlers work. The visible step control and all stepping gestures are
  // ours, rather than a browser or OS spinner.
- let focused:HTMLInputElement|null=null,keyboardChanged:HTMLInputElement|null=null;
+ let focused:HTMLInputElement|null=null,keyboardChanged:{field:HTMLInputElement;value:string}|null=null;
  const stepper=document.createElement('div');stepper.className='studio-number-stepper';
  stepper.popover='manual';stepper.setAttribute('role','group');stepper.setAttribute('aria-label','数値の微調整');
  const stepButtons=[-1,1].map(dir=>{
@@ -47,18 +47,21 @@ export function installSettingBindings(){
  }
  function commitKeyboard(){
    if(!keyboardChanged)return;
-   const f=keyboardChanged;keyboardChanged=null;
-   emit(f,'change');before.set(f,f.value);
+   const {field:f,value}=keyboardChanged;keyboardChanged=null;
+   if(!f.isConnected||f.disabled||f.readOnly)return;
+   // Rendering can synchronize the original field between keydown and keyup.
+   // Commit the user's intended value, not the stale value from the render.
+   f.value=value;emit(f,'change');before.set(f,f.value);
  }
  window.addEventListener('resize',()=>{if(focused)positionStepper();});
  window.visualViewport?.addEventListener('resize',()=>{if(focused)positionStepper();});
  document.addEventListener('scroll',()=>{if(focused)positionStepper();},{capture:true,passive:true});
  document.addEventListener('focusout',event=>{
-   if(event.target===keyboardChanged)commitKeyboard();
+   if(event.target===keyboardChanged?.field)commitKeyboard();
    if(event.target===focused)hideStepper();
  });
  document.addEventListener('keyup',event=>{if(event.key==='ArrowUp'||event.key==='ArrowDown')commitKeyboard();},true);
- let drag:{field:HTMLInputElement;id:number;x:number;start:number;original:string;moved:boolean}|undefined;
+ let drag:{field:HTMLInputElement;id:number;x:number;start:number;original:string;value:string;moved:boolean}|undefined;
  function finish(cancel:boolean){
    const d=drag;drag=undefined;
    if(!d)return;
@@ -66,7 +69,7 @@ export function installSettingBindings(){
    if(f.hasPointerCapture(d.id))f.releasePointerCapture(d.id);
    if(!d.moved)return;
    if(cancel){f.value=d.original;emit(f);}
-   else if(f.value!==d.original){emit(f,'change');before.set(f,f.value);}
+   else if(d.value!==d.original&&f.isConnected&&!f.disabled){f.value=d.value;emit(f,'change');before.set(f,f.value);}
    f.classList.remove('scrubbing');
  }
  document.addEventListener('focusin',event=>{
@@ -85,9 +88,11 @@ export function installSettingBindings(){
      queueMicrotask(()=>{if(!event.defaultPrevented)f.blur();});
    }else if(['ArrowUp','ArrowDown'].includes(event.key)){
      event.preventDefault();event.stopImmediatePropagation();
-     const old=f.value;
-     adjust(f,Number.isFinite(f.valueAsNumber)?f.valueAsNumber:0,(event.key==='ArrowUp'?1:-1)*(event.shiftKey?10:1),event.altKey);
-     if(f.value!==old){keyboardChanged=f;emit(f);}
+     if(keyboardChanged&&keyboardChanged.field!==f)commitKeyboard();
+     const old=keyboardChanged?.field===f?keyboardChanged.value:f.value;
+     const start=old!==''&&Number.isFinite(Number(old))?Number(old):0;
+     adjust(f,start,(event.key==='ArrowUp'?1:-1)*(event.shiftKey?10:1),event.altKey);
+     if(f.value!==old){const value=f.value;emit(f);keyboardChanged={field:f,value};}
    }
  },true);
  function adjust(f:HTMLInputElement,start:number,ticks:number,fine=false){
@@ -104,7 +109,7 @@ export function installSettingBindings(){
  document.addEventListener('pointerdown',event=>{
    const f=number(event.target);
    if(!f||drag||!event.isPrimary||event.button||!Number.isFinite(f.valueAsNumber)||!f.validity.valid)return;
-   drag={field:f,id:event.pointerId,x:event.clientX,start:f.valueAsNumber,original:f.value,moved:false};
+   drag={field:f,id:event.pointerId,x:event.clientX,start:f.valueAsNumber,original:f.value,value:f.value,moved:false};
  },true);
  document.addEventListener('pointermove',event=>{
    const d=drag;if(!d||event.pointerId!==d.id)return;
@@ -117,6 +122,7 @@ export function installSettingBindings(){
    event.preventDefault();
    const old=f.value;
    adjust(f,d.start,Math.trunc(dx/(event.altKey?14:4))*(event.shiftKey?10:1),event.altKey);
+   d.value=f.value;
    if(old!==f.value)emit(f);
  },true);
  for(const type of ['pointerup','pointercancel','lostpointercapture'] as const)

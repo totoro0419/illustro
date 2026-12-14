@@ -42,8 +42,8 @@ jobs:
           cp -a apps/editor/dist/. "$RUNNER_TEMP/site/illustro/action-workspace-stage8-ui/"
           python -m http.server 8765 --directory "$RUNNER_TEMP/site" > evidence/server.log 2>&1 &
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ && break; sleep 1; done
-          python scripts/action-workspace-stage8-ui/group1.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group1.log
           python scripts/action-workspace-stage8-ui/group2.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group2.log
+          python scripts/action-workspace-stage8-ui/group1.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group1.log
       - name: Publish only Stage 8 UI directory
         run: |
           set -euo pipefail
