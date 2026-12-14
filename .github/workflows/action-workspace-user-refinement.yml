@@ -1,0 +1,80 @@
+name: User refinement isolated preview
+on:
+  push:
+    branches: [ui/action-workspace-user-refinement]
+permissions:
+  contents: read
+concurrency:
+  group: user-refinement-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build with separate storage and URL
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          sed -i "s/illustro-action-workspace-editor/illustro-user-refinement/g" scripts/r2-ui-overhaul/prepare-preview.mjs
+          node scripts/r2-ui-overhaul/prepare-preview.mjs --action-workspace-editor
+          npm run brush:build
+          npm --workspace @illustro/editor exec -- tsc --noEmit
+          VITE_COMMIT_SHA="$GITHUB_SHA" npm --workspace @illustro/editor exec -- vite build --base=/illustro/user-refinement/
+          grep -q 'illustro-preview-cache:illustro-user-refinement:' apps/editor/dist/sw.js
+          printf '{"sourceCommit":"%s","storageNamespace":"illustro-user-refinement"}\n' "$GITHUB_SHA" > apps/editor/dist/release.json
+          mkdir -p "$RUNNER_TEMP/site/illustro"
+          cp -a apps/editor/dist "$RUNNER_TEMP/site/illustro/user-refinement"
+      - name: Browser smoke before publishing
+        run: |
+          set -euo pipefail
+          pip install playwright Pillow
+          python -m playwright install --with-deps chromium
+          python -m http.server 8193 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > "$RUNNER_TEMP/http.log" 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8193/illustro/user-refinement/release.json; then break; fi
+            sleep 1
+          done
+          python scripts/action-workspace-editor/smoke.py http://127.0.0.1:8193/illustro/user-refinement/ "$GITHUB_SHA"
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: pages
+          fetch-depth: 0
+      - name: Publish only the user refinement directory
+        run: |
+          set -euo pipefail
+          mkdir -p pages/user-refinement
+          rsync -a --delete apps/editor/dist/ pages/user-refinement/
+          diff -qr apps/editor/dist pages/user-refinement
+          git -C pages config user.name 'github-actions[bot]'
+          git -C pages config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C pages add -- user-refinement
+          test -z "$(git -C pages diff --cached --name-only | grep -Ev '^user-refinement/' || true)"
+          if ! git -C pages diff --cached --quiet; then
+            git -C pages commit -m "preview: user refinement $GITHUB_SHA"
+            for i in 1 2 3; do
+              git -C pages pull --rebase origin gh-pages
+              if git -C pages push origin HEAD:gh-pages; then break; fi
+              test "$i" != 3
+            done
+          fi
+          diff -qr apps/editor/dist pages/user-refinement
+      - name: Verify live release
+        run: |
+          set -euo pipefail
+          base=https://totoro0419.github.io/illustro/user-refinement/
+          for i in $(seq 1 18); do
+            if curl -fsS "${base}release.json?check=$GITHUB_RUN_ID-$i" > "$RUNNER_TEMP/live.json" && cmp -s "$RUNNER_TEMP/live.json" apps/editor/dist/release.json; then break; fi
+            sleep 10
+          done
+          cmp "$RUNNER_TEMP/live.json" apps/editor/dist/release.json
