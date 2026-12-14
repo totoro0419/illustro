@@ -304,3 +304,56 @@ body.studio.workspace-left-handed:not(.illustro-focus-mode) .fixed-workspace-act
  .studio .fixed-workspace-actions button{height:44px;min-height:44px}
  body.studio:not(.illustro-focus-mode) .rail{bottom:var(--bottom)}
 }
+
+/* Stage 8 group 1 final composition: a single global header. */
+body.studio:not(.illustro-focus-mode){--top:52px;--studio-history:min(100vw,max(220px,var(--studio-dock-width,var(--workspace-visible,344px))))}
+body.studio:not(.illustro-focus-mode) #app>.topbar{align-items:center;justify-content:flex-start;gap:3px;overflow:visible}
+body.studio #app .topbar .top-spacer{display:none}
+body.studio #app .topbar #dockCompactToggle{display:none}
+body.studio #app .topbar #fileActionsOpen{flex:0 1 200px;min-width:70px;max-width:200px;width:auto}
+body.studio #app .topbar #studioTarget{flex:1 1 0;align-self:center;min-width:0;display:flex;justify-content:flex-end;border:0;padding:0;overflow:visible;gap:4px;background:transparent}
+body.studio #app .topbar #studioTarget button{flex:0 0 auto;min-width:36px;min-height:40px;padding:3px 7px}
+body.studio #app .topbar #studioTarget #studioLayerTarget{flex:0 1 auto;min-width:36px;max-width:180px}
+body.studio #app .topbar #studioLayerTarget span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+body.studio #app .topbar #studioTarget #studioZoom,body.studio #app .topbar #studioTarget #studioZoom span{display:inline;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+body.studio #app .topbar #studioTarget :is(#studioColor,#studioPanels) span{display:none}
+body.studio #app .topbar #studioTarget #commandSearchOpen{margin:0}
+body.studio #app .topbar #studioTarget .current-color{width:22px;height:22px;border-radius:4px;outline:1px solid var(--a-border-strong)}
+body.studio #app .topbar #studioTarget .ui-icon{width:20px;height:20px}
+body.studio:not(.illustro-focus-mode) #canvasArea>.canvas-top{top:8px}
+body.studio.illustro-focus-mode #app .topbar #studioTarget{display:none}
+.studio .drawing-controls #studioStroke{order:3;flex-shrink:0}
+.studio .drawing-controls #studioContext{order:4}
+.studio .rail :is(#studioPick,#studioEffects) .ui-icon{width:24px;height:24px}
+.studio .rail :is(#studioPick,#studioEffects) .tool-caption{font-size:10px}
+/* Match the five equal slots to the expanded workspace panel. When collapsed,
+   keep its last expanded width so every command remains touch accessible. */
+body.studio:not(.illustro-focus-mode) .fixed-workspace-actions{
+ display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;
+ width:var(--studio-history);min-width:0;padding-inline:0
+}
+body.studio:not(.illustro-focus-mode) .fixed-workspace-actions button{
+ width:100%;min-width:0;min-height:44px;height:100%;max-height:60px;justify-content:center
+}
+body.studio.workspace-sheet:not(.illustro-focus-mode){--studio-history:min(100vw,max(220px,var(--studio-dock-width,min(410px,100vw))))}
+body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{right:var(--studio-history)}
+body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #app>.drawing-controls{left:var(--studio-history);right:var(--rail)}
+@media(max-width:820px){
+ body.studio:not(.illustro-focus-mode){--top:48px}
+ body.studio #app .topbar{padding-inline:3px;gap:1px}
+ body.studio #app .topbar #fileActionsOpen{min-width:50px;max-width:108px;flex:1 1 90px}
+ body.studio #app .topbar #studioTarget{flex:0 1 auto;gap:1px}
+ body.studio #app .topbar #studioTarget button{min-width:32px;padding-inline:3px;min-height:40px}
+ body.studio #app .topbar #studioTarget #studioLayerTarget{max-width:86px;min-width:30px}
+ body.studio #app .topbar #studioTarget #studioLayerTarget span{font-size:10px}
+ body.studio #app .topbar #studioTarget #studioZoom,body.studio #app .topbar #studioTarget #studioZoom span{font-size:11px}
+ body.studio #app .topbar #studioTarget .ui-icon{width:18px;height:18px}
+}
+@media(max-width:620px){
+ body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{right:0}
+ body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #app>.drawing-controls{left:0;right:var(--rail)}
+ body.studio #app .topbar #studioTarget #studioLayerTarget span{display:none}
+ body.studio #app .topbar #studioTarget #studioLayerTarget{flex:none;width:32px}
+ body.studio #app .topbar #studioTarget #studioZoom{display:inline!important}
+ body.studio #app .topbar #studioTarget #studioLayerThumb{width:22px;height:22px}
+}
