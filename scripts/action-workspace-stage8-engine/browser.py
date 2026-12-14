@@ -1,0 +1,112 @@
+"""Run against an isolated production build. Times include Chromium presentation waits."""
+import os,sys,time,json,math
+from playwright.sync_api import sync_playwright,expect
+from PIL import Image
+def run(b,url,n):
+ expect.set_options(timeout=90000)
+ p=b.new_page(viewport={'width':1440,'height':900},locale='ja-JP')
+ p.on('pageerror',lambda e:print(e,file=sys.stderr))
+ p.set_default_timeout(90000)
+ c=p.click;l=p.locator
+ def report(key,start):
+  print(json.dumps(dict(size=n,name=key,ms=round((time.monotonic()-start)*1000,1),backend=l('#canvas').get_attribute('data-backend'))),flush=True)
+ def drag(pts,hold=False):
+  p.mouse.move(*pts[0]);p.mouse.down()
+  for pt in pts[1:]:p.mouse.move(*pt,steps=1 if hold else 12)
+  if hold:
+   p.wait_for_timeout(1100)
+   assert p.locator('.c06-selection-preview path[d*=" a "]').count()>0
+  p.mouse.up()
+ def png():
+  c('#studioExport')
+  with p.expect_download() as d:c('#exportRun')
+  with Image.open(d.value.path()) as im:return im.convert('RGBA')
+ def history(key):
+  start=time.monotonic();c('#'+key)
+  expect(l('#'+key)).to_have_attribute('aria-busy','false')
+  report(key,start)
+ def tool(t):c('[data-action-id='+t+']')
+ def cmd(t):c('#studioContext [data-command='+t+']')
+ start=time.monotonic();p.goto(url);c('#ihStart');report('home',start)
+ if not p.is_visible('#ihNewWidth'):c('#ihCanvasSetup > summary')
+ for dim in ['Width','Height']:p.fill('#ihNew'+dim,str(n))
+ start=time.monotonic();c('#ihNewCreate')
+ p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
+ report('create',start)
+ c('#studioLayerTarget')
+ for i in range(12):
+  c('#addLayerPage')
+  expect(l('#layerPageList [data-layer-drop]')).to_have_count(i+2)
+ tool('paint')
+ start=time.monotonic()
+ for x in (365,565):
+  drag([(x,340),(x+120,340),(x+120,490),(x,490),(x,330),(x+50,340)])
+  expect(l('#studioStroke')).to_be_visible()
+  p.wait_for_timeout(350)
+ report('twoContoursWith700msWait',start)
+ p.wait_for_timeout(900)
+ mode=os.getenv('MODE','all')
+ before=png() if n<1000 and mode!='effects' else None
+ def fill(key,pts):
+  tool('smartFill')
+  expect(l('[data-tool-panel=smartFill]')).to_contain_text('タップするか')
+  p.wait_for_timeout(300)
+  old=l('#canvas').get_attribute('data-revision-id')
+  start=time.monotonic()
+  if len(pts)==1:p.mouse.click(*pts[0])
+  else:drag(pts)
+  expect(l('#canvas')).not_to_have_attribute('data-revision-id',old)
+  expect(l('[data-tool-panel=smartFill]')).to_have_attribute('aria-busy','false')
+  report(key,start)
+  if before:
+   out=png()
+   bounds=before.getchannel('A').getbbox()
+   assert bounds
+   x,y,X,Y=bounds
+   def a(q):return out.getpixel((int(x+q*(X-x)),(y+Y)//2))[3]
+   print(key,bounds,[a(q) for q in (.18,.5,.82)])
+   assert a(.18)>0
+   if key!='tap' and 'base/' not in url:assert not a(.5) and a(.82)
+  history('undo')
+  if before:assert before.tobytes()==png().tobytes()
+  history('redo')
+  if before:assert out.tobytes()==png().tobytes()
+  history('undo')
+ try:
+  if mode=='selection':
+   c('#studioLayerTarget')
+   for i in range(6):
+    eye=l('#layerPageList .layer-visibility').first
+    label=eye.get_attribute('aria-label')
+    start=time.monotonic();eye.click()
+    expect(eye).not_to_have_attribute('aria-label',label)
+    report('visibilityControl',start)
+   tool('selection');p.wait_for_timeout(450)
+   drag([(510+100*math.cos(i*math.pi/24),400+60*math.sin(i*math.pi/24)) for i in range(49)],True)
+   expect(l('.c06-selection-notice')).to_contain_text('選択中')
+   print('held ellipse')
+   return
+  if mode!='effects':
+   fill('tap',[(425,400)])
+   fill('cross',[(420,400),(630,400)])
+   fill('loop',[(330,300),(730,300),(730,540),(330,540),(330,300)])
+   if mode=='fill':return
+  tool('adjust');start=time.monotonic();cmd('filters')
+  effect=l('.raster-effects')
+  effect.get_by_label('元の透明度を保つ',exact=True).uncheck()
+  expect(effect).to_contain_text('プレビュー中',timeout=90000);report('gaussianPreview',start)
+  start=time.monotonic();tool('paint')
+  expect(effect).to_contain_text('レイヤーに反映しました',timeout=90000);report('gaussianCommit',start)
+  history('undo');history('redo');history('undo')
+  tool('adjust');start=time.monotonic();cmd('gradientMap')
+  rail=l('.gradient-map-track');rail.wait_for();report('gradientControls',start)
+  p.wait_for_function("!document.querySelector('.gradient-map-editor').inert")
+  rail.click(position={'x':95,'y':20})
+  expect(rail.locator('button')).to_have_count(3);report('gradientReadyAndAdd',start)
+  tool('paint')
+ except Exception:
+  print(l('#status').text_content(),l('[data-tool-panel=smartFill] output').all_text_contents(),file=sys.stderr);raise
+ finally:p.context.close()
+with sync_playwright() as w:
+ b=w.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=['--enable-unsafe-swiftshader','--disable-dev-shm-usage'])
+ for size in sys.argv[2:]:run(b,sys.argv[1],int(size))

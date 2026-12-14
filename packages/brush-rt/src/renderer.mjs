@@ -632,7 +632,42 @@ class WebGlBackend {
  }
  poll(){if(!this.fence)return;const g=this.gl,s=g.clientWaitSync(this.fence,0,0);if(s===g.ALREADY_SIGNALED||s===g.CONDITION_SATISFIED){g.deleteSync(this.fence);this.fence=null;const p=this.pending;this.pending=null;p.resolve();return true;}else if(s===g.WAIT_FAILED){g.deleteSync(this.fence);this.fence=null;this.pending.reject(Error('GPU fence failed'));this.pending=null;}}
  readViewport(){const g=this.gl,w=this.width,h=this.height,a=new Uint8Array(w*h*4),out=new Uint8ClampedArray(a.length);g.bindFramebuffer(g.FRAMEBUFFER,this.liveTarget.f);g.readPixels(0,0,w,h,g.RGBA,g.UNSIGNED_BYTE,a);for(let y=0;y<h;y++)out.set(a.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);return out;}
- read(surfaceKey='default'){const g=this.gl,out=new Uint8ClampedArray(this.width*this.height*4);for(const t of this.tiles.values()){if(t.surfaceKey!==surfaceKey)continue;g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);const a=new Uint8Array(TILE*TILE*4);g.readPixels(0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,a);for(let y=0;y<TILE&&t.y+y<this.height;y++){const n=Math.min(TILE,this.width-t.x);out.set(a.subarray(y*TILE*4,(y*TILE+n)*4),((t.y+y)*this.width+t.x)*4);}}return out;}
+ read(surfaceKey='default'){
+  const g=this.gl,out=new Uint8ClampedArray(this.width*this.height*4);
+  const tiles=[...this.tiles.values()].filter(t=>t.surfaceKey===surfaceKey);
+  if(!tiles.length)return out;
+  // Pack up to 64 occupied tiles per readback. Preserve native bottom-up
+  // tile rows, and bound staging memory independently of document size.
+  const batch=tiles.length>=8?Math.min(64,tiles.length):1;
+  const cols=Math.min(8,batch),rows=Math.ceil(batch/cols),stride=cols*TILE;
+  const staging=batch>1?this.surface(stride,rows*TILE,g.RGBA8,g.UNSIGNED_BYTE):null;
+  const bytes=new Uint8Array(stride*rows*TILE*4);
+  const scissor=g.isEnabled(g.SCISSOR_TEST);
+  try{
+   if(scissor)g.disable(g.SCISSOR_TEST);
+   for(let start=0;start<tiles.length;start+=batch){
+    const count=Math.min(batch,tiles.length-start);
+    if(staging){
+     g.bindFramebuffer(g.DRAW_FRAMEBUFFER,staging.f);
+     for(let i=0;i<count;i++){
+      const t=tiles[start+i],x=i%cols*TILE,y=Math.floor(i/cols)*TILE;
+      g.bindFramebuffer(g.READ_FRAMEBUFFER,t.layer[t.l].f);
+      g.blitFramebuffer(0,0,TILE,TILE,x,y,x+TILE,y+TILE,g.COLOR_BUFFER_BIT,g.NEAREST);
+     }
+     g.bindFramebuffer(g.READ_FRAMEBUFFER,staging.f);
+    }else{const t=tiles[start];g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);}
+    g.readPixels(0,0,stride,Math.ceil(count/cols)*TILE,g.RGBA,g.UNSIGNED_BYTE,bytes);
+    for(let i=0;i<count;i++){
+     const t=tiles[start+i],n=Math.min(TILE,this.width-t.x),base=(Math.floor(i/cols)*stride+i%cols)*TILE;
+     for(let y=0;y<TILE&&t.y+y<this.height;y++){
+      const offset=(base+y*stride)*4;
+      out.set(bytes.subarray(offset,offset+n*4),((t.y+y)*this.width+t.x)*4);
+     }
+    }
+   }
+  }finally{if(scissor)g.enable(g.SCISSOR_TEST);if(staging)this.release(staging);}
+  return out;
+ }
  readTile(surfaceKey='default',key='0,0'){
   const tile=this.tiles.get(surfaceTileKey(surfaceKey,key));if(!tile)return null;
   const g=this.gl,bytes=new Uint8Array(TILE*TILE*4);

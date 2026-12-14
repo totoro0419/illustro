@@ -5806,7 +5806,9 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     if(previewOnly){
       // Frozen rendering reads committed artwork without taking the drawing
       // input barrier. A fill gesture can start while these pixels are prepared.
-      if(needTarget&&destination==='active')target=await originalTransformPixels(artwork,layer,head);
+      if(needTarget&&destination==='active')target=!drawing.busy&&!drawing.hasUncommittedInput
+        ?(await drawing.captureDocumentLayers(new Set([layer.id]))).get(layer.id)??null
+        :await originalTransformPixels(artwork,layer,head);
     }else await withClipboardAccess(async active=>{
       if(needTarget&&destination==='active')target=(await active.captureDocumentLayers(new Set([layer.id]))).get(layer.id)??null;
       return 'read';

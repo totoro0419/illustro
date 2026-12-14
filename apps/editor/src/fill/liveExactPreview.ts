@@ -1,4 +1,4 @@
-import {fillBoundaries,fillMask,type FillSettings} from './pixels';
+import {buildRegions,fillBoundaries,fillMask,type FillSettings} from './pixels';
 import type {MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
 
@@ -11,17 +11,25 @@ export type FillRangePreview={pixels:Uint8ClampedArray<ArrayBuffer>;width:number
 /** Runs only in the fill worker. Geometry uses the final fill algorithm at the
  * original resolution; only the blue display image is reduced afterwards. */
 export class ExactColorFillPreview{
+ private regions:ReturnType<typeof buildRegions>|null=null;
+ private regionKey='';
  private bridgeKey='';
  private bridges:Uint8Array|undefined;
  constructor(private readonly context:LiveFillContext){}
  render(settings:FillSettings,points:readonly Point[],maxDimension=512){
   const {source,target,width,height,selection,alphaLocked,asSelection}=this.context;
-  const key=settings.contiguous&&settings.gap?settings.tolerance+':'+settings.gap:'';
+  const closed=settings.method==='line'||settings.method==='lasso-closed';
+  const regionKey=settings.tolerance+':'+settings.gap;
+  if(closed&&regionKey!==this.regionKey){
+   this.regions=buildRegions(source,width,height,settings.tolerance,settings.gap,[],true);
+   this.regionKey=regionKey;
+  }
+  const key=!closed&&settings.contiguous&&settings.gap?settings.tolerance+':'+settings.gap:'';
   if(key!==this.bridgeKey){
    this.bridges=key?fillBoundaries(source,width,height,settings.tolerance,settings.gap).bridges:undefined;
    this.bridgeKey=key;
   }
-  const mask=fillMask(source,width,height,settings,points,null,asSelection?null:selection,this.bridges,target);
+  const mask=fillMask(source,width,height,settings,points,closed?this.regions:null,asSelection?null:selection,this.bridges,target);
   const scale=Math.min(1,maxDimension/Math.max(width,height));
   const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
   const pixels=new Uint8ClampedArray(w*h*4);
