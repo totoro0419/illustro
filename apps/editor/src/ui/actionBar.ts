@@ -50,7 +50,10 @@ export function installActionBar(shell:ShellControl,api:{
  };
  new MutationObserver(syncScreen).observe(fullscreen,{childList:true});
  el('navigatorBoxBody').querySelector('.box-actions')?.append(toggleScreen);
- const settings=button('設定','settings',()=>shell.openBox('workspaceBox'));settings.id='studioSettings';
+ const settings=button('設定','settings',()=>{
+   const global=el('ihNavSettings');
+   if(global)global.click();else shell.openBox('workspaceBox');
+ });settings.id='studioSettings';
  const search=el('commandSearchOpen');
  search.innerHTML='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
  search.ariaLabel='全機能検索';search.title='機能を探す';

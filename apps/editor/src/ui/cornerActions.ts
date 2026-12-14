@@ -45,7 +45,7 @@ export function installCornerActions(utility:HTMLElement){
  const reset=document.createElement('button');reset.type='button';reset.id='studioCornerReset';reset.textContent='初期配置に戻す';
  const status=document.createElement('output');status.role='status';
  details.append(summary,intro,preview,fields,reset,status);
- document.getElementById('workspaceBoxBody')!.prepend(details);
+ (document.getElementById('ihCornerSettings')??document.getElementById('workspaceBoxBody')!).append(details);
 
  const proxy=(id:Action)=>{
    const [,label,glyph]=options.find(o=>o[0]===id)!;

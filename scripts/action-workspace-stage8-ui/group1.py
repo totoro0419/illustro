@@ -11,6 +11,12 @@ def check(browser, url, width, height, touch):
     l=p.locator
     try:
         p.goto(url)
+        p.click("#ihNavSettings")
+        expect(l("#ihLanguageSettings")).to_be_visible()
+        expect(l("#ihCornerSettings #studioCornerSettings")).to_be_visible()
+        expect(l("#ihShortcutSettings .c04-shortcut-settings")).to_be_visible()
+        assert l("#workspaceBoxBody #studioCornerSettings,#workspaceBoxBody .c04-shortcut-settings").count()==0
+        p.click("#ihNavHome")
         p.click("#ihStart")
         if not p.is_visible("#ihNewWidth"):p.click("#ihCanvasSetup > summary")
         p.click('[data-ih-preset="512x384"]')
@@ -117,6 +123,8 @@ def check(browser, url, width, height, touch):
         p.screenshot(path=f"evidence/group1-{width}x{height}.png")
         # Change all five assignments with the actual custom choice UI.
         p.click("#studioSettings")
+        expect(l('[data-ih-screen=settings]')).to_be_visible()
+        expect(l("#ihLanguageSettings")).to_be_visible()
         l("#studioCornerSettings > summary").click()
         values=["eyedropper","layer","paint","fitView","selection"]
         labels=["スポイト","レイヤー","ブラシ","全体表示","選択範囲"]
@@ -126,6 +134,22 @@ def check(browser, url, width, height, touch):
             l(".workspace-options:popover-open [role=option]").get_by_text(label,exact=True).click()
             expect(sel).to_have_value(value)
         assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.dataset.cornerAction)")==values
+        # Register a simulated keyboard-style left-hand device key on the same global page.
+        l("#ihShortcutSettings .c04-shortcut-settings > summary").click()
+        command=l("#shortcutCommand")
+        command.locator("xpath=following-sibling::button[1]").click()
+        label=command.locator("option[value=flipH]").evaluate("e=>e.label")
+        l(".workspace-options:popover-open [role=option]").get_by_text(label,exact=True).click()
+        p.click("#shortcutCapture")
+        p.keyboard.press("F8")
+        expect(l("#ihShortcutSettings .c04-shortcut-list")).to_contain_text("F8")
+        p.screenshot(path=f"evidence/settings-{width}x{height}.png")
+        p.click("#ihSettingsEditor")
+        expect(l("#app")).not_to_have_attribute("inert","")
+        p.keyboard.press("F8")
+        expect(l("#flipH")).to_have_attribute("aria-pressed","true")
+        p.keyboard.press("F8")
+        expect(l("#flipH")).to_have_attribute("aria-pressed","false")
         l(".fixed-workspace-actions [data-corner-action=layer]").click()
         expect(l("#layerPage")).to_be_visible()
         l("#closeLayerPage").click()
@@ -138,6 +162,9 @@ def check(browser, url, width, height, touch):
             p.click('[data-ih-preset="512x384"]');p.click("#ihNewCreate")
             p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
         p.click("#studioSettings")
+        expect(l('[data-ih-screen=settings]')).to_be_visible()
+        l("#ihShortcutSettings .c04-shortcut-settings > summary").click()
+        expect(l("#ihShortcutSettings .c04-shortcut-list")).to_contain_text("F8")
         if not l("#studioCornerSettings").evaluate("e=>e.open"):l("#studioCornerSettings > summary").click()
         l("#studioCornerReset").click()
         assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.id)")==["undo","redo","flipH","flipV","switchDrawingTool"]

@@ -70,18 +70,18 @@ export function holdRestoreAllowed(
 }
 
 export function installShortcutSettings(commands:CommandService,canSwitchTools:()=>boolean=()=>true){
-  const parent=el('workspaceBoxBody');if(!parent)return;
+  const parent=el('ihShortcutSettings')??el('workspaceBoxBody');if(!parent)return;
   let bindings:Binding[]=[];
   try{const saved=read();if(saved)bindings=parse(JSON.parse(saved));}catch{/* invalid old settings remain in storage; user may import a valid file */}
   const details=document.createElement('details');details.className='c04-shortcut-settings';
   const summary=document.createElement('summary');summary.textContent='左手デバイス・キーボードのショートカット';
   const help=document.createElement('p');help.textContent='キー入力に対応した左手デバイスやキーボードのキーを押して登録します。システムや既定のキーとの衝突は防ぎます。';
-  const commandSelect=document.createElement('select');commandSelect.setAttribute('aria-label','登録する機能');
+  const commandSelect=document.createElement('select');commandSelect.id='shortcutCommand';commandSelect.setAttribute('aria-label','登録する機能');
   const mode=document.createElement('select');mode.setAttribute('aria-label','キーを押したときの動作');
   for(const [value,label] of [['press','一度だけ実行'],['toggle','押すたび切替'],['hold','押している間だけ']] as const)mode.add(new Option(label,value));
   const physical=document.createElement('input');physical.type='checkbox';
   const physicalLabel=document.createElement('label');physicalLabel.append(physical,document.createTextNode(' キーボード上の位置を優先'));
-  const capture=document.createElement('button');capture.type='button';capture.textContent='キーを押して登録';
+  const capture=document.createElement('button');capture.id='shortcutCapture';capture.type='button';capture.textContent='キーを押して登録';
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='設定を初期状態に戻す';
   const exportButton=document.createElement('button');exportButton.type='button';exportButton.textContent='キー設定を書き出す';
   const importButton=document.createElement('button');importButton.type='button';importButton.textContent='キー設定を読み込む';
@@ -242,7 +242,7 @@ export function installShortcutSettings(commands:CommandService,canSwitchTools:(
     else status.textContent=result.reason??'ショートカットを使えませんでした。';
   }
   document.addEventListener('keydown',event=>{
-    if(capturing||event.defaultPrevented||event.repeat||event.isComposing||isText(event.target)||document.querySelector('dialog[open]'))return;
+    if(capturing||document.getElementById('app')?.inert||event.defaultPrevented||event.repeat||event.isComposing||isText(event.target)||document.querySelector('dialog[open]'))return;
     const binding=bindings.find(b=>!RESERVED.has(signature(b))&&same(event,b));
     if(!binding)return;
     event.preventDefault();event.stopPropagation();
@@ -278,6 +278,10 @@ export function installShortcutSettings(commands:CommandService,canSwitchTools:(
     for(const [id,{restore,epoch}] of pending)restoreAfterStroke(id,restore,epoch);
     stopCapture();
   };
+  const editor=document.getElementById('app');
+  if(editor)new MutationObserver(()=>{
+    if(editor.inert)releaseAll();else stopCapture();
+  }).observe(editor,{attributes:true,attributeFilter:['inert']});
   window.addEventListener('blur',releaseAll);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();});
   render();

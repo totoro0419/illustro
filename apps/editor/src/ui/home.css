@@ -362,3 +362,16 @@ body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [d
 }
 .ih-work-grid.ih-many .ih-work-card{content-visibility:auto;contain-intrinsic-block-size:auto 355px}
 @media(max-width:720px){.ih-work-grid.ih-many .ih-work-card{contain-intrinsic-block-size:auto 270px}}
+
+/* Application-level operation preferences, alongside language and color. */
+#ihApp .ih-input-settings{width:min(100%,620px);min-width:0}
+#ihApp .ih-input-settings h2{font-size:16px;margin:0 0 10px;font-weight:650}
+#ihApp .ih-input-settings details{padding:12px 0;border-top:1px solid var(--a-border);min-width:0}
+#ihApp .ih-input-settings details>summary{cursor:pointer;font-size:14px;font-weight:600;min-height:36px;line-height:1.5}
+#ihApp .ih-input-settings details>p{font-size:12px;line-height:1.65;color:var(--a-subtle);margin:4px 0 12px}
+#ihApp .ih-input-settings details>.workspace-choice{display:flex;width:100%;min-height:44px;margin:6px 0}
+#ihApp .ih-input-settings .c04-workspace-actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#ihApp .ih-input-settings .c04-workspace-actions button,#ihApp .ih-input-settings #studioCornerReset,#ihApp .ih-input-settings .c04-shortcut-row button{min-height:44px}
+#ihApp .ih-input-settings .c04-shortcut-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--a-border);font-size:12px}
+#ihApp .ih-input-settings .c04-shortcut-row span{min-width:0;overflow-wrap:anywhere}
+#ihApp .ih-input-settings output{display:block;font-size:12px;line-height:1.5;margin:6px 0}

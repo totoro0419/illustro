@@ -108,7 +108,7 @@ const html = [
     '</section>',
     '<section class="ih-screen ih-inner-screen" data-ih-screen="settings" hidden aria-labelledby="ihSettingsTitle">',
       '<div class="ih-page-top"><span class="ih-overline">PREFERENCES</span><h1 id="ihSettingsTitle">設定<span class="ih-period">.</span></h1><p>Illustroの操作や表示を調整するためのページ。</p></div>',
-      '<div class="ih-settings-controls"><div id="ihColorSettings"></div><div id="ihLanguageSettings"></div><button type="button" class="ih-quiet-button" id="ihSettingsEditor">描画画面へ</button></div>',
+      '<div class="ih-settings-controls"><div id="ihColorSettings"></div><div id="ihLanguageSettings"></div><div class="ih-input-settings"><h2>操作設定</h2><div id="ihCornerSettings"></div><div id="ihShortcutSettings"></div></div><button type="button" class="ih-quiet-button" id="ihSettingsEditor">描画画面へ</button></div>',
     '</section>',
   '</main>',
   '<div class="ih-floating-notice" id="ihNotice" role="status" aria-live="polite" hidden></div>',
@@ -541,7 +541,12 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   };
 
   setButton('ihBrand',()=>void showHome());setButton('ihNavHome',()=>void showHome());setButton('ihNavWorks',()=>navigate('works'));
-  setButton('ihNavSettings',()=>navigate('settings'));setButton('ihStart',()=>showNew());
+  const showSettings=()=>{
+    const leavingEditor=screen==='editor';
+    navigate('settings');
+    if(leavingEditor)void actions.prepareHome().catch(error=>notify('作品情報を更新できませんでした。'+String(error)));
+  };
+  setButton('ihNavSettings',showSettings);setButton('ihStart',()=>showNew());
   setButton('ihMyWorks',()=>navigate('works'));setButton('ihWorksRecovery',()=>showRecovery());
   const colorSettings=document.getElementById('workspaceColorSettings');
   if(colorSettings)el('ihColorSettings').append(colorSettings);
