@@ -357,3 +357,18 @@ body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #app
  body.studio #app .topbar #studioTarget #studioZoom{display:inline!important}
  body.studio #app .topbar #studioTarget #studioLayerThumb{width:22px;height:22px}
 }
+
+/* The compact sheet must never intercept the permanent tool rail.
+   Keep its outer edge and corner strip aligned, including left-hand mode. */
+body.studio.workspace-sheet:not(.illustro-focus-mode){
+ --studio-history:min(calc(100vw - var(--rail)),max(220px,var(--studio-dock-width,min(410px,calc(100vw - var(--rail))))))
+}
+body.studio.workspace-sheet:not(.workspace-left-handed,.illustro-focus-mode) #rightDock.open{
+ left:auto;right:0;width:min(410px,calc(100vw - var(--rail)));max-width:calc(100vw - var(--rail))
+}
+body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #rightDock.open{
+ right:auto;left:0;width:min(410px,calc(100vw - var(--rail)));max-width:calc(100vw - var(--rail))
+}
+body.studio.workspace-sheet:not(.illustro-focus-mode) #rightDock.open.studio-expanded{
+ width:calc(100vw - var(--rail));max-width:calc(100vw - var(--rail))
+}
