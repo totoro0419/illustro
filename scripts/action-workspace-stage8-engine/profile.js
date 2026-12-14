@@ -1,0 +1,32 @@
+// Aggregate synchronous API costs separately from asynchronous worker latency.
+window.costs={}
+const add=(key,elapsed)=>{
+ const row=costs[key]??={count:0,ms:0}
+ row.count++;row.ms+=Math.round(elapsed*10)/10
+}
+function wrap(proto,name){
+ const original=proto[name]
+ proto[name]=function(...args){
+  const start=performance.now()
+  const result=original.apply(this,args)
+  add(name,performance.now()-start)
+  return result
+ }
+}
+for(const key of ['readPixels','texSubImage2D','texImage2D','drawArrays','finish','getBufferSubData'])wrap(WebGL2RenderingContext.prototype,key)
+for(const key of ['put','add'])wrap(IDBObjectStore.prototype,key)
+wrap(window,'structuredClone')
+const send=Worker.prototype.postMessage
+Worker.prototype.postMessage=function(data,...rest){
+ const key=data?.method||data?.type||data?.kind||Object.keys(data||{}).slice(0,2).join(',')
+ const t=performance.now()
+ if(data?.method&&data.request)this.addEventListener('message',function reply(e){if(e.data.request===data.request){add('rpc '+key,performance.now()-t);this.removeEventListener('message',reply)}})
+ else if(!data?.method&&key!=='live-end')this.addEventListener('message',()=>add('worker '+key,performance.now()-t),{once:true})
+ const value=send.call(this,data,...rest)
+ add('send '+key,performance.now()-t)
+ return value
+}
+for(const type of ['pointerdown','pointerup'])addEventListener(type,()=>{window[type]=performance.now()},true)
+new MutationObserver(()=>{
+ if(window.pointerup)add('revision since pointerup',performance.now()-window.pointerup)
+}).observe(document,{subtree:true,attributes:true,attributeFilter:['data-revision-id']})

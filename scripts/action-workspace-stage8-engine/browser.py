@@ -5,10 +5,12 @@ from PIL import Image
 def run(b,url,n):
  expect.set_options(timeout=90000)
  p=b.new_page(viewport={'width':1440,'height':900},locale='ja-JP')
- p.on('pageerror',lambda e:print(e,file=sys.stderr))
+ if os.getenv('PROFILE'):p.add_init_script(path=os.path.join(os.path.dirname(__file__),'profile.js'))
+ p.on('pageerror' ,lambda e:print(e,file=sys.stderr))
  p.set_default_timeout(90000)
  c=p.click;l=p.locator
  def report(key,start):
+  if os.getenv('PROFILE'): print('API',key,p.evaluate('()=>{const c=costs;window.costs={};return c}'))
   print(json.dumps(dict(size=n,name=key,ms=round((time.monotonic()-start)*1000,1),backend=l('#canvas').get_attribute('data-backend'))),flush=True)
  def drag(pts,hold=False):
   p.mouse.move(*pts[0]);p.mouse.down()
@@ -46,7 +48,7 @@ def run(b,url,n):
  report('twoContoursWith700msWait',start)
  p.wait_for_timeout(900)
  mode=os.getenv('MODE','all')
- before=png() if n<1000 and mode!='effects' else None
+ before=png() if (n<1000 or os.getenv('PIXELS')) and mode!='effects' else None
  def fill(key,pts):
   tool('smartFill')
   expect(l('[data-tool-panel=smartFill]')).to_contain_text('タップするか')
