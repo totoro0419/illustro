@@ -51,7 +51,9 @@ export class FreehandPath {
 
     // Two time-based position averages estimate a trend without amplifying
     // the changes in direction between individual input points.
-    const time = strength * (1 + 72 * (1 - pace) ** 2);
+    // Extend the high end without changing the default low correction.
+    const extra = clamp((strength - .72) / .28) ** 2;
+    const time = strength * (1 + 72 * (1 - pace) ** 2) + extra * (24 + 64 * (1-pace));
     const weight = -Math.expm1(-dt / time);
     this.x += (point.x - this.x) * weight;
     this.y += (point.y - this.y) * weight;
@@ -66,7 +68,7 @@ export class FreehandPath {
       offsetX -= overshoot * ux;
       offsetY -= overshoot * uy;
     }
-    const bound = strength * (9 - 4 * pace);
+    const bound = strength * (9 - 4 * pace) + extra * 13;
     const limit = Math.min(1, bound / Math.max(1e-9, Math.hypot(offsetX, offsetY)));
     return {...point, x: point.x - offsetX * limit / scale, y: point.y - offsetY * limit / scale};
   }

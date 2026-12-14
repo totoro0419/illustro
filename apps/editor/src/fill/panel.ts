@@ -609,17 +609,6 @@ export function installFillPanel(host:HTMLElement,api:{
           dropQueuedFills('塗り先または設定が変わったため、古い塗り候補を破棄しました。');break;
         }
         if(!candidate||!pending?.pixels)throw Error('塗りつぶせる画素がありませんでした。');
-        const interpretation=method.value==='color'?interpretFill(points,intent,api.drawing()?.viewState?.zoom??1):null;
-        if(interpretation==='loop'||(interpretation==='cross'&&intent==='auto')){
-          directQueue.length=0;
-          output.textContent='範囲を確認し、一面・横切り・囲いを選び直すか、適用してください。';
-          return;
-        }
-        if(pending.mask&&needsLeakingFillReview(pending.mask,points[0],settings().gap)){
-          directQueue.length=0;
-          output.textContent='塗りが外側へ漏れる可能性があります。候補を確認してから適用してください。';
-          return;
-        }
         await applyCandidate();
         // A new paint layer becomes selected after each commit. For queued taps,
         // restore the ORIGINAL reference layer before resolving the next source.
@@ -1081,7 +1070,7 @@ export function installFillPanel(host:HTMLElement,api:{
       armFill();sync();return;
     }
     stopGesture();candidate={...prior,intent:next};
-    void work(refreshCandidate);
+    void work(async()=>{await refreshCandidate();if(candidate?.adjustment&&pending)await applyCandidate();});
   }
   function takeArea(){
     if(candidate||running||directRunning)throw Error('先に塗りの候補を適用してください。');

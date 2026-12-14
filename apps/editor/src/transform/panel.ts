@@ -133,7 +133,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     field(key,label,input);
   }
   options('mode','変形の方法',[
-    ['affine','移動・回転・拡縮・傾斜'],['free','自由変形・四隅'],['projective','遠近・四隅'],
+    ['affine','移動・拡大縮小・回転'],['free','自由変形・四隅'],['projective','遠近・四隅'],
     ['skew','傾斜・辺をずらす'],['perspective','遠近・強さで指定'],['mesh-grid','網で曲げる'],['cage','囲いで曲げる'],['mesh','中央を曲げる'],
     ['liquify','ゆがみブラシ']
   ]);
@@ -201,7 +201,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       const x=p.x-t.cx,y=p.y-t.cy,u=t.sx*x+t.shear*y,v=t.sy*y;
       return {x:t.cx+t.dx+u*cos-v*sin,y:t.cy+t.dy+u*sin+v*cos};
     });
-    const radius=Math.max(30,Math.min(120,Math.max(bounds.width,bounds.height)*.5+30));
+    const radius=Math.abs(bounds.height*t.sy)*.5+30/(source?.drawing.viewState?.zoom??1);
     const center={x:t.cx+t.dx,y:t.cy+t.dy};
     return {center,points:[...corners,{x:center.x+radius*Math.sin(rad),y:center.y-radius*Math.cos(rad)}]};
   }
@@ -273,41 +273,48 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   });
   meshTools.append(pointMode,pointLabel,lockLabel,labelX,labelY,colsLabel,rowsLabel,addPoint,removePoint);
 
+  function dragTransform(next:Transform,finish:boolean){
+    if(busy||!source?.valid())return;
+    if(!finish){void refreshPreview(next);return;}
+    change(next);
+    if(next.mode==='affine')apply.click();
+  }
   function refreshHandles(){
     if(!usesHandles(settings.mode)){if(editingHandles)stopGesture();return;}
     if(!source||!editingHandles)return;
     if(settings.mode==='affine'){
       const handles=affineHandles(settings,source.bounds),{center,points}=handles;
       ownedGesture=source.drawing;
+      const bounds=source.bounds,base=settings;
+      const resize=(index:number,point:TransformPoint):Transform=>{
+        const old=points[index]!,ox=old.x-center.x,oy=old.y-center.y;
+        const dx=point.x-center.x,dy=point.y-center.y;
+        if(index===4){
+          const delta=Math.atan2(dy,dx)-Math.atan2(oy,ox);
+          return {...base,angle:(base.angle+delta*180/Math.PI+540)%360-180};
+        }
+        if(keepRatio.checked){
+          const ratio=(dx*ox+dy*oy)/(ox*ox+oy*oy||1);
+          return Math.abs(ratio)<.001?base:{...base,sx:base.sx*ratio,sy:base.sy*ratio};
+        }
+        const start=rectCorners(bounds)[index]!,x=start.x-base.cx,y=start.y-base.cy;
+        const rad=base.angle*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
+        const sx=Math.abs(x)>1e-6?(dx*cos+dy*sin-base.shear*y)/x:base.sx;
+        const sy=Math.abs(y)>1e-6?(dy*cos-dx*sin)/y:base.sy;
+        return !Number.isFinite(sx*sy)||Math.abs(sx*sy)<1e-6?base:{...base,sx,sy};
+      };
       ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
-        pointEdit:{points,edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,commit:(index,point)=>{
-          if(index===4){
-            const old=points[4]!;
-            const oldAngle=Math.atan2(old.y-center.y,old.x-center.x);
-            const newAngle=Math.atan2(point.y-center.y,point.x-center.x);
-            const delta=Math.atan2(Math.sin(newAngle-oldAngle),Math.cos(newAngle-oldAngle));
-            change({...settings,angle:(settings.angle+delta*180/Math.PI+540)%360-180});
-            return;
-          }
-          const old=points[index];
-          if(!old)return;
-          if(keepRatio.checked){
-            const ox=old.x-center.x,oy=old.y-center.y,denom=ox*ox+oy*oy;
-            const ratio=denom>1e-8?((point.x-center.x)*ox+(point.y-center.y)*oy)/denom:1;
-            if(Math.abs(ratio)<.001){status.textContent='倍率が0に近すぎます。';return;}
-            change({...settings,sx:settings.sx*ratio,sy:settings.sy*ratio});
-          }else{
-            const start=rectCorners(source!.bounds)[index]!;
-            const x=start.x-settings.cx,y=start.y-settings.cy;
-            const rad=settings.angle*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
-            const dx=point.x-center.x,dy=point.y-center.y;
-            const u=dx*cos+dy*sin,v=-dx*sin+dy*cos;
-            const sy=Math.abs(y)>1e-6?v/y:settings.sy;
-            const sx=Math.abs(x)>1e-6?(u-settings.shear*y)/x:settings.sx;
-            if(!Number.isFinite(sx*sy)||Math.abs(sx*sy)<1e-6){status.textContent='倍率を0以外にしてください。';return;}
-            change({...settings,sx,sy});
-          }
-        }}});
+        cancel:()=>void refreshPreview(),
+        pointEdit:{points,edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
+          translate:(dx,dy,finish)=>{
+            if(!dx&&!dy)return;
+            const raw={x:base.dx+dx,y:base.dy+dy};
+            const p=finish?snapPoint(raw,bounds):raw;
+            dragTransform({...base,dx:p.x,dy:p.y},finish);
+          },
+          geometry:(i,p)=>affineHandles(resize(i,p),bounds).points,
+          preview:(i,p)=>dragTransform(resize(i,p),false),
+          commit:(i,p)=>dragTransform(resize(i,p),true)}});
       return;
     }
     const mesh=meshMode(settings.mode)?settings.mesh?.controls:null;
@@ -316,7 +323,11 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     ownedGesture=source.drawing;
     ownedGesture.setCanvasEditGesture({path:true,width:2,color:'#ffb742',complete:()=>{},pointEdit:mesh?
       {points,edges:meshEdges(mesh),fixed:mesh.points.map(point=>placingPoints||point.fixed),closed:false,commit:(index,point)=>moveMeshPoint(index,snapPoint(point,null))}
-      :{points,commit:(index,point)=>moveCorner(index,snapPoint(point,null))}});
+      :{points,preview:(index,point)=>{
+        const quad=settings.quadrilateral;if(!quad)return;
+        const corners=[...quad.corners] as [TransformPoint,TransformPoint,TransformPoint,TransformPoint];
+        corners[index]=point;void refreshPreview({...settings,quadrilateral:{...quad,corners}});
+      },commit:(index,point)=>moveCorner(index,snapPoint(point,null))}});
   }
   function stopGesture(){
     invalidateOriginalPreview(false);originalCommitQueue.length=0;
@@ -480,10 +491,10 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     await addAbove();status.textContent='新しい描画用レイヤーを選びました。';
   });
   const start=button('変形を始める',async()=>{
-    busy=true;sync();
+    busy=true;sync();status.textContent='変形する絵を準備しています。';
     try{
       source=await capture(target.value as Target);previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
-      settings=source.initial??{...initialTransform,cx:source.width/2,cy:source.height/2};
+      settings=source.initial??{...initialTransform,cx:source.bounds.x+source.bounds.width/2,cy:source.bounds.y+source.bounds.height/2};
       status.textContent=source.name+'を変形します。'+(source.maskLink===undefined?'':source.maskLink?' マスクも一緒に変形します。':' マスクは現在の位置に残ります。')+
         (source.initial?' 仮表示は原本の変形です。上に描いた筆は適用時に同じ位置へ重ねます。':'');
       status.textContent+=source.replacementLayerId
@@ -580,13 +591,15 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(!current?.valid())throw Error('作品が変更されました。変形を開始し直してください。');
     const choice=settings;
     inverseTransform(choice,current.width,current.height);
-    busy=true;sync();status.textContent='変形を計算しています。';
+    busy=true;sync();status.textContent='変形を計算しています。';previewAbort?.abort();
     try{
       const pixels=await runTransform({pixels:originalDraft??current.pixels,width:current.width,height:current.height,
         settings:choice,selection:current.selection,outputWidth:current.width,outputHeight:current.height});
       if(!current.valid())throw Error('計算中に作品が変更されました。');
       await current.apply(choice,pixels,originalDraft);
+      const resume=editingHandles&&choice.mode==='affine'&&panel.open;
       reset('変形を適用しました。');
+      if(resume)queueMicrotask(()=>{if(panel.open&&!busy&&!source){target.value='layer';start.click();}});
     }finally{busy=false;sync();}
   });
   function reset(message:string){
@@ -650,6 +663,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     }
     start.disabled=busy||!!source;target.disabled=busy||!!source;cancel.disabled=!source||busy;
     panel.toggleAttribute('data-transform-active',!!source);
+    panel.setAttribute('aria-busy',String(busy));
     apply.disabled=!source||busy||editingOriginal;back.disabled=!source||busy||!undo.length;forward.disabled=!source||busy||!redo.length;
     direct.disabled=!source||busy||editingOriginal;direct.textContent=liquify?'キャンバスでゆがみブラシを使う':'絵の上で位置を指定';
     flipX.hidden=flipY.hidden=usingCorners||!!mesh||liquify;
@@ -665,7 +679,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     artworkKind.disabled=!source||busy;acceptAdvice.disabled=!source||busy;
     showInterpolationAdvice();
   }
-  async function refreshPreview(){
+  async function refreshPreview(settingsOverride:Transform=settings){
+    const settings=settingsOverride;
     const current=source,id=++previewId,runner=previewRunner;
     if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
     highQualityPreviewTimer=null;
@@ -774,7 +789,10 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   panel.ontoggle=()=>{
     if(source&&!source.valid()&&!busy)
       reset('編集するレイヤーが変わったため、以前の変形候補を取り消しました。');
-    else if(!panel.open&&!busy&&source)reset('候補を取り消しました。');
+    else if(!panel.open&&!busy&&source){
+      if(undo.length||originalDraft)apply.click();
+      else reset('変形を終了しました。');
+    }
   };
   sync();
   return {

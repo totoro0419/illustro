@@ -45,7 +45,7 @@ function bindSelect(select: HTMLSelectElement) {
   const opened = () => list.matches(':popover-open');
   const sync = () => {
     const value = select.selectedOptions[0]?.label ?? '選択してください';
-    caption.textContent = value;
+    if(caption.textContent!==value)caption.textContent = value;
     trigger.setAttribute('aria-label', label ? label + ' ' + value : value);
     trigger.disabled = select.matches(':disabled');
     trigger.hidden = select.hidden;
@@ -126,7 +126,7 @@ function bindSelect(select: HTMLSelectElement) {
     sync();
     if (trigger.disabled) return;
     populate();
-    list.showPopover();
+    list.showPopover({source:trigger});
     position();
     trigger.setAttribute('aria-expanded', 'true');
     const choices = options();
@@ -298,6 +298,11 @@ function bindRange(range: HTMLInputElement) {
     for (const button of steps) if (button.disabled !== range.disabled) button.disabled = range.disabled;
   };
   if (!existing) {
+    number.oninput=()=>{
+      if(!number.validity.valid||!Number.isFinite(number.valueAsNumber))return;
+      range.value=number.value;
+      range.dispatchEvent(new Event('input',{bubbles:true}));
+    };
     number.onchange = () => {
       if (Number.isFinite(number.valueAsNumber)) {
         range.value = number.value;

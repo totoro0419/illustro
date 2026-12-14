@@ -74,8 +74,8 @@ export function installShortcutSettings(commands:CommandService,canSwitchTools:(
   let bindings:Binding[]=[];
   try{const saved=read();if(saved)bindings=parse(JSON.parse(saved));}catch{/* invalid old settings remain in storage; user may import a valid file */}
   const details=document.createElement('details');details.className='c04-shortcut-settings';
-  const summary=document.createElement('summary');summary.textContent='キーボードのショートカットを設定';
-  const help=document.createElement('p');help.textContent='実際にキーを押して登録します。システムや既定のキーとの衝突は防ぎます。';
+  const summary=document.createElement('summary');summary.textContent='左手デバイス・キーボードのショートカット';
+  const help=document.createElement('p');help.textContent='キー入力に対応した左手デバイスやキーボードのキーを押して登録します。システムや既定のキーとの衝突は防ぎます。';
   const commandSelect=document.createElement('select');commandSelect.setAttribute('aria-label','登録する機能');
   const mode=document.createElement('select');mode.setAttribute('aria-label','キーを押したときの動作');
   for(const [value,label] of [['press','一度だけ実行'],['toggle','押すたび切替'],['hold','押している間だけ']] as const)mode.add(new Option(label,value));

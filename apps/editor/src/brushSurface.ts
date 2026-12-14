@@ -57,6 +57,8 @@ type CanvasEditGesture=Readonly<{
   /** At most once per animation frame while tracing a canvas interaction. */
   update?:(points:readonly MaskStrokePoint[])=>void;
   pointEdit?:Readonly<{points:readonly MaskPoint[];edges?:readonly (readonly [number,number])[];fixed?:readonly boolean[];closed?:boolean;
+    translate?:(dx:number,dy:number,finish:boolean)=>void;
+    geometry?:(index:number,point:MaskPoint)=>readonly MaskPoint[];
     /** Called at most once per animation frame while a handle is dragged. */
     preview?:(index:number,point:MaskPoint)=>void;
     commit:(index:number,point:MaskPoint)=>void}>;
@@ -826,7 +828,11 @@ export class BrushSurface{
     }
     const path=this.editStrokeOutline.firstElementChild!;
     if(gesture.pointEdit){
-      const points=gesture.pointEdit.points.map((p,i)=>v.screen(i===this.editPointIndex?(this.editPoints.at(-1)??p):p));
+      const first=this.editPoints[0],last=this.editPoints.at(-1),handle=this.editPointIndex;
+      const moving=handle===-1&&first&&last;
+      const geometry=handle!==null&&handle>=0&&last?gesture.pointEdit.geometry?.(handle,last):undefined;
+      const points=(geometry??gesture.pointEdit.points).map((p,i)=>v.screen(moving?
+        {x:p.x+last.x-first.x,y:p.y+last.y-first.y}:!geometry&&i===handle&&last?last:p));
       if(this.editStrokeOutline.childElementCount!==points.length+1){
         const svg='http://www.w3.org/2000/svg';
         this.editStrokeOutline.replaceChildren(path,...points.map(()=>{
@@ -857,7 +863,8 @@ export class BrushSurface{
       // modifies the committed artwork or creates history transactions.
       if(this.editPointIndex!==null&&this.editPoints.length){
         const point=this.editPoints.at(-1)!;
-        gesture.pointEdit.preview?.(this.editPointIndex,{x:point.x,y:point.y});
+        if(moving)gesture.pointEdit.translate?.(last.x-first.x,last.y-first.y,false);
+        else gesture.pointEdit.preview?.(this.editPointIndex,{x:point.x,y:point.y});
       }
       return;
     }
@@ -902,7 +909,8 @@ export class BrushSurface{
     this.clearCanvasEditGestureStroke(false);
     if(gesture?.pointEdit){
       const finalPoint=points.at(-1);
-      if(index!==null&&finalPoint)gesture.pointEdit.commit(index,{x:finalPoint.x,y:finalPoint.y});
+      if(index===-1&&finalPoint&&points[0])gesture.pointEdit.translate?.(finalPoint.x-points[0].x,finalPoint.y-points[0].y,true);
+      else if(index!==null&&finalPoint)gesture.pointEdit.commit(index,{x:finalPoint.x,y:finalPoint.y});
       if(this.editGesture?.pointEdit)this.updateEditStrokeOutline();
       return;
     }
@@ -928,7 +936,7 @@ export class BrushSurface{
         const screen=v.screen(point),d=Math.hypot(location.x-screen.x,location.y-screen.y);
         if(d<distance){index=i;distance=d;}
       });
-      if(index>=0){
+      if(index>=0||this.editGesture.pointEdit.translate){
         e.preventDefault();this.editPointIndex=index;this.editPointer=e.pointerId;
         this.editPointerType=e.pointerType;this.appendEditPoint(e);
         this.inputViewport.setPointerCapture(e.pointerId);this.updateEditStrokeOutline();return;

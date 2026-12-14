@@ -180,12 +180,15 @@ export class ForegroundColor {
    item.tags=[...new Set(tags.map(t=>t.trim().slice(0,32)).filter(Boolean))].slice(0,12);
    this.collectionsVersion++;this.save();this.notify();
  }
- addSwatch(){this.addSwatches([this.current]);}
+ addSwatch(){return this.addSwatches([this.current]);}
  addSwatches(colors:readonly RGB[]){
+   const seen=new Set(this.palette.swatches.map(s=>hex(s.color)));
+   colors=colors.filter(color=>{const key=hex(color);if(seen.has(key))return false;seen.add(key);return true;});
+   if(!colors.length)return false;
    if(this.palette.swatches.length+colors.length>MAX_SWATCHES)throw new Error('1パレットは256色までです。');
-   this.palette.swatches.push(...colors.map(color=>({id:ident(),color})));this.collectionsVersion++;this.save();this.notify();
+   this.palette.swatches.push(...colors.map(color=>({id:ident(),color})));this.collectionsVersion++;this.save();this.notify();return true;
  }
  removeSwatch(id:string){const count=this.palette.swatches.length;this.palette.swatches=this.palette.swatches.filter(s=>s.id!==id);if(count===this.palette.swatches.length)return;this.collectionsVersion++;this.save();this.notify();}
- moveSwatch(id:string,delta:number){const a=this.palette.swatches,i=a.findIndex(s=>s.id===id),j=i+delta;if(i<0||j<0||j>=a.length)return;[a[i],a[j]]=[a[j]!,a[i]!];this.collectionsVersion++;this.save();this.notify();}
+ moveSwatch(id:string,delta:number){const a=this.palette.swatches,i=a.findIndex(s=>s.id===id),j=i+delta;if(i<0||j<0||j>=a.length)return;a.splice(j,0,a.splice(i,1)[0]!);this.collectionsVersion++;this.save();this.notify();}
  importPalette(text:string){const p=parsePalette(text);if(this.palettes.length>=MAX_PALETTES)throw new Error('パレットは32個までです。');this.palettes.push(p);this.paletteId=p.id;this.collectionsVersion++;this.save();this.notify();}
 }

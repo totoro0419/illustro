@@ -114,7 +114,7 @@ const html = [
   '<div class="ih-floating-notice" id="ihNotice" role="status" aria-live="polite" hidden></div>',
   '<dialog id="ihNewDialog" class="ih-new-dialog" aria-labelledby="ihNewTitle"><div class="ih-dialog-content">',
     '<div class="ih-dialog-head"><div><h2 id="ihNewTitle">新しい作品</h2></div><button type="button" id="ihNewClose" class="ih-dialog-close" aria-label="閉じる">×</button></div>',
-    '<form id="ihBlankForm"><div class="ih-new-body"><input id="ihNewName" name="name" type="hidden" value="新しい作品"><details id="ihCanvasSetup" class="ih-canvas-setup"><summary>サイズ・背景 <span id="ihSizeSummary">512 × 384 px</span></summary><div class="ih-size-presets"><button type="button" data-ih-preset="512x384" aria-pressed="true">標準</button><button type="button" data-ih-preset="1920x1080" aria-pressed="false">フルHD</button><button type="button" data-ih-preset="2048x1536" aria-pressed="false">高解像度</button><button type="button" data-ih-preset="4000x4000" aria-pressed="false">超高画質（4000×4000）</button><button type="button" id="ihA4Preset">A4（300 DPI）</button></div>',
+    '<form id="ihBlankForm" novalidate><div class="ih-new-body"><input id="ihNewName" name="name" type="hidden" value="新しい作品"><details id="ihCanvasSetup" class="ih-canvas-setup"><summary>サイズ・背景 <span id="ihSizeSummary">512 × 384 px</span></summary><div class="ih-size-presets"><button type="button" data-ih-preset="512x384" aria-pressed="true">標準</button><button type="button" data-ih-preset="1920x1080" aria-pressed="false">フルHD</button><button type="button" data-ih-preset="2048x1536" aria-pressed="false">高解像度</button><button type="button" data-ih-preset="4000x4000" aria-pressed="false">超高画質（4000×4000）</button><button type="button" id="ihA4Preset">A4（300 DPI）</button></div>',
       '<div class="ih-dimensions"><label>幅 <input name="width" id="ihNewWidth" type="number" min="1" max="8192" step="1" required value="512" inputmode="decimal"></label><span aria-hidden="true">×</span><label>高さ <input name="height" id="ihNewHeight" type="number" min="1" max="8192" step="1" required value="384" inputmode="decimal"></label></div><div class="ih-dimensions"><label>単位<select id="ihNewUnit"><option value="px">px（画素）</option><option value="mm">mm（ミリメートル）</option></select></label><label>解像度（DPI）<input id="ihNewDpi" type="number" min="1" max="2400" step="1" value="72" inputmode="numeric"></label></div><p id="ihPixelPreview" class="ih-dialog-hint" aria-live="polite">512 × 384 px · 72 DPI · 用紙比 4 : 3</p>',
       '<label class="ih-name-field">背景<select id="ihNewBackground"><option value="transparent">透明</option><option value="white">白い背景レイヤー</option></select></label><label class="ih-name-field"><input type="checkbox" id="ihNewEmptyLayers"> 空のレイヤー構成で始める</label><details><summary>作品情報（任意）</summary><label class="ih-name-field">作者<input id="ihNewAuthor" maxlength="160" autocomplete="off"></label><label class="ih-name-field">説明<textarea id="ihNewDescription" maxlength="2000" rows="2"></textarea></label></details><details><summary>サイズ設定の保存・読み込み</summary><label>保存した設定<select id="ihTemplateSelect"><option value="">選択してください</option></select></label><label>新しいテンプレート名<input id="ihTemplateName" maxlength="80" placeholder="例：A4 300DPI"></label><div class="ih-dialog-actions"><button type="button" id="ihTemplateSave" class="ih-quiet-button">設定を保存</button><button type="button" id="ihTemplateDelete" class="ih-quiet-button">選択した設定を削除</button></div></details></details><p id="ihNewError" class="ih-dialog-error" role="status" aria-live="polite"></p></div>',
       '<div class="ih-dialog-actions"><button type="button" id="ihNewCancel" class="ih-quiet-button">キャンセル</button><button type="submit" id="ihNewCreate" class="ih-solid-button">作成</button></div>',
@@ -601,14 +601,14 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el<HTMLInputElement>('ihNewHeight').value=String(currentUnit==='mm'?pixelToMillimeters(height,dpi):height);
     prefetchDraft();
   };
-  for(const preset of root.querySelectorAll<HTMLButtonElement>('[data-ih-preset]'))preset.addEventListener('click',()=>{
+  for(const preset of dialog.querySelectorAll<HTMLButtonElement>('[data-ih-preset]'))preset.addEventListener('click',()=>{
     const [width,height]=preset.dataset.ihPreset!.split('x').map(Number);
     setFromPixels(width!,height!);
-    for(const item of root.querySelectorAll<HTMLButtonElement>('[data-ih-preset]'))item.setAttribute('aria-pressed',String(item===preset));
+    for(const item of dialog.querySelectorAll<HTMLButtonElement>('[data-ih-preset]'))item.setAttribute('aria-pressed',String(item===preset));
   });
   const refreshPresetSelection=()=>{
     const d=sizePreview();
-    for(const preset of root.querySelectorAll<HTMLButtonElement>('[data-ih-preset]')){
+    for(const preset of dialog.querySelectorAll<HTMLButtonElement>('[data-ih-preset]')){
       const [w,h]=preset.dataset.ihPreset!.split('x').map(Number);
       preset.setAttribute('aria-pressed',String(d!==null&&d.width===w&&d.height===h));
     }
@@ -700,11 +700,14 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   },true);
   el<HTMLFormElement>('ihBlankForm').addEventListener('submit',event=>{event.preventDefault();void(async()=>{
     if(createButton.disabled)return;
-    const d=sizePreview();if(!d){el('ihNewError').textContent='サイズと解像度を確認してください。';return;}
+    const d=sizePreview();if(!d){el<HTMLDetailsElement>('ihCanvasSetup').open=true;el('ihNewError').textContent='サイズと解像度を確認してください。';return;}
     if(draftTimer!==null){clearTimeout(draftTimer);draftTimer=null;}
     createButton.disabled=true;createButton.setAttribute('aria-busy','true');
     for(const button of closeButtons)button.disabled=true;
-    el('ihNewError').textContent='キャンバスを準備しています。';
+    el('ihNewError').textContent='';
+    const slow=setTimeout(()=>{createButton.textContent='作成中';el('ihNewError').textContent='キャンバスを準備しています。';},180);
+    const stalled=setTimeout(()=>{createButton.textContent='処理を継続中';el('ihNewError').textContent='作成に時間がかかっています。';},12000);
+    const original=createButton.textContent;
     try{
       const name=el<HTMLInputElement>('ihNewName').value;
       const setup={width:el<HTMLInputElement>('ihNewWidth').valueAsNumber,height:el<HTMLInputElement>('ihNewHeight').valueAsNumber,
@@ -716,7 +719,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       else el('ihNewError').textContent='作成できませんでした。描画画面の状態を確認してください。';
     }catch(error){console.error('C01_CREATE_DOCUMENT_FAULT',error instanceof Error?error.stack??error.message:error);el('ihNewError').textContent=error instanceof Error?error.message:'作成できませんでした。';}
     finally{
-      createButton.disabled=false;createButton.removeAttribute('aria-busy');
+      clearTimeout(slow);clearTimeout(stalled);createButton.textContent=original;createButton.disabled=false;createButton.removeAttribute('aria-busy');
       for(const button of closeButtons)button.disabled=false;
     }
   })();});

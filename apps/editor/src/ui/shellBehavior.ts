@@ -44,7 +44,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     // keyboard-triggered clicks (detail=0) or focus inside form controls.
     if(root.dataset.uiInput!=='touch'||event.detail===0)return;
     const button=event.target instanceof Element?event.target.closest('button'):null;
-    if(button&&document.activeElement===button)button.blur();
+    if(button&&document.activeElement===button&&!button.matches('[aria-expanded=true],[role=combobox]'))button.blur();
   });
 
   const colorButton=byId<HTMLButtonElement>('colorPage'),brushButton=byId<HTMLButtonElement>('brushPage');
@@ -74,7 +74,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
     rightDock.classList.toggle('dock-collapsed',!dockOpen);
     document.body.classList.toggle('right-collapsed',!isCompact&&!dockOpen);
-    const split=!isCompact&&dockOpen&&!layerOpen&&!!panel&&panel!=='layersBox';
+    const split=!isCompact&&dockOpen&&!layerOpen&&!!panel&&panel!=='layersBox'&&panel!=='colorBox'&&panel!=='brushBox';
     rightDock.classList.toggle('studio-split',split);
     workspace.style.display=layerOpen?'none':'';
     page.hidden=!layerOpen&&!split;
@@ -106,6 +106,12 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   layerDetailBack.type='button';layerDetailBack.textContent='レイヤー操作に戻る';
   layerDetailBack.className='layer-detail-back';layerDetailBack.hidden=true;
   layerMenu.prepend(layerDetailBack);
+  const controls=page.querySelector('.layer-properties')!;
+  const clip=document.createElement('div');clip.className='studio-clip';
+  clip.append(byId('layerClipping'),byId('layerClippingStatus'));
+  const examples=document.createElement('details');
+  examples.innerHTML='<summary>合成の使用例</summary><p>乗算　肌の上に薄い紫で髪の影を描くと、肌色を残して暗くなります。</p><p>加算　光源のまわりにエアブラシで淡い黄色を重ねると、光がにじみます。</p><p>スクリーン　青空に薄い水色を重ねると、遠景に霞を加えられます。</p>';
+  controls.after(clip,examples);
   let activeLayerDetail:HTMLDetailsElement|null=null;
   function showLayerDetail(next:HTMLDetailsElement|null){
     const previous=activeLayerDetail;activeLayerDetail=next;
@@ -126,14 +132,17 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   });
   const positionLayerMenu=()=>{
     const box=page.getBoundingClientRect();
-    layerMenu.style.left=Math.max(8,box.left+8)+'px';
-    layerMenu.style.width=Math.max(170,Math.min(box.width-16,360))+'px';
+    const width=Math.min(314,Math.max(180,innerWidth*.48));
+    layerMenu.style.width=width+'px';
+    layerMenu.style.left=Math.min(innerWidth-width-4,box.right+4)+'px';
     const top=Math.max(8,Math.min(box.top+48,innerHeight-144));
     layerMenu.style.top=top+'px';
     layerMenu.style.maxHeight=Math.min(480,innerHeight-top-12)+'px';
   };
   layerMenu.addEventListener('beforetoggle',event=>{
-    if((event as ToggleEvent).newState==='open')positionLayerMenu();
+    const opening=(event as ToggleEvent).newState==='open';
+    document.body.classList.toggle('layer-details-open',opening);
+    if(opening)positionLayerMenu();
     else showLayerDetail(null);
   });
   window.addEventListener('resize',()=>{if(layerMenu.matches(':popover-open'))positionLayerMenu();});

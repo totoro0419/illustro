@@ -194,7 +194,25 @@ hexField=id<HTMLInputElement>('colorHex'),
    selectModel(models[at]!.value as typeof model,true);
   };
  }
- const channelDef=()=>model==='RGB'?[['R','赤',255],['G','緑',255],['B','青',255]] as const:model==='HSL'?[['H','色相',360],['S','鮮やかさ',100],['L','明るさ',100]] as const:[['H','色相',360],['S','鮮やかさ',100],['V','明るさ',100]] as const;
+ function swipe(area:HTMLElement,move:(step:number)=>void){
+  let start:Touch|undefined;
+  area.addEventListener('touchstart',event=>{
+   start=event.touches.length===1&&!(event.target as Element).closest('input,.color-swatch,.color-orbit-plane,.color-orbit-hue-hit path,.color-history-strip')?event.touches[0]:undefined;
+  },{passive:true});
+  area.addEventListener('touchend',event=>{
+   const a=start,b=event.changedTouches[0];start=undefined;
+   if(!a||!b||a.identifier!==b.identifier)return;
+   const dx=b.clientX-a.clientX;
+   if(Math.abs(dx)>38&&Math.abs(dx)>1.6*Math.abs(b.clientY-a.clientY)){
+    event.preventDefault();event.stopPropagation();move(dx<0?1:-1);
+   }
+  },{passive:false});
+  area.addEventListener('touchcancel',()=>{start=undefined;});
+ }
+ swipe(showColor.closest<HTMLElement>('#colorBoxBody')!,()=>selectScreen(colorScreen.hidden?'color':'palette'));
+ const cycle=(step:number)=>selectModel(models[(models.findIndex(t=>t.value===model)+step+models.length)%models.length]!.value as typeof model);
+ swipe(models[0]!.parentElement!,cycle);swipe(channels,cycle);
+ const channelDef=()=>model==='RGB'?[['R','R',255],['G','G',255],['B','B',255]] as const:model==='HSL'?[['H','色相',360],['S','鮮やかさ',100],['L','明るさ',100]] as const:[['H','色相',360],['S','鮮やかさ',100],['V','明るさ',100]] as const;
  const values=()=>{const c=state.current,hsv=rgbToHsv(c),hsl=rgbToHsl(c);return model==='RGB'?[c.r*255,c.g*255,c.b*255]:model==='HSL'?[hsl.h,hsl.s*100,hsl.l*100]:[hueMemory,(hsv.v<=1e-7?saturationMemory:hsv.s)*100,hsv.v*100];};
  function previewValue(index:number,value:number){
   if(!Number.isFinite(value))return false;const defs=channelDef();if(value<0||value>defs[index]![2])return false;
@@ -242,6 +260,22 @@ hexField=id<HTMLInputElement>('colorHex'),
   list.replaceChildren();manager.replaceChildren();
   for(const [i,s] of state.palette.swatches.entries()){
    list.append(makeChip(s.color,'保存した色 '+(i+1)+(s.tags?.length?' タグ: '+s.tags.join('・'):''),()=>state.choose(s.color)));
+   const chip=list.lastElementChild as HTMLButtonElement;
+   chip.dataset.paletteIndex=String(i);
+   let start:PointerEvent|null=null,over:HTMLElement|null=null;
+   chip.onpointerdown=e=>{if(e.button===0){start=e;chip.setPointerCapture(e.pointerId);}};
+   chip.onpointermove=e=>{
+    if(start?.pointerId!==e.pointerId||Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<5)return;
+    over?.classList.remove('palette-drop');
+    over=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-palette-index]')??null;
+    over?.classList.add('palette-drop');
+   };
+   chip.onlostpointercapture=chip.onpointercancel=()=>{start=null;over?.classList.remove('palette-drop');over=null;};
+   chip.onpointerup=e=>{
+    if(start?.pointerId!==e.pointerId||!over)return;
+    const delta=Number(over.dataset.paletteIndex)-i;
+    if(delta)state.moveSwatch(s.id,delta);
+   };
    const cell=document.createElement('div');cell.className='color-swatch-cell';
    cell.append(makeChip(s.color,'保存した色 '+(i+1),()=>state.choose(s.color)));
    for(const [mark,move] of [['◀',-1],['▶',1],['×',0]] as const){
@@ -292,7 +326,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   try{
    switch(name){
     case 'eyedropper':options.onPickTool();break;
-    case 'add-current':state.addSwatch();notice.textContent='今の色を保存しました。';break;
+    case 'add-current':notice.textContent=state.addSwatch()?'今の色を保存しました。':'同じ色が登録されています。';break;
     case 'clear-history':state.clearHistory();notice.textContent='カラー履歴を消去しました。';break;
     case 'new-palette':showPaletteDialog('new');break;
     case 'rename-palette':showPaletteDialog('rename');break;
