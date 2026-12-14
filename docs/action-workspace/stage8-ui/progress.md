@@ -6,9 +6,9 @@ Work側との統合は未実施。グループ1のみ着手。ユーザー承認
  
 | グループ | No. | 状態 | 内容 |
 |---|---|---|---|
-| 1 | 4 | 実装済み・未検証 | 他パネルの強制レイヤー一覧を廃止。既存の描画先ボタンと左バーからアクセス |
-| 1 | 5 | 実装済み・未検証 | 右下をUndo/Redoに限定。表示メニューに反転、左バーにレイヤー |
-| 1 | 8 | 実装済み・未検証 | 左バー常設、下部バーの高さ・配置・横スクロール・端末幅への対応。集中表示は維持 |
+| 1 | 4 | 検証済み・ユーザー確認待ち | 他パネルの強制レイヤー一覧を廃止。既存の描画先ボタンと左バーからアクセス |
+| 1 | 5 | 検証済み・ユーザー確認待ち | 右下をUndo/Redoに限定。表示メニューに反転、左バーにレイヤー |
+| 1 | 8 | 検証済み・ユーザー確認待ち | 左バー常設、下部バーの高さ・配置・横スクロール・端末幅への対応。集中表示は維持 |
 | 2 | 7 | 未着手 | — |
 | 2 | 12 | 未着手 | — |
 | 2 | 31 | 未着手 | — |
@@ -31,6 +31,15 @@ Work側との統合は未実施。グループ1のみ着手。ユーザー承認
 ## グループ1
 - 本体変更: ui/shellBehavior.ts, ui/actionBar.ts, ui/actionBar.css。最終本体変更コミット: 30eeccd01c8dde17bb61a1446d1cb1602c7c9f62。
 - 描画・選択・変形・履歴内部処理は変更なし。統合時は shellBehavior と actionBar の競合に注意。
-- 検査: scripts/action-workspace-stage8-ui/group1.py。結果・公開一致は実行後に記録する。
+- 検査: scripts/action-workspace-stage8-ui/group1.py。1440×900、1024×768、393×850のChromium操作検査・型検査・ビルドが成功。実機・使用感はユーザー確認待ち。
 - 指定UI implementation quality skillは利用可能なスキル一覧に見つからず、既存Auroraと指定UI基準を使用。
 - ユーザー承認: 0/21。
+
+## グループ1 検証・公開結果
+- 公開ソース: b55474112b47fcfd12f0010acb6ffca507ace0c0
+- 操作検査: https://github.com/totoro0419/illustro/actions/runs/49299293678 — success。3画面幅でレイヤー表示、左バー、Undo/Redo、反転、下部バー寸法を検査。証跡 artifact 16757087018。
+- gh-pages: 1482208f291f0617f4e4c54bf362d51c6f170b98（変更51ファイル、全て専用ディレクトリ内）、公開起動 78d2c0f89545c1c3065287b28130e1230594e367。
+- Pages公開: https://github.com/totoro0419/illustro/actions/runs/49299648782 — success。
+- 公開URLのソースSHA・保存名前空間・主要アセット照合: https://github.com/totoro0419/illustro/actions/runs/49299757494 — success。
+- 公開先: https://totoro0419.github.io/illustro/action-workspace-stage8-ui/
+- グループ2以降未着手。ユーザー承認0/21。全体回帰は全グループ承認後。
