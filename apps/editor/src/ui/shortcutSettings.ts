@@ -23,7 +23,7 @@ function signature(binding:Pick<Binding,'ctrl'|'shift'|'alt'|'meta'|'key'>){
 }
 function human(binding:Binding){
   const pieces=[binding.ctrl?'Ctrl':null,binding.meta?'Meta':null,binding.alt?'Alt':null,binding.shift?'Shift':null,
-    binding.physical?binding.code:binding.key].filter(Boolean);
+    binding.physical?binding.code:/^(?:[a-z]|f\d{1,2})$/i.test(binding.key)?binding.key.toUpperCase():binding.key].filter(Boolean);
   return pieces.join(' + ');
 }
 function validateBinding(value:unknown):Binding{
