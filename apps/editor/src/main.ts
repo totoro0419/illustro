@@ -1607,7 +1607,7 @@ byId<HTMLButtonElement>('layerSoloToggle').onclick=()=>{
 
 byId<HTMLButtonElement>('layerBatchToggle').onclick=()=>{
   layerBatchMode=!layerBatchMode;
-  if(layerBatchMode&&byId('layerActionsMenu').matches(':popover-open'))byId('layerActionsMenu').hidePopover();
+  if(layerBatchMode)byId('layerActionsMenu').dispatchEvent(new Event('illustro:close-layer-settings'));
   layerBatchIds.clear();
   layerBatchAnchor=null;
   renderLayers();
@@ -3429,7 +3429,7 @@ document.addEventListener('keydown',e=>{
   if(!documentReady||!surface||(surface.inputActive&&!historyPending)||geometryBusy||(!available&&!historyPending))return;e.preventDefault();performHistory(direction);
 });
 
-const {render:renderBrushCatalog}=installBrushCatalogView(byId('brush'));
+const {render:renderBrushCatalog,details:brushDetailPane}=installBrushCatalogView(byId('brush'));
 function refreshBrushOptions(){
  if(!surface)return;
  const search=byId<HTMLInputElement>('brushSearch').value;
@@ -6428,7 +6428,7 @@ function studioCommand(id:string){
    case 'assets':case 'automation':case 'reference':shellUi.openBox(id+'Box');break;
 
    case 'detail':if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
-    else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else shellUi.openBox('brushBox');break;
+    else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else {shellUi.openBox('brushBox');brushDetailPane.show(true);}break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
    case 'stroke':void editStudioStroke().catch(studioFailure);break;
    case 'export':showStudioExport();break;

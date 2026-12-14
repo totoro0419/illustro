@@ -55,7 +55,7 @@ export function installActionBar(shell:ShellControl,api:{
    if(global)global.click();else shell.openBox('workspaceBox');
  });settings.id='studioSettings';
  const search=el('commandSearchOpen');
- search.innerHTML='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
+ search.innerHTML=icon('search');
  search.ariaLabel='全機能検索';search.title='機能を探す';
  el('save').after(settings);
  const objects=document.createElement('div');objects.id='studioTarget';
@@ -133,7 +133,7 @@ export function installActionBar(shell:ShellControl,api:{
  back.id='studioBack';tabsPanel.append(back);
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
-   selection:[['解除','close','clear'],['反転','selection','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','layers','copySelection'],['切り取り','selection','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
+   selection:[['解除','close','clear'],['反転','invert','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','copy','copySelection'],['切り取り','cut','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
    shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['直線','guide','straight'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
    adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
  };
@@ -154,7 +154,7 @@ export function installActionBar(shell:ShellControl,api:{
      const items=barItems[tool]??[['配色を拾う','color','trail'],['直線','guide','straight']] as const;
      const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items]:[...items];
      context.replaceChildren(...choices.map(([name,glyph,id])=>{
-       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(id==='straight')b.ariaPressed=String((el('guideEnabled') as HTMLInputElement).checked);return b;
+       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(['clear','invert','move','transform','copySelection','cutSelection','all','undoSelection','redoSelection'].includes(id))b.dataset.iconOnly='';if(id==='straight')b.ariaPressed=String((el('guideEnabled') as HTMLInputElement).checked);return b;
      }));
      controls.classList.toggle('studio-alternate',!!barItems[tool]);
      controls.scrollLeft=0;

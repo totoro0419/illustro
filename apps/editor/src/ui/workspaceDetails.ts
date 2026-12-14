@@ -4,18 +4,19 @@ import {icon} from './icons';
 // editors share the same parent panel.
 const detailClosers=new WeakMap<HTMLElement,()=>void>();
 
-export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTMLButtonElement){
+export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTMLButtonElement,options:{onVisibility?:(visible:boolean)=>void;onEscape?:()=>boolean}={}){
   const dock=document.getElementById('rightDock')!;
   const detail=document.createElement('aside');
-  detail.className='workspace-details-pane';
+  detail.className='workspace-details-pane';detail.dataset.ownerPanel=belongsTo;
   detail.setAttribute('aria-label',title);
   detail.hidden=true;
 
   const header=document.createElement('header');
   const label=document.createElement('strong');label.textContent=title;
-  const close=document.createElement('button');close.type='button';close.innerHTML=icon('back');
+  const close=document.createElement('button');close.type='button';close.innerHTML=icon('back');close.className='workspace-detail-back';
   close.setAttribute('aria-label',title+'だけ閉じる');
-  header.append(close,label);
+  const closeIcon=document.createElement('button');closeIcon.type='button';closeIcon.innerHTML=icon('close');closeIcon.ariaLabel=title+'を閉じる';closeIcon.className='workspace-detail-close';
+  header.append(close,label,closeIcon);
 
   const body=document.createElement('div');
   body.className='workspace-details-body';
@@ -27,9 +28,11 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     if(visible)for(const other of dock.querySelectorAll<HTMLElement>('.workspace-details-pane:not([hidden])')){
       if(other!==detail)detailClosers.get(other)?.();
     }
+    const changed=detail.hidden===visible;
     detail.hidden=!visible;
     opener.setAttribute('aria-expanded',String(!detail.hidden));
     dock.classList.toggle('with-workspace-details',Boolean(dock.querySelector('.workspace-details-pane:not([hidden])')));
+    if(changed)options.onVisibility?.(visible);
   };
   const baseId=belongsTo+'Details';
   let uniqueId=baseId,index=2;
@@ -44,13 +47,14 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     if(opening&&!detail.hidden)close.focus({preventScroll:true});
   };
   close.onclick=()=>{show(false);if(opener.checkVisibility())opener.focus({preventScroll:true});};
+  closeIcon.onclick=close.onclick;
   detail.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&!document.querySelector(':popover-open')){
-      event.preventDefault();close.click();
+      event.preventDefault();event.stopPropagation();if(!options.onEscape?.())close.click();
     }
   });
   new MutationObserver(()=>{
     if(!detail.hidden&&!belongs())show(false);
   }).observe(dock,{attributes:true,attributeFilter:['class','data-panel']});
-  return {body,show};
+  return {body,show,detail,header,label};
 }

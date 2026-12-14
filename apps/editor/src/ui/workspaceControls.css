@@ -144,3 +144,14 @@ body :is(input,button):disabled{opacity:.52;cursor:default}
 
 @media(any-pointer:coarse){body input[type=number],body .workspace-options [role=option]{min-height:40px}}
 @media(forced-colors:active){body input:is([type=checkbox],[type=radio],[type=range]){appearance:auto}}
+
+/* Explicit numeric micro-adjustment. Original constraints and text entry stay
+   on the value field; the browser's spinner is not part of the visible UI. */
+.studio-number-stepper{position:fixed;inset:auto;margin:0;padding:2px;gap:2px;align-items:center;background:var(--a-surface);color:var(--a-text);border:1px solid var(--a-border-strong);border-radius:4px;box-shadow:none}
+.studio-number-stepper:popover-open{display:flex}
+.studio-number-stepper:not(:popover-open){display:none}
+.studio-number-stepper button{width:40px;min-width:40px;height:36px;min-height:36px;border:0;border-radius:2px;background:transparent;font-size:20px;line-height:1;cursor:pointer}
+.studio-number-stepper button:enabled:hover,.studio-number-stepper button:active{background:var(--a-accent-soft);color:var(--a-focus)}
+@media(any-pointer:coarse){.studio-number-stepper button{width:44px;height:44px;min-height:44px}}
+.studio-operation-icon>.ui-icon{width:18px;height:18px;flex:none;vertical-align:middle;margin-inline-end:5px}
+.studio-operation-icon:disabled>.ui-icon{opacity:.6}

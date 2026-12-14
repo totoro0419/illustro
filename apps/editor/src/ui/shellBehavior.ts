@@ -1,5 +1,6 @@
 import {FEATURE_CATEGORIES,RIGHT_BOXES} from './shell';
 import './paintingWorkspace.css';
+import {installWorkspaceDetails} from './workspaceDetails';
 
 export type ShellControl={workspace:HTMLElement;drawer:HTMLButtonElement;openBox:(id:string)=>void;close:(focus?:boolean)=>void;setLayerPage:(value:boolean)=>void;layerPageOpen:()=>boolean;refreshWidth:()=>void;checkpoint:()=>()=>void};
 const byId=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -106,6 +107,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   layerDetailBack.type='button';layerDetailBack.textContent='レイヤー操作に戻る';
   layerDetailBack.className='layer-detail-back';layerDetailBack.hidden=true;
   layerMenu.prepend(layerDetailBack);
+  layerMenu.removeAttribute('popover');layerMenu.classList.remove('editor-popover');
+  layerTrigger.removeAttribute('popovertarget');
   const controls=page.querySelector('.layer-properties')!;
   const clip=document.createElement('div');clip.className='studio-clip';
   clip.append(byId('layerClipping'),byId('layerClippingStatus'));
@@ -122,7 +125,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     layerMenu.classList.toggle('layer-detail-active',!!next);
     layerDetailBack.hidden=!next;
     layerMenu.scrollTop=0;
-    if(previous&&!next&&layerMenu.matches(':popover-open'))previous.querySelector('summary')?.focus({preventScroll:true});
+    layerSettings.label.textContent=next===layerDetails[0]?'表示案':next===layerDetails[1]?'レイヤーマスク':'レイヤー操作';
+    if(previous&&!next&&!layerSettings.detail.hidden)previous.querySelector('summary')?.focus({preventScroll:true});
   }
   layerDetailBack.onclick=()=>showLayerDetail(null);
   for(const detail of layerDetails)detail.querySelector('summary')!.addEventListener('click',event=>{
@@ -130,25 +134,16 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     showLayerDetail(detail);
     if(event.detail===0)layerDetailBack.focus({preventScroll:true});
   });
-  const positionLayerMenu=()=>{
-    const box=page.getBoundingClientRect();
-    const width=Math.min(314,Math.max(180,innerWidth*.48));
-    layerMenu.style.width=width+'px';
-    layerMenu.style.left=Math.min(innerWidth-width-4,box.right+4)+'px';
-    const top=Math.max(8,Math.min(box.top+48,innerHeight-144));
-    layerMenu.style.top=top+'px';
-    layerMenu.style.maxHeight=Math.min(480,innerHeight-top-12)+'px';
-  };
-  layerMenu.addEventListener('beforetoggle',event=>{
-    const opening=(event as ToggleEvent).newState==='open';
-    document.body.classList.toggle('layer-details-open',opening);
-    if(opening)positionLayerMenu();
-    else showLayerDetail(null);
+  // A real, persistent child pane of the dock, not a floating popover.
+  const layerSettings=installWorkspaceDetails('レイヤー操作','layers',layerTrigger,{
+    onVisibility:visible=>{if(!visible)showLayerDetail(null);},
+    onEscape:()=>{if(!activeLayerDetail)return false;showLayerDetail(null);return true;}
   });
-  window.addEventListener('resize',()=>{if(layerMenu.matches(':popover-open'))positionLayerMenu();});
+  layerSettings.body.append(layerMenu);
+  layerMenu.addEventListener('illustro:close-layer-settings',()=>layerSettings.show(false));
   const setLayerPage=(open:boolean,keyboardNavigation=false)=>{
     if(layerOpen===open&&(!open||dockOpen))return;
-    if(!open&&layerMenu.matches(':popover-open'))layerMenu.hidePopover();
+    if(!open)layerSettings.show(false);
     layerOpen=open;
     if(open)dockOpen=true;
     if(open)dockTrigger=layer;
@@ -162,11 +157,11 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const vectorMask=byId<HTMLDetailsElement>('layerVectorMask');
   vectorMask.addEventListener('illustro:open-layer-settings',()=>{
     if(!layerOpen||!dockOpen)setLayerPage(true);
-    if(!layerMenu.matches(':popover-open'))layerMenu.showPopover({source:layerTrigger});
+    layerSettings.show(true);
     showLayerDetail(vectorMask);
   });
   const close=(focus=false)=>{
-    if(layerMenu.matches(':popover-open'))layerMenu.hidePopover();
+    layerSettings.show(false);
     dockOpen=false;
     syncPresentation();
     if(focus){
@@ -493,11 +488,11 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
   });
   document.addEventListener('keydown',event=>{
-    if(event.target instanceof Element&&event.target.closest('.workspace-details-pane,#quickControllerPanel'))return;
+    if(event.target instanceof Element&&event.target.closest('.workspace-details-pane,#quickControllerPanel,input[type=number]'))return;
     if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog:modal,#viewActions:popover-open,.workspace-options:popover-open,#quickControllerPanel:not([hidden])'))return;
-    if(layerMenu.matches(':popover-open')){
+    if(!layerSettings.detail.hidden){
       if(activeLayerDetail){showLayerDetail(null);event.preventDefault();return;}
-      layerMenu.hidePopover();layerTrigger.focus({preventScroll:true});event.preventDefault();return;
+      layerSettings.show(false);layerTrigger.focus({preventScroll:true});event.preventDefault();return;
     }
     if(resizing){finish(true);event.preventDefault();return;}
     // Escape dismisses only the most immediate surface, then its parent.

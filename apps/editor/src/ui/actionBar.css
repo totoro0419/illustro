@@ -372,3 +372,44 @@ body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #rig
 body.studio.workspace-sheet:not(.illustro-focus-mode) #rightDock.open.studio-expanded{
  width:calc(100vw - var(--rail));max-width:calc(100vw - var(--rail))
 }
+
+/* One consistent dock details page, with a predictable back / close header.
+   At wide sizes the parent remains beside it; on smaller screens the
+   details replace the panel body without covering the canvas or tool rail. */
+body.studio #rightDock.with-workspace-details>.workspace-tabs{flex-shrink:0}
+body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
+ display:flex;flex-direction:column;flex:1 1 0;min-width:0;max-width:100%;min-height:0;
+ background:var(--a-surface);border:0;overflow:hidden
+}
+body.studio #rightDock.with-workspace-details>#workspace,
+body.studio #rightDock.with-workspace-details>#layerPage{display:none!important}
+body.studio #rightDock .workspace-details-pane>header{flex:0 0 auto;min-height:46px;gap:4px;padding-inline:3px}
+body.studio #rightDock .workspace-details-pane>header strong{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+body.studio #rightDock .workspace-details-pane>header button{flex:none;display:grid;place-items:center}
+body.studio #rightDock .workspace-details-body{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 10px;scrollbar-width:thin}
+body.studio #rightDock .workspace-details-body>details{border:0;border-top:1px solid var(--a-border);margin:0;padding:8px 0}
+body.studio #rightDock .workspace-details-body>details>summary{font-size:13px;font-weight:650;padding:7px 0}
+body.studio #layerActionsMenu{position:static;inset:auto;width:auto;max-height:none;padding:0;overflow:visible;border:0;box-shadow:none;background:none}
+body.studio #layerActionsMenu .layer-page-meta{padding:6px 0;border-bottom:1px solid var(--a-border)}
+body.studio #layerActionsMenu :is(.layer-order-actions,.layer-batch-actions,.layer-mode-actions):not([hidden]){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 6px
+}
+body.studio #layerActionsMenu :is(.layer-order-actions,.layer-batch-actions,.layer-mode-actions) button{
+ display:flex;align-items:center;gap:3px;justify-content:flex-start;min-width:0;min-height:44px;
+ font-size:12px;white-space:normal;overflow-wrap:anywhere;padding:5px 2px
+}
+body.studio #layerActionsMenu :is(.layer-order-actions,.layer-batch-actions,.layer-mode-actions) output{grid-column:1/-1}
+body.studio #layerActionsMenu .layer-detail-back{width:100%;position:static;border:0;background:transparent;text-align:start;color:var(--a-focus)}
+body.studio #layerActionsMenu details{border:0;border-top:1px solid var(--a-border);padding:8px 0}
+body.studio #studioContext button[data-icon-only]{padding-inline:8px;min-width:44px}
+body.studio #studioContext button[data-icon-only]>span{display:none}
+@media(min-width:1360px){
+ body.studio:has(#rightDock.with-workspace-details):not(.workspace-sheet){
+  --workspace-visible:min(calc(var(--workspace) + 320px),calc(100vw - var(--rail) - max(45vw,360px)))
+ }
+ body.studio:not(.workspace-sheet) #rightDock.with-workspace-details[data-panel=layers]>#layerPage:not([hidden]),
+ body.studio:not(.workspace-sheet) #rightDock.with-workspace-details:not([data-panel=layers])>#workspace{display:flex!important;flex:1 1 0;min-width:0}
+ body.studio:not(.workspace-sheet) #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
+  flex:0 0 min(320px,52%);border-inline-start:1px solid var(--a-border)
+ }
+}

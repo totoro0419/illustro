@@ -7,6 +7,57 @@ const emit=(field:HTMLInputElement,type='input')=>field.dispatchEvent(new Event(
 export function installSettingBindings(){
  const number=(node:EventTarget|null)=>node instanceof HTMLInputElement&&node.type==='number'&&!node.disabled&&!node.readOnly?node:null;
  const before=new WeakMap<HTMLInputElement,string>();
+ // The number field remains the value owner, so all existing validators and
+ // form handlers work. The visible step control and all stepping gestures are
+ // ours, rather than a browser or OS spinner.
+ let focused:HTMLInputElement|null=null,keyboardChanged:HTMLInputElement|null=null;
+ const stepper=document.createElement('div');stepper.className='studio-number-stepper';
+ stepper.popover='manual';stepper.setAttribute('role','group');stepper.setAttribute('aria-label','数値の微調整');
+ const stepButtons=[-1,1].map(dir=>{
+   const b=document.createElement('button');b.type='button';b.tabIndex=-1;
+   b.textContent=dir<0?'−':'＋';b.ariaLabel=dir<0?'1段階減らす':'1段階増やす';
+   b.onpointerdown=e=>e.preventDefault();
+   b.onclick=()=>{
+     const f=focused;if(!f||f.disabled||f.readOnly)return;
+     const old=f.value;
+     adjust(f,Number.isFinite(f.valueAsNumber)?f.valueAsNumber:0,dir);
+     if(f.value!==old){emit(f);emit(f,'change');before.set(f,f.value);}
+     f.focus({preventScroll:true});
+   };
+   stepper.append(b);return b;
+ });
+ document.body.append(stepper);
+ const positionStepper=()=>{
+   const f=focused;
+   if(!f?.isConnected||f.disabled||f.readOnly||!f.checkVisibility()){hideStepper();return;}
+   const rect=f.getBoundingClientRect(),vp=window.visualViewport;
+   const left=(vp?.offsetLeft??0)+4,top=(vp?.offsetTop??0)+4;
+   const right=left+(vp?.width??innerWidth)-8,bottom=top+(vp?.height??innerHeight)-8;
+   if(rect.bottom<top||rect.top>bottom){hideStepper();return;}
+   const w=stepper.offsetWidth||88,h=stepper.offsetHeight||36;
+   stepper.style.left=Math.max(left,Math.min(right-w,rect.right-w))+'px';
+   stepper.style.top=Math.max(top,Math.min(bottom-h,rect.top-h-4>=top?rect.top-h-4:rect.bottom+4))+'px';
+   stepButtons.forEach(b=>b.disabled=f.disabled||f.readOnly);
+ };
+ function hideStepper(){if(stepper.matches(':popover-open'))stepper.hidePopover();focused=null;}
+ function showStepper(f:HTMLInputElement){
+   focused=f;
+   if(!stepper.matches(':popover-open'))stepper.showPopover();
+   positionStepper();
+ }
+ function commitKeyboard(){
+   if(!keyboardChanged)return;
+   const f=keyboardChanged;keyboardChanged=null;
+   emit(f,'change');before.set(f,f.value);
+ }
+ window.addEventListener('resize',()=>{if(focused)positionStepper();});
+ window.visualViewport?.addEventListener('resize',()=>{if(focused)positionStepper();});
+ document.addEventListener('scroll',()=>{if(focused)positionStepper();},{capture:true,passive:true});
+ document.addEventListener('focusout',event=>{
+   if(event.target===keyboardChanged)commitKeyboard();
+   if(event.target===focused)hideStepper();
+ });
+ document.addEventListener('keyup',event=>{if(event.key==='ArrowUp'||event.key==='ArrowDown')commitKeyboard();},true);
  let drag:{field:HTMLInputElement;id:number;x:number;start:number;original:string;moved:boolean}|undefined;
  function finish(cancel:boolean){
    const d=drag;drag=undefined;
@@ -19,7 +70,7 @@ export function installSettingBindings(){
    f.classList.remove('scrubbing');
  }
  document.addEventListener('focusin',event=>{
-   const f=number(event.target);if(f)before.set(f,f.value);
+   const f=number(event.target);if(f){before.set(f,f.value);showStepper(f);}
  });
  document.addEventListener('keydown',event=>{
    if(event.isComposing)return;
@@ -27,22 +78,28 @@ export function installSettingBindings(){
    const f=number(event.target);if(!f)return;
    if(event.key==='Escape'&&before.has(f)){
      event.preventDefault();event.stopPropagation();
-     f.value=before.get(f)!;emit(f);f.blur();
+     keyboardChanged=null;f.value=before.get(f)!;emit(f);f.blur();
    }else if(event.key==='Enter'&&!f.validity.valid){
      event.preventDefault();event.stopPropagation();f.select();
    }else if(event.key==='Enter'&&!f.closest('form')){
      queueMicrotask(()=>{if(!event.defaultPrevented)f.blur();});
-   }else if(['ArrowUp','ArrowDown'].includes(event.key)&&(event.shiftKey||f.step==='any')){
-     event.preventDefault();event.stopPropagation();
-     adjust(f,f.valueAsNumber||0,(event.key==='ArrowUp'?1:-1)*(event.shiftKey?10:1));
-     emit(f);
+   }else if(['ArrowUp','ArrowDown'].includes(event.key)){
+     event.preventDefault();event.stopImmediatePropagation();
+     const old=f.value;
+     adjust(f,Number.isFinite(f.valueAsNumber)?f.valueAsNumber:0,(event.key==='ArrowUp'?1:-1)*(event.shiftKey?10:1),event.altKey);
+     if(f.value!==old){keyboardChanged=f;emit(f);}
    }
  },true);
- function adjust(f:HTMLInputElement,start:number,ticks:number){
-   const step=f.step==='any'?(f.id==='sizeNumber'?Math.max(.01,10**(Math.floor(Math.log10(Math.max(.1,start)))-1)):.1):Number(f.step)||1;
+ function adjust(f:HTMLInputElement,start:number,ticks:number,fine=false){
+   const any=f.step==='any';
+   const step=any?(f.id==='sizeNumber'?Math.max(.01,10**(Math.floor(Math.log10(Math.max(.1,Math.abs(start))))-1)):.1):Number(f.step)||1;
    const min=f.min===''?-Infinity:Number(f.min),max=f.max===''?Infinity:Number(f.max);
-   const value=Math.min(max,Math.max(min,start+ticks*step));
-   f.value=String(Number(value.toFixed(10)));
+   const base=Number.isFinite(min)?min:Number(f.getAttribute('value'))||0;
+   const raw=start+ticks*step*(any&&fine ? .1 : 1);
+   const snapped=any?raw:base+Math.round((raw-base)/step)*step;
+   const lo=any||!Number.isFinite(min)?min:base+Math.ceil((min-base)/step-1e-9)*step;
+   const hi=any||!Number.isFinite(max)?max:base+Math.floor((max-base)/step+1e-9)*step;
+   f.value=String(Number(Math.min(hi,Math.max(lo,snapped)).toFixed(10)));
  }
  document.addEventListener('pointerdown',event=>{
    const f=number(event.target);
@@ -55,16 +112,16 @@ export function installSettingBindings(){
    if(!d.moved){
      if(Math.abs(dx)<6)return;
      if(!f.isConnected||!event.buttons||f.disabled){finish(true);return;}
-     f.setPointerCapture(d.id);d.moved=true;f.classList.add('scrubbing');
+     f.setPointerCapture(d.id);d.moved=true;f.classList.add('scrubbing');hideStepper();
    }
    event.preventDefault();
    const old=f.value;
-   adjust(f,d.start,Math.trunc(dx/(event.altKey?14:4))*(event.shiftKey?10:1));
+   adjust(f,d.start,Math.trunc(dx/(event.altKey?14:4))*(event.shiftKey?10:1),event.altKey);
    if(old!==f.value)emit(f);
  },true);
  for(const type of ['pointerup','pointercancel','lostpointercapture'] as const)
    document.addEventListener(type,event=>{if(drag?.id===event.pointerId)finish(type!=='pointerup');},true);
- window.addEventListener('blur',()=>finish(true));
+ window.addEventListener('blur',()=>{finish(true);commitKeyboard();hideStepper();});
 
  // Keep the original color field as the value owner. Input is live,
  // while change fires once on dismissal, including keyboard dismissal.

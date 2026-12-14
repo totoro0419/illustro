@@ -2,6 +2,7 @@ import {installSettingBindings} from './settingBindings';
 import {blendArtworkPixel} from '@illustro/brush-rt';
 import {LAYER_BLEND_MODES} from '@illustro/core';
 import {icon} from './icons';
+import {installOperationIcons} from './operationIcons';
 import './workspaceControls.css';
 
 let nextList = 0;
@@ -340,6 +341,7 @@ function bindRange(range: HTMLInputElement) {
 
 export function installWorkspaceControls() {
   installSettingBindings();
+  installOperationIcons();
   window.addEventListener('resize', () =>
     document.querySelector<HTMLElement>('.workspace-options:popover-open')?.hidePopover());
   const bound = new WeakSet<Element>();
