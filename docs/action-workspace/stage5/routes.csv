@@ -481,24 +481,24 @@ CAP-0479,FIL-010,欠落,候補に経路指定,塗る→参照と塗り先→出�
 CAP-0480,FIL-001,欠落,候補に経路指定,塗る→参照と塗り先,透明度の許容範囲,0–100,GAP-025,b6170f6:apps/editor/src/fill/panel.ts#L40,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0481,LIN-001,欠落,候補に経路指定,塗る→参照と塗り先,保存された領域の選択,領域データ選択,GAP-025,b6170f6:apps/editor/src/fill/panel.ts#L40,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0482,LIN-002,欠落,候補に経路指定,塗る→参照と塗り先,境界・外側・穴等の表示,解析表示の選択,GAP-025,b6170f6:apps/editor/src/fill/panel.ts#L40,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0483,IO-003,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,PSD出力,PSD,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0484,IO-003,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,PSB出力,PSB,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0485,IO-004,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,ORA出力,ORA,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0486,IO-004,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,TIFF出力,TIFF,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0487,IO-005,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,SVG出力,SVG,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0488,IO-006,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,AVIF出力,AVIF,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0489,IO-006,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,EXR出力,EXR,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0490,IO-003,欠落,候補に経路指定,作品名→書き出し→交換形式,レイヤー構造保持の選択,flat/layered（対応形式）,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0491,IO-006,欠落,候補に経路指定,作品名→書き出し→交換形式,AVIF品質,1–100,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0492,IO-006,欠落,候補に経路指定,作品名→書き出し→交換形式,可逆圧縮,真偽値（対応形式）,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0493,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→色と解像度,色プロファイル選択,default/sRGB/custom,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0494,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→色と解像度,ICC指定,icc/icm,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0495,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→色と解像度,出力DPI,1–2400,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0496,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→付帯情報,作者,最大500文字,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0497,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→付帯情報,権利,最大500文字,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0498,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→付帯情報,位置情報の選択,初期値除外,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L46,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0499,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式,出力プリセット,保存・呼出,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L52,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0500,IO-009,設計のみ,統合設計,作品名→書き出し→交換形式,印刷確認,専用表示,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L121,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0483,IO-003,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,PSD出力,PSD,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0484,IO-003,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,PSB出力,PSB,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0485,IO-004,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,ORA出力,ORA,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0486,IO-004,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,TIFF出力,TIFF,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0487,IO-005,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,SVG出力,SVG,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0488,IO-006,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,AVIF出力,AVIF,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0489,IO-006,欠落,候補に経路指定,作品名→書き出し→交換形式→形式,EXR出力,EXR,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0490,IO-003,欠落,候補に経路指定,作品名→書き出し→交換形式,レイヤー構造保持の選択,flat/layered（対応形式）,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0491,IO-006,欠落,候補に経路指定,作品名→書き出し→交換形式,AVIF品質,1–100,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0492,IO-006,欠落,候補に経路指定,作品名→書き出し→交換形式,可逆圧縮,真偽値（対応形式）,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0493,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→色と解像度,色プロファイル選択,default/sRGB/custom,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0494,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→色と解像度,ICC指定,icc/icm,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0495,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→色と解像度,出力DPI,1–2400,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0496,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→付帯情報,作者,最大500文字,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0497,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→付帯情報,権利,最大500文字,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L20,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0498,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式→付帯情報,位置情報の選択,初期値除外,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L46,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0499,IO-007,欠落,候補に経路指定,作品名→書き出し→交換形式,出力プリセット,保存・呼出,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L52,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0500,IO-009,設計のみ,統合設計,作品名→書き出し→交換形式,印刷確認,専用表示,GAP-026,b6170f6:apps/editor/src/export/exchangePanel.ts#L121,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
 CAP-0501,REF-001,簡略化,統合設計,資料→ボード→資料の行,複数資料の同時表示,複数管理,GAP-027,b6170f6:apps/editor/src/assets/referenceBoard.ts#L62,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0502,REF-001,欠落,候補に経路指定,資料→ボード→資料の行,資料グループ,グループ管理,GAP-027,b6170f6:apps/editor/src/assets/referenceBoard.ts#L74,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0503,REF-002,簡略化,統合設計,資料→ボード→資料の行,資料配置の操作,配置調整,GAP-027,b6170f6:apps/editor/src/assets/referenceBoard.ts#L62,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -509,11 +509,11 @@ CAP-0507,REF-006,欠落,候補に経路指定,資料→ボード→資料の行,
 CAP-0508,REF-006,欠落,候補に経路指定,資料→ボード→資料の行,資料設定のRedo,履歴,GAP-027,b6170f6:apps/editor/src/assets/referenceBoard.ts#L74,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0509,REF-006,欠落,候補に経路指定,資料→ボード→資料の行,資料配置書き出し,エクスポート,GAP-027,b6170f6:apps/editor/src/assets/referenceBoard.ts#L74,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0510,REF-006,欠落,候補に経路指定,資料→ボード→資料の行,資料の権利メモ,メモ設定,GAP-027,b6170f6:apps/editor/src/assets/referenceBoard.ts#L271,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0511,AST-003,欠落,候補に経路指定,素材→管理,素材セット読み込み,セット取込,GAP-028,b6170f6:apps/editor/src/assets/assetPanel.ts#L61,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0512,AST-003,欠落,候補に経路指定,素材→管理,素材セット書き出し,セット出力,GAP-028,b6170f6:apps/editor/src/assets/assetPanel.ts#L61,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0513,AST-003,欠落,候補に経路指定,素材→管理,中断した取込再開,再開,GAP-028,b6170f6:apps/editor/src/assets/assetPanel.ts#L61,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0514,AST-004,欠落,候補に経路指定,素材→管理,素材ごみ箱,回復可能な削除,GAP-028,b6170f6:apps/editor/src/assets/assetPanel.ts#L197,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0515,AST-004,欠落,候補に経路指定,素材→管理,素材の復元,ごみ箱から復元,GAP-028,b6170f6:apps/editor/src/assets/assetPanel.ts#L197,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0511,AST-003,欠落,候補に経路指定,素材→管理,素材セット読み込み,セット取込,GAP-028,b6170f6:apps/editor/src/assets/assetPanel.ts#L61,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0512,AST-003,欠落,候補に経路指定,素材→管理,素材セット書き出し,セット出力,GAP-028,b6170f6:apps/editor/src/assets/assetPanel.ts#L61,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0513,AST-003,欠落,候補に経路指定,素材→管理,中断した取込再開,再開,GAP-028,b6170f6:apps/editor/src/assets/assetPanel.ts#L61,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0514,AST-004,欠落,候補に経路指定,素材→管理,素材ごみ箱,回復可能な削除,GAP-028,b6170f6:apps/editor/src/assets/assetPanel.ts#L197,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0515,AST-004,欠落,候補に経路指定,素材→管理,素材の復元,ごみ箱から復元,GAP-028,b6170f6:apps/editor/src/assets/assetPanel.ts#L197,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
 CAP-0516,UI-006,欠落,候補に経路指定,設定→配置→保存した配置,配置の保存,最大32プロファイル,GAP-029,b6170f6:apps/editor/src/ui/workspaceProfiles.ts#L200,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0517,UI-006,欠落,候補に経路指定,設定→配置→保存した配置,配置の適用,適用,GAP-029,b6170f6:apps/editor/src/ui/workspaceProfiles.ts#L86,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0518,UI-006,欠落,候補に経路指定,設定→配置→保存した配置,配置の削除,削除,GAP-029,b6170f6:apps/editor/src/ui/workspaceProfiles.ts#L86,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -521,15 +521,15 @@ CAP-0519,UI-006,欠落,候補に経路指定,設定→配置→保存した配�
 CAP-0520,UI-006,欠落,候補に経路指定,設定→配置→保存した配置,配置の書き出し,出力,GAP-029,b6170f6:apps/editor/src/ui/workspaceProfiles.ts#L86,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0521,UI-006,欠落,候補に経路指定,設定→配置→保存した配置,配置の読み込み,入力,GAP-029,b6170f6:apps/editor/src/ui/workspaceProfiles.ts#L86,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0522,UI-006,欠落,候補に経路指定,設定→配置→保存した配置,設定の確認と復帰,確定／元に戻す,GAP-029,b6170f6:apps/editor/src/ui/workspaceProfiles.ts#L106,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0523,A11-001,欠落,候補に経路指定,設定→見やすさと通知,文字サイズ,標準／大／特大,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L63,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0524,A11-001,欠落,候補に経路指定,設定→見やすさと通知,操作密度,標準／コンパクト／ゆったり,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L63,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0525,A11-001,欠落,候補に経路指定,設定→見やすさと通知,高コントラスト,真偽値,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L63,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0526,A11-005,簡略化,統合設計,設定→見やすさと通知,動きの抑制,真偽値,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L63,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0527,A11-004,欠落,候補に経路指定,設定→見やすさと通知,色の見え方の補助,シミュレーション,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L63,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0528,A11-005,欠落,候補に経路指定,設定→見やすさと通知,音通知,対応機器のみ,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L89,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0529,A11-005,欠落,候補に経路指定,設定→見やすさと通知,振動通知,対応機器のみ,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L89,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0530,A11-005,欠落,候補に経路指定,設定→見やすさと通知,通知の試験,テスト,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L89,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0531,A11-001,欠落,候補に経路指定,設定→見やすさと通知,設定リセット,初期値,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L89,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0523,A11-001,欠落,候補に経路指定,設定→見やすさと通知,文字サイズ,標準／大／特大,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L63,本体で接続・確認済み,初期化対象を明記。特大文字→標準、通知試験のオフ表示を操作。実機の振動・通知制限時は未確認
+CAP-0524,A11-001,欠落,候補に経路指定,設定→見やすさと通知,操作密度,標準／コンパクト／ゆったり,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L63,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0525,A11-001,欠落,候補に経路指定,設定→見やすさと通知,高コントラスト,真偽値,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L63,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0526,A11-005,簡略化,統合設計,設定→見やすさと通知,動きの抑制,真偽値,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L63,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0527,A11-004,欠落,候補に経路指定,設定→見やすさと通知,色の見え方の補助,シミュレーション,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L63,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0528,A11-005,欠落,候補に経路指定,設定→見やすさと通知,音通知,対応機器のみ,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L89,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0529,A11-005,欠落,候補に経路指定,設定→見やすさと通知,振動通知,対応機器のみ,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L89,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0530,A11-005,欠落,候補に経路指定,設定→見やすさと通知,通知の試験,テスト,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L89,本体で接続・確認済み,初期化対象を明記。特大文字→標準、通知試験のオフ表示を操作。実機の振動・通知制限時は未確認
+CAP-0531,A11-001,欠落,候補に経路指定,設定→見やすさと通知,設定リセット,初期値,GAP-030,b6170f6:apps/editor/src/ui/accessibility.ts#L89,本体で接続・確認済み,初期化対象を明記。特大文字→標準、通知試験のオフ表示を操作。実機の振動・通知制限時は未確認
 CAP-0532,REC-002,欠落,候補に経路指定,作品名→制作記録→時間軸と出力,開始フレーム,範囲指定,GAP-031,b6170f6:apps/editor/src/recording/timeline.ts#L43,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0533,REC-002,欠落,候補に経路指定,作品名→制作記録→時間軸と出力,終了フレーム,範囲指定,GAP-031,b6170f6:apps/editor/src/recording/timeline.ts#L43,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0534,REC-002,欠落,候補に経路指定,作品名→制作記録→時間軸と出力,FPS,1–12,GAP-031,b6170f6:apps/editor/src/recording/timeline.ts#L43,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -569,16 +569,16 @@ CAP-0567,GST-003,欠落,候補に経路指定,設定→入力→機器→ボタ�
 CAP-0568,GST-003,欠落,候補に経路指定,設定→入力→機器→ボタン,ボタンの有効場面,全般／描画／ツール,GAP-036,b6170f6:apps/editor/src/ui/inputDeviceProfiles.ts#L95,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0569,GST-003,欠落,候補に経路指定,設定→入力→機器→ボタン,割当解除,解除ボタン,GAP-036,b6170f6:apps/editor/src/ui/inputDeviceProfiles.ts#L110,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0570,INP-001,欠落,候補に経路指定,設定→入力→機器→ボタン,接続機器確認,pointerType診断,GAP-036,b6170f6:apps/editor/src/ui/inputDeviceProfiles.ts#L47,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0571,GST-002,簡略化,統合設計,設定→入力→キー,機能のキー登録,実キー登録,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L79,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0572,GST-002,欠落,候補に経路指定,設定→入力→キー,一度実行,press,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L81,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0573,GST-002,欠落,候補に経路指定,設定→入力→キー,切り替え,toggle,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L81,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0574,GST-004,設計のみ,統合設計,設定→入力→キー,押している間だけ,hold,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L81,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0575,GST-002,欠落,候補に経路指定,設定→入力→キー,物理キー優先,選択,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L83,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0576,GST-002,欠落,候補に経路指定,設定→入力→キー,衝突回避,予約済みの拒否,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L160,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0577,GST-002,欠落,候補に経路指定,設定→入力→キー,個別割当解除,解除,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L123,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0578,GST-005,欠落,候補に経路指定,設定→入力→キー,キー設定書き出し,エクスポート,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L86,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0579,GST-005,欠落,候補に経路指定,設定→入力→キー,キー設定読み込み,インポート,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L87,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0580,GST-002,欠落,候補に経路指定,設定→入力→キー,割当初期化,初期状態,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L85,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0571,GST-002,簡略化,統合設計,設定→入力→キー,機能のキー登録,実キー登録,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L79,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0572,GST-002,欠落,候補に経路指定,設定→入力→キー,一度実行,press,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L81,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0573,GST-002,欠落,候補に経路指定,設定→入力→キー,切り替え,toggle,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L81,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0574,GST-004,設計のみ,統合設計,設定→入力→キー,押している間だけ,hold,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L81,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0575,GST-002,欠落,候補に経路指定,設定→入力→キー,物理キー優先,選択,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L83,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0576,GST-002,欠落,候補に経路指定,設定→入力→キー,衝突回避,予約済みの拒否,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L160,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0577,GST-002,欠落,候補に経路指定,設定→入力→キー,個別割当解除,解除,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L123,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0578,GST-005,欠落,候補に経路指定,設定→入力→キー,キー設定書き出し,エクスポート,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L86,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0579,GST-005,欠落,候補に経路指定,設定→入力→キー,キー設定読み込み,インポート,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L87,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0580,GST-002,欠落,候補に経路指定,設定→入力→キー,割当初期化,初期状態,GAP-037,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L85,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
 CAP-0581,FX-001,簡略化,統合設計,整える→調整レイヤー,調整レイヤー追加,追加,GAP-038,b6170f6:apps/editor/src/effects/adjustmentPanel.ts#L84,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0582,FX-001,欠落,候補に経路指定,整える→調整レイヤー,調整対象の指定,below／clip,GAP-038,b6170f6:apps/editor/src/effects/adjustmentPanel.ts#L29,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0583,FX-001,簡略化,統合設計,整える→調整レイヤー,選択範囲での制限,マスク,GAP-038,b6170f6:apps/editor/src/effects/adjustmentPanel.ts#L30,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -606,8 +606,8 @@ CAP-0604,COL-005,欠落,候補に経路指定,色→配色→比較,色覚の見
 CAP-0605,COL-005,欠落,候補に経路指定,色→配色→比較,作品の白黒確認,画素は変更しない,GAP-041,b6170f6:apps/editor/src/color/harmony.ts#L74,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0606,COL-005,欠落,候補に経路指定,色→配色→比較,明度差表示,差の表示,GAP-041,b6170f6:apps/editor/src/color/harmony.ts#L106,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0607,COL-005,欠落,候補に経路指定,色→配色→比較,明暗比表示,対白・対黒,GAP-041,b6170f6:apps/editor/src/color/harmony.ts#L112,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0608,AST-002,設計のみ,統合設計,素材→星,素材のお気に入り登録／解除,お気に入り登録・解除,GAP-042,b6170f6:apps/editor/src/assets/assetPanel.ts#L208-L209,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0609,AST-002,設計のみ,統合設計,素材→星,お気に入り素材の絞り込み,favoritesフィルタ,GAP-042,b6170f6:apps/editor/src/assets/assetPanel.ts#L48; b6170f6:apps/editor/src/assets/assetPanel.ts#L140,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0608,AST-002,設計のみ,統合設計,素材→星,素材のお気に入り登録／解除,お気に入り登録・解除,GAP-042,b6170f6:apps/editor/src/assets/assetPanel.ts#L208-L209,本体で接続・確認済み,素材行に星を追加。2件を登録・絞込後、Spaceで解除→次の星、Enterで最後を解除→絞込にフォーカスし全件復帰
+CAP-0609,AST-002,設計のみ,統合設計,素材→星,お気に入り素材の絞り込み,favoritesフィルタ,GAP-042,b6170f6:apps/editor/src/assets/assetPanel.ts#L48; b6170f6:apps/editor/src/assets/assetPanel.ts#L140,本体で接続・確認済み,素材行に星を追加。2件を登録・絞込後、Spaceで解除→次の星、Enterで最後を解除→絞込にフォーカスし全件復帰
 CAP-0610,CLP-001,簡略化,統合設計,囲む／レイヤー→コピーと貼付→コピー元,選択範囲をコピー,内部クリップボード,GAP-043,b6170f6:apps/editor/src/selection/clipboardPanel.ts#L56,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0611,CLP-001,欠落,候補に経路指定,囲む／レイヤー→コピーと貼付→コピー元,レイヤー全体コピー,内部クリップボード,GAP-043,b6170f6:apps/editor/src/selection/clipboardPanel.ts#L57,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0612,CLP-003,欠落,候補に経路指定,囲む／レイヤー→コピーと貼付→コピー元,グループのコピー,編集構造保持,GAP-043,b6170f6:apps/editor/src/selection/clipboardPanel.ts#L58,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -625,9 +625,9 @@ CAP-0623,WET-006,欠落,候補に経路指定,筆→試し紙→混色,背景,�
 CAP-0624,WET-006,欠落,候補に経路指定,筆→試し紙→混色,色採取,次のタップ,GAP-044,b6170f6:apps/editor/src/wet/pad.ts#L22,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0625,WET-006,欠落,候補に経路指定,筆→試し紙→混色,修復元採取,次のタップ,GAP-044,b6170f6:apps/editor/src/wet/pad.ts#L23,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0626,WET-006,維持,経路維持,筆→試し紙→混色,同じ筆跡で比較,比較,GAP-044,b6170f6:apps/editor/src/wet/pad.ts#L128,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0627,WET-006,欠落,候補に経路指定,筆→試し紙→混色,パッドだけUndo,Undo,GAP-044,b6170f6:apps/editor/src/wet/pad.ts#L131,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0628,WET-006,欠落,候補に経路指定,筆→試し紙→混色,パッド消去,クリア,GAP-044,b6170f6:apps/editor/src/wet/pad.ts#L133,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0629,DEV-005,設計のみ,統合設計,設定→端末,軽量表示,作品画素数は保持,GAP-045,b6170f6:apps/editor/src/ui/deviceCapabilities.ts#L16,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0627,WET-006,欠落,候補に経路指定,筆→試し紙→混色,パッドだけUndo,Undo,GAP-044,b6170f6:apps/editor/src/wet/pad.ts#L131,本体で接続・確認済み,本画の描画後、試し描きの消去・Undoで試し紙の画素が復帰し、本画のPNG画素は不変
+CAP-0628,WET-006,欠落,候補に経路指定,筆→試し紙→混色,パッド消去,クリア,GAP-044,b6170f6:apps/editor/src/wet/pad.ts#L133,本体で接続・確認済み,本画の描画後、試し描きの消去・Undoで試し紙の画素が復帰し、本画のPNG画素は不変
+CAP-0629,DEV-005,設計のみ,統合設計,設定→端末,軽量表示,作品画素数は保持,GAP-045,b6170f6:apps/editor/src/ui/deviceCapabilities.ts#L16,本体で接続・確認済み,720×640で軽量表示を有効→解除。切替前後とも出力寸法と全画素一致。画面倍率の異なる実機は未確認
 CAP-0630,DEV-005,欠落,候補に経路指定,設定→端末,端末状態確認,確認,GAP-045,b6170f6:apps/editor/src/ui/deviceCapabilities.ts#L18,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0631,A11-006,欠落,候補に経路指定,設定→言語,日本語／英語切替,ja/en,GAP-046,b6170f6:apps/editor/src/ui/language.ts#L70,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0632,AI-001,欠落,候補に経路指定,囲む→範囲の補助,似た色を拾う幅,1–160,GAP-047,b6170f6:apps/editor/src/assist/panel.ts#L36,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -671,7 +671,7 @@ CAP-0669,COL-004,欠落,候補に経路指定,色→パレット,パレット読
 CAP-0670,COL-004,欠落,候補に経路指定,色→パレット,パレットのフォルダー名,c04PaletteFolder,GAP-052,b6170f6:apps/editor/src/color/panel.ts#L75,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0671,COL-004,欠落,候補に経路指定,色→パレット,パレット内の色の並替・削除,管理グリッド,GAP-052,b6170f6:apps/editor/src/color/panel.ts#L77,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0672,COL-006,欠落,候補に経路指定,作品名→色管理→RGB変換,RGB ICCによる色変換,cmsCreateTransform,GAP-053,b6170f6:apps/editor/src/export/icc.ts#L34,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0673,COL-008,欠落,候補に経路指定,書き出し→印刷確認,Soft Proofの出力プロファイル,RGB/CMYK/GRAY,GAP-053,b6170f6:apps/editor/src/export/icc.ts#L30,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0673,COL-008,欠落,候補に経路指定,書き出し→印刷確認,Soft Proofの出力プロファイル,RGB/CMYK/GRAY,GAP-053,b6170f6:apps/editor/src/export/icc.ts#L30,実装済みだが動作未確認,出力先の色確認へ直接接続。プロファイル種別ごとの表示は未確認
 CAP-0674,COL-008,欠落,候補に経路指定,書き出し→印刷確認,色変換意図,0–3,GAP-053,b6170f6:apps/editor/src/export/icc.ts#L16,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0675,COL-008,設計のみ,統合設計,書き出し→印刷確認,黒点補正,blackPoint,GAP-053,b6170f6:apps/editor/src/export/icc.ts#L12,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0676,COL-008,設計のみ,統合設計,書き出し→印刷確認,色域警告,gamut,GAP-053,b6170f6:apps/editor/src/export/icc.ts#L36,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -685,17 +685,17 @@ CAP-0683,FIL-005,欠落,候補に経路指定,塗る→面の扱い,塗り先の
 CAP-0684,FIL-006,簡略化,統合設計,塗る→面の扱い,なぞり幅で領域を指定,1–25px,GAP-054,b6170f6:apps/editor/src/fill/panel.ts#L115,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0685,FIL-009,簡略化,統合設計,塗る→面の扱い,前の塗りとの比較,showBefore,GAP-054,b6170f6:apps/editor/src/fill/panel.ts#L129,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0686,FIL-007,欠落,候補に経路指定,塗る→線画と隙間,保存した線画領域の利用,保存した領域を使う,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L769,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0687,LIN-004,簡略化,統合設計,塗る→線画と隙間,領域を選択へ渡す,selectRegion,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L680,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
+CAP-0687,LIN-004,簡略化,統合設計,塗る→線画と隙間,領域を選択へ渡す,selectRegion,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L680,本体で接続・確認済み,全域選択と塗り領域の選択化、影の作成後も選択マスク一致
 CAP-0688,LIN-003,簡略化,統合設計,塗る→線画と隙間→境界編集,境界線を足す,makeManualCandidate(false),GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L873,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0689,LIN-003,欠落,候補に経路指定,塗る→線画と隙間→境界編集,境界線を切る,makeManualCandidate(true),GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L874,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0690,LIN-003,欠落,候補に経路指定,塗る→線画と隙間→境界編集,領域をつなぐ,mergeRegions,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L875,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0691,LIN-005,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,線画の解析・更新,analyze,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L743,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
+CAP-0691,LIN-005,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,線画の解析・更新,analyze,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L743,本体で接続・確認済み,線画補修の解析中と終了後のタップで誤描画なし。隙間8px指定、候補の適用後に周辺と線画を照合
 CAP-0692,LIN-005,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,線画解析の新旧比較,compare,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L128,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0693,LIN-006,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,次の隙間候補,focusGap(1),GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L926,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0694,LIN-006,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,前の隙間候補,focusGap(-1),GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L927,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0695,LIN-006,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,候補をキャンバスで調べる,onCanvas,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L928,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
+CAP-0695,LIN-006,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,候補をキャンバスで調べる,onCanvas,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L928,本体で接続・確認済み,隙間2箇所を個別に調べ拒否・保存。別途、領域再利用後の元線と隣接領域を照合
 CAP-0696,LIN-006,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,隙間候補の採用,acceptGap,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L939,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0697,LIN-006,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,隙間候補の拒否,rejectGap,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L943,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
+CAP-0697,LIN-006,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,隙間候補の拒否,rejectGap,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L943,本体で接続・確認済み,隙間2箇所を個別に調べ拒否・保存。別途、領域再利用後の元線と隣接領域を照合
 CAP-0698,LIN-007,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,領域の除外切替,excludeIssue,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L888,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0699,LIN-007,欠落,候補に経路指定,塗る→線画と隙間→隙間候補,手直し・解析候補取消,cancelGraph,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L906,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0700,LIN-008,欠落,候補に経路指定,塗る→線画と隙間,ベクターパスと見た目の比較,vectorCompare,GAP-055,b6170f6:apps/editor/src/fill/panel.ts#L744,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
@@ -706,7 +706,7 @@ CAP-0704,FIL-008,欠落,候補に経路指定,塗る→色指示,色指示の移
 CAP-0705,FIL-008,欠落,候補に経路指定,塗る→色指示,色指示を削除,removeHint,GAP-056,b6170f6:apps/editor/src/fill/panel.ts#L841,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0706,FIL-008,欠落,候補に経路指定,塗る→色指示,色指示から塗り候補生成,previewHints,GAP-056,b6170f6:apps/editor/src/fill/panel.ts#L846,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0707,FIL-008,欠落,候補に経路指定,塗る→色指示,色指示だけ保存,persistHints,GAP-056,b6170f6:apps/editor/src/fill/panel.ts#L855,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0708,LAY-012,簡略化,統合設計,描く→一筆目,空文書の一筆目でレイヤーを生成,implicitRaster,GAP-057,b6170f6:apps/editor/src/main.ts#L1489,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
+CAP-0708,LAY-012,簡略化,統合設計,描く→一筆目,空文書の一筆目でレイヤーを生成,implicitRaster,GAP-057,b6170f6:apps/editor/src/main.ts#L1489,本体で接続・確認済み,一筆目の宛先と追加提案を修正。空作品→描画→Undoで空→Redoと、非描画層で取消・追加後のPNG不変を確認。物理入力中断は未確認
 CAP-0709,SEL-004,欠落,候補に経路指定,囲む→範囲の編集→再使用,直前の範囲を再選択,lastSelection,GAP-058,b6170f6:apps/editor/src/selection/panel.ts#L507,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0710,SEL-006,設計のみ,統合設計,囲む→範囲の編集→再使用,名前付き選択の保存,saveNamedSelection,GAP-058,b6170f6:apps/editor/src/selection/panel.ts#L8,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0711,SEL-006,設計のみ,統合設計,囲む→範囲の編集→再使用,名前付き選択の読み込み,loadNamedSelection,GAP-058,b6170f6:apps/editor/src/selection/panel.ts#L8,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
@@ -748,10 +748,10 @@ CAP-0746,NDE-002,設計のみ,統合設計,レイヤー→合成→階調→明�
 CAP-0747,NDE-002,設計のみ,統合設計,レイヤー→合成→階調→明るさで指定,階調範囲の4境界,0–255,GAP-063,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L48,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0748,NDE-002,欠落,候補に経路指定,レイヤー→合成→階調→明るさで指定,階調ヒストグラム,drawHistogram,GAP-063,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L97,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0749,NDE-002,欠落,候補に経路指定,レイヤー→合成→階調→明るさで指定,絵から階調境界を指定,changeBound,GAP-063,b6170f6:apps/editor/src/ui/layerBlendDialog.ts#L140,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0750,NDE-004,欠落,候補に経路指定,レイヤー→画像の参照,元にする画像レイヤー指定,source,GAP-064,b6170f6:apps/editor/src/transform/imageLinkPanel.ts#L17,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0751,NDE-004,欠落,候補に経路指定,レイヤー→画像の参照,リンク画像の配置座標指定,positioned/x/y,GAP-064,b6170f6:apps/editor/src/transform/imageLinkPanel.ts#L18,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0752,NDE-004,欠落,候補に経路指定,レイヤー→画像の参照,画像を埋め込む,embed,GAP-064,b6170f6:apps/editor/src/transform/imageLinkPanel.ts#L62,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0753,NDE-004,欠落,候補に経路指定,レイヤー→画像の参照,参照解除と独立化,independent,GAP-064,b6170f6:apps/editor/src/transform/imageLinkPanel.ts#L63,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0750,NDE-004,欠落,候補に経路指定,レイヤー→画像の参照,元にする画像レイヤー指定,source,GAP-064,b6170f6:apps/editor/src/transform/imageLinkPanel.ts#L17,実装済みだが動作未確認,リンク画像編集面へ接続。元レイヤーの選択・確定は未確認
+CAP-0751,NDE-004,欠落,候補に経路指定,レイヤー→画像の参照,リンク画像の配置座標指定,positioned/x/y,GAP-064,b6170f6:apps/editor/src/transform/imageLinkPanel.ts#L18,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0752,NDE-004,欠落,候補に経路指定,レイヤー→画像の参照,画像を埋め込む,embed,GAP-064,b6170f6:apps/editor/src/transform/imageLinkPanel.ts#L62,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0753,NDE-004,欠落,候補に経路指定,レイヤー→画像の参照,参照解除と独立化,independent,GAP-064,b6170f6:apps/editor/src/transform/imageLinkPanel.ts#L63,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
 CAP-0754,HIS-003,設計のみ,統合設計,履歴→時点→一部を戻す,名前付き履歴時点を保存,saveNamedArtworkSnapshot,GAP-065,b6170f6:apps/editor/src/main.ts#L2394,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0755,HIS-004,簡略化,統合設計,履歴→時点→一部を戻す,保存済み時点の選択,snapshot name,GAP-065,b6170f6:apps/editor/src/main.ts#L2655,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0756,HIS-005,簡略化,統合設計,履歴→時点→一部を戻す→履歴ブラシ,履歴ブラシを開始,startHistoryBrush,GAP-065,b6170f6:apps/editor/src/main.ts#L2487,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
@@ -761,25 +761,25 @@ CAP-0759,HIS-002,簡略化,統合設計,履歴→比較,履歴比較の拡大,1.
 CAP-0760,HIS-002,簡略化,統合設計,履歴→比較,履歴比較の縮小,0.8倍,GAP-066,b6170f6:apps/editor/src/ui/artworkHistoryView.ts#L105,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0761,HIS-002,欠落,候補に経路指定,履歴→比較,履歴比較の回転,90度,GAP-066,b6170f6:apps/editor/src/ui/artworkHistoryView.ts#L106,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0762,HIS-002,欠落,候補に経路指定,履歴→比較,履歴比較の全体表示,fit,GAP-066,b6170f6:apps/editor/src/ui/artworkHistoryView.ts#L107,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0763,AUT-004,欠落,候補に経路指定,作品名→書き出し→一括,一括出力設定を名前で保存,savePreset,GAP-067,b6170f6:apps/editor/src/export/batchExport.ts#L76,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0764,AUT-004,欠落,候補に経路指定,作品名→書き出し→一括,保存先フォルダー指定,destination,GAP-067,b6170f6:apps/editor/src/export/batchExport.ts#L83,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0763,AUT-004,欠落,候補に経路指定,作品名→書き出し→一括,一括出力設定を名前で保存,savePreset,GAP-067,b6170f6:apps/editor/src/export/batchExport.ts#L76,実装済みだが動作未確認,一括出力画面と出力を確認。設定の命名保存は未確認
+CAP-0764,AUT-004,欠落,候補に経路指定,作品名→書き出し→一括,保存先フォルダー指定,destination,GAP-067,b6170f6:apps/editor/src/export/batchExport.ts#L83,実装済みだが動作未確認,模擬フォルダーの選択と書込を確認。実ディスクの権限取得は未確認
 CAP-0765,AUT-004,欠落,候補に経路指定,作品名→書き出し→一括,個別出力の保存,行ごとのリンク,GAP-067,b6170f6:apps/editor/src/export/batchExport.ts#L92,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0766,AUT-004,欠落,候補に経路指定,作品名→書き出し→一括,失敗・中止分のみ再試行,retry,GAP-067,b6170f6:apps/editor/src/export/batchExport.ts#L94,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0767,UI-002,欠落,候補に経路指定,パネル見出し→配置,パネル持ち出し,float,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L137,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0768,UI-002,欠落,候補に経路指定,パネル見出し→配置,持ち出したパネル移動,dragButton,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L95,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0766,AUT-004,欠落,候補に経路指定,作品名→書き出し→一括,失敗・中止分のみ再試行,retry,GAP-067,b6170f6:apps/editor/src/export/batchExport.ts#L94,本体で接続・確認済み,検索→作品選択→一括出力。2作品で2件目の書込失敗と途中中止を模擬し、再試行後に成功分の重複なし。実ディスクの権限差は対象外
+CAP-0767,UI-002,欠落,候補に経路指定,パネル見出し→配置,パネル持ち出し,float,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L137,本体で接続・確認済み,持ち出し→矢印移動→保存→元に戻す→再適用。位置・見出し・展開状態を確認。縮小後の全配置は未確認
+CAP-0768,UI-002,欠落,候補に経路指定,パネル見出し→配置,持ち出したパネル移動,dragButton,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L95,本体で接続・確認済み,持ち出し→矢印移動→保存→元に戻す→再適用。位置・見出し・展開状態を確認。縮小後の全配置は未確認
 CAP-0769,UI-002,欠落,候補に経路指定,パネル見出し→配置,持ち出したパネルのサイズ変更,resize,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L95,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0770,UI-002,欠落,候補に経路指定,パネル見出し→配置,元の位置へ戻す,returnButton,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L149,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0771,A11-002,欠落,候補に経路指定,パネル見出し→配置,矢印キーでパネル移動,keydown,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L121,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0770,UI-002,欠落,候補に経路指定,パネル見出し→配置,元の位置へ戻す,returnButton,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L149,本体で接続・確認済み,持ち出し→矢印移動→保存→元に戻す→再適用。位置・見出し・展開状態を確認。縮小後の全配置は未確認
+CAP-0771,A11-002,欠落,候補に経路指定,パネル見出し→配置,矢印キーでパネル移動,keydown,GAP-068,b6170f6:apps/editor/src/ui/floatingPanels.ts#L121,本体で接続・確認済み,持ち出し→矢印移動→保存→元に戻す→再適用。位置・見出し・展開状態を確認。縮小後の全配置は未確認
 CAP-0772,UI-004,設計のみ,統合設計,クイック→編集,クイック枠の編集,configure,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L265,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0773,UI-004,設計のみ,統合設計,全機能→固定,検索からクイック枠へ登録,星,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L252,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0774,UI-004,設計のみ,統合設計,クイック→編集,固定枠に操作を割り当てる,quickPinTarget,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L57,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0775,UI-005,簡略化,統合設計,全機能→固定,検索からクイック操作へ登録,星,GAP-069,b6170f6:apps/editor/src/ui/commandPalette.ts#L252,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0776,UI-007,欠落,候補に経路指定,倍率→全画面,ブラウザー全画面への切替,fullscreen,GAP-070,b6170f6:apps/editor/src/ui/focusMode.ts#L30,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0777,UI-007,欠落,候補に経路指定,集中表示→クイック,集中表示中クイック操作,c04FocusQuick,GAP-070,b6170f6:apps/editor/src/ui/focusMode.ts#L15,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0778,REC-004,欠落,候補に経路指定,作品名→作業時間,作業時間の計測開始・停止,toggle,GAP-071,b6170f6:apps/editor/src/recording/workTime.ts#L73,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0779,REC-004,欠落,候補に経路指定,作品名→作業時間,今日の時間の手動補正,adjust,GAP-071,b6170f6:apps/editor/src/recording/workTime.ts#L79,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0780,REC-004,設計のみ,統合設計,作品名→作業時間,補正履歴,audit,GAP-071,b6170f6:apps/editor/src/recording/workTime.ts#L92,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0781,REC-004,欠落,候補に経路指定,作品名→作業時間,今回・今日・合計の表示,stats,GAP-071,b6170f6:apps/editor/src/recording/workTime.ts#L101,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0776,UI-007,欠落,候補に経路指定,倍率→全画面,ブラウザー全画面への切替,fullscreen,GAP-070,b6170f6:apps/editor/src/ui/focusMode.ts#L30,実装済みだが動作未確認,全画面要求の拒否時と集中表示の解除を確認。実端末の全画面遷移は未確認
+CAP-0777,UI-007,欠落,候補に経路指定,集中表示→クイック,集中表示中クイック操作,c04FocusQuick,GAP-070,b6170f6:apps/editor/src/ui/focusMode.ts#L15,本体で接続・確認済み,全画面と集中の入口を分離。全画面の拒否を模擬し集中オン・解除を操作。別途クイックのEscapeとパネル復帰を確認
+CAP-0778,REC-004,欠落,候補に経路指定,作品名→作業時間,作業時間の計測開始・停止,toggle,GAP-071,b6170f6:apps/editor/src/recording/workTime.ts#L73,本体で接続・確認済み,作業時間に直接接続し開始・停止→今日に7分加算→作品再開で合計7分・停止状態を確認。複数タブ同時は未確認
+CAP-0779,REC-004,欠落,候補に経路指定,作品名→作業時間,今日の時間の手動補正,adjust,GAP-071,b6170f6:apps/editor/src/recording/workTime.ts#L79,本体で接続・確認済み,作業時間に直接接続し開始・停止→今日に7分加算→作品再開で合計7分・停止状態を確認。複数タブ同時は未確認
+CAP-0780,REC-004,設計のみ,統合設計,作品名→作業時間,補正履歴,audit,GAP-071,b6170f6:apps/editor/src/recording/workTime.ts#L92,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0781,REC-004,欠落,候補に経路指定,作品名→作業時間,今回・今日・合計の表示,stats,GAP-071,b6170f6:apps/editor/src/recording/workTime.ts#L101,本体で接続・確認済み,作業時間に直接接続し開始・停止→今日に7分加算→作品再開で合計7分・停止状態を確認。複数タブ同時は未確認
 CAP-0782,PIX-001,欠落,候補に経路指定,描く→画素,画素単位描画,pixelStroke,GAP-072,b6170f6:apps/editor/src/pixelStroke.ts#L4,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0783,PIX-001,欠落,候補に経路指定,描く→画素,個別画素への描画,applyPixelCell,GAP-072,b6170f6:apps/editor/src/pixelStroke.ts#L33,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0784,PIX-002,簡略化,統合設計,囲む→動かす→補間／書き出し→画像→最近傍,最近傍の変形と出力,補間選択とピクセル用途提案,,b6170f6:apps/editor/src/transform/panel.ts#L140,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -792,7 +792,7 @@ CAP-0790,INP-004,簡略化,統合設計,設定→入力→指とペン→役割,
 CAP-0791,INP-005,維持,経路維持,描く→接触中断時に仮線を破棄,pointercancelで中断,pointercancel/lostpointercaptureの入力監視,,b6170f6:apps/editor/src/brushSurface.ts#L361,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0792,INP-006,簡略化,統合設計,設定→入力→カーソル,描画範囲を示すカーソル,対称カーソル表示,,b6170f6:apps/editor/src/brushSurface.ts#L509,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0793,INP-007,維持,経路維持,描く→一筆→同時に届いた点列を時刻順処理,まとめて届いた入力を使用,入力時系列取得,,b6170f6:apps/editor/src/ui/inputDiagnostics.ts#L54,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0794,INP-008,簡略化,統合設計,文字入力→変換中は操作キーを保留,IME変換中のキーの抑止,キー登録時の操作調停,,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L144,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0794,INP-008,簡略化,統合設計,文字入力→変換中は操作キーを保留,IME変換中のキーの抑止,キー登録時の操作調停,,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L144,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
 CAP-0795,BRU-010,簡略化,統合設計,囲む→定規を使用→選択内に描く,選択と定規を組み合わせる描画,描画拘束の設計と旧定規設定,,b6170f6:apps/editor/src/artwork/ruler.ts#L35,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0796,BRU-011,簡略化,統合設計,履歴→一筆→使用した筆と版,筆の版と描画記録,StrokeRecordとfoundation ID,,b6170f6:apps/editor/src/strokeCommit.ts#L71,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0797,BRU-012,簡略化,統合設計,消す→筆／一時消し→連動,消しゴムの独立設定と一時切替,機器別ボタン割当,,b6170f6:apps/editor/src/ui/inputDeviceProfiles.ts#L46,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -818,17 +818,17 @@ CAP-0816,SAV-006,簡略化,統合設計,作品名→保存→競合時の退避,
 CAP-0817,SAV-007,簡略化,統合設計,作品名→保護状態→端末に保存,オフライン・ローカル保存,online/offlineと端末保護,,b6170f6:apps/editor/src/persistence/coordinator.ts#L47,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0818,IO-001,維持,経路維持,作品名→画像を置く→貼付か新規層,画像配置先の指定,貼付用画像・作品の新規レイヤー,,b6170f6:apps/editor/src/selection/clipboardPanel.ts#L70,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0819,IO-002,維持,経路維持,作品名→書き出し→画像→形式,PNG/JPEG/WebPの出力,基本出力の選択肢,,b6170f6:apps/editor/src/ui/shell.ts#L63,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0820,AST-001,簡略化,統合設計,素材→種類→配置先,素材の種別と適用先,素材ライブラリーの管理,,b6170f6:apps/editor/src/assets/assetPanel.ts#L39,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0821,AST-005,維持,経路維持,素材→端末の素材庫,ローカル素材,端末の素材庫,,b6170f6:apps/editor/src/assets/assetPanel.ts#L41,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0820,AST-001,簡略化,統合設計,素材→種類→配置先,素材の種別と適用先,素材ライブラリーの管理,,b6170f6:apps/editor/src/assets/assetPanel.ts#L39,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0821,AST-005,維持,経路維持,素材→端末の素材庫,ローカル素材,端末の素材庫,,b6170f6:apps/editor/src/assets/assetPanel.ts#L41,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
 CAP-0822,UI-001,改善・統合,経路維持,設定→外観→明暗,明暗の外観選択,Auroraの作業画面,,b6170f6:apps/editor/src/ui/shell.ts#L88,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0823,UI-003,簡略化,統合設計,制作画面→操作帯の対象名→変更,対象表示,キャンバスの描画先と操作欄,,b6170f6:apps/editor/src/ui/shell.ts#L109,本体で接続・確認済み,Chromium 上部の描画先・倍率と制作操作欄を確認
 CAP-0824,UI-005,簡略化,統合設計,全機能→IDを入力→対象の操作へ,機能ID検索,検索と操作コマンド,,b6170f6:apps/editor/src/ui/commandPalette.ts#L251,本体で接続・確認済み,Chromium CAP番号で922件各1件、廃止2件は結果なし。全操作完遂とは別
 CAP-0825,UI-008,維持,経路維持,ホーム→新しい作品／作品一覧,ホームから新規作成と作品一覧,ホーム・新規作品画面,,b6170f6:apps/editor/src/ui/homeShell.ts#L115,本体で接続・確認済み,Chromium 新規→一覧→再開
-CAP-0826,DEV-001,簡略化,統合設計,制作画面→道具を押す／設定→入力→キー,マウス・キーで基本操作,ショートカット設定,,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L77,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0826,DEV-001,簡略化,統合設計,制作画面→道具を押す／設定→入力→キー,マウス・キーで基本操作,ショートカット設定,,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L77,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
 CAP-0827,DEV-002,簡略化,統合設計,制作画面→ペンで描く・二指で表示移動,ペン描画・二指表示移動,入力機器設定,,b6170f6:apps/editor/src/ui/inputDeviceProfiles.ts#L26,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0828,DEV-003,簡略化,統合設計,制作画面→下端の色か層→一時パネル→閉じる,スマートフォン一時パネル,パネル開閉と幅調整,,b6170f6:apps/editor/src/ui/shellBehavior.ts#L147,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0829,DEV-004,簡略化,統合設計,制作画面→幅変更時に対象と値を保ち再配置,画面リサイズ時の状態保持,resizeでメニュー位置更新,,b6170f6:apps/editor/src/ui/shellBehavior.ts#L136,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0830,A11-003,簡略化,統合設計,制作画面→Tabで操作帯へ→Enterで選択→Escで戻る,キーで操作する経路,キーボード操作設定,,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L77,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0830,A11-003,簡略化,統合設計,制作画面→Tabで操作帯へ→Enterで選択→Escで戻る,キーで操作する経路,キーボード操作設定,,b6170f6:apps/editor/src/ui/shortcutSettings.ts#L77,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
 CAP-0831,AI-004,設計のみ,統合設計,設定→補助→端末内処理と送信なしを表示,ローカル補助処理と送信境界,旧候補計算はローカルWorker。外部API送信・課金の旧実装は確認されない,GAP-047,b6170f6:apps/editor/src/assist/panel.ts#L237-L245; b6170f6:apps/editor/src/assist/worker.ts#L1-L9; b6170f6:apps/editor/src/assist/analyze.ts#L1-L22,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0832,REF-003,維持,経路維持,資料→ボード→一時的に隠す,資料表示と一時非表示,資料表示/隠す,,b6170f6:apps/editor/src/assets/referenceBoard.ts#L74,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
 CAP-0833,REF-004,簡略化,統合設計,資料→画像を指す→採色→履歴の出典,資料採色と出典の保持,資料の権利メモ,,b6170f6:apps/editor/src/assets/referenceBoard.ts#L271,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
@@ -903,17 +903,17 @@ CAP-0901,VEC-006,欠落,候補に経路指定,形を作る→文字→書体,フ
 CAP-0902,FX-008,欠落,候補に経路指定,レイヤー→効果→比較,変更箇所をピンクで比較,highlight,GAP-008,b6170f6:apps/editor/src/effects/rasterPanel.ts#L94,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0903,FX-008,欠落,候補に経路指定,レイヤー→効果→比較,変更画素を比較,difference,GAP-008,b6170f6:apps/editor/src/effects/rasterPanel.ts#L94,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
 CAP-0904,FX-008,欠落,候補に経路指定,レイヤー→効果→比較,選択中の効果の作用範囲を比較,scope,GAP-008,b6170f6:apps/editor/src/effects/rasterPanel.ts#L94,実装済みだが動作未確認,R2参照先を維持。変更を含むため個別確認が必要
-CAP-0905,GUI-007,欠落,候補に経路指定,形を作る→登録済み,プリセットの名前,最大100文字,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L56,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0906,GUI-007,欠落,候補に経路指定,形を作る→登録済み,保存プリセット選択,saved,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L56,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0907,GUI-007,欠落,候補に経路指定,形を作る→登録済み,配置サイズの選択,元の座標・作品の縦横に合わせる,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L56,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0908,GUI-007,欠落,候補に経路指定,形を作る→登録済み,配置横移動,−100000–100000 刻み.1,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L56,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0909,GUI-007,欠落,候補に経路指定,形を作る→登録済み,配置縦移動,−100000–100000 刻み.1,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L56,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0910,GUI-007,欠落,候補に経路指定,形を作る→登録済み,定規セット登録,register(guides),GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L131,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0911,GUI-007,欠落,候補に経路指定,形を作る→登録済み,選んだ図形を登録,register(shape),GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L131,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0912,GUI-007,欠落,候補に経路指定,形を作る→登録済み,配置プレビューと確定,show/apply,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L131,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0913,UI-002,欠落,候補に経路指定,設定→配置→道具の列,ツールごとの表示・非表示,個別チェック,GAP-074,b6170f6:apps/editor/src/ui/toolbarSettings.ts#L35,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0914,UI-002,欠落,候補に経路指定,設定→配置→道具の列,ツールの並び順を変更,上下ボタン,GAP-074,b6170f6:apps/editor/src/ui/toolbarSettings.ts#L35,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
-CAP-0915,UI-002,欠落,候補に経路指定,設定→配置→道具の列,ツールの表示と順序を初期化,resetLayout,GAP-074,b6170f6:apps/editor/src/ui/toolbarSettings.ts#L35,既存実装を変更せず継承,参照実装はR2と同一。経路の個別実操作は未確認
+CAP-0905,GUI-007,欠落,候補に経路指定,形を作る→登録済み,プリセットの名前,最大100文字,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L56,実装済みだが動作未確認,登録図形・定規の配置面を確認。命名操作は未確認
+CAP-0906,GUI-007,欠落,候補に経路指定,形を作る→登録済み,保存プリセット選択,saved,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L56,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0907,GUI-007,欠落,候補に経路指定,形を作る→登録済み,配置サイズの選択,元の座標・作品の縦横に合わせる,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L56,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0908,GUI-007,欠落,候補に経路指定,形を作る→登録済み,配置横移動,−100000–100000 刻み.1,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L56,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0909,GUI-007,欠落,候補に経路指定,形を作る→登録済み,配置縦移動,−100000–100000 刻み.1,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L56,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0910,GUI-007,欠落,候補に経路指定,形を作る→登録済み,定規セット登録,register(guides),GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L131,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0911,GUI-007,欠落,候補に経路指定,形を作る→登録済み,選んだ図形を登録,register(shape),GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L131,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0912,GUI-007,欠落,候補に経路指定,形を作る→登録済み,配置プレビューと確定,show/apply,GAP-073,b6170f6:apps/editor/src/artwork/presets.ts#L131,実装済みだが動作未確認,参照ファイルに第6段階の変更あり。この操作の個別結果は未確認
+CAP-0913,UI-002,欠落,候補に経路指定,設定→配置→道具の列,ツールごとの表示・非表示,個別チェック,GAP-074,b6170f6:apps/editor/src/ui/toolbarSettings.ts#L35,本体で接続・確認済み,並び見本と移動後のフォーカスを修正。非表示・順序変更・初期化後の実ツール表示を確認。全配置の独立性は未確認
+CAP-0914,UI-002,欠落,候補に経路指定,設定→配置→道具の列,ツールの並び順を変更,上下ボタン,GAP-074,b6170f6:apps/editor/src/ui/toolbarSettings.ts#L35,本体で接続・確認済み,並び見本と移動後のフォーカスを修正。非表示・順序変更・初期化後の実ツール表示を確認。全配置の独立性は未確認
+CAP-0915,UI-002,欠落,候補に経路指定,設定→配置→道具の列,ツールの表示と順序を初期化,resetLayout,GAP-074,b6170f6:apps/editor/src/ui/toolbarSettings.ts#L35,本体で接続・確認済み,並び見本と移動後のフォーカスを修正。非表示・順序変更・初期化後の実ツール表示を確認。全配置の独立性は未確認
 CAP-0916,FX-119,簡略化,統合設計,レイヤー→不透明度ロック→整える→ぼかし→放射ぼかし→比較・適用,不透明度ロック付き効果処理,旧WorkerのalphaLocked=trueで透明度を保護,GAP-080,b6170f6:apps/editor/src/effects/raster.worker.ts; b6170f6:apps/editor/src/effects/rasterFilters.ts,本体で接続・確認済み,実ビルドの効果WorkerとR2を比較（画面操作は別）
 CAP-0917,FX-120,簡略化,統合設計,レイヤー→不透明度ロック→整える→ぼかし→レンズぼかし→比較・適用,不透明度ロック付き効果処理,旧WorkerのalphaLocked=trueで透明度を保護,GAP-080,b6170f6:apps/editor/src/effects/raster.worker.ts; b6170f6:apps/editor/src/effects/rasterFilters.ts,本体で接続・確認済み,実ビルドの効果WorkerとR2を比較（画面操作は別）
 CAP-0918,FX-126,簡略化,統合設計,レイヤー→不透明度ロック→整える→ずれ・区画→モザイク→比較・適用,不透明度ロック付き効果処理,旧WorkerのalphaLocked=trueで透明度を保護,GAP-080,b6170f6:apps/editor/src/effects/raster.worker.ts; b6170f6:apps/editor/src/effects/rasterFilters.ts,本体で接続・確認済み,実ビルドの効果WorkerとR2を比較（画面操作は別）
