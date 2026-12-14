@@ -1554,7 +1554,8 @@ export class BrushSurface{
     const result=new Map<ReturnType<EditorController['target']>['layerId'],Uint8Array>();
     for(const layer of this.controller.layers){
       if(ids&&!ids.has(layer.id))continue;
-      const bytes=new Uint8Array(await this.renderer.read(layer.surface.descriptor.surfaceId));
+      const snapshot=await this.renderer.read(layer.surface.descriptor.surfaceId);
+      const bytes=new Uint8Array(snapshot.buffer as ArrayBuffer,snapshot.byteOffset,snapshot.byteLength);
       if(layer.baseColor==='white')bytes.fill(255);
       result.set(layer.id,bytes);
     }

@@ -4,7 +4,7 @@ import {combineSelection,growOrShrink,rasterizeSelection,type MaskData} from '..
 import type {Point} from '../transform/geometry';
 
 export type FillSettings=Readonly<{
-  method:'color'|'line'|'lasso'|'lasso-closed';tolerance:number;gap:number;opacity:number;color:string;
+  emptyLoopAsShape?:boolean;method:'color'|'line'|'lasso'|'lasso-closed';tolerance:number;gap:number;opacity:number;color:string;
   erase:boolean;contiguous:boolean;closedOnly:boolean;
   edge?:number;edgeShape?:'square'|'round';traceWidth?:number;condition?:'all'|'transparent'|'color';
   alphaTolerance?:number;matchColor?:string;antialias?:boolean;excluded?:readonly number[];included?:readonly number[];
@@ -493,13 +493,19 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
     alpha=rasterizeSelection({type:'lasso',points},width,height).alpha;
     if(settings.method==='lasso-closed'){
       if(!graph)throw Error('先に線画を解析してください。');
+      // Preserve simple shape drawing on blank paper only. Never paint over
+      // an open line or substitute a polygon for an intersected region.
+      let touchesInk=false,containsRegion=false;
       const rejected=new Uint8Array(graph.count+1);
       for(const id of settings.excluded??[])rejected[id]=1;
       for(let i=0;i<length;i++){
         const id=graph.labels[i]!;
-        if(!id)continue;
+        if(!id){if(alpha[i])touchesInk=true;continue;}
+        if(alpha[i]&&!graph.external[id])containsRegion=true;
         if(!alpha[i])rejected[id]=1;
       }
+      if(!touchesInk&&!containsRegion&&settings.emptyLoopAsShape)
+        return fillMask(source,width,height,{...settings,method:'lasso'},points,null,selection,bridges,destination);
       for(let i=0;i<length;i++){
         const id=graph.labels[i]!;
         if(!id||rejected[id]||graph.external[id])alpha[i]=0;
@@ -599,7 +605,9 @@ export function colorMask(target:Uint8Array|null,mask:MaskData,settings:FillSett
   const rgb=colorChannels(settings.color);
   for(let i=0;i<mask.alpha.length;i++){
     const a=mask.alpha[i]!*settings.opacity/255;
-    if(a)applyColor(result,i*4,rgb,a,settings.erase,alphaLocked);
+    if(a===1&&!settings.erase&&!alphaLocked){
+      const p=i*4;result[p]=rgb[0]!;result[p+1]=rgb[1]!;result[p+2]=rgb[2]!;result[p+3]=255;
+    }else if(a)applyColor(result,i*4,rgb,a,settings.erase,alphaLocked);
   }
   return result;
 }

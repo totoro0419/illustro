@@ -525,7 +525,7 @@ export function installFillPanel(host:HTMLElement,api:{
     const edit=candidate,{source,asSelection}=edit;
     const resolved=edit.intent?interpretFill(edit.points,edit.intent,edit.zoom):null;
     const points=resolved==='single'?edit.points.slice(0,1):edit.points;
-    const options:FillSettings=resolved?{...settings(),method:resolved==='loop'?'lasso-closed':resolved==='cross'?'line':'color',closedOnly:true}:settings();
+    const options:FillSettings=resolved?{...settings(),emptyLoopAsShape:edit.intent==='auto',method:resolved==='loop'?'lasso-closed':resolved==='cross'?'line':'color',closedOnly:true}:settings();
     if(resolved==='loop'&&points.length<3)throw Error('囲いには3点以上の軌跡が必要です。');
     if(options.erase&&destination.value!=='active'&&!asSelection)
       throw Error('透明にする場合は、既存のレイヤーを選んでください。');

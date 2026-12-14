@@ -5811,7 +5811,10 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
       if(needTarget&&destination==='active')target=(await active.captureDocumentLayers(new Set([layer.id]))).get(layer.id)??null;
       return 'read';
     });
-    const source=await readFillReference(artwork,revision,mode,sourceIds);
+    // The raw target is already the exact reference on a plain active layer.
+    const reuse=target&&mode==='active'&&revision===head&&sourceIds.length===1&&sourceIds[0]===layer.id&&
+      layer.opacity===1&&!layer.vectorMask?.enabled&&!layer.clipSourceId&&!layer.blend&&!root.groupsForLayer(layer.id).length;
+    const source=reuse&&target?target:await readFillReference(artwork,revision,mode,sourceIds);
     if(needTarget&&destination==='active'&&!target)throw Error('塗りつぶしに必要な画像を取得できません。');
     const valid=()=>surface===drawing&&controller.document===artwork&&artwork.head===head&&
       controller.selectedLayer.id===layer.id&&(c06Selection?.active()??null)===selection;
