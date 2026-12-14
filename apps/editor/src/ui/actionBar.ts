@@ -106,7 +106,7 @@ export function installActionBar(shell:ShellControl,api:{
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['解除','close','clear'],['反転','selection','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','layers','copySelection'],['切り取り','selection','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
-   shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
+   shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['直線','guide','straight'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
    adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
  };
  let previous='';
@@ -123,10 +123,10 @@ export function installActionBar(shell:ShellControl,api:{
      controls.dataset.action=tool;
      if(tool==='selection')canvas.insertBefore(context,objects);
      else brush.after(context);
-     const items=barItems[tool]??[['採色','eyedropper','eyedropper'],['配色を拾う','color','trail'],['定規','guide','rulers']] as const;
+     const items=barItems[tool]??[['採色','eyedropper','eyedropper'],['配色を拾う','color','trail'],['直線','guide','straight'],['定規','guide','rulers']] as const;
      const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items]:[...items];
      context.replaceChildren(...choices.map(([name,glyph,id])=>{
-       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;return b;
+       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(id==='straight')b.ariaPressed=String((el('guideEnabled') as HTMLInputElement).checked);return b;
      }));
      controls.classList.toggle('studio-alternate',!!barItems[tool]);
      controls.scrollLeft=0;

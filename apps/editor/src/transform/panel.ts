@@ -1,3 +1,4 @@
+import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {CanonicalBuilder,type FoundationPreset,type Sample} from '@illustro/brush-rt';
 import {replayBrushPasses} from '../selection/brush';
@@ -56,6 +57,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   }
   let originalPointer:number|null=null,originalInput:Sample[]=[];
   let source:TransformSource|null=null,settings=initialTransform,undo:Transform[]=[],redo:Transform[]=[],previewId=0,busy=false;
+  let releaseGesture:(()=>void)|undefined;
   let ownedGesture:BrushSurface|null=null,editingHandles=false,placingPoints=false,previewAbort:AbortController|null=null;
   let highQualityPreviewTimer:number|null=null;
   let previewRunner:ReturnType<typeof createTransformPreviewRunner>|null=null;
@@ -273,11 +275,12 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   });
   meshTools.append(pointMode,pointLabel,lockLabel,labelX,labelY,colsLabel,rowsLabel,addPoint,removePoint);
 
+  let directCommit=false;
   function dragTransform(next:Transform,finish:boolean){
     if(busy||!source?.valid())return;
     if(!finish){void refreshPreview(next);return;}
     change(next);
-    if(next.mode==='affine')apply.click();
+    if(next.mode==='affine'){directCommit=true;apply.click();directCommit=false;}
   }
   function refreshHandles(){
     if(!usesHandles(settings.mode)){if(editingHandles)stopGesture();return;}
@@ -303,7 +306,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         const sy=Math.abs(y)>1e-6?(dy*cos-dx*sin)/y:base.sy;
         return !Number.isFinite(sx*sy)||Math.abs(sx*sy)<1e-6?base:{...base,sx,sy};
       };
-      ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
+      releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
         cancel:()=>void refreshPreview(),
         pointEdit:{points,edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
           translate:(dx,dy,finish)=>{
@@ -321,7 +324,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     const points=mesh?.points??settings.quadrilateral?.corners;
     if(!points)return;
     ownedGesture=source.drawing;
-    ownedGesture.setCanvasEditGesture({path:true,width:2,color:'#ffb742',complete:()=>{},pointEdit:mesh?
+    releaseGesture=ownedGesture.setCanvasEditGesture({path:true,width:2,color:'#ffb742',complete:()=>{},pointEdit:mesh?
       {points,edges:meshEdges(mesh),fixed:mesh.points.map(point=>placingPoints||point.fixed),closed:false,commit:(index,point)=>moveMeshPoint(index,snapPoint(point,null))}
       :{points,preview:(index,point)=>{
         const quad=settings.quadrilateral;if(!quad)return;
@@ -331,7 +334,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   }
   function stopGesture(){
     invalidateOriginalPreview(false);originalCommitQueue.length=0;
-    ownedGesture?.setCanvasEditGesture(null);ownedGesture=null;editingHandles=false;
+    releaseGesture?.();releaseGesture=undefined;ownedGesture=null;editingHandles=false;
   }
   function invalidateOriginalPreview(restore:boolean){
     originalPreviewEpoch++;originalPreviewInput=null;originalPreviewPreset=null;originalPreviewSeed=null;
@@ -460,7 +463,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       stopGesture();editingOriginal=true;previewAbort?.abort();
       source.drawing.showArtworkPreview(null);preview.hidden=true;
       ownedGesture=source.drawing;
-      ownedGesture.setCanvasEditGesture({
+      releaseGesture=ownedGesture.setCanvasEditGesture({
         path:false,width:Math.max(1,source.drawing.brushSize),color:'#ecad47',
         complete:()=>{},
         updateSamples:requestOriginalStrokePreview,
@@ -494,6 +497,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     busy=true;sync();status.textContent='変形する絵を準備しています。';
     try{
       source=await capture(target.value as Target);previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
+      if(!panel.open){reset('変形の編集を終了しました。');return;}
       settings=source.initial??{...initialTransform,cx:source.bounds.x+source.bounds.width/2,cy:source.bounds.y+source.bounds.height/2};
       status.textContent=source.name+'を変形します。'+(source.maskLink===undefined?'':source.maskLink?' マスクも一緒に変形します。':' マスクは現在の位置に残ります。')+
         (source.initial?' 仮表示は原本の変形です。上に描いた筆は適用時に同じ位置へ重ねます。':'');
@@ -506,7 +510,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     void refreshPreview();
   });
   const back=button('直前の調整を戻す',()=>{const prior=undo.pop();if(prior){redo.push(settings);settings=prior;editingHandles=usesHandles(settings.mode)||editingHandles;sync();refreshHandles();void refreshPreview();}});
-  const forward=button('調整をやり直す',()=>{const next=redo.pop();if(next){undo.push(settings);settings=next;editingHandles=usesHandles(settings.mode)||editingHandles;sync();refreshHandles();void refreshPreview();}});
+  const forward=button('調整をやり直す',()=>{const next=redo.pop();if(next){draft.mark();undo.push(settings);settings=next;editingHandles=usesHandles(settings.mode)||editingHandles;sync();refreshHandles();void refreshPreview();}});
   const flipX=button('左右反転',()=>change({...settings,sx:-settings.sx}));
   const flipY=button('上下反転',()=>change({...settings,sy:-settings.sy}));
   const direct=button('絵の上で位置を指定',()=>{
@@ -518,8 +522,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     }
     ownedGesture=source.drawing;
     status.textContent='絵をタップして中心を指定するか、ドラッグして移動します。';
-    ownedGesture.setCanvasEditGesture({path:true,width:2,color:'#ffb742',complete:points=>{
-      ownedGesture?.setCanvasEditGesture(null);ownedGesture=null;
+    releaseGesture=ownedGesture.setCanvasEditGesture({path:true,width:2,color:'#ffb742',complete:points=>{
+      releaseGesture?.();releaseGesture=undefined;ownedGesture=null;
       const first=points[0],last=points.at(-1);
       if(!first||!last||!source?.valid())return;
       const dx=last.x-first.x,dy=last.y-first.y;
@@ -552,7 +556,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     const mode=brushMode.value as LiquifyStroke['mode'];
     ownedGesture=current.drawing;
     status.textContent='キャンバスをなぞると一筆ずつ反映します。';
-    ownedGesture.setCanvasEditGesture({path:false,width:settings.radius*2,color:mode==='protect'||mode==='unprotect'?'#3c99e8':'#ffb742',complete:points=>{
+    releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:settings.radius*2,color:mode==='protect'||mode==='unprotect'?'#3c99e8':'#ffb742',complete:points=>{
       if(busy||source!==current)return;
       if(!current.valid()){reset('変形する対象が変わったため、以前の候補を取り消しました。');return;}
       try{
@@ -569,7 +573,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(!source?.valid()||settings.mode!=='projective')throw Error('遠近・四隅モードで変形を始めてください。');
     stopGesture();ownedGesture=source.drawing;
     status.textContent='上辺の奥に、線が集まる位置をタップしてください。';
-    ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:points=>{
+    releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:points=>{
       stopGesture();editingHandles=true;
       try{if(points[0]&&settings.quadrilateral)setCorners(cornersTowardVanishingPoint(settings.quadrilateral.corners,points[0]));}
       catch(error){status.textContent=error instanceof Error?error.message:String(error);}
@@ -586,10 +590,11 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     const message=await changeEnabled(true);if(message)status.textContent=message;
   });
   const cancel=button('取り消す',()=>reset('変形を取り消しました。'));
-  const apply=button('変形を適用',async()=>{
+  const draft=editSession(panel,async()=>{
+    if(!undo.length&&!originalDraft)return;
     const current=source;
     if(!current?.valid())throw Error('作品が変更されました。変形を開始し直してください。');
-    const choice=settings;
+    const fromDrag=directCommit;const choice=settings;
     inverseTransform(choice,current.width,current.height);
     busy=true;sync();status.textContent='変形を計算しています。';previewAbort?.abort();
     try{
@@ -597,12 +602,14 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         settings:choice,selection:current.selection,outputWidth:current.width,outputHeight:current.height});
       if(!current.valid())throw Error('計算中に作品が変更されました。');
       await current.apply(choice,pixels,originalDraft);
-      const resume=editingHandles&&choice.mode==='affine'&&panel.open;
+      const resume=fromDrag&&editingHandles&&choice.mode==='affine'&&panel.open;
       reset('変形を適用しました。');
       if(resume)queueMicrotask(()=>{if(panel.open&&!busy&&!source){target.value='layer';start.click();}});
     }finally{busy=false;sync();}
-  });
+  },status);
+  const apply=button('変形を適用',draft.finish);
   function reset(message:string){
+    draft.cancel();
     stopGesture();source?.drawing.showArtworkPreview(null);source=null;originalPointer=null;originalInput=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;originalCanvas.hidden=true;marks=null;skipSnap=false;snapStatus.textContent='';previewId++;previewAbort?.abort();previewRunner?.dispose();previewRunner=null;
     if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
     highQualityPreviewTimer=null;
@@ -623,7 +630,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       }
       editingHandles=usesHandles(next.mode);placingPoints=false;
     }
-    undo.push(prior);
+    draft.mark();undo.push(prior);
     // Limit the retained transform snapshots including liquify stroke points.
     while(undo.length>48||undo.reduce((total,step)=>total+(step.liquify?.reduce((sum,stroke)=>sum+stroke.points.length,0)??0),0)>196608)
       undo.shift();
@@ -664,7 +671,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     start.disabled=busy||!!source;target.disabled=busy||!!source;cancel.disabled=!source||busy;
     panel.toggleAttribute('data-transform-active',!!source);
     panel.setAttribute('aria-busy',String(busy));
-    apply.disabled=!source||busy||editingOriginal;back.disabled=!source||busy||!undo.length;forward.disabled=!source||busy||!redo.length;
+    apply.hidden=!undo.length&&!originalDraft;apply.disabled=!source||busy||editingOriginal||apply.hidden;back.disabled=!source||busy||!undo.length;forward.disabled=!source||busy||!redo.length;
     direct.disabled=!source||busy||editingOriginal;direct.textContent=liquify?'キャンバスでゆがみブラシを使う':'絵の上で位置を指定';
     flipX.hidden=flipY.hidden=usingCorners||!!mesh||liquify;
     flipX.disabled=flipY.disabled=!source||busy;
@@ -790,12 +797,14 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(source&&!source.valid()&&!busy)
       reset('編集するレイヤーが変わったため、以前の変形候補を取り消しました。');
     else if(!panel.open&&!busy&&source){
-      if(undo.length||originalDraft)apply.click();
+      if(undo.length||originalDraft){if(draft.dirty())apply.click();}
       else reset('変形を終了しました。');
     }
   };
   sync();
   return {
+    invalidate:()=>{if(source&&!busy)reset('変形の編集を終了しました。');},
+    leave:()=>{stopGesture();},
     open:(selected:boolean,move:boolean)=>{
       panel.open=true;
       if(busy)return;

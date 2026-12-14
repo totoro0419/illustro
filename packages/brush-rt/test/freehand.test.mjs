@@ -21,10 +21,10 @@ const fastS = Array.from({length: 19}, (_, i) => {
   return point(x, sY(x), i * 10 + 2 * Math.sin(i));
 });
 
-function build(samples, strength, scale = 1, preset = createPreset('test-freehand', 'Test freehand')) {
+function build(samples, strength, scale = 1, preset = createPreset('test-freehand', 'Test freehand'),strong = true) {
   const brush = structuredClone(preset);
   Object.assign(brush.stabilization, {constant: strength, fast: 0});
-  const context = scale === null ? {} : {freehandStabilizationScale: scale};
+  const context = scale === null ? {} : {freehandStabilizationScale: scale,...(strong?{strongFreehand:true}:{})};
   const builder = new CanonicalBuilder(brush, [1, 2], 0, context);
   for (const sample of samples) builder.accept(sample);
   builder.finish();
@@ -46,6 +46,13 @@ function rmsError(record, deviation) {
   }
   return Math.sqrt(squared / distance);
 }
+
+test('maximum correction reduces jitter and preserves deterministic legacy replay', () => {
+  const old = build(slowLine, 1, 1, undefined, false), current = build(slowLine, 1);
+  for (const record of [old,current]) assert.deepEqual(validateRecord(JSON.parse(JSON.stringify(record))),record);
+  const error = r => rmsError(r, (_x,y)=>y-120);
+  assert.ok(error(current) < error(old)*.65);
+});
 
 test('slow freehand damps tremor more strongly as the setting rises', () => {
   for (const [samples, deviation] of [

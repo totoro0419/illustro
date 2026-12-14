@@ -112,7 +112,7 @@ export class CanonicalBuilder {
   if(!Array.isArray(seed)||seed.length!==2||seed.some(x=>!Number.isInteger(x)||x<0||x>0xffffffff))throw Error('invalid seed');
   this.p=structuredClone(p);this.seed=[...seed];this.fast=fast;
   this.path=this.foundation&&context.freehandStabilizationScale!==undefined
-    ?new FreehandPath(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode):null;
+    ?new FreehandPath(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode,context.strongFreehand):null;
   this.filter=new Stabilizer(p,fast,!!this.foundation&&context.stabilizationGeometry==='adaptive-v2',this.path);
   this.raw=[];this.geometry=[];this.commands=[];this.distance=0;this.index=0;this.carry=0;this.finished=false;this.published=0;
   this.solid=continuous(p);this.sweep=!!p.__foundation?.coverageUnion;

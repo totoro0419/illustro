@@ -234,6 +234,7 @@ export function installFillPanel(host:HTMLElement,api:{
     confirmGraph.disabled=running||!usable||!capture||confirmed;
     excludeIssue.disabled=running||!usable||!issue.value.startsWith('area:')||manualDraft;
     useOrdinary.disabled=running;
+    confirmation.hidden=!candidate&&!pending;
     applyPaint.disabled=running||!pending||!candidate;
     dropPaint.disabled=!candidate&&!pending;
     stopCalculation.disabled=!running&&!analysisAbort&&!previewAbort;
@@ -623,6 +624,7 @@ export function installFillPanel(host:HTMLElement,api:{
       output.textContent=error instanceof Error?error.message:String(error);
     }finally{
       directRunning=false;directSession=null;directTargetId=null;directQueue.length=0;sync();
+      if(gesture&&panel.open&&!candidate&&method.value==='color'&&!gesture.inputActive)armFill();
     }
   }
   function enqueueDirect(points:readonly Point[]){

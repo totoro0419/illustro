@@ -3,7 +3,8 @@ const clamp = (value, minimum = 0, maximum = 1) => Math.max(minimum, Math.min(ma
 // Operate in screen pixels so the same hand movement gets the same correction
 // at different zoom levels. Keep the original timestamps and brush sensors.
 export class FreehandPath {
-  constructor(scale, constant, fast, speedMode) {
+  constructor(scale, constant, fast, speedMode, strong = false) {
+    this.recent = strong ? [] : null;
     this.scale = scale;
     this.constant = constant;
     this.fast = speedMode === 'reduce' ? -fast : fast;
@@ -44,6 +45,7 @@ export class FreehandPath {
     const pace = clamp(travelSpeed / .95);
     const strength = this.strength = clamp(this.constant + this.fast * pace);
     if (!strength || corner) {
+      if (this.recent) this.recent.length = 0;
       this.x = this.trendX = point.x;
       this.y = this.trendY = point.y;
       return point;
@@ -51,9 +53,7 @@ export class FreehandPath {
 
     // Two time-based position averages estimate a trend without amplifying
     // the changes in direction between individual input points.
-    // Extend the high end without changing the default low correction.
-    const extra = clamp((strength - .72) / .28) ** 2;
-    const time = strength * (1 + 72 * (1 - pace) ** 2) + extra * (24 + 64 * (1-pace));
+    const time = strength * (1 + 72 * (1 - pace) ** 2);
     const weight = -Math.expm1(-dt / time);
     this.x += (point.x - this.x) * weight;
     this.y += (point.y - this.y) * weight;
@@ -68,9 +68,25 @@ export class FreehandPath {
       offsetX -= overshoot * ux;
       offsetY -= overshoot * uy;
     }
-    const bound = strength * (9 - 4 * pace) + extra * 13;
+    const bound = strength * (9 - 4 * pace);
     const limit = Math.min(1, bound / Math.max(1e-9, Math.hypot(offsetX, offsetY)));
-    return {...point, x: point.x - offsetX * limit / scale, y: point.y - offsetY * limit / scale};
+    const x = point.x - offsetX * limit / scale, y = point.y - offsetY * limit / scale;
+    // Only new strokes opt in. Average recent estimates during alternating
+    // motion, never delaying a steady approach, corner, or sparse fast arc.
+    if (this.recent) {
+      const history = this.recent;
+      history.push({x,y,t:point.t});
+      while (history.length > 7 || history[0].t < point.t - 56) history.shift();
+      const amount = clamp((strength-.7)/.3) ** 2 * clamp((this.activity-travelSpeed)*14) * (1-pace);
+      if (amount && history.length > 1) {
+        let ax = 0, ay = 0;
+        for (const p of history) { ax += p.x-x; ay += p.y-y; }
+        const gain = Math.min(amount / history.length, 4 / (scale * Math.max(1e-9,Math.hypot(ax,ay))));
+        const nx = x+ax*gain, ny = y+ay*gain;
+        if (Math.hypot(nx-point.x,ny-point.y)*scale <= 9) return {...point,x:nx,y:ny};
+      }
+    }
+    return {...point,x,y};
   }
 
   // Estimate the local curve from the two latest observed chords. The curve

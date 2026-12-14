@@ -80,6 +80,15 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     drawing?.setCanvasEditGesture(null);drawing?.previewArtworkGuides(null);drawing?.setPreferredGuide(preferred.checked?current()?.id??null:null);
     updateFields();
   }
+  async function place(){
+    const id=current()?.id??draftId;
+    drawing?.setCanvasEditGesture(null);
+    await store.save(preview(),'定規・ガイドを配置');
+    draftId=crypto.randomUUID();refresh();selected.value=id;selectGuide();
+    drawing?.setArtworkGuides(store.read());
+    output.textContent='配置しました。そのまま描けます。';
+  }
+  const savePlacement=()=>void place().catch(error=>{output.textContent=String(error);});
   const pick=button('キャンバスで配置',()=>{
     const ctx=api.context();
     if(!ctx)throw Error('作品を開いてください。');
@@ -94,7 +103,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
         if(kind.value==='ellipse'&&Math.abs(dy)>1)ry.value=String(Math.min(8192,px(Math.abs(dy))));
       }
       ctx.drawing.previewArtworkGuides(preview());
-      output.textContent='定規の位置を確認してから確定できます。';
+      savePlacement();
     });
   },output);
   function moveHandles(){
@@ -120,9 +129,9 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
             else ry.value=String(Math.min(8192,px(distance)));
           }
         }
-        ctx.drawing.previewArtworkGuides(preview());moveHandles();
+        ctx.drawing.previewArtworkGuides(preview());savePlacement();
       }}});
-    output.textContent='丸いハンドルを動かし、位置を確認してから確定してください。';
+    output.textContent='丸い点を動かすと位置や向きが変わります。';
   }
   function updateFields(){
     for(const [index,row] of position.entries()){
@@ -164,14 +173,12 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     try{drawing?.previewArtworkGuides(preview());}catch(error){output.textContent=(error as Error).message;}
   });
   panel.addEventListener('toggle',()=>{
-    if(panel.open)refresh();else{drawing?.setCanvasEditGesture(null);drawing?.previewArtworkGuides(null);}
+    if(panel.open)refresh();else drawing?.previewArtworkGuides(null);
   });
-  panel.append(heading,fields,pick,button('位置・向きのハンドルを動かす',moveHandles,output),
-    toolConfirmation(button('定規を確定',async()=>{
-      const id=current()?.id??draftId;
-      await store.save(preview(),'定規・ガイドを配置');
-      draftId=crypto.randomUUID();refresh();selected.value=id;selectGuide();output.textContent='作品に定規を保存しました。';
-    },output),'apply'),
+  const direct=document.getElementById('guideEnabled')!.closest('details')!;
+  direct.open=true;
+  panel.append(heading,direct,pick,button('位置・向きのハンドルを動かす',moveHandles,output),fields,
+    button('入力した位置に配置',place,output),
     toolConfirmation(button('配置を取り消す',()=>{drawing?.setCanvasEditGesture(null);selectGuide();},output),'cancel'),
     button('定規を削除',async()=>{
       const id=current()?.id;

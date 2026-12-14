@@ -1,3 +1,4 @@
+import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {parseCube,readDisplacementImage} from './imageEffectResources';
 import type {PixelLayerMask} from '@illustro/core';
@@ -76,6 +77,7 @@ function showPreview(canvas:HTMLCanvasElement,source:Uint8Array|Uint8ClampedArra
 }
 
 export function installRasterEffects(host:HTMLElement,api:{
+  preview:(image:ImageData|null)=>void;
   capture:(edit:boolean,explicitMasks?:boolean)=>Promise<EffectCapture>;selectionMask:()=>PixelLayerMask|null;bake:(copy:boolean,composite?:boolean)=>Promise<boolean>;
 }){
   const panel=document.createElement('details');
@@ -99,7 +101,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     for(const [kind,effect] of Object.entries(effects))group.append(new Option(effect.label,kind));
     choose.append(group);
   }
-  labelledField(controls,'追加する効果',choose);
+  labelledField(controls,'選択中の効果',choose);
   let steps:EffectStep[]=[newEffect('gaussian')],selected=0,session:EffectCapture|null=null;
   let running:AbortController|null=null,result:Result|null=null,applying=false;
   let curve:ReturnType<typeof installToneCurvePanel>|null=null,lastCompared:EffectCapture|null=null,dragFrom:number|null=null;
@@ -121,8 +123,31 @@ export function installRasterEffects(host:HTMLElement,api:{
     result=null;lastCompared=null;comparison.hidden=true;after.hidden=false;samplePointer=null;
     before.width=after.width=1;
   }
-  function invalidate(){
-    running?.abort();clearResult();
+  let timer=0,revision=0;
+  const draft=editSession(panel,async()=>{
+    clearTimeout(timer);revision++;running?.abort();running=null;
+    applying=true;
+    try{
+      const ready=await calculate();if(!ready)throw Error('効果の計算を中止しました。');
+      await ready.capture.apply(ready.pixels,[...steps]);
+      session=null;clearResult();api.preview(null);
+      status.textContent='レイヤーに反映しました。取り消しや設定の再編集ができます。';
+    }finally{applying=false;}
+  },status);
+  function invalidate(dirty=true){
+    running?.abort();running=null;clearResult();clearTimeout(timer);
+    const ticket=++revision;
+    if(!dirty||!panel.open||applying){draft.cancel();api.preview(null);return;}
+    draft.mark();
+    timer=window.setTimeout(async()=>{
+      try{
+        const ready=await calculate();
+        if(!ready||ticket!==revision||!panel.open)return;
+        const {width,height}=ready.capture;
+        api.preview(new ImageData(new Uint8ClampedArray(ready.pixels.buffer as ArrayBuffer,ready.pixels.byteOffset,ready.pixels.length),width,height));
+        status.textContent='キャンバスにプレビュー中です。編集を終えると反映されます。';
+      }catch(error){if(ticket===revision){api.preview(null);status.textContent=error instanceof Error?error.message:String(error);}}
+    },110);
   }
   function moveStep(from:number,to:number){
     if(from===to||!steps[from]||!steps[to])return;
@@ -161,7 +186,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       curve=installToneCurvePanel(parameters,step,edited=>{
         const current=steps[index];
         if(!current||current.kind!=='curves')return;
-        steps[index]={...current,values:edited.values,curve:edited.curve!};running?.abort();result=null;
+        steps[index]={...current,values:edited.values,curve:edited.curve!};invalidate();
         if(lastCompared){after.hidden=true;status.textContent='カーブを調整しました。前後を比較して更新できます。';}
       },status);
     }else definition.parameters.forEach((param,index)=>{
@@ -235,7 +260,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     if(parameters.querySelector('input:invalid')||[...parameters.querySelectorAll<HTMLInputElement>('input[type=number]')].some(field=>!field.value))
       throw Error('効果の設定値を確認してください。');
     if(result?.capture.valid())return result;
-    const abort=new AbortController();running=abort;cancel.disabled=false;
+    const abort=new AbortController();running=abort;cancel.disabled=false;panel.ariaBusy='true';
     const snapshot=[...steps];
     try{
       status.textContent='レイヤーの画素を取得しています。';
@@ -248,8 +273,16 @@ export function installRasterEffects(host:HTMLElement,api:{
       if(!capture.valid())throw Error('計算中に対象が変わりました。');
       return result={capture,pixels};
     }catch(error){if(!abort.signal.aborted)throw error;return null;}
-    finally{running=null;cancel.disabled=true;}
+    finally{if(running===abort||!running){running=null;cancel.disabled=!draft.dirty();panel.ariaBusy='false';}}
   }
+  choose.value=steps[0]!.kind;
+  choose.onchange=()=>{
+    if(applying)return;
+    const next=newEffect(choose.value as RasterEffect);
+    if(selected<0||!steps.length){steps=[next];selected=0;}
+    else steps[selected]=next;
+    invalidate();refresh();
+  };
   const add=button('効果を追加',()=>{
     if(steps.length>=8)throw Error('効果は8個まで組み合わせられます。');
     steps.push(newEffect(choose.value as RasterEffect));selected=steps.length-1;invalidate();refresh();
@@ -262,7 +295,7 @@ export function installRasterEffects(host:HTMLElement,api:{
   const edit=button('保存した設定を開く',async()=>{
     if(applying||running)return;
     const capture=await api.capture(true);
-    session=capture;steps=[...capture.steps];selected=0;invalidate();refresh();
+    session=capture;steps=[...capture.steps];selected=0;invalidate(false);refresh();
     status.textContent=capture.name+'の効果設定を開きました。';
   },status);
   const compare=button('前後を比較',async()=>{
@@ -295,42 +328,32 @@ export function installRasterEffects(host:HTMLElement,api:{
     else sampleImage(event);
   };
   before.onlostpointercapture=()=>{samplePointer=null;curve?.release();};
-  const cancel=button('計算を中止',()=>{invalidate();status.textContent='計算を中止しました。';},status);
+  const cancel=button('変更を取り消す',()=>{invalidate(false);status.textContent='計算を中止しました。';},status);
   cancel.disabled=true;
-  const apply=button('レイヤーに適用',async()=>{
-    if(applying||running)return;
-    applying=true;
-    try{
-      const ready=await calculate();if(!ready)return;
-      await ready.capture.apply(ready.pixels,[...steps]);
-      session=null;invalidate();
-      status.textContent='レイヤーに反映しました。取り消しや設定の再編集ができます。';
-    }finally{applying=false;}
-  },status);
   const bake=button('効果を画素に固定',async()=>{
     if(applying||running)return;
     if(!await api.bake(false))return;
-    session=null;invalidate();status.textContent='現在の見た目を画素として固定しました。';
+    session=null;invalidate(false);status.textContent='現在の見た目を画素として固定しました。';
   },status);
   const bakeCopy=button('元を残して固定コピーを作る',async()=>{
     if(applying||running||!await api.bake(true))return;
-    session=null;invalidate();status.textContent='元の効果を保ち、同じ画素の非表示コピーを作りました。';
+    session=null;invalidate(false);status.textContent='元の効果を保ち、同じ画素の非表示コピーを作りました。';
   },status);
   const bakeComposite=button('マスク・合成を含めて外観を固定',async()=>{
     if(applying||running||!await api.bake(true,true))return;
-    session=null;invalidate();status.textContent='作品全体の外観を固定したコピーを作りました。';
+    session=null;invalidate(false);status.textContent='作品全体の外観を固定したコピーを作りました。';
   },status);
   controls.append(add,fresh,edit);
   const actions=document.createElement('div');actions.className='box-actions';
   actions.append(compare,bakeCopy,bake,bakeComposite);
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
-  confirmation.append(toolConfirmation(cancel,'cancel'),toolConfirmation(apply,'apply'));
+  confirmation.append(cancel);
   const results=document.createElement('section');results.className='tool-comparison-results';
   const resultsTitle=document.createElement('h4');resultsTitle.textContent='補正の前後を見比べる';
   results.setAttribute('aria-label',resultsTitle.textContent);
   results.append(resultsTitle,comparison);
   panel.append(title,results,controls,recipe,parameters,actions,status,confirmation);
-  panel.addEventListener('toggle',()=>{if(!panel.open){session=null;invalidate();}});
+  panel.addEventListener('toggle',()=>{if(!panel.open&&!applying&&!draft.dirty()){session=null;invalidate(false);}});
   host.append(panel);refresh();
   return {open:(kind?:RasterEffect)=>{
     panel.open=true;
