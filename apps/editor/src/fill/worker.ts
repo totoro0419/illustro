@@ -75,16 +75,19 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
       post.postMessage(result,[result.pixels.buffer,result.mask.alpha.buffer]);
       return;
     }
+    const started=performance.now();
     let graph=data.graph;
     if(!graph&&(settings.method==='line'||settings.method==='lasso-closed')){
       graph=regions(source,width,height,settings,data.sourceId);
     }
     const repairs=graph??(settings.method==='color'&&settings.contiguous&&settings.gap
       ?fillBoundaries(source,width,height,settings.tolerance,settings.gap):null);
+    const classified=performance.now();
     const mask=fillMask(source,width,height,settings,data.points,graph,data.selection,repairs?.bridges,data.target);
     if(data.output==='selection'){
       post.postMessage({mask},[mask.alpha.buffer as ArrayBuffer]);return;
     }
+    const masked=performance.now();
     const skipOutput=!data.diagnostics&&fillGuaranteedUnchanged(mask,settings,data.alphaLocked,data.target);
     const pixels=skipOutput?null:colorMask(data.target,mask,settings,data.alphaLocked);
     const changed=pixels!==null&&hasFillPixelChanges(pixels,data.target,mask);
@@ -98,6 +101,7 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
       diagnostics={remaining,bridges};
       transfer.push(remaining.buffer as ArrayBuffer,bridges.buffer);
     }
-    post.postMessage({pixels:changed?pixels:null,mask,diagnostics},transfer);
+    post.postMessage({pixels:changed?pixels:null,mask,diagnostics,
+      timings:{classify:classified-started,mask:masked-classified,color:performance.now()-masked}},transfer);
   }catch(error){self.postMessage({error:error instanceof Error?error.message:String(error)});}
 };

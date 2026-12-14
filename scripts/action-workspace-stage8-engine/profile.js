@@ -1,5 +1,9 @@
 // Aggregate synchronous API costs separately from asynchronous worker latency.
 window.costs={}
+performance.mark('illustro-profile')
+new PerformanceObserver(list=>{
+ for(const m of list.getEntries())if(m.name==='fill-stage-and-commit')add(m.name,m.duration)
+}).observe({entryTypes:['measure']})
 const add=(key,elapsed)=>{
  const row=costs[key]??={count:0,ms:0}
  row.count++;row.ms+=Math.round(elapsed*10)/10
@@ -21,7 +25,10 @@ Worker.prototype.postMessage=function(data,...rest){
  const key=data?.method||data?.type||data?.kind||Object.keys(data||{}).slice(0,2).join(',')
  const t=performance.now()
  if(data?.method&&data.request)this.addEventListener('message',function reply(e){if(e.data.request===data.request){add('rpc '+key,performance.now()-t);this.removeEventListener('message',reply)}})
- else if(!data?.method&&key!=='live-end')this.addEventListener('message',()=>add('worker '+key,performance.now()-t),{once:true})
+ else if(!data?.method&&key!=='live-end')this.addEventListener('message',e=>{
+  add('worker '+key,performance.now()-t)
+  if(key==='fill')for(const [name,ms] of Object.entries(e.data?.timings||{}))add('fill '+name,ms)
+ },{once:true})
  const value=send.call(this,data,...rest)
  add('send '+key,performance.now()-t)
  return value

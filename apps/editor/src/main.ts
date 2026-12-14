@@ -4205,6 +4205,25 @@ exportSeparateLayers.onclick=async()=>{
   }catch(error){byId('exportStatus').textContent=error instanceof Error?error.message:String(error);}
 };
 byId<HTMLButtonElement>('exportCancel').onclick=()=>{if(!exportBusy)exportDialog.close();};
+// Freeze the committed raster, never the display canvas. Bound readback
+// memory and retain deterministic replay on unsupported/complex scenes.
+async function liveSnapshot(doc:CoreDocument,drawing:BrushSurface,solo?:LayerId):Promise<FrozenExport|null>{
+  const revision=doc.head,root=doc.root,{width,height}=root;
+  if(drawing.backend!=='WebGL2'||drawing.busy||drawing.hasUncommittedInput||root.colorProfileId!=='srgb'||width*height<262144)return null;
+  const layers=captureExportLayers(root,solo);
+  if(layers.some(l=>l.clipSurfaceId||l.mask||l.isolation||l.blend?.effect?.enabled||l.blend?.adjustment||l.blend?.gradientMap))return null;
+  const plan=doc.rasterReplayPlan(revision);
+  if(plan.followsGeometry)return null;
+  const occupied=new Set(plan.seededLayers);
+  for(const op of plan.operations)if(op.kind==='brush.stroke'&&op.targetEntityIds[0])occupied.add(op.targetEntityIds[0]);
+  const ids=root.rootLayerIds.filter(id=>occupied.has(id)&&(!solo||id===solo)&&!root.getLayer(id).baseColor);
+  if(!ids.length||width*height*4*ids.length>128*1024*1024)return null;
+  const images=await drawing.captureDocumentLayers(new Set(ids));
+  if(doc.head!==revision||surface!==drawing||drawing.busy||drawing.hasUncommittedInput)throw Error('作品が変わったため、もう一度実行してください。');
+  return {revision,width,height,name:root.name,colorProfileId:root.colorProfileId,layers,strokes:[],
+    basePixels:ids.map(id=>({surfaceId:root.getLayer(id).surface.descriptor.surfaceId,pixels:images.get(id)!}))};
+}
+
 async function captureRasterExport(){
   const artwork=controller.document,format=exportFormat.value as ImageFormat,quality=exportQuality.valueAsNumber/100;
   const scope=byId<HTMLSelectElement>('exportLayerScope').value;
@@ -4226,7 +4245,8 @@ async function captureRasterExport(){
     pngMetadata:{includeIcc:exportIncludeIcc.checked,...(position?{position}:{}),...(exportIncludeIcc.checked&&outputIcc?{iccProfile:outputIcc}:{}),
       ...(byId<HTMLInputElement>('exportIncludeAuthor').checked?{author:artwork.root.info.author}:{}),
       copyright:byId<HTMLInputElement>('exportCopyright').value}};
-  return {fixed:captureExport(artwork,layer),format,quality,options};
+  const fixed=drawing?await liveSnapshot(artwork,drawing,layer):null;
+  return {fixed:fixed??captureExport(artwork,layer),format,quality,options};
 }
 const compareRaster=byId<HTMLButtonElement>('exportCompareRaster'),runRaster=byId<HTMLButtonElement>('exportRun');
 compareRaster.onclick=async()=>{
@@ -5014,7 +5034,7 @@ document.querySelector('#referenceBoxBody')?.closest('.workspace-box')?.querySel
 
 // C06: copy/cut/paste operate through real Core transactions and one history step.
 const c06Clipboard=new ArtworkClipboard();
-async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'|'read'>){
+async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'|'read'|'style'>){
   const drawing=surface,artwork=controller.document;
   if(!drawing||!documentReady||drawing.busy||drawing.inputActive||geometryBusy||historyPending||documentActivationPending)
     throw Error('描画や保存の処理が終わってから実行してください。');
@@ -5025,10 +5045,14 @@ async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'
     const head=artwork.head;
     const result=await action(drawing);
     if(drawing!==surface||artwork!==controller.document)throw Error('作品が切り替わったため中止しました。');
-    if(result==='edit'){
+    if(result==='edit'||result==='style'){
       if(head===artwork.head)throw Error('編集内容が作品に反映されませんでした。');
       queueLatestCommit();checkpointNeedsFullSeed=true;
-      await drawing.restoreDocumentProjection(undefined,head);
+      if(result==='style'){
+        drawing.discardRedoProjection();
+        drawing.syncLayerStack();
+        await drawing.finishStyleChange();
+      }else await drawing.restoreDocumentProjection(undefined,head);
       renderLayers();updateHistoryButtons();updateQa();
     }
   }finally{
@@ -5596,6 +5620,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
     return 'read';
   });
   if(!pixels)throw Error('変形する絵を読み込めません。');
+  const initialRaster=!saved&&target!=='boundary'?pixels:null;
   const bounds=saved?.bounds??(selection?boundsOfSelection(selection):alphaBounds(pixels,width,height))??{x:0,y:0,width,height};
   const linkedMask=Boolean((saved?saved.linkedMask:target==='layer')&&layer.vectorMask&&layer.vectorMask.linked!==false);
   const replacementOpacity=transformPreviewReplacementOpacity(artwork.root,layer.id,target);
@@ -5678,6 +5703,10 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         if(mask)tx.setVectorLayerMask(layer.id,mask);
         if(editedOriginal)tx.replaceDeformationOriginal(layer.id,editedOriginal,original.vectorMask??null);
         controller.lastPersistenceHandoff=tx.commit().persistence;
+        if(initialRaster&&!mask&&!editedOriginal&&pixels instanceof Uint8ClampedArray){
+          const delta=fillTiles(initialRaster,pixels,width,height);
+          if(delta)drawing.rememberRasterChange(head,artwork.head,layer.surface.descriptor.surfaceId,delta);
+        }
         if(moved&&activeSelection){
           c06Selection?.replaceActive(moved);
           selectionMoves.set(artwork.head,{before:new WeakRef(activeSelection),after:new WeakRef(moved)});
@@ -5840,6 +5869,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(applied?!canAdjust():!valid())throw Error('作品が変わったため塗りを取り消しました。');
         const tx=applied?artwork.beginAdjustment(applied.revision,'調整した塗りつぶし'):artwork.begin('塗りつぶす');
         const id=destination==='active'?layer.id:tx.addRasterSnapshotAbove(layer.id,pixels,hints?'色指示の彩色':fillLayerName(destination,color),false,true,destination==='under');
+        const measure=performance.now();
         const delta=target&&!applied&&!hints&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1'
           ?fillTiles(target,pixels,width,height):undefined;
         if(delta)tx.patchLayerRasterTiles(id,delta.blocks,delta.next);
@@ -5847,7 +5877,9 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(hints)tx.setLineRegions(hints.id,hints.recipe);
         const receipt=tx.commit();
         controller.lastPersistenceHandoff=receipt.persistence;
-        if(delta)drawing.rememberFill(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
+        if(performance.getEntriesByName('illustro-profile').length)
+          performance.measure('fill-stage-and-commit',{start:measure});
+        if(delta)drawing.rememberRasterChange(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
         controller.selectLayer(id);applied={revision:receipt.revision.id,id};
         return 'edit';
         });
@@ -6030,6 +6062,10 @@ const rasterEffectPanel=installRasterEffects(byId('effectsBoxBody'),{
         const savedMask=saved?.mask??(mask?selectionAsLayerMask(mask):null);
         tx.replaceLayerRaster(layer.id,result,source,undefined,undefined,{version:1,steps,mask:savedMask});
         controller.lastPersistenceHandoff=tx.commit().persistence;
+        if(source===head){
+          const delta=fillTiles(pixels,result,width,height);
+          if(delta)drawing.rememberRasterChange(head,artwork.head,layer.surface.descriptor.surfaceId,delta);
+        }
         return 'edit';
       })};
   },
@@ -6184,7 +6220,7 @@ const adjustmentPanel=installAdjustmentPanel(byId('effectsBoxBody'),async edit=>
       if(useSelection&&scope)changed=tx.setVectorLayerMask(id,scope)||changed;
       if(!changed){tx.cancel();return 'read';}
       controller.lastPersistenceHandoff=tx.commit().persistence;
-      controller.selectLayer(id);return 'edit';
+      controller.selectLayer(id);return 'style';
     }),
   };
 });
@@ -6210,7 +6246,9 @@ const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
     const {width,height}=root;
     const selection=c06Selection?.active();
     const mask=edit?layer.vectorMask??null:selection?selectionAsLayerMask(selection):null;
-    const frozen=captureExport(artwork,undefined,revision);
+    const live=await liveSnapshot(artwork,drawing);
+    signal.throwIfAborted();
+    const frozen=live??captureExport(artwork,undefined,revision);
     const at=frozen.layers.findIndex(item=>item.surfaceId===layer.surface.descriptor.surfaceId);
     const groups=frozen.layers[at]?.isolation??[];
     const layers=frozen.layers.slice(0,at+(edit?0:1))
@@ -6230,7 +6268,8 @@ const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
     let direct:Uint8Array|undefined;
     await withClipboardAccess(async active=>{
       signal.throwIfAborted();
-      if(single&&!active.hasUncommittedInput)direct=(await active.captureDocumentLayers(new Set([single]))).get(single);
+      if(single&&live)direct=live.basePixels?.find(b=>b.surfaceId===only?.surfaceId)?.pixels;
+      else if(single&&!active.hasUncommittedInput)direct=(await active.captureDocumentLayers(new Set([single]))).get(single);
       return 'read';
     });
     signal.throwIfAborted();
@@ -6272,7 +6311,7 @@ const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
         }
         controller.lastPersistenceHandoff=tx.commit().persistence;
         controller.selectLayer(id);
-        return 'edit';
+        return 'style';
       })
     };
   }

@@ -6,6 +6,7 @@ def run(b,url,n):
  expect.set_options(timeout=90000)
  p=b.new_page(viewport={'width':1440,'height':900},locale='ja-JP')
  if os.getenv('PROFILE'):p.add_init_script(path=os.path.join(os.path.dirname(__file__),'profile.js'))
+ if os.getenv('ROUNDTRIP'):p.add_init_script('''window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle("test.illustro",{create:true})''')
  p.on('pageerror' ,lambda e:print(e,file=sys.stderr))
  p.set_default_timeout(90000)
  c=p.click;l=p.locator
@@ -37,6 +38,10 @@ def run(b,url,n):
  report('create',start)
  c('#studioLayerTarget')
  for i in range(12):
+  if i==11 and os.getenv('MULTI'):
+   tool('paint');drag([(332,300),(663,314)])
+   expect(l('#studioStroke')).to_be_visible()
+   p.wait_for_timeout(1200);c('#studioLayerTarget')
   c('#addLayerPage')
   expect(l('#layerPageList [data-layer-drop]')).to_have_count(i+2)
  tool('paint')
@@ -62,6 +67,13 @@ def run(b,url,n):
   report(key,start)
   if before:
    out=png()
+   if key=='loop' and os.getenv('ROUNDTRIP'):
+    c('#save')
+    expect(l('#status')).to_contain_text('保存先の内容を確認済み')
+    c('#home');c('#ihNavWorks');c('.ih-work-preview')
+    p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
+    assert png().tobytes()==out.tobytes()
+    print('saved, library reopened, pixel match')
    bounds=before.getchannel('A').getbbox()
    assert bounds
    x,y,X,Y=bounds
@@ -132,7 +144,12 @@ def run(b,url,n):
   p.wait_for_function("!document.querySelector('.gradient-map-editor').inert")
   rail.click(position={'x':95,'y':20})
   expect(rail.locator('button')).to_have_count(3);report('gradientReadyAndAdd',start)
+  start=time.monotonic()
+  old=l('#canvas').get_attribute('data-revision-id')
   tool('paint')
+  expect(l('#canvas')).not_to_have_attribute('data-revision-id',old)
+  expect(l('#undo')).to_be_enabled()
+  report('gradientCommitControl',start)
  except Exception:
   print(l('#status').text_content(),l('[data-tool-panel=smartFill] output').all_text_contents(),file=sys.stderr);raise
  finally:p.context.close()

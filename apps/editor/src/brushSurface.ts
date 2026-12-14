@@ -1560,7 +1560,7 @@ export class BrushSurface{
     return pixels;
   }
   private fillPair?:{from:RevisionId;to:RevisionId;surfaceId:string;delta:NonNullable<ReturnType<typeof import('./fill/tileHistory').fillTiles>>};
-  rememberFill(from:RevisionId,to:RevisionId,surfaceId:string,delta:NonNullable<ReturnType<typeof import('./fill/tileHistory').fillTiles>>){
+  rememberRasterChange(from:RevisionId,to:RevisionId,surfaceId:string,delta:NonNullable<ReturnType<typeof import('./fill/tileHistory').fillTiles>>){
     this.fillPair={from,to,surfaceId,delta};
   }
   async captureDocumentLayers(ids?:ReadonlySet<LayerId>,duringFill=false){if(!this.renderer||(duringFill?this.pointer!==null||this.finishing||this.historySyncing||this.hasPendingStrokes:this.busy))throw new Error('画像を変更できません。描画終了後に操作してください。');
@@ -1675,6 +1675,7 @@ export class BrushSurface{
     }if(seen.size!==expected.size)return null;return cache;
   }
   syncLayerStack(){const keys=this.surfaceKeys();this.renderer?.setSurfaceStack(keys);this.session?.setSurfaceStack(keys);this.syncLayerStyles();}
+  async finishStyleChange(){await this.renderer?.drain();}
   discardRedoProjection(){this.handoff?.discardRedo();this.session?.discardRedo();}
   private soloLayerId:LayerId|null=null;
   get inspectedLayer(){
