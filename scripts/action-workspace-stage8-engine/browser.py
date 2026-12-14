@@ -86,7 +86,25 @@ def run(b,url,n):
    expect(l('.c06-selection-notice')).to_contain_text('選択中')
    print('held ellipse')
    return
-  if mode!='effects':
+  if mode=='rotate':
+   for angle in ('24','0'):
+    tool('adjust');cmd('transform')
+    panel=l('[data-tool-panel=transform]')
+    field=panel.get_by_label('角度（°）',exact=True)
+    field.wait_for()
+    print('previous angle',field.input_value())
+    if angle=='0':assert float(field.input_value())==24
+    start=time.monotonic();field.fill(angle);field.press('Tab')
+    p.wait_for_function("document.querySelector('.surface canvas[aria-hidden=true]')!==null",timeout=8000)
+    report('rotationOverlay',start)
+    start=time.monotonic();tool('paint')
+    expect(panel).to_contain_text('変形を適用しました。')
+    report('rotationCommit',start)
+    p.wait_for_timeout(500)
+   assert before.tobytes()==png().tobytes()
+   print('restored original pixels')
+   return
+  if mode not in ('effects','reedit'):
    fill('tap',[(425,400)])
    fill('cross',[(420,400),(630,400)])
    fill('loop',[(330,300),(730,300),(730,540),(330,540),(330,300)])
@@ -97,6 +115,15 @@ def run(b,url,n):
   expect(effect).to_contain_text('プレビュー中',timeout=90000);report('gaussianPreview',start)
   start=time.monotonic();tool('paint')
   expect(effect).to_contain_text('レイヤーに反映しました',timeout=90000);report('gaussianCommit',start)
+  if mode=='reedit':
+   tool('adjust');cmd('filters')
+   effect.get_by_role('button',name='保存した設定を開く',exact=True).click()
+   expect(effect).to_contain_text('の効果設定を開きました')
+   field=effect.get_by_label('半径（px）',exact=True)
+   for r in ['3','8','4','6']:field.fill(r)
+   expect(effect).to_contain_text('プレビュー中')
+   tool('paint');expect(effect).to_contain_text('レイヤーに反映しました')
+   print('reedited')
   history('undo');history('redo');history('undo')
   tool('adjust');start=time.monotonic();cmd('gradientMap')
   rail=l('.gradient-map-track');rail.wait_for();report('gradientControls',start)
