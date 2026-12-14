@@ -46,7 +46,7 @@ const defaults:readonly GradientStop[]=[
 
 export function installGradientMapPanel(host:HTMLElement,api:{
   preview:(image:ImageData|null)=>void;
-  capture:(edit:boolean)=>Promise<GradientMapDraft>;
+  capture:(edit:boolean,signal:AbortSignal)=>Promise<GradientMapDraft>;
   storeColors:(colors:readonly string[])=>void;
 }){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.editPanel='gradient-map';
@@ -149,7 +149,8 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     await current.apply(data());
     if(draft===current){close();status.textContent='色の調整を作品に反映しました。';}
   },status);
-  const changed=()=>{session.mark();refresh();};
+  let frame=0,loading:AbortController|undefined;
+  const changed=()=>{session.mark();if(!frame)frame=requestAnimationFrame(()=>{frame=0;refresh();});};
   const positionAt=(event:PointerEvent)=>{
     const rect=track.getBoundingClientRect();
     return Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
@@ -242,7 +243,15 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     const id=++sequence;
     panel.append(status);status.textContent='元の絵を読み込んでいます。';
     editor.hidden=true;showSettings.hidden=true;settings.show(false);draft=null;exactLabel.hidden=true;exactPreview.hidden=true;
-    const next=await api.capture(edit);
+    loading?.abort();
+    const controller=loading=new AbortController();
+    await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+    if(id!==sequence)return;
+    const next=await api.capture(edit,controller.signal).catch(error=>{
+      if(!controller.signal.aborted)throw error;
+      return null;
+    });
+    if(!next)return;
     if(id!==sequence)return;
     draft=next;
     selectedStop=0;stops=[...(next.map?.stops??defaults)];levels.value=String(next.map?.levels??256);
@@ -250,6 +259,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     renderStops();editor.hidden=false;if(!edit)session.mark();showSettings.hidden=false;finish.before(status);settings.show(true);refresh();
   }
   const close=()=>{
+    loading?.abort();loading=undefined;cancelAnimationFrame(frame);frame=0;
     session.cancel();api.preview(null);sequence++;draft=null;editor.hidden=true;showSettings.hidden=true;settings.show(false);exactLabel.hidden=true;exactPreview.hidden=true;
     panel.append(status);
   };

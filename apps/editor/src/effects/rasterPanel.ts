@@ -125,12 +125,12 @@ export function installRasterEffects(host:HTMLElement,api:{
   }
   let timer=0,revision=0;
   const draft=editSession(panel,async()=>{
-    clearTimeout(timer);revision++;running?.abort();running=null;
+    clearTimeout(timer);revision++;
     applying=true;
     try{
       const ready=await calculate();if(!ready)throw Error('効果の計算を中止しました。');
       await ready.capture.apply(ready.pixels,[...steps]);
-      session=null;clearResult();api.preview(null);cancel.disabled=true;
+      cached=null;session=null;clearResult();api.preview(null);cancel.disabled=true;
       status.textContent='レイヤーに反映しました。取り消しや設定の再編集ができます。';
     }finally{applying=false;}
   },status);
@@ -138,7 +138,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     running?.abort();running=null;clearResult();clearTimeout(timer);
     const ticket=++revision;
     if(!dirty||!panel.open||applying||!steps.some(step=>step.enabled&&step.strength>0)){
-      draft.cancel();api.preview(null);cancel.disabled=true;return;
+      cached=null;draft.cancel();api.preview(null);cancel.disabled=true;return;
     }
     cancel.disabled=false;
     draft.mark();
@@ -255,7 +255,15 @@ export function installRasterEffects(host:HTMLElement,api:{
       if(strength.validity.valid&&Number.isFinite(strength.valueAsNumber))steps[selected]={...steps[selected]!,strength:strength.valueAsNumber};
     };
   }
-  async function calculate(){
+  let pending:Promise<Result|null>|null=null;
+  let cached:{explicit:boolean;capture:EffectCapture}|null=null;
+  function calculate(){
+    if(pending&&running)return pending;
+    const promise=compute().finally(()=>{if(pending===promise)pending=null;});
+    pending=promise;
+    return promise;
+  }
+  async function compute(){
     if(running)return null;
     if(!steps.some(step=>step.enabled&&step.strength>0))throw Error('少なくとも1つの効果を有効にしてください。');
     if(steps.some(step=>step.enabled&&step.strength>0&&(step.kind==='lut'||step.kind==='displace')&&!step.resource))
@@ -267,9 +275,11 @@ export function installRasterEffects(host:HTMLElement,api:{
     const snapshot=[...steps];
     try{
       status.textContent='レイヤーの画素を取得しています。';
-      const capture=session??await api.capture(false,snapshot.some(step=>step.mask));
+      const explicit=snapshot.some(step=>step.mask);
+      const capture=session??(cached?.explicit===explicit&&cached.capture.valid()?cached.capture:await api.capture(false,explicit));
       abort.signal.throwIfAborted();
       if(!capture.valid())throw Error('対象が変わりました。「新しい効果」から開き直してください。');
+      if(!session)cached={explicit,capture};
       status.textContent='効果を計算しています。';
       const {source,width,height,mask,alphaLocked}=capture;
       const pixels=await runEffect({source,width,height,mask,alphaLocked,steps:snapshot},abort.signal);

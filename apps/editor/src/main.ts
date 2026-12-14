@@ -1,3 +1,4 @@
+import {gradientRender} from './artwork/gradientRender';
 import {transformTargetIsCurrent} from './transform/sessionValidity';
 import {translateUi,uiLocale} from './ui/language';
 import {previewLegacyMacro} from './ui/legacyMacroPreview';
@@ -6192,7 +6193,7 @@ c04Commands.registerProvider(()=>[{
 const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
   preview:image=>surface?.showArtworkPreview(image,true),
   storeColors:colors=>foreground.addSwatches(colors.map(color=>fromHex(color)!)),
-  capture:async edit=>{
+  capture:async (edit,signal)=>{
     const artwork=controller.document,revision=artwork.head,root=artwork.root,layer=controller.selectedLayer,drawing=surface;
     if(!drawing||!documentReady)throw Error('作品を開いてください。');
     const map=edit?layer.blend?.gradientMap??null:null;
@@ -6210,10 +6211,10 @@ const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
       .map(item=>item.isolation?{...item,isolation:item.isolation.slice(groups.length)}:item);
     const ids=new Set(layers.map(item=>item.surfaceId));
     await withClipboardAccess(async()=>'read');
-    const input=await renderFrozenArtwork({...frozen,layers,
+    const input=await gradientRender({...frozen,layers,
       ...(frozen.basePixels?{basePixels:frozen.basePixels.filter(item=>ids.has(item.surfaceId))}:{}),
       strokes:frozen.strokes.filter(item=>ids.has(item.surfaceId))
-    });
+    },signal);
     const valid=()=>surface===drawing&&controller.document===artwork&&artwork.head===revision&&controller.selectedLayer.id===layer.id;
     if(!valid())throw Error('作品が変わったため、調整を開き直してください。');
     const scale=Math.min(1,320/Math.max(width,height)),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));

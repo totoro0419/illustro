@@ -94,6 +94,10 @@ export function compositeLayer(destination:Uint8ClampedArray,source:Uint8Array|U
       blendArtworkPixel(destination,i,source,sa,blend,pixel%width+(shape!.originX??0),Math.floor(pixel/width)+(shape!.originY??0),effectCoverage);
       continue;
     }
+    if(sa===1){
+      destination[i]=source[i]!;destination[i+1]=source[i+1]!;destination[i+2]=source[i+2]!;destination[i+3]=255;
+      continue;
+    }
     const da=destination[i+3]!/255;
     const oa=sa+da*(1-sa),inva=da*(1-sa);
     destination[i]=Math.round((source[i]!*sa+destination[i]!*inva)/oa);
@@ -104,6 +108,7 @@ export function compositeLayer(destination:Uint8ClampedArray,source:Uint8Array|U
 }
 
 function createRenderCanvas(width:number,height:number):HTMLCanvasElement{
+  if(typeof document==='undefined')return new OffscreenCanvas(width,height) as unknown as HTMLCanvasElement;
   // Dedicated off-DOM canvas; neither the editor canvas nor its GPU context is accessed.
   return Object.assign(document.createElement('canvas'),{width,height});
 }
@@ -224,6 +229,13 @@ export async function compositeArtworkRegion(
     if(lookup){
       let table=tables.get(lookup);
       if(!table){table=map?gradientMapTable(map):adjustmentCube(adjustment!);tables.set(lookup,table);}
+      if(!layer.mask?.enabled&&!clip){
+        for(let i=0;i<length;i+=4){
+          if(map)mapGradientPixel(destination,i,table,map,x+(i/4)%width,y+Math.floor(i/4/width),layer.opacity);
+          else mapAdjustmentPixel(destination,i,table,layer.opacity);
+        }
+        continue;
+      }
       const cache=new Map<number,readonly [number|Uint8Array,number|Uint8Array]>();
       for(let row=0;row<height;row++)for(let col=0;col<width;col++){
         const px=x+col,py=y+row,tx=Math.floor(px/TILE),ty=Math.floor(py/TILE),key=ty*128+tx;
