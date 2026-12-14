@@ -143,6 +143,12 @@ jobs:
         run: |
           set -o pipefail
           python scripts/action-workspace-editor/layout-offline.py http://127.0.0.1:8193/illustro/action-workspace-editor/ "$GITHUB_SHA" |& tee evidence/layout-offline.log
+      - name: Check production handoffs, reference import and safe first stroke
+        run: |
+          set -euo pipefail
+          for scenario in drawing assets empty; do
+            python scripts/action-workspace-editor/production-flow.py http://127.0.0.1:8193/illustro/action-workspace-editor/ "$GITHUB_SHA" "$scenario" "$RUNNER_TEMP/line-fixture" |& tee "evidence/production-$scenario.log"
+          done
       - name: Preserve verified distribution
         uses: actions/upload-artifact@v4
         with:
@@ -214,7 +220,7 @@ jobs:
           paths=re.findall(r'(?:src|href)="(/illustro/action-workspace-editor/[^"]+)"',html)
           assert paths
           for path in paths:
-              assert urlopen(base+path,timeout=30).read()==root.joinpath(path.split('/action-workspace-editor/',1)[1]).read(),path
+              assert urlopen(base+path,timeout=30).read()==root.joinpath(path.split('/action-workspace-editor/',1)[1]).read_bytes(),path
           print('PASS live main assets byte match')
           PY
       - uses: actions/upload-artifact@v4
