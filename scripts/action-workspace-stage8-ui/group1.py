@@ -21,16 +21,65 @@ def check(browser, url, width, height, touch):
         assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.id)") == ["undo","redo","flipH","flipV","switchDrawingTool"]
         expect(l("#undo")).to_be_visible()
         expect(l("#redo")).to_be_visible()
-        for tool in ["paint","smartFill","selection","shapes","adjust"]:
-            p.click("[data-action-id="+tool+"]")
+        # Only one permanent header, and both former bottom buttons are gone.
+        expect(l("#studioActions")).to_have_count(0)
+        expect(l(".drawing-controls #studioDetail,.drawing-controls #viewActionsOpen")).to_have_count(0)
+        expect(l(".topbar #viewActionsOpen")).to_be_visible()
+        expect(l(".topbar #studioColor")).to_be_visible()
+        expect(l(".topbar #studioPanels")).to_be_visible()
+        expect(l(".topbar #commandSearchOpen")).to_be_visible()
+        expect(l(".topbar #studioLayerTarget")).to_be_visible()
+        assert l(".topbar").bounding_box()["height"]<=56
+        for id in ["studioLayerTarget","studioColor","viewActionsOpen","studioPanels","commandSearchOpen","studioSettings"]:
+            r=l("#"+id).bounding_box()
+            assert r and r["x"]>=0 and r["x"]+r["width"]<=width+1,(id,r)
+        p.click("#viewActionsOpen")
+        expect(l("#viewActions")).to_be_visible()
+        expect(l("#fitView")).to_be_visible()
+        expect(l("#c04FocusToggle")).to_be_visible()
+        p.click("#fitView")
+        p.keyboard.press("Escape")
+        p.click("#fileActionsOpen")
+        expect(l("#exportImage")).to_be_visible()
+        p.keyboard.press("Escape")
+        p.click("#studioPanels")
+        expect(l("#workspacePanelList")).to_be_visible()
+        l("#workspacePanelTitle").get_by_role("button",name="参考資料",exact=True).click()
+        expect(l("#rightDock")).to_have_attribute("data-panel","referenceBox")
+        expect(l("#studioPick")).to_be_visible()
+        p.click("#paint")
+        # Re-tapping a selected brush must open the brush settings, not reselect.
+        p.click("#paint")
+        expect(l("#rightDock")).to_have_attribute("data-panel","brushBox")
+        for tool in ["paint","smartFill","selection","shapes","studioEffects"]:
+            p.click("#"+tool)
             expect(l("#layerPage")).to_be_hidden()
             expect(l(".rail")).to_be_visible()
         p.click("#studioLayerTarget")
         expect(l("#layerPage")).to_be_visible()
         expect(l("#layerPageList .layer-entry").first).to_be_visible()
+        def aligned():
+            return p.evaluate("""() => {
+                const dock=document.querySelector('#rightDock').getBoundingClientRect();
+                const strip=document.querySelector('.fixed-workspace-actions').getBoundingClientRect();
+                const buttons=[...document.querySelectorAll('.fixed-workspace-actions > button')].map(b=>b.getBoundingClientRect().width);
+                return {width:dock.width,strip:strip.width,buttons};
+            }""")
+        p.wait_for_function("""() => Math.abs(document.querySelector('#rightDock').getBoundingClientRect().width-document.querySelector('.fixed-workspace-actions').getBoundingClientRect().width)<=2""")
+        g=aligned()
+        assert abs(g["width"]-g["strip"])<=2 and max(g["buttons"])-min(g["buttons"])<=1,g
+        if width>=1200:
+            # Real drag of the width control, not a manually assigned CSS value.
+            sep=l("#splitter").bounding_box()
+            if sep and sep["width"]>0:
+                x=sep["x"]+sep["width"]/2;y=sep["y"]+sep["height"]/2
+                p.mouse.move(x,y);p.mouse.down();p.mouse.move(x-45,y,steps=8);p.mouse.up()
+                p.wait_for_function("""() => Math.abs(document.querySelector('#rightDock').getBoundingClientRect().width-document.querySelector('.fixed-workspace-actions').getBoundingClientRect().width)<=2""")
+                g2=aligned()
+                assert g2["width"]>g["width"]+10,(g,g2)
         p.click("#closeLayerPage")
         expect(l("#layerPage")).to_be_hidden()
-        p.click("[data-action-id=paint]")
+        p.click("#paint")
         if touch and p.is_visible("#studioDismiss"):p.click("#studioDismiss")
         for id in ["flipH","flipV"]:
             expect(l("#"+id)).to_be_visible()
@@ -42,7 +91,7 @@ def check(browser, url, width, height, touch):
         expect(l("#erase")).to_have_attribute("aria-pressed","true")
         p.click("#switchDrawingTool")
         expect(l("#paint")).to_have_attribute("aria-pressed","true")
-        p.click("[data-action-id=paint]")
+        p.click("#paint")
         if width<1100 and p.is_visible("#studioDismiss"):p.click("#studioDismiss")
         canvas=l("#canvas")
         before=canvas.get_attribute("data-revision-id")
@@ -93,7 +142,7 @@ def check(browser, url, width, height, touch):
         l("#studioCornerReset").click()
         assert l(".fixed-workspace-actions > button").evaluate_all("bs=>bs.map(b=>b.id)")==["undo","redo","flipH","flipV","switchDrawingTool"]
         assert not errors,errors
-        print(f"PASS {width}x{height}: five corner actions, pen/eraser, settings, persistence, reset, layer visibility, layout")
+        print(f"PASS {width}x{height}: single header, view menu, panel list, tool detail, aligned five slots, corner settings and history")
     finally:
         p.close()
 
