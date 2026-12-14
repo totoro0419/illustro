@@ -88,8 +88,8 @@ export function installFloatingPanels():FloatingPanelService{
     suspended.delete(id);
     const current=box.getBoundingClientRect();
     if(!isFloat(box)){
-      const dock=document.getElementById('rightDock')?.getBoundingClientRect();
-      if(dock&&dock.width>0&&dock.height>0)lastDock.set(id,{x:dock.x,y:dock.y,width:dock.width,height:dock.height});
+      const dockRect=document.getElementById('rightDock')?.getBoundingClientRect();
+      if(dockRect&&dockRect.width>0&&dockRect.height>0)lastDock.set(id,{x:dockRect.x,y:dockRect.y,width:dockRect.width,height:dockRect.height});
       const slot=document.createElement('div');slot.className='c04-panel-placeholder';
       slot.dataset.placeholderFor=id;
       const title=box.querySelector('.box-name')?.textContent??'パネル';
@@ -111,7 +111,7 @@ export function installFloatingPanels():FloatingPanelService{
     if(persist)save();
     document.dispatchEvent(new Event('illustro:panel-placement-change'));
   }
-  type Magnet={x?:number;y?:number};
+  type Magnet={x?:number|undefined;y?:number|undefined};
   const hideGuides=()=>{guide.hidden=true;railGuide.hidden=true;};
   function showLine(axis:'x'|'y',at:number,from:number,to:number){
     railGuide.hidden=false;railGuide.dataset.axis=axis;
@@ -281,7 +281,8 @@ export function installFloatingPanels():FloatingPanelService{
     };
     document.addEventListener('pointerup',e=>finishGrip(e,false),true);
     document.addEventListener('pointercancel',e=>finishGrip(e,true),true);
-    grip.addEventListener('lostpointercapture',e=>{if(e.target===grip&&drag?.started)finishGrip(e,true);});
+    // Moving the grip to document.body may emit lostpointercapture for the
+    // old touch capture. The document pointerup/cancel handlers own finish.
     grip.addEventListener('keydown',e=>{
       if(!isFloat(box)||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
       const id=box.dataset.boxId??'',old=placements.get(id);if(!old)return;
