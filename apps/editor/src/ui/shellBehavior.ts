@@ -190,6 +190,9 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       if(keyboard)(id==='brushBox'?section.querySelector<HTMLElement>('.brush-catalog button')??section.querySelector<HTMLElement>('.box-toggle'):section.querySelector<HTMLElement>('.box-toggle'))?.focus({preventScroll:true});
     }
   }
+  document.addEventListener('illustro:panel-dock-request',event=>{
+    const id=(event as CustomEvent<string>).detail;if(typeof id==='string'&&boxId(id))openBox(id);
+  });
   const toggleWorkspace=(event:MouseEvent)=>{
     if(dockOpen){close(event.detail===0);return;}
     dockOpen=true;dockTrigger=event.currentTarget as HTMLElement;

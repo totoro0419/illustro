@@ -55,24 +55,66 @@ def check(browser,url,width,height,touch):
         tab=models.bounding_box()
         drag_at(tab["x"]+tab["width"]*.75,tab["y"]+tab["height"]/2,-tab["width"]*.5,0)
         expect(l("#colorModelHSL")).to_have_attribute("aria-selected","true")
-        # Panel heading drag and menu alternate; keep real contents and rail.
+        # Same centered three-dot control: short press opens the old menu,
+        # drag detaches, magnetic attraction moves and reconnects the panel.
         box=l("#colorBoxBody").locator("xpath=ancestor::*[contains(@class,'workspace-box')][1]")
-        heading=box.locator(".box-name");heading.scroll_into_view_if_needed()
-        b=heading.bounding_box()
-        drag_at(b["x"]+min(12,b["width"]/2),b["y"]+b["height"]/2,-min(180,max(45,width*.23)),12)
+        grip=box.locator(".box-more");grip.scroll_into_view_if_needed()
+        g=grip.bounding_box();r=box.bounding_box()
+        assert abs(g["x"]+g["width"]/2-r["x"]-r["width"]/2)<=3,(g,r)
+        menu=box.locator(".box-more-menu")
+        if touch:grip.tap()
+        else:grip.click()
+        expect(menu).to_be_visible()
+        expect(box).not_to_have_class(re.compile("c04-panel-float"))
+        if touch:grip.tap()
+        else:grip.click()
+        expect(menu).to_be_hidden()
+        g=grip.bounding_box();origin_x=g["x"]+g["width"]/2;origin_y=g["y"]+g["height"]/2
+        drag_at(origin_x,origin_y,-min(180,max(75,width*.23)),12)
         expect(box).to_have_class(re.compile("c04-panel-float"),timeout=5000)
+        expect(menu).to_be_hidden()
         rail=l(".rail").bounding_box();r=box.bounding_box()
         assert r["x"]>=rail["x"]+rail["width"]-1,(rail,r)
+        # Aim *inside* the available area 18px from the edge; exact snapping
+        # is distinct from clamping an out-of-bounds position.
+        def move_left(target,mid=None):
+            g=grip.bounding_box();r=box.bounding_box()
+            drag_at(g["x"]+g["width"]/2,g["y"]+g["height"]/2,target-r["x"],0,mid)
+        edge=p.evaluate("document.querySelector('#canvasArea').getBoundingClientRect().left+8")
+        # For a narrow viewport the box might already be near the edge.
+        if width>=900:
+            move_left(edge+90)
+        move_left(edge+18)
+        r=box.bounding_box()
+        assert abs(r["x"]-edge)<=2,(edge,r)
         p.screenshot(path=f"evidence/group3-float-{width}x{height}.png")
-        handle=box.locator(".c04-float-handle");b=handle.bounding_box()
-        drag_at(b["x"]+b["width"]/2,b["y"]+b["height"]/2,-min(100,b["x"]-rail["width"]-4),0)
         storage=p.evaluate("JSON.parse(localStorage.getItem('illustro.c04.floating-panels.v1'))")
         assert len(storage)>=1,storage
-        box.locator(".c04-float-return").click()
-        assert not box.evaluate("e=>e.classList.contains('c04-panel-float')")
+        if width>=1200:
+            # Test real peer-to-peer attachment without overlap or a gap.
+            p.click("#studioBrush")
+            brush=l("#brushBoxBody").locator("xpath=ancestor::*[contains(@class,'workspace-box')][1]")
+            bg=brush.locator(".box-more");bg.scroll_into_view_if_needed()
+            bg.click();brush.locator(".c04-float-menu").click()
+            expect(brush).to_have_class(re.compile("c04-panel-float"))
+            r=box.bounding_box();br=brush.bounding_box();g=bg.bounding_box()
+            target_x=r["x"]+r["width"]+18
+            target_y=r["y"]
+            drag_at(g["x"]+g["width"]/2,g["y"]+g["height"]/2,target_x-br["x"],target_y-br["y"])
+            br=brush.bounding_box()
+            assert abs(br["x"]-r["x"]-r["width"])<=2,(r,br)
+            bg.click();brush.locator(".c04-float-menu").click()
+            expect(brush).not_to_have_class(re.compile("c04-panel-float"))
+        # Drag the grip toward the old dock; reconnect on release, not a menu action.
+        g=grip.bounding_box();x=g["x"]+g["width"]/2;y=g["y"]+g["height"]/2
+        drag_at(x,y,origin_x-x,origin_y-y)
+        expect(box).not_to_have_class(re.compile("c04-panel-float"),timeout=5000)
+        expect(box).to_be_visible()
+        expect(menu).to_be_hidden()
+        expect(l(".c04-magnet-guide")).to_be_hidden()
         expect(l(".rail")).to_be_visible()
         assert not errors,errors
-        print(f"PASS {width}x{height}: flat settings, color/palette and RGB/HSL directional swipe, header detach, move and restore")
+        print(f"PASS {width}x{height}: flat settings, color/palette and RGB/HSL directional swipe, centered grip, short-press menu, edge/peer snap and drag reconnect")
     finally:p.close()
 
 if __name__=="__main__":
