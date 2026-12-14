@@ -1104,5 +1104,5 @@ export function installFillPanel(host:HTMLElement,api:{
   return {repair,reinterpret,takeArea,intent:()=>method.value==='color'?intent:null,
     apply:()=>work(applyCandidate),cancel:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;
       if(directRunning)dropQueuedFills('塗りを中止しました。');paint();sync();armFill();},
-    context:()=>context,focusReference:()=>reference.focus(),refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();void work(armFill);},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
+    context:()=>context,focusReference:()=>{panel.open=true;reference.focus();},refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();void work(armFill);},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
 }

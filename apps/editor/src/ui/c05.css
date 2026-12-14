@@ -105,3 +105,9 @@ body.illustro-focus-mode .c05-reference-layer{display:none}
 .c05-asset-entry>details>summary::before{content:'›';margin-inline-end:6px}
 .c05-asset-entry>details[open]>summary::before{transform:rotate(90deg)}
 .c05-asset-entry>details .c05-asset-entry-actions{padding-bottom:4px}
+
+.c05-asset-title{display:flex;align-items:center;min-width:0;gap:4px}
+.c05-asset-title .c05-asset-name{flex:1}
+.c05-asset-title .c05-favorite{flex:none;width:40px;min-height:40px;border:0;background:transparent;color:var(--a-subtle);font-size:20px;padding:0}
+.c05-asset-title .c05-favorite[aria-pressed=true]{color:var(--a-focus)}
+.c05-favorite:focus-visible{outline:2px solid var(--a-focus);outline-offset:-2px}

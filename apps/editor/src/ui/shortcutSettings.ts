@@ -58,7 +58,7 @@ export function validateShortcutSettings(value:unknown):void{parse(value);}
 const read=()=>{try{return localStorage.getItem(KEY)}catch{return null;}};
 const write=(bindings:readonly Binding[])=>{try{localStorage.setItem(KEY,JSON.stringify({schema:'illustro.user.shortcuts',version:1,bindings} satisfies Settings));return true;}catch{return false;}};
 const normalizedKey=(event:KeyboardEvent)=>event.key===' '?'space':event.key.toLowerCase();
-const isText=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('input,textarea,select,[contenteditable], [role="textbox"]');
+const isText=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('input,textarea,select,[role=combobox],[contenteditable], [role="textbox"]');
 const isHoldable=(id:string)=>id==='eyedropper'||id==='panView'||id==='erase'||id==='quickControllerOpen';
 /** Releasing Quick must not cancel an unrelated temporarily held drawing tool. */
 export function holdRestoreAllowed(

@@ -2177,6 +2177,7 @@ byId<HTMLButtonElement>('c04ContextTool').onclick=()=>{
 byId<HTMLButtonElement>('c04ContextLayer').onclick=()=>shellUi.setLayerPage(true);
 byId<HTMLButtonElement>('c04ContextSelection').onclick=()=>byId<HTMLButtonElement>('selection').click();
 byId<HTMLButtonElement>('c04ContextReference').onclick=()=>{
+  if(activeCanvasTool==='smartFill'||activeCanvasTool==='smudge')shellUi.openBox('documentBox');
   if(activeCanvasTool==='smartFill')fillPanel?.focusReference();
   else if(activeCanvasTool==='smudge')wetTools?.focusReference();
   else byId('openEyedropperSettings').click();
@@ -2255,7 +2256,7 @@ document.addEventListener('keyup',event=>{if(event.key==='Alt')releaseColorHold(
 window.addEventListener('blur',releaseColorHold);
 byId('eyedropper').onclick=activateEyedropper;
 byId<HTMLSelectElement>('colorSampleSource').onchange=()=>{eyedropperSettings.apply();if(selectedTool==='eyedropper'){surface?.setEyedropper(true,eyedropperSettings.options().source);}updateContextBar();};
-addEventListener('keydown',e=>{if(e.key.toLowerCase()!=='i'||e.altKey||e.ctrlKey||e.metaKey||e.repeat||(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable]')))return;e.preventDefault();if(selectedTool==='eyedropper')restoreDrawingTool();else activateEyedropper();});
+addEventListener('keydown',e=>{if(e.key.toLowerCase()!=='i'||e.altKey||e.ctrlKey||e.metaKey||e.repeat||(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable],[role=combobox]')))return;e.preventDefault();if(selectedTool==='eyedropper')restoreDrawingTool();else activateEyedropper();});
 
 function currentBrushCatalog(){
  const catalog=brushPresets.all(builtInBrushes);
@@ -3433,7 +3434,7 @@ function bindHistoryButton(id:string,direction:'undo'|'redo'){
 }
 bindHistoryButton('undo','undo');bindHistoryButton('compactUndo','undo');bindHistoryButton('redo','redo');bindHistoryButton('compactRedo','redo');
 
-function isTextEditingTarget(target:EventTarget|null){if(!(target instanceof HTMLElement))return false;if(target.isContentEditable||target instanceof HTMLTextAreaElement||target instanceof HTMLSelectElement)return true;if(target instanceof HTMLInputElement){return !['button','checkbox','radio','range','submit','reset'].includes(target.type);}return false;}
+function isTextEditingTarget(target:EventTarget|null){if(!(target instanceof HTMLElement))return false;if(target.closest('[role=combobox]')||target.isContentEditable||target instanceof HTMLTextAreaElement||target instanceof HTMLSelectElement)return true;if(target instanceof HTMLInputElement){return !['button','checkbox','radio','range','submit','reset'].includes(target.type);}return false;}
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&e.defaultPrevented)return;
   if(isTextEditingTarget(e.target)||e.altKey)return;

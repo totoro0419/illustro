@@ -31,6 +31,8 @@ function bindSelect(select: HTMLSelectElement) {
   list.setAttribute('popover', 'auto');
   select.after(trigger, list);
   select.classList.add('workspace-choice-source');
+  // Existing commands focus the model control. Forward to the visible editor.
+  select.focus = options => trigger.focus(options);
   select.tabIndex = -1;
   select.setAttribute('aria-hidden', 'true');
 
