@@ -1,0 +1,36 @@
+name: Stage 8 UI live publication check
+on:
+  push:
+    branches: [fix/action-workspace-stage8-ui]
+    paths: ['.github/workflows/action-workspace-stage8-ui-live.yml']
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify public Stage 8 UI source and assets
+        run: |
+          set -euo pipefail
+          base=https://totoro0419.github.io/illustro/action-workspace-stage8-ui/
+          expected=b55474112b47fcfd12f0010acb6ffca507ace0c0
+          for i in $(seq 1 24); do
+            if curl -fsS "${base}release.json?check=$GITHUB_RUN_ID-$i" -o release.json && EXPECTED="$expected" python -c 'import os,json; r=json.load(open("release.json")); assert r["sourceCommit"]==os.environ["EXPECTED"] and r["storageNamespace"]=="illustro-action-workspace-stage8-ui",r'; then
+              break
+            fi
+            if [ "$i" -eq 24 ]; then exit 1; fi
+            sleep 5
+          done
+          cat release.json
+          curl -fsS "${base}?check=$GITHUB_RUN_ID" -o index.html
+          python - <<'PY'
+          import re,urllib.request
+          from pathlib import Path
+          paths=re.findall(r'(?:src|href)="(/illustro/action-workspace-stage8-ui/[^"]+)"',Path('index.html').read_text())
+          assert paths, 'No scoped assets'
+          for path in paths:
+              with urllib.request.urlopen('https://totoro0419.github.io'+path,timeout=30) as r:
+                  assert r.status==200 and r.read(),path
+          print('PASS live source, namespace and public assets',len(paths))
+          PY
