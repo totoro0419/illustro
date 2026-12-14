@@ -6218,8 +6218,24 @@ const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
       .filter(item=>groups.every((id,index)=>id===item.isolation?.[index]))
       .map(item=>item.isolation?{...item,isolation:item.isolation.slice(groups.length)}:item);
     const ids=new Set(layers.map(item=>item.surfaceId));
-    await withClipboardAccess(async()=>'read');
-    const input=await gradientRender({...frozen,layers,
+    // A single plain content layer (possibly surrounded by many empty layers)
+    // already has the exact pixels in the live renderer. Avoid a second GPU.
+    const content=new Set(frozen.strokes.map(item=>item.surfaceId));
+    for(const seed of frozen.basePixels??[])content.add(seed.surfaceId);
+    const contributing=layers.filter(item=>item.visible&&item.opacity>0&&
+      (item.baseColor||item.blend?.gradientMap||item.blend?.adjustment||item.blend?.effect?.enabled||content.has(item.surfaceId)));
+    const only=contributing.length===1?contributing[0]:undefined;
+    const plain=only&&!only.baseColor&&!only.clipSurfaceId&&!only.mask&&only.opacity===1&&
+      (!only.blend||only.blend.mode==='normal'&&!only.blend.tone&&!only.blend.effect?.enabled&&!only.blend.gradientMap&&!only.blend.adjustment);
+    const single=plain?root.rootLayerIds.find(id=>root.getLayer(id).surface.descriptor.surfaceId===only.surfaceId):undefined;
+    let direct:Uint8Array|undefined;
+    await withClipboardAccess(async active=>{
+      signal.throwIfAborted();
+      if(single&&!active.hasUncommittedInput)direct=(await active.captureDocumentLayers(new Set([single]))).get(single);
+      return 'read';
+    });
+    signal.throwIfAborted();
+    const input=direct??await gradientRender({...frozen,layers,
       ...(frozen.basePixels?{basePixels:frozen.basePixels.filter(item=>ids.has(item.surfaceId))}:{}),
       strokes:frozen.strokes.filter(item=>ids.has(item.surfaceId))
     },signal);
