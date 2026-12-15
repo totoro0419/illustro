@@ -14,6 +14,7 @@ def run(b,url,n):
  threading.Thread(target=sample,daemon=True).start()
  expect.set_options(timeout=90000)
  p=b.new_page(viewport={'width':1440,'height':900},locale='ja-JP')
+ if os.getenv('UNIFIED_PROBE'):p.add_init_script(path='scripts/unified-engine/probe.js')
  if os.getenv('PROFILE'):p.add_init_script(path=os.path.join(os.path.dirname(__file__),'profile.js'))
  if os.getenv('ROUNDTRIP'):p.add_init_script('''window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle("test.illustro",{create:true})''')
  p.on('pageerror' ,lambda e:print(e,file=sys.stderr))
@@ -90,6 +91,14 @@ def run(b,url,n):
  report('twoContoursWith700msWait',start)
  p.wait_for_timeout(900)
  mode=os.getenv('MODE','all')
+ if os.getenv('UNIFIED_PROBE'):
+  print('ink',json.dumps(p.evaluate('penSamples')),flush=True)
+  p.mouse.move(540,400)
+  p.evaluate('''()=>{window.framesMs=[];let last=performance.now();function frame(t){framesMs.push(t-last);last=t;window.tick=requestAnimationFrame(frame)}window.tick=requestAnimationFrame(frame)}''')
+  for delta in [-12,12]*12:p.mouse.wheel(0,delta)
+  print('navigation',json.dumps(p.evaluate('()=>{cancelAnimationFrame(tick);return framesMs.slice(1)}')),flush=True)
+  p.wait_for_timeout(850)
+  if mode=='ink':return
  before=png() if (n<1000 or os.getenv('PIXELS')) and mode!='effects' else None
  original=displayed('original')
  def fill(key,pts):

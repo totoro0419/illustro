@@ -2,7 +2,7 @@ import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
 import {GpuRenderer} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
 import {WorkerStrokeSink} from '@rt/worker-stroke-sink';
-import {captureTilePages,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
+import {captureDocumentGroups,captureTilePages,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
 import {historyYield,readHistoryImages} from '@rt/history-io';
 import {TILE} from '@rt/model';
 
@@ -17,7 +17,7 @@ function remember(token,record){records.set(token,record);recordTokens.set(recor
 function record(token){const value=records.get(token);if(!value)throw Error('Unknown stroke token');return value;}
 function stats(includeTiles=false){if(!renderer)return null;const r=renderer,b=r.backend,p=r.performanceSummary();
  if(p.instantPreview)p.instantPreview.samples=p.instantPreview.samples?.slice(-16);
- return {info:{...r.info,alpha:false,presentationOpaque:true},errors:r.errors,completions:r.completions.slice(-4),performance:{...p,execution:'document-tile-worker',publication:{...metrics,pendingTiles:pendingTiles.size,publishing,publishRequested,lastSent,acknowledged,changed:sink.changed.size,retired:sink.retired.size,formal:includeTiles?metrics.formal:[]}},
+ return {info:{...r.info,unified,alpha:false,presentationOpaque:true},errors:r.errors,completions:r.completions.slice(-4),performance:{...p,execution:'document-tile-worker',publication:{...metrics,pendingTiles:pendingTiles.size,publishing,publishRequested,lastSent,acknowledged,changed:sink.changed.size,retired:sink.retired.size,formal:includeTiles?metrics.formal:[]}},
   document:{width:r.document.width,height:r.document.height,count:r.document.count,jobs:r.document.jobs.length},inflight:r.inflight,needsFrame:r.needsFrame,viewPending:r.viewPending,historyPreparing:r.historyPreparing,guardPreparing:r.guardPreparing,
   gates:{formal:!!formalGate,held:formalGate?.held??null,record:recordGate,heldRecords:heldRecords.length},proxy:{pending:r.proxy?.pending.size??0,finalizations:r.proxy?.finalizations.size??0,footprints:r.proxy?.footprints.size??0,error:r.proxy?.error},
   session:{id:session?.id??0,errors:session?.errors??[],pendingRawCount:session?.pendingRawCount??0,rawAccepted:session?.rawAccepted??0,browserPredictions:session?.browserPredictions??0,historyPatchHits:session?.historyPatchHits??0,historyReplayFallbacks:session?.historyReplayFallbacks??0,fullDocumentRebuilds:session?.fullDocumentRebuilds??0,fullReplayStrokes:session?.fullReplayStrokes??0,cancelledStrokeCount:session?.cancelledStrokeCount??0},
@@ -32,7 +32,7 @@ function scheduleFrame(){
  setTimeout(()=>{
   frameScheduled=false;if(!renderer||renderer.disposed)return;
   try{
-   session.frame(performance.now());
+   session.frame(performance.now());presentView();
    if(renderer.errors.length||session.errors.length)throw Error([...renderer.errors,...session.errors].join(';'));
   }catch(error){fail(error);return;}
   if(session.active||renderer.inflight||renderer.needsFrame||renderer.viewPending||renderer.guardPreparing||
@@ -46,13 +46,27 @@ function coherent(){const r=renderer;if(!r||r.backend.presentationHeld||r.histor
  for(const id of r.backend.overlayHoldIds)if(r.ended.has(id))return false;
  return true;
 }
+let unified=false,documentVersion=0,viewRequested=false;
+function presentView(){
+ if(!unified||!latestView||!viewRequested||!coherent()||pendingTiles.size||publishing)return;
+ const b=renderer.backend,view=latestView;
+ viewRequested=false;
+ // Ordinary navigation uses the retained paper. Special modes need an exact
+ // viewport sampled from this same target, never a partially committed one.
+ if(documentVersion&&view[12]<.5&&view[14]<.5)return;
+ b.setViewTransform(view);
+ b.drawViewport(true);
+ const bitmap=b.canvas.transferToImageBitmap();
+ postMessage({type:'image',view,version:documentVersion,epoch:visibilityEpoch,bitmap,performance:{uploads:0}},[bitmap]);
+}
 async function publish(){
  if(publishing||!publishRequested||lastSent>acknowledged||!renderer||renderer.backend.presentationHeld)return;
  publishing=true;publishRequested=false;const epoch=visibilityEpoch,ready=coherent(),keys=ready?[...pendingTiles]:[];if(ready)pendingTiles.clear();
  let pages=[];
  try{
   const direct=ready&&stamp&&stamp.keys.size===keys.length&&keys.every(k=>stamp.keys.has(k));
-  if(direct)pages=[{tiles:tilePages(keys,renderer.backend.width,renderer.backend.height).flat(),overlay:stamp.overlay}];
+  if(unified)pages=captureDocumentGroups(renderer.backend,keys);
+  else if(direct)pages=[{tiles:tilePages(keys,renderer.backend.width,renderer.backend.height).flat(),overlay:stamp.overlay}];
   else pages=captureTilePages(renderer.backend,keys);
   if(ready)stamp=null;
   const images=sink.snapshot();const result=await images,layers=result.layers,retired=ready?result.retired:[];if(!ready)for(const id of result.retired)sink.retired.add(id);
@@ -60,13 +74,15 @@ async function publish(){
   if(!pages.length&&!layers.length&&!retired.length)return;
   if(formalGate?.stage==='picture'&&pages.length){formalGate.held='picture';await formalGate.promise;}
   lastSent=++serial;sentPacket={keys,retired};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bitmap.width*l.bitmap.height*4,0);
-  postMessage({type:'picture',sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
- }finally{publishing=false;if(publishRequested)requestPublish();}
+  if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
+  postMessage({type:'picture',unified,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
+ }finally{publishing=false;presentView();if(publishRequested)requestPublish();}
 }
 async function init(m){
  const nativeNow=performance.now.bind(performance),offset=performance.timeOrigin-m.timeOrigin;Object.defineProperty(performance,'now',{value:()=>nativeNow()+offset});Object.defineProperty(performance,'timeOrigin',{value:m.timeOrigin});
  diagnostics=!!m.diagnostics;sink=new WorkerStrokeSink(requestPublish);sink.documentSpace=true;
  renderer=await GpuRenderer.create(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),m.documentWidth,m.documentHeight,m.backend,{...m.options,tiledPresentation:true,strokeOverlay:{...m.options.strokeOverlay,sink,documentSpace:true}});
+ unified=!!(m.unified&&renderer.backend.gl);
  session=new RealtimeSession(renderer,m.canonicalUrl);const receive=session.worker.onmessage;session.worker.onmessage=event=>{if(recordGate&&event.data.type==='record')heldRecords.push(event);else receive(event);};
  const b=renderer.backend,render=b.render.bind(b),poll=b.poll?.bind(b);if(poll)b.poll=()=>{poll();return false;};
  b.render=(...args)=>{
@@ -503,7 +519,7 @@ async function command(method,a){const r=renderer,s=session;
   }
   return ids;
  }
- case 'view':latestView=a;if(!initialView){initialView=true;r.setViewTransform(a);r.syncOverlayView();}else r.proxy?.setView(a);return;
+ case 'view':latestView=a;viewRequested=true;presentView();if(!initialView){initialView=true;r.setViewTransform(a);r.syncOverlayView();}else r.proxy?.setView(a);return;
  case 'stack':r.setSurfaceStack(a);if(edge&&edge.stack!==r.backend.surfaceStack)dropEdge(r.backend);return;
  case 'styles':r.setSurfaceStyles(a);if(edge&&edge.styles!==r.backend.surfaceStyles)dropEdge(r.backend);return;
  case 'seamless':r.setSeamlessPreview(a);return;

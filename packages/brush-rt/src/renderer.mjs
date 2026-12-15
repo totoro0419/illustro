@@ -617,7 +617,8 @@ class WebGlBackend {
   if(this.viewFence){const status=g.clientWaitSync(this.viewFence,0,0);if(status===g.TIMEOUT_EXPIRED)return false;g.deleteSync(this.viewFence);this.viewFence=null;if(status===g.WAIT_FAILED)throw Error('presentation fence failed');}
   this.presentCurrent(true);this.viewFence=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);g.flush();return true;
  }
- presentCurrent(direct=false){if(this.tiledPresentation)return true;const values=this.viewTransform??new Float32Array([this.canvas.width,this.canvas.height,this.canvas.clientWidth||this.width,this.canvas.clientHeight||this.height,this.width,this.height,1,0,0,0,1,1,0,0,0,0]);resizePresentation(this,values);return this.viewportCache.presentGl(values,direct);}
+ presentCurrent(direct=false){if(this.tiledPresentation)return true;return this.drawViewport(direct);}
+ drawViewport(direct=false){const values=this.viewTransform??new Float32Array([this.canvas.width,this.canvas.height,this.canvas.clientWidth||this.width,this.canvas.clientHeight||this.height,this.width,this.height,1,0,0,0,1,1,0,0,0,0]);resizePresentation(this,values);return this.viewportCache.presentGl(values,direct);}
  image(mask){let key=mask?this.maskKeys.get(mask):'default';if(mask&&!key){key=JSON.stringify(mask);this.maskKeys.set(mask,key);}if(this.images.has(key))return this.images.get(key);const g=this.gl,w=mask?.width??1,h=mask?.height??1,a=new Uint8Array(w*h*4);for(let i=0;i<w*h;i++)a[i*4]=Math.round((mask?.alpha[i]??1)*255);// Brush resources are sampled only. Creating a render target here changes
  // the active framebuffer when a saved stroke first loads its brush images.
  const t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);
