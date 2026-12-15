@@ -7,39 +7,37 @@ import './workspaceControls.css';
 
 let nextList = 0;
 const blendSamples=new Map<string,ImageData>();
-let catReference:{base:ImageData;overlay:ImageData}|undefined;
-function catLayers(){
- if(catReference)return catReference;
+let sphereReference:{base:ImageData;overlay:ImageData}|undefined;
+function sphereLayers(){
+ if(sphereReference)return sphereReference;
  const canvas=document.createElement('canvas');canvas.width=112;canvas.height=64;
  const c=canvas.getContext('2d')!;
- c.fillStyle='#a8c9c1';c.fillRect(0,0,112,64);
- c.fillStyle='#dce5d1';c.beginPath();c.arc(56,32,28,0,Math.PI*2);c.fill();
- // Hand-drawn, original cat reference: warm fur, cool ears, dark eyes,
- // a pale muzzle and a neutral background. Every mode uses the same layers.
- const shape=()=>{c.beginPath();c.moveTo(29,29);c.lineTo(27,7);c.quadraticCurveTo(28,4,32,8);c.lineTo(46,20);c.quadraticCurveTo(56,16,66,20);c.lineTo(80,8);c.quadraticCurveTo(84,4,84,9);c.lineTo(83,31);c.bezierCurveTo(94,55,72,61,56,61);c.bezierCurveTo(38,61,19,53,29,29);c.closePath();};
- shape();const fur=c.createLinearGradient(29,10,80,60);fur.addColorStop(0,'#f5d28c');fur.addColorStop(.6,'#e7aa68');fur.addColorStop(1,'#b77f50');c.fillStyle=fur;c.fill();c.strokeStyle='#765443';c.lineWidth=1.4;c.stroke();
- const triangle=(x:number,y:number,a:number,b:number,d:number,e:number)=>{c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.lineTo(d,e);c.closePath();c.fill();};
- c.fillStyle='#d68c94';triangle(33,13,35,25,44,22);triangle(78,13,76,25,68,22);
- c.fillStyle='#f9e4bc';c.beginPath();c.ellipse(56,47,21,11,0,0,Math.PI*2);c.fill();
- c.fillStyle='#a57449';for(const x of [47,55,63]){c.beginPath();c.moveTo(x-3,21);c.quadraticCurveTo(x+2,32,x+3,24);c.closePath();c.fill();}
- for(const x of [43,69]){c.fillStyle='#514844';c.beginPath();c.ellipse(x,36,5.4,7.5,0,0,Math.PI*2);c.fill();c.fillStyle='#fff2d8';c.beginPath();c.arc(x-1.7,33,1.8,0,Math.PI*2);c.fill();}
- c.fillStyle='#b96c78';triangle(52,43,60,43,56,47);
- c.strokeStyle='#765443';c.lineWidth=1.2;c.lineCap='round';c.beginPath();c.moveTo(56,46);c.lineTo(56,49);c.quadraticCurveTo(53,53,50,49);c.moveTo(56,49);c.quadraticCurveTo(60,53,63,49);
- for(const side of [-1,1])for(let i=0;i<2;i++){c.moveTo(56+side*14,46+i*4);c.lineTo(56+side*29,43+i*7);}c.stroke();
+ // One material sphere, neutral surroundings, a contact shadow. The
+ // untouched sphere is on the left; the same sphere is composited on the right.
+ c.fillStyle='#d8dddf';c.fillRect(0,0,112,64);
+ for(const cx of [28,84]){
+  c.save();c.translate(cx,0);c.scale(1,.34);
+  const shadow=c.createRadialGradient(3,154,2,3,154,25);shadow.addColorStop(0,'rgba(31,43,61,.38)');shadow.addColorStop(1,'rgba(31,43,61,0)');
+  c.fillStyle=shadow;c.fillRect(-26,125,58,58);c.restore();
+  c.beginPath();c.arc(cx,30,23,0,Math.PI*2);
+  const material=c.createRadialGradient(cx-9,20,1,cx+4,34,28);
+  material.addColorStop(0,'#f8dcab');material.addColorStop(.36,'#e4af78');material.addColorStop(.75,'#9e655a');material.addColorStop(1,'#463954');
+  c.fillStyle=material;c.fill();
+ }
  const base=c.getImageData(0,0,112,64);
- c.clearRect(0,0,112,64);c.save();shape();c.clip();
- // Violet shadow on the right, golden light on the upper-left.
- const shade=c.createLinearGradient(49,15,82,54);shade.addColorStop(0,'rgba(92,86,202,0)');shade.addColorStop(.45,'rgba(92,86,202,.72)');shade.addColorStop(1,'rgba(63,72,168,.87)');
- c.fillStyle=shade;c.beginPath();c.moveTo(54,5);c.bezierCurveTo(47,29,65,35,47,64);c.lineTo(112,64);c.lineTo(112,0);c.closePath();c.fill();
- const light=c.createRadialGradient(40,23,2,40,23,27);light.addColorStop(0,'rgba(255,208,69,.88)');light.addColorStop(1,'rgba(255,208,69,0)');c.fillStyle=light;c.fillRect(0,0,75,62);c.restore();
- return catReference={base,overlay:c.getImageData(0,0,112,64)};
+ c.clearRect(0,0,112,64);c.save();c.beginPath();c.arc(84,30,23,0,Math.PI*2);c.clip();
+ const shadow=c.createLinearGradient(65,12,102,52);shadow.addColorStop(0,'rgba(59,75,199,0)');shadow.addColorStop(.4,'rgba(88,85,214,.25)');shadow.addColorStop(1,'rgba(65,70,177,.94)');
+ c.fillStyle=shadow;c.fillRect(61,7,46,46);
+ const light=c.createRadialGradient(75,17,1,75,17,28);light.addColorStop(0,'rgba(255,215,65,.96)');light.addColorStop(.45,'rgba(246,181,57,.55)');light.addColorStop(1,'rgba(246,181,57,0)');
+ c.fillStyle=light;c.fillRect(61,7,46,46);c.restore();
+ return sphereReference={base,overlay:c.getImageData(0,0,112,64)};
 }
 function blendSample(mode:(typeof LAYER_BLEND_MODES)[number]){
- const sample=document.createElement('canvas');sample.width=112;sample.height=64;sample.ariaHidden='true';sample.dataset.blendSample=mode;sample.dataset.previewArt='cat';
+ const sample=document.createElement('canvas');sample.width=112;sample.height=64;sample.ariaHidden='true';sample.dataset.blendSample=mode;sample.dataset.previewArt='sphere';
  const ctx=sample.getContext('2d')!;
  let img=blendSamples.get(mode);
  if(!img){
-  const {base,overlay}=catLayers();img=ctx.createImageData(112,64);img.data.set(base.data);
+  const {base,overlay}=sphereLayers();img=ctx.createImageData(112,64);img.data.set(base.data);
   const pixel=new Uint8ClampedArray(4),ink=new Uint8Array(4);
   for(let y=0;y<64;y++)for(let x=0;x<112;x++){
    const at=(y*112+x)*4,alpha=overlay.data[at+3]!/255;

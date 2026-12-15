@@ -87,14 +87,13 @@ const documentInfoDialog=`<dialog id="documentInfoDialog" class="geometry-dialog
 const geometryDialog='<dialog id="geometryDialog" class="geometry-dialog" aria-labelledby="geometryTitle"><form method="dialog"><h2 id="geometryTitle">作品を変更</h2><div class="geometry-body"><p id="geometryHelp">作品そのものを変更します。1回で元に戻せます。</p><div class="geometry-inputs"><label>横幅（px）<input id="geometryWidth" type="number" min="1" max="8192" step="1" required></label><label>高さ（px）<input id="geometryHeight" type="number" min="1" max="8192" step="1" required></label><label class="crop-coordinate"><input id="geometryKeepOutside" type="checkbox" checked> 切り抜きの外側を残す</label><label class="crop-coordinate">左から（px）<input id="geometryX" type="number" min="0" step="1"></label><label class="crop-coordinate">上から（px）<input id="geometryY" type="number" min="0" step="1"></label><label class="resize-anchor">配置<select id="geometryAnchor"><option value="center">中央</option><option value="top-left">左上</option><option value="top-right">右上</option><option value="bottom-left">左下</option><option value="bottom-right">右下</option></select></label><label class="image-filter"><input id="geometryKeepRatio" type="checkbox" checked> 縦横比を固定</label><label class="image-filter">画像の補間<select id="geometryFilter"><option value="auto">自動（推奨）</option><option value="nearest">最も近い色（ドット絵）</option><option value="bilinear">滑らか</option><option value="bicubic">高品質</option><option value="area">縮小時の平均化</option></select></label></div><div class="image-filter"><output id="geometryResultSize"></output><div class="box-actions"><button id="geometryCompare" type="button">中央を原寸で比較</button><button id="geometryDpiOnly" type="button">DPIだけを変更</button></div><div id="geometryComparison" class="geometry-inputs" hidden></div></div><p id="geometryStatus" role="status"></p></div><div class="export-actions"><button id="geometryCancel" type="button">キャンセル</button><button id="geometryApply" type="button">適用</button></div></form></dialog>';
 export function shellMarkup(qa=false,qaContent=''):string{
   const workspaceTabs=[
-    ['workspacePanel', 'workspace', '作業パネル', ''],
     ['workspaceEffects', 'effects', '補正・効果', 'effectsBox'],
     ['workspaceNavigator', 'zoom', '表示', 'navigatorBox'],
     ['workspaceHistory', 'history', '履歴', 'historyBox'],
-    ['workspaceInspector','settings','選んでいる対象','inspectorBox'],
+    ['workspaceInspector','selection','選んでいる対象','inspectorBox'],
     ['workspaceReference','reference','参考資料','referenceBox'],
     ['workspaceAssets','all','素材','assetsBox'],
-    ['workspaceAutomation','settings','操作セット','automationBox'],
+    ['workspaceAutomation','group','操作セット','automationBox'],
     ['workspaceDocument','document','作品','documentBox'],
     ['workspaceLayout','workspace','作業画面','workspaceBox'],
   ] as const;
@@ -129,7 +128,7 @@ export function shellMarkup(qa=false,qaContent=''):string{
   '<div id="viewActions" class="canvas-view-strip editor-popover" popover aria-label="キャンバスの表示操作"><button id="fitView" type="button" title="全体を表示">全体表示</button><button id="zoomOut" type="button" aria-label="縮小" title="縮小">−</button><label for="zoomPercent" class="view-number-label">倍率<input id="zoomPercent" type="number" min="1" max="6400" step="0.1" value="100">%</label><button id="zoomIn" type="button" aria-label="拡大" title="拡大">＋</button><label for="angleDegree" class="view-number-label">回転<input id="angleDegree" type="number" min="-360" max="360" step="1" value="0">°</label><button id="resetRotation" type="button" aria-label="回転を元に戻す" title="回転を元に戻す">回転を戻す</button><button id="view100" type="button" title="作品の1pxを画面の1pxとして表示">100%</button><button id="actualPixels" type="button" title="作品の1pxを端末の1pxとして表示">実画素</button><button id="panView" type="button" aria-pressed="false">キャンバスを移動</button></div>'+
   '<div id="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-label="作業パネルの幅" aria-valuemin="288" aria-valuemax="440" aria-valuenow="344"><span class="resize-grip" aria-hidden="true"></span></div>'+
   '<div id="rightDock" class="right-dock"><nav class="workspace-tabs" aria-label="作業パネルへの移動">'+
-    '<button id="close" type="button" aria-label="作業パネルを折りたたむ" aria-expanded="true" aria-controls="workspace">'+icon('workspace')+'</button>'+tabs+
+    '<button id="close" type="button" aria-label="作業パネルを折りたたむ" aria-expanded="true" aria-controls="workspace">'+icon('workspace')+'</button><div class="workspace-tab-scroll">'+tabs+'</div>'+
     '<div class="workspace-paint-tabs">'+
     '<button id="brushPage" type="button" aria-label="ブラシを選ぶ" title="ブラシを選ぶ" aria-expanded="false" aria-controls="brushBoxBody">'+icon('brush')+'</button>'+
     '<button id="colorPage" type="button" aria-expanded="false" aria-controls="colorBoxBody" aria-label="色を選ぶ" title="色を選ぶ"><i class="current-color" aria-hidden="true"></i></button>'+

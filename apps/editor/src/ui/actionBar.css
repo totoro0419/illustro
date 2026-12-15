@@ -478,3 +478,24 @@ body.studio :is(#layerPageList,#layerList) .layer-drop-target[data-layer-drop]{b
 body.studio :is(#layerPageList,#layerList) .layer-clipped>.layer-row{box-shadow:none}
 body.studio .layer-row-clip .ui-icon{width:19px;height:19px}
 @media(prefers-reduced-motion:reduce){body.studio :is(#layerPageList,#layerList) .layer-reorder-shift{transition:none}}
+
+/* Functional destinations only. The primary three stay outside the scrolling
+   secondary list, even in short landscape viewports. */
+body.studio #rightDock .workspace-tabs{display:flex;flex-direction:column;overflow:hidden;gap:2px;padding:3px 2px;box-sizing:border-box;border:0;background:var(--a-surface)}
+body.studio #rightDock .workspace-tab-scroll{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;gap:2px}
+body.studio #rightDock .workspace-tab-scroll::-webkit-scrollbar{display:none}
+body.studio #rightDock .workspace-paint-tabs{display:flex;flex-direction:column;flex:0 0 auto;gap:2px;margin:0;padding:2px 0 0}
+body.studio #rightDock .workspace-tabs button{flex:0 0 auto;width:100%;min-height:36px;height:36px;padding:0;border:0!important;box-shadow:none!important;border-radius:3px!important;background:transparent;color:var(--a-subtle);display:grid;place-items:center}
+body.studio #rightDock .workspace-tabs button .ui-icon{width:21px;height:21px}
+body.studio #rightDock .workspace-tabs :is(button[aria-pressed=true],button[aria-expanded=true]):not(#studioDismiss){background:var(--a-accent-soft);color:var(--a-focus)}
+body.studio #rightDock .workspace-tabs button:active{background:var(--a-accent-soft)}
+body.studio #rightDock .workspace-tabs button:focus-visible{outline:2px solid var(--a-focus);outline-offset:-2px}
+body.studio #rightDock .workspace-tabs .current-color{width:21px;height:21px;box-shadow:inset 0 0 0 1px #80808080}
+body.studio #rightDock .workspace-tabs #studioDismiss{display:grid;order:-1;color:var(--a-subtle);flex:0 0 34px;min-height:34px;height:34px}
+body.studio #rightDock.dock-collapsed .workspace-tabs #studioDismiss,
+body.studio #rightDock .workspace-tabs :is(#close,#studioExpand,#workspacePanel){display:none!important}
+body.studio #rightDock .workspace-tabs #studioDismiss span{display:none}
+@media(max-height:500px){
+ body.studio #rightDock .workspace-tabs button{min-height:32px;height:32px}
+ body.studio #rightDock .workspace-tabs #studioDismiss{min-height:30px;height:30px;flex-basis:30px}
+}

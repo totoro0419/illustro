@@ -59,6 +59,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const minimum=()=>touch()?320:288;
   const defaultWidth=()=>touch()?360:344;
   const clamp=(value:number)=>Math.min(440,Math.max(minimum(),Math.round(value)));
+  let closeMotion:Animation|null=null;
+  const cancelClose=()=>{if(closeMotion){const motion=closeMotion;closeMotion=null;motion.cancel();}};
   const syncPresentation=()=>{
     const isCompact=compact.matches;
     document.body.classList.toggle('workspace-sheet',isCompact);
@@ -140,6 +142,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   layerSettings.body.append(layerMenu);
   layerMenu.addEventListener('illustro:close-layer-settings',()=>layerSettings.show(false));
   const setLayerPage=(open:boolean,keyboardNavigation=false)=>{
+    if(open)cancelClose();
     if(layerOpen===open&&(!open||dockOpen))return;
     if(!open)layerSettings.show(false);
     layerOpen=open;
@@ -159,13 +162,18 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     showLayerDetail(vectorMask);
   });
   const close=(focus=false)=>{
-    layerSettings.show(false);
-    dockOpen=false;
-    syncPresentation();
-    if(focus){
-      const target=dockTrigger.isConnected&&dockTrigger.checkVisibility()?dockTrigger:byId('allFeatures');
-      target.focus({preventScroll:true});
-    }
+    if(!dockOpen||closeMotion)return;
+    const finish=()=>{
+      layerSettings.show(false);dockOpen=false;syncPresentation();
+      if(focus){const target=dockTrigger.isConnected&&dockTrigger.checkVisibility()?dockTrigger:byId('allFeatures');target.focus({preventScroll:true});}
+    };
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches||!rightDock.checkVisibility()){finish();return;}
+    const direction=document.body.classList.contains('workspace-left-handed')?-1:1;
+    const rect=rightDock.getBoundingClientRect(),tabs=rightDock.querySelector('.workspace-tabs')?.getBoundingClientRect();
+    const distance=compact.matches?rect.width:Math.max(0,rect.width-(tabs?.width??0));
+    const motion=rightDock.animate([{transform:'translateX(0px)',opacity:1},{transform:'translateX('+direction*distance+'px)',opacity:compact.matches?0:1}],{duration:175,easing:'cubic-bezier(.22,.7,.24,1)',fill:'forwards'});
+    closeMotion=motion;
+    motion.onfinish=()=>{if(closeMotion!==motion)return;closeMotion=null;finish();motion.cancel();};
   };
   const boxStack=byId<HTMLElement>('boxStack');
   const scrollToBox=(section:HTMLElement)=>{
@@ -174,6 +182,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     boxStack.scrollTo({top:boxStack.scrollTop+r.top-s.top-3,behavior:'instant'});
   };
   function openBox(id:string,trigger?:HTMLElement,keyboard=false){
+    cancelClose();
     if(id==='layersBox'||id==='layers'){setLayerPage(true,keyboard);return;}
     if(id==='documentBox')delete byId('documentBoxBody').dataset.activeToolPanel;
     setLayerPage(false);
@@ -198,6 +207,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
 
   const toggleWorkspace=(event:MouseEvent)=>{
     if(dockOpen){close(event.detail===0);return;}
+    cancelClose();
     dockOpen=true;dockTrigger=event.currentTarget as HTMLElement;
     showFeature(false);syncPresentation();
     if(event.detail===0)byId('close').focus({preventScroll:true});
@@ -207,7 +217,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   mobileToggle.onclick=toggleWorkspace;
   collapse.onclick=()=>{if(dockOpen)close();else{dockOpen=true;syncPresentation();if(layerOpen)onLayerPageChange?.(true);}};
   for(const button of panelButtons)button.onclick=()=>{
-    setLayerPage(false);dockOpen=true;
+    cancelClose();setLayerPage(false);dockOpen=true;
     const target=button.dataset.workspacePanel;
     if(target)openBox(target,button);
     else{panel='';syncPresentation();document.dispatchEvent(new CustomEvent<string>('illustro:panel-jump',{detail:''}));boxStack.scrollTop=0;}
@@ -258,7 +268,16 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(!control||!body)return;
     control.setAttribute('aria-expanded',String(open));
     control.setAttribute('aria-label',section.querySelector('.box-name')?.textContent+'を'+(open?'折りたたむ':'開く'));
-    body.hidden=!open;expanded[id]=open;persistBoxes();
+    body.getAnimations().forEach(a=>a.cancel());
+    if(open){
+      body.hidden=false;
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)body.animate([{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],{duration:130,easing:'ease-out'});
+    }else if(!body.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const height=body.getBoundingClientRect().height;
+      const motion=body.animate([{height:height+'px',opacity:1,overflow:'hidden'},{height:'0px',opacity:0,overflow:'hidden',paddingBlock:'0px'}],{duration:150,easing:'ease-in-out'});
+      motion.onfinish=()=>{if(control.getAttribute('aria-expanded')==='false')body.hidden=true;};
+    }else body.hidden=true;
+    expanded[id]=open;persistBoxes();
   };
   for(const [id,,domId,defaultOpen] of RIGHT_BOXES){
     const section=byId(domId+'Body')?.closest<HTMLElement>('.workspace-box');if(!section)continue;

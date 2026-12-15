@@ -35,6 +35,21 @@ def check(browser,url,width,height,touch):
         p.click('[data-ih-preset="512x384"]');p.click("#ihNewCreate")
         p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
         p.click("#studioColor");expect(l("#colorScreen")).to_be_visible()
+        nav=l("#rightDock .workspace-tabs");scroll=nav.locator(".workspace-tab-scroll")
+        pinned=nav.locator(".workspace-paint-tabs")
+        assert pinned.locator("button").count()==3
+        assert not l("#workspacePanel").count()
+        assert not l("#studioExpand").count()
+        assert not l("#close").is_visible()
+        positions=pinned.locator("button").evaluate_all("es=>es.map(e=>e.getBoundingClientRect().top)")
+        scroll.evaluate("e=>e.scrollTop=e.scrollHeight")
+        assert positions==pinned.locator("button").evaluate_all("es=>es.map(e=>e.getBoundingClientRect().top)")
+        assert pinned.evaluate("e=>e.getBoundingClientRect().bottom<=e.parentElement.getBoundingClientRect().bottom+1")
+        p.click("#studioDismiss")
+        p.wait_for_function("!document.querySelector('#rightDock').classList.contains('open')")
+        p.click("#studioColor")
+        expect(l("#colorScreen")).to_be_visible()
+        scroll.evaluate("e=>e.scrollTop=0")
         # All non-layer panels stay in one list; shortcuts really scroll it.
         assert l("#boxStack > .workspace-box:not([hidden])").count()>=10
         p.click("#workspaceReference")

@@ -123,12 +123,7 @@ export function installActionBar(shell:ShellControl,api:{
  const context=document.createElement('div');context.id='studioContext';
  controls.prepend(brush,stroke,context);
  const tabsPanel=el('rightDock').querySelector('.workspace-tabs')!;
- const expand=button('広げる','workspace',()=>{
-   const full=el('rightDock').classList.toggle('studio-expanded');
-   expand.querySelector('span')!.textContent=full?'縮める':'広げる';
-   expand.ariaPressed=String(full);
- });
- expand.id='studioExpand';tabsPanel.append(dismiss,expand);
+ tabsPanel.prepend(dismiss);
  // All ordinary panels live in a single scrolling list. No page-back button.
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],

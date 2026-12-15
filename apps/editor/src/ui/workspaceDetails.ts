@@ -31,6 +31,7 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
       if(other!==detail)detailClosers.get(other)?.();
     }
     const changed=detail.hidden===visible;
+    detail.getAnimations().forEach(a=>a.cancel());
     detail.hidden=!visible;
     opener.setAttribute('aria-expanded',String(!detail.hidden));
     dock.classList.toggle('with-workspace-details',Boolean(dock.querySelector('.workspace-details-pane:not([hidden])')));
@@ -51,7 +52,15 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     show(opening);
     if(opening&&!detail.hidden)close.focus({preventScroll:true});
   };
-  close.onclick=()=>{show(false);if(opener.checkVisibility())opener.focus({preventScroll:true});};
+  close.onclick=()=>{
+    if(detail.hidden)return;
+    const finish=()=>{show(false);if(opener.checkVisibility())opener.focus({preventScroll:true});};
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
+    if(detail.getAnimations().length)return;
+    const direction=document.body.classList.contains('workspace-left-handed')?-1:1;
+    const motion=detail.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX('+direction*22+'px)'}],{duration:145,easing:'ease-in'});
+    motion.onfinish=finish;
+  };
   closeIcon.onclick=close.onclick;
   detail.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&!document.querySelector(':popover-open')){
