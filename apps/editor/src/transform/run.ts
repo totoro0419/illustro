@@ -20,9 +20,9 @@ export function runTransform(job:TransformJob,signal?:AbortSignal){
 }
 
 /**
- * Preview-only runner. It serializes requests through one worker, reuses the
+ * Transform session. It serializes requests through one worker, reuses the
  * last source image/selection and skips superseded queued requests.
- * Final rendering still uses runTransform to keep preview state isolated.
+ * A full-size render can reuse the immutable input, never preview output.
  */
 export function createTransformPreviewRunner(){
   const worker=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
@@ -80,5 +80,11 @@ export function createTransformPreviewRunner(){
     cancelCurrent?.(Error('変形プレビューを終了しました。'));
     worker.terminate();source=null;selection=null;postPaint=undefined;originalPreset=null;
   }
-  return {run,dispose};
+  function finish(job:TransformJob){
+    if(disposed||source!==job.pixels)return runTransform(job);
+    // Reset preview-only brush passes and protection explicitly. The
+    // document applies post-paint once after receiving the full-sized result.
+    return run({...job,showProtection:false,postPaint:[]});
+  }
+  return {run,dispose,finish};
 }

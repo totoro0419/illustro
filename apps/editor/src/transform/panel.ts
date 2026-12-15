@@ -606,7 +606,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     inverseTransform(choice,current.width,current.height);
     busy=true;sync();status.textContent='変形を計算しています。';previewAbort?.abort();
     try{
-      const pixels=await runTransform({pixels:originalDraft??current.pixels,width:current.width,height:current.height,
+      const pixels=await (previewRunner?.finish??runTransform)({pixels:originalDraft??current.pixels,width:current.width,height:current.height,
         settings:choice,selection:current.selection,outputWidth:current.width,outputHeight:current.height});
       if(!current.valid())throw Error('計算中に作品が変更されました。');
       await current.apply(choice,pixels,originalDraft);

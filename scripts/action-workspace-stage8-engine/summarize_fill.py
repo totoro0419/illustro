@@ -28,7 +28,7 @@ def read(path):
         if op in sample:continue
         values={'elapsed':row['ms']}
         for key,stat in costs.items():
-            if key in ('installedUp','installedDown','fill-visible-layerUp','fill-visible-layerDown','fill-visible-framesUp','fill-visible-framesDown','patchSentUp','patchTiles','fill mask','fill classify','fill color','fill-stage-and-commit','fill-paint','rpc restore','rpc prepareHistory','worker live-fill','send fill','send prepare-lines','index','worker prepare-lines','rpc read','rpc tiles','worker fill','rpc waitStroke','revision since pointerup'):
+            if key in ('historyReady','stampRuns','cumulativeEdgeHits','rpc layerThumbnail','installedUp','installedDown','fill-visible-layerUp','fill-visible-layerDown','fill-visible-framesUp','fill-visible-framesDown','patchSentUp','patchTiles','fill mask','fill classify','fill color','fill-stage-and-commit','fill-paint','rpc restore','rpc prepareHistory','worker live-fill','send fill','send prepare-lines','index','worker prepare-lines','rpc read','rpc tiles','worker fill','rpc waitStroke','revision since pointerup'):
                 values[key]=round(stat['ms'],2)
                 if stat['count']!=1:values[key+' Count']=stat['count']
         sample[op]=values

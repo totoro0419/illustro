@@ -1,4 +1,5 @@
 import {fillTiles} from './fill/tileHistory';
+import {splitSource,joinSource} from './fill/sourceBlocks';
 import {gradientRender} from './artwork/gradientRender';
 import {transformTargetIsCurrent} from './transform/sessionValidity';
 import {translateUi,uiLocale} from './ui/language';
@@ -5574,10 +5575,12 @@ function moveSelection(mask:ActiveMask,settings:Transform){
   }
   return {width,height,alpha};
 }
-let transformOriginal:{doc:WeakRef<CoreDocument>;revision:RevisionId;layer:LayerId;pixels:Uint8Array}|undefined;
+let transformOriginal:{doc:WeakRef<CoreDocument>;revision:RevisionId;layer:LayerId;
+  data:Uint8Array|NonNullable<ReturnType<typeof splitSource>>}|undefined;
 async function originalTransformPixels(artwork:CoreDocument,original:ReturnType<CoreDocument['root']['getLayer']>,revision:RevisionId){
   if(transformOriginal?.doc.deref()===artwork&&transformOriginal.revision===revision&&transformOriginal.layer===original.id)
-    return transformOriginal.pixels.slice();
+    return transformOriginal.data instanceof Uint8Array?transformOriginal.data.slice():
+      joinSource(transformOriginal.data,artwork.revision(revision).root.width,artwork.revision(revision).root.height);
   const frozen=captureExport(artwork,original.id,revision),surfaceId=original.surface.descriptor.surfaceId;
   return new Uint8Array(await renderFrozenArtwork({...frozen,layers:[{surfaceId,visible:true,opacity:1}],
     strokes:frozen.strokes.filter(item=>item.surfaceId===surfaceId),
@@ -5605,7 +5608,12 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
     }else if(saved)pixels=await originalTransformPixels(artwork,original,sourceRevision);
     else {
       pixels=(await viewport.captureDocumentLayers(new Set([layer.id]))).get(layer.id);
-      if(pixels&&pixels.byteLength<=16*1024*1024)transformOriginal={doc:new WeakRef(artwork),revision:head,layer:layer.id,pixels:pixels.slice()};
+      if(pixels&&target==='layer'){
+        // Preserve sparse originals for large rotations within the same
+        // 16 MiB limit. Dense sources still use the frozen export on re-edit.
+        const data=pixels.byteLength<=16*1024*1024?pixels.slice():splitSource(pixels,width,height);
+        transformOriginal=data?{doc:new WeakRef(artwork),revision:head,layer:layer.id,data}:undefined;
+      }
     }
     const otherLayers=artwork.root.rootLayerIds.filter(id=>id!==layer.id&&layerBatchIds.has(id));
     if(otherLayers.length){
