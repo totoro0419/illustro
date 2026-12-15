@@ -5,6 +5,7 @@ import {uploadTilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
 // 512px document groups. Never create one DOM canvas or transferable bitmap
 // for every 128px history tile on the input thread.
 let retainedOnly=false,renderer,view,epoch=0,running=false,again=false,version=0,documentWidth=0,documentHeight=0,refreshTimer=null;
+let prior=null;
 const groups=new Map,metrics={uploads:0,uploadCpuMaxMs:0,renderCpuMaxMs:0,frames:0,displayGroups:0};
 const fail=error=>postMessage({type:'fault',error:String(error)});
 function refresh(){
@@ -47,6 +48,37 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
  }else if(m.method==='view'){view=m.view;again=true;if(refreshTimer!==null){clearTimeout(refreshTimer);refreshTimer=null;}void draw();}
  else if(m.method==='tiles'){
   const started=performance.now(),changed=new Map;
+  // One reversible GPU transition. Mirror its exact group identities in the
+  // worker and the host; never send the same bitmap back on Undo or Redo.
+  if(m.pages[0]?.swap){
+   if(!retainedOnly||!prior)throw Error('Missing retained revision');
+   for(const [key,previous] of prior){
+    prior.set(key,groups.get(key));
+    if(previous)groups.set(key,previous);else groups.delete(key);
+   }
+   epoch=m.epoch;version=m.version;
+   postMessage({type:'document',swap:true,tiles:[],epoch,version,request:m.request});
+   return;
+  }
+  prior=null;
+  if(retainedOnly&&m.retain){
+   const affected=new Map();
+   for(const page of m.pages)for(const t of page.tiles){
+    const key=Math.floor(t.x/ATLAS_SIZE)*ATLAS_SIZE+','+Math.floor(t.y/ATLAS_SIZE)*ATLAS_SIZE;
+    affected.set(key,t);
+   }
+   if(affected.size<=16){
+    prior=new Map();
+    for(const [key,t] of affected){
+     const old=groups.get(key);
+     prior.set(key,old);
+     if(old){
+      groups.delete(key);
+      groupFor(t).context.drawImage(old.canvas,0,0);
+     }
+    }
+   }
+  }
   // Copy only the changed 128px areas into persistent 512px groups.
   // Unchanged pixels survive; clearing each changed rectangle also preserves erasure.
   for(const page of m.pages){
@@ -76,7 +108,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   }else{uploadTilePages(renderer.backend,m.pages);metrics.uploads+=m.pages.length;}
   const tiles=await Promise.all([...changed.values()].map(async g=>({key:g.key,x:g.x,y:g.y,w:g.w,h:g.h,bitmap:await createImageBitmap(g.canvas)})));
   metrics.uploadCpuMaxMs=Math.max(metrics.uploadCpuMaxMs,performance.now()-started);epoch=m.epoch;version=m.version;
-  postMessage({type:'document',tiles,epoch,version,request:m.request},tiles.map(t=>t.bitmap));
+  postMessage({type:'document',retain:!!prior,tiles,epoch,version,request:m.request},tiles.map(t=>t.bitmap));
   // Ordinary paper already displays the exact retained groups. A view
   // change or special mode still requests the high-resolution viewport.
   if(retainedOnly)return;

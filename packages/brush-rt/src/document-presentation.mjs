@@ -11,6 +11,20 @@ export class DocumentPresentation {
   this.element=document.createElement('div');this.element.className='illustro-document-presentation';this.element.setAttribute('aria-hidden','true');
   Object.assign(this.element.style,{position:'absolute',left:source.offsetLeft+'px',top:source.offsetTop+'px',width:width+'px',height:height+'px',transformOrigin:'0 0',pointerEvents:'none',overflow:'hidden',background:'#fff'});source.before(this.element);
  }
+ // Only the worker which proved the GPU history edge may request a swap.
+ // The previous set is bounded to 16 groups and never used as source artwork.
+ swap(){
+  if(!this.prior)throw Error('Missing display revision');
+  for(const [key,other] of this.prior){
+   const here=this.tiles.get(key);
+   this.prior.set(key,here);
+   if(here&&other)here.element.replaceWith(other.element);
+   else if(here){here.element.remove();this.bytes-=here.element.width*here.element.height*4;}
+   else if(other){this.element.append(other.element);this.bytes+=other.element.width*other.element.height*4;}
+   if(other)this.tiles.set(key,other);else this.tiles.delete(key);
+  }
+  return true;
+ }
  apply(groups){
   for(const data of groups){let group=this.tiles.get(data.key);if(!group){
     const element=document.createElement('canvas'),context=element.getContext('bitmaprenderer');
@@ -26,7 +40,9 @@ export class DocumentPresentation {
  // For a newly opened canvas there are no OLD image tiles to protect.
  // Fill this first scene directly, without duplicating all display canvases.
  // This also preserves the earlier low-allocation startup path.
- async applyCooperatively(groups,isCurrent){
+ async applyCooperatively(groups,isCurrent,retain=false){
+  this.prior=null;
+  if(retain)return publishDocumentGroupsAtomically(this,groups,isCurrent,true);
   if(groups.length<=1){
    if(isCurrent&&!isCurrent()){for(const group of groups)group.bitmap?.close?.();return false;}
    this.apply(groups);return true;
@@ -54,5 +70,5 @@ export class DocumentPresentation {
   return publishDocumentGroupsAtomically(this,groups,isCurrent);
  }
  update(view){if(!view)return;this.element.style.display=view[12]>.5||view[14]>.5?'none':'block';this.element.style.imageRendering=view[13]>.5?'pixelated':'auto';this.element.style.transform='matrix('+viewAffine(this.view,view).join(',')+')';}
- destroy(){for(const group of this.tiles.values())group.element.width=group.element.height=1;this.tiles.clear();this.element.remove();this.bytes=0;}
+ destroy(){this.prior=null;for(const group of this.tiles.values())group.element.width=group.element.height=1;this.tiles.clear();this.element.remove();this.bytes=0;}
 }

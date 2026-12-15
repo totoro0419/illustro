@@ -77,10 +77,13 @@ def run(b,url,n):
    expect(l('#studioStroke')).to_be_visible()
    p.wait_for_timeout(1200);c('#studioLayerTarget')
   for attempt in range(20):
+   count=l('#layerPageList [data-layer-drop]').count()
+   if count==i+2:break
+   assert count==i+1, count
    c('#addLayerPage')
    if l('#layerPageList [data-layer-drop]').count()==i+2:break
-   if '今の操作が終わってから' not in l('#status').text_content():break
-   p.wait_for_timeout(500)
+   print('layer setup deferred',i+2,l('#status').text_content(),flush=True)
+   p.wait_for_timeout(750)
   expect(l('#layerPageList [data-layer-drop]')).to_have_count(i+2,timeout=10000)
  tool('paint')
  start=time.monotonic()

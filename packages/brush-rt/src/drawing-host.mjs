@@ -71,7 +71,8 @@ export class DrawingHost {
      request?.resolve({accepted:current});
     };
     if(!accepted){for(const t of m.tiles)t.bitmap.close();complete();return;}
-    if(this.inputFirstProbe&&!this.pendingCoverage.get(m.version)?.covered){
+    if(m.swap){this.documentPresentation.swap();complete();return;}
+    if(m.retain||this.inputFirstProbe&&!this.pendingCoverage.get(m.version)?.covered){
      // Avoid a long sequence of bitmap uploads on the touch event thread.
      // Each group is exact. ACK only after all groups are installed.
      this.pendingDocumentInstall=this.pendingDocumentInstall.then(async()=>{
@@ -81,7 +82,7 @@ export class DrawingHost {
        this.presentationRequests.delete(m.request);request?.resolve({accepted:false});
        return;
       }
-      const applied=await this.documentPresentation.applyCooperatively(m.tiles,()=>!this.disposed&&m.epoch===this.epoch&&m.version>=this.documentVersion);
+      const applied=await this.documentPresentation.applyCooperatively(m.tiles,()=>!this.disposed&&m.epoch===this.epoch&&m.version>=this.documentVersion,m.retain);
       complete(applied);
      }).catch(error=>{
       const request=this.presentationRequests.get(m.request);
@@ -161,7 +162,7 @@ export class DrawingHost {
    const request=++this.presentationRequestId;
    const shown=new Promise((resolve,reject)=>this.presentationRequests.set(request,{resolve,reject}));
    if(m.directGroups)this.receiveDisplay({data:{type:'document',tiles:m.pages,epoch:m.epoch,version:m.sequence,request}});
-   else this.presentation.postMessage({method:'tiles',retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
+   else this.presentation.postMessage({method:'tiles',retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
    await shown;
    if(this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.send('pictureAck',{sequence:m.sequence,accepted:false});return;}
    // Seamless and reference views have no retained-paper fallback; they must
@@ -183,7 +184,7 @@ export class DrawingHost {
    layer.context.drawImage(data.bitmap,left,top);data.bitmap.close();
    const [x,y]=data.rect;Object.assign(layer.element.style,{left:originX+x+'px',top:originY+y+'px',width:layer.element.width/data.scale+'px',height:layer.element.height/data.scale+'px',display:this.hiddenStrokeIds.has(data.id)?'none':'block',clipPath:'polygon('+data.polygon.map(p=>(p.x-x)+'px '+(p.y-y)+'px').join(',')+')'});
   }
-  this.retireOverlays(this.presentationVersion);this.reproject();this.send('pictureAck',{sequence:m.sequence,accepted:true});this.onPresentation?.({kind:'picture',at:performance.now(),sequence:m.sequence});
+  this.retireOverlays(this.presentationVersion);this.reproject();this.send('pictureAck',{sequence:m.sequence,accepted:true,retained:!!(m.retain&&this.documentPresentation.prior)});this.onPresentation?.({kind:'picture',at:performance.now(),sequence:m.sequence});
  }
  waitPrecise(version,epoch){
   if(this.presentationVersion>=version)return Promise.resolve(true);

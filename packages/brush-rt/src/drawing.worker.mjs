@@ -65,7 +65,12 @@ async function publish(){
  let pages=[];
  try{
   const direct=ready&&stamp&&stamp.keys.size===keys.length&&keys.every(k=>stamp.keys.has(k));
-  if(directGroups)pages=captureDocumentGroups(renderer.backend,keys);
+  const retain=!!(ready&&unified&&!directGroups&&edge&&displayEdge===edge&&keys.length&&
+   keys.length===edge.keys.size&&keys.every(k=>edge.keys.has(k)));
+  const saved=retain&&edge.displaySequence===acknowledged&&edge.displayEpoch===epoch;
+  if(ready)displayEdge=null;
+  if(saved)pages=[{swap:true}];
+  else if(directGroups)pages=captureDocumentGroups(renderer.backend,keys);
   else if(direct)pages=[{tiles:tilePages(keys,renderer.backend.width,renderer.backend.height).flat(),overlay:stamp.overlay}];
   else pages=captureTilePages(renderer.backend,keys);
   if(ready)stamp=null;
@@ -73,9 +78,9 @@ async function publish(){
   if(epoch!==visibilityEpoch){for(const p of pages)p.bitmap?.close();for(const l of layers)l.bitmap.close();for(const key of keys)pendingTiles.add(key);sink.resend();for(const id of retired)sink.retired.add(id);publishRequested=true;return;}
   if(!pages.length&&!layers.length&&!retired.length)return;
   if(formalGate?.stage==='picture'&&pages.length){formalGate.held='picture';await formalGate.promise;}
-  lastSent=++serial;sentPacket={keys,retired};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bitmap.width*l.bitmap.height*4,0);
+  lastSent=++serial;sentPacket={keys,retired,hold:retain?edge:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bitmap.width*l.bitmap.height*4,0);
   if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
-  postMessage({type:'picture',directGroups,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
+  postMessage({type:'picture',directGroups,retain,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
  }finally{publishing=false;presentView();if(publishRequested)requestPublish();}
 }
 async function init(m){
@@ -89,7 +94,7 @@ async function init(m){
   if(edge&&(args[1].length||args[2]?.length||!b.presentationHeld&&b.dirtyConfirmed.size))dropEdge(b);
   const at=performance.now(),pending=render(...args);
   if(b.lastSubmission?.lowerHits)metrics.lowerHits=(metrics.lowerHits??0)+b.lastSubmission.lowerHits;
-  if(b.lastSubmission?.compositionKeys?.length)stamp=null;
+  if(b.lastSubmission?.compositionKeys?.length){stamp=null;displayEdge=null;}
   for(const key of b.lastSubmission?.compositionKeys??[])pendingTiles.add(key);
   if(diagnostics){metrics.formal.push({at:performance.timeOrigin+at,cpuMs:performance.now()-at,jobs:args[1].length,tiles:new Set(args[1].map(j=>j.key)).size,commands:args[1].reduce((n,j)=>n+j.commands.length,0),compositedTiles:b.lastSubmission?.compositedTiles??0});if(metrics.formal.length>1200)metrics.formal.shift();}
   return Promise.resolve(pending).then(async result=>{if(formalGate?.stage==='formal'&&args[1].length){formalGate.held='formal';await formalGate.promise;}return result;});
@@ -197,7 +202,7 @@ function seedFreshWhite(surfaceKey){
 }
 // One reversible revision edge. The two packed RGBA8 targets together cost
 // at most 16 MiB. Neither replaces the authoritative layer or its journal.
-let edge=null,stamp=null;
+let edge=null,stamp=null,displayEdge=null;
 function dropEdge(b){
  if(!edge)return;
  // Only detached tiles belong to the cache. Attached ones are still
@@ -289,6 +294,8 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
      b.surfaceStack.at(-1)===patch.surfaceId&&style?.visible&&style.opacity===1&&
      !style.clipKey&&!style.mask&&!style.blend&&!b.hasIsolation&&
      !pendingTiles.size&&!publishing&&lastSent===acknowledged;
+   displayEdge=null;
+   const stableDisplay=!pendingTiles.size&&!publishing&&lastSent===acknowledged;
    stamp=null;
    // Reuse existing textures on writes. Fully erased tiles must disappear
    // from the inventory as well as the composite.
@@ -345,6 +352,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
    b.bulkTiles=null;
    for(const key of reusable)b.dirtyConfirmed.add(key);
    if(cached||direct){
+    if(stableDisplay)displayEdge=edge;
     if(direct){
      if(edge)edge.replay=true;
      stampOpaque(b,patch.overlay,keys);
@@ -481,7 +489,11 @@ async function command(method,a){const r=renderer,s=session;
  case 'discardRedo':return s.discardRedo();
  case 'navigate':dropEdge(r.backend);return s.navigateDerived(a.map(e=>({...e,record:record(e.token)})));
  case 'restore':if((await restore(a))?.resend)return {resend:true};if(a.solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:'settling'});await settlePictures();if(a.solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:'settled'});return stats(true);
- case 'pictureAck':acknowledged=Math.max(acknowledged,a.sequence);if(!a.accepted&&sentPacket){for(const key of sentPacket.keys)pendingTiles.add(key);sink.resend();for(const id of sentPacket.retired)sink.retired.add(id);}sentPacket=null;if(publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size)requestPublish();return;
+ case 'pictureAck':
+  if(a.accepted&&a.retained&&edge&&sentPacket?.hold===edge&&a.sequence===lastSent){
+   edge.displaySequence=a.sequence;edge.displayEpoch=sentPacket.epoch;
+  }
+  acknowledged=Math.max(acknowledged,a.sequence);if(!a.accepted&&sentPacket){for(const key of sentPacket.keys)pendingTiles.add(key);sink.resend();for(const id of sentPacket.retired)sink.retired.add(id);}sentPacket=null;if(publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size)requestPublish();return;
  case 'waitStroke':{const result=await r.waitStroke(a);await settlePictures();return result;}
  case 'drain':await r.drain(a);await settlePictures();return stats(true);
  case 'read':

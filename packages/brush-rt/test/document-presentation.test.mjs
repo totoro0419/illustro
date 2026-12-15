@@ -6,8 +6,11 @@ import {DrawingHost} from '../dist/rt/drawing-host.mjs';
 function fixture(){
  const kinds=[],elements=[],previous=globalThis.document;
  globalThis.document={createElement:tag=>{
-  const e={tag,style:{},children:[],setAttribute(){},append(child){this.children.push(child);},remove(){this.removed=true;},
-   getContext(kind){kinds.push(kind);return {transferFromImageBitmap(bitmap){e.image=bitmap.id;}};}};
+  const e={tag,style:{},children:[],setAttribute(){},append(child){child.parent=this;this.children.push(child);},
+   replaceWith(child){this.parent.children[this.parent.children.indexOf(this)]=child;child.parent=this.parent;this.parent=null;},
+   remove(){if(this.parent)this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;this.removed=true;},
+   getContext(kind){kinds.push(kind);
+    return {transferFromImageBitmap(bitmap){e.image=bitmap.id;}};}};
   elements.push(e);return e;
  }};
  const source={offsetLeft:0,offsetTop:0,before(e){this.scene=e;}};
@@ -71,4 +74,29 @@ test('a covered stroke never hides the precise background before GPU replacement
  assert.equal(host.layers.size,0);
  host.uncoveredVersion=8;DrawingHost.prototype.syncVisibility.call(host);assert.equal(host.canvas.style.opacity,'0');
  host.presentationVersion=8;DrawingHost.prototype.syncVisibility.call(host);assert.equal(host.canvas.style.opacity,'1');
+});
+
+test('history swaps exactly the previous display groups including absent edge groups',async()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,513,256);
+  p.apply([group(0,0,512,256,'first')]);
+  const original=p.tiles.get('0,0').element;
+  assert.ok(await p.applyCooperatively([group(0,0,512,256,'changed'),group(512,0,1,256,'edge')],()=>true,true));
+  const painted=p.tiles.get('0,0').element;
+  assert.equal(p.bytes,513*256*4);
+  for(let i=0;i<3;i++){
+   assert.ok(p.swap());
+   assert.equal(p.tiles.get('0,0').element,original);
+   assert.equal(p.tiles.size,1);
+   assert.equal(p.element.children.length,1);
+   assert.equal(p.bytes,512*256*4);
+   assert.ok(p.swap());
+   assert.equal(p.tiles.get('0,0').element,painted);
+   assert.equal(p.element.children.length,2);
+  }
+  await p.applyCooperatively([group(0,0,512,256,'new')],()=>true,false);
+  assert.equal(p.prior,null);
+  assert.throws(()=>p.swap(),/Missing display revision/);
+  p.destroy();
+ }finally{f.restore();}
 });

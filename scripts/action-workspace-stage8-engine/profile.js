@@ -44,6 +44,7 @@ Worker.prototype.postMessage=function(data,...rest){
   seen.add(this)
   this.addEventListener('message',({data})=>{
    if(data?.type==='picture'&&data.pages?.length&&window.pointerup){
+    if(data.pages[0].swap)add('displaySwap',1)
     const end=window.pointerup,begin=window.pointerdown
     add('pictureUp',performance.now()-end)
     add('pictureDown',performance.now()-begin)
