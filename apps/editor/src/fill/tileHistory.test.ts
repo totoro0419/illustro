@@ -8,6 +8,9 @@ it('retains all four siblings including empty pixels and pads clipped edge block
  const b=new Uint8ClampedArray(a);
  b.fill(0,0,4);b[b.length-1]=255;
  const d=fillTiles(a,b,w,h)!;
+ expect(d.changed).toEqual(['0,0','4,2']);
+ expect(d.previous[1]).toBe(d.next[1]);
+ expect(d.next[0]?.pixels).toBe(d.previous[1]?.pixels);
  expect(d.blocks).toEqual(['0,0','2,1']);
  expect(d.previous.map(t=>t.key)).toEqual(['0,0','1,0','0,1','1,1','4,2']);
  expect(d.previous[0]?.pixels[0]).toBe(6);

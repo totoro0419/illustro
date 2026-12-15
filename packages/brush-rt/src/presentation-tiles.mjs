@@ -16,6 +16,18 @@ export function tilePages(keys,width,height){
 // both GPUs. Rectangles are in document coordinates, with integer edges.
 export function stampOpaque(b,{runs,rgb},keys){
  const g=b.gl;
+ // Avoid cold compilation of two separate instancing shaders for the
+ // common small fills. Larger and irregular boundaries stay instanced.
+ if(runs.length<=1280){
+  g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.enable(g.SCISSOR_TEST);
+  g.clearColor(rgb[0]/255,rgb[1]/255,rgb[2]/255,1);
+  for(let i=0;i<runs.length;i+=5){
+   g.scissor(runs[i],b.height-runs[i+1]-runs[i+3],runs[i+2],runs[i+3]);
+   g.clear(g.COLOR_BUFFER_BIT);
+  }
+  g.disable(g.SCISSOR_TEST);g.clearColor(0,0,0,0);
+  b.presentationPyramid.invalidate(keys);return;
+ }
  if(!b.fillStamp){
   const program=b.program(`#version 300 es
    layout(location=0) in vec4 rect;

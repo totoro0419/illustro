@@ -1602,6 +1602,8 @@ export class BrushSurface{
     const next=root.getLayer(id).surface;
     const pixels=(async()=>{
       const full=async()=>{
+        if(this.pointer!==null||this.finishing||this.historySyncing||this.hasPendingStrokes)
+          throw new Error('描画終了後に操作してください。');
         // Worker read() drains the queue and packs only occupied tiles.
         if(this.renderer&&this.backend!=='canvas2d'&&root.getLayer(id).baseColor!=='white'){
           const snapshot=await this.renderer.read(next.descriptor.surfaceId);
@@ -1656,13 +1658,25 @@ export class BrushSurface{
     this.fillPair={from,to,surfaceId,delta};
   }
   async captureDocumentLayers(ids?:ReadonlySet<LayerId>,duringFill=false){if(!this.renderer||(duringFill?this.pointer!==null||this.finishing||this.historySyncing||this.hasPendingStrokes:this.busy))throw new Error('画像を変更できません。描画終了後に操作してください。');
-    await this.renderer.drain();
+    const doc=this.controller.document,head=doc.head;
     const result=new Map<ReturnType<EditorController['target']>['layerId'],Uint8Array>();
+    // Each remote read drains its own queue. Local backends still require
+    // an explicit drain. Never transfer the immutable fill source itself.
+    if(!(this.renderer as any).remote)await this.renderer.drain();
     for(const layer of this.controller.layers){
       if(ids&&!ids.has(layer.id))continue;
+      const ref=this.fillRead;
+      if(ref&&ref.head===head&&ref.id===layer.id&&!duringFill&&layer.baseColor!=='white'){
+        const bytes=await ref.pixels.catch(()=>null);
+        if(bytes&&doc.head===head&&bytes.length===doc.root.width*doc.root.height*4){
+          result.set(layer.id,bytes.slice());continue;
+        }
+      }
+      if(layer.baseColor==='white'){
+        result.set(layer.id,new Uint8Array(doc.root.width*doc.root.height*4).fill(255));continue;
+      }
       const snapshot=await this.renderer.read(layer.surface.descriptor.surfaceId);
       const bytes=new Uint8Array(snapshot.buffer as ArrayBuffer,snapshot.byteOffset,snapshot.byteLength);
-      if(layer.baseColor==='white')bytes.fill(255);
       result.set(layer.id,bytes);
     }
     return result;

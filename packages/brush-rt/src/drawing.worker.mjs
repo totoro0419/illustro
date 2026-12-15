@@ -94,11 +94,20 @@ async function layerThumbnail(surfaceKey,white){
  if(!available())return null;
  const requests=[...b.tiles.values()].filter(t=>t.surfaceKey===surfaceKey);
  const retained=requests.length<=128,occupied=[];
+ const sourceEdge=edge?.surface===surfaceKey?edge:null;
+ const tiles=sourceEdge?.pixels;
+ const readBatch=async batch=>{
+  if(!tiles||edge!==sourceEdge||sourceEdge.pixels!==tiles)return readHistoryImages(b,batch.map(t=>t.layer[t.l]));
+  const missing=batch.filter(t=>!tiles.has(t.key));
+  const images=await readHistoryImages(b,missing.map(t=>t.layer[t.l]));
+  let index=0;
+  return batch.map(t=>tiles.get(t.key)??images[index++]);
+ };
  let left=width,top=height,right=0,bottom=0;
  const size=t=>[Math.min(TILE,width-t.x),Math.min(TILE,height-t.y)];
  for(let at=0;at<requests.length&&!white;at+=8){
   if(!available())return null;
-  const batch=requests.slice(at,at+8),images=await readHistoryImages(b,batch.map(t=>t.layer[t.l]));
+  const batch=requests.slice(at,at+8),images=await readBatch(batch);
   if(!available())return null;
   for(let i=0;i<batch.length;i++){
    const tile=batch[i],pixels=images[i],[w,h]=size(tile),coverage=mask?layerMaskTile(mask,tile.key):255;
@@ -174,6 +183,9 @@ function seedFreshWhite(surfaceKey){
 let edge=null,stamp=null;
 function dropEdge(b){
  if(!edge)return;
+ // Only detached tiles belong to the cache. Attached ones are still
+ // owned by the renderer, including the inactive ping-pong texture.
+ for(const t of edge.parked.values())for(const image of t.layer)b.release(image);
  b.release(edge.before);
  if(edge.after)b.release(edge.after);
  edge=null;
@@ -211,7 +223,7 @@ function beginEdge(b,patch,keys){
   return edge.from===patch.to?edge.before:edge.after;
  }
  dropEdge(b);
- metrics.edgeMisses++;edge={keys,cols:Math.min(8,keys.size),from:patch.from,to:patch.to,current:patch.to,
+ metrics.edgeMisses++;edge={parked:new Map,slots:new Map,keys,cols:Math.min(8,keys.size),from:patch.from,to:patch.to,current:patch.to,
   styles:b.surfaceStyles,stack:b.surfaceStack,surface:patch.surfaceId,before:alloc()};
  copyComposite(b,edge,edge.before,false);
  return null;
@@ -232,7 +244,11 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
    b.imageHistory?.clear();
    for(const id of [...b.historyPatches.keys()])b.historyRelease(id);
    const keys=new Set(patch.tiles.map(t=>t.key));
+   const prior=edge;
    const cached=beginEdge(b,patch,keys);
+   const reverse=edge&&edge===prior;
+   if(edge)edge.pixels=null;
+   const reusable=new Set();
    const style=b.surfaceStyles?.get(patch.surfaceId);
    const direct=b.gl&&patch.overlay&&coherentForPatch()&&!b.dirtyConfirmed.size&&!b.previews.size&&!r.previewStates.size&&
      b.surfaceStack.at(-1)===patch.surfaceId&&style?.visible&&style.opacity===1&&
@@ -242,12 +258,36 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
    // Reuse existing textures on writes. Fully erased tiles must disappear
    // from the inventory as well as the composite.
    const removed=new Set(patch.tiles.filter(t=>t.solid===undefined?!occupiedTile(t.pixels):!t.solid).map(t=>t.key));
+   // On a direct fill the rasterizer already owns two tile textures.
+   // Preserve the old contents in one slot and write into the other.
+   // Reversing this exact edge then requires no upload or allocation.
+   if(edge&&(reverse||direct)){
+    for(const key of keys){
+     const id=patch.surfaceId+'\u0000'+key;
+     const t=b.tiles.get(id);
+     if(!reverse){
+      if(t&&!t.stroke&&t.active==null&&!removed.has(key)){
+       edge.slots.set(id,t);
+       t.l=1-t.l;
+      }else if(!t&&!removed.has(key))edge.slots.set(id,null);
+     }else if(edge.slots.has(id)){
+      const original=edge.slots.get(id);
+      if(original&&t===original&&!removed.has(key)){
+       t.l=1-t.l;reusable.add(key);
+      }else if(!original&&removed.has(key)&&t&&!t.stroke&&t.active==null){
+       b.tiles.delete(id);edge.parked.set(id,t);
+      }else if(!t&&edge.parked.has(id)&&!removed.has(key)){
+       b.tiles.set(id,edge.parked.get(id));edge.parked.delete(id);reusable.add(key);
+      }else edge.slots.delete(id);
+     }
+    }
+   }
    if(removed.size)b.invalidateTiles(removed,patch.surfaceId);
    for(const key of keys)pendingTiles.add(key);
    const mixed=[],g=b.gl;
    if(g)b.bulkTiles={checked:false};
    for(const tile of patch.tiles){
-    if(removed.has(tile.key))continue;
+    if(removed.has(tile.key)||reusable.has(tile.key))continue;
     if(tile.solid===undefined){mixed.push(tile);continue;}
     if(!g){
      mixed.push({key:tile.key,pixels:new Uint8Array(new Uint32Array(TILE*TILE).fill(tile.solid).buffer)});
@@ -266,12 +306,26 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
    }
    if(mixed.length)await seed({version:2,layers:[{surfaceId:patch.surfaceId,tiles:mixed}]});
    b.bulkTiles=null;
+   for(const key of reusable)b.dirtyConfirmed.add(key);
    if(cached||direct){
     if(direct){
      if(edge)edge.replay=true;
      stampOpaque(b,patch.overlay,keys);
      stamp={keys,overlay:patch.overlay};
     }else copyComposite(b,edge,cached,true);
+    if(edge){
+     // Reuse the transferred nonuniform pixels, capped to 4 MiB.
+     edge.pixels=new Map();
+     const uniform=new Map();
+     for(const tile of patch.tiles){
+      if(tile.solid===undefined){
+       if(edge.pixels.size<64)edge.pixels.set(tile.key,tile.pixels);
+      }else if(tile.solid&&uniform.size<8){
+       if(!uniform.has(tile.solid))uniform.set(tile.solid,new Uint8Array(new Uint32Array(TILE*TILE).fill(tile.solid).buffer));
+       edge.pixels.set(tile.key,uniform.get(tile.solid));
+      }
+     }
+    }
     for(const key of keys)b.dirtyConfirmed.delete(key);
     b.presentationPyramid.invalidate(keys);
    }
@@ -282,7 +336,15 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
   stage('seeded');
   for(const e of entries){const value=remember(e.token,e.record),id=++s.id;s.seedSequence=Math.max(s.seedSequence,value.seed?.[1]??0);s.records.push(value);s.recordIds.set(value,id);s.recordSurfaces.set(value,e.surfaceKey);s.indexRecord(value,e.keys,e.surfaceKey);
    if(!e.cached){const preset=s.presetForRecord(value);r.document.append(id,preset,value.commands,new Set(e.keys),e.surfaceKey);r.document.end(id,preset,e.surfaceKey);}}
-  r.needsFrame=true;await r.drain();stage('drained');
+  // A resolved revision already has both its source and liveTarget.
+  // Keep WebGL ordering without submitting an empty renderer frame and
+  // waiting for its fence. Pixel reads and bitmap capture remain ordered.
+  if(patch&&b.gl&&!b.dirtyConfirmed.size&&!r.document.jobs.length&&!r.inflight&&
+     !r.guardPreparing&&!r.previewStates.size&&!b.previews.size&&coherentForPatch()){
+   b.gl.flush();
+   const error=b.gl.getError();if(error)throw Error('Patch GL '+error);
+  }else{r.needsFrame=true;await r.drain();}
+  stage('drained');
  }catch(error){stamp=null;dropEdge(b);throw error;}finally{b.bulkTiles=null;b.patchSolids=null;b.setPresentationHeld(false);}
  await b.presentCurrent();r.proxy?.invalidate();requestPublish();stage('publish-requested');return stats(true);
 }
@@ -384,7 +446,11 @@ async function command(method,a){const r=renderer,s=session;
  case 'pictureAck':acknowledged=Math.max(acknowledged,a.sequence);if(!a.accepted&&sentPacket){for(const key of sentPacket.keys)pendingTiles.add(key);sink.resend();for(const id of sentPacket.retired)sink.retired.add(id);}sentPacket=null;if(publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size)requestPublish();return;
  case 'waitStroke':{const result=await r.waitStroke(a);await settlePictures();return result;}
  case 'drain':await r.drain(a);await settlePictures();return stats(true);
- case 'read':return r.read(a);
+ case 'read':
+  if(!r.backend.dirtyConfirmed.size&&!r.backend.previews.size&&!r.previewStates.size&&coherentForPatch()&&
+     !r.inflight&&!r.document.jobs.length&&!r.guardPreparing&&!r.historyPreparing&&!r.backend.presentationHeld&&!r.errors.length)
+    return r.backend.read(a);
+  return r.read(a);
  case 'readViewport':await r.drain();return r.backend.readViewport();
  case 'readTiles':return readTiles(a);
  case 'pixel':return pixel(a);
