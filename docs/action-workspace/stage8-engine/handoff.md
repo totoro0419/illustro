@@ -1,5 +1,7 @@
 # 第8段階 Work版の引き継ぎ
 
+最新の線画塗りは [実装・測定記録](fill-results.md) を参照。以下は再設計完了前の記録。
+
 [公開版](https://totoro0419.github.io/illustro/action-workspace-stage8-engine/) · [配信元の記録](https://totoro0419.github.io/illustro/action-workspace-stage8-engine/release.json) · [Draft PR #129 と最新履歴](https://github.com/totoro0419/illustro/pull/129/commits)
 
 公開対象の本体 799a34e6c686af7213d8970d66cbb055a51a4d86。0e57494から同一ブランチで継続。文書だけのコミットは再配信対象外。全体未完了。16件の判定は [progress.md](progress.md) を参照。

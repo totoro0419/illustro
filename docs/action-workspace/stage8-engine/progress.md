@@ -1,5 +1,7 @@
 # 第8段階・描画処理
 
+最新の線画塗りは [実装・測定記録](fill-results.md) を参照。以下は再設計完了前の記録。
+
 第7段階 e4bcc375adb7e4cc87b8e2455f61ec333f8bc430 から分岐。実装先端 799a34e6c686af7213d8970d66cbb055a51a4d86。記録だけの最新コミットは [PR #129](https://github.com/totoro0419/illustro/pull/129/commits) 参照。全体は未完了。
 
 |No.|判定|実装・確認・残り|
