@@ -4,13 +4,18 @@ import type {GapCandidate,RegionGraph} from './pixels';
 import type {MaskData} from '../selection/mask';
 import type {FillRangePreview} from './liveExactPreview';
 
-type Response={preview?:FillRangePreview;previewMissing?:boolean;graph?:RegionGraph;boundary?:readonly Point[];gaps?:readonly GapCandidate[];mask?:MaskData;diagnostics?:Readonly<{remaining:Uint8Array;bridges:Uint8Array}>;pixels?:Uint8ClampedArray<ArrayBuffer>|null;error?:string};
+type Response={runs?:Uint32Array;preview?:FillRangePreview;previewMissing?:boolean;graph?:RegionGraph;boundary?:readonly Point[];gaps?:readonly GapCandidate[];mask?:MaskData;diagnostics?:Readonly<{remaining:Uint8Array;bridges:Uint8Array}>;pixels?:Uint8ClampedArray<ArrayBuffer>|null;error?:string};
 type Task={job:FillJob;resolve:(value:Response)=>void;reject:(error:Error)=>void;signal?:AbortSignal|undefined;abort?:()=>void;timeout?:ReturnType<typeof setTimeout>};
 
 // A single reusable worker avoids repeated startup and prevents simultaneous
 // 4000x4000 fill jobs from exhausting memory. Jobs are executed in input order.
 // Captured source arrays are immutable for the lifetime of a fill candidate.
 const sourceIds=new WeakMap<Uint8Array,number>();
+const updates=new WeakMap<Uint8Array,{base:number;dirty:number[]}>();
+export function registerFillUpdate(source:Uint8Array,previous:Uint8Array,dirty:number[]){
+  const base=sourceIds.get(previous);
+  if(base)updates.set(source,{base,dirty});
+}
 let serial=0,resident=0;
 const queue:Task[]=[];
 let active:Task|null=null,worker:Worker|null=null,idleTimer:ReturnType<typeof setTimeout>|undefined;
@@ -63,18 +68,16 @@ function pump(){
     const job=task.job;
     // Single-flight FIFO. Only omit the immutable source after a successful
     // send to this worker. Termination also invalidates the resident ID.
-    const image=job.type==='fill'?job:job.type==='live-fill'?job.context:null;
-    if(image&&image.target===image.source){
-      if(!sourceIds.has(image.source))sourceIds.set(image.source,++serial);
-      const sourceId=sourceIds.get(image.source)!;
-      const fields=sourceId===resident?{source:null,target:null}:{};
-      worker.postMessage(job.type==='fill'?{...job,...fields,sourceId,shared:true}
-        :{...job,context:{...image,...fields},sourceId,shared:true});
-      resident=sourceId;
-    }else if(job.type==='fill'&&!job.graph&&(job.settings.method==='line'||job.settings.method==='lasso-closed')){
-      if(!sourceIds.has(job.source))sourceIds.set(job.source,++serial);
-      worker.postMessage({...job,sourceId:sourceIds.get(job.source)});
-    }else worker.postMessage(job);
+    const image=job.type==='fill'||job.type==='prepare-lines'?job:job.type==='live-fill'?job.context:null;
+    if(!image){worker.postMessage(job);return;}
+    if(!sourceIds.has(image.source))sourceIds.set(image.source,++serial);
+    const sourceId=sourceIds.get(image.source)!,update=updates.get(image.source);
+    const shared='target' in image&&image.target===image.source;
+    const omitTarget=shared||job.type==='fill'&&job.sparse&&job.settings.condition!=='color'&&job.settings.condition!=='transparent';
+    const meta={sourceId,shared,...(update?.base===resident?{base:resident,dirty:update.dirty}:{})};
+    const fields={...(sourceId===resident?{source:null}:{}),...(omitTarget?{target:null}:{})};
+    worker.postMessage(job.type==='live-fill'?{...job,...meta,context:{...image,...fields}}:{...job,...fields,...meta});
+    resident=sourceId;
   }catch(error){
     failActive(error instanceof Error?error:new Error(String(error)));
   }

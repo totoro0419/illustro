@@ -5784,6 +5784,9 @@ async function collectFillMask(mask:LayerMask,width:number,height:number,valid:(
   }
   return {width,height,alpha};
 }
+// One same-layer line reference. Never substitute it for explicit colour
+// matching, another document, a transformed layer or a different surface.
+let fillLines:{surface:object;source:Uint8Array}|undefined;
 fillPanel=installFillPanel(byId('documentBoxBody'),{
   onContextChanged:updateContextBar,
   drawing:()=>documentReady?surface:null,
@@ -5864,22 +5867,25 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         artwork.root.width===width&&artwork.root.height===height,
       width,height,source,target,selection,targetMask,alphaLocked:destination==='active'&&!!layer.alphaLocked,valid,canAdjust,
       select:mask=>c06Selection?.replaceActive(mask),
-      apply:async(pixels,color,hints)=>{
+      patchable:!!target&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1',
+      ...(reuse&&fillLines?.surface===layer.surface?{lineSource:fillLines.source}:{}),
+      apply:async(pixels,color,hints,patch,lines)=>{
         await withClipboardAccess(async()=>{
         if(applied?!canAdjust():!valid())throw Error('作品が変わったため塗りを取り消しました。');
         const tx=applied?artwork.beginAdjustment(applied.revision,'調整した塗りつぶし'):artwork.begin('塗りつぶす');
-        const id=destination==='active'?layer.id:tx.addRasterSnapshotAbove(layer.id,pixels,hints?'色指示の彩色':fillLayerName(destination,color),false,true,destination==='under');
+        const id=destination==='active'?layer.id:tx.addRasterSnapshotAbove(layer.id,pixels!,hints?'色指示の彩色':fillLayerName(destination,color),false,true,destination==='under');
         const measure=performance.now();
-        const delta=target&&!applied&&!hints&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1'
-          ?fillTiles(target,pixels,width,height):undefined;
+        const delta=patch??(pixels&&target&&!applied&&!hints&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1'
+          ?fillTiles(target,pixels,width,height):undefined);
         if(delta)tx.patchLayerRasterTiles(id,delta.blocks,delta.next);
-        else if(destination==='active')tx.replaceLayerRaster(id,pixels);
+        else if(destination==='active')tx.replaceLayerRaster(id,pixels!);
         if(hints)tx.setLineRegions(hints.id,hints.recipe);
         const receipt=tx.commit();
         controller.lastPersistenceHandoff=receipt.persistence;
         if(performance.getEntriesByName('illustro-profile').length)
           performance.measure('fill-stage-and-commit',{start:measure});
         if(delta)drawing.rememberRasterChange(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
+        if(reuse&&lines)fillLines={surface:artwork.root.getLayer(id).surface,source:lines};
         controller.selectLayer(id);applied={revision:receipt.revision.id,id};
         return 'edit';
         });

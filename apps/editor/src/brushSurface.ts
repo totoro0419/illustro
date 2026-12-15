@@ -1,3 +1,5 @@
+import {registerFillUpdate} from './fill/run';
+import type {Delta} from './fill/paintRuns';
 import {lowLoadDisplay} from './ui/displayPerformance';
 import {CpuDrawingHost} from './cpuDrawingHost';
 import {matchPointerButton,type PointerButtonAction,type PointerButtonBinding} from './pointerPanBinding';
@@ -1551,16 +1553,57 @@ export class BrushSurface{
   }
   // The edit pointer draws a guide only. Never start another renderer for it.
   private fillRead?:{head:RevisionId;id:LayerId;pixels:Promise<Uint8Array|null>};
-  fillReference(id:LayerId){
+  fillReference(id:LayerId):Promise<Uint8Array|null>{
     const head=this.controller.document.head;
     if(this.fillRead?.head===head&&this.fillRead.id===id)return this.fillRead.pixels;
-    const pixels=this.captureDocumentLayers(new Set([id]),true).then(rows=>rows.get(id)??null);
+    const previous=this.fillRead,doc=this.controller.document,root=doc.root,{width,height}=root;
+    const next=root.getLayer(id).surface;
+    const pixels=(async()=>{
+      const full=()=>this.captureDocumentLayers(new Set([id]),true).then(rows=>rows.get(id)??null);
+      if(!previous||previous.id!==id||!doc.hasRevision(previous.head)||!this.renderer)return full();
+      const old=doc.revision(previous.head).root;
+      if(!old.hasLayer(id)||old.width!==width||old.height!==height||root.getLayer(id).baseColor==='white')return full();
+      const last=old.getLayer(id).surface,surfaceId=next.descriptor.surfaceId;
+      if(last.descriptor.surfaceId!==surfaceId||last.descriptor.sampleEncoding!==next.descriptor.sampleEncoding)return full();
+      const prior=await previous.pixels.catch(()=>null);
+      if(!prior)return full();
+      const dirty:number[]=[],requests:{key:string;surfaceId:string}[]=[];
+      const cols=Math.ceil(width/256);
+      for(let y=0;y<height/256;y++)for(let x=0;x<cols;x++){
+        if(last.getValue(x,y)===next.getValue(x,y))continue;
+        dirty.push(y*cols+x);
+        for(let j=y*2;j<y*2+2&&j*128<height;j++)for(let i=x*2;i<x*2+2&&i*128<width;i++)
+          requests.push({key:i+','+j,surfaceId});
+      }
+      if(!dirty.length)return prior;
+      const pair=this.fillPair;
+      const tiles=pair?.surfaceId===surfaceId?(previous.head===pair.from&&head===pair.to?pair.delta.next:
+        previous.head===pair.to&&head===pair.from?pair.delta.previous:null):null;
+      const valid=()=>!this.disposed&&!this.hasPendingStrokes&&!this.historySyncing&&this.pointer===null&&!this.finishing&&doc.head===head;
+      const host=this.renderer as unknown as Parameters<typeof captureSelectedLayerTiles>[0];
+      let result:Uint8Array|null;
+      if(!tiles&&(requests.length>32||typeof host.backend?.readTiles!=='function'))result=await full();
+      else{
+        result=prior.slice();
+        const apply=(key:string,bytes:Uint8Array)=>{
+          const [u=0,v=0]=key.split(',').map(Number),x=u*128,y=v*128,w=Math.min(128,width-x);
+          for(let j=0;j<128&&j+y<height;j++)result!.set(bytes.subarray(512*j,512*j+w*4),((y+j)*width+x)*4);
+        };
+        if(tiles)for(const tile of tiles)apply(tile.key,tile.pixels);
+        else{
+          await host.drain();
+          for(let i=0;i<requests.length;i+=16)for(const tile of await readGpuTiles(host.backend,requests.slice(i,i+16),valid))apply(tile.key,tile.pixels);
+        }
+      }
+      if(result)registerFillUpdate(result,prior,dirty);
+      return result;
+    })();
     this.fillRead={head,id,pixels};
     void pixels.catch(()=>{if(this.fillRead?.pixels===pixels)delete this.fillRead;});
     return pixels;
   }
-  private fillPair?:{from:RevisionId;to:RevisionId;surfaceId:string;delta:NonNullable<ReturnType<typeof import('./fill/tileHistory').fillTiles>>};
-  rememberRasterChange(from:RevisionId,to:RevisionId,surfaceId:string,delta:NonNullable<ReturnType<typeof import('./fill/tileHistory').fillTiles>>){
+  private fillPair?:{from:RevisionId;to:RevisionId;surfaceId:string;delta:Delta};
+  rememberRasterChange(from:RevisionId,to:RevisionId,surfaceId:string,delta:Delta){
     this.fillPair={from,to,surfaceId,delta};
   }
   async captureDocumentLayers(ids?:ReadonlySet<LayerId>,duringFill=false){if(!this.renderer||(duringFill?this.pointer!==null||this.finishing||this.historySyncing||this.hasPendingStrokes:this.busy))throw new Error('画像を変更できません。描画終了後に操作してください。');
@@ -1636,7 +1679,8 @@ export class BrushSurface{
       const pair=this.fillPair,to=this.controller.document.head;
       const tiles=pair&&from&&!cache&&this.backend!=='canvas2d'
         ?pair.from===from&&pair.to===to?pair.delta.next:pair.to===from&&pair.from===to?pair.delta.previous:null:null;
-      const patch=tiles&&pair?{surfaceId:pair.surfaceId,tiles}:undefined;
+      const changed=pair?.delta.changed?new Set(pair.delta.changed):null;
+      const patch=tiles&&pair?{surfaceId:pair.surfaceId,tiles:changed?tiles.filter(t=>changed.has(t.key)):tiles}:undefined;
       const baseGeometry:ProjectionCache|undefined=needsSeed&&!savedCache&&!patch
         ?geometry
           ?{version:1,revisionId:this.controller.document.head,width:root.width,height:root.height,

@@ -1,3 +1,6 @@
+import {LineIndex} from './lineIndex';
+import {coverage,expandMask,packMask} from './coverage';
+import {RunPreview} from './runPreview';
 import {buildRegions,colorMask,fillBoundaries,fillGuaranteedUnchanged,fillMask,hasFillPixelChanges,paintColorHints,sharedBoundary,inspectLocalGaps,unpaintedFillEdges,type FillSettings,type RegionGraph,type Walls} from './pixels';
 import type {ColorHint} from '@illustro/core';
 import type {MaskData} from '../selection/mask';
@@ -6,11 +9,11 @@ import {updateChangedRegions} from './changedRegions';
 import {ExactColorFillPreview,type LiveFillContext} from './liveExactPreview';
 
 export type FillImage={source:Uint8Array;width:number;height:number;settings:FillSettings};
-export type FillJob={type:'live-fill';id:string;context?:LiveFillContext;settings:FillSettings;points:readonly Point[]}|
+export type FillJob=(FillImage&{type:'prepare-lines'})|{type:'live-fill';id:string;context?:LiveFillContext;settings:FillSettings;points:readonly Point[]}|
 {type:'graph-edit';graph:RegionGraph;points:readonly Point[];remove:boolean}|{type:'local-gaps';graph:Parameters<typeof inspectLocalGaps>[0];point:Point;reach:number;manual:Walls}|{type:'boundary';graph:RegionGraph;first:number;second:number;near?:Point}|(FillImage&(
   |{type:'graph';manual:Walls}
   |{type:'hints';target:Uint8Array|null;selection:MaskData|null;graph:RegionGraph;hints:readonly ColorHint[];alphaLocked:boolean}
-  |{type:'fill';sourceId?:number;target:Uint8Array|null;selection:MaskData|null;graph:RegionGraph|null;
+  |{type:'fill';sparse?:boolean;sourceId?:number;target:Uint8Array|null;selection:MaskData|null;graph:RegionGraph|null;
     points:readonly Point[];output:'selection'|'pixels';alphaLocked:boolean;diagnostics?:boolean}
 ));
 
@@ -24,25 +27,54 @@ function regions(source:Uint8Array,width:number,height:number,settings:FillSetti
   if(sourceId)recent={key,graph};
   return graph;
 }
-let live:{id:string;fill:ExactColorFillPreview}|null=null;
+type Wire={shared?:boolean;sourceId?:number;base?:number;dirty?:number[]};
+let atlas:{index:LineIndex;id:number;settings:string}|undefined;
+function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
+  const {source,width,height}=image,id=wire.sourceId??0,settings=s.tolerance+'/'+s.gap;
+  if(id&&atlas?.id===id&&atlas.settings===settings)return atlas.index;
+  const reuse=atlas&&atlas.id===wire.base&&atlas.index.width===width&&atlas.index.height===height;
+  const index=reuse?atlas!.index:new LineIndex(width,height);
+  atlas=undefined;recent=null;
+  try{
+    index.update(source,s.tolerance,s.gap,reuse?wire.dirty:undefined);
+    if(id)atlas={index,id,settings};
+    return index;
+  }catch(e){
+    if(e instanceof RangeError)return;
+    throw e;
+  }
+}
+let live:{id:string;fill:ExactColorFillPreview;image:LiveFillContext;wire:Wire;projection:RunPreview}|null=null;
 self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
   try{
     if(data.type==='live-end'){
       if(live?.id===data.id)live=null;
       return; // Release is deliberately silent: it must not settle a queued job.
     }
-    const wire=data as {shared?:boolean;sourceId?:number};
-    if(wire.shared&&wire.sourceId){
-      const image=data.type==='fill'?data:data.type==='live-fill'?data.context:null;
+    const wire=data as Wire;
+    if(wire.sourceId){
+      const image=data.type==='fill'||data.type==='prepare-lines'?data:data.type==='live-fill'?data.context:null;
       if(!image)throw Error('塗り画像がありません。');
       if(image.source)resident={id:wire.sourceId,pixels:image.source};
       if(resident?.id!==wire.sourceId)throw Error('塗り画像の版が違います。');
-      Object.assign(image,{source:resident.pixels,target:resident.pixels});
+      Object.assign(image,{source:resident.pixels,...(wire.shared?{target:resident.pixels}:{})});
+    }
+    if(data.type==='prepare-lines'){
+      const start=performance.now();
+      const index=lookup(data,data.settings,wire);
+      self.postMessage({prepared:!!index,ms:performance.now()-start});return;
     }
     if(data.type==='live-fill'){
-      if(data.context)live={id:data.id,fill:new ExactColorFillPreview(data.context,regions,wire.sourceId)};
+      if(data.context)live={id:data.id,image:data.context,wire:{sourceId:wire.sourceId??0},projection:new RunPreview(data.context),fill:new ExactColorFillPreview(data.context,regions,wire.sourceId)};
       if(live?.id!==data.id){self.postMessage({previewMissing:true});return;}
-      const {preview}=live.fill.render(data.settings,data.points);
+      const s=data.settings,ctx=live.image;
+      const index=s.method==='line'||s.method==='lasso-closed'?lookup(ctx,s,live.wire):null;
+      let preview;
+      if(index){
+        const choice=index.select(s,data.points);
+        const simple=!choice.partial&&!s.edge&&!s.antialias&&!s.erase&&!ctx.alphaLocked&&!ctx.selection&&(!s.condition||s.condition==='all');
+        preview=live.projection.render(s,choice.selected,simple?undefined:coverage(index,choice,s,ctx.asSelection?null:ctx.selection,ctx.target));
+      }else preview=live.fill.render(s,data.points).preview;
       (self as unknown as Worker).postMessage({preview},[preview.pixels.buffer]);
       return;
     }
@@ -76,6 +108,20 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
       return;
     }
     const started=performance.now();
+    if(!data.graph&&!data.diagnostics&&(settings.method==='line'||settings.method==='lasso-closed')){
+      const index=lookup(data,settings,wire);
+      if(index){
+        const classified=performance.now(),choice=index.select(settings,data.points);
+        const runs=coverage(index,choice,settings,data.selection,data.target);
+        const timings={classify:classified-started,mask:performance.now()-classified};
+        if(data.sparse){post.postMessage({runs,timings},[runs.buffer as ArrayBuffer]);return;}
+        const mask=expandMask(runs,width,height);
+        if(data.output==='selection'){post.postMessage({mask},[mask.alpha.buffer as ArrayBuffer]);return;}
+        const pixels=colorMask(data.target,mask,settings,data.alphaLocked);
+        const changed=hasFillPixelChanges(pixels,data.target,mask);
+        post.postMessage({mask,pixels:changed?pixels:null,timings},[mask.alpha.buffer as ArrayBuffer,...(changed?[pixels.buffer]:[])]);return;
+      }
+    }
     let graph=data.graph;
     if(!graph&&(settings.method==='line'||settings.method==='lasso-closed')){
       graph=regions(source,width,height,settings,data.sourceId);
@@ -84,6 +130,10 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
       ?fillBoundaries(source,width,height,settings.tolerance,settings.gap):null);
     const classified=performance.now();
     const mask=fillMask(source,width,height,settings,data.points,graph,data.selection,repairs?.bridges,data.target);
+    if(data.sparse){
+      const runs=packMask(mask);
+      post.postMessage({runs,timings:{classify:classified-started,mask:performance.now()-classified}},[runs.buffer]);return;
+    }
     if(data.output==='selection'){
       post.postMessage({mask},[mask.alpha.buffer as ArrayBuffer]);return;
     }

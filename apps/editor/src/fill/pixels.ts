@@ -66,8 +66,8 @@ export function regionTopology(labels:RegionGraph['labels'],width:number,height:
   return {neighborOffsets,neighbors,depth};
 }
 
-export function fillBoundaries(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls=[]){
-  const count=width*height,walls=new Uint8Array(count);
+export function lineClassifier(source:Uint8Array,width:number,height:number,tolerance:number){
+  const count=width*height;
   if(!Number.isSafeInteger(count)||width<1||height<1||source.length<count*4)
     throw Error('線画の画像サイズが正しくありません。');
   const threshold=Math.max(12,tolerance*2.55);
@@ -83,25 +83,32 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
   },null);
   const opaqueBackground=reference&&reference.matches>=3?reference.at:undefined;
   const uncertainOpaqueBackground=visibleCorners.length>=3&&opaqueBackground===undefined;
-  for(let i=0;i<count;i++){
+  const key=opaqueBackground===undefined?String(uncertainOpaqueBackground):source.slice(opaqueBackground,opaqueBackground+3).join(',');
+  return {key,ink:(i:number)=>{
     const p=i*4,alpha=source[p+3]!;
-    if(!alpha)continue;
+    if(!alpha)return 0;
     if(opaqueBackground===undefined){
       // On an ambiguous opaque canvas, fall back conservatively to the old
       // darkness detector instead of marking the entire picture as a wall.
       const ink=uncertainOpaqueBackground
         ?(255-(source[p]!*.2126+source[p+1]!*.7152+source[p+2]!*.0722))*alpha/255
         :alpha;
-      if(ink>=threshold)walls[i]=1;
+      return +(ink>=threshold);
     }else{
       // Avoid per-pixel array creation: this runs up to 16 million times on 4000px art.
       const colorDifference=Math.max(
         Math.abs(source[p]!-source[opaqueBackground]!),
         Math.abs(source[p+1]!-source[opaqueBackground+1]!),
         Math.abs(source[p+2]!-source[opaqueBackground+2]!));
-      if(colorDifference*alpha/255>=threshold||alpha<240&&240-alpha>=threshold)walls[i]=1;
+      return +(colorDifference*alpha/255>=threshold||alpha<240&&240-alpha>=threshold);
     }
-  }
+  }};
+}
+
+export function fillBoundaries(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls=[]){
+  const count=width*height,walls=new Uint8Array(count);
+  const {ink}=lineClassifier(source,width,height,tolerance);
+  for(let i=0;i<count;i++)walls[i]=ink(i);
   // The unmodified wall snapshot is only needed for automatic bridges or
   // preserve-ink erasure. Most fills have gap=0 and no such edits: avoid
   // allocating a second 4000x4000 wall buffer in that common case.
@@ -419,7 +426,7 @@ export function buildRegions(source:Uint8Array,width:number,height:number,tolera
     ...(compact?{neighborOffsets:new Uint32Array(),neighbors:new Uint32Array(),depth:new Int32Array()}:regionTopology(labels,width,height,externalFlags))};
 }
 
-function roundedEdge(mask:MaskData,radius:number,grow:boolean){
+export function roundedEdge(mask:MaskData,radius:number,grow:boolean){
   const {width,height,alpha}=mask,distances=new Uint16Array(alpha.length);
   const far=0x7fff;
   for(let i=0;i<alpha.length;i++)distances[i]=(alpha[i]!>127)===grow?0:far;
@@ -477,7 +484,7 @@ export function needsLeakingFillReview(mask:MaskData,point:Point|undefined,gap:n
   return edges>=1;
 }
 
-function* sampledPath(points:readonly Point[]){
+export function* sampledPath(points:readonly Point[]){
   for(let i=0;i<points.length;i++){
     const a=points[Math.max(0,i-1)]!,b=points[i]!;
     const steps=Math.max(1,Math.ceil(Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*2));
@@ -578,7 +585,7 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
   return {width,height,alpha};
 }
 
-function applyColor(result:Uint8ClampedArray,p:number,rgb:readonly number[],a:number,erase:boolean,alphaLocked:boolean){
+export function applyColor(result:Uint8ClampedArray,p:number,rgb:readonly number[],a:number,erase:boolean,alphaLocked:boolean){
   const background=result[p+3]!/255;
   if(erase){
     if(alphaLocked)return;
@@ -594,8 +601,8 @@ function applyColor(result:Uint8ClampedArray,p:number,rgb:readonly number[],a:nu
   for(let c=0;c<3;c++)result[p+c]=(rgb[c]!*a+result[p+c]!*background*(1-a))/total;
   result[p+3]=total*255;
 }
-const colorChannels=(color:string)=>[1,3,5].map(offset=>parseInt(color.slice(offset,offset+2),16));
-function destinationEligible(destination:Uint8Array|null|undefined,index:number,settings:FillSettings,matchRgb?:readonly number[]){
+export const colorChannels=(color:string)=>[1,3,5].map(offset=>parseInt(color.slice(offset,offset+2),16));
+export function destinationEligible(destination:Uint8Array|null|undefined,index:number,settings:FillSettings,matchRgb?:readonly number[]){
   if(settings.condition==='transparent')return !(destination?.[index*4+3]??0);
   if(settings.condition==='color'){
     const p=index*4,rgb=matchRgb??colorChannels(settings.matchColor??settings.color);

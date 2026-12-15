@@ -1,8 +1,17 @@
 """Run against an isolated production build. Times include Chromium presentation waits."""
-import os,sys,time,json,math
+import os,sys,threading,psutil,time,json,math
 from playwright.sync_api import sync_playwright,expect
 from PIL import Image
 def run(b,url,n):
+ peak=[0];done=threading.Event()
+ def sample():
+  while not done.wait(.08):
+   total=0
+   for child in psutil.Process().children(recursive=True):
+    try:total+=child.memory_info().rss
+    except psutil.Error:pass
+   peak[0]=max(total,peak[0])
+ threading.Thread(target=sample,daemon=True).start()
  expect.set_options(timeout=90000)
  p=b.new_page(viewport={'width':1440,'height':900},locale='ja-JP')
  if os.getenv('PROFILE'):p.add_init_script(path=os.path.join(os.path.dirname(__file__),'profile.js'))
@@ -11,8 +20,11 @@ def run(b,url,n):
  p.set_default_timeout(90000)
  c=p.click;l=p.locator
  def report(key,start):
-  if os.getenv('PROFILE'): print('API',key,p.evaluate('()=>{const c=costs;window.costs={};return c}'))
-  print(json.dumps(dict(size=n,name=key,ms=round((time.monotonic()-start)*1000,1),backend=l('#canvas').get_attribute('data-backend'))),flush=True)
+  elapsed=time.monotonic()-start
+  if os.getenv('PROFILE'):
+   if key in ('tap','cross','loop','undo','redo'):p.wait_for_timeout(140)
+   print('API',key,json.dumps(p.evaluate('()=>{const c=costs;window.costs={};return c}')))
+  print(json.dumps(dict(size=n,name=key,ms=round(elapsed*1000,1),backend=l('#canvas').get_attribute('data-backend'))),flush=True)
  def drag(pts,hold=False):
   p.mouse.move(*pts[0]);p.mouse.down()
   for pt in pts[1:]:p.mouse.move(*pt,steps=1 if hold else 12)
@@ -38,7 +50,12 @@ def run(b,url,n):
  report('create',start)
  c('#studioLayerTarget')
  for i in range(12):
-  if i==11 and os.getenv('MULTI'):
+  if os.getenv('DENSE'):
+   tool('paint')
+   drag([(320+(j%2)*410,275+j*26+(i%4)*4) for j in range(12)])
+   expect(l('#studioStroke')).to_be_visible()
+   p.wait_for_timeout(1100);c('#studioLayerTarget')
+  elif i==11 and os.getenv('MULTI'):
    tool('paint');drag([(332,300),(663,314)])
    expect(l('#studioStroke')).to_be_visible()
    p.wait_for_timeout(1200);c('#studioLayerTarget')
@@ -57,7 +74,7 @@ def run(b,url,n):
  def fill(key,pts):
   tool('smartFill')
   expect(l('[data-tool-panel=smartFill]')).to_contain_text('タップするか')
-  p.wait_for_timeout(300)
+  p.wait_for_timeout(int(os.getenv('PREP','300')))
   old=l('#canvas').get_attribute('data-revision-id')
   start=time.monotonic()
   if len(pts)==1:p.mouse.click(*pts[0])
@@ -68,9 +85,9 @@ def run(b,url,n):
   if before:
    out=png()
    if key=='loop' and os.getenv('ROUNDTRIP'):
-    c('#save')
+    saveStart=time.monotonic();c('#save')
     expect(l('#status')).to_contain_text('保存先の内容を確認済み')
-    c('#home');c('#ihNavWorks');c('.ih-work-preview')
+    report('save',saveStart);c('#home');c('#ihNavWorks');c('.ih-work-preview')
     p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
     assert png().tobytes()==out.tobytes()
     print('saved, library reopened, pixel match')
@@ -176,7 +193,8 @@ def run(b,url,n):
   report('gradientCommitControl',start)
  except Exception:
   print(l('#status').text_content(),l('[data-tool-panel=smartFill] output').all_text_contents(),file=sys.stderr);raise
- finally:p.context.close()
+ finally:
+  done.set();print('peak_child_rss_mib',round(peak[0]/1048576,1),flush=True);p.context.close()
 with sync_playwright() as w:
  b=w.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=['--enable-unsafe-swiftshader','--disable-dev-shm-usage'])
  for size in sys.argv[2:]:run(b,sys.argv[1],int(size))

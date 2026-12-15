@@ -1,0 +1,67 @@
+import {applyColor,colorChannels,type FillSettings} from './pixels';
+import type {Runs} from './lineIndex';
+
+export type Tile={key:string;pixels:Uint8Array;solid?:number};
+export type Delta={blocks:string[];previous:Tile[];next:Tile[];changed?:string[]};
+const size=128;
+function read(target:Uint32Array,width:number,height:number,x:number,y:number){
+ const pixels=new Uint32Array(size*size);
+ const w=Math.min(size,width-x),h=Math.min(size,height-y);
+ for(let j=0;j<h;j++){
+  const start=(y+j)*width+x;
+  pixels.set(target.subarray(start,start+w),size*j);
+ }
+ return pixels;
+}
+// Immutable uniform tiles share one allocation per distinct value, including
+// transparent Undo. The canonical writer still receives all four siblings.
+export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs,s:FillSettings,locked:boolean):Delta|undefined{
+ if(!s.opacity||locked&&s.erase)return;
+ const base=new Uint32Array(target.buffer,target.byteOffset,width*height),rgb=colorChannels(s.color);
+ const ink=new Uint32Array(new Uint8Array([...rgb,255]).buffer)[0]!;
+ const cols=Math.ceil(width/size),jobs=new Map<number,number[]>(),blocks=new Set<number>();
+ for(let i=0;i<runs.length;i+=5){
+  const x=runs[i]!,y=runs[i+1]!,w=runs[i+2]!,h=runs[i+3]!;
+  for(let v=y>>7;v<=(y+h-1)>>7;v++)for(let u=x>>7;u<=(x+w-1)>>7;u++){
+   const id=v*cols+u;
+   let list=jobs.get(id);if(!list)jobs.set(id,list=[]);
+   list.push(i);
+  }
+ }
+ const previous:Tile[]=[],next:Tile[]=[],changed:string[]=[],solids=new Map<number,Uint8Array>();
+ const tile=(key:string,words:Uint32Array):Tile=>{
+  const first=words[0]!;
+  for(let j=1;j<words.length;j++)if(words[j]!==first)return {key,pixels:new Uint8Array(words.buffer)};
+  let pixels=solids.get(first);
+  if(!pixels){pixels=new Uint8Array(words.buffer);if(solids.size<64)solids.set(first,pixels);}
+  return {key,pixels,solid:first};
+ };
+ const visited=new Set<number>();
+ for(const [id,list] of jobs){
+  const u=id%cols,v=Math.floor(id/cols),x=u*size,y=v*size,key=u+','+v;
+  const before=read(base,width,height,x,y),after=before.slice(),bytes=new Uint8ClampedArray(after.buffer);
+  for(const i of list){
+   const start=Math.max(0,runs[i]!-x),end=Math.min(size,runs[i]!+runs[i+2]!-x),a=runs[i+4]!*s.opacity/255;
+   for(let j=Math.max(0,runs[i+1]!-y);j<Math.min(size,runs[i+1]!+runs[i+3]!-y);j++){
+    if(a===1&&!s.erase&&!locked)after.fill(ink,j*size+start,j*size+end);
+    else for(let p=j*size+start;p<j*size+end;p++)applyColor(bytes,p*4,rgb,a,s.erase,locked);
+   }
+  }
+  let j=0;while(j<before.length&&before[j]===after[j])j++;
+  if(j===before.length)continue;
+  visited.add(id);changed.push(key);blocks.add((v&~1)*cols+(u&~1));
+  previous.push(tile(key,before));next.push(tile(key,after));
+ }
+ if(!blocks.size)return;
+ const names:string[]=[];
+ for(const id of blocks){
+  const u=id%cols,v=Math.floor(id/cols);
+  names.push(u/2+','+v/2);
+  for(let j=v;j<v+2&&j*size<height;j++)for(let i=u;i<u+2&&i<cols;i++){
+   if(visited.has(j*cols+i))continue;
+   const sibling=tile(i+','+j,read(base,width,height,i*size,j*size));
+   previous.push(sibling);next.push(sibling);
+  }
+ }
+ return {blocks:names,previous,next,changed};
+}

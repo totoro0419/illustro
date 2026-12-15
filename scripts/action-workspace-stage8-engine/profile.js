@@ -37,3 +37,19 @@ for(const type of ['pointerdown','pointerup'])addEventListener(type,()=>{window[
 new MutationObserver(()=>{
  if(window.pointerup)add('revision since pointerup',performance.now()-window.pointerup)
 }).observe(document,{subtree:true,attributes:true,attributeFilter:['data-revision-id']})
+// A picture delivered to the presentation host is observable, panel scanout isn't.
+const observeWorker = Worker.prototype.postMessage, seen = new WeakSet()
+Worker.prototype.postMessage=function(data,...rest){
+ if(!seen.has(this)){
+  seen.add(this)
+  this.addEventListener('message',({data})=>{
+   if(data?.type==='picture'&&data.pages?.length&&window.pointerup){
+    const end=window.pointerup,begin=window.pointerdown
+    add('pictureUp',performance.now()-end)
+    add('pictureDown',performance.now()-begin)
+    requestAnimationFrame(()=>requestAnimationFrame(()=>add('twoFramesUp',performance.now()-end)))
+   }
+  })
+ }
+ return observeWorker.call(this,data,...rest)
+}
