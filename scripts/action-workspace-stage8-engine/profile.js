@@ -76,6 +76,7 @@ Worker.prototype.postMessage=function(data,...rest){
    this.removeEventListener('message',restored)
    const info=e.data.result?.performance?.publication
    if(info?.edgeHits!==undefined)add('cumulativeEdgeHits',info.edgeHits)
+   if(info?.residentTransfersSkipped!==undefined)add("cumulativeSkipped",info.residentTransfersSkipped)
   })
   add('patchSentUp',restoreAt-up)
   add('patchTiles',data.args.patch.tiles.length)

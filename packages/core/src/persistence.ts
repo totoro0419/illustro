@@ -118,10 +118,23 @@ function serializeRevision(revision:Revision<DocumentRoot>,blockIds:Set<BlockId>
   return Object.freeze({id:revision.id,parentIds:Object.freeze([...revision.parentIds]),transactionId:revision.transactionId,root:serializeRoot(revision.root,blockIds),
     command:revision.command,commitStamp:revision.commitStamp?Object.freeze({writerEpochId:revision.commitStamp.writerEpochId,commitSequence:revision.commitStamp.commitSequence.toString()}):null,committedAt:revision.committedAt});
 }
+// A surface is immutable. Reuse both its entries and its dependency list
+// across snapshots; a new manifest gets its own cache entry.
+const serializedSurfaces=new WeakMap<object,{tiles:PersistedLayer['surface']['tiles'];ids:BlockId[]}>();
 function serializeRoot(root:DocumentRoot,blockIds:Set<BlockId>):PersistedRoot{
   const layers:PersistedLayer[]=[],seenSurfaces=new Set<string>(),entries=root.layers.entries();if(entries.length>MAX_LAYERS)throw new Error('too many layers');
   for(const [id,layer] of entries){if(seenSurfaces.has(layer.surface.descriptor.surfaceId))throw new Error('duplicate surface id');seenSurfaces.add(layer.surface.descriptor.surfaceId);
-    const tiles=layer.surface.tiles.entries().map(([key,value])=>{if(value.baseBlockId)blockIds.add(value.baseBlockId);return Object.freeze({key,value});});
+    let cached=serializedSurfaces.get(layer.surface);
+    if(!cached){
+      const ids:BlockId[]=[];
+      const tiles=Object.freeze(layer.surface.tiles.entries().map(([key,value])=>{
+        if(value.baseBlockId)ids.push(value.baseBlockId);
+        return Object.freeze({key,value});
+      }));
+      cached={tiles,ids};serializedSurfaces.set(layer.surface,cached);
+    }
+    for(const id of cached.ids)blockIds.add(id);
+    const tiles=cached.tiles;
     if(tiles.length>MAX_TILES_PER_ROOT)throw new Error('too many raster tiles');layers.push(Object.freeze({id,kind:'raster' as const,name:layer.name,visible:layer.visible,opacity:layer.opacity,locked:layer.locked,...(layer.baseColor?{baseColor:layer.baseColor}:{}),...(layer.implicitRaster?{implicitRaster:true}:{}),...(layer.colorTag?{colorTag:layer.colorTag}:{}),...(layer.positionLocked?{positionLocked:true}:{}),...(layer.contentLocked?{contentLocked:true}:{}),...(layer.alphaLocked?{alphaLocked:true}:{}),...(layer.clipSourceId?{clipSourceId:layer.clipSourceId}:{}),...(layer.vectorMask?{vectorMask:layer.vectorMask}:{}),...(layer.blend?{blend:layer.blend}:{}),...(layer.editable?{editable:layer.editable}:{}),...(layer.deformation?{deformation:layer.deformation}:{}),...(layer.lineRegions?{lineRegions:layer.lineRegions}:{}),...(layer.imageLink?{imageLink:layer.imageLink}:{}),
       surface:Object.freeze({descriptor:layer.surface.descriptor,tiles:Object.freeze(tiles)})}));}
   return Object.freeze({documentId:root.documentId,width:root.width,height:root.height,name:root.name,colorProfileId:root.colorProfileId,...root.metadata,

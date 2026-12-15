@@ -225,6 +225,20 @@ function copyComposite(b,edge,atlas,restore){
 function coherentForPatch(){
  return !renderer.strokeFrames.size&&!renderer.mailbox.value&&!renderer.backend.overlayHoldIds.size;
 }
+function residentEdge(b,patch){
+ if(!edge||edge.current!==patch.from||edge.surface!==patch.surfaceId||edge.styles!==b.surfaceStyles||
+    edge.stack!==b.surfaceStack||edge.keys.size!==patch.tiles.length||
+    !(edge.from===patch.to||edge.to===patch.to)||b.dirtyConfirmed.size||b.previews.size||
+    renderer.previewStates.size||renderer.document.jobs.length||renderer.inflight||!coherentForPatch())return false;
+ for(const tile of patch.tiles){
+  if(!edge.keys.has(tile.key))return false;
+  if(!tile.resident)continue;
+  const id=patch.surfaceId+'\u0000'+tile.key,t=b.tiles.get(id);
+  if(!edge.slots.has(id))return false;
+  if(t?edge.slots.get(id)!==t||t.stroke||t.active!=null:!edge.parked.has(id))return false;
+ }
+ return true;
+}
 function beginEdge(b,patch,keys){
  const g=b.gl;
  if(!g||!patch.from||!patch.to||!keys.size||keys.size>128||b.dirtyConfirmed.size||
@@ -258,6 +272,10 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
    // Keep the exact current projection outside changed blocks. Clear history
    // tokens before rebuilding the semantic stroke index for the target head.
    await r.drain(false);
+   if(patch.resident){
+    if(!residentEdge(b,patch))return {resend:true};
+    metrics.residentTransfersSkipped=(metrics.residentTransfersSkipped??0)+patch.tiles.filter(t=>t.resident).length;
+   }
    b.imageHistory?.clear();
    for(const id of [...b.historyPatches.keys()])b.historyRelease(id);
    const keys=new Set(patch.tiles.map(t=>t.key));
@@ -274,7 +292,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
    stamp=null;
    // Reuse existing textures on writes. Fully erased tiles must disappear
    // from the inventory as well as the composite.
-   const removed=new Set(patch.tiles.filter(t=>t.solid===undefined?!occupiedTile(t.pixels):!t.solid).map(t=>t.key));
+   const removed=new Set(patch.tiles.filter(t=>!t.resident&&(t.solid===undefined?!occupiedTile(t.pixels):!t.solid)).map(t=>t.key));
    // On a direct fill the rasterizer already owns two tile textures.
    // Preserve the old contents in one slot and write into the other.
    // Reversing this exact edge then requires no upload or allocation.
@@ -305,6 +323,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
    if(g)b.bulkTiles={checked:false};
    for(const tile of patch.tiles){
     if(removed.has(tile.key)||reusable.has(tile.key))continue;
+    if(tile.resident)throw Error('History slot changed during synchronous publication');
     if(tile.solid===undefined){mixed.push(tile);continue;}
     if(!g){
      mixed.push({key:tile.key,pixels:new Uint8Array(new Uint32Array(TILE*TILE).fill(tile.solid).buffer)});
@@ -336,6 +355,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
      edge.pixels=new Map();
      const uniform=new Map();
      for(const tile of patch.tiles){
+      if(tile.resident)continue;
       if(tile.solid===undefined){
        if(edge.pixels.size<64)edge.pixels.set(tile.key,tile.pixels);
       }else if(tile.solid&&uniform.size<8){
@@ -460,7 +480,7 @@ async function command(method,a){const r=renderer,s=session;
  case 'cancel':return s.cancel();
  case 'discardRedo':return s.discardRedo();
  case 'navigate':dropEdge(r.backend);return s.navigateDerived(a.map(e=>({...e,record:record(e.token)})));
- case 'restore':await restore(a);if(a.solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:'settling'});await settlePictures();if(a.solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:'settled'});return stats(true);
+ case 'restore':if((await restore(a))?.resend)return {resend:true};if(a.solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:'settling'});await settlePictures();if(a.solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:'settled'});return stats(true);
  case 'pictureAck':acknowledged=Math.max(acknowledged,a.sequence);if(!a.accepted&&sentPacket){for(const key of sentPacket.keys)pendingTiles.add(key);sink.resend();for(const id of sentPacket.retired)sink.retired.add(id);}sentPacket=null;if(publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size)requestPublish();return;
  case 'waitStroke':{const result=await r.waitStroke(a);await settlePictures();return result;}
  case 'drain':await r.drain(a);await settlePictures();return stats(true);

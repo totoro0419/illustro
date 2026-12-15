@@ -307,7 +307,21 @@ export class DrawingSessionPort {
   if(!keepIndex){this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;}
   // Uniform fill tiles need only one native RGBA word, including Undo.
   if(patch)patch={...patch,overlay:this.renderer.stampSupported?patch.overlay:undefined,tiles:patch.tiles.map(t=>t.solid===undefined?t:{key:t.key,solid:t.solid})};
-  const data=keepIndex?[]:entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,token};});const state=await this.renderer.call('restore',{entries:data,cache,geometry,patch,keepIndex});this.indexed=keepIndex?prior:data;this.id=state.session.id;this.renderer.update(state);
+  const data=keepIndex?[]:entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,token};});
+  // The worker must confirm that the inverse still owns these exact slots.
+  // A miss is non-mutating and retries with the authoritative payload.
+  const last=this.lastEdge;
+  let wire=patch;
+  if(patch&&last&&last.from===patch.to&&last.to===patch.from&&last.surfaceId===patch.surfaceId&&
+     patch.tiles.length<=128&&patch.tiles.some(t=>t.pixels)){
+    wire={...patch,resident:true,tiles:patch.tiles.map(t=>t.pixels?{key:t.key,resident:true}:t)};
+  }
+  this.lastEdge=null;
+  const send=payload=>this.renderer.call('restore',{entries:data,cache,geometry,patch:payload,keepIndex});
+  let state=await send(wire);
+  if(state.resend)state=await send(patch);
+  if(patch&&state.info.unified)this.lastEdge={from:patch.from,to:patch.to,surfaceId:patch.surfaceId};
+  this.indexed=keepIndex?prior:data;this.id=state.session.id;this.renderer.update(state);
  }
  destroy(){this.renderer.destroy();}
 }
