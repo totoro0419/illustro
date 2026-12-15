@@ -279,12 +279,36 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
     }
     return out;
   }
+  let x0=0,x1=previewWidth,y0=0,y1=previewHeight;
+  if(!selection&&sx===1&&sy===1&&(warp||['push','expand','pinch','twist','restore'].includes(t.mode))){
+    // Outside every dab (including protection), the inverse map is identity.
+    // Leave a full pixel around the footprint for the area sampler.
+    const r=Math.max(1,t.radius);
+    const b=warp?.bounds??{left:t.cx-r,top:t.cy-r,right:t.cx+r,bottom:t.cy+r};
+    if(Object.values(b).every(Number.isFinite)){
+      x0=Math.max(0,Math.floor(b.left)-1);x1=Math.min(width,Math.ceil(b.right)+1);
+      y0=Math.max(0,Math.floor(b.top)-1);y1=Math.min(height,Math.ceil(b.bottom)+1);
+      out.set(source);
+      for(let i=0;i<out.length;i+=4)if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;
+      if(x0>=x1||y0>=y1)return out;
+      for(let y=y0;y<y1;y++)out.fill(0,(y*width+x0)*4,(y*width+x1)*4);
+    }
+  }
   const affineArea=t.interpolation==='area'&&t.mode==='affine';
   const exactArea=affineArea&&t.angle%90===0&&t.shear===0;
   const read=(x:number,y:number):Pixel=>{
     if(!Number.isFinite(x)||!Number.isFinite(y))return empty;
     if(t.interpolation==='nearest')return sample(source,width,height,x,y,selection);
     const left=Math.floor(x-.5),top=Math.floor(y-.5),dx=x-left-.5,dy=y-top-.5;
+    if(!selection&&left>=0&&top>=0&&left+1<width&&top+1<height){
+      // Interior bilinear samples: four direct reads, same premultiplication
+      // and interpolation order as the masked/edge path below.
+      const a=(top*width+left)*4,b=a+4,c=a+width*4,d=c+4;
+      const aa=source[a+3]!/255,ab=source[b+3]!/255,ac=source[c+3]!/255,ad=source[d+3]!/255;
+      const mix=(i:number)=>(source[a+i]!*aa*(1-dx)+source[b+i]!*ab*dx)*(1-dy)
+        +(source[c+i]!*ac*(1-dx)+source[d+i]!*ad*dx)*dy;
+      return [mix(0),mix(1),mix(2),(aa*(1-dx)+ab*dx)*(1-dy)+(ac*(1-dx)+ad*dx)*dy];
+    }
     const a=sample(source,width,height,left,top,selection),b=sample(source,width,height,left+1,top,selection);
     const c=sample(source,width,height,left,top+1,selection),d=sample(source,width,height,left+1,top+1,selection);
     const channel=(i:0|1|2|3)=>(a[i]*(1-dx)+b[i]*dx)*(1-dy)+(c[i]*(1-dx)+d[i]*dx)*dy;
@@ -292,9 +316,9 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
   };
   const bands=!selection&&t.mode==='affine'&&sx===1&&sy===1&&width*height>=262144
     ?affineRows(source,width,height,inverse):null;
-  for(let y=0;y<previewHeight;y++){
-    const band=bands?.[y>>5],end=band?.end??previewWidth;
-    for(let x=band?.start??0;x<end;x++){
+  for(let y=y0;y<y1;y++){
+    const band=bands?.[y>>5],end=band?.end??x1;
+    for(let x=band?.start??x0;x<end;x++){
       const px=(x+.5)*sx,py=(y+.5)*sy,index=(y*previewWidth+x)*4;
       let red=0,green=0,blue=0,alpha=0;
       if(exactArea){

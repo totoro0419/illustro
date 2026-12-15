@@ -69,6 +69,7 @@ async function publish(){
    keys.length===edge.keys.size&&keys.every(k=>edge.keys.has(k)));
   const saved=retain&&edge.displaySequence===acknowledged&&edge.displayEpoch===epoch;
   if(ready)displayEdge=null;
+  const stage=direct&&!saved&&!directGroups?stamp.stage:undefined;
   if(saved)pages=[{swap:true}];
   else if(directGroups)pages=captureDocumentGroups(renderer.backend,keys);
   else if(direct)pages=[{tiles:tilePages(keys,renderer.backend.width,renderer.backend.height).flat(),overlay:stamp.overlay}];
@@ -80,7 +81,7 @@ async function publish(){
   if(formalGate?.stage==='picture'&&pages.length){formalGate.held='picture';await formalGate.promise;}
   lastSent=++serial;sentPacket={keys,retired,hold:retain?edge:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bitmap.width*l.bitmap.height*4,0);
   if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
-  postMessage({type:'picture',directGroups,retain,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
+  postMessage({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
  }finally{publishing=false;presentView();if(publishRequested)requestPublish();}
 }
 async function init(m){
@@ -356,7 +357,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
     if(direct){
      if(edge)edge.replay=true;
      stampOpaque(b,patch.overlay,keys);
-     stamp={keys,overlay:patch.overlay};
+     stamp={keys,overlay:patch.overlay,stage:patch.stage};
     }else copyComposite(b,edge,cached,true);
     if(edge){
      // Reuse the transferred nonuniform pixels, capped to 4 MiB.

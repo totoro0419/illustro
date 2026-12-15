@@ -112,6 +112,6 @@ export class CanonicalTileStore{
   }
   descriptor(id:BlockId){const b=this.blocks.get(id);if(!b)throw new Error('missing block');return b.descriptor;}
 }
-function validateInput(input:BlockInput){const b=input.descriptor.bounds;for(const n of [b.x0,b.y0,b.x1,b.y1])if(!Number.isInteger(n)||n<0||n>256)throw new Error('invalid block bounds');
+export function validateInput(input:BlockInput){const b=input.descriptor.bounds;for(const n of [b.x0,b.y0,b.x1,b.y1])if(!Number.isInteger(n)||n<0||n>256)throw new Error('invalid block bounds');
   if(b.x1<=b.x0||b.y1<=b.y0)throw new Error('empty block');const expected=(b.x1-b.x0)*(b.y1-b.y0)*bytesPerPixel(input.descriptor.sampleEncoding);
   if(input.bytes.byteLength!==expected)throw new Error('block byte length mismatch');}

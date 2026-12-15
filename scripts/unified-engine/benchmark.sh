@@ -35,7 +35,9 @@ for trial in 1 2 3; do
     PYTHONPATH=scripts/unified-engine python - "$log" <<'PY'
 import json,sys
 from results import browser
-print("SERIAL",sys.argv[1],json.dumps(browser(sys.argv[1]),separators=(',',':')))
+data=browser(sys.argv[1])
+assert all(len(data[op+" installedUp"])==1 for op in ("tap","cross","loop"))
+print("SERIAL",sys.argv[1],json.dumps(data,separators=(',',':')))
 PY
   done
 done

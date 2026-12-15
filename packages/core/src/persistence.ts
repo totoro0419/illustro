@@ -13,7 +13,7 @@ import type {PersistenceHandoff} from './recovery';
 import {DocumentRoot,parseLayerColorTag,validateDocumentInfo,type DocumentInfo,type LayerNode} from './model';
 import {PagedMap} from './pagedMap';
 import {RasterSurfaceManifest,parseTileKey,type DirtyTileHint,type RasterSampleEncoding,type RasterSurfaceDescriptor,type RasterTileValue,type RasterMutationRef,type TileKey} from './raster/surface';
-import type {CanonicalTileStore,RasterBlockDescriptor} from './raster/store';
+import {validateInput,type CanonicalTileStore,type RasterBlockDescriptor} from './raster/store';
 
 export const CORE_PERSISTENCE_SCHEMA_VERSION=1 as const;
 const UUID_V4=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -63,8 +63,7 @@ export function parseCoreSnapshot(value:unknown,blockPayloads:ReadonlyMap<string
   for(const item of raw.blocks){const b=record(item,'block descriptor'),id=uuid(b.id,'block id') as BlockId;if(blockDescriptors.has(id))throw new Error('duplicate block descriptor');
     blockDescriptors.set(id,parseBlockDescriptor(b.descriptor));}
   if(blockPayloads.size!==blockDescriptors.size)throw new Error('block dependency set mismatch');
-  const storePayloads=new Map<BlockId,Uint8Array>();
-  for(const [id,descriptor] of blockDescriptors){const bytes=blockPayloads.get(id);if(!bytes)throw new Error('missing required block payload');validateBlockBytes(descriptor,bytes);storePayloads.set(id,bytes);}
+  for(const [id,descriptor] of blockDescriptors){const bytes=blockPayloads.get(id);if(!bytes)throw new Error('missing required block payload');validateInput({descriptor,bytes});}
   for(const key of blockPayloads.keys())if(!blockDescriptors.has(key as BlockId))throw new Error('unexpected block payload');
   if(!Array.isArray(raw.revisions)||raw.revisions.length===0||raw.revisions.length>MAX_REVISIONS)throw new Error('invalid revisions');
   const revisions:Revision<DocumentRoot>[]=[],revisionIds=new Set<RevisionId>(),operationKeys=new Set<string>(),documentIds=new Set<DocumentId>();
@@ -251,7 +250,6 @@ function validateMutationRefs(root:DocumentRoot,operationKeys:ReadonlySet<string
 }
 function parseOperationKey(value:unknown):OperationKey{const k=record(value,'operation key'),transactionId=uuid(k.transactionId,'operation transaction') as TransactionId,operationOrdinal=integer(k.operationOrdinal,'operation ordinal',0);if(operationOrdinal>0xffffffff)throw new Error('operation ordinal overflow');return Object.freeze({transactionId,operationOrdinal});}
 function parseBlockDescriptor(value:unknown):RasterBlockDescriptor{const d=record(value,'block descriptor'),sampleEncoding=d.sampleEncoding;if(!SAMPLE_ENCODINGS.has(sampleEncoding as RasterSampleEncoding))throw new Error('unsupported block encoding');return Object.freeze({sampleEncoding:sampleEncoding as RasterSampleEncoding,bounds:parseBounds(d.bounds)});}
-function validateBlockBytes(descriptor:RasterBlockDescriptor,bytes:Uint8Array){const channels=descriptor.sampleEncoding==='rgba.unorm8.v1'?4:descriptor.sampleEncoding==='rgba.unorm16.v1'?8:16,b=descriptor.bounds,expected=(b.x1-b.x0)*(b.y1-b.y0)*channels;if(bytes.byteLength!==expected)throw new Error('block byte length mismatch');}
 function parseBounds(value:unknown){const b=record(value,'bounds'),x0=integer(b.x0,'x0',0),y0=integer(b.y0,'y0',0),x1=integer(b.x1,'x1',0),y1=integer(b.y1,'y1',0);if(x1>x0&&y1>y0&&x1<=256&&y1<=256)return Object.freeze({x0,y0,x1,y1});throw new Error('invalid bounds');}
 function record(value:unknown,name:string):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('invalid '+name);return value as Record<string,unknown>;}
 function uuid(value:unknown,name:string){const s=text(value,name,1,64);if(!UUID_V4.test(s))throw new Error('invalid '+name);return s;}

@@ -33,6 +33,15 @@ export class CoreDocument{
        ...(info?.description?{description:info.description}:{}),...(info?.dpi?{dpi:info.dpi}:{})});
     this.defaultRasterLayerId=id;this.historyValue=new RevisionHistory(root,this.idsValue,now);
   }
+  // Same descriptor, byte and revision validation as restore. Verification
+  // never reads pixels, so no private copies in a temporary tile store.
+  static validateSnapshot(options:CoreRestoreOptions){
+    const ids=options.ids??cryptoIdFactory;
+    const parsed=parseCoreSnapshot(options.snapshot,options.blockPayloads,ids);
+    const root=RevisionHistory.hydrate(parsed.history,ids).current.root;
+    bytesPerPixel(root.getLayer(parsed.defaultRasterLayerId).surface.descriptor.sampleEncoding);
+    return root;
+  }
   static restore(options:CoreRestoreOptions){return new CoreDocument(options);}
   get root(){return this.historyValue.current.root;}get head(){return this.historyValue.head;}get revisionCount(){return this.historyValue.count;}get currentRevision(){return this.historyValue.current;}
   get canUndo(){return this.historyValue.canUndo;}

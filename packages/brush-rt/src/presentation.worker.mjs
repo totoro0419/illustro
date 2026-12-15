@@ -26,17 +26,61 @@ async function draw(){
  }while(again);
  }catch(error){fail(error);}finally{running=false;}
 }
+function position(t){
+ const x=Math.floor(t.x/ATLAS_SIZE)*ATLAS_SIZE,y=Math.floor(t.y/ATLAS_SIZE)*ATLAS_SIZE;
+ return {key:x+','+y,x,y};
+}
+function allocate({key,x,y}){
+ const w=Math.min(ATLAS_SIZE,documentWidth-x),h=Math.min(ATLAS_SIZE,documentHeight-y);
+ if(w<=0||h<=0)throw Error('Document group outside bounds');
+ const canvas=new OffscreenCanvas(w,h),context=canvas.getContext('2d',{alpha:true});
+ if(!context)throw Error('Retained document 2D context unavailable');
+ context.imageSmoothingEnabled=false;
+ return {key,x,y,w,h,canvas,context};
+}
 function groupFor(t){
- const x=Math.floor(t.x/ATLAS_SIZE)*ATLAS_SIZE,y=Math.floor(t.y/ATLAS_SIZE)*ATLAS_SIZE,key=x+','+y;
- let group=groups.get(key);
- if(!group){
-  const w=Math.min(ATLAS_SIZE,documentWidth-x),h=Math.min(ATLAS_SIZE,documentHeight-y);
-  if(w<=0||h<=0)throw Error('Document group outside bounds');
-  const canvas=new OffscreenCanvas(w,h),context=canvas.getContext('2d',{alpha:true});
-  if(!context)throw Error('Retained document 2D context unavailable');
-  context.imageSmoothingEnabled=false;group={key,x,y,w,h,canvas,context};groups.set(key,group);metrics.displayGroups=groups.size;
+ const p=position(t);
+ if(!groups.has(p.key)){groups.set(p.key,allocate(p));metrics.displayGroups=groups.size;}
+ return groups.get(p.key);
+}
+function paint(g,{runs,rgb}){
+ g.context.fillStyle='rgb('+rgb.join(',')+')';
+ for(let i=0;i<runs.length;i+=5){
+  const x=runs[i]-g.x,y=runs[i+1]-g.y,w=runs[i+2],h=runs[i+3];
+  if(x<g.w&&y<g.h&&x+w>0&&y+h>0)g.context.fillRect(x,y,w,h);
  }
- return group;
+}
+const snapshot=async g=>({key:g.key,x:g.x,y:g.y,w:g.w,h:g.h,bitmap:await createImageBitmap(g.canvas)});
+let candidate=null;
+function discard(){
+ const old=candidate;candidate=null;
+ if(old)void old.ready.then(tiles=>{for(const t of tiles??[])t.bitmap.close();});
+}
+function prepareStamp(m){
+ discard();
+ if(!retainedOnly||version!==m.version||epoch!==m.epoch)return;
+ const affected=new Map();
+ for(const key of m.keys){
+  const [x,y]=key.split(',').map(Number),p=position({x:x*128,y:y*128});
+  affected.set(p.key,p);
+ }
+ if(!affected.size||affected.size>16)return;
+ const staged=new Map();
+ for(const p of affected.values()){
+  const g=allocate(p),base=groups.get(p.key);
+  if(base)g.context.drawImage(base.canvas,0,0);
+  paint(g,m.overlay);
+  staged.set(g.key,g);
+ }
+ const ready=Promise.allSettled([...staged.values()].map(snapshot)).then(values=>{
+  if(values.every(item=>item.status==='fulfilled'))return values.map(item=>item.value);
+  for(const item of values)if(item.status==='fulfilled')item.value.bitmap.close();
+  return null;
+ });
+ const stage=m.stage;
+ candidate={stage,version,epoch,staged,ready};
+ // An aborted drawing transaction may never send a publication.
+ setTimeout(()=>{if(candidate?.stage===stage)discard();},1500);
 }
 self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
  if(m.method==='init'){
@@ -46,7 +90,24 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   renderer=await GpuRenderer.create(new OffscreenCanvas(m.width,m.height),documentWidth,documentHeight,m.backend,{strokeHandoff:true,tileHistory:false});
   postMessage({type:'ready',info:renderer.info,stampSupported:!!renderer.backend.gl});
  }else if(m.method==='view'){view=m.view;again=true;if(refreshTimer!==null){clearTimeout(refreshTimer);refreshTimer=null;}void draw();}
+ else if(m.method==='prepareStamp'){
+  try{prepareStamp(m);}catch{discard();}
+ }
  else if(m.method==='tiles'){
+  // Every intervening publication invalidates the staged base. A missing
+  // authorization or a staging failure takes the ordinary exact path.
+  if(candidate&&m.stage===candidate.stage&&m.retain&&m.pages.length===1&&m.pages[0].overlay&&
+     version===candidate.version&&epoch===candidate.epoch&&epoch===m.epoch){
+   const {ready,staged}=candidate;candidate=null;
+   const tiles=await ready;
+   if(tiles){
+    prior=new Map();
+    for(const [key,g] of staged){prior.set(key,groups.get(key));groups.set(key,g);}
+    version=m.version;metrics.displayGroups=groups.size;
+    postMessage({type:'document',prepared:true,retain:true,tiles,epoch,version,request:m.request},tiles.map(t=>t.bitmap));
+    return;
+   }
+  }else discard();
   const started=performance.now(),changed=new Map;
   // One reversible GPU transition. Mirror its exact group identities in the
   // worker and the host; never send the same bitmap back on Undo or Redo.
@@ -83,15 +144,8 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   // Unchanged pixels survive; clearing each changed rectangle also preserves erasure.
   for(const page of m.pages){
    if(page.overlay){
-    const {runs,rgb}=page.overlay;
     for(const t of page.tiles){const g=groupFor(t);changed.set(g.key,g);}
-    for(const g of changed.values()){
-     g.context.fillStyle='rgb('+rgb.join(',')+')';
-     for(let i=0;i<runs.length;i+=5){
-      const x=runs[i]-g.x,y=runs[i+1]-g.y,w=runs[i+2],h=runs[i+3];
-      if(x<g.w&&y<g.h&&x+w>0&&y+h>0)g.context.fillRect(x,y,w,h);
-     }
-    }
+    for(const g of changed.values())paint(g,page.overlay);
     continue;
    }
    for(const t of page.tiles){
@@ -106,7 +160,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
    // regions for the DOM without allocating a second document-sized target.
    for(const page of m.pages)page.bitmap?.close();
   }else{uploadTilePages(renderer.backend,m.pages);metrics.uploads+=m.pages.length;}
-  const tiles=await Promise.all([...changed.values()].map(async g=>({key:g.key,x:g.x,y:g.y,w:g.w,h:g.h,bitmap:await createImageBitmap(g.canvas)})));
+  const tiles=await Promise.all([...changed.values()].map(snapshot));
   metrics.uploadCpuMaxMs=Math.max(metrics.uploadCpuMaxMs,performance.now()-started);epoch=m.epoch;version=m.version;
   postMessage({type:'document',retain:!!prior,tiles,epoch,version,request:m.request},tiles.map(t=>t.bitmap));
   // Ordinary paper already displays the exact retained groups. A view
@@ -118,6 +172,6 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   }else{again=true;refresh();}
  }else if(m.method==='read'){
   const pixels=await renderer.backend.readViewport();postMessage({type:'read',request:m.request,pixels},[pixels.buffer]);
- }else if(m.method==='destroy'){if(refreshTimer!==null)clearTimeout(refreshTimer);for(const g of groups.values())g.canvas.width=g.canvas.height=1;groups.clear();renderer?.destroy();close();}
+ }else if(m.method==='destroy'){discard();if(refreshTimer!==null)clearTimeout(refreshTimer);for(const g of groups.values())g.canvas.width=g.canvas.height=1;groups.clear();renderer?.destroy();close();}
  else throw Error('Unknown presentation method');
  }).catch(fail);};

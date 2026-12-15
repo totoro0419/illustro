@@ -210,7 +210,7 @@ async function handle(message:RequestMessage){
           if(!descriptor.digest||descriptor.encoding==='raw-rgba8'&&bytes.byteLength!==descriptor.rawLength)
             throw new Error('projection tile requires decoding');
           return {descriptor,bytes};
-        }):null,
+        },true):null,
       ]);
       if(preview&&preview.size<=8*1024*1024&&preview.type==='image/png'){
         const image=new Uint8Array(await preview.arrayBuffer());
@@ -475,6 +475,19 @@ async function loadProjectionCheckpointRaw(store:WorkingStore,session:Session,al
     return Object.freeze({version:1 as const,revisionId:encoded.index.revisionId,width:encoded.index.width,height:encoded.index.height,layers:Object.freeze(layers.map(x=>Object.freeze(x)))});
   }catch{return null;}
 }
+// The optional display cache is already compressed and verified on write.
+// Borrow it only while assembling a save. Recovery always checks the disk.
+const recentProjection=new Map<string,Uint8Array>();
+let recentBytes=0;
+function rememberProjection(hash:string,bytes:Uint8Array){
+  if(recentProjection.has(hash))return;
+  recentProjection.set(hash,bytes);recentBytes+=bytes.byteLength;
+  while(recentBytes>4*1024*1024||recentProjection.size>256){
+    const oldest=recentProjection.keys().next().value!;
+    recentBytes-=recentProjection.get(oldest)!.byteLength;
+    recentProjection.delete(oldest);
+  }
+}
 export async function storeProjectionDelta(store:WorkingStore,session:Session,revisionId:string,width:number,height:number,tileSize:number,surfaceIds:readonly string[],tiles:readonly {surfaceId:string;key:string;pixels:Uint8Array}[],replace=false){
   const path=session.path+'/projection-v2.frame',old=await store.get(path);let previous:ProjectionDeltaIndex|null=null;
   if(old)try{previous=parseProjectionDeltaIndex(await unframeJson(old));}catch{}
@@ -499,6 +512,7 @@ export async function storeProjectionDelta(store:WorkingStore,session:Session,re
     // Existing checkpoint files stay immutable until its replacement index is durable.
     const existing=previousFiles.has(target)?await store.get(target):null;
     if(!existing||await digestHex(existing)!==hash)await putVerified(store,target,encoded.bytes);
+    if(encoded.encoding==='gzip-rgba8')rememberProjection(hash,encoded.bytes);
     map.set(id,descriptor);
   });
   const index:ProjectionDeltaIndex=Object.freeze({version:PROJECTION_DELTA_VERSION,revisionId,width,height,tileSize,surfaceIds:Object.freeze([...surfaceIds]),tiles:Object.freeze([...map.entries()].sort(([a],[b])=>order.get(a)!-order.get(b)!).map(([,x])=>Object.freeze(x)))});
@@ -514,7 +528,7 @@ export async function storeProjectionDelta(store:WorkingStore,session:Session,re
 }
 type ProjectionTile=ProjectionDeltaIndex['tiles'][number];
 async function loadProjectionDeltaTiles<T>(store:WorkingStore,session:Session,allowedRevisions:ReadonlySet<string>,
-  unpack:(descriptor:ProjectionTile,bytes:Uint8Array)=>Promise<T>){
+  unpack:(descriptor:ProjectionTile,bytes:Uint8Array)=>Promise<T>,forSave=false){
   try{
     const frame=await store.get(session.path+'/projection-v2.frame');if(!frame)return null;
     const index=parseProjectionDeltaIndex(await unframeJson(frame));
@@ -525,8 +539,10 @@ async function loadProjectionDeltaTiles<T>(store:WorkingStore,session:Session,al
     for(let offset=0;offset<index.tiles.length;offset+=8){
       const batch=index.tiles.slice(offset,offset+8);
       const loaded=await Promise.all(batch.map(async descriptor=>{
-        const bytes=await store.get(session.path+'/projection-v2/'+descriptor.surfaceId+'/'+tileFileName(descriptor.key,descriptor.digest)+'.bin');
-        if(!bytes||(descriptor.digest&&await digestHex(bytes)!==descriptor.digest))throw new Error('projection tile missing or changed');
+        const hit=forSave&&index.version===PROJECTION_DELTA_VERSION&&descriptor.encoding==='gzip-rgba8'&&descriptor.digest
+          ?recentProjection.get(descriptor.digest):undefined;
+        const bytes=hit??await store.get(session.path+'/projection-v2/'+descriptor.surfaceId+'/'+tileFileName(descriptor.key,descriptor.digest)+'.bin');
+        if(!bytes||(!hit&&descriptor.digest&&await digestHex(bytes)!==descriptor.digest))throw new Error('projection tile missing or changed');
         const [tx,ty]=parseTileKey(descriptor.key);
         if(tx*index.tileSize>=index.width||ty*index.tileSize>=index.height)throw new Error('projection tile outside canvas');
         return {surfaceId:descriptor.surfaceId,value:await unpack(descriptor,bytes)};

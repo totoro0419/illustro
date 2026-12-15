@@ -43,6 +43,7 @@ Worker.prototype.postMessage=function(data,...rest){
  if(!seen.has(this)){
   seen.add(this)
   this.addEventListener('message',({data})=>{
+   if(data?.type==='document'&&data.prepared)add('preparedStamp',1)
    if(data?.type==='picture'&&data.pages?.length&&window.pointerup){
     if(data.pages[0].swap)add('displaySwap',1)
     const end=window.pointerup,begin=window.pointerdown

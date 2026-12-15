@@ -6,10 +6,25 @@ export function gaussianRows(src:Uint8Array|Uint8ClampedArray,w:number,h:number,
   const total=weights.reduce((a,b)=>a+b,0);
   const ring=new Uint8ClampedArray(Math.min(n,h)*stride),rows=new Int32Array(n);
   const left=new Int32Array(n),right=new Int32Array(n);
-  let next=0;
+  // Reuse an exact horizontal row even across ring wrap. For vertical
+  // reuse both complete clamped windows must belong to the same run.
+  const pixels=src.byteOffset%4?src:new Uint32Array(src.buffer,src.byteOffset,w*h);
+  const pitch=pixels===src?stride:w;
+  let next=0,runStart=0,previousWindow=-1;
   for(let y=0;y<h;y++){
     for(;next<=Math.min(h-1,y+r);next++){
       const slot=next%n,base=next*stride,start=slot*stride;
+      if(next>0){
+        let i=next*pitch,end=i+pitch;
+        while(i<end&&pixels[i]===pixels[i-pitch])i++;
+        if(i===end){
+          const previous=(next-1)%n;
+          ring.copyWithin(start,previous*stride,(previous+1)*stride);
+          left[slot]=left[previous]!;right[slot]=right[previous]!;
+          continue;
+        }
+        runStart=next;
+      }
       let first=0,last=w-1;
       while(first<w&&!src[base+first*4+3])first++;
       while(last>=first&&!src[base+last*4+3])last--;
@@ -27,6 +42,12 @@ export function gaussianRows(src:Uint8Array|Uint8ClampedArray,w:number,h:number,
         if(ring[p+3]){ring[p]=red/a;ring[p+1]=g/a;ring[p+2]=b/a;}
       }
     }
+    const windowRun=runStart<=Math.max(0,y-r)?runStart:-1;
+    if(windowRun>=0&&windowRun===previousWindow){
+      dst.copyWithin(y*stride,(y-1)*stride,y*stride);
+      continue;
+    }
+    previousWindow=windowRun;
     let lo=w,hi=0;
     for(let k=0;k<n;k++){
       const slot=Math.max(0,Math.min(h-1,y+k-r))%n;

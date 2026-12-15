@@ -162,7 +162,7 @@ export class DrawingHost {
    const request=++this.presentationRequestId;
    const shown=new Promise((resolve,reject)=>this.presentationRequests.set(request,{resolve,reject}));
    if(m.directGroups)this.receiveDisplay({data:{type:'document',tiles:m.pages,epoch:m.epoch,version:m.sequence,request}});
-   else this.presentation.postMessage({method:'tiles',retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
+   else this.presentation.postMessage({method:'tiles',stage:m.stage,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
    await shown;
    if(this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.send('pictureAck',{sequence:m.sequence,accepted:false});return;}
    // Seamless and reference views have no retained-paper fallback; they must
@@ -326,6 +326,16 @@ export class DrawingSessionPort {
     wire={...patch,resident:true,tiles:patch.tiles.map(t=>t.pixels?{key:t.key,resident:true}:t)};
   }
   this.lastEdge=null;
+  // Only prepare a candidate. The drawing worker must authorize these
+  // exact opaque runs before the display worker can publish anything.
+  const host=this.renderer;
+  if(wire?.overlay&&wire.to&&!wire.resident&&wire.tiles.length<=128&&host.unified&&host.presentation&&
+    !host.presentationRequests.size&&!host.viewportScene.active&&!(last&&last.to===wire.from&&last.from===wire.to)){
+   const stage=host.stageSequence=(host.stageSequence??0)+1;
+   wire={...wire,stage};
+   host.presentation.postMessage({method:'prepareStamp',stage,version:host.documentVersion,epoch:host.epoch,
+    keys:wire.tiles.map(t=>t.key),overlay:wire.overlay});
+  }
   const send=payload=>this.renderer.call('restore',{entries:data,cache,geometry,patch:payload,keepIndex});
   let state=await send(wire);
   if(state.resend)state=await send(patch);

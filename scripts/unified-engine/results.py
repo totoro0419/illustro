@@ -19,7 +19,7 @@ def browser(path):
                 continue
             profile = json.loads(args)
             for name in ('installedUp','historyReady','fill-stage-and-commit','fill-visible-layerUp',
-                         'fill-visible-framesUp','patchSentUp','revision since pointerup','rpc restore','patchTiles','displaySwap'):
+                         'fill-visible-framesUp','patchSentUp','revision since pointerup','rpc restore','patchTiles','displaySwap','preparedStamp','pictureUp','twoFramesUp'):
                 if profile.get(name, {}).get('count') == 1:
                     add(op+' '+name, profile[name]['ms'])
         if line.startswith('ink ['):
