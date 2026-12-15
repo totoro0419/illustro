@@ -65,3 +65,21 @@ describe('C06-002 partial raster snapshots',()=>{
   expect(doc.readPixel(id,519,299)).toEqual([7,8,9,128]);
  });
 });
+
+it('keeps unchanged snapshot IDs across commits and recovery, including an erased sibling',()=>{
+ const doc=new CoreDocument({width:513,height:257}),id=doc.defaultRasterLayerId;
+ const base=doc.capturePersistenceSnapshot(),packets:CoreRecoveryPacketV1[]=[];
+ const pixels=new Uint8Array(513*257*4).fill(177);
+ for(let i=0;i<3;i++){
+  pixels[1024]=i;
+  if(i===2)for(let y=0;y<257;y++)pixels.fill(0,(y*513+512)*4,(y*513+513)*4);
+  const tx=doc.begin('snapshot');tx.replaceLayerRaster(id,pixels);
+  const receipt=tx.commit();
+  if(i)expect(receipt.changedBlockIds).toHaveLength(1);
+  packets.push(doc.captureRecoveryPacket(receipt.persistence));
+ }
+ const merged=mergeCoreRecovery(base,packets,doc.head);
+ const reopened=CoreDocument.restore({snapshot:merged,blockPayloads:doc.persistenceBlockPayloads(merged)});
+ expect(reopened.readBaseRasterPixels(id).every((v,i)=>v===pixels[i])).toBe(true);
+ reopened.undo();expect(reopened.readPixel(id,512,0)).toEqual([177,177,177,177]);
+});

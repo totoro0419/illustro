@@ -13,20 +13,34 @@ export const defaultOwnershipTransfer:OwnershipTransfer={transferBatch(bytes){
 
 export type RasterBlockDescriptor=Readonly<{sampleEncoding:RasterSampleEncoding;bounds:LocalDirtyRect}>;
 export type BlockInput=Readonly<{bytes:Uint8Array;descriptor:RasterBlockDescriptor}>;
-type StoredBlock=Readonly<{descriptor:RasterBlockDescriptor;bytes:Uint8Array}>;
+type StoredBlock=Readonly<{descriptor:RasterBlockDescriptor;length:number;data:Uint8Array|number}>;
+function pack(descriptor:RasterBlockDescriptor,bytes:Uint8Array):StoredBlock{
+  const length=bytes.length;
+  if(descriptor.sampleEncoding==='rgba.unorm8.v1'&&bytes.byteOffset%4===0){
+    // Native words are internal only. Serialize the original RGBA bytes, even
+    // for transparent pixels with nonzero RGB.
+    const words=new Uint32Array(bytes.buffer,bytes.byteOffset,length/4),first=words[0]!;
+    let i=1;while(i<words.length&&words[i]===first)i++;
+    if(i===words.length)return Object.freeze({descriptor,length,data:first});
+  }
+  return Object.freeze({descriptor,length,data:bytes});
+}
+function unpack(b:StoredBlock){
+  return typeof b.data==='number'?new Uint8Array(new Uint32Array(b.length/4).fill(b.data).buffer):b.data.slice();
+}
 export type PreparedBlockBatch=Readonly<{entries:readonly Readonly<{id:BlockId;block:StoredBlock}>[]}>;
 
 export class CanonicalTileStore{
   private readonly blocks=new Map<BlockId,StoredBlock>();
   constructor(private readonly ids:IdFactory,readonly transfer:OwnershipTransfer=defaultOwnershipTransfer){}
   get blockCount(){return this.blocks.size;}
-  get allocatedBytes(){let n=0;for(const b of this.blocks.values())n+=b.bytes.byteLength;return n;}
+  get allocatedBytes(){let n=0;for(const b of this.blocks.values())n+=typeof b.data==="number"?(b.data?4:0):b.length;return n;}
   has(id:BlockId){return this.blocks.has(id);}
   prepareBatch(inputs:readonly BlockInput[]):PreparedBlockBatch{
     for(const input of inputs)validateInput(input);
     const owned=this.transfer.transferBatch(inputs.map(x=>x.bytes));if(owned.length!==inputs.length)throw new Error('transfer batch mismatch');
     const entries=owned.map((bytes,i)=>{const input=inputs[i];if(!input)throw new Error('block mismatch');
-      return Object.freeze({id:this.ids.block(),block:Object.freeze({descriptor:input.descriptor,bytes})});});
+      return Object.freeze({id:this.ids.block(),block:pack(input.descriptor,bytes)});});
     return Object.freeze({entries:Object.freeze(entries)});
   }
   publishPrepared(batch:PreparedBlockBatch){for(const entry of batch.entries){if(this.blocks.has(entry.id))throw new Error('duplicate block id');}
@@ -34,10 +48,42 @@ export class CanonicalTileStore{
   rollbackPrepared(batch:PreparedBlockBatch){for(const entry of batch.entries)this.blocks.delete(entry.id);}
   restore(id:BlockId,descriptor:RasterBlockDescriptor,bytes:Uint8Array){
     if(this.blocks.has(id))throw new Error('duplicate block id');validateInput({descriptor,bytes});
-    this.blocks.set(id,Object.freeze({descriptor:Object.freeze({sampleEncoding:descriptor.sampleEncoding,bounds:Object.freeze({...descriptor.bounds})}),bytes:bytes.slice()}));
+    this.blocks.set(id,pack(Object.freeze({sampleEncoding:descriptor.sampleEncoding,bounds:Object.freeze({...descriptor.bounds})}),bytes.slice()));
   }
-  entries(){return Object.freeze([...this.blocks.entries()].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([id,b])=>Object.freeze({id,descriptor:b.descriptor,bytes:b.bytes.slice()})));}
-  readCopy(id:BlockId){const b=this.blocks.get(id);if(!b)throw new Error('missing block');return b.bytes.slice();}
+  entries(){return Object.freeze([...this.blocks.entries()].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([id,b])=>Object.freeze({id,descriptor:b.descriptor,bytes:unpack(b)})));}
+  readCopy(id:BlockId){const b=this.blocks.get(id);if(!b)throw new Error('missing block');return unpack(b);}
+  transferCopy(id:BlockId):{id:string;solid:number;length:number}|{id:string;bytes:Uint8Array}{
+    const b=this.blocks.get(id);
+    if(!b)throw Error('missing block');
+    return typeof b.data==='number'?{id,solid:b.data,length:b.length}:{id,bytes:b.data.slice()};
+  }
+  matches(id:BlockId,bytes:Uint8Array,encoding:RasterSampleEncoding){
+    const b=this.blocks.get(id);
+    if(!b||b.descriptor.sampleEncoding!==encoding||b.length!==bytes.length||bytes.byteOffset%4)return false;
+    const words=new Uint32Array(bytes.buffer,bytes.byteOffset,bytes.length/4);
+    if(typeof b.data==='number'){
+      for(let i=0;i<words.length;i++)if(words[i]!==b.data)return false;
+    }else{
+      if(b.data.byteOffset%4)return false;
+      const other=new Uint32Array(b.data.buffer,b.data.byteOffset,words.length);
+      for(let i=0;i<words.length;i++)if(words[i]!==other[i])return false;
+    }
+    return true;
+  }
+  // Source, destination and strides in RGBA pixels. No view of the canonical
+  // buffer crosses the ownership boundary, even for a one-pixel read.
+  copyRGBA(id:BlockId,out:Uint8Array,dest:number,stride:number,src:number,width:number,height:number){
+    const b=this.blocks.get(id);
+    if(!b||b.descriptor.sampleEncoding!=='rgba.unorm8.v1')throw Error('expected RGBA block');
+    const pitch=b.descriptor.bounds.x1-b.descriptor.bounds.x0;
+    if(src<0||dest<0||width<0||height<0||src%pitch+width>pitch||
+      src+(height-1)*pitch+width>b.length/4||dest+(height-1)*stride+width>out.length/4)throw Error('invalid block copy');
+    if(typeof b.data==='number'){
+      const words=new Uint32Array(out.buffer,out.byteOffset,out.length/4);
+      for(let row=0;row<height;row++,dest+=stride)words.fill(b.data,dest,dest+width);
+    }else for(let row=0;row<height;row++,src+=pitch,dest+=stride)
+      out.set(b.data.subarray(src*4,(src+width)*4),dest*4);
+  }
   descriptor(id:BlockId){const b=this.blocks.get(id);if(!b)throw new Error('missing block');return b.descriptor;}
 }
 function validateInput(input:BlockInput){const b=input.descriptor.bounds;for(const n of [b.x0,b.y0,b.x1,b.y1])if(!Number.isInteger(n)||n<0||n>256)throw new Error('invalid block bounds');

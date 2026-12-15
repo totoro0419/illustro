@@ -119,6 +119,9 @@ export function installRasterEffects(host:HTMLElement,api:{
     });
   }
   display.onchange=drawComparison;
+  // One immutable completed stage may serve as the source while editing
+  // the next stage. A step edit replaces its object, including resource/mask.
+  let prefix:{capture:EffectCapture;steps:EffectStep[];source:Uint8Array}|null=null;
   function clearResult(){
     result=null;lastCompared=null;comparison.hidden=true;after.hidden=false;samplePointer=null;
     before.width=after.width=1;
@@ -130,7 +133,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     try{
       const ready=await calculate();if(!ready)throw Error('効果の計算を中止しました。');
       await ready.capture.apply(ready.pixels,[...steps]);
-      cached=null;session=null;clearResult();api.preview(null);cancel.disabled=true;
+      prefix=null;cached=null;session=null;clearResult();api.preview(null);cancel.disabled=true;
       status.textContent='レイヤーに反映しました。取り消しや設定の再編集ができます。';
     }finally{applying=false;}
   },status);
@@ -138,7 +141,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     running?.abort();running=null;clearResult();clearTimeout(timer);
     const ticket=++revision;
     if(!dirty||!panel.open||applying||!steps.some(step=>step.enabled&&step.strength>0)){
-      cached=null;draft.cancel();api.preview(null);cancel.disabled=true;return;
+      prefix=null;cached=null;draft.cancel();api.preview(null);cancel.disabled=true;return;
     }
     cancel.disabled=false;
     draft.mark();
@@ -282,7 +285,10 @@ export function installRasterEffects(host:HTMLElement,api:{
       if(!session)cached={explicit,capture};
       status.textContent='効果を計算しています。';
       const {source,width,height,mask,alphaLocked}=capture;
-      const pixels=await runEffect({source,width,height,mask,alphaLocked,steps:snapshot},abort.signal);
+      if(prefix&&(prefix.capture!==capture||snapshot.length<=prefix.steps.length||
+        !prefix.steps.every((step,i)=>step===snapshot[i])))prefix=null;
+      const pixels=await runEffect({source:prefix?.source??source,width,height,mask,alphaLocked,
+        steps:prefix?snapshot.slice(prefix.steps.length):snapshot},abort.signal);
       if(!capture.valid())throw Error('計算中に対象が変わりました。');
       return result={capture,pixels};
     }catch(error){if(!abort.signal.aborted)throw error;return null;}
@@ -298,6 +304,10 @@ export function installRasterEffects(host:HTMLElement,api:{
   };
   const add=button('効果を追加',()=>{
     if(steps.length>=8)throw Error('効果は8個まで組み合わせられます。');
+    if(result&&result.capture.valid()&&result.pixels.byteLength<=64*1024*1024){
+      const {pixels,capture}=result;
+      prefix={capture,steps:[...steps],source:new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength)};
+    }
     steps.push(newEffect(choose.value as RasterEffect));selected=steps.length-1;invalidate();refresh();
   },status);
   const fresh=button('新しい効果',()=>{

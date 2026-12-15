@@ -4,7 +4,7 @@ import {uploadTilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
 // The display worker owns both high-resolution GPU rendering and retained
 // 512px document groups. Never create one DOM canvas or transferable bitmap
 // for every 128px history tile on the input thread.
-let renderer,view,epoch=0,running=false,again=false,version=0,documentWidth=0,documentHeight=0,refreshTimer=null;
+let retainedOnly=false,renderer,view,epoch=0,running=false,again=false,version=0,documentWidth=0,documentHeight=0,refreshTimer=null;
 const groups=new Map,metrics={uploads:0,uploadCpuMaxMs:0,renderCpuMaxMs:0,frames:0,displayGroups:0};
 const fail=error=>postMessage({type:'fault',error:String(error)});
 function refresh(){
@@ -40,6 +40,8 @@ function groupFor(t){
 self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
  if(m.method==='init'){
   documentWidth=m.documentWidth;documentHeight=m.documentHeight;
+  retainedOnly=m.retainedOnly;
+  if(retainedOnly){postMessage({type:'ready',stampSupported:true});return;}
   renderer=await GpuRenderer.create(new OffscreenCanvas(m.width,m.height),documentWidth,documentHeight,m.backend,{strokeHandoff:true,tileHistory:false});
   postMessage({type:'ready',info:renderer.info,stampSupported:!!renderer.backend.gl});
  }else if(m.method==='view'){view=m.view;again=true;if(refreshTimer!==null){clearTimeout(refreshTimer);refreshTimer=null;}void draw();}
@@ -67,12 +69,17 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
    changed.set(g.key,g);
    }
   }
-  uploadTilePages(renderer.backend,m.pages);metrics.uploads+=m.pages.length;
+  if(retainedOnly){
+   // Only the drawing worker samples liveTarget. This worker packs changed
+   // regions for the DOM without allocating a second document-sized target.
+   for(const page of m.pages)page.bitmap?.close();
+  }else{uploadTilePages(renderer.backend,m.pages);metrics.uploads+=m.pages.length;}
   const tiles=await Promise.all([...changed.values()].map(async g=>({key:g.key,x:g.x,y:g.y,w:g.w,h:g.h,bitmap:await createImageBitmap(g.canvas)})));
   metrics.uploadCpuMaxMs=Math.max(metrics.uploadCpuMaxMs,performance.now()-started);epoch=m.epoch;version=m.version;
   postMessage({type:'document',tiles,epoch,version,request:m.request},tiles.map(t=>t.bitmap));
   // Ordinary paper already displays the exact retained groups. A view
   // change or special mode still requests the high-resolution viewport.
+  if(retainedOnly)return;
   if(m.retainedOnly&&view&&view[12]<.5&&view[14]<.5){
    if(refreshTimer!==null)clearTimeout(refreshTimer);
    refreshTimer=null;

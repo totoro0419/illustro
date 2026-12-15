@@ -25,7 +25,7 @@ export type PersistenceState=Readonly<{
   lastGood:boolean;previousGood:boolean;offline:boolean;
 }>;
 type PreviewLayer=Readonly<{surfaceId:string;visible:boolean;opacity:number}>;
-type Pending=Readonly<{selectedLayerId:LayerId;name:string;packet:CoreRecoveryPacketV1;blocks:readonly {id:string;bytes:Uint8Array}[];supportedAlgorithms:readonly string[];previewLayers:readonly PreviewLayer[]}>;
+type Pending=Readonly<{selectedLayerId:LayerId;name:string;packet:CoreRecoveryPacketV1;document:CoreDocument;supportedAlgorithms:readonly string[];previewLayers:readonly PreviewLayer[]}>;
 type SaveAttachments=()=>((root:CoreDocument['root'])=>Promise<readonly PortableSectionInput[]>);
 type AnyWindow=Window&typeof globalThis&{showSaveFilePicker?:(options?:unknown)=>Promise<unknown>};
 
@@ -58,8 +58,8 @@ export class PersistenceCoordinator{
       lastProtectionTime:null,lastExplicitSaveTime:null,saveDurationMs:null,snapshotCaptureMs:null,recoveryDurationMs:null,lastGood:Boolean(result.lastGood),previousGood:Boolean(result.previousGood)});
   }
   noteCommit(document:CoreDocument,handoff:PersistenceHandoff){
-    try{const packet=document.captureRecoveryPacket(handoff),blockMap=document.recoveryBlockPayloads(packet),blocks=[...blockMap].map(([id,bytes])=>({id,bytes})),algorithms=runtimeSupportedAlgorithms(packet);
-      this.queue.push(Object.freeze({selectedLayerId:this.controller?.selectedLayerId??document.root.rootLayerIds[0]!,name:document.revision(handoff.resultRevisionId).root.name,packet,blocks:Object.freeze(blocks),supportedAlgorithms:algorithms,previewLayers:previewLayersFor(document,handoff.resultRevisionId)}));this.patch({currentRevision:document.head,queueLength:this.queue.length,protectionPending:true});this.schedule();}
+    try{const packet=document.captureRecoveryPacket(handoff),algorithms=runtimeSupportedAlgorithms(packet);
+      this.queue.push(Object.freeze({selectedLayerId:this.controller?.selectedLayerId??document.root.rootLayerIds[0]!,name:document.revision(handoff.resultRevisionId).root.name,packet,document,supportedAlgorithms:algorithms,previewLayers:previewLayersFor(document,handoff.resultRevisionId)}));this.patch({currentRevision:document.head,queueLength:this.queue.length,protectionPending:true});this.schedule();}
     catch(error){this.patch({storageError:message(error)});}
   }
   noteNavigation(document:CoreDocument){
@@ -217,7 +217,13 @@ export class PersistenceCoordinator{
   private cancelIdle(){if(this.idleHandle===null)return;const cancel=(window as unknown as {cancelIdleCallback?:(id:number)=>void}).cancelIdleCallback;if(cancel)cancel(this.idleHandle);else clearTimeout(this.idleHandle);this.idleHandle=null;}
   private async drain(){
     if(this.activeDrain)return this.activeDrain;
-    const run=(async()=>{try{while(this.queue.length){const item=this.queue.shift()!,blocks=item.blocks.map(b=>({id:b.id,bytes:b.bytes.slice()})),transfers=blocks.map(x=>x.bytes.buffer as ArrayBuffer);try{const result=await this.request('protect',{selectedLayerId:item.selectedLayerId,name:item.name,packet:item.packet,blocks,supportedAlgorithms:item.supportedAlgorithms,previewLayers:item.previewLayers},transfers) as any;this.applyStorage(result.storage);this.patch({protectedThrough:String(result.protectedThrough??this.stateValue.protectedThrough),backend:String(result.backend??this.stateValue.backend),lastProtectionTime:Date.now(),storageError:null});}
+    const run=(async()=>{try{while(this.queue.length){const item=this.queue.shift()!;
+      // Keep the immutable revision references in the retry queue. Materialize
+      // transferable bytes only once, on admission to the storage worker.
+      try{
+        const blocks=item.document.recoveryTransfers(item.packet);
+        const transfers=blocks.flatMap(x=>'bytes' in x?[x.bytes.buffer as ArrayBuffer]:[]);
+        const result=await this.request('protect',{selectedLayerId:item.selectedLayerId,name:item.name,packet:item.packet,blocks,supportedAlgorithms:item.supportedAlgorithms,previewLayers:item.previewLayers},transfers) as any;this.applyStorage(result.storage);this.patch({protectedThrough:String(result.protectedThrough??this.stateValue.protectedThrough),backend:String(result.backend??this.stateValue.backend),lastProtectionTime:Date.now(),storageError:null});}
       catch(error){this.queue.unshift(item);this.patch({storageError:message(error),protectionPending:true});break;}this.patch({queueLength:this.queue.length,protectionPending:this.queue.length>0});}}finally{this.patch({queueLength:this.queue.length,protectionPending:this.queue.length>0});}})();
     this.activeDrain=run;try{await run;}finally{if(this.activeDrain===run)this.activeDrain=null;if(this.queue.length&&!this.stateValue.storageError)this.schedule();}
   }

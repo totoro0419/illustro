@@ -1627,7 +1627,7 @@ export class BrushSurface{
           requests.push({key:i+','+j,surfaceId});
       }
       if(!dirty.length)return prior;
-      const pair=this.fillPair;
+      const pair=this.changeBetween(previous.head,head);
       const tiles=pair?.surfaceId===surfaceId?(previous.head===pair.from&&head===pair.to?pair.delta.next:
         previous.head===pair.to&&head===pair.from?pair.delta.previous:null):null;
       const valid=()=>!this.disposed&&!this.hasPendingStrokes&&!this.historySyncing&&this.pointer===null&&!this.finishing&&doc.head===head;
@@ -1653,9 +1653,29 @@ export class BrushSurface{
     void pixels.catch(()=>{if(this.fillRead?.pixels===pixels)delete this.fillRead;});
     return pixels;
   }
-  private fillPair?:{from:RevisionId;to:RevisionId;surfaceId:string;delta:Delta};
+  // Entries are evictable accelerators only. Count each shared solid once.
+  private readonly recentChanges=new Map<RevisionId,{from:RevisionId;to:RevisionId;surfaceId:string;delta:Delta;bytes:number}>();
+  private recentBytes=0;
+  private get fillPair(){return this.recentChanges.get(this.controller.document.head)??[...this.recentChanges.values()].findLast(p=>p.from===this.controller.document.head);}
+  private changeBetween(from:RevisionId,to:RevisionId){
+    const forward=this.recentChanges.get(to);
+    if(forward?.from===from)return forward;
+    const reverse=this.recentChanges.get(from);
+    return reverse?.from===to?reverse:undefined;
+  }
   rememberRasterChange(from:RevisionId,to:RevisionId,surfaceId:string,delta:Delta){
-    this.fillPair={from,to,surfaceId,delta};
+    const buffers=new Set([...delta.previous,...delta.next].map(tile=>tile.pixels.buffer));
+    let bytes=delta.overlay?.runs.byteLength??0;
+    for(const buffer of buffers)bytes+=buffer.byteLength;
+    const limit=32*1024*1024;
+    if(bytes>limit)return;
+    this.recentBytes-=this.recentChanges.get(to)?.bytes??0;
+    this.recentChanges.set(to,{from,to,surfaceId,delta,bytes});
+    this.recentBytes+=bytes;
+    while(this.recentBytes>limit||this.recentChanges.size>12){
+      const first=this.recentChanges.values().next().value!;
+      this.recentBytes-=first.bytes;this.recentChanges.delete(first.to);
+    }
   }
   async captureDocumentLayers(ids?:ReadonlySet<LayerId>,duringFill=false){if(!this.renderer||(duringFill?this.pointer!==null||this.finishing||this.historySyncing||this.hasPendingStrokes:this.busy))throw new Error('画像を変更できません。描画終了後に操作してください。');
     const doc=this.controller.document,head=doc.head;
@@ -1739,11 +1759,12 @@ export class BrushSurface{
         else if(operation.kind==='raster.strict-delta')throw new Error('Direct raster deltas outside geometry need materialization');
       }
       const savedCache=this.validProjectionCache(cache);
-      const pair=this.fillPair,to=this.controller.document.head;
+      const to=this.controller.document.head,pair=from?this.changeBetween(from,to):undefined;
       const tiles=pair&&from&&!cache&&this.backend!=='canvas2d'
         ?pair.from===from&&pair.to===to?pair.delta.next:pair.to===from&&pair.from===to?pair.delta.previous:null:null;
       const changed=pair?.delta.changed?new Set(pair.delta.changed):null;
-      const patch=tiles&&pair?{from,to,overlay:to===pair.to?pair.delta.overlay:undefined,surfaceId:pair.surfaceId,tiles:changed?tiles.filter(t=>changed.has(t.key)):tiles}:undefined;
+      const patch=tiles&&pair?{from,to,overlay:to===pair.to?pair.delta.overlay:undefined,surfaceId:pair.surfaceId,tiles:changed?tiles.filter(t=>changed.has(t.key)):tiles}
+        :from&&!cache&&this.backend!=='canvas2d'?this.controller.document.rasterTransition(from,to):undefined;
       const baseGeometry:ProjectionCache|undefined=needsSeed&&!savedCache&&!patch
         ?geometry
           ?{version:1,revisionId:this.controller.document.head,width:root.width,height:root.height,

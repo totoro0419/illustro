@@ -544,7 +544,7 @@ export class DocumentTransaction{
         const words=new Uint32Array(tile.buffer);
         let k=0;
         while(k<words.length&&!words[k])k++;
-        if(k<words.length)working.editTile(tileX,tileY,bytes=>bytes.set(tile));
+        if(k<words.length)working.changed.set(tileX+','+tileY,tile);
       }
     }
     if(working.changedTileCount||replace){

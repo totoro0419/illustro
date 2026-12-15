@@ -12,8 +12,18 @@ export function commitTransaction(tx:DocumentTransaction):CommitReceipt{
   const v=tx._internal(CORE_INTERNAL),s=v.doc._internal(CORE_INTERNAL);s.history.assertHead(v.expectedHead);if(!v.hasChanges())throw new Error('empty transaction');
   if(v.slots.length>1&&v.slots.some(slot=>slot.type==='document-info'))throw new Error('Document info requires its own transaction');
   const all:Array<{layerId:LayerId;key:TileKey;bytes:Uint8Array}>=[];for(const [layerId,w] of v.working)for(const m of w.mutations())all.push({layerId,key:m.key,bytes:m.bytes});
-  const prepared=s.store.prepareBatch(all.map(item=>{const layer=v.updates.get(item.layerId)??v.root.getLayer(item.layerId);return {bytes:item.bytes,descriptor:Object.freeze({sampleEncoding:layer.surface.descriptor.sampleEncoding,bounds:Object.freeze({x0:0,y0:0,x1:CANONICAL_TILE_SIZE,y1:CANONICAL_TILE_SIZE})})};}));
-  const byLayer=new Map<LayerId,Map<TileKey,BlockId>>();all.forEach((m,i)=>{const entry=prepared.entries[i];if(!entry)throw new Error('block mismatch');let changes=byLayer.get(m.layerId);if(!changes){changes=new Map();byLayer.set(m.layerId,changes);}changes.set(m.key,entry.id);});
+  // A snapshot replaces the manifest, but unchanged blocks already exist
+  // in its parent. Only newly owned bytes enter the persistence handoff.
+  const reuse=new Map<typeof all[number],BlockId>();
+  if(v.slots.some(slot=>slot.type==='working'&&slot.replace)){
+    for(const item of all){
+      if(!v.root.hasLayer(item.layerId))continue;
+      const layer=v.root.getLayer(item.layerId),prior=layer.surface.tiles.get(item.key)?.baseBlockId;
+      if(prior&&s.store.matches(prior,item.bytes,layer.surface.descriptor.sampleEncoding))reuse.set(item,prior);
+    }
+  }
+  const prepared=s.store.prepareBatch(all.filter(item=>!reuse.has(item)).map(item=>{const layer=v.updates.get(item.layerId)??v.root.getLayer(item.layerId);return {bytes:item.bytes,descriptor:Object.freeze({sampleEncoding:layer.surface.descriptor.sampleEncoding,bounds:Object.freeze({x0:0,y0:0,x1:CANONICAL_TILE_SIZE,y1:CANONICAL_TILE_SIZE})})};}));
+  const byLayer=new Map<LayerId,Map<TileKey,BlockId>>();let next=0;all.forEach(m=>{const id=reuse.get(m)??prepared.entries[next++]?.id;if(!id)throw new Error('block mismatch');let changes=byLayer.get(m.layerId);if(!changes){changes=new Map();byLayer.set(m.layerId,changes);}changes.set(m.key,id);});
   const updates=new Map<LayerId,LayerNode>(v.updates);for(const [layerId,blocks] of byLayer){const layer=updates.get(layerId)??v.root.getLayer(layerId);updates.set(layerId,Object.freeze({...layer,surface:layer.surface.withBlocks(blocks)}));}
   const operations:SemanticOperation[]=[];
   let documentInfo:DocumentRoot['info']|undefined,restoredRoot:DocumentRoot|undefined,guides:readonly ArtworkGuide[]|undefined;

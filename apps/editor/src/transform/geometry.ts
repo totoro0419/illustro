@@ -265,6 +265,20 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
   const warp=t.mode==='liquify'?liquifyMapping(t.liquify??[]):null;
   const inverse=warp?.inverse??inverseTransform(t,width,height),out=new Uint8ClampedArray(previewWidth*previewHeight*4);
   const sx=width/previewWidth,sy=height/previewHeight;
+  // An integer translation maps pixel centers and pixel edges exactly for
+  // all three samplers. Copy only the intersection. The reference sampler
+  // emits transparent black at zero alpha, including hidden source RGB.
+  if(!selection&&t.mode==='affine'&&sx===1&&sy===1&&t.sx===1&&t.sy===1&&
+     !t.angle&&!t.shear&&[t.dx,t.dy,t.cx*2,t.cy*2].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<2**30)){
+    const x0=Math.max(0,-t.dx),x1=Math.min(width,width-t.dx);
+    if(x1<=x0)return out;
+    for(let y=Math.max(0,-t.dy);y<Math.min(height,height-t.dy);y++){
+      const a=(y*width+x0)*4,b=a+(x1-x0)*4,dest=a+(t.dy*width+t.dx)*4;
+      out.set(source.subarray(a,b),dest);
+      for(let i=dest;i<dest+b-a;i+=4)if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;
+    }
+    return out;
+  }
   const affineArea=t.interpolation==='area'&&t.mode==='affine';
   const exactArea=affineArea&&t.angle%90===0&&t.shear===0;
   const read=(x:number,y:number):Pixel=>{

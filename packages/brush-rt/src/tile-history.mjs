@@ -95,7 +95,7 @@ export class TileHistory {
  publish(plan){
   for(const {q,t,state}of plan.staged){
    if(!state.version){if(t){for(const image of t.layer)releaseHistoryImage(this.backend,image);if(t.stroke)for(const image of t.stroke)releaseHistoryImage(this.backend,image);this.backend.tiles.delete(q);}}
-   else{t.l=1-t.l;t.committedId=state.committedId;t.preset=state.preset;t.active=null;}
+   else{t.contentVersion={};t.opaque=false;t.l=1-t.l;t.committedId=state.committedId;t.preset=state.preset;t.active=null;}
    if(!this.backend.layered){const key=q.slice(q.indexOf('\u0000')+1);if(state.archiveId===undefined)this.backend.archiveIds.delete(key);else this.backend.archiveIds.set(key,state.archiveId);}
    this.release(this.current.get(q)?.version);this.current.set(q,{...state,version:this.retain(state.version)});
   }

@@ -13,18 +13,18 @@ export class DrawingHost {
   const abort=()=>host.destroy();
   abortSignal?.addEventListener('abort',abort,{once:true});
   try{
-   const unified=new URLSearchParams(location.search).get('engine')==='unified';
-   const state=await host.call('init',{width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,options,canonicalUrl,diagnostics,timeOrigin:performance.timeOrigin,unified});
+   const mode=new URLSearchParams(location.search).get('engine'),unified=mode!=='split';
+   const state=await host.call('init',{width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,options,canonicalUrl,diagnostics,timeOrigin:performance.timeOrigin,unified,directGroups:mode==='direct'});
    host.unified=state.info.unified;
-   if(host.unified){
+   if(host.unified)host.display.backend.readViewport=()=>host.call('readViewport');
+   if(state.info.directGroups){
     host.stampSupported=true;
-    host.display.backend.readViewport=()=>host.call('readViewport');
     host.presentationResolve();
    }else{
     host.presentation=new Worker(presentationUrl,{type:'module'});
     host.presentation.onmessage=host.receiveDisplay;
     host.presentation.onerror=e=>{host.presentationReject(Error(e.message));host.fault(e.message);};
-    host.presentation.postMessage({method:'init',width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend});
+    host.presentation.postMessage({method:'init',width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,retainedOnly:host.unified});
     await host.presentationReady;
    }
    if(abortSignal?.aborted||host.disposed)throw Error('Cancelled canvas initialization');
@@ -160,7 +160,7 @@ export class DrawingHost {
    if(covered)for(const id of m.retired)this.pendingRetirements.set(id,m.sequence);
    const request=++this.presentationRequestId;
    const shown=new Promise((resolve,reject)=>this.presentationRequests.set(request,{resolve,reject}));
-   if(m.unified)this.receiveDisplay({data:{type:'document',tiles:m.pages,epoch:m.epoch,version:m.sequence,request}});
+   if(m.directGroups)this.receiveDisplay({data:{type:'document',tiles:m.pages,epoch:m.epoch,version:m.sequence,request}});
    else this.presentation.postMessage({method:'tiles',retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
    await shown;
    if(this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.send('pictureAck',{sequence:m.sequence,accepted:false});return;}
@@ -225,7 +225,7 @@ export class DrawingHost {
    // No Worker messages, GPU calls or await on the live gesture path.
    this.viewportScene.move(view);
   }else{
-   this.reproject();this.presentation?.postMessage({method:'view',view});
+   this.reproject();if(!this.unified)this.presentation?.postMessage({method:'view',view});
    this.send('view',view);this.syncVisibility();
   }
   (this.viewSamples??=[]).push(0);
@@ -241,7 +241,7 @@ export class DrawingHost {
   this.viewportScene.baseView=null;
   try{this.reproject();}finally{this.viewportScene.baseView=base;}
   this.viewportScene.complete();this.syncVisibility();
-  if(view){this.presentation?.postMessage({method:'view',view});this.send('view',view);}
+  if(view){if(!this.unified)this.presentation?.postMessage({method:'view',view});this.send('view',view);}
  }
  setSurfaceStack(keys){this.send('stack',keys);}
  setSurfaceStyles(styles){this.send('styles',styles);}
@@ -290,18 +290,24 @@ export class DrawingSessionPort {
   return this.renderer.call('end',{release,token:active.token}).then(record=>{if(record){this.recordIds.set(record,active.id);this.tokens.set(record,active.token);this.recordsByToken.set(active.token,record);}return record;}).finally(()=>this.pendingRawCount=Math.max(0,this.pendingRawCount-active.count));
  }
  token(record){const token=this.tokens.get(record);if(!token)throw Error('Unknown main-thread stroke');return token;}
- commitRecord(record,additional=[],surfaceKey='default'){const id=this.recordIds.get(record),ids=[id,...additional.map(item=>{const dx=item.commands[0][0]-record.commands[0][0],dy=item.commands[0][1]-record.commands[0][1];return id+(dx===0?0:dx>0?3:6)+(dy===0?0:dy>0?1:2);})];additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);this.recordIds.set(item,ids[i+1]);});this.renderer.send('commit',{token:this.token(record),additional,surfaceKey});return ids;}
- commitUndoneRecord(record,additional=[],surfaceKey='default'){additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);});this.renderer.send('commitUndone',{token:this.token(record),additional,surfaceKey});}
+ commitRecord(record,additional=[],surfaceKey='default'){this.indexed=null;const id=this.recordIds.get(record),ids=[id,...additional.map(item=>{const dx=item.commands[0][0]-record.commands[0][0],dy=item.commands[0][1]-record.commands[0][1];return id+(dx===0?0:dx>0?3:6)+(dy===0?0:dy>0?1:2);})];additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);this.recordIds.set(item,ids[i+1]);});this.renderer.send('commit',{token:this.token(record),additional,surfaceKey});return ids;}
+ commitUndoneRecord(record,additional=[],surfaceKey='default'){this.indexed=null;additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);});this.renderer.send('commitUndone',{token:this.token(record),additional,surfaceKey});}
  forgetStaged(record){this.renderer.send('forget',{token:this.token(record)});this.recordsByToken.delete(this.token(record));}
  discardUncommitted(record){return this.renderer.call('discardUncommitted',{token:this.token(record)});}
  cancel(){this.pending=[];this.active=null;return this.renderer.call('cancel');}
  discardRedo(){this.renderer.send('discardRedo');}
  setSurfaceStack(keys){this.renderer.setSurfaceStack(keys);}
- navigateDerived(steps){return this.renderer.call('navigate',steps.map(({record,...step})=>({...step,token:this.token(record)})));}
- async restore(entries,cache,geometry,patch){this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;
+ navigateDerived(steps){this.indexed=null;return this.renderer.call('navigate',steps.map(({record,...step})=>({...step,token:this.token(record)})));}
+ async restore(entries,cache,geometry,patch){
+  const prior=this.indexed;
+  const keepIndex=!!patch&&prior?.length===entries.length&&this.recordsByToken.size===entries.length&&
+   entries.every((e,i)=>e.cached&&e.record===prior[i].record&&this.recordsByToken.get('restored:'+i)===e.record&&
+    e.surfaceKey===prior[i].surfaceKey&&e.keys.length===prior[i].keys.length&&e.keys.every((key,j)=>key===prior[i].keys[j]));
+  this.indexed=null;
+  if(!keepIndex){this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;}
   // Uniform fill tiles need only one native RGBA word, including Undo.
   if(patch)patch={...patch,overlay:this.renderer.stampSupported?patch.overlay:undefined,tiles:patch.tiles.map(t=>t.solid===undefined?t:{key:t.key,solid:t.solid})};
-  const data=entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,token};});const state=await this.renderer.call('restore',{entries:data,cache,geometry,patch});this.id=state.session.id;this.renderer.update(state);
+  const data=keepIndex?[]:entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,token};});const state=await this.renderer.call('restore',{entries:data,cache,geometry,patch,keepIndex});this.indexed=keepIndex?prior:data;this.id=state.session.id;this.renderer.update(state);
  }
  destroy(){this.renderer.destroy();}
 }

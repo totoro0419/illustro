@@ -149,7 +149,7 @@ async function handle(message:RequestMessage){
       const saves=await documentSaveState(store,documentId),storage=await storageInfo();reply(message.id,true,{backend:store.mode,protectedThrough:'0',storage,...saves});break;
     }
     case 'protect':{
-      const session=requireSession(message),packet=message.packet as CoreRecoveryPacketV1,blocks=blockInputs(message.blocks),supported=new Set(stringArray(message.supportedAlgorithms,'supported algorithms'));
+      const session=requireSession(message),packet=message.packet as CoreRecoveryPacketV1,blocks=protectionInputs(message.blocks),supported=new Set(stringArray(message.supportedAlgorithms,'supported algorithms'));
       validateClosure(packet,blocks,supported);await writeBlocks(store,session.path,blocks);
       const seq=BigInt(packet.handoff.commitSequence),finalPath=session.path+'/commits/'+seq.toString().padStart(20,'0')+'.frame',bytes=await frameJson(packet),existing=await store.get(finalPath);
       if(existing){if(!(await equalDigest(existing,bytes))){let valid=false;try{await unframeJson(existing);valid=true;}catch{}if(valid)throw new Error('duplicate recovery packet differs');await putVerified(store,finalPath,bytes);}}
@@ -671,6 +671,18 @@ async function unframeJson(bytes:Uint8Array){if(bytes.byteLength<FRAME_HEADER+FR
 async function digest(bytes:Uint8Array){const copy=bytes.byteOffset===0&&bytes.byteLength===bytes.buffer.byteLength?bytes:bytes.slice();return new Uint8Array(await crypto.subtle.digest('SHA-256',copy as Uint8Array<ArrayBuffer>));}
 async function equalDigest(a:Uint8Array,b:Uint8Array){if(a.byteLength!==b.byteLength)return false;return equal(await digest(a),await digest(b));}
 function equal(a:Uint8Array,b:Uint8Array){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=(a[i]??0)^(b[i]??0);return diff===0;}
+function protectionInputs(value:unknown){
+  if(!Array.isArray(value))throw Error('invalid block payload list');
+  return value.map(item=>{
+    if(!item||typeof item!=='object')throw Error('invalid block payload');
+    const id=uuid(item.id,'block id');
+    if(!('solid' in item))return {id,bytes:uint8(item.bytes,'block bytes')};
+    const {solid,length}=item;
+    if(!Number.isInteger(solid)||solid<0||solid>0xffffffff||length!==256*256*4)throw Error('invalid uniform block');
+    // writeBlocks reads the bytes only in a bounded batch, after closure validation.
+    return {id,get bytes(){return new Uint8Array(new Uint32Array(length/4).fill(solid).buffer);}};
+  });
+}
 function blockInputs(value:unknown){if(!Array.isArray(value))throw new Error('invalid block payload list');return value.map(item=>{if(!item||typeof item!=='object')throw new Error('invalid block payload');const x=item as {id?:unknown;bytes?:unknown};return {id:uuid(x.id,'block id'),bytes:uint8(x.bytes,'block bytes')};});}
 function preservedSections(value:unknown):{manifestExtras:Readonly<Record<string,unknown>>;sections:PortableSectionInput[]}{if(!value||typeof value!=='object')return {manifestExtras:{},sections:[]};const x=value as {manifestExtras?:unknown;optionalSections?:unknown},manifestExtras=x.manifestExtras&&typeof x.manifestExtras==='object'&&!Array.isArray(x.manifestExtras)?x.manifestExtras as Record<string,unknown>:{},sections:PortableSectionInput[]=[];
   if(Array.isArray(x.optionalSections))for(const item of x.optionalSections){if(!item||typeof item!=='object')continue;const s=item as {id?:unknown;type?:unknown;required?:unknown;codec?:unknown;bytes?:unknown;descriptorExtras?:unknown};const descriptorExtras=s.descriptorExtras&&typeof s.descriptorExtras==='object'?s.descriptorExtras as Record<string,unknown>:undefined;sections.push({id:String(s.id??''),type:String(s.type??''),required:false,codec:'none',bytes:uint8(s.bytes,'optional bytes'),...(descriptorExtras?{descriptorExtras}:{})});}return {manifestExtras,sections};}

@@ -2,7 +2,7 @@ import {gaussianRows} from './gaussian';
 import {samplePixelMask} from '@illustro/brush-rt';
 import {curveFromLegacy,curveTable} from './toneCurve';
 import {applyColorTable,applyDisplacement,readEffectImageChannels} from './imageEffectResources';
-import {readEffectSteps,type EffectStep} from './rasterSettings';
+import {readEffectSteps,type EffectStep,type RasterEffect} from './rasterSettings';
 
 type Bytes=Uint8Array|Uint8ClampedArray;
 const clip=(value:number,min=0,max=255)=>Math.min(max,Math.max(min,value));
@@ -292,7 +292,7 @@ function emboss(source:Bytes,width:number,height:number,step:EffectStep){
   }
   return out;
 }
-function toneFilter(source:Bytes,width:number,step:EffectStep){
+function toneFilter(source:Bytes,width:number,step:EffectStep):Uint8ClampedArray{
   const [a=0,b=0,c=0,d=0,e=0,f=0]=step.values;
   if(step.kind==='levels'&&b<=a)throw Error('入力レベルの白は黒より大きくしてください。');
   const curve=step.kind==='curves'?step.curve??curveFromLegacy(step.values):null;
@@ -300,6 +300,18 @@ function toneFilter(source:Bytes,width:number,step:EffectStep){
   const table=curve?curveTable(curve):null;
   const dark=rgb24(c),light=rgb24(d);
   const out=new Uint8ClampedArray(source),slope=(a:number)=>a<0?1+a/100:1/(1-Math.min(99,a)/100);
+  // Build the table with the same arithmetic and Uint8Clamped rounding
+  // used by the scalar path. Do not remap hidden RGB or alpha.
+  if(source.length>=4096&&(step.kind==='levels'||step.kind==='curves'||step.kind==='exposure'||
+    step.kind==='brightness'&&!c||step.kind==='invert'&&!a&&!b||step.kind==='temperature')){
+    const ramp=new Uint8Array(1024);
+    for(let i=0;i<256;i++){ramp.fill(i,i*4,i*4+3);ramp[i*4+3]=255;}
+    const map=toneFilter(ramp,256,step);
+    for(let i=0;i<source.length;i+=4)if(source[i+3]){
+      out[i]=map[source[i]!*4]!;out[i+1]=map[source[i+1]!*4+1]!;out[i+2]=map[source[i+2]!*4+2]!;
+    }
+    return out;
+  }
   const bayer=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
   const quantize=(v:number,offset:number)=>Math.round(clip(v+offset)/255*(a-1))*255/(a-1);
   for(let i=0;i<source.length;i+=4){
@@ -456,9 +468,73 @@ function edgeFilter(source:Bytes,width:number,height:number,step:EffectStep){
   return out;
 }
 
+// A local step can be evaluated in a selected rectangle with its input
+// halo. Coordinate-dependent filters must keep their original coordinate
+// system. Unbounded support is conservative and always runs on the full frame.
+const domains={
+  gaussian:'local',box:'local',motion:'local',lens:'coordinate',radial:'coordinate',
+  sharpen:'local',unsharp:'local',highPass:'local',noise:'coordinate',median:'local',
+  brightness:'point',levels:'point',curves:'point',exposure:'point',hue:'point',
+  vibrance:'point',balance:'point',temperature:'point',grayscale:'point',mixer:'point',
+  selective:'point',invert:'point',posterize:'coordinate',threshold:'point',lut:'point',
+  mosaic:'coordinate',offset:'coordinate',displace:'coordinate',halftone:'coordinate',
+  edges:'local',recolor:'point',outline:'local',shadow:'local',glow:'local',
+  overlay:'coordinate',emboss:'local'
+} as const satisfies Record<RasterEffect,'point'|'local'|'coordinate'|'global'>;
+
+export function effectSupport(step:EffectStep){
+  const [a=0,b=0,c=0]=step.values;
+  if(domains[step.kind]==='point')return 0;
+  switch(step.kind){
+    case 'box':return c?a:Math.max(a,b);
+    case 'gaussian':case 'highPass':case 'outline':return a;
+    case 'sharpen':case 'unsharp':return b;
+    default:return Infinity;
+  }
+}
+function selectedEffect(source:Bytes,width:number,height:number,steps:EffectStep[],mask:Uint8Array,locked:boolean){
+  let radius=0;
+  for(const step of steps){
+    if(!step.enabled||!step.strength)continue;
+    if(step.mask)return;
+    radius=Math.max(radius,effectSupport(step));
+  }
+  if(!Number.isFinite(radius))return;
+  // The same selection is applied after every stage. Outside it, input
+  // remains identical at every stage, so one maximum halo is sufficient.
+  let x0=width,x1=0,y0=height,y1=0;
+  for(let y=0;y<height;y++){
+    let x=0,end=width;
+    while(x<width&&!mask[y*width+x])x++;
+    if(x===width)continue;
+    while(!mask[y*width+end-1])end--;
+    x0=Math.min(x0,x);x1=Math.max(x1,end);y0=Math.min(y0,y);y1=y+1;
+  }
+  if(x0===width)return;
+  x0=Math.max(0,x0-radius);y0=Math.max(0,y0-radius);
+  const w=Math.min(width,x1+radius)-x0,h=Math.min(height,y1+radius)-y0;
+  if(w*h>width*height/2)return;
+  const input=new Uint8Array(w*h*4),alpha=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){
+    const at=(y+y0)*width+x0;
+    input.set(source.subarray(at*4,(at+w)*4),y*w*4);
+    alpha.set(mask.subarray(at,at+w),y*w);
+  }
+  const patch=executeSteps(input,w,h,steps,alpha,locked),out=new Uint8ClampedArray(source);
+  for(let y=0;y<h;y++)out.set(patch.subarray(y*w*4,(y+1)*w*4),((y+y0)*width+x0)*4);
+  return out;
+}
+
 export function applyRasterEffects(source:Bytes,width:number,height:number,recipe:readonly EffectStep[],mask:Uint8Array|null,alphaLocked=false){
   const steps=readEffectSteps(recipe);
   if(!steps||source.length!==width*height*4||mask&&mask.length!==width*height)throw Error('効果の設定を確認してください。');
+  if(mask&&width*height>=65536){
+    const partial=selectedEffect(source,width,height,steps,mask,alphaLocked);
+    if(partial)return partial;
+  }
+  return executeSteps(source,width,height,steps,mask,alphaLocked);
+}
+function executeSteps(source:Bytes,width:number,height:number,steps:EffectStep[],mask:Uint8Array|null,alphaLocked:boolean){
   let result:Bytes=source;
   for(const step of steps){
     if(!step.enabled||!step.strength)continue;

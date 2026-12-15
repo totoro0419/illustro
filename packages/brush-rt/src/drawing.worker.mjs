@@ -17,7 +17,7 @@ function remember(token,record){records.set(token,record);recordTokens.set(recor
 function record(token){const value=records.get(token);if(!value)throw Error('Unknown stroke token');return value;}
 function stats(includeTiles=false){if(!renderer)return null;const r=renderer,b=r.backend,p=r.performanceSummary();
  if(p.instantPreview)p.instantPreview.samples=p.instantPreview.samples?.slice(-16);
- return {info:{...r.info,unified,alpha:false,presentationOpaque:true},errors:r.errors,completions:r.completions.slice(-4),performance:{...p,execution:'document-tile-worker',publication:{...metrics,pendingTiles:pendingTiles.size,publishing,publishRequested,lastSent,acknowledged,changed:sink.changed.size,retired:sink.retired.size,formal:includeTiles?metrics.formal:[]}},
+ return {info:{...r.info,unified,directGroups,alpha:false,presentationOpaque:true},errors:r.errors,completions:r.completions.slice(-4),performance:{...p,execution:'document-tile-worker',publication:{...metrics,pendingTiles:pendingTiles.size,publishing,publishRequested,lastSent,acknowledged,changed:sink.changed.size,retired:sink.retired.size,formal:includeTiles?metrics.formal:[]}},
   document:{width:r.document.width,height:r.document.height,count:r.document.count,jobs:r.document.jobs.length},inflight:r.inflight,needsFrame:r.needsFrame,viewPending:r.viewPending,historyPreparing:r.historyPreparing,guardPreparing:r.guardPreparing,
   gates:{formal:!!formalGate,held:formalGate?.held??null,record:recordGate,heldRecords:heldRecords.length},proxy:{pending:r.proxy?.pending.size??0,finalizations:r.proxy?.finalizations.size??0,footprints:r.proxy?.footprints.size??0,error:r.proxy?.error},
   session:{id:session?.id??0,errors:session?.errors??[],pendingRawCount:session?.pendingRawCount??0,rawAccepted:session?.rawAccepted??0,browserPredictions:session?.browserPredictions??0,historyPatchHits:session?.historyPatchHits??0,historyReplayFallbacks:session?.historyReplayFallbacks??0,fullDocumentRebuilds:session?.fullDocumentRebuilds??0,fullReplayStrokes:session?.fullReplayStrokes??0,cancelledStrokeCount:session?.cancelledStrokeCount??0},
@@ -46,7 +46,7 @@ function coherent(){const r=renderer;if(!r||r.backend.presentationHeld||r.histor
  for(const id of r.backend.overlayHoldIds)if(r.ended.has(id))return false;
  return true;
 }
-let unified=false,documentVersion=0,viewRequested=false;
+let directGroups=false,unified=false,documentVersion=0,viewRequested=false;
 function presentView(){
  if(!unified||!latestView||!viewRequested||!coherent()||pendingTiles.size||publishing)return;
  const b=renderer.backend,view=latestView;
@@ -65,7 +65,7 @@ async function publish(){
  let pages=[];
  try{
   const direct=ready&&stamp&&stamp.keys.size===keys.length&&keys.every(k=>stamp.keys.has(k));
-  if(unified)pages=captureDocumentGroups(renderer.backend,keys);
+  if(directGroups)pages=captureDocumentGroups(renderer.backend,keys);
   else if(direct)pages=[{tiles:tilePages(keys,renderer.backend.width,renderer.backend.height).flat(),overlay:stamp.overlay}];
   else pages=captureTilePages(renderer.backend,keys);
   if(ready)stamp=null;
@@ -75,19 +75,20 @@ async function publish(){
   if(formalGate?.stage==='picture'&&pages.length){formalGate.held='picture';await formalGate.promise;}
   lastSent=++serial;sentPacket={keys,retired};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bitmap.width*l.bitmap.height*4,0);
   if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
-  postMessage({type:'picture',unified,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
+  postMessage({type:'picture',directGroups,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
  }finally{publishing=false;presentView();if(publishRequested)requestPublish();}
 }
 async function init(m){
  const nativeNow=performance.now.bind(performance),offset=performance.timeOrigin-m.timeOrigin;Object.defineProperty(performance,'now',{value:()=>nativeNow()+offset});Object.defineProperty(performance,'timeOrigin',{value:m.timeOrigin});
  diagnostics=!!m.diagnostics;sink=new WorkerStrokeSink(requestPublish);sink.documentSpace=true;
  renderer=await GpuRenderer.create(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),m.documentWidth,m.documentHeight,m.backend,{...m.options,tiledPresentation:true,strokeOverlay:{...m.options.strokeOverlay,sink,documentSpace:true}});
- unified=!!(m.unified&&renderer.backend.gl);
+ unified=!!(m.unified&&renderer.backend.gl);directGroups=unified&&m.directGroups;renderer.backend.unified=unified;
  session=new RealtimeSession(renderer,m.canonicalUrl);const receive=session.worker.onmessage;session.worker.onmessage=event=>{if(recordGate&&event.data.type==='record')heldRecords.push(event);else receive(event);};
  const b=renderer.backend,render=b.render.bind(b),poll=b.poll?.bind(b);if(poll)b.poll=()=>{poll();return false;};
  b.render=(...args)=>{
   if(edge&&(args[1].length||args[2]?.length||!b.presentationHeld&&b.dirtyConfirmed.size))dropEdge(b);
   const at=performance.now(),pending=render(...args);
+  if(b.lastSubmission?.lowerHits)metrics.lowerHits=(metrics.lowerHits??0)+b.lastSubmission.lowerHits;
   if(b.lastSubmission?.compositionKeys?.length)stamp=null;
   for(const key of b.lastSubmission?.compositionKeys??[])pendingTiles.add(key);
   if(diagnostics){metrics.formal.push({at:performance.timeOrigin+at,cpuMs:performance.now()-at,jobs:args[1].length,tiles:new Set(args[1].map(j=>j.key)).size,commands:args[1].reduce((n,j)=>n+j.commands.length,0),compositedTiles:b.lastSubmission?.compositedTiles??0});if(metrics.formal.length>1200)metrics.formal.shift();}
@@ -170,7 +171,7 @@ function occupiedTile(pixels){
  for(let i=0;i<words.length;i++)if(words[i])return true;
  return false;
 }
-async function seed(cache){const b=renderer.backend,upload=(surfaceId,key,pixels)=>{if(!occupiedTile(pixels))return;const t=b.tile(key,surfaceId),image=t.layer[t.l];
+async function seed(cache){const b=renderer.backend,upload=(surfaceId,key,pixels)=>{if(!occupiedTile(pixels))return;const t=b.tile(key,surfaceId),image=t.layer[t.l];t.contentVersion={};t.opaque=false;
  if(b.gl){const g=b.gl;g.bindTexture(g.TEXTURE_2D,image.t);g.texSubImage2D(g.TEXTURE_2D,0,0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,pixels);}else b.device.queue.writeTexture({texture:image},pixels,{bytesPerRow:TILE*4},[TILE,TILE]);t.committedId=-1;b.dirtyConfirmed.add(key);};
  if(cache.version===2){for(const l of cache.layers)for(const t of l.tiles)upload(l.surfaceId,t.key,t.pixels);}
  else for(const l of cache.layers)for(let ty=0;ty<Math.ceil(cache.height/TILE);ty++)for(let tx=0;tx<Math.ceil(cache.width/TILE);tx++){const a=new Uint8Array(TILE*TILE*4),w=Math.min(TILE,cache.width-tx*TILE),h=Math.min(TILE,cache.height-ty*TILE);for(let y=0;y<h;y++){const from=((ty*TILE+y)*cache.width+tx*TILE)*4;a.set(l.pixels.subarray(from,from+w*4),y*TILE*4);}upload(l.surfaceId,tx+','+ty,a);}
@@ -244,7 +245,7 @@ function beginEdge(b,patch,keys){
  copyComposite(b,edge,edge.before,false);
  return null;
 }
-async function restore({entries,cache,geometry,patch,solidWhiteSurfaceKey=null}){
+async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteSurfaceKey=null}){
  const stage=name=>{if(solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:name,at:performance.now()});};
  stage('start');
  if(solidWhiteSurfaceKey&&(typeof solidWhiteSurfaceKey!=='string'||!geometry||cache||entries.length))throw Error('Invalid fresh white seed');
@@ -277,7 +278,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
    // On a direct fill the rasterizer already owns two tile textures.
    // Preserve the old contents in one slot and write into the other.
    // Reversing this exact edge then requires no upload or allocation.
-   if(edge&&(reverse||direct)){
+   if(edge){
     for(const key of keys){
      const id=patch.surfaceId+'\u0000'+key;
      const t=b.tiles.get(id);
@@ -289,7 +290,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
      }else if(edge.slots.has(id)){
       const original=edge.slots.get(id);
       if(original&&t===original&&!removed.has(key)){
-       t.l=1-t.l;reusable.add(key);
+       t.l=1-t.l;t.contentVersion={};t.opaque=false;reusable.add(key);
       }else if(!original&&removed.has(key)&&t&&!t.stroke&&t.active==null){
        b.tiles.delete(id);edge.parked.set(id,t);
       }else if(!t&&edge.parked.has(id)&&!removed.has(key)){
@@ -312,6 +313,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
     const t=b.tile(tile.key,patch.surfaceId),rgba=new Uint8Array(Uint32Array.of(tile.solid).buffer);
     g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);g.disable(g.SCISSOR_TEST);
     g.clearColor(rgba[0]/255,rgba[1]/255,rgba[2]/255,rgba[3]/255);g.clear(g.COLOR_BUFFER_BIT);
+    t.contentVersion={};t.opaque=rgba[3]===255;
     t.committedId=-1;b.dirtyConfirmed.add(tile.key);
     // No blend pass for a proved opaque, normal, topmost layer.
     const style=b.surfaceStyles?.get(patch.surfaceId);
@@ -346,7 +348,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
     b.presentationPyramid.invalidate(keys);
    }
   }else{dropEdge(b);await r.reset();}
-  stage('reset');records.clear();s.records=[];s.redoRecords=[];s.id=0;s.recordSurfaces=new WeakMap;s.recordTiles=new WeakMap;s.recordIds=new WeakMap;s.recordOrder=new WeakMap;s.tileRecords=new Map;s.nextRecordOrder=0;s.hasRasterBase=!!geometry;
+  stage('reset');if(!keepIndex){records.clear();s.records=[];s.redoRecords=[];s.id=0;s.recordSurfaces=new WeakMap;s.recordTiles=new WeakMap;s.recordIds=new WeakMap;s.recordOrder=new WeakMap;s.tileRecords=new Map;s.nextRecordOrder=0;}s.hasRasterBase=!!geometry;
   if(solidWhiteSurfaceKey)seedFreshWhite(solidWhiteSurfaceKey);
   else if(cache)await seed(cache);
   stage('seeded');
