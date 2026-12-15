@@ -430,7 +430,7 @@ body.illustro-focus-mode .fixed-workspace-actions { display: none }
 .workspace-details-pane header button { min-width: 44px; min-height: 44px; border: 0; background: transparent }
 .workspace-details-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 5px 7px }
 #rightDock.with-workspace-details { width: var(--workspace-visible) }
-#rightDock.with-workspace-details > #workspace { display: none }
+
 #rightDock.with-workspace-details .workspace-details-pane { flex: 1; max-width: 100% }
 body {
   --workspace-budget: max(0px, calc(100vw - var(--rail) - max(50vw, 520px)));
@@ -448,7 +448,7 @@ body:not(.workspace-sheet,.right-collapsed) .fixed-workspace-actions { width: va
   body:not(.workspace-sheet):has(#rightDock.with-workspace-details) {
     --workspace-visible: min(calc(var(--workspace) + 290px), var(--workspace-budget));
   }
-  body:not(.workspace-sheet) #rightDock.with-workspace-details > #workspace { display: flex }
+
   body:not(.workspace-sheet) #rightDock.with-workspace-details .workspace-details-pane { flex: 0 0 290px }
 }
 body.workspace-sheet {

@@ -91,6 +91,12 @@ export function shellMarkup(qa=false,qaContent=''):string{
     ['workspaceEffects', 'effects', '補正・効果', 'effectsBox'],
     ['workspaceNavigator', 'zoom', '表示', 'navigatorBox'],
     ['workspaceHistory', 'history', '履歴', 'historyBox'],
+    ['workspaceInspector','settings','選んでいる対象','inspectorBox'],
+    ['workspaceReference','reference','参考資料','referenceBox'],
+    ['workspaceAssets','all','素材','assetsBox'],
+    ['workspaceAutomation','settings','操作セット','automationBox'],
+    ['workspaceDocument','document','作品','documentBox'],
+    ['workspaceLayout','workspace','作業画面','workspaceBox'],
   ] as const;
   const tabs=workspaceTabs.map(([id,glyph,label,panel])=>
     '<button type="button" id="'+id+'" data-workspace-panel="'+panel+'" title="'+label+'" aria-label="'+label+'" aria-pressed="false">'+icon(glyph)+'</button>').join('');
@@ -122,7 +128,7 @@ export function shellMarkup(qa=false,qaContent=''):string{
   '<div class="document-actions editor-popover" id="fileActions" popover aria-label="作品の操作"><span id="saveState" role="status">自動保存準備中</span><button id="new" aria-label="新規キャンバス" type="button">'+icon('plus')+' 新規</button><button id="open" type="button">'+icon('open')+' 開く</button><button id="fileDocumentInfo" type="button">'+icon('document')+' 作品情報</button><button id="recover" type="button" disabled>'+icon('recover')+' 復元</button><button id="saveCopy" type="button" disabled>'+icon('copy')+' 別名保存</button><button id="exportImage" type="button" disabled>'+icon('export')+' 画像を書き出す</button><input id="openFile" type="file" accept=".illustro,.json,application/octet-stream,application/json" hidden></div>'+
   '<div id="viewActions" class="canvas-view-strip editor-popover" popover aria-label="キャンバスの表示操作"><button id="fitView" type="button" title="全体を表示">全体表示</button><button id="zoomOut" type="button" aria-label="縮小" title="縮小">−</button><label for="zoomPercent" class="view-number-label">倍率<input id="zoomPercent" type="number" min="1" max="6400" step="0.1" value="100">%</label><button id="zoomIn" type="button" aria-label="拡大" title="拡大">＋</button><label for="angleDegree" class="view-number-label">回転<input id="angleDegree" type="number" min="-360" max="360" step="1" value="0">°</label><button id="resetRotation" type="button" aria-label="回転を元に戻す" title="回転を元に戻す">回転を戻す</button><button id="view100" type="button" title="作品の1pxを画面の1pxとして表示">100%</button><button id="actualPixels" type="button" title="作品の1pxを端末の1pxとして表示">実画素</button><button id="panView" type="button" aria-pressed="false">キャンバスを移動</button></div>'+
   '<div id="splitter" role="separator" tabindex="0" aria-orientation="vertical" aria-label="作業パネルの幅" aria-valuemin="288" aria-valuemax="440" aria-valuenow="344"><span class="resize-grip" aria-hidden="true"></span></div>'+
-  '<div id="rightDock" class="right-dock"><nav class="workspace-tabs" aria-label="作業パネルの切替">'+
+  '<div id="rightDock" class="right-dock"><nav class="workspace-tabs" aria-label="作業パネルへの移動">'+
     '<button id="close" type="button" aria-label="作業パネルを折りたたむ" aria-expanded="true" aria-controls="workspace">'+icon('workspace')+'</button>'+tabs+
     '<div class="workspace-paint-tabs">'+
     '<button id="brushPage" type="button" aria-label="ブラシを選ぶ" title="ブラシを選ぶ" aria-expanded="false" aria-controls="brushBoxBody">'+icon('brush')+'</button>'+

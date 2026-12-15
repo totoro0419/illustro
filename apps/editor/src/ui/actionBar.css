@@ -201,15 +201,6 @@ body.studio:not(.illustro-focus-mode) .fixed-workspace-actions{
 }
 body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{right:var(--studio-history);width:auto}
 .studio .workspace-details-body>details{border:0;border-top:1px solid var(--a-border);padding-block:6px}
-body.studio:has(#rightDock.with-workspace-details):not(.workspace-sheet){
- --workspace-visible:min(calc(var(--workspace) + 290px),70vw)
-}
-body.studio #rightDock.with-workspace-details>#workspace{display:flex;min-width:0;flex:1 1 46%}
-body.studio #rightDock.with-workspace-details .workspace-details-pane{
- flex:1 1 54%;min-width:0;border-inline-start:1px solid var(--a-border)
-}
-body.studio.layer-details-open:not(.workspace-left-handed) #rightDock{right:min(318px,48vw)}
-body.studio.layer-details-open.workspace-sheet #rightDock{left:0;max-width:51vw}
 .studio #layerActionsMenu:not(.layer-detail-active) :is(.layer-mode-actions,.layer-order-actions,.layer-batch-actions):not([hidden]){
  display:flex;flex-direction:column;gap:0;align-items:stretch
 }
@@ -381,8 +372,7 @@ body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidde
  display:flex;flex-direction:column;flex:1 1 0;min-width:0;max-width:100%;min-height:0;
  background:var(--a-surface);border:0;overflow:hidden
 }
-body.studio #rightDock.with-workspace-details>#workspace,
-body.studio #rightDock.with-workspace-details>#layerPage{display:none!important}
+
 body.studio #rightDock .workspace-details-pane>header{flex:0 0 auto;min-height:46px;gap:4px;padding-inline:3px}
 body.studio #rightDock .workspace-details-pane>header strong{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis}
 body.studio #rightDock .workspace-details-pane>header button{flex:none;display:grid;place-items:center}
@@ -405,9 +395,6 @@ body.studio #studioContext button[data-icon-only]{padding-inline:8px;min-width:4
 body.studio #studioContext button[data-icon-only]>span{display:none}
 
 /* Details replace the panel body rather than enlarging the workspace. */
-body.studio:not(.workspace-sheet):has(#rightDock.with-workspace-details){
- --workspace-visible:min(var(--workspace),var(--workspace-budget),calc(100vw - var(--rail) - 160px))
-}
 body.studio.workspace-sheet:not(.illustro-focus-mode){
  --studio-compact-dock:min(340px,72vw,calc(100vw - var(--rail) - 24px));
  --studio-history:var(--studio-compact-dock)
@@ -425,4 +412,36 @@ body.studio #rightDock .workspace-details-body{overflow-x:hidden;overflow-y:auto
 body.studio #rightDock .workspace-details-body :is(label,fieldset,details){min-width:0;max-width:100%}
 @media(max-width:480px){body.studio #rightDock .workspace-details-body{padding:5px 6px}
  body.studio #layerActionsMenu :is(.layer-order-actions,.layer-batch-actions,.layer-mode-actions):not([hidden]){grid-template-columns:minmax(0,1fr)}
+}
+
+/* Ordinary panels form one list, with optional detail alongside the source.
+   Reserve the tool rail and a usable canvas; small portrait screens overlay
+   the secondary pane within the dock instead of squeezing two unusable columns. */
+body.studio #rightDock #boxStack{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-padding-top:3px}
+body.studio #rightDock #boxStack>.workspace-box{margin-block:0 5px}
+body.studio #rightDock .workspace-tabs{min-height:0;overflow-y:auto;scrollbar-width:thin}
+body.studio #rightDock #boxStack>.workspace-box[hidden],
+body.studio #rightDock #boxStack>.c04-panel-placeholder[hidden]{display:none!important}
+body.studio #rightDock.with-workspace-details>#workspace,
+body.studio #rightDock.with-workspace-details>#layerPage:not([hidden]){flex:1 1 0;min-width:0}
+body.studio #rightDock.with-workspace-details>#workspace:not([style*="display: none"]),
+body.studio #rightDock.with-workspace-details>#layerPage:not([hidden]){display:flex!important}
+body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){flex:0 0 min(290px,49%);min-width:0;max-width:49%;background:var(--a-surface);border:0}
+@media(min-width:760px){
+ body.studio:not(.workspace-sheet):has(#rightDock.with-workspace-details){
+  --workspace-visible:min(calc(var(--workspace) + 290px),calc(100vw - var(--rail) - max(180px,32vw)))
+ }
+ body.studio.workspace-sheet:has(#rightDock.with-workspace-details):not(.illustro-focus-mode){
+  --studio-compact-dock:min(650px,74vw,calc(100vw - var(--rail) - 110px));
+  --studio-history:var(--studio-compact-dock)
+ }
+}
+@media(max-width:759px){
+ body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
+  position:absolute;inset:0 0 0 var(--dock-tabs);width:auto;max-width:none;z-index:5;box-shadow:none
+ }
+}
+body.studio.workspace-left-handed #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){order:-1}
+@media(max-width:759px){
+ body.studio.workspace-left-handed #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){inset:0 0 0 var(--dock-tabs)}
 }

@@ -39,6 +39,8 @@ export function installFloatingPanels():FloatingPanelService{
   const guide=document.createElement('div');guide.className='c04-magnet-guide';guide.hidden=true;guide.ariaHidden='true';document.body.append(guide);
   const railGuide=document.createElement('div');railGuide.className='c04-magnet-line';railGuide.hidden=true;railGuide.ariaHidden='true';document.body.append(railGuide);
   let activeDrag=false,blockClickUntil=0;
+  let insertion:HTMLElement|null=null;
+  const clearInsertion=()=>{insertion?.removeAttribute('data-panel-insert');insertion=null;};
   document.addEventListener('pointerdown',()=>{blockClickUntil=0;},true);
   document.addEventListener('click',e=>{if(e.detail!==0&&performance.now()<blockClickUntil){e.preventDefault();e.stopImmediatePropagation();blockClickUntil=0;}},true);
   function save(){try{localStorage.setItem(KEY,JSON.stringify([...placements.values()]));}catch{/* unsupported storage */}}
@@ -121,7 +123,7 @@ export function installFloatingPanels():FloatingPanelService{
     document.dispatchEvent(new Event('illustro:panel-placement-change'));
   }
   type Magnet={x?:number|undefined;y?:number|undefined};
-  const hideGuides=()=>{guide.hidden=true;railGuide.hidden=true;};
+  const hideGuides=()=>{guide.hidden=true;railGuide.hidden=true;clearInsertion();};
   function showLine(axis:'x'|'y',at:number,from:number,to:number){
     railGuide.hidden=false;railGuide.dataset.axis=axis;
     railGuide.style.left=(axis==='x'?at:from)+'px';
@@ -185,9 +187,25 @@ export function installFloatingPanels():FloatingPanelService{
     guide.style.left=r.x+'px';guide.style.top=r.y+'px';guide.style.width=r.width+'px';guide.style.height=r.height+'px';
     guide.textContent='ここに戻す';
   }
-  function reconnect(box:HTMLElement){
+  function markInsertion(box:HTMLElement,y:number){
+    clearInsertion();
+    const nodes=[...stack.children].filter((n):n is HTMLElement=>n instanceof HTMLElement&&n.checkVisibility()&&
+      (n.dataset.boxId??n.dataset.placeholderFor)!==box.dataset.boxId);
+    if(!nodes.length)return;
+    const rect=stack.getBoundingClientRect();
+    if(y<rect.top+34)stack.scrollTop-=18;
+    else if(y>rect.bottom-34)stack.scrollTop+=18;
+    insertion=nodes.find(n=>{const r=n.getBoundingClientRect();return y<r.top+r.height/2;})??nodes[nodes.length-1]!;
+    const r=insertion.getBoundingClientRect();
+    insertion.dataset.panelInsert=y<r.top+r.height/2?'before':'after';
+  }
+  function reconnect(box:HTMLElement,target?:HTMLElement|null,side?:string){
     const bodyId=box.querySelector<HTMLElement>('.box-body')?.id??'';
     dock(box,false);
+    if(target?.parentElement===stack&&target!==box){
+      stack.insertBefore(box,side==='after'?target.nextSibling:target);
+      document.dispatchEvent(new Event('illustro:panel-order-change'));
+    }
     if(bodyId.endsWith('Body'))document.dispatchEvent(new CustomEvent<string>('illustro:panel-dock-request',{detail:bodyId.slice(0,-4)}));
   }
   function installResize(button:HTMLButtonElement,box:HTMLElement){
@@ -278,11 +296,13 @@ export function installFloatingPanels():FloatingPanelService{
       d.raw=paintPosition(box,candidate);
       const inDock=nearDock(box,e.clientX,e.clientY,d.dockTarget);
       if(!inDock)d.leftDock=true;
-      d.dockTarget=d.leftDock&&inDock;
+      // Vertical motion while still inside the dock is a reorder gesture.
+      const verticalReorder=!d.wasFloat&&!d.leftDock&&Math.abs(dy)>18&&Math.abs(dy)>Math.abs(dx)*1.35;
+      d.dockTarget=(d.leftDock||verticalReorder)&&inDock;
       if(d.dockTarget){
-        d.lock={};d.settled=candidate;showDockGuide(box);box.dataset.magnet='dock';
+        d.lock={};d.settled=candidate;showDockGuide(box);markInsertion(box,e.clientY);box.dataset.magnet='dock';
       }else{
-        guide.hidden=true;d.settled=snap(box,candidate,d.lock);
+        clearInsertion();guide.hidden=true;d.settled=snap(box,candidate,d.lock);
       }
     },true);
     const finishGrip=(e:PointerEvent,cancel:boolean)=>{
@@ -295,9 +315,10 @@ export function installFloatingPanels():FloatingPanelService{
         }
         return;
       }
+      const target=insertion,side=target?.dataset.panelInsert;
       activeDrag=false;blockClickUntil=performance.now()+350;hideGuides();box.classList.remove('c04-panel-moving');delete box.dataset.magnet;
       if(cancel){if(d.wasFloat)placements.set(d.old.id,enforce(box,d.old));else dock(box,false);}
-      else if(d.dockTarget)reconnect(box);
+      else if(d.dockTarget)reconnect(box,target,side);
       else placements.set(d.old.id,enforce(box,d.settled));
       save();
       if(document.body.hasPointerCapture(e.pointerId))document.body.releasePointerCapture(e.pointerId);

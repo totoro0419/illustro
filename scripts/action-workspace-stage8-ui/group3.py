@@ -35,6 +35,27 @@ def check(browser,url,width,height,touch):
         p.click('[data-ih-preset="512x384"]');p.click("#ihNewCreate")
         p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
         p.click("#studioColor");expect(l("#colorScreen")).to_be_visible()
+        # All non-layer panels stay in one list; shortcuts really scroll it.
+        assert l("#boxStack > .workspace-box:not([hidden])").count()>=10
+        p.click("#workspaceReference")
+        expect(l("#rightDock")).to_have_attribute("data-panel","referenceBox")
+        assert l("#boxStack").evaluate("e=>e.scrollTop>0")
+        assert l("#boxStack > .workspace-box:not([hidden])").count()>=10
+        assert l("#referenceBoxBody").evaluate("e=>{const s=e.closest('.workspace-box').getBoundingClientRect(),r=document.querySelector('#boxStack').getBoundingClientRect();return s.top>=r.top-5&&s.top<r.bottom}")
+        p.click("#studioColor")
+        p.click("#workspaceLayers");expect(l("#layerPage")).to_be_visible()
+        p.click("#workspaceEffects");expect(l("#layerPage")).to_be_hidden()
+        expect(l("#effectsBoxBody")).to_be_visible()
+        p.click("#studioColor")
+        # Reordering uses the actual existing order setting, not a visual copy.
+        grip=l("#colorBoxBody").locator("xpath=ancestor::*[contains(@class,'workspace-box')][1]").locator(".box-more")
+        grip.click()
+        l("#colorBoxMoreMenu .c04-move-action").get_by_text("末尾へ移動",exact=True).click()
+        assert l("#boxStack > .workspace-box").last.get_attribute("data-box-id")=="right.color"
+        assert p.evaluate("JSON.parse(localStorage.getItem('illustro.c04.workspace.box-order')).at(-1)")== "right.color"
+        p.click("#studioColor");grip.click()
+        l("#colorBoxMoreMenu .c04-move-action").get_by_text("先頭へ移動",exact=True).click()
+        p.click("#studioColor")
         l(".color-mode-switch").scroll_into_view_if_needed()
         tab=l(".color-mode-switch").bounding_box()
         def preview():

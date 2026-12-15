@@ -54,10 +54,15 @@ def check(browser,url,width,height,touch):
         p.click("#layerSettingsTrigger")
         pane=l(".workspace-details-pane[data-owner-panel=layers]")
         expect(pane).to_be_visible()
-        assert dock.bounding_box()["width"]<=original_width+2
+        if width>=760:
+            expect(l('#layerPage')).to_be_visible()
+            assert dock.bounding_box()['width']>original_width+60
+            parent=l('#layerPage').bounding_box();child=pane.bounding_box()
+            assert parent['x']+parent['width']<=child['x']+2,(parent,child)
+        else:assert dock.bounding_box()['width']<=original_width+2
         rail=l(".rail").bounding_box();r=dock.bounding_box()
         assert r["x"]>=rail["x"]+rail["width"]-1,(rail,r)
-        assert r["width"]<=min(440,width*.74)+2,(width,r)
+        assert r['width']<=width-rail['width']-100+2 if width>=760 else r['width']<=width*.74+2,(width,r)
         expect(l("#layerActionsMenu")).to_be_visible()
         assert l("#layerActionsMenu").evaluate("e=>!e.hasAttribute('popover') && !!e.closest('#rightDock .workspace-details-pane')")
         for id in ["duplicateLayer","mergeLayerDown","mergeVisibleLayers","deleteLayer","moveLayerUp","moveLayerDown","layerDestination","layerBatchLock"]:
@@ -84,6 +89,10 @@ def check(browser,url,width,height,touch):
         brush=l(".workspace-details-pane[data-owner-panel=brushBox]")
         expect(brush).to_be_visible()
         expect(brush.locator("header strong")).to_have_text("ブラシ設定")
+        if width>=760:
+            expect(l('#workspace')).to_be_visible()
+            parent=l('#workspace').bounding_box();child=brush.bounding_box()
+            assert parent['x']+parent['width']<=child['x']+2,(parent,child)
         assert brush.locator("input[type=number]").count()>5
         expect(l(".rail")).to_be_visible()
         p.screenshot(path=f"evidence/group2-brush-{width}x{height}.png")

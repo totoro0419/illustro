@@ -39,3 +39,6 @@ body:has(#app[inert])>.c04-panel-float{display:none!important}
 .c04-magnet-guide{position:fixed;z-index:27;pointer-events:none;display:grid;place-items:center;color:var(--a-focus,#565aad);font-size:13px;font-weight:650;background:color-mix(in srgb,var(--a-accent,#565aad) 17%,transparent);outline:2px solid var(--a-focus,#565aad);outline-offset:-2px}
 .c04-magnet-line{position:fixed;z-index:29;pointer-events:none;background:var(--a-focus,#565aad)}
 .c04-magnet-guide[hidden],.c04-magnet-line[hidden]{display:none!important}
+
+#boxStack>[data-panel-insert=before]{box-shadow:inset 0 3px var(--a-focus)!important}
+#boxStack>[data-panel-insert=after]{box-shadow:inset 0 -3px var(--a-focus)!important}

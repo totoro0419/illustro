@@ -22,7 +22,9 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
   body.className='workspace-details-body';
   detail.append(header,body);dock.append(detail);
 
-  const belongs=()=>dock.dataset.panel===belongsTo&&!dock.classList.contains('dock-collapsed');
+  const belongs=()=>!dock.classList.contains('dock-collapsed')&&
+    (belongsTo==='layers'?dock.dataset.panel==='layers':dock.dataset.panel!=='layers'&&
+    (dock.dataset.panel===belongsTo||opener.closest('#boxStack .workspace-box')?.checkVisibility()===true));
   const show=(open:boolean)=>{
     const visible=open&&belongs();
     if(visible)for(const other of dock.querySelectorAll<HTMLElement>('.workspace-details-pane:not([hidden])')){

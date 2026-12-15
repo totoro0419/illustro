@@ -171,20 +171,22 @@ export function installWorkspaceProfiles(
     profiles=next;
     return true;
   }
+  document.addEventListener('illustro:panel-order-change',()=>write(ORDER_KEY,JSON.stringify(boxIds())));
   function bindMoving(){
     for(const box of knownBoxes()){
       const menu=box.querySelector<HTMLElement>('.box-more-menu');
       if(!menu||menu.querySelector('.c04-move-action'))continue;
-      for(const [caption,delta] of [['上へ移動',-1],['下へ移動',1]] as const){
+      for(const [caption,delta] of [['先頭へ移動',-999],['上へ移動',-1],['下へ移動',1],['末尾へ移動',999]] as const){
         const button=document.createElement('button');button.className='c04-move-action';
         button.type='button';button.textContent=caption;
         button.onclick=()=>{
           const nodes=[...stack.children].filter((node):node is HTMLElement=>node instanceof HTMLElement&&Boolean(node.dataset.boxId??node.dataset.placeholderFor));
-          const i=nodes.findIndex(node=>(node.dataset.boxId??node.dataset.placeholderFor)===box.dataset.boxId),j=i+delta;
-          if(i<0||j<0||j>=nodes.length)return;
+          const i=nodes.findIndex(node=>(node.dataset.boxId??node.dataset.placeholderFor)===box.dataset.boxId),j=Math.max(0,Math.min(nodes.length-1,i+delta));
+          if(i<0||j===i)return;
           const slot=nodes[i]!,neighbor=nodes[j]!;
           if(delta<0)stack.insertBefore(slot,neighbor);
-          else stack.insertBefore(neighbor,slot);
+          else stack.insertBefore(slot,neighbor.nextSibling);
+          if(slot.checkVisibility())slot.scrollIntoView({block:'nearest',inline:'nearest'});
           write(ORDER_KEY,JSON.stringify(boxIds()));
           menu.hidden=true;
           menu.closest('.workspace-box')?.querySelector('.box-more')?.setAttribute('aria-expanded','false');

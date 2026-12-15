@@ -129,8 +129,7 @@ export function installActionBar(shell:ShellControl,api:{
    expand.ariaPressed=String(full);
  });
  expand.id='studioExpand';tabsPanel.append(dismiss,expand);
- const back=button('戻す','back',()=>shell.openBox('colorBox'));
- back.id='studioBack';tabsPanel.append(back);
+ // All ordinary panels live in a single scrolling list. No page-back button.
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['解除','close','clear'],['反転','invert','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','copy','copySelection'],['切り取り','cut','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],

@@ -67,11 +67,11 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     rightDock.classList.toggle('open',dockOpen);
     rightDock.dataset.panel=layerOpen?'layers':panel;
     rightDock.dataset.box=boxId(panel);
-    // When a specific tool/settings panel is selected, show only its section.
-    // The general workspace view (panel='') keeps the full configurable stack.
-    const selectedBox=boxId(panel);
+    // The selected panel is a scroll destination, not a visibility filter.
+    // The full layer manager is the one separate page; its legacy duplicate
+    // stays in the DOM for compatibility with existing artwork commands.
     for(const section of rightDock.querySelectorAll<HTMLElement>('#boxStack > .workspace-box, #boxStack > .c04-panel-placeholder')){
-      section.hidden=Boolean(selectedBox&&(section.dataset.boxId??section.dataset.placeholderFor)!==selectedBox);
+      section.hidden=(section.dataset.boxId??section.dataset.placeholderFor)==='right.layers';
     }
     rightDock.classList.toggle('dock-collapsed',!dockOpen);
     document.body.classList.toggle('right-collapsed',!isCompact&&!dockOpen);
@@ -81,7 +81,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     page.hidden=!layerOpen;
     workspace.inert=!dockOpen||layerOpen;
     page.inert=!dockOpen||!layerOpen;
-    drawer.setAttribute('aria-expanded',String(dockOpen&&!layerOpen&&!panel));
+    drawer.setAttribute('aria-expanded',String(dockOpen&&!layerOpen));
     layer.setAttribute('aria-expanded',String(dockOpen&&layerOpen));
     byId('workspaceLayers').setAttribute('aria-pressed',String(dockOpen&&layerOpen));
     collapse.setAttribute('aria-expanded',String(dockOpen));
@@ -169,15 +169,21 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       target.focus({preventScroll:true});
     }
   };
+  const boxStack=byId<HTMLElement>('boxStack');
+  const scrollToBox=(section:HTMLElement)=>{
+    // Do not use scrollIntoView, which can scroll the surrounding artwork.
+    const r=section.getBoundingClientRect(),s=boxStack.getBoundingClientRect();
+    boxStack.scrollTo({top:boxStack.scrollTop+r.top-s.top-3,behavior:'instant'});
+  };
   function openBox(id:string,trigger?:HTMLElement,keyboard=false){
-    if(id==='historyBox'){byId('openArtworkHistory').click();return;}
+    if(id==='layersBox'||id==='layers'){setLayerPage(true,keyboard);return;}
     if(id==='documentBox')delete byId('documentBoxBody').dataset.activeToolPanel;
     setLayerPage(false);
     dockOpen=true;
     panel=boxId(id)?id:'';
     dockTrigger=trigger??(panel==='colorBox'?colorButton:panel==='brushBox'?brushButton:byId('allFeatures'));
     const section=byId(id+'Body')?.closest<HTMLElement>('.workspace-box');
-    if(section?.classList.contains('c04-panel-float')){dockOpen=false;panel='';}
+    if(section?.classList.contains('c04-panel-float')){section.style.zIndex='';section.parentElement?.append(section);}
     syncPresentation();
     onLayerPageChange?.(false);
     if(section){
@@ -186,9 +192,9 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       if(id==='automationBox'){
         const macros=section.querySelector<HTMLDetailsElement>('.c04-simple-macros');if(macros)macros.open=true;
       }
-      if(!section.classList.contains('c04-panel-float'))byId('boxStack').scrollTop=0;
+      if(!section.classList.contains('c04-panel-float'))scrollToBox(section);
       if(keyboard)(id==='brushBox'?section.querySelector<HTMLElement>('.brush-catalog button')??section.querySelector<HTMLElement>('.box-toggle'):section.querySelector<HTMLElement>('.box-toggle'))?.focus({preventScroll:true});
-    }
+    }else if(!id)boxStack.scrollTop=0;
   }
   document.addEventListener('illustro:panel-dock-request',event=>{
     const id=(event as CustomEvent<string>).detail;if(typeof id==='string'&&boxId(id))openBox(id);
@@ -207,12 +213,11 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     setLayerPage(false);dockOpen=true;
     const target=button.dataset.workspacePanel;
     if(target)openBox(target,button);
-    else{panel='';delete byId('documentBoxBody').dataset.activeToolPanel;syncPresentation();}
+    else{panel='';syncPresentation();boxStack.scrollTop=0;}
   };
   byId('layersPage').onclick=event=>setLayerPage(true,event.detail===0);
   const togglePanel=(id:string,button:HTMLElement,event:MouseEvent)=>{
-    if(dockOpen&&!layerOpen&&panel===id)close(event.detail===0);
-    else openBox(id,button,event.detail===0);
+    openBox(id,button,event.detail===0);
   };
   colorButton.onclick=event=>togglePanel('colorBox',colorButton,event);
   brushButton.onclick=event=>togglePanel('brushBox',brushButton,event);
