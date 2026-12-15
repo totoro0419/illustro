@@ -202,7 +202,7 @@ export function openLayerBlendDialog(options:{
   form.append(title,fields,actions);
   dialog.append(form);document.body.append(dialog);
   const key=(event:KeyboardEvent)=>{
-    if(event.key==='Escape'&&dialog.open){event.preventDefault();dialog.close('cancel');}
+    if(event.key==='Escape'&&dialog.open&&!event.defaultPrevented&&!document.querySelector('.workspace-options:popover-open')){event.preventDefault();dialog.close('cancel');}
   };
   const position=()=>{
     const layer=options.anchor.closest('#layerPage');

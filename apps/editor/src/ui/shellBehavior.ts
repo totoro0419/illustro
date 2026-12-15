@@ -495,7 +495,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
   });
   document.addEventListener('keydown',event=>{
-    if(event.target instanceof Element&&event.target.closest('.workspace-details-pane,#quickControllerPanel,input[type=number]'))return;
+    if(event.target instanceof Element&&event.target.closest('.workspace-details-pane,#quickControllerPanel,input[type=number],input.layer-inline-name,#selectedLayerName'))return;
     if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog:modal,#viewActions:popover-open,.workspace-options:popover-open,#quickControllerPanel:not([hidden])'))return;
     if(!layerSettings.detail.hidden){
       if(activeLayerDetail){showLayerDetail(null);event.preventDefault();return;}

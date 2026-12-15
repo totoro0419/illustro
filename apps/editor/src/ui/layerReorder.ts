@@ -70,9 +70,11 @@ export function bindLayerReorder(
   if(!moved)return;
   event.preventDefault();
   // Rendering may replace the source row before the compatibility click.
-  const stopClick=(e:MouseEvent)=>{e.preventDefault();e.stopImmediatePropagation();};
-  document.addEventListener('click',stopClick,{capture:true,once:true});
-  window.setTimeout(()=>document.removeEventListener('click',stopClick,true),250);
+  const reset=()=>{document.removeEventListener('click',stopClick,true);document.removeEventListener('pointerdown',reset,true);};
+  const stopClick=(e:MouseEvent)=>{e.preventDefault();e.stopImmediatePropagation();reset();};
+  document.addEventListener('click',stopClick,true);
+  document.addEventListener('pointerdown',reset,true);
+  window.setTimeout(reset,250);
   if(row)drop(row);
  });
  source.addEventListener('pointercancel',()=>{clear();press=null;});

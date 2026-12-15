@@ -35,7 +35,10 @@ def check(browser,url,width,height,touch):
         expect(second.locator(".layer-row")).to_have_attribute("aria-pressed","true")
         upper.click();expect(upper).to_have_attribute("aria-pressed","false")
         second.locator(".layer-inline-name").click()
-        if second.locator("input.layer-inline-name").count():p.keyboard.press("Escape")
+        expect(second.locator("input.layer-inline-name")).to_be_visible()
+        p.keyboard.press("Escape")
+        expect(second.locator("input.layer-inline-name")).to_have_count(0)
+        expect(l("#layerPage")).to_be_visible()
         # Select 25 real compositor samples and verify a mode changes.
         choice=l("#layerBlendChoice").locator("xpath=following-sibling::button[1]")
         choice.click()
@@ -50,6 +53,7 @@ def check(browser,url,width,height,touch):
         dialog.locator('select[data-layer-blend-preview]').locator("xpath=following-sibling::button[1]").click()
         expect(l(".workspace-options:popover-open canvas[data-blend-sample]")).to_have_count(25)
         p.keyboard.press("Escape")
+        expect(dialog).to_be_visible()
         dialog.get_by_role("button",name="取り消す",exact=True).click()
         # Drag from the thumbnail, not the original handle. Check ghost position
         # during the gesture and the saved layer order after the drop.
