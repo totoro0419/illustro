@@ -175,7 +175,8 @@ async function handle(message:RequestMessage){
     }
     case 'store-projection-delta':{
       const session=requireSession(message),revisionId=uuid(message.revisionId,'projection revision'),width=dimension(message.width,'projection width'),height=dimension(message.height,'projection height'),tileSize=integer(message.tileSize,'projection tile size',1),surfaceIds=stringArray(message.surfaceIds,'projection surfaces').map(x=>uuid(x,'projection surface')),tiles=projectionTileInputs(message.tiles,tileSize);
-      await storeProjectionDelta(store,session,revisionId,width,height,tileSize,surfaceIds,tiles,message.replace===true);await touchMeta(store,session);
+      await storeProjectionDelta(store,session,revisionId,width,height,tileSize,surfaceIds,tiles,message.replace===true,
+        message.baseRevisionId===undefined?undefined:uuid(message.baseRevisionId,'projection base'));await touchMeta(store,session);
       reply(message.id,true,{backend:store.mode,revisionId,tileCount:tiles.length});break;
     }
     case 'list-recovery':{
@@ -488,13 +489,13 @@ function rememberProjection(hash:string,bytes:Uint8Array){
     recentProjection.delete(oldest);
   }
 }
-export async function storeProjectionDelta(store:WorkingStore,session:Session,revisionId:string,width:number,height:number,tileSize:number,surfaceIds:readonly string[],tiles:readonly {surfaceId:string;key:string;pixels:Uint8Array}[],replace=false){
+export async function storeProjectionDelta(store:WorkingStore,session:Session,revisionId:string,width:number,height:number,tileSize:number,surfaceIds:readonly string[],tiles:readonly {surfaceId:string;key:string;pixels:Uint8Array}[],replace=false,baseRevisionId?:string){
   const path=session.path+'/projection-v2.frame',old=await store.get(path);let previous:ProjectionDeltaIndex|null=null;
   if(old)try{previous=parseProjectionDeltaIndex(await unframeJson(old));}catch{}
   const map=new Map<string,ProjectionDeltaIndex['tiles'][number]>(),file=(tile:ProjectionDeltaIndex['tiles'][number])=>session.path+'/projection-v2/'+tile.surfaceId+'/'+tileFileName(tile.key,tile.digest)+'.bin';
   const previousFiles=new Set(previous?.tiles.map(file)??[]),staged=new Set<string>();let cleanupErrors=0;
   const cleanup=async(target:string)=>{try{await store.remove(target);}catch(error){if(++cleanupErrors<=4)console.warn('Projection checkpoint file cleanup deferred',error);}};
-  if(!replace&&(!previous||previous.version!==PROJECTION_DELTA_VERSION||previous.width!==width||previous.height!==height||previous.tileSize!==tileSize))
+  if(!replace&&(!previous||baseRevisionId!==undefined&&previous.revisionId!==baseRevisionId||previous.version!==PROJECTION_DELTA_VERSION||previous.width!==width||previous.height!==height||previous.tileSize!==tileSize))
     throw new Error('Projection checkpoint needs a full seed');
   if(!replace&&previous)for(const item of previous.tiles)if(surfaceIds.includes(item.surfaceId))map.set(item.surfaceId+'\u0000'+item.key,{...item});
   try{

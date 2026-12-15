@@ -213,12 +213,12 @@ export class PersistenceCoordinator{
     const layers=cache.layers.map(layer=>({surfaceId:layer.surfaceId,pixels:layer.pixels.slice()})),transfer=layers.map(layer=>layer.pixels.buffer as ArrayBuffer);
     await this.request('store-projection-checkpoint',{revisionId:cache.revisionId,width:cache.width,height:cache.height,layers},transfer);return true;
   }
-  async storeProjectionDelta(delta:ProjectionCheckpointDeltaV2){
+  async storeProjectionDelta(delta:ProjectionCheckpointDeltaV2,consume=false){
     if(!this.controller||this.controller.document.head!==delta.revisionId)return false;
     await this.flushPrepared();if(!this.controller||this.controller.document.head!==delta.revisionId)return false;
-    const controller=this.controller,valid=()=>!this.destroyed&&this.controller===controller&&controller.document.head===delta.revisionId,tiles=await cloneProjectionTiles(delta.tiles,valid);
-    if(!tiles||!valid())return false;const transfer=tiles.map(tile=>tile.pixels.buffer as ArrayBuffer);
-    await this.request('store-projection-delta',{replace:delta.replace===true,revisionId:delta.revisionId,width:delta.width,height:delta.height,tileSize:delta.tileSize,surfaceIds:[...delta.surfaceIds],tiles},transfer);return true;
+    const controller=this.controller,valid=()=>!this.destroyed&&this.controller===controller&&controller.document.head===delta.revisionId,tiles=consume&&delta.ownsPixels?delta.tiles:await cloneProjectionTiles(delta.tiles,valid);
+    if(!tiles||!valid())return false;const transfer=[...new Set(tiles.map(tile=>tile.pixels.buffer as ArrayBuffer))];
+    await this.request('store-projection-delta',{baseRevisionId:delta.baseRevisionId,replace:delta.replace===true,revisionId:delta.revisionId,width:delta.width,height:delta.height,tileSize:delta.tileSize,surfaceIds:[...delta.surfaceIds],tiles},transfer);return true;
   }
   async storageStatus(requestPersistence=false){
     const storage=navigator.storage;let persisted:boolean|null=null,usage:number|null=null,quota:number|null=null;

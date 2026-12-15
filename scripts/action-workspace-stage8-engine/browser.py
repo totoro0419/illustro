@@ -104,6 +104,20 @@ def run(b,url,n):
   if mode=='ink':return
  before=png() if (n<1000 or os.getenv('PIXELS')) and mode!='effects' else None
  original=displayed('original')
+ def checkpoint(label,seed=False):
+  if not os.getenv('CHECKPOINT_EDGE'):return
+  info=p.evaluate("""async seed=>{
+   const api=window.__illustroPerformance;
+   const before=api.read().checkpoint;
+   await api.checkpoint(seed);
+   const {checkpoint,checkpointErrors}=api.read();
+   return {edges:checkpoint.edgeCaptures-before.edgeCaptures,batches:checkpoint.batches-before.batches,
+     tiles:checkpoint.tiles-before.tiles,errors:checkpointErrors};
+  }""",seed)
+  print('checkpoint',label,json.dumps(info))
+  assert not info['errors']
+  if not seed:assert info['edges']==1 and info['batches']==0 and info['tiles']>0
+ checkpoint('seed',True)
  def fill(key,pts):
   tool('smartFill')
   expect(l('[data-tool-panel=smartFill]')).to_contain_text('タップするか')
@@ -115,14 +129,29 @@ def run(b,url,n):
   expect(l('#canvas')).not_to_have_attribute('data-revision-id',old)
   expect(l('[data-tool-panel=smartFill]')).to_have_attribute('aria-busy','false')
   report(key,start)
+  checkpoint(key)
   filled=displayed(key)
   if filled:assert original!=filled
   if before:
    out=png()
    if key=='loop' and os.getenv('ROUNDTRIP'):
+    p.evaluate("""()=>{
+     const status=document.querySelector('#status')
+     document.querySelector('#save').addEventListener('click',()=>{
+      const t=performance.now()
+      const observer=new MutationObserver(()=>{
+       if(status.textContent.includes('保存先の内容を確認済み')){
+        window.verifiedMs=performance.now()-t;observer.disconnect()
+       }
+      })
+      observer.observe(status,{childList:true,subtree:true,characterData:true})
+     },{once:true,capture:true})
+    }""")
     saveStart=time.monotonic();c('#save')
     expect(l('#status')).to_contain_text('保存先の内容を確認済み')
-    report('save',saveStart);c('#home');c('#ihNavWorks');c('.ih-work-preview')
+    report('save',saveStart)
+    print('verifiedMs',round(p.evaluate('window.verifiedMs'),1))
+    c('#home');c('#ihNavWorks');c('.ih-work-preview')
     p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
     assert png().tobytes()==out.tobytes()
     print('saved, library reopened, pixel match')
@@ -160,12 +189,15 @@ def run(b,url,n):
    assert a(.18)>0
    if key!='tap' and 'base/' not in url:assert not a(.5) and a(.82)
   history('undo')
+  if key!='loop' or not os.getenv('ROUNDTRIP'):checkpoint(key+'-undo')
   assert displayed(key+'-undo')==original
   if before:assert before.tobytes()==png().tobytes()
   history('redo')
+  if key!='loop' or not os.getenv('ROUNDTRIP'):checkpoint(key+'-redo')
   assert displayed(key+'-redo')==filled
   if before:assert out.tobytes()==png().tobytes()
   history('undo')
+  if key!='loop':checkpoint(key+'-reset')
  try:
   if mode=='selection':
    c('#studioLayerTarget')

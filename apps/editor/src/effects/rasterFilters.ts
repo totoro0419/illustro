@@ -218,19 +218,50 @@ function isolatedMedian(source:Bytes,width:number,height:number,radius:number,th
 function medianFilter(source:Bytes,width:number,height:number,step:EffectStep){
   const [radius=1,threshold=18,isolated=1]=step.values;
   if(isolated)return isolatedMedian(source,width,height,radius,threshold);
-  const out=new Uint8ClampedArray(source);
-  const values:Array<{tone:number;index:number}>=Array.from({length:(radius*2+1)**2},()=>({tone:0,index:0}));
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const i=(y*width+x)*4;
-    let k=0;
-    for(let dy=-radius;dy<=radius;dy++)for(let dx=-radius;dx<=radius;dx++){
-      const at=(clip(y+dy,0,height-1)*width+clip(x+dx,0,width-1))*4,value=values[k++]!;
-      value.index=at;
-      value.tone=luminance(byte(source,at),byte(source,at+1),byte(source,at+2))*byte(source,at+3)/255;
+  // Select the middle rank only. Original kernel position is the stable
+  // tie-breaker even at clamped edges and for zero-alpha hidden colours.
+  const n=radius*2+1,count=n*n,mid=count>>1;
+  const out=new Uint8ClampedArray(source.length),tone=new Float64Array(n*width);
+  const index=new Int32Array(count),order=new Int32Array(count),key=new Float64Array(count);
+  const compare=(a:number,b:number)=>key[a]!-key[b]!||source[index[a]!+3]!-source[index[b]!+3]!||a-b;
+  const rows=new Int32Array(n);
+  let next=0;
+  for(let y=0;y<height;y++){
+    for(;next<=Math.min(y+radius,height-1);next++){
+      const start=next%n*width;
+      for(let x=0;x<width;x++){
+        const at=(next*width+x)*4;
+        tone[start+x]=luminance(source[at]!,source[at+1]!,source[at+2]!)*source[at+3]!/255;
+      }
     }
-    values.sort((a,b)=>a.tone-b.tone||byte(source,a.index+3)-byte(source,b.index+3));
-    const mid=values[Math.floor(values.length/2)]!.index;
-    out.set(source.subarray(mid,mid+4),i);
+    for(let k=0;k<n;k++)rows[k]=clip(y+k-radius,0,height-1);
+    for(let x=0;x<width;x++){
+      let k=0;
+      for(let j=0;j<n;j++){
+        const row=rows[j]!,base=row*width,line=row%n*width;
+        for(let dx=-radius;dx<=radius;dx++){
+          const col=clip(x+dx,0,width-1);
+          index[k]=(base+col)*4;key[k]=tone[line+col]!;order[k]=k;k++;
+        }
+      }
+      let left=0,right=count-1;
+      while(left<right){
+        const pivot=order[(left+right)>>1]!;
+        let a=left,b=right;
+        while(a<=b){
+          while(compare(order[a]!,pivot)<0)a++;
+          while(compare(order[b]!,pivot)>0)b--;
+          if(a<=b){
+            const item=order[a]!;order[a++]=order[b]!;order[b--]=item;
+          }
+        }
+        if(mid<=b)right=b;
+        else if(mid>=a)left=a;
+        else break;
+      }
+      const at=index[order[mid]!]!,dest=(y*width+x)*4;
+      for(let c=0;c<4;c++)out[dest+c]=source[at+c]!;
+    }
   }
   return out;
 }
@@ -402,18 +433,47 @@ function alphaExtrema(source:Bytes,width:number,height:number,radius:number,insi
   }
   return axis(axis(original,false),true);
 }
+// Shadow and glow only sample the alpha plane. Keep the horizontal
+// 8-bit rounding and edge clamping, then advance vertical sums by row.
+function boxAlpha(source:Bytes,width:number,height:number,r:number){
+  const n=r*2+1,ring=new Uint8ClampedArray(Math.min(height,n)*width);
+  const sums=new Int32Array(width),out=new Uint8ClampedArray(width*height);
+  let next=0;
+  for(let y=0;y<height;y++){
+    for(;next<=Math.min(height-1,y+r);next++){
+      const base=next*width*4+3,at=next%n*width;
+      let sum=0;
+      for(let x=-r;x<=r;x++)sum+=source[base+clip(x,0,width-1)*4]!;
+      for(let x=0;x<width;x++){
+        ring[at+x]=sum/n;
+        sum+=source[base+Math.min(width-1,x+r+1)*4]!-source[base+Math.max(0,x-r)*4]!;
+      }
+    }
+    if(!y)for(let k=-r;k<r;k++){
+      const base=clip(k,0,height-1)*width;
+      for(let x=0;x<width;x++)sums[x]=sums[x]!+ring[base+x]!;
+    }
+    const add=Math.min(height-1,y+r)%n*width,remove=Math.max(0,y-r)%n*width;
+    for(let x=0;x<width;x++){
+      const value=sums[x]!+ring[add+x]!;
+      out[y*width+x]=value/n;
+      sums[x]=value-ring[remove+x]!;
+    }
+  }
+  return out;
+}
 function alphaStyle(source:Bytes,width:number,height:number,step:EffectStep){
   const shadow=step.kind==='shadow',outline=step.kind==='outline';
   const [a=0,b=0,c=0,d=0,e=0,f=0]=step.values;
   const radius=shadow?c:a,color=rgb24(shadow?d:b),inner=shadow?e:c,opacity=(shadow?f:d)/100;
   if(!opacity)return source;
   const outlineAlpha=outline?alphaExtrema(source,width,height,radius,!!inner):null;
-  const smooth=outline?null:blur(source,width,height,radius,radius,false);
+  const smooth=outline?null:boxAlpha(source,width,height,radius);
   const out=new Uint8ClampedArray(source);
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const i=(y*width+x)*4,original=byte(source,i+3)/255;
     const sx=x-(shadow?a:0),sy=y-(shadow?b:0);
-    const coverage=outlineAlpha?(outlineAlpha[i/4]??0)/255:sx<0||sy<0||sx>=width||sy>=height?0:byte(smooth!,(sy*width+sx)*4+3)/255;
+    const coverage=outlineAlpha?(outlineAlpha[i/4]??0)/255:sx<0||sy<0||sx>=width||sy>=height?0:byte(smooth!,sy*width+sx)/255;
     if(inner){
       if(!original)continue;
       const mix=(1-coverage)*opacity;
@@ -487,17 +547,22 @@ export function effectSupport(step:EffectStep){
   if(domains[step.kind]==='point')return 0;
   switch(step.kind){
     case 'box':return c?a:Math.max(a,b);
-    case 'gaussian':case 'highPass':case 'outline':return a;
+    case 'gaussian':case 'highPass':case 'outline':case 'glow':return a;
+    case 'shadow':return Math.max(Math.abs(a),Math.abs(b))+c;
+    case 'median':return c?Infinity:a;
+    case 'edges':return 1;
+    case 'emboss':return b;
     case 'sharpen':case 'unsharp':return b;
     default:return Infinity;
   }
 }
 function selectedEffect(source:Bytes,width:number,height:number,steps:EffectStep[],mask:Uint8Array,locked:boolean){
-  let radius=0;
+  let radius=0,halo=0;
   for(const step of steps){
     if(!step.enabled||!step.strength)continue;
     if(step.mask)return;
-    radius=Math.max(radius,effectSupport(step));
+    const support=effectSupport(step);
+    radius=Math.max(radius,support);halo+=support;
   }
   if(!Number.isFinite(radius))return;
   // The same selection is applied after every stage. Outside it, input
@@ -513,16 +578,49 @@ function selectedEffect(source:Bytes,width:number,height:number,steps:EffectStep
   if(x0===width)return;
   x0=Math.max(0,x0-radius);y0=Math.max(0,y0-radius);
   const w=Math.min(width,x1+radius)-x0,h=Math.min(height,y1+radius)-y0;
-  if(w*h>width*height/2)return;
-  const input=new Uint8Array(w*h*4),alpha=new Uint8Array(w*h);
-  for(let y=0;y<h;y++){
-    const at=(y+y0)*width+x0;
-    input.set(source.subarray(at*4,(at+w)*4),y*w*4);
-    alpha.set(mask.subarray(at,at+w),y*w);
+  if(w*h<=width*height/2){
+    const out=new Uint8ClampedArray(source);
+    render(out,x0,y0,w,h,0);
+    return out;
   }
-  const patch=executeSteps(input,w,h,steps,alpha,locked),out=new Uint8ClampedArray(source);
-  for(let y=0;y<h;y++)out.set(patch.subarray(y*w*4,(y+1)*w*4),((y+y0)*width+x0)*4);
+  // Sparse selections can span the whole canvas. Read the accumulated
+  // halo from the original for each occupied tile, write only its centre.
+  // If overlap would exceed a full pass, use the regular full-frame path.
+  const size=128,tiles:number[]=[];
+  let cost=0;
+  for(let y=0;y<height;y+=size)for(let x=0;x<width;x+=size){
+    const right=Math.min(width,x+size),bottom=Math.min(height,y+size);
+    let occupied=false;
+    for(let j=y;j<bottom&&!occupied;j++){
+      for(let i=j*width+x,end=j*width+right;i<end;i++)if(mask[i]){occupied=true;break;}
+    }
+    if(!occupied)continue;
+    cost+=(right-x+2*halo)*(bottom-y+2*halo);
+    if(cost>width*height/2)return;
+    tiles.push(x,y);
+  }
+  const out=new Uint8ClampedArray(source);
+  for(let i=0;i<tiles.length;i+=2){
+    const x=tiles[i]!,y=tiles[i+1]!;
+    render(out,x,y,Math.min(size,width-x),Math.min(size,height-y),halo);
+  }
   return out;
+
+  function render(out:Uint8ClampedArray,x:number,y:number,w:number,h:number,padding:number){
+    const left=Math.max(0,x-padding),top=Math.max(0,y-padding);
+    const pw=Math.min(width,x+w+padding)-left,ph=Math.min(height,y+h+padding)-top;
+    const input=new Uint8Array(pw*ph*4),alpha=new Uint8Array(pw*ph);
+    for(let row=0;row<ph;row++){
+      const at=(row+top)*width+left;
+      input.set(source.subarray(at*4,(at+pw)*4),row*pw*4);
+      alpha.set(mask.subarray(at,at+pw),row*pw);
+    }
+    const patch=executeSteps(input,pw,ph,steps,alpha,locked);
+    for(let row=0;row<h;row++){
+      const at=((row+y-top)*pw+x-left)*4;
+      out.set(patch.subarray(at,at+w*4),((row+y)*width+x)*4);
+    }
+  }
 }
 
 export function applyRasterEffects(source:Bytes,width:number,height:number,recipe:readonly EffectStep[],mask:Uint8Array|null,alphaLocked=false){

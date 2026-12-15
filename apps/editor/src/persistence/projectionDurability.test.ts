@@ -48,3 +48,18 @@ describe('sparse checkpoint publication durability',()=>{
   expect(firstPixel(await load(store),'0,0')).toBe(10);
  });
 });
+
+it('requires the exact checkpoint base for a reversible edge, including erasure',async()=>{
+  const store=new MemoryStore();
+  await save(store,oldRevision,[tile('0,0',91),tile('1,0',73)]);
+  const patch=(base:string)=>worker.storeProjectionDelta(store as any,session,newRevision,256,128,128,
+    [surfaceId],[tile('0,0',0)],false,base);
+  const before=store.writes;
+  await expect(patch(newRevision)).rejects.toThrow('full seed');
+  expect(store.writes).toBe(before);
+  await patch(oldRevision);
+  const image=await load(store);
+  expect(image?.revisionId).toBe(newRevision);
+  expect(firstPixel(image,'0,0')).toBe(0);
+  expect(firstPixel(image,'1,0')).toBe(73);
+});

@@ -28,6 +28,9 @@ export type ProjectionTileDeltaV2=Readonly<{
 export type ProjectionCheckpointDeltaV2=Readonly<{
   version:2;
   replace?:boolean;
+  baseRevisionId?:string;
+  /** Only fresh readbacks and private copies, never a retained history buffer. */
+  ownsPixels?:boolean;
   revisionId:string;
   width:number;
   height:number;

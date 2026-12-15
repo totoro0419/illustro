@@ -37,6 +37,7 @@ import json,sys
 from results import browser
 data=browser(sys.argv[1])
 assert all(len(data[op+" installedUp"])==1 for op in ("tap","cross","loop"))
+print("STAMP_COUNT",sum(sum(data.get(op+" preparedStamp",[])) for op in ("tap","cross","loop")))
 print("SERIAL",sys.argv[1],json.dumps(data,separators=(',',':')))
 PY
   done

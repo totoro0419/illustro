@@ -211,7 +211,7 @@ export class BrushSurface{
   private handoffAccepted=0;private handoffRejected=0;private handoffTraces:Array<{id:number;upAt:number;readyMs:number;recordMs?:number;logicalMs?:number;parkedMs?:number;gpuMs?:number;savePrepareMs?:number;uiStateMs?:number}>=[];
   private readonly traceHandoff=new URLSearchParams(location.search).has('perf')||location.pathname.includes('/qa/perf-stroke-handoff/')||location.pathname.includes('/qa/perf-mobile4000/')||location.pathname.includes('/qa/perf-thin-stroke4000/');
   private renderer:GpuRenderer|null=null;private session:RealtimeSession|null=null;private frameId=0;private pointer:number|null=null;private finishing=false;private historySyncing=false;private previewPressureShown=false;private disposed=false;private target:ReturnType<EditorController['target']>|null=null;private presentedFrames=0;private lastPresentedAt=0;private _initializationError:string|null=null;private _projectionRestoreMs=0;private _projectionRestoreMode:'none'|'cache'|'replay-fallback'='none';private _projectionCacheRevision:string|null=null;
-  private lastFrameAt=0;private reportedFrameErrors={renderer:0,session:0};private viewNotificationPending=false;private checkpointMetrics={captures:0,tiles:0,batches:0,bytes:0,lastMs:0};private view:CanvasView|null=null;private resizeObserver:ResizeObserver|null=null;private navigation:CanvasNavigation|null=null;
+  private lastFrameAt=0;private reportedFrameErrors={renderer:0,session:0};private viewNotificationPending=false;private checkpointMetrics={edgeCaptures:0,captures:0,tiles:0,batches:0,bytes:0,lastMs:0};private view:CanvasView|null=null;private resizeObserver:ResizeObserver|null=null;private navigation:CanvasNavigation|null=null;
   private pointerRoles:PointerRoleSettings={pen:'draw',mouse:'draw'};
   setPointerRoles(roles:PointerRoleSettings){this.pointerRoles={...roles};}
   private eyedropper=false;private eyedropperPointer:number|null=null;private sampleSource:'composite'|'layer'|'specific'='composite';private sampleLayerId:LayerId|null=null;private sampleDiameter:1|3|5=1;private sampleTransparency:'skip'|'keep'|'white'='skip';private pendingSample:{point:Point;phase:'preview'|'commit'}|null=null;private sampleRunning=false;private sampleEpoch=0;private colorOpacity=1;private foreground:readonly [number,number,number]=[.12,.15,.2];
@@ -1491,9 +1491,23 @@ export class BrushSurface{
     if(this.busy||this.controller.document.head!==revisionId)throw new Error('Projection cache capture is stale');
     return Object.freeze({version:1 as const,revisionId,width:root.width,height:root.height,layers:Object.freeze(layers.map(layer=>Object.freeze(layer)))});
   }
-  async captureProjectionDelta(revisionId:string,operations?:readonly SemanticOperation[]):Promise<ProjectionCheckpointDeltaV2>{
+  async captureProjectionDelta(revisionId:string,operations?:readonly SemanticOperation[],baseRevisionId?:RevisionId):Promise<ProjectionCheckpointDeltaV2>{
     if(!this.renderer||!this.session)throw new Error('Renderer is not initialized');if(this.busy||this.controller.document.head!==revisionId)throw new Error('Projection checkpoint capture is stale');
     const started=performance.now(),root=this.controller.document.root,bySurface=new Map<string,Set<string>>(),backend=(this.renderer as unknown as {backend?:any}).backend;
+    // A verified adjacent checkpoint and the same reversible patch used by
+    // restoreDocumentProjection suffice, including erased tiles on Undo.
+    const base=baseRevisionId;
+    const edge=base&&this.backend!=='canvas2d'?this.changeBetween(base,revisionId as RevisionId):undefined;
+    if(edge){
+      const source=edge.to===revisionId?edge.delta.next:edge.delta.previous;
+      const changed=edge.delta.changed?new Set(edge.delta.changed):null;
+      const tiles=source.filter(t=>!changed||changed.has(t.key))
+        .map(t=>({surfaceId:edge.surfaceId,key:t.key,pixels:t.pixels}));
+      this.checkpointMetrics.captures++;this.checkpointMetrics.edgeCaptures++;this.checkpointMetrics.tiles+=tiles.length;
+      this.checkpointMetrics.lastMs=performance.now()-started;
+      return {version:2,replace:false,baseRevisionId:base!,revisionId,width:root.width,height:root.height,
+        tileSize:TILE,surfaceIds:this.controller.layers.map(layer=>layer.surface.descriptor.surfaceId),tiles};
+    }
     await this.renderer.drain(false);const valid=()=>!this.disposed&&!this.busy&&this.controller.document.head===revisionId;
     if(operations===undefined){
       const active=new Set(this.controller.layers.map(layer=>layer.surface.descriptor.surfaceId));
@@ -1524,7 +1538,7 @@ export class BrushSurface{
     }
     this.checkpointMetrics.captures++;this.checkpointMetrics.tiles+=tiles.length;this.checkpointMetrics.bytes+=tiles.length*TILE*TILE*4;this.checkpointMetrics.lastMs=performance.now()-started;
     if(this.busy||this.controller.document.head!==revisionId)throw new Error('Projection checkpoint capture is stale');
-    return Object.freeze({version:2 as const,replace:operations===undefined,revisionId,width:root.width,height:root.height,tileSize:TILE,surfaceIds:Object.freeze(this.controller.layers.map(layer=>layer.surface.descriptor.surfaceId)),tiles:Object.freeze(tiles.map(tile=>Object.freeze(tile)))});
+    return Object.freeze({version:2 as const,ownsPixels:true,replace:operations===undefined,revisionId,width:root.width,height:root.height,tileSize:TILE,surfaceIds:Object.freeze(this.controller.layers.map(layer=>layer.surface.descriptor.surfaceId)),tiles:Object.freeze(tiles.map(tile=>Object.freeze(tile)))});
   }
   /** Build a small artwork preview from occupied GPU tiles, without allocating full-size layer bitmaps. */
   async captureWorkThumbnail():Promise<Blob>{
