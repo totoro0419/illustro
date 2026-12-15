@@ -42,29 +42,35 @@ export function installFloatingPanels():FloatingPanelService{
   document.addEventListener('pointerdown',()=>{blockClickUntil=0;},true);
   document.addEventListener('click',e=>{if(e.detail!==0&&performance.now()<blockClickUntil){e.preventDefault();e.stopImmediatePropagation();blockClickUntil=0;}},true);
   function save(){try{localStorage.setItem(KEY,JSON.stringify([...placements.values()]));}catch{/* unsupported storage */}}
+  // Stable screen-space bounds: the canvas rectangle changes when the dock
+  // opens/closes. Neither the drag origin nor the free-floating bounds may
+  // depend on that changing rectangle.
   function availableSpace(){
-    const area=document.getElementById('canvasArea')?.getBoundingClientRect();
-    if(!area?.width||!area.height)return {left:8,top:8,right:innerWidth-8,bottom:innerHeight-8};
-    // The canvas area also contains the action strip in Studio. Do not
-    // let floating panels block persistent creation/display controls.
-    const strip=document.getElementById('studioTarget')?.getBoundingClientRect();
-    const controls=document.querySelector<HTMLElement>('.drawing-controls')?.getBoundingClientRect();
-    const top=strip?.height?Math.max(area.top,strip.bottom):area.top;
-    const bottom=controls?.height?Math.min(area.bottom,controls.top):area.bottom;
-    return {left:area.left+8,top:top+8,right:area.right-8,bottom:bottom-8};
+    const rail=document.querySelector<HTMLElement>('.rail')?.getBoundingClientRect();
+    const topbar=document.querySelector<HTMLElement>('.topbar')?.getBoundingClientRect();
+    const bottom=document.querySelector<HTMLElement>('.drawing-controls')?.getBoundingClientRect();
+    const fixed=document.querySelector<HTMLElement>('.fixed-workspace-actions')?.getBoundingClientRect();
+    const leftHand=document.body.classList.contains('workspace-left-handed');
+    const railWidth=rail?.width??0;
+    return {left:(leftHand?0:railWidth)+8,top:(topbar?.bottom??0)+8,
+      right:innerWidth-(leftHand?railWidth:0)-8,
+      bottom:Math.min(innerHeight,bottom?.top??innerHeight,fixed?.top??innerHeight)-8};
   }
   function canFloat(){
     const space=availableSpace();
     return space.right-space.left>=240&&space.bottom-space.top>=170;
   }
+  function paintPosition(box:HTMLElement,p:FloatPlacement):FloatPlacement{
+    box.style.left=p.x+'px';box.style.top=p.y+'px';box.style.width=p.width+'px';box.style.height=p.height+'px';return p;
+  }
+  // ONLY settled positions and explicit resize operations are constrained.
   function enforce(box:HTMLElement,placement:FloatPlacement):FloatPlacement{
     const space=availableSpace();
     const width=clamp(Math.round(placement.width),240,Math.max(240,space.right-space.left));
     const height=clamp(Math.round(placement.height),170,Math.max(170,space.bottom-space.top));
     const x=clamp(Math.round(placement.x),space.left,Math.max(space.left,space.right-width));
     const y=clamp(Math.round(placement.y),space.top,Math.max(space.top,space.bottom-height));
-    box.style.left=x+'px';box.style.top=y+'px';box.style.width=width+'px';box.style.height=height+'px';
-    return {id:placement.id,x,y,width,height};
+    return paintPosition(box,{id:placement.id,x,y,width,height});
   }
   function dock(box:HTMLElement,persist=true,preserve=false){
     if(!isFloat(box))return;
@@ -82,7 +88,7 @@ export function installFloatingPanels():FloatingPanelService{
     if(persist)save();
     document.dispatchEvent(new Event('illustro:panel-placement-change'));
   }
-  function float(box:HTMLElement,initial?:FloatPlacement,persist=true){
+  function float(box:HTMLElement,initial?:FloatPlacement,persist=true,dragging=false){
     const id=box.dataset.boxId;if(!id)return;
     if(!canFloat()){if(initial){placements.set(id,initial);suspended.add(id);}dock(box,persist,!!initial);return;}
     suspended.delete(id);
@@ -100,7 +106,10 @@ export function installFloatingPanels():FloatingPanelService{
       box.hidden=false;
     }
     const pos=initial??{id,x:Math.max(8,Math.min(innerWidth-320-8,current.left)),y:Math.max(8,Math.min(innerHeight-360-8,current.top)),width:Math.max(240,Math.min(360,current.width)),height:360};
-    placements.set(id,enforce(box,pos));
+    if(dragging){
+      const space=availableSpace();
+      paintPosition(box,{...pos,width:clamp(pos.width,240,space.right-space.left),height:clamp(pos.height,170,space.bottom-space.top)});
+    }else placements.set(id,enforce(box,pos));
     const actions=controls.get(box);
     if(actions)actions.resize.hidden=false;
     box.querySelector<HTMLElement>('.box-body')?.removeAttribute('hidden');
@@ -168,7 +177,7 @@ export function installFloatingPanels():FloatingPanelService{
   function nearDock(box:HTMLElement,x:number,y:number,latched=false){
     const r=dockRegion(box),left=document.body.classList.contains('workspace-left-handed'),radius=latched?52:36;
     const center=r.x+r.width/2,outer=left?r.x:r.x+r.width;
-    return y>=r.y-16&&y<=r.y+r.height+16&&(Math.abs(x-center)<=radius||Math.abs(x-outer)<=radius);
+    return y>=r.y-16&&y<=r.y+r.height+16&&(Math.abs(x-center)<=radius||Math.abs(x-outer)<=radius||(left?x<=center:x>=center));
   }
   function showDockGuide(box:HTMLElement){
     const r=dockRegion(box);
@@ -181,7 +190,7 @@ export function installFloatingPanels():FloatingPanelService{
     dock(box,false);
     if(bodyId.endsWith('Body'))document.dispatchEvent(new CustomEvent<string>('illustro:panel-dock-request',{detail:bodyId.slice(0,-4)}));
   }
-  function dragButton(button:HTMLButtonElement,box:HTMLElement,resize:boolean){
+  function installResize(button:HTMLButtonElement,box:HTMLElement){
     let drag:{pointer:number;x:number;y:number;original:FloatPlacement}|null=null;
     button.addEventListener('pointerdown',event=>{
       if(event.button!==0||!isFloat(box))return;
@@ -194,8 +203,8 @@ export function installFloatingPanels():FloatingPanelService{
       if(!drag||!isFloat(box)||event.pointerId!==drag.pointer)return;
       const deltaX=event.clientX-drag.x,deltaY=event.clientY-drag.y;
       const old=drag.original;
-      const next=resize?{...old,width:old.width+deltaX,height:old.height+deltaY}:{...old,x:old.x+deltaX,y:old.y+deltaY};
-      placements.set(old.id,enforce(box,resize?next:snap(box,next,{},false)));
+      const next={...old,width:old.width+deltaX,height:old.height+deltaY};
+      placements.set(old.id,enforce(box,next));
     });
     const finish=(cancel:boolean)=>{
       if(!drag)return;
@@ -214,7 +223,7 @@ export function installFloatingPanels():FloatingPanelService{
       const amount=event.shiftKey?40:10;
       const dx=event.key==='ArrowLeft'?-amount:event.key==='ArrowRight'?amount:0;
       const dy=event.key==='ArrowUp'?-amount:event.key==='ArrowDown'?amount:0;
-      placements.set(id,enforce(box,resize?{...previous,width:previous.width+dx,height:previous.height+dy}:{...previous,x:previous.x+dx,y:previous.y+dy}));
+      placements.set(id,enforce(box,{...previous,width:previous.width+dx,height:previous.height+dy}));
       save();
     });
   }
@@ -238,13 +247,14 @@ export function installFloatingPanels():FloatingPanelService{
     const resize=document.createElement('button');
     resize.type='button';resize.hidden=true;resize.className='c04-float-resize';
     resize.textContent='↘';resize.title='ドラッグで幅と高さを変更、矢印キーでも変更';
-    box.append(resize);controls.set(box,{grip,resize});dragButton(resize,box,true);
-    let drag:{pointer:number;x:number;y:number;old:FloatPlacement;started:boolean;wasFloat:boolean;offsetY:number;leftDock:boolean;dockTarget:boolean;lock:Magnet}|null=null;
+    box.append(resize);controls.set(box,{grip,resize});installResize(resize,box);
+    let drag:{pointer:number;x:number;y:number;old:FloatPlacement;started:boolean;wasFloat:boolean;offsetY:number;offsetX:number;leftDock:boolean;dockTarget:boolean;lock:Magnet;raw:FloatPlacement;settled:FloatPlacement}|null=null;
     grip.addEventListener('pointerdown',e=>{
       if(drag||activeDrag||!e.isPrimary||e.button!==0)return;
       const r=box.getBoundingClientRect(),id=box.dataset.boxId!;
       const old=placements.get(id)??{id,x:r.left,y:r.top,width:Math.max(240,Math.min(340,r.width)),height:Math.min(360,Math.max(170,r.height))};
-      drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,old,started:false,wasFloat:isFloat(box),offsetY:e.clientY-r.top,leftDock:!nearDock(box,e.clientX,e.clientY),dockTarget:false,lock:{}};
+      const g=grip.getBoundingClientRect();
+      drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,old,started:false,wasFloat:isFloat(box),offsetY:e.clientY-r.top,offsetX:e.clientX-(g.left+g.width/2),leftDock:!nearDock(box,e.clientX,e.clientY),dockTarget:false,lock:{},raw:old,settled:old};
     });
     document.addEventListener('pointermove',e=>{
       const d=drag;if(!d||d.pointer!==e.pointerId)return;
@@ -254,21 +264,25 @@ export function installFloatingPanels():FloatingPanelService{
         if(!canFloat()){drag=null;blockClickUntil=performance.now()+350;return;}
         d.started=true;activeDrag=true;
         menu.hidden=true;grip.setAttribute('aria-expanded','false');
-        if(!d.wasFloat)float(box,{...d.old,x:e.clientX-d.old.width/2,y:e.clientY-d.offsetY},false);
-        try{grip.setPointerCapture(e.pointerId);}catch{/* pointer may be released */}
+        // Stable capture target survives reparenting and crossing the dock.
+        try{document.body.setPointerCapture(e.pointerId);}catch{/* pointer may be released */}
+        if(!d.wasFloat)float(box,{...d.old,x:e.clientX-d.old.width/2-d.offsetX,y:e.clientY-d.offsetY},false,true);
         box.classList.add('c04-panel-moving');
       }
       if(!isFloat(box))return;
       e.preventDefault();e.stopPropagation();
-      const actual=placements.get(d.old.id)??d.old;
-      const candidate={...actual,x:e.clientX-actual.width/2,y:e.clientY-d.offsetY};
+      const rect=box.getBoundingClientRect();
+      const candidate={id:d.old.id,width:rect.width,height:rect.height,x:e.clientX-rect.width/2-d.offsetX,y:e.clientY-d.offsetY};
+      // The actual panel follows every pointer sample, even over a dock,
+      // beyond the canvas edge, or past a magnet. Snap is a drop proposal.
+      d.raw=paintPosition(box,candidate);
       const inDock=nearDock(box,e.clientX,e.clientY,d.dockTarget);
       if(!inDock)d.leftDock=true;
       d.dockTarget=d.leftDock&&inDock;
       if(d.dockTarget){
-        d.lock={};placements.set(d.old.id,enforce(box,candidate));showDockGuide(box);box.dataset.magnet='dock';
+        d.lock={};d.settled=candidate;showDockGuide(box);box.dataset.magnet='dock';
       }else{
-        guide.hidden=true;placements.set(d.old.id,enforce(box,snap(box,candidate,d.lock)));
+        guide.hidden=true;d.settled=snap(box,candidate,d.lock);
       }
     },true);
     const finishGrip=(e:PointerEvent,cancel:boolean)=>{
@@ -284,8 +298,9 @@ export function installFloatingPanels():FloatingPanelService{
       activeDrag=false;blockClickUntil=performance.now()+350;hideGuides();box.classList.remove('c04-panel-moving');delete box.dataset.magnet;
       if(cancel){if(d.wasFloat)placements.set(d.old.id,enforce(box,d.old));else dock(box,false);}
       else if(d.dockTarget)reconnect(box);
+      else placements.set(d.old.id,enforce(box,d.settled));
       save();
-      if(grip.hasPointerCapture(e.pointerId))grip.releasePointerCapture(e.pointerId);
+      if(document.body.hasPointerCapture(e.pointerId))document.body.releasePointerCapture(e.pointerId);
     };
     document.addEventListener('pointerup',e=>finishGrip(e,false),true);
     document.addEventListener('pointercancel',e=>finishGrip(e,true),true);

@@ -70,7 +70,10 @@ def check(browser,url,width,height,touch):
         else:grip.click()
         expect(menu).to_be_hidden()
         g=grip.bounding_box();origin_x=g["x"]+g["width"]/2;origin_y=g["y"]+g["height"]/2
-        drag_at(origin_x,origin_y,-min(180,max(75,width*.23)),12)
+        dx=-min(180,max(75,width*.23))
+        def follows_at(x,y):
+            p.wait_for_function("""([x,y])=>{const e=document.querySelector('.c04-panel-moving .box-more');if(!e)return false;const r=e.getBoundingClientRect();return Math.abs(r.left+r.width/2-x)<4&&Math.abs(r.top+r.height/2-y)<4;}""",arg=[x,y],timeout=1500)
+        drag_at(origin_x,origin_y,dx,12,lambda:follows_at(origin_x+dx/2,origin_y+6))
         expect(box).to_have_class(re.compile("c04-panel-float"),timeout=5000)
         expect(menu).to_be_hidden()
         rail=l(".rail").bounding_box();r=box.bounding_box()
@@ -87,6 +90,11 @@ def check(browser,url,width,height,touch):
         move_left(edge+18)
         r=box.bounding_box()
         assert abs(r["x"]-edge)<=2,(edge,r)
+        # Cross the left placement limit mid-drag. It must follow the grip
+        # beyond the allowed settled rectangle and clamp only on release.
+        g=grip.bounding_box();gx=g['x']+g['width']/2;gy=g['y']+g['height']/2
+        drag_at(gx,gy,-70,0,lambda:follows_at(gx-35,gy))
+        assert abs(box.bounding_box()['x']-edge)<=2
         p.screenshot(path=f"evidence/group3-float-{width}x{height}.png")
         storage=p.evaluate("JSON.parse(localStorage.getItem('illustro.c04.floating-panels.v1'))")
         assert len(storage)>=1,storage
@@ -107,7 +115,9 @@ def check(browser,url,width,height,touch):
             expect(brush).not_to_have_class(re.compile("c04-panel-float"))
         # Drag the grip toward the old dock; reconnect on release, not a menu action.
         g=grip.bounding_box();x=g["x"]+g["width"]/2;y=g["y"]+g["height"]/2
-        drag_at(x,y,origin_x-x,origin_y-y)
+        # During the return drag the actual grip must cross the former
+        # canvas/dock boundary with the pointer, not stop at a clamped edge.
+        drag_at(x,y,origin_x-x,origin_y-y,lambda:follows_at((x+origin_x)/2,(y+origin_y)/2))
         expect(box).not_to_have_class(re.compile("c04-panel-float"),timeout=5000)
         expect(box).to_be_visible()
         expect(menu).to_be_hidden()
