@@ -32,6 +32,7 @@ export function installFloatingPanels():FloatingPanelService{
   if(!anchor)return {snapshot:()=>[],restore:()=>{},reset:()=>{}};
   const stack=anchor;
   const slots=new Map<string,HTMLElement>();
+  const beforeFloatOpen=new Map<string,boolean>();
   const placements=new Map<string,FloatPlacement>();
   const suspended=new Set<string>();
   const controls=new Map<HTMLElement,{grip:HTMLButtonElement;resize:HTMLButtonElement}>();
@@ -79,12 +80,16 @@ export function installFloatingPanels():FloatingPanelService{
     const id=box.dataset.boxId??'';
     box.classList.remove('c04-panel-float');
     box.style.removeProperty('left');box.style.removeProperty('top');box.style.removeProperty('width');box.style.removeProperty('height');
+    const scroll=stack.scrollTop;
     const slot=slots.get(id);
     if(slot?.isConnected)slot.replaceWith(box);
     else stack.append(box);
     slot?.remove();slots.delete(id);if(preserve)suspended.add(id);else{placements.delete(id);suspended.delete(id);}
     const actions=controls.get(box);
     if(actions)actions.resize.hidden=true;
+    const wasOpen=beforeFloatOpen.get(id);
+    if(wasOpen!==undefined){const body=box.querySelector<HTMLElement>('.box-body'),toggle=box.querySelector<HTMLButtonElement>('.box-toggle');if(body)body.hidden=!wasOpen;toggle?.setAttribute('aria-expanded',String(wasOpen));beforeFloatOpen.delete(id);}
+    stack.scrollTop=scroll;
     const menu=box.querySelector<HTMLElement>('.box-more-menu');
     menu?.querySelector<HTMLButtonElement>('.c04-float-menu')?.replaceChildren(document.createTextNode('パネルを持ち出す'));
     if(persist)save();
@@ -96,6 +101,7 @@ export function installFloatingPanels():FloatingPanelService{
     suspended.delete(id);
     const current=box.getBoundingClientRect();
     if(!isFloat(box)){
+      beforeFloatOpen.set(id,!box.querySelector<HTMLElement>('.box-body')?.hidden);
       const dockRect=document.getElementById('rightDock')?.getBoundingClientRect();
       if(dockRect&&dockRect.width>0&&dockRect.height>0)lastDock.set(id,{x:dockRect.x,y:dockRect.y,width:dockRect.width,height:dockRect.height});
       const slot=document.createElement('div');slot.className='c04-panel-placeholder';
@@ -199,13 +205,14 @@ export function installFloatingPanels():FloatingPanelService{
     insertion.dataset.panelInsert=y<r.top+r.height/2?'before':'after';
   }
   function reconnect(box:HTMLElement,target?:HTMLElement|null,side?:string){
-    const bodyId=box.querySelector<HTMLElement>('.box-body')?.id??'';
+    // Returning a panel never navigates to it or opens the dock.
+    const scroll=stack.scrollTop;
     dock(box,false);
     if(target?.parentElement===stack&&target!==box){
       stack.insertBefore(box,side==='after'?target.nextSibling:target);
       document.dispatchEvent(new Event('illustro:panel-order-change'));
     }
-    if(bodyId.endsWith('Body'))document.dispatchEvent(new CustomEvent<string>('illustro:panel-dock-request',{detail:bodyId.slice(0,-4)}));
+    stack.scrollTop=scroll;
   }
   function installResize(button:HTMLButtonElement,box:HTMLElement){
     let drag:{pointer:number;x:number;y:number;original:FloatPlacement}|null=null;

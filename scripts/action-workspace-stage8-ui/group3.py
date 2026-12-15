@@ -140,8 +140,13 @@ def check(browser,url,width,height,touch):
             drag_at(g["x"]+g["width"]/2,g["y"]+g["height"]/2,target_x-br["x"],target_y-br["y"])
             br=brush.bounding_box()
             assert abs(br["x"]-r["x"]-r["width"])<=2,(r,br)
+            # Return via menu while the right dock is closed: must not reopen.
+            p.click("#studioLayerTarget")
+            expect(l("#layerPage")).to_be_visible()
             bg.click();brush.locator(".c04-float-menu").click()
             expect(brush).not_to_have_class(re.compile("c04-panel-float"))
+            expect(l("#layerPage")).to_be_visible()
+            p.click("#studioColor")
         # Drag the grip toward the old dock; reconnect on release, not a menu action.
         g=grip.bounding_box();x=g["x"]+g["width"]/2;y=g["y"]+g["height"]/2
         # During the return drag the actual grip must cross the former

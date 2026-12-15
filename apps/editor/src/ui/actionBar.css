@@ -470,3 +470,11 @@ body.studio .layer-edit-shortcuts .ui-icon{width:18px;height:18px}
 body.studio>.studio-layer-ghost.layer-entry{display:grid;grid-template-columns:26px 44px minmax(0,1fr) 26px 26px 24px;align-items:center;gap:2px;max-width:none;padding:1px 0;box-sizing:border-box;border:0;box-shadow:0 3px 10px #0003;opacity:.98}
 body.studio>.studio-layer-ghost .layer-preview{width:42px;height:42px}
 body.studio>.studio-layer-ghost button{pointer-events:none}
+
+/* Keep an empty slot and animate surrounding rows into it during the drag. */
+body.studio :is(#layerPageList,#layerList) .layer-dragging{opacity:0!important}
+body.studio :is(#layerPageList,#layerList) .layer-reorder-shift{transform:translateY(var(--layer-reorder-shift,0px));transition:transform 135ms cubic-bezier(.2,.8,.2,1);will-change:transform}
+body.studio :is(#layerPageList,#layerList) .layer-drop-target[data-layer-drop]{box-shadow:none!important}
+body.studio :is(#layerPageList,#layerList) .layer-clipped>.layer-row{box-shadow:none}
+body.studio .layer-row-clip .ui-icon{width:19px;height:19px}
+@media(prefers-reduced-motion:reduce){body.studio :is(#layerPageList,#layerList) .layer-reorder-shift{transition:none}}

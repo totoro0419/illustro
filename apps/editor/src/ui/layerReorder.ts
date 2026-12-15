@@ -5,30 +5,44 @@ export function bindLayerReorder(
 ){
  let active:number|null=null,startX=0,startY=0,offsetX=0,offsetY=0,point:PointerEvent|null=null,target:HTMLElement|null=null,frame=0;
  let ghost:HTMLElement|null=null;
+ let layout:{row:HTMLElement;top:number;height:number}[]=[];
+ let displaced=new Set<HTMLElement>();
+ const resetPreview=()=>{for(const row of displaced){row.classList.remove('layer-reorder-shift');row.style.removeProperty('--layer-reorder-shift');}displaced.clear();};
+ const animateGap=(next:HTMLElement|null)=>{
+  const from=layout.findIndex(e=>e.row===source),to=layout.findIndex(e=>e.row===next);
+  const desired=new Map<HTMLElement,number>();
+  if(from>=0&&to>=0&&next?.dataset.layerDrop){
+   const item=layout[from]!,gap=layout[from+1]?layout[from+1]!.top-item.top:layout[from-1]?item.top-layout[from-1]!.top-layout[from-1]!.height+item.height:item.height;
+   const span=Math.max(item.height,gap);
+   for(let i=Math.min(from,to);i<=Math.max(from,to);i++)if(i!==from)desired.set(layout[i]!.row,from<to?-span:span);
+  }
+  for(const row of displaced)if(!desired.has(row)){row.style.setProperty('--layer-reorder-shift','0px');}
+  for(const [row,dy] of desired){row.classList.add('layer-reorder-shift');row.style.setProperty('--layer-reorder-shift',dy+'px');displaced.add(row);}
+ };
  source.classList.add('layer-reorderable');
  const setTarget=(next:HTMLElement|null)=>{
   if(next===target)return;
   target?.classList.remove('layer-drop-target');target?.removeAttribute('data-insert');
   target=next;
   target?.classList.add('layer-drop-target');
-  if(target)target.dataset.insert=target.getBoundingClientRect().top>source.getBoundingClientRect().top?'after':'before';
+  if(target)target.dataset.insert=layout.findIndex(e=>e.row===target)>layout.findIndex(e=>e.row===source)?'after':'before';
+  animateGap(target);
  };
  const hit=()=>{
   if(!point)return;
   const rect=list.getBoundingClientRect();
   if(ghost)ghost.style.transform='translate('+ (point.clientX-offsetX)+'px,'+(point.clientY-offsetY)+'px)';
   if(point.clientX<rect.left-18||point.clientX>rect.right+18||point.clientY<rect.top-32||point.clientY>rect.bottom+32){setTarget(null);return;}
-  const x=Math.max(rect.left+3,Math.min(rect.right-3,point.clientX)),y=Math.max(rect.top+3,Math.min(rect.bottom-3,point.clientY));
-  let row=document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-layer-drop],[data-group-drop]');
-  if(!row||!list.contains(row)||!canDrop(row)){
-    const entries=Array.from(list.querySelectorAll<HTMLElement>('[data-layer-drop]')).filter(r=>r===source||canDrop(r));
-    const dist=(r:HTMLElement)=>{const b=r.getBoundingClientRect();return Math.abs(y-b.top-b.height/2);};
-    row=entries.sort((a,b)=>dist(a)-dist(b))[0];
-  }
-  setTarget(row&&row!==source&&list.contains(row)&&canDrop(row)?row:null);
+  // Hit-test the original layout, not animated rectangles: otherwise the
+  // displaced rows continuously change the drop target and jitter.
+  const y=Math.max(rect.top+3,Math.min(rect.bottom-3,point.clientY))-rect.top+list.scrollTop;
+  const candidates=layout.filter(e=>e.row===source||canDrop(e.row));
+  const row=candidates.reduce<{row:HTMLElement;top:number;height:number}|null>((best,e)=>!best||Math.abs(y-e.top-e.height/2)<Math.abs(y-best.top-best.height/2)?e:best,null)?.row??null;
+  setTarget(row&&row!==source&&row.isConnected&&canDrop(row)?row:null);
  };
  const scroll=()=>{
-  if(!point||active===null||!source.isConnected)return;
+  if(!point||active===null)return;
+  if(!source.isConnected){clear();return;}
   const rect=list.getBoundingClientRect(),y=point.clientY;
   if(point.clientX>=rect.left-18&&point.clientX<=rect.right+18){
    if(y<rect.top+30&&y>=rect.top-32)list.scrollTop-=8;
@@ -38,7 +52,7 @@ export function bindLayerReorder(
  };
  const clear=()=>{
   const row=target;active=null;point=null;setTarget(null);
-  ghost?.remove();ghost=null;cancelAnimationFrame(frame);source.classList.remove('layer-dragging');
+  ghost?.remove();ghost=null;cancelAnimationFrame(frame);source.classList.remove('layer-dragging');resetPreview();layout=[];
   return row;
  };
  let press:HTMLElement|null=null;
@@ -60,6 +74,8 @@ export function bindLayerReorder(
    ghost.className='studio-layer-ghost layer-entry';ghost.ariaHidden='true';ghost.inert=true;ghost.removeAttribute('data-layer-drop');
    ghost.style.width=r.width+'px';ghost.style.height=r.height+'px';
    const original=source.querySelectorAll('canvas');ghost.querySelectorAll('canvas').forEach((copy,i)=>{if(original[i])copy.getContext('2d')?.drawImage(original[i]!,0,0);});
+   const listTop=list.getBoundingClientRect().top,scrollTop=list.scrollTop;
+   layout=[...list.children].filter((e):e is HTMLElement=>e instanceof HTMLElement&&!!(e.dataset.layerDrop||e.dataset.groupDrop)).map(row=>{const r=row.getBoundingClientRect();return {row,top:r.top-listTop+scrollTop,height:r.height};});
    document.body.append(ghost);source.classList.add('layer-dragging');scroll();
   }else hit();
  });

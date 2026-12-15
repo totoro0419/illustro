@@ -56,7 +56,7 @@ const motifs={
   moveUp:'<path d="M5 6h14M12 20V9m-5 5 5-5 5 5"/>',
   moveDown:'<path d="M5 18h14M12 4v11m-5-5 5 5 5-5"/>',
   unlock:'<rect x="6" y="10" width="12" height="10" rx="2"/><path d="M9 10V7a3 3 0 0 1 6 0"/>',
-  clip:'<path d="M5 4h14v6H5zM5 14h14v6H5zM12 10v4m-2-2 2 2 2-2"/>',
+  clip:'<path d="M5 5h7a5 5 0 0 1 5 5v9m-5-5 5 5 5-5"/>',
   mask:'<rect x="3.5" y="4.5" width="17" height="15" rx="1"/><circle cx="12" cy="12" r="4.2" fill="currentColor" stroke="none"/>',
   group:'<path d="M3 7V5h7l2 2h9v13H3z"/><path d="M7 12h10m-10 4h7"/>',
   cut:'<circle cx="6.5" cy="6.5" r="3"/><circle cx="6.5" cy="17.5" r="3"/><path d="m9 8 12 12M9 16 21 4"/>',

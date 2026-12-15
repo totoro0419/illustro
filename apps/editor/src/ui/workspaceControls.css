@@ -168,3 +168,6 @@ body input[type=number]{caret-color:transparent}
 
 body .workspace-options [role=option] canvas[data-blend-sample]{width:96px!important;height:32px!important;object-fit:contain}
 body .workspace-options:has(canvas[data-blend-sample]) [role=option]{min-height:40px;gap:8px}
+
+body .workspace-options [role=option] canvas[data-blend-sample]{width:112px!important;height:64px!important;object-fit:contain}
+body .workspace-options:has(canvas[data-blend-sample]) [role=option]{min-height:68px;gap:8px}

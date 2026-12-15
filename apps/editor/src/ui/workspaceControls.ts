@@ -7,26 +7,46 @@ import './workspaceControls.css';
 
 let nextList = 0;
 const blendSamples=new Map<string,ImageData>();
+let catReference:{base:ImageData;overlay:ImageData}|undefined;
+function catLayers(){
+ if(catReference)return catReference;
+ const canvas=document.createElement('canvas');canvas.width=112;canvas.height=64;
+ const c=canvas.getContext('2d')!;
+ c.fillStyle='#a8c9c1';c.fillRect(0,0,112,64);
+ c.fillStyle='#dce5d1';c.beginPath();c.arc(56,32,28,0,Math.PI*2);c.fill();
+ // Hand-drawn, original cat reference: warm fur, cool ears, dark eyes,
+ // a pale muzzle and a neutral background. Every mode uses the same layers.
+ const shape=()=>{c.beginPath();c.moveTo(29,29);c.lineTo(27,7);c.quadraticCurveTo(28,4,32,8);c.lineTo(46,20);c.quadraticCurveTo(56,16,66,20);c.lineTo(80,8);c.quadraticCurveTo(84,4,84,9);c.lineTo(83,31);c.bezierCurveTo(94,55,72,61,56,61);c.bezierCurveTo(38,61,19,53,29,29);c.closePath();};
+ shape();const fur=c.createLinearGradient(29,10,80,60);fur.addColorStop(0,'#f5d28c');fur.addColorStop(.6,'#e7aa68');fur.addColorStop(1,'#b77f50');c.fillStyle=fur;c.fill();c.strokeStyle='#765443';c.lineWidth=1.4;c.stroke();
+ const triangle=(x:number,y:number,a:number,b:number,d:number,e:number)=>{c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.lineTo(d,e);c.closePath();c.fill();};
+ c.fillStyle='#d68c94';triangle(33,13,35,25,44,22);triangle(78,13,76,25,68,22);
+ c.fillStyle='#f9e4bc';c.beginPath();c.ellipse(56,47,21,11,0,0,Math.PI*2);c.fill();
+ c.fillStyle='#a57449';for(const x of [47,55,63]){c.beginPath();c.moveTo(x-3,21);c.quadraticCurveTo(x+2,32,x+3,24);c.closePath();c.fill();}
+ for(const x of [43,69]){c.fillStyle='#514844';c.beginPath();c.ellipse(x,36,5.4,7.5,0,0,Math.PI*2);c.fill();c.fillStyle='#fff2d8';c.beginPath();c.arc(x-1.7,33,1.8,0,Math.PI*2);c.fill();}
+ c.fillStyle='#b96c78';triangle(52,43,60,43,56,47);
+ c.strokeStyle='#765443';c.lineWidth=1.2;c.lineCap='round';c.beginPath();c.moveTo(56,46);c.lineTo(56,49);c.quadraticCurveTo(53,53,50,49);c.moveTo(56,49);c.quadraticCurveTo(60,53,63,49);
+ for(const side of [-1,1])for(let i=0;i<2;i++){c.moveTo(56+side*14,46+i*4);c.lineTo(56+side*29,43+i*7);}c.stroke();
+ const base=c.getImageData(0,0,112,64);
+ c.clearRect(0,0,112,64);c.save();shape();c.clip();
+ // Violet shadow on the right, golden light on the upper-left.
+ const shade=c.createLinearGradient(49,15,82,54);shade.addColorStop(0,'rgba(92,86,202,0)');shade.addColorStop(.45,'rgba(92,86,202,.72)');shade.addColorStop(1,'rgba(63,72,168,.87)');
+ c.fillStyle=shade;c.beginPath();c.moveTo(54,5);c.bezierCurveTo(47,29,65,35,47,64);c.lineTo(112,64);c.lineTo(112,0);c.closePath();c.fill();
+ const light=c.createRadialGradient(40,23,2,40,23,27);light.addColorStop(0,'rgba(255,208,69,.88)');light.addColorStop(1,'rgba(255,208,69,0)');c.fillStyle=light;c.fillRect(0,0,75,62);c.restore();
+ return catReference={base,overlay:c.getImageData(0,0,112,64)};
+}
 function blendSample(mode:(typeof LAYER_BLEND_MODES)[number]){
- const sample=document.createElement('canvas');sample.width=96;sample.height=32;sample.ariaHidden='true';sample.dataset.blendSample=mode;
+ const sample=document.createElement('canvas');sample.width=112;sample.height=64;sample.ariaHidden='true';sample.dataset.blendSample=mode;sample.dataset.previewArt='cat';
  const ctx=sample.getContext('2d')!;
  let img=blendSamples.get(mode);
  if(!img){
-  img=ctx.createImageData(96,32);
+  const {base,overlay}=catLayers();img=ctx.createImageData(112,64);img.data.set(base.data);
   const pixel=new Uint8ClampedArray(4),ink=new Uint8Array(4);
-  for(let y=0;y<32;y++)for(let x=0;x<96;x++){
-   const t=x/95,v=y/31;
-   // A constant set of dark, mid-tone and light backgrounds, with two
-   // overlapping colored shapes. Uncovered areas give a direct comparison.
-   pixel.set(t<1/3?[42,54,88,255]:t<2/3?[108,149,172,255]:[230,224,204,255]);
-   const curve=15+5*Math.sin(x/14);
-   if(Math.abs(y-curve)<9){
-    ink.set([238,Math.round(80+100*v),54,255]);blendArtworkPixel(pixel,0,ink,.88,{mode,space:'encoded',seed:1},x,y);
-   }
-   if(Math.abs(y-(10+5*Math.cos(x/12)))<4){
-    ink.set([86,178,225,255]);blendArtworkPixel(pixel,0,ink,.75,{mode,space:'encoded',seed:1},x,y);
-   }
-   img.data.set(pixel,(y*96+x)*4);
+  for(let y=0;y<64;y++)for(let x=0;x<112;x++){
+   const at=(y*112+x)*4,alpha=overlay.data[at+3]!/255;
+   if(alpha===0)continue;
+   pixel.set(base.data.subarray(at,at+4));ink.set(overlay.data.subarray(at,at+4));ink[3]=255;
+   blendArtworkPixel(pixel,0,ink,alpha,{mode,space:'encoded',seed:1},x,y);
+   img.data.set(pixel,at);
   }
   blendSamples.set(mode,img);
  }
@@ -138,7 +158,7 @@ function bindSelect(select: HTMLSelectElement) {
     const below = bottom - rect.bottom - 8;
     const above = rect.top - top - 8;
     const upwards = below < 220 && above > below;
-    const width = Math.min(right - left - 16, Math.max(rect.width,select.id==='layerBlendChoice'?254:190));
+    const width = Math.min(right - left - 16, Math.max(rect.width,(select.id==='layerBlendChoice'||select.dataset.layerBlendPreview==='true')?270:190));
     list.style.width = width + 'px';
     list.style.left = Math.max(left + 8, Math.min(rect.left, right - width - 8)) + 'px';
     list.style.maxHeight = Math.min(480,Math.max(32,(upwards ? above : below)-4)) + 'px';

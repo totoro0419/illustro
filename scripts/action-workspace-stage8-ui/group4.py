@@ -45,7 +45,9 @@ def check(browser,url,width,height,touch):
         opts=l(".workspace-options:popover-open [role=option]")
         expect(opts).to_have_count(25)
         expect(l(".workspace-options:popover-open canvas[data-blend-sample]")).to_have_count(25)
+        expect(l(".workspace-options:popover-open canvas[data-preview-art=cat]")).to_have_count(25)
         assert p.evaluate("new Set([...document.querySelectorAll('.workspace-options:popover-open canvas')].map(c=>c.toDataURL())).size>=20")
+        p.screenshot(path=f"evidence/group4-cat-{width}x{height}.png")
         opts.get_by_text("乗算",exact=True).click()
         expect(l("#layerBlendChoice")).to_have_value("multiply")
         p.click("#layerBlendMode")
@@ -62,16 +64,21 @@ def check(browser,url,width,height,touch):
         second.locator(".layer-row").scroll_into_view_if_needed()
         a=first.locator(".layer-row").bounding_box();b=second.locator(".layer-row").bounding_box()
         x=a["x"]+a["width"]/2;y=a["y"]+a["height"]/2;dy=b["y"]+b["height"]/2-y
+        def check_gap():
+            expect(l(".studio-layer-ghost")).to_be_visible()
+            expect(second).to_have_class(__import__("re").compile("layer-reorder-shift"))
+            p.wait_for_function("""id=>{const row=document.querySelector('[data-layer-drop="'+id+'"]');return row&&row.getBoundingClientRect().top<Number(row.dataset.originalTop)-10}""",arg=ids[1])
+        second.evaluate("e=>e.dataset.originalTop=String(e.getBoundingClientRect().top)")
         if touch:
             c=p.context.new_cdp_session(p)
             c.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":x,"y":y}]})
             for i in range(1,9):
                 c.send("Input.dispatchTouchEvent",{"type":"touchMove","touchPoints":[{"x":x,"y":y+dy*i/8}]})
-            expect(l(".studio-layer-ghost")).to_be_visible()
+            check_gap()
             c.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]});c.detach()
         else:
             p.mouse.move(x,y);p.mouse.down();p.mouse.move(x,y+dy,steps=8)
-            expect(l(".studio-layer-ghost")).to_be_visible()
+            check_gap()
             p.mouse.up()
         expect(rows.nth(0)).to_have_attribute("data-layer-drop",ids[1])
         expect(rows.nth(1)).to_have_attribute("data-layer-drop",ids[0])
