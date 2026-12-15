@@ -57,18 +57,44 @@ export class CanonicalTileStore{
     if(!b)throw Error('missing block');
     return typeof b.data==='number'&&b.length===256*256*4?{id,solid:b.data,length:b.length}:{id,bytes:unpack(b)};
   }
-  matches(id:BlockId,bytes:Uint8Array,encoding:RasterSampleEncoding){
-    const b=this.blocks.get(id);
-    if(!b||b.descriptor.sampleEncoding!==encoding||b.length!==bytes.length||bytes.byteOffset%4)return false;
-    const words=new Uint32Array(bytes.buffer,bytes.byteOffset,bytes.length/4);
-    if(typeof b.data==='number'){
-      for(let i=0;i<words.length;i++)if(words[i]!==b.data)return false;
-    }else{
-      if(b.data.byteOffset%4)return false;
-      const other=new Uint32Array(b.data.buffer,b.data.byteOffset,words.length);
-      for(let i=0;i<words.length;i++)if(words[i]!==other[i])return false;
+  // Compare in place before allocating a tile. Partial edges must match
+  // the zero padding produced by a full raster replacement as well.
+  classifyRGBA(id:BlockId|undefined,source:Uint32Array,start:number,stride:number,w:number,h:number){
+    const b=id&&this.blocks.get(id);
+    const eligible=b&&b.descriptor.sampleEncoding==='rgba.unorm8.v1'&&b.length===256*256*4;
+    const solid=eligible&&typeof b.data==='number'?b.data:undefined;
+    const mixed=eligible&&typeof b.data!=='number'&&b.data.byteOffset%4===0
+      ?new Uint32Array(b.data.buffer,b.data.byteOffset,b.length/4):null;
+    let same=!!mixed||solid!==undefined;
+    if(mixed){
+      for(let y=0;y<h;y++){
+        const at=start+y*stride,row=y*256;
+        let x=0;while(x<w&&source[at+x]===mixed[row+x])x++;
+        if(x!==w){same=false;break;}
+      }
+      if(same){
+        if(w!==256||h!==256){
+          for(let y=0;y<256;y++)for(let x=y<h?w:0;x<256;x++)if(mixed[y*256+x])return 'changed';
+        }
+        return 'shared';
+      }
+    }else if(solid!==undefined){
+      for(let y=0;y<h;y++){
+        const at=start+y*stride;
+        let x=0;while(x<w&&source[at+x]===solid)x++;
+        if(x!==w){same=false;break;}
+      }
+      if(same&&!solid)return 'empty';
     }
-    return true;
+    if(!same){
+      for(let y=0;y<h;y++,start+=stride){
+        let x=0;while(x<w&&!source[start+x])x++;
+        if(x!==w)return 'changed';
+      }
+      return 'empty';
+    }
+    if(w!==256||h!==256)return 'changed';
+    return 'shared';
   }
   // Source, destination and strides in RGBA pixels. No view of the canonical
   // buffer crosses the ownership boundary, even for a one-pixel read.

@@ -8,7 +8,7 @@ it('preserves native RGBA words and partial reads without keeping uniform byte b
  for(const rgba of [0,0x00ffabde,0x80402010,0xffffffff]){
   const bytes=new Uint8Array(new Uint32Array(256*256).fill(rgba).buffer),original=bytes.slice();
   const [id]=store.publishPrepared(store.prepareBatch([{bytes,descriptor:{sampleEncoding:'rgba.unorm8.v1',bounds:{x0:0,y0:0,x1:256,y1:256}}}]));
-  expect(store.matches(id!,original,'rgba.unorm8.v1')).toBe(true);
+  expect(store.classifyRGBA(id!,new Uint32Array(original.buffer),0,256,256,256)).toBe(rgba?'shared':'empty');
   const out=new Uint8Array(32).fill(17);
   store.copyRGBA(id!,out,1,4,254*256+254,2,2);
   expect(out.slice(20,28)).toEqual(original.slice(0,8));

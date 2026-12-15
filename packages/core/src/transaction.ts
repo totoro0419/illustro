@@ -533,18 +533,25 @@ export class DocumentTransaction{
     if(layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')throw new Error('対応していない画素形式です。');
     const working=new RasterWorkingSet(layer.surface,this.doc._internal(CORE_INTERNAL).store);
     const size=CANONICAL_TILE_SIZE;
+    const sourceWords=pixels.byteOffset%4===0
+      ?new Uint32Array(pixels.buffer,pixels.byteOffset,pixels.length/4):null;
+    const prior=replace&&this.rootValue.hasLayer(id)?this.rootValue.getLayer(id).surface:null;
     for(let tileY=0;tileY*size<documentHeight;tileY++){
       for(let tileX=0;tileX*size<documentWidth;tileX++){
         const width=Math.min(size,documentWidth-tileX*size),height=Math.min(size,documentHeight-tileY*size);
+        const key=tileKey(tileX,tileY);
+        if(sourceWords){
+          const old=prior?.tiles.get(key)?.baseBlockId;
+          const kind=working.store.classifyRGBA(old??undefined,sourceWords,(tileY*documentWidth+tileX)*size,documentWidth,width,height);
+          if(kind==='empty')continue;
+          if(kind==='shared'&&old){working.changed.set(key,old);continue;}
+        }
         const tile=new Uint8Array(size*size*4);
         for(let row=0;row<height;row++){
           const offset=((tileY*size+row)*documentWidth+tileX*size)*4;
           tile.set(pixels.subarray(offset,offset+width*4),row*size*4);
         }
-        const words=new Uint32Array(tile.buffer);
-        let k=0;
-        while(k<words.length&&!words[k])k++;
-        if(k<words.length)working.changed.set(tileX+','+tileY,tile);
+        if(sourceWords||tile.some(value=>value!==0))working.changed.set(key,tile);
       }
     }
     if(working.changedTileCount||replace){

@@ -1,12 +1,16 @@
+import type {BlockId} from '../ids';
 import {CanonicalTileStore} from './store';
 import {CANONICAL_TILE_SIZE,RasterSurfaceManifest,tileByteLength,tileKey,type TileKey} from './surface';
 
 export class RasterWorkingSet{
-  readonly changed=new Map<TileKey,Uint8Array>();
+  readonly changed=new Map<TileKey,Uint8Array|BlockId>();
   constructor(readonly base:RasterSurfaceManifest,readonly store:CanonicalTileStore){}
   get changedTileCount(){return this.changed.size;}
   editTile(x:number,y:number,edit:(bytes:Uint8Array)=>void){
     const key=tileKey(x,y);let bytes=this.changed.get(key);
+    if(typeof bytes==='string'){
+      bytes=this.store.readCopy(bytes);this.changed.set(key,bytes);
+    }
     if(!bytes){const value=this.base.getValue(x,y);if(value?.mutations.length)throw new Error('strict materialization required before direct byte edit');
       bytes=value?.baseBlockId?this.store.readCopy(value.baseBlockId):new Uint8Array(tileByteLength(this.base.descriptor.sampleEncoding));this.changed.set(key,bytes);}
     edit(bytes);

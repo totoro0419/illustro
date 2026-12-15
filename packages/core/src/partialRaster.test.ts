@@ -100,3 +100,29 @@ it('transfers only mutable copies and can retry after detachment or a later edit
  expect(saved.readPixel(id,300,0)).toEqual([63,63,63,63]);
  expect(d.readPixel(id,0,0)).toEqual([255,1,1,255]);
 });
+
+it('keeps aligned, unaligned, transparent RGB and trimmed snapshot edges exact',()=>{
+ const d=new CoreDocument({width:257,height:257}),id=d.defaultRasterLayerId;
+ const full=new Uint8Array(257*257*4).fill(17);
+ full.fill(0,-4);full[full.length-4]=127;
+ const write=(bytes:Uint8Array)=>{
+  const tx=d.begin('replace');tx.replaceLayerRaster(id,bytes);
+  const r=tx.commit();
+  expect(d.readBaseRasterPixels(id).every((v,i)=>v===bytes[i])).toBe(true);
+  return r;
+ };
+ const first=write(full);
+ expect(write(full).changedBlockIds).toHaveLength(0);
+ full[full.length-4]=64;
+ const last=write(full);
+ expect(last.changedBlockIds).toHaveLength(1);
+ const patch=d.rasterTransition(last.revision.parentIds[0]!,last.revision.id);
+ expect(patch?.tiles.map(t=>t.key)).toEqual(['2,2']);
+ expect(patch?.tiles[0]?.pixels[0]).toBe(64);
+ expect(d.rasterTransition(first.revision.id,last.revision.id)).toBeUndefined();
+ const odd=new Uint8Array(full.length+1).subarray(1);
+ odd.set(full);write(odd);
+ const erase=write(new Uint8Array(full.length));
+ expect(erase.changedBlockIds).toHaveLength(0);
+ d.undo();expect(d.readPixel(id,256,256)).toEqual([64,0,0,0]);
+});
