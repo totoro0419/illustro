@@ -83,3 +83,20 @@ it('keeps unchanged snapshot IDs across commits and recovery, including an erase
  expect(reopened.readBaseRasterPixels(id).every((v,i)=>v===pixels[i])).toBe(true);
  reopened.undo();expect(reopened.readPixel(id,512,0)).toEqual([177,177,177,177]);
 });
+
+it('transfers only mutable copies and can retry after detachment or a later edit',()=>{
+ const d=new CoreDocument({width:512,height:256}),id=d.defaultRasterLayerId;
+ const image=new Uint8Array(512*256*4).fill(63);
+ image[0]=111;
+ const tx=d.begin('mixed and flat');tx.replaceLayerRaster(id,image);
+ const packet=d.captureRecoveryPacket(tx.commit().persistence),snap=d.capturePersistenceSnapshot();
+ const copies=[...d.blockTransfers(packet)];
+ expect(copies.filter(c=>'solid' in c)).toHaveLength(1);
+ for(const item of copies)if('bytes' in item)(globalThis as unknown as { structuredClone: (v: Uint8Array, o: {transfer: ArrayBuffer[]}) => unknown }).structuredClone(item.bytes,{transfer:[item.bytes.buffer as ArrayBuffer]});
+ const next=d.begin('later edit');next.setPixel(id,0,0,[255,1,1,255]);next.commit();
+ const retry=new Map([...d.blockTransfers(snap)].map(block=>[block.id,'bytes' in block?block.bytes:new Uint8Array(new Uint32Array(block.length/4).fill(block.solid).buffer)]));
+ const saved=CoreDocument.restore({snapshot:snap,blockPayloads:retry});
+ expect(saved.readPixel(id,0,0)).toEqual([111,63,63,63]);
+ expect(saved.readPixel(id,300,0)).toEqual([63,63,63,63]);
+ expect(d.readPixel(id,0,0)).toEqual([255,1,1,255]);
+});

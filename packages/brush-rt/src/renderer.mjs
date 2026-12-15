@@ -1112,7 +1112,7 @@ function clipTextureGpu(b,e,key,input){
  return base;
 }
 // Preserve the original bottom-to-top RGBA8 rounding. A cache entry is
-// the actual framebuffer immediately before the final layer, not a regrouping.
+// the actual framebuffer between layers. Never regroup or round a second time.
 // Plain, stable layers only. Texture handles alone are not content identities.
 function lowerStack(b,key,layers,diag){
  if(b.hasIsolation||b.overlayHoldIds?.size)return {layers};
@@ -1124,27 +1124,42 @@ function lowerStack(b,key,layers,diag){
  }
  if(start>0)layers=layers.slice(start);
  if(layers.length<4||!b.unified)return {layers};
- const lower=layers.slice(0,-1);
- if(!lower.every(plain))return {layers};
+ // Cache up to three exact prefix boundaries. A live dab, a masked layer
+ // or a blend can still consume a stable prefix below it.
+ const firstUnsafe=layers.findIndex(e=>!plain(e));
+ const end=Math.min(layers.length-1,firstUnsafe<0?layers.length:firstUnsafe);
+ if(end<3)return {layers};
  const cache=b.lowerCache??=new Map(),g=b.gl;
  const [x,top,w,h]=tileViewport(key,b.width,b.height,b.width,b.height),y=b.height-top-h;
  if(!w||!h)return {layers};
- const previous=cache.get(key);
- const inputs=lower.map(e=>e.t.contentVersion??={});
- if(previous&&previous.inputs.length===inputs.length&&lower.every((e,i)=>
-  previous.inputs[i]===inputs[i]&&previous.opacity[i]===e.opacity)){
-  cache.delete(key);cache.set(key,previous);
+ const depths=[end];
+ for(let d=4;d<=end-3;d*=2)depths.splice(1,0,d);
+ depths.length=Math.min(depths.length,3);
+ const inputs=layers.slice(0,end).map(e=>e.t.contentVersion??={});
+ const pending=new Map();
+ let resume=0;
+ for(const d of depths){
+  const id=key+':'+d,previous=cache.get(id);
+  if(!previous||!previous.inputs.every((v,i)=>v===inputs[i]&&previous.opacity[i]===layers[i].opacity)){
+   pending.set(layers[d],{id,d});
+   continue;
+  }
+  cache.delete(id);cache.set(id,previous);
   g.bindFramebuffer(g.READ_FRAMEBUFFER,previous.image.f);
   g.bindFramebuffer(g.DRAW_FRAMEBUFFER,b.liveTarget.f);
   g.blitFramebuffer(0,0,w,h,x,y,x+w,y+h,g.COLOR_BUFFER_BIT,g.NEAREST);
   g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);
   diag.lowerHits=(diag.lowerHits??0)+1;
-  return {layers:layers.slice(-1)};
+  resume=d;break;
  }
- return {layers,save(){
-  let image=previous?.image;
-  cache.delete(key);
-  if(!image&&cache.size>=64){
+ return {layers:resume?layers.slice(resume):layers,save:pending.size?entry=>{
+  const boundary=pending.get(entry);
+  if(!boundary)return;
+  const {id,d}=boundary;
+  let image=cache.get(id)?.image;
+  cache.delete(id);
+  // Shared 9 MiB LRU across all depths and coordinates.
+  if(!image&&cache.size>=144){
    const oldest=cache.keys().next().value;
    image=cache.get(oldest).image;cache.delete(oldest);
   }
@@ -1153,8 +1168,8 @@ function lowerStack(b,key,layers,diag){
   g.bindFramebuffer(g.DRAW_FRAMEBUFFER,image.f);
   g.blitFramebuffer(x,y,x+w,y+h,0,0,w,h,g.COLOR_BUFFER_BIT,g.NEAREST);
   g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);
-  cache.set(key,{inputs,opacity:lower.map(e=>e.opacity),image});
- }};
+  cache.set(id,{inputs:inputs.slice(0,d),opacity:layers.slice(0,d).map(e=>e.opacity),image});
+ }:null};
 }
 function renderSparseGl(b,states,dirty,diag){
  if(!prepareSparseMemory(b,states,dirty,diag))return;
@@ -1180,7 +1195,7 @@ function renderSparseGl(b,states,dirty,diag){
   let depth=0;
   const {layers,save}=lowerStack(b,key,sparseLayers(b,key),diag);
   for(const entry of b.hasIsolation?isolationTransitions(layers):layers){
-   if(save&&entry===layers.at(-1))save();
+   if(save)save(entry);
    if(entry.group){
     depth=entry.depth+(entry.group==='open'?1:0);
     writeIsolationGl(b,key,entry.group,entry.depth);continue;

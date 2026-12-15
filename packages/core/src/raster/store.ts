@@ -55,7 +55,7 @@ export class CanonicalTileStore{
   transferCopy(id:BlockId):{id:string;solid:number;length:number}|{id:string;bytes:Uint8Array}{
     const b=this.blocks.get(id);
     if(!b)throw Error('missing block');
-    return typeof b.data==='number'?{id,solid:b.data,length:b.length}:{id,bytes:b.data.slice()};
+    return typeof b.data==='number'&&b.length===256*256*4?{id,solid:b.data,length:b.length}:{id,bytes:unpack(b)};
   }
   matches(id:BlockId,bytes:Uint8Array,encoding:RasterSampleEncoding){
     const b=this.blocks.get(id);

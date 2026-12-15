@@ -278,11 +278,19 @@ export class DrawingSessionPort {
    selection={id:this.previewMaskId,width,height,...(reused?{}:{alpha})};
   }
   const id=this.id+1;this.id+=9;this.active={id,count:0,token:'stroke:'+id};
-  if(this.renderer.backend.viewTransform)this.renderer.send('view',this.renderer.backend.viewTransform);
+  // Normal unified navigation already forwarded this transform. Avoid
+  // drawing the blank viewport again ahead of the first dab.
+  const view=this.renderer.backend.viewTransform;
+  if(view&&(!this.renderer.unified||this.renderer.viewportScene.active||view[12]>.5||view[14]>.5))this.renderer.send('view',view);
   this.renderer.send('begin',{preset,fast,context,surfaceKey,id,showPreview:showPreview!==false,selection});
   return id;
  }
- accept(sample){if(!this.active)return;this.pending.push(sample);this.active.count++;this.rawAccepted++;}
+ accept(sample){
+  if(!this.active)return;
+  this.pending.push(sample);this.active.count++;this.rawAccepted++;
+  // Start the overlay in this input task. Batch subsequent points as before.
+  if(this.active.count===1&&this.renderer.unified){this.predicted=[];this.flush();}
+ }
  predictions(samples){this.predicted=samples;this.browserPredictions+=samples.length;}
  flush(){if(!this.active||!this.pending.length)return;this.renderer.send('samples',{samples:this.pending,predictions:this.predicted??[],prediction:this.prediction});this.pending=[];}
  frame(){this.flush();return this.renderer.frame();}

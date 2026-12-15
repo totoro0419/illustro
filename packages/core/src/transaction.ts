@@ -351,10 +351,10 @@ export class DocumentTransaction{
       seen.add(tile.key);
     }
     if(seen.size!==expected.size)throw Error('隣り合う区画の画素が不足しています。');
-    const cleared=layer.surface.tiles.edit();
-    for(const key of blocks)cleared.set(key,Object.freeze({baseBlockId:null,mutations:Object.freeze([])}));
-    const working=new RasterWorkingSet(new RasterSurfaceManifest(layer.surface.descriptor,cleared.commit()),this.doc._internal(CORE_INTERNAL).store);
-    for(const key of blocks){const [x,y]=parseTileKey(key);working.editTile(x,y,bytes=>bytes.fill(0));}
+    // Every in-bounds child is supplied. Start from owned zeroed storage,
+    // with no temporary manifest or read of the overwritten parent block.
+    const working=new RasterWorkingSet(layer.surface,this.doc._internal(CORE_INTERNAL).store);
+    for(const key of blocks)working.changed.set(key,new Uint8Array(T*T*4));
     for(const {key,pixels} of tiles){
       const [x,y]=key.split(',').map(Number),cx=Math.floor(x!/2),cy=Math.floor(y!/2);
       const localX=x!%2*size,localY=y!%2*size,w=Math.min(size,width-x!*size),h=Math.min(size,height-y!*size);

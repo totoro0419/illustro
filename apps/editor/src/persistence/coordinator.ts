@@ -29,6 +29,20 @@ type Pending=Readonly<{selectedLayerId:LayerId;name:string;packet:CoreRecoveryPa
 type SaveAttachments=()=>((root:CoreDocument['root'])=>Promise<readonly PortableSectionInput[]>);
 type AnyWindow=Window&typeof globalThis&{showSaveFilePicker?:(options?:unknown)=>Promise<unknown>};
 
+// The snapshot pins immutable block IDs. Yield between bounded batches,
+// preserving the original revision even when drawing continues during save.
+async function prepareBlocks(doc:CoreDocument,state:Parameters<CoreDocument['blockTransfers']>[0]){
+  const blocks=[],transfer:ArrayBuffer[]=[];
+  let since=performance.now();
+  for(const item of doc.blockTransfers(state)){
+    blocks.push(item);
+    if('bytes' in item)transfer.push(item.bytes.buffer as ArrayBuffer);
+    if(blocks.length%8===0&&performance.now()-since>5){
+      await new Promise<void>(resolve=>setTimeout(resolve,0));since=performance.now();
+    }
+  }
+  return {blocks,transfer};
+}
 export class PersistenceCoordinator{
   private destroyed=false;private workerFailure:Error|null=null;private navigationSequence=0;private navigationPending=0;
   private readonly navigationBarrier=new NavigationBarrier();
@@ -49,9 +63,9 @@ export class PersistenceCoordinator{
   get state(){return this.stateValue;}get preservedData(){return this.preserved;}
   async initialize(controller:Readonly<{document:CoreDocument;selectedLayerId:LayerId}>,savedRevision:RevisionId|null=null,preserved?:PreservedPortableData,recovered=false,selection:SelectionRect|null=null){
     // A previous document's Undo/Redo head write must not cross this switch.
-    await this.flushPrepared();this.queue=[];this.controller=controller;this.preserved=preserved;this.selection=selection;const document=controller.document,snapshot=document.capturePersistenceSnapshot(),blocks=[...document.persistenceBlockPayloads(snapshot)].map(([id,bytes])=>({id,bytes}));
+    await this.flushPrepared();this.queue=[];this.controller=controller;this.preserved=preserved;this.selection=selection;const document=controller.document,snapshot=document.capturePersistenceSnapshot(),{blocks,transfer}=await prepareBlocks(document,snapshot);
     const storageReady=this.storageStatus(true);
-    const result=await this.request('init',{documentId:document.root.documentId,writerEpochId:document.writerEpochId,snapshot,blocks,savedRevisionId:savedRevision},blocks.map(x=>x.bytes.buffer as ArrayBuffer)) as any;
+    const result=await this.request('init',{documentId:document.root.documentId,writerEpochId:document.writerEpochId,snapshot,blocks,savedRevisionId:savedRevision},transfer) as any;
     const storage=await storageReady;
     this.patch({currentRevision:document.head,savedRevision,protectedThrough:String(result.protectedThrough??'0'),backend:String(result.backend??'unknown'),recovered,
       storagePersisted:storage.persisted,storageUsage:storage.usage,storageQuota:storage.quota,storageError:null,queueLength:0,protectionPending:false,saving:false,
@@ -151,7 +165,7 @@ export class PersistenceCoordinator{
       const attachments=this.saveAttachmentProvider?.();
       const saveRevision=pending?await pending:requestedRevision;
       const captureStart=performance.now(),snapshot=document.captureSaveSnapshot(saveRevision,requestedThrough),
-        snapshotCaptureMs=performance.now()-captureStart,blockEntries=[...document.persistenceBlockPayloads(snapshot)].map(([id,bytes])=>({id,bytes})),
+        snapshotCaptureMs=performance.now()-captureStart,
         generationId=crypto.randomUUID(),createdAt=Date.now();
       const destination=picker?await picker:null;
       if(destination?.error)throw destination.error;
@@ -172,7 +186,7 @@ export class PersistenceCoordinator{
           return true;
         }),...extras]
       };
-      const transfer=blockEntries.map(x=>x.bytes.buffer as ArrayBuffer);
+      const {blocks:blockEntries,transfer}=await prepareBlocks(document,snapshot);
       report?.('作品を変換・検査中');
       const raw=await this.request('encode-save',{snapshot,blocks:blockEntries,selectedLayerId,generationId,createdAt,preserved,selection},transfer) as {bytes:Uint8Array};
       const bytes=raw.bytes;
@@ -221,8 +235,7 @@ export class PersistenceCoordinator{
       // Keep the immutable revision references in the retry queue. Materialize
       // transferable bytes only once, on admission to the storage worker.
       try{
-        const blocks=item.document.recoveryTransfers(item.packet);
-        const transfers=blocks.flatMap(x=>'bytes' in x?[x.bytes.buffer as ArrayBuffer]:[]);
+        const {blocks,transfer:transfers}=await prepareBlocks(item.document,item.packet);
         const result=await this.request('protect',{selectedLayerId:item.selectedLayerId,name:item.name,packet:item.packet,blocks,supportedAlgorithms:item.supportedAlgorithms,previewLayers:item.previewLayers},transfers) as any;this.applyStorage(result.storage);this.patch({protectedThrough:String(result.protectedThrough??this.stateValue.protectedThrough),backend:String(result.backend??this.stateValue.backend),lastProtectionTime:Date.now(),storageError:null});}
       catch(error){this.queue.unshift(item);this.patch({storageError:message(error),protectionPending:true});break;}this.patch({queueLength:this.queue.length,protectionPending:this.queue.length>0});}}finally{this.patch({queueLength:this.queue.length,protectionPending:this.queue.length>0});}})();
     this.activeDrain=run;try{await run;}finally{if(this.activeDrain===run)this.activeDrain=null;if(this.queue.length&&!this.stateValue.storageError)this.schedule();}

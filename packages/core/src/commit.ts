@@ -15,7 +15,7 @@ export function commitTransaction(tx:DocumentTransaction):CommitReceipt{
   // A snapshot replaces the manifest, but unchanged blocks already exist
   // in its parent. Only newly owned bytes enter the persistence handoff.
   const reuse=new Map<typeof all[number],BlockId>();
-  if(v.slots.some(slot=>slot.type==='working'&&slot.replace)){
+  if(!v.slots.some(slot=>slot.type==='dimensions')&&v.slots.some(slot=>slot.type==='working'&&slot.replace)){
     for(const item of all){
       if(!v.root.hasLayer(item.layerId))continue;
       const layer=v.root.getLayer(item.layerId),prior=layer.surface.tiles.get(item.key)?.baseBlockId;
