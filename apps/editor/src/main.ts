@@ -1833,7 +1833,7 @@ function queueLatestCommit(){
     return {kind:'stroke',records:brushes.map(operation=>operation.parameters.strokeRecord as StrokeRecord)};
   });
 }
-function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();renderLayers();updateHistoryButtons();updateQa();inputFreezeTrace?.mark('committed-ui:end');},reason=>{if(reason!=='view'&&reason!=='view-command')updatePersistenceDisplay();updateViewControls();redrawCrop();if(reason==='view'||reason==='view-command')scheduleViewSave(drawing);if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();updateQa();},backendOverride,(rgba,phase,point)=>{
+function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();renderLayers();updateHistoryButtons();updateQa();inputFreezeTrace?.mark('committed-ui:end');fillPanel?.afterStroke();},reason=>{if(reason!=='view'&&reason!=='view-command')updatePersistenceDisplay();updateViewControls();redrawCrop();if(reason==='view'||reason==='view-command')scheduleViewSave(drawing);if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();updateQa();},backendOverride,(rgba,phase,point)=>{
  if(phase==='cancel'){byId('colorSampleLoupe').hidden=true;foreground.cancel();if(releasedColorHold)restoreDrawingTool();return;}
  if(!rgba||rgba.length<4||rgba[3]===0){if(phase==='commit'){foreground.cancel();byId('status').textContent='透明な場所からは色を取得できません。';if(!holdingColorKey&&selectedTool==='eyedropper')restoreDrawingTool();}return;}
  const alpha=(rgba[3]??0)/255,fromComposite=(byId<HTMLSelectElement>('colorSampleSource').value==='composite');
@@ -5786,7 +5786,7 @@ async function collectFillMask(mask:LayerMask,width:number,height:number,valid:(
 }
 // One same-layer line reference. Never substitute it for explicit colour
 // matching, another document, a transformed layer or a different surface.
-let fillLines:{surface:object;source:Uint8Array}|undefined;
+const fillLines=new WeakMap<CoreDocument,{surface:object;source:Uint8Array}>();
 fillPanel=installFillPanel(byId('documentBoxBody'),{
   onContextChanged:updateContextBar,
   drawing:()=>documentReady?surface:null,
@@ -5843,6 +5843,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     // The raw target is already the exact reference on a plain active layer.
     const reuse=target&&mode==='active'&&revision===head&&sourceIds.length===1&&sourceIds[0]===layer.id&&
       layer.opacity===1&&!layer.vectorMask?.enabled&&!layer.clipSourceId&&!layer.blend&&!root.groupsForLayer(layer.id).length;
+    const priorLines=fillLines.get(artwork);
     const source=reuse&&target?target:await readFillReference(artwork,revision,mode,sourceIds);
     if(needTarget&&destination==='active'&&!target)throw Error('塗りつぶしに必要な画像を取得できません。');
     const valid=()=>surface===drawing&&controller.document===artwork&&artwork.head===head&&
@@ -5868,7 +5869,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
       width,height,source,target,selection,targetMask,alphaLocked:destination==='active'&&!!layer.alphaLocked,valid,canAdjust,
       select:mask=>c06Selection?.replaceActive(mask),
       patchable:!!target&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1',
-      ...(reuse&&fillLines?.surface===layer.surface?{lineSource:fillLines.source}:{}),
+      ...(reuse&&priorLines?.surface===layer.surface?{lineSource:priorLines.source}:{}),
       apply:async(pixels,color,hints,patch,lines,opaque)=>{
         await withClipboardAccess(async()=>{
         if(applied?!canAdjust():!valid())throw Error('作品が変わったため塗りを取り消しました。');
@@ -5885,7 +5886,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(performance.getEntriesByName('illustro-profile').length)
           performance.measure('fill-stage-and-commit',{start:measure});
         if(delta)drawing.rememberRasterChange(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
-        if(reuse&&lines)fillLines={surface:artwork.root.getLayer(id).surface,source:lines};
+        if(reuse&&lines)fillLines.set(artwork,{surface:artwork.root.getLayer(id).surface,source:lines});
         controller.selectLayer(id);applied={revision:receipt.revision.id,id};
         if(opaque)drawing.presentCommittedFill(opaque,color);
         return 'edit';

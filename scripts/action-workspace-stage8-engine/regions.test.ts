@@ -1,4 +1,5 @@
 // node_modules/.bin/vitest run scripts/action-workspace-stage8-engine/regions.test.ts
+import {appendFileSync} from 'node:fs';
 import {it,expect} from 'vitest';
 import {LineIndex} from '../../apps/editor/src/fill/lineIndex';
 import {buildRegions,fillMask,colorMask,type FillSettings} from '../../apps/editor/src/fill/pixels';
@@ -38,6 +39,6 @@ it('compares whole-image, 128 and 256 on the same 4000px line drawing',()=>{
   if(side)index.update(a,15,0,[Math.floor(1400/side)*index.columns+Math.floor(1800/side)]);
   else buildRegions(a,w,w,15,0,[],true);
   const end=now();
-  console.log(JSON.stringify({side,rep,prepare:ready-start,select:selected-ready,paint:painted-selected,merge:merged-door,split:end-split,rectangles:runs?runs.length/5:null,selectedPixels:799*799}));
+  if(process.env.REGION_LOG)appendFileSync(process.env.REGION_LOG,JSON.stringify({side,rep,prepare:ready-start,select:selected-ready,paint:painted-selected,merge:merged-door,split:end-split,rectangles:runs?runs.length/5:null,selectedPixels:799*799})+'\n');
  }
 },120000);

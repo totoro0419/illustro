@@ -39,6 +39,18 @@ export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs
  const visited=new Set<number>();
  for(const [id,list] of jobs){
   const u=id%cols,v=Math.floor(id/cols),x=u*size,y=v*size,key=u+','+v;
+  const first=list[0]!;
+  const full=list.length===1&&!locked&&s.opacity===1&&runs[first+4]===255&&runs[first]!<=x&&runs[first+1]!<=y&&
+   runs[first]!+runs[first+2]!>=x+size&&runs[first+1]!+runs[first+3]!>=y+size;
+  if(full){
+   const value=s.erase?0:ink,old=tile(key,read(base,width,height,x,y));
+   if(old.solid===value)continue;
+   let pixels=solids.get(value);
+   if(!pixels){pixels=new Uint8Array(new Uint32Array(size*size).fill(value).buffer);solids.set(value,pixels);}
+   previous.push(old);next.push({key,pixels,solid:value});
+   visited.add(id);changed.push(key);blocks.add((v&~1)*cols+(u&~1));
+   continue;
+  }
   const before=read(base,width,height,x,y),after=before.slice(),bytes=new Uint8ClampedArray(after.buffer);
   for(const i of list){
    const start=Math.max(0,runs[i]!-x),end=Math.min(size,runs[i]!+runs[i+2]!-x),a=runs[i+4]!*s.opacity/255;

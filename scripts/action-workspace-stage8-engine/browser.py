@@ -167,6 +167,28 @@ def run(b,url,n):
    assert before.tobytes()==png().tobytes()
    print('restored original pixels')
    return
+  if mode=='routes':
+   tool('smartFill')
+   panel=l('[data-tool-panel=smartFill]')
+   trigger=panel.locator('label:has-text("塗る範囲") .workspace-choice')
+   expect(trigger).to_contain_text('線画から自動判定')
+   def choose(text):
+    trigger.click();p.get_by_role('option',name=text,exact=True).click()
+    expect(trigger).to_contain_text(text)
+   def tap(x):
+    prior=l('#canvas').get_attribute('data-revision-id')
+    p.mouse.click(x,400)
+    expect(l('#canvas')).not_to_have_attribute('data-revision-id',prior)
+    expect(panel).to_have_attribute('aria-busy','false')
+   choose('同じ色');tap(420);colour=png()
+   history('undo');assert png().tobytes()==before.tobytes()
+   choose('線画から自動判定');tap(420);first=png()
+   tap(630);second=png()
+   assert first.tobytes()!=second.tobytes()
+   history('undo');assert first.tobytes()==png().tobytes()
+   history('redo');assert second.tobytes()==png().tobytes()
+   print('explicit color, switch to automatic, two same-layer fills and exact history',colour.getbbox())
+   return
   if mode not in ('effects','reedit'):
    fill('tap',[(425,400)])
    fill('cross',[(420,400),(630,400)])

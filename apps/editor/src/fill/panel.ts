@@ -228,7 +228,7 @@ export function installFillPanel(host:HTMLElement,api:{
     api.onContextChanged?.();
     const available=sourceAvailable(),usable=graphUsable();
     analysisState.textContent=analyzing?'解析中…':analysisError?'⚠ 解析エラー '+analysisError:
-      !currentGraph?'○ 未解析':!usable?'⚠ 無効。境界と領域の両方がある線画を指定してください。':
+      !currentGraph?method.value==='auto'?'線画を自動で判定します':'○ 未解析':!usable?'⚠ 無効。境界と領域の両方がある線画を指定してください。':
       !available?'⚠ 保存済みの領域が変更されました。使う版を選び直してください。':
       !confirmed?'○ 確定待ち。問題箇所を確認できます。':
       capture&&!capture.referenceValid()?'△ 元の線画は変更済み。塗りは確定した版を使用します。':
@@ -419,6 +419,30 @@ export function installFillPanel(host:HTMLElement,api:{
     gestureEpoch++;endLiveGesture?.();endLiveGesture=null;
     gesture?.setCanvasEditGesture(null);gesture=null;
   }
+  let idleTimer=0;
+  // A brush commit schedules no read on the stroke path. Only after a pause,
+  // recheck input, target, document and settings before preparing a plain layer.
+  function afterStroke(){
+    clearTimeout(idleTimer);
+    if(method.value!=='auto'||reference.value!=='active'||destination.value!=='active')return;
+    const drawing=api.drawing(),id=api.targetId();
+    if(!drawing)return;
+    const ready=()=>drawing===api.drawing()&&api.targetId()===id&&!drawing.busy&&!drawing.inputActive&&
+      !drawing.hasPendingStrokes&&!gesture&&!directRunning&&!running&&method.value==='auto'&&
+      reference.value==='active'&&destination.value==='active'&&!document.hidden;
+    idleTimer=window.setTimeout(()=>{
+      const warm=async()=>{
+        if(!ready())return;
+        try{
+          const frame=await read(true,undefined,true);
+          if(!frame.valid()||!ready())return;
+          await runFill({type:'prepare-lines',source:frame.lineSource??frame.source,width:frame.width,height:frame.height,settings:settings()});
+        }catch{/* Interaction will obtain a fresh reference if needed. */}
+      };
+      if('requestIdleCallback' in window)window.requestIdleCallback(()=>void warm());
+      else void warm();
+    },750);
+  }
   function onCanvas(label:string,complete:(points:readonly Point[],prepared:FillCapture|undefined,current:()=>boolean)=>Promise<void>,closed=false,traceColor='#ffb742',liveFill=false,asSelection=false,repeatDirect=false){
     stopGesture();
     const epoch=gestureEpoch;
@@ -438,7 +462,7 @@ export function installFillPanel(host:HTMLElement,api:{
     const calculate=async()=>{
       if(!context||!latestPoints.length||inFlight||!sourceValid()||abort.signal.aborted)return;
       const request=version,points=latestPoints;
-      const resolved=asSelection||method.value!=='auto'?null:interpretFill(points,intent,drawing?.viewState?.zoom??1);
+      const resolved=method.value!=='auto'?null:interpretFill(points,intent,drawing?.viewState?.zoom??1);
       const options=gestureOptions(resolved,intent);
       inFlight=true;
       try{
@@ -518,7 +542,7 @@ export function installFillPanel(host:HTMLElement,api:{
         const completedEpoch=gestureEpoch;
         if(points.length)void work(()=>complete(points,reusable,()=>completedEpoch===gestureEpoch&&drawing===api.drawing()));
       }});
-    if(previewColor&&method.value==='auto'&&!asSelection){
+    if(previewColor&&method.value==='auto'&&!asSelection&&!lastFill?.source.canAdjust()){
       previewTimer=window.setTimeout(()=>prepare(true),0);
     }
     function prepare(warm=false){
@@ -614,7 +638,7 @@ export function installFillPanel(host:HTMLElement,api:{
       throw Error('塗る作品と解析した線画の版が一致しません。');
     lastFill=null;
     candidate={source,points,asSelection,
-      ...(method.value==='auto'&&!asSelection?{intent,zoom:api.drawing()?.viewState?.zoom??1}:{}),excluded:[],included:[],
+      ...(method.value==='auto'?{intent,zoom:api.drawing()?.viewState?.zoom??1}:{}),excluded:[],included:[],
       ...(usesRegions()&&currentGraph?{savedGraph:currentGraph,manual:manuals.get(source.key)??[]}:{} )};
     await refreshCandidate();
   }
@@ -1138,7 +1162,7 @@ export function installFillPanel(host:HTMLElement,api:{
       nextGap.scrollIntoView({block:'center'});
     });
   }
-  return {repair,reinterpret,takeArea,intent:()=>method.value==='auto'?intent:null,
+  return {afterStroke,repair,reinterpret,takeArea,intent:()=>method.value==='auto'?intent:null,
     apply:()=>work(applyCandidate),cancel:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;
       if(directRunning)dropQueuedFills('塗りを中止しました。');paint();sync();armFill();},
     context:()=>context,focusReference:()=>{panel.open=true;reference.focus();},refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();void work(armFill);},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
