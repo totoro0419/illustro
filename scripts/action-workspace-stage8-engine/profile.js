@@ -55,6 +55,17 @@ Worker.prototype.postMessage=function(data,...rest){
 }
 // Count one acknowledged document install per operation. Keep unrelated
 // thumbnail, stroke and warmup work out of the pointer-to-display interval.
+for(const name of ['undo','redo']){
+ let start=0
+ addEventListener('click',event=>{
+  if(event.target.closest?.('#'+name))start=performance.now()
+ },true)
+ new MutationObserver(()=>{
+  if(start&&document.getElementById(name)?.getAttribute('aria-busy')==='false'){
+   add('historyReady',performance.now()-start);start=0
+  }
+ }).observe(document,{subtree:true,attributes:true,attributeFilter:['aria-busy']})
+}
 let restoreAt=0,down=0,up=0
 const recordPost=Worker.prototype.postMessage
 Worker.prototype.postMessage=function(data,...rest){

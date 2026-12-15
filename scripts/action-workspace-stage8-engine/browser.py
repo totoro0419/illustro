@@ -36,9 +36,9 @@ def run(b,url,n):
   c('#studioExport')
   with p.expect_download() as d:c('#exportRun')
   with Image.open(d.value.path()) as im:return im.convert('RGBA')
- def displayed(label):
+ def displayed(label,page=p):
   if not os.getenv('DISPLAY_HASH'):return
-  digest=p.evaluate("""async n=>{
+  digest=page.evaluate("""async n=>{
    const c=new OffscreenCanvas(n,n),ctx=c.getContext('2d');
    const groups=document.querySelectorAll('.illustro-document-presentation canvas');
    if(!groups.length)throw Error('No retained document');
@@ -126,7 +126,7 @@ def run(b,url,n):
     }""")
     restored=b.new_page(viewport={'width':1440,'height':900},locale='ja-JP')
     try:
-     restored.goto(url);restored.click('#ihStart');restored.keyboard.press('Escape')
+     restored.goto(os.getenv('COMPAT_URL',url));restored.click('#ihStart');restored.keyboard.press('Escape')
      restored.locator('#openFile').set_input_files(dict(name='reopen.illustro',mimeType='application/octet-stream',buffer=base64.b64decode(saved)))
      restored.wait_for_function("document.querySelector('#ihApp').hidden&&!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
      for key2,expected in [(None,out),('undo',before),('redo',out)]:
@@ -137,6 +137,8 @@ def run(b,url,n):
       with restored.expect_download() as item:restored.click('#exportRun')
       with Image.open(item.value.path()) as result:assert result.convert('RGBA').tobytes()==expected.tobytes()
       print('portable pixel match',key2)
+      if os.getenv('COMPAT_URL') and filled:
+       assert displayed('compat-'+str(key2),restored)==(original if key2=='undo' else filled)
     finally:restored.context.close()
    bounds=before.getchannel('A').getbbox()
    assert bounds
