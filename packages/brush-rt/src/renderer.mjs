@@ -310,14 +310,20 @@ export class GpuRenderer {
   const b=this.backend;
   if(!b.sparsePreview)throw Error('Surface styles require the layered renderer');
   const next=new Map(),previous=b.surfaceStyles??new Map();
-  let changed=previous.size!==styles.length;
+  const dirtySurfaces=new Set();
+  let changed=previous.size!==styles.length,globalChange=changed;
   for(const {surfaceKey,visible,opacity,clipKey,mask,blend,white,isolation} of styles){
    if(typeof surfaceKey!=='string'||next.has(surfaceKey)||typeof visible!=='boolean'||!Number.isFinite(opacity)||opacity<0||opacity>1)throw Error('Invalid surface style');
    if(clipKey!==undefined&&typeof clipKey!=='string')throw Error('Invalid clipping source');
    const before=previous.get(surfaceKey),blendTone=blend?.tone||blend?.effect||blend?.gradientMap||blend?.adjustment?JSON.stringify([blend.tone,!!blend.tonePreview,blend.effect,blend.gradientMap,blend.adjustment]):null,maskSignature=mask?.enabled?JSON.stringify(mask):null;
    const activeMask=maskSignature===before?.maskSignature?before.mask:maskSignature?mask:null;
-   changed||=!before||before.visible!==visible||before.opacity!==opacity||before.clipKey!==clipKey||before.mask!==activeMask||
+   const modified=!before||before.visible!==visible||before.opacity!==opacity||before.clipKey!==clipKey||before.mask!==activeMask||
     before.blend?.mode!==blend?.mode||before.blend?.space!==blend?.space||before.blend?.seed!==blend?.seed||before.blendTone!==blendTone||before.white!==white||before.isolationKey!==(isolation?.join(',')??'');
+   if(modified){
+    changed=true;dirtySurfaces.add(surfaceKey);
+    if(!before||white||before.white||blend?.gradientMap||blend?.adjustment||before.blend?.gradientMap||before.blend?.adjustment||
+       before.isolationKey!==(isolation?.join(',')??''))globalChange=true;
+   }
    next.set(surfaceKey,{visible,opacity,clipKey,mask:activeMask,maskSignature,blend,blendTone,white,isolation,isolationKey:isolation?.join(',')??''});
   }
   if(!changed)return;
@@ -332,7 +338,9 @@ export class GpuRenderer {
   if((b.paperOpacity||previousStyles.some(style=>style.white&&style.visible&&style.opacity))&&
      (maps.size||previousStyles.some(style=>style.blend?.gradientMap||style.blend?.adjustment)))
    for(let y=0;y<Math.ceil(b.height/TILE);y++)for(let x=0;x<Math.ceil(b.width/TILE);x++)b.dirtyConfirmed.add(x+','+y);
-  for(const t of b.tiles.values())b.dirtyConfirmed.add(t.key);
+  // A clip source can affect a corresponding tile of a dependent layer.
+  for(const style of [...next.values(),...previousStyles])if(style.clipKey&&dirtySurfaces.has(style.clipKey))globalChange=true;
+  for(const t of b.tiles.values())if(globalChange||dirtySurfaces.has(t.surfaceKey))b.dirtyConfirmed.add(t.key);
   for(const v of b.previews.values())for(const key of v.keys)b.dirtyConfirmed.add(key);
   if(this.proxy?.footprints.size)this.proxy.fallback=true;else this.proxy?.invalidate();
   this.needsFrame=true;this.requestWork();
@@ -588,7 +596,12 @@ export class GpuRenderer {
 class WebGlBackend {
  constructor(canvas,width,height,desynchronized=true,sparse=false,tiled=false){this.tiledPresentation=tiled;this.sparsePreview=sparse;this.immediatePreview=true;this.canvas=canvas;this.width=width;this.height=height;this.presentationHeld=false;this.viewTransform=null;this.historyPatches=new Map;this.historyOrder=[];this.historyReservedBytes=0;this.historyRejectedId=-1;const gl=canvas.getContext('webgl2',{alpha:!!tiled,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:true,desynchronized});if(!gl||!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL2 float render targets unavailable');this.gl=gl;this.tiles=new Map;this.surfaceStack=['default'];this.layered=false;this.previews=new Map;this.dirtyConfirmed=new Set;this.archiveIds=new Map;this.archivedThrough=-1;this.obsoleteFinished=0;this.images=new Map;this.maskKeys=new WeakMap;this.resources=[];this.uniforms=new Map;this.fence=null;this.pending=null;this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;this.pending?.reject(Error('GPU context lost; raw strokes remain exportable'));});this.deposit=this.program(B.glQuad,B.glDeposit);this.foundationDeposit=this.program(S.glQuad,S.glDeposit);this.live=this.program(B.glLiveVertex,B.glLive);this.foundationLive=this.program(S.glLiveVertex,S.glLive);this.foundationSweepPlain=this.program(S.glLiveVertex,S.glSweepPlain);this.solidLive=this.program(B.glLiveVertex,B.glSolidLive);this.display=this.program(S.glDisplayVertex,S.glDisplay);this.sweepDisplay=this.program(S.glDisplayVertex,S.glSweepDisplay);this.present=this.program(PRESENT_GL_VERTEX,PRESENT_GL_FRAGMENT);this.presentLinear=this.program(PRESENT_GL_VERTEX,PRESENT_GL_LINEAR);this.presentClamp=gl.createSampler();this.presentRepeat=gl.createSampler();for(const [sampler,wrap]of [[this.presentClamp,gl.CLAMP_TO_EDGE],[this.presentRepeat,gl.REPEAT]]){gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_S,wrap);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_T,wrap);}this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);this.buffer=gl.createBuffer();this.liveTarget=this.surface(this.width,this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.archiveTarget=this.surface(sparse?1:this.width,sparse?1:this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.referenceImage=this.surface(512,512,gl.RGBA8,gl.UNSIGNED_BYTE);gl.bindTexture(gl.TEXTURE_2D,this.referenceImage.t);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,512,gl.RGBA,gl.UNSIGNED_BYTE,makeReferencePattern());this.zeroStroke=this.surface(TILE,TILE,gl.RGBA32F,gl.FLOAT);this.zeroLayer=this.surface(TILE,TILE,gl.RGBA8,gl.UNSIGNED_BYTE);this.defaultImage=this.image(null);this.zeroLive=this.surface(1,1,this.gl.RGBA16F,this.gl.HALF_FLOAT);const attrs=gl.getContextAttributes();this.info={backend:'WebGL2',desynchronized:!!attrs.desynchronized,alpha:!!attrs.alpha,premultipliedAlpha:!!attrs.premultipliedAlpha,artworkAlpha:true,presentationOpaque:true,renderer:gl.getParameter(gl.RENDERER),hardwareVerified:false};this.presentationPyramid=new PresentationPyramid(this,PRESENT_GL_VERTEX);this.presentationPyramid.initialize();this.viewportCache=new ViewportCache(this);this.presentCurrent();}
  program(v,f){const g=this.gl,p=g.createProgram();for(const [kind,src] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){const s=g.createShader(kind);g.shaderSource(s,src);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s);g.deleteShader(s);}g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));this.resources.push(['program',p]);return p;}
- surface(w,h,format,type,withDepth=false){const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texImage2D(g.TEXTURE_2D,0,format,w,h,0,g.RGBA,type,null);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);let depth=null;if(withDepth){depth=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,depth);}if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('incomplete framebuffer');g.clearColor(0,0,0,0);g.depthMask(true);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|(depth?g.DEPTH_BUFFER_BIT:0));return {t,f,w,h,depth};}
+ surface(w,h,format,type,withDepth=false){const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texImage2D(g.TEXTURE_2D,0,format,w,h,0,g.RGBA,type,null);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);let depth=null;if(withDepth){depth=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,depth);}// RGBA8 tile pairs have identical dimensions and attachments. During
+  // bulk seeding, validate the first pair and check GL errors after the batch.
+  if((!this.bulkTiles||w!==TILE||h!==TILE||format!==g.RGBA8||withDepth||!this.bulkTiles.checked)&&
+     g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('incomplete framebuffer');
+  if(this.bulkTiles&&w===TILE&&h===TILE&&format===g.RGBA8&&!withDepth)this.bulkTiles.checked=true;
+  g.clearColor(0,0,0,0);g.depthMask(true);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|(depth?g.DEPTH_BUFFER_BIT:0));return {t,f,w,h,depth};}
  release(a){const g=this.gl;g.deleteTexture(a.t);if(a.f)g.deleteFramebuffer(a.f);if(a.depth)g.deleteRenderbuffer(a.depth);}
  copySurface(src,dst){const g=this.gl;g.bindFramebuffer(g.READ_FRAMEBUFFER,src.f);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,dst.f);g.blitFramebuffer(0,0,TILE,TILE,0,0,TILE,TILE,g.COLOR_BUFFER_BIT,g.NEAREST);}
  historyTouch(id){const i=this.historyOrder.indexOf(id);if(i>=0)this.historyOrder.splice(i,1);this.historyOrder.push(id);}
@@ -624,7 +637,42 @@ class WebGlBackend {
  }
  poll(){if(!this.fence)return;const g=this.gl,s=g.clientWaitSync(this.fence,0,0);if(s===g.ALREADY_SIGNALED||s===g.CONDITION_SATISFIED){g.deleteSync(this.fence);this.fence=null;const p=this.pending;this.pending=null;p.resolve();return true;}else if(s===g.WAIT_FAILED){g.deleteSync(this.fence);this.fence=null;this.pending.reject(Error('GPU fence failed'));this.pending=null;}}
  readViewport(){const g=this.gl,w=this.width,h=this.height,a=new Uint8Array(w*h*4),out=new Uint8ClampedArray(a.length);g.bindFramebuffer(g.FRAMEBUFFER,this.liveTarget.f);g.readPixels(0,0,w,h,g.RGBA,g.UNSIGNED_BYTE,a);for(let y=0;y<h;y++)out.set(a.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);return out;}
- read(surfaceKey='default'){const g=this.gl,out=new Uint8ClampedArray(this.width*this.height*4);for(const t of this.tiles.values()){if(t.surfaceKey!==surfaceKey)continue;g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);const a=new Uint8Array(TILE*TILE*4);g.readPixels(0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,a);for(let y=0;y<TILE&&t.y+y<this.height;y++){const n=Math.min(TILE,this.width-t.x);out.set(a.subarray(y*TILE*4,(y*TILE+n)*4),((t.y+y)*this.width+t.x)*4);}}return out;}
+ read(surfaceKey='default'){
+  const g=this.gl,out=new Uint8ClampedArray(this.width*this.height*4);
+  const tiles=[...this.tiles.values()].filter(t=>t.surfaceKey===surfaceKey);
+  if(!tiles.length)return out;
+  // Pack up to 64 occupied tiles per readback. Preserve native bottom-up
+  // tile rows, and bound staging memory independently of document size.
+  const batch=tiles.length>=8?Math.min(64,tiles.length):1;
+  const cols=Math.min(8,batch),rows=Math.ceil(batch/cols),stride=cols*TILE;
+  const staging=batch>1?this.surface(stride,rows*TILE,g.RGBA8,g.UNSIGNED_BYTE):null;
+  const bytes=new Uint8Array(stride*rows*TILE*4);
+  const scissor=g.isEnabled(g.SCISSOR_TEST);
+  try{
+   if(scissor)g.disable(g.SCISSOR_TEST);
+   for(let start=0;start<tiles.length;start+=batch){
+    const count=Math.min(batch,tiles.length-start);
+    if(staging){
+     g.bindFramebuffer(g.DRAW_FRAMEBUFFER,staging.f);
+     for(let i=0;i<count;i++){
+      const t=tiles[start+i],x=i%cols*TILE,y=Math.floor(i/cols)*TILE;
+      g.bindFramebuffer(g.READ_FRAMEBUFFER,t.layer[t.l].f);
+      g.blitFramebuffer(0,0,TILE,TILE,x,y,x+TILE,y+TILE,g.COLOR_BUFFER_BIT,g.NEAREST);
+     }
+     g.bindFramebuffer(g.READ_FRAMEBUFFER,staging.f);
+    }else{const t=tiles[start];g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);}
+    g.readPixels(0,0,stride,Math.ceil(count/cols)*TILE,g.RGBA,g.UNSIGNED_BYTE,bytes);
+    for(let i=0;i<count;i++){
+     const t=tiles[start+i],n=Math.min(TILE,this.width-t.x),base=(Math.floor(i/cols)*stride+i%cols)*TILE;
+     for(let y=0;y<TILE&&t.y+y<this.height;y++){
+      const offset=(base+y*stride)*4;
+      out.set(bytes.subarray(offset,offset+n*4),((t.y+y)*this.width+t.x)*4);
+     }
+    }
+   }
+  }finally{if(scissor)g.enable(g.SCISSOR_TEST);if(staging)this.release(staging);}
+  return out;
+ }
  readTile(surfaceKey='default',key='0,0'){
   const tile=this.tiles.get(surfaceTileKey(surfaceKey,key));if(!tile)return null;
   const g=this.gl,bytes=new Uint8Array(TILE*TILE*4);
@@ -1071,9 +1119,17 @@ function renderSparseGl(b,states,dirty,diag){
  // compose() already produces quantized RGBA8 values, so the intermediate
  // straight-alpha scratch image is redundant for up to eight overlays.
  g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.viewport(0,0,b.width,b.height);g.enable(g.SCISSOR_TEST);g.clearColor(0,0,0,0);
- for(const key of dirty){const [x,y,w,h]=tileViewport(key,b.width,b.height,b.width,b.height);if(!w||!h)continue;g.scissor(x,b.height-y-h,w,h);g.clear(g.COLOR_BUFFER_BIT);diag.compositedTiles++;}
+ const solids=b.patchSolids;
+ for(const key of dirty){
+  const [x,y,w,h]=tileViewport(key,b.width,b.height,b.width,b.height);if(!w||!h)continue;
+  const rgba=solids?.get(key);
+  if(rgba)g.clearColor(rgba[0]/255,rgba[1]/255,rgba[2]/255,1);
+  g.scissor(x,b.height-y-h,w,h);g.clear(g.COLOR_BUFFER_BIT);diag.compositedTiles++;
+  if(rgba)g.clearColor(0,0,0,0);
+ }
  g.disable(g.SCISSOR_TEST);
  for(const key of dirty){
+  if(solids?.has(key))continue;
   let depth=0;
   const layers=sparseLayers(b,key);
   for(const entry of b.hasIsolation?isolationTransitions(layers):layers){

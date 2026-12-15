@@ -1,0 +1,266 @@
+
+[rtTests]
+ℹ pass 279
+ℹ fail 0
+
+[selectedTests]
+      Tests  217 passed | 1 skipped (218)
+
+[fixtureTest]
+      Tests  1 passed (1)
+
+[affineTests]
+      Tests  62 passed (62)
+
+[spTests]
+      Tests  9 passed (9)
+
+[spTypes]
+PASS
+
+[oldEffects]
+{"size": 4000, "name": "home", "ms": 1064.1, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 953.3, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 2990.4, "backend": "WebGL2"}
+{"size": 4000, "name": "gaussianPreview", "ms": 1229.1, "backend": "WebGL2"}
+{"size": 4000, "name": "gaussianCommit", "ms": 1023.0, "backend": "WebGL2"}
+{"size": 4000, "name": "undo", "ms": 408.2, "backend": "WebGL2"}
+{"size": 4000, "name": "redo", "ms": 258.5, "backend": "WebGL2"}
+{"size": 4000, "name": "undo", "ms": 269.9, "backend": "WebGL2"}
+{"size": 4000, "name": "gradientControls", "ms": 108.5, "backend": "WebGL2"}
+{"size": 4000, "name": "gradientReadyAndAdd", "ms": 283.2, "backend": "WebGL2"}
+{"size": 4000, "name": "gradientCommitControl", "ms": 875.5, "backend": "WebGL2"}
+peak_child_rss_mib 1710.4
+
+[effects]
+{"size": 4000, "name": "home", "ms": 663.5, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 1031.3, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 2885.4, "backend": "WebGL2"}
+{"size": 4000, "name": "gaussianPreview", "ms": 1418.3, "backend": "WebGL2"}
+{"size": 4000, "name": "gaussianCommit", "ms": 917.4, "backend": "WebGL2"}
+{"size": 4000, "name": "undo", "ms": 323.8, "backend": "WebGL2"}
+{"size": 4000, "name": "redo", "ms": 153.7, "backend": "WebGL2"}
+{"size": 4000, "name": "undo", "ms": 159.7, "backend": "WebGL2"}
+{"size": 4000, "name": "gradientControls", "ms": 221.5, "backend": "WebGL2"}
+{"size": 4000, "name": "gradientReadyAndAdd", "ms": 300.1, "backend": "WebGL2"}
+{"size": 4000, "name": "gradientCommitControl", "ms": 960.1, "backend": "WebGL2"}
+peak_child_rss_mib 1717.5
+
+[oldRotate]
+{"size": 4000, "name": "home", "ms": 832.6, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 939.1, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 2947.1, "backend": "WebGL2"}
+previous angle 0
+{"size": 4000, "name": "rotationOverlay", "ms": 48.4, "backend": "WebGL2"}
+{"size": 4000, "name": "rotationCommit", "ms": 3776.8, "backend": "WebGL2"}
+peak_child_rss_mib 1512.8
+playwright._impl._errors.TimeoutError: Locator.wait_for: Timeout 90000ms exceeded.
+
+[rotate]
+{"size": 4000, "name": "home", "ms": 866.8, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 852.9, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 2984.2, "backend": "WebGL2"}
+previous angle 0
+{"size": 4000, "name": "rotationOverlay", "ms": 45.7, "backend": "WebGL2"}
+{"size": 4000, "name": "rotationCommit", "ms": 3360.7, "backend": "WebGL2"}
+previous angle 24
+{"size": 4000, "name": "rotationOverlay", "ms": 50.3, "backend": "WebGL2"}
+{"size": 4000, "name": "rotationCommit", "ms": 3331.0, "backend": "WebGL2"}
+restored original pixels
+peak_child_rss_mib 1504.9
+
+[affineRotate]
+{"size": 4000, "name": "home", "ms": 1082.8, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 1508.8, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 3915.0, "backend": "WebGL2"}
+previous angle 0
+{"size": 4000, "name": "rotationOverlay", "ms": 75.1, "backend": "WebGL2"}
+{"size": 4000, "name": "rotationCommit", "ms": 2669.6, "backend": "WebGL2"}
+previous angle 24
+{"size": 4000, "name": "rotationOverlay", "ms": 155.1, "backend": "WebGL2"}
+{"size": 4000, "name": "rotationCommit", "ms": 2192.4, "backend": "WebGL2"}
+restored original pixels
+peak_child_rss_mib 1348.8
+
+[affineSolo]
+{"size": 4000, "name": "home", "ms": 1354.8, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 836.7, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 2859.8, "backend": "WebGL2"}
+previous angle 0
+{"size": 4000, "name": "rotationOverlay", "ms": 70.1, "backend": "WebGL2"}
+{"size": 4000, "name": "rotationCommit", "ms": 972.2, "backend": "WebGL2"}
+previous angle 24
+{"size": 4000, "name": "rotationOverlay", "ms": 52.9, "backend": "WebGL2"}
+{"size": 4000, "name": "rotationCommit", "ms": 941.3, "backend": "WebGL2"}
+restored original pixels
+peak_child_rss_mib 1446.8
+
+[denseVerify]
+{"size": 4000, "name": "home", "ms": 1769.6, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 1141.2, "backend": "WebGL2"}
+ink layer 3
+ink layer 6
+ink layer 9
+ink layer 12
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 3501.3, "backend": "WebGL2"}
+display original cd277d2bfe2cb41f912dfa5770433917bcf997c2154ac152b25d0d545a313807
+{"size": 4000, "name": "tap", "ms": 486.3, "backend": "WebGL2"}
+display tap 74e93217bfc0a4398def9fcb5e027c4e240faf88795f8ea363e435db5dd546f3
+{"size": 4000, "name": "undo", "ms": 214.1, "backend": "WebGL2"}
+display tap-undo cd277d2bfe2cb41f912dfa5770433917bcf997c2154ac152b25d0d545a313807
+{"size": 4000, "name": "redo", "ms": 215.3, "backend": "WebGL2"}
+display tap-redo 74e93217bfc0a4398def9fcb5e027c4e240faf88795f8ea363e435db5dd546f3
+{"size": 4000, "name": "undo", "ms": 399.9, "backend": "WebGL2"}
+{"size": 4000, "name": "cross", "ms": 1017.8, "backend": "WebGL2"}
+display cross 36874024d37afac70f87ec3c48c3acfa697dac3d48d9e77df59d4941301f12e9
+{"size": 4000, "name": "undo", "ms": 296.0, "backend": "WebGL2"}
+display cross-undo cd277d2bfe2cb41f912dfa5770433917bcf997c2154ac152b25d0d545a313807
+{"size": 4000, "name": "redo", "ms": 412.3, "backend": "WebGL2"}
+display cross-redo 36874024d37afac70f87ec3c48c3acfa697dac3d48d9e77df59d4941301f12e9
+{"size": 4000, "name": "undo", "ms": 292.4, "backend": "WebGL2"}
+{"size": 4000, "name": "loop", "ms": 1190.3, "backend": "WebGL2"}
+display loop bd4bb991fd51490575f5c96df07e221a5cec361d68472b50a9e473cd5b32e1bf
+{"size": 4000, "name": "undo", "ms": 288.5, "backend": "WebGL2"}
+display loop-undo cd277d2bfe2cb41f912dfa5770433917bcf997c2154ac152b25d0d545a313807
+{"size": 4000, "name": "redo", "ms": 371.5, "backend": "WebGL2"}
+display loop-redo bd4bb991fd51490575f5c96df07e221a5cec361d68472b50a9e473cd5b32e1bf
+{"size": 4000, "name": "undo", "ms": 287.4, "backend": "WebGL2"}
+peak_child_rss_mib 1711.0
+
+[compat-hot]
+{"size": 4000, "name": "home", "ms": 936.7, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 935.7, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 3020.4, "backend": "WebGL2"}
+display original 5a1bdd88bd2525d6df609cee1bcd45a02174d6f5ad721df5d417c6b5801c7509
+{"size": 4000, "name": "tap", "ms": 248.7, "backend": "WebGL2"}
+display tap 57c6c44ad056f41045e79f03d3a551cb74264a6d6d1300cec63b1db527f77e1e
+{"size": 4000, "name": "undo", "ms": 281.9, "backend": "WebGL2"}
+display tap-undo 5a1bdd88bd2525d6df609cee1bcd45a02174d6f5ad721df5d417c6b5801c7509
+{"size": 4000, "name": "redo", "ms": 297.7, "backend": "WebGL2"}
+display tap-redo 57c6c44ad056f41045e79f03d3a551cb74264a6d6d1300cec63b1db527f77e1e
+{"size": 4000, "name": "undo", "ms": 179.0, "backend": "WebGL2"}
+{"size": 4000, "name": "cross", "ms": 722.7, "backend": "WebGL2"}
+display cross 08f98189f85cec757e5f22cd2b682d9bc0173f35276402e886d1ef39c22411fa
+{"size": 4000, "name": "undo", "ms": 308.0, "backend": "WebGL2"}
+display cross-undo 5a1bdd88bd2525d6df609cee1bcd45a02174d6f5ad721df5d417c6b5801c7509
+{"size": 4000, "name": "redo", "ms": 393.5, "backend": "WebGL2"}
+display cross-redo 08f98189f85cec757e5f22cd2b682d9bc0173f35276402e886d1ef39c22411fa
+{"size": 4000, "name": "undo", "ms": 320.5, "backend": "WebGL2"}
+{"size": 4000, "name": "loop", "ms": 1346.8, "backend": "WebGL2"}
+display loop 1f32af79f2283bdb6c6813d915827b1ad86f3fd8d6beaf4b08dbac4b8d16f304
+{"size": 4000, "name": "save", "ms": 1418.1, "backend": "WebGL2"}
+saved, library reopened, pixel match
+portable pixel match None
+display compat-None 1f32af79f2283bdb6c6813d915827b1ad86f3fd8d6beaf4b08dbac4b8d16f304
+portable pixel match undo
+display compat-undo 5a1bdd88bd2525d6df609cee1bcd45a02174d6f5ad721df5d417c6b5801c7509
+portable pixel match redo
+display compat-redo 1f32af79f2283bdb6c6813d915827b1ad86f3fd8d6beaf4b08dbac4b8d16f304
+{"size": 4000, "name": "undo", "ms": 442.9, "backend": "WebGL2"}
+display loop-undo 5a1bdd88bd2525d6df609cee1bcd45a02174d6f5ad721df5d417c6b5801c7509
+{"size": 4000, "name": "redo", "ms": 397.2, "backend": "WebGL2"}
+display loop-redo 1f32af79f2283bdb6c6813d915827b1ad86f3fd8d6beaf4b08dbac4b8d16f304
+{"size": 4000, "name": "undo", "ms": 491.6, "backend": "WebGL2"}
+peak_child_rss_mib 2572.4
+
+[compatFinal]
+{"size": 4000, "name": "home", "ms": 1595.9, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 921.1, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 3596.4, "backend": "WebGL2"}
+display original f900017368a19460c0d255ba0cefdb011d41281199810d49a371710cf000b68c
+{"size": 4000, "name": "tap", "ms": 528.6, "backend": "WebGL2"}
+display tap 1c022118bf6ce4053c19bedac8f85c74fe2f1404f5430322dbdb9968acc21a1b
+{"size": 4000, "name": "undo", "ms": 394.6, "backend": "WebGL2"}
+display tap-undo f900017368a19460c0d255ba0cefdb011d41281199810d49a371710cf000b68c
+{"size": 4000, "name": "redo", "ms": 1003.8, "backend": "WebGL2"}
+display tap-redo 1c022118bf6ce4053c19bedac8f85c74fe2f1404f5430322dbdb9968acc21a1b
+{"size": 4000, "name": "undo", "ms": 585.8, "backend": "WebGL2"}
+{"size": 4000, "name": "cross", "ms": 3921.4, "backend": "WebGL2"}
+display cross 0bc3ccdaadbe82c6668e65f70a030c46376be6ce13d5d51b25f16afec933f9af
+{"size": 4000, "name": "undo", "ms": 1297.0, "backend": "WebGL2"}
+display cross-undo f900017368a19460c0d255ba0cefdb011d41281199810d49a371710cf000b68c
+{"size": 4000, "name": "redo", "ms": 610.6, "backend": "WebGL2"}
+display cross-redo 0bc3ccdaadbe82c6668e65f70a030c46376be6ce13d5d51b25f16afec933f9af
+{"size": 4000, "name": "undo", "ms": 483.5, "backend": "WebGL2"}
+{"size": 4000, "name": "loop", "ms": 2027.9, "backend": "WebGL2"}
+display loop 6d6dc8095e1474562d3df886b2ee27012125618d0e0ec6585d10731c715d21f5
+{"size": 4000, "name": "save", "ms": 3791.0, "backend": "WebGL2"}
+saved, library reopened, pixel match
+portable pixel match None
+display compat-None 6d6dc8095e1474562d3df886b2ee27012125618d0e0ec6585d10731c715d21f5
+portable pixel match undo
+display compat-undo f900017368a19460c0d255ba0cefdb011d41281199810d49a371710cf000b68c
+portable pixel match redo
+display compat-redo 6d6dc8095e1474562d3df886b2ee27012125618d0e0ec6585d10731c715d21f5
+{"size": 4000, "name": "undo", "ms": 1002.1, "backend": "WebGL2"}
+display loop-undo f900017368a19460c0d255ba0cefdb011d41281199810d49a371710cf000b68c
+{"size": 4000, "name": "redo", "ms": 401.5, "backend": "WebGL2"}
+display loop-redo 6d6dc8095e1474562d3df886b2ee27012125618d0e0ec6585d10731c715d21f5
+{"size": 4000, "name": "undo", "ms": 426.7, "backend": "WebGL2"}
+peak_child_rss_mib 2288.8
+
+[pixels]
+{"size": 4000, "name": "home", "ms": 732.3, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 918.3, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 2974.3, "backend": "WebGL2"}
+display original a98957196b9878deea5aa39fbebfd9cdef3930fa5f37f3050fb437bfda67e0a8
+{"size": 4000, "name": "tap", "ms": 243.0, "backend": "WebGL2"}
+display tap e601add35590d6d82ea4944fe95843288018c4f54ed6ff74727c6754f5049b98
+{"size": 4000, "name": "undo", "ms": 163.4, "backend": "WebGL2"}
+display tap-undo a98957196b9878deea5aa39fbebfd9cdef3930fa5f37f3050fb437bfda67e0a8
+{"size": 4000, "name": "redo", "ms": 97.1, "backend": "WebGL2"}
+display tap-redo e601add35590d6d82ea4944fe95843288018c4f54ed6ff74727c6754f5049b98
+{"size": 4000, "name": "undo", "ms": 167.5, "backend": "WebGL2"}
+{"size": 4000, "name": "cross", "ms": 450.7, "backend": "WebGL2"}
+display cross 4612bc0dec6e8fc59da62658c735c479a4c318d9afb9c30bd1dfd30e016ba5fb
+{"size": 4000, "name": "undo", "ms": 185.7, "backend": "WebGL2"}
+display cross-undo a98957196b9878deea5aa39fbebfd9cdef3930fa5f37f3050fb437bfda67e0a8
+{"size": 4000, "name": "redo", "ms": 147.0, "backend": "WebGL2"}
+display cross-redo 4612bc0dec6e8fc59da62658c735c479a4c318d9afb9c30bd1dfd30e016ba5fb
+{"size": 4000, "name": "undo", "ms": 184.9, "backend": "WebGL2"}
+{"size": 4000, "name": "loop", "ms": 1134.0, "backend": "WebGL2"}
+display loop 7fcfcc427635b0ecdad06d1a7230285e7accf1ce9f92466a965c93a17bde08ed
+{"size": 4000, "name": "save", "ms": 908.2, "backend": "WebGL2"}
+saved, library reopened, pixel match
+portable pixel match None
+portable pixel match undo
+portable pixel match redo
+{"size": 4000, "name": "undo", "ms": 175.7, "backend": "WebGL2"}
+display loop-undo a98957196b9878deea5aa39fbebfd9cdef3930fa5f37f3050fb437bfda67e0a8
+{"size": 4000, "name": "redo", "ms": 142.8, "backend": "WebGL2"}
+display loop-redo 7fcfcc427635b0ecdad06d1a7230285e7accf1ce9f92466a965c93a17bde08ed
+{"size": 4000, "name": "undo", "ms": 206.9, "backend": "WebGL2"}
+peak_child_rss_mib 2338.5
+
+[finalPixels]
+{"size": 4000, "name": "home", "ms": 768.1, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 1077.3, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 3191.4, "backend": "WebGL2"}
+display original 5e35113df1588ea7d5f984252c21b38fb592d4d56ab2cea8a79d24b72417747e
+{"size": 4000, "name": "tap", "ms": 130.8, "backend": "WebGL2"}
+display tap face80c1ab8420e229a86264b48389abb09108d008bf687d01bf6d503ca770db
+{"size": 4000, "name": "undo", "ms": 178.1, "backend": "WebGL2"}
+display tap-undo 5e35113df1588ea7d5f984252c21b38fb592d4d56ab2cea8a79d24b72417747e
+{"size": 4000, "name": "redo", "ms": 149.6, "backend": "WebGL2"}
+display tap-redo face80c1ab8420e229a86264b48389abb09108d008bf687d01bf6d503ca770db
+{"size": 4000, "name": "undo", "ms": 181.0, "backend": "WebGL2"}
+{"size": 4000, "name": "cross", "ms": 394.0, "backend": "WebGL2"}
+display cross 1d5c236da6b65ea3d3cbfea00a4c4610fe2842cf9fbeb1271d5e17d89fe66546
+{"size": 4000, "name": "undo", "ms": 199.0, "backend": "WebGL2"}
+display cross-undo 5e35113df1588ea7d5f984252c21b38fb592d4d56ab2cea8a79d24b72417747e
+{"size": 4000, "name": "redo", "ms": 184.4, "backend": "WebGL2"}
+display cross-redo 1d5c236da6b65ea3d3cbfea00a4c4610fe2842cf9fbeb1271d5e17d89fe66546
+{"size": 4000, "name": "undo", "ms": 172.3, "backend": "WebGL2"}
+{"size": 4000, "name": "loop", "ms": 1071.8, "backend": "WebGL2"}
+display loop 70819ceb21f6fba2a49e4d35913f9ac480badcc12e01477f98edbdfb726663fd
+{"size": 4000, "name": "save", "ms": 1075.3, "backend": "WebGL2"}
+saved, library reopened, pixel match
+portable pixel match None
+portable pixel match undo
+portable pixel match redo
+{"size": 4000, "name": "undo", "ms": 204.7, "backend": "WebGL2"}
+display loop-undo 5e35113df1588ea7d5f984252c21b38fb592d4d56ab2cea8a79d24b72417747e
+{"size": 4000, "name": "redo", "ms": 202.7, "backend": "WebGL2"}
+display loop-redo 70819ceb21f6fba2a49e4d35913f9ac480badcc12e01477f98edbdfb726663fd
+{"size": 4000, "name": "undo", "ms": 170.1, "backend": "WebGL2"}
+peak_child_rss_mib 2215.4

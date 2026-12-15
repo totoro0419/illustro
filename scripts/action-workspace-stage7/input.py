@@ -85,7 +85,7 @@ def check(b,url):
         assert png().tobytes()==expected.tobytes()
         print('four independent perspective corners, commit on tool change, undo')
         # Enclose a transparent island. A tap outside should miss its interior,
-        # but a stroke crossing the boundary must reach it as well.
+        # but crossing into it must fill only the island, excluding the outside (No.17).
         p.mouse.move(285,480);p.mouse.down()
         for xy in [(650,480),(650,730),(280,730),(280,470),(360,480)]:p.mouse.move(*xy,steps=24)
         p.mouse.up()
@@ -103,7 +103,7 @@ def check(b,url):
         p.wait_for_function("document.querySelector('#redo').disabled")
         expect(l('[data-tool-panel=smartFill]')).to_have_attribute('aria-busy','false')
         cross=png()
-        assert cross.getpixel((62,245))[3] and cross.getpixel((185,245))[3]
+        assert not cross.getpixel((62,245))[3] and cross.getpixel((185,245))[3]
         c('#studioContext [data-command=single]')
         expect(l('[data-tool-panel=smartFill]')).to_have_attribute('aria-busy','false')
         assert png().tobytes()==tap.tobytes()

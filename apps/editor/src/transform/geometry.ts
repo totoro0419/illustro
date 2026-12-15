@@ -229,6 +229,36 @@ function sampleWarpArea(source:Uint8Array,width:number,height:number,mask:MaskDa
  const channel=(index:0|1|2|3)=>cells.reduce((sum,p)=>sum+p[index],0)/4;
  return [channel(0),channel(1),channel(2),channel(3)];
 }
+// Inverse images of affine rectangles have their extrema at the corners.
+// Include neighbouring texels for bilinear interpolation. Only skip blocks
+// proved to have no alpha, keeping the existing pixel arithmetic unchanged.
+function affineRows(source:Uint8Array,w:number,h:number,inverse:(x:number,y:number)=>Point){
+  const cols=Math.ceil(w/32),rows=Math.ceil(h/32),occupied=new Uint8Array(cols*rows);
+  for(let by=0;by<rows;by++)for(let bx=0;bx<cols;bx++){
+    const right=Math.min(w,bx*32+32),bottom=Math.min(h,by*32+32);
+    scan:for(let y=by*32;y<bottom;y++)for(let x=bx*32;x<right;x++){
+      if(source[(y*w+x)*4+3]){occupied[by*cols+bx]=1;break scan;}
+    }
+  }
+  function intersects(x:number,y:number){
+    const points=[inverse(x,y),inverse(x+32,y),inverse(x,y+32),inverse(x+32,y+32)];
+    const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+    if(points.some(p=>!(Math.abs(p.x)<1e9&&Math.abs(p.y)<1e9)))return true;
+    const left=Math.max(0,Math.floor((Math.min(...xs)-2)/32)),right=Math.min(cols,Math.ceil((Math.max(...xs)+2)/32));
+    const top=Math.max(0,Math.floor((Math.min(...ys)-2)/32)),bottom=Math.min(rows,Math.ceil((Math.max(...ys)+2)/32));
+    if(left>=right||top>=bottom)return false;
+    if((right-left)*(bottom-top)>256)return true;
+    for(let j=top;j<bottom;j++)for(let i=left;i<right;i++)if(occupied[j*cols+i])return true;
+    return false;
+  }
+  return Array.from({length:rows},(_,y)=>{
+    let start=0,end=cols;
+    while(start<end&&!intersects(start*32,y*32))start++;
+    while(end>start&&!intersects((end-1)*32,y*32))end--;
+    return {start:start*32,end:Math.min(w,end*32)};
+  });
+}
+
 export function transformRaster(source:Uint8Array,width:number,height:number,t:Transform,selection:MaskData|null=null,
   previewWidth=width,previewHeight=height,showProtection=false){
   if(source.length!==width*height*4)throw Error('変形する画像の大きさが一致しません。');
@@ -246,42 +276,47 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
     const channel=(i:0|1|2|3)=>(a[i]*(1-dx)+b[i]*dx)*(1-dy)+(c[i]*(1-dx)+d[i]*dx)*dy;
     return [channel(0),channel(1),channel(2),channel(3)];
   };
-  for(let y=0;y<previewHeight;y++)for(let x=0;x<previewWidth;x++){
-    const px=(x+.5)*sx,py=(y+.5)*sy,index=(y*previewWidth+x)*4;
-    let red=0,green=0,blue=0,alpha=0;
-    if(exactArea){
-      const topLeft=inverse(px-sx/2,py-sy/2),bottomRight=inverse(px+sx/2,py+sy/2);
-      const value=sampleAreaBox(source,width,height,topLeft.x,topLeft.y,bottomRight.x,bottomRight.y,selection);
-      red=value[0];green=value[1];blue=value[2];alpha=value[3];
-    }else if(affineArea){
-      const value=sampleAreaQuad(source,width,height,[
-        inverse(px-sx/2,py-sy/2),inverse(px+sx/2,py-sy/2),
-        inverse(px+sx/2,py+sy/2),inverse(px-sx/2,py+sy/2)
-      ],selection);
-      red=value[0];green=value[1];blue=value[2];alpha=value[3];
-    }else if(t.interpolation==='area'){
-      const value=sampleWarpArea(source,width,height,selection,inverse,read,px-sx/2,py-sy/2,px+sx/2,py+sy/2);
-      red=value[0];green=value[1];blue=value[2];alpha=value[3];
-    }else{
-      const p=inverse(px,py),value=read(p.x,p.y);
-      red=value[0];green=value[1];blue=value[2];alpha=value[3];
+  const bands=!selection&&t.mode==='affine'&&sx===1&&sy===1&&width*height>=262144
+    ?affineRows(source,width,height,inverse):null;
+  for(let y=0;y<previewHeight;y++){
+    const band=bands?.[y>>5],end=band?.end??previewWidth;
+    for(let x=band?.start??0;x<end;x++){
+      const px=(x+.5)*sx,py=(y+.5)*sy,index=(y*previewWidth+x)*4;
+      let red=0,green=0,blue=0,alpha=0;
+      if(exactArea){
+        const topLeft=inverse(px-sx/2,py-sy/2),bottomRight=inverse(px+sx/2,py+sy/2);
+        const value=sampleAreaBox(source,width,height,topLeft.x,topLeft.y,bottomRight.x,bottomRight.y,selection);
+        red=value[0];green=value[1];blue=value[2];alpha=value[3];
+      }else if(affineArea){
+        const value=sampleAreaQuad(source,width,height,[
+          inverse(px-sx/2,py-sy/2),inverse(px+sx/2,py-sy/2),
+          inverse(px+sx/2,py+sy/2),inverse(px-sx/2,py+sy/2)
+        ],selection);
+        red=value[0];green=value[1];blue=value[2];alpha=value[3];
+      }else if(t.interpolation==='area'){
+        const value=sampleWarpArea(source,width,height,selection,inverse,read,px-sx/2,py-sy/2,px+sx/2,py+sy/2);
+        red=value[0];green=value[1];blue=value[2];alpha=value[3];
+      }else{
+        const p=inverse(px,py),value=read(p.x,p.y);
+        red=value[0];green=value[1];blue=value[2];alpha=value[3];
+      }
+      if(selection){
+        const base=sample(source,width,height,px,py,null);
+        const amount=selection.alpha[Math.floor(py)*width+Math.floor(px)]!/255;
+        // The moved pixels and original pixels occupy complementary portions of the source selection.
+        const remaining=1-amount;
+        const uncovered=Math.min(1-alpha,remaining);
+        red+=base[0]*uncovered;green+=base[1]*uncovered;blue+=base[2]*uncovered;alpha+=base[3]*uncovered;
+      }
+      const protection=showProtection&&warp?warp.coverage(px,py)*.43:0;
+      if(protection){
+        red=red*(1-protection)+40*protection;
+        green=green*(1-protection)+145*protection;
+        blue=blue*(1-protection)+240*protection;
+        alpha=alpha*(1-protection)+protection;
+      }
+      if(alpha>0){out[index]=red/alpha;out[index+1]=green/alpha;out[index+2]=blue/alpha;out[index+3]=alpha*255;}
     }
-    if(selection){
-      const base=sample(source,width,height,px,py,null);
-      const amount=selection.alpha[Math.floor(py)*width+Math.floor(px)]!/255;
-      // The moved pixels and original pixels occupy complementary portions of the source selection.
-      const remaining=1-amount;
-      const uncovered=Math.min(1-alpha,remaining);
-      red+=base[0]*uncovered;green+=base[1]*uncovered;blue+=base[2]*uncovered;alpha+=base[3]*uncovered;
-    }
-    const protection=showProtection&&warp?warp.coverage(px,py)*.43:0;
-    if(protection){
-      red=red*(1-protection)+40*protection;
-      green=green*(1-protection)+145*protection;
-      blue=blue*(1-protection)+240*protection;
-      alpha=alpha*(1-protection)+protection;
-    }
-    if(alpha>0){out[index]=red/alpha;out[index+1]=green/alpha;out[index+2]=blue/alpha;out[index+3]=alpha*255;}
   }
   return out;
 }

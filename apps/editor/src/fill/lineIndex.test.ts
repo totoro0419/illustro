@@ -1,0 +1,129 @@
+import {expect,it} from 'vitest';
+import {LineIndex} from './lineIndex';
+import {buildRegions,colorMask,fillMask,type FillSettings} from './pixels';
+import {coverage,expandMask,packMask} from './coverage';
+import {paintRuns} from './paintRuns';
+import {RunPreview} from './runPreview';
+import {ExactColorFillPreview} from './liveExactPreview';
+
+const plain:FillSettings={method:'line',tolerance:15,gap:0,color:'#537aab',opacity:1,erase:false,closedOnly:true,contiguous:true};
+const W=573,H=315;
+function scene(){
+ const data=new Uint8Array(W*H*4);
+ function box(l:number,t:number,r:number,b:number,a=255){
+  for(let x=l;x<=r;x++)for(const y of [t,b])data[(y*W+x)*4+3]=a;
+  for(let y=t;y<=b;y++)for(const x of [l,r])data[(y*W+x)*4+3]=a;
+ }
+ box(3,4,W-4,H-4,140);box(256,4,256,H-4);
+ box(50,50,254,256);box(58,65,230,228);box(511,130,513,132);
+ box(300,5,478,284);box(301,6,477,283);
+ return data;
+}
+function check(index:LineIndex,data:Uint8Array,gap=0){
+ const {width:w,height:h}=index;
+ const ref=buildRegions(data,w,h,15,gap,[],true);
+ expect(index.regions.length).toBe(ref.count);
+ const sizes=new Uint32Array(ref.count+1);
+ for(let i=0;i<w*h;i++){
+  const id=ref.labels[i]!,p=index.at(i%w,Math.floor(i/w));
+  if((p?.id??0)!==id||!!p?.outside!==!!ref.external[id])throw Error('mismatch at '+i);
+  sizes[id]!++;
+ }
+ for(const r of index.regions)if(sizes[r.id]!==r.area)throw Error('area mismatch');
+}
+it('joins, splits and reconnects distant islands through one pixel at a tile seam',()=>{
+ const data=scene(),index=new LineIndex(W,H);
+ index.update(data,15,0);check(index,data);
+ const connected=()=>index.at(10,10)===index.at(270,10);
+ expect(connected()).toBe(false);
+ for(const a of [0,190,0,255]){
+  data[(256*W+256)*4+3]=a;
+  expect(index.update(data,15,0,[4])).toBe(1);check(index,data);expect(connected()).toBe(!a);
+ }
+ data[(4*W+257)*4+3]=0;index.update(data,15,0,[1]);check(index,data);
+ expect(index.at(270,10)?.outside).toBe(true);
+ check(index,data);index.update(data,15,3,[1]);check(index,data,3);
+});
+it('random brush edits and opaque-corner changes match full relabelling',()=>{
+ const w=123,h=81,a=new Uint8Array(w*h*4),index=new LineIndex(w,h,16);
+ let seed=753;
+ function rnd(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed;}
+ for(let i=0;i<w*h;i++)if(rnd()%13<6)a[i*4+3]=130;
+ index.update(a,15,0);
+ for(let n=0;n<24;n++){
+  const x=rnd()%w,y=rnd()%h;
+  a[(y*w+x)*4+3]!^=130;index.update(a,15,0,[(x>>4)+(y>>4)*index.columns]);check(index,a);
+ }
+ for(const p of [0,w-1,w*(h-1)])a.fill(255,p*4,p*4+4);
+ index.update(a,15,0,[0,7,40]);check(index,a);
+});
+it('compares exact closed lassos, nested holes, crescent, one pixel island and blank shape',()=>{
+ const a=scene(),index=new LineIndex(W,H);index.update(a,15,0);
+ const g=buildRegions(a,W,H,15,0,[],true);
+ const s={...plain,method:'lasso-closed' as const,emptyLoopAsShape:true};
+ for(const [x,y,X,Y] of [[0,0,W,H],[254.25,3.6,571,314],[510.2,129,512.7,132],[55,60,240,230],[56,60,70,80],[52,51,57,63]] as const){
+  const pts=[{x,y},{x:X,y:y+.3},{x:X,y:Y},{x,y:Y}];
+  const expected=fillMask(a,W,H,s,pts,g,null);
+  const mask=expandMask(coverage(index,index.select(s,pts),s,null,a),W,H);
+  expect(mask.alpha.every((v,i)=>v===expected.alpha[i])).toBe(true);
+ }
+});
+it('edge halo, selection, alpha lock, compositing, erasure, colour and all history bytes match',()=>{
+ const a=scene(),index=new LineIndex(W,H);index.update(a,15,0);
+ const g=buildRegions(a,W,H,15,0,[],true),pts=[{x:340,y:82}],target=Uint8Array.from(a,(_,i)=>i*79%256);
+ const selection={width:W,height:H,alpha:Uint8Array.from(g.walls,(_,i)=>i%251)};
+ for(const opt of [{},{opacity:.4},{erase:true},{condition:'transparent' as const},{condition:'color' as const},
+   {edge:-7,edgeShape:'round' as const,antialias:true},{edge:-24},{edge:1},{antialias:true},{method:'color' as const}]){
+  const s={...plain,...opt},isColor=s.method==='color';
+  const expected=fillMask(a,W,H,s,pts,isColor?null:g,selection,undefined,target);
+  const runs=isColor?packMask(expected):coverage(index,index.select(s,pts),s,selection,target);
+  expect(expandMask(runs,W,H).alpha.every((v,i)=>v===expected.alpha[i])).toBe(true);
+  for(const lock of [true,false]){
+   const output=colorMask(target,expected,s,lock),patch=paintRuns(target,W,H,runs,s,lock);
+   const result=target.slice();
+   for(const [tiles,ref] of [[patch?.next,output],[patch?.previous,target]] as const){
+    for(const tile of tiles??[]){
+     const [x=0,y=0]=tile.key.split(',').map(n=>128*Number(n));
+     for(let j=0;j<128&&j+y<H;j++)result.set(tile.pixels.subarray(j*512,j*512+4*Math.min(128,W-x)),((y+j)*W+x)*4);
+    }
+    expect(result.every((v,i)=>v===ref[i])).toBe(true);
+   }
+  }
+ }
+});
+it('expansion covers ink but stops before an unselected neighbour',()=>{
+ const a=scene(),index=new LineIndex(W,H);index.update(a,15,0);
+ const s={...plain,edge:10},m=expandMask(coverage(index,index.select(s,[{x:255,y:66}]),s,null,a),W,H);
+ expect([255,256,257].map(x=>m.alpha[66*W+x])).toEqual([255,255,0]);
+});
+it('adds and removes preview regions with original sampling',()=>{
+ const source=scene(),index=new LineIndex(W,H);index.update(source,15,0);
+ const ctx={source,target:source,width:W,height:H,selection:null,alphaLocked:false,asSelection:false};
+ const preview=new RunPreview(ctx),ref=new ExactColorFillPreview(ctx);
+ for(const path of [[11],[11,270],[270],[512]]){
+  const pts=path.map(x=>({x,y:131}));
+  const a=preview.render(plain,index.select(plain,pts).selected);
+  const b=ref.render(plain,pts).preview;
+  expect(a.pixels.every((v,i)=>v===b.pixels[i])).toBe(true);
+ }
+});
+it('retains a 4000 square reversible pair far beyond 32 MiB as two shared solids plus clipped edges',()=>{
+ const a=new Uint8Array(4000*4000*4);
+ const pair=paintRuns(a,4000,4000,Uint32Array.of(0,0,4000,4000,255),plain,false)!;
+ expect(pair.blocks.length).toBe(256);expect(pair.changed?.length).toBe(1024);
+ const bytes=new Set([...pair.previous,...pair.next].map(t=>t.pixels.buffer));
+ expect(bytes.size).toBeLessThan(70);
+ expect(pair.next.every(t=>t.pixels[3]===255)&&pair.previous.every(t=>!t.pixels[3])).toBe(true);
+});
+
+import {joinSource,splitSource} from './sourceBlocks';
+it('sends clipped blocks including full erasure and invalidates global background on corner change',()=>{
+ const a=scene(),parts=splitSource(a,W,H)!,base=joinSource(parts,W,H);
+ expect(base.every((v,i)=>v===a[i])).toBe(true);
+ const index=new LineIndex(W,H);
+ index.update(base,15,0,undefined,new Set(parts.map(p=>p.id)));check(index,a);
+ for(let y=256;y<H;y++)a.fill(0,(y*W+512)*4,(y+1)*W*4);
+ const diff=splitSource(a,W,H,[5])!;
+ expect(diff.length).toBe(1);joinSource(diff,W,H,base);index.update(base,15,0,[5]);check(index,a);
+ expect(base.every((v,i)=>v===a[i])).toBe(true);
+});

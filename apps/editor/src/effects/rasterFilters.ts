@@ -1,3 +1,4 @@
+import {gaussianRows} from './gaussian';
 import {samplePixelMask} from '@illustro/brush-rt';
 import {curveFromLegacy,curveTable} from './toneCurve';
 import {applyColorTable,applyDisplacement,readEffectImageChannels} from './imageEffectResources';
@@ -44,10 +45,11 @@ function blurAxis(source:Bytes,width:number,height:number,radius:number,vertical
   return out;
 }
 function blur(source:Bytes,width:number,height:number,rx:number,ry:number,gaussian:boolean){
+  if(gaussian&&rx===ry&&rx>0&&Number.isInteger(rx))return gaussianRows(source,width,height,rx);
   return blurAxis(blurAxis(source,width,height,rx,false,gaussian),width,height,ry,true,gaussian);
 }
 function keepAlpha(result:Bytes,source:Bytes){
-  const out=new Uint8ClampedArray(result);
+  const out=result!==source&&result instanceof Uint8ClampedArray?result:new Uint8ClampedArray(result);
   for(let i=0;i<out.length;i+=4){
     out[i+3]=byte(source,i+3);
     if(!out[i+3])out.fill(0,i,i+3);
@@ -481,11 +483,11 @@ export function applyRasterEffects(source:Bytes,width:number,height:number,recip
     }
     if(filtered===result)continue;
     if(step.strength===100&&!mask&&!step.mask&&!alphaLocked&&(!step.blend||step.blend==='normal')){result=filtered;continue;}
-    const blended=new Uint8ClampedArray(result.length),strength=step.strength/100;
+    const blended=filtered instanceof Uint8ClampedArray?filtered:new Uint8ClampedArray(result.length),strength=step.strength/100;
     for(let i=0;i<blended.length;i+=4){
       const p=i/4,clipMask=step.mask?.enabled?samplePixelMask(step.mask,p%width+.5,Math.floor(p/width)+.5)/255:1;
       const w=strength*clipMask*(mask?byte(mask,p)/255:1),oldA=byte(result,i+3),newA=byte(filtered,i+3);
-      if(w===0||alphaLocked&&oldA===0){blended.set(result.subarray(i,i+4),i);continue;}
+      if(w===0||alphaLocked&&oldA===0){for(let c=0;c<4;c++)blended[i+c]=result[i+c]!;continue;}
       const amount=alphaLocked?w:((1-w)*oldA+w*newA)>0?w*newA/((1-w)*oldA+w*newA):0;
       for(let k=0;k<3;k++){
         const old=byte(result,i+k),added=byte(filtered,i+k);
@@ -497,5 +499,5 @@ export function applyRasterEffects(source:Bytes,width:number,height:number,recip
     }
     result=blended;
   }
-  return new Uint8ClampedArray(result);
+  return result!==source&&result instanceof Uint8ClampedArray?result:new Uint8ClampedArray(result);
 }

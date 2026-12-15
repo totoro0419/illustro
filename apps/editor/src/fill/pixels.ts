@@ -1,9 +1,10 @@
+import {spans} from './spans';
 import type {ColorHint,RegionWalls} from '@illustro/core';
 import {combineSelection,growOrShrink,rasterizeSelection,type MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
 
 export type FillSettings=Readonly<{
-  method:'color'|'line'|'lasso'|'lasso-closed';tolerance:number;gap:number;opacity:number;color:string;
+  emptyLoopAsShape?:boolean;method:'color'|'line'|'lasso'|'lasso-closed';tolerance:number;gap:number;opacity:number;color:string;
   erase:boolean;contiguous:boolean;closedOnly:boolean;
   edge?:number;edgeShape?:'square'|'round';traceWidth?:number;condition?:'all'|'transparent'|'color';
   alphaTolerance?:number;matchColor?:string;antialias?:boolean;excluded?:readonly number[];included?:readonly number[];
@@ -15,28 +16,13 @@ export function intersectFillMasks(selection:MaskData|null,targetMask:MaskData|n
 export type Walls=RegionWalls;
 export type GapCandidate=Readonly<{from:Point;to:Point;length:number;kind?:'tips'|'edge'|'junction'|'near';review?:'automatic'|'likely'|'confirm'}>;
 export type RegionGraph=Readonly<{
-  width:number;height:number;walls:Uint8Array;bridges:Uint8Array;labels:Uint32Array;external:Uint8Array;count:number;
+  width:number;height:number;walls:Uint8Array;bridges:Uint8Array;labels:Uint32Array|Uint16Array|Uint8Array;external:Uint8Array;count:number;
   candidates:readonly GapCandidate[];
   neighborOffsets:Uint32Array;neighbors:Uint32Array;depth:Int32Array;anchors:Uint32Array;hasInk:boolean;
 }>;
 
 const limit=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
-function flood(width:number,height:number,seed:number,hit:(index:number)=>boolean,write:(index:number)=>void,queue:Uint32Array){
-  if(seed<0||seed>=width*height||!hit(seed))return false;
-  let front=0,back=1,touchesEdge=false;
-  queue[0]=seed;write(seed);
-  const visit=(i:number)=>{if(hit(i)){write(i);queue[back++]=i;}};
-  while(front<back){
-    const p=queue[front++]!,x=p%width,y=Math.floor(p/width);
-    if(x>0)visit(p-1);else touchesEdge=true;
-    if(x+1<width)visit(p+1);else touchesEdge=true;
-    if(y>0)visit(p-width);else touchesEdge=true;
-    if(y+1<height)visit(p+width);else touchesEdge=true;
-  }
-  return touchesEdge;
-}
-
-export function regionTopology(labels:Uint32Array,width:number,height:number,external:Uint8Array){
+export function regionTopology(labels:RegionGraph['labels'],width:number,height:number,external:Uint8Array){
   // Consecutive labels separated by a wall share a boundary. Label 0 is
   // outside the canvas and accounts for strokes touching the canvas edge.
   const contacts=new Map<number,Set<number>>();
@@ -80,8 +66,8 @@ export function regionTopology(labels:Uint32Array,width:number,height:number,ext
   return {neighborOffsets,neighbors,depth};
 }
 
-export function fillBoundaries(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls=[]){
-  const count=width*height,walls=new Uint8Array(count);
+export function lineClassifier(source:Uint8Array,width:number,height:number,tolerance:number){
+  const count=width*height;
   if(!Number.isSafeInteger(count)||width<1||height<1||source.length<count*4)
     throw Error('線画の画像サイズが正しくありません。');
   const threshold=Math.max(12,tolerance*2.55);
@@ -97,25 +83,32 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
   },null);
   const opaqueBackground=reference&&reference.matches>=3?reference.at:undefined;
   const uncertainOpaqueBackground=visibleCorners.length>=3&&opaqueBackground===undefined;
-  for(let i=0;i<count;i++){
+  const key=opaqueBackground===undefined?String(uncertainOpaqueBackground):source.slice(opaqueBackground,opaqueBackground+3).join(',');
+  return {key,ink:(i:number)=>{
     const p=i*4,alpha=source[p+3]!;
-    if(!alpha)continue;
+    if(!alpha)return 0;
     if(opaqueBackground===undefined){
       // On an ambiguous opaque canvas, fall back conservatively to the old
       // darkness detector instead of marking the entire picture as a wall.
       const ink=uncertainOpaqueBackground
         ?(255-(source[p]!*.2126+source[p+1]!*.7152+source[p+2]!*.0722))*alpha/255
         :alpha;
-      if(ink>=threshold)walls[i]=1;
+      return +(ink>=threshold);
     }else{
       // Avoid per-pixel array creation: this runs up to 16 million times on 4000px art.
       const colorDifference=Math.max(
         Math.abs(source[p]!-source[opaqueBackground]!),
         Math.abs(source[p+1]!-source[opaqueBackground+1]!),
         Math.abs(source[p+2]!-source[opaqueBackground+2]!));
-      if(colorDifference*alpha/255>=threshold||alpha<240&&240-alpha>=threshold)walls[i]=1;
+      return +(colorDifference*alpha/255>=threshold||alpha<240&&240-alpha>=threshold);
     }
-  }
+  }};
+}
+
+export function fillBoundaries(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls=[]){
+  const count=width*height,walls=new Uint8Array(count);
+  const {ink}=lineClassifier(source,width,height,tolerance);
+  for(let i=0;i<count;i++)walls[i]=ink(i);
   // The unmodified wall snapshot is only needed for automatic bridges or
   // preserve-ink erasure. Most fills have gap=0 and no such edits: avoid
   // allocating a second 4000x4000 wall buffer in that common case.
@@ -232,9 +225,21 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
         for(let cx=cellX-1;cx<=cellX+1;cx++)
           for(const b of bins.get(cx+','+cy)??[]){
             if(b.at<=a.at||bridges[b.at])continue;
-            if(Math.abs(a.dx*b.dx+a.dy*b.dy)>0.01)continue;
+            // Also accept staggered, facing tips. Look two samples back
+            // to reject a one-pixel spur or a sudden turn at either end.
+            const staggered=a.dx*b.dx+a.dy*b.dy<0;
+            if(!staggered&&Math.abs(a.dx*b.dx+a.dy*b.dy)>0.01)continue;
             const vx=b.x-a.x,vy=b.y-a.y,distance=Math.hypot(vx,vy);
             if(distance<=1.5||distance>edgeReach)continue;
+            if(staggered){
+              const sustained=(p:CornerTip)=>{
+                const x=p.x+2*p.dx,y=p.y+2*p.dy;
+                return x>=0&&x<width&&y>=0&&y<height&&original[y*width+x];
+              };
+              if(!vx||!vy||Math.abs(vx)===Math.abs(vy)||!sustained(a)||!sustained(b)||
+                 -(a.dx*vx+a.dy*vy)<.88*distance*Math.hypot(a.dx,a.dy)||
+                 b.dx*vx+b.dy*vy<.88*distance*Math.hypot(b.dx,b.dy))continue;
+            }
             if((-a.dx*vx-a.dy*vy)/distance<.35||
                (b.dx*vx+b.dy*vy)/distance<.35)continue;
             possible.push(b);
@@ -291,13 +296,13 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
     }
     if(caps.length<=8192){
       // Label original ink lazily only when a plausible thick-cap pair exists.
-      let components:Uint32Array|undefined,queue:Uint32Array|undefined,component=0;
+      let components:Uint32Array|undefined,component=0;
       const componentAt=(at:number)=>{
-        components??=new Uint32Array(count);queue??=new Uint32Array(count);
+        components??=new Uint32Array(count);
         const labels=components;
         if(!labels[at]){
           component++;
-          flood(width,height,at,i=>!!original[i]&&!labels[i],i=>{labels[i]=component;},queue);
+          spans(width,height,at,i=>!!original[i]&&!labels[i],i=>{labels[i]=component;});
         }
         return labels[at];
       };
@@ -393,30 +398,35 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
   return {walls,bridges,candidates:remaining};
 }
 
-export function buildRegions(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls):RegionGraph{
+export function buildRegions(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls,compact=false):RegionGraph{
   const count=width*height,{walls,bridges,candidates}=fillBoundaries(source,width,height,tolerance,gap,manual);
   // A blank image has one outside region. Avoid a 4K flood-fill queue and
   // two full-canvas topology scans when there are no boundary pixels.
-  if(!walls.some(Boolean)){
-    return {width,height,walls,bridges,labels:new Uint32Array(count).fill(1),
+  if(walls.indexOf(1)<0){
+    return {width,height,walls,bridges,labels:(compact?new Uint8Array(count):new Uint32Array(count)).fill(1),
       external:Uint8Array.of(0,1),count:1,candidates,anchors:Uint32Array.of(0,0),hasInk:false,
       neighborOffsets:Uint32Array.of(0,1,2),neighbors:Uint32Array.of(1,0),depth:Int32Array.of(0,0)};
   }
-  const labels=new Uint32Array(count),queue=new Uint32Array(count),external:number[]=[0],anchors=[0];
+  // Compact graphs are transient and never manually edited. Grow before
+  // assigning the first ID that cannot be represented, never truncate IDs.
+  let labels:RegionGraph['labels']=compact?new Uint8Array(count):new Uint32Array(count);
+  const external:number[]=[0],anchors=[0];
   let regions=0,hasInk=false;
   for(let i=0;i<count;i++){
     if(walls[i]){hasInk=true;continue;}
     if(labels[i])continue;
     regions++;anchors.push(i);
-    const outside=flood(width,height,i,j=>!walls[j]&&!labels[j],j=>{labels[j]=regions;},queue);
+    if(regions===256&&labels instanceof Uint8Array)labels=new Uint16Array(labels);
+    if(regions===65536&&labels instanceof Uint16Array)labels=new Uint32Array(labels);
+    const outside=spans(width,height,i,j=>!walls[j]&&!labels[j],j=>{labels[j]=regions;});
     external.push(outside?1:0);
   }
   const externalFlags=Uint8Array.from(external);
   return {width,height,walls,bridges,labels,external:externalFlags,count:regions,candidates,anchors:Uint32Array.from(anchors),hasInk,
-    ...regionTopology(labels,width,height,externalFlags)};
+    ...(compact?{neighborOffsets:new Uint32Array(),neighbors:new Uint32Array(),depth:new Int32Array()}:regionTopology(labels,width,height,externalFlags))};
 }
 
-function roundedEdge(mask:MaskData,radius:number,grow:boolean){
+export function roundedEdge(mask:MaskData,radius:number,grow:boolean){
   const {width,height,alpha}=mask,distances=new Uint16Array(alpha.length);
   const far=0x7fff;
   for(let i=0;i<alpha.length;i++)distances[i]=(alpha[i]!>127)===grow?0:far;
@@ -474,7 +484,7 @@ export function needsLeakingFillReview(mask:MaskData,point:Point|undefined,gap:n
   return edges>=1;
 }
 
-function* sampledPath(points:readonly Point[]){
+export function* sampledPath(points:readonly Point[]){
   for(let i=0;i<points.length;i++){
     const a=points[Math.max(0,i-1)]!,b=points[i]!;
     const steps=Math.max(1,Math.ceil(Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*2));
@@ -495,15 +505,22 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
     alpha=rasterizeSelection({type:'lasso',points},width,height).alpha;
     if(settings.method==='lasso-closed'){
       if(!graph)throw Error('先に線画を解析してください。');
-      const rejected=new Set<number>(settings.excluded),inside=new Set<number>();
+      // Preserve simple shape drawing on blank paper only. Never paint over
+      // an open line or substitute a polygon for an intersected region.
+      let touchesInk=false,containsRegion=false;
+      const rejected=new Uint8Array(graph.count+1);
+      for(const id of settings.excluded??[])rejected[id]=1;
       for(let i=0;i<length;i++){
         const id=graph.labels[i]!;
-        if(!id)continue;
-        if(alpha[i])inside.add(id);else rejected.add(id);
+        if(!id){if(alpha[i])touchesInk=true;continue;}
+        if(alpha[i]&&!graph.external[id])containsRegion=true;
+        if(!alpha[i])rejected[id]=1;
       }
+      if(!touchesInk&&!containsRegion&&settings.emptyLoopAsShape)
+        return fillMask(source,width,height,{...settings,method:'lasso'},points,null,selection,bridges,destination);
       for(let i=0;i<length;i++){
         const id=graph.labels[i]!;
-        if(!id||!inside.has(id)||rejected.has(id)||graph.external[id])alpha[i]=0;
+        if(!id||rejected[id]||graph.external[id])alpha[i]=0;
       }
     }
   }else if(settings.method==='line'){
@@ -519,7 +536,9 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
       }
     }
     if(!regions.size)throw Error('塗れる領域がありません。線の上や開いた領域を避けてください。');
-    for(let i=0;i<length;i++)if(regions.has(graph.labels[i]!))alpha[i]=255;
+    const selected=new Uint8Array(graph.count+1);
+    for(const id of regions)selected[id]=255;
+    for(let i=0;i<length;i++)alpha[i]=selected[graph.labels[i]!]!;
   }else{
     const target=seed(points[0]??{x:-1,y:-1});
     if(target<0)throw Error('キャンバスの中を指定してください。');
@@ -532,11 +551,11 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
       return rgb<=tolerance&&Math.abs(sa-ta)<=alphaTolerance;
     };
     if(settings.contiguous){
-      const queue=new Uint32Array(length);
+
       for(const point of sampledPath(points)){
         const start=seed(point);
         if(start<0||alpha[start]||bridges?.[start]||!equalColor(start))continue;
-        flood(width,height,start,i=>!alpha[i]&&!bridges?.[i]&&equalColor(i),i=>{alpha[i]=255;},queue);
+        spans(width,height,start,i=>!alpha[i]&&!bridges?.[i]&&equalColor(i),i=>{alpha[i]=255;});
       }
     }else for(let i=0;i<length;i++)if(equalColor(i))alpha[i]=255;
   }
@@ -551,11 +570,12 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
     alpha=roundedEdge({width,height,alpha},1,true);
   // Parse the source-match color once, not once for every filled 4K pixel.
   const matchRgb=settings.condition==='color'?colorChannels(settings.matchColor??settings.color):undefined;
+  if(!selection&&(!settings.condition||settings.condition==='all')&&(!graph||!edge&&!settings.antialias))return {width,height,alpha};
   for(let i=0;i<length;i++){
     if(!alpha[i])continue;
     // Expansion / smoothing may cover ink, but a closed-region trace must
     // never spill into the exterior label even at its boundary.
-    if(settings.method==='line'&&settings.closedOnly&&graph&&graph.external[graph.labels[i]!]){
+    if((settings.method==='line'&&settings.closedOnly||settings.method==='lasso-closed')&&graph&&graph.external[graph.labels[i]!]){
       alpha[i]=0;continue;
     }
     if(selection)alpha[i]=Math.round(alpha[i]!*selection.alpha[i]!/255);
@@ -565,7 +585,7 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
   return {width,height,alpha};
 }
 
-function applyColor(result:Uint8ClampedArray,p:number,rgb:readonly number[],a:number,erase:boolean,alphaLocked:boolean){
+export function applyColor(result:Uint8ClampedArray,p:number,rgb:readonly number[],a:number,erase:boolean,alphaLocked:boolean){
   const background=result[p+3]!/255;
   if(erase){
     if(alphaLocked)return;
@@ -581,8 +601,8 @@ function applyColor(result:Uint8ClampedArray,p:number,rgb:readonly number[],a:nu
   for(let c=0;c<3;c++)result[p+c]=(rgb[c]!*a+result[p+c]!*background*(1-a))/total;
   result[p+3]=total*255;
 }
-const colorChannels=(color:string)=>[1,3,5].map(offset=>parseInt(color.slice(offset,offset+2),16));
-function destinationEligible(destination:Uint8Array|null|undefined,index:number,settings:FillSettings,matchRgb?:readonly number[]){
+export const colorChannels=(color:string)=>[1,3,5].map(offset=>parseInt(color.slice(offset,offset+2),16));
+export function destinationEligible(destination:Uint8Array|null|undefined,index:number,settings:FillSettings,matchRgb?:readonly number[]){
   if(settings.condition==='transparent')return !(destination?.[index*4+3]??0);
   if(settings.condition==='color'){
     const p=index*4,rgb=matchRgb??colorChannels(settings.matchColor??settings.color);
@@ -595,9 +615,24 @@ function destinationEligible(destination:Uint8Array|null|undefined,index:number,
 export function colorMask(target:Uint8Array|null,mask:MaskData,settings:FillSettings,alphaLocked:boolean){
   const result=target?new Uint8ClampedArray(target):new Uint8ClampedArray(mask.alpha.length*4);
   const rgb=colorChannels(settings.color);
+  if(settings.opacity===1&&!settings.erase&&!alphaLocked){
+    // Native byte order on both sides. Partial edge coverage still uses
+    // the original straight-alpha blend, including its rounding rules.
+    const rgba=new Uint8ClampedArray([...rgb,255]);
+    const ink=new Uint32Array(rgba.buffer)[0]!,out=new Uint32Array(result.buffer);
+    const coverage=mask.alpha;
+    for(let i=0;i<coverage.length;i++){
+      const a=coverage[i]!;
+      if(a===255)out[i]=ink;
+      else if(a)applyColor(result,i*4,rgb,a/255,false,false);
+    }
+    return result;
+  }
   for(let i=0;i<mask.alpha.length;i++){
     const a=mask.alpha[i]!*settings.opacity/255;
-    if(a)applyColor(result,i*4,rgb,a,settings.erase,alphaLocked);
+    if(a===1&&!settings.erase&&!alphaLocked){
+      const p=i*4;result[p]=rgb[0]!;result[p+1]=rgb[1]!;result[p+2]=rgb[2]!;result[p+3]=255;
+    }else if(a)applyColor(result,i*4,rgb,a,settings.erase,alphaLocked);
   }
   return result;
 }
@@ -606,8 +641,10 @@ export function colorMask(target:Uint8Array|null,mask:MaskData,settings:FillSett
  * Diagnostics still use the ordinary path to preserve their exact output. */
 export function fillGuaranteedUnchanged(mask:MaskData,settings:Pick<FillSettings,'opacity'|'erase'>,
  alphaLocked:boolean,target:Uint8Array|null):boolean{
- return settings.opacity===0||(settings.erase&&(alphaLocked||target===null))||
-   !mask.alpha.some(Boolean);
+ if(settings.opacity===0||(settings.erase&&(alphaLocked||target===null)))return true;
+ const alpha=mask.alpha;
+ for(let i=0;i<alpha.length;i++)if(alpha[i])return false;
+ return true;
 }
 
 /** Only pixels inside the fill mask can differ from the original layer.

@@ -1,3 +1,6 @@
+import {fillTiles} from './fill/tileHistory';
+import {splitSource,joinSource} from './fill/sourceBlocks';
+import {gradientRender} from './artwork/gradientRender';
 import {transformTargetIsCurrent} from './transform/sessionValidity';
 import {translateUi,uiLocale} from './ui/language';
 import {previewLegacyMacro} from './ui/legacyMacroPreview';
@@ -1831,7 +1834,7 @@ function queueLatestCommit(){
     return {kind:'stroke',records:brushes.map(operation=>operation.parameters.strokeRecord as StrokeRecord)};
   });
 }
-function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();renderLayers();updateHistoryButtons();updateQa();inputFreezeTrace?.mark('committed-ui:end');},reason=>{if(reason!=='view'&&reason!=='view-command')updatePersistenceDisplay();updateViewControls();redrawCrop();if(reason==='view'||reason==='view-command')scheduleViewSave(drawing);if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();updateQa();},backendOverride,(rgba,phase,point)=>{
+function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();renderLayers();updateHistoryButtons();updateQa();inputFreezeTrace?.mark('committed-ui:end');fillPanel?.afterStroke();},reason=>{if(reason!=='view'&&reason!=='view-command')updatePersistenceDisplay();updateViewControls();redrawCrop();if(reason==='view'||reason==='view-command')scheduleViewSave(drawing);if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();updateQa();},backendOverride,(rgba,phase,point)=>{
  if(phase==='cancel'){byId('colorSampleLoupe').hidden=true;foreground.cancel();if(releasedColorHold)restoreDrawingTool();return;}
  if(!rgba||rgba.length<4||rgba[3]===0){if(phase==='commit'){foreground.cancel();byId('status').textContent='透明な場所からは色を取得できません。';if(!holdingColorKey&&selectedTool==='eyedropper')restoreDrawingTool();}return;}
  const alpha=(rgba[3]??0)/255,fromComposite=(byId<HTMLSelectElement>('colorSampleSource').value==='composite');
@@ -3365,7 +3368,7 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
       // pointer listeners, navigation, the GPU device or the current tool.
       checkpointNeedsFullSeed=true;
       surface!.resumeHistory();
-      await surface!.restoreDocumentProjection();
+      await surface!.restoreDocumentProjection(undefined,changes.length===1?changes[0]!.fromRevision:undefined);
     }else await surface!.syncHistoryBatch(changes);
     for(const change of changes){
       const backwards=change.direction==='undo',id=backwards?change.fromRevision:change.toRevision;
@@ -4203,6 +4206,25 @@ exportSeparateLayers.onclick=async()=>{
   }catch(error){byId('exportStatus').textContent=error instanceof Error?error.message:String(error);}
 };
 byId<HTMLButtonElement>('exportCancel').onclick=()=>{if(!exportBusy)exportDialog.close();};
+// Freeze the committed raster, never the display canvas. Bound readback
+// memory and retain deterministic replay on unsupported/complex scenes.
+async function liveSnapshot(doc:CoreDocument,drawing:BrushSurface,solo?:LayerId):Promise<FrozenExport|null>{
+  const revision=doc.head,root=doc.root,{width,height}=root;
+  if(drawing.backend!=='WebGL2'||drawing.busy||drawing.hasUncommittedInput||root.colorProfileId!=='srgb'||width*height<262144)return null;
+  const layers=captureExportLayers(root,solo);
+  if(layers.some(l=>l.clipSurfaceId||l.mask||l.isolation||l.blend?.effect?.enabled||l.blend?.adjustment||l.blend?.gradientMap))return null;
+  const plan=doc.rasterReplayPlan(revision);
+  if(plan.followsGeometry)return null;
+  const occupied=new Set(plan.seededLayers);
+  for(const op of plan.operations)if(op.kind==='brush.stroke'&&op.targetEntityIds[0])occupied.add(op.targetEntityIds[0]);
+  const ids=root.rootLayerIds.filter(id=>occupied.has(id)&&(!solo||id===solo)&&!root.getLayer(id).baseColor);
+  if(!ids.length||width*height*4*ids.length>128*1024*1024)return null;
+  const images=await drawing.captureDocumentLayers(new Set(ids));
+  if(doc.head!==revision||surface!==drawing||drawing.busy||drawing.hasUncommittedInput)throw Error('作品が変わったため、もう一度実行してください。');
+  return {revision,width,height,name:root.name,colorProfileId:root.colorProfileId,layers,strokes:[],
+    basePixels:ids.map(id=>({surfaceId:root.getLayer(id).surface.descriptor.surfaceId,pixels:images.get(id)!}))};
+}
+
 async function captureRasterExport(){
   const artwork=controller.document,format=exportFormat.value as ImageFormat,quality=exportQuality.valueAsNumber/100;
   const scope=byId<HTMLSelectElement>('exportLayerScope').value;
@@ -4224,7 +4246,8 @@ async function captureRasterExport(){
     pngMetadata:{includeIcc:exportIncludeIcc.checked,...(position?{position}:{}),...(exportIncludeIcc.checked&&outputIcc?{iccProfile:outputIcc}:{}),
       ...(byId<HTMLInputElement>('exportIncludeAuthor').checked?{author:artwork.root.info.author}:{}),
       copyright:byId<HTMLInputElement>('exportCopyright').value}};
-  return {fixed:captureExport(artwork,layer),format,quality,options};
+  const fixed=drawing?await liveSnapshot(artwork,drawing,layer):null;
+  return {fixed:fixed??captureExport(artwork,layer),format,quality,options};
 }
 const compareRaster=byId<HTMLButtonElement>('exportCompareRaster'),runRaster=byId<HTMLButtonElement>('exportRun');
 compareRaster.onclick=async()=>{
@@ -5012,7 +5035,7 @@ document.querySelector('#referenceBoxBody')?.closest('.workspace-box')?.querySel
 
 // C06: copy/cut/paste operate through real Core transactions and one history step.
 const c06Clipboard=new ArtworkClipboard();
-async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'|'read'>){
+async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'|'read'|'style'>){
   const drawing=surface,artwork=controller.document;
   if(!drawing||!documentReady||drawing.busy||drawing.inputActive||geometryBusy||historyPending||documentActivationPending)
     throw Error('描画や保存の処理が終わってから実行してください。');
@@ -5023,10 +5046,14 @@ async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'
     const head=artwork.head;
     const result=await action(drawing);
     if(drawing!==surface||artwork!==controller.document)throw Error('作品が切り替わったため中止しました。');
-    if(result==='edit'){
+    if(result==='edit'||result==='style'){
       if(head===artwork.head)throw Error('編集内容が作品に反映されませんでした。');
       queueLatestCommit();checkpointNeedsFullSeed=true;
-      await drawing.restoreDocumentProjection();
+      if(result==='style'){
+        drawing.discardRedoProjection();
+        drawing.syncLayerStack();
+        await drawing.finishStyleChange();
+      }else await drawing.restoreDocumentProjection(undefined,head);
       renderLayers();updateHistoryButtons();updateQa();
     }
   }finally{
@@ -5548,10 +5575,12 @@ function moveSelection(mask:ActiveMask,settings:Transform){
   }
   return {width,height,alpha};
 }
-let transformOriginal:{doc:WeakRef<CoreDocument>;revision:RevisionId;layer:LayerId;pixels:Uint8Array}|undefined;
+let transformOriginal:{doc:WeakRef<CoreDocument>;revision:RevisionId;layer:LayerId;
+  data:Uint8Array|NonNullable<ReturnType<typeof splitSource>>}|undefined;
 async function originalTransformPixels(artwork:CoreDocument,original:ReturnType<CoreDocument['root']['getLayer']>,revision:RevisionId){
   if(transformOriginal?.doc.deref()===artwork&&transformOriginal.revision===revision&&transformOriginal.layer===original.id)
-    return transformOriginal.pixels.slice();
+    return transformOriginal.data instanceof Uint8Array?transformOriginal.data.slice():
+      joinSource(transformOriginal.data,artwork.revision(revision).root.width,artwork.revision(revision).root.height);
   const frozen=captureExport(artwork,original.id,revision),surfaceId=original.surface.descriptor.surfaceId;
   return new Uint8Array(await renderFrozenArtwork({...frozen,layers:[{surfaceId,visible:true,opacity:1}],
     strokes:frozen.strokes.filter(item=>item.surfaceId===surfaceId),
@@ -5579,7 +5608,12 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
     }else if(saved)pixels=await originalTransformPixels(artwork,original,sourceRevision);
     else {
       pixels=(await viewport.captureDocumentLayers(new Set([layer.id]))).get(layer.id);
-      if(pixels&&pixels.byteLength<=16*1024*1024)transformOriginal={doc:new WeakRef(artwork),revision:head,layer:layer.id,pixels:pixels.slice()};
+      if(pixels&&target==='layer'){
+        // Preserve sparse originals for large rotations within the same
+        // 16 MiB limit. Dense sources still use the frozen export on re-edit.
+        const data=pixels.byteLength<=16*1024*1024?pixels.slice():splitSource(pixels,width,height);
+        transformOriginal=data?{doc:new WeakRef(artwork),revision:head,layer:layer.id,data}:undefined;
+      }
     }
     const otherLayers=artwork.root.rootLayerIds.filter(id=>id!==layer.id&&layerBatchIds.has(id));
     if(otherLayers.length){
@@ -5594,6 +5628,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
     return 'read';
   });
   if(!pixels)throw Error('変形する絵を読み込めません。');
+  const initialRaster=!saved&&target!=='boundary'?pixels:null;
   const bounds=saved?.bounds??(selection?boundsOfSelection(selection):alphaBounds(pixels,width,height))??{x:0,y:0,width,height};
   const linkedMask=Boolean((saved?saved.linkedMask:target==='layer')&&layer.vectorMask&&layer.vectorMask.linked!==false);
   const replacementOpacity=transformPreviewReplacementOpacity(artwork.root,layer.id,target);
@@ -5676,6 +5711,10 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         if(mask)tx.setVectorLayerMask(layer.id,mask);
         if(editedOriginal)tx.replaceDeformationOriginal(layer.id,editedOriginal,original.vectorMask??null);
         controller.lastPersistenceHandoff=tx.commit().persistence;
+        if(initialRaster&&!mask&&!editedOriginal&&pixels instanceof Uint8ClampedArray){
+          const delta=fillTiles(initialRaster,pixels,width,height);
+          if(delta)drawing.rememberRasterChange(head,artwork.head,layer.surface.descriptor.surfaceId,delta);
+        }
         if(moved&&activeSelection){
           c06Selection?.replaceActive(moved);
           selectionMoves.set(artwork.head,{before:new WeakRef(activeSelection),after:new WeakRef(moved)});
@@ -5753,6 +5792,9 @@ async function collectFillMask(mask:LayerMask,width:number,height:number,valid:(
   }
   return {width,height,alpha};
 }
+// One same-layer line reference. Never substitute it for explicit colour
+// matching, another document, a transformed layer or a different surface.
+const fillLines=new WeakMap<CoreDocument,{surface:object;source:Uint8Array}>();
 fillPanel=installFillPanel(byId('documentBoxBody'),{
   onContextChanged:updateContextBar,
   drawing:()=>documentReady?surface:null,
@@ -5802,15 +5844,15 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     let target:Uint8Array|null=null;
     const {width,height}=root;
     if(referenceRoot.width!==width||referenceRoot.height!==height)throw Error('保存した領域と現在の作品の大きさが違います。解析を更新してください。');
-    if(previewOnly){
-      // Frozen rendering reads committed artwork without taking the drawing
-      // input barrier. A fill gesture can start while these pixels are prepared.
-      if(needTarget&&destination==='active')target=await originalTransformPixels(artwork,layer,head);
-    }else await withClipboardAccess(async active=>{
-      if(needTarget&&destination==='active')target=(await active.captureDocumentLayers(new Set([layer.id]))).get(layer.id)??null;
-      return 'read';
-    });
-    const source=await readFillReference(artwork,revision,mode,sourceIds);
+    if(needTarget&&destination==='active'){
+      if(previewOnly)target=await drawing.fillReference(layer.id);
+      else await withClipboardAccess(async()=>{target=await drawing.fillReference(layer.id);return 'read';});
+    }
+    // The raw target is already the exact reference on a plain active layer.
+    const reuse=target&&mode==='active'&&revision===head&&sourceIds.length===1&&sourceIds[0]===layer.id&&
+      layer.opacity===1&&!layer.vectorMask?.enabled&&!layer.clipSourceId&&!layer.blend&&!root.groupsForLayer(layer.id).length;
+    const priorLines=fillLines.get(artwork);
+    const source=reuse&&target?target:await readFillReference(artwork,revision,mode,sourceIds);
     if(needTarget&&destination==='active'&&!target)throw Error('塗りつぶしに必要な画像を取得できません。');
     const valid=()=>surface===drawing&&controller.document===artwork&&artwork.head===head&&
       controller.selectedLayer.id===layer.id&&(c06Selection?.active()??null)===selection;
@@ -5834,18 +5876,29 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         artwork.root.width===width&&artwork.root.height===height,
       width,height,source,target,selection,targetMask,alphaLocked:destination==='active'&&!!layer.alphaLocked,valid,canAdjust,
       select:mask=>c06Selection?.replaceActive(mask),
-      apply:async(pixels,color,hints)=>{
+      patchable:!!target&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1',
+      ...(reuse&&priorLines?.surface===layer.surface?{lineSource:priorLines.source}:{}),
+      apply:async(pixels,color,hints,patch,lines,opaque)=>{
         await withClipboardAccess(async()=>{
         if(applied?!canAdjust():!valid())throw Error('作品が変わったため塗りを取り消しました。');
         const tx=applied?artwork.beginAdjustment(applied.revision,'調整した塗りつぶし'):artwork.begin('塗りつぶす');
-        const id=destination==='active'?layer.id:tx.addRasterSnapshotAbove(layer.id,pixels,hints?'色指示の彩色':fillLayerName(destination,color),false,true,destination==='under');
-        if(destination==='active')tx.replaceLayerRaster(id,pixels);
+        const id=destination==='active'?layer.id:tx.addRasterSnapshotAbove(layer.id,pixels!,hints?'色指示の彩色':fillLayerName(destination,color),false,true,destination==='under');
+        const measure=performance.now();
+        const delta=patch??(pixels&&target&&!applied&&!hints&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1'
+          ?fillTiles(target,pixels,width,height):undefined);
+        if(delta)tx.patchLayerRasterTiles(id,delta.blocks,delta.next);
+        else if(destination==='active')tx.replaceLayerRaster(id,pixels!);
         if(hints)tx.setLineRegions(hints.id,hints.recipe);
         const receipt=tx.commit();
         controller.lastPersistenceHandoff=receipt.persistence;
+        if(performance.getEntriesByName('illustro-profile').length)
+          performance.measure('fill-stage-and-commit',{start:measure});
+        if(delta)drawing.rememberRasterChange(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
+        if(reuse&&lines)fillLines.set(artwork,{surface:artwork.root.getLayer(id).surface,source:lines});
         controller.selectLayer(id);applied={revision:receipt.revision.id,id};
+        if(opaque)drawing.presentCommittedFill(opaque,color);
         return 'edit';
-        });
+        }).finally(()=>drawing.retireCommittedFill());
         // Fill commits are asynchronous: synchronize every Undo/Redo control only after commit.
         queueLatestCommit();updateHistoryButtons();updateQa();
       }
@@ -6013,7 +6066,10 @@ const rasterEffectPanel=installRasterEffects(byId('effectsBoxBody'),{
     const mask=saved?(saved.mask?readSelectionMask(saved.mask,width,height):null):explicitMasks?null:currentSelection;
     const valid=()=>artwork===controller.document&&head===artwork.head&&controller.selectedLayer.id===layer.id&&
       surface===drawing&&(edit||(c06Selection?.active()??null)===currentSelection);
-    const pixels=await originalTransformPixels(artwork,original.getLayer(layer.id),source);
+    const pixels=source===head&&!drawing.busy&&!drawing.inputActive&&!drawing.hasUncommittedInput
+      ?(await drawing.captureDocumentLayers(new Set([layer.id]))).get(layer.id)
+      :await originalTransformPixels(artwork,original.getLayer(layer.id),source);
+    if(!pixels)throw Error('対象レイヤーの画素を取得できませんでした。');
     if(!valid())throw Error('選んだレイヤーや範囲が変更されました。');
     return {source:pixels,width,height,mask:mask?.alpha??null,alphaLocked:!!layer.alphaLocked,name:layer.name,
       steps:saved?.steps??[],valid,apply:async(result,steps)=>withClipboardAccess(async()=>{
@@ -6022,6 +6078,10 @@ const rasterEffectPanel=installRasterEffects(byId('effectsBoxBody'),{
         const savedMask=saved?.mask??(mask?selectionAsLayerMask(mask):null);
         tx.replaceLayerRaster(layer.id,result,source,undefined,undefined,{version:1,steps,mask:savedMask});
         controller.lastPersistenceHandoff=tx.commit().persistence;
+        if(source===head){
+          const delta=fillTiles(pixels,result,width,height);
+          if(delta)drawing.rememberRasterChange(head,artwork.head,layer.surface.descriptor.surfaceId,delta);
+        }
         return 'edit';
       })};
   },
@@ -6176,7 +6236,7 @@ const adjustmentPanel=installAdjustmentPanel(byId('effectsBoxBody'),async edit=>
       if(useSelection&&scope)changed=tx.setVectorLayerMask(id,scope)||changed;
       if(!changed){tx.cancel();return 'read';}
       controller.lastPersistenceHandoff=tx.commit().persistence;
-      controller.selectLayer(id);return 'edit';
+      controller.selectLayer(id);return 'style';
     }),
   };
 });
@@ -6192,7 +6252,7 @@ c04Commands.registerProvider(()=>[{
 const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
   preview:image=>surface?.showArtworkPreview(image,true),
   storeColors:colors=>foreground.addSwatches(colors.map(color=>fromHex(color)!)),
-  capture:async edit=>{
+  capture:async (edit,signal)=>{
     const artwork=controller.document,revision=artwork.head,root=artwork.root,layer=controller.selectedLayer,drawing=surface;
     if(!drawing||!documentReady)throw Error('作品を開いてください。');
     const map=edit?layer.blend?.gradientMap??null:null;
@@ -6202,18 +6262,37 @@ const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
     const {width,height}=root;
     const selection=c06Selection?.active();
     const mask=edit?layer.vectorMask??null:selection?selectionAsLayerMask(selection):null;
-    const frozen=captureExport(artwork,undefined,revision);
+    const live=await liveSnapshot(artwork,drawing);
+    signal.throwIfAborted();
+    const frozen=live??captureExport(artwork,undefined,revision);
     const at=frozen.layers.findIndex(item=>item.surfaceId===layer.surface.descriptor.surfaceId);
     const groups=frozen.layers[at]?.isolation??[];
     const layers=frozen.layers.slice(0,at+(edit?0:1))
       .filter(item=>groups.every((id,index)=>id===item.isolation?.[index]))
       .map(item=>item.isolation?{...item,isolation:item.isolation.slice(groups.length)}:item);
     const ids=new Set(layers.map(item=>item.surfaceId));
-    await withClipboardAccess(async()=>'read');
-    const input=await renderFrozenArtwork({...frozen,layers,
+    // A single plain content layer (possibly surrounded by many empty layers)
+    // already has the exact pixels in the live renderer. Avoid a second GPU.
+    const content=new Set(frozen.strokes.map(item=>item.surfaceId));
+    for(const seed of frozen.basePixels??[])content.add(seed.surfaceId);
+    const contributing=layers.filter(item=>item.visible&&item.opacity>0&&
+      (item.baseColor||item.blend?.gradientMap||item.blend?.adjustment||item.blend?.effect?.enabled||content.has(item.surfaceId)));
+    const only=contributing.length===1?contributing[0]:undefined;
+    const plain=only&&!only.baseColor&&!only.clipSurfaceId&&!only.mask&&only.opacity===1&&
+      (!only.blend||only.blend.mode==='normal'&&!only.blend.tone&&!only.blend.effect?.enabled&&!only.blend.gradientMap&&!only.blend.adjustment);
+    const single=plain?root.rootLayerIds.find(id=>root.getLayer(id).surface.descriptor.surfaceId===only.surfaceId):undefined;
+    let direct:Uint8Array|undefined;
+    await withClipboardAccess(async active=>{
+      signal.throwIfAborted();
+      if(single&&live)direct=live.basePixels?.find(b=>b.surfaceId===only?.surfaceId)?.pixels;
+      else if(single&&!active.hasUncommittedInput)direct=(await active.captureDocumentLayers(new Set([single]))).get(single);
+      return 'read';
+    });
+    signal.throwIfAborted();
+    const input=direct??await gradientRender({...frozen,layers,
       ...(frozen.basePixels?{basePixels:frozen.basePixels.filter(item=>ids.has(item.surfaceId))}:{}),
       strokes:frozen.strokes.filter(item=>ids.has(item.surfaceId))
-    });
+    },signal);
     const valid=()=>surface===drawing&&controller.document===artwork&&artwork.head===revision&&controller.selectedLayer.id===layer.id;
     if(!valid())throw Error('作品が変わったため、調整を開き直してください。');
     const scale=Math.min(1,320/Math.max(width,height)),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
@@ -6248,7 +6327,7 @@ const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
         }
         controller.lastPersistenceHandoff=tx.commit().persistence;
         controller.selectLayer(id);
-        return 'edit';
+        return 'style';
       })
     };
   }

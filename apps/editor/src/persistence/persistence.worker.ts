@@ -405,8 +405,23 @@ function validateClosure(packet:CoreRecoveryPacketV1,blocks:readonly {id:string;
   const required=new Set(packet.handoff.requiredBlockIds),provided=new Set(blocks.map(x=>x.id));if(required.size!==provided.size||[...required].some(id=>!provided.has(id)))throw new Error('recovery block dependency closure incomplete');
   const descriptorIds=new Set(packet.blocks.map(x=>x.id));if(descriptorIds.size!==required.size||[...required].some(id=>!descriptorIds.has(id)))throw new Error('recovery block descriptor closure incomplete');
 }
+// Independent files may overlap, but a commit, retry or cleanup must never
+// race outstanding writes. Duplicate keys retain their original order.
+async function verifiedBatches<T>(items:readonly T[],key:(item:T)=>string,write:(item:T)=>Promise<void>){
+  const size=new Set(items.map(key)).size===items.length?4:1;
+  for(let start=0;start<items.length;start+=size){
+    const results=await Promise.allSettled(items.slice(start,start+size).map(write));
+    for(const result of results)if(result.status==='rejected')throw result.reason;
+  }
+}
 async function writeBlocks(store:WorkingStore,path:string,blocks:readonly {id:string;bytes:Uint8Array}[]){
-  for(const block of blocks){uuid(block.id,'block id');const file=path+'/blocks/'+block.id+'.bin',existing=await store.get(file);if(existing){if(!(await equalDigest(existing,block.bytes)))throw new Error('stored block collision');continue;}await putVerified(store,file,block.bytes);}
+  await verifiedBatches(blocks,b=>b.id,async block=>{
+    uuid(block.id,'block id');
+    const file=path+'/blocks/'+block.id+'.bin',existing=await store.get(file);
+    if(existing){
+      if(!(await equalDigest(existing,block.bytes)))throw new Error('stored block collision');
+    }else await putVerified(store,file,block.bytes);
+  });
 }
 async function scanProtected(store:WorkingStore,session:Session){
   const entries=await store.entries(session.path+'/commits'),seqs=entries.filter(x=>x.kind==='file'&&/^\d{20}\.frame$/.test(x.name)).map(x=>BigInt(x.name.slice(0,20))).sort((a,b)=>a<b?-1:a>b?1:0);
@@ -470,17 +485,23 @@ export async function storeProjectionDelta(store:WorkingStore,session:Session,re
     throw new Error('Projection checkpoint needs a full seed');
   if(!replace&&previous)for(const item of previous.tiles)if(surfaceIds.includes(item.surfaceId))map.set(item.surfaceId+'\u0000'+item.key,{...item});
   try{
+  const order=new Map([...map.keys()].map((key,i)=>[key,i]));
   for(const tile of tiles){
-    if(!surfaceIds.includes(tile.surfaceId))continue;const id=tile.surfaceId+'\u0000'+tile.key;
-    if(!hasPixelData(tile.pixels)){map.delete(id);continue;}
+    const id=tile.surfaceId+'\u0000'+tile.key;
+    if(!order.has(id))order.set(id,order.size);
+  }
+  await verifiedBatches(tiles,t=>t.surfaceId+'\u0000'+t.key,async tile=>{
+    if(!surfaceIds.includes(tile.surfaceId))return;
+    const id=tile.surfaceId+'\u0000'+tile.key;
+    if(!hasPixelData(tile.pixels)){map.delete(id);return;}
     const encoded=await encodeProjectionPixels(tile.pixels),hash=await digestHex(encoded.bytes),descriptor={surfaceId:tile.surfaceId,key:tile.key,encoding:encoded.encoding,rawLength:tile.pixels.byteLength,digest:hash},target=file(descriptor);
     if(!previousFiles.has(target))staged.add(target);
     // Existing checkpoint files stay immutable until its replacement index is durable.
     const existing=previousFiles.has(target)?await store.get(target):null;
     if(!existing||await digestHex(existing)!==hash)await putVerified(store,target,encoded.bytes);
     map.set(id,descriptor);
-  }
-  const index:ProjectionDeltaIndex=Object.freeze({version:PROJECTION_DELTA_VERSION,revisionId,width,height,tileSize,surfaceIds:Object.freeze([...surfaceIds]),tiles:Object.freeze([...map.values()].map(x=>Object.freeze(x)))});
+  });
+  const index:ProjectionDeltaIndex=Object.freeze({version:PROJECTION_DELTA_VERSION,revisionId,width,height,tileSize,surfaceIds:Object.freeze([...surfaceIds]),tiles:Object.freeze([...map.entries()].sort(([a],[b])=>order.get(a)!-order.get(b)!).map(([,x])=>Object.freeze(x)))});
   await putVerified(store,path,await frameJson(index));
   }catch(error){
     const saved=await store.get(path).catch(()=>null);

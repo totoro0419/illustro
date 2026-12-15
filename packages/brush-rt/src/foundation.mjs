@@ -57,11 +57,12 @@ export class RendererRegistry {
 export const rendererRegistry=new RendererRegistry;
 export function compilePreset(input,context={}){
  const p=copy(validateFoundation(input));
- keys(context,['commonStabilization','commonForceFade','deviceCurve','knownLength','knownDuration','forceFadeGeometry','stabilizationGeometry','alphaLocked','freehandStabilizationScale','strongFreehand','wrapDimensions','paintBehind'],'stroke context');
+ keys(context,['commonStabilization','commonForceFade','deviceCurve','knownLength','knownDuration','forceFadeGeometry','stabilizationGeometry','alphaLocked','freehandStabilizationScale','strongFreehand','distanceCorrection','wrapDimensions','paintBehind'],'stroke context');
  if(context.stabilizationGeometry!==undefined&&context.stabilizationGeometry!=='adaptive-v2')throw Error('unsupported stabilization geometry');
  if(context.paintBehind!==undefined&&typeof context.paintBehind!=='boolean')throw Error('invalid behind mode');
  if(context.wrapDimensions!==undefined&&(!Array.isArray(context.wrapDimensions)||context.wrapDimensions.length!==2||
     !context.wrapDimensions.every(value=>Number.isInteger(value)&&value>=1&&value<=8192)))throw Error('invalid wrap dimensions');
+ if(context.distanceCorrection!==undefined&&typeof context.distanceCorrection!=='boolean')throw Error('invalid distance mode');
  if(context.strongFreehand!==undefined&&typeof context.strongFreehand!=='boolean')throw Error('invalid correction mode');
  if(context.freehandStabilizationScale!==undefined)finite(context.freehandStabilizationScale,.001,64,'freehand stabilization scale');
  if(context.alphaLocked!==undefined&&typeof context.alphaLocked!=='boolean')throw Error('invalid alpha lock');
@@ -158,12 +159,28 @@ export function textureFactor(c,x,y,p){
  if(t.invert)value=1-value;value=t.minimum+(1-t.minimum)*value;return 1-c[7]+c[7]*value;
 }
 const pressureSize=(minimum,curvePoints=linear)=>({source:'pressure',target:'size',mode:'multiply',min:minimum,max:1,curve:curvePoints});
+// Seamless graphite tooth: fixed grain, short fibres and larger paper depressions.
+// Store quantized samples in the existing preset resource so replay is self-contained.
+function graphitePaper(){
+ const n=32,noise=(x,y)=>{
+   let h=Math.imul((x&31)+32*(y&31)+1,0x45d9f3b);
+   h=Math.imul(h^(h>>>16),0x45d9f3b);
+   return ((h^(h>>>16))>>>0)/4294967295;
+ };
+ const alpha=Array.from({length:n*n},(_,i)=>{
+   const x=i%n,y=i>>5;
+   const fibre=(noise(x-1,y)+noise(x+1,y)+noise(x+2,y+1))/3;
+   const pit=(noise(x,y-1)+noise(x-1,y-1)+noise(x,y+1))/3;
+   return Math.round(255*clamp(.49+1.32*(.62*noise(x,y)+.24*fibre+.14*pit-.5)))/255;
+ });
+ return {kind:'texture',width:n,height:n,alpha,label:'黒鉛用紙'};
+}
 export const referenceBrushes=[
  createPreset('foundation-g-pen','Gペン',{size:16,uiSizeRange:[.75,30],limits:{size:[.75,4096]},dynamics:[pressureSize(.03,[[0,0],[.25,.12],[.6,.55],[1,1]])],pressure:{smoothing:.2,sizeSlope:1.75},forceFade:{enabled:true,start:.12,end:.4,minimum:.03,curve:[[0,0],[.35,.1],[.7,.55],[1,1]]},taper:{size:{start:{mode:'ramp',unit:'distance',length:12,minimum:.08,curve:[[0,0],[.3,.1],[.7,.55],[1,1]]},end:{mode:'none',unit:'distance',length:0,minimum:1,curve:linear}}},purpose:'強制入り抜きONでは、ブラシサイズと軌跡から独立した最終線を生成する。OFFでは通常の筆圧・入り抜きを使う。'}),
  createPreset('foundation-round-pen','丸ペン',{size:4,uiSizeRange:[.3,60],dynamics:[pressureSize(.12)],pressure:{smoothing:.25},purpose:'細い曲線・小さい形・短線を筆圧で描く。'}),
  createPreset('foundation-technical','ミリペン / 製図ペン',{size:4,uiSizeRange:[.3,60],purpose:'太さと濃さが一定の線を描く。'}),
  createPreset('foundation-marker','マーカー',{size:128,uiSizeRange:[1,500],opacity:.45,purpose:'一筆の濃さを一定に保ち、別の線とは重なります。'}),
- createPreset('foundation-pencil','鉛筆',{size:4,uiSizeRange:[.3,120],flow:1,renderer:'sweep',tip:{hardness:.9},texture:{paper:{kind:'noise',strength:.9,scale:1.6}},dynamics:[pressureSize(.2),{source:'pressure',target:'flow',mode:'multiply',min:.35,max:1,curve:[[0,0],[.3,.12],[1,1]]},{source:'pressure',target:'grain',mode:'multiply',min:.55,max:1.1,curve:[[0,1],[1,0]]}],spacing:{value:.12},purpose:'筆圧で太さと黒鉛の付着量・粒状感が変わる。薄い筆圧を透明度だけで表現しない。'}),
+ createPreset('foundation-pencil','鉛筆',{size:4,uiSizeRange:[.3,120],flow:1,renderer:'sweep',tip:{hardness:.9},resources:{graphite:graphitePaper()},texture:{paper:{kind:'image',resource:'graphite',strength:.96,scale:36,aa:true}},dynamics:[pressureSize(.2),{source:'pressure',target:'flow',mode:'multiply',min:.35,max:1,curve:[[0,0],[.3,.12],[1,1]]},{source:'pressure',target:'grain',mode:'multiply',min:.55,max:1.1,curve:[[0,1],[1,0]]}],spacing:{value:.12},purpose:'筆圧で太さと黒鉛の付着量・粒状感が変わる。薄い筆圧を透明度だけで表現しない。'}),
  createPreset('foundation-hard-eraser','硬い消しゴム',{size:128,uiSizeRange:[1,1000],blend:'erase',purpose:'丸い輪郭で消す。線画と同じ連続描画を使います。'}),
  createPreset('foundation-soft-eraser','柔らかい消しゴム',{size:128,uiSizeRange:[1,1000],blend:'erase',renderer:'sweep',tip:{hardness:.05},flow:.65,spacing:{value:.12},purpose:'柔らかい輪郭で少しずつ消す。'}),
 ];

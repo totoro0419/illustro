@@ -46,7 +46,7 @@ const defaults:readonly GradientStop[]=[
 
 export function installGradientMapPanel(host:HTMLElement,api:{
   preview:(image:ImageData|null)=>void;
-  capture:(edit:boolean)=>Promise<GradientMapDraft>;
+  capture:(edit:boolean,signal:AbortSignal)=>Promise<GradientMapDraft>;
   storeColors:(colors:readonly string[])=>void;
 }){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.editPanel='gradient-map';
@@ -149,7 +149,8 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     await current.apply(data());
     if(draft===current){close();status.textContent='色の調整を作品に反映しました。';}
   },status);
-  const changed=()=>{session.mark();refresh();};
+  let frame=0,loading:AbortController|undefined;
+  const changed=()=>{session.mark();if(!frame)frame=requestAnimationFrame(()=>{frame=0;refresh();});};
   const positionAt=(event:PointerEvent)=>{
     const rect=track.getBoundingClientRect();
     return Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
@@ -241,15 +242,30 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     panel.open=true;
     const id=++sequence;
     panel.append(status);status.textContent='元の絵を読み込んでいます。';
-    editor.hidden=true;showSettings.hidden=true;settings.show(false);draft=null;exactLabel.hidden=true;exactPreview.hidden=true;
-    const next=await api.capture(edit);
+    draft=null;exactLabel.hidden=true;exactPreview.hidden=true;
+    editor.hidden=false;showSettings.hidden=false;settings.show(true);
+    editor.inert=true;editor.ariaBusy='true';results.hidden=true;
+    editor.before(status);
+    selectedStop=0;stops=[...defaults];renderStops();
+    mapping.getContext('2d')?.clearRect(0,0,mapping.width,mapping.height);
+    loading?.abort();
+    const controller=loading=new AbortController();
+    await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
     if(id!==sequence)return;
+    const next=await api.capture(edit,controller.signal).catch(error=>{
+      if(id===sequence&&!controller.signal.aborted){close();throw error;}
+      return null;
+    });
+    if(!next)return;
+    if(id!==sequence)return;
+    loading=undefined;editor.inert=false;editor.ariaBusy='false';results.hidden=false;
     draft=next;
     selectedStop=0;stops=[...(next.map?.stops??defaults)];levels.value=String(next.map?.levels??256);
     dither.checked=next.map?.dither??false;view.value='after';
     renderStops();editor.hidden=false;if(!edit)session.mark();showSettings.hidden=false;finish.before(status);settings.show(true);refresh();
   }
   const close=()=>{
+    loading?.abort();loading=undefined;cancelAnimationFrame(frame);frame=0;
     session.cancel();api.preview(null);sequence++;draft=null;editor.hidden=true;showSettings.hidden=true;settings.show(false);exactLabel.hidden=true;exactPreview.hidden=true;
     panel.append(status);
   };
@@ -269,6 +285,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   panel.addEventListener('toggle',()=>{if(!panel.open&&!session.dirty()&&draft)close();});
   const pane=settings.body.parentElement!;
   new MutationObserver(()=>{
+    if(pane.hidden&&loading){close();return;}
     if(pane.hidden&&draft&&!editor.hidden){
       if(session.dirty())void session.finish().catch(()=>settings.show(true));
       else close();

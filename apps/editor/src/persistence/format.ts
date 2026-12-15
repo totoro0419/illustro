@@ -31,14 +31,19 @@ export async function encodeIllustroFile(input:Readonly<{
   if(!Number.isSafeInteger(input.createdAt)||input.createdAt<0)throw new Error('invalid createdAt');
   if(input.sections.length>limits.maxSections)throw new Error('too many sections');
   const ids=new Set<string>(),descriptors:PortableManifestSection[]=[];let offset=0;
+  // Validate all lengths before scheduling hashes. Keep both parallelism
+  // and the total bytes sent to Web Crypto bounded, even for large files.
   for(const section of input.sections){
     validText(section.id,'section id',limits);validText(section.type,'section type',limits);if(ids.has(section.id))throw new Error('duplicate section id');ids.add(section.id);
     if(section.codec!==undefined&&section.codec!=='none')throw new Error('unsupported section codec');
     if(section.bytes.byteLength>limits.maxSectionBytes)throw new Error('section too large');
     const extras=cleanExtras(section.descriptorExtras??{},new Set(['id','type','required','codec','offset','length','sha256']));
-    const digest=await sha256Hex(section.bytes);descriptors.push(Object.freeze({id:section.id,type:section.type,required:section.required,codec:'none',offset,length:section.bytes.byteLength,sha256:digest,extras}));
+    descriptors.push({id:section.id,type:section.type,required:section.required,codec:'none',offset,length:section.bytes.byteLength,sha256:'',extras});
     offset=safeAdd(offset,section.bytes.byteLength,limits.maxFileBytes);
   }
+  await hashSections(input.sections,(index,digest)=>{
+    descriptors[index]=Object.freeze({...descriptors[index]!,sha256:digest});
+  });
   const extras=cleanExtras(input.manifestExtras??{},RESERVED_MANIFEST);
   const plainSections=descriptors.map(s=>Object.freeze({...s.extras,id:s.id,type:s.type,required:s.required,codec:s.codec,offset:s.offset,length:s.length,sha256:s.sha256}));
   const manifestObject=Object.freeze({...extras,schema:'illustro.container.manifest',version:1,generationId:input.generationId,documentId:input.documentId,snapshotRevisionId:input.snapshotRevisionId,
@@ -81,11 +86,21 @@ export async function decodeIllustroFile(bytes:Uint8Array,options:Readonly<{limi
     const digest=readHash(s.sha256),required=s.required;if(required&&options.knownRequiredTypes&&!options.knownRequiredTypes.has(type))throw new Error('unknown required section');
     const descriptorExtras=extractExtras(s,new Set(['id','type','required','codec','offset','length','sha256']));
     const descriptor=Object.freeze({id,type,required,codec:'none' as const,offset,length,sha256:digest,extras:descriptorExtras});descriptors.push(descriptor);
-    const body=options.borrowSectionBytes?bytes.subarray(payloadStart+offset,payloadStart+offset+length):bytes.slice(payloadStart+offset,payloadStart+offset+length),valid=await sha256Hex(body)===digest;
-    if(!valid){if(required)throw new Error('section integrity check failed');continue;}
-    sections.set(id,Object.freeze({descriptor,bytes:body}));
+
   }
   if(expectedOffset!==payloadLength)throw new Error('payload layout mismatch');
+  const bodies=descriptors.map(({offset,length})=>{
+    const start=payloadStart+offset;
+    return {bytes:options.borrowSectionBytes?bytes.subarray(start,start+length):bytes.slice(start,start+length)};
+  });
+  await hashSections(bodies,(index,digest)=>{
+    const descriptor=descriptors[index]!;
+    if(digest!==descriptor.sha256){
+      if(descriptor.required)throw new Error('section integrity check failed');
+      return;
+    }
+    sections.set(descriptor.id,Object.freeze({descriptor,bytes:bodies[index]!.bytes}));
+  });
   const manifest=Object.freeze({schema:'illustro.container.manifest' as const,version:1 as const,generationId,documentId,snapshotRevisionId,createdAt,payloadLength,sections:Object.freeze(descriptors),extras});
   return Object.freeze({manifest,sections});
 }
@@ -98,7 +113,20 @@ function readHash(value:unknown){if(typeof value!=='string'||!/^[0-9a-f]{64}$/.t
 function safeAdd(a:number,b:number,max:number){const n=a+b;if(!Number.isSafeInteger(n)||n>max)throw new Error('container size limit exceeded');return n;}
 function exactMagic(bytes:Uint8Array,offset:number,magic:Uint8Array,message:string){for(let i=0;i<magic.length;i++)if(bytes[offset+i]!==magic[i])throw new Error(message);}
 function equalBytes(a:Uint8Array,b:Uint8Array){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=(a[i]??0)^(b[i]??0);return diff===0;}
-async function sha256(bytes:Uint8Array){const source=bytes.byteOffset===0&&bytes.byteLength===bytes.buffer.byteLength?bytes:bytes.slice();return new Uint8Array(await crypto.subtle.digest('SHA-256',source as Uint8Array<ArrayBuffer>));}
+async function hashSections(items:readonly {bytes:Uint8Array}[],accept:(index:number,digest:string)=>void){
+  for(let start=0;start<items.length;){
+    let end=start,total=0;
+    while(end<items.length&&end-start<8){
+      const length=items[end]!.bytes.byteLength;
+      if(end>start&&total+length>2*1024*1024)break;
+      total+=length;end++;
+    }
+    const hashes=await Promise.all(items.slice(start,end).map(item=>sha256Hex(item.bytes)));
+    hashes.forEach((digest,i)=>accept(start+i,digest));
+    start=end;
+  }
+}
+async function sha256(bytes:Uint8Array){const source=bytes.buffer instanceof ArrayBuffer?bytes:bytes.slice();return new Uint8Array(await crypto.subtle.digest('SHA-256',source as Uint8Array<ArrayBuffer>));}
 async function sha256Hex(bytes:Uint8Array){return [...await sha256(bytes)].map(x=>x.toString(16).padStart(2,'0')).join('');}
 function cleanExtras(value:Readonly<Record<string,unknown>>,reserved:ReadonlySet<string>){for(const key of Object.keys(value))if(reserved.has(key))throw new Error('reserved manifest field: '+key);return Object.freeze({...value});}
 function extractExtras(value:Record<string,unknown>,reserved:ReadonlySet<string>){const out:Record<string,unknown>={};for(const [key,v] of Object.entries(value))if(!reserved.has(key))out[key]=v;return Object.freeze(out);}

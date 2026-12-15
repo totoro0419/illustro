@@ -7,14 +7,6 @@ export type MaskData=Readonly<{width:number;height:number;alpha:Uint8Array}>;
 
 const limit=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
 const coverage=(value:number)=>Math.round(limit(value,0,1)*255);
-const inPolygon=(x:number,y:number,points:readonly {x:number;y:number}[])=>{
-  let inside=false;
-  for(let i=0,j=points.length-1;i<points.length;j=i++){
-    const a=points[i]!,b=points[j]!;
-    if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)inside=!inside;
-  }
-  return inside;
-};
 export function rasterizeSelection(shape:SelectionShape,width:number,height:number):MaskData{
   if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>64_000_000)
     throw Error('選択範囲の作品の大きさが正しくありません。');
@@ -28,20 +20,37 @@ export function rasterizeSelection(shape:SelectionShape,width:number,height:numb
   const x1=limit(Math.ceil(bounds.x+bounds.width)+1,0,width);
   const y1=limit(Math.ceil(bounds.y+bounds.height)+1,0,height);
   if(!Number.isFinite(x0+y0+x1+y1)||x0>=x1||y0>=y1)return {width,height,alpha:output};
-  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
-    let count=0;
-    for(const oy of [.25,.75])for(const ox of [.25,.75]){
-      const sx=x+ox,sy=y+oy;
-      let hit=false;
-      if(shape.type==='rectangle')
-        hit=sx>=shape.x&&sx<shape.x+shape.width&&sy>=shape.y&&sy<shape.y+shape.height;
-      else if(shape.type==='ellipse'){
+  // Four subpixel samples as before. Intersect edges once per half-row.
+  const hits:number[]=[],counts=new Uint8Array(width);
+  for(let y=y0;y<y1;y++){
+    counts.fill(0,x0,x1);
+    for(const oy of [.25,.75]){
+      const sy=y+oy;
+      hits.length=0;
+      if(shape.type==='rectangle'){
+        if(sy>=shape.y&&sy<shape.y+shape.height)hits.push(shape.x,shape.x+shape.width);
+      }else if(shape.type==='ellipse'){
         const rx=shape.width/2,ry=shape.height/2;
-        hit=rx>0&&ry>0&&((sx-shape.x-rx)/rx)**2+((sy-shape.y-ry)/ry)**2<=1;
-      }else hit=points.length>=3&&inPolygon(sx,sy,points);
-      if(hit)count++;
+        if(rx<=0||ry<=0)continue;
+        const v=((sy-shape.y-ry)/ry)**2;
+        if(v>1)continue;
+        const span=rx*Math.sqrt(1-v),cx=shape.x+rx;
+        for(let x=Math.max(x0,Math.floor(cx-span)-1);x<Math.min(x1,Math.ceil(cx+span)+1);x++)
+          counts[x]=counts[x]!+ +(((x+.25-shape.x-rx)/rx)**2+v<=1)+ +(((x+.75-shape.x-rx)/rx)**2+v<=1);
+        continue;
+      }else if(points.length>=3){
+        for(let i=0,j=points.length-1;i<points.length;j=i++){
+          const a=points[i]!,b=points[j]!;
+          if((a.y>sy)!==(b.y>sy))hits.push((b.x-a.x)*(sy-a.y)/(b.y-a.y)+a.x);
+        }
+        hits.sort((a,b)=>a-b);
+      }
+      for(let i=0;i+1<hits.length;i+=2)for(const ox of [.25,.75]){
+        const end=Math.min(x1,Math.ceil(hits[i+1]!-ox));
+        for(let x=Math.max(x0,Math.ceil(hits[i]!-ox));x<end;x++)counts[x]=counts[x]!+1;
+      }
     }
-    if(count)output[y*width+x]=count*255/4;
+    for(let x=x0;x<x1;x++)output[y*width+x]=counts[x]!*255/4;
   }
   return {width,height,alpha:output};
 }
@@ -61,7 +70,9 @@ export function combineSelection(previous:MaskData|null,next:MaskData,mode:Combi
   return {width:next.width,height:next.height,alpha:data};
 }
 export function invertSelection(mask:MaskData):MaskData{
-  return {width:mask.width,height:mask.height,alpha:Uint8Array.from(mask.alpha,x=>255-x)};
+  const alpha=new Uint8Array(mask.alpha.length);
+  for(let i=0;i<alpha.length;i++)alpha[i]=255-mask.alpha[i]!;
+  return {width:mask.width,height:mask.height,alpha};
 }
 export function fullSelection(width:number,height:number):MaskData{
   return {width,height,alpha:new Uint8Array(width*height).fill(255)};

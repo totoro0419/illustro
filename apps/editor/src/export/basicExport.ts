@@ -94,6 +94,10 @@ export function compositeLayer(destination:Uint8ClampedArray,source:Uint8Array|U
       blendArtworkPixel(destination,i,source,sa,blend,pixel%width+(shape!.originX??0),Math.floor(pixel/width)+(shape!.originY??0),effectCoverage);
       continue;
     }
+    if(sa===1){
+      destination[i]=source[i]!;destination[i+1]=source[i+1]!;destination[i+2]=source[i+2]!;destination[i+3]=255;
+      continue;
+    }
     const da=destination[i+3]!/255;
     const oa=sa+da*(1-sa),inva=da*(1-sa);
     destination[i]=Math.round((source[i]!*sa+destination[i]!*inva)/oa);
@@ -104,13 +108,28 @@ export function compositeLayer(destination:Uint8ClampedArray,source:Uint8Array|U
 }
 
 function createRenderCanvas(width:number,height:number):HTMLCanvasElement{
+  if(typeof document==='undefined')return new OffscreenCanvas(width,height) as unknown as HTMLCanvasElement;
   // Dedicated off-DOM canvas; neither the editor canvas nor its GPU context is accessed.
   return Object.assign(document.createElement('canvas'),{width,height});
 }
 
 export async function renderFrozenArtwork(frozen:FrozenExport):Promise<Uint8ClampedArray>{
-  const {width,height,layers,strokes}=frozen;
+  const {width,height,strokes}=frozen;
+  // Empty raster surfaces cannot contribute pixels. Preserve group boundaries,
+  // adjustments and clipping identities (a transparent clip is significant).
+  const content=new Set(strokes.map(s=>s.surfaceId));
+  for(const item of frozen.basePixels??[])content.add(item.surfaceId);
+  for(const item of frozen.layers)if(item.clipSurfaceId)content.add(item.clipSurfaceId);
+  const layers=frozen.layers.filter(l=>l.baseColor||l.isolation||l.blend?.gradientMap||l.blend?.adjustment||
+    l.blend?.effect?.enabled||content.has(l.surfaceId));
   if(!layers.length)return new Uint8ClampedArray(width*height*4);
+  if(!strokes.length){
+    const seeds=new Map(frozen.basePixels?.map(s=>[s.surfaceId,s.pixels]));
+    let empty:Uint8Array|undefined;
+    const image=await compositeArtworkRegion(layers,{x:0,y:0,width,height},async id=>
+      seeds.get(id)??(empty??=new Uint8Array(width*height*4)));
+    if(image)return image;
+  }
   const canvas=createRenderCanvas(width,height);
   let renderer:GpuRenderer|null=null;
   try{
@@ -224,6 +243,13 @@ export async function compositeArtworkRegion(
     if(lookup){
       let table=tables.get(lookup);
       if(!table){table=map?gradientMapTable(map):adjustmentCube(adjustment!);tables.set(lookup,table);}
+      if(!layer.mask?.enabled&&!clip){
+        for(let i=0;i<length;i+=4){
+          if(map)mapGradientPixel(destination,i,table,map,x+(i/4)%width,y+Math.floor(i/4/width),layer.opacity);
+          else mapAdjustmentPixel(destination,i,table,layer.opacity);
+        }
+        continue;
+      }
       const cache=new Map<number,readonly [number|Uint8Array,number|Uint8Array]>();
       for(let row=0;row<height;row++)for(let col=0;col<width;col++){
         const px=x+col,py=y+row,tx=Math.floor(px/TILE),ty=Math.floor(py/TILE),key=ty*128+tx;

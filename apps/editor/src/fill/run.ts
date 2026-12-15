@@ -1,20 +1,29 @@
+import {splitSource} from './sourceBlocks';
 import type {Point} from '../transform/geometry';
 import type {FillJob} from './worker';
 import type {GapCandidate,RegionGraph} from './pixels';
 import type {MaskData} from '../selection/mask';
 import type {FillRangePreview} from './liveExactPreview';
 
-type Response={preview?:FillRangePreview;previewMissing?:boolean;graph?:RegionGraph;boundary?:readonly Point[];gaps?:readonly GapCandidate[];mask?:MaskData;diagnostics?:Readonly<{remaining:Uint8Array;bridges:Uint8Array}>;pixels?:Uint8ClampedArray<ArrayBuffer>|null;error?:string};
+type Response={runs?:Uint32Array;preview?:FillRangePreview;previewMissing?:boolean;graph?:RegionGraph;boundary?:readonly Point[];gaps?:readonly GapCandidate[];mask?:MaskData;diagnostics?:Readonly<{remaining:Uint8Array;bridges:Uint8Array}>;pixels?:Uint8ClampedArray<ArrayBuffer>|null;error?:string};
 type Task={job:FillJob;resolve:(value:Response)=>void;reject:(error:Error)=>void;signal?:AbortSignal|undefined;abort?:()=>void;timeout?:ReturnType<typeof setTimeout>};
 
 // A single reusable worker avoids repeated startup and prevents simultaneous
 // 4000x4000 fill jobs from exhausting memory. Jobs are executed in input order.
+// Captured source arrays are immutable for the lifetime of a fill candidate.
+const sourceIds=new WeakMap<Uint8Array,number>();
+const updates=new WeakMap<Uint8Array,{base:number;dirty:number[]}>();
+export function registerFillUpdate(source:Uint8Array,previous:Uint8Array,dirty:number[]){
+  const base=sourceIds.get(previous);
+  if(base)updates.set(source,{base,dirty});
+}
+let serial=0,resident=0;
 const queue:Task[]=[];
 let active:Task|null=null,worker:Worker|null=null,idleTimer:ReturnType<typeof setTimeout>|undefined;
 const TIMEOUT_MS=120_000;
 
 function shutdown(){
-  worker?.terminate();worker=null;
+  worker?.terminate();worker=null;resident=0;
 }
 function settle(task:Task,error?:Error,result?:Response){
   if(task.timeout)clearTimeout(task.timeout);
@@ -57,7 +66,22 @@ function pump(){
     task.timeout=setTimeout(()=>{
       if(active===task)failActive(new Error('塗りつぶしの計算が長時間終わりませんでした。再試行してください。'));
     },TIMEOUT_MS);
-    worker.postMessage(task.job);
+    const job=task.job;
+    // Single-flight FIFO. Only omit the immutable source after a successful
+    // send to this worker. Termination also invalidates the resident ID.
+    const image=job.type==='fill'||job.type==='prepare-lines'?job:job.type==='live-fill'?job.context:null;
+    if(!image){worker.postMessage(job);return;}
+    if(!sourceIds.has(image.source))sourceIds.set(image.source,++serial);
+    const sourceId=sourceIds.get(image.source)!,update=updates.get(image.source);
+    const shared='target' in image&&image.target===image.source;
+    const omitTarget=shared||job.type==='fill'&&job.sparse&&job.settings.condition!=='color'&&job.settings.condition!=='transparent';
+    const meta={sourceId,shared,...(update?.base===resident?{base:resident,dirty:update.dirty}:{})};
+    const pieces=sourceId!==resident&&image.source.length>2_000_000?
+      splitSource(image.source,image.width,image.height,meta.dirty):undefined;
+    const fields={...(sourceId===resident||pieces?{source:null}:{}),...(omitTarget?{target:null}:{})};
+    worker.postMessage(job.type==='live-fill'?{...job,...meta,pieces,context:{...image,...fields}}:
+      {...job,...fields,...meta,pieces},pieces?.map(p=>p.rgba.buffer)??[]);
+    resident=sourceId;
   }catch(error){
     failActive(error instanceof Error?error:new Error(String(error)));
   }

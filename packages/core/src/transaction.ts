@@ -541,7 +541,10 @@ export class DocumentTransaction{
           const offset=((tileY*size+row)*documentWidth+tileX*size)*4;
           tile.set(pixels.subarray(offset,offset+width*4),row*size*4);
         }
-        if(tile.some(value=>value!==0))working.editTile(tileX,tileY,bytes=>bytes.set(tile));
+        const words=new Uint32Array(tile.buffer);
+        let k=0;
+        while(k<words.length&&!words[k])k++;
+        if(k<words.length)working.editTile(tileX,tileY,bytes=>bytes.set(tile));
       }
     }
     if(working.changedTileCount||replace){
