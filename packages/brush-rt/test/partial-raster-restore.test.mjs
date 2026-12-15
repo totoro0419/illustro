@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 
 test('drawing-worker restore applies Core tile clips and marks materialized history',async()=>{
  const file=readFileSync(new URL('../src/drawing.worker.mjs',import.meta.url),'utf8');
- const start=file.indexOf('async function restore('),end=file.indexOf('\nasync function pixel(',start);
+ const start=file.indexOf('let edge=null'),end=file.indexOf('\nasync function pixel(',start);
  assert.ok(start>0&&end>start);
  const appends=[],indexed=[],states=[];
  const backend={tiles:new Map,previews:new Map,setPresentationHeld:v=>states.push(v),async presentCurrent(){}};

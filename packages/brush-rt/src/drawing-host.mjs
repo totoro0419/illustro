@@ -38,7 +38,7 @@ export class DrawingHost {
   this.presentationReady=new Promise((resolve,reject)=>{this.presentationResolve=resolve;this.presentationReject=reject;});
   this.presentation.onmessage=({data:m})=>{
    if(this.disposed){m.bitmap?.close();for(const t of m.tiles??[])t.bitmap.close();return;}
-   if(m.type==='ready'){this.presentationResolve();return;}
+   if(m.type==='ready'){this.stampSupported=!!m.stampSupported;this.presentationResolve();return;}
    if(m.type==='fault'){this.presentationReject(Error(m.error));this.fault(m.error);return;}
    if(m.type==='document'){
     const accepted=m.epoch===this.epoch&&m.version>=this.documentVersion;
@@ -50,7 +50,7 @@ export class DrawingHost {
       if(!coverage?.covered)this.uncoveredVersion=Math.max(this.uncoveredVersion,m.version);
       this.pendingCoverage.delete(m.version);
       this.documentPresentation.update(this.viewportScene.baseView??this.backend.viewTransform);
-      if(coverage?.covered&&this.backend.viewTransform?.[12]<.5&&this.backend.viewTransform?.[14]<.5){
+      if((coverage?.covered||this.inputFirstProbe&&!this.viewportScene.active)&&this.backend.viewTransform?.[12]<.5&&this.backend.viewTransform?.[14]<.5){
        // Exact retained tiles and their translucent CPU strokes swap together.
        // During incremental installation the preview would double-paint.
        this.preferRetainedDocument=true;
@@ -151,7 +151,7 @@ export class DrawingHost {
    if(covered)for(const id of m.retired)this.pendingRetirements.set(id,m.sequence);
    const request=++this.presentationRequestId;
    const shown=new Promise((resolve,reject)=>this.presentationRequests.set(request,{resolve,reject}));
-   this.presentation.postMessage({method:'tiles',pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.map(p=>p.bitmap));
+   this.presentation.postMessage({method:'tiles',retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
    await shown;
    if(this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.send('pictureAck',{sequence:m.sequence,accepted:false});return;}
    // Seamless and reference views have no retained-paper fallback; they must
@@ -290,7 +290,7 @@ export class DrawingSessionPort {
  navigateDerived(steps){return this.renderer.call('navigate',steps.map(({record,...step})=>({...step,token:this.token(record)})));}
  async restore(entries,cache,geometry,patch){this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;
   // Uniform fill tiles need only one native RGBA word, including Undo.
-  if(patch)patch={...patch,tiles:patch.tiles.map(t=>t.solid===undefined?t:{key:t.key,solid:t.solid})};
+  if(patch)patch={...patch,overlay:this.renderer.stampSupported?patch.overlay:undefined,tiles:patch.tiles.map(t=>t.solid===undefined?t:{key:t.key,solid:t.solid})};
   const data=entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,token};});const state=await this.renderer.call('restore',{entries:data,cache,geometry,patch});this.id=state.session.id;this.renderer.update(state);
  }
  destroy(){this.renderer.destroy();}

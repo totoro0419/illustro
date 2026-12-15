@@ -12,6 +12,37 @@ export function tilePages(keys,width,height){
   if(page.length===ATLAS_TILES){pages.push(page);page=[];}
  }if(page.length)pages.push(page);return pages;
 }
+// A proven opaque top-layer edit replaces the same document pixels on
+// both GPUs. Rectangles are in document coordinates, with integer edges.
+export function stampOpaque(b,{runs,rgb},keys){
+ const g=b.gl;
+ if(!b.fillStamp){
+  const program=b.program(`#version 300 es
+   layout(location=0) in vec4 rect;
+   uniform vec2 size;
+   void main(){
+    vec2 corner=vec2(gl_VertexID&1,gl_VertexID>>1);
+    vec2 p=(rect.xy+corner*rect.zw)/size;
+    gl_Position=vec4(2.*p.x-1.,1.-2.*p.y,0.,1.);
+   }`,`#version 300 es
+   precision highp float;
+   uniform vec3 ink; out vec4 color;
+   void main(){color=vec4(ink,1.);}`);
+  const vao=g.createVertexArray(),buffer=g.createBuffer();
+  g.bindVertexArray(vao);g.bindBuffer(g.ARRAY_BUFFER,buffer);
+  g.enableVertexAttribArray(0);g.vertexAttribPointer(0,4,g.FLOAT,false,20,0);g.vertexAttribDivisor(0,1);
+  b.fillStamp={program,vao,buffer};
+ }
+ const {program,vao,buffer}=b.fillStamp;
+ g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.viewport(0,0,b.width,b.height);
+ g.disable(g.SCISSOR_TEST);g.disable(g.DEPTH_TEST);g.disable(g.BLEND);
+ g.bindVertexArray(vao);g.bindBuffer(g.ARRAY_BUFFER,buffer);
+ g.bufferData(g.ARRAY_BUFFER,new Float32Array(runs),g.STREAM_DRAW);
+ g.useProgram(program);g.uniform2f(b.uniformLocation(program,'size'),b.width,b.height);
+ g.uniform3f(b.uniformLocation(program,'ink'),rgb[0]/255,rgb[1]/255,rgb[2]/255);
+ g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,runs.length/5);
+ g.bindVertexArray(b.vao);b.presentationPyramid.invalidate(keys);
+}
 export function captureTilePages(b,keys){
  const pages=[];
  for(const tiles of tilePages(keys,b.width,b.height)){
@@ -26,16 +57,25 @@ export function captureTilePages(b,keys){
    void main(){color=texelFetch(source,ivec2(gl_FragCoord.xy)-region.zw+region.xy,0);}`);
    g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,ATLAS_SIZE,ATLAS_SIZE);g.disable(g.SCISSOR_TEST);g.disable(g.BLEND);g.disable(g.DEPTH_TEST);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);g.bindVertexArray(b.vao);g.useProgram(b.tileCopy);g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,b.liveTarget.t);g.bindSampler(0,null);g.uniform1i(b.uniformLocation(b.tileCopy,'source'),0);g.enable(g.SCISSOR_TEST);
    for(const t of tiles){const dy=ATLAS_SIZE-t.sy-t.h;g.scissor(t.sx,dy,t.w,t.h);g.uniform4i(b.uniformLocation(b.tileCopy,'region'),t.x,b.height-t.y-t.h,t.sx,dy);g.drawArrays(g.TRIANGLES,0,3);}g.disable(g.SCISSOR_TEST);
-   const error=g.getError();if(error)throw Error('Tile capture GL '+error);g.flush();
+   // transferToImageBitmap submits this page. Check the batch once below.
   }else{const d=b.device,e=d.createCommandEncoder(),target=b.context.getCurrentTexture();e.beginRenderPass({colorAttachments:[{view:target.createView(),loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:0}}]}).end();
    for(const t of tiles)e.copyTextureToTexture({texture:b.liveTarget,origin:[t.x,t.y]},{texture:target,origin:[t.sx,t.sy]},[t.w,t.h]);d.queue.submit([e.finish()]);
   }
   pages.push({tiles,bitmap:b.canvas.transferToImageBitmap()});
- }return pages;
+ }
+ if(b.gl&&pages.length){
+  const error=b.gl.getError();
+  if(error){for(const page of pages)page.bitmap.close();throw Error('Tile capture GL '+error);}
+ }
+ return pages;
 }
 export function uploadTilePages(b,pages){
  const keys=new Set;
- for(const {tiles,bitmap}of pages){
+ for(const {tiles,bitmap,overlay}of pages){
+  if(overlay){
+   for(const t of tiles)keys.add(t.key);
+   stampOpaque(b,overlay,keys);continue;
+  }
   try{
    if(b.gl){const g=b.gl,texture=g.createTexture();g.bindTexture(g.TEXTURE_2D,texture);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
     g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,g.RGBA,g.UNSIGNED_BYTE,bitmap);
@@ -43,9 +83,10 @@ export function uploadTilePages(b,pages){
     // ImageBitmap row zero is top-left. WebGL uploads it into the lower row;
     // flip the source rectangle once while copying to the document texture.
     for(const t of tiles){g.blitFramebuffer(t.sx,t.sy+t.h,t.sx+t.w,t.sy,t.x,b.height-t.y-t.h,t.x+t.w,b.height-t.y,g.COLOR_BUFFER_BIT,g.NEAREST);keys.add(t.key);}
-    const error=g.getError();if(error)throw Error('Tile upload GL '+error);g.deleteFramebuffer(fb);g.deleteTexture(texture);
+    g.deleteFramebuffer(fb);g.deleteTexture(texture);
    }else{for(const t of tiles){b.device.queue.copyExternalImageToTexture({source:bitmap,origin:[t.sx,t.sy]},{texture:b.liveTarget,origin:[t.x,t.y],premultipliedAlpha:true},[t.w,t.h]);keys.add(t.key);}}
   }finally{bitmap.close();}
  }
+ if(b.gl&&pages.length){const error=b.gl.getError();if(error)throw Error('Tile upload GL '+error);}
  b.presentationPyramid.invalidate(keys);return keys;
 }

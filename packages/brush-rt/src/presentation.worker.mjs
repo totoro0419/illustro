@@ -41,23 +41,42 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
  if(m.method==='init'){
   documentWidth=m.documentWidth;documentHeight=m.documentHeight;
   renderer=await GpuRenderer.create(new OffscreenCanvas(m.width,m.height),documentWidth,documentHeight,m.backend,{strokeHandoff:true,tileHistory:false});
-  postMessage({type:'ready',info:renderer.info});
+  postMessage({type:'ready',info:renderer.info,stampSupported:!!renderer.backend.gl});
  }else if(m.method==='view'){view=m.view;again=true;if(refreshTimer!==null){clearTimeout(refreshTimer);refreshTimer=null;}void draw();}
  else if(m.method==='tiles'){
   const started=performance.now(),changed=new Map;
   // Copy only the changed 128px areas into persistent 512px groups.
   // Unchanged pixels survive; clearing each changed rectangle also preserves erasure.
-  for(const page of m.pages)for(const t of page.tiles){
+  for(const page of m.pages){
+   if(page.overlay){
+    const {runs,rgb}=page.overlay;
+    for(const t of page.tiles){const g=groupFor(t);changed.set(g.key,g);}
+    for(const g of changed.values()){
+     g.context.fillStyle='rgb('+rgb.join(',')+')';
+     for(let i=0;i<runs.length;i+=5){
+      const x=runs[i]-g.x,y=runs[i+1]-g.y,w=runs[i+2],h=runs[i+3];
+      if(x<g.w&&y<g.h&&x+w>0&&y+h>0)g.context.fillRect(x,y,w,h);
+     }
+    }
+    continue;
+   }
+   for(const t of page.tiles){
    const g=groupFor(t),dx=t.x-g.x,dy=t.y-g.y;
    g.context.clearRect(dx,dy,t.w,t.h);
    g.context.drawImage(page.bitmap,t.sx,t.sy,t.w,t.h,dx,dy,t.w,t.h);
    changed.set(g.key,g);
+   }
   }
   uploadTilePages(renderer.backend,m.pages);metrics.uploads+=m.pages.length;
   const tiles=await Promise.all([...changed.values()].map(async g=>({key:g.key,x:g.x,y:g.y,w:g.w,h:g.h,bitmap:await createImageBitmap(g.canvas)})));
   metrics.uploadCpuMaxMs=Math.max(metrics.uploadCpuMaxMs,performance.now()-started);epoch=m.epoch;version=m.version;
   postMessage({type:'document',tiles,epoch,version,request:m.request},tiles.map(t=>t.bitmap));
-  again=true;refresh();
+  // Ordinary paper already displays the exact retained groups. A view
+  // change or special mode still requests the high-resolution viewport.
+  if(m.retainedOnly&&view&&view[12]<.5&&view[14]<.5){
+   if(refreshTimer!==null)clearTimeout(refreshTimer);
+   refreshTimer=null;
+  }else{again=true;refresh();}
  }else if(m.method==='read'){
   const pixels=await renderer.backend.readViewport();postMessage({type:'read',request:m.request,pixels},[pixels.buffer]);
  }else if(m.method==='destroy'){if(refreshTimer!==null)clearTimeout(refreshTimer);for(const g of groups.values())g.canvas.width=g.canvas.height=1;groups.clear();renderer?.destroy();close();}

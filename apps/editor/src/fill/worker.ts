@@ -45,7 +45,7 @@ function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
     throw e;
   }
 }
-let live:{id:string;fill:ExactColorFillPreview;image:LiveFillContext;wire:Wire;projection:RunPreview}|null=null;
+let live:{id:string;fill:ExactColorFillPreview;image:LiveFillContext;wire:Wire;projection:RunPreview;shown?:Set<unknown>;opacity?:number}|null=null;
 self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
   try{
     if(data.type==='live-end'){
@@ -79,8 +79,19 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
       if(index){
         const choice=index.select(s,data.points);
         const simple=!choice.partial&&!s.edge&&!s.antialias&&!s.erase&&!ctx.alphaLocked&&!ctx.selection&&(!s.condition||s.condition==='all');
+        // A complete island selection has no dependence on pointer position.
+        // Do not build and transfer another 1 MiB image for the same islands.
+        if(simple&&live.opacity===s.opacity&&live.shown?.size===choice.selected.size&&
+           [...choice.selected].every(region=>live!.shown!.has(region))){
+          self.postMessage({unchanged:true});return;
+        }
+        live.shown=simple?new Set(choice.selected):new Set();
+        live.opacity=simple?s.opacity:-1;
         preview=live.projection.render(s,choice.selected,simple?undefined:coverage(index,choice,s,ctx.asSelection?null:ctx.selection,ctx.target));
-      }else preview=live.fill.render(s,data.points).preview;
+      }else{
+        delete live.shown;
+        preview=live.fill.render(s,data.points).preview;
+      }
       (self as unknown as Worker).postMessage({preview},[preview.pixels.buffer]);
       return;
     }

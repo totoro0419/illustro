@@ -1508,10 +1508,19 @@ export class BrushSurface{
       }
     }
     const tiles:Array<{surfaceId:string;key:string;pixels:Uint8Array}>=[],requests=[...bySurface].flatMap(([surfaceId,keys])=>[...keys].map(key=>({surfaceId,key})));
-    for(let offset=0;offset<requests.length;offset+=16){
-      tiles.push(...await readGpuTiles(backend,requests.slice(offset,offset+16),valid));this.checkpointMetrics.batches++;
+    const pair=this.fillPair;
+    const known=pair?.to===revisionId?pair.delta.next:pair?.from===revisionId?pair.delta.previous:[];
+    const replacements=new Map(known.map(tile=>[tile.key,tile.pixels]));
+    const pending=requests.filter(request=>{
+      const pixels=request.surfaceId===pair?.surfaceId?replacements.get(request.key):undefined;
+      if(!pixels)return true;
+      // Checkpoint ownership transfers to another worker. Never detach history.
+      tiles.push({...request,pixels:pixels.slice()});return false;
+    });
+    for(let offset=0;offset<pending.length;offset+=16){
+      tiles.push(...await readGpuTiles(backend,pending.slice(offset,offset+16),valid));this.checkpointMetrics.batches++;
       // Let input and screen presentation run between bounded transfer batches.
-      if(offset+16<requests.length)await new Promise<void>(resolve=>setTimeout(resolve,0));
+      if(offset+16<pending.length)await new Promise<void>(resolve=>setTimeout(resolve,0));
     }
     this.checkpointMetrics.captures++;this.checkpointMetrics.tiles+=tiles.length;this.checkpointMetrics.bytes+=tiles.length*TILE*TILE*4;this.checkpointMetrics.lastMs=performance.now()-started;
     if(this.busy||this.controller.document.head!==revisionId)throw new Error('Projection checkpoint capture is stale');
@@ -1592,7 +1601,14 @@ export class BrushSurface{
     const previous=this.fillRead,doc=this.controller.document,root=doc.root,{width,height}=root;
     const next=root.getLayer(id).surface;
     const pixels=(async()=>{
-      const full=()=>this.captureDocumentLayers(new Set([id]),true).then(rows=>rows.get(id)??null);
+      const full=async()=>{
+        // Worker read() drains the queue and packs only occupied tiles.
+        if(this.renderer&&this.backend!=='canvas2d'&&root.getLayer(id).baseColor!=='white'){
+          const snapshot=await this.renderer.read(next.descriptor.surfaceId);
+          return new Uint8Array(snapshot.buffer as ArrayBuffer,snapshot.byteOffset,snapshot.byteLength);
+        }
+        return this.captureDocumentLayers(new Set([id]),true).then(rows=>rows.get(id)??null);
+      };
       if(!previous||previous.id!==id||!doc.hasRevision(previous.head)||!this.renderer)return full();
       const old=doc.revision(previous.head).root;
       if(!old.hasLayer(id)||old.width!==width||old.height!==height||root.getLayer(id).baseColor==='white')return full();
@@ -1713,7 +1729,7 @@ export class BrushSurface{
       const tiles=pair&&from&&!cache&&this.backend!=='canvas2d'
         ?pair.from===from&&pair.to===to?pair.delta.next:pair.to===from&&pair.from===to?pair.delta.previous:null:null;
       const changed=pair?.delta.changed?new Set(pair.delta.changed):null;
-      const patch=tiles&&pair?{surfaceId:pair.surfaceId,tiles:changed?tiles.filter(t=>changed.has(t.key)):tiles}:undefined;
+      const patch=tiles&&pair?{from,to,overlay:to===pair.to?pair.delta.overlay:undefined,surfaceId:pair.surfaceId,tiles:changed?tiles.filter(t=>changed.has(t.key)):tiles}:undefined;
       const baseGeometry:ProjectionCache|undefined=needsSeed&&!savedCache&&!patch
         ?geometry
           ?{version:1,revisionId:this.controller.document.head,width:root.width,height:root.height,

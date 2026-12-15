@@ -36,6 +36,18 @@ def run(b,url,n):
   c('#studioExport')
   with p.expect_download() as d:c('#exportRun')
   with Image.open(d.value.path()) as im:return im.convert('RGBA')
+ def displayed(label):
+  if not os.getenv('DISPLAY_HASH'):return
+  digest=p.evaluate("""async n=>{
+   const c=new OffscreenCanvas(n,n),ctx=c.getContext('2d');
+   const groups=document.querySelectorAll('.illustro-document-presentation canvas');
+   if(!groups.length)throw Error('No retained document');
+   for(const g of groups)ctx.drawImage(g,parseInt(g.style.left),parseInt(g.style.top));
+   const bytes=ctx.getImageData(0,0,n,n).data;
+   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+  }""",n)
+  print('display',label,digest,flush=True)
+  return digest
  def history(key):
   start=time.monotonic();c('#'+key)
   expect(l('#'+key)).to_have_attribute('aria-busy','false')
@@ -79,6 +91,7 @@ def run(b,url,n):
  p.wait_for_timeout(900)
  mode=os.getenv('MODE','all')
  before=png() if (n<1000 or os.getenv('PIXELS')) and mode!='effects' else None
+ original=displayed('original')
  def fill(key,pts):
   tool('smartFill')
   expect(l('[data-tool-panel=smartFill]')).to_contain_text('タップするか')
@@ -90,6 +103,8 @@ def run(b,url,n):
   expect(l('#canvas')).not_to_have_attribute('data-revision-id',old)
   expect(l('[data-tool-panel=smartFill]')).to_have_attribute('aria-busy','false')
   report(key,start)
+  filled=displayed(key)
+  if filled:assert original!=filled
   if before:
    out=png()
    if key=='loop' and os.getenv('ROUNDTRIP'):
@@ -131,8 +146,10 @@ def run(b,url,n):
    assert a(.18)>0
    if key!='tap' and 'base/' not in url:assert not a(.5) and a(.82)
   history('undo')
+  assert displayed(key+'-undo')==original
   if before:assert before.tobytes()==png().tobytes()
   history('redo')
+  assert displayed(key+'-redo')==filled
   if before:assert out.tobytes()==png().tobytes()
   history('undo')
  try:

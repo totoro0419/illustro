@@ -60,9 +60,16 @@ const recordPost=Worker.prototype.postMessage
 Worker.prototype.postMessage=function(data,...rest){
  if(data?.method==='restore'&&data.args?.patch){
   restoreAt=performance.now();down=window.pointerdown;up=window.pointerup
+  this.addEventListener('message',function restored(e){
+   if(e.data.request!==data.request)return
+   this.removeEventListener('message',restored)
+   const info=e.data.result?.performance?.publication
+   if(info?.edgeHits!==undefined)add('cumulativeEdgeHits',info.edgeHits)
+  })
   add('patchSentUp',restoreAt-up)
   add('patchTiles',data.args.patch.tiles.length)
  }
+ if(data?.method==='tiles'&&data.args===undefined&&data.pages?.[0]?.overlay)add('stampRuns',data.pages[0].overlay.runs.length/5)
  if(data?.method==='pictureAck'&&data.args?.accepted&&restoreAt){
   const time=performance.now()
   add('installedUp',time-up);add('installedDown',time-down)

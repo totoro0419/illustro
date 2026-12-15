@@ -2,7 +2,7 @@ import {applyColor,colorChannels,type FillSettings} from './pixels';
 import type {Runs} from './lineIndex';
 
 export type Tile={key:string;pixels:Uint8Array;solid?:number};
-export type Delta={blocks:string[];previous:Tile[];next:Tile[];changed?:string[]};
+export type Delta={blocks:string[];previous:Tile[];next:Tile[];changed?:string[];overlay?:{runs:Runs;rgb:number[]}};
 const size=128;
 function read(target:Uint32Array,width:number,height:number,x:number,y:number){
  const pixels=new Uint32Array(size*size);
@@ -75,5 +75,10 @@ export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs
    previous.push(sibling);next.push(sibling);
   }
  }
- return {blocks:names,previous,next,changed};
+ const delta:Delta={blocks:names,previous,next,changed};
+ if(!locked&&!s.erase&&s.opacity===1&&runs.length<=100000){
+  for(let i=4;i<runs.length;i+=5)if(runs[i]!==255)return delta;
+  delta.overlay={runs,rgb};
+ }
+ return delta;
 }

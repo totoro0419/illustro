@@ -11,6 +11,8 @@ export class LayerThumbnailList{
  private timer:number|undefined;
  private view:CurrentView|null=null;
  private cache=new Map<LayerId,Cached>();
+ // Immutable layers recur on undo. Weak keys let discarded revisions go.
+ private prior=new WeakMap<LayerNode,Thumbnail>();
  private running=false;
  private painted=new WeakMap<HTMLCanvasElement,Thumbnail>();
  constructor(private lists:readonly HTMLElement[]){}
@@ -18,7 +20,7 @@ export class LayerThumbnailList{
  update(view:CurrentView|null){
   const size=view?view.width+'×'+view.height:'';
   if(view&&(view.document!==this.cachedDocument||size!==this.cachedSize)){
-   this.cache.clear();
+   this.cache.clear();this.prior=new WeakMap();
    const target=document.getElementById('studioLayerThumb');
    if(target)target.hidden=true;
    this.cachedDocument=view.document;
@@ -89,11 +91,14 @@ export class LayerThumbnailList{
   this.running=true;
   let retry=40;
   try{
-   const image=await view.read(layer.id);
+   const image=this.prior.get(layer)??await view.read(layer.id);
    if(!image){retry=180;return;}
    const current=this.view;
    if(current&&current.document===view.document&&current.width===view.width&&current.height===view.height&&
-      current.layers.some(item=>item===layer)&&!current.busy())this.cache.set(layer.id,{layer,image});
+      current.layers.some(item=>item===layer)&&!current.busy()){
+      this.cache.set(layer.id,{layer,image});
+      this.prior.set(layer,image);
+    }
   }catch{
    // A surface can close while the worker is reading it.
    retry=500;

@@ -456,23 +456,25 @@ export function installFillPanel(host:HTMLElement,api:{
     const abort=new AbortController();
     let prepared:FillCapture|undefined,context:LiveFillContext|undefined;
     let preparing=false,previewTimer=0,tapTimer=0;
-    let sentContext=false,inFlight=false,version=0;
+    let sentContext=false,inFlight=false,version=0,frame=0,stroke=0;
+    const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;void calculate();});};
     let latestPoints:readonly Point[]=[];
     const sourceValid=()=>!!prepared?.valid()&&initialSourceKey===sourceKey()&&previewColor;
     const calculate=async()=>{
       if(!context||!latestPoints.length||inFlight||!sourceValid()||abort.signal.aborted)return;
-      const request=version,points=latestPoints;
+      const request=version,points=latestPoints,started=stroke;
       const resolved=method.value!=='auto'?null:interpretFill(points,intent,drawing?.viewState?.zoom??1);
       const options=gestureOptions(resolved,intent);
       inFlight=true;
       try{
         let result=await runFill({type:'live-fill',id:previewId,settings:options,points,
           ...(!sentContext?{context}:{})},abort.signal);
+        if(started!==stroke)return;
         sentContext=true;
         if(result.previewMissing){
           result=await runFill({type:'live-fill',id:previewId,settings:options,points,context},abort.signal);
         }
-        if(latestPoints.length&&result.preview&&epoch===gestureEpoch&&gesture===drawing&&sourceValid()&&
+        if(started===stroke&&latestPoints.length&&result.preview&&epoch===gestureEpoch&&gesture===drawing&&sourceValid()&&
            JSON.stringify(options)===JSON.stringify(gestureOptions(resolved,intent))){
           const {pixels,width,height}=result.preview;
           drawing.showFillGesturePreview(new ImageData(pixels,width,height));
@@ -482,7 +484,7 @@ export function installFillPanel(host:HTMLElement,api:{
           output.textContent='塗る範囲の表示を省略しました。指を離すと塗り候補を計算できます。';
       }finally{
         inFlight=false;
-        if(request!==version)void calculate();
+        if(request!==version&&latestPoints.length&&!abort.signal.aborted)schedule();
       }
     };
     const regionTrace=new LiveRegionTrace();
@@ -514,13 +516,13 @@ export function installFillPanel(host:HTMLElement,api:{
         if(context){
           clearTimeout(tapTimer);
           if(points.length===1)tapTimer=window.setTimeout(()=>void calculate(),40);
-          else void calculate();
+          else schedule();
         }
         else if(!preparing&&!previewTimer)previewTimer=window.setTimeout(prepare,55);
       }
     };
     gesture=drawing;
-    endLiveGesture=()=>{clearTimeout(tapTimer);clearTimeout(previewTimer);abort.abort();releaseLiveFillPreview(previewId);};
+    endLiveGesture=()=>{cancelAnimationFrame(frame);clearTimeout(tapTimer);clearTimeout(previewTimer);abort.abort();releaseLiveFillPreview(previewId);};
     output.textContent=previewColor?label+' 青は、同じ画素判定で求めた塗る範囲です。'
       :graph?label+' 青い仮表示は目安です。正確な結果は指を離した後に計算します。':label;
     // Admit pointer input immediately. Capturing a 4K reference image must
@@ -533,7 +535,7 @@ export function installFillPanel(host:HTMLElement,api:{
           // BrushSurface remains armed across pointer-up; recreating the
           // gesture introduces a gap during which rapid taps can disappear.
           drawing.showFillGesturePreview(null);
-          clearTimeout(tapTimer);clearTimeout(previewTimer);previewTimer=0;latestPoints=[];version++;
+          clearTimeout(tapTimer);clearTimeout(previewTimer);previewTimer=0;latestPoints=[];version++;stroke++;sentContext=false;cancelAnimationFrame(frame);frame=0;
           if(points.length)void complete(points,sourceValid()?prepared:undefined,()=>true);
           return;
         }
