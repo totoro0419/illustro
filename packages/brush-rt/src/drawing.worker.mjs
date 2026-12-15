@@ -65,9 +65,10 @@ async function publish(){
  let pages=[];
  try{
   const direct=ready&&stamp&&stamp.keys.size===keys.length&&keys.every(k=>stamp.keys.has(k));
-  const retain=!!(ready&&unified&&!directGroups&&edge&&displayEdge===edge&&keys.length&&
-   keys.length===edge.keys.size&&keys.every(k=>edge.keys.has(k)));
-  const saved=retain&&edge.displaySequence===acknowledged&&edge.displayEpoch===epoch;
+  const hold=visibilityEdge&&displayEdge===visibilityEdge?visibilityEdge:edge;
+  const retain=!!(ready&&unified&&!directGroups&&hold&&displayEdge===hold&&keys.length&&
+   keys.length===hold.keys.size&&keys.every(k=>hold.keys.has(k)));
+  const saved=retain&&hold.displaySequence===acknowledged&&hold.displayEpoch===epoch;
   if(ready)displayEdge=null;
   const stage=direct&&!saved&&!directGroups?stamp.stage:undefined;
   if(saved)pages=[{swap:true}];
@@ -79,7 +80,7 @@ async function publish(){
   if(epoch!==visibilityEpoch){for(const p of pages)p.bitmap?.close();for(const l of layers)l.bitmap.close();for(const key of keys)pendingTiles.add(key);sink.resend();for(const id of retired)sink.retired.add(id);publishRequested=true;return;}
   if(!pages.length&&!layers.length&&!retired.length)return;
   if(formalGate?.stage==='picture'&&pages.length){formalGate.held='picture';await formalGate.promise;}
-  lastSent=++serial;sentPacket={keys,retired,hold:retain?edge:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bitmap.width*l.bitmap.height*4,0);
+  lastSent=++serial;sentPacket={keys,retired,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bitmap.width*l.bitmap.height*4,0);
   if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
   postMessage({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
  }finally{publishing=false;presentView();if(publishRequested)requestPublish();}
@@ -95,7 +96,16 @@ async function init(m){
   if(edge&&(args[1].length||args[2]?.length||!b.presentationHeld&&b.dirtyConfirmed.size))dropEdge(b);
   const at=performance.now(),pending=render(...args);
   if(b.lastSubmission?.lowerHits)metrics.lowerHits=(metrics.lowerHits??0)+b.lastSubmission.lowerHits;
-  if(b.lastSubmission?.compositionKeys?.length){stamp=null;displayEdge=null;}
+  const changed=b.lastSubmission?.compositionKeys;
+  if(changed?.length){
+   stamp=null;displayEdge=null;
+   // Only the exact GPU composition requested by one visibility toggle can
+   // authorize a display swap. Other render jobs invalidate the transition.
+   if(visibilityEdge?.pending&&!args[1].length&&!args[2]?.length&&
+      changed.length===visibilityEdge.keys.size&&changed.every(k=>visibilityEdge.keys.has(k))){
+    visibilityEdge.pending=false;displayEdge=visibilityEdge;
+   }else visibilityEdge=null;
+  }
   for(const key of b.lastSubmission?.compositionKeys??[])pendingTiles.add(key);
   if(diagnostics){metrics.formal.push({at:performance.timeOrigin+at,cpuMs:performance.now()-at,jobs:args[1].length,tiles:new Set(args[1].map(j=>j.key)).size,commands:args[1].reduce((n,j)=>n+j.commands.length,0),compositedTiles:b.lastSubmission?.compositedTiles??0});if(metrics.formal.length>1200)metrics.formal.shift();}
   return Promise.resolve(pending).then(async result=>{if(formalGate?.stage==='formal'&&args[1].length){formalGate.held='formal';await formalGate.promise;}return result;});
@@ -203,8 +213,38 @@ function seedFreshWhite(surfaceKey){
 }
 // One reversible revision edge. The two packed RGBA8 targets together cost
 // at most 16 MiB. Neither replaces the authoritative layer or its journal.
-let edge=null,stamp=null,displayEdge=null;
+let edge=null,stamp=null,displayEdge=null,visibilityEdge=null;
+// Reuse only the existing reversible display slot. Actual GPU composition
+// still runs in its original order, so all readers see the current image.
+function applyStyles(r,styles){
+ const b=r.backend,before=b.surfaceStyles,old=visibilityEdge;
+ const eligible=unified&&!directGroups&&before?.size===styles.length&&
+  !b.dirtyConfirmed.size&&!pendingTiles.size&&!publishing&&!stamp&&lastSent===acknowledged&&
+  !b.previews.size&&!r.previewStates.size&&!r.document.jobs.length&&coherent()&&coherentForPatch();
+ r.setSurfaceStyles(styles);
+ if(before===b.surfaceStyles)return;
+ dropEdge(b);
+ if(!eligible||!b.dirtyConfirmed.size||b.dirtyConfirmed.size>128)return;
+ let switched=null;
+ for(const [key,style] of b.surfaceStyles){
+  const prior=before.get(key);
+  if(!prior||prior.opacity!==style.opacity||prior.white!==style.white||
+     prior.mask||style.mask||prior.blend||style.blend||prior.clipKey||style.clipKey||
+     prior.isolationKey||style.isolationKey)return;
+  if(prior.visible!==style.visible){
+   if(switched!==null||style.white)return;
+   switched=key;
+  }
+ }
+ if(switched===null)return;
+ const keys=new Set(b.dirtyConfirmed);
+ const reverse=old&&!old.pending&&old.styles===before&&old.stack===b.surfaceStack&&
+  switched===old.switched&&keys.size===old.keys.size&&[...keys].every(key=>old.keys.has(key));
+ visibilityEdge={switched,styles:b.surfaceStyles,stack:b.surfaceStack,keys,pending:true,
+  displaySequence:reverse?old.displaySequence:undefined,displayEpoch:reverse?old.displayEpoch:undefined};
+}
 function dropEdge(b){
+ visibilityEdge=null;
  if(!edge)return;
  // Only detached tiles belong to the cache. Attached ones are still
  // owned by the renderer, including the inactive ping-pong texture.
@@ -458,7 +498,10 @@ async function pixelArea({x,y,width,height,surfaceKey}){
  return output;
 }
 async function settlePictures(){requestPublish();while(publishing||publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size||lastSent>acknowledged){if(renderer.errors.length)throw Error(renderer.errors.join(';'));await new Promise(ok=>setTimeout(ok,0));}}
+const visibilityReads=new Set(['view','styles','stack','pictureAck','drain','read','readTiles','readViewport',
+ 'pixel','pixelArea','layerThumbnail','layerOutline','layerHits','discardRedo','stats']);
 async function command(method,a){const r=renderer,s=session;
+ if(visibilityEdge&&!visibilityReads.has(method))visibilityEdge=null;
  switch(method){
  case 'begin':{
   dropEdge(r.backend);
@@ -491,8 +534,8 @@ async function command(method,a){const r=renderer,s=session;
  case 'navigate':dropEdge(r.backend);return s.navigateDerived(a.map(e=>({...e,record:record(e.token)})));
  case 'restore':if((await restore(a))?.resend)return {resend:true};if(a.solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:'settling'});await settlePictures();if(a.solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:'settled'});return stats(true);
  case 'pictureAck':
-  if(a.accepted&&a.retained&&edge&&sentPacket?.hold===edge&&a.sequence===lastSent){
-   edge.displaySequence=a.sequence;edge.displayEpoch=sentPacket.epoch;
+  if(a.accepted&&a.retained&&sentPacket?.hold&&a.sequence===lastSent){
+   sentPacket.hold.displaySequence=a.sequence;sentPacket.hold.displayEpoch=sentPacket.epoch;
   }
   acknowledged=Math.max(acknowledged,a.sequence);if(!a.accepted&&sentPacket){for(const key of sentPacket.keys)pendingTiles.add(key);sink.resend();for(const id of sentPacket.retired)sink.retired.add(id);}sentPacket=null;if(publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size)requestPublish();return;
  case 'waitStroke':{const result=await r.waitStroke(a);await settlePictures();return result;}
@@ -566,8 +609,8 @@ async function command(method,a){const r=renderer,s=session;
   }else r.proxy?.setView(a);
   presentView();return;
  }
- case 'stack':r.setSurfaceStack(a);if(edge&&edge.stack!==r.backend.surfaceStack)dropEdge(r.backend);return;
- case 'styles':r.setSurfaceStyles(a);if(edge&&edge.styles!==r.backend.surfaceStyles)dropEdge(r.backend);return;
+ case 'stack':r.setSurfaceStack(a);if(edge&&edge.stack!==r.backend.surfaceStack||visibilityEdge&&visibilityEdge.stack!==r.backend.surfaceStack)dropEdge(r.backend);return;
+ case 'styles':applyStyles(r,a);return;
  case 'seamless':r.setSeamlessPreview(a);return;
  case 'clearSeamless':r.clearSeamlessPreviews(a);return;
  case 'hide':visibilityEpoch=a.epoch;r.hideStrokePreview(a.id);sink.resend();requestPublish();return;

@@ -14,6 +14,7 @@ def run(b,url,n):
  threading.Thread(target=sample,daemon=True).start()
  expect.set_options(timeout=90000)
  p=b.new_page(viewport={'width':1440,'height':900},locale='ja-JP')
+ if os.getenv('VISIBILITY_PROBE'):p.add_init_script(path='scripts/unified-engine/visibility.js')
  if os.getenv('UNIFIED_PROBE'):p.add_init_script(path='scripts/unified-engine/probe.js')
  if os.getenv('PROFILE'):p.add_init_script(path=os.path.join(os.path.dirname(__file__),'profile.js'))
  if os.getenv('ROUNDTRIP'):p.add_init_script('''window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle("test.illustro",{create:true})''')
@@ -151,6 +152,28 @@ def run(b,url,n):
     expect(l('#status')).to_contain_text('保存先の内容を確認済み')
     report('save',saveStart)
     print('verifiedMs',round(p.evaluate('window.verifiedMs'),1))
+    if os.getenv('IDLE_COPY'):
+     # Keep this page's revision fixed. Use a different OPFS file per save.
+     p.wait_for_timeout(3500)
+     for attempt in range(3):
+      result=p.evaluate("""async i=>{
+       window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle('idle'+i+'.illustro',{create:true})
+       const status=document.querySelector('#status')
+       const t=performance.now()
+       return await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(Error('Save timeout')),30000)
+        const observer=new MutationObserver(()=>{
+         if(status.textContent.includes('保存先の内容を確認済み')){
+          observer.disconnect();clearTimeout(timer);resolve(performance.now()-t)
+         }
+        })
+        observer.observe(status,{childList:true,subtree:true,characterData:true})
+        document.querySelector('#saveCopy').click()
+       })
+      }""",attempt)
+      print('idleCopyMs',round(result,1))
+      p.wait_for_timeout(600)
+     return
     c('#home');c('#ihNavWorks');c('.ih-work-preview')
     p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
     assert png().tobytes()==out.tobytes()
@@ -199,6 +222,10 @@ def run(b,url,n):
   history('undo')
   if key!='loop':checkpoint(key+'-reset')
  try:
+  if os.getenv('IDLE_COPY'):
+   assert os.getenv('ROUNDTRIP') and before
+   fill('loop',[(330,300),(730,300),(730,540),(330,540),(330,300)])
+   return
   if mode=='selection':
    c('#studioLayerTarget')
    for i in range(6):
@@ -207,6 +234,28 @@ def run(b,url,n):
     start=time.monotonic();eye.click()
     expect(eye).not_to_have_attribute('aria-label',label)
     report('visibilityControl',start)
+    if os.getenv('VISIBILITY_PROBE'):
+     p.wait_for_function('i=>layerSamples.length>i',arg=i,timeout=12000)
+     elapsed=p.evaluate('layerSamples.at(-1)')
+     image=displayed('visibility'+str(i))
+     if i==0:hidden=image
+     assert hidden and hidden!=original and image==(original if i%2 else hidden)
+     print('layerInstalled',round(elapsed,1))
+   if os.getenv('VISIBILITY_EDIT'):
+    assert os.getenv('VISIBILITY_PROBE')
+    tool('paint');drag([(410,370),(495,465)])
+    expect(l('#studioStroke')).to_be_visible()
+    p.wait_for_timeout(1200)
+    changed=displayed('edited')
+    assert changed!=original
+    c('#studioLayerTarget')
+    for i in [6,7]:
+     l('#layerPageList .layer-visibility').first.click()
+     p.wait_for_function('i=>layerSamples.length>i',arg=i,timeout=12000)
+     assert displayed('post-edit-'+str(i))==(hidden if i==6 else changed)
+    swaps=p.evaluate('layerSwaps')
+    print('visibilitySwaps',json.dumps(swaps))
+    assert not swaps[0] and not swaps[6] and any(swaps[1:6])
    tool('selection');p.wait_for_timeout(450)
    drag([(510+100*math.cos(i*math.pi/24),400+60*math.sin(i*math.pi/24)) for i in range(49)],True)
    expect(l('.c06-selection-notice')).to_contain_text('選択中')
