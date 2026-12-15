@@ -203,6 +203,9 @@ hexField=id<HTMLInputElement>('colorHex'),
   let suppressUntil=0;
   area.addEventListener('pointerdown',e=>{
    if(g||!e.isPrimary||e.button!==0||!(e.target instanceof Element))return;
+   // A new intentional gesture may interrupt a still-running slide.
+   // Finish the visual transition before measuring the new gesture.
+   if(nested&&screenMotion)resetScreenMotion();
    if(e.target.closest('input,select,textarea,.workspace-choice,.workspace-options,.color-swatch,.color-orbit-picker,.color-history-strip,dialog,[data-key]'))return;
    if(!nested&&e.target.closest('.color-models,.color-value-channels'))return;
    if(e.target.closest('button:not([role=tab]),summary'))return;

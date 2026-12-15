@@ -445,3 +445,5 @@ body.studio.workspace-left-handed #rightDock.with-workspace-details>.workspace-d
 @media(max-width:759px){
  body.studio.workspace-left-handed #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){inset:0 0 0 var(--dock-tabs)}
 }
+
+body.studio #rightDock #boxStack{overflow-anchor:none}

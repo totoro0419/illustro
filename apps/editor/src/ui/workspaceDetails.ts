@@ -36,6 +36,9 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     dock.classList.toggle('with-workspace-details',Boolean(dock.querySelector('.workspace-details-pane:not([hidden])')));
     if(changed)options.onVisibility?.(visible);
   };
+  document.addEventListener('illustro:panel-jump',e=>{
+    if(!detail.hidden&&(e as CustomEvent<string>).detail!==belongsTo)show(false);
+  });
   const baseId=belongsTo+'Details';
   let uniqueId=baseId,index=2;
   while(document.getElementById(uniqueId))uniqueId=baseId+'-'+index++;

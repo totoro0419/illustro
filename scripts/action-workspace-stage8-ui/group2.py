@@ -108,6 +108,6 @@ if __name__=="__main__":
     Path("evidence").mkdir(exist_ok=True)
     with sync_playwright() as pw:
         browser=pw.chromium.launch(args=["--no-sandbox"])
-        for w,h,t in [(1440,900,False),(1024,768,True),(393,850,True)]:
+        for w,h,t in [(1440,900,False),(1024,768,True),(918,424,True),(393,850,True)]:
             check(browser,sys.argv[1],w,h,t)
         browser.close()

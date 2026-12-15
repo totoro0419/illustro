@@ -185,6 +185,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     const section=byId(id+'Body')?.closest<HTMLElement>('.workspace-box');
     if(section?.classList.contains('c04-panel-float')){section.style.zIndex='';section.parentElement?.append(section);}
     syncPresentation();
+    document.dispatchEvent(new CustomEvent<string>('illustro:panel-jump',{detail:panel}));
     onLayerPageChange?.(false);
     if(section){
       const button=section.querySelector<HTMLButtonElement>('.box-toggle');
@@ -213,7 +214,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     setLayerPage(false);dockOpen=true;
     const target=button.dataset.workspacePanel;
     if(target)openBox(target,button);
-    else{panel='';syncPresentation();boxStack.scrollTop=0;}
+    else{panel='';syncPresentation();document.dispatchEvent(new CustomEvent<string>('illustro:panel-jump',{detail:''}));boxStack.scrollTop=0;}
   };
   byId('layersPage').onclick=event=>setLayerPage(true,event.detail===0);
   const togglePanel=(id:string,button:HTMLElement,event:MouseEvent)=>{
