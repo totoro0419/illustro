@@ -1,0 +1,1464 @@
+{
+  "matches": {
+    "hashes": {
+      "gaussian": "15b3f9b03e4ec937cae4c5d9ee234b50d0131e2c5a25bc23b1bb1e77c4488600",
+      "gaussianMask": "aadfeec5ffb604ad8df4eb4d5dfd0c8353ecfdc0a0ad07a62f2ccea8f6e5c9e8",
+      "box": "a3f4f0eacc863288f68e1d3cbe901c92d0cc7e7d41e7684896ba0c85564c5bb3",
+      "boxMask": "4d03760815cd8e3b03fcafcf007e80d7c46a337901e46d6150697b8a5b6acded",
+      "motion": "6feaabaa81ec6b2e4655a40feed4e610ec0a2995dce38c9a1f0f46c8f5302810",
+      "motionMask": "218a63ca57af8c6361bd7ce699a84d23066cd2b95fd7fd7bfc0c0a80da10e62d",
+      "radial": "055bea554a20f0e6bc06c8348458349c3e2f0530986fc4810924aaf50cdde472",
+      "radialMask": "da5b2635182b133eed5ba3d74c3706e27059c7da0ed5799bb64b8284639a7b7c",
+      "lens": "4c1471a4b925552c28474d650760ad4a6e74f8c6d2041d42a22695acf7e5535b",
+      "lensMask": "c7de65c9627dcd87af97e8c20111aefa5b406bce704c7c1edfbe75a69e51b154",
+      "sharpen": "00825e480369b8f23aa2f045c2605862cd400b02f18ea60a7c681d42428a9b23",
+      "sharpenMask": "a98d31d57ed2c8047a02414b0d79c3601c27be57e0e86465277f0a388e2b1c15",
+      "unsharp": "4cd4327d065d5197b5e7707a82576c0ef2b2012ecedad2fb57a90a846edd11d0",
+      "unsharpMask": "06eec6fc6b51e992265a5812cf2b5afeb1e500507d79639e7d200a86563f8a2f",
+      "highPass": "0a9037066f5122d7546f3c09308d17a36eef9b2a055ff72d62ae730d6c062099",
+      "highPassMask": "5ac24f94f155453f432f8d31e908ce1d36aa53415274190faa775bdaabf03fad",
+      "noise": "6e735838d214b3bed9f07d4166755e4655017c1cd44d83d23289f0b03fa6c7e1",
+      "noiseMask": "8a84823ab38b3e85b406de6adc025b04afb3494cc4891cedbc9fc41cb8076fb5",
+      "median": "c21d1d59673c7b420f0ae9fc0eab7e8e7a99d111c56cb3560689bcd7244e44d7",
+      "medianMask": "2acd52450f42ae3e7fc849a6df8618f06353a1265212e4d079105076d34be838",
+      "brightness": "9601bba09721de672597ab3f059e879296545c9dd3adf44dfaa28affc3d7ac63",
+      "brightnessMask": "c2ca297c4e31758cc4ab0337c8fee7bbcad34d47e7efb205702fba5bd1b58ab1",
+      "levels": "a8e9437d207ec1d0e997c00a9f328d255bba7d15899aef01ca35880671a6e026",
+      "levelsMask": "3b7d20aa58ce15eda87582850ff781f63f350a61a0964ff81fd0a428623d64de",
+      "curves": "f491b33de20a38d8d7946f708101af50d3da575c28d618f56d0faae8f87b4bc8",
+      "curvesMask": "401e5e80ea538b66522f6983a58692586f9fcb20209c973ea9406b26c525a502",
+      "exposure": "c21d1d59673c7b420f0ae9fc0eab7e8e7a99d111c56cb3560689bcd7244e44d7",
+      "exposureMask": "2acd52450f42ae3e7fc849a6df8618f06353a1265212e4d079105076d34be838",
+      "hue": "c21d1d59673c7b420f0ae9fc0eab7e8e7a99d111c56cb3560689bcd7244e44d7",
+      "hueMask": "2acd52450f42ae3e7fc849a6df8618f06353a1265212e4d079105076d34be838",
+      "vibrance": "c21d1d59673c7b420f0ae9fc0eab7e8e7a99d111c56cb3560689bcd7244e44d7",
+      "vibranceMask": "2acd52450f42ae3e7fc849a6df8618f06353a1265212e4d079105076d34be838",
+      "balance": "c21d1d59673c7b420f0ae9fc0eab7e8e7a99d111c56cb3560689bcd7244e44d7",
+      "balanceMask": "2acd52450f42ae3e7fc849a6df8618f06353a1265212e4d079105076d34be838",
+      "temperature": "34ac72b072e8ff6299ab2b6de778c08ac76617f58a1b11caa6a027cd549b8db1",
+      "temperatureMask": "3b7461b760c2522c4e278d32583e1a435a9c79cd377461fa41378d759bf6813d",
+      "grayscale": "319fbb119a022f6549bc51fba88c93492601aa6b971ff0c9c1ccb0a72e24330e",
+      "grayscaleMask": "248d4fbf2dbe4421e7d8d4868cc41546258329e112efa2b87b8fec1bddc93151",
+      "mixer": "c21d1d59673c7b420f0ae9fc0eab7e8e7a99d111c56cb3560689bcd7244e44d7",
+      "mixerMask": "2acd52450f42ae3e7fc849a6df8618f06353a1265212e4d079105076d34be838",
+      "selective": "c21d1d59673c7b420f0ae9fc0eab7e8e7a99d111c56cb3560689bcd7244e44d7",
+      "selectiveMask": "2acd52450f42ae3e7fc849a6df8618f06353a1265212e4d079105076d34be838",
+      "invert": "130f424b18f035278b9fb5d67b997255866df244039e5cce9fc0550442f02134",
+      "invertMask": "579bd8b45cc2c761b2140c8c93dba43d2019ff4667c3b5453ea9cb2a8906ca21",
+      "posterize": "b2056c8d2d1ac851460d98b95637166a10ddd49ec07f6db4da922c48df0a44ef",
+      "posterizeMask": "a4301b515ffa95dbbd620ae47811859241f20e1c07cbc7fa8c79a794904a004e",
+      "threshold": "197eefd4672ae9f9207b4ba0aff9868d6b9636abc7e3f418a8404a0ce11e9663",
+      "thresholdMask": "e3d8b7c4f453196256db7fd2be9b89f9beb321225124ed39d4e2b0167cae0a49",
+      "lut": "f6bcc2e6b95cde8017521384d5aa1b6115c6b4f3c2cba53c0d07724cadf2cc9f",
+      "lutMask": "d208e7e5ee314198267732e6f381e8c524248d7197447d4d6ffadb94a461765f",
+      "mosaic": "0e6b2ad4ba594e0694e40859239da91a259926baab22d081bdc90f157c022932",
+      "mosaicMask": "5f18a4f36b9c1941b27de747682e6464b137ae0974192d5f8f3afbd88f172c1d",
+      "offset": "c21d1d59673c7b420f0ae9fc0eab7e8e7a99d111c56cb3560689bcd7244e44d7",
+      "offsetMask": "2acd52450f42ae3e7fc849a6df8618f06353a1265212e4d079105076d34be838",
+      "displace": "a66ca05ad065c658cd502227ee6b411dfc1d7165005779c500c087ffdb7a4a5f",
+      "displaceMask": "c80675e0ab52159895b22dc9db3104c3a91390ebbc17c81a96ac4183d294ae23",
+      "halftone": "6ca85e4a80ebfc2afcc691739d6914f0bf5fd305663a1c8cc1361415fc4cbac9",
+      "halftoneMask": "50b2616a9c11496614c8c55f67915656f0139b48ce8e8396521b8f6a558eecd3",
+      "edges": "46cde8573cf5f7ce5dd6f0834438bc294ccf3f70c69a0dfceaa516fb8c0c0fd4",
+      "edgesMask": "c9b2f9415f829e5795b5b26d9a6cc58710240e60ccc7764c26e6cfe9f88cdbab",
+      "recolor": "faabd5d129477687a63210d3bd02cdf95c0fdf1cc8aff5e8b91b1a9195959aa4",
+      "recolorMask": "0ecb790388caca5603902f55114964edb3853f0df6f6c46ab28f935faa354bb2",
+      "outline": "c7d0cd83ae2584bf9cf7d9ac5b7493380e295c00b1fe05bda84a3e67fb3a1ede",
+      "outlineMask": "1d3b7bda7d321d644c98262c3500fbafd60a3c2cd7da12ebc739cacacd4faf91",
+      "shadow": "47d3cdb6800a2671676dbc5e9938d82a07fd2fc7670e0cc4f96c9d50efaef252",
+      "shadowMask": "69b904a50416b04f801f6eb51ec5974a44de285cd01bbb7389875c74b8364c71",
+      "glow": "49e9b771fbff1badc5636671936c1c27f9ef61cd9dbe1ee1143c5b902ec01886",
+      "glowMask": "466bfbea395b236832b6241f649521497f4542c51278b92a5ee617c26dd5cdac",
+      "overlay": "7e4cbe234e1adee85c64320eac5ec8a90a77ead1d3401287daba1300f66bfaff",
+      "overlayMask": "0f8455ad919ca7291e61aac536b93256ce214f3d8ba2ed7310054b98cf433917",
+      "emboss": "87dd369708b08d7d7b7976d545b291a047cd2b30bc699390a684736252f6b678",
+      "embossMask": "a24422f89a80c1cfff459f718e69cbcdf29292b3661f727669690f52e7ec0bc9",
+      "stacktrue": "d97ee69a67203c65597143fcb567790e69505bd46f1854b197e6dc41bdc0ee59",
+      "stackfalse": "eefffac4fb0a37b965f61650b847f9f08a1474c5c20037156895795b7ab15890",
+      "area-128": "7686d5c4907f2524dc128c711dcba2cd03c57294bd00863ba69b00e164bc1656",
+      "area0": "582efb0751f833760fcfb23b54c3a4f1f205cc60faaf1b8349faa2c4170d106c",
+      "area7": "79f6a18bbcda69cf985492a3a343ae9b4a59f1326336a97b7408310f6c9e84cf",
+      "nearest-128": "7686d5c4907f2524dc128c711dcba2cd03c57294bd00863ba69b00e164bc1656",
+      "nearest0": "582efb0751f833760fcfb23b54c3a4f1f205cc60faaf1b8349faa2c4170d106c",
+      "nearest7": "79f6a18bbcda69cf985492a3a343ae9b4a59f1326336a97b7408310f6c9e84cf",
+      "bilinear-128": "7686d5c4907f2524dc128c711dcba2cd03c57294bd00863ba69b00e164bc1656",
+      "bilinear0": "582efb0751f833760fcfb23b54c3a4f1f205cc60faaf1b8349faa2c4170d106c",
+      "bilinear7": "79f6a18bbcda69cf985492a3a343ae9b4a59f1326336a97b7408310f6c9e84cf"
+    },
+    "settings": 155
+  },
+  "denseDigests": {
+    "gaussian": "9d576c1fdb3a2e81a482ece7fe7eda0615506bb45c63963a4b1ba5c9c9b023e2",
+    "move": "cbcb79c3dd8ca1044131802d1fc1a962420ab1de635eaa4f84317f426ce15e14",
+    "levels": "24e330be7c5a4065077e2c687922b66e919ba4e3ac2e625f1868fec6297fe644"
+  },
+  "stage8": {
+    "gaussian ms": {
+      "median": 1330.9015,
+      "maximum": 1425.0616,
+      "samples": [
+        1330.9015,
+        1142.2668,
+        1425.0616
+      ]
+    },
+    "move ms": {
+      "median": 2742.2034,
+      "maximum": 2828.3519,
+      "samples": [
+        2595.1199,
+        2828.3519,
+        2742.2034
+      ]
+    },
+    "levels ms": {
+      "median": 3670.6385,
+      "maximum": 4256.0421,
+      "samples": [
+        4256.0421,
+        3670.6385,
+        3595.8338
+      ]
+    },
+    "dense13 ms": {
+      "median": 96.6224,
+      "maximum": 106.0149,
+      "samples": [
+        94.0572,
+        106.0149,
+        96.6224
+      ]
+    },
+    "dense13 switchMs": {
+      "median": 0.0205,
+      "maximum": 0.1602,
+      "samples": [
+        0.1602,
+        0.0205,
+        0.014
+      ]
+    },
+    "dense13 snapshotMs": {
+      "median": 33.2658,
+      "maximum": 33.5826,
+      "samples": [
+        33.2658,
+        33.5826,
+        20.3781
+      ]
+    },
+    "dense13 bytes": {
+      "median": 1006632960,
+      "maximum": 1073741824,
+      "samples": [
+        939524096,
+        1006632960,
+        1073741824
+      ]
+    },
+    "dense13 blocks": {
+      "median": 256,
+      "maximum": 256,
+      "samples": [
+        256,
+        256,
+        256
+      ]
+    },
+    "overlay": {
+      "median": 27.25,
+      "maximum": 287.2,
+      "samples": [
+        29.3,
+        287.2,
+        157.6,
+        17.5,
+        58.6,
+        13.6,
+        25.5,
+        23.5,
+        16.1,
+        18.8,
+        31.7,
+        59.6,
+        27.7,
+        129.3,
+        26.8,
+        15.6,
+        22.3,
+        28.3
+      ]
+    },
+    "install": {
+      "median": 1398.6,
+      "maximum": 2034.7,
+      "samples": [
+        1683,
+        1732.7,
+        1226.4,
+        2034.7,
+        468.3,
+        551.6,
+        1712.4,
+        1271.2,
+        1350.3,
+        1468,
+        537.2,
+        1772.4,
+        1446.9,
+        1328.7,
+        1522.2,
+        465.6
+      ]
+    },
+    "fps": {
+      "median": 60.0,
+      "maximum": 60.0,
+      "samples": [
+        60.0,
+        60.0,
+        60.0
+      ]
+    },
+    "maxFrameMs": {
+      "median": 16.8,
+      "maximum": 16.8,
+      "samples": [
+        16.8,
+        16.8,
+        16.8
+      ]
+    },
+    "tap installedUp": {
+      "median": 181.7,
+      "maximum": 211.5,
+      "samples": [
+        172.9,
+        181.7,
+        211.5
+      ]
+    },
+    "tap fill-stage-and-commit": {
+      "median": 9.9,
+      "maximum": 12.5,
+      "samples": [
+        8.3,
+        12.5,
+        9.9
+      ]
+    },
+    "tap fill-visible-layerUp": {
+      "median": 37.1,
+      "maximum": 42.4,
+      "samples": [
+        35,
+        42.4,
+        37.1
+      ]
+    },
+    "tap fill-visible-framesUp": {
+      "median": 148.2,
+      "maximum": 154,
+      "samples": [
+        110.5,
+        154,
+        148.2
+      ]
+    },
+    "tap patchSentUp": {
+      "median": 85.8,
+      "maximum": 105.4,
+      "samples": [
+        81.9,
+        85.8,
+        105.4
+      ]
+    },
+    "tap revision since pointerup": {
+      "median": 99.4,
+      "maximum": 114,
+      "samples": [
+        86.4,
+        99.4,
+        114
+      ]
+    },
+    "tap rpc restore": {
+      "median": 152.7,
+      "maximum": 240.2,
+      "samples": [
+        120.2,
+        152.7,
+        240.2
+      ]
+    },
+    "tap patchTiles": {
+      "median": 42,
+      "maximum": 42,
+      "samples": [
+        42,
+        42,
+        42
+      ]
+    },
+    "undo installedUp": {
+      "median": 107.7,
+      "maximum": 211.7,
+      "samples": [
+        102.8,
+        102.5,
+        137.5,
+        108.3,
+        123.3,
+        105,
+        89.5,
+        104.5,
+        154.2,
+        100.7,
+        118.1,
+        148.4,
+        110.7,
+        99.6,
+        211.7,
+        98.2,
+        128.1,
+        107.1
+      ]
+    },
+    "undo historyReady": {
+      "median": 143.9,
+      "maximum": 277.9,
+      "samples": [
+        108.4,
+        110.8,
+        176.8,
+        111.8,
+        169.7,
+        138.3,
+        144.1,
+        111.4,
+        246.5,
+        106.7,
+        145.8,
+        157.1,
+        131.4,
+        106.6,
+        277.9,
+        143.7,
+        174.8,
+        150.3
+      ]
+    },
+    "undo patchSentUp": {
+      "median": 20.4,
+      "maximum": 37,
+      "samples": [
+        22.2,
+        22.9,
+        17,
+        19.8,
+        21.4,
+        21.7,
+        13.2,
+        19.3,
+        15.3,
+        18.7,
+        17.6,
+        18.6,
+        17.4,
+        37,
+        21,
+        24.8,
+        21.1,
+        21.1
+      ]
+    },
+    "undo revision since pointerup": {
+      "median": 0.8,
+      "maximum": 2,
+      "samples": [
+        1.4,
+        0.5,
+        0.7,
+        0.9,
+        0.9,
+        2,
+        1.4,
+        1.1,
+        0.5,
+        0.6,
+        0.6,
+        1,
+        1.4,
+        2,
+        0.6,
+        0.6,
+        0.6,
+        0.6
+      ]
+    },
+    "undo rpc restore": {
+      "median": 123.8,
+      "maximum": 257.2,
+      "samples": [
+        86.4,
+        88.2,
+        159.9,
+        92.2,
+        148.5,
+        117.9,
+        131,
+        92.5,
+        231.2,
+        87.9,
+        128.5,
+        138.8,
+        114.3,
+        70.3,
+        257.2,
+        119.1,
+        153.9,
+        129.7
+      ]
+    },
+    "undo patchTiles": {
+      "median": 84.0,
+      "maximum": 89,
+      "samples": [
+        42,
+        42,
+        84,
+        84,
+        89,
+        89,
+        42,
+        42,
+        84,
+        84,
+        89,
+        89,
+        42,
+        42,
+        84,
+        84,
+        89,
+        89
+      ]
+    },
+    "redo installedUp": {
+      "median": 91.2,
+      "maximum": 143.1,
+      "samples": [
+        100.8,
+        143.1,
+        56.2,
+        91.2,
+        78.8,
+        104.8,
+        65.3,
+        117.9,
+        63.4
+      ]
+    },
+    "redo historyReady": {
+      "median": 120.6,
+      "maximum": 205.4,
+      "samples": [
+        110.4,
+        198.9,
+        64.7,
+        100,
+        120.8,
+        205.4,
+        120.6,
+        128.2,
+        103.4
+      ]
+    },
+    "redo patchSentUp": {
+      "median": 19.1,
+      "maximum": 31.2,
+      "samples": [
+        21.2,
+        26.9,
+        18.8,
+        18.6,
+        19.1,
+        19.4,
+        31.2,
+        17.1,
+        19.1
+      ]
+    },
+    "redo revision since pointerup": {
+      "median": 0.6,
+      "maximum": 2.1,
+      "samples": [
+        0.9,
+        0.6,
+        0.7,
+        0.7,
+        0.4,
+        0.6,
+        2.1,
+        0.6,
+        0.6
+      ]
+    },
+    "redo rpc restore": {
+      "median": 89.7,
+      "maximum": 186.3,
+      "samples": [
+        89.5,
+        172.4,
+        46,
+        81.7,
+        101.9,
+        186.3,
+        89.7,
+        111.3,
+        84.6
+      ]
+    },
+    "redo patchTiles": {
+      "median": 84,
+      "maximum": 89,
+      "samples": [
+        42,
+        84,
+        89,
+        42,
+        84,
+        89,
+        42,
+        84,
+        89
+      ]
+    },
+    "cross installedUp": {
+      "median": 289.1,
+      "maximum": 393.3,
+      "samples": [
+        289.1,
+        253.1,
+        393.3
+      ]
+    },
+    "cross fill-stage-and-commit": {
+      "median": 47.3,
+      "maximum": 63.3,
+      "samples": [
+        36.5,
+        47.3,
+        63.3
+      ]
+    },
+    "cross fill-visible-layerUp": {
+      "median": 142.6,
+      "maximum": 189.3,
+      "samples": [
+        135.4,
+        142.6,
+        189.3
+      ]
+    },
+    "cross fill-visible-framesUp": {
+      "median": 246.6,
+      "maximum": 274.3,
+      "samples": [
+        246.6,
+        198,
+        274.3
+      ]
+    },
+    "cross patchSentUp": {
+      "median": 168.5,
+      "maximum": 201.3,
+      "samples": [
+        168.5,
+        157.4,
+        201.3
+      ]
+    },
+    "cross revision since pointerup": {
+      "median": 191.4,
+      "maximum": 209.1,
+      "samples": [
+        191.4,
+        162.3,
+        209.1
+      ]
+    },
+    "cross rpc restore": {
+      "median": 185.5,
+      "maximum": 299.2,
+      "samples": [
+        185.5,
+        117.8,
+        299.2
+      ]
+    },
+    "cross patchTiles": {
+      "median": 84,
+      "maximum": 84,
+      "samples": [
+        84,
+        84,
+        84
+      ]
+    },
+    "loop installedUp": {
+      "median": 164.5,
+      "maximum": 444.6,
+      "samples": [
+        444.6,
+        157.7,
+        164.5
+      ]
+    },
+    "loop fill-stage-and-commit": {
+      "median": 12.5,
+      "maximum": 43.9,
+      "samples": [
+        43.9,
+        11.5,
+        12.5
+      ]
+    },
+    "loop fill-visible-layerUp": {
+      "median": 65.5,
+      "maximum": 169.2,
+      "samples": [
+        169.2,
+        64.4,
+        65.5
+      ]
+    },
+    "loop fill-visible-framesUp": {
+      "median": 120,
+      "maximum": 394.6,
+      "samples": [
+        394.6,
+        119.2,
+        120
+      ]
+    },
+    "loop patchSentUp": {
+      "median": 74.3,
+      "maximum": 193.9,
+      "samples": [
+        193.9,
+        72.5,
+        74.3
+      ]
+    },
+    "loop revision since pointerup": {
+      "median": 84.3,
+      "maximum": 200,
+      "samples": [
+        200,
+        84.3,
+        81.7
+      ]
+    },
+    "loop rpc restore": {
+      "median": 211.3,
+      "maximum": 318.1,
+      "samples": [
+        318.1,
+        211.3,
+        139.9
+      ]
+    },
+    "loop patchTiles": {
+      "median": 89,
+      "maximum": 89,
+      "samples": [
+        89,
+        89,
+        89
+      ]
+    },
+    "rssMiB": {
+      "median": 1465.9,
+      "maximum": 1498.5,
+      "samples": [
+        1456.5,
+        1465.9,
+        1498.5
+      ]
+    }
+  },
+  "unified": {
+    "gaussian ms": {
+      "median": 596.5525,
+      "maximum": 835.1554,
+      "samples": [
+        542.748,
+        596.5525,
+        835.1554
+      ]
+    },
+    "move ms": {
+      "median": 204.3421,
+      "maximum": 254.7441,
+      "samples": [
+        254.7441,
+        157.4905,
+        204.3421
+      ]
+    },
+    "levels ms": {
+      "median": 330.3753,
+      "maximum": 420.6134,
+      "samples": [
+        420.6134,
+        216.0253,
+        330.3753
+      ]
+    },
+    "dense13 ms": {
+      "median": 114.004,
+      "maximum": 146.1623,
+      "samples": [
+        146.1623,
+        114.004,
+        93.2867
+      ]
+    },
+    "dense13 switchMs": {
+      "median": 0.0329,
+      "maximum": 1.1449,
+      "samples": [
+        1.1449,
+        0.0329,
+        0.0178
+      ]
+    },
+    "dense13 snapshotMs": {
+      "median": 29.5046,
+      "maximum": 36.9282,
+      "samples": [
+        36.9282,
+        21.3637,
+        29.5046
+      ]
+    },
+    "dense13 bytes": {
+      "median": 872939520,
+      "maximum": 873201664,
+      "samples": [
+        872677376,
+        872939520,
+        873201664
+      ]
+    },
+    "dense13 blocks": {
+      "median": 1,
+      "maximum": 1,
+      "samples": [
+        1,
+        1,
+        1
+      ]
+    },
+    "install": {
+      "median": 1367.45,
+      "maximum": 2304.1,
+      "samples": [
+        1314.1,
+        2181.9,
+        2304.1,
+        785,
+        248.2,
+        1203.7,
+        499,
+        1534.2,
+        1420.8,
+        1692.3,
+        532.6,
+        1912.9,
+        1272.8,
+        1573.9,
+        1808.5,
+        554.1
+      ]
+    },
+    "overlay": {
+      "median": 28.9,
+      "maximum": 333.3,
+      "samples": [
+        333.3,
+        22.1,
+        56.9,
+        24.9,
+        207.6,
+        26.2,
+        113.2,
+        28.9,
+        25.9,
+        18.8,
+        43.9,
+        17.4,
+        48.1,
+        53.4,
+        209.4,
+        19.8,
+        23
+      ]
+    },
+    "fps": {
+      "median": 54.54,
+      "maximum": 60.01,
+      "samples": [
+        52.5,
+        54.54,
+        60.01
+      ]
+    },
+    "maxFrameMs": {
+      "median": 66.7,
+      "maximum": 83.4,
+      "samples": [
+        83.4,
+        66.7,
+        16.8
+      ]
+    },
+    "tap installedUp": {
+      "median": 263.1,
+      "maximum": 1290.8,
+      "samples": [
+        1290.8,
+        263.1,
+        179.2
+      ]
+    },
+    "tap fill-stage-and-commit": {
+      "median": 24.8,
+      "maximum": 62.9,
+      "samples": [
+        62.9,
+        20.7,
+        24.8
+      ]
+    },
+    "tap fill-visible-layerUp": {
+      "median": 97.2,
+      "maximum": 838.6,
+      "samples": [
+        838.6,
+        97.2,
+        54.3
+      ]
+    },
+    "tap fill-visible-framesUp": {
+      "median": 195.5,
+      "maximum": 1008.8,
+      "samples": [
+        1008.8,
+        195.5,
+        153.8
+      ]
+    },
+    "tap patchSentUp": {
+      "median": 141.8,
+      "maximum": 899.9,
+      "samples": [
+        899.9,
+        141.8,
+        93.5
+      ]
+    },
+    "tap revision since pointerup": {
+      "median": 149.9,
+      "maximum": 929.4,
+      "samples": [
+        929.4,
+        149.9,
+        97.7
+      ]
+    },
+    "tap rpc restore": {
+      "median": 143.5,
+      "maximum": 687.6,
+      "samples": [
+        687.6,
+        143.5,
+        105.9
+      ]
+    },
+    "tap patchTiles": {
+      "median": 42,
+      "maximum": 42,
+      "samples": [
+        42,
+        42,
+        42
+      ]
+    },
+    "undo installedUp": {
+      "median": 42.1,
+      "maximum": 91.4,
+      "samples": [
+        91.4,
+        29.4,
+        49.5,
+        51.4,
+        41.5,
+        47.7,
+        76.6,
+        49.5,
+        45.3,
+        27.6,
+        37.8,
+        35,
+        38.3,
+        32.7,
+        51.2,
+        41.7,
+        42.5,
+        33.2
+      ]
+    },
+    "undo historyReady": {
+      "median": 55.15,
+      "maximum": 97.3,
+      "samples": [
+        97.3,
+        41,
+        59.6,
+        76.4,
+        54.6,
+        74.3,
+        86.4,
+        55.7,
+        82.2,
+        36.3,
+        48.5,
+        49.3,
+        48.7,
+        40.4,
+        59.5,
+        51.9,
+        59.2,
+        42.7
+      ]
+    },
+    "undo patchSentUp": {
+      "median": 19.0,
+      "maximum": 68.4,
+      "samples": [
+        68.4,
+        17,
+        25.2,
+        30.9,
+        19.1,
+        25.8,
+        48,
+        22.2,
+        18.9,
+        17.3,
+        16,
+        17.3,
+        22.1,
+        18.6,
+        21.7,
+        17.6,
+        15.3,
+        17.5
+      ]
+    },
+    "undo revision since pointerup": {
+      "median": 0.95,
+      "maximum": 8.8,
+      "samples": [
+        8.8,
+        0.7,
+        1,
+        1.1,
+        0.7,
+        0.5,
+        2.3,
+        0.5,
+        1,
+        0.9,
+        1.3,
+        1.2,
+        2,
+        0.6,
+        0.7,
+        0.9,
+        1.4,
+        0.6
+      ]
+    },
+    "undo rpc restore": {
+      "median": 34.05,
+      "maximum": 63.8,
+      "samples": [
+        29.1,
+        24.2,
+        34.5,
+        45.8,
+        35.7,
+        48.6,
+        38.8,
+        33.7,
+        63.8,
+        19.3,
+        33,
+        32.3,
+        26.9,
+        21.8,
+        37.9,
+        34.4,
+        44.1,
+        25.5
+      ]
+    },
+    "undo patchTiles": {
+      "median": 84.0,
+      "maximum": 89,
+      "samples": [
+        42,
+        42,
+        84,
+        84,
+        89,
+        89,
+        42,
+        42,
+        84,
+        84,
+        89,
+        89,
+        42,
+        42,
+        84,
+        84,
+        89,
+        89
+      ]
+    },
+    "undo displaySwap": {
+      "median": 1.0,
+      "maximum": 1,
+      "samples": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "redo installedUp": {
+      "median": 42.7,
+      "maximum": 58.7,
+      "samples": [
+        47.1,
+        57.6,
+        38.2,
+        43.4,
+        26.8,
+        58.7,
+        42.7,
+        29.9,
+        36.4
+      ]
+    },
+    "redo historyReady": {
+      "median": 58.5,
+      "maximum": 86.1,
+      "samples": [
+        62.2,
+        76.4,
+        86.1,
+        58.5,
+        37.8,
+        76.6,
+        54.3,
+        41.4,
+        50.1
+      ]
+    },
+    "redo patchSentUp": {
+      "median": 19.8,
+      "maximum": 32.2,
+      "samples": [
+        32.2,
+        23.1,
+        20,
+        28.8,
+        12.7,
+        19.8,
+        16.9,
+        18.2,
+        19.4
+      ]
+    },
+    "redo revision since pointerup": {
+      "median": 0.8,
+      "maximum": 2.4,
+      "samples": [
+        0.8,
+        0.7,
+        0.6,
+        1.9,
+        0.5,
+        1.4,
+        2.4,
+        0.6,
+        0.9
+      ]
+    },
+    "redo rpc restore": {
+      "median": 30.8,
+      "maximum": 66.4,
+      "samples": [
+        30.2,
+        53.3,
+        66.4,
+        29.8,
+        25.5,
+        57,
+        37.8,
+        23.3,
+        30.8
+      ]
+    },
+    "redo patchTiles": {
+      "median": 84,
+      "maximum": 89,
+      "samples": [
+        42,
+        84,
+        89,
+        42,
+        84,
+        89,
+        42,
+        84,
+        89
+      ]
+    },
+    "redo displaySwap": {
+      "median": 1,
+      "maximum": 1,
+      "samples": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "cross installedUp": {
+      "median": 490.9,
+      "maximum": 498.3,
+      "samples": [
+        490.9,
+        498.3,
+        302
+      ]
+    },
+    "cross fill-stage-and-commit": {
+      "median": 46.1,
+      "maximum": 63.6,
+      "samples": [
+        63.6,
+        46.1,
+        27
+      ]
+    },
+    "cross fill-visible-layerUp": {
+      "median": 224.2,
+      "maximum": 257.7,
+      "samples": [
+        224.2,
+        257.7,
+        91.9
+      ]
+    },
+    "cross fill-visible-framesUp": {
+      "median": 322.3,
+      "maximum": 363,
+      "samples": [
+        322.3,
+        363,
+        179.7
+      ]
+    },
+    "cross patchSentUp": {
+      "median": 226.8,
+      "maximum": 259.2,
+      "samples": [
+        226.8,
+        259.2,
+        94.7
+      ]
+    },
+    "cross revision since pointerup": {
+      "median": 251.2,
+      "maximum": 282.5,
+      "samples": [
+        251.2,
+        282.5,
+        110.2
+      ]
+    },
+    "cross rpc restore": {
+      "median": 335,
+      "maximum": 429.7,
+      "samples": [
+        429.7,
+        335,
+        310.9
+      ]
+    },
+    "cross patchTiles": {
+      "median": 84,
+      "maximum": 84,
+      "samples": [
+        84,
+        84,
+        84
+      ]
+    },
+    "loop installedUp": {
+      "median": 340,
+      "maximum": 402.9,
+      "samples": [
+        324.7,
+        340,
+        402.9
+      ]
+    },
+    "loop fill-stage-and-commit": {
+      "median": 24.8,
+      "maximum": 38.3,
+      "samples": [
+        24.8,
+        18.9,
+        38.3
+      ]
+    },
+    "loop fill-visible-layerUp": {
+      "median": 141.3,
+      "maximum": 211.8,
+      "samples": [
+        110.8,
+        141.3,
+        211.8
+      ]
+    },
+    "loop fill-visible-framesUp": {
+      "median": 222.6,
+      "maximum": 311.9,
+      "samples": [
+        198.8,
+        222.6,
+        311.9
+      ]
+    },
+    "loop patchSentUp": {
+      "median": 142.7,
+      "maximum": 218.4,
+      "samples": [
+        113.2,
+        142.7,
+        218.4
+      ]
+    },
+    "loop revision since pointerup": {
+      "median": 177.2,
+      "maximum": 226,
+      "samples": [
+        142.7,
+        177.2,
+        226
+      ]
+    },
+    "loop rpc restore": {
+      "median": 238,
+      "maximum": 275.8,
+      "samples": [
+        238,
+        275.8,
+        233.2
+      ]
+    },
+    "loop patchTiles": {
+      "median": 89,
+      "maximum": 89,
+      "samples": [
+        89,
+        89,
+        89
+      ]
+    },
+    "rssMiB": {
+      "median": 1383.6,
+      "maximum": 1404.7,
+      "samples": [
+        1404.7,
+        1331.7,
+        1383.6
+      ]
+    }
+  },
+  "composite": [
+    {
+      "op": "top",
+      "on": {
+        "elapsed": 126.29999999993015,
+        "hits": 48,
+        "passes": 48,
+        "hash": "78b191ff0626fae3a4d8b27f7f126080fb40c63fa67c6a0da96dfbcbe396b35c"
+      },
+      "off": {
+        "elapsed": 715.3000000000466,
+        "hits": 0,
+        "passes": 624,
+        "hash": "78b191ff0626fae3a4d8b27f7f126080fb40c63fa67c6a0da96dfbcbe396b35c"
+      }
+    },
+    {
+      "op": "top",
+      "on": {
+        "elapsed": 94.09999999997672,
+        "hits": 48,
+        "passes": 48,
+        "hash": "e07a57ebe277c3e281eba8602dd5f6affb804e10f28d3f2555ff23dedc95d974"
+      },
+      "off": {
+        "elapsed": 1199.4000000000233,
+        "hits": 0,
+        "passes": 624,
+        "hash": "e07a57ebe277c3e281eba8602dd5f6affb804e10f28d3f2555ff23dedc95d974"
+      }
+    },
+    {
+      "op": "top",
+      "on": {
+        "elapsed": 254.80000000004657,
+        "hits": 48,
+        "passes": 48,
+        "hash": "8927e1eb1ce7f8794627bc59e1acd62d9dc0b480c631aae1060e30b148e77aa1"
+      },
+      "off": {
+        "elapsed": 1109.3000000000466,
+        "hits": 0,
+        "passes": 624,
+        "hash": "8927e1eb1ce7f8794627bc59e1acd62d9dc0b480c631aae1060e30b148e77aa1"
+      }
+    },
+    {
+      "op": "lower",
+      "on": {
+        "elapsed": 132.69999999995343,
+        "hits": 47,
+        "passes": 60,
+        "hash": "ce4827d99d1cf94b646c844358ad183a7bcd00010db673ea4e8d941a3c86e11d"
+      },
+      "off": {
+        "elapsed": 895.6999999999534,
+        "hits": 0,
+        "passes": 624,
+        "hash": "ce4827d99d1cf94b646c844358ad183a7bcd00010db673ea4e8d941a3c86e11d"
+      }
+    },
+    {
+      "op": "opacity",
+      "on": {
+        "elapsed": 655.9000000000233,
+        "hits": 48,
+        "passes": 432,
+        "hash": "12e3c5164f548b41d6113753ec7cf09e659d3ea82b0ca69255f57dd2729f4fa8"
+      },
+      "off": {
+        "elapsed": 744.5999999999767,
+        "hits": 0,
+        "passes": 624,
+        "hash": "12e3c5164f548b41d6113753ec7cf09e659d3ea82b0ca69255f57dd2729f4fa8"
+      }
+    },
+    {
+      "op": "hide",
+      "on": {
+        "elapsed": 714.6999999999534,
+        "hits": 48,
+        "passes": 384,
+        "hash": "a485cd2a6578b72f75cf0086d9386bdf5bfc3628047e54a7f30c4e267f5e37f0"
+      },
+      "off": {
+        "elapsed": 1022.3999999999069,
+        "hits": 0,
+        "passes": 576,
+        "hash": "a485cd2a6578b72f75cf0086d9386bdf5bfc3628047e54a7f30c4e267f5e37f0"
+      }
+    },
+    {
+      "op": "restore",
+      "on": {
+        "elapsed": 1104.4000000000233,
+        "hits": 48,
+        "passes": 432,
+        "hash": "12e3c5164f548b41d6113753ec7cf09e659d3ea82b0ca69255f57dd2729f4fa8"
+      },
+      "off": {
+        "elapsed": 1223.5999999999767,
+        "hits": 0,
+        "passes": 624,
+        "hash": "12e3c5164f548b41d6113753ec7cf09e659d3ea82b0ca69255f57dd2729f4fa8"
+      }
+    },
+    {
+      "op": "reorder",
+      "on": {
+        "elapsed": 1484.4000000000233,
+        "hits": 0,
+        "passes": 624,
+        "hash": "e5da8c585d7387e6f51b58fe83d3643eb800eb957dd58cdee89b45a097cf2bcb"
+      },
+      "off": {
+        "elapsed": 1144.6999999999534,
+        "hits": 0,
+        "passes": 624,
+        "hash": "e5da8c585d7387e6f51b58fe83d3643eb800eb957dd58cdee89b45a097cf2bcb"
+      }
+    },
+    {
+      "op": "clip",
+      "on": {
+        "elapsed": 1177.4000000000233,
+        "hits": 48,
+        "passes": 432,
+        "hash": "ca627665905946ef51f1802dece63b0f6a408567e200498d50912fc9bce5bb23"
+      },
+      "off": {
+        "elapsed": 1176.6999999999534,
+        "hits": 0,
+        "passes": 624,
+        "hash": "ca627665905946ef51f1802dece63b0f6a408567e200498d50912fc9bce5bb23"
+      }
+    }
+  ]
+}
