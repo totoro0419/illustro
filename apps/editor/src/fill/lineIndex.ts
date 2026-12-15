@@ -25,7 +25,7 @@ export class LineIndex{
  constructor(readonly width:number,readonly height:number,readonly side=SIDE){
   this.columns=Math.ceil(width/side);
  }
- update(source:Uint8Array,tolerance:number,gap:number,dirty?:readonly number[]){
+ update(source:Uint8Array,tolerance:number,gap:number,dirty?:readonly number[],occupied?:Set<number>){
   const {width,height,columns,side}=this;
   const rule=lineClassifier(source,width,height,tolerance);
   const key=[rule.key,tolerance,gap].join('/');
@@ -42,7 +42,11 @@ export class LineIndex{
     for(const other of part.edges)other.edges.delete(part);
    }
    const x=k%columns*side,y=Math.floor(k/columns)*side;
-   const tile=this.split(x,y,Math.min(side,width-x),Math.min(side,height-y),ink);
+   const w=Math.min(side,width-x),h=Math.min(side,height-y);
+   const empty=!gap&&occupied&&!occupied.has(k);
+   const tile:Tile=empty?{x,y,w,h,labels:null,parts:[{region:null!,edges:new Set(),area:w*h,
+    first:y*width+x,outside:!x||!y||x+w===width||y+h===height,rects:Uint32Array.of(x,y,w,h,255)}]}:
+    this.split(x,y,w,h,ink);
    this.tiles[k]=tile;
    for(const p of tile.parts)this.units+=p.rects.length+64;
    if(this.units>8_000_000)throw new RangeError('fragmented line index');

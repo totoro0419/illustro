@@ -172,16 +172,35 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
   if(patch){
    // Keep the exact current projection outside changed blocks. Clear history
    // tokens before rebuilding the semantic stroke index for the target head.
-   await r.drain();
+   await r.drain(false);
    b.imageHistory?.clear();
    for(const id of [...b.historyPatches.keys()])b.historyRelease(id);
    const keys=new Set(patch.tiles.map(t=>t.key));
    // Reuse existing textures on writes. Fully erased tiles must disappear
    // from the inventory as well as the composite.
-   const removed=new Set(patch.tiles.filter(t=>!occupiedTile(t.pixels)).map(t=>t.key));
+   const removed=new Set(patch.tiles.filter(t=>t.solid===undefined?!occupiedTile(t.pixels):!t.solid).map(t=>t.key));
    if(removed.size)b.invalidateTiles(removed,patch.surfaceId);
    for(const key of keys)pendingTiles.add(key);
-   await seed({version:2,layers:[patch]});
+   const mixed=[],g=b.gl;
+   for(const tile of patch.tiles){
+    if(removed.has(tile.key))continue;
+    if(tile.solid===undefined){mixed.push(tile);continue;}
+    if(!g){
+     mixed.push({key:tile.key,pixels:new Uint8Array(new Uint32Array(TILE*TILE).fill(tile.solid).buffer)});
+     continue;
+    }
+    const t=b.tile(tile.key,patch.surfaceId),rgba=new Uint8Array(Uint32Array.of(tile.solid).buffer);
+    g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);g.disable(g.SCISSOR_TEST);
+    g.clearColor(rgba[0]/255,rgba[1]/255,rgba[2]/255,rgba[3]/255);g.clear(g.COLOR_BUFFER_BIT);
+    t.committedId=-1;b.dirtyConfirmed.add(tile.key);
+    // No blend pass for a proved opaque, normal, topmost layer.
+    const style=b.surfaceStyles?.get(patch.surfaceId);
+    if(rgba[3]===255&&b.surfaceStack.at(-1)===patch.surfaceId&&style?.visible&&style.opacity===1&&
+      !style.clipKey&&!style.mask&&!style.blend&&!b.hasIsolation&&!b.previews.size){
+     (b.patchSolids??=new Map).set(tile.key,rgba);
+    }
+   }
+   if(mixed.length)await seed({version:2,layers:[{surfaceId:patch.surfaceId,tiles:mixed}]});
   }else await r.reset();
   stage('reset');records.clear();s.records=[];s.redoRecords=[];s.id=0;s.recordSurfaces=new WeakMap;s.recordTiles=new WeakMap;s.recordIds=new WeakMap;s.recordOrder=new WeakMap;s.tileRecords=new Map;s.nextRecordOrder=0;s.hasRasterBase=!!geometry;
   if(solidWhiteSurfaceKey)seedFreshWhite(solidWhiteSurfaceKey);
@@ -190,7 +209,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
   for(const e of entries){const value=remember(e.token,e.record),id=++s.id;s.seedSequence=Math.max(s.seedSequence,value.seed?.[1]??0);s.records.push(value);s.recordIds.set(value,id);s.recordSurfaces.set(value,e.surfaceKey);s.indexRecord(value,e.keys,e.surfaceKey);
    if(!e.cached){const preset=s.presetForRecord(value);r.document.append(id,preset,value.commands,new Set(e.keys),e.surfaceKey);r.document.end(id,preset,e.surfaceKey);}}
   r.needsFrame=true;await r.drain();stage('drained');
- }finally{b.setPresentationHeld(false);}
+ }finally{b.patchSolids=null;b.setPresentationHeld(false);}
  await b.presentCurrent();r.proxy?.invalidate();requestPublish();stage('publish-requested');return stats(true);
 }
 async function pixel({x,y,surfaceKey}){const b=renderer.backend,layer=surfaceKey!==null,t=layer?b.tiles.get(surfaceKey+'\u0000'+Math.floor(x/TILE)+','+Math.floor(y/TILE)):null;if(layer&&!t)return [0,0,0,0];

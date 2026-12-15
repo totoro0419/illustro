@@ -1114,9 +1114,17 @@ function renderSparseGl(b,states,dirty,diag){
  // compose() already produces quantized RGBA8 values, so the intermediate
  // straight-alpha scratch image is redundant for up to eight overlays.
  g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.viewport(0,0,b.width,b.height);g.enable(g.SCISSOR_TEST);g.clearColor(0,0,0,0);
- for(const key of dirty){const [x,y,w,h]=tileViewport(key,b.width,b.height,b.width,b.height);if(!w||!h)continue;g.scissor(x,b.height-y-h,w,h);g.clear(g.COLOR_BUFFER_BIT);diag.compositedTiles++;}
+ const solids=b.patchSolids;
+ for(const key of dirty){
+  const [x,y,w,h]=tileViewport(key,b.width,b.height,b.width,b.height);if(!w||!h)continue;
+  const rgba=solids?.get(key);
+  if(rgba)g.clearColor(rgba[0]/255,rgba[1]/255,rgba[2]/255,1);
+  g.scissor(x,b.height-y-h,w,h);g.clear(g.COLOR_BUFFER_BIT);diag.compositedTiles++;
+  if(rgba)g.clearColor(0,0,0,0);
+ }
  g.disable(g.SCISSOR_TEST);
  for(const key of dirty){
+  if(solids?.has(key))continue;
   let depth=0;
   const layers=sparseLayers(b,key);
   for(const entry of b.hasIsolation?isolationTransitions(layers):layers){

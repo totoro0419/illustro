@@ -1,3 +1,4 @@
+import {joinSource} from './sourceBlocks';
 import {LineIndex} from './lineIndex';
 import {coverage,expandMask,packMask} from './coverage';
 import {RunPreview} from './runPreview';
@@ -27,7 +28,7 @@ function regions(source:Uint8Array,width:number,height:number,settings:FillSetti
   if(sourceId)recent={key,graph};
   return graph;
 }
-type Wire={shared?:boolean;sourceId?:number;base?:number;dirty?:number[]};
+type Wire={pieces?:Parameters<typeof joinSource>[0];shared?:boolean;sourceId?:number;base?:number;dirty?:number[]};
 let atlas:{index:LineIndex;id:number;settings:string}|undefined;
 function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
   const {source,width,height}=image,id=wire.sourceId??0,settings=s.tolerance+'/'+s.gap;
@@ -36,7 +37,7 @@ function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
   const index=reuse?atlas!.index:new LineIndex(width,height);
   atlas=undefined;recent=null;
   try{
-    index.update(source,s.tolerance,s.gap,reuse?wire.dirty:undefined);
+    index.update(source,s.tolerance,s.gap,reuse?wire.dirty:undefined,!wire.base&&wire.pieces?new Set(wire.pieces.map(p=>p.id)):undefined);
     if(id)atlas={index,id,settings};
     return index;
   }catch(e){
@@ -55,7 +56,12 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
     if(wire.sourceId){
       const image=data.type==='fill'||data.type==='prepare-lines'?data:data.type==='live-fill'?data.context:null;
       if(!image)throw Error('塗り画像がありません。');
-      if(image.source)resident={id:wire.sourceId,pixels:image.source};
+      if(wire.pieces){
+        if(wire.base&&resident?.id!==wire.base)throw Error('塗り画像の更新元が違います。');
+        const prior=wire.base?resident!.pixels:undefined;
+        const pixels=joinSource(wire.pieces,image.width,image.height,prior&&live?.image.source===prior?prior.slice():prior);
+        resident={id:wire.sourceId,pixels};
+      }else if(image.source)resident={id:wire.sourceId,pixels:image.source};
       if(resident?.id!==wire.sourceId)throw Error('塗り画像の版が違います。');
       Object.assign(image,{source:resident.pixels,...(wire.shared?{target:resident.pixels}:{})});
     }
@@ -65,7 +71,7 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
       self.postMessage({prepared:!!index,ms:performance.now()-start});return;
     }
     if(data.type==='live-fill'){
-      if(data.context)live={id:data.id,image:data.context,wire:{sourceId:wire.sourceId??0},projection:new RunPreview(data.context),fill:new ExactColorFillPreview(data.context,regions,wire.sourceId)};
+      if(data.context)live={id:data.id,image:data.context,wire:{sourceId:wire.sourceId??0,...(wire.dirty?{base:wire.base!,dirty:wire.dirty}:{})},projection:new RunPreview(data.context),fill:new ExactColorFillPreview(data.context,regions,wire.sourceId)};
       if(live?.id!==data.id){self.postMessage({previewMissing:true});return;}
       const s=data.settings,ctx=live.image;
       const index=s.method==='line'||s.method==='lasso-closed'?lookup(ctx,s,live.wire):null;

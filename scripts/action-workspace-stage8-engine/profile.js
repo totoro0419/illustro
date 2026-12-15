@@ -2,7 +2,7 @@
 window.costs={}
 performance.mark('illustro-profile')
 new PerformanceObserver(list=>{
- for(const m of list.getEntries())if(m.name==='fill-stage-and-commit')add(m.name,m.duration)
+ for(const m of list.getEntries())if(m.name.startsWith('fill-'))add(m.name,m.duration)
 }).observe({entryTypes:['measure']})
 const add=(key,elapsed)=>{
  const row=costs[key]??={count:0,ms:0}
@@ -27,7 +27,7 @@ Worker.prototype.postMessage=function(data,...rest){
  if(data?.method&&data.request)this.addEventListener('message',function reply(e){if(e.data.request===data.request){add('rpc '+key,performance.now()-t);this.removeEventListener('message',reply)}})
  else if(!data?.method&&key!=='live-end')this.addEventListener('message',e=>{
   add('worker '+key,performance.now()-t)
-  if(key==='fill')for(const [name,ms] of Object.entries(e.data?.timings||{}))add('fill '+name,ms)
+  if(key==='prepare-lines')add('index',e.data.ms);if(key==='fill')for(const [name,ms] of Object.entries(e.data?.timings||{}))add('fill '+name,ms)
  },{once:true})
  const value=send.call(this,data,...rest)
  add('send '+key,performance.now()-t)
@@ -53,3 +53,26 @@ Worker.prototype.postMessage=function(data,...rest){
  }
  return observeWorker.call(this,data,...rest)
 }
+// Count one acknowledged document install per operation. Keep unrelated
+// thumbnail, stroke and warmup work out of the pointer-to-display interval.
+let restoreAt=0,down=0,up=0
+const recordPost=Worker.prototype.postMessage
+Worker.prototype.postMessage=function(data,...rest){
+ if(data?.method==='restore'&&data.args?.patch){
+  restoreAt=performance.now();down=window.pointerdown;up=window.pointerup
+  add('patchSentUp',restoreAt-up)
+  add('patchTiles',data.args.patch.tiles.length)
+ }
+ if(data?.method==='pictureAck'&&data.args?.accepted&&restoreAt){
+  const time=performance.now()
+  add('installedUp',time-up);add('installedDown',time-down)
+  restoreAt=0
+ }
+ return recordPost.call(this,data,...rest)
+}
+new PerformanceObserver(list=>{
+ for(const m of list.getEntries())if(m.name.startsWith('fill-visible-')){
+  add(m.name+'Up',m.startTime-window.pointerup)
+  add(m.name+'Down',m.startTime-window.pointerdown)
+ }
+}).observe({entryTypes:['mark']})

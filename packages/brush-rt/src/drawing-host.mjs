@@ -289,6 +289,8 @@ export class DrawingSessionPort {
  setSurfaceStack(keys){this.renderer.setSurfaceStack(keys);}
  navigateDerived(steps){return this.renderer.call('navigate',steps.map(({record,...step})=>({...step,token:this.token(record)})));}
  async restore(entries,cache,geometry,patch){this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;
+  // Uniform fill tiles need only one native RGBA word, including Undo.
+  if(patch)patch={...patch,tiles:patch.tiles.map(t=>t.solid===undefined?t:{key:t.key,solid:t.solid})};
   const data=entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,token};});const state=await this.renderer.call('restore',{entries:data,cache,geometry,patch});this.id=state.session.id;this.renderer.update(state);
  }
  destroy(){this.renderer.destroy();}

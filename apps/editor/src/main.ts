@@ -5869,7 +5869,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
       select:mask=>c06Selection?.replaceActive(mask),
       patchable:!!target&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1',
       ...(reuse&&fillLines?.surface===layer.surface?{lineSource:fillLines.source}:{}),
-      apply:async(pixels,color,hints,patch,lines)=>{
+      apply:async(pixels,color,hints,patch,lines,opaque)=>{
         await withClipboardAccess(async()=>{
         if(applied?!canAdjust():!valid())throw Error('作品が変わったため塗りを取り消しました。');
         const tx=applied?artwork.beginAdjustment(applied.revision,'調整した塗りつぶし'):artwork.begin('塗りつぶす');
@@ -5887,8 +5887,9 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(delta)drawing.rememberRasterChange(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
         if(reuse&&lines)fillLines={surface:artwork.root.getLayer(id).surface,source:lines};
         controller.selectLayer(id);applied={revision:receipt.revision.id,id};
+        if(opaque)drawing.presentCommittedFill(opaque,color);
         return 'edit';
-        });
+        }).finally(()=>drawing.retireCommittedFill());
         // Fill commits are asynchronous: synchronize every Undo/Redo control only after commit.
         queueLatestCommit();updateHistoryButtons();updateQa();
       }

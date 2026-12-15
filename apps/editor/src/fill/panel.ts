@@ -26,7 +26,7 @@ export type FillCapture=Readonly<{
   revision:RevisionId;sourceIds:readonly LayerId[];reference:Reference;
   selection:MaskData|null;targetMask:MaskData|null;alphaLocked:boolean;valid:()=>boolean;canAdjust:()=>boolean;referenceValid:()=>boolean;
   patchable:boolean;lineSource?:Uint8Array;
-  apply:(pixels:Uint8ClampedArray|null,color:string,hints?:{id:LayerId;recipe:LineRegions},patch?:Delta,lines?:Uint8Array)=>Promise<void>;select:(mask:MaskData)=>void;
+  apply:(pixels:Uint8ClampedArray|null,color:string,hints?:{id:LayerId;recipe:LineRegions},patch?:Delta,lines?:Uint8Array,opaque?:Uint32Array)=>Promise<void>;select:(mask:MaskData)=>void;
 }>;
 type Candidate={intent?:FillIntent;zoom?:number;source:FillCapture;points:readonly Point[];asSelection:boolean;excluded:number[];included:number[];adjustment?:boolean;savedGraph?:RegionGraph;workingGraph?:RegionGraph;workingGraphKey?:string;manual?:Walls;hints?:readonly ColorHint[]};
 type Entry={id:LayerId;name:string;data:LineRegions};
@@ -63,7 +63,7 @@ export function installFillPanel(host:HTMLElement,api:{
   let endLiveGesture:(()=>void)|null=null;
   let capture:FillCapture|null=null,previousCapture:FillCapture|null=null,graphTolerance=0,graphGap=0,confirmed=false;
   let saved:Entry|undefined,candidate:Candidate|null=null,lastFill:Candidate|null=null,excludedGap=-1,inspectedRegion=0;
-  let pending:(Awaited<ReturnType<typeof runFill>>&{patch?:Delta})|null=null;
+  let pending:(Awaited<ReturnType<typeof runFill>>&{patch?:Delta;opaque?:Uint32Array})|null=null;
   let displayDocument='';
   let candidateGeneration=0,pendingColor='#000000';
   let previewAbort:AbortController|null=null,analysisAbort:AbortController|null=null;
@@ -431,7 +431,7 @@ export function installFillPanel(host:HTMLElement,api:{
     const initialSourceKey=sourceKey(),previewId=crypto.randomUUID();
     const abort=new AbortController();
     let prepared:FillCapture|undefined,context:LiveFillContext|undefined;
-    let preparing=false,previewTimer=0;
+    let preparing=false,previewTimer=0,tapTimer=0;
     let sentContext=false,inFlight=false,version=0;
     let latestPoints:readonly Point[]=[];
     const sourceValid=()=>!!prepared?.valid()&&initialSourceKey===sourceKey()&&previewColor;
@@ -487,12 +487,16 @@ export function installFillPanel(host:HTMLElement,api:{
         drawing.showFillGesturePreview(new ImageData(image.pixels,image.width,image.height));
       }else if(previewColor){
         version++;
-        if(context)void calculate();
+        if(context){
+          clearTimeout(tapTimer);
+          if(points.length===1)tapTimer=window.setTimeout(()=>void calculate(),40);
+          else void calculate();
+        }
         else if(!preparing&&!previewTimer)previewTimer=window.setTimeout(prepare,55);
       }
     };
     gesture=drawing;
-    endLiveGesture=()=>{clearTimeout(previewTimer);abort.abort();releaseLiveFillPreview(previewId);};
+    endLiveGesture=()=>{clearTimeout(tapTimer);clearTimeout(previewTimer);abort.abort();releaseLiveFillPreview(previewId);};
     output.textContent=previewColor?label+' 青は、同じ画素判定で求めた塗る範囲です。'
       :graph?label+' 青い仮表示は目安です。正確な結果は指を離した後に計算します。':label;
     // Admit pointer input immediately. Capturing a 4K reference image must
@@ -505,7 +509,7 @@ export function installFillPanel(host:HTMLElement,api:{
           // BrushSurface remains armed across pointer-up; recreating the
           // gesture introduces a gap during which rapid taps can disappear.
           drawing.showFillGesturePreview(null);
-          clearTimeout(previewTimer);previewTimer=0;latestPoints=[];version++;
+          clearTimeout(tapTimer);clearTimeout(previewTimer);previewTimer=0;latestPoints=[];version++;
           if(points.length)void complete(points,sourceValid()?prepared:undefined,()=>true);
           return;
         }
@@ -514,7 +518,7 @@ export function installFillPanel(host:HTMLElement,api:{
         const completedEpoch=gestureEpoch;
         if(points.length)void work(()=>complete(points,reusable,()=>completedEpoch===gestureEpoch&&drawing===api.drawing()));
       }});
-    if(previewColor&&method.value==='auto'&&!asSelection&&reference.value==='active'&&destination.value==='active'){
+    if(previewColor&&method.value==='auto'&&!asSelection){
       previewTimer=window.setTimeout(()=>prepare(true),0);
     }
     function prepare(warm=false){
@@ -580,7 +584,10 @@ export function installFillPanel(host:HTMLElement,api:{
     if(result.runs&&source.target){
       const start=performance.now();
       const patch=paintRuns(source.target,source.width,source.height,result.runs,options,source.alphaLocked);
-      if(patch)pending.patch=patch;
+      if(patch){
+        pending.patch=patch;
+        if(options.opacity===1&&!options.erase&&!source.alphaLocked)pending.opaque=result.runs;
+      }
       if(performance.getEntriesByName('illustro-profile').length)performance.measure('fill-paint',{start});
     }
     pendingColor=options.color;if(previewAbort===abort)previewAbort=null;
@@ -760,8 +767,8 @@ export function installFillPanel(host:HTMLElement,api:{
         saved=api.regionLayers().find(entry=>entry.id===target.id);
         lastFill=null;
       }else{
-        const {mask,runs,patch}=pending,applied=candidate;
-        await source.apply(pending.pixels??null,pendingColor,undefined,patch,applied.intent?source.lineSource??source.source:undefined);
+        const {mask,runs,patch,opaque}=pending,applied=candidate;
+        await source.apply(pending.pixels??null,pendingColor,undefined,patch,applied.intent?source.lineSource??source.source:undefined,opaque);
         painted=mask||runs?{source,mask:()=>mask??expandMask(runs!,source.width,source.height)}:null;
         lastFill={...applied,adjustment:true};
       }

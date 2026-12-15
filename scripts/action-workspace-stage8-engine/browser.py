@@ -50,17 +50,25 @@ def run(b,url,n):
  report('create',start)
  c('#studioLayerTarget')
  for i in range(12):
-  if os.getenv('DENSE'):
+  if os.getenv('DENSE') and i in (2,5,8,11):
    tool('paint')
-   drag([(320+(j%2)*410,275+j*26+(i%4)*4) for j in range(12)])
+   old=l('#canvas').get_attribute('data-revision-id')
+   drag([(348+(j%2)*365,302+j*36+(i%4)*7) for j in range(7)])
+   expect(l('#canvas')).not_to_have_attribute('data-revision-id',old)
+   expect(l('#undo')).to_be_enabled()
+   print('ink layer',i+1,flush=True)
    expect(l('#studioStroke')).to_be_visible()
-   p.wait_for_timeout(1100);c('#studioLayerTarget')
+   p.wait_for_timeout(2400);c('#studioLayerTarget')
   elif i==11 and os.getenv('MULTI'):
    tool('paint');drag([(332,300),(663,314)])
    expect(l('#studioStroke')).to_be_visible()
    p.wait_for_timeout(1200);c('#studioLayerTarget')
-  c('#addLayerPage')
-  expect(l('#layerPageList [data-layer-drop]')).to_have_count(i+2)
+  for attempt in range(20):
+   c('#addLayerPage')
+   if l('#layerPageList [data-layer-drop]').count()==i+2:break
+   if '今の操作が終わってから' not in l('#status').text_content():break
+   p.wait_for_timeout(500)
+  expect(l('#layerPageList [data-layer-drop]')).to_have_count(i+2,timeout=10000)
  tool('paint')
  start=time.monotonic()
  for x in (365,565):

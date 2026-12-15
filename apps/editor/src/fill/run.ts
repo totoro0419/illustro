@@ -1,3 +1,4 @@
+import {splitSource} from './sourceBlocks';
 import type {Point} from '../transform/geometry';
 import type {FillJob} from './worker';
 import type {GapCandidate,RegionGraph} from './pixels';
@@ -75,8 +76,11 @@ function pump(){
     const shared='target' in image&&image.target===image.source;
     const omitTarget=shared||job.type==='fill'&&job.sparse&&job.settings.condition!=='color'&&job.settings.condition!=='transparent';
     const meta={sourceId,shared,...(update?.base===resident?{base:resident,dirty:update.dirty}:{})};
-    const fields={...(sourceId===resident?{source:null}:{}),...(omitTarget?{target:null}:{})};
-    worker.postMessage(job.type==='live-fill'?{...job,...meta,context:{...image,...fields}}:{...job,...fields,...meta});
+    const pieces=sourceId!==resident&&image.source.length>2_000_000?
+      splitSource(image.source,image.width,image.height,meta.dirty):undefined;
+    const fields={...(sourceId===resident||pieces?{source:null}:{}),...(omitTarget?{target:null}:{})};
+    worker.postMessage(job.type==='live-fill'?{...job,...meta,pieces,context:{...image,...fields}}:
+      {...job,...fields,...meta,pieces},pieces?.map(p=>p.rgba.buffer)??[]);
     resident=sourceId;
   }catch(error){
     failActive(error instanceof Error?error:new Error(String(error)));
