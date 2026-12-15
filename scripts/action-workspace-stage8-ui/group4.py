@@ -67,7 +67,7 @@ def check(browser,url,width,height,touch):
         def check_gap():
             expect(l(".studio-layer-ghost")).to_be_visible()
             expect(second).to_have_class(__import__("re").compile("layer-reorder-shift"))
-            p.wait_for_function("""id=>{const row=document.querySelector('[data-layer-drop="'+id+'"]');return row&&row.getBoundingClientRect().top<Number(row.dataset.originalTop)-10}""",arg=ids[1])
+            p.wait_for_function("""id=>{const row=document.querySelector('#layerPageList [data-layer-drop="'+id+'"]');return row&&row.getBoundingClientRect().top<Number(row.dataset.originalTop)-10}""",arg=ids[1])
         second.evaluate("e=>e.dataset.originalTop=String(e.getBoundingClientRect().top)")
         if touch:
             c=p.context.new_cdp_session(p)
