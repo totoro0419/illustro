@@ -1,0 +1,29 @@
+name: Unified engine baseline
+on:
+  push:
+    branches: [implementation/unified-engine]
+    paths: ['.github/workflows/unified-baseline.yml']
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8d58c4ffb858989b1d687d76508b5e963b556a55
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          git archive HEAD apps/editor packages scripts/action-workspace-stage8-engine scripts/action-workspace-stage7 scripts/r2-ui-overhaul/prepare-preview.mjs prototypes/brush-rt package.json package-lock.json > baseline.tar
+          npm ci --no-audit --no-fund --ignore-scripts
+          tar -rf baseline.tar node_modules
+          gzip -1 baseline.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: baseline
+          path: baseline.tar.gz
+          retention-days: 1
+          compression-level: 0
