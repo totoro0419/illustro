@@ -106,3 +106,14 @@ describe('C07-014 exact affine coverage with rotation and shear',()=>{
    }
  });
 });
+
+it('keeps sparse affine edges identical to the unculled full selection',()=>{
+  const width=523,height=505,source=new Uint8Array(width*height*4);
+  const mask={width,height,alpha:new Uint8Array(width*height).fill(255)};
+  for(const i of [0,31,32,64*width+127,width*height-1,260*width+288])source.set([251,80,53,137],i*4);
+  for(const interpolation of ['bilinear','nearest','area'] as const){
+    const t={...initialTransform,angle:24,sx:-.84,sy:.9,shear:.3,cx:261,cy:240,interpolation};
+    const full=transformRaster(source,width,height,t,mask);
+    expect(transformRaster(source,width,height,t).every((value,i)=>value===full[i])).toBe(true);
+  }
+});
