@@ -1,0 +1,518 @@
+{
+  "final": {
+    "metrics": {
+      "overlay": [
+        36.9,
+        95.5,
+        25.8,
+        18.4,
+        21.1,
+        24.8
+      ],
+      "install": [
+        1501.5,
+        1054.7,
+        1292.6,
+        1282.2,
+        431.1,
+        462.9
+      ],
+      "fps": [
+        60.01
+      ],
+      "maxFrameMs": [
+        16.7
+      ],
+      "tap installedUp": [
+        207
+      ],
+      "tap fill-stage-and-commit": [
+        36.2
+      ],
+      "tap fill-visible-layerUp": [
+        81.1
+      ],
+      "tap fill-visible-framesUp": [
+        155.1
+      ],
+      "tap patchSentUp": [
+        120
+      ],
+      "tap revision since pointerup": [
+        124
+      ],
+      "tap rpc restore": [
+        135.1
+      ],
+      "tap patchTiles": [
+        42
+      ],
+      "tap preparedStamp": [
+        1
+      ],
+      "undo installedUp": [
+        33.1,
+        38.1,
+        33.3,
+        33.4,
+        31.1,
+        34.5
+      ],
+      "undo historyReady": [
+        47.6,
+        42.8,
+        59.9,
+        40.5,
+        41.1,
+        43.7
+      ],
+      "undo patchSentUp": [
+        21.7,
+        26.7,
+        17,
+        20.7,
+        14.5,
+        18.6
+      ],
+      "undo revision since pointerup": [
+        1.7,
+        0.8,
+        0.7,
+        0.4,
+        0.5,
+        0.7
+      ],
+      "undo rpc restore": [
+        26.1,
+        16.3,
+        43.2,
+        20.1,
+        26.8,
+        25.4
+      ],
+      "undo patchTiles": [
+        42,
+        42,
+        84,
+        84,
+        89,
+        89
+      ],
+      "undo displaySwap": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "undo pictureUp": [
+        32.5,
+        36.6,
+        32,
+        32.2,
+        29.4,
+        33.2
+      ],
+      "undo twoFramesUp": [
+        65.3,
+        60.7,
+        67.3,
+        65.8,
+        56.5,
+        59.4
+      ],
+      "redo installedUp": [
+        34,
+        30.4,
+        32.5
+      ],
+      "redo historyReady": [
+        43.3,
+        42.9,
+        42.1
+      ],
+      "redo patchSentUp": [
+        21.6,
+        21.2,
+        21
+      ],
+      "redo revision since pointerup": [
+        0.7,
+        0.8,
+        0.7
+      ],
+      "redo rpc restore": [
+        22,
+        21.8,
+        21.4
+      ],
+      "redo patchTiles": [
+        42,
+        84,
+        89
+      ],
+      "redo displaySwap": [
+        1,
+        1,
+        1
+      ],
+      "redo pictureUp": [
+        33.1,
+        29.6,
+        31.8
+      ],
+      "redo twoFramesUp": [
+        60.5,
+        60.9,
+        61.6
+      ],
+      "cross installedUp": [
+        121.4
+      ],
+      "cross fill-stage-and-commit": [
+        23.4
+      ],
+      "cross fill-visible-layerUp": [
+        66.8
+      ],
+      "cross fill-visible-framesUp": [
+        118.7
+      ],
+      "cross patchSentUp": [
+        69.1
+      ],
+      "cross revision since pointerup": [
+        82.9
+      ],
+      "cross rpc restore": [
+        71
+      ],
+      "cross patchTiles": [
+        84
+      ],
+      "cross preparedStamp": [
+        1
+      ],
+      "cross pictureUp": [
+        118.4
+      ],
+      "cross twoFramesUp": [
+        151.7
+      ],
+      "loop installedUp": [
+        128.2
+      ],
+      "loop fill-stage-and-commit": [
+        10.4
+      ],
+      "loop fill-visible-layerUp": [
+        65.2
+      ],
+      "loop fill-visible-framesUp": [
+        104.3
+      ],
+      "loop patchSentUp": [
+        66.8
+      ],
+      "loop revision since pointerup": [
+        74.2
+      ],
+      "loop rpc restore": [
+        165.4
+      ],
+      "loop patchTiles": [
+        89
+      ],
+      "loop preparedStamp": [
+        1
+      ],
+      "loop pictureUp": [
+        103.5
+      ],
+      "loop twoFramesUp": [
+        134.1
+      ],
+      "rssMiB": [
+        1546.2
+      ],
+      "tap fill-paint": [
+        24.1
+      ],
+      "tap fill mask": [
+        0.5
+      ],
+      "cross fill-paint": [
+        20.5
+      ],
+      "cross fill mask": [
+        1.7
+      ],
+      "loop fill-paint": [
+        30.4
+      ],
+      "loop fill mask": [
+        5.1
+      ]
+    },
+    "display": {
+      "original": "e094dbcafa0c8ce04bebe4625cf1efac22694f6451f3955f72a7976c7b5fe2ad",
+      "tap": "d03540814ef67ea669ae41692879fcf4b46c2f9ac7e804b67e967311c4e58e89",
+      "tap-undo": "e094dbcafa0c8ce04bebe4625cf1efac22694f6451f3955f72a7976c7b5fe2ad",
+      "tap-redo": "d03540814ef67ea669ae41692879fcf4b46c2f9ac7e804b67e967311c4e58e89",
+      "cross": "102c02fd34f986a680b559027508946e25858eacae64a8ed9e0652df36572a1c",
+      "cross-undo": "e094dbcafa0c8ce04bebe4625cf1efac22694f6451f3955f72a7976c7b5fe2ad",
+      "cross-redo": "102c02fd34f986a680b559027508946e25858eacae64a8ed9e0652df36572a1c",
+      "loop": "d77eae2b24a323d999acf7fa9360c018269ee9216dea7c24409129823c18549f",
+      "loop-undo": "e094dbcafa0c8ce04bebe4625cf1efac22694f6451f3955f72a7976c7b5fe2ad",
+      "loop-redo": "d77eae2b24a323d999acf7fa9360c018269ee9216dea7c24409129823c18549f"
+    }
+  },
+  "old": {
+    "metrics": {
+      "overlay": [
+        29.5,
+        47.1,
+        20.6,
+        53,
+        36.2,
+        8.1
+      ],
+      "install": [
+        1622.1,
+        1003.8,
+        1023.5,
+        1342.7,
+        419.9,
+        518.5
+      ],
+      "fps": [
+        60.0
+      ],
+      "maxFrameMs": [
+        16.8
+      ],
+      "tap installedUp": [
+        182.2
+      ],
+      "tap fill-stage-and-commit": [
+        8.1
+      ],
+      "tap fill-visible-layerUp": [
+        36.3
+      ],
+      "tap fill-visible-framesUp": [
+        122.6
+      ],
+      "tap patchSentUp": [
+        79.8
+      ],
+      "tap revision since pointerup": [
+        82.8
+      ],
+      "tap rpc restore": [
+        124.7
+      ],
+      "tap patchTiles": [
+        42
+      ],
+      "undo installedUp": [
+        75.5,
+        92.4,
+        96.1,
+        107.5,
+        90.9,
+        152.6
+      ],
+      "undo historyReady": [
+        99.8,
+        148.6,
+        137,
+        113.8,
+        107.1,
+        207.7
+      ],
+      "undo patchSentUp": [
+        34.8,
+        16.9,
+        16.1,
+        22.1,
+        14.6,
+        29.2
+      ],
+      "undo revision since pointerup": [
+        1.1,
+        0.8,
+        1,
+        2,
+        1.1,
+        0.5
+      ],
+      "undo rpc restore": [
+        65.6,
+        132.1,
+        121.4,
+        92.1,
+        92.8,
+        178.7
+      ],
+      "undo patchTiles": [
+        42,
+        42,
+        84,
+        84,
+        89,
+        89
+      ],
+      "undo pictureUp": [
+        56.6,
+        62.7,
+        64.9,
+        83,
+        57.7,
+        94.7
+      ],
+      "undo twoFramesUp": [
+        81.3,
+        92.7,
+        96.5,
+        102.3,
+        82,
+        115.9
+      ],
+      "redo installedUp": [
+        43.9,
+        54.8,
+        58.3
+      ],
+      "redo historyReady": [
+        63.4,
+        90.1,
+        103
+      ],
+      "redo patchSentUp": [
+        17.9,
+        16.9,
+        19.7
+      ],
+      "redo revision since pointerup": [
+        1,
+        0.9,
+        0.7
+      ],
+      "redo rpc restore": [
+        45.8,
+        73.5,
+        83.6
+      ],
+      "redo patchTiles": [
+        42,
+        84,
+        89
+      ],
+      "redo pictureUp": [
+        29.8,
+        36,
+        34.3
+      ],
+      "redo twoFramesUp": [
+        69.8,
+        57.1,
+        74.4
+      ],
+      "cross installedUp": [
+        285.8
+      ],
+      "cross fill-stage-and-commit": [
+        14.6
+      ],
+      "cross fill-visible-layerUp": [
+        70.4
+      ],
+      "cross fill-visible-framesUp": [
+        165
+      ],
+      "cross patchSentUp": [
+        89.6
+      ],
+      "cross revision since pointerup": [
+        95
+      ],
+      "cross rpc restore": [
+        241.9
+      ],
+      "cross patchTiles": [
+        84
+      ],
+      "cross pictureUp": [
+        164.5
+      ],
+      "cross twoFramesUp": [
+        165.4
+      ],
+      "loop installedUp": [
+        301.3
+      ],
+      "loop fill-stage-and-commit": [
+        14
+      ],
+      "loop fill-visible-layerUp": [
+        72.4
+      ],
+      "loop fill-visible-framesUp": [
+        182.1
+      ],
+      "loop patchSentUp": [
+        82.6
+      ],
+      "loop revision since pointerup": [
+        111.2
+      ],
+      "loop rpc restore": [
+        318.5
+      ],
+      "loop patchTiles": [
+        89
+      ],
+      "loop pictureUp": [
+        181.7
+      ],
+      "loop twoFramesUp": [
+        212.4
+      ],
+      "rssMiB": [
+        1639.9
+      ],
+      "tap fill-paint": [
+        12.6
+      ],
+      "tap fill mask": [
+        0.5
+      ],
+      "cross fill-paint": [
+        33.7
+      ],
+      "cross fill mask": [
+        1.3
+      ],
+      "loop fill-paint": [
+        26.4
+      ],
+      "loop fill mask": [
+        6.2
+      ]
+    },
+    "display": {
+      "original": "4e62d801c2063d037016d2637045c9e2bb7c0f0bffd5e8fe03b0a9186fc460f8",
+      "tap": "6c96e82a8a736d8398d04401b3eb3884d8517e09950abe3e8410785330704a54",
+      "tap-undo": "4e62d801c2063d037016d2637045c9e2bb7c0f0bffd5e8fe03b0a9186fc460f8",
+      "tap-redo": "6c96e82a8a736d8398d04401b3eb3884d8517e09950abe3e8410785330704a54",
+      "cross": "8f90c6a45f70aad1d655e2301c8603adbc6c4c1950aa86396c3e87d0829ee0d4",
+      "cross-undo": "4e62d801c2063d037016d2637045c9e2bb7c0f0bffd5e8fe03b0a9186fc460f8",
+      "cross-redo": "8f90c6a45f70aad1d655e2301c8603adbc6c4c1950aa86396c3e87d0829ee0d4",
+      "loop": "023ba71326f122873edc508f164408c05b456b23764ce5b3cb7109fc4394302a",
+      "loop-undo": "4e62d801c2063d037016d2637045c9e2bb7c0f0bffd5e8fe03b0a9186fc460f8",
+      "loop-redo": "023ba71326f122873edc508f164408c05b456b23764ce5b3cb7109fc4394302a"
+    }
+  }
+}
