@@ -99,6 +99,11 @@ def check(browser,url,width,height,touch):
             p.wait_for_function("""([x,y])=>{const e=document.querySelector('.c04-panel-moving .box-more');if(!e)return false;const r=e.getBoundingClientRect();return Math.abs(r.left+r.width/2-x)<4&&Math.abs(r.top+r.height/2-y)<4;}""",arg=[x,y],timeout=1500)
         drag_at(origin_x,origin_y,dx,12,lambda:follows_at(origin_x+dx/2,origin_y+6))
         expect(box).to_have_class(re.compile("c04-panel-float"),timeout=5000)
+        marker=l('#boxStack > [data-placeholder-for="right.color"]')
+        expect(marker).to_have_count(1)
+        expect(marker).to_be_hidden()
+        assert marker.text_content()==''
+        assert marker.locator('button').count()==0
         expect(menu).to_be_hidden()
         rail=l(".rail").bounding_box();r=box.bounding_box()
         assert r["x"]>=rail["x"]+rail["width"]-1,(rail,r)

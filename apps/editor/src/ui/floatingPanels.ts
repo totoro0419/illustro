@@ -100,10 +100,9 @@ export function installFloatingPanels():FloatingPanelService{
       if(dockRect&&dockRect.width>0&&dockRect.height>0)lastDock.set(id,{x:dockRect.x,y:dockRect.y,width:dockRect.width,height:dockRect.height});
       const slot=document.createElement('div');slot.className='c04-panel-placeholder';
       slot.dataset.placeholderFor=id;
-      const title=box.querySelector('.box-name')?.textContent??'パネル';
-      slot.textContent=title+'（持ち出し中）';
-      const back=document.createElement('button');back.type='button';back.textContent='元に戻す';back.onclick=()=>dock(box);
-      slot.append(back);box.replaceWith(slot);document.body.append(box);slots.set(id,slot);
+      // Invisible position marker preserves the saved order, not a UI row.
+      slot.setAttribute('aria-hidden','true');slot.hidden=true;
+      box.replaceWith(slot);document.body.append(box);slots.set(id,slot);
       box.classList.add('c04-panel-float');
       box.hidden=false;
     }
@@ -185,7 +184,7 @@ export function installFloatingPanels():FloatingPanelService{
     const r=dockRegion(box);
     railGuide.hidden=true;guide.hidden=false;
     guide.style.left=r.x+'px';guide.style.top=r.y+'px';guide.style.width=r.width+'px';guide.style.height=r.height+'px';
-    guide.textContent='ここに戻す';
+
   }
   function markInsertion(box:HTMLElement,y:number){
     clearInsertion();
