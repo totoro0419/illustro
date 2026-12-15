@@ -553,7 +553,18 @@ async function command(method,a){const r=renderer,s=session;
   }
   return ids;
  }
- case 'view':latestView=a;viewRequested=true;presentView();if(!initialView){initialView=true;r.setViewTransform(a);r.syncOverlayView();}else r.proxy?.setView(a);return;
+ case 'view':{
+  latestView=a;viewRequested=true;
+  // A blank unified viewport writes backend.viewTransform. Initialize the
+  // preview first, otherwise the transform equality check can skip it until
+  // a second resize and every pen sample takes the formal GPU path.
+  if(!initialView){
+   initialView=true;
+   r.setViewTransform(a);r.syncOverlayView();
+   if(!r.proxy?.view)r.proxy?.setView(a);
+  }else r.proxy?.setView(a);
+  presentView();return;
+ }
  case 'stack':r.setSurfaceStack(a);if(edge&&edge.stack!==r.backend.surfaceStack)dropEdge(r.backend);return;
  case 'styles':r.setSurfaceStyles(a);if(edge&&edge.styles!==r.backend.surfaceStyles)dropEdge(r.backend);return;
  case 'seamless':r.setSeamlessPreview(a);return;

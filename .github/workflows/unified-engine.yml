@@ -39,6 +39,21 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- "$dir"
           git commit -m "Unified engine preview $GITHUB_SHA"
+          # Retry transient GitHub errors. A concurrent change to this
+          # directory is a conflict, never overwrite it or force a push.
+          patch=$(git rev-parse HEAD)
+          base=$(git rev-parse HEAD^)
+          for delay in 3 9 18; do
+            if git push origin HEAD:gh-pages; then exit 0; fi
+            sleep "$delay"
+            git fetch --no-tags origin gh-pages
+            if git diff --quiet "$patch" FETCH_HEAD -- "$dir"; then exit 0; fi
+            git diff --quiet "$base" FETCH_HEAD -- "$dir" || exit 1
+            if [ "$(git rev-parse HEAD^)" != "$(git rev-parse FETCH_HEAD)" ]; then
+              git switch --detach FETCH_HEAD
+              git cherry-pick "$patch"
+            fi
+          done
           git push origin HEAD:gh-pages
       - name: Verify deployed revision and entry
         run: |
