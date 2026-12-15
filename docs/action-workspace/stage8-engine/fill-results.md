@@ -1,5 +1,7 @@
 # 線画塗りの再設計と比較
 
+[合成・履歴・保存・変形の追加計測と最新版](latency-results.md)
+
 [独立公開版](https://totoro0419.github.io/illustro/action-workspace-stage8-engine/?v=a27d10125) · [配信確認](https://github.com/totoro0419/illustro/actions/runs/49454644319) · [ブラウザー全試行](fill-browser.jsonl) · [計算比較](fill-regions.jsonl)
 
 本体 a27d10125a0013fd0089cb51027455587178bf49。比較元 f03fcd4。UI改善ブランチは未統合。100msの全面達成は保留。
