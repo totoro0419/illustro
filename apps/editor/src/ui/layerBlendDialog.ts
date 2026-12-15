@@ -21,7 +21,7 @@ export function openLayerBlendDialog(options:{
   dialog.setAttribute('aria-label','レイヤーの合成モード');
   form.method='dialog';
   const title=document.createElement('strong');title.textContent=options.title+' の合成モード';
-  const mode=document.createElement('select');
+  const mode=document.createElement('select');mode.dataset.layerBlendPreview='true';
   mode.replaceChildren(...LAYER_BLEND_MODES.map(value=>new Option(layerBlendNames[value],value)));
   mode.value=options.current.blend.mode;
   const space=document.createElement('select');

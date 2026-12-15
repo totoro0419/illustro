@@ -6,6 +6,32 @@ import {installOperationIcons} from './operationIcons';
 import './workspaceControls.css';
 
 let nextList = 0;
+const blendSamples=new Map<string,ImageData>();
+function blendSample(mode:(typeof LAYER_BLEND_MODES)[number]){
+ const sample=document.createElement('canvas');sample.width=96;sample.height=32;sample.ariaHidden='true';sample.dataset.blendSample=mode;
+ const ctx=sample.getContext('2d')!;
+ let img=blendSamples.get(mode);
+ if(!img){
+  img=ctx.createImageData(96,32);
+  const pixel=new Uint8ClampedArray(4),ink=new Uint8Array(4);
+  for(let y=0;y<32;y++)for(let x=0;x<96;x++){
+   const t=x/95,v=y/31;
+   // A constant set of dark, mid-tone and light backgrounds, with two
+   // overlapping colored shapes. Uncovered areas give a direct comparison.
+   pixel.set(t<1/3?[42,54,88,255]:t<2/3?[108,149,172,255]:[230,224,204,255]);
+   const curve=15+5*Math.sin(x/14);
+   if(Math.abs(y-curve)<9){
+    ink.set([238,Math.round(80+100*v),54,255]);blendArtworkPixel(pixel,0,ink,.88,{mode,space:'encoded',seed:1},x,y);
+   }
+   if(Math.abs(y-(10+5*Math.cos(x/12)))<4){
+    ink.set([86,178,225,255]);blendArtworkPixel(pixel,0,ink,.75,{mode,space:'encoded',seed:1},x,y);
+   }
+   img.data.set(pixel,(y*96+x)*4);
+  }
+  blendSamples.set(mode,img);
+ }
+ ctx.putImageData(img,0,0);return sample;
+}
 
 function bindSelect(select: HTMLSelectElement) {
   if (select.multiple || select.size > 1 || select.dataset.workspaceNative !== undefined) return;
@@ -93,19 +119,9 @@ function bindSelect(select: HTMLSelectElement) {
       item.setAttribute('aria-selected', String(option.selected));
       item.setAttribute('aria-disabled', String(!usable(option)));
       item.textContent = option.label;
-      if (select.id==='layerBlendChoice') {
+      if (select.id==='layerBlendChoice'||select.dataset.layerBlendPreview==='true') {
         const mode=LAYER_BLEND_MODES.find(m=>m===option.value);
-        if(mode){
-          const sample=document.createElement('canvas');sample.width=54;sample.height=18;sample.ariaHidden='true';
-          const ctx=sample.getContext('2d')!,img=ctx.createImageData(54,18);
-          const pixel=new Uint8ClampedArray(4),ink=new Uint8Array([226,108,56,255]);
-          for(let y=0;y<18;y++)for(let x=0;x<54;x++){
-            pixel.set(x<18?[52,67,108,255]:x<36?[113,158,188,255]:[228,225,210,255]);
-            if(Math.abs(y-9+Math.sin(x/10)*4)<5)blendArtworkPixel(pixel,0,ink,.88,{mode,space:'encoded',seed:1},x,y);
-            img.data.set(pixel,(y*54+x)*4);
-          }
-          ctx.putImageData(img,0,0);item.append(sample);
-        }
+        if(mode)item.append(blendSample(mode));
       }
       item.onpointerdown = event => { if (event.pointerType === 'mouse') event.preventDefault(); };
       item.onclick = () => choose(index);

@@ -447,3 +447,26 @@ body.studio.workspace-left-handed #rightDock.with-workspace-details>.workspace-d
 }
 
 body.studio #rightDock #boxStack{overflow-anchor:none}
+
+/* Flat compact layer rows: state symbols share the name area. */
+body.studio :is(#layerPageList,#layerList) .layer-entry{grid-template-columns:26px 44px minmax(0,1fr) 26px 26px 24px;gap:2px;min-height:48px;border:0;border-radius:0;box-shadow:none;padding:1px 0}
+body.studio :is(#layerPageList,#layerList) .layer-preview{width:42px;height:42px}
+body.studio .layer-row-clip{display:grid;place-items:center;min-width:0;width:100%;height:38px;background:transparent;border:0;box-shadow:none;color:var(--a-subtle)}
+body.studio .layer-row-clip[aria-pressed=true]{color:var(--a-focus)}
+body.studio .layer-row-clip[aria-pressed=false]{opacity:.45}
+body.studio .layer-row-clip:disabled{opacity:.18}
+body.studio .layer-clipped>.layer-row{box-shadow:inset 2px 0 var(--a-focus)}
+body.studio .layer-clip-missing>.layer-row{box-shadow:inset 2px 0 #b45339}
+body.studio .layer-description{display:flex;flex-wrap:wrap;gap:2px}
+body.studio .layer-name{flex:1 1 100%;min-width:0}
+.layer-state-icons{display:flex;gap:4px;color:var(--a-subtle)}
+.layer-state-icons .ui-icon{width:15px;height:15px}
+body.studio .layer-edit-shortcuts{grid-column:3/-1;gap:5px;padding:0}
+body.studio .layer-edit-shortcuts button{border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent;min-width:28px;min-height:30px;color:var(--a-focus);padding:2px}
+body.studio .layer-edit-shortcuts .ui-icon{width:18px;height:18px}
+.layer-reorderable :is(.layer-row,.layer-inline-name:not(input),.layer-grip){touch-action:none;cursor:grab}
+.layer-reorderable input.layer-inline-name{touch-action:auto;cursor:text}
+.layer-dragging{opacity:.32}
+body.studio>.studio-layer-ghost.layer-entry{display:grid;grid-template-columns:26px 44px minmax(0,1fr) 26px 26px 24px;align-items:center;gap:2px;max-width:none;padding:1px 0;box-sizing:border-box;border:0;box-shadow:0 3px 10px #0003;opacity:.98}
+body.studio>.studio-layer-ghost .layer-preview{width:42px;height:42px}
+body.studio>.studio-layer-ghost button{pointer-events:none}

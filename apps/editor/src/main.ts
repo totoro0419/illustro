@@ -1342,10 +1342,10 @@ const renderLayers=()=>{
       const rename=document.createElement('button');
       rename.type='button';rename.className='layer-inline-name';rename.append(description);
       rename.title=layer.name+'の名前を変更';
-      rename.disabled=layer.baseColor==='white'||effectiveLocked||!documentReady;
+      rename.disabled=!documentReady||(selected&&(layer.baseColor==='white'||effectiveLocked));
       rename.onclick=()=>{
         if(batchRow){row.click();return;}
-        if(!selected)row.click();
+        if(!selected){row.click();return;}
         const liveList=byId(id),liveRow=liveList.querySelector<HTMLButtonElement>(`[data-layer-id="${layer.id}"]`);
         const liveButton=liveRow?.parentElement?.querySelector<HTMLButtonElement>('.layer-inline-name');
         if(!liveButton||liveButton.disabled)return;
@@ -1388,6 +1388,7 @@ const renderLayers=()=>{
       };
       const entry=document.createElement('div');
       entry.className='layer-entry';
+      entry.dataset.clipSource=layer.clipSourceId??'';
       if(id==='layerPageList'&&groups.length)entry.style.marginInlineStart=Math.min(groups.length,8)*10+'px';
       entry.dataset.layerDrop=layer.id;
       const grip=document.createElement('button');
@@ -1434,12 +1435,26 @@ const renderLayers=()=>{
       };
       visibility.className='layer-visibility';
       lock.className='layer-lock';
+      const clipButton=document.createElement('button');clipButton.type='button';clipButton.className='layer-row-clip';
+      const clipSource=root.clippingSource(layer.id),potential=root.availableClippingSource(layer.id);
+      clipButton.innerHTML=icon('clip');clipButton.setAttribute('aria-pressed',String(!!layer.clipSourceId));
+      clipButton.disabled=!documentReady||batchRow||effectiveLocked||layer.baseColor==='white'||(!layer.clipSourceId&&!potential);
+      clipButton.title=layer.clipSourceId?(clipSource?'クリップ元：'+clipSource.name+'（解除）':'クリップ元なし（解除）'):'下の絵にクリップ';
+      clipButton.ariaLabel=layer.name+'：'+clipButton.title;
+      clipButton.onclick=()=>changeLayer(layer.clipSourceId?'クリッピングを解除しました。':'クリッピングを設定しました。',tx=>tx.setLayerClipping(layer.id,!layer.clipSourceId));
+      if(layer.clipSourceId){entry.classList.add('layer-clipped');if(!clipSource)entry.classList.add('layer-clip-missing');}
+      const stateIcons=document.createElement('span');stateIcons.className='layer-state-icons';
+      for(const item of layerEditingTargets(layer)){
+        const mark=document.createElement('span');mark.innerHTML=icon(item.kind==='transform'?'transform':item.kind==='mask'?'mask':'reference');mark.title=item.label;stateIcons.append(mark);
+      }
+      if(layer.blend?.effect){const mark=document.createElement('span');mark.innerHTML=icon('effects');mark.title='色の効果';stateIcons.append(mark);}
+      if(stateIcons.childElementCount&&(!selected||batchRow))description.append(stateIcons);
       const editingTargets=id==='layerPageList'&&selected&&!layerBatchMode?layerEditingTargets(layer):[];
       if(editingTargets.length){
         const shortcuts=document.createElement('div');shortcuts.className='layer-edit-shortcuts';
         const buttons=editingTargets.map(item=>{
           const edit=document.createElement('button');
-          edit.type='button';edit.className='layer-edit-shortcut';edit.textContent=item.label;
+          edit.type='button';edit.className='layer-edit-shortcut';edit.innerHTML=icon(item.kind==='transform'?'transform':item.kind==='mask'?'mask':'reference');edit.title=item.label;
           edit.setAttribute('aria-label',layer.name+'の'+item.label+'設定を開く');
           edit.onclick=()=>{
             // Reuse the normal layer selection first. In batch mode these
@@ -1463,8 +1478,8 @@ const renderLayers=()=>{
           };
           return edit;
         });
-        shortcuts.append(...buttons);entry.append(visibility,row,rename,lock,grip,shortcuts);
-      }else entry.append(visibility,row,rename,lock,grip);
+        shortcuts.append(...buttons);entry.append(visibility,row,rename,clipButton,lock,grip,shortcuts);
+      }else entry.append(visibility,row,rename,clipButton,lock,grip);
       entries.push(entry);
     }
     const scrollTop=(!documentReady||app.inert)?null:list.scrollTop;

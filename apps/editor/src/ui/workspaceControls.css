@@ -165,3 +165,6 @@ body input[type=number]{caret-color:transparent}
 @media(max-height:440px){.studio-number-pad{padding:4px}.studio-number-grid button,.studio-number-pad footer button{min-height:34px}.studio-number-pad header button{min-height:28px}.studio-number-display{font-size:20px;padding:2px}}
 .studio-operation-icon>.ui-icon{width:18px;height:18px;flex:none;vertical-align:middle;margin-inline-end:5px}
 .studio-operation-icon:disabled>.ui-icon{opacity:.6}
+
+body .workspace-options [role=option] canvas[data-blend-sample]{width:96px!important;height:32px!important;object-fit:contain}
+body .workspace-options:has(canvas[data-blend-sample]) [role=option]{min-height:40px;gap:8px}

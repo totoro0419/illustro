@@ -1,13 +1,14 @@
-/** The handle owns vertical dragging. The rest of the row still scrolls. */
+/** Drag the actual row from its name, thumbnail or grip. Keep button taps distinct. */
 export function bindLayerReorder(
  handle:HTMLButtonElement,list:HTMLElement,source:HTMLElement,
  canDrop:(row:HTMLElement)=>boolean,drop:(row:HTMLElement)=>void,step:(direction:1|-1)=>void,
 ){
- let active:number|null=null,startY=0,point:PointerEvent|null=null,target:HTMLElement|null=null,frame=0;
+ let active:number|null=null,startX=0,startY=0,offsetX=0,offsetY=0,point:PointerEvent|null=null,target:HTMLElement|null=null,frame=0;
  let ghost:HTMLElement|null=null;
+ source.classList.add('layer-reorderable');
  const setTarget=(next:HTMLElement|null)=>{
   if(next===target)return;
-  target?.classList.remove('layer-drop-target');
+  target?.classList.remove('layer-drop-target');target?.removeAttribute('data-insert');
   target=next;
   target?.classList.add('layer-drop-target');
   if(target)target.dataset.insert=target.getBoundingClientRect().top>source.getBoundingClientRect().top?'after':'before';
@@ -15,7 +16,8 @@ export function bindLayerReorder(
  const hit=()=>{
   if(!point)return;
   const rect=list.getBoundingClientRect();
-  if(ghost)ghost.style.transform='translate('+ (point.clientX-22)+'px,'+(point.clientY-24)+'px)';
+  if(ghost)ghost.style.transform='translate('+ (point.clientX-offsetX)+'px,'+(point.clientY-offsetY)+'px)';
+  if(point.clientX<rect.left-18||point.clientX>rect.right+18||point.clientY<rect.top-32||point.clientY>rect.bottom+32){setTarget(null);return;}
   const x=Math.max(rect.left+3,Math.min(rect.right-3,point.clientX)),y=Math.max(rect.top+3,Math.min(rect.bottom-3,point.clientY));
   let row=document.elementFromPoint(x,y)?.closest<HTMLElement>('[data-layer-drop],[data-group-drop]');
   if(!row||!list.contains(row)||!canDrop(row)){
@@ -28,53 +30,55 @@ export function bindLayerReorder(
  const scroll=()=>{
   if(!point||active===null||!source.isConnected)return;
   const rect=list.getBoundingClientRect(),y=point.clientY;
-  if(y<rect.top+30)list.scrollTop-=8;
-  else if(y>rect.bottom-30)list.scrollTop+=8;
-  hit();
-  frame=requestAnimationFrame(scroll);
+  if(point.clientX>=rect.left-18&&point.clientX<=rect.right+18){
+   if(y<rect.top+30&&y>=rect.top-32)list.scrollTop-=8;
+   else if(y>rect.bottom-30&&y<=rect.bottom+32)list.scrollTop+=8;
+  }
+  hit();frame=requestAnimationFrame(scroll);
  };
  const clear=()=>{
-  const row=target;
-  active=null;point=null;setTarget(null);
-  ghost?.remove();ghost=null;cancelAnimationFrame(frame);
-  source.classList.remove('layer-dragging');
+  const row=target;active=null;point=null;setTarget(null);
+  ghost?.remove();ghost=null;cancelAnimationFrame(frame);source.classList.remove('layer-dragging');
   return row;
  };
- handle.onpointerdown=event=>{
-  if(event.button!==0||active!==null)return;
-  active=event.pointerId;startY=event.clientY;
-  handle.setPointerCapture(event.pointerId);
- };
- handle.onpointermove=event=>{
-  if(active!==event.pointerId||!point&&Math.abs(startY-event.clientY)<5)return;
+ let press:HTMLElement|null=null;
+ source.addEventListener('pointerdown',event=>{
+  if(event.button!==0||!event.isPrimary||active!==null||!(event.target instanceof Element))return;
+  if(event.target.closest('input,.layer-visibility,.layer-lock,.layer-row-clip,.layer-edit-shortcuts'))return;
+  press=event.target.closest<HTMLElement>('.layer-row,.layer-inline-name,.layer-grip')??source;
+  active=event.pointerId;startX=event.clientX;startY=event.clientY;
+  const r=source.getBoundingClientRect();offsetX=startX-r.left;offsetY=startY-r.top;
+  // Capture on the original button so stationary taps keep their normal click.
+  press.setPointerCapture(event.pointerId);
+ });
+ source.addEventListener('pointermove',event=>{
+  if(active!==event.pointerId||!point&&Math.hypot(startX-event.clientX,startY-event.clientY)<7)return;
+  event.preventDefault();
   const first=!point;point=event;
   if(first){
-   ghost=document.createElement('div');ghost.className='studio-layer-ghost';ghost.ariaHidden='true';
-   const preview=source.querySelector('canvas');
-   if(preview){const copy=preview.cloneNode() as HTMLCanvasElement;copy.getContext('2d')?.drawImage(preview,0,0);ghost.append(copy);}
-   ghost.append(source.querySelector('.layer-inline-name')?.textContent??'レイヤー');
-   document.body.append(ghost);
-   source.classList.add('layer-dragging');scroll();}
-  else hit();
- };
- handle.onpointerup=event=>{
+   const r=source.getBoundingClientRect();ghost=source.cloneNode(true) as HTMLElement;
+   ghost.className='studio-layer-ghost layer-entry';ghost.ariaHidden='true';ghost.inert=true;ghost.removeAttribute('data-layer-drop');
+   ghost.style.width=r.width+'px';ghost.style.height=r.height+'px';
+   const original=source.querySelectorAll('canvas');ghost.querySelectorAll('canvas').forEach((copy,i)=>{if(original[i])copy.getContext('2d')?.drawImage(original[i]!,0,0);});
+   document.body.append(ghost);source.classList.add('layer-dragging');scroll();
+  }else hit();
+ });
+ source.addEventListener('pointerup',event=>{
   if(active!==event.pointerId)return;
-  if(point){point=event;hit();}
-  const row=clear();
-  if(!row)return;
-  const from=source.getBoundingClientRect().top;
-  drop(row);
-  const moved=[...list.querySelectorAll<HTMLElement>('[data-layer-drop]')]
-    .find(item=>item.dataset.layerDrop===source.dataset.layerDrop);
-  if(moved&&!document.documentElement.hasAttribute('data-illustro-reduced-motion')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-    const offset=from-moved.getBoundingClientRect().top;
-    if(offset)moved.animate([{transform:'translateY('+offset+'px)'},{transform:'none'}],{duration:130,easing:'ease-out'});
-  }
- };
- handle.onpointercancel=handle.onlostpointercapture=clear;
+  const moved=!!point;if(moved){point=event;hit();}
+  const row=clear();press=null;
+  if(!moved)return;
+  event.preventDefault();
+  // Rendering may replace the source row before the compatibility click.
+  const stopClick=(e:MouseEvent)=>{e.preventDefault();e.stopImmediatePropagation();};
+  document.addEventListener('click',stopClick,{capture:true,once:true});
+  window.setTimeout(()=>document.removeEventListener('click',stopClick,true),250);
+  if(row)drop(row);
+ });
+ source.addEventListener('pointercancel',()=>{clear();press=null;});
+ source.addEventListener('lostpointercapture',e=>{if(active===e.pointerId){clear();press=null;}});
  handle.onkeydown=event=>{
   if(event.key!=='ArrowUp'&&event.key!=='ArrowDown')return;
-  event.preventDefault();
-  step(event.key==='ArrowUp'?1:-1);
+  event.preventDefault();step(event.key==='ArrowUp'?1:-1);
  };
 }

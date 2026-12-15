@@ -112,9 +112,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const controls=page.querySelector('.layer-properties')!;
   const clip=document.createElement('div');clip.className='studio-clip';
   clip.append(byId('layerClipping'),byId('layerClippingStatus'));
-  const examples=document.createElement('details');
-  examples.innerHTML='<summary>合成の使用例</summary><p>乗算　肌の上に薄い紫で髪の影を描くと、肌色を残して暗くなります。</p><p>加算　光源のまわりにエアブラシで淡い黄色を重ねると、光がにじみます。</p><p>スクリーン　青空に薄い水色を重ねると、遠景に霞を加えられます。</p>';
-  controls.after(clip,examples);
+  controls.after(clip);
   let activeLayerDetail:HTMLDetailsElement|null=null;
   function showLayerDetail(next:HTMLDetailsElement|null){
     const previous=activeLayerDetail;activeLayerDetail=next;
