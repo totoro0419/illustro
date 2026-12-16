@@ -514,3 +514,9 @@ body.studio :is(.ruler-row,.ruler-presets) button[aria-pressed=true]{background:
 body.studio .ruler-colors button::before{content:"";display:block;margin:auto;width:17px;height:17px;border-radius:50%;background:var(--ink);border:1px solid #8888}
 body.studio .ruler-colors button[aria-pressed=true]::before{outline:2px solid var(--a-focus);outline-offset:2px}
 body.studio [data-tool-panel=rulers] [hidden]{display:none!important}
+
+#selectionOperations{display:flex;align-items:center;flex:none;gap:1px;border-inline-end:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+body.studio #canvasArea #selectionOperations button{width:42px;height:44px;justify-content:center;padding:0}
+body.studio #canvasArea #selectionOperations button[aria-pressed=true]{color:var(--a-focus);background:var(--a-accent-soft)}
+body.studio #canvasArea #studioContext{max-width:100%;min-width:0;touch-action:pan-x}
+body.studio #canvasArea #studioContext button[data-command=duplicateSelection]::after{content:"+";font-size:14px;margin-left:-6px}

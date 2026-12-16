@@ -116,7 +116,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     ['c06CopyMerged','見えている絵をコピー','編集','合成コピー Copy Merged'],
     ['c06CopyMergedSelection','選択範囲の合成をコピー','編集','合成コピー 範囲'],
     ['c06CutSelection','選択範囲を切り取る','編集','Cut 切り取り'],
-    ['c06Paste','コピーした絵を中央へ貼り付け','編集','Paste'],
+    ['c06Paste','コピーした絵を貼り付け','編集','Paste'],
     ['c06PasteInPlace','元の位置に貼り付け','編集','Paste In Place'],
     ['c06SystemCopy','画像を端末のクリップボードへ','編集','OS コピー'],
     ['c06SystemPaste','端末から画像を取り込む','編集','OS 貼り付け'],

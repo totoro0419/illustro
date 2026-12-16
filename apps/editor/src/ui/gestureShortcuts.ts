@@ -14,6 +14,22 @@ export function installGestureShortcuts(){
   const workspace=document.getElementById('workspaceBoxBody');
   const viewport=document.querySelector<HTMLElement>('.surface');
   if(!workspace||!viewport)return;
+  // Run before document-level selection and viewport-level drawing listeners.
+  const pens=new Set<number>(),ignored=new Set<number>();
+  const canvasInput=(e:PointerEvent)=>e.target instanceof Element&&viewport.contains(e.target)&&
+    !e.target.closest('button,input,select,textarea,[contenteditable], [data-canvas-no-input]');
+  window.addEventListener('pointerdown',e=>{
+    if(!canvasInput(e))return;
+    if(e.pointerType==='pen'){pens.add(e.pointerId);cancel();}
+    if(e.pointerType==='touch'&&pens.size){
+      ignored.add(e.pointerId);e.preventDefault();e.stopImmediatePropagation();
+    }
+  },true);
+  for(const name of ['pointerup','pointercancel'] as const)window.addEventListener(name,e=>{
+    pens.delete(e.pointerId);
+    if(ignored.delete(e.pointerId))e.stopImmediatePropagation();
+  },true);
+  window.addEventListener('blur',()=>{pens.clear();ignored.clear();});
   let settings=read();
   const details=document.createElement('details');details.className='c04-gesture-settings';
   const title=document.createElement('summary');title.textContent='指で戻す・やり直す';
@@ -39,7 +55,8 @@ export function installGestureShortcuts(){
     active:Map<number,Contact>;count:number;cancelled:boolean;finished:number;
   }|null=null;
   const cancel=()=>{sequence=null;};
-  viewport.addEventListener('pointerdown',e=>{
+  window.addEventListener('pointerdown',e=>{
+    if(!canvasInput(e))return;
     if(e.pointerType!=='touch'||(settings.two==='none'&&settings.three==='none'))return;
     if(e.target instanceof Element&&e.target.closest('button,input,select,textarea,[contenteditable]'))return;
     const now=performance.now();
@@ -51,7 +68,7 @@ export function installGestureShortcuts(){
     run.active.set(e.pointerId,{x:e.clientX,y:e.clientY,started:now});
     run.count++;run.lastDown=now;
   },{capture:true,passive:true});
-  viewport.addEventListener('pointermove',e=>{
+  window.addEventListener('pointermove',e=>{
     const run=sequence;if(!run||e.pointerType!=='touch'||run.cancelled)return;
     const first=run.active.get(e.pointerId);
     if(first&&Math.hypot(first.x-e.clientX,first.y-e.clientY)>10)run.cancelled=true;
@@ -68,14 +85,14 @@ export function installGestureShortcuts(){
     const action=run.count===2?settings.two:settings.three;if(action==='none')return;
     // Process after the canvas receives the last pointerup. Do not intercept or
     // delay native navigation pointer events and do not act during a stroke.
-    queueMicrotask(()=>{
+    window.setTimeout(()=>{
       if(document.querySelector('dialog[open]'))return;
-      if((document.getElementById('finger') as HTMLInputElement|null)?.checked)return;
+
       const button=document.getElementById(action) as HTMLButtonElement|null;
       if(button&&!button.disabled){button.click();status.textContent=action==='undo'?'元に戻しました。':'やり直しました。';}
     });
   };
-  viewport.addEventListener('pointerup',e=>finish(e),{capture:true,passive:true});
-  viewport.addEventListener('pointercancel',e=>finish(e,true),{capture:true,passive:true});
+  window.addEventListener('pointerup',e=>finish(e),{capture:true,passive:true});
+  window.addEventListener('pointercancel',e=>finish(e,true),{capture:true,passive:true});
   window.addEventListener('blur',cancel);
 }

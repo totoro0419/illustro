@@ -58,6 +58,7 @@ type CanvasEditGesture=Readonly<{
   /** At most once per animation frame while tracing a canvas interaction. */
   update?:(points:readonly MaskStrokePoint[])=>void;
   pointEdit?:Readonly<{points:readonly MaskPoint[];edges?:readonly (readonly [number,number])[];fixed?:readonly boolean[];closed?:boolean;drawOutside?:boolean;
+    touch?:ReturnType<typeof import("./transform/directTouch").directTouch>;
     segment?:(start:MaskPoint,end:MaskPoint,finish:boolean)=>void;
     translate?:(dx:number,dy:number,finish:boolean)=>void;
     geometry?:(index:number,point:MaskPoint)=>readonly MaskPoint[];
@@ -138,10 +139,27 @@ export class BrushSurface{
   private holdOutline:SVGSVGElement|null=null;
   private holdOutlineFrame=0;
   private heldReservations=new WeakMap<StrokeReservation,CorrectionHold>();
-  private lastCorrectionStroke:CorrectionStroke|null=null;
-  get correctionStroke(){
-    const stroke=this.lastCorrectionStroke;
-    return stroke?.revision===this.controller.document.head&&stroke.layer===this.controller.selectedLayer.id?stroke:null;
+  // Share immutable records with their revisions. Pruning history releases the entries.
+  private corrections=new WeakMap<object,CorrectionStroke|null>();
+  rememberStroke(stroke:CorrectionStroke){
+    this.corrections.set(this.controller.document.currentRevision,stroke);
+    this.onStateChanged();
+  }
+  get correctionStroke():CorrectionStroke|null{
+    const doc=this.controller.document,head=doc.currentRevision;
+    let rev=head;
+    while(!this.corrections.has(rev)){
+      const parent=rev.parentIds[0];
+      if(!parent||!doc.hasRevision(parent)){this.corrections.set(head,null);return null;}
+      rev=doc.revision(parent);
+    }
+    const stroke=this.corrections.get(rev);
+    if(!stroke||!doc.hasRevision(stroke.revision)||!doc.root.hasLayer(stroke.layer))return null;
+    const base=doc.revision(stroke.revision).parentIds[0];
+    if(!base||!doc.hasRevision(base)||rev.root.width!==doc.root.width||rev.root.height!==doc.root.height||
+       rev.root.getLayer(stroke.layer).surface!==doc.root.getLayer(stroke.layer).surface)return null;
+    this.corrections.set(head,stroke);
+    return stroke;
   }
   private trackCorrectionHold(position:Point){
     const hold=this.holdStroke;
@@ -197,8 +215,8 @@ export class BrushSurface{
   }
   private recordCorrectionStroke(record:StrokeRecord,layer:LayerId,revision:RevisionId,selection:MaskData|null,hold?:CorrectionHold){
     const target=this.controller.document.root.getLayer(layer);
-    if(record.preset.blend==='normal'&&record.raw.length>2&&!target.deformation&&!target.alphaLocked){
-      this.lastCorrectionStroke={record,layer,revision,selection};
+    if(record.preset.blend==='normal'&&record.raw.length>0&&!target.deformation&&!target.alphaLocked){
+      this.rememberStroke({record,layer,revision,selection});
       hold?.released();
     }
   }
@@ -517,6 +535,7 @@ export class BrushSurface{
   setViewRotation(angle:number,notify=true){if(this.view){this.view.setRotation(angle);this.updateView(notify);}}
   /** BRU-010: settings are snapshotted when a stroke starts. */
   /** Document-pixel selection, independent of canvas zoom and angle. */
+  get selectionDimensions(){return this.controller.document.root;}
   get selectedRectangle(){return this.selectionRect;}
   setSelectionVisible(show:boolean){this.selectionVisible=show;this.updateSelectionOverlay();}
   get selectionIsVisible(){return this.selectionVisible;}
@@ -860,7 +879,9 @@ export class BrushSurface{
       if(sequence===this.layerOutlineSequence&&!this.disposed)this.status('このレイヤーの輪郭を取得できませんでした。');
     }
   }
+  private touchOutline:readonly Point[]|undefined;
   setCanvasEditGesture(gesture:CanvasEditGesture|null){
+    this.touchOutline=undefined;
     this.showFillGesturePreview(null);
     this.clearCanvasEditGestureStroke();
     const previous=this.editGesture;this.editGesture=gesture;
@@ -928,7 +949,7 @@ export class BrushSurface{
       const moving=handle===-1&&first&&last;
       const segment=handle===-1&&first&&last&&gesture.pointEdit.segment;
       const geometry=handle!==null&&handle>=0&&last?gesture.pointEdit.geometry?.(handle,last):undefined;
-      const points=(segment?[first!,last!]:geometry??gesture.pointEdit.points).map((p,i)=>v.screen(moving&&!segment?
+      const points=(segment?[first!,last!]:geometry??this.touchOutline??gesture.pointEdit.points).map((p,i)=>v.screen(moving&&!segment?
         {x:p.x+last.x-first.x,y:p.y+last.y-first.y}:!geometry&&i===handle&&last?last:p));
       if(this.editStrokeOutline.childElementCount!==points.length+1){
         const svg='http://www.w3.org/2000/svg';
@@ -1026,7 +1047,19 @@ export class BrushSurface{
     // Interactive editor controls inside the viewport must remain interactive.
     if(e.target instanceof Element&&e.target.closest('button,input,select,textarea,[contenteditable="true"],.crop-overlay,[data-canvas-no-input]'))return;
     if(e.button!==0&&this.dispatchPointerButton(e))return;
+    if(e.pointerType==='touch'&&this.palmGuard&&Math.max(e.width,e.height)>=45){
+      this.suppressedTouches.add(e.pointerId);e.preventDefault();return;
+    }
     if(this.beginRuler(e))return;
+    const touch=this.editGesture?.pointEdit?.touch;
+    if(e.pointerType==='touch'&&touch){
+      if(this.inputBarrier||this.editPointer!==null)return;
+      e.preventDefault();
+      const local=this.pointerLocation(e);
+      if(this.navigation?.touchCount||!touch.begin(e.pointerId,this.screenToDocument(local)))
+        this.navigation?.touchDown(e.pointerId,local,true);
+      this.inputViewport.setPointerCapture(e.pointerId);return;
+    }
     if(this.editGesture?.pointEdit){
       if(e.button!==0||this.busy||this.inputBarrier||this.editPointer!==null)return;
       const location=this.pointerLocation(e),v=this.view;
@@ -1069,7 +1102,7 @@ export class BrushSurface{
         this.queueSample(this.screenToDocument(this.pointerLocation(e)),'preview');return;
       }
     }
-    if(this.selectionMode){
+    if(this.selectionMode&&(e.pointerType!=='touch'||this.fingerDrawing)){
       if(this.selectionPointer!==null||e.button!==0)return;
       e.preventDefault();this.selectionPointer=e.pointerId;
       const start=this.view.document(this.pointerLocation(e));
@@ -1080,9 +1113,8 @@ export class BrushSurface{
     if(this.eyedropper){if(e.button!==0||this.eyedropperPointer!==null)return;e.preventDefault();this.eyedropperPointer=e.pointerId;this.inputViewport.setPointerCapture(e.pointerId);this.queueSample(this.screenToDocument(this.pointerLocation(e)),'preview');return;}
     if(e.pointerType==='touch'){
       e.preventDefault();
-      const penActive=(this.pointer!==null&&this.strokePointerType==='pen')||this.editPointerType==='pen';
-      if(this.palmGuard&&penActive&&Math.max(e.width,e.height)>=45){
-        if(!this.suppressedTouches.size)this.status('大きな接触を抑えました。入力設定から手のひら抑止を切り替えられます。');
+      const penActive=(this.pointer!==null&&this.strokePointerType==='pen')||(this.editPointer!==null&&this.editPointerType==='pen');
+      if(penActive){
         this.suppressedTouches.add(e.pointerId);this.inputViewport.setPointerCapture(e.pointerId);return;
       }
       if(this.navigation?.touchCount&&this.strokePointerType==='touch'){
@@ -1193,6 +1225,12 @@ export class BrushSurface{
       }
       this.strokePointerType=e.pointerType;this.inputViewport.setPointerCapture(e.pointerId);this.onStateChanged();}catch{this.target=null;this.status('このレイヤーには描画できません。');void this.cancelStroke();}};
   private move=(e:PointerEvent)=>{
+    const touch=this.editGesture?.pointEdit?.touch;
+    if(touch?.has(e.pointerId)){
+      e.preventDefault();
+      this.touchOutline=touch.move(e.pointerId,this.screenToDocument(this.pointerLocation(e)))??this.touchOutline;
+      this.updateEditStrokeOutline();return;
+    }
     if(this.moveRuler(e))return;
     if(e.pointerId===this.heldPanPointer&&!(e.buttons&this.heldPanMask)){
       this.endHeldPan();
@@ -1268,6 +1306,12 @@ export class BrushSurface{
     const predicted=this.clampPredicted(actual.at(-1)??this.sample(e),predictedEvents.slice(0,2).map(event=>({...this.sample(event),origin:'predicted'})));
     this.session.predictions(predicted);};
   private up=(e:PointerEvent)=>{
+    const touch=this.editGesture?.pointEdit?.touch;
+    if(touch?.has(e.pointerId)){
+      touch.end(e.pointerId,false);
+      if(!touch.active()){this.touchOutline=undefined;this.updateEditStrokeOutline();}
+      return;
+    }
     if(this.moveRuler(e,true))return;
     if(e.pointerId===this.heldPanPointer){this.endHeldPan();return;}
     if(this.layerPickHold?.pointer===e.pointerId)this.cancelLayerPickHold();
@@ -1441,8 +1485,14 @@ export class BrushSurface{
   async settleStrokes(){await this.settleLogicalStrokes();await Promise.all(this.gpuFinishes.values());if(this.handoffFault)throw new Error(this.handoffFault);}
   get hasUncommittedInput(){return !!this.rulerDrag||this.editPointer!==null||this.pointer!==null||(this.handoff?.pending??0)>0;}
   get hasPendingStrokes(){return (this.handoff?.pending??0)>0||this.gpuFinishes.size>0;}
-  get inputActive(){return !!this.rulerDrag||this.editPointer!==null||this.pointer!==null||this.finishing||this.historySyncing;}
+  get inputActive(){return !!this.editGesture?.pointEdit?.touch?.active()||!!this.rulerDrag||this.editPointer!==null||this.pointer!==null||this.finishing||this.historySyncing;}
   private cancel=(e:PointerEvent)=>{
+    const touch=this.editGesture?.pointEdit?.touch;
+    if(touch?.has(e.pointerId)){
+      touch.end(e.pointerId,true);
+      if(!touch.active()){this.touchOutline=undefined;this.updateEditStrokeOutline();}
+      return;
+    }
     if(this.rulerDrag?.id===e.pointerId){this.rulerDrag=null;this.previewArtworkGuides(null);return;}
     if(e.pointerId===this.heldPanPointer)this.endHeldPan();
     if(this.layerPickHold?.pointer===e.pointerId)this.cancelLayerPickHold();

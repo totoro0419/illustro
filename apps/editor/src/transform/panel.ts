@@ -1,3 +1,4 @@
+import {directTouch} from './directTouch';
 import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {CanonicalBuilder,type FoundationPreset,type Sample} from '@illustro/brush-rt';
@@ -18,6 +19,7 @@ import {addCagePoint,cageMesh,changeGrid,gridMesh,meshEdges} from './mesh';
 export type TransformSource={
   width:number;height:number;name:string;pixels:Uint8Array;selection:MaskData|null;
   drawing:BrushSurface;valid:()=>boolean;bounds:TransformBounds;initial?:Transform;maskLink?:boolean;
+  underlay?:(image:Uint8ClampedArray,w:number,h:number)=>void;
   objectSnap:SnapTargets;guides:SnapTargets|null;originalAlphaLocked?:boolean;
   postPaint?:readonly DeformationBrushPass[];
   replacementLayerId?:LayerId;replacementOpacity?:number;
@@ -75,7 +77,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     input.type='checkbox';input.checked=checked;label.append(input,' '+text);snapFields.append(label);
     return input;
   };
-  const snapPixels=checkbox('画素',false),snapEdges=checkbox('キャンバスの端・中央',false);
+  const snapPixels=checkbox('画素',false),snapEdges=checkbox('キャンバスの端・中央',true),snapShape=checkbox('45°・元の大きさ・縦横比',true);
   const snapObjects=checkbox('複数選択した他のレイヤー',false),snapGuides=checkbox('定規の基準位置',false);
   const snapRange=document.createElement('input');snapRange.type='number';snapRange.min='0';snapRange.max='64';snapRange.value='8';
   const rangeLabel=document.createElement('label');rangeLabel.append('吸着する距離（px）',snapRange);snapFields.append(rangeLabel);
@@ -84,7 +86,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   snapFields.append(button('次の操作だけ吸着を解除',()=>{
     skipSnap=true;snapStatus.textContent='次の位置指定だけ吸着を解除します。';
   }));
-  function snapPoint(point:TransformPoint,bounds:TransformBounds|null){
+  function snapPoint(point:TransformPoint,bounds:TransformBounds|null,zoom=1){
     const current=source;
     if(!current)return point;
     marks=null;
@@ -96,7 +98,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       ...(snapObjects.checked?current.objectSnap[axis]:[]),
       ...(snapGuides.checked?(current.guides?.[axis]??[]):[])
     ];
-    marks=snapLayout(point,bounds,{x:lists('x'),y:lists('y')},Math.max(0,Math.min(64,snapRange.valueAsNumber||0)),snapPixels.checked);
+    marks=snapLayout(point,bounds,{x:lists('x'),y:lists('y')},Math.max(0,Math.min(64,snapRange.valueAsNumber||0))/zoom,snapPixels.checked);
     const show=(axis:'x'|'y')=>{
       const result=marks?.[axis];
       return result?.label?(axis==='x'?'横 ':'縦 ')+result.label+' '+Math.abs(result.delta).toFixed(1)+' px':'';
@@ -314,18 +316,49 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         const sy=Math.abs(y)>1e-6?(dy*cos-dx*sin)/y:base.sy;
         return !Number.isFinite(sx*sy)||Math.abs(sx*sy)<1e-6?base:{...base,sx,sy};
       };
+      const adjust=(input:Transform,kind:'pair'|'move'|'resize'|'rotate',finish:boolean)=>{
+        const zoom=source?.drawing.viewState?.zoom??1;
+        let {angle,sx,sy}=input;
+        const labels:string[]=[];
+        if(skipSnap){if(finish)skipSnap=false;return input;}
+        if(snapShape.checked&&kind!=='move'){
+          const near=Math.round(angle/45)*45;
+          if(kind!=='resize'&&Math.abs(near-angle)<3){angle=near;labels.push(near+'°');}
+          if(kind!=='rotate'){
+            if(Math.abs(Math.abs(sx)-Math.abs(sy))<Math.abs(sx)*.025&&kind==='resize'&&!keepRatio.checked){
+              sy=Math.sign(sy)*Math.abs(sx);labels.push('縦横比');
+            }
+            if(Math.abs(Math.abs(sx)-1)<.035&&Math.abs(Math.abs(sy)-1)<.035){
+              sx=Math.sign(sx);sy=Math.sign(sy);labels.push('100%');
+            }
+          }
+        }
+        let next={...input,sx,sy,angle};
+        if(kind==='move'||kind==='pair'){
+          const corners=affineHandles(next,bounds).points.slice(0,4),xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
+          const p=snapPoint({x:0,y:0},{x:Math.min(...xs),y:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)},zoom);
+          next={...next,dx:next.dx+p.x,dy:next.dy+p.y};
+          if(marks?.x.label||marks?.y.label)labels.push('位置');
+        }
+        const frame=document.querySelector<HTMLElement>('[data-canvas-handles]');
+        if(frame)frame.style.filter=!finish&&labels.length?'drop-shadow(0 0 2px #36a7ff)':'';
+        snapStatus.textContent=finish?'':labels.join(' · ');
+        return next;
+      };
+      const touch=directTouch(base,points,ownedGesture.viewState?.zoom??1,resize,adjust,(next,finish)=>{
+        dragTransform(next,finish);return affineHandles(next,bounds).points;
+      });
       releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
         cancel:()=>void refreshPreview(),
-        pointEdit:{points,edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
+        pointEdit:{points,touch,edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
           translate:(dx,dy,finish)=>{
             if(!dx&&!dy)return;
             const raw={x:base.dx+dx,y:base.dy+dy};
-            const p=finish?snapPoint(raw,bounds):raw;
-            dragTransform({...base,dx:p.x,dy:p.y},finish);
+            dragTransform(adjust({...base,dx:raw.x,dy:raw.y},'move',finish),finish);
           },
           geometry:(i,p)=>affineHandles(resize(i,p),bounds).points,
-          preview:(i,p)=>dragTransform(resize(i,p),false),
-          commit:(i,p)=>dragTransform(resize(i,p),true)}});
+          preview:(i,p)=>dragTransform(adjust(resize(i,p),i===4?'rotate':'resize',false),false),
+          commit:(i,p)=>dragTransform(adjust(resize(i,p),i===4?'rotate':'resize',true),true)}});
       return;
     }
     const mesh=meshMode(settings.mode)?settings.mesh?.controls:null;
@@ -723,6 +756,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         status.textContent='作品が変更されたため、古い変形候補を表示しません。';
         return;
       }
+      current.underlay?.(pixels,outputWidth,outputHeight);
       preview.width=outputWidth;preview.height=outputHeight;
       const context=preview.getContext('2d'),image=new ImageData(pixels,outputWidth,outputHeight);
       context?.putImageData(image,0,0);
@@ -769,6 +803,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
               showProtection:protection
             },controller.signal).then(highPixels=>{
               if(id!==previewId||controller.signal.aborted||source!==current||editingOriginal||!current.valid())return;
+              current.underlay?.(highPixels,quality.width,quality.height);
               current.drawing.showArtworkPreview(new ImageData(highPixels,quality.width,quality.height),false,current.replacementLayerId??null,current.replacementOpacity??1);
             }).catch(error=>{
               // The already visible 280px preview is still valid. A failed
