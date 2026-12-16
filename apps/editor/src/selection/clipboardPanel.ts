@@ -249,7 +249,7 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       (id==='c06Duplicate'||id==='c06CopySelection'||id==='c06CopyMergedSelection'||id==='c06CutSelection')&&!selected
     )||((id==='c06PasteCenter'||id==='c06Paste'||id==='c06PasteInPlace'||id==='c06PastePreview'||id==='c06CopyPng'||id==='c06SystemCopy')&&!has);
     for(const [command,id] of [['duplicateSelection','c06Duplicate'],['pasteSelection','c06Paste'],['copySelection','c06CopySelection'],['cutSelection','c06CutSelection']] as const){
-      const b=document.querySelector<HTMLButtonElement>('#studioContext [data-command="'+command+'"]');
+      const b=document.querySelector<HTMLButtonElement>('#studioSelection [data-command="'+command+'"]');
       if(b)b.disabled=!!buttons.get(id)?.disabled;
     }
     const current=clipboard.summary;

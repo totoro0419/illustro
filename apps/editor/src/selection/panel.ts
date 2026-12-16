@@ -82,7 +82,11 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     for(const b of operations.querySelectorAll<HTMLButtonElement>('button[data-mode]'))b.ariaPressed=String(b.dataset.mode===value);
   }
   for(const [i,opt] of Array.from(mode.options).entries()){
-    const b=asButton(opt.text,()=>choose(opt.value));b.dataset.mode=opt.value;b.title=b.ariaLabel=opt.text;
+    const b=asButton(opt.text,()=>{
+      choose(opt.value);
+      const select=document.getElementById('selection');
+      if(select?.getAttribute('aria-pressed')!=='true')select?.click();
+    });b.dataset.mode=opt.value;b.title=b.ariaLabel=opt.text;
     b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+paths[i]+'"/><path fill="none" stroke="currentColor" stroke-dasharray="2 1" d="'+(i?'M3 3H15V15H3ZM9 9H21V21H9Z':'M4 4H20V20H4Z')+'"/></svg>';
     operations.append(b);
   }

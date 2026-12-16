@@ -1,3 +1,4 @@
+import {dragPreview} from './dragPreview';
 import {directTouch} from './directTouch';
 import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
@@ -286,9 +287,26 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   meshTools.append(pointMode,pointLabel,lockLabel,labelX,labelY,colsLabel,rowsLabel,addPoint,removePoint);
 
   let directCommit=false;
+  let moving:ReturnType<typeof dragPreview>|null=null;
+  function endMotion(){
+    if(moving)source?.drawing.showMovingFrame(null);
+    moving=null;
+  }
   function dragTransform(next:Transform,finish:boolean){
     if(busy||!source?.valid())return;
+    if(!finish&&next.mode==='affine'&&!compare.checked){
+      if(!moving){
+        ++previewId;previewAbort?.abort();
+        if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
+        moving=dragPreview(source,originalDraft??source.pixels);
+        source.drawing.showMovingFrame(moving.frame,source.replacementLayerId??null);
+      }
+      moving.move(next);
+      status.textContent='X '+Math.round(next.dx)+'　Y '+Math.round(next.dy)+'　'+Math.round(next.sx*100)+'% × '+Math.round(next.sy*100)+'%　'+Math.round(next.angle*10)/10+'°';
+      return;
+    }
     if(!finish){void refreshPreview(next);return;}
+    moving?.move(next);
     change(next);
     if(next.mode==='affine'){directCommit=true;void draft.finish().catch(()=>{});directCommit=false;}
   }
@@ -349,7 +367,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         dragTransform(next,finish);return affineHandles(next,bounds).points;
       });
       releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
-        cancel:()=>void refreshPreview(),
+        cancel:()=>{endMotion();void refreshPreview();},
         pointEdit:{points,touch,edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
           translate:(dx,dy,finish)=>{
             if(!dx&&!dy)return;
@@ -374,6 +392,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       },commit:(index,point)=>moveCorner(index,snapPoint(point,null))}});
   }
   function stopGesture(){
+    endMotion();
     invalidateOriginalPreview(false);originalCommitQueue.length=0;
     releaseGesture?.();releaseGesture=undefined;ownedGesture=null;editingHandles=false;
   }
@@ -540,12 +559,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       source=await capture(target.value as Target);previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
       if(!panel.open){reset('変形の編集を終了しました。');return;}
       settings=source.initial??{...initialTransform,cx:source.bounds.x+source.bounds.width/2,cy:source.bounds.y+source.bounds.height/2};
-      status.textContent=source.name+'を変形します。'+(source.maskLink===undefined?'':source.maskLink?' マスクも一緒に変形します。':' マスクは現在の位置に残ります。')+
-        (source.initial?' 仮表示は原本の変形です。上に描いた筆は適用時に同じ位置へ重ねます。':'');
-      status.textContent+=source.replacementLayerId
-        ?' 元レイヤーを一時的に隠して候補を表示します。拡大時の画素は下の候補欄で確認してください。'
-        :source.compositePreview?' 操作中は軽い仮表示を使い、手を止めると重なりやマスクを反映します。'
-        :' キャンバス上の半透明の変形表示は目安です。正確なレイヤー画素は下の候補欄で確認してください。';
+      status.textContent=source.name+(source.maskLink===undefined?'':source.maskLink?' · マスク連動':' · マスク固定')+
+        (source.compositePreview?' · 手を離すと重なりを反映':'');
       editingHandles=usesHandles(settings.mode);placingPoints=false;refreshHandles();compare.checked=false;
     }finally{busy=false;sync();}
     void refreshPreview();
@@ -646,7 +661,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       const resume=fromDrag&&editingHandles&&choice.mode==='affine'&&panel.open;
       reset('変形を適用しました。');
       if(resume)queueMicrotask(()=>{if(panel.open&&!busy&&!source){target.value='layer';start.click();}});
-    }finally{busy=false;sync();}
+    }finally{endMotion();busy=false;sync();}
   },status);
   function reset(message:string){
     draft.cancel();
@@ -702,7 +717,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       pointInputs[i]!.disabled=busy;
     }
     for(const [key,input] of inputs){
-      input.value=String(settings[key]);
+      const value=settings[key];
+      input.value=typeof value==='number'?String(Math.round(value*10000)/10000):String(value);
       input.disabled=!source||busy;
       if(input.parentElement)input.parentElement.hidden=
         ((usingCorners||!!mesh)&&key!=='mode'&&key!=='interpolation')||
@@ -756,7 +772,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         status.textContent='作品が変更されたため、古い変形候補を表示しません。';
         return;
       }
-      current.underlay?.(pixels,outputWidth,outputHeight);
+      endMotion();current.underlay?.(pixels,outputWidth,outputHeight);
       preview.width=outputWidth;preview.height=outputHeight;
       const context=preview.getContext('2d'),image=new ImageData(pixels,outputWidth,outputHeight);
       context?.putImageData(image,0,0);

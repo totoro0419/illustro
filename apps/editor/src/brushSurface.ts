@@ -1,3 +1,4 @@
+import {SelectionFeedback} from './selection/strokeFeedback';
 import {axes,dragRuler,family,handles} from './artwork/rulerGeometry';
 import {lowLoadDisplay} from './ui/displayPerformance';
 import {CpuDrawingHost} from './cpuDrawingHost';
@@ -253,6 +254,15 @@ export class BrushSurface{
   /** Prevent painting against a stale selection while a mask job is pending. */
   selectionPending:()=>boolean=()=>false;
   private strokeMask:MaskData|null=null;
+  private feedback=new SelectionFeedback();
+  private movingFrame:HTMLElement|null=null;
+  showMovingFrame(frame:HTMLElement|null,layer:LayerId|null=null){
+    if(this.movingFrame===frame)return;
+    this.movingFrame?.remove();this.movingFrame=frame;
+    if(this.artworkPreview)this.artworkPreview.style.display=frame?'none':'';
+    if(frame){this.inputViewport.append(frame);this.positionDocumentOverlay(frame);}
+    this.setArtworkPreviewReplacement(layer);
+  }
   onSelectionChanged:()=>void=()=>{};
   private guideSettings:GuideSettings=DEFAULT_GUIDE_SETTINGS;
   onRulerChange:(g:ArtworkGuide)=>void=()=>{};
@@ -455,7 +465,13 @@ export class BrushSurface{
       this._initializationError='GPU initialization failed: '+message;
       throw new Error(this._initializationError,{cause:error});
     }
-    this.renderer.onPresentation=()=>this.markPresented();
+    this.renderer.onPresentation=()=>{
+      this.markPresented();
+      if(this.strokeMask&&this.activeStrokeId!==null){
+        const overlay=(this.renderer as unknown as {layers?:Map<number,{element:HTMLCanvasElement}>})?.layers?.get(this.activeStrokeId);
+        if(overlay?.element.style.display==='block')this.feedback.presented();
+      }
+    };
      const host=this.renderer as unknown as {beginViewportNavigation:()=>void;endViewportNavigation:()=>void};
      this.navigation=new CanvasNavigation(this.view,
       ()=>host.beginViewportNavigation(),()=>this.updateView(),()=>host.endViewportNavigation());
@@ -516,7 +532,7 @@ export class BrushSurface{
     if(!this.navigation)return;
     e.preventDefault();this.navigation.wheelZoom(e.deltaY,this.pointerLocation(e));
   };
-  private updateView(immediate=false,backing?:readonly number[]){if(this.view&&this.renderer){const size=backing??(this.renderer as unknown as {backend:{viewTransform?:Float32Array}}).backend.viewTransform??[this.canvas.width,this.canvas.height];this.renderer.setViewTransform(this.view.uniform(size[0]!,size[1]!));this.viewNotificationPending=!immediate;if(this.activeGuide)this.updateGuideOverlay();if(this.artworkGuideOverlay||this.artworkGuides.length||this.guidePreview)this.paintArtworkGuides();if(this.symmetry.mode!=='off'||this.symmetryOverlay)this.updateSymmetryOverlay();if(this.selectionRect)this.updateSelectionOverlay();if(this.editPointer!==null||this.editGesture?.pointEdit||this.editGesture?.referencePoint)this.updateEditStrokeOutline();if(this.artworkPreview)this.positionDocumentOverlay(this.artworkPreview);if(this.fillGesturePreview)this.positionDocumentOverlay(this.fillGesturePreview);if(this.maskInspection)this.positionDocumentOverlay(this.maskInspection);if(this.layerOutline)this.positionDocumentOverlay(this.layerOutline);if(immediate)this.onStateChanged('view-command');}}
+  private updateView(immediate=false,backing?:readonly number[]){if(this.view&&this.renderer){const size=backing??(this.renderer as unknown as {backend:{viewTransform?:Float32Array}}).backend.viewTransform??[this.canvas.width,this.canvas.height];this.renderer.setViewTransform(this.view.uniform(size[0]!,size[1]!));this.viewNotificationPending=!immediate;if(this.activeGuide)this.updateGuideOverlay();if(this.artworkGuideOverlay||this.artworkGuides.length||this.guidePreview)this.paintArtworkGuides();if(this.symmetry.mode!=='off'||this.symmetryOverlay)this.updateSymmetryOverlay();if(this.selectionRect)this.updateSelectionOverlay();if(this.editPointer!==null||this.editGesture?.pointEdit||this.editGesture?.referencePoint)this.updateEditStrokeOutline();if(this.movingFrame)this.positionDocumentOverlay(this.movingFrame);if(this.artworkPreview)this.positionDocumentOverlay(this.artworkPreview);if(this.fillGesturePreview)this.positionDocumentOverlay(this.fillGesturePreview);if(this.maskInspection)this.positionDocumentOverlay(this.maskInspection);if(this.layerOutline)this.positionDocumentOverlay(this.layerOutline);if(immediate)this.onStateChanged('view-command');}}
   get viewState(){return this.view?.state??null;}
   restoreView(state:SavedCanvasView){this.view?.restore(state);this.updateView(true);}
   documentToScreen(point:Point){return this.view?.screen(point)??point;}
@@ -815,7 +831,7 @@ export class BrushSurface{
     canvas.style.width=width+'px';canvas.style.height=height+'px';
     canvas.getContext('2d')?.putImageData(image,0,0);
     if(!this.artworkPreview)this.inputViewport.append(canvas);
-    this.artworkPreview=canvas;this.positionDocumentOverlay(canvas);
+    canvas.style.backgroundColor='transparent';this.artworkPreview=canvas;this.positionDocumentOverlay(canvas);
     this.setArtworkPreviewReplacement(replacement);
     if(!hadPreview)this.onStateChanged();
   }
@@ -840,7 +856,7 @@ export class BrushSurface{
     // Style-only update: never alter layer data, GPU tiles, revision or history.
     this.syncLayerStyles();
   }
-  private positionDocumentOverlay(overlay:HTMLCanvasElement){
+  private positionDocumentOverlay(overlay:HTMLElement){
     if(!this.view)return;
     const ox=Number(overlay.dataset.docX??0),oy=Number(overlay.dataset.docY??0);
     const origin=this.view.screen({x:ox,y:oy}),x=this.view.screen({x:ox+1,y:oy}),y=this.view.screen({x:ox,y:oy+1});
@@ -1212,6 +1228,11 @@ export class BrushSurface{
       const strokePreset=preset.blend==='erase'||this.colorOpacity===1?preset:
         {...preset,opacity:preset.opacity*this.colorOpacity};
       this.activeStrokeId=this.session.begin(strokePreset,0,context,this.target.surfaceId,true,mask);if(this.reservation)this.pendingStrokeIds.set(this.reservation,this.activeStrokeId);if(attempt){attempt.acceptedAt=performance.now();attempt.id=this.activeStrokeId;}this.handoffAccepted++;const s=this.sample(e);this.session.accept(s);this.session.predictions([]);this.pointer=e.pointerId;
+      if(mask){
+        try{this.positionDocumentOverlay(this.feedback.start(mask,strokePreset,this.inputViewport,s));}
+        catch{this.feedback.clear();}
+      }
+      else this.feedback.clear();
       this.artworkGuideOverlay?.querySelector('[data-ruler-handles]')?.setAttribute('display','none');
       if(this.artworkGuideOverlay){this.artworkGuideOverlay.style.opacity='.45';if(this.activeGuide?.ellipse)this.paintArtworkGuides();}
       this.strokeSymmetry=!e.shiftKey&&this.symmetry.mode!=='off'&&(preset.blend!=='erase'||this.symmetry.erase)?this.symmetry:null;
@@ -1286,6 +1307,7 @@ export class BrushSurface{
       const sample=this.sample(events[i]!);
       actual.push(sample);this.session.accept(sample,i===events.length-1);
     }
+    if(this.strokeMask)this.feedback.add(actual);
     if(this.holdStroke&&actual.length){
       const samples=this.holdStroke.samples;
       samples.push(...actual.map(sample=>({x:sample.x,y:sample.y})));
@@ -1338,7 +1360,7 @@ export class BrushSurface{
         try{comparison(record,fromZoom,toZoom);}catch{/* The optional chart cannot affect drawing. */}
       });
     }:undefined;
-    if(mask){void this.finishMaskedStroke(session,target,mask,seamless,release,symmetry,hold,report);return;}
+    if(mask){this.feedback.stop();void this.finishMaskedStroke(session,target,mask,seamless,release,symmetry,hold,report);return;}
     if(!reservation)return;
     if(hold)this.heldReservations.set(reservation,hold);
     const promise=session.end(release?{...release,origin:'release'}:null),trace={id:strokeId!,upAt,readyMs:performance.now()-upAt} as (typeof this.handoffTraces)[number];if(this.traceHandoff){this.handoffTraces.push(trace);if(this.handoffTraces.length>1200)this.handoffTraces.shift();}const uiAt=performance.now();this.onStateChanged();trace.uiStateMs=performance.now()-uiAt;trace.readyMs=performance.now()-upAt;
@@ -1490,6 +1512,7 @@ export class BrushSurface{
     const touch=this.editGesture?.pointEdit?.touch;
     if(touch?.has(e.pointerId)){
       touch.end(e.pointerId,true);
+      this.editGesture?.cancel?.();
       if(!touch.active()){this.touchOutline=undefined;this.updateEditStrokeOutline();}
       return;
     }
@@ -1530,7 +1553,7 @@ export class BrushSurface{
       if(!this.disposed)this.status('中断した線を取り消しました。');
     }
   }
-  private async cancelStroke(){this.interruptedStroke=null;this.endCorrectionHold();const id=this.activeStrokeId;if(this.reservation){this.handoff?.cancel(this.reservation);this.pendingStrokeIds.delete(this.reservation);if(!this.handoff?.pending)this.pendingBranch=false;this.reservation=null;}this.pointer=null;
+  private async cancelStroke(){this.feedback.stop();this.interruptedStroke=null;this.endCorrectionHold();const id=this.activeStrokeId;if(this.reservation){this.handoff?.cancel(this.reservation);this.pendingStrokeIds.delete(this.reservation);if(!this.handoff?.pending)this.pendingBranch=false;this.reservation=null;}this.pointer=null;
     if(this.artworkGuideOverlay){this.artworkGuideOverlay.style.opacity='1';this.paintArtworkGuides();}
     this.strokeSymmetry=null;this.clearSymmetryStrokePreview();if(this.symmetryOverlay||this.symmetry.mode!=='off'){this.clearSymmetryCursor();this.updateSymmetryOverlay();}this.target=null;this.wrapOrigin=null;this.activeGuide=null;this.pendingPerspectiveHeading=null;this.updateGuideOverlay();this.strokeMask=null;this.activeStrokeId=null;this.finishing=true;this.onStateChanged();try{this.session?.predictions([]);await this.session?.cancel();}catch{this.status('描画を取り消せませんでした。');}finally{if(id!==null)this.renderer?.clearSeamlessPreviews(id);this.renderer?.setSeamlessPreview(false);this.finishing=false;this.onStateChanged();}}
   private frame=(now:number)=>{if(this.disposed)return;this.lastFrameAt=now;this.session?.frame(now);if(this.viewNotificationPending){this.viewNotificationPending=false;this.onStateChanged('view');}const pressure=!!(this.renderer as any)?.backend.previewPressure;if(pressure!==this.previewPressureShown){this.previewPressureShown=pressure;if(pressure)this.status('表示処理が混み合っています。入力を保持して線の確定を優先しています。');else if(!this.handoffFault&&!this.historySyncing)this.status('描画を続けられます。');this.onStateChanged();}
@@ -1995,5 +2018,5 @@ export class BrushSurface{
   get performanceDiagnostics(){const r=this.renderer as any;return {...this.renderer?.performanceSummary(),handoff:{inputAttempts:this.traceHandoff?this.inputAttempts:[],accepted:this.handoffAccepted,rejected:this.handoffRejected,pendingLogical:this.handoff?.pending??0,pendingGpu:this.gpuFinishes.size,pendingEntries:this.handoff?.diagnostics,historyVisibility:this.historyTraces,protectionQueue:this.protectionQueueLength,fault:this.handoffFault,traces:this.traceHandoff?this.handoffTraces:[]},frameState:{lastFrameAt:this.lastFrameAt,disposed:this.disposed,operationMode:this.operationMode,pointer:this.pointer,finishing:this.finishing,historySyncing:this.historySyncing,inputBarrier:this.inputBarrier,pendingRawCount:this.session?.pendingRawCount??0,formalCommands:r?.document.count??0,inflight:r?.inflight,viewPending:r?.viewPending,navigationActive:r?.navigationActive,navigationUntil:r?.navigationUntil,guardPreparing:r?.guardPreparing,overlayViewPending:!!r?.overlayViewPending,overlayPending:r?.proxy?.pending.size,overlayFinalizations:r?.proxy?.finalizations.size,viewFence:!!r?.backend.viewFence,viewSubmission:!!r?.backend.viewSubmission,cancellingStroke:!!r?.cancellingStroke,needsFrame:r?.needsFrame,jobs:r?.document.jobs.length,presentationHeld:r?.backend.presentationHeld,glFence:!!r?.backend.fence,pending:!!r?.backend.pending,errors:r?.errors,sessionErrors:this.session?.errors},checkpoint:{...this.checkpointMetrics},strokeReplayFallbacks:this.historyReplayFallbacks,fullDocumentRebuilds:this.session?.fullDocumentRebuilds??0,fullReplayStrokes:this.session?.fullReplayStrokes??0,cancelledStrokeCount:this.session?.cancelledStrokeCount??0,projectionRestoreMode:this._projectionRestoreMode};}
   get interacting(){return !!this.navigation?.touching||this.busy;}
   get initializationError(){return this._initializationError;}get backendSelection(){return this.renderer?.info.selection??null;}get backend(){return String(this.renderer?.info.backend??'未取得');}get rendererDesynchronized(){return Boolean(this.renderer?.info.desynchronized);}get rendererAlpha(){return Boolean(this.renderer?.info.alpha);}get rendererPremultipliedAlpha(){return Boolean(this.renderer?.info.premultipliedAlpha);}get rendererArtworkAlpha(){return Boolean(this.renderer?.info.artworkAlpha);}get presentationOpaque(){return Boolean(this.renderer?.info.presentationOpaque);}get presentationMode(){return this.backend==='canvas2d'?'canvas2d':'worker-images';}get presentationAlpha(){return this.renderer?.info.alpha??null;}get presentationDesynchronized(){return this.renderer?.info.desynchronized??null;}get presentationFrames(){return this.presentedFrames;}get presentationLastAt(){return this.lastPresentedAt;}get projectionRestoreMs(){return this._projectionRestoreMs;}get projectionRestoreMode(){return this._projectionRestoreMode;}get projectionCacheRevision(){return this._projectionCacheRevision;}get browserPredictionSamples(){return this.session?.browserPredictions??0;}get brushName(){return this.preset?.name??'未選択';}get brushId(){return this.preset?.id??'未選択';}get blendMode(){return this.preset?.blend??'normal';}get eraserType(){return this.preset?.id==='foundation-hard-eraser'?'hard':this.preset?.id==='foundation-soft-eraser'?'soft':this.preset?.blend==='erase'?'erase':null;}get brushSize(){return this.preset?.size??0;}get historyPatchHits(){return this.session?.historyPatchHits??0;}get historyReplayFallbacks(){return this.session?.historyReplayFallbacks??0;}get busy(){return this.inputActive||this.hasPendingStrokes;}
-  destroy(){this.endCorrectionHold();this.clearSymmetryStrokePreview();this.showArtworkPreview(null);this.showFillGesturePreview(null);this.artworkGuideOverlay?.remove();cancelAnimationFrame(this.symmetryFrame);this.symmetryOverlay?.remove();this.cancelLayerPickHold();void this.showLayerOutline(null);this.setCanvasEditGesture(null);this.setMaskInspection();this.activeGuide=null;this.selectionRect=null;this.updateSelectionOverlay();this.updateGuideOverlay();this.resizeObserver?.disconnect();this.densityMedia?.removeEventListener('change',this.densityChanged);this.navigation?.dispose();this.navigation=null;this.disposed=true;cancelAnimationFrame(this.frameId);this.abort.abort();if(this.renderer)this.renderer.onPresentation=null;this.session?.destroy();}
+  destroy(){this.feedback.clear();this.showMovingFrame(null);this.endCorrectionHold();this.clearSymmetryStrokePreview();this.showArtworkPreview(null);this.showFillGesturePreview(null);this.artworkGuideOverlay?.remove();cancelAnimationFrame(this.symmetryFrame);this.symmetryOverlay?.remove();this.cancelLayerPickHold();void this.showLayerOutline(null);this.setCanvasEditGesture(null);this.setMaskInspection();this.activeGuide=null;this.selectionRect=null;this.updateSelectionOverlay();this.updateGuideOverlay();this.resizeObserver?.disconnect();this.densityMedia?.removeEventListener('change',this.densityChanged);this.navigation?.dispose();this.navigation=null;this.disposed=true;cancelAnimationFrame(this.frameId);this.abort.abort();if(this.renderer)this.renderer.onPresentation=null;this.session?.destroy();}
 }

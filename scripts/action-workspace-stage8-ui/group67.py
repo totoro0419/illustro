@@ -22,7 +22,7 @@ def check(browser,url,width,height):
     def changed(prior):
         expect(l('[data-revision-id]').first).not_to_have_attribute('data-revision-id',prior)
         wait(350)
-    def cmd(name):p.click('#studioContext [data-command="'+name+'"]')
+    def cmd(name):p.click('#studioSelection [data-command="'+name+'"]')
     def handles():
         return l('[data-canvas-handles] circle').evaluate_all('cs=>cs.map(c=>{const r=c.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})')
     def select(x,y,w,h):
@@ -58,6 +58,9 @@ def check(browser,url,width,height):
         p.click('#studioColor');wait(300);p.click('#colorOrbitPlane');wait(250)
         expect(l('#studioStroke')).to_be_visible()
         assert rev()==stroke
+        p.click('#studioStroke')
+        expect(l('#strokePage')).to_be_visible()
+        expect(l('#boxStack>.workspace-box:visible')).to_have_count(1)
         p.click('#undo');changed(stroke);expect(l('#studioStroke')).to_be_hidden()
         p.click('#redo');changed(initial);expect(l('#studioStroke')).to_be_visible()
         print('PASS pen, touch rejection, panel and stroke history')
@@ -76,6 +79,9 @@ def check(browser,url,width,height):
         x,y=[(a+b)/2 for a,b in zip(h[0],h[2])]
         touch('Start',(x,y));touch('Start',(x,y),(x+145,y))
         touch('Move',(x+30,y+40),(x+210,y+87));wait(250)
+        expect(l('#studioSelection [data-command=clear]')).to_be_visible()
+        expect(l('#boxStack>.workspace-box:visible')).to_have_count(1)
+        assert l('[data-drag-preview] canvas:last-child').evaluate("c=>c.style.transform.startsWith('matrix(')")
         assert abs(handles()[1][1]-handles()[0][1])>5
         touch('End');changed(copied)
         transformed=rev()
@@ -98,6 +104,12 @@ def check(browser,url,width,height):
         cmd('cutSelection');changed(current);p.click('#undo');wait(700);assert rev()==current
         print('PASS paste without selection, both destinations, copy, cut and undo')
         p.screenshot(path='evidence/selection-desktop.png')
+        p.click('#paint');wait(350)
+        mouse.move(410,360);mouse.down();mouse.move(580,430,steps=8)
+        expect(l('[data-selected-ink]')).to_be_visible()
+        mouse.up();changed(current)
+        cmd('clear');expect(l('#studioSelection')).to_be_hidden()
+        print('PASS dedicated pages, live transform, clipped ink and persistent clear')
         assert not errors,errors
     finally:
         if errors:print(errors)

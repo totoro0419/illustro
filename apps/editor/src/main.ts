@@ -2200,7 +2200,7 @@ function reflectRailTool(){
  updateContextBar();
 }
 function leaveCanvasTool(){
- if(activeCanvasTool==='transform'||activeCanvasTool==='move')transformPanel?.leave();
+ if(activeCanvasTool==='transform'||activeCanvasTool==='move'){transformPanel?.leave();transformPanel?.invalidate();}
  if(activeCanvasTool==='selection')c06Selection?.stop();
  if(activeCanvasTool==='smudge')wetTools?.stop();
  if(activeCanvasTool==='smartFill')fillPanel?.stop();
@@ -2222,7 +2222,11 @@ function openCanvasTool(id:string){
  const tools=byId('documentBoxBody'),panel=id==='move'?'transform':id;
  tools.dataset.activeToolPanel=panel;
  const details=tools.querySelector<HTMLDetailsElement>('[data-tool-panel="'+panel+'"]');
- if(details){details.open=true;details.scrollIntoView({block:'nearest'});}
+ if(details){
+   details.open=true;
+   if(panel==='selection'||panel==='transform')byId('boxStack').scrollTop=0;
+   else details.scrollIntoView({block:'nearest'});
+ }
  reflectRailTool();
  return Boolean(details);
 }
@@ -5214,6 +5218,11 @@ c06Selection=installSelectionWorkbench({
   }:null,
   onMaskChanged:mask=>{
     c06Clipboard.setSelectionMask(mask);
+    if((activeCanvasTool==='transform'||activeCanvasTool==='move')&&!geometryBusy){
+      transformPanel?.invalidate();
+      selectCanvasTool('selection',()=>c06Selection?.open());
+    }
+    studioRefresh?.();
     c06ClipboardUI?.refresh();
     // Free-form selection changes do not necessarily update BrushSurface.selectedRectangle.
     // Refresh the actual selection-mask action immediately.
@@ -6471,7 +6480,7 @@ function studioCommand(id:string){
    case 'detail':if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
     else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else {shellUi.openBox('brushBox');brushDetailPane.show(true);}break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
-   case 'stroke':void editStudioStroke().catch(studioFailure);break;
+   case 'stroke':showStrokePage();break;
    case 'export':showStudioExport();break;
    case 'eyedropper':activateEyedropper();break;
    case 'auto':case 'single':case 'cross':case 'loop':
@@ -6517,7 +6526,9 @@ function studioCommand(id:string){
    }
    case 'document':shellUi.openBox('documentBox');break;
    case 'clipboard':{
-     shellUi.openBox('documentBox');
+     if(activeCanvasTool!=='selection'){if(!openCanvasTool('selection'))break;c06Selection?.open();}
+     else shellUi.openBox('documentBox');
+     byId('documentBoxBody').dataset.activeToolPanel='selection';
      const panel=byId<HTMLDetailsElement>('clipboardOptions');
      if(panel){panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'start'}));}
      break;
@@ -6532,7 +6543,13 @@ function studioCommand(id:string){
    case 'pasteSelection':byId('c06Paste').click();break;
    case 'copySelection':byId('c06CopySelection').click();break;
    case 'cutSelection':byId('c06CutSelection').click();break;
-   case 'clear':c06Selection?.clear();break;
+   case 'clear':{
+     if(activeCanvasTool==='transform'||activeCanvasTool==='move'){
+       transformPanel?.invalidate();
+       studioCommand('paint');
+     }
+     c06Selection?.clear();break;
+   }
    case 'undoSelection':c06Selection?.undoSelection();break;
    case 'redoSelection':c06Selection?.redoSelection();break;
    case 'smudge':selectCanvasTool(id,()=>wetTools?.open());break;
@@ -6544,32 +6561,59 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
  read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
    parent:documentReady?controller.document.root.groupsForLayer(controller.selectedLayer.id).map(group=>group.name).join(' / '):'',
    target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
-   fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
+   selected:!!c06Selection?.active(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
 
 import {lineGuide,restyleStroke} from './interaction/lastResult';
-async function editStudioStroke(){
+const strokePage=document.createElement('section');
+strokePage.id='strokePage';strokePage.dataset.toolPanel='stroke';
+strokePage.innerHTML='<h3>この一筆</h3><output role="status"></output><button type="button" data-edit="color"><i class="current-color"></i>描画色に変更</button><label>濃さ<input type="range" min="0" max="100" step="1" data-unit="%" aria-label="この一筆の濃さ"></label>';
+const strokeDensity=strokePage.querySelector('input')!,strokeMessage=strokePage.querySelector('output')!;
+for(const [action,name,glyph] of [['separate','別レイヤーに分離','layers'],['guide','線から定規を作成','guide'],['brush','この筆を取り出す','brush']] as const){
+ const b=document.createElement('button');b.type='button';b.dataset.edit=action;b.innerHTML=icon(glyph)+name;strokePage.append(b);
+}
+byId('documentBoxBody').append(strokePage);
+let strokeBusy=false,displayedStroke:ReturnType<typeof readCurrentStroke>;
+function readCurrentStroke(){return surface?.correctionStroke;}
+function syncStrokePage(){
+ if(byId('documentBoxBody').dataset.activeToolPanel!=='stroke'||strokeBusy)return;
+ const line=readCurrentStroke();
+ if(displayedStroke!==line||!line){
+   displayedStroke=line;strokeMessage.textContent=line?controller.document.root.getLayer(line.layer).name:'編集できる一筆がありません';
+   strokeDensity.value=String(Math.round((line?.record.preset.opacity??1)*100));
+   strokeDensity.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+ for(const b of strokePage.querySelectorAll('button,input'))(b as HTMLButtonElement).disabled=!line;
+}
+function showStrokePage(){
+ if(!surface?.correctionStroke)return;
+ shellUi.openBox('documentBox');byId('documentBoxBody').dataset.activeToolPanel='stroke';
+ syncStrokePage();byId('boxStack').scrollTop=0;
+}
+async function applyStrokeEdit(action:string){
+ if(strokeBusy||!displayedStroke||displayedStroke!==readCurrentStroke()){syncStrokePage();return;}
+ strokeBusy=true;strokeMessage.textContent='反映中…';
+ try{
+   await editStudioStroke(action,Number(strokeDensity.value));strokeMessage.textContent=action==='separate'?'分離しました':'反映しました';
+ }catch(error){strokeMessage.textContent=error instanceof Error?error.message:String(error);}
+ finally{strokeBusy=false;syncStrokePage();}
+}
+strokePage.onclick=e=>{const action=(e.target as Element).closest('button')?.dataset.edit;if(action)void applyStrokeEdit(action);};
+strokeDensity.onchange=()=>void applyStrokeEdit('opacity');
+new MutationObserver(()=>requestAnimationFrame(syncStrokePage)).observe(byId('canvas'),{attributes:true,attributeFilter:['data-revision-id']});
+async function editStudioStroke(choice:string,density:number){
  const drawing=surface,source=drawing?.correctionStroke,doc=controller.document;
  if(!drawing||!source)throw Error('描いた直後の線で操作してください。');
  const {record,layer,revision}=source;
  const openedAt=doc.head;
  const current=()=>surface===drawing&&controller.document===doc&&drawing.correctionStroke===source&&doc.head===openedAt;
- const choice=await appChoose('この一筆',[
-  {value:'color',label:'描画色 '+hex(foreground.current)+' に変更'},
-  {value:'opacity',label:'濃さを変える'},{value:'separate',label:'別レイヤーへ分離'},
-  {value:'guide',label:'始点と終点から定規を作る'},{value:'brush',label:'筆を取り出す'},
- ]);
- if(!choice)return;
  if(!current())throw Error('対象の線が変わりました。');
  if(choice==='brush'){
    if(record.version!==3)throw Error('この形式の筆は取り出せません。');
    const pen=brushPresets.duplicate(structuredClone(record.foundation),record.foundation.name+'（一筆から）');
    refreshBrushCatalog(pen.id);shellUi.openBox('brushBox');return;
  }
- const opacity=choice==='opacity'?await appPrompt('一筆の濃さ（0〜100%）',String(Math.round(record.preset.opacity*100)),{
-   required:true,validate:t=>Number.isFinite(+t)&&+t>=0&&+t<=100?null:'0〜100の数値を入力してください。'
- }):null;
- if(choice==='opacity'&&opacity===null)return;
+ const opacity=choice==='opacity'?density:null;
  if(drawing.hasPendingStrokes){
    byId('status').textContent='線の反映を待っています…';
    await drawing.settleStrokes();

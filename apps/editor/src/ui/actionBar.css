@@ -520,3 +520,31 @@ body.studio #canvasArea #selectionOperations button{width:42px;height:44px;justi
 body.studio #canvasArea #selectionOperations button[aria-pressed=true]{color:var(--a-focus);background:var(--a-accent-soft)}
 body.studio #canvasArea #studioContext{max-width:100%;min-width:0;touch-action:pan-x}
 body.studio #canvasArea #studioContext button[data-command=duplicateSelection]::after{content:"+";font-size:14px;margin-left:-6px}
+
+/* Selection actions belong to the selection, independently of the current tool. */
+#studioSelection{display:flex;flex:none;min-width:0;max-width:100%;align-items:center;background:var(--a-surface);border-bottom:1px solid var(--a-border)}
+#studioSelection[hidden],body.studio #studioContext[hidden],.selection-combine:empty{display:none!important}
+#studioSelection .selection-track{display:flex;align-items:center;overflow-x:auto;min-width:0;flex:1;touch-action:pan-x;scrollbar-width:thin;overscroll-behavior:contain}
+body.studio #studioSelection button{display:grid;place-items:center;flex:0 0 42px;min-width:42px;height:44px;padding:0;border:0;border-radius:3px;background:transparent;position:relative}
+body.studio #studioSelection button[aria-pressed=true],body.studio #studioSelection button:hover:enabled{color:var(--a-focus);background:var(--a-accent-soft)}
+#studioSelection button span{display:none}
+#studioSelection button[data-command=duplicateSelection]::after{content:"+";position:absolute;right:4px;top:4px}
+body.studio #studioSelection>button{border-inline-start:1px solid var(--a-border);border-radius:0}
+#studioSelection svg{width:21px;height:21px}
+#documentBoxBody:not([data-active-tool-panel=stroke])>#strokePage{display:none}
+body.studio #rightDock[data-panel=documentBox]:has(#documentBoxBody:is([data-active-tool-panel=selection],[data-active-tool-panel=transform],[data-active-tool-panel=stroke])) #boxStack{
+  & > :not(:has(#documentBoxBody)),& > .workspace-box:has(#documentBoxBody) > .box-heading{display:none!important}
+  & #documentBoxBody{padding-block:4px}
+  & #documentBoxBody[data-active-tool-panel=stroke]>:not(#strokePage){display:none!important}
+}
+#strokePage{display:grid;gap:8px;padding:8px 4px}
+#strokePage h3{margin:0;font-size:15px}
+#strokePage output{font-size:12px;opacity:.8}
+body.studio #strokePage button[data-edit]{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:44px;background:transparent;border:0;border-bottom:1px solid var(--a-border);border-radius:0}
+#strokePage button svg,#strokePage button i{width:20px;height:20px}
+#strokePage label{display:flex;gap:12px;align-items:center;min-height:44px}
+#strokePage input{min-width:0;flex:1}
+.surface:has([data-drag-preview]) .c06-mask-preview{visibility:hidden}
+body.studio #documentBoxBody[data-active-tool-panel=selection]>.c06-selection-panel,
+body.studio #documentBoxBody[data-active-tool-panel=transform]>[data-edit-panel=transform]{margin-top:0;border-top:0}
+body.studio #documentBoxBody[data-active-tool-panel=transform] [data-transform-active] > output[role=status]{font-variant-numeric:tabular-nums}
