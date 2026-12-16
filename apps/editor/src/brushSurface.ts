@@ -286,27 +286,30 @@ export class BrushSurface{
         const title=document.createElementNS(ns,'title');
         title.textContent=spread?'軸の開きを変更':'格子全体を回転';dot.append(title);
       }
+      const snapped=selected&&this.rulerDrag?.snapped;
+      const rim=grid?(snapped?'#075fb5':'#359ace'):(snapped?'#ffb239':g.color??'#359ace');
+      const weight=selected?'3':'1.8';
       if(spread){
         const diamond=document.createElementNS(ns,'rect');
         const r=selected?10:9;
         diamond.setAttribute('x',String(x-r));diamond.setAttribute('y',String(y-r));
         diamond.setAttribute('width',String(2*r));diamond.setAttribute('height',String(2*r));
-        diamond.setAttribute('rx','3');diamond.setAttribute('fill','#16384b');
-        diamond.setAttribute('stroke',selected&&this.rulerDrag?.snapped?'#ffb239':'#fff');
-        diamond.setAttribute('stroke-width','1.6');
+        diamond.setAttribute('rx','3');diamond.setAttribute('fill','#fff');
+        diamond.setAttribute('stroke',rim);
+        diamond.setAttribute('stroke-width',weight);
         diamond.setAttribute('transform','rotate(45 '+x+' '+y+')');group.append(diamond);
         dot.setAttribute('opacity','0');
       }
       dot.setAttribute('cx',String(x));dot.setAttribute('cy',String(y));
       dot.setAttribute('r',selected?'12':'10');
-      dot.setAttribute('stroke',selected&&this.rulerDrag?.snapped?'#ffb239':g.color??'#359ace');
-      dot.setAttribute('stroke-width',selected?'3':'1.8');dot.setAttribute('fill',spread?'#16384b':'#fff');
+      dot.setAttribute('stroke',rim);
+      dot.setAttribute('stroke-width',weight);dot.setAttribute('fill','#fff');
       icon.setAttribute('transform','translate('+x+' '+y+')'+(resize?' rotate('+(g.angle+(i===2?90:0)+Math.atan2(v.screen({x:p.x+1,y:p.y}).y-y,v.screen({x:p.x+1,y:p.y}).x-x)*180/Math.PI)+')':''));
       icon.setAttribute('d',move?'M-6 0H6M0 -6V6M-4 -2L-6 0L-4 2M4 -2L6 0L4 2M-2 -4L0 -6L2 -4M-2 4L0 6L2 4':
         spread?'M-5 4L3 -5M-5 4H6M1 4A6 6 0 0 0 -1 0':
         grid?'M5 -1A5 5 0 1 0 4 3M5 -6V-1H0M-1 -1H1V1H-1Z':
         resize?'M-6 0H6M-3 -3L-6 0L-3 3M3 -3L6 0L3 3':'M5 0A5 5 0 1 0 3 4M5 -5V0H0');
-      icon.setAttribute('stroke',spread?'#fff':'#16384b');icon.setAttribute('stroke-width','1.5');icon.setAttribute('fill','none');
+      icon.setAttribute('stroke',grid?'#096aaf':'#16384b');icon.setAttribute('stroke-width','1.5');icon.setAttribute('fill','none');
       group.append(dot,icon);
     });
   }
