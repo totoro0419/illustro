@@ -101,7 +101,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
   const spacing=numberField(advanced,'線の間隔（px）',32,1,4096);
   const rx=numberField(advanced,'横の半径',120,1,8192,.1),ry=numberField(advanced,'縦の半径',72,1,8192,.1);
   const strength=numberField(advanced,'吸着の強さ（%）',100,0,100);
-  const range=numberField(advanced,'吸着範囲（0で無制限）',0,0,1024);
+
   const eraser=document.createElement('input');eraser.type='checkbox';labelledField(advanced,'消しゴムにも使う',eraser);
   const positions=['基準点','第2消失点','第3消失点'].map(label=>({
     x:numberField(advanced,label+' X',0,-100000,100000,.1),y:numberField(advanced,label+' Y',0,-100000,100000,.1)}));
@@ -127,11 +127,11 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     const perspective=g.kind.startsWith('perspective'),round=family(g.kind)==='ellipse';
     angle.parentElement!.hidden=perspective;
     spacing.parentElement!.hidden=family(g.kind)!=='grid';
-    rx.parentElement!.hidden=ry.parentElement!.hidden=range.parentElement!.hidden=!round;
+    rx.parentElement!.hidden=ry.parentElement!.hidden=!round;
     angle.value=String(g.angle);spacing.value=String(g.spacing);
     rx.value=String(g.rx);ry.value=String(g.kind==='circle'?g.rx:g.ry);
     opacity.value=String(Math.round((g.opacity??.45)*100));strength.value=String(g.strength*100);
-    range.value=String(g.range);eraser.checked=g.applyEraser;
+    eraser.checked=g.applyEraser;
     [g.origin,...g.vanishing].forEach((p,i)=>{
       const pos=positions[i]!;
       pos.x.value=String(p.x);pos.y.value=String(p.y);
@@ -143,7 +143,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     const g=current();if(!g)return;
     const [origin,...vanishing]=positions.map(p=>({x:p.x.valueAsNumber,y:p.y.valueAsNumber}));
     commit({...g,kind:family(g.kind)==='ellipse'?'ellipse':g.kind,origin:origin!,vanishing,angle:+angle.value,
-      rx:+rx.value,ry:+ry.value,spacing:+spacing.value,strength:+strength.value/100,range:+range.value,applyEraser:eraser.checked});
+      rx:+rx.value,ry:+ry.value,spacing:+spacing.value,strength:+strength.value/100,applyEraser:eraser.checked});
   };
   details.append(summary,advanced,button('次の一筆だけ吸着を解除',()=>drawing?.bypassNextGuide(),output),
     button('定規を削除',async()=>{

@@ -94,12 +94,20 @@ export function lockArtworkGuide(origin:Point,guides:readonly ArtworkGuide[],era
    const directions=axes(item);
    const score=(a:number)=>heading?Math.abs(Math.cos(a)*heading.x+Math.sin(a)*heading.y):0;
    const direction=directions.reduce((a,b)=>score(b)>score(a)?b:a);
-   const guide:LockedGuide|null=guides.length===1&&(family(item.kind)==='straight'||family(item.kind)==='grid')
+   let guide:LockedGuide|null=guides.length===1&&(family(item.kind)==='straight'||family(item.kind)==='grid')
      ?{origin,angle:direction,strength:1}:lockStraightGuide(origin,{
      enabled:item.enabled,angle:item.angle,strength:1,applyEraser:item.applyEraser,kind,
      x:center.x,y:center.y,rx:item.rx,ry:item.ry,step:item.spacing
    },eraser);
    if(!guide)continue;
+   // The saved ellipse defines aspect and tilt only. Scale once in its local frame.
+   if(guide.ellipse){
+     const {rx,ry}=guide.ellipse,c=Math.cos(guide.angle),s=Math.sin(guide.angle);
+     const dx=origin.x-center.x,dy=origin.y-center.y;
+     const scale=Math.hypot((dx*c+dy*s)/rx,(-dx*s+dy*c)/ry);
+     if(!scale)continue;
+     guide={...guide,ellipse:{rx:rx*scale,ry:ry*scale}};
+   }
    const snapped=snapToStraightGuide(origin,guide);
    const distance=Math.hypot(snapped.x-origin.x,snapped.y-origin.y);
    if(!perspective&&item.range>0&&distance>item.range)continue;

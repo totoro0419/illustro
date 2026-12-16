@@ -41,3 +41,20 @@ it('round trips old guides and new style fields without altering originals',()=>
   const reopened=CoreDocument.restore({snapshot,blockPayloads:doc.persistenceBlockPayloads(snapshot)});
   expect(reopened.root.artworkGuides).toEqual(list);
 });
+it('sets a fresh radius at pen down, then holds it throughout each circle',()=>{
+  const circle={...g,kind:'circle' as const,range:1};
+  for(const r of [30,180]){
+    const locked=lockArtworkGuide({x:r,y:0},[circle],false,null)!.guide;
+    expect(snapToStraightGuide({x:0,y:50},locked).y).toBeCloseTo(r);
+  }
+  expect(circle.rx).toBe(100);
+});
+it('keeps a tilted ellipse through the start with the saved aspect',()=>{
+  const ellipse={...g,kind:'ellipse' as const,angle:90,origin:{x:30,y:50}};
+  const start={x:-54,y:210};
+  const locked=lockArtworkGuide(start,[ellipse],false,null)!.guide;
+  expect(locked.ellipse!.rx).toBeCloseTo(200);
+  expect(locked.ellipse!.ry).toBeCloseTo(140);
+  expect(snapToStraightGuide(start,locked).x).toBeCloseTo(start.x);
+  expect(snapToStraightGuide(start,locked).y).toBeCloseTo(start.y);
+});

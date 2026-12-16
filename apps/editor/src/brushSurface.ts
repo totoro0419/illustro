@@ -277,17 +277,36 @@ export class BrushSurface{
     group.setAttribute('display',this.pointer===null?'inline':'none');
     handles(g,v.zoom).forEach((p,i)=>{
       const {x,y}=v.screen(p),selected=this.rulerDrag?.index===i;
+      const grid=family(g.kind)==='grid',spread=grid&&i===2;
       const resize=family(g.kind)==='ellipse'&&(i===1||i===2);
       const move=i===0||g.kind.startsWith('perspective');
       const dot=document.createElementNS(ns,'circle'),icon=document.createElementNS(ns,'path');
+      if(grid&&i>0){
+        dot.dataset.rulerAction=spread?'spread':'rotate';
+        const title=document.createElementNS(ns,'title');
+        title.textContent=spread?'軸の開きを変更':'格子全体を回転';dot.append(title);
+      }
+      if(spread){
+        const diamond=document.createElementNS(ns,'rect');
+        const r=selected?10:9;
+        diamond.setAttribute('x',String(x-r));diamond.setAttribute('y',String(y-r));
+        diamond.setAttribute('width',String(2*r));diamond.setAttribute('height',String(2*r));
+        diamond.setAttribute('rx','3');diamond.setAttribute('fill','#16384b');
+        diamond.setAttribute('stroke',selected&&this.rulerDrag?.snapped?'#ffb239':'#fff');
+        diamond.setAttribute('stroke-width','1.6');
+        diamond.setAttribute('transform','rotate(45 '+x+' '+y+')');group.append(diamond);
+        dot.setAttribute('opacity','0');
+      }
       dot.setAttribute('cx',String(x));dot.setAttribute('cy',String(y));
       dot.setAttribute('r',selected?'12':'10');
       dot.setAttribute('stroke',selected&&this.rulerDrag?.snapped?'#ffb239':g.color??'#359ace');
-      dot.setAttribute('stroke-width',selected?'3':'1.8');dot.setAttribute('fill','#fff');
+      dot.setAttribute('stroke-width',selected?'3':'1.8');dot.setAttribute('fill',spread?'#16384b':'#fff');
       icon.setAttribute('transform','translate('+x+' '+y+')'+(resize?' rotate('+(g.angle+(i===2?90:0)+Math.atan2(v.screen({x:p.x+1,y:p.y}).y-y,v.screen({x:p.x+1,y:p.y}).x-x)*180/Math.PI)+')':''));
       icon.setAttribute('d',move?'M-6 0H6M0 -6V6M-4 -2L-6 0L-4 2M4 -2L6 0L4 2M-2 -4L0 -6L2 -4M-2 4L0 6L2 4':
+        spread?'M-5 4L3 -5M-5 4H6M1 4A6 6 0 0 0 -1 0':
+        grid?'M5 -1A5 5 0 1 0 4 3M5 -6V-1H0M-1 -1H1V1H-1Z':
         resize?'M-6 0H6M-3 -3L-6 0L-3 3M3 -3L6 0L3 3':'M5 0A5 5 0 1 0 3 4M5 -5V0H0');
-      icon.setAttribute('stroke','#16384b');icon.setAttribute('stroke-width','1.5');icon.setAttribute('fill','none');
+      icon.setAttribute('stroke',spread?'#fff':'#16384b');icon.setAttribute('stroke-width','1.5');icon.setAttribute('fill','none');
       group.append(dot,icon);
     });
   }
@@ -324,10 +343,18 @@ export class BrushSurface{
     const origin=view.screen({x:0,y:0}),xUnit=view.screen({x:1,y:0}),yUnit=view.screen({x:0,y:1});
     const transform=`matrix(${xUnit.x-origin.x} ${xUnit.y-origin.y} ${yUnit.x-origin.x} ${yUnit.y-origin.y} ${origin.x} ${origin.y})`;
     const preview=!!this.guidePreview,geometry=this.guideGeometry;
+    const radii=this.pointer!==null?this.activeGuide?.ellipse:null;
+    const item=items[0]!;
+    const syncEllipse=()=>{
+      const curve=this.artworkGuideOverlay?.querySelector('ellipse');
+      if(!curve)return;
+      curve.setAttribute('rx',String(radii?.rx??item.rx));
+      curve.setAttribute('ry',String(radii?.ry??(item.kind==='circle'?item.rx:item.ry)));
+    };
     this.artworkGuideOverlay.dataset.artworkGuides=preview?'preview':'saved';
     if(geometry?.items===items&&geometry.width===root.width&&geometry.height===root.height&&geometry.preview===preview){
       this.artworkGuideOverlay.firstElementChild?.setAttribute('transform',transform);
-      this.paintRulerControls(this.artworkGuideOverlay,items[0]!);
+      syncEllipse();this.paintRulerControls(this.artworkGuideOverlay,items[0]!);
       return;
     }
     this.guideGeometry={items,width:root.width,height:root.height,preview};
@@ -344,11 +371,10 @@ export class BrushSurface{
       const {x,y}=item.origin,angle=item.angle*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
       const color=item.color??'#359ace';
       if(item.kind==='circle'||item.kind==='ellipse'){
-        const curve=document.createElementNS(ns,'polyline'),ry=item.kind==='circle'?item.rx:item.ry;
-        curve.setAttribute('points',Array.from({length:73},(_,index)=>{
-          const a=index*Math.PI/36,dx=Math.cos(a)*item.rx,dy=Math.sin(a)*ry,point={x:x+dx*c-dy*s,y:y+dx*s+dy*c};
-          return point.x+','+point.y;
-        }).join(' '));
+        const curve=document.createElementNS(ns,'ellipse');
+        curve.setAttribute('transform','translate('+x+' '+y+') rotate('+item.angle+')');
+        curve.setAttribute('rx',String(item.rx));
+        curve.setAttribute('ry',String(item.kind==='circle'?item.rx:item.ry));
         curve.setAttribute('vector-effect','non-scaling-stroke');curve.setAttribute('fill','none');curve.setAttribute('stroke',color);lines.append(curve);continue;
       }
       if(item.kind.startsWith('perspective')){
@@ -366,7 +392,7 @@ export class BrushSurface{
       }
     }
     lines.setAttribute('opacity',String(items[0]!.opacity??.45));
-    this.artworkGuideOverlay.replaceChildren(lines);
+    this.artworkGuideOverlay.replaceChildren(lines);syncEllipse();
     this.paintRulerControls(this.artworkGuideOverlay,items[0]!);
   }
   private symmetry:SymmetrySettings=DEFAULT_SYMMETRY;
@@ -1152,7 +1178,7 @@ export class BrushSurface{
         {...preset,opacity:preset.opacity*this.colorOpacity};
       this.activeStrokeId=this.session.begin(strokePreset,0,context,this.target.surfaceId,true,mask);if(this.reservation)this.pendingStrokeIds.set(this.reservation,this.activeStrokeId);if(attempt){attempt.acceptedAt=performance.now();attempt.id=this.activeStrokeId;}this.handoffAccepted++;const s=this.sample(e);this.session.accept(s);this.session.predictions([]);this.pointer=e.pointerId;
       this.artworkGuideOverlay?.querySelector('[data-ruler-handles]')?.setAttribute('display','none');
-      if(this.artworkGuideOverlay)this.artworkGuideOverlay.style.opacity='.45';
+      if(this.artworkGuideOverlay){this.artworkGuideOverlay.style.opacity='.45';if(this.activeGuide?.ellipse)this.paintArtworkGuides();}
       this.strokeSymmetry=!e.shiftKey&&this.symmetry.mode!=='off'&&(preset.blend!=='erase'||this.symmetry.erase)?this.symmetry:null;
       this.symmetryStrokePoints=this.strokeSymmetry?[{x:s.x,y:s.y}]:[];
       if(this.symmetry.mode!=='off'){this.updateSymmetryOverlay();this.trackSymmetryCursor(e);}
