@@ -1,4 +1,4 @@
-name: Stage 8 UI groups 1–4
+name: Stage 8 UI groups 1–5
 on:
   push:
     branches: [fix/action-workspace-stage8-ui]
@@ -42,6 +42,7 @@ jobs:
           cp -a apps/editor/dist/. "$RUNNER_TEMP/site/illustro/action-workspace-stage8-ui/"
           python -m http.server 8765 --directory "$RUNNER_TEMP/site" > evidence/server.log 2>&1 &
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ && break; sleep 1; done
+          python scripts/action-workspace-stage8-ui/group5.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group5.log
           python scripts/action-workspace-stage8-ui/group4.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group4.log
           python scripts/action-workspace-stage8-ui/group3.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group3.log
           python scripts/action-workspace-stage8-ui/group2.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group2.log
@@ -70,5 +71,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: stage8-ui-group1-${{ github.sha }}
+          name: stage8-ui-groups1-5-${{ github.sha }}
           path: evidence/

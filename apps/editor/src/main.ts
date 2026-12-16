@@ -3697,16 +3697,17 @@ function updateSeamlessSettings(){
 byId<HTMLInputElement>('seamless').onchange=updateSeamlessSettings;
 byId<HTMLSelectElement>('seamlessCount').onchange=updateSeamlessSettings;
 // C02 BRU-010: ruler changes affect the next stroke, not strokes already in progress.
-const automaticAngle=document.createElement('input');automaticAngle.type='checkbox';
-automaticAngle.id='autoGuideAngle';automaticAngle.checked=guidePreferences.kind==='straight'||!guidePreferences.enabled;
-const directionLabel=document.createElement('label');directionLabel.className='checkbox-line';
-directionLabel.append(automaticAngle,' 描く方向に合わせる');
+const directionMode=document.createElement('select');directionMode.id='guideDirectionMode';
+for(const [id,label] of [['free','自由な方向'],['snap','水平・垂直・斜めに吸着'],['fixed','指定した角度']])directionMode.add(new Option(label,id));
+directionMode.value=guidePreferences.kind==='straight'?(guidePreferences.directionMode??'snap'):guidePreferences.enabled?'fixed':'free';
+const directionLabel=document.createElement('label');
+directionLabel.append('直線の方向',directionMode);
 byId('guideEnabled').closest('label')!.after(directionLabel);
-automaticAngle.onchange=refreshGuideSettings;
-byId('guideAngle').addEventListener('input',()=>{automaticAngle.checked=false;});
+directionMode.onchange=refreshGuideSettings;
+byId('guideAngle').addEventListener('input',()=>{directionMode.value='fixed';});
 function refreshGuideSettings(){
  guidePreferences=normalizeGuideSettings({
-  ...(automaticAngle.checked?{kind:'straight' as const}:{}),
+  ...(directionMode.value!=='fixed'?{kind:'straight' as const,directionMode:directionMode.value==='snap'?'snap' as const:'free' as const}:{}),
   enabled:byId<HTMLInputElement>('guideEnabled').checked,
   angle:Number(byId<HTMLInputElement>('guideAngle').value),
   strength:Number(byId<HTMLInputElement>('guideStrength').value)/100,
@@ -6289,6 +6290,7 @@ const artworkGuideStore:Parameters<typeof installRulerPanel>[2]={
   })
 };
 rulerPanel=installRulerPanel(byId('documentBoxBody'),artworkActions,artworkGuideStore);
+document.addEventListener('illustro:ruler-canvas',()=>{if(document.body.classList.contains('workspace-sheet'))shellUi.close();});
 installArtworkPresets(byId('documentBoxBody'),artworkActions,artworkGuideStore);
 symmetryPanel=installSymmetryPanel(byId('documentBoxBody'),artworkActions,settings=>{
   if(!documentReady)return;
@@ -6458,8 +6460,8 @@ function studioCommand(id:string){
    case 'selection':beginDirectTool(id,()=>c06Selection?.open());break;
    case 'straight':{
      const enabled=byId<HTMLInputElement>('guideEnabled');
-     automaticAngle.checked=true;enabled.checked=!enabled.checked;
-     refreshGuideSettings();byId('status').textContent=enabled.checked?'描く方向に合わせて直線にします。':'直線定規を解除しました。';
+     enabled.checked=!enabled.checked;
+     refreshGuideSettings();byId('status').textContent=enabled.checked?'直線定規：'+directionMode.selectedOptions[0]?.textContent:'直線定規を解除しました。';
      document.querySelector('[data-command=straight]')?.setAttribute('aria-pressed',String(enabled.checked));
      break;
    }

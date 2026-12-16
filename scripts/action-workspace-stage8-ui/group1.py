@@ -86,7 +86,9 @@ def check(browser, url, width, height, touch):
         p.click("#closeLayerPage")
         expect(l("#layerPage")).to_be_hidden()
         p.click("#paint")
-        if touch and p.is_visible("#studioDismiss"):p.click("#studioDismiss")
+        if touch:
+            p.wait_for_function("!document.querySelector('#rightDock').getAnimations().some(a=>a.playState==='running')")
+            if p.is_visible("#studioDismiss"):p.click("#studioDismiss")
         for id in ["flipH","flipV"]:
             expect(l("#"+id)).to_be_visible()
             p.click("#"+id)
@@ -98,7 +100,9 @@ def check(browser, url, width, height, touch):
         p.click("#switchDrawingTool")
         expect(l("#paint")).to_have_attribute("aria-pressed","true")
         p.click("#paint")
-        if width<1100 and p.is_visible("#studioDismiss"):p.click("#studioDismiss")
+        if width<1100:
+            p.wait_for_function("!document.querySelector('#rightDock').getAnimations().some(a=>a.playState==='running')")
+            if p.is_visible("#studioDismiss"):p.click("#studioDismiss")
         canvas=l("#canvas")
         before=canvas.get_attribute("data-revision-id")
         r=l(".surface").bounding_box()

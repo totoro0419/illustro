@@ -36,7 +36,7 @@ import {wrappedCopies} from './seamlessStroke';
 import {DEFAULT_SYMMETRY,symmetryCopies,symmetryPoint,type SymmetrySettings} from './strokeSymmetry';
 import {buildSymmetricStrokes} from './runSymmetry';
 import {symmetryStrokePreview} from './symmetryStrokePreview';
-import {DEFAULT_GUIDE_SETTINGS,normalizeGuideSettings,lockStraightGuide,lockArtworkGuide,snapToStraightGuide,type GuideSettings,type LockedGuide} from './strokeGuide';
+import {DEFAULT_GUIDE_SETTINGS,normalizeGuideSettings,straightHeading,lockStraightGuide,lockArtworkGuide,snapToStraightGuide,type GuideSettings,type LockedGuide} from './strokeGuide';
 import {rectangleFromPoints,clampSelectionRect,type SelectionRect} from './strokeSelection';
 import {selectionAsLayerMask} from './artwork/selectionMask';
 import {applySelectedStroke,applySelectedStrokeTiles,writableRasterView} from './selection/brush';
@@ -56,7 +56,7 @@ type CanvasEditGesture=Readonly<{
   queueInputWhileBusy?:()=>boolean;
   /** At most once per animation frame while tracing a canvas interaction. */
   update?:(points:readonly MaskStrokePoint[])=>void;
-  pointEdit?:Readonly<{points:readonly MaskPoint[];edges?:readonly (readonly [number,number])[];fixed?:readonly boolean[];closed?:boolean;
+  pointEdit?:Readonly<{points:readonly MaskPoint[];edges?:readonly (readonly [number,number])[];fixed?:readonly boolean[];closed?:boolean;drawOutside?:boolean;
     segment?:(start:MaskPoint,end:MaskPoint,finish:boolean)=>void;
     translate?:(dx:number,dy:number,finish:boolean)=>void;
     geometry?:(index:number,point:MaskPoint)=>readonly MaskPoint[];
@@ -267,6 +267,7 @@ export class BrushSurface{
     const origin=view.screen({x:0,y:0}),xUnit=view.screen({x:1,y:0}),yUnit=view.screen({x:0,y:1});
     const transform=`matrix(${xUnit.x-origin.x} ${xUnit.y-origin.y} ${yUnit.x-origin.x} ${yUnit.y-origin.y} ${origin.x} ${origin.y})`;
     const preview=!!this.guidePreview,geometry=this.guideGeometry;
+    this.artworkGuideOverlay.dataset.artworkGuides=preview?'preview':'saved';
     if(geometry?.items===items&&geometry.width===root.width&&geometry.height===root.height&&geometry.preview===preview){
       this.artworkGuideOverlay.firstElementChild?.setAttribute('transform',transform);
       return;
@@ -318,6 +319,7 @@ export class BrushSurface{
   private symmetryFrame=0;
   private activeGuide:LockedGuide|null=null;
   private straightOrigin:Point|null=null;
+  private straightDirection:'free'|'snap'='snap';
   private pendingPerspectiveHeading:{origin:Point;eraser:boolean}|null=null;
   constructor(private canvas:HTMLCanvasElement,private controller:EditorController,private status:(text:string)=>void,private onCommitted:()=>void=()=>{},private onStateChanged:(reason?:'view'|'view-command'|'state')=>void=()=>{},private backendOverride:'auto'|'webgl2'|'webgpu'|null=null,private onSample:(rgba:readonly number[]|null,phase:'preview'|'commit'|'cancel',point:Point|null)=>void=()=>{}){}
   async initialize(){const target=this.controller.document.root;this.view=new CanvasView(target.width,target.height,document.body.classList.contains('canvas-viewport')?.94:1);
@@ -830,6 +832,7 @@ export class BrushSurface{
     }
     const path=this.editStrokeOutline.firstElementChild!;
     if(gesture.pointEdit){
+      this.editStrokeOutline.dataset.canvasHandles='true';
       const first=this.editPoints[0],last=this.editPoints.at(-1),handle=this.editPointIndex;
       const moving=handle===-1&&first&&last;
       const segment=handle===-1&&first&&last&&gesture.pointEdit.segment;
@@ -946,7 +949,9 @@ export class BrushSurface{
         this.editPointerType=e.pointerType;this.appendEditPoint(e);
         this.inputViewport.setPointerCapture(e.pointerId);this.updateEditStrokeOutline();return;
       }
-      if(e.pointerType!=='touch')return;
+      if(this.editGesture.pointEdit.drawOutside){
+        if(e.pointerType!=='touch'||this.fingerDrawing)this.setCanvasEditGesture(null);
+      }else if(e.pointerType!=='touch')return;
     }
     if(this.layerPick&&e.button===0){
       e.preventDefault();
@@ -1064,6 +1069,7 @@ export class BrushSurface{
       const picked=!bypass&&this.artworkGuides.length?lockArtworkGuide(guideOrigin,this.artworkGuides,preset.blend==='erase',this.preferredGuide):null;
       this.activeGuide=picked?.guide??lockStraightGuide(guideOrigin,this.guideSettings,preset.blend==='erase',bypass);
       this.straightOrigin=!picked&&this.activeGuide&&this.guideSettings.kind==='straight'?guideOrigin:null;
+      this.straightDirection=this.guideSettings.directionMode??'snap';
       if(this.straightOrigin&&this.activeGuide)this.activeGuide={...this.activeGuide,origin:guideOrigin};
       if(this.artworkGuides.length||bypass)this.onArtworkGuideTarget(picked?picked.name+'へ吸着（'+picked.distance.toFixed(1)+' px）':bypass?'この一筆は吸着を解除':'作品の定規への吸着なし');
       this.updateGuideOverlay();
@@ -1124,8 +1130,7 @@ export class BrushSurface{
        const p=this.view.document(this.pointerLocation(e)),a=this.straightOrigin;
        const dx=p.x-(this.wrapOrigin?.x??0)-a.x,dy=p.y-(this.wrapOrigin?.y??0)-a.y;
        if(Math.hypot(dx,dy)*this.view.state.zoom<6)return;
-       const raw=Math.atan2(dy,dx),axis=Math.round(raw/(Math.PI/4))*Math.PI/4;
-       this.activeGuide={...this.activeGuide,angle:Math.abs(raw-axis)<Math.PI/28?axis:raw};
+       this.activeGuide={...this.activeGuide,angle:straightHeading(dx,dy,this.straightDirection)};
        this.straightOrigin=null;this.updateGuideOverlay();
      }
      if(this.pendingPerspectiveHeading&&this.view){
