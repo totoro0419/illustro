@@ -63,6 +63,13 @@ def check(browser,url,width,height,touch):
         else:
             p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+25,y+17,steps=5)
         expect(l('svg[data-artwork-guides=preview]')).to_be_visible()
+        # The handle preview is drawn on animation frames. Wait for the final
+        # dispatched movement, not the previous frame before releasing.
+        p.wait_for_function("""([x,y])=>{
+            const h=document.querySelector('svg[data-canvas-handles=true] circle');
+            if(!h)return false;const r=h.getBoundingClientRect();
+            return Math.abs(r.x+r.width/2-x)<3&&Math.abs(r.y+r.height/2-y)<3;
+        }""",arg=[x+25,y+17])
         moved=handles.first.bounding_box()
         assert moved and moved["x"]>origin["x"]+10,(origin,moved)
         p.screenshot(path=f"evidence/group5-drag-{width}x{height}.png")
@@ -78,7 +85,7 @@ def check(browser,url,width,height,touch):
         expect(l('svg[data-canvas-handles=true] circle')).to_have_count(3)
         p.wait_for_function("!document.querySelector('#rightDock').getAnimations().some(a=>a.playState==='running')")
         after=l('svg[data-canvas-handles=true] circle').first.bounding_box()
-        assert after and abs(after["x"]-moved["x"])<4 and abs(after["y"]-moved["y"])<4,(moved,after)
+        assert after and abs(after["x"]+after["width"]/2-x-25)<3 and abs(after["y"]+after["height"]/2-y-17)<3,(moved,after)
         # An ordinary stroke away from handles must immediately leave adjustment.
         canvas=l("#canvas");before=canvas.get_attribute("data-revision-id")
         r=l(".surface").bounding_box();x=r["x"]+r["width"]*.5;y=r["y"]+r["height"]*.5

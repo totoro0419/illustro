@@ -7,7 +7,7 @@ permissions:
   contents: write
 concurrency:
   group: stage8-ui-preview
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   verify-publish:
     runs-on: ubuntu-24.04
