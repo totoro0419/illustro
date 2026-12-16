@@ -43,7 +43,9 @@ Worker.prototype.postMessage=function(data,...rest){
  if(!seen.has(this)){
   seen.add(this)
   this.addEventListener('message',({data})=>{
+   if(data?.type==='document'&&data.prepared)add('preparedStamp',1)
    if(data?.type==='picture'&&data.pages?.length&&window.pointerup){
+    if(data.pages[0].swap)add('displaySwap',1)
     const end=window.pointerup,begin=window.pointerdown
     add('pictureUp',performance.now()-end)
     add('pictureDown',performance.now()-begin)
@@ -76,6 +78,7 @@ Worker.prototype.postMessage=function(data,...rest){
    this.removeEventListener('message',restored)
    const info=e.data.result?.performance?.publication
    if(info?.edgeHits!==undefined)add('cumulativeEdgeHits',info.edgeHits)
+   if(info?.residentTransfersSkipped!==undefined)add("cumulativeSkipped",info.residentTransfersSkipped)
   })
   add('patchSentUp',restoreAt-up)
   add('patchTiles',data.args.patch.tiles.length)

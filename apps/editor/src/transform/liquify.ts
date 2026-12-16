@@ -24,11 +24,14 @@ export function makeLiquifyStroke(mode:LiquifyStroke['mode'],radius:number,stren
 export function liquifyMapping(strokes:readonly LiquifyStroke[]){
   const cells=new Map<string,Dab[]>(),protection=new Map<string,Dab[]>();
   const key=(x:number,y:number)=>Math.floor(x/bucketSize)+','+Math.floor(y/bucketSize);
+  const bounds={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
   let cellsUsed=0;
   for(const stroke of strokes){
     for(let i=0;i<stroke.points.length;i++){
       const p=stroke.points[i]!,previous=stroke.points[i-1]??p;
       const r=stroke.radius*Math.max(.2,Math.sqrt(p.pressure)),dx=p.x-previous.x,dy=p.y-previous.y;
+      bounds.left=Math.min(bounds.left,p.x-r);bounds.top=Math.min(bounds.top,p.y-r);
+      bounds.right=Math.max(bounds.right,p.x+r);bounds.bottom=Math.max(bounds.bottom,p.y+r);
       const scale=Math.min(1,r*.25/Math.max(1,Math.hypot(dx,dy)));
       const dab={x:p.x,y:p.y,dx:dx*scale,dy:dy*scale,r,amount:stroke.strength*p.pressure,mode:stroke.mode};
       const map=stroke.mode==='protect'||stroke.mode==='unprotect'?protection:cells;
@@ -89,5 +92,5 @@ export function liquifyMapping(strokes:readonly LiquifyStroke[]){
     }
     return null;
   };
-  return {inverse,forward,coverage};
+  return {inverse,forward,coverage,bounds};
 }

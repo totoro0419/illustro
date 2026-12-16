@@ -272,6 +272,7 @@ let imageLinkPanel:ReturnType<typeof installImageLinkPanel>|undefined;
 let surface:BrushSurface|null=null,historyPending=false,undoCount=0,redoCount=0,blockedHistoryGhostClicks=0,selectedTool:'brush'|'eraser'|'eyedropper'='brush',lastDrawingTool:'brush'|'eraser'='brush',lastBrushPresetId='foundation-g-pen',lastEraserPresetId='foundation-hard-eraser',documentReady=false,lastQueuedRevision:string|null=null,recoveryCandidates:readonly Candidate[]=[];
 const CHECKPOINT_OPERATION_INTERVAL=12,CHECKPOINT_IDLE_MS=800;
 let projectionCheckpointTimer:number|null=null,projectionCheckpointBusy=false,checkpointOpsSinceLast=0,checkpointNeedsFullSeed=true,lastCheckpointAt:number|null=null;
+let checkpointRevision:RevisionId|undefined;
 let checkpointOperations:SemanticOperation[]=[];let checkpointCancelled=0;const checkpointErrors:Array<{at:string;message:string}>=[];let qaRefreshTimer:number|null=null;
 function scheduleQaRefresh(){if(qaRefreshTimer!==null)return;qaRefreshTimer=window.setTimeout(()=>{qaRefreshTimer=null;updateQa();},250);}
 let persistenceState:PersistenceState|null=null;
@@ -1808,14 +1809,18 @@ async function createProjectionCheckpoint(){
   if(persistence.state.saving||historyPending||geometryBusy||surface.interacting){scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
   const activeSurface=surface,revisionId=controller.document.head,operations=checkpointOperations.slice(),fullSeed=checkpointNeedsFullSeed;projectionCheckpointBusy=true;
   try{
-    const delta=await activeSurface.captureProjectionDelta(revisionId,fullSeed?undefined:operations);
-    if(surface===activeSurface&&controller.document.head===revisionId&&!activeSurface.busy&&await persistence.storeProjectionDelta(delta)&&surface===activeSurface){
+    const delta=await activeSurface.captureProjectionDelta(revisionId,fullSeed?undefined:operations,checkpointRevision);
+    if(surface===activeSurface&&controller.document.head===revisionId&&!activeSurface.busy&&await persistence.storeProjectionDelta(delta,true)&&surface===activeSurface){
+      checkpointRevision=revisionId;
+      // A second edit may have requested a full seed during the disk write.
+      // Keep that request and its dirty records until the new head is durable.
+      if(controller.document.head!==revisionId){checkpointNeedsFullSeed=true;return;}
       checkpointOperations.splice(0,operations.length);checkpointOpsSinceLast=checkpointOperations.length;checkpointNeedsFullSeed=false;lastCheckpointAt=Date.now();
       thumbnailRepairSkipped.delete(controller.document.root.documentId+':'+revisionId);
       if(app.inert)scheduleThumbnailRepair(100);
     }
   }catch(error){const message=error instanceof Error?error.message:String(error);if(message.includes('stale'))checkpointCancelled++;else{
-    if(message==='Projection checkpoint needs a full seed')checkpointNeedsFullSeed=true;
+    if(message==='Projection checkpoint needs a full seed'){checkpointNeedsFullSeed=true;checkpointRevision=undefined;}
     checkpointErrors.push({at:new Date().toISOString(),message});if(checkpointErrors.length>12)checkpointErrors.shift();
   }}finally{
     projectionCheckpointBusy=false;
@@ -1823,7 +1828,7 @@ async function createProjectionCheckpoint(){
     updateQa();
   }
 }
-function resetCheckpointTracking(){checkpointOperations=[];checkpointOpsSinceLast=0;checkpointNeedsFullSeed=true;lastCheckpointAt=null;if(projectionCheckpointTimer!==null){clearTimeout(projectionCheckpointTimer);projectionCheckpointTimer=null;}}
+function resetCheckpointTracking(){checkpointRevision=undefined;checkpointOperations=[];checkpointOpsSinceLast=0;checkpointNeedsFullSeed=true;lastCheckpointAt=null;if(projectionCheckpointTimer!==null){clearTimeout(projectionCheckpointTimer);projectionCheckpointTimer=null;}}
 function queueLatestCommit(){
   const handoff=controller.lastPersistenceHandoff;if(!handoff||handoff.resultRevisionId===lastQueuedRevision)return;lastQueuedRevision=handoff.resultRevisionId;
   inputFreezeTrace?.mark('save-prepare:start');persistence.noteCommit(controller.document,handoff);inputFreezeTrace?.mark('save-prepare:end');if(controller.document.head!==handoff.resultRevisionId)persistence.noteNavigation(controller.document);const revision=controller.document.revision(handoff.resultRevisionId),operations=revision.command?.operations??[];noteCheckpointOperations(operations);
@@ -6416,7 +6421,7 @@ if(perfMode){
                     exportMs:lastExport?.totalMs??null,encodeMs:lastExport?.encodeMs}),
   probe:()=>surface?.handoffProbe(),
   isDrawingBusy:()=>surface?.busy??false,
-  checkpoint:(fullSeed=false)=>{if(fullSeed)checkpointNeedsFullSeed=true;return createProjectionCheckpoint();},
+  checkpoint:(fullSeed=false)=>{if(fullSeed){checkpointNeedsFullSeed=true;checkpointRevision=undefined;}return createProjectionCheckpoint();},
   capture:async()=>{if(!surface)throw new Error('No document');const before=surface.performanceDiagnostics,delta=await surface.captureProjectionDelta(controller.document.head),after=surface.performanceDiagnostics;return {replace:delta.replace,tiles:delta.tiles.length,bytes:delta.tiles.reduce((n,t)=>n+t.pixels.byteLength,0),before,after};},
   exportCorners:async()=>{
     const doc=controller.document,originalBlocks=doc.canonicalRasterBytes,bitmap=await createImageBitmap((await exportImage(captureExport(doc),'png')).blob);

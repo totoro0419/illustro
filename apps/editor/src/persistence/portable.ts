@@ -53,10 +53,10 @@ export function appendPortableCapabilitySections(snapshot:CorePersistenceSnapsho
 /** Verify the complete file through the normal semantic restore path before writing it. */
 export async function encodeVerifiedPortableFile(input:Parameters<typeof encodeIllustroFile>[0]){
   const bytes=await encodeIllustroFile(input);
-  // This verification is read-only and discards the restored document. Borrow
+  // Validate the complete snapshot without constructing a tile store. Borrow
   // the encoded section views rather than copying the entire output again.
   const decoded=await decodeIllustroFile(bytes,{knownRequiredTypes:KNOWN_REQUIRED_TYPES,borrowSectionBytes:true});
-  openDecodedPortableDocument(decoded);
+  readPortable(decoded,true);
   return bytes;
 }
 
@@ -65,6 +65,10 @@ export async function openPortableDocument(bytes:Uint8Array):Promise<PortableOpe
 }
 
 export function openDecodedPortableDocument(decoded:DecodedPortableFile):PortableOpenResult{
+  return readPortable(decoded,false)!;
+}
+
+function readPortable(decoded:DecodedPortableFile,verifyOnly:boolean):PortableOpenResult|null{
   const coreSections=[...decoded.sections.values()].filter(s=>s.descriptor.type===CORE_TYPE);if(coreSections.length!==1||coreSections[0]?.descriptor.id!==CORE_SECTION)throw new Error('exactly one core document section is required');
   let rawSnapshot:unknown;try{rawSnapshot=JSON.parse(textDecoder.decode(coreSections[0].bytes));}catch{throw new Error('malformed core document section');}
   validateM05SemanticDependencies(rawSnapshot);
@@ -79,8 +83,10 @@ export function openDecodedPortableDocument(decoded:DecodedPortableFile):Portabl
   const expectedBlockSections=new Set<string>();
   for(const item of snapshot.blocks as readonly {id:string}[]){const id=blockSectionId(item.id),section=decoded.sections.get(id);if(!section||section.descriptor.type!==BLOCK_TYPE||!section.descriptor.required)throw new Error('required raster block section missing');blocks.set(item.id,section.bytes);expectedBlockSections.add(id);}
   for(const section of decoded.sections.values())if(section.descriptor.type===BLOCK_TYPE&&!expectedBlockSections.has(section.descriptor.id))throw new Error('orphan raster block section');
-  const document=CoreDocument.restore({snapshot:rawSnapshot,blockPayloads:blocks});
-  let selectedLayerId=document.root.rootLayerIds[0];const editor=decoded.sections.get(EDITOR_SECTION);
+  const options={snapshot:rawSnapshot,blockPayloads:blocks};
+  const document=verifyOnly?null:CoreDocument.restore(options);
+  const root=document?.root??CoreDocument.validateSnapshot(options);
+  let selectedLayerId=root.rootLayerIds[0];const editor=decoded.sections.get(EDITOR_SECTION);
   let selection:SelectionRect|null=null;
   let legacyEditorState:PortableOpenResult['legacyEditorState'];
   if(editor){
@@ -89,13 +95,13 @@ export function openDecodedPortableDocument(decoded:DecodedPortableFile):Portabl
     let extraLegacyFields:string[]=[];
     try{
       const rawState=JSON.parse(textDecoder.decode(editor.bytes));
-      state=readEditorState(rawState,document.root.width,document.root.height);
+      state=readEditorState(rawState,root.width,root.height);
       if(state.sourceVersion===1&&rawState&&typeof rawState==='object'&&!Array.isArray(rawState)){
         extraLegacyFields=Object.keys(rawState).filter(key=>key!=='version'&&key!=='selectedLayerId');
       }
     }catch(error){throw new Error('編集状態を読み込めません。'+(error instanceof Error?error.message:''));}
     if(editor.descriptor.type!==('editor.state.v'+state.sourceVersion))throw new Error('編集状態の版が一致しません。');
-    if(state.selectedLayerId&&document.root.hasLayer(state.selectedLayerId as LayerId))selectedLayerId=state.selectedLayerId as LayerId;
+    if(state.selectedLayerId&&root.hasLayer(state.selectedLayerId as LayerId))selectedLayerId=state.selectedLayerId as LayerId;
     selection=state.selection;
     if(state.sourceVersion===1)legacyEditorState={version:1,notices:[
       '旧形式には選択範囲の保存欄がありません。保存されていない選択範囲は復元できません。',
@@ -105,10 +111,11 @@ export function openDecodedPortableDocument(decoded:DecodedPortableFile):Portabl
     legacyEditorState={version:0,notices:['旧形式には編集対象レイヤーと選択範囲の保存欄がありません。開いた時の描画先は先頭のレイヤーです。']};
   }
   if(!selectedLayerId)throw new Error('opened document has no selectable layer');
-  const preview=decoded.sections.get('render-preview'),previewImage=preview&&preview.descriptor.type==='render.preview.png.v1'&&!preview.descriptor.required&&isPngPreview(preview.bytes)?preview.bytes.slice():undefined;
+  const preview=decoded.sections.get('render-preview'),previewImage=!verifyOnly&&preview&&preview.descriptor.type==='render.preview.png.v1'&&!preview.descriptor.required&&isPngPreview(preview.bytes)?preview.bytes.slice():undefined;
   const optionalSections:PortableSectionInput[]=[];
   for(const {descriptor,bytes:sectionBytes} of decoded.sections.values()){if(descriptor.id===CORE_SECTION||descriptor.id===EDITOR_SECTION||descriptor.type===BLOCK_TYPE||descriptor.id===EDITABLE_AFFINE_SECTION&&descriptor.type===EDITABLE_AFFINE_TYPE||descriptor.id===PARTIAL_RASTER_SECTION&&descriptor.type===PARTIAL_RASTER_TYPE||descriptor.type==='render.cache.index.v1'||descriptor.type==='render.cache.layer.v1'||descriptor.type==='render.cache.index.v2'||descriptor.type==='render.cache.tile.v2'||(descriptor.id==='render-preview'&&descriptor.type==='render.preview.png.v1'))continue;if(descriptor.required)throw new Error('unknown required section');
-    optionalSections.push(Object.freeze({id:descriptor.id,type:descriptor.type,required:false,codec:descriptor.codec,bytes:sectionBytes.slice(),descriptorExtras:descriptor.extras}));}
+    if(!verifyOnly)optionalSections.push(Object.freeze({id:descriptor.id,type:descriptor.type,required:false,codec:descriptor.codec,bytes:sectionBytes.slice(),descriptorExtras:descriptor.extras}));}
+  if(!document)return null;
   const preserved=Object.freeze({manifestExtras:decoded.manifest.extras,optionalSections:Object.freeze(optionalSections)});
   return Object.freeze({document,selectedLayerId,selection,preserved,generationId:decoded.manifest.generationId,snapshotRevisionId:decoded.manifest.snapshotRevisionId as RevisionId,...(legacyEditorState?{legacyEditorState}:{}),...(previewImage?{previewImage}:{})});
 }

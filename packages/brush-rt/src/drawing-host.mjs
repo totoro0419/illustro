@@ -13,12 +13,20 @@ export class DrawingHost {
   const abort=()=>host.destroy();
   abortSignal?.addEventListener('abort',abort,{once:true});
   try{
-   // Both workers own separate GPU resources. They can initialize in parallel:
-   // presenting a raster does not require the drawing worker's GPU selection.
-   // The previous sequential startup waited for two pipeline compilations.
-   const drawingInit=host.call('init',{width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,options,canonicalUrl,diagnostics,timeOrigin:performance.timeOrigin});
-   host.presentation.postMessage({method:'init',width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend});
-   const [state]=await Promise.all([drawingInit,host.presentationReady]);
+   const mode=new URLSearchParams(location.search).get('engine'),unified=mode!=='split';
+   const state=await host.call('init',{width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,options,canonicalUrl,diagnostics,timeOrigin:performance.timeOrigin,unified,directGroups:mode==='direct'});
+   host.unified=state.info.unified;
+   if(host.unified)host.display.backend.readViewport=()=>host.call('readViewport');
+   if(state.info.directGroups){
+    host.stampSupported=true;
+    host.presentationResolve();
+   }else{
+    host.presentation=new Worker(presentationUrl,{type:'module'});
+    host.presentation.onmessage=host.receiveDisplay;
+    host.presentation.onerror=e=>{host.presentationReject(Error(e.message));host.fault(e.message);};
+    host.presentation.postMessage({method:'init',width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,retainedOnly:host.unified});
+    await host.presentationReady;
+   }
    if(abortSignal?.aborted||host.disposed)throw Error('Cancelled canvas initialization');
    host.update(state);return host;
   }catch(error){host.destroy();throw error;}
@@ -33,10 +41,10 @@ export class DrawingHost {
   this.pendingDocumentInstall=Promise.resolve();
   this.preferRetainedDocument=false;
   this.canvas=canvas;this.context=canvas.getContext('bitmaprenderer');if(!this.context)throw Error('ImageBitmap presentation unavailable');this.uploadSamples=[];this.viewportScene=new ViewportScene(canvas);
-  this.presentation=new Worker(presentationUrl,{type:'module'});this.presentationRequests=new Map;this.presentationRequestId=0;this.presentationVersion=0;this.preciseWaiters=[];this.uncoveredVersion=0;this.pendingCoverage=new Map;this.pendingRetirements=new Map;
+  this.presentation=null;this.presentationRequests=new Map;this.presentationRequestId=0;this.presentationVersion=0;this.preciseWaiters=[];this.uncoveredVersion=0;this.pendingCoverage=new Map;this.pendingRetirements=new Map;
   this.display={backend:{readViewport:()=>new Promise((resolve,reject)=>{const request=++this.presentationRequestId;this.presentationRequests.set(request,{resolve,reject,read:true});this.presentation.postMessage({method:'read',request});})}};
   this.presentationReady=new Promise((resolve,reject)=>{this.presentationResolve=resolve;this.presentationReject=reject;});
-  this.presentation.onmessage=({data:m})=>{
+  this.receiveDisplay=({data:m})=>{
    if(this.disposed){m.bitmap?.close();for(const t of m.tiles??[])t.bitmap.close();return;}
    if(m.type==='ready'){this.stampSupported=!!m.stampSupported;this.presentationResolve();return;}
    if(m.type==='fault'){this.presentationReject(Error(m.error));this.fault(m.error);return;}
@@ -63,7 +71,8 @@ export class DrawingHost {
      request?.resolve({accepted:current});
     };
     if(!accepted){for(const t of m.tiles)t.bitmap.close();complete();return;}
-    if(this.inputFirstProbe&&!this.pendingCoverage.get(m.version)?.covered){
+    if(m.swap){this.documentPresentation.swap();complete();return;}
+    if(m.retain||this.inputFirstProbe&&!this.pendingCoverage.get(m.version)?.covered){
      // Avoid a long sequence of bitmap uploads on the touch event thread.
      // Each group is exact. ACK only after all groups are installed.
      this.pendingDocumentInstall=this.pendingDocumentInstall.then(async()=>{
@@ -73,7 +82,7 @@ export class DrawingHost {
        this.presentationRequests.delete(m.request);request?.resolve({accepted:false});
        return;
       }
-      const applied=await this.documentPresentation.applyCooperatively(m.tiles,()=>!this.disposed&&m.epoch===this.epoch&&m.version>=this.documentVersion);
+      const applied=await this.documentPresentation.applyCooperatively(m.tiles,()=>!this.disposed&&m.epoch===this.epoch&&m.version>=this.documentVersion,m.retain);
       complete(applied);
      }).catch(error=>{
       const request=this.presentationRequests.get(m.request);
@@ -121,10 +130,11 @@ export class DrawingHost {
     }else m.bitmap.close();
     this.onPresentation?.({kind:'display-image',at:performance.now(),accepted});
    }
-  };this.presentation.onerror=e=>{this.presentationReject(Error(e.message));this.fault(e.message);};
+  };
   this.worker=new Worker(url,{type:'module'});this.requests=new Map;this.requestId=0;this.sequence=0;this.epoch=0;this.hiddenStrokeIds=new Set;this.layers=new Map;this.localFaults=[];this.errors=[];this.info={};this.completions=[];this.document={jobs:{length:0},count:0};this.backend={canvas,tiles:new Map,viewTransform:null,read:key=>this.read(key),readViewport:()=>this.call('readViewport'),readTiles:requests=>this.call('readTiles',requests)};
   this.proxy={prepare:p=>this.send('prepare',p),setEnabled:value=>this.send('overlayEnabled',value),invalidate:()=>this.send('overlayInvalidate'),pending:{size:0},finalizations:{size:0},footprints:{size:0}};this.session=new DrawingSessionPort(this);this.worker.onmessage=({data:m})=>{
    if(this.disposed){closePicture(m);return;}if(m.state)this.update(m.state);
+   if(m.type==='image'){this.receiveDisplay({data:m});return;}
    if(m.type==='picture'){this.picture(m).catch(e=>this.fault(e.message));return;}if(m.type==='fault'){this.fault(m.message);return;}
    const request=this.requests.get(m.request);if(!request)return;this.requests.delete(m.request);if(m.error)request.reject(Error(m.error));else request.resolve(m.result);
   };this.worker.onerror=e=>this.fault(e.message||'Drawing worker failed');this.worker.onmessageerror=()=>this.fault('Drawing worker message could not be decoded');
@@ -151,7 +161,8 @@ export class DrawingHost {
    if(covered)for(const id of m.retired)this.pendingRetirements.set(id,m.sequence);
    const request=++this.presentationRequestId;
    const shown=new Promise((resolve,reject)=>this.presentationRequests.set(request,{resolve,reject}));
-   this.presentation.postMessage({method:'tiles',retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
+   if(m.directGroups)this.receiveDisplay({data:{type:'document',tiles:m.pages,epoch:m.epoch,version:m.sequence,request}});
+   else this.presentation.postMessage({method:'tiles',stage:m.stage,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
    await shown;
    if(this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.send('pictureAck',{sequence:m.sequence,accepted:false});return;}
    // Seamless and reference views have no retained-paper fallback; they must
@@ -162,7 +173,8 @@ export class DrawingHost {
    }
   }
   for(const id of m.retired){if(this.pendingRetirements.has(id))continue;const layer=this.layers.get(id);layer?.element.remove();this.layers.delete(id);}
-  const originX=this.canvas.offsetLeft,originY=this.canvas.offsetTop;
+  // Do not force layout of newly installed groups unless an ink overlay needs positioning.
+  const originX=m.layers.length?this.canvas.offsetLeft:0,originY=m.layers.length?this.canvas.offsetTop:0;
   for(const data of m.layers){let layer=this.layers.get(data.id);if(!layer){const element=document.createElement('canvas');element.className='illustro-stroke-overlay';element.setAttribute('aria-hidden','true');Object.assign(element.style,{position:'absolute',pointerEvents:'none',transformOrigin:'0 0',background:'transparent',aspectRatio:'auto'});layer={element,context:element.getContext('2d',{alpha:true})};if(!layer.context){element.remove();data.bitmap.close();this.fault('Transparent stroke preview Canvas2D unavailable');continue;}const next=[...this.layers].filter(([id])=>id>data.id).sort(([a],[b])=>a-b)[0]?.[1];if(next)next.element.before(element);else ([...this.layers].sort(([a],[b])=>a-b).at(-1)?.[1].element??this.canvas).after(element);this.layers.set(data.id,layer);}
    layer.view=data.view;layer.rect=data.rect;layer.scale=data.scale;layer.polygon=data.polygon;layer.smooth=data.smooth;
    if(layer.element.width!==data.width)layer.element.width=data.width;
@@ -173,7 +185,7 @@ export class DrawingHost {
    layer.context.drawImage(data.bitmap,left,top);data.bitmap.close();
    const [x,y]=data.rect;Object.assign(layer.element.style,{left:originX+x+'px',top:originY+y+'px',width:layer.element.width/data.scale+'px',height:layer.element.height/data.scale+'px',display:this.hiddenStrokeIds.has(data.id)?'none':'block',clipPath:'polygon('+data.polygon.map(p=>(p.x-x)+'px '+(p.y-y)+'px').join(',')+')'});
   }
-  this.retireOverlays(this.presentationVersion);this.reproject();this.send('pictureAck',{sequence:m.sequence,accepted:true});this.onPresentation?.({kind:'picture',at:performance.now(),sequence:m.sequence});
+  this.retireOverlays(this.presentationVersion);this.reproject();this.send('pictureAck',{sequence:m.sequence,accepted:true,retained:!!(m.retain&&this.documentPresentation.prior)});this.onPresentation?.({kind:'picture',at:performance.now(),sequence:m.sequence});
  }
  waitPrecise(version,epoch){
   if(this.presentationVersion>=version)return Promise.resolve(true);
@@ -215,7 +227,7 @@ export class DrawingHost {
    // No Worker messages, GPU calls or await on the live gesture path.
    this.viewportScene.move(view);
   }else{
-   this.reproject();this.presentation.postMessage({method:'view',view});
+   this.reproject();if(!this.unified)this.presentation?.postMessage({method:'view',view});
    this.send('view',view);this.syncVisibility();
   }
   (this.viewSamples??=[]).push(0);
@@ -231,7 +243,7 @@ export class DrawingHost {
   this.viewportScene.baseView=null;
   try{this.reproject();}finally{this.viewportScene.baseView=base;}
   this.viewportScene.complete();this.syncVisibility();
-  if(view){this.presentation.postMessage({method:'view',view});this.send('view',view);}
+  if(view){if(!this.unified)this.presentation?.postMessage({method:'view',view});this.send('view',view);}
  }
  setSurfaceStack(keys){this.send('stack',keys);}
  setSurfaceStyles(styles){this.send('styles',styles);}
@@ -250,7 +262,7 @@ export class DrawingHost {
  performanceSummary(){const samples=this.viewSamples??[],sorted=[...samples].sort((a,b)=>a-b);return {...(this.summary??{}),viewTransforms:samples.length,viewComputeP95Ms:sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:null,displayWorker:this.presentationMetrics??null,retainedDocumentTiles:this.documentPresentation?.tiles.size??0,retainedDocumentGroups:this.documentPresentation?.tiles.size??0,deferredStrokePictures:this.pendingRetirements.size,retainedDocumentBytes:this.documentPresentation?.bytes??0};}
  frame(){return false;}
  async inspect(){const state=await this.call('inspect');this.update(state);return state;}
- destroy(){if(this.disposed)return;this.disposed=true;for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.pendingCoverage.clear();this.pendingRetirements.clear();this.worker.terminate();for(const request of this.requests.values())request.reject(Error('Drawing host disposed'));this.requests.clear();for(const l of this.layers.values())l.element.remove();this.layers.clear();this.documentPresentation?.destroy();this.presentation.terminate();this.viewportScene.destroy(this.canvas);for(const request of this.presentationRequests.values())request.reject(Error('Display host disposed'));this.presentationRequests.clear();}
+ destroy(){if(this.disposed)return;this.disposed=true;for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.pendingCoverage.clear();this.pendingRetirements.clear();this.worker.terminate();for(const request of this.requests.values())request.reject(Error('Drawing host disposed'));this.requests.clear();for(const l of this.layers.values())l.element.remove();this.layers.clear();this.documentPresentation?.destroy();this.presentation?.terminate();this.viewportScene.destroy(this.canvas);for(const request of this.presentationRequests.values())request.reject(Error('Display host disposed'));this.presentationRequests.clear();}
 }
 function closePicture(m){for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();}
 
@@ -268,11 +280,19 @@ export class DrawingSessionPort {
    selection={id:this.previewMaskId,width,height,...(reused?{}:{alpha})};
   }
   const id=this.id+1;this.id+=9;this.active={id,count:0,token:'stroke:'+id};
-  if(this.renderer.backend.viewTransform)this.renderer.send('view',this.renderer.backend.viewTransform);
+  // Normal unified navigation already forwarded this transform. Avoid
+  // drawing the blank viewport again ahead of the first dab.
+  const view=this.renderer.backend.viewTransform;
+  if(view&&(!this.renderer.unified||this.renderer.viewportScene.active||view[12]>.5||view[14]>.5))this.renderer.send('view',view);
   this.renderer.send('begin',{preset,fast,context,surfaceKey,id,showPreview:showPreview!==false,selection});
   return id;
  }
- accept(sample){if(!this.active)return;this.pending.push(sample);this.active.count++;this.rawAccepted++;}
+ accept(sample){
+  if(!this.active)return;
+  this.pending.push(sample);this.active.count++;this.rawAccepted++;
+  // Start the overlay in this input task. Batch subsequent points as before.
+  if(this.active.count===1&&this.renderer.unified){this.predicted=[];this.flush();}
+ }
  predictions(samples){this.predicted=samples;this.browserPredictions+=samples.length;}
  flush(){if(!this.active||!this.pending.length)return;this.renderer.send('samples',{samples:this.pending,predictions:this.predicted??[],prediction:this.prediction});this.pending=[];}
  frame(){this.flush();return this.renderer.frame();}
@@ -280,18 +300,48 @@ export class DrawingSessionPort {
   return this.renderer.call('end',{release,token:active.token}).then(record=>{if(record){this.recordIds.set(record,active.id);this.tokens.set(record,active.token);this.recordsByToken.set(active.token,record);}return record;}).finally(()=>this.pendingRawCount=Math.max(0,this.pendingRawCount-active.count));
  }
  token(record){const token=this.tokens.get(record);if(!token)throw Error('Unknown main-thread stroke');return token;}
- commitRecord(record,additional=[],surfaceKey='default'){const id=this.recordIds.get(record),ids=[id,...additional.map(item=>{const dx=item.commands[0][0]-record.commands[0][0],dy=item.commands[0][1]-record.commands[0][1];return id+(dx===0?0:dx>0?3:6)+(dy===0?0:dy>0?1:2);})];additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);this.recordIds.set(item,ids[i+1]);});this.renderer.send('commit',{token:this.token(record),additional,surfaceKey});return ids;}
- commitUndoneRecord(record,additional=[],surfaceKey='default'){additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);});this.renderer.send('commitUndone',{token:this.token(record),additional,surfaceKey});}
+ commitRecord(record,additional=[],surfaceKey='default'){this.indexed=null;const id=this.recordIds.get(record),ids=[id,...additional.map(item=>{const dx=item.commands[0][0]-record.commands[0][0],dy=item.commands[0][1]-record.commands[0][1];return id+(dx===0?0:dx>0?3:6)+(dy===0?0:dy>0?1:2);})];additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);this.recordIds.set(item,ids[i+1]);});this.renderer.send('commit',{token:this.token(record),additional,surfaceKey});return ids;}
+ commitUndoneRecord(record,additional=[],surfaceKey='default'){this.indexed=null;additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);});this.renderer.send('commitUndone',{token:this.token(record),additional,surfaceKey});}
  forgetStaged(record){this.renderer.send('forget',{token:this.token(record)});this.recordsByToken.delete(this.token(record));}
  discardUncommitted(record){return this.renderer.call('discardUncommitted',{token:this.token(record)});}
  cancel(){this.pending=[];this.active=null;return this.renderer.call('cancel');}
  discardRedo(){this.renderer.send('discardRedo');}
  setSurfaceStack(keys){this.renderer.setSurfaceStack(keys);}
- navigateDerived(steps){return this.renderer.call('navigate',steps.map(({record,...step})=>({...step,token:this.token(record)})));}
- async restore(entries,cache,geometry,patch){this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;
+ navigateDerived(steps){this.indexed=null;return this.renderer.call('navigate',steps.map(({record,...step})=>({...step,token:this.token(record)})));}
+ async restore(entries,cache,geometry,patch){
+  const prior=this.indexed;
+  const keepIndex=!!patch&&prior?.length===entries.length&&this.recordsByToken.size===entries.length&&
+   entries.every((e,i)=>e.cached&&e.record===prior[i].record&&this.recordsByToken.get('restored:'+i)===e.record&&
+    e.surfaceKey===prior[i].surfaceKey&&e.keys.length===prior[i].keys.length&&e.keys.every((key,j)=>key===prior[i].keys[j]));
+  this.indexed=null;
+  if(!keepIndex){this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;}
   // Uniform fill tiles need only one native RGBA word, including Undo.
   if(patch)patch={...patch,overlay:this.renderer.stampSupported?patch.overlay:undefined,tiles:patch.tiles.map(t=>t.solid===undefined?t:{key:t.key,solid:t.solid})};
-  const data=entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,token};});const state=await this.renderer.call('restore',{entries:data,cache,geometry,patch});this.id=state.session.id;this.renderer.update(state);
+  const data=keepIndex?[]:entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,token};});
+  // The worker must confirm that the inverse still owns these exact slots.
+  // A miss is non-mutating and retries with the authoritative payload.
+  const last=this.lastEdge;
+  let wire=patch;
+  if(patch&&last&&last.from===patch.to&&last.to===patch.from&&last.surfaceId===patch.surfaceId&&
+     patch.tiles.length<=128&&patch.tiles.some(t=>t.pixels)){
+    wire={...patch,resident:true,tiles:patch.tiles.map(t=>t.pixels?{key:t.key,resident:true}:t)};
+  }
+  this.lastEdge=null;
+  // Only prepare a candidate. The drawing worker must authorize these
+  // exact opaque runs before the display worker can publish anything.
+  const host=this.renderer;
+  if(wire?.overlay&&wire.to&&!wire.resident&&wire.tiles.length<=128&&host.unified&&host.presentation&&
+    !host.presentationRequests.size&&!host.viewportScene.active&&!(last&&last.to===wire.from&&last.from===wire.to)){
+   const stage=host.stageSequence=(host.stageSequence??0)+1;
+   wire={...wire,stage};
+   host.presentation.postMessage({method:'prepareStamp',stage,version:host.documentVersion,epoch:host.epoch,
+    keys:wire.tiles.map(t=>t.key),overlay:wire.overlay});
+  }
+  const send=payload=>this.renderer.call('restore',{entries:data,cache,geometry,patch:payload,keepIndex});
+  let state=await send(wire);
+  if(state.resend)state=await send(patch);
+  if(patch&&state.info.unified)this.lastEdge={from:patch.from,to:patch.to,surfaceId:patch.surfaceId};
+  this.indexed=keepIndex?prior:data;this.id=state.session.id;this.renderer.update(state);
  }
  destroy(){this.renderer.destroy();}
 }

@@ -13,7 +13,7 @@ import type {PersistenceHandoff} from './recovery';
 import {DocumentRoot,parseLayerColorTag,validateDocumentInfo,type DocumentInfo,type LayerNode} from './model';
 import {PagedMap} from './pagedMap';
 import {RasterSurfaceManifest,parseTileKey,type DirtyTileHint,type RasterSampleEncoding,type RasterSurfaceDescriptor,type RasterTileValue,type RasterMutationRef,type TileKey} from './raster/surface';
-import type {CanonicalTileStore,RasterBlockDescriptor} from './raster/store';
+import {validateInput,type CanonicalTileStore,type RasterBlockDescriptor} from './raster/store';
 
 export const CORE_PERSISTENCE_SCHEMA_VERSION=1 as const;
 const UUID_V4=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -63,8 +63,7 @@ export function parseCoreSnapshot(value:unknown,blockPayloads:ReadonlyMap<string
   for(const item of raw.blocks){const b=record(item,'block descriptor'),id=uuid(b.id,'block id') as BlockId;if(blockDescriptors.has(id))throw new Error('duplicate block descriptor');
     blockDescriptors.set(id,parseBlockDescriptor(b.descriptor));}
   if(blockPayloads.size!==blockDescriptors.size)throw new Error('block dependency set mismatch');
-  const storePayloads=new Map<BlockId,Uint8Array>();
-  for(const [id,descriptor] of blockDescriptors){const bytes=blockPayloads.get(id);if(!bytes)throw new Error('missing required block payload');validateBlockBytes(descriptor,bytes);storePayloads.set(id,bytes);}
+  for(const [id,descriptor] of blockDescriptors){const bytes=blockPayloads.get(id);if(!bytes)throw new Error('missing required block payload');validateInput({descriptor,bytes});}
   for(const key of blockPayloads.keys())if(!blockDescriptors.has(key as BlockId))throw new Error('unexpected block payload');
   if(!Array.isArray(raw.revisions)||raw.revisions.length===0||raw.revisions.length>MAX_REVISIONS)throw new Error('invalid revisions');
   const revisions:Revision<DocumentRoot>[]=[],revisionIds=new Set<RevisionId>(),operationKeys=new Set<string>(),documentIds=new Set<DocumentId>();
@@ -118,10 +117,23 @@ function serializeRevision(revision:Revision<DocumentRoot>,blockIds:Set<BlockId>
   return Object.freeze({id:revision.id,parentIds:Object.freeze([...revision.parentIds]),transactionId:revision.transactionId,root:serializeRoot(revision.root,blockIds),
     command:revision.command,commitStamp:revision.commitStamp?Object.freeze({writerEpochId:revision.commitStamp.writerEpochId,commitSequence:revision.commitStamp.commitSequence.toString()}):null,committedAt:revision.committedAt});
 }
+// A surface is immutable. Reuse both its entries and its dependency list
+// across snapshots; a new manifest gets its own cache entry.
+const serializedSurfaces=new WeakMap<object,{tiles:PersistedLayer['surface']['tiles'];ids:BlockId[]}>();
 function serializeRoot(root:DocumentRoot,blockIds:Set<BlockId>):PersistedRoot{
   const layers:PersistedLayer[]=[],seenSurfaces=new Set<string>(),entries=root.layers.entries();if(entries.length>MAX_LAYERS)throw new Error('too many layers');
   for(const [id,layer] of entries){if(seenSurfaces.has(layer.surface.descriptor.surfaceId))throw new Error('duplicate surface id');seenSurfaces.add(layer.surface.descriptor.surfaceId);
-    const tiles=layer.surface.tiles.entries().map(([key,value])=>{if(value.baseBlockId)blockIds.add(value.baseBlockId);return Object.freeze({key,value});});
+    let cached=serializedSurfaces.get(layer.surface);
+    if(!cached){
+      const ids:BlockId[]=[];
+      const tiles=Object.freeze(layer.surface.tiles.entries().map(([key,value])=>{
+        if(value.baseBlockId)ids.push(value.baseBlockId);
+        return Object.freeze({key,value});
+      }));
+      cached={tiles,ids};serializedSurfaces.set(layer.surface,cached);
+    }
+    for(const id of cached.ids)blockIds.add(id);
+    const tiles=cached.tiles;
     if(tiles.length>MAX_TILES_PER_ROOT)throw new Error('too many raster tiles');layers.push(Object.freeze({id,kind:'raster' as const,name:layer.name,visible:layer.visible,opacity:layer.opacity,locked:layer.locked,...(layer.baseColor?{baseColor:layer.baseColor}:{}),...(layer.implicitRaster?{implicitRaster:true}:{}),...(layer.colorTag?{colorTag:layer.colorTag}:{}),...(layer.positionLocked?{positionLocked:true}:{}),...(layer.contentLocked?{contentLocked:true}:{}),...(layer.alphaLocked?{alphaLocked:true}:{}),...(layer.clipSourceId?{clipSourceId:layer.clipSourceId}:{}),...(layer.vectorMask?{vectorMask:layer.vectorMask}:{}),...(layer.blend?{blend:layer.blend}:{}),...(layer.editable?{editable:layer.editable}:{}),...(layer.deformation?{deformation:layer.deformation}:{}),...(layer.lineRegions?{lineRegions:layer.lineRegions}:{}),...(layer.imageLink?{imageLink:layer.imageLink}:{}),
       surface:Object.freeze({descriptor:layer.surface.descriptor,tiles:Object.freeze(tiles)})}));}
   return Object.freeze({documentId:root.documentId,width:root.width,height:root.height,name:root.name,colorProfileId:root.colorProfileId,...root.metadata,
@@ -238,7 +250,6 @@ function validateMutationRefs(root:DocumentRoot,operationKeys:ReadonlySet<string
 }
 function parseOperationKey(value:unknown):OperationKey{const k=record(value,'operation key'),transactionId=uuid(k.transactionId,'operation transaction') as TransactionId,operationOrdinal=integer(k.operationOrdinal,'operation ordinal',0);if(operationOrdinal>0xffffffff)throw new Error('operation ordinal overflow');return Object.freeze({transactionId,operationOrdinal});}
 function parseBlockDescriptor(value:unknown):RasterBlockDescriptor{const d=record(value,'block descriptor'),sampleEncoding=d.sampleEncoding;if(!SAMPLE_ENCODINGS.has(sampleEncoding as RasterSampleEncoding))throw new Error('unsupported block encoding');return Object.freeze({sampleEncoding:sampleEncoding as RasterSampleEncoding,bounds:parseBounds(d.bounds)});}
-function validateBlockBytes(descriptor:RasterBlockDescriptor,bytes:Uint8Array){const channels=descriptor.sampleEncoding==='rgba.unorm8.v1'?4:descriptor.sampleEncoding==='rgba.unorm16.v1'?8:16,b=descriptor.bounds,expected=(b.x1-b.x0)*(b.y1-b.y0)*channels;if(bytes.byteLength!==expected)throw new Error('block byte length mismatch');}
 function parseBounds(value:unknown){const b=record(value,'bounds'),x0=integer(b.x0,'x0',0),y0=integer(b.y0,'y0',0),x1=integer(b.x1,'x1',0),y1=integer(b.y1,'y1',0);if(x1>x0&&y1>y0&&x1<=256&&y1<=256)return Object.freeze({x0,y0,x1,y1});throw new Error('invalid bounds');}
 function record(value:unknown,name:string):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('invalid '+name);return value as Record<string,unknown>;}
 function uuid(value:unknown,name:string){const s=text(value,name,1,64);if(!UUID_V4.test(s))throw new Error('invalid '+name);return s;}

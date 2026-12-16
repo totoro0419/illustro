@@ -114,6 +114,8 @@ function safeAdd(a:number,b:number,max:number){const n=a+b;if(!Number.isSafeInte
 function exactMagic(bytes:Uint8Array,offset:number,magic:Uint8Array,message:string){for(let i=0;i<magic.length;i++)if(bytes[offset+i]!==magic[i])throw new Error(message);}
 function equalBytes(a:Uint8Array,b:Uint8Array){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=(a[i]??0)^(b[i]??0);return diff===0;}
 async function hashSections(items:readonly {bytes:Uint8Array}[],accept:(index:number,digest:string)=>void){
+  // Scope sharing to this immutable encoding/decoding operation.
+  const seen=new WeakMap<Uint8Array,Promise<string>>();
   for(let start=0;start<items.length;){
     let end=start,total=0;
     while(end<items.length&&end-start<8){
@@ -121,7 +123,11 @@ async function hashSections(items:readonly {bytes:Uint8Array}[],accept:(index:nu
       if(end>start&&total+length>2*1024*1024)break;
       total+=length;end++;
     }
-    const hashes=await Promise.all(items.slice(start,end).map(item=>sha256Hex(item.bytes)));
+    const hashes=await Promise.all(items.slice(start,end).map(({bytes})=>{
+      const hit=seen.get(bytes);
+      if(hit)return hit;
+      const hash=sha256Hex(bytes);seen.set(bytes,hash);return hash;
+    }));
     hashes.forEach((digest,i)=>accept(start+i,digest));
     start=end;
   }

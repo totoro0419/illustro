@@ -33,6 +33,15 @@ export class CoreDocument{
        ...(info?.description?{description:info.description}:{}),...(info?.dpi?{dpi:info.dpi}:{})});
     this.defaultRasterLayerId=id;this.historyValue=new RevisionHistory(root,this.idsValue,now);
   }
+  // Same descriptor, byte and revision validation as restore. Verification
+  // never reads pixels, so no private copies in a temporary tile store.
+  static validateSnapshot(options:CoreRestoreOptions){
+    const ids=options.ids??cryptoIdFactory;
+    const parsed=parseCoreSnapshot(options.snapshot,options.blockPayloads,ids);
+    const root=RevisionHistory.hydrate(parsed.history,ids).current.root;
+    bytesPerPixel(root.getLayer(parsed.defaultRasterLayerId).surface.descriptor.sampleEncoding);
+    return root;
+  }
   static restore(options:CoreRestoreOptions){return new CoreDocument(options);}
   get root(){return this.historyValue.current.root;}get head(){return this.historyValue.head;}get revisionCount(){return this.historyValue.count;}get currentRevision(){return this.historyValue.current;}
   get canUndo(){return this.historyValue.canUndo;}
@@ -115,6 +124,9 @@ export class CoreDocument{
   }
   persistenceBlockPayloads(snapshot:CorePersistenceSnapshotV1){return blockPayloadsForSnapshot(snapshot,this.storeValue);}
   captureRecoveryPacket(handoff:PersistenceHandoff):CoreRecoveryPacketV1{return captureCoreRecoveryPacket(this.historyValue.snapshot(),this.storeValue,handoff);}
+  *blockTransfers(state:CoreRecoveryPacketV1|CorePersistenceSnapshotV1){
+    for(const block of state.blocks)yield this.storeValue.transferCopy(block.id as never);
+  }
   recoveryBlockPayloads(packet:CoreRecoveryPacketV1){const out=new Map<string,Uint8Array>();for(const block of packet.blocks)out.set(block.id,this.storeValue.readCopy(block.id as never));return out;}
   operationsTo(revisionId:RevisionId=this.head){
     const commands:Command[]=[],visiting=new Set<RevisionId>();
@@ -178,8 +190,8 @@ export class CoreDocument{
     const out=new Uint8Array(root.width*root.height*4),T=CANONICAL_TILE_SIZE;if(layer.baseColor==='white')out.fill(255);
     for(const [key,value] of layer.surface.tiles.entries()){if(!value.baseBlockId)continue;const [tx,ty]=parseTileKey(key);
       if(tx<0||ty<0||tx*T>=root.width||ty*T>=root.height)continue;
-      const b=this.storeValue.readCopy(value.baseBlockId),copyW=Math.min(T,root.width-tx*T),copyH=Math.min(T,root.height-ty*T);
-      for(let row=0;row<copyH;row++)out.set(b.subarray(row*T*4,(row*T+copyW)*4),((ty*T+row)*root.width+tx*T)*4);
+      const copyW=Math.min(T,root.width-tx*T),copyH=Math.min(T,root.height-ty*T);
+      this.storeValue.copyRGBA(value.baseBlockId,out,ty*T*root.width+tx*T,root.width,0,copyW,copyH);
     }return out;
   }
   /** Lossless sparse renderer tiles for a materialized baseline.
@@ -193,25 +205,21 @@ export class CoreDocument{
     if(canonical%size!==0)throw new Error('unsupported sparse seed tile size');
     for(const [key,value] of layer.surface.tiles.entries()){
       if(!value.baseBlockId)continue;
+      const [tileX,tileY]=parseTileKey(key),left=tileX*canonical,top=tileY*canonical;
+      if(left<0||top<0||left>=root.width||top>=root.height)continue;
+      if(onlyKeys&&![0,1].some(dy=>[0,1].some(dx=>onlyKeys.has(`${tileX*2+dx},${tileY*2+dy}`))))continue;
       if(value.mutations.length){
         // Reuse callers may omit pending blocks and read their final pixels
         // from the renderer. Ordinary snapshot readers still reject them.
         if(mode===true)continue;
         if(mode!=='replay')throw new Error('strict raster materialization pending');
       }
-      const [tileX,tileY]=parseTileKey(key),left=tileX*canonical,top=tileY*canonical;
-      if(left<0||top<0||left>=root.width||top>=root.height)continue;
-      if(onlyKeys&&![0,1].some(dy=>[0,1].some(dx=>onlyKeys.has(`${tileX*2+dx},${tileY*2+dy}`))))continue;
-      const block=this.storeValue.readCopy(value.baseBlockId);
       for(let dy=0;dy<canonical&&top+dy<root.height;dy+=size)
         for(let dx=0;dx<canonical&&left+dx<root.width;dx+=size){
           const outputKey=((left+dx)/size)+','+((top+dy)/size);
           if(onlyKeys&&!onlyKeys.has(outputKey))continue;
           const pixels=new Uint8Array(size*size*4),width=Math.min(size,root.width-left-dx),height=Math.min(size,root.height-top-dy);
-          for(let row=0;row<height;row++)pixels.set(
-            block.subarray(((dy+row)*canonical+dx)*4,((dy+row)*canonical+dx+width)*4),
-            row*size*4
-          );
+          this.storeValue.copyRGBA(value.baseBlockId,pixels,0,size,dy*canonical+dx,width,height);
           const words=new Uint32Array(pixels.buffer);
           let k=0;
           while(k<words.length&&!words[k])k++;
@@ -220,11 +228,41 @@ export class CoreDocument{
     }
     return out;
   }
+  /** Adjacent materialized revisions, including after cache eviction/reopen.
+   * Never substitute a base for a tile with a pending stroke. */
+  rasterTransition(from:RevisionId,to:RevisionId=this.head){
+    const a=this.revision(from),b=this.revision(to);
+    const change=b.parentIds[0]===from?b:a.parentIds[0]===to?a:null;
+    if(!change||a.root.width!==b.root.width||a.root.height!==b.root.height)return;
+    const ops=change.command?.operations;
+    if(!ops||ops.length!==1||ops[0]?.kind!=='layer.snapshot')return;
+    const id=ops[0].targetEntityIds[0];
+    if(!id||!a.root.hasLayer(id)||!b.root.hasLayer(id))return;
+    const before=a.root.getLayer(id),after=b.root.getLayer(id),surfaceId=after.surface.descriptor.surfaceId;
+    if(surfaceId!==before.surface.descriptor.surfaceId||before.baseColor||after.baseColor||
+      after.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')return;
+    const keys=new Set<string>(),old=before.surface.tiles,next=after.surface.tiles;
+    for(const key of new Set([...old.entries(),...next.entries()].map(([k])=>k))){
+      const x=old.get(key),y=next.get(key);
+      if(x===y)continue;
+      if(y?.mutations.length)return;
+      if(!x?.mutations.length&&x?.baseBlockId===y?.baseBlockId)continue;
+      const [u,v]=parseTileKey(key);
+      if(u<0||v<0)return;
+      for(let j=2*v;j<2*v+2&&128*j<b.root.height;j++)
+        for(let i=2*u;i<2*u+2&&128*i<b.root.width;i++)keys.add(i+','+j);
+      if(keys.size>256)return;
+    }
+    if(!keys.size)return;
+    const known=new Map(this.readBaseRasterTiles(id,to,false,keys).map(t=>[t.key,t.pixels]));
+    const blank=new Uint8Array(128*128*4);
+    return {from,to,surfaceId,tiles:[...keys].map(key=>known.has(key)?{key,pixels:known.get(key)!}:{key,pixels:blank,solid:0})};
+  }
   getTileValue(layerId:LayerId,tileX:number,tileY:number){return this.root.getLayer(layerId).surface.getValue(tileX,tileY);}
   readPixel(layerId:LayerId,x:number,y:number){if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))throw new Error('invalid pixel coordinate');const l=this.root.getLayer(layerId);
     if(l.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')throw new Error('readPixel helper only supports rgba.unorm8.v1');const tx=pixelToTile(x),ty=pixelToTile(y),value=l.surface.getValue(tx.tile,ty.tile);
     if(!value)return l.baseColor==='white'?[255,255,255,255] as const:[0,0,0,0] as const;if(value.mutations.length)throw new Error('strict raster materialization pending');if(value.baseBlockId===null)return [0,0,0,0] as const;
-    const b=this.storeValue.readCopy(value.baseBlockId),p=(ty.local*CANONICAL_TILE_SIZE+tx.local)*4;return [b[p]??0,b[p+1]??0,b[p+2]??0,b[p+3]??0] as const;}
+    const b=new Uint8Array(4),p=0;this.storeValue.copyRGBA(value.baseBlockId,b,0,1,ty.local*CANONICAL_TILE_SIZE+tx.local,1,1);return [b[p]??0,b[p+1]??0,b[p+2]??0,b[p+3]??0] as const;}
   _internal(token:CoreInternalToken){if(token!==CORE_INTERNAL)throw new Error('invalid internal capability');return {ids:this.idsValue,clock:this.clockValue,store:this.storeValue,history:this.historyValue,
     nextCommitStamp:()=>Object.freeze({writerEpochId:this.writerEpochId,commitSequence:this.commitSequenceValue+1n}),acceptCommitSequence:(n:bigint)=>{if(n!==this.commitSequenceValue+1n)throw new Error('invalid commit sequence');this.commitSequenceValue=n;}};}
 }

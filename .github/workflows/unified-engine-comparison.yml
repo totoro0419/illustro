@@ -1,0 +1,33 @@
+name: Unified engine serial comparison
+on:
+  push:
+    branches: [implementation/unified-engine]
+    paths: ['.github/workflows/unified-engine-comparison.yml', 'scripts/unified-engine/benchmark.sh']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 8d58c4ffb858989b1d687d76508b5e963b556a55
+          path: old
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/tests"
+          source "$RUNNER_TEMP/tests/bin/activate"
+          pip -q install playwright pillow psutil
+          CHROMIUM=$(which google-chrome) bash scripts/unified-engine/benchmark.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unified-serial
+          path: evidence/

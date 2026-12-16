@@ -102,3 +102,31 @@ export function uploadTilePages(b,pages){
  if(b.gl&&pages.length){const error=b.gl.getError();if(error)throw Error('Tile upload GL '+error);}
  b.presentationPyramid.invalidate(keys);return keys;
 }
+
+// Final, document-aligned groups from the composited target. No intermediate
+// packed atlas, display texture, 2D group backing or second GL context.
+export function captureDocumentGroups(b,keys){
+ const g=b.gl,groups=new Map(),pages=[];
+ for(const key of keys){
+  const [tx,ty]=key.split(',').map(Number);
+  const x=Math.floor(tx*TILE/ATLAS_SIZE)*ATLAS_SIZE,y=Math.floor(ty*TILE/ATLAS_SIZE)*ATLAS_SIZE;
+  const w=Math.min(ATLAS_SIZE,b.width-x),h=Math.min(ATLAS_SIZE,b.height-y);
+  if(x<0||y<0||w<=0||h<=0)continue;
+  const id=x+','+y;
+  if(!groups.has(id))groups.set(id,{key:id,x,y,w,h});
+ }
+ try{
+  g.disable(g.SCISSOR_TEST);
+  for(const group of groups.values()){
+   const {x,y,w,h}=group;
+   if(b.canvas.width!==w)b.canvas.width=w;
+   if(b.canvas.height!==h)b.canvas.height=h;
+   g.bindFramebuffer(g.READ_FRAMEBUFFER,b.liveTarget.f);
+   g.bindFramebuffer(g.DRAW_FRAMEBUFFER,null);
+   g.blitFramebuffer(x,b.height-y-h,x+w,b.height-y,0,0,w,h,g.COLOR_BUFFER_BIT,g.NEAREST);
+   pages.push({...group,bitmap:b.canvas.transferToImageBitmap()});
+  }
+  if(pages.length){const error=g.getError();if(error)throw Error('Document capture GL '+error);}
+  return pages;
+ }catch(error){for(const page of pages)page.bitmap.close();throw error;}
+}

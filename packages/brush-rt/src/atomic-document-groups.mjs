@@ -23,7 +23,7 @@ function retireOldCanvases(items){
   setTimeout(release,0);
 }
 
-export async function publishDocumentGroupsAtomically(presentation,groups,isCurrent=()=>true){
+export async function publishDocumentGroupsAtomically(presentation,groups,isCurrent=()=>true,retain=false){
   if(!Array.isArray(groups))throw Error('Invalid document display groups');
   const staged=[],seen=new Set;
   let consumed=0,stagingBatchStarted=performance.now(),yieldCount=0;
@@ -54,7 +54,9 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
       // of input time, or after eight uploads. A timer after EVERY 512px
       // group added dozens of task-turn delays to large Undo/Redo operations.
       // These canvases are detached; yielding here never reveals half a frame.
-      if(i+1<groups.length&&(performance.now()-stagingBatchStarted>=7||(i+1)%8===0)){
+      // The retained transition is capped at 16 groups. Keep the time
+      // budget, but avoid a forced timer after eight cheap ownership swaps.
+      if(i+1<groups.length&&(performance.now()-stagingBatchStarted>=7||(!retain&&(i+1)%8===0))){
         yieldCount++;await yieldInput();stagingBatchStarted=performance.now();
         if(!isCurrent()){
           retireOldCanvases(staged.map(item=>item.element));
@@ -71,12 +73,15 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
     // No await/rAF between replacements. The browser paints only after this
     // task returns, so all groups switch on the same visible frame.
     const oldCanvases=[];
+    const prior=retain&&groups.length<=16?new Map():null;
     for(const item of staged){
       const old=presentation.tiles.get(item.key);
-      if(old){old.element.replaceWith(item.element);oldCanvases.push(old.element);}
+      if(prior)prior.set(item.key,old);
+      if(old){old.element.replaceWith(item.element);if(!prior)oldCanvases.push(old.element);}
       else{presentation.element.append(item.element);presentation.bytes+=item.w*item.h*4;}
       presentation.tiles.set(item.key,{element:item.element,context:item.context});
     }
+    if(retain)presentation.prior=prior;
     presentation.peakBytes=Math.max(presentation.peakBytes,presentation.bytes);
     presentation.lastAtomicDisplay={groups:staged.length,yields:yieldCount};
     retireOldCanvases(oldCanvases);
