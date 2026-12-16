@@ -17,38 +17,21 @@ def check(browser,url,width,height,touch):
         panel=l('[data-tool-panel=rulers]')
         expect(panel).to_have_attribute("open","")
         presets=panel.locator("[data-ruler-preset]")
-        expect(presets).to_have_count(9)
-        expect(presets.locator("svg")).to_have_count(9)
-        assert presets.evaluate_all("bs=>bs.map(b=>b.dataset.rulerPreset)") == ["straight","parallel","circle","ellipse","grid","isometric","perspective","perspective2","perspective3"]
+        expect(presets).to_have_count(6)
+        expect(presets.locator("svg")).to_have_count(6)
+        assert presets.evaluate_all("bs=>bs.map(b=>b.dataset.rulerPreset)") == ["straight","ellipse","grid","perspective","perspective2","perspective3"]
         # Check that the new presets fit inside the panel and record the actual UI.
         presets.first.scroll_into_view_if_needed()
         p.screenshot(path=f"evidence/group5-presets-{width}x{height}.png")
-        # The existing quick straight ruler has three explicit modes, accessible
-        # through the application's own select menu rather than the system picker.
-        mode=l("#guideDirectionMode")
-        expect(mode.locator("option")).to_have_count(3)
-        assert mode.locator("option").evaluate_all("es=>es.map(e=>e.value)") == ["free","snap","fixed"]
-        straight_panel=panel.locator("details").filter(has=mode)
-        straight_panel.locator("summary").click()
-        choice=mode.locator("xpath=following-sibling::button[1]")
-        for value,label in [("snap","水平・垂直・斜めに吸着"),("fixed","指定した角度"),("free","自由な方向")]:
-            choice.click()
-            l(".workspace-options:popover-open [role=option]").get_by_text(label,exact=True).click()
-            expect(mode).to_have_value(value)
-            saved=p.evaluate("JSON.parse(localStorage.getItem('illustro.guide-settings.v1'))")
-            assert (saved.get("directionMode")==value if value!="fixed" else saved.get("kind") is None),saved
-        straight_panel.locator("summary").click()
-        selection=panel.locator("select").filter(has=l('option[value=""]')).first
-        # Each kind creates a unique saved guide immediately, without a confirmation.
-        kinds=["circle","ellipse","perspective3"] if width<1100 else ["straight","parallel","circle","ellipse","grid","isometric","perspective","perspective2","perspective3"]
-        for index,kind in enumerate(kinds):
-            if index:p.click("#rulers")
+        kinds=["straight","ellipse","grid","perspective","perspective2","perspective3"]
+        handles=l('[data-ruler-handles] circle')
+        for kind,count in zip(kinds,[2,4,3,1,2,3]):
+            if kind!="straight":p.click("#rulers")
             panel.locator('[data-ruler-preset="'+kind+'"]').click()
             expect(panel).not_to_have_attribute("aria-busy","true")
-            handles=l('svg[data-canvas-handles=true] circle')
-            expect(handles).to_have_count(3 if kind in ["ellipse","grid","parallel","isometric","perspective3"] else 1 if kind=="perspective" else 2)
-            expect(l('svg[data-artwork-guides=saved]')).to_be_visible()
-            expect(selection.locator("option")).to_have_count(index+2)
+            expect(handles).to_have_count(count)
+            expect(l("svg[data-artwork-guides=saved]")).to_have_count(1)
+            expect(presets.and_(l('[aria-pressed=true]'))).to_have_count(1)
         # Drag a visible perspective handle using the actual viewport. Confirm
         # that the guide is updated before pointer-up and then saved on release.
         p.wait_for_function("!document.querySelector('#rightDock').getAnimations().some(a=>a.playState==='running')")
@@ -66,7 +49,7 @@ def check(browser,url,width,height,touch):
         # The handle preview is drawn on animation frames. Wait for the final
         # dispatched movement, not the previous frame before releasing.
         p.wait_for_function("""([x,y])=>{
-            const h=document.querySelector('svg[data-canvas-handles=true] circle');
+            const h=document.querySelector('[data-ruler-handles] circle');
             if(!h)return false;const r=h.getBoundingClientRect();
             return Math.abs(r.x+r.width/2-x)<3&&Math.abs(r.y+r.height/2-y)<3;
         }""",arg=[x+25,y+17])
@@ -76,24 +59,31 @@ def check(browser,url,width,height,touch):
         if touch:
             touch_input.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]});touch_input.detach()
         else:p.mouse.up()
-        expect(l('svg[data-canvas-handles=true]')).to_have_count(0)
+        expect(handles).to_have_count(3)
         expect(l('svg[data-artwork-guides=saved]')).to_be_visible()
         expect(panel).not_to_have_attribute("aria-busy","true")
-        # Re-enter adjustment, verify the saved handle has the new position.
         p.click("#rulers")
-        panel.get_by_role("button",name="キャンバス上で調整",exact=True).click()
-        expect(l('svg[data-canvas-handles=true] circle')).to_have_count(3)
+        power=panel.locator('[data-ruler-power]')
+        power.click()
+        expect(handles).to_have_count(0)
+        power.click()
+        expect(handles).to_have_count(3)
+        panel.locator('[data-ruler-preset="perspective3"]').click()
+        expect(panel).not_to_have_attribute("aria-busy","true")
         p.wait_for_function("!document.querySelector('#rightDock').getAnimations().some(a=>a.playState==='running')")
-        after=l('svg[data-canvas-handles=true] circle').first.bounding_box()
+        after=l('[data-ruler-handles] circle').first.bounding_box()
         assert after and abs(after["x"]+after["width"]/2-x-25)<3 and abs(after["y"]+after["height"]/2-y-17)<3,(moved,after)
         # An ordinary stroke away from handles must immediately leave adjustment.
         canvas=l("#canvas");before=canvas.get_attribute("data-revision-id")
         r=l(".surface").bounding_box();x=r["x"]+r["width"]*.5;y=r["y"]+r["height"]*.5
-        p.mouse.move(x-15,y);p.mouse.down();p.mouse.move(x+15,y+5,steps=8);p.mouse.up()
-        expect(l('svg[data-canvas-handles=true]')).to_have_count(0)
+        p.wait_for_function("([x,y])=>!!document.elementFromPoint(x,y)?.closest('.surface')",arg=[x-15,y])
+        p.mouse.move(x-15,y);p.mouse.down();p.mouse.move(x+15,y+5,steps=8)
+        expect(handles.first).to_be_hidden()
+        p.mouse.up()
+        expect(handles.first).to_be_visible()
         expect(canvas).not_to_have_attribute("data-revision-id",before or "")
         assert not errors,errors
-        print(f"PASS {width}x{height}: visual presets, {len(kinds)} saved guides, three straight modes, live drag and saved handle")
+        print(f"PASS {width}x{height}: visual presets, {len(kinds)} saved guides, single active ruler, live drag and saved handle")
     finally:p.close()
 
 if __name__=="__main__":

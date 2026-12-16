@@ -1,3 +1,4 @@
+import {axes,family} from './artwork/rulerGeometry';
 import type {ArtworkGuide} from '@illustro/core';
 import type {Point} from './canvasView';
 
@@ -90,7 +91,11 @@ export function lockArtworkGuide(origin:Point,guides:readonly ArtworkGuide[],era
    const axis=perspective&&heading?perspectiveAxisForHeading(origin,item,heading):item.activeAxis;
    const center=perspective?([item.origin,...item.vanishing][axis]??item.origin):item.origin;
    const kind=perspective?'perspective':item.kind as RulerKind;
-   const guide=lockStraightGuide(origin,{
+   const directions=axes(item);
+   const score=(a:number)=>heading?Math.abs(Math.cos(a)*heading.x+Math.sin(a)*heading.y):0;
+   const direction=directions.reduce((a,b)=>score(b)>score(a)?b:a);
+   const guide:LockedGuide|null=guides.length===1&&(family(item.kind)==='straight'||family(item.kind)==='grid')
+     ?{origin,angle:direction,strength:1}:lockStraightGuide(origin,{
      enabled:item.enabled,angle:item.angle,strength:1,applyEraser:item.applyEraser,kind,
      x:center.x,y:center.y,rx:item.rx,ry:item.ry,step:item.spacing
    },eraser);

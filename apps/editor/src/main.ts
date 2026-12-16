@@ -5874,7 +5874,7 @@ const artworkActions:ArtworkActions={
     if(!drawing||!documentReady)return null;
     const {width,height}=controller.document.root;
     return {width,height,color:hex(foreground.current),drawing,documentKey:controller.document,
-      snapGuidedPath:points=>snapArtworkPathToGuide(points,controller.document.root.artworkGuides,
+      snapGuidedPath:points=>snapArtworkPathToGuide(points,controller.document.root.artworkGuides.filter(g=>g.enabled).slice(-1),
         guidePreferences,drawing.preferredArtworkGuideId),
       selected:{id:layer.id,name:layer.name,content:layer.editable??null,mask:layer.vectorMask??null},
       selectionMask:()=>{const selection=c06Selection?.active();return selection?selectionAsLayerMask(selection):null;},
@@ -6459,10 +6459,7 @@ function studioCommand(id:string){
    case 'smartFill':beginDirectTool(id,()=>fillPanel?.open());break;
    case 'selection':beginDirectTool(id,()=>c06Selection?.open());break;
    case 'straight':{
-     const enabled=byId<HTMLInputElement>('guideEnabled');
-     enabled.checked=!enabled.checked;
-     refreshGuideSettings();byId('status').textContent=enabled.checked?'直線定規：'+directionMode.selectedOptions[0]?.textContent:'直線定規を解除しました。';
-     document.querySelector('[data-command=straight]')?.setAttribute('aria-pressed',String(enabled.checked));
+     rulerPanel?.toggleStraight();
      break;
    }
    case 'shapes':case 'rulers':selectCanvasTool(id,()=>{
@@ -6554,7 +6551,7 @@ async function editStudioStroke(){
    if(!current())throw Error('直前の一筆が変わりました。');
    if(choice==='guide'){
      const tx=doc.begin('線から直線定規を作成');
-     tx.setArtworkGuides([...doc.root.artworkGuides,lineGuide(record)]);
+     tx.setArtworkGuides([...doc.root.artworkGuides.map(g=>({...g,enabled:false})),lineGuide(record)]);
      controller.lastPersistenceHandoff=tx.commit().persistence;return 'edit';
    }
    const separate=choice==='separate',prior=doc.currentRevision.parentIds[0],target=doc.root.getLayer(layer);
