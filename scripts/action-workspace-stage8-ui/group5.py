@@ -28,10 +28,16 @@ def check(browser,url,width,height,touch):
         mode=l("#guideDirectionMode")
         expect(mode.locator("option")).to_have_count(3)
         assert mode.locator("option").evaluate_all("es=>es.map(e=>e.value)") == ["free","snap","fixed"]
-        for value in ["free","snap","fixed","free"]:
-            mode.evaluate("(s,v)=>{s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))}", value)
+        straight_panel=panel.locator("details").filter(has=mode)
+        straight_panel.locator("summary").click()
+        choice=mode.locator("xpath=following-sibling::button[1]")
+        for value,label in [("snap","水平・垂直・斜めに吸着"),("fixed","指定した角度"),("free","自由な方向")]:
+            choice.click()
+            l(".workspace-options:popover-open [role=option]").get_by_text(label,exact=True).click()
+            expect(mode).to_have_value(value)
             saved=p.evaluate("JSON.parse(localStorage.getItem('illustro.guide-settings.v1'))")
             assert (saved.get("directionMode")==value if value!="fixed" else saved.get("kind") is None),saved
+        straight_panel.locator("summary").click()
         selection=panel.locator("select").filter(has=l('option[value=""]')).first
         # Each kind creates a unique saved guide immediately, without a confirmation.
         kinds=["circle","ellipse","perspective3"] if width<1100 else ["straight","parallel","circle","ellipse","grid","isometric","perspective","perspective2","perspective3"]

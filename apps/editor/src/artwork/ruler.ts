@@ -234,13 +234,13 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     if(panel.open)refresh();else drawing?.previewArtworkGuides(null);
   });
   const direct=document.getElementById('guideEnabled')!.closest('details')!;
-  direct.open=true;
+  direct.open=false;
   const details=document.createElement('details');details.className='ruler-settings';
   const summary=document.createElement('summary');summary.textContent='詳細設定';
   const saved=selected.parentElement!;
   details.append(summary,fields,pick,button('入力した位置に配置',place,output),
     button('配置を取り消す',()=>selectGuide(),output));
-  panel.append(heading,direct,presetList,saved,button('キャンバス上で調整',moveHandles,output),details,
+  panel.append(heading,presetList,saved,button('キャンバス上で調整',moveHandles,output),direct,details,
     button('定規を削除',async()=>{
       const id=current()?.id;
       if(!id)throw Error('削除する定規を選んでください。');
