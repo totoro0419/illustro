@@ -1,3 +1,4 @@
+import {parallelAffine} from './parallelAffine';
 import {transformRaster,type Transform} from './geometry';
 import {renderPostPaintPreview} from './postPaintPreview';
 import {renderOriginalStrokePreview,type OriginalPreviewStroke} from './originalStrokePreview';
@@ -21,7 +22,7 @@ let cachedPixels:Uint8Array|null=null,cachedSelection:MaskData|null=null;
 let cachedPostPaint:readonly DeformationBrushPass[]=[];
 let cachedOriginalPreset:FoundationPreset|null=null;
 
-self.onmessage=({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
+self.onmessage=async ({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
   try{
     const cached='kind' in data&&data.kind==='cached';
     if(cached){
@@ -33,7 +34,9 @@ self.onmessage=({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
     if(!pixels)throw Error('変形する元画像がありません。');
     const {width,height,settings,outputWidth,outputHeight}=data;
     const selection=cached?cachedSelection:(data.selection??null);
-    const result=transformRaster(pixels,width,height,settings,selection,outputWidth,outputHeight,data.showProtection);
+    const parallel=!selection&&width===outputWidth&&height===outputHeight
+      ?await parallelAffine(pixels,width,height,settings):null;
+    const result=parallel??transformRaster(pixels,width,height,settings,selection,outputWidth,outputHeight,data.showProtection);
     // Post-transform strokes belong in the destination coordinates. They are
     // not transformed again, matching the final commit path in main.ts.
     const passes=cached?cachedPostPaint:data.postPaint??[];

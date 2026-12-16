@@ -4,7 +4,7 @@ import {listWorks,getWork,getWorkThumbnail,storeWorkThumbnail,publishWork,update
 import {CoreDocument,mergeCoreRecovery,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from '@illustro/core';
 import {decodeIllustroFile,type PortableSectionInput} from './format';
 import {makeEditorState,readEditorState} from './editorState';
-import {appendPortableCapabilitySections,encodeVerifiedPortableFile,KNOWN_REQUIRED_TYPES} from './portable';
+import {appendPortableCapabilitySections,encodeVerifiedPortableFile,isPngPreview,KNOWN_REQUIRED_TYPES} from './portable';
 import {clampSelectionRect,type SelectionRect} from '../strokeSelection';
 
 type RequestMessage={id:number;type:string;[key:string]:unknown};
@@ -204,7 +204,13 @@ async function handle(message:RequestMessage){
       const saveSession=currentSession?.documentId===target.root.documentId?currentSession:null;
       const allowedRevisions=new Set(snapshot.revisions.map(r=>r.id));
       const [preview,encodedTiles]=await Promise.all([
-        getWorkThumbnail(target.root.documentId,snapshot.snapshotRevisionId),
+        // The optional thumbnail can disappear during a library update.
+        // Never suppress errors for the document or projection data.
+        getWorkThumbnail(target.root.documentId,snapshot.snapshotRevisionId).then(async thumbnail=>{
+          if(!thumbnail||thumbnail.size>8*1024*1024||thumbnail.type!=='image/png')return null;
+          const image=new Uint8Array(await thumbnail.arrayBuffer());
+          return isPngPreview(image)?image:null;
+        }).catch(()=>null),
         saveSession?loadProjectionDeltaTiles(store,saveSession,allowedRevisions,async(descriptor,bytes)=>{
           // Version 3 authenticates the compressed bytes already validated by the
           // checkpoint writer. Use the validated legacy decoding path otherwise.
@@ -213,10 +219,7 @@ async function handle(message:RequestMessage){
           return {descriptor,bytes};
         },true):null,
       ]);
-      if(preview&&preview.size<=8*1024*1024&&preview.type==='image/png'){
-        const image=new Uint8Array(await preview.arrayBuffer());
-        if(image.length>=24&&[137,80,78,71,13,10,26,10].every((v,i)=>image[i]===v))sectionInputs.push({id:'render-preview',type:'render.preview.png.v1',required:false,bytes:image});
-      }
+      if(preview)sectionInputs.push({id:'render-preview',type:'render.preview.png.v1',required:false,bytes:preview});
       if(encodedTiles){
         const {index,layers}=encodedTiles;
         const sections=index.surfaceIds.map(surfaceId=>({

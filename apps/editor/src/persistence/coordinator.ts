@@ -5,7 +5,7 @@ import {openDecodedPortableDocument,type PortableOpenResult,type PreservedPortab
 import type {DecodedPortableFile,PortableManifestSection,PortableSectionInput} from './format';
 import type {ProjectionCache,ProjectionCacheV1,ProjectionCheckpointDeltaV2} from './projectionCache';
 import {cloneProjectionTiles} from './projectionTransfer';
-import {exactBlobBuffer} from './blobBuffer';
+import {exactBlobBuffer,writeNativeChunks} from './blobBuffer';
 import {needsUnloadWarning} from './unloadGuard';
 import {fingerprintOwnedBytes,fingerprintFileChunks} from './chunkFingerprint';
 import {NavigationBarrier} from './navigationBarrier';
@@ -276,7 +276,7 @@ export class PersistenceCoordinator{
       // Hash the immutable source while writing. A failed digest aborts before close.
       [expectedHash]=await Promise.all([
         fingerprintOwnedBytes(stable),
-        writable.write(new Blob([exactBlobBuffer(stable)],{type:'application/octet-stream'}))
+        writeNativeChunks(stable,writable)
       ]);
       await writable.truncate?.(stable.byteLength);
       await writable.close();

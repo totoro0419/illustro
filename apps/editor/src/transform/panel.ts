@@ -563,19 +563,43 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     stopGesture();
     const mode=brushMode.value as LiquifyStroke['mode'];
     ownedGesture=current.drawing;
-    status.textContent='キャンバスをなぞると一筆ずつ反映します。';
-    releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:settings.radius*2,color:mode==='protect'||mode==='unprotect'?'#3c99e8':'#ffb742',complete:points=>{
-      if(busy||source!==current)return;
-      if(!current.valid()){reset('変形する対象が変わったため、以前の候補を取り消しました。');return;}
-      try{
-        const stroke=makeLiquifyStroke(mode,settings.radius,mode==='protect'||mode==='unprotect'?1:settings.strength,points);
-        if(!stroke)return;
-        const prior=settings.liquify??[];
-        if(prior.length>=512||prior.reduce((total,item)=>total+item.points.length,stroke.points.length)>32_768)
-          throw Error('ゆがみの操作数が上限に達しました。');
-        change({...settings,liquify:[...prior,stroke]});
-      }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
-    }});
+    status.textContent='なぞると変形し、離すと一筆分が反映されます。';
+    let previewing=false;
+    function pose(points:Parameters<typeof makeLiquifyStroke>[3]):Transform|null{
+      const stroke=makeLiquifyStroke(mode,settings.radius,mode==='protect'||mode==='unprotect'?1:settings.strength,points);
+      if(!stroke)return null;
+      const prior=settings.liquify??[];
+      if(prior.length>=512||prior.reduce((total,item)=>total+item.points.length,stroke.points.length)>32_768)
+        throw Error('ゆがみの操作数が上限に達しました。');
+      return {...settings,liquify:[...prior,stroke]};
+    }
+    function restore(){
+      if(!previewing)return;
+      previewing=false;
+      latestPose=null;
+      if(!busy&&source===current)void refreshPreview();
+    }
+    releaseGesture=ownedGesture.setCanvasEditGesture({
+      path:false,width:settings.radius*2,color:mode==='protect'||mode==='unprotect'?'#3c99e8':'#ffb742',
+      update:points=>{
+        if(busy||source!==current||!current.valid()||compare.checked)return;
+        try{
+          const next=pose(points);
+          if(next){previewing=true;void refreshPreview(next);}
+        }catch{restore();} // Report invalid strokes only on release.
+      },
+      cancel:restore,
+      complete:points=>{
+        if(busy||source!==current)return;
+        if(!current.valid()){reset('変形する対象が変わったため、以前の候補を取り消しました。');return;}
+        try{
+          const next=pose(points);
+          if(!next)return restore();
+          change(next);
+          previewing=false;
+        }catch(error){restore();status.textContent=error instanceof Error?error.message:String(error);}
+      }
+    });
   }
   const vanishing=button('消失点を置く',()=>{
     if(!source?.valid()||settings.mode!=='projective')throw Error('遠近・四隅モードで変形を始めてください。');
@@ -756,7 +780,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       // Keep first feedback lightweight. After the user stops moving handles,
       // refresh only the on-canvas overlay at roughly the displayed viewport
       // resolution, not the entire 4000px document. Stale work is discarded.
-      if(!compare.checked&&!controller.signal.aborted){
+      if(!compare.checked&&!controller.signal.aborted&&!(moving&&settings.mode==='liquify')){
         const rect=current.drawing.viewportRect;
         const quality=progressiveTransformPreviewSize(current.width,current.height,
           rect.width,rect.height,window.devicePixelRatio||1);
