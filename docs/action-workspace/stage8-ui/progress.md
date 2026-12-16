@@ -130,3 +130,9 @@ Work側との統合は未実施。グループ1ユーザー承認済み、グル
 - gh-pages b681dcb25de5c071dec41348174840ce9d6decf4（7ファイルすべて専用公開ディレクトリ内）、公開起動 537eeed30774de5395f2041850099a42fe39a03e、Pages公開処理 https://github.com/totoro0419/illustro/actions/runs/49724416108 — success。
 - 公開サイトの release.json をブラウザーで直接取得し、本体ソースSHAと保存名前空間を照合。公開アプリのホーム画面起動も確認済み。公開URL: https://totoro0419.github.io/illustro/action-workspace-stage8-ui/
 - 実機の使用感、統合描画基盤との統合は未実施。グループ6・7は未着手。
+
+## グループ5 定規の再設計・独立公開（2026-12-16）
+- 本体 bab44bfb842824e039e7131c1e514dbd30fe66b8。6種類・同時1個。調整点常設、描画中の非表示、始点を通る直線、格子・透視の初動判定、真円・角度の吸着と解除、色・不透明度、位置復帰、種類別の保存。旧形式も読込可能。
+- ローカルで型検査、5ファイル26件の単体検査（旧・新定規の保存復元を含む）、Chromium 3画面の操作検査。追加で真円吸着、つかみ位置、種類切替、色変更、指描き中断時の既存ダイアログでキャンセル後の調整点復帰を確認。
+- https://github.com/totoro0419/illustro/actions/runs/49757322885 グループ1〜5の16画面条件と専用ディレクトリの公開処理成功。gh-pages f6aae411fe27c29e87a258ce5e59043f60cd0fa3 の変更17ファイルは全て action-workspace-stage8-ui 内。
+- https://github.com/totoro0419/illustro/actions/runs/49757946266 Pages成功。公開先の release.json、index.html、起動用JS、本体JS、CSSのバイト一致を確認。実機のペンと指の使用感は未確認。Work統合・グループ6以降は未着手。
