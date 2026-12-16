@@ -30,6 +30,7 @@ jobs:
           node scripts/r2-ui-overhaul/prepare-preview.mjs --action-workspace-editor --stage7
           npm run brush:build
           npm --workspace @illustro/editor exec -- tsc --noEmit
+          npm --workspace @illustro/editor exec -- vitest run src/strokeGuide.test.ts |& tee evidence/straight-guide-unit.log
           VITE_COMMIT_SHA="$GITHUB_SHA" npm --workspace @illustro/editor exec -- vite build --base=/illustro/action-workspace-stage8-ui/
           grep -q 'illustro-preview-cache:illustro-action-workspace-stage8-ui:' apps/editor/dist/sw.js
           printf '{"sourceCommit":"%s","storageNamespace":"illustro-action-workspace-stage8-ui"}\n' "$GITHUB_SHA" > apps/editor/dist/release.json

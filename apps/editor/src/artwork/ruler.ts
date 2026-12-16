@@ -101,7 +101,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     if(last!==store.read())throw Error('作品が変更されました。定規を選び直してください。');
     const id=current()?.id??draftId, guides=preview();
     drawing?.setCanvasEditGesture(null);
-    saving=true;panel.setAttribute('aria-busy','true');fields.inert=true;presetList.inert=true;selected.disabled=true;
+    output.textContent='定規を保存中…';saving=true;panel.setAttribute('aria-busy','true');fields.inert=true;presetList.inert=true;selected.disabled=true;
     try{
       await store.save(guides,'定規・ガイドを配置');
       if(api.context()?.documentKey!==ctx.documentKey)return;
@@ -123,7 +123,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
       const perspective=type.startsWith('perspective');
       setFields({...base,kind:type,name:label+' '+(last.length+1),
         origin:perspective?{x:w*(type==='perspective'?.5:.18),y:h*.35}:base.origin,
-        vanishing:[{x:w*.82,y:h*.35},{x:w*.5,y:h*.9}],rx:r,ry:r*.65});
+        vanishing:[{x:w*.82,y:h*.35},{x:w*.5,y:h*.9}],rx:r,ry:Math.max(1,r*.65)});
       await place();
       if(api.context()?.documentKey===ctx.documentKey)moveHandles();
     },output);
@@ -238,7 +238,8 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
   const details=document.createElement('details');details.className='ruler-settings';
   const summary=document.createElement('summary');summary.textContent='詳細設定';
   const saved=selected.parentElement!;
-  details.append(summary,fields,pick,button('入力した位置に配置',place,output));
+  details.append(summary,fields,pick,button('入力した位置に配置',place,output),
+    button('配置を取り消す',()=>selectGuide(),output));
   panel.append(heading,direct,presetList,saved,button('キャンバス上で調整',moveHandles,output),details,
     button('定規を削除',async()=>{
       const id=current()?.id;

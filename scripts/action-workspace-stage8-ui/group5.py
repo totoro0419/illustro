@@ -49,12 +49,20 @@ def check(browser,url,width,height,touch):
         origin=handles.first.bounding_box()
         assert origin,origin
         x=origin["x"]+origin["width"]/2;y=origin["y"]+origin["height"]/2
-        p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+25,y+17,steps=5)
+        if touch:
+            touch_input=p.context.new_cdp_session(p)
+            touch_input.send("Input.dispatchTouchEvent",{"type":"touchStart","touchPoints":[{"x":x,"y":y}]})
+            for i in range(1,6):
+                touch_input.send("Input.dispatchTouchEvent",{"type":"touchMove","touchPoints":[{"x":x+25*i/5,"y":y+17*i/5}]})
+        else:
+            p.mouse.move(x,y);p.mouse.down();p.mouse.move(x+25,y+17,steps=5)
         expect(l('svg[data-artwork-guides=preview]')).to_be_visible()
         moved=handles.first.bounding_box()
         assert moved and moved["x"]>origin["x"]+10,(origin,moved)
         p.screenshot(path=f"evidence/group5-drag-{width}x{height}.png")
-        p.mouse.up()
+        if touch:
+            touch_input.send("Input.dispatchTouchEvent",{"type":"touchEnd","touchPoints":[]});touch_input.detach()
+        else:p.mouse.up()
         expect(l('svg[data-canvas-handles=true]')).to_have_count(0)
         expect(l('svg[data-artwork-guides=saved]')).to_be_visible()
         expect(panel).not_to_have_attribute("aria-busy","true")
@@ -65,6 +73,12 @@ def check(browser,url,width,height,touch):
         p.wait_for_function("!document.querySelector('#rightDock').getAnimations().some(a=>a.playState==='running')")
         after=l('svg[data-canvas-handles=true] circle').first.bounding_box()
         assert after and abs(after["x"]-moved["x"])<4 and abs(after["y"]-moved["y"])<4,(moved,after)
+        # An ordinary stroke away from handles must immediately leave adjustment.
+        canvas=l("#canvas");before=canvas.get_attribute("data-revision-id")
+        r=l(".surface").bounding_box();x=r["x"]+r["width"]*.5;y=r["y"]+r["height"]*.5
+        p.mouse.move(x-15,y);p.mouse.down();p.mouse.move(x+15,y+5,steps=8);p.mouse.up()
+        expect(l('svg[data-canvas-handles=true]')).to_have_count(0)
+        expect(canvas).not_to_have_attribute("data-revision-id",before or "")
         assert not errors,errors
         print(f"PASS {width}x{height}: visual presets, {len(kinds)} saved guides, three straight modes, live drag and saved handle")
     finally:p.close()

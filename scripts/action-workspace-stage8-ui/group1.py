@@ -88,7 +88,9 @@ def check(browser, url, width, height, touch):
         p.click("#paint")
         if touch:
             p.wait_for_function("!document.querySelector('#rightDock').getAnimations().some(a=>a.playState==='running')")
-            if p.is_visible("#studioDismiss"):p.click("#studioDismiss")
+            if p.is_visible("#studioDismiss"):
+                p.click("#studioDismiss")
+                p.wait_for_function("!document.querySelector('#rightDock').getAnimations().some(a=>a.playState==='running')")
         for id in ["flipH","flipV"]:
             expect(l("#"+id)).to_be_visible()
             p.click("#"+id)
@@ -102,9 +104,17 @@ def check(browser, url, width, height, touch):
         p.click("#paint")
         if width<1100:
             p.wait_for_function("!document.querySelector('#rightDock').getAnimations().some(a=>a.playState==='running')")
-            if p.is_visible("#studioDismiss"):p.click("#studioDismiss")
+            if p.is_visible("#studioDismiss"):
+                p.click("#studioDismiss")
+                p.wait_for_function("!document.querySelector('#rightDock').getAnimations().some(a=>a.playState==='running')")
         canvas=l("#canvas")
         before=canvas.get_attribute("data-revision-id")
+        # Ensure the closing right sheet has released the canvas hit target.
+        p.wait_for_function("""() => {
+            const surface=document.querySelector('.surface'),r=surface.getBoundingClientRect();
+            const target=document.elementFromPoint(r.x+r.width*.5,r.y+r.height*.5);
+            return !!target&&surface.contains(target);
+        }""")
         r=l(".surface").bounding_box()
         x=r["x"]+r["width"]*.5;y=r["y"]+r["height"]*.5
         p.mouse.move(x-15,y);p.mouse.down();p.mouse.move(x+15,y,steps=10);p.mouse.up()

@@ -60,12 +60,12 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const defaultWidth=()=>touch()?360:344;
   const clamp=(value:number)=>Math.min(440,Math.max(minimum(),Math.round(value)));
   let closeMotion:Animation|null=null;
-  const cancelClose=()=>{if(closeMotion){const motion=closeMotion;closeMotion=null;motion.cancel();}};
+  const cancelClose=()=>{if(closeMotion){const motion=closeMotion;closeMotion=null;motion.cancel();rightDock.inert=compact.matches&&!dockOpen;}};
   const syncPresentation=()=>{
     const isCompact=compact.matches;
     document.body.classList.toggle('workspace-sheet',isCompact);
     document.body.classList.toggle('workspace-sheet-open',isCompact&&dockOpen);
-    rightDock.inert=isCompact&&!dockOpen;
+    rightDock.inert=!!closeMotion||isCompact&&!dockOpen;
     rightDock.classList.toggle('open',dockOpen);
     rightDock.dataset.panel=layerOpen?'layers':panel;
     rightDock.dataset.box=boxId(panel);
@@ -172,7 +172,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     const rect=rightDock.getBoundingClientRect(),tabs=rightDock.querySelector('.workspace-tabs')?.getBoundingClientRect();
     const distance=compact.matches?rect.width:Math.max(0,rect.width-(tabs?.width??0));
     const motion=rightDock.animate([{transform:'translateX(0px)',opacity:1},{transform:'translateX('+direction*distance+'px)',opacity:compact.matches?0:1}],{duration:175,easing:'cubic-bezier(.22,.7,.24,1)',fill:'forwards'});
-    closeMotion=motion;
+    // A departing sheet must not swallow a stroke or accept a second click.
+    closeMotion=motion;rightDock.inert=true;
     motion.onfinish=()=>{if(closeMotion!==motion)return;closeMotion=null;finish();motion.cancel();};
   };
   const boxStack=byId<HTMLElement>('boxStack');
