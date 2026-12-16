@@ -136,3 +136,7 @@ Work側との統合は未実施。グループ1ユーザー承認済み、グル
 - ローカルで型検査、5ファイル26件の単体検査（旧・新定規の保存復元を含む）、Chromium 3画面の操作検査。追加で真円吸着、つかみ位置、種類切替、色変更、指描き中断時の既存ダイアログでキャンセル後の調整点復帰を確認。
 - https://github.com/totoro0419/illustro/actions/runs/49757322885 グループ1〜5の16画面条件と専用ディレクトリの公開処理成功。gh-pages f6aae411fe27c29e87a258ce5e59043f60cd0fa3 の変更17ファイルは全て action-workspace-stage8-ui 内。
 - https://github.com/totoro0419/illustro/actions/runs/49757946266 Pages成功。公開先の release.json、index.html、起動用JS、本体JS、CSSのバイト一致を確認。実機のペンと指の使用感は未確認。Work統合・グループ6以降は未着手。
+
+### グループ5 追加調整
+- 4b44627782500b78b96be072e610a1ada8e556e0。円・楕円は一筆の始点を通るように拡縮し、中心・傾き・縦横比を保持。格子の全体回転は丸、軸間角度はひし形。
+- 型検査、関連24件、Chromiumの60px・130pxの描き始めと一筆中の半径固定、格子の表示を確認。Actions 49776379125、Pages 49776935885 成功。公開版のrelease.json・HTML・JS 2本を1791780と照合。実機ペンは未確認。
