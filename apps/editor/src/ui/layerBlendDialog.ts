@@ -1,3 +1,4 @@
+import {showEditorDialog} from './appDialogs';
 import {LAYER_BLEND_MODES,type LayerBlend,type LayerBlendMode,type LayerTone,type LayerColorEffect,type LayerMask} from '@illustro/core';
 
 export const layerBlendNames:Record<LayerBlendMode,string>={
@@ -236,7 +237,7 @@ export function openLayerBlendDialog(options:{
     options.complete(dialog.returnValue==='apply'?selected():undefined);
     if(options.anchor.checkVisibility())options.anchor.focus({preventScroll:true});
   },{once:true});
-  dialog.show();position();
+  showEditorDialog(dialog,false);position();
   mode.focus();
   update();if(tonePanel.open)void loadToneImage();
   return dialog;

@@ -34,3 +34,7 @@ body.studio #rightDock>.illustro-dock-dialog[open]{position:relative;inset:auto;
 body.studio #rightDock>.illustro-dock-dialog .illustro-app-dialog-content{padding:12px;gap:12px}
 body.studio #rightDock>.illustro-dock-dialog .illustro-app-dialog-actions{justify-content:stretch}
 body.studio #rightDock>.illustro-dock-dialog .illustro-app-dialog-actions button{flex:1;min-width:0}
+
+body.studio #rightDock>.illustro-dock-dialog[open]:not([data-dock-current]){display:none!important}
+body.studio #rightDock>.illustro-dock-dialog[open][data-dock-current]{position:relative!important;inset:auto!important;transform:none!important;margin:0!important;width:100%!important;min-width:0!important;max-width:none!important;height:100%!important;max-height:100%!important;box-sizing:border-box;overflow:auto;flex:1;box-shadow:none!important;border-radius:0!important;z-index:auto!important;background:var(--a-surface)}
+body.studio #rightDock>.illustro-dock-dialog[open] :is(form,fieldset,section){min-width:0;max-width:100%}

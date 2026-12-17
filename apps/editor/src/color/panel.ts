@@ -4,7 +4,7 @@ import {installOrbitPicker} from './orbit';
 import {installHarmonyTools} from './harmony';
 import {ORBIT_WHEEL,orbitHuePaths} from './orbitGeometry';
 import {ForegroundColor,exportPalette,clamp,hex,fromHex,hslToRgb,hsvToRgb,rgb,rgbToHsl,rgbToHsv,type RGB,type ColorSource} from './model';
-import {appChoose} from '../ui/appDialogs';
+import {appChoose,showEditorDialog} from '../ui/appDialogs';
 
 const hueNames=['赤','オレンジ','黄','黄緑','緑','青緑','水色','青','紫','赤紫','赤'];
 const hueNamesEn=['red','orange','yellow','yellow-green','green','teal','cyan','blue','purple','magenta','red'];
@@ -410,7 +410,7 @@ hexField=id<HTMLInputElement>('colorHex'),
  const error=id<HTMLElement>('colorPaletteError');
  const dialog=id<HTMLDialogElement>('colorPaletteDialog'),form=id<HTMLFormElement>('colorPaletteForm'),paletteName=id<HTMLInputElement>('colorPaletteName');
  let dialogMode:'new'|'rename'='new';
- function showPaletteDialog(mode:'new'|'rename'){dialogMode=mode;id('colorPaletteDialogTitle').textContent=mode==='new'?'新しいパレットを作る':'パレットの名前を変える';paletteName.value=mode==='new'?'':state.palette.name;id('colorPaletteDialogError').textContent='';dialog.showModal();paletteName.focus();}
+ function showPaletteDialog(mode:'new'|'rename'){dialogMode=mode;id('colorPaletteDialogTitle').textContent=mode==='new'?'新しいパレットを作る':'パレットの名前を変える';paletteName.value=mode==='new'?'':state.palette.name;id('colorPaletteDialogError').textContent='';showEditorDialog(dialog);paletteName.focus();}
  id<HTMLButtonElement>('colorPaletteCancel').onclick=()=>dialog.close();
  form.onsubmit=e=>{e.preventDefault();try{if(dialogMode==='new')state.createPalette(paletteName.value);else state.renamePalette(paletteName.value);dialog.close();notice.textContent='パレットを更新しました。';}catch(ex){id('colorPaletteDialogError').textContent=ex instanceof Error?ex.message:String(ex);}};
  document.querySelectorAll<HTMLButtonElement>('[data-color-action]').forEach(b=>b.onclick=async()=>{

@@ -1,4 +1,4 @@
-import {appConfirm,appPrompt} from './appDialogs';
+import {appConfirm,appPrompt,showEditorDialog} from './appDialogs';
 import type {FloatPlacement,FloatingPanelService} from './floatingPanels';
 import type {ToolLayout,ToolbarSettingsService} from './toolbarSettings';
 import {validateShortcutSettings} from './shortcutSettings';
@@ -220,7 +220,7 @@ export function installWorkspaceProfiles(
     try{
       applyLayout(layout);
       previewTitle.textContent='「'+label+'」の配置を使いますか？';
-      preview.showModal();
+      showEditorDialog(preview);
     }catch(error){
       revert();status.textContent=error instanceof Error?error.message:'配置を変更できませんでした。';
     }

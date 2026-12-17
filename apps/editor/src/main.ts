@@ -38,7 +38,7 @@ import './ui/shell.css';
 import './ui/aurora.css';
 import './ui/home.css';
 import {installHomeShell,type HomeShell} from './ui/homeShell';
-import {appChoose,appConfirm,appPrompt} from './ui/appDialogs';
+import {appChoose,appConfirm,appPrompt,showEditorDialog} from './ui/appDialogs';
 import './color/color.css';
 import './color/harmony.css';
 import {ForegroundColor,rgb,hex,fromHex,rgbToHsv,hsvToRgb,DOCUMENT_PALETTE_SECTION,DOCUMENT_PALETTE_TYPE} from './color/model';
@@ -791,7 +791,7 @@ function chooseLayerGroupDestination(action:(id:LayerId|null)=>void){
     dialog.remove();
     if(dialog.returnValue==='apply'&&artwork===controller.document)action((select.value||null) as LayerId|null);
   },{once:true});
-  dialog.showModal();
+  showEditorDialog(dialog);
 }
 
 let cancelLayerPick:(()=>void)|null=null;
@@ -870,7 +870,7 @@ function pickLayerOnCanvas(point?:Point){
       shellUi.setLayerPage(true);
       renderLayers();updateQa();
     },{once:true});
-    dialog.show();
+    showEditorDialog(dialog,false);
     void drawing.showLayerOutline(candidate);
   });
   if(point)drawing.pickLayerAt(point);
@@ -1002,7 +1002,7 @@ function editGroupStructure(group:LayerGroup){
       compositing:mode.value==='isolated'?'isolated':'pass-through'
     }));
   },{once:true});
-  shellUi.setLayerPage(false);dialog.show();reflect();mode.focus();
+  shellUi.setLayerPage(false);showEditorDialog(dialog,false);reflect();mode.focus();
 }
 let activeBlend:{dialog:HTMLDialogElement;drawing:BrushSurface;id:LayerId}|null=null;
 function editLayerBlend(){
@@ -2170,7 +2170,7 @@ byId<HTMLButtonElement>('c04ContextReference').onclick=()=>{
 };
 const eyedropperDialog=byId<HTMLDialogElement>('colorEyedropperOptions');
 app.append(eyedropperDialog);
-byId('openEyedropperSettings').onclick=()=>{if(!eyedropperDialog.open)eyedropperDialog.showModal();};
+byId('openEyedropperSettings').onclick=()=>{if(!eyedropperDialog.open)showEditorDialog(eyedropperDialog);};
 byId('referenceSampleOpen').addEventListener('click',()=>eyedropperDialog.close());
 const colorPanel=installColorPanel(foreground,{onPickTool:()=>activateEyedropper(),onBrushColor:()=>surface?.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity),onReferenceSource:async source=>await c05ReferenceBoard?.revealSource(source)??false});
 const eyedropperSettings=installEyedropperSettings({foreground,getSurface:()=>surface,getLayers:()=>controller.layers.map(layer=>({id:layer.id,name:layer.name})),onChange:updateContextBar});
@@ -2391,7 +2391,7 @@ function openGeometry(mode:GeometryMode){
  byId('geometryTitle').textContent=mode==='document.crop'?'切り抜き':mode==='document.canvas-resize'?'キャンバスサイズ変更':'画像サイズ変更';
  byId('geometryHelp').textContent=mode==='document.crop'?'黄色い枠の四隅をドラッグするか、数値で正確に指定できます。拡大・移動しながら調整できます。':mode==='document.canvas-resize'?'作品の範囲だけを変更します。絵の大きさは変えません。':'絵のピクセル数を変更します。画質を比較してから適用してください。';
  byId('geometryStatus').textContent='';
- if(!geometryDialog.open)geometryDialog.show();refreshResizeSize();redrawCrop();
+ if(!geometryDialog.open)showEditorDialog(geometryDialog,false);refreshResizeSize();redrawCrop();
 }
 byId('cropStart').onclick=()=>openGeometry('document.crop');
 byId('canvasResizeStart').onclick=()=>openGeometry('document.canvas-resize');
@@ -2474,7 +2474,7 @@ function saveNamedArtworkSnapshot(reopen:()=>void){
     dialog.close();
   };
   dialog.addEventListener('close',()=>{dialog.remove();reopen();},{once:true});
-  dialog.showModal();
+  showEditorDialog(dialog);
 }
 
 async function copyHistoricalLayer(artwork:CoreDocument,revision:RevisionId,layerId:LayerId,selectedRegion:boolean){
@@ -2854,7 +2854,7 @@ function openArtworkHistory(){
     dialog.remove();
   },{once:true});
   update();
-  dialog.show();
+  showEditorDialog(dialog,false);
   appendPinned();
 }
 byId<HTMLButtonElement>('openArtworkHistory').onclick=openArtworkHistory;
@@ -3023,7 +3023,7 @@ byId('documentInfoOpen').onclick=()=>{
   byId('documentInfoStatus').textContent='';
   byId<HTMLInputElement>('canvasTemplateName').value='';
   for(const id of ['canvasTemplateGuides','canvasTemplatePalette','canvasTemplateInfo'])byId<HTMLInputElement>(id).checked=false;
-  workTime.refresh();documentInfoDialog.showModal();
+  workTime.refresh();showEditorDialog(documentInfoDialog);
 };
 byId('fileDocumentInfo').onclick=()=>{
   byId<HTMLElement>('fileActions').hidePopover();
@@ -4774,7 +4774,7 @@ const c04MacroService=installSimpleMacros(c04Commands,{
     const stop=()=>cancelPlayback.abort();
     cancel.onclick=stop;progress.oncancel=event=>{event.preventDefault();stop();};
     const previousFocus=document.activeElement;
-    progress.append(message,cancel);document.body.append(progress);progress.showModal();
+    progress.append(message,cancel);document.body.append(progress);showEditorDialog(progress);
     try{
       for(const [index,step] of plan.views.entries()){
         signal.throwIfAborted();cancelPlayback.signal.throwIfAborted();
