@@ -6580,8 +6580,8 @@ function pickStrokePoint(e:PointerEvent){if(strokeBusy||!displayedStroke)return;
 strokePlane.addEventListener('pointerdown',e=>{strokePlane.setPointerCapture(e.pointerId);pickStrokePoint(e);});
 strokePlane.addEventListener('pointermove',e=>{if(strokePlane.hasPointerCapture(e.pointerId))pickStrokePoint(e);});
 strokeHueInput.addEventListener('input',()=>{strokeHue=Number(strokeHueInput.value);const hsv=rgbToHsv(strokeColor);setStrokeColor(hsvToRgb(strokeHue,hsv.s,hsv.v));});
-function setStrokeColor(value:RGB){strokeColor=value;strokeHex.value=hex(value);strokeChannels.forEach((input,i)=>input.value=String(Math.round([value.r,value.g,value.b][i]!*255)));strokePage.querySelector<HTMLElement>('.stroke-color-swatch')!.style.backgroundColor=hex(value);syncStrokePicker();}
-function updateStrokeDensity(){strokePage.querySelector('[data-density-value]')!.textContent=strokeDensity.value+'%';}
+function setStrokeColor(value:RGB){strokeColor=value;strokeHex.value=hex(value);strokeChannels.forEach((input,i)=>input.value=String(Math.round([value.r,value.g,value.b][i]!*255)));strokePage.querySelector<HTMLElement>('.stroke-color-swatch')!.style.backgroundColor=hex(value);syncStrokePicker();queueStrokeDraft();}
+function updateStrokeDensity(){strokePage.querySelector('[data-density-value]')!.textContent=strokeDensity.value+'%';queueStrokeDraft();}
 strokeChannels.forEach(input=>input.addEventListener('input',()=>setStrokeColor(rgb(...strokeChannels.map(field=>Number(field.value)/255) as [number,number,number]))));
 strokeHex.addEventListener('change',()=>{const color=fromHex(strokeHex.value);if(color)setStrokeColor(color);else{strokeHex.value=hex(strokeColor);strokeMessage.textContent='色は #RRGGBB の形式で入力してください。';}});
 strokeDensity.addEventListener('input',updateStrokeDensity);
@@ -6591,11 +6591,36 @@ for(const [action,name,glyph] of [['separate','別レイヤーに分離','layers
 byId('documentBoxBody').append(strokePage);
 let strokeBusy=false,displayedStroke:ReturnType<typeof readCurrentStroke>;
 function readCurrentStroke(){return surface?.correctionStroke;}
+let strokeDraftTimer=0,strokeDraftEpoch=0,strokeDraftAbort:AbortController|null=null,strokeDraftDrawing:typeof surface,strokeDraftRunning=false,strokeDraftQueued=false;
+function strokePageActive(){return byId('documentBoxBody').dataset.activeToolPanel==='stroke'&&byId('rightDock').classList.contains('open')&&strokePage.checkVisibility();}
+function clearStrokeDraft(){strokeDraftEpoch++;clearTimeout(strokeDraftTimer);strokeDraftAbort?.abort();strokeDraftQueued=false;strokeDraftDrawing?.showStrokeStylePreview(null);strokeDraftDrawing=undefined;}
+function queueStrokeDraft(){if(!strokePageActive()||strokeBusy)return;strokeDraftEpoch++;strokeDraftAbort?.abort();clearTimeout(strokeDraftTimer);strokeDraftTimer=window.setTimeout(()=>{if(strokeDraftRunning){strokeDraftQueued=true;return;}void renderStrokeDraft();},140);}
+async function renderStrokeDraft(){
+ const drawing=surface,source=readCurrentStroke(),doc=controller.document,epoch=strokeDraftEpoch;
+ if(!drawing||!source||source!==displayedStroke||!strokePageActive()||drawing.busy||strokeBusy)return;
+ const {record,layer,revision}=source,head=doc.head,prior=doc.revision(revision).parentIds[0],target=doc.root.getLayer(layer);
+ if(!prior||record.version!==3||record.preset.blend!=='normal'||record.context.paintBehind||record.context.alphaLocked||target.locked||target.alphaLocked||target.editable||target.deformation||target.imageLink||target.lineRegions)return;
+ const opacity=Number(strokeDensity.value)/100,color=strokeColor;
+ if(record.foundation.color.every((v,i)=>Math.abs(v-[color.r,color.g,color.b][i]!)<1/510)&&opacity===record.foundation.opacity){clearStrokeDraft();return;}
+ const previous=doc.revision(prior).root;if(!previous.hasLayer(layer))return;
+ const abort=new AbortController();strokeDraftAbort=abort;strokeDraftRunning=true;
+ const valid=()=>!abort.signal.aborted&&epoch===strokeDraftEpoch&&strokePageActive()&&!strokeBusy&&surface===drawing&&controller.document===doc&&doc.head===head&&readCurrentStroke()===source&&!drawing.busy;
+ try{
+   const base=await originalTransformPixels(doc,previous.getLayer(layer),prior);if(!valid())return;
+   const {width,height}=previous,edited=restyleStroke(record,color,opacity),selection=source.selection?selectionAsLayerMask(source.selection):null;
+   const pixels=await replayBrushPasses([{selection,records:[edited]}],width,height,base);if(!valid())return;
+   const ratio=Math.min(1,768/Math.max(width,height)),w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));
+   const result=await renderFrozenArtworkTiledPreview(captureExport(doc),w,h,{replacement:{surfaceId:target.surface.descriptor.surfaceId,pixels:new Uint8ClampedArray(pixels)},signal:abort.signal});
+   if(!valid())return;
+   if(result){drawing.showStrokeStylePreview(new ImageData(new Uint8ClampedArray(result),w,h));strokeDraftDrawing=drawing;strokeMessage.textContent='仮表示中・確定すると保存されます';}
+ }catch(error){if(valid())strokeMessage.textContent='仮表示できませんでした。確定で反映できます。';}
+ finally{strokeDraftRunning=false;if(strokeDraftQueued){strokeDraftQueued=false;queueStrokeDraft();}}
+}
 function syncStrokePage(){
- if(byId('documentBoxBody').dataset.activeToolPanel!=='stroke'||strokeBusy)return;
+ if(!strokePageActive()){clearStrokeDraft();return;}if(strokeBusy)return;
  const line=readCurrentStroke();
  if(displayedStroke!==line||!line){
-   displayedStroke=line;strokeMessage.textContent=line?controller.document.root.getLayer(line.layer).name:'編集できる一筆がありません';
+   clearStrokeDraft();displayedStroke=line;strokeMessage.textContent=line?controller.document.root.getLayer(line.layer).name:'編集できる一筆がありません';
    const preset=line?.record.version===3?line.record.foundation:line?.record.preset;
    strokeDensity.value=String(Math.round((preset?.opacity??1)*100));
    const color=preset?.color;setStrokeColor(color?rgb(color[0]!,color[1]!,color[2]!):rgb(0,0,0));
@@ -6610,7 +6635,7 @@ function showStrokePage(){
 }
 async function applyStrokeEdit(action:string){
  if(strokeBusy||!displayedStroke||displayedStroke!==readCurrentStroke()){syncStrokePage();return;}
- strokeBusy=true;for(const b of strokePage.querySelectorAll('button,input'))(b as HTMLButtonElement).disabled=true;strokeMessage.textContent='反映中…';
+ clearStrokeDraft();strokeBusy=true;for(const b of strokePage.querySelectorAll('button,input'))(b as HTMLButtonElement).disabled=true;strokeMessage.textContent='反映中…';
  try{
    await editStudioStroke(action,Number(strokeDensity.value),strokeColor);strokeMessage.textContent=action==='separate'?'分離しました':'反映しました';
  }catch(error){strokeMessage.textContent=error instanceof Error?error.message:String(error);}
@@ -6622,6 +6647,9 @@ strokePage.onclick=e=>{const action=(e.target as Element).closest('button')?.dat
  if(action)void applyStrokeEdit(action);
 };
 new MutationObserver(()=>requestAnimationFrame(syncStrokePage)).observe(byId('canvas'),{attributes:true,attributeFilter:['data-revision-id']});
+new MutationObserver(()=>{if(!strokePageActive())clearStrokeDraft();}).observe(byId('rightDock'),{attributes:true,attributeFilter:['class','data-panel']});
+new MutationObserver(()=>{if(!strokePageActive())clearStrokeDraft();}).observe(byId('documentBoxBody'),{attributes:true,attributeFilter:['data-active-tool-panel']});
+byId('canvas').closest('.surface')?.addEventListener('pointerdown',clearStrokeDraft,{capture:true});
 async function editStudioStroke(choice:string,density:number,chosenColor:RGB){
  const drawing=surface,source=drawing?.correctionStroke,doc=controller.document;
  if(!drawing||!source)throw Error('描いた直後の線で操作してください。');
