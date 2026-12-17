@@ -2,6 +2,7 @@ import {CanonicalBuilder,cpuReference,TILE,type FoundationPreset,type Sample,typ
 import {CANONICAL_TILE_SIZE,type LayerBlend,type LayerMask} from '@illustro/core';
 import {compositeArtworkRegion,type FrozenExport} from './export/basicExport';
 import type {MaskData} from './selection/mask';
+import {selectedStrokeReadbackPlan,renderSelectedStrokeTiles} from './selection/tileStroke';
 import type {ProjectionCache} from './persistence/projectionCache';
 import {strokeTilesForCanvas} from './strokeCommit';
 
@@ -84,6 +85,17 @@ export class CpuDrawingHost{
       if(this.dirty.size>24&&this.dirty.size%12===0)await chunk();
     }
     if(this.disposed||serial!==this.presentSerial)return;
+    const preview=this.session.selectedPreview();
+    const displayTiles=new Map(this.completed);
+    if(preview){
+      for(const [key,pixels] of preview.tiles){
+        const [x,y]=key.split(',').map(Number);
+        const result=await compositeArtworkRegion(this.layers,{x:x!*TILE,y:y!*TILE,width:TILE,height:TILE},async id=>
+          id===preview.surfaceKey?pixels:this.backend.tiles.get(keyOf(id,key))?.pixels??new Uint8Array(TILE*TILE*4),undefined,this.viewTables);
+        if(serial!==this.presentSerial||this.disposed)return;
+        if(result){const tile=document.createElement('canvas');tile.width=TILE;tile.height=TILE;tile.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(result),TILE,TILE),0,0);displayTiles.set(key,tile);}
+      }
+    }
     const [width,height,cssWidth,cssHeight,docWidth,docHeight,zoom,rotation,panX,panY,flipX,flipY,repeat,nearest]=view as unknown as
       [number,number,number,number,number,number,number,number,number,number,number,number,number,number];
     const ctx=this.context,sx=width/cssWidth,sy=height/cssHeight;
@@ -99,7 +111,7 @@ export class CpuDrawingHost{
       ctx.save();ctx.translate(col*docWidth,row*docHeight);
       ctx.beginPath();ctx.rect(0,0,docWidth,docHeight);ctx.clip();
       if(paper){ctx.globalAlpha=paper.opacity;ctx.drawImage(this.whitePaper,0,0,docWidth,docHeight);ctx.globalAlpha=1;}
-      for(const [key,tile] of this.completed){
+      for(const [key,tile] of displayTiles){
         const [x,y]=key.split(',').map(Number);
         ctx.clearRect(x!*TILE,y!*TILE,TILE,TILE);
         ctx.drawImage(tile,x!*TILE,y!*TILE);
@@ -234,11 +246,12 @@ class CpuStrokeSession{
   readonly pendingRawCount=0;
   rawAccepted=0;
   id=0;
-  private active:{id:number;builder:CanonicalBuilder;preset:FoundationPreset;surfaceKey:string;points:Sample[]}|null=null;
+  private active:{id:number;builder:CanonicalBuilder;preset:FoundationPreset;surfaceKey:string;points:Sample[];fast:number;context:StrokeContext;mask:MaskData|null}|null=null;
+  private selectedCache:{surfaceKey:string;tiles:Map<string,Uint8Array>}|null=null;
   constructor(readonly renderer:CpuDrawingHost){}
-  begin(preset:FoundationPreset,fast=0,context:StrokeContext={},surfaceKey='default',_preview=true,_mask?:MaskData){
+  begin(preset:FoundationPreset,fast=0,context:StrokeContext={},surfaceKey='default',_preview=true,mask:MaskData|null=null){
     const id=++this.id;
-    this.active={id,builder:new CanonicalBuilder(preset,[0x12345678,id],fast,context),preset,surfaceKey,points:[]};
+    this.active={id,builder:new CanonicalBuilder(preset,[0x12345678,id],fast,context),preset,surfaceKey,points:[],fast,context,mask};this.selectedCache=null;
     return id;
   }
   accept(sample:Sample){
@@ -270,9 +283,24 @@ class CpuStrokeSession{
   setSurfaceStack(_keys:readonly string[]){}
   async navigateDerived(steps:readonly unknown[]){if(steps.length)throw Error('Raster baseline restore required');}
   async restore(entries:readonly Entry[],cache?:ProjectionCache){return this.renderer.restore(entries,cache);}
+  selectedPreview(){
+    const active=this.active;
+    if(!active?.mask||!active.points.length)return null;
+    if(active.points.length>4096)return this.selectedCache;
+    const builder=new CanonicalBuilder(active.preset,[0x12345678,active.id],active.fast,active.context);
+    for(const point of active.points)builder.accept(point);
+    builder.finish();
+    const record=builder.record(),mask=active.mask;
+    const plan=selectedStrokeReadbackPlan(mask.width,mask.height,mask.alpha,[record]);
+    if(!plan||plan.rendererKeys.size>64)return this.selectedCache;
+    const source=[...plan.rendererKeys].map(key=>({key,pixels:this.renderer.backend.tiles.get(keyOf(active.surfaceKey,key))?.pixels.slice()??new Uint8Array(TILE*TILE*4)}));
+    const result=renderSelectedStrokeTiles(mask.width,mask.height,mask.alpha,source,[record]);
+    this.selectedCache=result?{surfaceKey:active.surfaceKey,tiles:new Map(result.map(tile=>[tile.key,tile.pixels]))}:null;
+    return this.selectedCache;
+  }
   preview(ctx:CanvasRenderingContext2D){
     const active=this.active;
-    if(!active?.points.length||active.preset.blend==='erase')return;
+    if(!active?.points.length||active.mask||active.preset.blend==='erase')return;
     ctx.save();
     const [r,g,b]=active.preset.color.map(channel=>Math.round(channel*255));
     ctx.strokeStyle='rgb('+r+' '+g+' '+b+')';ctx.fillStyle=ctx.strokeStyle;
