@@ -6591,13 +6591,13 @@ for(const [action,name,glyph] of [['separate','別レイヤーに分離','layers
 byId('documentBoxBody').append(strokePage);
 let strokeBusy=false,displayedStroke:ReturnType<typeof readCurrentStroke>;
 function readCurrentStroke(){return surface?.correctionStroke;}
-let strokeDraftTimer=0,strokeDraftEpoch=0,strokeDraftAbort:AbortController|null=null,strokeDraftDrawing:typeof surface,strokeDraftRunning=false,strokeDraftQueued=false;
+let strokeDraftTimer=0,strokeDraftEpoch=0,strokeDraftAbort:AbortController|null=null,strokeDraftDrawing:BrushSurface|null=null,strokeDraftRunning=false,strokeDraftQueued=false;
 function strokePageActive(){return byId('documentBoxBody').dataset.activeToolPanel==='stroke'&&byId('rightDock').classList.contains('open')&&strokePage.checkVisibility();}
-function clearStrokeDraft(){strokeDraftEpoch++;clearTimeout(strokeDraftTimer);strokeDraftAbort?.abort();strokeDraftQueued=false;strokeDraftDrawing?.showStrokeStylePreview(null);strokeDraftDrawing=undefined;}
+function clearStrokeDraft(){strokeDraftEpoch++;clearTimeout(strokeDraftTimer);strokeDraftAbort?.abort();strokeDraftQueued=false;strokeDraftDrawing?.showStrokeStylePreview(null);strokeDraftDrawing=null;}
 function queueStrokeDraft(){if(!strokePageActive()||strokeBusy)return;strokeDraftEpoch++;strokeDraftAbort?.abort();clearTimeout(strokeDraftTimer);strokeDraftTimer=window.setTimeout(()=>{if(strokeDraftRunning){strokeDraftQueued=true;return;}void renderStrokeDraft();},140);}
 async function renderStrokeDraft(){
  const drawing=surface,source=readCurrentStroke(),doc=controller.document,epoch=strokeDraftEpoch;
- if(!drawing||!source||source!==displayedStroke||!strokePageActive()||drawing.busy||strokeBusy)return;
+ if(!drawing||!source||source!==displayedStroke||!strokePageActive()||drawing.busy||strokeBusy||!doc.root.hasLayer(source.layer))return;
  const {record,layer,revision}=source,head=doc.head,prior=doc.revision(revision).parentIds[0],target=doc.root.getLayer(layer);
  if(!prior||record.version!==3||record.preset.blend!=='normal'||record.context.paintBehind||record.context.alphaLocked||target.locked||target.alphaLocked||target.editable||target.deformation||target.imageLink||target.lineRegions)return;
  const opacity=Number(strokeDensity.value)/100,color=strokeColor;

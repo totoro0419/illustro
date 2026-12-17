@@ -27,6 +27,7 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     (dock.dataset.panel===belongsTo||opener.closest('#boxStack .workspace-box')?.checkVisibility()===true));
   const show=(open:boolean)=>{
     const visible=open&&belongs();
+    const width=dock.getBoundingClientRect().width;
     if(visible)for(const other of dock.querySelectorAll<HTMLElement>('.workspace-details-pane:not([hidden])')){
       if(other!==detail)detailClosers.get(other)?.();
     }
@@ -34,7 +35,10 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     detail.getAnimations().forEach(a=>a.cancel());
     detail.hidden=!visible;
     opener.setAttribute('aria-expanded',String(!detail.hidden));
-    dock.classList.toggle('with-workspace-details',Boolean(dock.querySelector('.workspace-details-pane:not([hidden])')));
+    const hasDetails=Boolean(dock.querySelector('.workspace-details-pane:not([hidden])'));
+    if(hasDetails&&visible&&width>0)dock.style.setProperty('--detail-dock-width',width+'px');
+    dock.classList.toggle('with-workspace-details',hasDetails);
+    if(!hasDetails)dock.style.removeProperty('--detail-dock-width');
     if(changed)options.onVisibility?.(visible);
   };
   document.addEventListener('illustro:panel-jump',e=>{

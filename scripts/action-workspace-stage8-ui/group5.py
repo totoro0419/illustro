@@ -93,3 +93,10 @@ if __name__=="__main__":
         for w,h,t in [(1440,900,False),(918,424,True),(393,850,True)]:
             check(browser,sys.argv[1],w,h,t)
         browser.close()
+
+# Also run the existing selection / transform / last-stroke checks before publication.
+    import group67
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(args=['--no-sandbox','--enable-unsafe-swiftshader'])
+        for w,h in [(393,850),(1360,860)]:group67.check(browser,sys.argv[1],w,h)
+        browser.close()

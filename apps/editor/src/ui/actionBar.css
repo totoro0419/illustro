@@ -538,3 +538,6 @@ body.studio #documentBoxBody[data-active-tool-panel=transform] [data-transform-a
 
 #strokePage .stroke-sv-plane{position:relative;height:140px;min-height:100px;touch-action:none;cursor:crosshair;background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,var(--stroke-hue,#f00));border-radius:4px;overflow:hidden}
 #strokePage .stroke-sv-plane span{position:absolute;width:12px;height:12px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000;transform:translate(-50%,-50%);pointer-events:none}
+
+/* Detail pages retain the exact width of the dock they replace. */
+body.studio #rightDock.open.with-workspace-details{width:min(var(--detail-dock-width,var(--workspace)),calc(100vw - var(--rail) - 1px))!important;min-width:0!important;max-width:min(var(--detail-dock-width,var(--workspace)),calc(100vw - var(--rail) - 1px))!important}
