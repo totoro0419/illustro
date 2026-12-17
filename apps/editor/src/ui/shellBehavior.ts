@@ -176,6 +176,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     closeMotion=motion;rightDock.inert=true;
     motion.onfinish=()=>{if(closeMotion!==motion)return;closeMotion=null;finish();motion.cancel();};
   };
+  rightDock.addEventListener('illustro:close-dock',()=>close());
+  rightDock.addEventListener('illustro:open-dialog-page',()=>{cancelClose();dockOpen=true;syncPresentation();});
   const boxStack=byId<HTMLElement>('boxStack');
   const scrollToBox=(section:HTMLElement)=>{
     // Do not use scrollIntoView, which can scroll the surrounding artwork.

@@ -244,14 +244,17 @@ export function installWorkspaceProfiles(
     const layout:WorkspaceLayout={...original,expanded,compact:presetSelect.value==='minimal',floats:[]};
     tryLayout(layout,presetSelect.selectedOptions[0]?.textContent??'標準');
   };
+  const restoreLayout=document.createElement('button');restoreLayout.type='button';restoreLayout.textContent='直前の配置に戻す';restoreLayout.hidden=true;manageActions.append(restoreLayout);
+  const restoreProfile=document.createElement('button');restoreProfile.type='button';restoreProfile.textContent='削除した配置を戻す';restoreProfile.hidden=true;manageActions.append(restoreProfile);
   remove.onclick=async()=>{
     const label=select.value,profile=profiles.find(p=>p.name===label);if(!profile)return;
-    if(!await appConfirm('「'+label+'」の保存済み配置を削除しますか？'))return;
     if(!persist(profiles.filter(p=>p!==profile)))return;
     choices();status.textContent='保存済み配置を削除しました。';
+    restoreProfile.hidden=false;restoreProfile.onclick=()=>{if(profiles.some(p=>p.name===profile.name)){status.textContent='同じ名前の配置があります。';return;}if(persist([...profiles,profile])){choices(profile.name);restoreProfile.hidden=true;status.textContent='保存済み配置を復元しました。';}};
   };
   reset.onclick=async()=>{
-    if(!await appConfirm('作業欄の表示と並び順を初期状態に戻しますか？ 作品の内容は変更されません。'))return;
+    const before=snapshot();
+    restoreLayout.hidden=false;restoreLayout.onclick=()=>{applyLayout(before);restoreLayout.hidden=true;status.textContent='直前の配置を復元しました。';};
     setHanded(false);setDensity(false);floating.reset();toolbar.reset();
     const original=[...stack.querySelectorAll<HTMLElement>('.workspace-box[data-box-id]')]
       .sort((a,b)=>DEFAULT_ORDER.indexOf(a.dataset.boxId!)-DEFAULT_ORDER.indexOf(b.dataset.boxId!));

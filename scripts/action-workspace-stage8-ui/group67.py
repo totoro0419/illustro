@@ -60,6 +60,8 @@ def check(browser,url,width,height):
         assert rev()==stroke
         p.click('#studioStroke')
         expect(l('#strokePage')).to_be_visible()
+        expect(l('#strokePage [data-stroke-hex]')).to_be_visible()
+        expect(l('#strokePage [data-edit=style]')).to_be_visible()
         expect(l('#boxStack>.workspace-box:visible')).to_have_count(1)
         p.click('#undo');changed(stroke);expect(l('#studioStroke')).to_be_hidden()
         p.click('#redo');changed(initial);expect(l('#studioStroke')).to_be_visible()
@@ -106,7 +108,7 @@ def check(browser,url,width,height):
         p.screenshot(path='evidence/selection-desktop.png')
         p.click('#paint');wait(350)
         mouse.move(410,360);mouse.down();mouse.move(580,430,steps=8)
-        expect(l('[data-selected-ink]')).to_be_visible()
+        expect(l('[data-selected-ink]')).to_have_count(0)  # Never use the inaccurate round-line bridge.
         mouse.up();changed(current)
         cmd('clear');expect(l('#studioSelection')).to_be_hidden()
         print('PASS dedicated pages, live transform, clipped ink and persistent clear')

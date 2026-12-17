@@ -18,9 +18,14 @@ function openDialog(kind:Kind,message:string,initial='',options:InputOptions={},
   return new Promise(resolve=>{
     const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
     const dialog=document.createElement('dialog');dialog.className='illustro-app-dialog';
+    const app=document.getElementById('app'),dock=document.getElementById('rightDock');
+    const page=!!(app&&!app.inert&&dock&&document.body.classList.contains('studio')&&app.checkVisibility());
+    const muted:HTMLElement[]=[];
+    let dockWasOpen=false;
+    const unmute=()=>{for(const node of muted)node.inert=false;};
     // Keep editor-wide shortcuts from acting on the painting while a dialog is open.
     // Do not preventDefault: Esc must still close the native <dialog> element.
-    dialog.addEventListener('keydown',event=>event.stopPropagation());
+    dialog.addEventListener('keydown',event=>{event.stopPropagation();if(page&&event.key==='Escape'){event.preventDefault();dialog.close();}});
     const form=document.createElement('form');form.className='illustro-app-dialog-content';
     form.noValidate=true;
     const title=document.createElement('h2');title.id='illustro-app-dialog-'+Math.random().toString(36).slice(2);
@@ -68,13 +73,22 @@ function openDialog(kind:Kind,message:string,initial='',options:InputOptions={},
       accepted=true;dialog.close();
     });
     dialog.addEventListener('close',()=>{
-      dialog.remove();
+      dialog.remove();unmute();
+      if(page&&!dockWasOpen)dock?.dispatchEvent(new Event('illustro:close-dock'));
       if(previous?.isConnected)previous.focus({preventScroll:true});
       resolve(kind==='choice'?choice:kind==='input'?(accepted?input!.value:null):accepted);
     },{once:true});
-    document.body.append(dialog);
-    try{dialog.showModal();(input??(kind==='choice'?cancel:accept)).focus();}
-    catch{dialog.remove();resolve(kind==='input'||kind==='choice'?null:false);}
+    if(page&&dock){
+      dockWasOpen=dock.classList.contains('open');
+      dock.dispatchEvent(new Event('illustro:open-dialog-page'));
+      dialog.classList.add('illustro-dock-dialog');dock.append(dialog);
+      // Preserve the old dialog's transaction isolation without covering the artwork.
+      for(let node:HTMLElement|null=dialog;node&&node!==document.body;node=node.parentElement){
+        for(const sibling of Array.from(node.parentElement?.children??[]))if(sibling instanceof HTMLElement&&sibling!==node&&!sibling.inert){sibling.inert=true;muted.push(sibling);}
+      }
+    }else document.body.append(dialog);
+    try{if(page)dialog.show();else dialog.showModal();(input??(kind==='choice'?cancel:accept)).focus();}
+    catch{dialog.remove();unmute();if(page&&!dockWasOpen)dock?.dispatchEvent(new Event('illustro:close-dock'));resolve(kind==='input'||kind==='choice'?null:false);}
   });
 }
 /** Esc and Cancel resolve to false. */

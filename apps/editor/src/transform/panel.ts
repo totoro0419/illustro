@@ -299,6 +299,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         ++previewId;previewAbort?.abort();
         if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
         moving=dragPreview(source,originalDraft??source.pixels);
+        moving.move(next);
         source.drawing.showMovingFrame(moving.frame,source.replacementLayerId??null);
       }
       moving.move(next);
@@ -367,7 +368,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         dragTransform(next,finish);return affineHandles(next,bounds).points;
       });
       releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
-        cancel:()=>{endMotion();void refreshPreview();},
+        cancel:()=>{void refreshPreview();},
         pointEdit:{points,touch,edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
           translate:(dx,dy,finish)=>{
             if(!dx&&!dy)return;
@@ -755,7 +756,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     }
     // Switching to "before" must reveal the original immediately, not after
     // an older transform worker request finishes.
-    if(compare.checked)current.drawing.showArtworkPreview(null);
+    if(compare.checked){current.drawing.showArtworkPreview(null);endMotion();}
     const controller=new AbortController();previewAbort=controller;
     try{
       const scale=Math.min(1,280/Math.max(current.width,current.height));
@@ -772,13 +773,14 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         status.textContent='作品が変更されたため、古い変形候補を表示しません。';
         return;
       }
-      endMotion();current.underlay?.(pixels,outputWidth,outputHeight);
+      current.underlay?.(pixels,outputWidth,outputHeight);
       preview.width=outputWidth;preview.height=outputHeight;
       const context=preview.getContext('2d'),image=new ImageData(pixels,outputWidth,outputHeight);
       context?.putImageData(image,0,0);
       // This responsive canvas overlay is approximate: the original layer remains below it.
       // The isolated panel preview continues to show the exact prospective layer pixels.
       current.drawing.showArtworkPreview(compare.checked?null:image,false,current.replacementLayerId??null,current.replacementOpacity??1);
+      endMotion();
       if(context&&marks&&!compare.checked){
         context.strokeStyle='#45c8ef';context.lineWidth=1;context.setLineDash([4,4]);
         context.beginPath();
@@ -831,7 +833,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
           },220);
         }
       }
-    }catch(error){if(id===previewId&&!controller.signal.aborted){current.drawing.showArtworkPreview(null);preview.hidden=true;status.textContent=error instanceof Error?error.message:String(error);}}
+    }catch(error){if(id===previewId&&!controller.signal.aborted){status.textContent=error instanceof Error?error.message:String(error);}}
   }
   compare.onchange=()=>void refreshPreview();
   toolConfirmation(cancel,'cancel');

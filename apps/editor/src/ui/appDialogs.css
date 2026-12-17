@@ -27,3 +27,10 @@
  .illustro-app-dialog{max-block-size:calc(100dvh - 24px);overflow:auto}
  .illustro-app-dialog-actions{position:sticky;bottom:0;background:var(--a-surface,#fff);padding-block:6px}
 }
+
+/* Editor choices and prompts occupy the existing dock, not the top layer. */
+body.studio #rightDock:has(>.illustro-dock-dialog[open])>:not(.illustro-dock-dialog){display:none!important}
+body.studio #rightDock>.illustro-dock-dialog[open]{position:relative;inset:auto;margin:0;width:100%;max-width:none;min-width:0;flex:1;max-height:100%;overflow:auto;border:0;border-radius:0;box-shadow:none;z-index:auto}
+body.studio #rightDock>.illustro-dock-dialog .illustro-app-dialog-content{padding:12px;gap:12px}
+body.studio #rightDock>.illustro-dock-dialog .illustro-app-dialog-actions{justify-content:stretch}
+body.studio #rightDock>.illustro-dock-dialog .illustro-app-dialog-actions button{flex:1;min-width:0}

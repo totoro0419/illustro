@@ -414,36 +414,16 @@ body.studio #rightDock .workspace-details-body :is(label,fieldset,details){min-w
  body.studio #layerActionsMenu :is(.layer-order-actions,.layer-batch-actions,.layer-mode-actions):not([hidden]){grid-template-columns:minmax(0,1fr)}
 }
 
-/* Ordinary panels form one list, with optional detail alongside the source.
-   Reserve the tool rail and a usable canvas; small portrait screens overlay
-   the secondary pane within the dock instead of squeezing two unusable columns. */
+/* Ordinary panels remain a list. Details replace that list in the same dock. */
 body.studio #rightDock #boxStack{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-padding-top:3px}
 body.studio #rightDock #boxStack>.workspace-box{margin-block:0 5px}
 body.studio #rightDock .workspace-tabs{min-height:0;overflow-y:auto;scrollbar-width:thin}
 body.studio #rightDock #boxStack>.workspace-box[hidden],
 body.studio #rightDock #boxStack>.c04-panel-placeholder[hidden]{display:none!important}
 body.studio #rightDock.with-workspace-details>#workspace,
-body.studio #rightDock.with-workspace-details>#layerPage:not([hidden]){flex:1 1 0;min-width:0}
-body.studio #rightDock.with-workspace-details>#workspace:not([style*="display: none"]),
-body.studio #rightDock.with-workspace-details>#layerPage:not([hidden]){display:flex!important}
-body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){flex:0 0 min(290px,49%);min-width:0;max-width:49%;background:var(--a-surface);border:0}
-@media(min-width:760px){
- body.studio:not(.workspace-sheet):has(#rightDock.with-workspace-details){
-  --workspace-visible:min(calc(var(--workspace) + 290px),calc(100vw - var(--rail) - max(180px,32vw)))
- }
- body.studio.workspace-sheet:has(#rightDock.with-workspace-details):not(.illustro-focus-mode){
-  --studio-compact-dock:min(650px,74vw,calc(100vw - var(--rail) - 110px));
-  --studio-history:var(--studio-compact-dock)
- }
-}
-@media(max-width:759px){
- body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
-  position:absolute;inset:0 0 0 var(--dock-tabs);width:auto;max-width:none;z-index:5;box-shadow:none
- }
-}
-body.studio.workspace-left-handed #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){order:-1}
-@media(max-width:759px){
- body.studio.workspace-left-handed #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){inset:0 0 0 var(--dock-tabs)}
+body.studio #rightDock.with-workspace-details>#layerPage{display:none!important}
+body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
+ position:relative;inset:auto;flex:1 1 0;min-width:0;width:auto;max-width:none;background:var(--a-surface);border:0;order:0
 }
 
 body.studio #rightDock #boxStack{overflow-anchor:none}
@@ -544,6 +524,13 @@ body.studio #strokePage button[data-edit]{display:flex;align-items:center;justif
 #strokePage button svg,#strokePage button i{width:20px;height:20px}
 #strokePage label{display:flex;gap:12px;align-items:center;min-height:44px}
 #strokePage input{min-width:0;flex:1}
+#strokePage .stroke-color-controls{display:grid;gap:6px}
+#strokePage .stroke-color-swatch{height:32px;border:1px solid var(--a-border);border-radius:4px}
+#strokePage .stroke-edit-actions{display:flex;gap:8px}
+#strokePage .stroke-edit-actions button{flex:1;min-height:44px}
+#strokePage input[data-color-channel]{width:100%}
+#strokePage input[data-stroke-hex]{width:100%;font:inherit}
+
 .surface:has([data-drag-preview]) .c06-mask-preview{visibility:hidden}
 body.studio #documentBoxBody[data-active-tool-panel=selection]>.c06-selection-panel,
 body.studio #documentBoxBody[data-active-tool-panel=transform]>[data-edit-panel=transform]{margin-top:0;border-top:0}

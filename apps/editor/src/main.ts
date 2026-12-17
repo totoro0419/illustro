@@ -1606,7 +1606,7 @@ byId<HTMLButtonElement>('layerCompApply').onclick=()=>{
 };
 byId<HTMLButtonElement>('layerCompDelete').onclick=async()=>{
   const comp=selectedLayerComp();
-  if(!comp||!await appConfirm(comp.name+'を削除しますか？'))return;
+  if(!comp)return;
   stopLayerCompComparison();
   changeLayer('表示案を削除しました。',tx=>tx.deleteLayerComp(comp.id));
 };
@@ -3613,9 +3613,13 @@ byId<HTMLButtonElement>('brushRename').onclick=async()=>{
 byId<HTMLButtonElement>('brushDelete').onclick=async()=>{
  const preset=surface?.preset;
  if(!preset||!brushPresets.isUser(preset.id))return;
- if(!await appConfirm('この自作ブラシを削除しますか？作品に描いた線は消えません。'))return;
  if(surface?.preset?.id!==preset.id)return;
- try{const id=preset.id;brushPresets.remove(id);brushDrafts.delete(id);brushUsage.remove(id);refreshBrushCatalog('foundation-g-pen');brushMessage('自作ブラシを削除しました。');}
+ try{const id=preset.id,saved=brushPresets.userPresets.find(item=>item.id===id)!;
+   const draft=brushDrafts.get(id);brushPresets.remove(id);brushDrafts.delete(id);refreshBrushCatalog('foundation-g-pen');brushMessage('自作ブラシを削除しました。');
+   const undo=document.createElement('button');undo.type='button';undo.textContent=saved.name+'を元に戻す';undo.dataset.restoreBrush=id;
+   undo.onclick=()=>{try{brushPresets.restoreRemoved(saved);if(draft)brushDrafts.set(id,draft);refreshBrushCatalog(id);undo.remove();brushMessage('自作ブラシを元に戻しました。');}catch(error){brushMessage('復元できません: '+String(error));}};
+   byId('brushLibraryStatus').after(undo);
+ }
  catch(error){brushMessage('削除できません: '+String(error));}
 };
 byId<HTMLButtonElement>('brushImport').onclick=()=>byId<HTMLInputElement>('brushImportFile').click();
@@ -5422,7 +5426,6 @@ imageLinkPanel=installImageLinkPanel(byId('documentBoxBody'),{
     const layer=controller.selectedLayer,link=layer.imageLink;
     if(!link)throw Error('リンク・埋め込み・複製の画像レイヤーを選んでください。');
     if(action==='embed'&&link.kind==='embedded')throw Error('この画像はすでに埋め込まれています。');
-    if(action==='independent'&&!await appConfirm('現在の見た目を残し、元画像の更新から切り離しますか？'))return;
     const embedded:LayerImageLink={kind:'embedded',name:link.name,digest:link.digest,x:link.x,y:link.y,width:link.width,height:link.height};
     changeLayer(action==='embed'?'現在の画像を埋め込みました。':'独立した描画レイヤーに変換しました。',
       tx=>tx.setLayerImageLink(layer.id,action==='embed'?embedded:null));
@@ -6567,8 +6570,15 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
 import {lineGuide,restyleStroke} from './interaction/lastResult';
 const strokePage=document.createElement('section');
 strokePage.id='strokePage';strokePage.dataset.toolPanel='stroke';
-strokePage.innerHTML='<h3>この一筆</h3><output role="status"></output><button type="button" data-edit="color"><i class="current-color"></i>描画色に変更</button><label>濃さ<input type="range" min="0" max="100" step="1" data-unit="%" aria-label="この一筆の濃さ"></label>';
-const strokeDensity=strokePage.querySelector('input')!,strokeMessage=strokePage.querySelector('output')!;
+strokePage.innerHTML='<h3>この一筆</h3><output role="status"></output><div class="stroke-color-swatch" aria-label="変更後の線の色"></div><div class="stroke-color-controls"><label>線の色<input type="text" data-stroke-hex maxlength="7" aria-label="一筆の色（16進数）"></label><label>赤<input type="range" min="0" max="255" data-color-channel="r"></label><label>緑<input type="range" min="0" max="255" data-color-channel="g"></label><label>青<input type="range" min="0" max="255" data-color-channel="b"></label><button type="button" data-edit="use-foreground">現在の描画色を使う</button></div><label>不透明度<input type="range" min="0" max="100" step="1" data-unit="%" data-stroke-density aria-label="この一筆の濃さ"><span data-density-value></span></label><div class="stroke-edit-actions"><button type="button" data-edit="reset">元に戻す</button><button type="button" data-edit="style">確定</button></div>';
+const strokeDensity=strokePage.querySelector<HTMLInputElement>('[data-stroke-density]')!,strokeMessage=strokePage.querySelector('output')!;
+const strokeHex=strokePage.querySelector<HTMLInputElement>('[data-stroke-hex]')!,strokeChannels=[...strokePage.querySelectorAll<HTMLInputElement>('[data-color-channel]')];
+let strokeColor:RGB=rgb(0,0,0);
+function setStrokeColor(value:RGB){strokeColor=value;strokeHex.value=hex(value);strokeChannels.forEach((input,i)=>input.value=String(Math.round([value.r,value.g,value.b][i]!*255)));strokePage.querySelector<HTMLElement>('.stroke-color-swatch')!.style.backgroundColor=hex(value);}
+function updateStrokeDensity(){strokePage.querySelector('[data-density-value]')!.textContent=strokeDensity.value+'%';}
+strokeChannels.forEach(input=>input.addEventListener('input',()=>setStrokeColor(rgb(...strokeChannels.map(field=>Number(field.value)/255) as [number,number,number]))));
+strokeHex.addEventListener('change',()=>{const color=fromHex(strokeHex.value);if(color)setStrokeColor(color);else{strokeHex.value=hex(strokeColor);strokeMessage.textContent='色は #RRGGBB の形式で入力してください。';}});
+strokeDensity.addEventListener('input',updateStrokeDensity);
 for(const [action,name,glyph] of [['separate','別レイヤーに分離','layers'],['guide','線から定規を作成','guide'],['brush','この筆を取り出す','brush']] as const){
  const b=document.createElement('button');b.type='button';b.dataset.edit=action;b.innerHTML=icon(glyph)+name;strokePage.append(b);
 }
@@ -6580,7 +6590,9 @@ function syncStrokePage(){
  const line=readCurrentStroke();
  if(displayedStroke!==line||!line){
    displayedStroke=line;strokeMessage.textContent=line?controller.document.root.getLayer(line.layer).name:'編集できる一筆がありません';
-   strokeDensity.value=String(Math.round((line?.record.preset.opacity??1)*100));
+   const preset=line?.record.version===3?line.record.foundation:line?.record.preset;
+   strokeDensity.value=String(Math.round((preset?.opacity??1)*100));
+   const color=preset?.color;setStrokeColor(color?rgb(color[0]!,color[1]!,color[2]!):rgb(0,0,0));
    strokeDensity.dispatchEvent(new Event('input',{bubbles:true}));
  }
  for(const b of strokePage.querySelectorAll('button,input'))(b as HTMLButtonElement).disabled=!line;
@@ -6594,14 +6606,17 @@ async function applyStrokeEdit(action:string){
  if(strokeBusy||!displayedStroke||displayedStroke!==readCurrentStroke()){syncStrokePage();return;}
  strokeBusy=true;strokeMessage.textContent='反映中…';
  try{
-   await editStudioStroke(action,Number(strokeDensity.value));strokeMessage.textContent=action==='separate'?'分離しました':'反映しました';
+   await editStudioStroke(action,Number(strokeDensity.value),strokeColor);strokeMessage.textContent=action==='separate'?'分離しました':'反映しました';
  }catch(error){strokeMessage.textContent=error instanceof Error?error.message:String(error);}
  finally{strokeBusy=false;syncStrokePage();}
 }
-strokePage.onclick=e=>{const action=(e.target as Element).closest('button')?.dataset.edit;if(action)void applyStrokeEdit(action);};
-strokeDensity.onchange=()=>void applyStrokeEdit('opacity');
+strokePage.onclick=e=>{const action=(e.target as Element).closest('button')?.dataset.edit;
+ if(action==='use-foreground'){setStrokeColor(foreground.current);return;}
+ if(action==='reset'){displayedStroke=undefined;syncStrokePage();return;}
+ if(action)void applyStrokeEdit(action);
+};
 new MutationObserver(()=>requestAnimationFrame(syncStrokePage)).observe(byId('canvas'),{attributes:true,attributeFilter:['data-revision-id']});
-async function editStudioStroke(choice:string,density:number){
+async function editStudioStroke(choice:string,density:number,chosenColor:RGB){
  const drawing=surface,source=drawing?.correctionStroke,doc=controller.document;
  if(!drawing||!source)throw Error('描いた直後の線で操作してください。');
  const {record,layer,revision}=source;
@@ -6613,7 +6628,7 @@ async function editStudioStroke(choice:string,density:number){
    const pen=brushPresets.duplicate(structuredClone(record.foundation),record.foundation.name+'（一筆から）');
    refreshBrushCatalog(pen.id);shellUi.openBox('brushBox');return;
  }
- const opacity=choice==='opacity'?density:null;
+ const opacity=choice==='style'?density:null;
  if(drawing.hasPendingStrokes){
    byId('status').textContent='線の反映を待っています…';
    await drawing.settleStrokes();
@@ -6634,9 +6649,8 @@ async function editStudioStroke(choice:string,density:number){
    const previous=doc.revision(prior).root;
    if(!previous.hasLayer(layer))throw Error('一筆前のレイヤーが見つかりません。');
    const {width,height}=previous;
-   const color=choice==='color'?foreground.current:null;
-   if(color&&record.foundation.color.every((v,i)=>v===[color.r,color.g,color.b][i]))return 'read';
-   if(opacity!==null&&Number(opacity)/100===record.foundation.opacity)return 'read';
+   const color=choice==='style'?chosenColor:null;
+   if(choice==='style'&&color&&record.foundation.color.every((v,i)=>Math.abs(v-[color.r,color.g,color.b][i]!)<1/510)&&Number(opacity)/100===record.foundation.opacity)return 'read';
    const edited=separate?record:restyleStroke(record,color,opacity===null?null:+opacity/100);
    const base=await originalTransformPixels(doc,previous.getLayer(layer),prior);
    const selection=source.selection?selectionAsLayerMask(source.selection):null;

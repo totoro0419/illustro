@@ -437,12 +437,18 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
           await actions.restoreWork(work.documentId);await loadTrash();await loadWorks();notify('作品を元に戻しました。');
         },restore);
         const purge=document.createElement('button');purge.type='button';purge.textContent='完全に削除';
-        purge.onclick=()=>void run(async()=>{
-          if(!await appConfirm('「'+work.name+'」を完全に削除しますか？\n元に戻せなくなります。'))return;
+        const confirmation=document.createElement('div');confirmation.hidden=true;
+        const warning=document.createElement('p');warning.textContent='完全に削除すると復元できません。';
+        const cancel=document.createElement('button');cancel.type='button';cancel.textContent='キャンセル';
+        const accept=document.createElement('button');accept.type='button';accept.textContent='完全に削除する';
+        confirmation.append(warning,cancel,accept);
+        purge.onclick=()=>{confirmation.hidden=false;purge.hidden=true;cancel.focus();};
+        cancel.onclick=()=>{confirmation.hidden=true;purge.hidden=false;purge.focus();};
+        accept.onclick=()=>void run(async()=>{
           await actions.purgeWork(work.documentId);await loadTrash();await loadWorks();
           notify('作品を完全に削除しました。');
-        },purge);
-        row.append(title,meta,restore,purge);grid.append(row);
+        },accept);
+        row.append(title,meta,restore,purge,confirmation);grid.append(row);
       }
     }catch(error){grid.textContent='ゴミ箱を確認できませんでした。'+String(error);}
   }
@@ -456,10 +462,14 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   // keep it hidden unless explicitly requested for debugging.
   const isMyWorksQa=location.pathname.includes('/qa/my-works-open/');
   reset.hidden=!isMyWorksQa&&new URLSearchParams(location.search).get('debugWorks')!=='1';
-  reset.onclick=async()=>{
-    if(!await appConfirm('マイ作品を初期化しますか？\\nアプリ内の全作品・復旧データを削除します。元に戻せません。\\n書き出した .illustro ファイルは削除されません。'))return;
-    void run(async()=>{await actions.resetWorks();recovery=[];setWorks([],null);await loadWorks();notify('マイ作品を初期化しました。');},reset);
-  };
+  const resetConfirm=document.createElement('div');resetConfirm.hidden=true;
+  const resetWarning=document.createElement('p');resetWarning.textContent='アプリ内の全作品・復旧データを削除します。復元できません。書き出したファイルは削除されません。';
+  const resetCancel=document.createElement('button');resetCancel.type='button';resetCancel.textContent='キャンセル';
+  const resetAccept=document.createElement('button');resetAccept.type='button';resetAccept.textContent='全作品を削除する';
+  resetConfirm.append(resetWarning,resetCancel,resetAccept);reset.after(resetConfirm);
+  reset.onclick=()=>{resetConfirm.hidden=false;resetCancel.focus();};
+  resetCancel.onclick=()=>{resetConfirm.hidden=true;reset.focus();};
+  resetAccept.onclick=()=>void run(async()=>{await actions.resetWorks();resetConfirm.hidden=true;recovery=[];setWorks([],null);await loadWorks();notify('マイ作品を初期化しました。');},resetAccept);
   const rename=document.createElement('dialog');rename.className='ih-new-dialog';rename.setAttribute('aria-label','作品名を変更');rename.innerHTML='<form class="ih-dialog-content"><h2>作品名を変更</h2><label class="ih-name-field">作品名<input name="title" maxlength="120" required></label><p role="status"></p><div class="ih-dialog-actions"><button type="button" class="ih-quiet-button">キャンセル</button><button type="submit" class="ih-solid-button">変更する</button></div></form>';root.append(rename);
   let renamedWork:WorkEntry|null=null;
   const showRename=(work:WorkEntry)=>{renamedWork=work;rename.querySelector<HTMLInputElement>('input')!.value=work.name;rename.querySelector('p')!.textContent='';rename.showModal();rename.querySelector<HTMLInputElement>('input')!.focus();};
