@@ -535,3 +535,6 @@ body.studio #strokePage button[data-edit]{display:flex;align-items:center;justif
 body.studio #documentBoxBody[data-active-tool-panel=selection]>.c06-selection-panel,
 body.studio #documentBoxBody[data-active-tool-panel=transform]>[data-edit-panel=transform]{margin-top:0;border-top:0}
 body.studio #documentBoxBody[data-active-tool-panel=transform] [data-transform-active] > output[role=status]{font-variant-numeric:tabular-nums}
+
+#strokePage .stroke-sv-plane{position:relative;height:140px;min-height:100px;touch-action:none;cursor:crosshair;background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,var(--stroke-hue,#f00));border-radius:4px;overflow:hidden}
+#strokePage .stroke-sv-plane span{position:absolute;width:12px;height:12px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000;transform:translate(-50%,-50%);pointer-events:none}

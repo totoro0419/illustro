@@ -60,6 +60,8 @@ def check(browser,url,width,height):
         assert rev()==stroke
         p.click('#studioStroke')
         expect(l('#strokePage')).to_be_visible()
+        expect(l('#strokePage .stroke-sv-plane')).to_be_visible()
+        expect(l('#strokePage [data-stroke-hue]')).to_be_visible()
         expect(l('#strokePage [data-stroke-hex]')).to_be_visible()
         expect(l('#strokePage [data-edit=style]')).to_be_visible()
         expect(l('#boxStack>.workspace-box:visible')).to_have_count(1)

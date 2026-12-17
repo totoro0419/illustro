@@ -41,7 +41,7 @@ import {installHomeShell,type HomeShell} from './ui/homeShell';
 import {appChoose,appConfirm,appPrompt} from './ui/appDialogs';
 import './color/color.css';
 import './color/harmony.css';
-import {ForegroundColor,rgb,hex,fromHex,DOCUMENT_PALETTE_SECTION,DOCUMENT_PALETTE_TYPE} from './color/model';
+import {ForegroundColor,rgb,hex,fromHex,rgbToHsv,hsvToRgb,DOCUMENT_PALETTE_SECTION,DOCUMENT_PALETTE_TYPE} from './color/model';
 import {installColorPanel} from './color/panel';
 import {installEyedropperSettings,sampleSourceLabel} from './color/eyedropperSettings';
 import {getAsset,addAsset} from './assets/library';
@@ -6570,11 +6570,17 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
 import {lineGuide,restyleStroke} from './interaction/lastResult';
 const strokePage=document.createElement('section');
 strokePage.id='strokePage';strokePage.dataset.toolPanel='stroke';
-strokePage.innerHTML='<h3>この一筆</h3><output role="status"></output><div class="stroke-color-swatch" aria-label="変更後の線の色"></div><div class="stroke-color-controls"><label>線の色<input type="text" data-stroke-hex maxlength="7" aria-label="一筆の色（16進数）"></label><label>赤<input type="range" min="0" max="255" data-color-channel="r"></label><label>緑<input type="range" min="0" max="255" data-color-channel="g"></label><label>青<input type="range" min="0" max="255" data-color-channel="b"></label><button type="button" data-edit="use-foreground">現在の描画色を使う</button></div><label>不透明度<input type="range" min="0" max="100" step="1" data-unit="%" data-stroke-density aria-label="この一筆の濃さ"><span data-density-value></span></label><div class="stroke-edit-actions"><button type="button" data-edit="reset">元に戻す</button><button type="button" data-edit="style">確定</button></div>';
+strokePage.innerHTML='<h3>この一筆</h3><output role="status"></output><div class="stroke-color-swatch" aria-label="変更後の線の色"></div><div class="stroke-color-controls"><div class="stroke-sv-plane" role="group" aria-label="色を選ぶ"><span></span></div><label>色相<input type="range" min="0" max="359" data-stroke-hue aria-label="色相"></label><label>線の色<input type="text" data-stroke-hex maxlength="7" aria-label="一筆の色（16進数）"></label><label>赤<input type="range" min="0" max="255" data-color-channel="r"></label><label>緑<input type="range" min="0" max="255" data-color-channel="g"></label><label>青<input type="range" min="0" max="255" data-color-channel="b"></label><button type="button" data-edit="use-foreground">現在の描画色を使う</button></div><label>不透明度<input type="range" min="0" max="100" step="1" data-unit="%" data-stroke-density aria-label="この一筆の濃さ"><span data-density-value></span></label><div class="stroke-edit-actions"><button type="button" data-edit="reset">元に戻す</button><button type="button" data-edit="style">確定</button></div>';
 const strokeDensity=strokePage.querySelector<HTMLInputElement>('[data-stroke-density]')!,strokeMessage=strokePage.querySelector('output')!;
 const strokeHex=strokePage.querySelector<HTMLInputElement>('[data-stroke-hex]')!,strokeChannels=[...strokePage.querySelectorAll<HTMLInputElement>('[data-color-channel]')];
-let strokeColor:RGB=rgb(0,0,0);
-function setStrokeColor(value:RGB){strokeColor=value;strokeHex.value=hex(value);strokeChannels.forEach((input,i)=>input.value=String(Math.round([value.r,value.g,value.b][i]!*255)));strokePage.querySelector<HTMLElement>('.stroke-color-swatch')!.style.backgroundColor=hex(value);}
+let strokeColor:RGB=rgb(0,0,0),strokeHue=0;
+const strokePlane=strokePage.querySelector<HTMLElement>('.stroke-sv-plane')!,strokeHueInput=strokePage.querySelector<HTMLInputElement>('[data-stroke-hue]')!;
+function syncStrokePicker(){const hsv=rgbToHsv(strokeColor);if(hsv.s>0&&hsv.v>0)strokeHue=hsv.h;strokeHueInput.value=String(Math.round(strokeHue));strokePlane.style.setProperty('--stroke-hue',hex(hsvToRgb(strokeHue,1,1)));const marker=strokePlane.querySelector('span')!;marker.style.left=hsv.s*100+'%';marker.style.top=(1-hsv.v)*100+'%';}
+function pickStrokePoint(e:PointerEvent){if(strokeBusy||!displayedStroke)return;const bounds=strokePlane.getBoundingClientRect(),s=Math.max(0,Math.min(1,(e.clientX-bounds.left)/bounds.width)),v=1-Math.max(0,Math.min(1,(e.clientY-bounds.top)/bounds.height));setStrokeColor(hsvToRgb(strokeHue,s,v));}
+strokePlane.addEventListener('pointerdown',e=>{strokePlane.setPointerCapture(e.pointerId);pickStrokePoint(e);});
+strokePlane.addEventListener('pointermove',e=>{if(strokePlane.hasPointerCapture(e.pointerId))pickStrokePoint(e);});
+strokeHueInput.addEventListener('input',()=>{strokeHue=Number(strokeHueInput.value);const hsv=rgbToHsv(strokeColor);setStrokeColor(hsvToRgb(strokeHue,hsv.s,hsv.v));});
+function setStrokeColor(value:RGB){strokeColor=value;strokeHex.value=hex(value);strokeChannels.forEach((input,i)=>input.value=String(Math.round([value.r,value.g,value.b][i]!*255)));strokePage.querySelector<HTMLElement>('.stroke-color-swatch')!.style.backgroundColor=hex(value);syncStrokePicker();}
 function updateStrokeDensity(){strokePage.querySelector('[data-density-value]')!.textContent=strokeDensity.value+'%';}
 strokeChannels.forEach(input=>input.addEventListener('input',()=>setStrokeColor(rgb(...strokeChannels.map(field=>Number(field.value)/255) as [number,number,number]))));
 strokeHex.addEventListener('change',()=>{const color=fromHex(strokeHex.value);if(color)setStrokeColor(color);else{strokeHex.value=hex(strokeColor);strokeMessage.textContent='色は #RRGGBB の形式で入力してください。';}});
@@ -6604,7 +6610,7 @@ function showStrokePage(){
 }
 async function applyStrokeEdit(action:string){
  if(strokeBusy||!displayedStroke||displayedStroke!==readCurrentStroke()){syncStrokePage();return;}
- strokeBusy=true;strokeMessage.textContent='反映中…';
+ strokeBusy=true;for(const b of strokePage.querySelectorAll('button,input'))(b as HTMLButtonElement).disabled=true;strokeMessage.textContent='反映中…';
  try{
    await editStudioStroke(action,Number(strokeDensity.value),strokeColor);strokeMessage.textContent=action==='separate'?'分離しました':'反映しました';
  }catch(error){strokeMessage.textContent=error instanceof Error?error.message:String(error);}
