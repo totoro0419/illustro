@@ -59,9 +59,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   const autoTools=document.createElement('div');autoTools.className='c06-auto-selection';
   const saveArea=document.createElement('div');saveArea.className='c06-selection-save';
   const status=document.createElement('output');status.setAttribute('role','status');
-  const allowFinger=document.createElement('input');allowFinger.type='checkbox';allowFinger.checked=true;
-  const fingerLabel=document.createElement('label');fingerLabel.className='c06-visibility';
-  fingerLabel.append(allowFinger,document.createTextNode('指で選択範囲を描く（OFFなら指はキャンバス移動）'));
   const showSelection=document.createElement('input');showSelection.type='checkbox';showSelection.checked=true;
   const showSelectionLabel=document.createElement('label');showSelectionLabel.className='c06-visibility';
   showSelectionLabel.append(showSelection,document.createTextNode('選択の境界を表示する（隠しても選択は有効）'));
@@ -79,7 +76,25 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     ['replace','新しい範囲に置き換える'],['add','範囲を足す'],
     ['subtract','範囲を引く'],['intersect','重なる部分だけ残す'],['xor','重なる部分だけ除く']
   ] as const)mode.add(new Option(label,key));
-  modes.append(mode);
+  const operations=document.createElement('div');operations.id='selectionOperations';
+  const paths=['M4 4H20V20H4Z','M3 3H15V9H21V21H9V15H3Z','M3 3H15V9H9V15H3Z','M9 9H15V15H9Z','M3 3H15V9H21V21H9V15H3ZM9 9H15V15H9Z'];
+  function choose(value:string){
+    mode.value=value;
+    for(const b of operations.querySelectorAll<HTMLButtonElement>('button[data-mode]'))b.ariaPressed=String(b.dataset.mode===value);
+  }
+  for(const [i,opt] of Array.from(mode.options).entries()){
+    const b=asButton(opt.text,()=>{
+      choose(opt.value);
+      const select=document.getElementById('selection');
+      if(select?.getAttribute('aria-pressed')!=='true')select?.click();
+    });b.dataset.mode=opt.value;b.title=b.ariaLabel=opt.text;
+    b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+paths[i]+'"/><path fill="none" stroke="currentColor" stroke-dasharray="2 1" d="'+(i?'M3 3H15V15H3ZM9 9H21V21H9Z':'M4 4H20V20H4Z')+'"/></svg>';
+    operations.append(b);
+  }
+  choose('replace');
+  const shade=asButton('選択外を暗く表示',()=>{if(visual){visual.shade=!visual.shade;shade.ariaPressed=String(visual.shade);visual.updateView();}});
+  shade.title=shade.ariaLabel=shade.textContent;shade.innerHTML=icon('eye');shade.ariaPressed='false';
+  operations.append(shade);modes.append(operations);
   const shapeButtons=new Map<Tool,HTMLButtonElement>();
   let tool:Tool|null=null,active:MaskData|null=null,points:{x:number;y:number}[]=[],
     brushPoints:SelectionBrushPoint[]=[],magneticPixels:Uint8ClampedArray|null=null,
@@ -197,7 +212,26 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     }
     return 'rectangle';
   }
+  let previewFrame=0;
+  function previewResult(){
+    if(previewFrame)return;
+    previewFrame=requestAnimationFrame(()=>{
+      previewFrame=0;
+      const doc=callbacks.getDocument(),kind=shapeFromPath(),a=points[0],b=points.at(-1);
+      if(!doc||!visual||!tool)return;
+      const combine=mode.value as CombineMode;
+      if(brushPoints.length){
+        visual.preview(doc.width,doc.height,combine,null,{points:brushPoints,size:+brushSize.value,opacity:+brushDensity.value/100,hardness:+brushHardness.value/100});
+      }else if(a&&b&&points.length>=2){
+        visual.preview(doc.width,doc.height,combine,kind==='rectangle'||kind==='ellipse'?
+          {type:kind,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y)}:
+          {type:'lasso',points});
+      }
+    });
+  }
   function overlayPath(){
+    if(points.length>=2)previewResult();
+    else if(!brushPoints.length)visual?.set(active);
     const drawingSurface=callbacks.getSurface();
     if(!viewport||!drawingSurface||!tool||points.length===0){
       path.setAttribute('d','');
@@ -253,6 +287,10 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       brushRaster.hidden=true;
       if(!points.length)preview.setAttribute('data-empty','true');
       return;
+    }
+    if(visual){
+      brushGuide.setAttribute('d','');brushTrace.replaceChildren(brushGuide);brushRaster.hidden=true;
+      previewResult();return;
     }
     // Use exactly the same dab spacing and pressure-to-radius rule as
     // brushSelection. Limit DOM work to the newest dabs; keep a thin guide for
@@ -367,7 +405,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   }
   function endStroke(){
     if(!drawing||!tool)return;
-    if(points.length<2){points=[];drawing=null;overlayPath();return;}
+    if(points.length<2||points.every(p=>p.x===points[0]!.x&&p.y===points[0]!.y)){points=[];drawing=null;overlayPath();return;}
     const shape=shapeFromPath();
     if(shape==='rectangle'||shape==='ellipse'){
       const a=fitted?.[0]??points[0]!,b=fitted?.[1]??points.at(-1)!;
@@ -448,6 +486,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     callbacks.getSurface()?.setSelectionMode(false);refresh();overlayPath();
     if(tool)status.textContent=name==='autoInk'?'参照元を選び、閉じた線の内側をタップしてください。':'作品の中で選びたい色・明るさの場所をタップしてください。';
   };
+  let automatic:{pointer:number;result?:MaskData}|null=null;
   async function pickAutomatic(action:AnalyzeOptions['action'],seed:{x:number;y:number}){
     const doc=source();if(!doc)return;
     const request=++job,previous=active,combine=mode.value as CombineMode;
@@ -469,13 +508,13 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       });
       if(request!==job||callbacks.getDocument()?.id!==doc.id)return;
       const next=combineSelection(previous,result,combine);
-      publish(next);
+      if(automatic){automatic.result=next;visual?.set(next);}else publish(next);
       if(!boundsOfSelection(next))status.textContent='一致する色の範囲がありませんでした。';
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
     finally{if(pendingSelectionJob===request)pendingSelectionJob=0;}
   }
-  const addByBrush=asButton('選択を筆で足す',()=>arm('brushAdd'));
-  const eraseByBrush=asButton('選択を筆で消す',()=>arm('brushSubtract'));
+  const addByBrush=asButton('選択を筆で足す',()=>{choose('add');arm('brushAdd');});
+  const eraseByBrush=asButton('選択を筆で消す',()=>{choose('subtract');arm('brushSubtract');});
   const brushSize=document.createElement('input');brushSize.type='number';brushSize.min='1';brushSize.max='800';brushSize.step='1';brushSize.value='28';
   const brushDensity=document.createElement('input');brushDensity.type='range';brushDensity.min='1';brushDensity.max='100';brushDensity.value='100';brushDensity.dataset.unit='%';
   const brushHardness=document.createElement('input');brushHardness.type='range';brushHardness.min='0';brushHardness.max='100';brushHardness.value='65';brushHardness.dataset.unit='%';
@@ -492,21 +531,21 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(brushPoints.length>=10000)return;
     if(last&&Math.hypot(last.x-point.x,last.y-point.y)<Math.max(.8,size*.075))return;
     brushPoints.push({...point,pressure:event.pressure>0?event.pressure:.5});
-    brushOverlayPath();
+    previewResult();brushOverlayPath();
   }
   function finishBrushStroke(){
     const doc=source(),input=brushPoints.slice(),initial=active;
     brushPoints=[];drawing=null;brushOverlayPath();
     if(!doc||!input.length||!(tool==='brushAdd'||tool==='brushSubtract'))return;
-    const operation=tool==='brushAdd'?'add' as const:'subtract' as const;
+    const operation=mode.value as CombineMode;
     const size=Number(brushSize.value),opacity=Number(brushDensity.value)/100,
       hardness=Number(brushHardness.value)/100;
     if(!Number.isFinite(size)||size<1||size>800){status.textContent='ブラシの太さを1〜800pxにしてください。';return;}
     const current=++job;pendingSelectionJob=current;
     status.textContent='選択ブラシを反映しています。';
-    void raster.brush(initial,doc.width,doc.height,input,{size,opacity,hardness,mode:operation})
+    void raster.brush(null,doc.width,doc.height,input,{size,opacity,hardness,mode:'add'})
       .then(next=>{
-        if(current===job&&callbacks.getDocument()?.id===doc.id)publish(next);
+        if(current===job&&callbacks.getDocument()?.id===doc.id)publish(combineSelection(initial,next,operation));
       }).catch(error=>{status.textContent=error instanceof Error?error.message:String(error);})
       .finally(()=>{if(pendingSelectionJob===current)pendingSelectionJob=0;});
   }
@@ -703,7 +742,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!await appConfirm('保存した選択範囲を削除しますか？ 現在の選択は維持します。'))return;
     await deleteNamedSelection(named.value);await updateNamed();
   }
-  panel.append(summary,status,tools,modes,intro,showSelectionLabel,fingerLabel,brushTools,autoTools,actions,saveArea);host.append(panel);
+  panel.append(summary,status,tools,modes,intro,showSelectionLabel,brushTools,autoTools,actions,saveArea);host.append(panel);
   panel.addEventListener('toggle',()=>{if(panel.open)void updateNamed();});
   function refresh(){
     for(const [name,button] of shapeButtons){button.setAttribute('aria-pressed',String(tool===name));}
@@ -730,7 +769,12 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       status.textContent='選択範囲を反映中です。完了後に描画してください。';
       return;
     }
-    if(!tool||(!allowFinger.checked&&event.pointerType==='touch')||
+    if(event.pointerType==='touch'&&drawing&&event.pointerId!==drawing.pointer&&
+      event.target instanceof Element&&event.target.closest('.surface')&&!event.target.closest('button,input,select,textarea')){
+      // A second contact must never fall through to painting behind the selection.
+      event.preventDefault();event.stopImmediatePropagation();return;
+    }
+    if(!tool||(!callbacks.getSurface()?.fingerDrawing&&event.pointerType==='touch')||
       (drawing!==null&&event.pointerId!==drawing.pointer)||!source()||!viewport||
       !(event.target instanceof Element)||!event.target.closest('.surface')||
       event.target.closest('button,input,select,textarea,[contenteditable],.c05-reference-frame,.c06-selection-quick,.c06-placement-preview')||
@@ -738,6 +782,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     event.preventDefault();event.stopImmediatePropagation();
     const point=toDoc(event);
     if(tool==='autoColor'||tool==='autoBrightness'||tool==='autoInk'){
+      automatic={pointer:event.pointerId};try{viewport.setPointerCapture(event.pointerId);}catch{}
       void pickAutomatic(tool==='autoColor'?'color':tool==='autoInk'?'lineRegion':'brightness',point);
       return;
     }
@@ -775,6 +820,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!pathFrame)pathFrame=requestAnimationFrame(()=>{pathFrame=0;overlayPath();});
   },true);
   document.addEventListener('pointerup',event=>{
+    if(automatic?.pointer===event.pointerId){const result=automatic.result;automatic=null;if(result)publish(result);return;}
     if(!drawing||event.pointerId!==drawing.pointer)return;
     event.preventDefault();event.stopImmediatePropagation();
     if(tool==='brushAdd'||tool==='brushSubtract'){
@@ -793,11 +839,12 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     try{viewport?.releasePointerCapture(event.pointerId);}catch{}
   },true);
   document.addEventListener('pointercancel',event=>{
+    if(automatic?.pointer===event.pointerId){automatic=null;job++;visual?.set(active);return;}
     if(!drawing||event.pointerId!==drawing.pointer)return;
     clearTimeout(holdTimer);fitted=null;drawing=null;points=[];brushPoints=[];overlayPath();brushOverlayPath();
   },true);
   const documentChanged=()=>{
-    job++;pendingSelectionJob=0;currentWork=null;source();
+    automatic=null;job++;pendingSelectionJob=0;currentWork=null;source();
     callbacks.getSurface()?.setSelectionVisible(showSelection.checked&&!visual);
     void updateNamed();};
   refresh();documentChanged();
@@ -805,6 +852,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     active:()=>active,undoSelection,redoSelection,hasArea:()=>!!selectionBounds,
     open:()=>{panel.open=true;if(!tool)arm('autoShape');},
     stop:()=>{
+      if(automatic){automatic=null;job++;pendingSelectionJob=0;visual?.set(active);}
       if(pendingMagneticJob===job&&pendingMagneticJob!==0){
         job++;pendingSelectionJob=0;pendingMagneticJob=0;
       }

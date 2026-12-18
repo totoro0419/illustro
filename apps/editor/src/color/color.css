@@ -242,3 +242,13 @@ body.workspace-sheet .color-workbench .color-current { order:2; }
 body.workspace-sheet :is(.color-picker,.color-orbit-picker) {
   width:min(252px,100%,max(96px,calc(var(--sheet-height) - 112px)));
 }
+
+/* Gesture surfaces share the same bounds. Preview panels remain inert. */
+#colorBoxBody,.color-mode-switch,.color-models,.color-value-channels{touch-action:pan-y}
+.color-swipe-stage,.color-model-swipe-stage{position:relative;min-width:0}
+.color-swipe-stage.swiping,.color-model-swipe-stage.swiping{overflow:hidden}
+#colorScreen[data-swipe-preview][hidden],#colorPaletteScreen[data-swipe-preview][hidden]{display:flex!important;position:absolute;inset:0 0 auto;width:100%;pointer-events:none;min-height:100%;background:var(--a-surface)}
+.color-model-preview{position:absolute;inset:0 0 auto;width:100%;background:var(--a-surface);pointer-events:none}
+.color-model-preview[hidden]{display:none!important}
+.color-model-preview-row{display:grid;grid-template-columns:1fr auto;gap:8px 6px;padding:7px 2px;font-size:12px;min-height:54px}
+.color-model-preview-row i{grid-column:1/-1;height:4px;background:linear-gradient(to right,var(--a-accent) var(--channel-progress),var(--a-border-strong) var(--channel-progress));align-self:center}

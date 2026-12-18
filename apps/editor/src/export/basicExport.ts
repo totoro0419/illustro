@@ -140,6 +140,11 @@ export async function renderFrozenArtwork(frozen:FrozenExport):Promise<Uint8Clam
       try{renderer=await GpuRenderer.create(canvas,width,height,'webgpu',{webglDesynchronized:false});}
       catch{return renderFrozenArtworkOnCpu(frozen);}
     }
+    // Offscreen replay only reads layer pixels. Avoid presenting the full
+    // canvas and recording undo data for every intermediate tile batch.
+    if(typeof document==='undefined'){
+      (renderer as unknown as {backend:{setPresentationHeld(held:boolean):void}}).backend.setPresentationHeld(true);
+    }
     renderer.setSurfaceStack(layers.map(l=>l.surfaceId));
     if(frozen.basePixels)await seedBasePixels(renderer,frozen.basePixels,width,height);
     let id=0;

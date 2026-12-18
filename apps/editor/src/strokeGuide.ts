@@ -1,10 +1,11 @@
+import {axes,family} from './artwork/rulerGeometry';
 import type {ArtworkGuide} from '@illustro/core';
 import type {Point} from './canvasView';
 
 /** BRU-010: guide locking is captured at pen-down, never changed mid-stroke. */
 export type RulerKind='straight'|'parallel'|'circle'|'ellipse'|'grid'|'isometric'|'perspective';
 export type GuideSettings=Readonly<{enabled:boolean;angle:number;strength:number;applyEraser:boolean;
- kind?:RulerKind;x?:number;y?:number;rx?:number;ry?:number;step?:number;
+ kind?:RulerKind;directionMode?:'free'|'snap';x?:number;y?:number;rx?:number;ry?:number;step?:number;
 }>;
 export type LockedGuide=Readonly<{origin:Point;angle:number;strength:number;ellipse?:Readonly<{rx:number;ry:number}>}>;
 export const DEFAULT_GUIDE_SETTINGS:GuideSettings={enabled:false,angle:0,strength:1,applyEraser:false};
@@ -17,8 +18,14 @@ export function normalizeGuideSettings(value:Partial<GuideSettings>):GuideSettin
  if(!kind||!['straight','parallel','circle','ellipse','grid','isometric','perspective'].includes(kind))return basic;
  const finite=(n:number|undefined,fallback:number,min:number,max:number)=>typeof n==='number'&&Number.isFinite(n)
    ?Math.max(min,Math.min(max,n)):fallback;
- return {...basic,kind,x:finite(value.x,0,-16384,16384),y:finite(value.y,0,-16384,16384),
+ return {...basic,kind,...(kind==='straight'&&(value.directionMode==='free'||value.directionMode==='snap')?{directionMode:value.directionMode}:{}),x:finite(value.x,0,-16384,16384),y:finite(value.y,0,-16384,16384),
    rx:finite(value.rx,120,1,8192),ry:finite(value.ry,72,1,8192),step:finite(value.step,32,1,4096)};
+}
+
+/** Infer the first stroke direction, optionally snapping near 45° increments. */
+export function straightHeading(dx:number,dy:number,mode:'free'|'snap'):number{
+ const raw=Math.atan2(dy,dx),axis=Math.round(raw/(Math.PI/4))*Math.PI/4;
+ return mode==='snap'&&Math.abs(raw-axis)<Math.PI/28?axis:raw;
 }
 
 /** Anchor to each stroke's first document point, regardless of zoom or rotation. */
@@ -84,11 +91,23 @@ export function lockArtworkGuide(origin:Point,guides:readonly ArtworkGuide[],era
    const axis=perspective&&heading?perspectiveAxisForHeading(origin,item,heading):item.activeAxis;
    const center=perspective?([item.origin,...item.vanishing][axis]??item.origin):item.origin;
    const kind=perspective?'perspective':item.kind as RulerKind;
-   const guide=lockStraightGuide(origin,{
+   const directions=axes(item);
+   const score=(a:number)=>heading?Math.abs(Math.cos(a)*heading.x+Math.sin(a)*heading.y):0;
+   const direction=directions.reduce((a,b)=>score(b)>score(a)?b:a);
+   let guide:LockedGuide|null=guides.length===1&&(family(item.kind)==='straight'||family(item.kind)==='grid')
+     ?{origin,angle:direction,strength:1}:lockStraightGuide(origin,{
      enabled:item.enabled,angle:item.angle,strength:1,applyEraser:item.applyEraser,kind,
      x:center.x,y:center.y,rx:item.rx,ry:item.ry,step:item.spacing
    },eraser);
    if(!guide)continue;
+   // The saved ellipse defines aspect and tilt only. Scale once in its local frame.
+   if(guide.ellipse){
+     const {rx,ry}=guide.ellipse,c=Math.cos(guide.angle),s=Math.sin(guide.angle);
+     const dx=origin.x-center.x,dy=origin.y-center.y;
+     const scale=Math.hypot((dx*c+dy*s)/rx,(-dx*s+dy*c)/ry);
+     if(!scale)continue;
+     guide={...guide,ellipse:{rx:rx*scale,ry:ry*scale}};
+   }
    const snapped=snapToStraightGuide(origin,guide);
    const distance=Math.hypot(snapped.x-origin.x,snapped.y-origin.y);
    if(!perspective&&item.range>0&&distance>item.range)continue;

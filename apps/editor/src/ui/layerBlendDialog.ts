@@ -1,3 +1,4 @@
+import {showEditorDialog} from './appDialogs';
 import {LAYER_BLEND_MODES,type LayerBlend,type LayerBlendMode,type LayerTone,type LayerColorEffect,type LayerMask} from '@illustro/core';
 
 export const layerBlendNames:Record<LayerBlendMode,string>={
@@ -21,7 +22,7 @@ export function openLayerBlendDialog(options:{
   dialog.setAttribute('aria-label','レイヤーの合成モード');
   form.method='dialog';
   const title=document.createElement('strong');title.textContent=options.title+' の合成モード';
-  const mode=document.createElement('select');
+  const mode=document.createElement('select');mode.dataset.layerBlendPreview='true';
   mode.replaceChildren(...LAYER_BLEND_MODES.map(value=>new Option(layerBlendNames[value],value)));
   mode.value=options.current.blend.mode;
   const space=document.createElement('select');
@@ -202,7 +203,7 @@ export function openLayerBlendDialog(options:{
   form.append(title,fields,actions);
   dialog.append(form);document.body.append(dialog);
   const key=(event:KeyboardEvent)=>{
-    if(event.key==='Escape'&&dialog.open){event.preventDefault();dialog.close('cancel');}
+    if(event.key==='Escape'&&dialog.open&&!event.defaultPrevented&&!document.querySelector('.workspace-options:popover-open')){event.preventDefault();dialog.close('cancel');}
   };
   const position=()=>{
     const layer=options.anchor.closest('#layerPage');
@@ -236,7 +237,7 @@ export function openLayerBlendDialog(options:{
     options.complete(dialog.returnValue==='apply'?selected():undefined);
     if(options.anchor.checkVisibility())options.anchor.focus({preventScroll:true});
   },{once:true});
-  dialog.show();position();
+  showEditorDialog(dialog,false);position();
   mode.focus();
   update();if(tonePanel.open)void loadToneImage();
   return dialog;

@@ -1,4 +1,4 @@
-import {appConfirm,appPrompt} from './appDialogs';
+import {appConfirm,appPrompt,showEditorDialog} from './appDialogs';
 import type {FloatPlacement,FloatingPanelService} from './floatingPanels';
 import type {ToolLayout,ToolbarSettingsService} from './toolbarSettings';
 import {validateShortcutSettings} from './shortcutSettings';
@@ -171,20 +171,22 @@ export function installWorkspaceProfiles(
     profiles=next;
     return true;
   }
+  document.addEventListener('illustro:panel-order-change',()=>write(ORDER_KEY,JSON.stringify(boxIds())));
   function bindMoving(){
     for(const box of knownBoxes()){
       const menu=box.querySelector<HTMLElement>('.box-more-menu');
       if(!menu||menu.querySelector('.c04-move-action'))continue;
-      for(const [caption,delta] of [['上へ移動',-1],['下へ移動',1]] as const){
+      for(const [caption,delta] of [['先頭へ移動',-999],['上へ移動',-1],['下へ移動',1],['末尾へ移動',999]] as const){
         const button=document.createElement('button');button.className='c04-move-action';
         button.type='button';button.textContent=caption;
         button.onclick=()=>{
           const nodes=[...stack.children].filter((node):node is HTMLElement=>node instanceof HTMLElement&&Boolean(node.dataset.boxId??node.dataset.placeholderFor));
-          const i=nodes.findIndex(node=>(node.dataset.boxId??node.dataset.placeholderFor)===box.dataset.boxId),j=i+delta;
-          if(i<0||j<0||j>=nodes.length)return;
+          const i=nodes.findIndex(node=>(node.dataset.boxId??node.dataset.placeholderFor)===box.dataset.boxId),j=Math.max(0,Math.min(nodes.length-1,i+delta));
+          if(i<0||j===i)return;
           const slot=nodes[i]!,neighbor=nodes[j]!;
           if(delta<0)stack.insertBefore(slot,neighbor);
-          else stack.insertBefore(neighbor,slot);
+          else stack.insertBefore(slot,neighbor.nextSibling);
+          if(slot.checkVisibility())slot.scrollIntoView({block:'nearest',inline:'nearest'});
           write(ORDER_KEY,JSON.stringify(boxIds()));
           menu.hidden=true;
           menu.closest('.workspace-box')?.querySelector('.box-more')?.setAttribute('aria-expanded','false');
@@ -218,7 +220,7 @@ export function installWorkspaceProfiles(
     try{
       applyLayout(layout);
       previewTitle.textContent='「'+label+'」の配置を使いますか？';
-      preview.showModal();
+      showEditorDialog(preview);
     }catch(error){
       revert();status.textContent=error instanceof Error?error.message:'配置を変更できませんでした。';
     }
@@ -242,14 +244,17 @@ export function installWorkspaceProfiles(
     const layout:WorkspaceLayout={...original,expanded,compact:presetSelect.value==='minimal',floats:[]};
     tryLayout(layout,presetSelect.selectedOptions[0]?.textContent??'標準');
   };
+  const restoreLayout=document.createElement('button');restoreLayout.type='button';restoreLayout.textContent='直前の配置に戻す';restoreLayout.hidden=true;manageActions.append(restoreLayout);
+  const restoreProfile=document.createElement('button');restoreProfile.type='button';restoreProfile.textContent='削除した配置を戻す';restoreProfile.hidden=true;manageActions.append(restoreProfile);
   remove.onclick=async()=>{
     const label=select.value,profile=profiles.find(p=>p.name===label);if(!profile)return;
-    if(!await appConfirm('「'+label+'」の保存済み配置を削除しますか？'))return;
     if(!persist(profiles.filter(p=>p!==profile)))return;
     choices();status.textContent='保存済み配置を削除しました。';
+    restoreProfile.hidden=false;restoreProfile.onclick=()=>{if(profiles.some(p=>p.name===profile.name)){status.textContent='同じ名前の配置があります。';return;}if(persist([...profiles,profile])){choices(profile.name);restoreProfile.hidden=true;status.textContent='保存済み配置を復元しました。';}};
   };
   reset.onclick=async()=>{
-    if(!await appConfirm('作業欄の表示と並び順を初期状態に戻しますか？ 作品の内容は変更されません。'))return;
+    const before=snapshot();
+    restoreLayout.hidden=false;restoreLayout.onclick=()=>{applyLayout(before);restoreLayout.hidden=true;status.textContent='直前の配置を復元しました。';};
     setHanded(false);setDensity(false);floating.reset();toolbar.reset();
     const original=[...stack.querySelectorAll<HTMLElement>('.workspace-box[data-box-id]')]
       .sort((a,b)=>DEFAULT_ORDER.indexOf(a.dataset.boxId!)-DEFAULT_ORDER.indexOf(b.dataset.boxId!));

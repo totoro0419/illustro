@@ -1,12 +1,41 @@
 /** C06 screen-space selection preview. Samples the real mask at visible zoom. */
 import type {BrushSurface} from '../brushSurface';
-import type {MaskData} from './mask';
+import {brushSelection,type SelectionBrushPoint,type SelectionShape,type CombineMode,type MaskData} from './mask';
 
 export class SelectionOverlay{
   private readonly canvas:HTMLCanvasElement;
   private readonly ctx:CanvasRenderingContext2D|null;
   private mask:MaskData|null=null;
   private visible=true;
+  shade=false;
+  private draft:MaskData|null=null;
+  private factor=1;
+  private operation:CombineMode='replace';
+  private scratch=document.createElement('canvas');
+  preview(width:number,height:number,mode:CombineMode,shape:SelectionShape|null,
+    brush?:{points:SelectionBrushPoint[];size:number;opacity:number;hardness:number}){
+    const k=this.factor=Math.min(1,960/Math.max(width,height));
+    const w=Math.ceil(width*k),h=Math.ceil(height*k);
+    this.operation=mode;
+    const alpha=new Uint8Array(w*h);
+    if(brush){
+      this.draft=brushSelection({width:w,height:h,alpha},brush.points.map(p=>({...p,x:p.x*k,y:p.y*k})),
+        {...brush,size:Math.max(1,brush.size*k),mode:'add'});
+    }else if(shape){
+      const c=this.scratch;
+      if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+      const ctx=c.getContext('2d',{willReadFrequently:true})!;
+      ctx.setTransform(k,0,0,k,0,0);ctx.clearRect(0,0,w/k,h/k);ctx.beginPath();
+      if('points' in shape)for(const p of shape.points)ctx.lineTo(p.x,p.y);
+      else if(shape.type==='ellipse')ctx.ellipse(shape.x+shape.width/2,shape.y+shape.height/2,shape.width/2,shape.height/2,0,0,Math.PI*2);
+      else ctx.rect(shape.x,shape.y,shape.width,shape.height);
+      ctx.fill('evenodd');
+      const bytes=ctx.getImageData(0,0,w,h).data;
+      for(let i=0;i<alpha.length;i++)alpha[i]=bytes[i*4+3]!;
+      this.draft={width:w,height:h,alpha};
+    }
+    this.canvas.hidden=!this.visible;this.updateView();
+  }
   private frame=0;
   private image:ImageData|null=null;
   private readonly resize=()=>this.updateView();
@@ -27,18 +56,19 @@ export class SelectionOverlay{
     if(visible)this.updateView();
   }
   set(mask:MaskData|null){
-    this.mask=mask;
+    this.mask=mask;this.draft=null;
     this.canvas.hidden=!this.visible||!mask;
     this.updateView();
   }
   updateView(){
-    if(this.frame||!this.visible||!this.mask||!this.ctx||this.canvas.hidden)return;
+    if(this.frame||!this.visible||(!this.mask&&!this.draft)||!this.ctx||this.canvas.hidden)return;
     // One repaint per display frame, no full-artwork mask scaling or GPU readback.
     this.frame=requestAnimationFrame(()=>{this.frame=0;this.render();});
   }
   private render(){
     const drawing=this.surface(),mask=this.mask,ctx=this.ctx;
-    if(!drawing||!mask||!ctx||this.canvas.hidden)return;
+    const draft=this.draft,dimensions=drawing?.selectionDimensions;
+    if(!drawing||!dimensions||(!mask&&!draft)||!ctx||this.canvas.hidden)return;
     const cssWidth=this.viewport.clientWidth,cssHeight=this.viewport.clientHeight;
     if(cssWidth<=0||cssHeight<=0)return;
     // The displayed canvas (not the whole 4000px artwork) determines work.
@@ -54,22 +84,31 @@ export class SelectionOverlay{
     const down=drawing.screenToDocument({x:0,y:cssHeight});
     const stepXx=(right.x-o.x)/width,stepXy=(right.y-o.y)/width;
     const stepYx=(down.x-o.x)/height,stepYy=(down.y-o.y)/height;
+    const {width:mw,height:mh}=dimensions;
+    const coverage=new Uint8Array(width*height);
     for(let y=0;y<height;y++){
-      let sx=o.x+(y+.5)*stepYx+.5*stepXx;
-      let sy=o.y+(y+.5)*stepYy+.5*stepXy;
+      let sx=o.x+(y+.5)*stepYx+.5*stepXx,sy=o.y+(y+.5)*stepYy+.5*stepXy;
       for(let x=0;x<width;x++,sx+=stepXx,sy+=stepXy){
-        const px=Math.floor(sx),py=Math.floor(sy);
-        if(px<0||py<0||px>=mask.width||py>=mask.height)continue;
-        const index=py*mask.width+px,alpha=mask.alpha[index]!;
-        if(!alpha)continue;
-        const border=(px>0&&mask.alpha[index-1]!<alpha/2)||
-          (px+1<mask.width&&mask.alpha[index+1]!<alpha/2)||
-          (py>0&&mask.alpha[index-mask.width]!<alpha/2)||
-          (py+1<mask.height&&mask.alpha[index+mask.width]!<alpha/2);
-        const at=(y*width+x)*4;
-        data[at]=38;data[at+1]=164;data[at+2]=214;
-        data[at+3]=Math.round(alpha*(border?.7:.13));
+        if(sx<0||sy<0||sx>=mw||sy>=mh)continue;
+        const a=mask?.alpha[Math.floor(sy)*mw+Math.floor(sx)]??0;
+        const b=draft?.alpha[Math.floor(sy*this.factor)*draft.width+Math.floor(sx*this.factor)]??0;
+        const value=!draft?a:this.operation==='replace'?b:this.operation==='add'?Math.max(a,b):
+          this.operation==='subtract'?Math.max(0,a-b):this.operation==='xor'?Math.abs(a-b):Math.round(a*b/255);
+        const i=y*width+x;
+        coverage[i]=value;
+        if(this.shade||draft){
+          data[i*4]=28;data[i*4+1]=this.shade?48:142;data[i*4+2]=this.shade?86:241;
+          data[i*4+3]=this.shade?(255-value)*.42:value*.22;
+        }
       }
+    }
+    for(let i=0;i<coverage.length;i++){
+      const a=coverage[i]!;
+      if(!a)continue;
+      const x=i%width,y=Math.floor(i/width),t=Math.min(128,a);
+      if(x&&x<width-1&&y&&y<height-1&&coverage[i-1]!>=t&&coverage[i+1]!>=t&&coverage[i-width]!>=t&&coverage[i+width]!>=t)continue;
+      const ink=((x+y)%8)<4?255:22;
+      data[i*4]=data[i*4+1]=data[i*4+2]=ink;data[i*4+3]=235;
     }
     ctx.putImageData(this.image,0,0);
   }

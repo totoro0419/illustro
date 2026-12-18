@@ -34,8 +34,13 @@ def run(b,url,n):
    p.wait_for_timeout(1100)
    assert p.locator('.c06-selection-preview path[d*=" a "]').count()>0
   p.mouse.up()
+ def open_export(page):
+  if page.locator('#studioExport').count():page.click('#studioExport')
+  else:
+   page.click('#fileActionsOpen')
+   page.click('#exportImage')
  def png():
-  c('#studioExport')
+  open_export(p)
   with p.expect_download() as d:c('#exportRun')
   with Image.open(d.value.path()) as im:return im.convert('RGBA')
  def displayed(label,page=p):
@@ -54,7 +59,9 @@ def run(b,url,n):
   start=time.monotonic();c('#'+key)
   expect(l('#'+key)).to_have_attribute('aria-busy','false')
   report(key,start)
- def tool(t):c('[data-action-id='+t+']')
+ def tool(t):
+  if stage8_ui:c('#studioEffects' if t=='adjust' else '#'+t)
+  else:c('[data-action-id='+t+']')
  def cmd(t):c('#studioContext [data-command='+t+']')
  start=time.monotonic();p.goto(url);c('#ihStart');report('home',start)
  if not p.is_visible('#ihNewWidth'):c('#ihCanvasSetup > summary')
@@ -62,6 +69,7 @@ def run(b,url,n):
  start=time.monotonic();c('#ihNewCreate')
  p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
  report('create',start)
+ stage8_ui=bool(l('#studioEffects').count())
  c('#studioLayerTarget')
  for i in range(12):
   if os.getenv('DENSE') and i in (2,5,8,11):
@@ -87,6 +95,11 @@ def run(b,url,n):
    p.wait_for_timeout(750)
   expect(l('#layerPageList [data-layer-drop]')).to_have_count(i+2,timeout=10000)
  tool('paint')
+ # Stage 8 can resize the viewport when switching tool panels. Map the
+ # original gesture into the same document coordinates after the switch.
+ def document_box():return l('.illustro-document-presentation').first.bounding_box()
+ if stage8_ui:p.wait_for_timeout(500)
+ drawn=document_box() if stage8_ui else None
  start=time.monotonic()
  for x in (365,565):
   drag([(x,340),(x+120,340),(x+120,490),(x,490),(x,330),(x+50,340)])
@@ -123,6 +136,10 @@ def run(b,url,n):
   tool('smartFill')
   expect(l('[data-tool-panel=smartFill]')).to_contain_text('タップするか')
   p.wait_for_timeout(int(os.getenv('PREP','300')))
+  if drawn:
+   box=document_box()
+   pts=[(box['x']+(x-drawn['x'])*box['width']/drawn['width'],
+         box['y']+(y-drawn['y'])*box['height']/drawn['height']) for x,y in pts]
   old=l('#canvas').get_attribute('data-revision-id')
   start=time.monotonic()
   if len(pts)==1:p.mouse.click(*pts[0])
@@ -197,7 +214,7 @@ def run(b,url,n):
       if key2:
        restored.click('#'+key2)
        expect(restored.locator('#'+key2)).to_have_attribute('aria-busy','false')
-      restored.click('#studioExport')
+      open_export(restored)
       with restored.expect_download() as item:restored.click('#exportRun')
       with Image.open(item.value.path()) as result:assert result.convert('RGBA').tobytes()==expected.tobytes()
       print('portable pixel match',key2)
@@ -221,7 +238,30 @@ def run(b,url,n):
   if before:assert out.tobytes()==png().tobytes()
   history('undo')
   if key!='loop':checkpoint(key+'-reset')
+ def gradient():
+  tool('adjust');start=time.monotonic();cmd('gradientMap')
+  rail=l('.gradient-map-track');rail.wait_for();report('gradientControls',start)
+  p.wait_for_function("!document.querySelector('.gradient-map-editor').inert")
+  rail.click(position={'x':95,'y':20})
+  expect(rail.locator('button')).to_have_count(3);report('gradientReadyAndAdd',start)
+  start=time.monotonic()
+  old=l('#canvas').get_attribute('data-revision-id')
+  tool('paint')
+  expect(l('#canvas')).not_to_have_attribute('data-revision-id',old)
+  expect(l('#undo')).to_be_enabled()
+  report('gradientCommitControl',start)
  try:
+  if mode=='gradient':
+   gradient()
+   p.wait_for_timeout(900)
+   changed=displayed('gradient')
+   for direction,expected in [('undo',original),('redo',changed)]:
+    history(direction)
+    for delay in [600,1200,2400,4500]:
+     p.wait_for_timeout(delay)
+     if displayed('gradient-'+direction)==expected:break
+    else:print('gradient history mismatch',direction,l('#status').text_content(),flush=True)
+   return
   if os.getenv('IDLE_COPY'):
    assert os.getenv('ROUNDTRIP') and before
    fill('loop',[(330,300),(730,300),(730,540),(330,540),(330,300)])
@@ -322,17 +362,7 @@ def run(b,url,n):
    tool('paint');expect(effect).to_contain_text('レイヤーに反映しました')
    print('reedited')
   history('undo');history('redo');history('undo')
-  tool('adjust');start=time.monotonic();cmd('gradientMap')
-  rail=l('.gradient-map-track');rail.wait_for();report('gradientControls',start)
-  p.wait_for_function("!document.querySelector('.gradient-map-editor').inert")
-  rail.click(position={'x':95,'y':20})
-  expect(rail.locator('button')).to_have_count(3);report('gradientReadyAndAdd',start)
-  start=time.monotonic()
-  old=l('#canvas').get_attribute('data-revision-id')
-  tool('paint')
-  expect(l('#canvas')).not_to_have_attribute('data-revision-id',old)
-  expect(l('#undo')).to_be_enabled()
-  report('gradientCommitControl',start)
+  gradient()
  except Exception:
   print(l('#status').text_content(),l('[data-tool-panel=smartFill] output').all_text_contents(),file=sys.stderr);raise
  finally:

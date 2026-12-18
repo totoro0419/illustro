@@ -3,7 +3,7 @@ import '../prepare-r2-preview.mjs';
 
 const baseNamespace = 'illustro-r2-preview';
 const studio = process.argv.includes('--action-workspace-editor');
-const namespace = process.argv.includes('--unified-engine')?'illustro-unified-engine':process.argv.includes('--stage8-engine')?'illustro-action-workspace-stage8-engine':process.argv.includes('--stage7')?'illustro-action-workspace-stage7':studio?'illustro-action-workspace-editor':'illustro-r2-ui-overhaul';
+const namespace = process.argv.includes('--integration-stage8')?'illustro-integration-stage8':process.argv.includes('--unified-engine')?'illustro-unified-engine':process.argv.includes('--stage8-engine')?'illustro-action-workspace-stage8-engine':process.argv.includes('--stage7')?'illustro-action-workspace-stage7':studio?'illustro-action-workspace-editor':'illustro-r2-ui-overhaul';
 for (const file of [
   'src/persistence/workLibrary.ts', 'src/persistence/persistence.worker.ts',
   'src/export/rasterPresets.ts', 'src/assets/library.ts',

@@ -300,12 +300,11 @@ function hsl(r:number,g:number,b:number){
   const angle=max===r?(g-b)/d:max===g?(b-r)/d+2:(r-g)/d+4;
   return {h:wrap(angle*60,360),s:d/(255*(1-Math.abs(2*l-1))),l};
 }
-function fromHsl(h:number,s:number,l:number){
-  const a=clip(s,0,1)*Math.min(l,1-l);
-  return [0,8,4].map(n=>{
-    const k=wrap(n+h/30,12);
-    return 255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)));
-  });
+function hslChannel(n:number,h:number,l:number,a:number){
+  // Preserve the add-and-wrap rounding of wrap(v,12) on the common interval.
+  const v=n+h/30,shifted=v+12;
+  const k=v>=0&&shifted<24?shifted-12:v>=12&&v<24?v-12:wrap(v,12);
+  return 255*(l-a*Math.max(-1,Math.min(k-3,9-k,1)));
 }
 function emboss(source:Bytes,width:number,height:number,step:EffectStep){
   const [degrees=45,radius=2,depth=100,color=0]=step.values;
@@ -334,12 +333,29 @@ function toneFilter(source:Bytes,width:number,step:EffectStep):Uint8ClampedArray
   // Build the table with the same arithmetic and Uint8Clamped rounding
   // used by the scalar path. Do not remap hidden RGB or alpha.
   if(source.length>=4096&&(step.kind==='levels'||step.kind==='curves'||step.kind==='exposure'||
-    step.kind==='brightness'&&!c||step.kind==='invert'&&!a&&!b||step.kind==='temperature')){
+    step.kind==='brightness'&&!c||step.kind==='invert'&&!a&&!b||step.kind==='temperature'||
+    step.kind==='posterize'&&!b&&!c||step.kind==='recolor'&&!b)){
     const ramp=new Uint8Array(1024);
     for(let i=0;i<256;i++){ramp.fill(i,i*4,i*4+3);ramp[i*4+3]=255;}
     const map=toneFilter(ramp,256,step);
     for(let i=0;i<source.length;i+=4)if(source[i+3]){
       out[i]=map[source[i]!*4]!;out[i+1]=map[source[i+1]!*4+1]!;out[i+2]=map[source[i+2]!*4+2]!;
+    }
+    return out;
+  }
+  // Avoid allocating input/output arrays and callbacks per pixel.
+  if(step.kind==='hue'||step.kind==='vibrance'){
+    const hue=step.kind==='hue';
+    for(let i=0;i<source.length;i+=4){
+      if(!source[i+3])continue;
+      const color=hsl(source[i]!,source[i+1]!,source[i+2]!);
+      const h=hue?(d?a:color.h+a):color.h;
+      const s=hue?(d?b/100:color.s+b/100):color.s+(a/100)*(1-color.s)*Math.min(color.s*4,1)+color.s*b/100;
+      const l=hue?clip(color.l+c/100,0,1):color.l;
+      const chroma=clip(s,0,1)*Math.min(l,1-l);
+      out[i]=hslChannel(0,h,l,chroma);
+      out[i+1]=hslChannel(8,h,l,chroma);
+      out[i+2]=hslChannel(4,h,l,chroma);
     }
     return out;
   }
@@ -361,14 +377,6 @@ function toneFilter(source:Bytes,width:number,step:EffectStep):Uint8ClampedArray
         const adjusted=clip(linear*2**a+b,0,1)**(1/c);
         return 255*(adjusted<=.0031308?adjusted*12.92:1.055*adjusted**(1/2.4)-.055);
       });break;
-      case 'hue':{
-        const color=hsl(r,g,bl);
-        rgb=fromHsl(d?a:color.h+a,d?clip(b/100,0,1):clip(color.s+b/100,0,1),clip(color.l+c/100,0,1));break;
-      }
-      case 'vibrance':{
-        const color=hsl(r,g,bl);
-        rgb=fromHsl(color.h,clip(color.s+(a/100)*(1-color.s)*Math.min(color.s*4,1)+color.s*b/100,0,1),color.l);break;
-      }
       case 'balance':{
         const l=y/255,weight=a===1?(1-l)**2:a===2?1-(2*l-1)**2:l*l;
         rgb=[r+b*weight*2.55,g+c*weight*2.55,bl+d*weight*2.55];
@@ -414,7 +422,8 @@ function toneFilter(source:Bytes,width:number,step:EffectStep):Uint8ClampedArray
 }
 
 function alphaExtrema(source:Bytes,width:number,height:number,radius:number,inside:boolean){
-  const original=Uint8Array.from({length:width*height},(_,i)=>byte(source,i*4+3));
+  const original=new Uint8Array(width*height);
+  for(let i=0;i<original.length;i++)original[i]=source[i*4+3]!;
   function axis(input:Uint8Array,vertical:boolean){
     const out=new Uint8Array(input.length),length=vertical?height:width,lines=vertical?width:height;
     const advance=vertical?1:width,stride=vertical?width:1,queue=new Int32Array(length+2*radius);
