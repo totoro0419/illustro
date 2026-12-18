@@ -95,6 +95,11 @@ def run(b,url,n):
    p.wait_for_timeout(750)
   expect(l('#layerPageList [data-layer-drop]')).to_have_count(i+2,timeout=10000)
  tool('paint')
+ # Stage 8 can resize the viewport when switching tool panels. Map the
+ # original gesture into the same document coordinates after the switch.
+ def document_box():return l('.illustro-document-presentation').first.bounding_box()
+ if stage8_ui:p.wait_for_timeout(500)
+ drawn=document_box() if stage8_ui else None
  start=time.monotonic()
  for x in (365,565):
   drag([(x,340),(x+120,340),(x+120,490),(x,490),(x,330),(x+50,340)])
@@ -131,6 +136,10 @@ def run(b,url,n):
   tool('smartFill')
   expect(l('[data-tool-panel=smartFill]')).to_contain_text('タップするか')
   p.wait_for_timeout(int(os.getenv('PREP','300')))
+  if drawn:
+   box=document_box()
+   pts=[(box['x']+(x-drawn['x'])*box['width']/drawn['width'],
+         box['y']+(y-drawn['y'])*box['height']/drawn['height']) for x,y in pts]
   old=l('#canvas').get_attribute('data-revision-id')
   start=time.monotonic()
   if len(pts)==1:p.mouse.click(*pts[0])
