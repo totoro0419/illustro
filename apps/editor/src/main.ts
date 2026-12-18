@@ -6293,6 +6293,43 @@ c04Commands.registerProvider(()=>[{
   availability:()=>documentReady?null:'作品を開いてください。',
   execute:()=>{shellUi.openBox('effectsBox');return adjustmentPanel.show(controller.selectedLayer.blend?.adjustment?.kind==='temperature','temperature');}
 }]);
+// Beyond the full-layer snapshot budget, fold occupied WebGL tiles into
+// one exact image. Keep the existing replay path for non-local blending.
+async function largeGradientInput(doc:CoreDocument,drawing:BrushSurface,target:LayerId,signal:AbortSignal){
+  const root=doc.root,{width,height}=root,head=doc.head;
+  if(drawing.backend!=='WebGL2'||drawing.busy||drawing.hasUncommittedInput||
+     root.colorProfileId!=='srgb'||width*height<262144)return null;
+  const layers=captureExportLayers(root).slice(0,root.rootLayerIds.indexOf(target)+1);
+  if(layers.some(l=>l.clipSurfaceId||l.mask||l.isolation||l.blend?.effect?.enabled||
+    l.blend?.adjustment||l.blend?.gradientMap||l.blend?.tone||
+    l.blend&&(l.blend.mode!=='normal'||l.blend.space==='linear')||l.baseColor&&l.opacity!==1))return null;
+  const plan=doc.rasterReplayPlan(head);
+  if(plan.followsGeometry)return null;
+  const occupied=new Set(plan.seededLayers);
+  for(const op of plan.operations)if(op.kind==='brush.stroke'&&op.targetEntityIds[0])occupied.add(op.targetEntityIds[0]);
+  const active=layers.map((layer,i)=>({layer,id:root.rootLayerIds[i]!}))
+    .filter(({layer,id})=>layer.visible&&layer.opacity>0&&(layer.baseColor||occupied.has(id)));
+  if(active.filter(({layer})=>!layer.baseColor).length*width*height*4<=128*1024*1024)return null;
+  const output=new Uint8ClampedArray(width*height*4);
+  for(const {layer,id} of active){
+    signal.throwIfAborted();
+    if(layer.baseColor==='white'){output.fill(255);continue;}
+    const snapshot=(await drawing.captureDocumentLayerTiles(new Set([id])))?.get(id);
+    signal.throwIfAborted();
+    if(surface!==drawing||doc.head!==head||drawing.hasUncommittedInput)throw Error('作品が変わったため、調整を開き直してください。');
+    if(!snapshot||snapshot.tileSize!==TILE)return null;
+    for(const tile of snapshot.tiles){
+      const [tx=0,ty=0]=tile.key.split(',').map(Number),x=tx*TILE,y=ty*TILE;
+      const bytes=Math.min(TILE,width-x)*4,rows=Math.min(TILE,height-y);
+      for(let row=0;row<rows;row++){
+        const dest=((y+row)*width+x)*4,src=row*TILE*4;
+        compositeLayer(output.subarray(dest,dest+bytes),tile.pixels.subarray(src,src+bytes),layer.opacity);
+      }
+    }
+  }
+  return output;
+}
+
 const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
   preview:image=>surface?.showArtworkPreview(image,true),
   storeColors:colors=>foreground.addSwatches(colors.map(color=>fromHex(color)!)),
@@ -6306,37 +6343,43 @@ const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
     const {width,height}=root;
     const selection=c06Selection?.active();
     const mask=edit?layer.vectorMask??null:selection?selectionAsLayerMask(selection):null;
-    const live=await liveSnapshot(artwork,drawing);
-    signal.throwIfAborted();
-    const frozen=live??captureExport(artwork,undefined,revision);
-    const at=frozen.layers.findIndex(item=>item.surfaceId===layer.surface.descriptor.surfaceId);
-    const groups=frozen.layers[at]?.isolation??[];
-    const layers=frozen.layers.slice(0,at+(edit?0:1))
-      .filter(item=>groups.every((id,index)=>id===item.isolation?.[index]))
-      .map(item=>item.isolation?{...item,isolation:item.isolation.slice(groups.length)}:item);
-    const ids=new Set(layers.map(item=>item.surfaceId));
-    // A single plain content layer (possibly surrounded by many empty layers)
-    // already has the exact pixels in the live renderer. Avoid a second GPU.
-    const content=new Set(frozen.strokes.map(item=>item.surfaceId));
-    for(const seed of frozen.basePixels??[])content.add(seed.surfaceId);
-    const contributing=layers.filter(item=>item.visible&&item.opacity>0&&
-      (item.baseColor||item.blend?.gradientMap||item.blend?.adjustment||item.blend?.effect?.enabled||content.has(item.surfaceId)));
-    const only=contributing.length===1?contributing[0]:undefined;
-    const plain=only&&!only.baseColor&&!only.clipSurfaceId&&!only.mask&&only.opacity===1&&
-      (!only.blend||only.blend.mode==='normal'&&!only.blend.tone&&!only.blend.effect?.enabled&&!only.blend.gradientMap&&!only.blend.adjustment);
-    const single=plain?root.rootLayerIds.find(id=>root.getLayer(id).surface.descriptor.surfaceId===only.surfaceId):undefined;
-    let direct:Uint8Array|undefined;
-    await withClipboardAccess(async active=>{
+    const input=await (async()=>{
+      if(!edit){
+        const merged=await largeGradientInput(artwork,drawing,layer.id,signal);
+        if(merged)return merged;
+      }
+      const live=await liveSnapshot(artwork,drawing);
       signal.throwIfAborted();
-      if(single&&live)direct=live.basePixels?.find(b=>b.surfaceId===only?.surfaceId)?.pixels;
-      else if(single&&!active.hasUncommittedInput)direct=(await active.captureDocumentLayers(new Set([single]))).get(single);
-      return 'read';
-    });
-    signal.throwIfAborted();
-    const input=direct??await gradientRender({...frozen,layers,
-      ...(frozen.basePixels?{basePixels:frozen.basePixels.filter(item=>ids.has(item.surfaceId))}:{}),
-      strokes:frozen.strokes.filter(item=>ids.has(item.surfaceId))
-    },signal);
+      const frozen=live??captureExport(artwork,undefined,revision);
+      const at=frozen.layers.findIndex(item=>item.surfaceId===layer.surface.descriptor.surfaceId);
+      const groups=frozen.layers[at]?.isolation??[];
+      const layers=frozen.layers.slice(0,at+(edit?0:1))
+        .filter(item=>groups.every((id,index)=>id===item.isolation?.[index]))
+        .map(item=>item.isolation?{...item,isolation:item.isolation.slice(groups.length)}:item);
+      const ids=new Set(layers.map(item=>item.surfaceId));
+      // A single plain content layer (possibly surrounded by many empty layers)
+      // already has the exact pixels in the live renderer. Avoid a second GPU.
+      const content=new Set(frozen.strokes.map(item=>item.surfaceId));
+      for(const seed of frozen.basePixels??[])content.add(seed.surfaceId);
+      const contributing=layers.filter(item=>item.visible&&item.opacity>0&&
+        (item.baseColor||item.blend?.gradientMap||item.blend?.adjustment||item.blend?.effect?.enabled||content.has(item.surfaceId)));
+      const only=contributing.length===1?contributing[0]:undefined;
+      const plain=only&&!only.baseColor&&!only.clipSurfaceId&&!only.mask&&only.opacity===1&&
+        (!only.blend||only.blend.mode==='normal'&&!only.blend.tone&&!only.blend.effect?.enabled&&!only.blend.gradientMap&&!only.blend.adjustment);
+      const single=plain?root.rootLayerIds.find(id=>root.getLayer(id).surface.descriptor.surfaceId===only.surfaceId):undefined;
+      let direct:Uint8Array|undefined;
+      await withClipboardAccess(async active=>{
+        signal.throwIfAborted();
+        if(single&&live)direct=live.basePixels?.find(b=>b.surfaceId===only?.surfaceId)?.pixels;
+        else if(single&&!active.hasUncommittedInput)direct=(await active.captureDocumentLayers(new Set([single]))).get(single);
+        return 'read';
+      });
+      signal.throwIfAborted();
+      return direct??await gradientRender({...frozen,layers,
+        ...(frozen.basePixels?{basePixels:frozen.basePixels.filter(item=>ids.has(item.surfaceId))}:{}),
+        strokes:frozen.strokes.filter(item=>ids.has(item.surfaceId))
+      },signal);
+    })();
     const valid=()=>surface===drawing&&controller.document===artwork&&artwork.head===revision&&controller.selectedLayer.id===layer.id;
     if(!valid())throw Error('作品が変わったため、調整を開き直してください。');
     const scale=Math.min(1,320/Math.max(width,height)),w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
