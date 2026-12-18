@@ -34,8 +34,13 @@ def run(b,url,n):
    p.wait_for_timeout(1100)
    assert p.locator('.c06-selection-preview path[d*=" a "]').count()>0
   p.mouse.up()
+ def open_export(page):
+  if page.locator('#studioExport').count():page.click('#studioExport')
+  else:
+   page.click('#fileActionsOpen')
+   page.click('#exportImage')
  def png():
-  c('#studioExport')
+  open_export(p)
   with p.expect_download() as d:c('#exportRun')
   with Image.open(d.value.path()) as im:return im.convert('RGBA')
  def displayed(label,page=p):
@@ -54,7 +59,9 @@ def run(b,url,n):
   start=time.monotonic();c('#'+key)
   expect(l('#'+key)).to_have_attribute('aria-busy','false')
   report(key,start)
- def tool(t):c('[data-action-id='+t+']')
+ def tool(t):
+  if stage8_ui:c('#studioEffects' if t=='adjust' else '#'+t)
+  else:c('[data-action-id='+t+']')
  def cmd(t):c('#studioContext [data-command='+t+']')
  start=time.monotonic();p.goto(url);c('#ihStart');report('home',start)
  if not p.is_visible('#ihNewWidth'):c('#ihCanvasSetup > summary')
@@ -62,6 +69,7 @@ def run(b,url,n):
  start=time.monotonic();c('#ihNewCreate')
  p.wait_for_function("!document.querySelector('#app').inert&&!document.querySelector('#save').disabled")
  report('create',start)
+ stage8_ui=bool(l('#studioEffects').count())
  c('#studioLayerTarget')
  for i in range(12):
   if os.getenv('DENSE') and i in (2,5,8,11):
@@ -197,7 +205,7 @@ def run(b,url,n):
       if key2:
        restored.click('#'+key2)
        expect(restored.locator('#'+key2)).to_have_attribute('aria-busy','false')
-      restored.click('#studioExport')
+      open_export(restored)
       with restored.expect_download() as item:restored.click('#exportRun')
       with Image.open(item.value.path()) as result:assert result.convert('RGBA').tobytes()==expected.tobytes()
       print('portable pixel match',key2)
