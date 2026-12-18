@@ -31,4 +31,8 @@ if [[ "${GITHUB_ACTIONS:-}" == true ]] && git log -1 --format=%s | grep -Fq '[co
     cat "$root/illustro/integration-stage8/release.json"
     MODE=gradient DENSE=1 DISPLAY_HASH=1 python scripts/action-workspace-stage8-engine/browser.py http://127.0.0.1:8091/illustro/integration-stage8/ 4000 | tee "$root/$variant.log"
   done
+  # Reject new history failures even if the prior build already has one.
+  failures() { awk '/^gradient history mismatch/{print $4}' "$1" | sort -u; }
+  test -z "$(comm -13 <(failures "$root/prior.log") <(failures "$root/candidate.log"))"
+  MODE=fill ROUNDTRIP=1 python scripts/action-workspace-stage8-engine/browser.py http://127.0.0.1:8091/illustro/integration-stage8/ 768
 fi
