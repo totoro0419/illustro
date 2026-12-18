@@ -5753,6 +5753,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         if(mask)tx.setVectorLayerMask(layer.id,mask);
         if(editedOriginal)tx.replaceDeformationOriginal(layer.id,editedOriginal,original.vectorMask??null);
         controller.lastPersistenceHandoff=tx.commit().persistence;
+        drawing.prepareTransformCommit();
         if(initialRaster&&!mask&&!editedOriginal&&pixels instanceof Uint8ClampedArray){
           const delta=fillTiles(initialRaster,pixels,width,height);
           if(delta)drawing.rememberRasterChange(head,artwork.head,layer.surface.descriptor.surfaceId,delta);

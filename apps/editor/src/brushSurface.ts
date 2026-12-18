@@ -895,6 +895,13 @@ export class BrushSurface{
     if(!this.fillGesturePreview)this.inputViewport.append(canvas);
     this.fillGesturePreview=canvas;this.positionDocumentOverlay(canvas);
   }
+  // The next restore synchronizes layer styles and installs the committed
+  // pixels. Keep the overlay mounted until then, but include the real layer
+  // in that first frame so retiring the overlay cannot expose a blank frame.
+  prepareTransformCommit(){
+    this.artworkPreviewLayerId=null;
+    this.artworkPreviewReplacementId=null;
+  }
   private setArtworkPreviewReplacement(layerId:LayerId|null){
     if(this.artworkPreviewReplacementId===layerId)return;
     this.artworkPreviewReplacementId=layerId;
