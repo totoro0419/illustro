@@ -1,6 +1,4 @@
-body.studio:not(.illustro-focus-mode){--top:52px;--bottom:calc(64px + env(safe-area-inset-bottom,0px));--rail:0px}
-.studio:not(.studio-tools) .rail{display:none!important}
-body.studio.studio-tools{--rail:62px}
+body.studio:not(.illustro-focus-mode){--top:52px;--bottom:calc(60px + env(safe-area-inset-bottom,0px));--rail:58px;--studio-history:236px}
 .studio .topbar{gap:2px;padding-inline:8px}
 .studio #studioActions,.studio #studioTarget,.studio #studioContext{display:flex;align-items:center;gap:2px}
 .studio #studioActions{margin-inline-start:auto}
@@ -33,7 +31,7 @@ body.studio:not(.illustro-focus-mode) #app>.drawing-controls{height:var(--bottom
 .studio #studioBrush{max-width:160px}
 .studio .drawing-controls:not(.studio-alternate) #studioContext{order:2}
 .studio #viewActionsOpen,.studio #studioTools{order:4}
-.studio #switchDrawingTool,.studio .studio-alternate :is(.drawing-size,.drawing-opacity,#studioBrush){display:none!important}
+.studio .drawing-controls #switchDrawingTool,.studio .studio-alternate :is(.drawing-size,.drawing-opacity,#studioBrush){display:none!important}
 .studio .drawing-controls :is(.drawing-size,.drawing-opacity){flex:1 0 116px;max-width:280px;gap:0;grid-template-columns:1fr!important;padding-inline:5px}
 .studio .drawing-controls .workspace-range-header{height:30px}
 .studio .drawing-controls input[type=range]{grid-column:1/-1!important;height:22px;width:100%}
@@ -201,17 +199,8 @@ body.studio.workspace-sheet #studioDismiss{display:flex;order:-2;flex:none}
 body.studio:not(.illustro-focus-mode) .fixed-workspace-actions{
  display:flex;position:fixed;inset:auto 0 0 auto;width:100px;min-width:100px;align-items:center;justify-content:center;gap:2px
 }
-body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{right:100px;width:auto}
+body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{right:var(--studio-history);width:auto}
 .studio .workspace-details-body>details{border:0;border-top:1px solid var(--a-border);padding-block:6px}
-body.studio:has(#rightDock.with-workspace-details):not(.workspace-sheet){
- --workspace-visible:min(calc(var(--workspace) + 290px),70vw)
-}
-body.studio #rightDock.with-workspace-details>#workspace{display:flex;min-width:0;flex:1 1 46%}
-body.studio #rightDock.with-workspace-details .workspace-details-pane{
- flex:1 1 54%;min-width:0;border-inline-start:1px solid var(--a-border)
-}
-body.studio.layer-details-open:not(.workspace-left-handed) #rightDock{right:min(318px,48vw)}
-body.studio.layer-details-open.workspace-sheet #rightDock{left:0;max-width:51vw}
 .studio #layerActionsMenu:not(.layer-detail-active) :is(.layer-mode-actions,.layer-order-actions,.layer-batch-actions):not([hidden]){
  display:flex;flex-direction:column;gap:0;align-items:stretch
 }
@@ -238,3 +227,317 @@ body.studio.layer-details-open.workspace-sheet #rightDock{left:0;max-width:51vw}
 .studio .gradient-map-track button{position:absolute;bottom:-14px;padding:0;min-width:22px!important;min-height:24px!important;transform:translateX(-50%);border:2px solid var(--a-surface);outline:1px solid var(--a-border-strong);cursor:grab;touch-action:none}
 .studio .gradient-map-track button[aria-pressed=true]{outline:2px solid var(--a-focus)}
 .studio .tone-labels{display:flex;justify-content:space-between;font-size:12px}
+
+/* Stage 8 group 1 — one persistent tool rail and one compact bottom strip. */
+body.studio:not(.illustro-focus-mode) .rail{display:flex;overflow-y:auto;scrollbar-width:thin}
+.studio .rail #layer .ui-icon{width:24px;height:24px}
+.studio .rail #layer[aria-expanded=true]{background:var(--a-accent-soft);color:var(--a-focus)}
+.studio #layerPage[hidden]{display:none!important}
+body.studio:not(.illustro-focus-mode) #app>.drawing-controls{
+ left:var(--rail);right:var(--studio-history);width:auto;height:var(--bottom);
+ gap:4px;padding-inline:6px;justify-content:flex-start;scrollbar-width:none;
+ overscroll-behavior-x:contain;touch-action:pan-x;
+}
+body.studio.workspace-left-handed:not(.illustro-focus-mode) #app>.drawing-controls{left:var(--studio-history);right:var(--rail)}
+body.studio:not(.illustro-focus-mode) .fixed-workspace-actions{
+ width:var(--studio-history);min-width:var(--studio-history);left:auto;right:0;
+ border-inline-start:1px solid var(--a-border);padding-inline:2px;box-sizing:border-box;
+}
+body.studio.workspace-left-handed:not(.illustro-focus-mode) .fixed-workspace-actions{left:0;right:auto}
+.studio .fixed-workspace-actions button{width:44px;min-width:44px;min-height:44px;border-radius:4px;box-shadow:none}
+.studio .fixed-workspace-actions button:enabled:hover{background:var(--a-surround)}
+.studio .drawing-controls #studioBrush{order:0;min-width:44px;max-width:144px}
+.studio .drawing-controls .drawing-size{order:1}
+.studio .drawing-controls .drawing-opacity{order:2}
+.studio .drawing-controls #studioContext{order:3}
+.studio .drawing-controls #studioDetail{order:4}
+.studio .drawing-controls #viewActionsOpen{order:5}
+.studio .drawing-controls :is(#studioBrush,#studioDetail,#viewActionsOpen,#studioContext button){min-height:44px;flex-shrink:0}
+.studio .drawing-controls :is(.drawing-size,.drawing-opacity){flex:1 0 110px;min-width:110px;max-width:220px;grid-template-rows:27px 22px}
+.studio .drawing-controls .workspace-range-header{height:27px}
+.studio .drawing-controls .drawing-opacity{border-inline-end:1px solid var(--a-border);padding-inline-end:8px}
+.studio .drawing-controls #studioContext{gap:2px}
+.studio .drawing-controls #studioContext button[aria-pressed=true]{color:var(--a-focus);background:var(--a-accent-soft)}
+.studio .drawing-controls #studioContext button{border-radius:4px}
+@media(max-width:820px){
+ body.studio:not(.illustro-focus-mode){--rail:48px;--studio-history:212px}
+ body.studio:not(.illustro-focus-mode) #app>.drawing-controls{padding-inline:3px;gap:2px}
+ body.studio.workspace-sheet:not(.illustro-focus-mode) main#canvasArea{margin-inline:var(--rail) 0}
+ body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) main#canvasArea{margin-inline:0 var(--rail)}
+ .studio .rail .tool-caption{font-size:10px}
+ .studio .drawing-controls #studioBrush{max-width:66px;min-width:44px}
+ .studio .drawing-controls :is(.drawing-size,.drawing-opacity){flex:0 0 104px;min-width:104px;width:104px;padding-inline:3px}
+ .studio .drawing-controls #studioContext button{padding-inline:7px}
+ .studio .drawing-controls #viewActionsOpen span,.studio .drawing-controls #studioDetail span{display:none}
+ .studio .fixed-workspace-actions button{min-width:40px;width:40px}
+}
+
+/* Five corner commands remain accessible; on narrow phones the main controls retain a full row. */
+.studio .fixed-workspace-actions button[aria-busy=true]{opacity:.6}
+.studio .fixed-workspace-actions button:disabled{opacity:.38}
+.studio .fixed-workspace-actions button .ui-icon{width:23px;height:23px}
+.studio #viewActions button[hidden]{display:none!important}
+.studio #studioCornerSettings{padding:8px 0}
+.studio #studioCornerSettings>summary{font-weight:650;padding:7px 0}
+.studio #studioCornerSettings>p{font-size:12px;color:var(--a-subtle);margin:4px 0 8px;line-height:1.5}
+.studio .studio-corner-preview{display:flex;justify-content:flex-end;gap:2px;padding:4px 0;border-bottom:1px solid var(--a-border)}
+.studio .studio-corner-preview span{width:34px;height:34px;display:grid;place-items:center;color:var(--a-text)}
+.studio .studio-corner-fields{display:grid;gap:5px;margin:7px 0}
+.studio .studio-corner-fields label{display:grid;grid-template-columns:50px minmax(0,1fr);align-items:center;gap:8px;font-size:12px}
+.studio .studio-corner-fields .workspace-choice{min-width:0;width:100%}
+.studio #studioCornerReset{min-height:36px;background:transparent;border:0;text-decoration:underline;text-underline-offset:4px;color:var(--a-focus)}
+.studio #studioCornerSettings output{display:block;font-size:11px;color:var(--a-subtle)}
+@media(max-width:620px){
+ body.studio:not(.illustro-focus-mode){--bottom:calc(102px + env(safe-area-inset-bottom,0px));--studio-history:212px}
+ body.studio:not(.illustro-focus-mode) #app>.drawing-controls,body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{left:var(--rail);right:0;bottom:calc(44px + env(safe-area-inset-bottom,0px));height:58px;padding-bottom:0}
+ body.studio.workspace-left-handed:not(.illustro-focus-mode) #app>.drawing-controls,body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #app>.drawing-controls{left:0;right:var(--rail)}
+ body.studio:not(.illustro-focus-mode) .fixed-workspace-actions{height:calc(44px + env(safe-area-inset-bottom,0px));gap:2px}
+ .studio .fixed-workspace-actions button{height:44px;min-height:44px}
+ body.studio:not(.illustro-focus-mode) .rail{bottom:var(--bottom)}
+}
+
+/* Stage 8 group 1 final composition: a single global header. */
+body.studio:not(.illustro-focus-mode){--top:52px;--studio-history:min(100vw,max(220px,var(--studio-dock-width,var(--workspace-visible,344px))))}
+body.studio:not(.illustro-focus-mode) #app>.topbar{align-items:center;justify-content:flex-start;gap:3px;overflow:visible}
+body.studio #app .topbar .top-spacer{display:none}
+body.studio #app .topbar #dockCompactToggle{display:none}
+body.studio #app .topbar #fileActionsOpen{flex:0 1 200px;min-width:70px;max-width:200px;width:auto}
+body.studio #app .topbar #studioTarget{flex:1 1 0;align-self:center;min-width:0;display:flex;justify-content:flex-end;border:0;padding:0;overflow:visible;gap:4px;background:transparent}
+body.studio #app .topbar #studioTarget button{flex:0 0 auto;min-width:36px;min-height:40px;padding:3px 7px}
+body.studio #app .topbar #studioTarget #studioLayerTarget{flex:0 1 auto;min-width:36px;max-width:180px}
+body.studio #app .topbar #studioLayerTarget span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis}
+body.studio #app .topbar #studioTarget #studioZoom,body.studio #app .topbar #studioTarget #studioZoom span{display:inline;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+body.studio #app .topbar #studioTarget :is(#studioColor,#studioPanels) span{display:none}
+body.studio #app .topbar #studioTarget #commandSearchOpen{margin:0}
+body.studio #app .topbar #studioTarget .current-color{width:22px;height:22px;border-radius:4px;outline:1px solid var(--a-border-strong)}
+body.studio #app .topbar #studioTarget .ui-icon{width:20px;height:20px}
+body.studio:not(.illustro-focus-mode) #canvasArea>.canvas-top{top:8px}
+body.studio.illustro-focus-mode #app .topbar #studioTarget{display:none}
+.studio .drawing-controls #studioStroke{order:3;flex-shrink:0}
+.studio .drawing-controls #studioContext{order:4}
+.studio .rail :is(#studioPick,#studioEffects) .ui-icon{width:24px;height:24px}
+.studio .rail :is(#studioPick,#studioEffects) .tool-caption{font-size:10px}
+/* Match the five equal slots to the expanded workspace panel. When collapsed,
+   keep its last expanded width so every command remains touch accessible. */
+body.studio:not(.illustro-focus-mode) .fixed-workspace-actions{
+ display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;
+ width:var(--studio-history);min-width:0;padding-inline:0
+}
+body.studio:not(.illustro-focus-mode) .fixed-workspace-actions button{
+ width:100%;min-width:0;min-height:44px;height:100%;max-height:60px;justify-content:center
+}
+body.studio.workspace-sheet:not(.illustro-focus-mode){--studio-history:min(100vw,max(220px,var(--studio-dock-width,min(410px,100vw))))}
+body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{right:var(--studio-history)}
+body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #app>.drawing-controls{left:var(--studio-history);right:var(--rail)}
+@media(max-width:820px){
+ body.studio:not(.illustro-focus-mode){--top:48px}
+ body.studio #app .topbar{padding-inline:3px;gap:1px}
+ body.studio #app .topbar #fileActionsOpen{min-width:50px;max-width:108px;flex:1 1 90px}
+ body.studio #app .topbar #studioTarget{flex:0 1 auto;gap:1px}
+ body.studio #app .topbar #studioTarget button{min-width:32px;padding-inline:3px;min-height:40px}
+ body.studio #app .topbar #studioTarget #studioLayerTarget{max-width:86px;min-width:30px}
+ body.studio #app .topbar #studioTarget #studioLayerTarget span{font-size:10px}
+ body.studio #app .topbar #studioTarget #studioZoom,body.studio #app .topbar #studioTarget #studioZoom span{font-size:11px}
+ body.studio #app .topbar #studioTarget .ui-icon{width:18px;height:18px}
+}
+@media(max-width:620px){
+ body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{right:0}
+ body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #app>.drawing-controls{left:0;right:var(--rail)}
+ body.studio #app .topbar #studioTarget #studioLayerTarget span{display:none}
+ body.studio #app .topbar #studioTarget #studioLayerTarget{flex:none;width:32px}
+ body.studio #app .topbar #studioTarget #studioZoom{display:inline!important}
+ body.studio #app .topbar #studioTarget #studioLayerThumb{width:22px;height:22px}
+}
+
+/* The compact sheet must never intercept the permanent tool rail.
+   Keep its outer edge and corner strip aligned, including left-hand mode. */
+body.studio.workspace-sheet:not(.illustro-focus-mode){
+ --studio-history:min(calc(100vw - var(--rail)),max(220px,var(--studio-dock-width,min(410px,calc(100vw - var(--rail))))))
+}
+body.studio.workspace-sheet:not(.workspace-left-handed,.illustro-focus-mode) #rightDock.open{
+ left:auto;right:0;width:min(410px,calc(100vw - var(--rail)));max-width:calc(100vw - var(--rail))
+}
+body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #rightDock.open{
+ right:auto;left:0;width:min(410px,calc(100vw - var(--rail)));max-width:calc(100vw - var(--rail))
+}
+body.studio.workspace-sheet:not(.illustro-focus-mode) #rightDock.open.studio-expanded{
+ width:calc(100vw - var(--rail));max-width:calc(100vw - var(--rail))
+}
+
+/* One consistent dock details page, with a predictable back / close header.
+   At wide sizes the parent remains beside it; on smaller screens the
+   details replace the panel body without covering the canvas or tool rail. */
+body.studio #rightDock.with-workspace-details>.workspace-tabs{flex-shrink:0}
+body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
+ display:flex;flex-direction:column;flex:1 1 0;min-width:0;max-width:100%;min-height:0;
+ background:var(--a-surface);border:0;overflow:hidden
+}
+
+body.studio #rightDock .workspace-details-pane>header{flex:0 0 auto;min-height:46px;gap:4px;padding-inline:3px}
+body.studio #rightDock .workspace-details-pane>header strong{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+body.studio #rightDock .workspace-details-pane>header button{flex:none;display:grid;place-items:center}
+body.studio #rightDock .workspace-details-body{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 10px;scrollbar-width:thin}
+body.studio #rightDock .workspace-details-body>details{border:0;border-top:1px solid var(--a-border);margin:0;padding:8px 0}
+body.studio #rightDock .workspace-details-body>details>summary{font-size:13px;font-weight:650;padding:7px 0}
+body.studio #layerActionsMenu{position:static;inset:auto;width:auto;max-height:none;padding:0;overflow:visible;border:0;box-shadow:none;background:none}
+body.studio #layerActionsMenu .layer-page-meta{padding:6px 0;border-bottom:1px solid var(--a-border)}
+body.studio #layerActionsMenu :is(.layer-order-actions,.layer-batch-actions,.layer-mode-actions):not([hidden]){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 6px
+}
+body.studio #layerActionsMenu :is(.layer-order-actions,.layer-batch-actions,.layer-mode-actions) button{
+ display:flex;align-items:center;gap:3px;justify-content:flex-start;min-width:0;min-height:44px;
+ font-size:12px;white-space:normal;overflow-wrap:anywhere;padding:5px 2px
+}
+body.studio #layerActionsMenu :is(.layer-order-actions,.layer-batch-actions,.layer-mode-actions) output{grid-column:1/-1}
+body.studio #layerActionsMenu .layer-detail-back{width:100%;position:static;border:0;background:transparent;text-align:start;color:var(--a-focus)}
+body.studio #layerActionsMenu details{border:0;border-top:1px solid var(--a-border);padding:8px 0}
+body.studio #studioContext button[data-icon-only]{padding-inline:8px;min-width:44px}
+body.studio #studioContext button[data-icon-only]>span{display:none}
+
+/* Details replace the panel body rather than enlarging the workspace. */
+body.studio.workspace-sheet:not(.illustro-focus-mode){
+ --studio-compact-dock:min(340px,72vw,calc(100vw - var(--rail) - 24px));
+ --studio-history:var(--studio-compact-dock)
+}
+body.studio.workspace-sheet:not(.workspace-left-handed,.illustro-focus-mode) #rightDock.open,
+body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #rightDock.open,
+body.studio.workspace-sheet:not(.illustro-focus-mode) #rightDock.open.studio-expanded{
+ width:var(--studio-compact-dock);max-width:var(--studio-compact-dock);min-width:0
+}
+body.studio.workspace-sheet:not(.workspace-left-handed,.illustro-focus-mode) #rightDock.open{left:auto;right:0}
+body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #rightDock.open{right:auto;left:0}
+body.studio:not(.illustro-focus-mode) .rail{z-index:10}
+body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){flex:1 1 0;border-inline-start:0;min-width:0}
+body.studio #rightDock .workspace-details-body{overflow-x:hidden;overflow-y:auto;min-width:0}
+body.studio #rightDock .workspace-details-body :is(label,fieldset,details){min-width:0;max-width:100%}
+@media(max-width:480px){body.studio #rightDock .workspace-details-body{padding:5px 6px}
+ body.studio #layerActionsMenu :is(.layer-order-actions,.layer-batch-actions,.layer-mode-actions):not([hidden]){grid-template-columns:minmax(0,1fr)}
+}
+
+/* Ordinary panels remain a list. Details replace that list in the same dock. */
+body.studio #rightDock #boxStack{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-padding-top:3px}
+body.studio #rightDock #boxStack>.workspace-box{margin-block:0 5px}
+body.studio #rightDock .workspace-tabs{min-height:0;overflow-y:auto;scrollbar-width:thin}
+body.studio #rightDock #boxStack>.workspace-box[hidden],
+body.studio #rightDock #boxStack>.c04-panel-placeholder[hidden]{display:none!important}
+body.studio #rightDock.with-workspace-details>#workspace,
+body.studio #rightDock.with-workspace-details>#layerPage{display:none!important}
+body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
+ position:relative;inset:auto;flex:1 1 0;min-width:0;width:auto;max-width:none;background:var(--a-surface);border:0;order:0
+}
+
+body.studio #rightDock #boxStack{overflow-anchor:none}
+
+/* Flat compact layer rows: state symbols share the name area. */
+body.studio :is(#layerPageList,#layerList) .layer-entry{grid-template-columns:26px 44px minmax(0,1fr) 26px 26px 24px;gap:2px;min-height:48px;border:0;border-radius:0;box-shadow:none;padding:1px 0}
+body.studio :is(#layerPageList,#layerList) .layer-preview{width:42px;height:42px}
+body.studio .layer-row-clip{display:grid;place-items:center;min-width:0;width:100%;height:38px;background:transparent;border:0;box-shadow:none;color:var(--a-subtle)}
+body.studio .layer-row-clip[aria-pressed=true]{color:var(--a-focus)}
+body.studio .layer-row-clip[aria-pressed=false]{opacity:.45}
+body.studio .layer-row-clip:disabled{opacity:.18}
+body.studio .layer-clipped>.layer-row{box-shadow:inset 2px 0 var(--a-focus)}
+body.studio .layer-clip-missing>.layer-row{box-shadow:inset 2px 0 #b45339}
+body.studio .layer-description{display:flex;flex-wrap:wrap;gap:2px}
+body.studio .layer-name{flex:1 1 100%;min-width:0}
+.layer-state-icons{display:flex;gap:4px;color:var(--a-subtle)}
+.layer-state-icons .ui-icon{width:15px;height:15px}
+body.studio .layer-edit-shortcuts{grid-column:3/-1;gap:5px;padding:0}
+body.studio .layer-edit-shortcuts button{border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent;min-width:28px;min-height:30px;color:var(--a-focus);padding:2px}
+body.studio .layer-edit-shortcuts .ui-icon{width:18px;height:18px}
+.layer-reorderable :is(.layer-row,.layer-inline-name:not(input),.layer-grip){touch-action:none;cursor:grab}
+.layer-reorderable input.layer-inline-name{touch-action:auto;cursor:text}
+.layer-dragging{opacity:.32}
+body.studio>.studio-layer-ghost.layer-entry{display:grid;grid-template-columns:26px 44px minmax(0,1fr) 26px 26px 24px;align-items:center;gap:2px;max-width:none;padding:1px 0;box-sizing:border-box;border:0;box-shadow:0 3px 10px #0003;opacity:.98}
+body.studio>.studio-layer-ghost .layer-preview{width:42px;height:42px}
+body.studio>.studio-layer-ghost button{pointer-events:none}
+
+/* Keep an empty slot and animate surrounding rows into it during the drag. */
+body.studio :is(#layerPageList,#layerList) .layer-dragging{opacity:0!important}
+body.studio :is(#layerPageList,#layerList) .layer-reorder-shift{transform:translateY(var(--layer-reorder-shift,0px));transition:transform 135ms cubic-bezier(.2,.8,.2,1);will-change:transform}
+body.studio :is(#layerPageList,#layerList) .layer-drop-target[data-layer-drop]{box-shadow:none!important}
+body.studio :is(#layerPageList,#layerList) .layer-clipped>.layer-row{box-shadow:none}
+body.studio .layer-row-clip .ui-icon{width:19px;height:19px}
+@media(prefers-reduced-motion:reduce){body.studio :is(#layerPageList,#layerList) .layer-reorder-shift{transition:none}}
+
+/* Functional destinations only. The primary three stay outside the scrolling
+   secondary list, even in short landscape viewports. */
+body.studio #rightDock .workspace-tabs{display:flex;flex-direction:column;overflow:hidden;gap:2px;padding:3px 2px;box-sizing:border-box;border:0;background:var(--a-surface)}
+body.studio #rightDock .workspace-tab-scroll{display:flex;flex-direction:column;flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;gap:2px}
+body.studio #rightDock .workspace-tab-scroll::-webkit-scrollbar{display:none}
+body.studio #rightDock .workspace-paint-tabs{display:flex;flex-direction:column;flex:0 0 auto;gap:2px;margin:0;padding:2px 0 0}
+body.studio #rightDock .workspace-tabs button{flex:0 0 auto;width:100%;min-height:36px;height:36px;padding:0;border:0!important;box-shadow:none!important;border-radius:3px!important;background:transparent;color:var(--a-subtle);display:grid;place-items:center}
+body.studio #rightDock .workspace-tabs button .ui-icon{width:21px;height:21px}
+body.studio #rightDock .workspace-tabs :is(button[aria-pressed=true],button[aria-expanded=true]):not(#studioDismiss){background:var(--a-accent-soft);color:var(--a-focus)}
+body.studio #rightDock .workspace-tabs button:active{background:var(--a-accent-soft)}
+body.studio #rightDock .workspace-tabs button:focus-visible{outline:2px solid var(--a-focus);outline-offset:-2px}
+body.studio #rightDock .workspace-tabs .current-color{width:21px;height:21px;box-shadow:inset 0 0 0 1px #80808080}
+body.studio #rightDock .workspace-tabs #studioDismiss{display:grid;order:-1;color:var(--a-subtle);flex:0 0 34px;min-height:34px;height:34px}
+body.studio #rightDock.dock-collapsed .workspace-tabs #studioDismiss,
+body.studio #rightDock .workspace-tabs :is(#close,#studioExpand,#workspacePanel){display:none!important}
+body.studio #rightDock .workspace-tabs #studioDismiss span{display:none}
+@media(max-height:500px){
+ body.studio #rightDock .workspace-tabs button{min-height:32px;height:32px}
+ body.studio #rightDock .workspace-tabs #studioDismiss{min-height:30px;height:30px;flex-basis:30px}
+}
+
+/* Ruler presets are compact creation commands, with the geometry itself as the icon. */
+body.studio .ruler-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;margin:5px 0 9px}
+body.studio .ruler-presets>button{min-width:0;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 1px;background:transparent;color:var(--a-text);border:0!important;border-radius:3px;box-shadow:none!important;font-size:11px;white-space:nowrap}
+body.studio .ruler-presets svg{width:100%;height:39px;max-width:64px;color:var(--a-focus);pointer-events:none}
+body.studio .ruler-presets>button:is(:hover,:active,:focus-visible){background:var(--a-accent-soft)}
+body.studio .ruler-presets>button:focus-visible{outline:2px solid var(--a-focus);outline-offset:-2px}
+body.studio .ruler-settings{margin:8px 0;border-top:1px solid var(--a-border);padding-top:5px}
+body.studio .ruler-settings>summary{font-weight:500;cursor:pointer}
+body.studio .ruler-row,body.studio .ruler-colors:not([hidden]){display:flex;gap:4px;align-items:center}
+body.studio .ruler-row button,body.studio .ruler-colors button{flex:1;min-width:0;min-height:36px;padding:2px}
+body.studio :is(.ruler-row,.ruler-presets) button[aria-pressed=true]{background:var(--a-accent-soft);color:var(--a-focus);box-shadow:inset 0 -2px var(--a-focus)}
+body.studio .ruler-colors button::before{content:"";display:block;margin:auto;width:17px;height:17px;border-radius:50%;background:var(--ink);border:1px solid #8888}
+body.studio .ruler-colors button[aria-pressed=true]::before{outline:2px solid var(--a-focus);outline-offset:2px}
+body.studio [data-tool-panel=rulers] [hidden]{display:none!important}
+
+#selectionOperations{display:flex;align-items:center;flex:none;gap:1px;border-inline-end:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+body.studio #canvasArea #selectionOperations button{width:42px;height:44px;justify-content:center;padding:0}
+body.studio #canvasArea #selectionOperations button[aria-pressed=true]{color:var(--a-focus);background:var(--a-accent-soft)}
+body.studio #canvasArea #studioContext{max-width:100%;min-width:0;touch-action:pan-x}
+body.studio #canvasArea #studioContext button[data-command=duplicateSelection]::after{content:"+";font-size:14px;margin-left:-6px}
+
+/* Selection actions belong to the selection, independently of the current tool. */
+#studioSelection{display:flex;flex:none;min-width:0;max-width:100%;align-items:center;background:var(--a-surface);border-bottom:1px solid var(--a-border)}
+#studioSelection[hidden],body.studio #studioContext[hidden],.selection-combine:empty{display:none!important}
+#studioSelection .selection-track{display:flex;align-items:center;overflow-x:auto;min-width:0;flex:1;touch-action:pan-x;scrollbar-width:thin;overscroll-behavior:contain}
+body.studio #studioSelection button{display:grid;place-items:center;flex:0 0 42px;min-width:42px;height:44px;padding:0;border:0;border-radius:3px;background:transparent;position:relative}
+body.studio #studioSelection button[aria-pressed=true],body.studio #studioSelection button:hover:enabled{color:var(--a-focus);background:var(--a-accent-soft)}
+#studioSelection button span{display:none}
+#studioSelection button[data-command=duplicateSelection]::after{content:"+";position:absolute;right:4px;top:4px}
+body.studio #studioSelection>button{border-inline-start:1px solid var(--a-border);border-radius:0}
+#studioSelection svg{width:21px;height:21px}
+#documentBoxBody:not([data-active-tool-panel=stroke])>#strokePage{display:none}
+body.studio #rightDock[data-panel=documentBox]:has(#documentBoxBody:is([data-active-tool-panel=selection],[data-active-tool-panel=transform],[data-active-tool-panel=stroke])) #boxStack{
+  & > :not(:has(#documentBoxBody)),& > .workspace-box:has(#documentBoxBody) > .box-heading{display:none!important}
+  & #documentBoxBody{padding-block:4px}
+  & #documentBoxBody[data-active-tool-panel=stroke]>:not(#strokePage){display:none!important}
+}
+#strokePage{display:grid;gap:8px;padding:8px 4px}
+#strokePage h3{margin:0;font-size:15px}
+#strokePage output{font-size:12px;opacity:.8}
+body.studio #strokePage button[data-edit]{display:flex;align-items:center;justify-content:flex-start;gap:12px;width:100%;min-height:44px;background:transparent;border:0;border-bottom:1px solid var(--a-border);border-radius:0}
+#strokePage button svg,#strokePage button i{width:20px;height:20px}
+#strokePage label{display:flex;gap:12px;align-items:center;min-height:44px}
+#strokePage input{min-width:0;flex:1}
+#strokePage .stroke-color-controls{display:grid;gap:6px}
+#strokePage .stroke-color-swatch{height:32px;border:1px solid var(--a-border);border-radius:4px}
+#strokePage .stroke-edit-actions{display:flex;gap:8px}
+#strokePage .stroke-edit-actions button{flex:1;min-height:44px}
+#strokePage input[data-color-channel]{width:100%}
+#strokePage input[data-stroke-hex]{width:100%;font:inherit}
+
+.surface:has([data-drag-preview]) .c06-mask-preview{visibility:hidden}
+body.studio #documentBoxBody[data-active-tool-panel=selection]>.c06-selection-panel,
+body.studio #documentBoxBody[data-active-tool-panel=transform]>[data-edit-panel=transform]{margin-top:0;border-top:0}
+body.studio #documentBoxBody[data-active-tool-panel=transform] [data-transform-active] > output[role=status]{font-variant-numeric:tabular-nums}
+
+#strokePage .stroke-sv-plane{position:relative;height:140px;min-height:100px;touch-action:none;cursor:crosshair;background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,var(--stroke-hue,#f00));border-radius:4px;overflow:hidden}
+#strokePage .stroke-sv-plane span{position:absolute;width:12px;height:12px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000;transform:translate(-50%,-50%);pointer-events:none}
+
+/* Detail pages retain the exact width of the dock they replace. */
+body.studio #rightDock.open.with-workspace-details{width:min(var(--detail-dock-width,var(--workspace)),calc(100vw - var(--rail) - 1px))!important;min-width:0!important;max-width:min(var(--detail-dock-width,var(--workspace)),calc(100vw - var(--rail) - 1px))!important}

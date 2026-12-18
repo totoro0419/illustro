@@ -1,6 +1,7 @@
 import {icon,type IconName} from './icons';
 import type {ShellControl} from './shellBehavior';
 import './actionBar.css';
+import {installCornerActions} from './cornerActions';
 
 const el=(id:string)=>document.getElementById(id)!;
 function button(label:string,glyph:IconName,run:()=>void){
@@ -9,23 +10,14 @@ function button(label:string,glyph:IconName,run:()=>void){
  b.innerHTML=icon(glyph)+'<span>'+label+'</span>';b.onclick=run;
  return b;
 }
-const actions=[
- ['paint','描く','brush'],['erase','消す','eraser'],['smartFill','塗る','smartFill'],
- ['selection','囲む','selectLasso'],['shapes','形を作る','shape'],['adjust','整える','effects'],
-] as const;
-
 export function installActionBar(shell:ShellControl,api:{
  run:(id:string)=>void;
- read:()=>{ready:boolean;name:string;target:string;parent:string;tool:string;brush:string;stroke:boolean;fill:string|null;pending:boolean};
+ read:()=>{ready:boolean;name:string;target:string;parent:string;tool:string;brush:string;stroke:boolean;selected:boolean;fill:string|null;pending:boolean};
 }){
  document.body.classList.add('studio');
- const top=document.querySelector<HTMLElement>('.topbar')!,canvas=el('canvasArea');
- const group=document.createElement('nav');group.id='studioActions';group.ariaLabel='制作';
+ const canvas=el('canvasArea');
  const dismiss=button('パネルを閉じる','close',()=>shell.close());
  dismiss.id='studioDismiss';
- const tabs=actions.map(([id,label,glyph])=>{
-   const b=button(label,glyph,()=>api.run(id));b.dataset.actionId=id;group.append(b);return b;
- });
  const title=el('fileActionsOpen').querySelector('span')!;
  const state=document.createElement('small');state.id='studioSave';state.role='status';
  const save=el('saveState');
@@ -58,12 +50,14 @@ export function installActionBar(shell:ShellControl,api:{
  };
  new MutationObserver(syncScreen).observe(fullscreen,{childList:true});
  el('navigatorBoxBody').querySelector('.box-actions')?.append(toggleScreen);
- const settings=button('設定','settings',()=>shell.openBox('workspaceBox'));
- const output=button('出力','document',()=>api.run('export'));
- output.id='studioExport';
- top.querySelector('.top-spacer')!.before(group);
- const search=el('commandSearchOpen');search.textContent='機能を探す';search.ariaLabel='全機能検索';
- el('save').after(output,settings);
+ const settings=button('設定','settings',()=>{
+   const global=el('ihNavSettings');
+   if(global)global.click();else shell.openBox('workspaceBox');
+ });settings.id='studioSettings';
+ const search=el('commandSearchOpen');
+ search.innerHTML=icon('search');
+ search.ariaLabel='全機能検索';search.title='機能を探す';
+ el('save').after(settings);
  const objects=document.createElement('div');objects.id='studioTarget';
  const target=button('レイヤー','layers',()=>shell.setLayerPage(true));
  target.id='studioLayerTarget';
@@ -71,44 +65,81 @@ export function installActionBar(shell:ShellControl,api:{
  preview.width=preview.height=96;preview.id='studioLayerThumb';
  preview.setAttribute('aria-hidden','true');preview.hidden=true;
  target.prepend(preview);
- const zoom=button('100%','zoom',()=>shell.openBox('navigatorBox'));
- zoom.id='studioZoom';zoom.title='表示倍率と回転';
+ // Keep the existing popover anchor and the live zoom badge used by main.ts.
+ const zoom=el('viewActionsOpen');zoom.innerHTML='<span id="studioZoom"><span>100%</span></span>';
+ zoom.title='表示倍率・回転・集中表示';zoom.ariaLabel='表示倍率・回転・集中表示';
+ const view=el('viewActions');
+ view.append(el('c04FocusToggle'));
+ const navigator=button('表示の詳細設定','settings',()=>{view.hidePopover();shell.openBox('navigatorBox');});
+ view.append(navigator);
  const pick=button('絵から選ぶ','selection',()=>api.run('pick'));pick.id='studioPick';
  const stroke=button('この一筆','brush',()=>api.run('stroke'));stroke.id='studioStroke';
  const color=button('色','color',()=>shell.openBox('colorBox'));
  color.querySelector('svg')?.replaceWith(Object.assign(document.createElement('i'),{className:'current-color'}));
- const panels=button('パネル','workspace',()=>shell.openBox(''));
- objects.append(target,pick,stroke,color,button('資料','reference',()=>api.run('reference')),panels,search,zoom,el('c04FocusToggle'));
+ const panels=button('パネル一覧','workspace',()=>el('workspaceToggle').click());panels.id='studioPanels';
+ color.id='studioColor';
+ objects.append(target,color,zoom,panels,search);
+ settings.before(objects);
  const utility=document.querySelector('.fixed-workspace-actions')!;
- utility.setAttribute('aria-label','取り消しとやり直し');
- objects.append(el('layer'),el('flipH'),el('flipV'),button('素材','all',()=>api.run('assets')),button('操作セット','settings',()=>api.run('automation')),button('履歴','history',()=>api.run('history')));
- canvas.prepend(objects);
+
+ // Preserve the original buttons and their event bindings; move them to their own destinations.
+ const layerShortcut=el('layer');
+ layerShortcut.classList.add('tool-button');
+ const layerCaption=document.createElement('span');layerCaption.className='tool-caption';layerCaption.textContent='レイヤー';layerShortcut.append(layerCaption);
+ el('allFeatures').before(layerShortcut);
+ installCornerActions(utility as HTMLElement);
+ const decorateRail=(b:HTMLButtonElement)=>{
+   b.classList.add('tool-button');b.querySelector('span')?.classList.add('tool-caption');return b;
+ };
+ el('selection').after(decorateRail(pick));
+ const effects=decorateRail(button('効果','effects',()=>api.run('adjust')));effects.id='studioEffects';
+ layerShortcut.before(effects);
+ // A first tool tap retains the original production route. Re-tapping the
+ // active tool opens its settings, without installing a second tool engine.
+ for(const id of ['paint','erase','smartFill','selection','shapes','rulers','move','transform','smudge','eyedropper']){
+   const b=el(id);
+   b.addEventListener('click',event=>{
+     if(!event.isTrusted||!api.read().ready)return;
+     if(b.getAttribute('aria-pressed')==='true'){
+       event.stopImmediatePropagation();
+       if(id==='eyedropper')shell.openBox('colorBox');else api.run('detail');
+     }else if(['paint','erase','smartFill','selection','shapes'].includes(id)){
+       event.stopImmediatePropagation();api.run(id);
+     }
+   },{capture:true});
+ }
+ // Match the actual expanded panel width, not an unrelated hard-coded strip.
+ const dock=el('rightDock');
+ const syncDockWidth=()=>{
+   if(!dock.classList.contains('open'))return;
+   const w=dock.getBoundingClientRect().width;
+   if(w>=220)document.body.style.setProperty('--studio-dock-width',w+'px');
+ };
+ new ResizeObserver(syncDockWidth).observe(dock);
+ new MutationObserver(syncDockWidth).observe(dock,{attributes:true,attributeFilter:['class']});
+ syncDockWidth();
  const controls=document.querySelector<HTMLElement>('.drawing-controls')!;
  const brush=button('ブラシ','brush',()=>shell.openBox('brushBox'));brush.id='studioBrush';
  const context=document.createElement('div');context.id='studioContext';
- controls.prepend(brush,context);
+ controls.prepend(brush,stroke,context);
  const tabsPanel=el('rightDock').querySelector('.workspace-tabs')!;
- const expand=button('広げる','workspace',()=>{
-   const full=el('rightDock').classList.toggle('studio-expanded');
-   expand.querySelector('span')!.textContent=full?'縮める':'広げる';
-   expand.ariaPressed=String(full);
- });
- expand.id='studioExpand';tabsPanel.append(dismiss,expand);
- const back=button('戻す','back',()=>shell.openBox('colorBox'));
- back.id='studioBack';tabsPanel.append(back);
- const detail=button('調整','settings',()=>api.run('detail'));
- const menu=button('道具','all',()=>{
-   const show=document.body.classList.toggle('studio-tools');
-   menu.ariaExpanded=String(show);
- });
- menu.id='studioTools';
- controls.append(detail,menu);
+ tabsPanel.prepend(dismiss);
+ // All ordinary panels live in a single scrolling list. No page-back button.
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
-   selection:[['解除','close','clear'],['反転','selection','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','layers','copySelection'],['切り取り','selection','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
+   selection:[['複製','copy','duplicateSelection'],['貼り付け','paste','pasteSelection'],['貼り付け先・コピーの詳細','more','clipboard'],['反転','invert','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','copy','copySelection'],['切り取り','cut','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
    shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['直線','guide','straight'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
    adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
  };
+ const shelf=document.createElement('div');shelf.id='studioSelection';shelf.role='group';shelf.ariaLabel='選択範囲の操作';
+ const commands=document.createElement('div');commands.className='selection-track';
+ const clear=button('選択を解除','close',()=>api.run('clear'));clear.dataset.command='clear';
+ const operations=el('selectionOperations');
+ commands.append(operations);
+ for(const [name,glyph,id] of barItems.selection!){
+   const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;commands.append(b);
+ }
+ shelf.append(commands,clear);shelf.hidden=true;canvas.prepend(shelf);
  let previous='';
  const render=()=>{
    const s=api.read();
@@ -117,16 +148,25 @@ export function installActionBar(shell:ShellControl,api:{
    title.textContent=s.name;target.querySelector('span')!.textContent=s.target;
    target.title=target.ariaLabel='描画先を変更　'+(s.parent?s.parent+' / ':'')+s.target;
    brush.querySelector('span')!.textContent=s.brush;
-   output.disabled=pick.disabled=!s.ready;stroke.hidden=!s.stroke;
-   tabs.forEach(b=>{b.disabled=!s.ready;b.ariaPressed=String(b.dataset.actionId===tool);});
+   pick.disabled=effects.disabled=!s.ready;stroke.hidden=!s.stroke;
+   effects.ariaPressed=String(s.tool==='adjust');
+   const transforming=s.tool==='move'||s.tool==='transform';
+   const visible=s.ready&&(s.selected||transforming||tool==='selection');
+   if(visible&&shelf.hidden)commands.scrollLeft=0;
+   shelf.hidden=!visible;
+   clear.disabled=!s.selected&&!transforming;
+   for(const b of commands.querySelectorAll<HTMLButtonElement>('[data-command=move],[data-command=transform]'))
+     b.ariaPressed=String(s.tool===b.dataset.command);
+   clear.title=clear.ariaLabel=s.selected?'選択を解除':'変形を終了';
+   for(const [name,id] of [['duplicateSelection','c06Duplicate'],['pasteSelection','c06Paste'],['copySelection','c06CopySelection'],['cutSelection','c06CutSelection']] as const)
+     commands.querySelector<HTMLButtonElement>('[data-command="'+name+'"]')!.disabled=(el(id) as HTMLButtonElement).disabled;
+   context.hidden=tool==='selection'||transforming;
    if(controls.dataset.action!==tool){
      controls.dataset.action=tool;
-     if(tool==='selection')canvas.insertBefore(context,objects);
-     else brush.after(context);
-     const items=barItems[tool]??[['採色','eyedropper','eyedropper'],['配色を拾う','color','trail'],['直線','guide','straight'],['定規','guide','rulers']] as const;
+     const items=tool==='selection'?[]:barItems[tool]??[['配色を拾う','color','trail'],['直線','guide','straight']] as const;
      const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items]:[...items];
      context.replaceChildren(...choices.map(([name,glyph,id])=>{
-       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(id==='straight')b.ariaPressed=String((el('guideEnabled') as HTMLInputElement).checked);return b;
+       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(['clipboard','duplicateSelection','pasteSelection','clear','invert','move','transform','copySelection','cutSelection','all','undoSelection','redoSelection'].includes(id))b.dataset.iconOnly='';if(id==='straight')b.ariaPressed=String((el('guideEnabled') as HTMLInputElement).checked);return b;
      }));
      controls.classList.toggle('studio-alternate',!!barItems[tool]);
      controls.scrollLeft=0;

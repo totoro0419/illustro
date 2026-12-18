@@ -1,0 +1,76 @@
+name: Stage 8 UI groups 1–5
+on:
+  push:
+    branches: [fix/action-workspace-stage8-ui]
+    paths: ['apps/**', 'scripts/action-workspace-stage8-ui/**', '.github/workflows/action-workspace-stage8-ui.yml']
+permissions:
+  contents: write
+concurrency:
+  group: stage8-ui-preview
+  cancel-in-progress: true
+jobs:
+  verify-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build isolated Stage 8 UI
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          npm ci --ignore-scripts --no-audit --no-fund
+          # Only the build copy is modified; source branches retain the shared preparation script.
+          sed -i 's/illustro-action-workspace-stage7/illustro-action-workspace-stage8-ui/g' scripts/r2-ui-overhaul/prepare-preview.mjs
+          node scripts/r2-ui-overhaul/prepare-preview.mjs --action-workspace-editor --stage7
+          npm run brush:build
+          npm --workspace @illustro/editor exec -- tsc --noEmit
+          npm --workspace @illustro/editor exec -- vitest run src/strokeGuide.test.ts |& tee evidence/straight-guide-unit.log
+          VITE_COMMIT_SHA="$GITHUB_SHA" npm --workspace @illustro/editor exec -- vite build --base=/illustro/action-workspace-stage8-ui/
+          grep -q 'illustro-preview-cache:illustro-action-workspace-stage8-ui:' apps/editor/dist/sw.js
+          printf '{"sourceCommit":"%s","storageNamespace":"illustro-action-workspace-stage8-ui"}\n' "$GITHUB_SHA" > apps/editor/dist/release.json
+      - name: Browser verification before publishing
+        run: |
+          set -euo pipefail
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          mkdir -p "$RUNNER_TEMP/site/illustro/action-workspace-stage8-ui"
+          cp -a apps/editor/dist/. "$RUNNER_TEMP/site/illustro/action-workspace-stage8-ui/"
+          python -m http.server 8765 --directory "$RUNNER_TEMP/site" > evidence/server.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ && break; sleep 1; done
+          python scripts/action-workspace-stage8-ui/group5.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group5.log
+          python scripts/action-workspace-stage8-ui/group4.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group4.log
+          python scripts/action-workspace-stage8-ui/group3.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group3.log
+          python scripts/action-workspace-stage8-ui/group2.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group2.log
+          python scripts/action-workspace-stage8-ui/group1.py http://127.0.0.1:8765/illustro/action-workspace-stage8-ui/ |& tee evidence/group1.log
+      - name: Publish only Stage 8 UI directory
+        run: |
+          set -euo pipefail
+          target=action-workspace-stage8-ui
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch --no-tags origin gh-pages
+          git worktree add --detach "$RUNNER_TEMP/pages" origin/gh-pages
+          cd "$RUNNER_TEMP/pages"
+          for attempt in 1 2 3; do
+            git fetch --no-tags origin gh-pages
+            git reset --hard origin/gh-pages
+            mkdir -p "$target"
+            rsync -a --delete "$GITHUB_WORKSPACE/apps/editor/dist/" "$target/"
+            git add -- "$target"
+            git diff --cached --name-only | awk -v prefix="$target/" 'index($0,prefix)!=1 {exit 1}'
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m "Publish Stage 8 UI $GITHUB_SHA"
+            if git push origin HEAD:refs/heads/gh-pages; then exit 0; fi
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage8-ui-groups1-5-${{ github.sha }}
+          path: evidence/

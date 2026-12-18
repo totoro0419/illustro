@@ -2,9 +2,54 @@ import {installSettingBindings} from './settingBindings';
 import {blendArtworkPixel} from '@illustro/brush-rt';
 import {LAYER_BLEND_MODES} from '@illustro/core';
 import {icon} from './icons';
+import {installOperationIcons} from './operationIcons';
 import './workspaceControls.css';
 
 let nextList = 0;
+const blendSamples=new Map<string,ImageData>();
+let sphereReference:{base:ImageData;overlay:ImageData}|undefined;
+function sphereLayers(){
+ if(sphereReference)return sphereReference;
+ const canvas=document.createElement('canvas');canvas.width=112;canvas.height=64;
+ const c=canvas.getContext('2d')!;
+ // One material sphere, neutral surroundings, a contact shadow. The
+ // untouched sphere is on the left; the same sphere is composited on the right.
+ c.fillStyle='#d8dddf';c.fillRect(0,0,112,64);
+ for(const cx of [28,84]){
+  c.save();c.translate(cx,0);c.scale(1,.34);
+  const shadow=c.createRadialGradient(3,154,2,3,154,25);shadow.addColorStop(0,'rgba(31,43,61,.38)');shadow.addColorStop(1,'rgba(31,43,61,0)');
+  c.fillStyle=shadow;c.fillRect(-26,125,58,58);c.restore();
+  c.beginPath();c.arc(cx,30,23,0,Math.PI*2);
+  const material=c.createRadialGradient(cx-9,20,1,cx+4,34,28);
+  material.addColorStop(0,'#f8dcab');material.addColorStop(.36,'#e4af78');material.addColorStop(.75,'#9e655a');material.addColorStop(1,'#463954');
+  c.fillStyle=material;c.fill();
+ }
+ const base=c.getImageData(0,0,112,64);
+ c.clearRect(0,0,112,64);c.save();c.beginPath();c.arc(84,30,23,0,Math.PI*2);c.clip();
+ const shadow=c.createLinearGradient(65,12,102,52);shadow.addColorStop(0,'rgba(59,75,199,0)');shadow.addColorStop(.4,'rgba(88,85,214,.25)');shadow.addColorStop(1,'rgba(65,70,177,.94)');
+ c.fillStyle=shadow;c.fillRect(61,7,46,46);
+ const light=c.createRadialGradient(75,17,1,75,17,28);light.addColorStop(0,'rgba(255,215,65,.96)');light.addColorStop(.45,'rgba(246,181,57,.55)');light.addColorStop(1,'rgba(246,181,57,0)');
+ c.fillStyle=light;c.fillRect(61,7,46,46);c.restore();
+ return sphereReference={base,overlay:c.getImageData(0,0,112,64)};
+}
+function blendSample(mode:(typeof LAYER_BLEND_MODES)[number]){
+ const sample=document.createElement('canvas');sample.width=112;sample.height=64;sample.ariaHidden='true';sample.dataset.blendSample=mode;sample.dataset.previewArt='sphere';
+ const ctx=sample.getContext('2d')!;
+ let img=blendSamples.get(mode);
+ if(!img){
+  const {base,overlay}=sphereLayers();img=ctx.createImageData(112,64);img.data.set(base.data);
+  const pixel=new Uint8ClampedArray(4),ink=new Uint8Array(4);
+  for(let y=0;y<64;y++)for(let x=0;x<112;x++){
+   const at=(y*112+x)*4,alpha=overlay.data[at+3]!/255;
+   if(alpha===0)continue;
+   pixel.set(base.data.subarray(at,at+4));ink.set(overlay.data.subarray(at,at+4));ink[3]=255;
+   blendArtworkPixel(pixel,0,ink,alpha,{mode,space:'encoded',seed:1},x,y);
+   img.data.set(pixel,at);
+  }
+  blendSamples.set(mode,img);
+ }
+ ctx.putImageData(img,0,0);return sample;
+}
 
 function bindSelect(select: HTMLSelectElement) {
   if (select.multiple || select.size > 1 || select.dataset.workspaceNative !== undefined) return;
@@ -92,19 +137,9 @@ function bindSelect(select: HTMLSelectElement) {
       item.setAttribute('aria-selected', String(option.selected));
       item.setAttribute('aria-disabled', String(!usable(option)));
       item.textContent = option.label;
-      if (select.id==='layerBlendChoice') {
+      if (select.id==='layerBlendChoice'||select.dataset.layerBlendPreview==='true') {
         const mode=LAYER_BLEND_MODES.find(m=>m===option.value);
-        if(mode){
-          const sample=document.createElement('canvas');sample.width=54;sample.height=18;sample.ariaHidden='true';
-          const ctx=sample.getContext('2d')!,img=ctx.createImageData(54,18);
-          const pixel=new Uint8ClampedArray(4),ink=new Uint8Array([226,108,56,255]);
-          for(let y=0;y<18;y++)for(let x=0;x<54;x++){
-            pixel.set(x<18?[52,67,108,255]:x<36?[113,158,188,255]:[228,225,210,255]);
-            if(Math.abs(y-9+Math.sin(x/10)*4)<5)blendArtworkPixel(pixel,0,ink,.88,{mode,space:'encoded',seed:1},x,y);
-            img.data.set(pixel,(y*54+x)*4);
-          }
-          ctx.putImageData(img,0,0);item.append(sample);
-        }
+        if(mode)item.append(blendSample(mode));
       }
       item.onpointerdown = event => { if (event.pointerType === 'mouse') event.preventDefault(); };
       item.onclick = () => choose(index);
@@ -121,7 +156,7 @@ function bindSelect(select: HTMLSelectElement) {
     const below = bottom - rect.bottom - 8;
     const above = rect.top - top - 8;
     const upwards = below < 220 && above > below;
-    const width = Math.min(right - left - 16, Math.max(rect.width,select.id==='layerBlendChoice'?254:190));
+    const width = Math.min(right - left - 16, Math.max(rect.width,(select.id==='layerBlendChoice'||select.dataset.layerBlendPreview==='true')?270:190));
     list.style.width = width + 'px';
     list.style.left = Math.max(left + 8, Math.min(rect.left, right - width - 8)) + 'px';
     list.style.maxHeight = Math.min(480,Math.max(32,(upwards ? above : below)-4)) + 'px';
@@ -340,6 +375,7 @@ function bindRange(range: HTMLInputElement) {
 
 export function installWorkspaceControls() {
   installSettingBindings();
+  installOperationIcons();
   window.addEventListener('resize', () =>
     document.querySelector<HTMLElement>('.workspace-options:popover-open')?.hidePopover());
   const bound = new WeakSet<Element>();

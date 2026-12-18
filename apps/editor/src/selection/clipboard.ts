@@ -1,3 +1,4 @@
+import {pasteOver} from './pasteOver';
 import {legacyProfileTransform} from '../color/legacyProfiles';
 import {appConfirm} from '../ui/appDialogs';
 /** C06 copy/cut/paste operating on real document pixels and history. */
@@ -103,7 +104,7 @@ export class ArtworkClipboard {
   setSelectionMask(mask:MaskData|null){this.selectionMask=mask;}
   get hasContent(){return this.item!==null;}
   get summary(){return this.item?{
-    name:this.item.sourceName,width:this.item.width,height:this.item.height,
+    name:this.item.sourceName,originX:this.item.originX,originY:this.item.originY,width:this.item.width,height:this.item.height,
     sourceDocumentId:this.item.sourceDocumentId,selected:this.item.selected,merged:this.item.merged,editable:this.item.editable?.layers.length??0,group:this.item.editable?.groups.length!==0&&!!this.item.editable
   }:null;}
   clear(){this.item=null;this.serial++;}
@@ -273,7 +274,7 @@ export class ArtworkClipboard {
   }
   async paste(
     controller:EditorController,
-    placement:'center'|'original'|Readonly<{x:number;y:number;confirmed?:true}>='center'
+    placement:'center'|'original'|Readonly<{x:number;y:number;confirmed?:true}>='center',current?:BrushSurface
   ){
     let record=this.item;
     if(!record)throw Error('先にコピーしてください。');
@@ -312,16 +313,14 @@ export class ArtworkClipboard {
     }
     if(controller.document!==document||document.head!==head||controller.selectedLayer.id!==reference)
       throw Error('貼り付け先が変わったため、操作を取り消しました。');
-    if(!record.editable&&record.sourceDocumentId!=='external-image'&&record.sourceDocumentId!==root.documentId&&
-      !await appConfirm('別の作品から貼り付けます。現段階では画素だけを新しいレイヤーへ移し、元のブラシ履歴・特殊なレイヤー設定は移せません。続けますか？'))
-      throw Error('別作品への貼り付けを取り消しました。');
     const custom=typeof placement==='object'?placement:null;
     if(custom&&(!Number.isSafeInteger(custom.x)||!Number.isSafeInteger(custom.y)||
       Math.abs(custom.x)>16384||Math.abs(custom.y)>16384))
       throw Error('貼り付け位置の座標が正しくありません。');
     const x=custom?custom.x:placement==='original'?record.originX:Math.round((root.width-record.width)/2);
     const y=custom?custom.y:placement==='original'?record.originY:Math.round((root.height-record.height)/2);
-    if(record.editable){
+    if(current&&record.editable?.groups.length)throw Error('グループの構造を保つには新規レイヤーを選んでください。');
+    if(!current&&record.editable){
       if(x<0||y<0||x+record.width>root.width||y+record.height>root.height)
         throw Error('編集できるレイヤーを保つには、元作品と同じ大きさ以上のキャンバスに貼り付けてください。');
       const ids=new Set(record.editable.layers.map(entry=>entry.layer.id));
@@ -409,12 +408,30 @@ export class ArtworkClipboard {
     if(x>=root.width||y>=root.height||x+record.width<=0||y+record.height<=0)
       throw Error('元の座標では画像がキャンバスの外に出ます。中央に貼り付けてください。');
     if((x<0||y<0||x+record.width>root.width||y+record.height>root.height)&&
-      !await appConfirm('貼り付ける画像の一部がキャンバスの外です。はみ出した部分は省いて新しいレイヤーへ貼り付けます。続けますか？'))
+      !await appConfirm('貼り付ける画像の一部がキャンバスの外です。はみ出した部分は省いて貼り付けます。続けますか？'))
       throw Error('貼り付けを取り消しました。');
     // Core stores raster pixels by tile. Write exactly the touched tiles,
     // never create an unnecessary canvas-wide RGBA allocation for a 4px image.
     if(controller.document!==document||document.head!==head||controller.selectedLayer.id!==reference)
       throw Error('貼り付け先が変わったため、操作を取り消しました。');
+    if(current){
+      const layer=root.getLayer(reference);
+      if(layer.kind!=='raster'||layer.baseColor==='white'||layer.alphaLocked||layer.editable||layer.deformation||
+        layer.imageLink||layer.lineRegions||root.isLayerContentLocked(reference)||root.isLayerPositionLocked(reference))
+        throw Error('現在の層に直接貼り付けられません。新規レイヤーを選んでください。');
+      const base=(await current.captureDocumentLayers(new Set([reference]))).get(reference);
+      if(!base||controller.document!==document||document.head!==head||controller.selectedLayer.id!==reference)
+        throw Error('貼り付け先が変わりました。');
+      const top=new Uint8Array(base.length);
+      for(let row=Math.max(0,-y);row<Math.min(record.height,root.height-y);row++){
+        const from=(row*record.width+Math.max(0,-x))*4,to=(row*record.width+Math.min(record.width,root.width-x))*4;
+        top.set(record.pixels.subarray(from,to),((row+y)*root.width+Math.max(0,x))*4);
+      }
+      const tx=document.begin('現在の層に貼り付ける');
+      tx.replaceLayerRaster(reference,pasteOver(new Uint8ClampedArray(top),base,root.width,root.height));
+      controller.lastPersistenceHandoff=tx.commit().persistence;
+      return {revision:document.head,layerId:reference,x,y,floating:{base,top}};
+    }
     const tx=document.begin('画像を貼り付ける');
     const id=tx.addRasterLayerAbove(controller.selectedLayer.id,false);
     tx.renameLayer(id,(record.sourceName||'貼り付け').slice(0,100)+'（貼り付け）');

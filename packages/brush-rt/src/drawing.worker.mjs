@@ -519,6 +519,7 @@ async function command(method,a){const r=renderer,s=session;
     throw Error('Selection preview cache is no longer valid');
    mask=previewMask;
   }
+  if(mask&&r.proxy?.enabled===false)r.proxy.setEnabled(true);
   const id=s.begin(a.preset,a.fast,a.context,a.surfaceKey,a.showPreview!==false,mask);
   if(id!==a.id)throw Error('Drawing worker stroke sequence mismatch');
   return id;

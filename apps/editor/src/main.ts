@@ -1,6 +1,7 @@
 import {fillTiles} from './fill/tileHistory';
 import {splitSource,joinSource} from './fill/sourceBlocks';
 import {gradientRender} from './artwork/gradientRender';
+import {pasteOver} from './selection/pasteOver';
 import {transformTargetIsCurrent} from './transform/sessionValidity';
 import {translateUi,uiLocale} from './ui/language';
 import {previewLegacyMacro} from './ui/legacyMacroPreview';
@@ -40,10 +41,10 @@ import './ui/shell.css';
 import './ui/aurora.css';
 import './ui/home.css';
 import {installHomeShell,type HomeShell} from './ui/homeShell';
-import {appChoose,appConfirm,appPrompt} from './ui/appDialogs';
+import {appChoose,appConfirm,appPrompt,showEditorDialog} from './ui/appDialogs';
 import './color/color.css';
 import './color/harmony.css';
-import {ForegroundColor,rgb,hex,fromHex,DOCUMENT_PALETTE_SECTION,DOCUMENT_PALETTE_TYPE} from './color/model';
+import {ForegroundColor,rgb,hex,fromHex,rgbToHsv,hsvToRgb,DOCUMENT_PALETTE_SECTION,DOCUMENT_PALETTE_TYPE} from './color/model';
 import {installColorPanel} from './color/panel';
 import {installEyedropperSettings,sampleSourceLabel} from './color/eyedropperSettings';
 import {getAsset,addAsset} from './assets/library';
@@ -794,7 +795,7 @@ function chooseLayerGroupDestination(action:(id:LayerId|null)=>void){
     dialog.remove();
     if(dialog.returnValue==='apply'&&artwork===controller.document)action((select.value||null) as LayerId|null);
   },{once:true});
-  dialog.showModal();
+  showEditorDialog(dialog);
 }
 
 let cancelLayerPick:(()=>void)|null=null;
@@ -873,7 +874,7 @@ function pickLayerOnCanvas(point?:Point){
       shellUi.setLayerPage(true);
       renderLayers();updateQa();
     },{once:true});
-    dialog.show();
+    showEditorDialog(dialog,false);
     void drawing.showLayerOutline(candidate);
   });
   if(point)drawing.pickLayerAt(point);
@@ -1005,7 +1006,7 @@ function editGroupStructure(group:LayerGroup){
       compositing:mode.value==='isolated'?'isolated':'pass-through'
     }));
   },{once:true});
-  shellUi.setLayerPage(false);dialog.show();reflect();mode.focus();
+  shellUi.setLayerPage(false);showEditorDialog(dialog,false);reflect();mode.focus();
 }
 let activeBlend:{dialog:HTMLDialogElement;drawing:BrushSurface;id:LayerId}|null=null;
 function editLayerBlend(){
@@ -1346,10 +1347,10 @@ const renderLayers=()=>{
       const rename=document.createElement('button');
       rename.type='button';rename.className='layer-inline-name';rename.append(description);
       rename.title=layer.name+'の名前を変更';
-      rename.disabled=layer.baseColor==='white'||effectiveLocked||!documentReady;
+      rename.disabled=!documentReady||(selected&&(layer.baseColor==='white'||effectiveLocked));
       rename.onclick=()=>{
         if(batchRow){row.click();return;}
-        if(!selected)row.click();
+        if(!selected){row.click();return;}
         const liveList=byId(id),liveRow=liveList.querySelector<HTMLButtonElement>(`[data-layer-id="${layer.id}"]`);
         const liveButton=liveRow?.parentElement?.querySelector<HTMLButtonElement>('.layer-inline-name');
         if(!liveButton||liveButton.disabled)return;
@@ -1392,6 +1393,7 @@ const renderLayers=()=>{
       };
       const entry=document.createElement('div');
       entry.className='layer-entry';
+      entry.dataset.clipSource=layer.clipSourceId??'';
       if(id==='layerPageList'&&groups.length)entry.style.marginInlineStart=Math.min(groups.length,8)*10+'px';
       entry.dataset.layerDrop=layer.id;
       const grip=document.createElement('button');
@@ -1438,12 +1440,26 @@ const renderLayers=()=>{
       };
       visibility.className='layer-visibility';
       lock.className='layer-lock';
+      const clipButton=document.createElement('button');clipButton.type='button';clipButton.className='layer-row-clip';
+      const clipSource=root.clippingSource(layer.id),potential=root.availableClippingSource(layer.id);
+      clipButton.innerHTML=icon('clip');clipButton.setAttribute('aria-pressed',String(!!layer.clipSourceId));
+      clipButton.disabled=!documentReady||batchRow||effectiveLocked||layer.baseColor==='white'||(!layer.clipSourceId&&!potential);
+      clipButton.title=layer.clipSourceId?(clipSource?'クリップ元：'+clipSource.name+'（解除）':'クリップ元なし（解除）'):'下の絵にクリップ';
+      clipButton.ariaLabel=layer.name+'：'+clipButton.title;
+      clipButton.onclick=()=>changeLayer(layer.clipSourceId?'クリッピングを解除しました。':'クリッピングを設定しました。',tx=>tx.setLayerClipping(layer.id,!layer.clipSourceId));
+      if(layer.clipSourceId){entry.classList.add('layer-clipped');if(!clipSource)entry.classList.add('layer-clip-missing');}
+      const stateIcons=document.createElement('span');stateIcons.className='layer-state-icons';
+      for(const item of layerEditingTargets(layer)){
+        const mark=document.createElement('span');mark.innerHTML=icon(item.kind==='transform'?'transform':item.kind==='mask'?'mask':'reference');mark.title=item.label;stateIcons.append(mark);
+      }
+      if(layer.blend?.effect){const mark=document.createElement('span');mark.innerHTML=icon('effects');mark.title='色の効果';stateIcons.append(mark);}
+      if(stateIcons.childElementCount&&(!selected||batchRow))description.append(stateIcons);
       const editingTargets=id==='layerPageList'&&selected&&!layerBatchMode?layerEditingTargets(layer):[];
       if(editingTargets.length){
         const shortcuts=document.createElement('div');shortcuts.className='layer-edit-shortcuts';
         const buttons=editingTargets.map(item=>{
           const edit=document.createElement('button');
-          edit.type='button';edit.className='layer-edit-shortcut';edit.textContent=item.label;
+          edit.type='button';edit.className='layer-edit-shortcut';edit.innerHTML=icon(item.kind==='transform'?'transform':item.kind==='mask'?'mask':'reference');edit.title=item.label;
           edit.setAttribute('aria-label',layer.name+'の'+item.label+'設定を開く');
           edit.onclick=()=>{
             // Reuse the normal layer selection first. In batch mode these
@@ -1467,8 +1483,8 @@ const renderLayers=()=>{
           };
           return edit;
         });
-        shortcuts.append(...buttons);entry.append(visibility,row,rename,lock,grip,shortcuts);
-      }else entry.append(visibility,row,rename,lock,grip);
+        shortcuts.append(...buttons);entry.append(visibility,row,rename,clipButton,lock,grip,shortcuts);
+      }else entry.append(visibility,row,rename,clipButton,lock,grip);
       entries.push(entry);
     }
     const scrollTop=(!documentReady||app.inert)?null:list.scrollTop;
@@ -1594,7 +1610,7 @@ byId<HTMLButtonElement>('layerCompApply').onclick=()=>{
 };
 byId<HTMLButtonElement>('layerCompDelete').onclick=async()=>{
   const comp=selectedLayerComp();
-  if(!comp||!await appConfirm(comp.name+'を削除しますか？'))return;
+  if(!comp)return;
   stopLayerCompComparison();
   changeLayer('表示案を削除しました。',tx=>tx.deleteLayerComp(comp.id));
 };
@@ -1611,7 +1627,7 @@ byId<HTMLButtonElement>('layerSoloToggle').onclick=()=>{
 
 byId<HTMLButtonElement>('layerBatchToggle').onclick=()=>{
   layerBatchMode=!layerBatchMode;
-  if(layerBatchMode&&byId('layerActionsMenu').matches(':popover-open'))byId('layerActionsMenu').hidePopover();
+  if(layerBatchMode)byId('layerActionsMenu').dispatchEvent(new Event('illustro:close-layer-settings'));
   layerBatchIds.clear();
   layerBatchAnchor=null;
   renderLayers();
@@ -2162,7 +2178,7 @@ byId<HTMLButtonElement>('c04ContextReference').onclick=()=>{
 };
 const eyedropperDialog=byId<HTMLDialogElement>('colorEyedropperOptions');
 app.append(eyedropperDialog);
-byId('openEyedropperSettings').onclick=()=>{if(!eyedropperDialog.open)eyedropperDialog.showModal();};
+byId('openEyedropperSettings').onclick=()=>{if(!eyedropperDialog.open)showEditorDialog(eyedropperDialog);};
 byId('referenceSampleOpen').addEventListener('click',()=>eyedropperDialog.close());
 const colorPanel=installColorPanel(foreground,{onPickTool:()=>activateEyedropper(),onBrushColor:()=>surface?.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity),onReferenceSource:async source=>await c05ReferenceBoard?.revealSource(source)??false});
 const eyedropperSettings=installEyedropperSettings({foreground,getSurface:()=>surface,getLayers:()=>controller.layers.map(layer=>({id:layer.id,name:layer.name})),onChange:updateContextBar});
@@ -2192,7 +2208,7 @@ function reflectRailTool(){
  updateContextBar();
 }
 function leaveCanvasTool(){
- if(activeCanvasTool==='transform'||activeCanvasTool==='move')transformPanel?.leave();
+ if(activeCanvasTool==='transform'||activeCanvasTool==='move'){transformPanel?.leave();transformPanel?.invalidate();}
  if(activeCanvasTool==='selection')c06Selection?.stop();
  if(activeCanvasTool==='smudge')wetTools?.stop();
  if(activeCanvasTool==='smartFill')fillPanel?.stop();
@@ -2214,7 +2230,11 @@ function openCanvasTool(id:string){
  const tools=byId('documentBoxBody'),panel=id==='move'?'transform':id;
  tools.dataset.activeToolPanel=panel;
  const details=tools.querySelector<HTMLDetailsElement>('[data-tool-panel="'+panel+'"]');
- if(details){details.open=true;details.scrollIntoView({block:'nearest'});}
+ if(details){
+   details.open=true;
+   if(panel==='selection'||panel==='transform')byId('boxStack').scrollTop=0;
+   else details.scrollIntoView({block:'nearest'});
+ }
  reflectRailTool();
  return Boolean(details);
 }
@@ -2379,7 +2399,7 @@ function openGeometry(mode:GeometryMode){
  byId('geometryTitle').textContent=mode==='document.crop'?'切り抜き':mode==='document.canvas-resize'?'キャンバスサイズ変更':'画像サイズ変更';
  byId('geometryHelp').textContent=mode==='document.crop'?'黄色い枠の四隅をドラッグするか、数値で正確に指定できます。拡大・移動しながら調整できます。':mode==='document.canvas-resize'?'作品の範囲だけを変更します。絵の大きさは変えません。':'絵のピクセル数を変更します。画質を比較してから適用してください。';
  byId('geometryStatus').textContent='';
- if(!geometryDialog.open)geometryDialog.show();refreshResizeSize();redrawCrop();
+ if(!geometryDialog.open)showEditorDialog(geometryDialog,false);refreshResizeSize();redrawCrop();
 }
 byId('cropStart').onclick=()=>openGeometry('document.crop');
 byId('canvasResizeStart').onclick=()=>openGeometry('document.canvas-resize');
@@ -2462,7 +2482,7 @@ function saveNamedArtworkSnapshot(reopen:()=>void){
     dialog.close();
   };
   dialog.addEventListener('close',()=>{dialog.remove();reopen();},{once:true});
-  dialog.showModal();
+  showEditorDialog(dialog);
 }
 
 async function copyHistoricalLayer(artwork:CoreDocument,revision:RevisionId,layerId:LayerId,selectedRegion:boolean){
@@ -2842,7 +2862,7 @@ function openArtworkHistory(){
     dialog.remove();
   },{once:true});
   update();
-  dialog.show();
+  showEditorDialog(dialog,false);
   appendPinned();
 }
 byId<HTMLButtonElement>('openArtworkHistory').onclick=openArtworkHistory;
@@ -3011,7 +3031,7 @@ byId('documentInfoOpen').onclick=()=>{
   byId('documentInfoStatus').textContent='';
   byId<HTMLInputElement>('canvasTemplateName').value='';
   for(const id of ['canvasTemplateGuides','canvasTemplatePalette','canvasTemplateInfo'])byId<HTMLInputElement>(id).checked=false;
-  workTime.refresh();documentInfoDialog.showModal();
+  workTime.refresh();showEditorDialog(documentInfoDialog);
 };
 byId('fileDocumentInfo').onclick=()=>{
   byId<HTMLElement>('fileActions').hidePopover();
@@ -3437,7 +3457,7 @@ document.addEventListener('keydown',e=>{
   if(!documentReady||!surface||(surface.inputActive&&!historyPending)||geometryBusy||(!available&&!historyPending))return;e.preventDefault();performHistory(direction);
 });
 
-const {render:renderBrushCatalog}=installBrushCatalogView(byId('brush'));
+const {render:renderBrushCatalog,details:brushDetailPane}=installBrushCatalogView(byId('brush'));
 function refreshBrushOptions(){
  if(!surface)return;
  const search=byId<HTMLInputElement>('brushSearch').value;
@@ -3601,9 +3621,13 @@ byId<HTMLButtonElement>('brushRename').onclick=async()=>{
 byId<HTMLButtonElement>('brushDelete').onclick=async()=>{
  const preset=surface?.preset;
  if(!preset||!brushPresets.isUser(preset.id))return;
- if(!await appConfirm('この自作ブラシを削除しますか？作品に描いた線は消えません。'))return;
  if(surface?.preset?.id!==preset.id)return;
- try{const id=preset.id;brushPresets.remove(id);brushDrafts.delete(id);brushUsage.remove(id);refreshBrushCatalog('foundation-g-pen');brushMessage('自作ブラシを削除しました。');}
+ try{const id=preset.id,saved=brushPresets.userPresets.find(item=>item.id===id)!;
+   const draft=brushDrafts.get(id);brushPresets.remove(id);brushDrafts.delete(id);refreshBrushCatalog('foundation-g-pen');brushMessage('自作ブラシを削除しました。');
+   const undo=document.createElement('button');undo.type='button';undo.textContent=saved.name+'を元に戻す';undo.dataset.restoreBrush=id;
+   undo.onclick=()=>{try{brushPresets.restoreRemoved(saved);if(draft)brushDrafts.set(id,draft);refreshBrushCatalog(id);undo.remove();brushMessage('自作ブラシを元に戻しました。');}catch(error){brushMessage('復元できません: '+String(error));}};
+   byId('brushLibraryStatus').after(undo);
+ }
  catch(error){brushMessage('削除できません: '+String(error));}
 };
 byId<HTMLButtonElement>('brushImport').onclick=()=>byId<HTMLInputElement>('brushImportFile').click();
@@ -3690,16 +3714,17 @@ function updateSeamlessSettings(){
 byId<HTMLInputElement>('seamless').onchange=updateSeamlessSettings;
 byId<HTMLSelectElement>('seamlessCount').onchange=updateSeamlessSettings;
 // C02 BRU-010: ruler changes affect the next stroke, not strokes already in progress.
-const automaticAngle=document.createElement('input');automaticAngle.type='checkbox';
-automaticAngle.id='autoGuideAngle';automaticAngle.checked=guidePreferences.kind==='straight'||!guidePreferences.enabled;
-const directionLabel=document.createElement('label');directionLabel.className='checkbox-line';
-directionLabel.append(automaticAngle,' 描く方向に合わせる');
+const directionMode=document.createElement('select');directionMode.id='guideDirectionMode';
+for(const [id,label] of [['free','自由な方向'],['snap','水平・垂直・斜めに吸着'],['fixed','指定した角度']])directionMode.add(new Option(label,id));
+directionMode.value=guidePreferences.kind==='straight'?(guidePreferences.directionMode??'snap'):guidePreferences.enabled?'fixed':'free';
+const directionLabel=document.createElement('label');
+directionLabel.append('直線の方向',directionMode);
 byId('guideEnabled').closest('label')!.after(directionLabel);
-automaticAngle.onchange=refreshGuideSettings;
-byId('guideAngle').addEventListener('input',()=>{automaticAngle.checked=false;});
+directionMode.onchange=refreshGuideSettings;
+byId('guideAngle').addEventListener('input',()=>{directionMode.value='fixed';});
 function refreshGuideSettings(){
  guidePreferences=normalizeGuideSettings({
-  ...(automaticAngle.checked?{kind:'straight' as const}:{}),
+  ...(directionMode.value!=='fixed'?{kind:'straight' as const,directionMode:directionMode.value==='snap'?'snap' as const:'free' as const}:{}),
   enabled:byId<HTMLInputElement>('guideEnabled').checked,
   angle:Number(byId<HTMLInputElement>('guideAngle').value),
   strength:Number(byId<HTMLInputElement>('guideStrength').value)/100,
@@ -4777,7 +4802,7 @@ const c04MacroService=installSimpleMacros(c04Commands,{
     const stop=()=>cancelPlayback.abort();
     cancel.onclick=stop;progress.oncancel=event=>{event.preventDefault();stop();};
     const previousFocus=document.activeElement;
-    progress.append(message,cancel);document.body.append(progress);progress.showModal();
+    progress.append(message,cancel);document.body.append(progress);showEditorDialog(progress);
     try{
       for(const [index,step] of plan.views.entries()){
         signal.throwIfAborted();cancelPlayback.signal.throwIfAborted();
@@ -5229,6 +5254,11 @@ c06Selection=installSelectionWorkbench({
   }:null,
   onMaskChanged:mask=>{
     c06Clipboard.setSelectionMask(mask);
+    if((activeCanvasTool==='transform'||activeCanvasTool==='move')&&!geometryBusy){
+      transformPanel?.invalidate();
+      selectCanvasTool('selection',()=>c06Selection?.open());
+    }
+    studioRefresh?.();
     c06ClipboardUI?.refresh();
     // Free-form selection changes do not necessarily update BrushSurface.selectedRectangle.
     // Refresh the actual selection-mask action immediately.
@@ -5428,7 +5458,6 @@ imageLinkPanel=installImageLinkPanel(byId('documentBoxBody'),{
     const layer=controller.selectedLayer,link=layer.imageLink;
     if(!link)throw Error('リンク・埋め込み・複製の画像レイヤーを選んでください。');
     if(action==='embed'&&link.kind==='embedded')throw Error('この画像はすでに埋め込まれています。');
-    if(action==='independent'&&!await appConfirm('現在の見た目を残し、元画像の更新から切り離しますか？'))return;
     const embedded:LayerImageLink={kind:'embedded',name:link.name,digest:link.digest,x:link.x,y:link.y,width:link.width,height:link.height};
     changeLayer(action==='embed'?'現在の画像を埋め込みました。':'独立した描画レイヤーに変換しました。',
       tx=>tx.setLayerImageLink(layer.id,action==='embed'?embedded:null));
@@ -5591,12 +5620,15 @@ async function originalTransformPixels(artwork:CoreDocument,original:ReturnType<
     strokes:frozen.strokes.filter(item=>item.surfaceId===surfaceId),
     basePixels:frozen.basePixels?.filter(item=>item.surfaceId===surfaceId)??[]}));
 }
+let floatingPaste:{revision:RevisionId;layer:LayerId;base:Uint8Array;top:Uint8Array;initial?:Transform}|undefined;
 transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   const artwork=controller.document,head=artwork.head,layer=controller.selectedLayer;
   const {width,height}=artwork.root;
   const drawing=surface,activeSelection=c06Selection?.active()??null;
   if(!drawing)throw Error('作品を開いてください。');
   // A fresh selection must address the visible pixels even on a previously moved layer.
+  if(floatingPaste&&floatingPaste.revision!==head)floatingPaste=undefined;
+  const floating=target==='layer'&&floatingPaste?.revision===head&&floatingPaste.layer===layer.id?floatingPaste:undefined;
   const saved=target==='layer'?layer.deformation:null;
   if(target!=='layer'&&!activeSelection)throw Error('先に範囲を選択してください。');
   if(target!=='boundary'&&(layer.baseColor==='white'||layer.editable||layer.imageLink||artwork.root.isLayerContentLocked(layer.id)||artwork.root.isLayerPositionLocked(layer.id)))
@@ -5610,7 +5642,8 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
     if(target==='boundary'&&activeSelection){
       pixels=new Uint8Array(width*height*4);
       for(let i=0;i<activeSelection.alpha.length;i++){pixels[i*4]=255;pixels[i*4+1]=155;pixels[i*4+3]=activeSelection.alpha[i]!;}
-    }else if(saved)pixels=await originalTransformPixels(artwork,original,sourceRevision);
+    }else if(floating)pixels=floating.top;
+    else if(saved)pixels=await originalTransformPixels(artwork,original,sourceRevision);
     else {
       pixels=(await viewport.captureDocumentLayers(new Set([layer.id]))).get(layer.id);
       if(pixels&&target==='layer'){
@@ -5633,9 +5666,10 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
     return 'read';
   });
   if(!pixels)throw Error('変形する絵を読み込めません。');
-  const initialRaster=!saved&&target!=='boundary'?pixels:null;
+  // A floating paste contains only the pasted pixels, not the previous composite.
+  const initialRaster=!floating&&!saved&&target!=='boundary'?pixels:null;
   const bounds=saved?.bounds??(selection?boundsOfSelection(selection):alphaBounds(pixels,width,height))??{x:0,y:0,width,height};
-  const linkedMask=Boolean((saved?saved.linkedMask:target==='layer')&&layer.vectorMask&&layer.vectorMask.linked!==false);
+  const linkedMask=Boolean(!floating&&(saved?saved.linkedMask:target==='layer')&&layer.vectorMask&&layer.vectorMask.linked!==false);
   const replacementOpacity=transformPreviewReplacementOpacity(artwork.root,layer.id,target);
   let previewScene:FrozenExport|undefined;
   // A preview is not an edit. Immutable layer snapshots identify real
@@ -5648,6 +5682,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   if(!valid())throw Error('読み込み中に変形する対象が変わりました。変形を開始し直してください。');
   return {
     width,height,bounds,name:target==='boundary'?'選択の枠':target==='selected'?'選択した絵':layer.name,
+    ...(floating?{initial:floating.initial,underlay:(image:Uint8ClampedArray,w:number,h:number)=>pasteOver(image,floating.base,width,height,w,h)}:{}),
     pixels,selection:target==='boundary'?null:selection,drawing,valid,objectSnap:marks,originalAlphaLocked:!!original.alphaLocked,...(layer.vectorMask?{maskLink:linkedMask}:{}),
     ...(replacementOpacity===null?{}:{replacementLayerId:layer.id,replacementOpacity}),
     ...(target!=='boundary'&&replacementOpacity===null?{compositePreview:async(settings:Transform,originalPixels:Uint8Array,signal:AbortSignal)=>{
@@ -5658,6 +5693,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
       // movement. Composite all layers tile by tile, then shrink the result.
       const result=await runTransform({pixels:originalPixels,width,height,settings,selection,
         outputWidth:width,outputHeight:height,...(saved?.postPaint?{postPaint:saved.postPaint}:{})},signal);
+      if(floating)pasteOver(result,floating.base,width,height);
       const sourceMask=saved?original.vectorMask:layer.vectorMask;
       const mask=linkedMask&&sourceMask?transformLinkedMask(sourceMask,settings,width,height):layer.vectorMask;
       const surfaceId=layer.surface.descriptor.surfaceId;
@@ -5711,7 +5747,8 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
       await withClipboardAccess(async()=>{
         if(!valid())throw Error('作品が変更されました。');
         const tx=artwork.begin(target==='selected'?'選択した絵を変形':'レイヤーを変形');
-        if(deformation)tx.replaceLayerDeformation(layer.id,pixels,deformation);
+        if(floating)tx.replaceLayerRaster(layer.id,pasteOver(result,floating.base,width,height));
+        else if(deformation)tx.replaceLayerDeformation(layer.id,pixels,deformation);
         else tx.replaceLayerRaster(layer.id,pixels);
         if(mask)tx.setVectorLayerMask(layer.id,mask);
         if(editedOriginal)tx.replaceDeformationOriginal(layer.id,editedOriginal,original.vectorMask??null);
@@ -5720,6 +5757,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
           const delta=fillTiles(initialRaster,pixels,width,height);
           if(delta)drawing.rememberRasterChange(head,artwork.head,layer.surface.descriptor.surfaceId,delta);
         }
+        if(floating)floatingPaste={...floating,revision:artwork.head,initial:settings};
         if(moved&&activeSelection){
           c06Selection?.replaceActive(moved);
           selectionMoves.set(artwork.head,{before:new WeakRef(activeSelection),after:new WeakRef(moved)});
@@ -5916,7 +5954,7 @@ const artworkActions:ArtworkActions={
     if(!drawing||!documentReady)return null;
     const {width,height}=controller.document.root;
     return {width,height,color:hex(foreground.current),drawing,documentKey:controller.document,
-      snapGuidedPath:points=>snapArtworkPathToGuide(points,controller.document.root.artworkGuides,
+      snapGuidedPath:points=>snapArtworkPathToGuide(points,controller.document.root.artworkGuides.filter(g=>g.enabled).slice(-1),
         guidePreferences,drawing.preferredArtworkGuideId),
       selected:{id:layer.id,name:layer.name,content:layer.editable??null,mask:layer.vectorMask??null},
       selectionMask:()=>{const selection=c06Selection?.active();return selection?selectionAsLayerMask(selection):null;},
@@ -5992,7 +6030,7 @@ const artworkActions:ArtworkActions={
   })
 };
 strokeCorrection=installStrokeCorrection(byId('documentBoxBody'),{
-  latest:()=>surface?.correctionStroke??null,
+  latest:()=>surface?.correctionStroke?.revision===controller.document.head?surface.correctionStroke:null,
   size:()=>controller.document.root,
   apply:async(source,path)=>withClipboardAccess(async drawing=>{
     const artwork=controller.document,{width,height}=artwork.root;
@@ -6358,6 +6396,7 @@ const artworkGuideStore:Parameters<typeof installRulerPanel>[2]={
   })
 };
 rulerPanel=installRulerPanel(byId('documentBoxBody'),artworkActions,artworkGuideStore);
+document.addEventListener('illustro:ruler-canvas',()=>{if(document.body.classList.contains('workspace-sheet'))shellUi.close();});
 installArtworkPresets(byId('documentBoxBody'),artworkActions,artworkGuideStore);
 symmetryPanel=installSymmetryPanel(byId('documentBoxBody'),artworkActions,settings=>{
   if(!documentReady)return;
@@ -6366,6 +6405,24 @@ symmetryPanel=installSymmetryPanel(byId('documentBoxBody'),artworkActions,settin
   try{localStorage.setItem('illustro.symmetry.'+controller.document.root.documentId,JSON.stringify(settings));}catch{}
 });
 symmetryPanel.restore(symmetrySettings);
+async function pasteArtwork(placement:'auto'|'center'|'original'|{x:number;y:number;confirmed?:true},current=false,duplicate=false){
+  let transform=false;
+  await withClipboardAccess(async drawing=>{
+    if(duplicate)await c06Clipboard.copy(controller,drawing,{merged:false,selectionOnly:true});
+    const info=c06Clipboard.summary;
+    const {width,height,documentId}=controller.document.root;
+    if(placement==='auto'&&info){
+      const fits=info.originX>=0&&info.originY>=0&&info.originX+info.width<=width&&info.originY+info.height<=height;
+      placement=info.sourceDocumentId===documentId||(fits&&info.sourceDocumentId!=='external-image')
+        ?{x:info.originX,y:info.originY,confirmed:true}:'center';
+    }
+    const result=await c06Clipboard.paste(controller,placement==='auto'?'center':placement,current?drawing:undefined);
+    floatingPaste=result.floating?{...result.floating,revision:result.revision,layer:result.layerId}:undefined;
+    transform=!c06Clipboard.summary?.group&&!controller.selectedLayer.editable;
+    return 'edit';
+  });
+  if(transform){transformPanel?.invalidate();selectCanvasTool('transform',()=>transformPanel?.open(false,false));}
+}
 c06ClipboardUI=installClipboardPanel({
   canEdit:()=>documentReady&&!!surface&&!geometryBusy&&!historyPending&&!documentActivationPending,
   getView:()=>documentReady&&surface?{
@@ -6381,9 +6438,8 @@ c06ClipboardUI=installClipboardPanel({
   cut:()=>withClipboardAccess(async drawing=>{
     await c06Clipboard.cut(controller,drawing);return 'edit';
   }),
-  paste:placement=>withClipboardAccess(async()=>{
-    await c06Clipboard.paste(controller,placement);return 'edit';
-  }),
+  duplicate:()=>pasteArtwork('auto',false,true),
+  paste:pasteArtwork,
   exportPng:async()=>c06Download(await c06Clipboard.makePng(),'illustro-copy.png'),
   importFile:async(file:File)=>{
     await c06Clipboard.importImage(file,file.name);
@@ -6399,9 +6455,7 @@ installImageDropRouting({
   canEdit:()=>documentReady&&!!surface&&!geometryBusy&&!historyPending,
   place:async file=>{
     await c06Clipboard.importImage(file,file.name);
-    await withClipboardAccess(async()=>{
-      await c06Clipboard.paste(controller,'center');return 'edit';
-    });
+    await pasteArtwork('center');
   },
   reference:async file=>{
     const asset=await addAsset({kind:'reference',name:file.name,data:file});
@@ -6512,9 +6566,9 @@ function studioCommand(id:string){
    case 'assets':case 'automation':case 'reference':shellUi.openBox(id+'Box');break;
 
    case 'detail':if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
-    else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else shellUi.openBox('brushBox');break;
+    else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else {shellUi.openBox('brushBox');brushDetailPane.show(true);}break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
-   case 'stroke':void editStudioStroke().catch(studioFailure);break;
+   case 'stroke':showStrokePage();break;
    case 'export':showStudioExport();break;
    case 'eyedropper':activateEyedropper();break;
    case 'auto':case 'single':case 'cross':case 'loop':
@@ -6526,10 +6580,7 @@ function studioCommand(id:string){
    case 'smartFill':beginDirectTool(id,()=>fillPanel?.open());break;
    case 'selection':beginDirectTool(id,()=>c06Selection?.open());break;
    case 'straight':{
-     const enabled=byId<HTMLInputElement>('guideEnabled');
-     automaticAngle.checked=true;enabled.checked=!enabled.checked;
-     refreshGuideSettings();byId('status').textContent=enabled.checked?'描く方向に合わせて直線にします。':'直線定規を解除しました。';
-     document.querySelector('[data-command=straight]')?.setAttribute('aria-pressed',String(enabled.checked));
+     rulerPanel?.toggleStraight();
      break;
    }
    case 'shapes':case 'rulers':selectCanvasTool(id,()=>{
@@ -6563,8 +6614,10 @@ function studioCommand(id:string){
    }
    case 'document':shellUi.openBox('documentBox');break;
    case 'clipboard':{
-     shellUi.openBox('documentBox');
-     const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('.c06-clipboard-panel');
+     if(activeCanvasTool!=='selection'){if(!openCanvasTool('selection'))break;c06Selection?.open();}
+     else shellUi.openBox('documentBox');
+     byId('documentBoxBody').dataset.activeToolPanel='selection';
+     const panel=byId<HTMLDetailsElement>('clipboardOptions');
      if(panel){panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'start'}));}
      break;
    }
@@ -6574,9 +6627,17 @@ function studioCommand(id:string){
      c06Selection?.replaceActive(id==='all'?fullSelection(width,height):invertSelection(c06Selection.active()??fullSelection(width,height)));
      break;
    }
+   case 'duplicateSelection':byId('c06Duplicate').click();break;
+   case 'pasteSelection':byId('c06Paste').click();break;
    case 'copySelection':byId('c06CopySelection').click();break;
    case 'cutSelection':byId('c06CutSelection').click();break;
-   case 'clear':c06Selection?.clear();break;
+   case 'clear':{
+     if(activeCanvasTool==='transform'||activeCanvasTool==='move'){
+       transformPanel?.invalidate();
+       studioCommand('paint');
+     }
+     c06Selection?.clear();break;
+   }
    case 'undoSelection':c06Selection?.undoSelection();break;
    case 'redoSelection':c06Selection?.redoSelection();break;
    case 'smudge':selectCanvasTool(id,()=>wetTools?.open());break;
@@ -6588,31 +6649,105 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
  read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
    parent:documentReady?controller.document.root.groupsForLayer(controller.selectedLayer.id).map(group=>group.name).join(' / '):'',
    target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
-   fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
+   selected:!!c06Selection?.active(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
 
 import {lineGuide,restyleStroke} from './interaction/lastResult';
-async function editStudioStroke(){
+const strokePage=document.createElement('section');
+strokePage.id='strokePage';strokePage.dataset.toolPanel='stroke';
+strokePage.innerHTML='<h3>この一筆</h3><output role="status"></output><div class="stroke-color-swatch" aria-label="変更後の線の色"></div><div class="stroke-color-controls"><div class="stroke-sv-plane" role="group" aria-label="色を選ぶ"><span></span></div><label>色相<input type="range" min="0" max="359" data-stroke-hue aria-label="色相"></label><label>線の色<input type="text" data-stroke-hex maxlength="7" aria-label="一筆の色（16進数）"></label><label>赤<input type="range" min="0" max="255" data-color-channel="r"></label><label>緑<input type="range" min="0" max="255" data-color-channel="g"></label><label>青<input type="range" min="0" max="255" data-color-channel="b"></label><button type="button" data-edit="use-foreground">現在の描画色を使う</button></div><label>不透明度<input type="range" min="0" max="100" step="1" data-unit="%" data-stroke-density aria-label="この一筆の濃さ"><span data-density-value></span></label><div class="stroke-edit-actions"><button type="button" data-edit="reset">元に戻す</button><button type="button" data-edit="style">確定</button></div>';
+const strokeDensity=strokePage.querySelector<HTMLInputElement>('[data-stroke-density]')!,strokeMessage=strokePage.querySelector('output')!;
+const strokeHex=strokePage.querySelector<HTMLInputElement>('[data-stroke-hex]')!,strokeChannels=[...strokePage.querySelectorAll<HTMLInputElement>('[data-color-channel]')];
+let strokeColor:RGB=rgb(0,0,0),strokeHue=0;
+const strokePlane=strokePage.querySelector<HTMLElement>('.stroke-sv-plane')!,strokeHueInput=strokePage.querySelector<HTMLInputElement>('[data-stroke-hue]')!;
+function syncStrokePicker(){const hsv=rgbToHsv(strokeColor);if(hsv.s>0&&hsv.v>0)strokeHue=hsv.h;strokeHueInput.value=String(Math.round(strokeHue));strokePlane.style.setProperty('--stroke-hue',hex(hsvToRgb(strokeHue,1,1)));const marker=strokePlane.querySelector('span')!;marker.style.left=hsv.s*100+'%';marker.style.top=(1-hsv.v)*100+'%';}
+function pickStrokePoint(e:PointerEvent){if(strokeBusy||!displayedStroke)return;const bounds=strokePlane.getBoundingClientRect(),s=Math.max(0,Math.min(1,(e.clientX-bounds.left)/bounds.width)),v=1-Math.max(0,Math.min(1,(e.clientY-bounds.top)/bounds.height));setStrokeColor(hsvToRgb(strokeHue,s,v));}
+strokePlane.addEventListener('pointerdown',e=>{strokePlane.setPointerCapture(e.pointerId);pickStrokePoint(e);});
+strokePlane.addEventListener('pointermove',e=>{if(strokePlane.hasPointerCapture(e.pointerId))pickStrokePoint(e);});
+strokeHueInput.addEventListener('input',()=>{strokeHue=Number(strokeHueInput.value);const hsv=rgbToHsv(strokeColor);setStrokeColor(hsvToRgb(strokeHue,hsv.s,hsv.v));});
+function setStrokeColor(value:RGB){strokeColor=value;strokeHex.value=hex(value);strokeChannels.forEach((input,i)=>input.value=String(Math.round([value.r,value.g,value.b][i]!*255)));strokePage.querySelector<HTMLElement>('.stroke-color-swatch')!.style.backgroundColor=hex(value);syncStrokePicker();queueStrokeDraft();}
+function updateStrokeDensity(){strokePage.querySelector('[data-density-value]')!.textContent=strokeDensity.value+'%';queueStrokeDraft();}
+strokeChannels.forEach(input=>input.addEventListener('input',()=>setStrokeColor(rgb(...strokeChannels.map(field=>Number(field.value)/255) as [number,number,number]))));
+strokeHex.addEventListener('change',()=>{const color=fromHex(strokeHex.value);if(color)setStrokeColor(color);else{strokeHex.value=hex(strokeColor);strokeMessage.textContent='色は #RRGGBB の形式で入力してください。';}});
+strokeDensity.addEventListener('input',updateStrokeDensity);
+for(const [action,name,glyph] of [['separate','別レイヤーに分離','layers'],['guide','線から定規を作成','guide'],['brush','この筆を取り出す','brush']] as const){
+ const b=document.createElement('button');b.type='button';b.dataset.edit=action;b.innerHTML=icon(glyph)+name;strokePage.append(b);
+}
+byId('documentBoxBody').append(strokePage);
+let strokeBusy=false,displayedStroke:ReturnType<typeof readCurrentStroke>;
+function readCurrentStroke(){return surface?.correctionStroke;}
+let strokeDraftTimer=0,strokeDraftEpoch=0,strokeDraftAbort:AbortController|null=null,strokeDraftDrawing:BrushSurface|null=null,strokeDraftRunning=false,strokeDraftQueued=false;
+function strokePageActive(){return byId('documentBoxBody').dataset.activeToolPanel==='stroke'&&byId('rightDock').classList.contains('open')&&strokePage.checkVisibility();}
+function clearStrokeDraft(){strokeDraftEpoch++;clearTimeout(strokeDraftTimer);strokeDraftAbort?.abort();strokeDraftQueued=false;strokeDraftDrawing?.showStrokeStylePreview(null);strokeDraftDrawing=null;}
+function queueStrokeDraft(){if(!strokePageActive()||strokeBusy)return;strokeDraftEpoch++;strokeDraftAbort?.abort();clearTimeout(strokeDraftTimer);strokeDraftTimer=window.setTimeout(()=>{if(strokeDraftRunning){strokeDraftQueued=true;return;}void renderStrokeDraft();},140);}
+async function renderStrokeDraft(){
+ const drawing=surface,source=readCurrentStroke(),doc=controller.document,epoch=strokeDraftEpoch;
+ if(!drawing||!source||source!==displayedStroke||!strokePageActive()||drawing.busy||strokeBusy||!doc.root.hasLayer(source.layer))return;
+ const {record,layer,revision}=source,head=doc.head,prior=doc.revision(revision).parentIds[0],target=doc.root.getLayer(layer);
+ if(!prior||record.version!==3||record.preset.blend!=='normal'||record.context.paintBehind||record.context.alphaLocked||target.locked||target.alphaLocked||target.editable||target.deformation||target.imageLink||target.lineRegions)return;
+ const opacity=Number(strokeDensity.value)/100,color=strokeColor;
+ if(record.foundation.color.every((v,i)=>Math.abs(v-[color.r,color.g,color.b][i]!)<1/510)&&opacity===record.foundation.opacity){clearStrokeDraft();return;}
+ const previous=doc.revision(prior).root;if(!previous.hasLayer(layer))return;
+ const abort=new AbortController();strokeDraftAbort=abort;strokeDraftRunning=true;
+ const valid=()=>!abort.signal.aborted&&epoch===strokeDraftEpoch&&strokePageActive()&&!strokeBusy&&surface===drawing&&controller.document===doc&&doc.head===head&&readCurrentStroke()===source&&!drawing.busy;
+ try{
+   const base=await originalTransformPixels(doc,previous.getLayer(layer),prior);if(!valid())return;
+   const {width,height}=previous,edited=restyleStroke(record,color,opacity),selection=source.selection?selectionAsLayerMask(source.selection):null;
+   const pixels=await replayBrushPasses([{selection,records:[edited]}],width,height,base);if(!valid())return;
+   const ratio=Math.min(1,768/Math.max(width,height)),w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));
+   const result=await renderFrozenArtworkTiledPreview(captureExport(doc),w,h,{replacement:{surfaceId:target.surface.descriptor.surfaceId,pixels:new Uint8ClampedArray(pixels)},signal:abort.signal});
+   if(!valid())return;
+   if(result){drawing.showStrokeStylePreview(new ImageData(new Uint8ClampedArray(result),w,h));strokeDraftDrawing=drawing;strokeMessage.textContent='仮表示中・確定すると保存されます';}
+ }catch(error){if(valid())strokeMessage.textContent='仮表示できませんでした。確定で反映できます。';}
+ finally{strokeDraftRunning=false;if(strokeDraftQueued){strokeDraftQueued=false;queueStrokeDraft();}}
+}
+function syncStrokePage(){
+ if(!strokePageActive()){clearStrokeDraft();return;}if(strokeBusy)return;
+ const line=readCurrentStroke();
+ if(displayedStroke!==line||!line){
+   clearStrokeDraft();displayedStroke=line;strokeMessage.textContent=line?controller.document.root.getLayer(line.layer).name:'編集できる一筆がありません';
+   const preset=line?.record.version===3?line.record.foundation:line?.record.preset;
+   strokeDensity.value=String(Math.round((preset?.opacity??1)*100));
+   const color=preset?.color;setStrokeColor(color?rgb(color[0]!,color[1]!,color[2]!):rgb(0,0,0));
+   strokeDensity.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+ for(const b of strokePage.querySelectorAll('button,input'))(b as HTMLButtonElement).disabled=!line;
+}
+function showStrokePage(){
+ if(!surface?.correctionStroke)return;
+ shellUi.openBox('documentBox');byId('documentBoxBody').dataset.activeToolPanel='stroke';
+ syncStrokePage();byId('boxStack').scrollTop=0;
+}
+async function applyStrokeEdit(action:string){
+ if(strokeBusy||!displayedStroke||displayedStroke!==readCurrentStroke()){syncStrokePage();return;}
+ clearStrokeDraft();strokeBusy=true;for(const b of strokePage.querySelectorAll('button,input'))(b as HTMLButtonElement).disabled=true;strokeMessage.textContent='反映中…';
+ try{
+   await editStudioStroke(action,Number(strokeDensity.value),strokeColor);strokeMessage.textContent=action==='separate'?'分離しました':'反映しました';
+ }catch(error){strokeMessage.textContent=error instanceof Error?error.message:String(error);}
+ finally{strokeBusy=false;syncStrokePage();}
+}
+strokePage.onclick=e=>{const action=(e.target as Element).closest('button')?.dataset.edit;
+ if(action==='use-foreground'){setStrokeColor(foreground.current);return;}
+ if(action==='reset'){displayedStroke=undefined;syncStrokePage();return;}
+ if(action)void applyStrokeEdit(action);
+};
+new MutationObserver(()=>requestAnimationFrame(syncStrokePage)).observe(byId('canvas'),{attributes:true,attributeFilter:['data-revision-id']});
+new MutationObserver(()=>{if(!strokePageActive())clearStrokeDraft();}).observe(byId('rightDock'),{attributes:true,attributeFilter:['class','data-panel']});
+new MutationObserver(()=>{if(!strokePageActive())clearStrokeDraft();}).observe(byId('documentBoxBody'),{attributes:true,attributeFilter:['data-active-tool-panel']});
+byId('canvas').closest('.surface')?.addEventListener('pointerdown',clearStrokeDraft,{capture:true});
+async function editStudioStroke(choice:string,density:number,chosenColor:RGB){
  const drawing=surface,source=drawing?.correctionStroke,doc=controller.document;
  if(!drawing||!source)throw Error('描いた直後の線で操作してください。');
  const {record,layer,revision}=source;
- const current=()=>surface===drawing&&controller.document===doc&&drawing.correctionStroke===source&&doc.head===revision;
- const choice=await appChoose('この一筆',[
-  {value:'color',label:'描画色 '+hex(foreground.current)+' に変更'},
-  {value:'opacity',label:'濃さを変える'},{value:'separate',label:'別レイヤーへ分離'},
-  {value:'guide',label:'始点と終点から定規を作る'},{value:'brush',label:'筆を取り出す'},
- ]);
- if(!choice)return;
+ const openedAt=doc.head;
+ const current=()=>surface===drawing&&controller.document===doc&&drawing.correctionStroke===source&&doc.head===openedAt;
  if(!current())throw Error('対象の線が変わりました。');
  if(choice==='brush'){
    if(record.version!==3)throw Error('この形式の筆は取り出せません。');
    const pen=brushPresets.duplicate(structuredClone(record.foundation),record.foundation.name+'（一筆から）');
    refreshBrushCatalog(pen.id);shellUi.openBox('brushBox');return;
  }
- const opacity=choice==='opacity'?await appPrompt('一筆の濃さ（0〜100%）',String(Math.round(record.preset.opacity*100)),{
-   required:true,validate:t=>Number.isFinite(+t)&&+t>=0&&+t<=100?null:'0〜100の数値を入力してください。'
- }):null;
- if(choice==='opacity'&&opacity===null)return;
+ const opacity=choice==='style'?density:null;
  if(drawing.hasPendingStrokes){
    byId('status').textContent='線の反映を待っています…';
    await drawing.settleStrokes();
@@ -6621,10 +6756,10 @@ async function editStudioStroke(){
    if(!current())throw Error('直前の一筆が変わりました。');
    if(choice==='guide'){
      const tx=doc.begin('線から直線定規を作成');
-     tx.setArtworkGuides([...doc.root.artworkGuides,lineGuide(record)]);
+     tx.setArtworkGuides([...doc.root.artworkGuides.map(g=>({...g,enabled:false})),lineGuide(record)]);
      controller.lastPersistenceHandoff=tx.commit().persistence;return 'edit';
    }
-   const separate=choice==='separate',prior=doc.currentRevision.parentIds[0],target=doc.root.getLayer(layer);
+   const separate=choice==='separate',prior=doc.revision(revision).parentIds[0],target=doc.root.getLayer(layer);
    if(!prior||target.locked||target.alphaLocked||target.editable||target.deformation||target.imageLink||target.lineRegions||
       record.preset.blend!=='normal'||record.version!==3||record.context.paintBehind||record.context.alphaLocked)
       throw Error('この線は元の画素を保ったまま編集できません。筆を取り出して描き直せます。');
@@ -6633,19 +6768,19 @@ async function editStudioStroke(){
    const previous=doc.revision(prior).root;
    if(!previous.hasLayer(layer))throw Error('一筆前のレイヤーが見つかりません。');
    const {width,height}=previous;
-   const color=choice==='color'?foreground.current:null;
-   if(color&&record.foundation.color.every((v,i)=>v===[color.r,color.g,color.b][i]))return 'read';
-   if(opacity!==null&&Number(opacity)/100===record.foundation.opacity)return 'read';
+   const color=choice==='style'?chosenColor:null;
+   if(choice==='style'&&color&&record.foundation.color.every((v,i)=>Math.abs(v-[color.r,color.g,color.b][i]!)<1/510)&&Number(opacity)/100===record.foundation.opacity)return 'read';
    const edited=separate?record:restyleStroke(record,color,opacity===null?null:+opacity/100);
    const base=await originalTransformPixels(doc,previous.getLayer(layer),prior);
    const selection=source.selection?selectionAsLayerMask(source.selection):null;
    const pixels=await replayBrushPasses([{selection,records:[edited]}],width,height,separate?new Uint8Array(width*height*4):base);
    if(!current())throw Error('対象が変わったため編集を中止しました。');
-   const tx=separate?doc.begin('一筆を別レイヤーへ'):doc.beginAdjustment(revision,'一筆を再編集');
+   const tx=separate?doc.begin('一筆を別レイヤーへ'):doc.begin('一筆を再編集');
    tx.replaceLayerRaster(layer,separate?base:pixels);
    const selected=separate?tx.addRasterSnapshotAbove(layer,pixels,'取り出した一筆'):layer;
    controller.lastPersistenceHandoff=tx.commit().persistence;
-   controller.selectLayer(selected);return 'edit';
+   if(!separate)drawing.rememberStroke({...source,record:edited});
+   else controller.selectLayer(selected);return 'edit';
  });
  if(choice==='guide'){rulerPanel?.refresh();studioCommand('rulers');}
 }

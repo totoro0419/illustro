@@ -2,69 +2,159 @@ import {fromHex,hex,hsvToRgb,rgbToHsv} from '../color/model';
 
 const emit=(field:HTMLInputElement,type='input')=>field.dispatchEvent(new Event(type,{bubbles:true}));
 
-/** The input stays the owner of constraints and native text/IME editing.
- * A drag edits the same value and commits once, on release. */
+/** Existing fields own the values and validation; Illustro owns editing. */
 export function installSettingBindings(){
  const number=(node:EventTarget|null)=>node instanceof HTMLInputElement&&node.type==='number'&&!node.disabled&&!node.readOnly?node:null;
- const before=new WeakMap<HTMLInputElement,string>();
- let drag:{field:HTMLInputElement;id:number;x:number;start:number;original:string;moved:boolean}|undefined;
+ const pad=document.createElement('div');pad.id='studioNumberPad';pad.className='studio-number-pad';pad.popover='manual';pad.role='dialog';pad.ariaLabel='数値入力';pad.tabIndex=-1;
+ const names:Record<string,string>={back:'1文字削除',clear:'全消去',plus:'1段階増やす',minus:'1段階減らす',sign:'正負切替','.':'小数点'};
+ const glyphs:Record<string,string>={back:'⌫',clear:'C',plus:'＋',minus:'−',sign:'±'};
+ pad.innerHTML='<header><strong id="studioNumberTitle">数値入力</strong><button type="button" data-key="cancel" aria-label="取り消す">×</button></header>'+
+   '<output class="studio-number-display" aria-live="polite"></output><small class="studio-number-limits"></small>'+
+   '<div class="studio-number-grid">'+['7','8','9','back','4','5','6','clear','1','2','3','plus','sign','0','.','minus'].map(k=>'<button type="button" data-key="'+k+'" aria-label="'+(names[k]??k)+'">'+(glyphs[k]??k)+'</button>').join('')+'</div>'+
+   '<output class="studio-number-error" role="status"></output><footer><button type="button" data-key="cancel">取消</button><button type="button" data-key="ok">確定</button></footer>';
+ document.body.append(pad);
+ const display=pad.querySelector<HTMLOutputElement>('.studio-number-display')!,limits=pad.querySelector<HTMLElement>('.studio-number-limits')!,error=pad.querySelector<HTMLOutputElement>('.studio-number-error')!,title=pad.querySelector<HTMLElement>('#studioNumberTitle')!,ok=pad.querySelector<HTMLButtonElement>('[data-key=ok]')!;
+ let field:HTMLInputElement|null=null,draft='',fresh=true,closing=false,lastScrub=-1000,host:Element|null=null;
+ const stepFor=(f:HTMLInputElement,start:number)=>f.step==='any'?(f.id==='sizeNumber'?Math.max(.01,10**(Math.floor(Math.log10(Math.max(.1,Math.abs(start))))-1)):.1):Number(f.step)||1;
+ function adjusted(f:HTMLInputElement,start:number,ticks:number,fine=false){
+   const any=f.step==='any',step=stepFor(f,start),min=f.min===''?-Infinity:Number(f.min),max=f.max===''?Infinity:Number(f.max);
+   const base=Number.isFinite(min)?min:Number(f.getAttribute('value'))||0;
+   const raw=start+ticks*step*(any&&fine ? .1 : 1);
+   const snapped=any?raw:base+Math.round((raw-base)/step)*step;
+   const hi=any||!Number.isFinite(max)?max:base+Math.floor((max-base)/step+1e-9)*step;
+   return String(Number(Math.min(hi,Math.max(min,snapped)).toFixed(10)));
+ }
+ const valid=(f:HTMLInputElement,value:string)=>{
+   if(!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)||!Number.isFinite(Number(value)))return false;
+   const check=f.cloneNode(false) as HTMLInputElement;check.disabled=false;check.readOnly=false;check.value=String(Number(value));
+   return check.validity.valid;
+ };
+ const label=(f:HTMLInputElement)=>f.getAttribute('aria-label')??([...(f.labels??[])].map(l=>{
+   const c=l.cloneNode(true) as HTMLElement;c.querySelectorAll('input,select,button,output,svg').forEach(x=>x.remove());return c.textContent?.trim();
+ }).filter(Boolean).join(' ')||'数値入力');
+ function sync(){
+   if(!field)return;
+   display.value=draft||'—';display.classList.toggle('fresh',fresh);
+   const good=valid(field,draft);ok.disabled=!good;
+   error.value=good||draft===''?'':'入力できる範囲・刻みに合わせてください';
+   pad.querySelector<HTMLButtonElement>('[data-key=sign]')!.disabled=field.min!==''&&Number(field.min)>=0;
+   const step=stepFor(field,Number(draft)||0);
+   pad.querySelector<HTMLButtonElement>('[data-key="."]')!.disabled=field.step!=='any'&&Number.isInteger(step)&&Number.isInteger(Number(field.min||0));
+ }
+ function position(){
+   if(!field)return;
+   if(!field.isConnected||field.disabled||!field.checkVisibility()||(host instanceof HTMLDialogElement&&!host.open)||(host?.hasAttribute('popover')&&!host.matches(':popover-open'))){close(false);return;}
+   const r=field.getBoundingClientRect(),v=window.visualViewport;
+   const left=(v?.offsetLeft??0)+6,top=(v?.offsetTop??0)+6,right=left+(v?.width??innerWidth)-12,bottom=top+(v?.height??innerHeight)-12;
+   const w=pad.offsetWidth,h=pad.offsetHeight;
+   pad.style.left=Math.max(left,Math.min(right-w,r.right-w))+'px';
+   const below=r.bottom+5,above=r.top-h-5;
+   pad.style.top=Math.max(top,Math.min(bottom-h,below+h<=bottom?below:above))+'px';
+ }
+ function close(commit:boolean){
+   if(!field||closing)return;
+   if(commit&&!valid(field,draft)){sync();return;}
+   closing=true;
+   const f=field,value=draft;field=null;
+   f.classList.remove('studio-number-active');f.setAttribute('aria-expanded','false');
+   if(pad.matches(':popover-open'))pad.hidePopover();
+   if(commit&&f.isConnected&&!f.disabled&&!f.readOnly){
+     const next=String(Number(value));
+     if(f.value!==next){f.value=next;emit(f);f.value=next;emit(f,'change');}
+   }
+   closing=false;host=null;
+ }
+ function open(f:HTMLInputElement){
+   if(field===f&&pad.matches(':popover-open'))return;
+   if(field)close(false);
+   f.inputMode='none';field=f;draft=f.value;fresh=true;
+   f.classList.add('studio-number-active');f.setAttribute('aria-expanded','true');
+   title.textContent=label(f);
+   limits.textContent=(f.min!==''||f.max!==''?'範囲 '+(f.min||'制限なし')+' ～ '+(f.max||'制限なし')+'　':'')+(f.step==='any'?'自由入力':'刻み '+(f.step||'1'));
+   host=f.closest('dialog[open], [popover]:popover-open')??document.body;
+   if(pad.parentElement!==host)host.append(pad);
+   if(document.activeElement===f)f.blur();
+   pad.showPopover({source:f});sync();position();pad.focus({preventScroll:true});
+ }
+ function key(k:string,coarse=false,fine=false){
+   if(!field)return;
+   if(k==='cancel'){close(false);return;}if(k==='ok'){close(true);return;}
+   if(k==='plus'||k==='minus'){
+     draft=adjusted(field,Number(draft)||0,(k==='plus'?1:-1)*(coarse?10:1),fine);fresh=false;
+   }else if(k==='clear'){draft='';fresh=false;}
+   else if(k==='back'){draft=fresh?'':draft.slice(0,-1);fresh=false;}
+   else if(k==='sign'){if(field.min===''||Number(field.min)<0){draft=draft.startsWith('-')?draft.slice(1):'-'+draft;fresh=false;}}
+   else if(/^\d$/.test(k)||k==='.'){
+     if(k==='.'&&pad.querySelector<HTMLButtonElement>('[data-key="."]')!.disabled)return;
+     if(fresh){draft='';fresh=false;}
+     if(k==='.'&&draft.includes('.'))return;
+     if(draft.length>=24)return;
+     if(k==='.'&&(draft===''||draft==='-'))draft+='0';
+     draft+=k;
+   }
+   sync();
+ }
+ pad.addEventListener('click',e=>{
+   const b=(e.target as Element).closest<HTMLButtonElement>('button[data-key]');
+   if(b&&!b.disabled)key(b.dataset.key!);
+ });
+ pad.addEventListener('beforetoggle',e=>{if((e as ToggleEvent).newState==='closed'&&field&&!closing){const f=field;field=null;f.classList.remove('studio-number-active');f.setAttribute('aria-expanded','false');host=null;}});
+ window.addEventListener('resize',position);window.visualViewport?.addEventListener('resize',position);
+ document.addEventListener('scroll',e=>{if(field&&!pad.contains(e.target as Node))position();},{capture:true,passive:true});
+ const prepare=(f:HTMLInputElement)=>{
+   if(f.inputMode!=='none')f.inputMode='none';
+   if(f.getAttribute('aria-haspopup')!=='dialog')f.setAttribute('aria-haspopup','dialog');
+   if(f.getAttribute('aria-controls')!==pad.id)f.setAttribute('aria-controls',pad.id);
+ };
+ const visit=(n:Element)=>{if(n instanceof HTMLInputElement&&n.type==='number')prepare(n);n.querySelectorAll<HTMLInputElement>('input[type=number]').forEach(prepare);};
+ visit(document.body);
+ new MutationObserver(records=>{for(const r of records){
+   if(r.type==='attributes'&&r.target instanceof HTMLInputElement&&r.target.type==='number')prepare(r.target);
+   for(const n of r.addedNodes)if(n instanceof Element)visit(n);
+ }if(field&&(!field.isConnected||field.disabled||!field.checkVisibility()))close(false);}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['type','inputmode','disabled','hidden']});
+ // Touch and pen never focus the native input; keyboard traversal goes straight to the pad.
+ document.addEventListener('focusin',e=>{const f=number(e.target);if(f&&!closing)open(f);},true);
+ document.addEventListener('keydown',e=>{
+   if(e.isComposing)return;
+   if(!field){const f=number(e.target);if(f&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open(f);}return;}
+   const k=e.key;
+   const mapped=k==='Enter'?'ok':k==='Escape'?'cancel':k==='Backspace'?'back':k==='Delete'?'clear':k==='ArrowUp'?'plus':k==='ArrowDown'?'minus':k==='-'?'sign':k===','?'.':k;
+   if(!/^\d$/.test(mapped)&&!['ok','cancel','back','clear','plus','minus','sign','.'].includes(mapped))return;
+   if(k==='Enter'&&e.target instanceof HTMLButtonElement&&pad.contains(e.target))return;
+   e.preventDefault();e.stopImmediatePropagation();key(mapped,e.shiftKey,e.altKey);
+ },true);
+ let drag:{field:HTMLInputElement;id:number;x:number;start:number;original:string;value:string;moved:boolean}|undefined;
  function finish(cancel:boolean){
-   const d=drag;drag=undefined;
-   if(!d)return;
+   const d=drag;drag=undefined;if(!d)return;
    const f=d.field;
    if(f.hasPointerCapture(d.id))f.releasePointerCapture(d.id);
-   if(!d.moved)return;
+   if(!d.moved){if(!cancel&&f.isConnected&&!f.disabled)open(f);return;}
+   lastScrub=performance.now();
    if(cancel){f.value=d.original;emit(f);}
-   else if(f.value!==d.original){emit(f,'change');before.set(f,f.value);}
+   else if(d.value!==d.original&&f.isConnected&&!f.disabled){f.value=d.value;emit(f,'change');}
    f.classList.remove('scrubbing');
  }
- document.addEventListener('focusin',event=>{
-   const f=number(event.target);if(f)before.set(f,f.value);
- });
- document.addEventListener('keydown',event=>{
-   if(event.isComposing)return;
-   if(event.key==='Escape'&&drag?.moved){event.preventDefault();event.stopPropagation();finish(true);return;}
-   const f=number(event.target);if(!f)return;
-   if(event.key==='Escape'&&before.has(f)){
-     event.preventDefault();event.stopPropagation();
-     f.value=before.get(f)!;emit(f);f.blur();
-   }else if(event.key==='Enter'&&!f.validity.valid){
-     event.preventDefault();event.stopPropagation();f.select();
-   }else if(event.key==='Enter'&&!f.closest('form')){
-     queueMicrotask(()=>{if(!event.defaultPrevented)f.blur();});
-   }else if(['ArrowUp','ArrowDown'].includes(event.key)&&(event.shiftKey||f.step==='any')){
-     event.preventDefault();event.stopPropagation();
-     adjust(f,f.valueAsNumber||0,(event.key==='ArrowUp'?1:-1)*(event.shiftKey?10:1));
-     emit(f);
-   }
+ document.addEventListener('pointerdown',e=>{
+   if(field&&e.target instanceof Node&&!pad.contains(e.target)&&e.target!==field)close(false);
+   const f=number(e.target);if(!f||drag||!e.isPrimary||e.button)return;
+   e.preventDefault();prepare(f);
+   drag={field:f,id:e.pointerId,x:e.clientX,start:Number.isFinite(f.valueAsNumber)?f.valueAsNumber:0,original:f.value,value:f.value,moved:false};
+   try{f.setPointerCapture(e.pointerId);}catch{/* detached target */}
  },true);
- function adjust(f:HTMLInputElement,start:number,ticks:number){
-   const step=f.step==='any'?(f.id==='sizeNumber'?Math.max(.01,10**(Math.floor(Math.log10(Math.max(.1,start)))-1)):.1):Number(f.step)||1;
-   const min=f.min===''?-Infinity:Number(f.min),max=f.max===''?Infinity:Number(f.max);
-   const value=Math.min(max,Math.max(min,start+ticks*step));
-   f.value=String(Number(value.toFixed(10)));
- }
- document.addEventListener('pointerdown',event=>{
-   const f=number(event.target);
-   if(!f||drag||!event.isPrimary||event.button||!Number.isFinite(f.valueAsNumber)||!f.validity.valid)return;
-   drag={field:f,id:event.pointerId,x:event.clientX,start:f.valueAsNumber,original:f.value,moved:false};
+ document.addEventListener('pointermove',e=>{
+   const d=drag;if(!d||e.pointerId!==d.id)return;
+   const dx=e.clientX-d.x,f=d.field;
+   if(!d.moved){if(Math.abs(dx)<8)return;if(field)close(false);d.moved=true;f.classList.add('scrubbing');}
+   e.preventDefault();const old=d.value;
+   d.value=adjusted(f,d.start,Math.trunc(dx/(e.altKey?14:4))*(e.shiftKey?10:1),e.altKey);
+   if(d.value!==old){f.value=d.value;emit(f);}
  },true);
- document.addEventListener('pointermove',event=>{
-   const d=drag;if(!d||event.pointerId!==d.id)return;
-   const dx=event.clientX-d.x,f=d.field;
-   if(!d.moved){
-     if(Math.abs(dx)<6)return;
-     if(!f.isConnected||!event.buttons||f.disabled){finish(true);return;}
-     f.setPointerCapture(d.id);d.moved=true;f.classList.add('scrubbing');
-   }
-   event.preventDefault();
-   const old=f.value;
-   adjust(f,d.start,Math.trunc(dx/(event.altKey?14:4))*(event.shiftKey?10:1));
-   if(old!==f.value)emit(f);
+ for(const type of ['pointerup','pointercancel','lostpointercapture'] as const)document.addEventListener(type,e=>{if(drag?.id===e.pointerId)finish(type!=='pointerup');},true);
+ document.addEventListener('click',e=>{
+   const f=number(e.target);
+   if(f){e.preventDefault();if(performance.now()-lastScrub>250)open(f);}
  },true);
- for(const type of ['pointerup','pointercancel','lostpointercapture'] as const)
-   document.addEventListener(type,event=>{if(drag?.id===event.pointerId)finish(type!=='pointerup');},true);
- window.addEventListener('blur',()=>finish(true));
+ window.addEventListener('blur',()=>{finish(true);close(false);});
 
  // Keep the original color field as the value owner. Input is live,
  // while change fires once on dismissal, including keyboard dismissal.

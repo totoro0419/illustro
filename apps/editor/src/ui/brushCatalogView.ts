@@ -16,8 +16,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
   if(search)search.open=true;
   // The detailed controls are direct siblings of .m10-presets, not children of it.
   const brushSettings=Array.from(basic.parentElement!.querySelectorAll<HTMLDetailsElement>(':scope > details.brush-disclosure'));
-  for(const disclosure of brushSettings){
-    disclosure.open=true;
+  for(const [index,disclosure] of brushSettings.entries()){
+    disclosure.open=index===0;
     settings.append(disclosure);
   }
   catalog.after(document.getElementById('force')!.closest('label')!);

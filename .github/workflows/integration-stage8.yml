@@ -1,0 +1,66 @@
+name: Stage 8 integration isolated preview
+on:
+  push:
+    branches: [integration/stage8]
+    paths: ['apps/**','packages/**','.github/workflows/integration-stage8.yml','scripts/integration-stage8/build.sh']
+permissions:
+  contents: write
+concurrency:
+  group: integration-stage8-preview
+  cancel-in-progress: false
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: bash scripts/integration-stage8/build.sh
+      - name: Verify changed subsystems
+        run: |
+          npm run core:check
+          npm run brush:regression
+          cd apps/editor
+          ../../node_modules/.bin/vitest run --maxWorkers=2 src/effects src/transform src/persistence src/fill src/selection src/strokeGuide.test.ts
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - name: Publish only the integration directory
+        run: |
+          set -euo pipefail
+          dir=integration-stage8
+          rsync -a --delete apps/editor/dist/ "site/$dir/"
+          diff -qr apps/editor/dist "site/$dir"
+          cd site
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$dir"
+          git commit -m "Stage 8 integration preview $GITHUB_SHA"
+          # Retry transient GitHub errors. A concurrent change to this
+          # directory is a conflict, never overwrite it or force a push.
+          patch=$(git rev-parse HEAD)
+          base=$(git rev-parse HEAD^)
+          for delay in 3 9 18; do
+            if git push origin HEAD:gh-pages; then exit 0; fi
+            sleep "$delay"
+            git fetch --no-tags origin gh-pages
+            if git diff --quiet "$patch" FETCH_HEAD -- "$dir"; then exit 0; fi
+            git diff --quiet "$base" FETCH_HEAD -- "$dir" || exit 1
+            if [ "$(git rev-parse HEAD^)" != "$(git rev-parse FETCH_HEAD)" ]; then
+              git switch --detach FETCH_HEAD
+              git cherry-pick "$patch"
+            fi
+          done
+          git push origin HEAD:gh-pages
+      - name: Verify deployed revision and entry
+        run: |
+          set -euo pipefail
+          base=https://totoro0419.github.io/illustro/integration-stage8/
+          for i in {1..24}; do
+            if curl -fsS "${base}release.json?v=$GITHUB_RUN_ID-$i" | cmp - apps/editor/dist/release.json && curl -fsS "${base}?v=$GITHUB_RUN_ID-$i" | cmp - apps/editor/dist/index.html; then exit 0; fi
+            sleep 10
+          done
+          exit 1

@@ -362,3 +362,29 @@ body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [d
 }
 .ih-work-grid.ih-many .ih-work-card{content-visibility:auto;contain-intrinsic-block-size:auto 355px}
 @media(max-width:720px){.ih-work-grid.ih-many .ih-work-card{contain-intrinsic-block-size:auto 270px}}
+
+
+/* Settings: one continuous page; hierarchy through spacing and typography. */
+#ihApp [data-ih-screen=settings] .ih-settings-controls{width:min(100%,680px);gap:30px;justify-items:stretch}
+#ihApp [data-ih-screen=settings] .ih-input-settings{width:100%;min-width:0}
+#ihApp [data-ih-screen=settings] .ih-input-settings h2{font-size:19px;margin:0 0 24px;font-weight:650}
+#ihApp [data-ih-screen=settings] .ih-setting-section{display:grid;gap:10px;min-width:0;margin:0 0 30px;padding:0;border:0!important;box-shadow:none!important;background:transparent!important}
+#ihApp [data-ih-screen=settings] .ih-setting-section h3{font-size:15px;font-weight:650;margin:0}
+#ihApp [data-ih-screen=settings] .ih-setting-section p{font-size:12px;line-height:1.6;color:var(--a-subtle);margin:0}
+#ihApp [data-ih-screen=settings] :is(button,select,input,.workspace-choice,fieldset,details,.studio-corner-preview,.c04-shortcut-row){border:0!important;box-shadow:none!important;border-radius:0!important}
+#ihApp [data-ih-screen=settings] :is(button,.workspace-choice){background:transparent;min-height:44px}
+#ihApp [data-ih-screen=settings] .workspace-choice{background:var(--a-surface-soft)!important;padding-inline:10px;justify-content:space-between}
+#ihApp [data-ih-screen=settings] .workspace-choice>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#ihApp [data-ih-screen=settings] .studio-corner-preview{justify-content:flex-start;gap:8px;padding:0}
+#ihApp [data-ih-screen=settings] .studio-corner-fields{display:grid;gap:6px;margin:0}
+#ihApp [data-ih-screen=settings] .studio-corner-fields label{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:12px;font-size:13px}
+#ihApp [data-ih-screen=settings] .studio-corner-fields .workspace-choice{width:100%;min-width:0}
+#ihApp [data-ih-screen=settings] .c04-workspace-actions{display:flex;flex-wrap:wrap;gap:6px 16px;margin:4px 0}
+#ihApp [data-ih-screen=settings] :is(#shortcutCapture,#ihSettingsEditor){background:var(--a-accent-soft)!important;color:var(--a-focus);padding:8px 14px;justify-self:start}
+#ihApp [data-ih-screen=settings] #studioCornerReset{justify-self:start;text-decoration:none;padding:0;color:var(--a-focus)}
+#ihApp [data-ih-screen=settings] .c04-shortcut-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;font-size:12px}
+#ihApp [data-ih-screen=settings] .c04-shortcut-row span{min-width:0;overflow-wrap:anywhere}
+#ihApp [data-ih-screen=settings] output{display:block;font-size:12px;line-height:1.5;margin:0}
+#ihApp [data-ih-screen=settings] :is(button,input,.workspace-choice):focus-visible{outline:2px solid var(--a-focus);outline-offset:2px}
+#ihApp [data-ih-screen=settings] input[type=checkbox]{background:var(--a-surround)}
+#ihApp [data-ih-screen=settings] input[type=checkbox]:checked{background:var(--a-focus)}

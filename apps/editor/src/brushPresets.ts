@@ -61,6 +61,11 @@ export class BrushPresetLibrary {
     if(!this.isUser(id))throw Error('削除できるユーザーブラシではありません');
     this.persist(this.users.filter(p=>p.id!==id));
   }
+  restoreRemoved(preset:FoundationPreset):void{
+    const safe=copy(validateFoundation(preset));
+    if(this.builtInIds.has(safe.id)||this.isUser(safe.id))throw Error('同じ識別番号のブラシがすでにあります');
+    this.persist([...this.users,safe]);
+  }
   importPack(json:string):number{
     const imported=importPresets(json);
     if(imported.some(p=>this.builtInIds.has(p.id)))throw Error('標準ブラシと識別番号が重複しています');
