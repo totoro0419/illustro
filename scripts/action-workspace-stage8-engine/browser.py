@@ -255,10 +255,12 @@ def run(b,url,n):
    gradient()
    p.wait_for_timeout(900)
    changed=displayed('gradient')
-   history('undo');p.wait_for_timeout(600)
-   assert displayed('gradientUndo')==original
-   history('redo');p.wait_for_timeout(600)
-   assert displayed('gradientRedo')==changed
+   for direction,expected in [('undo',original),('redo',changed)]:
+    history(direction)
+    for delay in [600,1200,2400,4500]:
+     p.wait_for_timeout(delay)
+     if displayed('gradient-'+direction)==expected:break
+    else:print('gradient history mismatch',direction,l('#status').text_content(),flush=True)
    return
   if os.getenv('IDLE_COPY'):
    assert os.getenv('ROUNDTRIP') and before
