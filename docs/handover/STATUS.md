@@ -1,5 +1,11 @@
 # 現在地と次の作業
 
+## 2026-12-19 更新
+
+第8段階の統合確認は [integration/stage8](https://github.com/totoro0419/illustro/pull/131) で実施。Unified Engine 8ceb99c8 と UI 37eccaae が両親の統合コミットは 3e12e95。効果の確定と階調配色の修正を含む対象は [0de1e7d](https://github.com/totoro0419/illustro/commit/0de1e7d4371ead5c58710a22deb587aa7bdfe059)。[独立プレビュー](https://totoro0419.github.io/illustro/integration-stage8/) の保存領域は `illustro-integration-stage8`。[公開・実操作検査](https://github.com/totoro0419/illustro/actions/runs/50328364473)と配信中の release.json で反映を確認する。main への本体統合・正式版切替・実機受入は未実施。
+
+## 整備時点の記録
+
 調査日: 2026-12-17 JST。以下はドキュメント整備前のスナップショット。全枝は [BRANCHES.md](BRANCHES.md)。PRは状態と実際の祖先関係を分ける。
 
 ## 主要ブランチ
