@@ -11,3 +11,24 @@ npm --workspace @illustro/editor exec -- vite build --base=/illustro/integration
 cd apps/editor/dist
 grep -q 'illustro-preview-cache:illustro-integration-stage8:' sw.js
 printf '{"sourceCommit":"%s","storageNamespace":"illustro-integration-stage8"}\n' "$VITE_COMMIT_SHA" > release.json
+
+# Optional paired measurement on the same runner, before replacing the site.
+if [[ "${GITHUB_ACTIONS:-}" == true ]] && git log -1 --format=%s | grep -Fq '[compare-gradient]'; then
+  cd ../../..
+  python -m pip install -q playwright psutil pillow
+  python -m playwright install chromium --with-deps > /dev/null
+  git fetch --depth=1 --filter=blob:none origin gh-pages
+  root=$(mktemp -d)
+  mkdir "$root/illustro"
+  git archive FETCH_HEAD integration-stage8 | tar -x -C "$root/illustro"
+  python -m http.server 8091 --bind 127.0.0.1 --directory "$root" >"$root/server.log" 2>&1 &
+  pid=$!
+  trap 'kill "$pid"' EXIT
+  for variant in prior candidate; do
+    if [[ $variant == candidate ]]; then
+      rsync -a --delete apps/editor/dist/ "$root/illustro/integration-stage8/"
+    fi
+    cat "$root/illustro/integration-stage8/release.json"
+    MODE=gradient DENSE=1 DISPLAY_HASH=1 python scripts/action-workspace-stage8-engine/browser.py http://127.0.0.1:8091/illustro/integration-stage8/ 4000 | tee "$root/$variant.log"
+  done
+fi

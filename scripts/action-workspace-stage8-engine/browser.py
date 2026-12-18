@@ -238,7 +238,28 @@ def run(b,url,n):
   if before:assert out.tobytes()==png().tobytes()
   history('undo')
   if key!='loop':checkpoint(key+'-reset')
+ def gradient():
+  tool('adjust');start=time.monotonic();cmd('gradientMap')
+  rail=l('.gradient-map-track');rail.wait_for();report('gradientControls',start)
+  p.wait_for_function("!document.querySelector('.gradient-map-editor').inert")
+  rail.click(position={'x':95,'y':20})
+  expect(rail.locator('button')).to_have_count(3);report('gradientReadyAndAdd',start)
+  start=time.monotonic()
+  old=l('#canvas').get_attribute('data-revision-id')
+  tool('paint')
+  expect(l('#canvas')).not_to_have_attribute('data-revision-id',old)
+  expect(l('#undo')).to_be_enabled()
+  report('gradientCommitControl',start)
  try:
+  if mode=='gradient':
+   gradient()
+   p.wait_for_timeout(900)
+   changed=displayed('gradient')
+   history('undo');p.wait_for_timeout(600)
+   assert displayed('gradientUndo')==original
+   history('redo');p.wait_for_timeout(600)
+   assert displayed('gradientRedo')==changed
+   return
   if os.getenv('IDLE_COPY'):
    assert os.getenv('ROUNDTRIP') and before
    fill('loop',[(330,300),(730,300),(730,540),(330,540),(330,300)])
@@ -339,17 +360,7 @@ def run(b,url,n):
    tool('paint');expect(effect).to_contain_text('レイヤーに反映しました')
    print('reedited')
   history('undo');history('redo');history('undo')
-  tool('adjust');start=time.monotonic();cmd('gradientMap')
-  rail=l('.gradient-map-track');rail.wait_for();report('gradientControls',start)
-  p.wait_for_function("!document.querySelector('.gradient-map-editor').inert")
-  rail.click(position={'x':95,'y':20})
-  expect(rail.locator('button')).to_have_count(3);report('gradientReadyAndAdd',start)
-  start=time.monotonic()
-  old=l('#canvas').get_attribute('data-revision-id')
-  tool('paint')
-  expect(l('#canvas')).not_to_have_attribute('data-revision-id',old)
-  expect(l('#undo')).to_be_enabled()
-  report('gradientCommitControl',start)
+  gradient()
  except Exception:
   print(l('#status').text_content(),l('[data-tool-panel=smartFill] output').all_text_contents(),file=sys.stderr);raise
  finally:
