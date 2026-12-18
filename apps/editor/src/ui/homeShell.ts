@@ -174,6 +174,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const notify=(message:string)=>{const notice=el('ihNotice');notice.textContent=message;notice.hidden=!message;};
   const navigate=(next:Screen,writeHistory=true)=>{
     if(next==='editor'&&!actions.hasDocument()){showNew();return;}
+    const stayOnHome=screen==='home'&&next==='home';
     screen=next;const inEditor=next==='editor';
     root.hidden=inEditor;app.inert=!inEditor;app.setAttribute('aria-hidden',String(!inEditor));
     if(inEditor)requestAnimationFrame(()=>actions.onEditorVisible?.());
@@ -188,7 +189,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     }else if(!complete){generation++;previewObserver?.disconnect();}
     if(!inEditor){notify('');el('ihMain').scrollTop=0;root.scrollTop=0;}
     if(dialog.open)dialog.close();
-    const heading=inEditor?app.querySelector<HTMLElement>('#canvas'):root.querySelector<HTMLElement>('[data-ih-screen="'+next+'"] h1');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+    const heading=inEditor?app.querySelector<HTMLElement>('#canvas'):root.querySelector<HTMLElement>('[data-ih-screen="'+next+'"] h1');if(heading&&!stayOnHome){heading.tabIndex=-1;heading.focus({preventScroll:true});}
     if(writeHistory){
       const hash=next==='feature'?'#feature/'+HOME_TRIVIA[featureIndex]!.id:'#'+next;
       if(location.hash!==hash)history.pushState({illustroScreen:next},'',hash);
