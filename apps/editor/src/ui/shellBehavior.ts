@@ -54,11 +54,11 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const panelButtons=[...rightDock.querySelectorAll<HTMLButtonElement>('[data-workspace-panel]')];
   let dockOpen=!compact.matches,panel='colorBox',dockTrigger:HTMLElement=layer;
   const boxId=(domId:string)=>RIGHT_BOXES.find(box=>box[2]===domId)?.[0]??'';
-  let width=touch()?360:344,resizing:{pointerId:number;original:number}|null=null,layerOpen=false,expanded:Record<string,boolean>={};
+  let width=touch()?340:332,resizing:{pointerId:number;original:number}|null=null,layerOpen=false,expanded:Record<string,boolean>={};
   const savedWidth=Number(safeRead(WIDTH_KEY));if(Number.isFinite(savedWidth)&&savedWidth>0)width=savedWidth;
   try{expanded=JSON.parse(safeRead(BOX_KEY)||'{}') as Record<string,boolean>;}catch{expanded={};}
   const minimum=()=>touch()?320:288;
-  const defaultWidth=()=>touch()?360:344;
+  const defaultWidth=()=>touch()?340:332;
   const clamp=(value:number)=>Math.min(440,Math.max(minimum(),Math.round(value)));
   let closeMotion:Animation|null=null;
   const cancelClose=()=>{if(closeMotion){const motion=closeMotion;closeMotion=null;motion.cancel();rightDock.inert=compact.matches&&!dockOpen;}};
@@ -130,7 +130,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     syncPresentation();if(persist)safeWrite(WIDTH_KEY,String(width));
     if(!byId<HTMLElement>('allFeaturesPanel').hidden)positionFeature();
   };
-  for(const [sourceId,label,glyph] of [['layerGroupSelected','選択中のレイヤーをフォルダに入れる','group'],['duplicateLayer','複製','copy']] as const){
+  for(const [sourceId,label,glyph] of [['layerGroupSelected','選択中のレイヤーをフォルダに入れる','group'],['duplicateLayer','複製','copy'],['deleteLayer','削除','trash']] as const){
     const source=byId<HTMLButtonElement>(sourceId),button=document.createElement('button');
     button.type='button';button.title=button.ariaLabel=label;button.innerHTML=icon(glyph);
     button.dataset.layerCommand=sourceId;button.onclick=()=>source.click();
@@ -175,6 +175,22 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     onEscape:()=>{if(!activeLayerDetail)return false;showLayerDetail(null);return true;}
   });
   layerSettings.body.append(layerMenu);
+  const toolbar=page.querySelector<HTMLElement>('.layer-toolbar')!;
+  const trash=toolbar.querySelector('[data-layer-command="deleteLayer"]')!;
+  trash.before(byId('layerClipping'));
+  layerTrigger.innerHTML=icon('expand');layerTrigger.title=layerTrigger.ariaLabel='レイヤー詳細';
+  const filters=layerMenu.querySelector<HTMLDetailsElement>('.layer-filters')!;
+  const search=document.createElement('button');search.type='button';search.innerHTML=icon('search');
+  search.title=search.ariaLabel='レイヤーを検索';
+  search.onclick=()=>{layerSettings.show(true);showLayerDetail(null);filters.open=true;filters.querySelector('input')?.focus();};
+  const lock=document.createElement('button');lock.type='button';lock.innerHTML=icon('lock');
+  lock.title=lock.ariaLabel='レイヤーのロック';
+  lock.onclick=()=>page.querySelector<HTMLButtonElement>('.layer-entry:has(.layer-row[aria-pressed=true]) .layer-lock,.layer-entry:has(.layer-row[aria-selected=true]) .layer-lock')?.click();
+  controls.querySelector('.layer-blend-fields')!.append(lock,search);
+  const batch=byId('layerBatchActions'),done=document.createElement('button');
+  done.type='button';done.innerHTML=icon('check');done.ariaLabel=done.title='複数選択を終了';
+  done.onclick=()=>byId('layerBatchToggle').click();batch.append(done);
+  page.append(batch);
   layerMenu.addEventListener('illustro:close-layer-settings',()=>layerSettings.show(false));
   const setLayerPage=(open:boolean,keyboardNavigation=false)=>{
     if(open){index.hidden=true;cancelClose();}
@@ -283,7 +299,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   collapse.onclick=()=>{if(dockOpen)close();else{dockOpen=true;syncPresentation();if(layerOpen)onLayerPageChange?.(true);}};
   for(const button of panelButtons)button.onclick=()=>{
     const target=button.dataset.workspacePanel;
-    if(target)openBox(target,button);
+    if(target&&dockOpen&&!layerOpen&&target===panel)close();
+    else if(target)openBox(target,button);
   };
   byId('layersPage').onclick=event=>setLayerPage(true,event.detail===0);
   const togglePanel=(id:string,button:HTMLElement,event:MouseEvent)=>{

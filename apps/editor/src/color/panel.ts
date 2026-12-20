@@ -1,3 +1,4 @@
+import {installWorkspaceDetails} from '../ui/workspaceDetails';
 import {icon} from '../ui/icons';
 import {uiLocale} from '../ui/language';
 import {installGamutPicker} from './gamutPicker';
@@ -99,6 +100,13 @@ hexField=id<HTMLInputElement>('colorHex'),
  const recent=document.createElement('div');recent.id='recentPaint';recent.role='group';recent.ariaLabel='最近の色';
  const valuesPanel=colorScreen.querySelector<HTMLElement>('.paint-color-values')!;
  valuesPanel.before(recent);
+ const numbers=document.createElement('button');numbers.type='button';numbers.id='colorNumbers';
+ numbers.ariaLabel=numbers.title='色の数値・HEX';numbers.innerHTML=icon('tune');
+ pick.after(numbers);
+ const numeric=installWorkspaceDetails('色の数値','colorBox',numbers);
+ numeric.body.append(valuesPanel);
+ showColor.title=showColor.ariaLabel='色相環';showColor.innerHTML='<svg viewBox="0 0 24 24" class="ui-icon" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="4" fill="none"/></svg>';
+ showPalette.title=showPalette.ariaLabel='パレット';showPalette.innerHTML=icon('color');
  const orbitPicker=id<HTMLElement>('colorOrbitPicker');
  const orbit=installOrbitPicker(orbitPicker,{
   getHue:()=>hueMemory,

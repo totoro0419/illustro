@@ -1105,7 +1105,7 @@ export function installFillPanel(host:HTMLElement,api:{
   // Keep common fill actions visible, with advanced line-art tools in one panel.
   const advanced=document.createElement('details');
   const advancedTitle=document.createElement('summary');
-  advancedTitle.textContent='線画の解析・細かい調整';
+  advancedTitle.textContent='隙間・参照・線画の解析';
   const advancedOptions=document.createElement('div');advancedOptions.className='c06-clipboard-grid';
   for(const input of [regionLayers,view,inspectId,mergeTarget,issue,edgeShape,diagnostic,trace,showHints,
     clearHint,hintList,closedOnly,compare,showBefore]){
@@ -1124,9 +1124,10 @@ export function installFillPanel(host:HTMLElement,api:{
   sources.append(sourcesTitle,reference.parentElement!,referenceLayer.parentElement!,omittedLayer.parentElement!,selectedRefs,destination.parentElement!);
   const behavior=document.createElement('fieldset');behavior.className='fill-field-group';
   const behaviorTitle=document.createElement('legend');behaviorTitle.textContent='塗り方';
-  behavior.append(behaviorTitle,method.parentElement!,tolerance.parentElement!,gap.parentElement!,edge.parentElement!);
-  options.prepend(sources,behavior);
-  advanced.append(advancedTitle,advancedOptions,advancedActions);
+  behavior.append(behaviorTitle,method.parentElement!,tolerance.parentElement!,edge.parentElement!);
+  advancedOptions.prepend(...Array.from(options.children));
+  options.prepend(behavior);
+  advanced.append(advancedTitle,gap.parentElement!,sources,advancedOptions,advancedActions);
   panel.ontoggle=()=>{if(panel.open){sync();refreshReferences();refreshRegionList();}else stopGesture();};
   const results=document.createElement('section');results.className='tool-comparison-results';
   const resultsTitle=document.createElement('h4');resultsTitle.textContent='塗る前と候補を見比べる';

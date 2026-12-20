@@ -420,8 +420,10 @@ body.studio #rightDock #boxStack>.workspace-box{margin-block:0 5px}
 body.studio #rightDock .workspace-tabs{min-height:0;overflow-y:auto;scrollbar-width:thin}
 body.studio #rightDock #boxStack>.workspace-box[hidden],
 body.studio #rightDock #boxStack>.c04-panel-placeholder[hidden]{display:none!important}
+@media(max-width:999px),(max-height:500px){
 body.studio #rightDock.with-workspace-details>#workspace,
 body.studio #rightDock.with-workspace-details>#layerPage{display:none!important}
+}
 body.studio #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
  position:relative;inset:auto;flex:1 1 0;min-width:0;width:auto;max-width:none;background:var(--a-surface);border:0;order:0
 }
@@ -540,4 +542,13 @@ body.studio #documentBoxBody[data-active-tool-panel=transform] [data-transform-a
 #strokePage .stroke-sv-plane span{position:absolute;width:12px;height:12px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000;transform:translate(-50%,-50%);pointer-events:none}
 
 /* Detail pages retain the exact width of the dock they replace. */
-body.studio #rightDock.open.with-workspace-details{width:min(var(--detail-dock-width,var(--workspace)),calc(100vw - var(--rail) - 1px))!important;min-width:0!important;max-width:min(var(--detail-dock-width,var(--workspace)),calc(100vw - var(--rail) - 1px))!important}
+@media(min-width:1000px) and (min-height:501px){
+ body.studio #app #rightDock.open.with-workspace-details{
+   --extra:clamp(300px,26vw,360px);
+   width:calc(clamp(312px,var(--detail-dock-width,340px),440px) + var(--extra))!important;max-width:none!important;
+ }
+ body.studio #app #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
+   flex:0 0 var(--extra);box-sizing:border-box;border-inline-start:1px solid var(--a-border)
+ }
+ body.studio.workspace-left-handed #app #rightDock.with-workspace-details>.workspace-details-pane{order:-2}
+}

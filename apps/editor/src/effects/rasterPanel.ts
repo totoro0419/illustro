@@ -1,3 +1,5 @@
+import {installWorkspaceDetails} from '../ui/workspaceDetails';
+import {icon} from '../ui/icons';
 import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {parseCube,readDisplacementImage} from './imageEffectResources';
@@ -84,6 +86,8 @@ export function installRasterEffects(host:HTMLElement,api:{
   panel.className='c06-clipboard-panel raster-effects';
   const title=document.createElement('summary');title.textContent='レイヤーのフィルター';
   const controls=document.createElement('div');controls.className='c06-clipboard-grid';
+  const adjust=document.createElement('button');adjust.type='button';adjust.title=adjust.ariaLabel='効果を調整';adjust.innerHTML=icon('tune');
+  const details=installWorkspaceDetails('効果の調整','effectsBox',adjust);
   const recipe=document.createElement('ol');recipe.className='raster-effect-recipe';
   const parameters=document.createElement('div');parameters.className='c06-clipboard-grid';
   const status=document.createElement('output');status.setAttribute('role','status');
@@ -172,7 +176,7 @@ export function installRasterEffects(host:HTMLElement,api:{
         if(dragFrom===null)return;
         event.preventDefault();const from=dragFrom;dragFrom=null;moveStep(from,index);
       };
-      const select=button(rasterEffects[step.kind].label,()=>{selected=index;refresh();drawComparison();},status);
+      const select=button(rasterEffects[step.kind].label,()=>{selected=index;refresh();drawComparison();details.show(true);},status);
       select.setAttribute('aria-pressed',String(index===selected));
       const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=step.enabled;enabled.ariaLabel=rasterEffects[step.kind].label+'を有効にする';
       enabled.onchange=()=>{steps[index]={...steps[index]!,enabled:enabled.checked};invalidate();};
@@ -185,8 +189,9 @@ export function installRasterEffects(host:HTMLElement,api:{
     }));
     parameters.replaceChildren();
     const step=steps[selected];
-    if(!step)return;
-    const definition=rasterEffects[step.kind];
+    adjust.disabled=!step;
+    if(!step){details.show(false);return;}
+    const definition=rasterEffects[step.kind];details.label.textContent=definition.label;
     if(step.kind==='curves'){
       const index=selected;
       curve=installToneCurvePanel(parameters,step,edited=>{
@@ -300,7 +305,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     const next=newEffect(choose.value as RasterEffect);
     if(selected<0||!steps.length){steps=[next];selected=0;}
     else steps[selected]=next;
-    invalidate();refresh();
+    invalidate();refresh();details.show(true);
   };
   const add=button('効果を追加',()=>{
     if(steps.length>=8)throw Error('効果は8個まで組み合わせられます。');
@@ -366,7 +371,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     if(applying||running||!await api.bake(true,true))return;
     session=null;invalidate(false);status.textContent='作品全体の外観を固定したコピーを作りました。';
   },status);
-  controls.append(add,fresh,edit);
+  controls.append(adjust,add,fresh,edit);
   const actions=document.createElement('div');actions.className='box-actions';
   actions.append(compare,bakeCopy,bake,bakeComposite);
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
@@ -375,7 +380,10 @@ export function installRasterEffects(host:HTMLElement,api:{
   const resultsTitle=document.createElement('h4');resultsTitle.textContent='補正の前後を見比べる';
   results.setAttribute('aria-label',resultsTitle.textContent);
   results.append(resultsTitle,comparison);
-  panel.append(title,results,controls,recipe,parameters,actions,status,confirmation);
+  panel.append(title,controls,recipe);
+  details.body.append(results,parameters,actions,status,confirmation);
+  panel.addEventListener('toggle',()=>{if(!panel.open)details.show(false);});
+  for(const b of [add,fresh,edit])b.addEventListener('click',()=>details.show(true));
   panel.addEventListener('toggle',()=>{if(!panel.open&&!applying&&!draft.dirty()){session=null;invalidate(false);}});
   host.append(panel);refresh();
   return {open:(kind?:RasterEffect)=>{

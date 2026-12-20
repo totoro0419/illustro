@@ -1,3 +1,4 @@
+import {disclosure} from '../ui/progressive';
 import {heldEllipse} from './heldEllipse';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {icon} from '../ui/icons';
@@ -742,7 +743,9 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!await appConfirm('保存した選択範囲を削除しますか？ 現在の選択は維持します。'))return;
     await deleteNamedSelection(named.value);await updateNamed();
   }
-  panel.append(summary,status,tools,modes,intro,showSelectionLabel,brushTools,autoTools,actions,saveArea);host.append(panel);
+  panel.append(summary,status,tools,modes,brushTools,autoTools,showSelectionLabel,actions,saveArea);
+  disclosure('選択ブラシ',[brushTools]);disclosure('色・明るさから選択',[autoTools]);disclosure('選択範囲の保存',[saveArea]);
+  disclosure('境界・移動・履歴',[showSelectionLabel,actions]);host.append(panel);
   panel.addEventListener('toggle',()=>{if(panel.open)void updateNamed();});
   function refresh(){
     for(const [name,button] of shapeButtons){button.setAttribute('aria-pressed',String(tool===name));}

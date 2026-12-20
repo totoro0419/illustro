@@ -1,3 +1,4 @@
+import {installSecondaryPages} from './progressive';
 import {installAdaptive} from './adaptive';
 import {icon,type IconName} from './icons';
 import type {ShellControl} from './shellBehavior';
@@ -74,7 +75,7 @@ export function installActionBar(shell:ShellControl,api:{
  view.append(el('c04FocusToggle'));
  const navigator=button('表示の詳細設定','settings',()=>{view.hidePopover();shell.openBox('navigatorBox');});
  view.append(navigator);
- const pick=button('絵から選ぶ','selection',()=>api.run('pick'));pick.id='studioPick';
+ const pick=button('絵から選ぶ','pick',()=>api.run('pick'));pick.id='studioPick';
  const stroke=button('この一筆','brush',()=>api.run('stroke'));stroke.id='studioStroke';
  const color=button('色','color',()=>shell.openBox('colorBox'));
  color.querySelector('svg')?.replaceWith(Object.assign(document.createElement('i'),{className:'current-color'}));
@@ -114,7 +115,7 @@ export function installActionBar(shell:ShellControl,api:{
  const dock=el('rightDock');
  const syncDockWidth=()=>{
    if(!dock.classList.contains('open'))return;
-   const w=dock.getBoundingClientRect().width;
+   const w=parseFloat(dock.style.getPropertyValue('--detail-dock-width'))||dock.getBoundingClientRect().width;
    if(w>=220)document.body.style.setProperty('--studio-dock-width',w+'px');
  };
  new ResizeObserver(syncDockWidth).observe(dock);
@@ -137,11 +138,18 @@ export function installActionBar(shell:ShellControl,api:{
  const commands=document.createElement('div');commands.className='selection-track';
  const clear=button('選択を解除','close',()=>api.run('clear'));clear.dataset.command='clear';
  const operations=el('selectionOperations');
- commands.append(operations);
+ const combine=document.querySelector('.selection-combine')!;
+ combine.append(operations);
+ const more=button('その他','more',()=>{commands.classList.toggle('expanded');more.ariaExpanded=String(commands.classList.contains('expanded'));});
+ more.ariaExpanded='false';
  for(const [name,glyph,id] of barItems.selection!){
-   const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;commands.append(b);
+   const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(['move','transform','duplicateSelection','invert'].includes(id))commands.append(b);
+   else {b.classList.add('selection-extra');commands.append(b);}
  }
+ for(const id of ['move','transform','duplicateSelection','invert'])commands.append(commands.querySelector('[data-command="'+id+'"]')!);
+ commands.append(more,...commands.querySelectorAll('.selection-extra'));
  shelf.append(commands,clear);shelf.hidden=true;canvas.prepend(shelf);
+ installSecondaryPages();
  const adapt=installAdaptive(shell);
  let previous='';
  const render=()=>{
@@ -154,7 +162,8 @@ export function installActionBar(shell:ShellControl,api:{
    pick.disabled=effects.disabled=!s.ready;stroke.hidden=!s.stroke;
    effects.ariaPressed=String(s.tool==='adjust');
    const transforming=s.tool==='move'||s.tool==='transform';
-   const visible=s.ready&&(s.selected||transforming||tool==='selection');
+   const visible=s.ready&&s.selected;
+   if(!visible){commands.classList.remove('expanded');more.ariaExpanded='false';}
    if(visible&&shelf.hidden)commands.scrollLeft=0;
    shelf.hidden=!visible;
    clear.disabled=!s.selected&&!transforming;

@@ -1,3 +1,4 @@
+import {icon as workspaceIcon} from './icons';
 import {appConfirm,appPrompt,showEditorDialog} from './appDialogs';
 import type {FloatPlacement,FloatingPanelService} from './floatingPanels';
 import type {ToolLayout,ToolbarSettingsService} from './toolbarSettings';
@@ -80,7 +81,7 @@ export function installWorkspaceProfiles(
   const save=document.createElement('button'),apply=document.createElement('button'),remove=document.createElement('button');
   const reset=document.createElement('button'),exportButton=document.createElement('button'),importButton=document.createElement('button');
   const bundleExport=document.createElement('button'),bundleImport=document.createElement('button');
-  save.textContent='今の配置を保存';apply.textContent='この配置に戻す';remove.textContent='削除';
+  name.hidden=true;save.ariaLabel=save.title='配置を保存';save.innerHTML=workspaceIcon('save');apply.textContent='この配置に戻す';remove.textContent='削除';
   reset.textContent='初期配置に戻す';exportButton.textContent='設定を書き出す';importButton.textContent='設定を読み込む';
   bundleExport.textContent='作業場とキー設定をまとめて書き出す';
   bundleImport.textContent='作業場とキー設定をまとめて読み込む';
@@ -198,6 +199,7 @@ export function installWorkspaceProfiles(
   }
   select.onchange=()=>{name.value=select.value;};
   save.onclick=()=>{
+    if(name.hidden){name.hidden=false;name.focus();return;}
     const label=name.value.trim();
     if(!label){status.textContent='保存する名前を入力してください。';return;}
     const found=profiles.findIndex(p=>p.name===label);
@@ -206,7 +208,7 @@ export function installWorkspaceProfiles(
     const next=[...profiles];
     if(found>=0)next[found]=profile;else next.push(profile);
     if(!persist(next))return;
-    choices(label);status.textContent='現在の配置を「'+label+'」として保存しました。';
+    name.hidden=true;choices(label);status.textContent='現在の配置を「'+label+'」として保存しました。';
   };
   let rollback:WorkspaceLayout|null=null;
   const revert=()=>{if(rollback)applyLayout(rollback);rollback=null;};

@@ -365,7 +365,8 @@ body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [d
 
 
 /* Settings: one continuous page; hierarchy through spacing and typography. */
-#ihApp [data-ih-screen=settings] .ih-settings-controls{width:min(100%,680px);gap:30px;justify-items:stretch}
+#ihApp [data-ih-screen=settings] .ih-settings-controls{width:min(100%,680px);gap:8px;justify-items:stretch}
+#ihApp .ih-settings-controls>details>summary{cursor:pointer;padding:14px 0;font-size:16px;border-bottom:1px solid var(--a-border)}
 #ihApp [data-ih-screen=settings] .ih-input-settings{width:100%;min-width:0}
 #ihApp [data-ih-screen=settings] .ih-input-settings h2{font-size:19px;margin:0 0 24px;font-weight:650}
 #ihApp [data-ih-screen=settings] .ih-setting-section{display:grid;gap:10px;min-width:0;margin:0 0 30px;padding:0;border:0!important;box-shadow:none!important;background:transparent!important}

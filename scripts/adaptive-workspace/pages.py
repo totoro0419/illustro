@@ -17,21 +17,30 @@ def check(page, url):
     page.click('#studioColor')
     expect(boxes).to_have_count(1)
     expect(boxes).to_have_attribute('data-box-id', 'right.color')
-    top = stack.evaluate('e=>{e.scrollTop=e.scrollHeight;return e.scrollTop}')
-    assert top > 0
+    page.click('#colorNumbers')
+    page.click('#colorModelRGB')
+    page.fill('#colorHex', '#CC3344')
+    page.press('#colorHex', 'Enter')
+    expect(page.locator('#colorHex')).to_have_value('#CC3344')
     page.click('#studioBrush')
     expect(boxes).to_have_attribute('data-box-id', 'right.brush')
-    assert stack.evaluate('e=>e.scrollTop') == 0
+    catalog = page.locator('.brush-catalog')
+    before = page.input_value('#brush')
+    page.locator('.presetStar').nth(1).click()
+    assert page.input_value('#brush') == before
+    top = catalog.evaluate('e=>{e.scrollTop=e.scrollHeight;return e.scrollTop}')
+    assert top > 0
     page.click('#studioColor')
-    page.wait_for_function("top=>Math.abs(document.querySelector('#boxStack').scrollTop-top)<2", arg=top)
+    expect(boxes).to_have_attribute('data-box-id', 'right.color')
     page.click('#studioBrush')
-    page.click('.brush-catalog button[aria-pressed=true]')
+    page.wait_for_function("top=>Math.abs(document.querySelector('.brush-catalog').scrollTop-top)<2", arg=top)
+    page.click('.brush-catalog [data-brush-id][aria-pressed=true]')
     tabs = page.locator('.brushSections button')
     expect(tabs).to_have_count(9)
     for i in range(9):
         tabs.nth(i).click()
         expect(tabs.nth(i)).to_have_attribute('aria-pressed', 'true')
-        assert page.locator('.workspace-details-body:visible input:visible,.workspace-details-body:visible button:visible').count() > 9
+        assert page.locator('#brushBoxDetails .workspace-details-body :is(input,button,select):visible').count() > 0
     page.click('.workspace-details-pane:visible .workspace-detail-back')
     expect(tabs.first).to_be_hidden()
     page.click('#studioLayerTarget')
@@ -42,11 +51,19 @@ def check(page, url):
     expect(page.locator('#rightDock.open')).to_have_count(0)
     page.set_viewport_size(dict(width=1280, height=800))
     dock = page.locator('#rightDock')
-    for i in range(12):
-        page.click('#morePages')
-        page.locator('#pageIndex button').nth(i).click()
-        expect(boxes).to_have_count(0 if i == 0 else 1)
-        if i == 0:
+    if not page.is_visible('.brush-catalog'):
+        page.click('#studioBrush')
+    expect(boxes).to_have_count(1)
+    canvas = page.locator('#canvas').bounding_box()
+    page.click('.brush-detail-open')
+    expect(catalog).to_be_visible()
+    expect(page.locator('#brushBoxDetails')).to_be_visible()
+    assert page.locator('#canvas').bounding_box() == canvas
+    for selector in ['#colorPage', '#workspaceLayers', '#brushPage', *[
+            '#' + item for item in page.locator('.workspace-tab-scroll button').evaluate_all('a=>a.map(b=>b.id)')]]:
+        page.click(selector)
+        expect(boxes).to_have_count(0 if selector == '#workspaceLayers' else 1)
+        if selector == '#workspaceLayers':
             expect(page.locator('#layerPage')).to_be_visible()
         else:
             expect(boxes.locator('.box-body').first).to_be_visible()

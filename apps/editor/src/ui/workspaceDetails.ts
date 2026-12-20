@@ -27,7 +27,7 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     (dock.dataset.panel===belongsTo||opener.closest('#boxStack .workspace-box')?.checkVisibility()===true));
   const show=(open:boolean)=>{
     const visible=open&&belongs();
-    const width=dock.getBoundingClientRect().width;
+    const width=parseFloat(dock.style.getPropertyValue('--detail-dock-width'))||dock.getBoundingClientRect().width;
     if(visible)for(const other of dock.querySelectorAll<HTMLElement>('.workspace-details-pane:not([hidden])')){
       if(other!==detail)detailClosers.get(other)?.();
     }

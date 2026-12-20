@@ -3,9 +3,10 @@ import type {ArtworkGuide} from '@illustro/core';
 import type {RGB} from '../color/model';
 
 /** Rebuild commands with the original pressure, time, seed, device and release. */
-export function restyleStroke(record:StrokeRecord,color:RGB|null,opacity:number|null){
+export function restyleStroke(record:StrokeRecord,color:RGB|null,opacity:number|null,size?:number){
  if(record.version!==3)throw Error('この形式の筆は設定を取り出して描き直してください。');
  const brush=structuredClone(record.foundation);
+ if(size!==undefined&&Number.isFinite(size)&&size>=brush.limits.size[0]&&size<=brush.limits.size[1])brush.size=size;
  if(color)brush.color=[color.r,color.g,color.b];
  if(opacity!==null)brush.opacity=opacity;
  const b=new CanonicalBuilder(brush,[...record.seed],record.fast,record.context);

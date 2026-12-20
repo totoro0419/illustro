@@ -444,13 +444,6 @@ body.workspace-left-handed:not(.workspace-sheet,.right-collapsed) #splitter { le
 body:not(.workspace-sheet,.right-collapsed,.workspace-left-handed) .drawing-controls { right: var(--workspace-visible) }
 body.workspace-left-handed:not(.workspace-sheet,.right-collapsed) .drawing-controls { left: var(--workspace-visible) }
 body:not(.workspace-sheet,.right-collapsed) .fixed-workspace-actions { width: var(--workspace-visible) }
-@media (min-width: 1360px) {
-  body:not(.workspace-sheet):has(#rightDock.with-workspace-details) {
-    --workspace-visible: min(calc(var(--workspace) + 290px), var(--workspace-budget));
-  }
-
-  body:not(.workspace-sheet) #rightDock.with-workspace-details .workspace-details-pane { flex: 0 0 290px }
-}
 body.workspace-sheet {
   --rail:56px;
   --sheet-height: max(0px, min(36dvh, 420px, calc(55dvh - var(--top) - var(--bottom))));

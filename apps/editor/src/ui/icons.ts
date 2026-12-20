@@ -6,19 +6,29 @@
  * Icons have no text semantics: the parent button carries the accessible name.
  * Geometry: 1.8 visual stroke, rounded joins/caps, 2+ units of breathing room.
  */
+const gear=Array.from({length:8},(_,i)=>[[-22.5,7.4],[-13,7.4],[-9,9.8],[9,9.8],[13,7.4]].map(([angle,r])=>{
+  const a=(i*45+angle!)*Math.PI/180;
+  return [12+r!*Math.cos(a),12+r!*Math.sin(a)].map(x=>x.toFixed(3)).join(',');
+}).join(' ')).join(' ');
 const motifs={
+  pick:'<circle cx="9" cy="9" r="6"/><path d="M10 10l11 4-5 2-2 5z" fill="var(--a-surface)"/>',
+  ruler:'<path d="M3 16 16 3l5 5L8 21zM6 13l2 2m1-5 3 3m0-6 2 2m1-5 3 3"/>',
+  presets:'<path d="M3 3v11l4 7 4-7V3M3 14h8M15 3v13l5 4V3M15 13h5"/>',
+  star:'<path d="m12 2 3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4L7 14.4l-5-5 7-1Z"/>',
+  tune:'<path d="M3 5h4m4 0h10M3 12h11m4 0h3M3 19h6m4 0h8"/><circle cx="9" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="11" cy="19" r="2"/>',
+  expand:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16m4-11 3 3-3 3"/>',
   brush:'<path d="M10.7 13.2 17.4 4.4a2 2 0 0 1 2.9 2.7l-7.8 8.2"/><path d="m14.5 8.4 2.6 2.3"/><path d="M10.7 13.2c-2.3-.9-4.6.7-4.6 3 0 1.5-.9 2.9-3.2 3.7 4.8.7 9.6-1.6 9.6-4.6z"/>',
   eraser:'<path d="m4.8 14.4 8.7-9.2a2 2 0 0 1 2.9 0l3.4 3.4a2 2 0 0 1 0 2.8l-8 8.2H8.1z"/><path d="m9.3 9.6 6.6 6.6M11.8 19.6h8.1"/>',
-  smudge:'<path d="M8.6 4.6c3 0 5 2.3 5 5.2s-2 5.1-5 5.1-5-2.2-5-5.1 2-5.2 5-5.2z"/><path d="M15.4 9.4c2.9 0 5 2.3 5 5.2s-2.1 5.1-5 5.1-5-2.2-5-5.1"/><path d="M10.1 10.6c1.9 1.1 3.6 2.6 4.6 4.3"/>',
+  smudge:'<circle cx="9" cy="9" r="6"/><circle cx="15" cy="15" r="6" fill="currentColor" fill-opacity=".3"/>',
   eyedropper:'<path d="M15.8 8.6a3.2 3.2 0 1 1 2.5 2.5l-9.4 9.4-4.8.9 1-4.8 9.4-9.4"/><path d="m12.1 9.6 3.4 3.3"/>',
   smartFill:'<path d="m4 12.9 8.3-8.3 7.1 7.1-8 8a2 2 0 0 1-2.8 0L4 15.7a2 2 0 0 1 0-2.8z"/><path d="M4 13.9h15"/><path d="M19.7 16.3c1 1.3 1.7 2.3 1.7 3.1a1.7 1.7 0 0 1-3.4 0c0-.8.7-1.8 1.7-3.1z"/>',
-  selection:'<rect x="3.5" y="3.5" width="16" height="16" rx="1.4" stroke-dasharray="2.4 3.2"/><path d="M14 13.1 16.1 21l1.7-3.3 3.2-1.7z" fill="currentColor" stroke="none"/>',
+  selection:'<rect x="3" y="5" width="18" height="14" rx="1" stroke-dasharray="3 2"/>',
   selectRectangle:'<rect x="4" y="5" width="16" height="14" rx="1.5" stroke-dasharray="3 2"/>',
   selectEllipse:'<ellipse cx="12" cy="12" rx="8.2" ry="7" stroke-dasharray="3 2"/>',
   selectLasso:'<path d="M8 17c-6-1.2-6.6-7.8-.8-10.3 4.6-2 12.7-.2 13.1 3.8.3 3.7-3.2 5.8-7.6 5.8-2.7 0-5.4-1-5 1.7.3 2 2.8 2.5 4.7 1.4"/>',
   selectMagnetic:'<path d="M5 6v7a7 7 0 0 0 14 0V6h-4v7a3 3 0 0 1-6 0V6zM5 9h4m6 0h4"/>',
   selectPolygon:'<path d="m4 8 9-5 7 6-3 11H6z" stroke-dasharray="3 2"/>',
-  transform:'<rect x="6.5" y="6.5" width="11" height="11" rx=".5"/><path d="M4 4h4v4H4zM16 4h4v4h-4zM4 16h4v4H4zM16 16h4v4h-4z" fill="none"/>',
+  transform:'<path d="M4 4h4v4H4zM16 4h4v4h-4zM4 16h4v4H4zM16 16h4v4h-4zM8 6h8M6 8v8m2 2h8m2-2V8"/>',
   move:'<path d="M12 2.5v19M2.5 12h19"/><path d="m8.8 5.7 3.2-3.2 3.2 3.2M8.8 18.3l3.2 3.2 3.2-3.2M5.7 8.8 2.5 12l3.2 3.2m12.6-6.4 3.2 3.2-3.2 3.2"/>',
   all:'<rect x="3.5" y="3.5" width="7.2" height="7.2" rx="1.4"/><rect x="13.3" y="3.5" width="7.2" height="7.2" rx="1.4"/><rect x="3.5" y="13.3" width="7.2" height="7.2" rx="1.4"/><rect x="13.3" y="13.3" width="7.2" height="7.2" rx="1.4"/>',
   home:'<path d="M3.4 10.6 12 3.5l8.6 7.1"/><path d="M5.7 9.9v9.7a1 1 0 0 0 1 1h10.6a1 1 0 0 0 1-1V9.9"/><path d="M9.5 20.6v-7h5v7"/>',
@@ -46,17 +56,17 @@ const motifs={
   color:'<path d="M12 3a9 9 0 0 0 0 18h1.3a2 2 0 0 0 1.6-3.3 2 2 0 0 1 1.6-3.3h1.3a3.3 3.3 0 0 0 3.2-3.4A8.7 8.7 0 0 0 12 3z"/><circle cx="7.1" cy="11.4" r="1" fill="currentColor"/><circle cx="9" cy="6.8" r="1" fill="currentColor"/><circle cx="15.1" cy="7.1" r="1" fill="currentColor"/>',
   shape:'<path d="M3.5 19.7 10.4 5l6.6 14.7z"/><circle cx="18.2" cy="8.3" r="3"/>',
   guide:'<path d="M4 4h16v16H4zM9 4v16M14 4v16M4 9h16M4 14h16" stroke-width="1.4"/><path d="M4 4h16v16H4z" stroke-width="1.8"/>',
-  effects:'<path d="m12 2.7 1.9 6.9 7.4 2.4-7.4 2.4-1.9 7-1.9-7L2.7 12l7.4-2.4z"/><path d="m18.9 2.5.6 2.2 2.1.6-2.1.7-.6 2.1-.7-2.1-2.1-.7 2.1-.6z"/>',
+  effects:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/>',
   reference:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.8" cy="9" r="1.5"/><path d="m4 17 5.2-5.1 3.1 3.2 3.2-4.1 4.8 5.7"/>',
   history:'<path d="M4.5 9a8.2 8.2 0 1 1 .6 7"/><path d="M4.5 3.5V9h5.5M12.5 7.5v5.1l3 1.8"/>',
   document:'<path d="M6 2.8h8.1l4.2 4.3v13.2a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3.8a1 1 0 0 1 1-1z"/><path d="M14.1 2.8v4.5h4.2M8.6 12h6.9M8.6 16h6.9"/>',
-  settings:'<circle cx="12" cy="12" r="3.1"/><path d="M10.2 2.9h3.6l.6 2.2 2.1.9 2-1.2 2.5 2.5-1.2 2 .9 2.1 2.2.6v3.6l-2.2.6-.9 2.1 1.2 2-2.5 2.5-2-1.2-2.1.9-.6 2.2h-3.6l-.6-2.2-2.1-.9-2 1.2L3 18.3l1.2-2-.9-2.1-2.2-.6v-3.6l2.2-.6.9-2.1-1.2-2L5.5 4.8l2 1.2 2.1-.9z" transform="translate(0 -.4) scale(.96)"/>',
+  settings:'<polygon points="'+gear+'"/><circle cx="12" cy="12" r="3.1"/>',
   zoom:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5.1 5.1M7.9 10.5h5.2"/>',
   merge:'<path d="m3 5 9 5 9-5M3 10l9 5 9-5M12 15v6m-3-3 3 3 3-3"/>',
   moveUp:'<path d="M5 6h14M12 20V9m-5 5 5-5 5 5"/>',
   moveDown:'<path d="M5 18h14M12 4v11m-5-5 5 5 5-5"/>',
   unlock:'<rect x="6" y="10" width="12" height="10" rx="2"/><path d="M9 10V7a3 3 0 0 1 6 0"/>',
-  clip:'<path d="M5 5h7a5 5 0 0 1 5 5v9m-5-5 5 5 5-5"/>',
+  clip:'<path d="M5 4v7q0 4 4 4h10m-4-4 4 4-4 4M4 21h16"/>',
   mask:'<rect x="3.5" y="4.5" width="17" height="15" rx="1"/><circle cx="12" cy="12" r="4.2" fill="currentColor" stroke="none"/>',
   group:'<path d="M3 7V5h7l2 2h9v13H3z"/><path d="M7 12h10m-10 4h7"/>',
   cut:'<circle cx="6.5" cy="6.5" r="3"/><circle cx="6.5" cy="17.5" r="3"/><path d="m9 8 12 12M9 16 21 4"/>',

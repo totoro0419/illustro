@@ -35,6 +35,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   const target=document.createElement('select');target.setAttribute('aria-label','変形する対象');
   target.add(new Option('レイヤー全体','layer'));target.add(new Option('選択した絵','selected'));target.add(new Option('選択の枠だけ','boundary'));
   const status=document.createElement('output');status.setAttribute('role','status');
+  const precise=document.createElement('details'),heading=document.createElement('summary');
+  heading.textContent='数値・補間';precise.append(heading);precise.className='fine-controls';
   const controls=document.createElement('div');controls.className='c06-clipboard-grid';
   const tools=document.createElement('div');tools.className='c06-clipboard-grid';
   const cornerFields=document.createElement('fieldset');cornerFields.hidden=true;
@@ -115,7 +117,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     return button;
   }
   function field(key:keyof Omit<Transform,'quadrilateral'|'mesh'|'liquify'>,label:string,control:HTMLInputElement|HTMLSelectElement){
-    const wrapper=document.createElement('label');wrapper.append(label,control);controls.append(wrapper);
+    const wrapper=document.createElement('label');wrapper.append(label,control);(key==='mode'?controls:precise).append(wrapper);
     inputs.set(key,control);
     if(control instanceof HTMLInputElement)control.oninput=()=>{
       if(!source||busy||!control.validity.valid||!Number.isFinite(control.valueAsNumber))return;
@@ -165,7 +167,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     }
     change({...settings,interpolation:recommended.value});
   });
-  controls.append(artworkKindLabel,interpolationAdvice,acceptAdvice);
+  precise.append(artworkKindLabel,interpolationAdvice,acceptAdvice);controls.append(precise);
   artworkKind.onchange=()=>showInterpolationAdvice();
   function showInterpolationAdvice(){
     const recommended=recommendInterpolation(artworkKind.value as ArtworkKind,settings);

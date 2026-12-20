@@ -9,7 +9,7 @@ export function sizeRange(preset:FoundationPreset){
 
 export function sliderSize(preset:FoundationPreset,position:number){
  const {min,max}=sizeRange(preset);
- if(preset.blend!=='erase')return position;
+ if(min<=0)return position;
  if(position<=0)return min;
  if(position>=1000)return max;
  const value=min*(max/min)**(position/1000);
@@ -17,11 +17,11 @@ export function sliderSize(preset:FoundationPreset,position:number){
 }
 
 export function syncBrushSize(slider:HTMLInputElement,number:HTMLInputElement,preset:FoundationPreset){
- const {min,max,minimum,maximum}=sizeRange(preset),erase=preset.blend==='erase';
- slider.min=String(erase?0:min);
- slider.max=String(erase?1000:max);
- slider.step=erase?'1':'0.01';
- slider.value=String(erase?(max===min?0:Math.round(1000*Math.log(preset.size/min)/Math.log(max/min))):preset.size);
+ const {min,max,minimum,maximum}=sizeRange(preset),logScale=min>0;
+ slider.min=String(logScale?0:min);
+ slider.max=String(logScale?1000:max);
+ slider.step=logScale?'1':'0.01';
+ slider.value=String(logScale?(max===min?0:Math.round(1000*Math.log(preset.size/min)/Math.log(max/min))):preset.size);
  slider.setAttribute('aria-valuetext',preset.size+' ピクセル');
  number.min=String(minimum);
  number.max=String(maximum);

@@ -1,3 +1,4 @@
+import {disclosure} from '../ui/progressive';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {appConfirm,appPrompt} from '../ui/appDialogs';
 import {mapArtworkPoint,inverseArtworkAffine,validateEditableArtwork,type EditableText,type LayerId,type TextStyleRange} from '@illustro/core';
@@ -51,6 +52,8 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
     ['sans-serif','ゴシック'],['serif','明朝'],['monospace','等幅']
   ] as const);
   const embed=document.createElement('input');embed.type='checkbox';labelledField(controls,'共有が許可されたフォントを作品ファイルに同梱',embed);
+  const layout=disclosure('字間・行間・配置',[x,y,align,spacing,lineHeight,boxWidth,boxHeight,direction,combineDigits].map(input=>input.parentElement));
+  if(layout){layout.append(frameNote);controls.append(layout,partial);}
   const missing=document.createElement('output');missing.setAttribute('role','status');
   const file=document.createElement('input');file.type='file';file.hidden=true;file.accept='.ttf,.otf,.woff,.woff2';
   let fontId='',editing:LayerId|undefined,previewRequest=0,initialized=false,composing=false,previewScheduled=false;
