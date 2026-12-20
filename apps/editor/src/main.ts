@@ -1,6 +1,8 @@
+import {centers,snapshotInk,transformInk,linePixels} from './fill/trajectory';
+import type {FillInk} from '@illustro/core';
 import {isBoundary} from './fill/brushBoundary';
 import {boundaries,retainBoundary} from './fill/boundaries';
-import {originalInk,rememberInk} from './fill/ink';
+import {rememberInk} from './fill/ink';
 import {removePaper} from './fill/imageInk';
 import {fillTiles} from './fill/tileHistory';
 import {splitSource,joinSource} from './fill/sourceBlocks';
@@ -512,23 +514,34 @@ async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:Readonl
     if(surface!==drawing||controller.document!==document||document.head!==head)throw new Error('作品が変わったため操作を取り消しました。');
     const reference=mode==='copy'?root.rootLayerIds.at(-1)!:mode==='merge'?(sourceOrder.findLast(id=>root.isLayerVisible(id))??sourceOrder.at(-1)!):sourceOrder.at(-1)!;
     let pixels:Uint8Array|Uint8ClampedArray;
+    let mergedInk:FillInk|null=null;
     if(mode==='duplicate'){
       pixels=snapshots.get(reference)!;
+      const original=root.getLayer(reference);
+      const ink=await linePixels(document,original,pixels,head);
+      mergedInk=snapshotInk(ink,pixels,root.width,root.height,centers(document,original,ink,head),original.fillInk);
     }else{
       const combined=new Uint8ClampedArray(root.width*root.height*4);
+      const lines=new Uint8ClampedArray(combined.length),paths=new Set<number>();
       for(const id of sourceOrder){
         const clip=root.clippingSource(id);
         if(!root.isLayerVisible(id)||(clip&&!root.isLayerVisible(clip.id)))continue;
         const item=root.getLayer(id);
         compositeLayer(combined,snapshots.get(id)!,item.opacity,clip?{pixels:snapshots.get(clip.id)!,opacity:clip.opacity,mask:clip.vectorMask??null}:undefined,{width:root.width,mask:item.vectorMask??null,blend:item.blend??null});
+        if(item.baseColor||item.fillInk?.excluded)continue;
+        const ink=await linePixels(document,item,snapshots.get(id)!,head);
+        for(const point of centers(document,item,ink,head))paths.add(point);
+        compositeLayer(lines,ink,item.opacity,clip?{pixels:snapshots.get(clip.id)!,opacity:clip.opacity,mask:clip.vectorMask??null}:undefined,{width:root.width,mask:item.vectorMask??null,blend:item.blend??null});
       }
+      mergedInk=snapshotInk(lines,combined,root.width,root.height,[...paths]);
       pixels=combined;
     }
+    if(document.head!==head||controller.document!==document)throw Error('結合中に作品が変わりました。');
     const tx=document.begin(label);
     const id=mode==='merge'
       ?tx.replaceRasterLayers(ids,reference,pixels as Uint8ClampedArray,'結合レイヤー')
       :tx.addRasterSnapshotAbove(reference,pixels,mode==='copy'?'統合コピー':root.getLayer(reference).name.slice(0,4070)+' のコピー',mode==='duplicate',mode==='duplicate');
-    if(mode==='duplicate'&&root.getLayer(reference).fillInk)tx.setFillInk(id,root.getLayer(reference).fillInk!);
+    if(mergedInk)tx.setFillInk(id,mergedInk);
     controller.lastPersistenceHandoff=tx.commit().persistence;
     controller.selectLayer(id);
     drawing.discardRedoProjection();
@@ -5574,6 +5587,7 @@ installLayoutPanel(byId('documentBoxBody'),async()=>{
   return {items,reference,width,height,valid,applyGroup:async options=>{
     if(!valid())throw Error('作品または選択レイヤーが変更されました。');
     const {settings}=groupTransformPlan(items,width,height,options);
+    const transformedInk=new Map<LayerId,FillInk>();
     const changes:Array<{
       id:LayerId;pixels:Uint8ClampedArray;deformation?:LayerDeformation;content?:EditableArtwork;
       mask:LayerMask|null
@@ -5619,6 +5633,8 @@ installLayoutPanel(byId('documentBoxBody'),async()=>{
           angle:combined.angle,shear:combined.shear,cx:combined.cx,cy:combined.cy},
         ...(maskDigest?{maskDigest}:{})
       };
+      const ink=await transformInk(artwork,original??layer,saved?.sourceRevision??head,input,transformed,combined,null);
+      if(ink)transformedInk.set(item.id,ink);
       changes.push({id:item.id,pixels:transformed,deformation,mask});
     }
     // A transformed source also updates linked results outside the selection.
@@ -5639,17 +5655,21 @@ installLayoutPanel(byId('documentBoxBody'),async()=>{
       const tx=artwork.begin('複数レイヤーをまとめて変形');
       try{
         tx.replaceLayerDeformationsBatch(changes.map(({mask:_mask,...entry})=>entry));
+        for(const [id,ink] of transformedInk)tx.setFillInk(id,ink);
         for(const change of changes)if(change.mask)tx.setVectorLayerMask(change.id,change.mask);
         controller.lastPersistenceHandoff=tx.commit().persistence;
       }catch(error){tx.cancel();throw error;}
       return 'edit';
     });
   },apply:async moves=>{
+    const movedInk=new Map<LayerId,FillInk>();
     const updates=await Promise.all(moves.filter(move=>Math.abs(move.dx)+Math.abs(move.dy)>.01).map(async move=>{
       const {id}=move.item,layer=root.getLayer(id);
       if(move.item.fixed)throw Error('「'+layer.name+'」は移動できません。このレイヤーを基準にするかロックを解除してください。');
       const settings={...initialTransform,dx:move.dx,dy:move.dy};
       const rgba=await runTransform({pixels:pixels.get(id)!,width,height,settings,selection:null,outputWidth:width,outputHeight:height});
+      const ink=await transformInk(artwork,layer,head,pixels.get(id)!,rgba,settings,null);
+      if(ink)movedInk.set(id,ink);
       const editable=layer.editable?moveEditableArtwork(layer.editable,move.dx,move.dy):null;
       const mask=layer.vectorMask&&layer.vectorMask.linked!==false
         ?transformLayerMask(layer.vectorMask,1,1,move.dx,move.dy):layer.vectorMask??null;
@@ -5673,6 +5693,7 @@ installLayoutPanel(byId('documentBoxBody'),async()=>{
       if(!valid())throw Error('計算中に作品が変わりました。');
       const tx=artwork.begin('レイヤーの整列・均等配置');
       tx.placeRasterLayers(updates);
+      for(const [id,ink] of movedInk)tx.setFillInk(id,ink);
       controller.lastPersistenceHandoff=tx.commit().persistence;
       return 'edit';
     });
@@ -5754,6 +5775,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   });
   if(!pixels)throw Error('変形する絵を読み込めません。');
   // A floating paste contains only the pasted pixels, not the previous composite.
+  const inputRaster=pixels;
   const initialRaster=!floating&&!saved&&target!=='boundary'?pixels:null;
   const bounds=saved?.bounds??(selection?boundsOfSelection(selection):alphaBounds(pixels,width,height))??{x:0,y:0,width,height};
   const linkedMask=Boolean(!floating&&(saved?saved.linkedMask:target==='layer')&&layer.vectorMask&&layer.vectorMask.linked!==false);
@@ -5831,6 +5853,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
       const moved=selection&&activeSelection&&(target==='selected'||saved?.selection&&selectionMoves.get(head)?.after.deref()===activeSelection)
         ?moveSelection(selection,settings):null;
       const pixels=saved?.postPaint?.length?await replayBrushPasses(saved.postPaint,width,height,new Uint8Array(result)):result;
+      const movedInk=floating?null:await transformInk(artwork,original,sourceRevision,inputRaster,pixels,settings,selection,saved?.postPaint);
       await withClipboardAccess(async()=>{
         if(!valid())throw Error('作品が変更されました。');
         const tx=artwork.begin(target==='selected'?'選択した絵を変形':'レイヤーを変形');
@@ -5838,6 +5861,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         else if(deformation)tx.replaceLayerDeformation(layer.id,pixels,deformation);
         else tx.replaceLayerRaster(layer.id,pixels);
         if(mask)tx.setVectorLayerMask(layer.id,mask);
+        if(movedInk)tx.setFillInk(layer.id,movedInk);
         if(editedOriginal)tx.replaceDeformationOriginal(layer.id,editedOriginal,original.vectorMask??null);
         controller.lastPersistenceHandoff=tx.commit().persistence;
         drawing.prepareTransformCommit();
@@ -5895,11 +5919,14 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   const transformed=enable?new Uint8Array(await runTransform({pixels:before,width,height,settings,
     selection:saved.selection?readSelectionMask(saved.selection,width,height):null,outputWidth:width,outputHeight:height})):before;
   const pixels=await replayBrushPasses(saved.postPaint??[],width,height,transformed);
+  const toggledInk=await transformInk(artwork,original,saved.sourceRevision,before,pixels,enable?settings:null,
+    saved.selection?readSelectionMask(saved.selection,width,height):null,saved.postPaint);
   await withClipboardAccess(async()=>{
     if(controller.document!==artwork||artwork.head!==head||controller.selectedLayer.id!==layer.id)
       throw Error('作品が変更されました。');
     const tx=artwork.begin(remove?'変形のみを取り除く':enable?'変形を有効にする':'変形を無効にする');
     tx.replaceLayerDeformation(layer.id,pixels,remove?null:{...saved,enabled:enable,...(digest?{maskDigest:digest}:{})});
+    tx.setFillInk(layer.id,toggledInk);
     if(mask)tx.setVectorLayerMask(layer.id,mask);
     controller.lastPersistenceHandoff=tx.commit().persistence;return 'edit';
   });
@@ -5997,7 +6024,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     const ids=mode==='merged'?root.rootLayerIds:sourceIds;
     const source=automatic?await boundaries(artwork,ids,layer.id,target,id=>drawing.fillReference(id),mode==='active')
       :reuse&&target?target:await readFillReference(artwork,revision,mode,sourceIds);
-    const ink=target?originalInk(target,width,height,layer.fillInk):null;
+    const ink=target&&automatic?await linePixels(artwork,layer,target,head):null;
     const keepLine=automatic&&layer.fillInk?.image!=='paper'&&layer.fillInk?.image!=='color'&&ids.includes(layer.id)&&!layer.fillInk?.excluded&&(mode==='active'||root.isLayerVisible(layer.id));
     if(needTarget&&destination==='active'&&!target)throw Error('塗りつぶしに必要な画像を取得できません。');
     const valid=()=>surface===drawing&&controller.document===artwork&&artwork.head===head&&
@@ -6037,7 +6064,8 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(lines){
           const base=ink??new Uint8Array(width*height*4);
           const changes=delta??(pixels?fillTiles(target??base,pixels,width,height,Infinity):undefined);
-          if(changes)tx.setFillInk(id,rememberInk(base,width,height,changes,target?layer.fillInk:null));
+          if(changes)tx.setFillInk(id,{...rememberInk(base,width,height,changes,target?layer.fillInk:null),
+            centers:target?centers(artwork,layer,base,head):[]});
         }
         if(hints)tx.setLineRegions(hints.id,hints.recipe);
         const receipt=tx.commit();

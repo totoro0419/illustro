@@ -22,7 +22,7 @@ export type ImageExportResult=Readonly<{
   encodeMs:number;totalMs:number;estimatedPeakBytes:number;
 }>;
 
-export function captureExport(document:CoreDocument,soloLayerId?:LayerId,revision=document.head,boundariesOnly=false):FrozenExport {
+export function captureExport(document:CoreDocument,soloLayerId?:LayerId,revision=document.head):FrozenExport {
   // All logical references are captured before the first asynchronous operation.
   const root=document.revision(revision).root;
   if(!Number.isSafeInteger(root.width)||!Number.isSafeInteger(root.height)||root.width<1||root.height<1||root.width>8192||root.height>8192)throw new Error('作品の大きさが正しくありません。');
@@ -39,7 +39,6 @@ export function captureExport(document:CoreDocument,soloLayerId?:LayerId,revisio
     const target=op.targetEntityIds[0];
     if(target&&!byLayer.has(target))continue;
     if(op.kind==='brush.stroke'){
-      if(boundariesOnly&&op.parameters.fillBoundary===false)continue;
       const id=op.targetEntityIds[0],surfaceId=id===undefined?undefined:byLayer.get(id);
       if(!surfaceId)throw new Error('書き出し対象に不明なレイヤーがあります。');
       strokes.push(Object.freeze({surfaceId,record:validateRecord(op.parameters.strokeRecord),

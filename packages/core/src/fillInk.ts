@@ -1,10 +1,11 @@
 // Each 128px tile stores only changed spans: start, end, original RGBA,
 // displayed RGBA. The display word is a guard against subsequent raster edits.
-export type FillInk=Readonly<{excluded?:boolean;image?:"paper"|"transparent"|"color";width:number;height:number;tiles:Readonly<Record<string,readonly number[]>>}>;
+export type FillInk=Readonly<{centers?:readonly number[];excluded?:boolean;image?:"paper"|"transparent"|"color";width:number;height:number;tiles:Readonly<Record<string,readonly number[]>>}>;
 export function readInk(value:unknown):FillInk|null{
  if(value==null)return null;
- const {width,height,tiles,image,excluded}=value as FillInk;
+ const {width,height,tiles,image,excluded,centers}=value as FillInk;
  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<=0||height<=0||!tiles||typeof tiles!=='object'||Array.isArray(tiles))throw Error('Invalid fill ink');
+ if(centers!==undefined&&(!Array.isArray(centers)||centers.length>width*height||centers.some(p=>!Number.isSafeInteger(p)||p<0||p>=width*height)))throw Error('Invalid ink centers');
  for(const [key,runs] of Object.entries(tiles)){
   const [x,y]=key.split(',').map(Number);
   if(!/^\d+,\d+$/.test(key)||x!*128>=width||y!*128>=height||!Array.isArray(runs)||runs.length%4||runs.length>65536)throw Error('Invalid fill tile');
@@ -16,5 +17,5 @@ export function readInk(value:unknown):FillInk|null{
   }
   Object.freeze(runs);
  }
- return Object.freeze({...(excluded===true?{excluded:true}:{}),...(image==="paper"||image==="color"||image==="transparent"?{image}:{}),width,height,tiles:Object.freeze(tiles)});
+ return Object.freeze({...(centers?{centers:Object.freeze(centers)}:{}),...(excluded===true?{excluded:true}:{}),...(image==="paper"||image==="color"||image==="transparent"?{image}:{}),width,height,tiles:Object.freeze(tiles)});
 }

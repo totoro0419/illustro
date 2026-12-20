@@ -5,6 +5,7 @@ import {insideLoop} from './loopRuns';
 // Packed rectangles [x, y, width, height, coverage]. A run is a one-row rectangle.
 export type Runs=Uint32Array;
 export const SIDE=256;
+export const PATH_MARK=173;
 type Part={rects:Runs;area:number;outside:boolean;first:number;edges:Set<Part>;region:Region};
 export type Region={parts:Part[];area:number;outside:boolean;first:number;id:number;left:number;top:number;right:number;bottom:number};
 type Tile={x:number;y:number;w:number;h:number;labels:Uint8Array|Uint16Array|null;parts:Part[]};
@@ -85,12 +86,14 @@ export class LineIndex{
   }
   this.regions=regions.sort((a,b)=>a.first-b.first);
   regions.forEach((r,i)=>r.id=i+1);
+  this.source=source;
   this.bases=undefined;
   this.key=key;
   return changes.length;
  }
  // Grow all islands simultaneously into the ink. Only the underpaint
  // receives these spans. Hit tests and gap detection keep the original walls.
+ private source?:Uint8Array;
  private bases:Map<Region,Runs>|undefined;
  underpaint(selected:Set<Region>,runs:Runs):Runs{
   if(!selected.size)return runs;
@@ -128,11 +131,16 @@ export class LineIndex{
    }
   }
   const prior=(x:number,y:number)=>{const id=get(x,y);return id<0x80000000?id:0;};
+  // First grow from either side up to the recorded path. Only then
+  // distribute the path pixels and any unreachable pockets.
+  let delay=true;
+  const deferred=new Set<number>();
   while(front.length){
    const next:number[]=[];
    for(const p of front){
     const x=p%w,y=Math.floor(p/w),ids=owners.get(key(x,y))!;
     if(ids[slot(x,y)])continue;
+    if(delay&&this.source?.[p*4]===PATH_MARK&&!this.source[p*4+1]&&!this.source[p*4+2]){deferred.add(p);continue;}
     // Ignore labels assigned in the current wave, so fill order never
     // determines which side owns a tie.
     const id=prior(x-1,y)||prior(x+1,y)||prior(x,y-1)||prior(x,y+1);
@@ -147,7 +155,8 @@ export class LineIndex{
     const x=p%w,y=Math.floor(p/w);
     owners.get(key(x,y))![slot(x,y)]!&=0x7fffffff;
    }
-   front=next;
+   if(!next.length&&delay){delay=false;front=[...deferred];}
+   else front=next;
   }
   for(const [k,ids] of owners){
    const t=this.tiles[k]!;
