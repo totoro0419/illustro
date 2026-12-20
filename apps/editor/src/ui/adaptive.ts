@@ -19,7 +19,7 @@ export function installAdaptive(shell:ShellControl){
  tools.onclick=()=>setOpen(!rail.classList.contains('revealed'));
  rail.addEventListener('click',e=>{
    if(phone.matches&&(e.target as Element).closest('button'))setOpen(false);
- });
+ },true);
  document.addEventListener('pointerdown',e=>{
    if(!rail.classList.contains('revealed'))return;
    if(!e.composedPath().includes(rail)&&!e.composedPath().includes(tools))setOpen(false);
@@ -40,6 +40,12 @@ export function installAdaptive(shell:ShellControl){
  };
  bar.append(link('undo'),link('redo'),link('switchDrawingTool'),tools);
  app.append(bar);
+ // A stroke sample distinguishes the preset list from the active tool.
+ const sample=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ sample.setAttribute('viewBox','0 0 24 24');sample.setAttribute('aria-hidden','true');
+ sample.classList.add('presetSample');
+ sample.innerHTML='<path fill="currentColor" d="M2 8Q20 -2 21 5C23 10 8 13 7 16Q13 14 22 15Q14 16 6 21C2 23 0 18 3 15C6 12 18 7 17 6Q13 5 2 8Z"/>';
+ get('studioBrush').append(sample);
  const slots=['studioBrush','studioColor','studioLayerTarget'].map(id=>{
    const item=get(id),mark=document.createComment(id);
    item.before(mark);return {item,mark};
@@ -90,7 +96,7 @@ export function installAdaptive(shell:ShellControl){
  }
 
  const update=(tool:string)=>{
-   const active=rail.querySelector<HTMLButtonElement>('.tool-button[aria-pressed=true]')??get(tool);
+   const active=get(tool)??rail.querySelector<HTMLButtonElement>('.tool-button[aria-pressed=true]');
    const label=active?.title||active?.ariaLabel||'道具';
    tools.title=tools.ariaLabel='道具一覧・'+label;
    tools.innerHTML=(active?.querySelector('svg')?.outerHTML??icon('all'))+'<i></i>';
@@ -99,6 +105,7 @@ export function installAdaptive(shell:ShellControl){
    const brush=get('studioBrush');
    brush.title=brush.ariaLabel='ブラシ一覧・'+brush.textContent;
    app.dataset.activeTool=tool;
+   tools.dataset.tool=tool;
  };
  return update;
 }

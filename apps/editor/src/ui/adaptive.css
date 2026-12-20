@@ -71,7 +71,7 @@ body.studio #app .drawing-controls:not(.studio-alternate) #studioContext button 
  }
  body.studio #app #rightDock.open.tallSheet{height:calc(100dvh - var(--top) - var(--hand))!important}
  body.studio #app #rightDock.open>.workspace-tabs{display:none!important}
- body.studio #app #rightDock.open #closeLayerPage{display:flex}
+
  #app #rightDock.open #sheetGrip{position:absolute;display:flex;align-items:center;justify-content:center;inset:0 0 auto;height:24px;min-height:0;width:100%;border:0;background:transparent;touch-action:none;padding:0}
  #sheetGrip::before{content:"";width:44px;height:4px;border-radius:2px;background:var(--a-subtle);opacity:.6}
 }
@@ -86,15 +86,29 @@ body.studio #app .drawing-controls:not(.studio-alternate) #studioContext button 
 }
 #sheetClose{display:none}
 @media(max-width:679px),(max-height:500px){
- body.studio #app #rightDock.open#rightDock{padding-top:36px}
+ body.studio.workspace-sheet #app #rightDock.open{padding-top:36px}
  body.studio #app #rightDock.open #closeLayerPage{display:none}
  #app #rightDock.open #sheetGrip{height:36px;inset-inline:44px;width:auto}
  #app #rightDock.open #sheetClose{display:grid;place-items:center;position:absolute;top:0;right:0;width:44px;height:36px;min-height:0;border:none;background:transparent;box-shadow:none;color:var(--a-text)}
- #app #handBar #studioBrush::after{content:"";position:absolute;width:17px;height:2px;background:currentColor;bottom:14%;transform:rotate(-9deg);border-radius:60%}
  body.studio #app #toolShelf.revealed :is(#toolExtras button,#allFeatures){background:none;box-shadow:none;border:0;border-radius:0}
  body.studio #app>.drawing-controls :is(.drawing-size,.drawing-opacity){gap:0;align-content:center}
  body.studio #app>.drawing-controls .workspace-range-header{height:25px}
  body.studio #app>.drawing-controls input[type=range]{height:21px}
  body.studio #app #studioLayerTarget:not([hidden]) #studioLayerThumb:not([hidden])~svg{display:none}
- body.studio #app #handBar #studioBrush svg{transform:translateY(-2px)}
+
+}
+#studioBrush .presetSample,#handBar #studioBrush svg:not(.presetSample){display:none}
+#handBar #studioBrush .presetSample{display:block}
+#app #handBar #handTools[aria-expanded=true]::after{content:"";height:2px;position:absolute;inset:0 20% auto;background:var(--a-focus)}
+@media(min-width:680px) and (min-height:501px){
+ body.studio.workspace-sheet-open:not(.workspace-left-handed) #app #studioSelection{margin-right:var(--studio-compact-dock)}
+ body.studio.workspace-sheet-open.workspace-left-handed #app #studioSelection{margin-left:var(--studio-compact-dock)}
+ body.studio #app #toolShelf .tool-button{flex-shrink:0}
+}
+@media(max-width:679px),(max-height:500px){
+ body.studio #app .drawing-controls #studioStroke:not([hidden])::after{content:"↶";position:absolute;top:0;right:2px;font-size:15px}
+ body.studio #app .drawing-controls #studioStroke{position:relative}
+ body.studio #app .drawing-controls #studioContext button[aria-pressed=true]{background:transparent;border-radius:0;box-shadow:inset 0 -2px var(--a-accent)}
+ body.studio #app .drawing-controls[data-action=selection],body.studio #app .drawing-controls[data-action=adjust]:has(#studioContext[hidden]){display:none}
+ body.studio:not(.illustro-focus-mode):has(#app>.drawing-controls[data-action=selection],#app>.drawing-controls[data-action=adjust] #studioContext[hidden]){--bottom:var(--hand)}
 }
