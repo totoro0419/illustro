@@ -6,7 +6,7 @@ import {appConfirm,appPrompt} from './appDialogs';
  */
 import type {ShellControl} from './shellBehavior';
 import {fromHex,hex,type ForegroundColor} from '../color/model';
-import {FAVORITE_ACTIONS_LABEL} from './focusMode';
+import {FAVORITE_ACTIONS_LABEL,QUICK_MENU_ENABLED} from './focusMode';
 import vocabulary from './searchVocabulary.json';
 import {icon,type IconName} from './icons';
 
@@ -151,7 +151,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     ['c04FullscreenToggle','画面いっぱいに表示','表示','全画面 Fullscreen'],
     ['home','ホーム画面','作品','作品一覧'],
   ];
-  const known:CommandDefinition[]=actions.map(([id,label,category,aliases])=>({
+  const known:CommandDefinition[]=actions.filter(([id])=>QUICK_MENU_ENABLED||id!=='quickControllerOpen').map(([id,label,category,aliases])=>({
     id,label,category,aliases,
     availability:()=>id==='documentInfoOpen'?(el<HTMLButtonElement>(id)?.disabled?'作品を開いてください。':null):disabledReason(id),
     completion:!!execution?.resolve(id),
@@ -255,12 +255,12 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
   const quickButton=document.createElement('button');
   quickButton.id='quickControllerOpen';quickButton.type='button';quickButton.className='c04-quick-open';
   quickButton.textContent=quickButton.title=FAVORITE_ACTIONS_LABEL;
-  el('featureShortcuts')?.append(quickButton);
+  if(QUICK_MENU_ENABLED)el('featureShortcuts')?.append(quickButton);
   const dialog=document.createElement('dialog');
   dialog.id='commandSearchDialog';dialog.className='c04-command-dialog';
   const section=document.createElement('section');
   const heading=document.createElement('h2');heading.textContent='機能を探す';
-  const hint=document.createElement('p');hint.textContent='操作やブラシを検索できます。★で'+FAVORITE_ACTIONS_LABEL+'に追加できます。';
+  const hint=document.createElement('p');hint.textContent='操作やブラシを検索できます。'+(QUICK_MENU_ENABLED?'★で'+FAVORITE_ACTIONS_LABEL+'に追加できます。':'');
   const field=document.createElement('input');field.type='search';field.placeholder='機能・ブラシ・設定を検索';field.autocomplete='off';field.setAttribute('aria-label','機能検索');
   const results=document.createElement('div');results.className='c04-command-results';results.setAttribute('role','listbox');
   const footer=document.createElement('div');footer.className='c04-command-footer';
@@ -292,11 +292,11 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     write('illustro.c04.quick.follow-pen',String(followPen.checked));
   };
   followSetting.append(followPen,' ペンを離した位置に表示する');
-  quick.append(quickTitle,quickSlots,note,penSetting,followSetting);document.body.append(quick);
+  quick.append(quickTitle,quickSlots,note,penSetting,followSetting);if(QUICK_MENU_ENABLED)document.body.append(quick);
   quick.classList.add('quick-ring');
   const ringTopbar=document.createElement('button');ringTopbar.type='button';ringTopbar.id='quickRingToggle';
   ringTopbar.innerHTML=icon('all');ringTopbar.title='よく使う操作';ringTopbar.setAttribute('aria-label','よく使う操作');
-  el('dockCompactToggle')?.before(ringTopbar);
+  if(QUICK_MENU_ENABLED)el('dockCompactToggle')?.before(ringTopbar);
   ringTopbar.onclick=()=>quickButton.click();
   function positionRing(x:number,y:number){
     const halfWidth=quick.offsetWidth/2||114,halfHeight=quick.offsetHeight/2||100;
@@ -330,6 +330,10 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
   };
   let isConfiguring=false,followArmed=followPen.checked;
   let penDrawing:number|null=null;
+  // Adjusting a ruler is not a pen stroke. Keep its handles accessible.
+  if(QUICK_MENU_ENABLED)document.addEventListener('illustro:ruler-pointer',event=>{
+    if(penDrawing===(event as CustomEvent<number>).detail)penDrawing=null;
+  });
   let lastPen:{x:number;y:number}|null=null;
   let pendingPinId:string|null=null;
 
@@ -442,13 +446,13 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     quickGesture={pointerId:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
     toggleQuick();
   });
-  document.addEventListener('pointermove',event=>{
+  if(QUICK_MENU_ENABLED)document.addEventListener('pointermove',event=>{
     if(event.pointerType==='pen'&&event.target instanceof Element&&event.target.closest('.surface'))
       lastPen={x:event.clientX,y:event.clientY};
     if(!quickGesture||event.pointerId!==quickGesture.pointerId)return;
     if(Math.hypot(event.clientX-quickGesture.x,event.clientY-quickGesture.y)>12)quickGesture.moved=true;
   },{passive:true});
-  document.addEventListener('pointerup',event=>{
+  if(QUICK_MENU_ENABLED)document.addEventListener('pointerup',event=>{
     if(penDrawing===event.pointerId){
       penDrawing=null;lastPen={x:event.clientX,y:event.clientY};
       const position=lastPen;
@@ -468,13 +472,13 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     }
     window.setTimeout(()=>{suppressOpenClick=false;},0);
   },{capture:true});
-  document.addEventListener('pointercancel',event=>{
+  if(QUICK_MENU_ENABLED)document.addEventListener('pointercancel',event=>{
     if(penDrawing===event.pointerId)penDrawing=null;
     if(quickGesture?.pointerId===event.pointerId){
       quickGesture=null;window.setTimeout(()=>{suppressOpenClick=false;},0);
     }
   },{capture:true});
-  document.addEventListener('pointerdown',event=>{
+  if(QUICK_MENU_ENABLED)document.addEventListener('pointerdown',event=>{
     if(!penButton.checked||event.pointerType!=='pen'||event.button!==2)return;
     if(!(event.target instanceof Element&&event.target.closest('.surface')))return;
     // Explicit opt-in replaces the pen barrel's eraser action on this input.
@@ -547,7 +551,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
         reveal.setAttribute('aria-expanded',String(expanded));
         reveal.textContent=expanded?'操作名を折りたたむ':'操作名をすべて見る';
       };
-      row.append(run,pin,reveal);results.append(row);
+      row.append(run);if(QUICK_MENU_ENABLED)row.append(pin);row.append(reveal);results.append(row);
     }
     requestAnimationFrame(checkNames);
     status.textContent=sorted.length?sorted.length+'件見つかりました。':'一致する機能はありません。';
@@ -600,7 +604,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     }
     if(event.key==='Escape'&&!quick.hidden){followArmed=false;quick.hidden=true;quickButton.setAttribute('aria-expanded','false');}
   });
-  document.addEventListener('pointerdown',event=>{
+  if(QUICK_MENU_ENABLED)document.addEventListener('pointerdown',event=>{
     if(event.pointerType==='pen'&&event.button===0&&event.target instanceof Element&&event.target.closest('.surface'))
       penDrawing=event.pointerId;
     if(quick.hidden||dialog.open)return;

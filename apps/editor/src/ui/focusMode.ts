@@ -1,4 +1,6 @@
 /** C04 UI-007: screen focus is personal UI state, not artwork transformation. */
+// Temporarily suspend the quick menu without changing saved slots or preferences.
+export const QUICK_MENU_ENABLED=false;
 export const FAVORITE_ACTIONS_LABEL='よく使う操作';
 
 export function installFocusMode(){
@@ -13,7 +15,7 @@ export function installFocusMode(){
   quick.id='c04FocusQuick';quick.type='button';quick.textContent=FAVORITE_ACTIONS_LABEL;
   quick.hidden=true;quick.setAttribute('aria-label','集中表示中に'+FAVORITE_ACTIONS_LABEL+'を開く');
   quick.onclick=()=>document.getElementById('quickControllerOpen')?.click();
-  strip.append(focus,fullscreen);topbar.append(quick,exit);
+  strip.append(focus,fullscreen);if(QUICK_MENU_ENABLED)topbar.append(quick);topbar.append(exit);
   const refresh=()=>{
     const active=document.body.classList.contains('illustro-focus-mode');
     focus.textContent=active?'通常の画面に戻す':'集中表示';

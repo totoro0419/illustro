@@ -274,6 +274,8 @@ export class BrushSurface{
   private rulerDrag:{id:number;index:number;update:ReturnType<typeof dragRuler>;snapped:boolean}|null=null;
   private beginRuler(e:PointerEvent){
     const g=this.artworkGuides[0],v=this.view;
+    // A new press with the same pointer cannot belong to the previous drag.
+    if(this.rulerDrag?.id===e.pointerId)this.cancelRulerDrag();
     if(this.rulerDrag)return true;
     if(!v||!g||e.button!==0||this.pointer!==null||this.editGesture||this.panTool||this.eyedropper||this.selectionMode||
        this.navigation?.touchCount||this.selectionPointer!==null||!this.showArtworkGuides)return false;
@@ -286,18 +288,43 @@ export class BrushSurface{
     if(index<0)return false;
     e.preventDefault();
     if(this.busy||this.inputBarrier)return true;
-    this.rulerDrag={id:e.pointerId,index,update:dragRuler(g,index,v.document(p),v.zoom),snapped:false};
-    this.inputViewport.setPointerCapture(e.pointerId);
+    const update=dragRuler(g,index,v.document(p),v.zoom);
+    try{
+      this.inputViewport.setPointerCapture(e.pointerId);
+      if(!this.inputViewport.hasPointerCapture(e.pointerId))return true;
+    }catch(error){
+      // The OS may already have cancelled the contact.
+      if(error instanceof DOMException&&error.name==='NotFoundError')return true;
+      throw error;
+    }
+    this.rulerDrag={id:e.pointerId,index,update,snapped:false};
     return true;
   }
+  private cancelRulerDrag=()=>{
+    const drag=this.rulerDrag;
+    if(!drag)return;
+    this.rulerDrag=null;
+    if(this.inputViewport.hasPointerCapture(drag.id))this.inputViewport.releasePointerCapture(drag.id);
+    this.previewArtworkGuides(null);
+    this.onStateChanged();
+  };
   private moveRuler(e:PointerEvent,finish=false){
     const drag=this.rulerDrag;
-    if(!drag||drag.id!==e.pointerId||!this.view)return false;
+    if(!drag||drag.id!==e.pointerId)return false;
     e.preventDefault();
-    const {next,snapped}=drag.update(this.view.document(this.pointerLocation(e)));
-    drag.snapped=snapped;
-    if(finish){this.rulerDrag=null;this.onRulerChange(next);}
-    else this.previewArtworkGuides([next]);
+    if(!this.view||(!finish&&!e.buttons)){
+      this.cancelRulerDrag();
+      return true;
+    }
+    try{
+      const {next,snapped}=drag.update(this.view.document(this.pointerLocation(e)));
+      drag.snapped=snapped;
+      if(finish){this.rulerDrag=null;this.onRulerChange(next);}
+      else this.previewArtworkGuides([next]);
+    }catch(error){
+      this.cancelRulerDrag();
+      throw error;
+    }
     return true;
   }
   private paintRulerControls(svg:SVGSVGElement,g:ArtworkGuide){
@@ -486,6 +513,10 @@ export class BrushSurface{
     window.addEventListener('keydown',this.keyNavigation,{signal:this.abort.signal});
     window.addEventListener('keyup',this.keyNavigation,{signal:this.abort.signal});
     window.addEventListener('blur',this.interruptInput,{signal:this.abort.signal});
+    window.addEventListener('pagehide',this.cancelRulerDrag,{signal:this.abort.signal});
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden)this.cancelRulerDrag();
+    },{signal:this.abort.signal});
     this.inputViewport.addEventListener('contextmenu',event=>{if(event instanceof PointerEvent&&(event.pointerType==='pen'&&this.barrelErases||
       this.pointerButtons.some(value=>value.device===event.pointerType&&value.button===2)))event.preventDefault();},{signal:this.abort.signal});
     this.renderer.setSurfaceStack(this.surfaceKeys());this.syncLayerStyles();this.session=(this.renderer as any).session as RealtimeSession;this.handoff=new StrokeHandoff(this.controller,(reservation,record,additional,result,undone)=>this.publishStroke(reservation,record,additional,undone),(record,reservation)=>{this.session?.forgetStaged(record);this.pendingStrokeIds.delete(reservation);});this.brushes=referenceBrushes;this.preset=structuredClone(this.brushes[0]!);(this.renderer as any).proxy?.prepare(this.preset);
@@ -1118,7 +1149,11 @@ export class BrushSurface{
     if(e.pointerType==='touch'&&this.palmGuard&&Math.max(e.width,e.height)>=45){
       this.suppressedTouches.add(e.pointerId);e.preventDefault();return;
     }
-    if(this.beginRuler(e))return;
+    if(this.beginRuler(e)){
+      if(e.pointerType==='pen')this.inputViewport.dispatchEvent(
+        new CustomEvent('illustro:ruler-pointer',{bubbles:true,detail:e.pointerId}));
+      return;
+    }
     const touch=this.editGesture?.pointEdit?.touch;
     if(e.pointerType==='touch'&&touch){
       if(this.inputBarrier||this.editPointer!==null)return;
@@ -1562,7 +1597,7 @@ export class BrushSurface{
       if(!touch.active()){this.touchOutline=undefined;this.updateEditStrokeOutline();}
       return;
     }
-    if(this.rulerDrag?.id===e.pointerId){this.rulerDrag=null;this.previewArtworkGuides(null);return;}
+    if(this.rulerDrag?.id===e.pointerId){this.cancelRulerDrag();return;}
     if(e.pointerId===this.heldPanPointer)this.endHeldPan();
     if(this.layerPickHold?.pointer===e.pointerId)this.cancelLayerPickHold();
     if(e.pointerId===this.editPointer){this.clearCanvasEditGestureStroke();if(this.editGesture?.pointEdit)this.updateEditStrokeOutline();}
@@ -1571,6 +1606,7 @@ export class BrushSurface{
     }
     if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){this.eyedropperPointer=null;this.pendingSample=null;this.sampleEpoch++;this.onSample(null,'cancel',null);return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId===this.pointer)void this.recoverInterruptedStroke();};
   private interruptInput=()=>{
+    this.cancelRulerDrag();
     this.endHeldPan();
     this.spacePressed=false;
     this.cancelLayerPickHold();

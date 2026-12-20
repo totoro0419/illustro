@@ -4626,7 +4626,12 @@ if(qaMode){
   };
 }
 if(qaMode){const state=byId<HTMLSelectElement>('qaState'),noteLabel=byId<HTMLLabelElement>('qaNoteLabel'),note=byId<HTMLTextAreaElement>('qaNote');const sync=()=>{const problem=state.value==='problem';noteLabel.hidden=!problem;note.disabled=!problem;updateQa();};state.onchange=sync;sync();byId<HTMLButtonElement>('qaCopy').onclick=async()=>{const result={result:state.value,note:state.value==='problem'?note.value:'',automatic:JSON.parse(byId('qaAuto').textContent||'{}')};try{await navigator.clipboard.writeText(JSON.stringify(result,null,2));byId('qaCopy').textContent='コピーしました';}catch{byId('qaCopy').textContent='コピーできませんでした';}};}
-updateHistoryButtons();updatePersistenceDisplay();updateQa();addEventListener('resize',updateQa);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&documentReady){if(projectionCheckpointTimer!==null)clearTimeout(projectionCheckpointTimer);projectionCheckpointTimer=null;void createProjectionCheckpoint();}});addEventListener('pagehide',()=>{if(projectionCheckpointTimer!==null)clearTimeout(projectionCheckpointTimer);surface?.destroy();});
+updateHistoryButtons();updatePersistenceDisplay();updateQa();addEventListener('resize',updateQa);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&documentReady){if(projectionCheckpointTimer!==null)clearTimeout(projectionCheckpointTimer);projectionCheckpointTimer=null;void createProjectionCheckpoint();}});addEventListener('pagehide',event=>{
+  if(projectionCheckpointTimer!==null)clearTimeout(projectionCheckpointTimer);
+  projectionCheckpointTimer=null;
+  // A cached page resumes with the same surface and input listeners.
+  if(!event.persisted)surface?.destroy();
+});
 
 function formatFileSize(bytes:number){if(!Number.isFinite(bytes)||bytes<0)return 'サイズ不明';if(bytes<1024)return Math.round(bytes)+' B';if(bytes<1024*1024)return (bytes/1024).toFixed(bytes<10*1024?1:0)+' KB';return (bytes/(1024*1024)).toFixed(bytes<10*1024*1024?1:0)+' MB';}
 function qaM09Markup(){return '<p class="qa-m09-full-app"><a id="m09FullApp" href="./app/">ホーム画面・マイ作品も確認する →</a></p>'+'<details id="qaPanel" class="qa-panel" open><summary>色の選択と保存の確認</summary><ol>'+[
@@ -5126,21 +5131,26 @@ document.querySelector('#referenceBoxBody')?.closest('.workspace-box')?.querySel
 
 // C06: copy/cut/paste operate through real Core transactions and one history step.
 const c06Clipboard=new ArtworkClipboard();
-async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'|'read'|'style'>){
+async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'|'read'|'style'|'guides'>){
   const drawing=surface,artwork=controller.document;
   if(!drawing||!documentReady||drawing.busy||drawing.inputActive||geometryBusy||historyPending||documentActivationPending)
     throw Error('描画や保存の処理が終わってから実行してください。');
   // Prevent a second clipboard mutation while preserving independent UI navigation.
-  geometryBusy=true;updateHistoryButtons();
-  drawing.setInputBarrier(true);
+  geometryBusy=true;
   try{
+    updateHistoryButtons();
+    drawing.setInputBarrier(true);
     const head=artwork.head;
     const result=await action(drawing);
     if(drawing!==surface||artwork!==controller.document)throw Error('作品が切り替わったため中止しました。');
-    if(result==='edit'||result==='style'){
+    if(result!=='read'){
       if(head===artwork.head)throw Error('編集内容が作品に反映されませんでした。');
       queueLatestCommit();checkpointNeedsFullSeed=true;
-      if(result==='style'){
+      if(result==='guides'){
+        // Rulers change the overlay and history only. Replaying every stroke
+        // here would block input for the duration of a full document restore.
+        drawing.discardRedoProjection();
+      }else if(result==='style'){
         drawing.discardRedoProjection();
         drawing.syncLayerStack();
         await drawing.finishStyleChange();
@@ -6497,7 +6507,7 @@ const artworkGuideStore:Parameters<typeof installRulerPanel>[2]={
     const tx=controller.document.begin(label);
     if(!tx.setArtworkGuides(guides)){tx.cancel();return 'read';}
     controller.lastPersistenceHandoff=tx.commit().persistence;
-    return 'edit';
+    return 'guides';
   })
 };
 rulerPanel=installRulerPanel(byId('documentBoxBody'),artworkActions,artworkGuideStore);
@@ -6876,7 +6886,7 @@ async function editStudioStroke(choice:string,density:number,chosenColor:RGB){
    if(choice==='guide'){
      const tx=doc.begin('線から直線定規を作成');
      tx.setArtworkGuides([...doc.root.artworkGuides.map(g=>({...g,enabled:false})),lineGuide(record)]);
-     controller.lastPersistenceHandoff=tx.commit().persistence;return 'edit';
+     controller.lastPersistenceHandoff=tx.commit().persistence;return 'guides';
    }
    const separate=choice==='separate',prior=doc.revision(revision).parentIds[0],target=doc.root.getLayer(layer);
    if(!prior||target.locked||target.alphaLocked||target.editable||target.deformation||target.imageLink||target.lineRegions||
