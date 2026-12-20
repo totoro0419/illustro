@@ -1,3 +1,4 @@
+import {toolDetails} from '../ui/toolDetails';
 import {disclosure} from '../ui/progressive';
 import {heldEllipse} from './heldEllipse';
 import {toolConfirmation} from '../ui/toolConfirmation';
@@ -744,8 +745,10 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     await deleteNamedSelection(named.value);await updateNamed();
   }
   panel.append(summary,status,tools,modes,brushTools,autoTools,showSelectionLabel,actions,saveArea);
-  disclosure('選択ブラシ',[brushTools]);disclosure('色・明るさから選択',[autoTools]);disclosure('選択範囲の保存',[saveArea]);
-  disclosure('境界・移動・履歴',[showSelectionLabel,actions]);host.append(panel);
+  disclosure('選択ブラシ',[brushTools]);disclosure('色・明るさから選択',[autoTools]);const saves=disclosure('選択範囲の保存',[saveArea]);
+  host.append(panel);
+  const more=toolDetails(panel,'選択範囲の詳細',byCoordinates,showSelectionLabel,actions,saves!,quick);
+  more.bar.prepend(modes);tools.after(status);
   panel.addEventListener('toggle',()=>{if(panel.open)void updateNamed();});
   function refresh(){
     for(const [name,button] of shapeButtons){button.setAttribute('aria-pressed',String(tool===name));}
@@ -754,6 +757,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     autoInk.setAttribute('aria-pressed',String(tool==='autoInk'));
     addByBrush.setAttribute('aria-pressed',String(tool==='brushAdd'));
     eraseByBrush.setAttribute('aria-pressed',String(tool==='brushSubtract'));
+    undoPoint.hidden=finishPolygon.hidden=tool!=='polygon';
     undoPoint.disabled=tool!=='polygon'||points.length===0;
     finishPolygon.disabled=tool!=='polygon'||points.length<3;
     cancelPolygon.hidden=tool!=='polygon'||!points.length;

@@ -20,7 +20,8 @@ export function installEditSessions(){
  document.addEventListener('click',event=>{
    if(!(event.target instanceof Element)||(!current&&!finishing)||event.target.closest('dialog'))return;
    const target=event.target.closest<HTMLElement>('[data-action-id],#paint,#erase,#smartFill,#selection,#shapes,#rulers,#move,#transform,#smudge,#eyedropper,#studioEffects,#exportImage,#saveCopy,#addLayerPage,[data-command],#studioLayerTarget,#studioBrush,#studioExport,#studioDismiss,#studioBack,#undo,#redo,#layerPageList button,#addLayer,#save,#home,#rightDock>.workspace-tabs button,#studioTarget button,.workspace-details-pane>header button,#effectsBoxBody>details:not([open])>summary');
-   if(!target)return;
+   // Navigating back to the tool must not commit the draft or drop its handles.
+   if(!target||target.closest('.workspace-details-pane:has(>.tool-options) .workspace-detail-back'))return;
    event.preventDefault();event.stopImmediatePropagation();
    if(finishing){
      void finishing.then(()=>{if(!current&&target.isConnected)target.click();});

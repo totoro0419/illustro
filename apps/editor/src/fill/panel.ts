@@ -1,3 +1,4 @@
+import {toolDetails} from '../ui/toolDetails';
 import {expandMask} from './coverage';
 import {paintRuns,type Delta} from './paintRuns';
 import {interpretFill,type FillIntent} from '../interaction/route';
@@ -243,10 +244,10 @@ export function installFillPanel(host:HTMLElement,api:{
     confirmation.hidden=!candidate&&!pending;applyPaint.hidden=dropPaint.hidden=confirmation.hidden;
     applyPaint.disabled=running||!pending||!candidate;
     dropPaint.disabled=!candidate&&!pending;
-    stopCalculation.disabled=!running&&!analysisAbort&&!previewAbort;
+    stopCalculation.hidden=stopCalculation.disabled=!running&&!analysisAbort&&!previewAbort;
     applyPaint.textContent=candidate?.asSelection||outputLayer==='active'?'候補を適用':'レイヤーを作成して塗る';
     dropPaint.disabled=!candidate;
-    adjustPaint.disabled=running||!lastFill?.source.canAdjust();
+    adjustPaint.hidden=!lastFill;adjustPaint.disabled=running||!lastFill?.source.canAdjust();
     finishAdjustment.disabled=!lastFill;
     rejectGap.disabled=running||manualDraft||!capture||excludedGap<0;
     nextGap.disabled=running||!gapCandidates().length;
@@ -717,7 +718,7 @@ export function installFillPanel(host:HTMLElement,api:{
   }
   function armFill(){
     const direct=(method.value==='auto'||method.value==='color'||method.value==='line')&&!confirmBeforeFill.checked;
-    onCanvas('塗る場所をタップするか、範囲をなぞって指定してください。',async(points,source,current)=>{
+    onCanvas('',async(points,source,current)=>{
       if(direct){
         if(candidate&&pending&&!directRunning){output.textContent='前の候補を適用するか、取り消してください。';return;}
         enqueueDirect(points,source);return;
@@ -726,7 +727,7 @@ export function installFillPanel(host:HTMLElement,api:{
     },method.value.startsWith('lasso'),'#ffb742',true,false,direct);
   }
   const startFill=button('キャンバスで塗る',armFill);
-  const continuousFill=button('囲まれた領域だけ連続塗り',async()=>{
+  const continuousFill=button('閉じた領域を連続塗り',async()=>{
     // First-time use must prepare the region graph, without writing a
     // separate analysis layer into the work or accepting uncertain repairs.
     stopGesture();
@@ -734,7 +735,7 @@ export function installFillPanel(host:HTMLElement,api:{
     closedOnly.checked=true;
     const current=settings();
     if(manualDraft){
-      advanced.open=true;
+      more.show(true);
       output.textContent='境界の手直しを確定するか取り消してから、連続塗りを開始してください。';
       return;
     }
@@ -745,11 +746,11 @@ export function installFillPanel(host:HTMLElement,api:{
       await analyze();
       if(!currentGraph||!capture||!capture.referenceValid()||!graphUsable()||
          !currentGraph.external.some((outside,id)=>id>0&&!outside)){
-        advanced.open=true;
+        more.show(true);
         throw Error('閉じた領域が見つかりません。線画を確認してください。');
       }
       if(currentGraph.candidates.length){
-        advanced.open=true;
+        more.show(true);
         output.textContent='隙間補完の候補を確認し、線画領域を確定してから連続塗りを開始してください。';
         return;
       }
@@ -1115,7 +1116,7 @@ export function installFillPanel(host:HTMLElement,api:{
   const advancedActions=document.createElement('div');advancedActions.className='c06-clipboard-grid';
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
   confirmation.append(dropPaint,applyPaint);
-  const basic=new Set<HTMLButtonElement>([coordinateFill,startFill,continuousFill,selectRegion,adjustPaint,stopCalculation,stopCanvasAction,excludeReference]);
+  const basic=new Set<HTMLButtonElement>([startFill,continuousFill,selectRegion,adjustPaint,stopCalculation,stopCanvasAction]);
   for(const control of Array.from(actions.querySelectorAll('button'))){
     if(!basic.has(control))advancedActions.append(control);
   }
@@ -1133,7 +1134,12 @@ export function installFillPanel(host:HTMLElement,api:{
   const resultsTitle=document.createElement('h4');resultsTitle.textContent='塗る前と候補を見比べる';
   results.setAttribute('aria-label',resultsTitle.textContent);
   results.append(resultsTitle,preview,detailPreview,gapZoom);
-  panel.append(summary,targets,analysisState,results,output,options,actions,advanced,confirmation);host.append(panel);sync();
+  panel.append(summary,options,actions,confirmation,targets,analysisState,results,output);host.append(panel);
+  const more=toolDetails(panel,'隙間・参照・線画の解析',advanced);
+  advanced.open=true;advancedTitle.hidden=true;
+  startFill.textContent='塗る';stopCanvasAction.textContent='終了';
+  more.bar.prepend(startFill,stopCanvasAction);
+  sync();
   function reinterpret(next:FillIntent){
     if(running||directRunning){output.textContent='処理が終わってから選び直してください。';return;}
     intent=next;
@@ -1157,7 +1163,7 @@ export function installFillPanel(host:HTMLElement,api:{
   function repair(){
     void work(async()=>{
       stopGesture();
-      advanced.open=true;
+      more.show(true);
       if(!currentGraph||!capture?.referenceValid())await analyze();
       if(!currentGraph||!panel.open)return;
       if(manualDraft){output.textContent='境界の候補を確定するか取り消してください。';return;}
@@ -1168,5 +1174,5 @@ export function installFillPanel(host:HTMLElement,api:{
   return {afterStroke,repair,reinterpret,takeArea,intent:()=>method.value==='auto'?intent:null,
     apply:()=>work(applyCandidate),cancel:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;
       if(directRunning)dropQueuedFills('塗りを中止しました。');paint();sync();armFill();},
-    context:()=>context,focusReference:()=>{panel.open=true;reference.focus();},refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();void work(armFill);},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
+    context:()=>context,focusReference:()=>{panel.open=true;more.show(true);reference.focus();},refresh:()=>{if(panel.open)sync();},open:()=>{panel.open=true;sync();void work(armFill);},stop:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
 }

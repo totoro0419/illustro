@@ -17,7 +17,7 @@ def check(page, url):
     page.click('#studioColor')
     expect(boxes).to_have_count(1)
     expect(boxes).to_have_attribute('data-box-id', 'right.color')
-    page.click('#colorNumbers')
+    expect(page.locator('#colorHex')).to_be_visible()
     page.click('#colorModelRGB')
     page.fill('#colorHex', '#CC3344')
     page.press('#colorHex', 'Enter')

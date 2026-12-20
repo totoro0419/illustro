@@ -1,3 +1,4 @@
+import {toolDetails} from '../ui/toolDetails';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {button,labelledField,numberField,selectField} from '../artwork/tools';
 import type {BrushSurface} from '../brushSurface';
@@ -146,7 +147,7 @@ export function installWetTools(host:HTMLElement,api:{
         sourceLayerId:repair&&!transfer()?anchor?.layerId??null:reference.value==='layer'?sourceLayer.value||null:next.layerId,selectedPatch:transfer(),separate:separate.checked,
         offset:delta??{x:0,y:0},points,signal,documentId:next.documentId,targetLayerId:next.layerId,targetRevision:next.revisionId,selectionKey:next.selectionKey};
     };
-    status.textContent=pick?'キャンバスで採取する位置を選んでください。':brush==='patch'?(transfer()?'貼り付ける場所までドラッグしてください。':'貼り付け先の対角線をドラッグしてください。'):'離すと一筆の結果を適用します。';
+    status.textContent=pick?'キャンバスで採取する位置を選んでください。':brush==='patch'?(transfer()?'貼り付ける場所までドラッグしてください。':'貼り付け先の対角線をドラッグしてください。'):'';
     cancelDrawing=context.drawing.setCanvasEditGesture({
       continuous:true,path:false,width:pick||brush==='patch'?2:Math.max(1,size.valueAsNumber),color:repair?'#2a8cc8':'#5c8c68',
       referencePoint:()=>repair&&!pick&&anchor?.documentId===context.documentId?anchor.point:null,
@@ -208,13 +209,18 @@ export function installWetTools(host:HTMLElement,api:{
     if(cancelDrawing&&!pending)arm();
   };
   panel.append(summary,options,target,advanced,actions,status);
-  host.append(panel);describe();
+  host.append(panel);
+  const more=toolDetails(panel,'混色・採取設定',reference.parentElement!,sourceLayer.parentElement!,separate.parentElement!,aligned.parentElement!,pigment.parentElement!,water.parentElement!,advanced);
+  advanced.open=true;
+  more.bar.prepend(sourceButton,start,stop);actions.remove();
+  start.textContent='使う';stop.textContent='終了';
+  describe();
   return {open:()=>{panel.open=true;arm();},openRepair:(kind:'clone'|'heal'|'patch')=>{
       leave();if(selected()!==kind)anchor=null;mode.value=kind;offset=null;panel.open=true;
       try{localStorage.setItem(key,snapshot());}catch{/* settings remain usable */}
       describe();arm();
     },stop:leave,settings,refresh:describe,
-    focusReference:()=>{panel.open=true;reference.focus();},
+    focusReference:()=>{panel.open=true;more.show(true);reference.focus();},
     context:()=>({tool:wetModes.find(([name])=>name===selected())?.[1]??'混色・修復',
       reference:reference.value==='merged'?'全レイヤー':anchor&&needsSource(selected())?anchor.layerName:'描画先のレイヤー',
       separate:separate.checked||reference.value==='merged',pending:!!pending}),

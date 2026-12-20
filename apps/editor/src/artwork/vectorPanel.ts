@@ -1,3 +1,4 @@
+import {toolDetails} from '../ui/toolDetails';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {appPrompt} from '../ui/appDialogs';
 import {inverseArtworkAffine,mapArtworkPoint,validateEditableArtwork,type ArtPoint,type EditablePath,type LayerId} from '@illustro/core';
@@ -10,7 +11,7 @@ import {appendPathStroke,combineShapes,eraseBetweenIntersections,eraseSegment,er
 import {button,labelledField,locate,numberField,paintPreview,selectField,type ArtworkActions} from './tools';
 
 export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
-  const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.studioPanel='vector';
+  const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.studioPanel=panel.dataset.toolPanel='vector';
   const title=document.createElement('summary');title.textContent='ベクター線・点の編集';
   const appearance=document.createElement('div'),coordinates=document.createElement('div'),tools=document.createElement('div');
   for(const area of [appearance,coordinates,tools])area.className='c06-clipboard-grid';
@@ -19,6 +20,8 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
   const color=document.createElement('input');color.type='color';labelledField(appearance,'線の色',color);
   const fill=document.createElement('input');fill.type='color';fill.value='#ffb742';labelledField(appearance,'内側の色',fill);
   const filled=document.createElement('input');filled.type='checkbox';labelledField(appearance,'内側を塗る',filled);
+  fill.parentElement!.hidden=true;
+  filled.onchange=()=>{fill.parentElement!.hidden=!filled.checked;};
   const closed=document.createElement('input');closed.type='checkbox';labelledField(appearance,'線を閉じる',closed);
   const thickness=numberField(appearance,'線幅（px）',5,0,4096,.1);
   const lineStyle=selectField(appearance,'線の見た目',[
@@ -67,7 +70,7 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
   function readPath(next:EditablePath,id?:LayerId){
     clearErasePreview();
     path=next;editing=id;combinedSourceIds=null;hideOperands.parentElement!.hidden=true;
-    color.value=next.stroke;filled.checked=!!next.fill;if(next.fill)fill.value=next.fill;
+    color.value=next.stroke;filled.checked=!!next.fill;fill.parentElement!.hidden=!filled.checked&&!next.fillRuns;if(next.fill)fill.value=next.fill;
     closed.checked=next.closed;thickness.value=String(next.width);lineStyle.value=next.lineStyle??'solid';
     const options=api.context()?.paths.filter(p=>p.id!==editing)??[];
     secondary.replaceChildren(...options.map(p=>new Option(p.name,p.id)));
@@ -455,4 +458,12 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
   appearance.onchange=()=>{clearErasePreview();if(path)path=draft();void refresh();};
   panel.ontoggle=()=>{if(!panel.open)stopPoints();};
   panel.append(title,tools,appearance,coordinates,pointTools,intersectionTools,eraseControls,shapeTools,preview,status,confirmation);host.append(panel);
+  const [uniform,draw,create,end]=Array.from(tools.children);
+  draw!.textContent='選択層に描く';create!.textContent='新規層に描く';end!.textContent='描画を終了';
+  const [edit,move]=Array.from(pointTools.querySelectorAll('button'));
+  edit!.textContent='選択層を編集';move!.textContent='点を動かす';
+  tools.prepend(edit!,move!);
+  const more=toolDetails(panel,'点・曲線・図形演算',uniform!,coordinates,pointTools,intersectionTools,shapeTools);
+  confirmation.firstElementChild!.textContent='確定';confirmation.lastElementChild!.textContent='取消';
+  more.bar.prepend(...Array.from(confirmation.children));confirmation.remove();
 }

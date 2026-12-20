@@ -2212,7 +2212,7 @@ function leaveCanvasTool(){
  if(activeCanvasTool==='selection')c06Selection?.stop();
  if(activeCanvasTool==='smudge')wetTools?.stop();
  if(activeCanvasTool==='smartFill')fillPanel?.stop();
- if(activeCanvasTool==='trail'||activeCanvasTool==='shapes'||activeCanvasTool==='rulers'||activeCanvasTool==='pixels')surface?.setCanvasEditGesture(null);
+ if(activeCanvasTool==='text'||activeCanvasTool==='vector'||activeCanvasTool==='trail'||activeCanvasTool==='shapes'||activeCanvasTool==='rulers'||activeCanvasTool==='pixels')surface?.setCanvasEditGesture(null);
  const tools=byId('documentBoxBody');
  if(activeCanvasTool)tools.querySelector<HTMLDetailsElement>('[data-tool-panel="'+(activeCanvasTool==='move'?'transform':activeCanvasTool)+'"]')?.removeAttribute('open');
  delete tools.dataset.activeToolPanel;
@@ -2232,8 +2232,7 @@ function openCanvasTool(id:string){
  const details=tools.querySelector<HTMLDetailsElement>('[data-tool-panel="'+panel+'"]');
  if(details){
    details.open=true;
-   if(panel==='selection'||panel==='transform')byId('boxStack').scrollTop=0;
-   else details.scrollIntoView({block:'nearest'});
+   byId('boxStack').scrollTop=0;
  }
  reflectRailTool();
  return Boolean(details);
@@ -3836,7 +3835,8 @@ byId('smudge').addEventListener('illustro:repair',event=>{
 byId('smartFill').onclick=()=>selectCanvasTool('smartFill',()=>fillPanel?.open());
 for(const id of ['transform','move'])byId(id).onclick=()=>selectCanvasTool(id,
  ()=>transformPanel?.open(Boolean(c06Selection?.active()),id==='move'));
-for(const id of ['shapes','rulers'])byId(id).onclick=()=>selectCanvasTool(id);
+byId('rulers').onclick=()=>selectCanvasTool('rulers');
+byId('shapes').onclick=()=>studioCommand('shapes');
 byId<HTMLButtonElement>('selectionStart').onclick=toggleSelectionMode;
 byId<HTMLButtonElement>('selectionClear').onclick=()=>{
  if(c06Selection)c06Selection.clear();
@@ -6629,7 +6629,7 @@ document.addEventListener('studio:palette',event=>{
  offerPalette(colors,source);
 });
 function startGradient(colors?:string[]){
- beginDirectTool('shapes',()=>byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new CustomEvent('studio:gradient',{detail:colors})));
+ selectCanvasTool('shapes',()=>byId('documentBoxBody').querySelector('[data-tool-panel=shapes]')?.dispatchEvent(new CustomEvent('studio:gradient',{detail:colors})));
 }
 function pickColorTrail(){
  const drawing=surface,doc=controller.document;
@@ -6720,7 +6720,8 @@ function studioCommand(id:string){
        if(id==='batch')homeUi.notify('作品にチェックを入れ、「一括出力」を選んでください。');
      }
      break;
-   case 'links':case 'presets':case 'text':case 'vector':{
+   case 'text':case 'vector':selectCanvasTool(id);break;
+   case 'links':case 'presets':{
      shellUi.openBox('documentBox');
      const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('[data-studio-panel='+id+']');
      if(panel){panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'nearest'}));}

@@ -1,3 +1,4 @@
+import {toolDetails} from '../ui/toolDetails';
 import {family} from './rulerGeometry';
 import {validateArtworkGuides,type ArtworkGuide} from '@illustro/core';
 import type {BrushSurface} from '../brushSurface';
@@ -121,7 +122,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     power.setAttribute('aria-pressed',String(!!active));
     document.querySelector('[data-command=straight]')?.setAttribute('aria-pressed',String(active==='straight'));
     for(const el of presets.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.rulerPreset===active));
-    center.disabled=!g;details.hidden=fields.hidden=palette.hidden=!g;
+    center.disabled=!g;more.opener.disabled=!g;attraction.hidden=details.hidden=fields.hidden=palette.hidden=!g;
     if(!g)return;
     for(const el of palette.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.color===(g.color??'#359ace')));
     const perspective=g.kind.startsWith('perspective'),round=family(g.kind)==='ellipse';
@@ -152,6 +153,12 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     },output),target);
   panel.append(heading,row,presets,palette,fields,details,output,legacy);
   panel.ontoggle=()=>{if(panel.open)refresh();};
-  host.append(panel);refresh();
+  host.append(panel);
+  const more=toolDetails(panel,'定規の詳細',palette,fields,details);
+  details.open=true;summary.hidden=true;
+  more.bar.prepend(power,center);row.remove();
+  const attraction=strength.parentElement!;
+  presets.after(attraction);strength.onchange=()=>advanced.dispatchEvent(new Event('change'));
+  refresh();
   return {refresh,toggleStraight:()=>current()?.enabled&&family(current()!.kind)==='straight'?power.click():void activate('straight',false).catch(e=>output.textContent=String(e))};
 }

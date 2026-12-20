@@ -49,7 +49,7 @@ export function colorMarkup():string {
   '<div role="tablist" class="color-models" aria-label="色の数値形式">'+
    ['HSV','RGB','HSL'].map((m,i)=>'<button type="button" id="colorModel'+m+'" role="tab" aria-controls="colorValueChannels" aria-selected="'+(i===0)+'" tabindex="'+(i===0?0:-1)+'" value="'+m+'">'+m+'</button>').join('')+
   '</div><div id="colorValueChannels" role="tabpanel" aria-labelledby="colorModelHSV" class="color-value-channels"></div>'+
-  '<div class="c04-color-opacity"><label for="c04ColorOpacity">色の不透明度</label><input id="c04ColorOpacity" type="range" data-unit="%" min="0" max="100" step="1" value="100" aria-label="描画色の不透明度"><input id="c04ColorOpacityNumber" type="number" min="0" max="100" step="1" value="100" aria-label="描画色の不透明度の数値"></div><small id="c04ColorOpacityStatus" role="status"></small>'+
+  '<div class="c04-color-opacity"><label for="c04ColorOpacity">不透明度</label><input id="c04ColorOpacity" type="range" data-unit="%" min="0" max="100" step="1" value="100" aria-label="描画色の不透明度"><input id="c04ColorOpacityNumber" type="number" min="0" max="100" step="1" value="100" aria-label="描画色の不透明度の数値"></div><small id="c04ColorOpacityStatus" role="status"></small>'+
   '</div></section>'+
   '<dialog id="colorEyedropperOptions" class="color-sample-options" aria-labelledby="eyedropperSettingsTitle"><h3 id="eyedropperSettingsTitle">スポイトの設定</h3><div class="color-detail-inner">'+
    '<label class="color-sample-source" for="colorSampleSource">取得する場所<select id="colorSampleSource"><option value="composite">見えている絵全体</option><option value="layer">選んでいるレイヤー</option><option value="specific">指定したレイヤー</option></select></label>'+
@@ -96,15 +96,18 @@ hexField=id<HTMLInputElement>('colorHex'),
  pick.innerHTML=icon('eyedropper');pick.ariaLabel=pick.title='絵から色を拾う';
  pick.onclick=()=>options.onPickTool();
  previous.onclick=()=>state.choose(state.previous,state.sourceFor(state.previous));
+ const swap=document.createElement('span');swap.className='paint-swap';
+ swap.innerHTML='<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg>';
+ previous.append(swap);
  current.after(previous,pick);
  const recent=document.createElement('div');recent.id='recentPaint';recent.role='group';recent.ariaLabel='最近の色';
  const valuesPanel=colorScreen.querySelector<HTMLElement>('.paint-color-values')!;
- valuesPanel.before(recent);
- const numbers=document.createElement('button');numbers.type='button';numbers.id='colorNumbers';
- numbers.ariaLabel=numbers.title='色の数値・HEX';numbers.innerHTML=icon('tune');
+ valuesPanel.after(recent);
+ const numbers=document.createElement('button');numbers.type='button';numbers.id='colorAdvanced';
+ numbers.ariaLabel=numbers.title='配色・色域';numbers.innerHTML=icon('tune');
  pick.after(numbers);
- const numeric=installWorkspaceDetails('色の数値','colorBox',numbers);
- numeric.body.append(valuesPanel);
+ const advanced=installWorkspaceDetails('配色・色域','colorBox',numbers);
+ advanced.body.append(colorScreen.querySelector('.c04-color-harmony')!);
  showColor.title=showColor.ariaLabel='色相環';showColor.innerHTML='<svg viewBox="0 0 24 24" class="ui-icon" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="4" fill="none"/></svg>';
  showPalette.title=showPalette.ariaLabel='パレット';showPalette.innerHTML=icon('color');
  const orbitPicker=id<HTMLElement>('colorOrbitPicker');
@@ -134,7 +137,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   const displayS=hsv.v<=1e-7?saturationMemory:hsv.s;
   document.getElementById('colorPage')?.style.setProperty('--current-paint-color',hex(c));
   previous.style.backgroundColor=hex(state.previous);
-  previous.title=previous.ariaLabel='変更前の色 '+hex(state.previous);
+  previous.title=previous.ariaLabel=(uiLocale()==='en-US'?'Swap with previous color ':'直前の色と入れ替える ')+hex(state.previous);
   current.style.backgroundColor=hex(c);code.textContent=hex(c);
   const hueIndex=hueLimits.findIndex(limit=>hsv.h<limit);
   const en=uiLocale()==='en-US';
@@ -324,7 +327,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   }
  };
  swipe(modelTabs,modelHandlers,true);swipe(channels,modelHandlers,true);
- const channelDef=(format:typeof model=model)=>format==='RGB'?[['R','R',255],['G','G',255],['B','B',255]] as const:format==='HSL'?[['H','色相',360],['S','鮮やかさ',100],['L','明るさ',100]] as const:[['H','色相',360],['S','鮮やかさ',100],['V','明るさ',100]] as const;
+ const channelDef=(format:typeof model=model)=>format==='RGB'?[['R','R',255],['G','G',255],['B','B',255]] as const:format==='HSL'?[['H','色相',360],['S','彩度',100],['L','明るさ',100]] as const:[['H','色相',360],['S','彩度',100],['V','明るさ',100]] as const;
  const values=(format:typeof model=model)=>{const c=state.current,hsv=rgbToHsv(c),hsl=rgbToHsl(c);return format==='RGB'?[c.r*255,c.g*255,c.b*255]:format==='HSL'?[hsl.h,hsl.s*100,hsl.l*100]:[hueMemory,(hsv.v<=1e-7?saturationMemory:hsv.s)*100,hsv.v*100];};
  function previewValue(index:number,value:number){
   if(!Number.isFinite(value))return false;const defs=channelDef();if(value<0||value>defs[index]![2])return false;
@@ -467,6 +470,6 @@ hexField=id<HTMLInputElement>('colorHex'),
  });
  window.addEventListener('illustro:language-change',reflect);
  renderChannels();reflect();renderCollections();
- const abandonGamut=installGamutPicker(id('colorBoxBody'),state);
+ const abandonGamut=installGamutPicker(advanced.body,state);
  return {destroy:()=>{window.removeEventListener('illustro:language-change',reflect);unsubscribe();abandonGamut();orbit.destroy();harmony.destroy();},showTab:(n:number)=>{selectScreen(n>=2?'palette':'color');if(n===1)selectModel('RGB');}};
 }

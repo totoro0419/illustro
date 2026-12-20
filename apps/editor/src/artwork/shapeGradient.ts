@@ -1,3 +1,4 @@
+import {toolDetails} from '../ui/toolDetails';
 import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {mapArtworkPoint,inverseArtworkAffine,validateEditableArtwork,type ArtPoint,type EditableGradient,type EditablePath,type GradientStop,type LayerId,type LayerMask} from '@illustro/core';
@@ -380,6 +381,8 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   const type=selectField(controls,'描くもの',[
     ['shape','図形'],['gradient','グラデーション']
   ] as const);
+  const stopDetails=document.createElement('div');
+  const swatches=document.createElement('div');swatches.className='stop-colors';
   const shapeFields=document.createElement('div');shapeFields.className='shape-gradient-fields';
   const gradientFields=document.createElement('div');gradientFields.className='shape-gradient-fields';
   controls.append(shapeFields,gradientFields);
@@ -394,12 +397,20 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   const radius=numberField(shapeFields,'角の丸み（px）',24,0,4096,.5);
   const sides=numberField(shapeFields,'角の数',6,3,64);
   const stroke=document.createElement('input');stroke.type='color';labelledField(shapeFields,'線の色',stroke);
-  const fill=document.createElement('input');fill.type='color';fill.value='#faac49';labelledField(shapeFields,'内側の色',fill);
-  const filled=document.createElement('input');filled.type='checkbox';labelledField(shapeFields,'内側を塗る',filled);
+  const fill=document.createElement('input');fill.type='color';fill.value='#faac49';labelledField(shapeFields,'塗り色',fill);
+  const filled=document.createElement('input');filled.type='checkbox';labelledField(shapeFields,'塗り',filled);
   const closed=document.createElement('input');closed.type='checkbox';labelledField(shapeFields,'道筋を閉じる',closed);
-  const square=document.createElement('input');square.type='checkbox';labelledField(shapeFields,'縦と横の長さをそろえる',square);
+  const square=document.createElement('input');square.type='checkbox';labelledField(shapeFields,'縦横比 1:1',square);
+  const outlined=document.createElement('input');outlined.type='checkbox';outlined.checked=true;
+  labelledField(shapeFields,'線',outlined);
+  const syncPaint=()=>{
+    stroke.parentElement!.hidden=width.parentElement!.hidden=!outlined.checked;
+    fill.parentElement!.hidden=!filled.checked;
+  };
+  outlined.onchange=()=>{if(!outlined.checked)filled.checked=true;syncPaint();};
+  filled.onchange=()=>{if(!filled.checked)outlined.checked=true;syncPaint();};
   gradientFields.append(button('色の並びを反転',()=>{
-    stops=reverseGradientStops(stops);
+    draft.mark();stops=reverseGradientStops(stops);
     redrawStops();void refresh();
   },status));
   const mode=selectField(gradientFields,'広がり方',[
@@ -475,14 +486,14 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     });
   }
   let editedTransform:EditablePath['transform'];
-  function data(follow=applied.checked){
-    const [x,y,endX,endY]=coordinateValues;
+  function data(follow=applied.checked,bounds?:[ArtPoint,ArtPoint]){
+    const [x,y,endX,endY]=bounds?shapeAnchorFieldValues(bounds):coordinateValues;
     const start={x:x??0,y:y??0},end={x:endX??0,y:endY??0};
     if(type.value==='gradient')return validateEditableArtwork({kind:'gradient',mode:mode.value,start,end,stops,
       ...(spread.value==='pad'?{}:{spread:spread.value}),
       ...(radialRatio.valueAsNumber===100?{}:{radialRatio:radialRatio.valueAsNumber/100}),
       ...(follow?{follow:getBoundary()}:{})}) as EditableGradient;
-    let result=points.length>=2?[...points]:[start,end];
+    let result=bounds?[...bounds]:points.length>=2?[...points]:[start,end];
     result[0]={...result[0],...start};
     result[result.length-1]={...result.at(-1),...end};
     if(square.checked&&(shape.value==='rectangle'||shape.value==='ellipse')){
@@ -493,7 +504,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     if(shape.value==='rounded')result=roundedRectanglePoints(start,result.at(-1)!,radius.valueAsNumber);
     if(shape.value==='polygon')result=regularPolygonPoints(start,result.at(-1)!,sides.valueAsNumber);
     return validateEditableArtwork({...(editedTransform?{transform:editedTransform}:{}),kind:'path',shape:shapeKind,points:result,
-      closed:shape.value==='rounded'||shape.value==='polygon'||closed.checked,lineStyle,stroke:stroke.value,fill:filled.checked?fill.value:null,width:width.valueAsNumber,
+      closed:shape.value==='rounded'||shape.value==='polygon'||closed.checked,lineStyle,stroke:stroke.value,fill:filled.checked?fill.value:null,width:outlined.checked?width.valueAsNumber:0,
       ...(editedOpacity===undefined?{}:{opacity:editedOpacity}),
       ...(originalStrokeLayer?{originalStrokeLayer}:{})}) as EditablePath;
   }
@@ -567,13 +578,13 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     }finally{liveRunning=false;liveAbort=null;liveStartedAt=-1;}
   }
   /** Show editable points on the actual canvas; the drawing engine owns the live drag outline. */
-  function editOnCanvas(){
+  function editOnCanvas(convert=false){
     const current=api.context();
     if(!current||current.drawing!==draftDrawing)throw Error('作品を開き直したため、編集をやり直してください。');
     stopHandles();
     // A generated preset must become editable path points before the first handle drag;
     // otherwise each preview would regenerate the preset and discard edited vertices.
-    if(type.value==='shape'&&(shape.value==='rounded'||shape.value==='polygon')){
+    if(convert&&type.value==='shape'&&(shape.value==='rounded'||shape.value==='polygon')){
       const generated=data();
       if(generated.kind==='path'){
         shape.value=generated.shape;
@@ -593,6 +604,12 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         {point:end,change:point=>setPoints([start,point]),
         preview:point=>({...content,end:point})});
       edges.push([0,1]);
+    }else if(!editing&&['rounded','polygon','rectangle','ellipse'].includes(shape.value)){
+      const a=points[0]!,b=points.at(-1)!;
+      for(const [index,point] of [a,b].entries()){
+        const bounds=(next:ArtPoint):[ArtPoint,ArtPoint]=>index?[a,next]:[next,b];
+        edits.push({point,change:next=>setPoints(bounds(next)),preview:next=>data(undefined,bounds(next))});
+      }
     }else{
       if(content.points.length>128)throw Error('編集点が128個を超えています。必要な点を減らしてから調整してください。');
       for(const [index,point] of content.points.entries()){
@@ -624,12 +641,14 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         status.textContent='編集点の移動を取り消しました。';
       },
       pointEdit:{points:edits.map(item=>mapArtworkPoint(item.point,content.kind==='path'?content.transform:undefined)),edges,closed:false,
-        ...(content.kind==='gradient'?{segment:(start:ArtPoint,end:ArtPoint,finish:boolean)=>{
+        ...(content.kind==='gradient'||!editing?{segment:(start:ArtPoint,end:ArtPoint,finish:boolean)=>{
           if(Math.hypot(end.x-start.x,end.y-start.y)<.01)return;
+          if(content.kind==='path'&&['rounded','polygon'].includes(shape.value)&&
+             (Math.abs(end.x-start.x)<.01||Math.abs(end.y-start.y)<.01))return;
           if(finish){
             stopHandles();draft.mark();setPoints([start,end]);void refresh();editOnCanvas();
           }else{
-            livePending={content:{...content,start,end},mask:getMask(),context:current,version:++liveVersion,replacement:editing};
+            livePending={content:data(undefined,[start,end]),mask:getMask(),context:current,version:++liveVersion,replacement:editing};
             void pumpLive();
           }
         }}:{}),
@@ -653,10 +672,11 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
           editOnCanvas();
         }}});
     editingHandles=true;
-    status.textContent='丸い編集点を直接ドラッグできます。編集を終えると作品に反映します。';
+    status.textContent='';
   }
   function redrawStops(){
-    stopsArea.replaceChildren();
+    stopsArea.replaceChildren();stopDetails.replaceChildren();swatches.replaceChildren();
+    stopsArea.hidden=type.value!=='gradient';
     if(type.value!=='gradient')return;
     // Color bar with draggable stop markers, including touch / pen input.
     const bar=document.createElement('div');
@@ -678,7 +698,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       const setPosition=(at:number):boolean=>{
         if(stops[index]!.at===at)return false;
         stops[index]={...stops[index]!,at};
-        const field=stopsArea.querySelectorAll<HTMLInputElement>('input[data-stop-position]')[index];
+        const field=stopDetails.querySelectorAll<HTMLInputElement>('input[data-stop-position]')[index];
         if(field)field.value=String(Math.round(at*1000)/10);
         updateMarkers();updateBar();
         return true;
@@ -696,7 +716,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       marker.onpointermove=event=>{if(dragging===event.pointerId)move(event.clientX);};
       const finish=(event:PointerEvent)=>{
         if(dragging!==event.pointerId)return;
-        move(event.clientX);dragging=null;
+        move(event.clientX);dragging=null;if(stops[index]!.at!==positionBeforeDrag)draft.mark();
         if(marker.hasPointerCapture(event.pointerId))marker.releasePointerCapture(event.pointerId);
         void refresh();
       };
@@ -716,16 +736,17 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       marker.onkeydown=event=>{
         const at=gradientStopKeyboardPosition(stops[index]!.at,event.key,event.shiftKey);
         if(at===null)return;
-        event.preventDefault();setPosition(at);void refresh();
+        event.preventDefault();if(setPosition(at))draft.mark();void refresh();
       };
       markers.push(marker);bar.append(marker);
     }
-    updateMarkers();stopsArea.append(bar);
+    updateMarkers();stopsArea.append(bar,swatches);
     for(const [index,stop] of stops.entries()){
       const row=document.createElement('div');row.className='c06-clipboard-grid';
       const position=numberField(row,'位置（%）',stop.at*100,0,100,.1);
       position.dataset.stopPosition=String(index);
-      const color=document.createElement('input');color.type='color';color.value=stop.color;labelledField(row,'色',color);
+      const color=document.createElement('input');color.type='color';color.value=stop.color;color.ariaLabel=color.title='色 '+(index+1);swatches.append(color);
+      color.onchange=()=>row.dispatchEvent(new Event('change',{bubbles:true}));
       const opacity=numberField(row,'不透明度（%）',stop.opacity*100,0,100,.1);
       const midpoint=numberField(row,'次の色との中間（%）',stop.midpoint*100,1,99,.1);
       row.onchange=()=>{
@@ -738,10 +759,12 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         markers[index]!.style.background=gradientStopSwatchBackground(stops[index]!);updateMarkers();updateBar();
         void refresh();
       };
-      if(stops.length>2)row.append(button('色を外す',()=>{stops.splice(index,1);redrawStops();void refresh();},status));
-      stopsArea.append(row);
+      if(stops.length>2)row.append(button('色を外す',()=>{draft.mark();stops.splice(index,1);redrawStops();void refresh();},status));
+      const name=document.createElement('strong');name.textContent='色 '+(index+1);
+      stopDetails.append(name,row);
     }
-    if(stops.length<64)stopsArea.append(button('色を追加',()=>{
+    if(stops.length<64)swatches.append(button('色を追加',()=>{
+      draft.mark();
       stops.push({at:.5,color:'#ffffff',opacity:1,midpoint:.5});redrawStops();void refresh();
     },status));
   }
@@ -776,7 +799,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         applyShapePreviewMask(pixels,size.mask,current.width,current.height,outputWidth,outputHeight);
         if(id===previewId){
           paintPreview(preview,pixels,outputWidth,outputHeight);
-          if(editingHandles&&type.value==='gradient')current.drawing.showArtworkPreview(new ImageData(pixels,outputWidth,outputHeight),false,editing??null);
+          if(editingHandles)current.drawing.showArtworkPreview(new ImageData(pixels,outputWidth,outputHeight),false,editing??null);
         }
       }catch(error){if(id===previewId){
         preview.hidden=true;status.textContent=error instanceof Error?error.message:String(error);
@@ -792,7 +815,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     draftDrawing=current.drawing;draftMask=current.selectionMask();savedBoundary=undefined;loadBoundaries();
     applied.checked=false;view.value='normal';
     setPoints([{x:current.width*.22,y:current.height*.25},{x:current.width*.78,y:current.height*.75}]);
-    status.textContent='新しいレイヤーに作ります。';void refresh();
+    status.textContent='';void refresh();
   }
   for(const kind of ['shape','gradient'])panel.addEventListener('studio:'+kind,event=>{
     if(!api.context())return;
@@ -808,22 +831,45 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       updateFields();editOnCanvas();
     }catch(e){status.textContent=e instanceof Error?e.message:String(e);}
   });
-  function updateFields(){shapeFields.hidden=type.value!=='shape';gradientFields.hidden=type.value!=='gradient';shape.onchange?.(new Event('change'));mode.onchange?.(new Event('change'));redrawStops();}
+  const choices=document.createElement('div');choices.className='shape-choices';
+  const paths=['M3 5H21V19H3Z','M8 5H16Q21 5 21 10V14Q21 19 16 19H8Q3 19 3 14V10Q3 5 8 5Z','M12 2L22 10L18 21H6L2 10Z','M3 12A9 7 0 1 0 21 12A9 7 0 1 0 3 12','M3 19L9 6L15 16L21 5','M3 19C4 1 20 23 21 5'];
+  for(const [index,option] of Array.from(shape.options).entries()){
+    const item=document.createElement('button');item.type='button';item.ariaLabel=item.title=option.text;
+    item.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"><path d="'+paths[index]+'"/></svg>';
+    item.onclick=()=>{if(shape.value===option.value)return;shape.value=option.value;shape.dispatchEvent(new Event('change',{bubbles:true}));};
+    choices.append(item);
+  }
+  shape.parentElement!.hidden=true;shape.parentElement!.before(choices);
+  const shapeOptions=document.createElement('div'),gradientOptions=document.createElement('div');
+  shapeOptions.append(output.parentElement!);
+  gradientOptions.append(spread.parentElement!,radialRatio.parentElement!,followFields,stopDetails);
+  function updateFields(){
+    shapeOptions.hidden=shapeFields.hidden=type.value!=='shape';
+    gradientOptions.hidden=gradientFields.hidden=type.value!=='gradient';
+    shape.onchange?.(new Event('change'));
+    mode.onchange?.(new Event('change'));
+    redrawStops();
+  }
   shape.onchange=()=>{
+    Array.from(choices.children).forEach((item,i)=>item.setAttribute('aria-pressed',String(shape.selectedIndex===i)));
+    syncPaint();
+    square.parentElement!.hidden=!['rectangle','ellipse'].includes(shape.value);
+    closed.parentElement!.hidden=!['polyline','bezier'].includes(shape.value);
     radius.parentElement!.hidden=shape.value!=='rounded';
     sides.parentElement!.hidden=shape.value!=='polygon';
     if(shape.value==='rounded'||shape.value==='polygon')closed.checked=true;
   };
-  type.onchange=()=>{reset();updateFields();};
+  type.onchange=()=>{reset();updateFields();editOnCanvas();};
   boundary.onchange=()=>{applied.checked=false;view.value='follow';};
   applied.onchange=()=>{view.value=applied.checked?'follow':'normal';};
-  controls.addEventListener('change',()=>{
+  const changeFields=()=>{
     draft.mark();if(editingHandles){try{editOnCanvas();}catch(error){status.textContent=String(error);stopHandles();}}
     void refresh();
-  });
+  };
+  controls.addEventListener('change',changeFields);
   tools.append(
-    button('新しく作る',reset,status),
-    button('キャンバスで形や向きを指定',()=>{
+    button('新規',async()=>{await draft.finish();reset();editOnCanvas();},status),
+    button('軌跡で指定',()=>{
       const current=api.context();
       if(!current)throw Error('作品を開いてください。');
       stopHandles();
@@ -840,8 +886,8 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         void refresh();
       });
     },status),
-    button('選んだレイヤーを編集',()=>{
-      stopHandles();
+    button('選択層を編集',async()=>{
+      await draft.finish();stopHandles();
       const current=api.context(),selected=current?.selected.content;
       if(!current||!selected||selected.kind==='text')throw Error('図形かグラデーションのレイヤーを選んでください。');
       if(selected.kind==='path'&&selected.fillRuns)throw Error('複数色の文字輪郭は「ベクター線・点の編集」で点や色を調整してください。');
@@ -859,14 +905,14 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         type.value='shape';shape.value=selected.shape==='freehand'?'polyline':selected.shape;
         stroke.value=selected.stroke;filled.checked=!!selected.fill;lineStyle=selected.lineStyle??'solid';
         if(selected.fill)fill.value=selected.fill;
-        closed.checked=selected.closed;width.value=String(selected.width);square.checked=false;
+        closed.checked=selected.closed;outlined.checked=selected.width>0;width.value=String(selected.width||8);square.checked=false;
         setPoints(selected.points);
       }
-      status.textContent=current.selected.name+'を編集します。';updateFields();void refresh();
+      updateFields();editOnCanvas();void refresh();
     },status),
-    button('キャンバスで編集点を動かす',()=>editOnCanvas(),status),
-    button('編集点の操作を終了',async()=>{await draft.finish();stopHandles();status.textContent='キャンバス上の編集点を閉じました。';},status),
-    toolConfirmation(button('変更を取り消す',()=>{
+    button('編集点を動かす',()=>editOnCanvas(true),status),
+    toolConfirmation(button('確定',async()=>{if(editingHandles)draft.mark();await draft.finish();stopHandles();},status),'apply'),
+    toolConfirmation(button('取消',()=>{
       draft.cancel();stopHandles();
       ++previewId;editing=undefined;editingMask=null;points=[];draftDrawing=undefined;draftMask=null;
       preview.hidden=true;panel.open=false;status.textContent='変更を取り消しました。';
@@ -874,11 +920,20 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   );
   stopsArea.addEventListener('input',()=>draft.mark());
   stopsArea.addEventListener('change',()=>draft.mark());
-  stopsArea.addEventListener('click',e=>{if((e.target as Element).closest('button'))draft.mark();});
+
   panel.ontoggle=()=>{
     if(!panel.open){stopHandles();++previewId;previewAbort?.abort();}
     else if(api.context()&&(!points.length||draftDrawing!==api.context()?.drawing))reset();
   };
   updateFields();
-  panel.append(heading,controls,tools,stopsArea,preview,status);host.append(panel);
+  panel.append(heading,controls,tools,status,preview);host.append(panel);
+  gradientFields.prepend(stopsArea);
+  const [create,trace,edit,pointsButton,apply,cancel]=Array.from(tools.children) as HTMLButtonElement[];
+  const page=toolDetails(panel,'座標・描画設定',shapeOptions,gradientOptions,...coords.map(c=>c.parentElement!),trace!,pointsButton!);
+  page.bar.prepend(create!,cancel!,apply!);
+  page.body.addEventListener('change',changeFields);
+  tools.prepend(edit!);
+  shapeFields.classList.add('shape-basic');
+  shapeFields.prepend(choices,outlined.parentElement!,stroke.parentElement!,filled.parentElement!,fill.parentElement!,width.parentElement!);
+  for(const kind of ['shape','gradient'])panel.addEventListener('studio:'+kind,page.close);
 }

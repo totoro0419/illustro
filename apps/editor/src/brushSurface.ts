@@ -1059,7 +1059,7 @@ export class BrushSurface{
           return dot;
         }));
       }
-      const edges=gesture.pointEdit.edges;
+      const edges=segment?undefined:gesture.pointEdit.edges;
       const outline=edges?edges.map(([a,b])=>{
         const start=points[a]!,end=points[b]!;
         return 'M'+start.x+' '+start.y+'L'+end.x+' '+end.y;

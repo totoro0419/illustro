@@ -1,3 +1,4 @@
+import {toolDetails} from '../ui/toolDetails';
 import {dragPreview} from './dragPreview';
 import {directTouch} from './directTouch';
 import {editSession} from '../ui/editSession';
@@ -751,6 +752,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         (liquify&&!['mode','interpolation','radius','strength'].includes(key));
     }
     start.disabled=busy||!!source;target.disabled=busy||!!source;cancel.disabled=!source||busy;
+    apply.disabled=busy||!source||!draft.dirty();
     panel.toggleAttribute('data-transform-active',!!source);
     panel.setAttribute('aria-busy',String(busy));
     back.disabled=!source||busy||!undo.length;forward.disabled=!source||busy||!redo.length;
@@ -884,11 +886,15 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   originalActions.append(openOriginal,undoOriginal,redoOriginal,newAbove,toggleEffect,removeEffect,bakeButton);
   original.append(originalTitle,originalActions,originalCanvas);
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
-  confirmation.append(cancel);
+  const apply=toolConfirmation(button('確定',async()=>{if(!busy)await draft.finish();}),'apply');
+  confirmation.append(cancel,apply);
   tools.append(direct,vanishing,flipX,flipY,back,forward);
   for(const section of [controls,tools,confirmation])section.classList.add('transform-active-only');
   panel.append(summary,target,start,status,controls,snapFields,cornerFields,meshFields,liquifyFields,
     tools,comparison,preview,original,confirmation);host.append(panel);
+  const more=toolDetails(panel,'座標・補間・吸着',precise,snapFields,cornerFields,original);
+  precise.open=true;heading.hidden=true;
+  more.bar.prepend(confirmation);
   panel.addEventListener('illustro:open-layer-settings',()=>{
     // A panel can remain open while the user selects another layer.
     // Never reuse the previous layer's preview and commit callback.

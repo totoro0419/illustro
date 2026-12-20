@@ -1,3 +1,4 @@
+import {toolDetails} from '../ui/toolDetails';
 import {disclosure} from '../ui/progressive';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {appConfirm,appPrompt} from '../ui/appDialogs';
@@ -9,7 +10,7 @@ import {applyTextSelectionStyle,layoutStyledText,rebaseTextStyles,textCanvasFont
 import {button,labelledField,locate,numberField,paintPreview,selectField,type ArtworkActions} from './tools';
 
 export function installTextPanel(host:HTMLElement,api:ArtworkActions){
-  const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.studioPanel='text';
+  const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.studioPanel=panel.dataset.toolPanel='text';
   const title=document.createElement('summary');title.textContent='文字';
   const controls=document.createElement('div'),actions=document.createElement('div');
   controls.className=actions.className='c06-clipboard-grid';
@@ -150,7 +151,7 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
     color.value=context.color;direction.value='horizontal';align.value='left';
     size.value='48';spacing.value='0';lineHeight.value='1.25';boxWidth.value='0';boxHeight.value='0';systemFont.value='sans-serif';
     compatibility.textContent='';previewRequest++;preview.hidden=true;originalPreview.hidden=true;previewCaption.textContent='';
-    status.textContent='新しい文字を入力してください。';
+    status.textContent='';
   }
   function selectedText(){
     const layer=api.context()?.selected;
@@ -276,4 +277,13 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
     void refreshFonts().catch(error=>{status.textContent=error instanceof Error?error.message:String(error);});
   };
   panel.append(title,controls,compatibility,actions,file,overflowWarning,originalPreview,preview,previewCaption,missing,status);host.append(panel);
+  const [create,edit,place,load,apply,cancel]=Array.from(actions.children) as HTMLElement[];
+  const more=toolDetails(panel,'文字の詳細',layout!,partial,load!,embed.parentElement!,actions);
+  more.body.addEventListener('change',schedulePreview);
+  create!.textContent='新規';edit!.textContent='再編集';place!.textContent='配置';
+  apply!.textContent='確定';cancel!.textContent='取消';
+  more.bar.prepend(create!,cancel!,apply!);
+  controls.classList.add('text-basic');
+  controls.prepend(text.parentElement!,family.parentElement!,systemFont.parentElement!,size.parentElement!,color.parentElement!);
+  controls.append(edit!,place!);
 }
