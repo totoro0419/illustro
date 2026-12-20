@@ -171,7 +171,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     const direction=document.body.classList.contains('workspace-left-handed')?-1:1;
     const rect=rightDock.getBoundingClientRect(),tabs=rightDock.querySelector('.workspace-tabs')?.getBoundingClientRect();
     const distance=compact.matches?rect.width:Math.max(0,rect.width-(tabs?.width??0));
-    const motion=rightDock.animate([{transform:'translateX(0px)',opacity:1},{transform:'translateX('+direction*distance+'px)',opacity:compact.matches?0:1}],{duration:175,easing:'cubic-bezier(.22,.7,.24,1)',fill:'forwards'});
+    const sheet=compact.matches&&matchMedia('(max-width:679px) and (min-height:501px), (max-width:559px)').matches;
+    const motion=rightDock.animate([{transform:'translate(0,0)',opacity:1},{transform:sheet?'translateY(100%)':'translateX('+direction*distance+'px)',opacity:compact.matches?0:1}],{duration:175,easing:'cubic-bezier(.22,.7,.24,1)',fill:'forwards'});
     // A departing sheet must not swallow a stroke or accept a second click.
     closeMotion=motion;rightDock.inert=true;
     motion.onfinish=()=>{if(closeMotion!==motion)return;closeMotion=null;finish();motion.cancel();};

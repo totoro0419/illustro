@@ -1,0 +1,100 @@
+#handBar,#sheetGrip,#toolExtras{display:none}
+body.studio #app #toolShelf .tool-button{border:0!important;box-shadow:none!important;border-radius:0!important;background:transparent!important;position:relative}
+body.studio #app #toolShelf .tool-button[aria-pressed=true]{color:var(--a-focus)!important}
+body.studio #app #toolShelf .tool-button[aria-pressed=true]::after{content:"";position:absolute;inset:auto 26% 0;height:2px;background:currentColor}
+body.studio #app #layerPage .layer-properties{grid-template-columns:minmax(0,1fr);gap:3px}
+body.studio #app #layerPage .layer-properties>label{white-space:nowrap;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+body.studio #app #layerPage #closeLayerPage{display:none}
+body.studio #app #rightDock .workspace-tabs button{min-height:42px}
+body.studio #app #rightDock .workspace-tabs{overflow-y:auto;scrollbar-width:none}
+body.studio #app #toolShelf .tool-caption{display:none!important}
+body.studio #app #toolShelf .ui-icon{width:23px;height:23px}
+body.studio #app #toolShelf button{min-height:46px;height:46px;flex:none;justify-content:center}
+body.studio #app .drawing-controls :is(.drawing-size,.drawing-opacity){order:0;flex:1 1 164px;min-width:112px;max-width:245px}
+body.studio #app .drawing-controls #studioBrush{order:-1}
+body.studio #app .drawing-controls #studioStroke{order:1}
+body.studio #app .drawing-controls #studioContext{order:3}
+body.studio #app .drawing-controls #studioContext:not([hidden]){overflow-x:auto;min-width:0;scrollbar-width:thin}
+body.studio #app .drawing-controls #studioContext button{min-height:44px}
+body.studio #app .drawing-controls:not(.studio-alternate) #studioContext button span{display:none}
+@media(min-width:680px) and (min-height:501px){
+ body.studio.workspace-sheet:not(.illustro-focus-mode){--studio-history:240px;--studio-compact-dock:clamp(314px,40vw,364px)}
+ body.studio.workspace-sheet:not(.illustro-focus-mode) #app #rightDock.open{top:var(--top);bottom:var(--bottom);height:auto;max-height:none}
+ body.studio #app #toolShelf{gap:1px}
+ body.studio #app #toolShelf .tool-button{width:100%}
+ body.studio #app .drawing-controls #studioBrush{max-width:100px}
+}
+@media(min-width:680px) and (max-width:960px){
+ body.studio #app .drawing-controls :is(#studioStroke,#studioBrush) span{display:none!important}
+ body.studio #app>.drawing-controls:not(.studio-alternate) #studioContext{flex:none}
+ body.studio #app>.drawing-controls:not(.studio-alternate) #studioContext button{padding:3px;min-width:34px}
+}
+@media(max-width:679px),(max-height:500px){
+ body.studio:not(.illustro-focus-mode){--rail:0px;--top:48px;--hand:calc(52px + env(safe-area-inset-bottom,0px));--bottom:calc(56px + var(--hand));--studio-history:0px}
+ body.studio:not(.illustro-focus-mode) #app>.topbar{gap:0;padding:0 3px}
+ body.studio #app>.topbar #fileActionsOpen{min-width:0;max-width:none;flex:1 1 0;padding:0 3px;grid-template-columns:minmax(0,1fr)}
+ body.studio #app>.topbar #fileActionsOpen svg,body.studio #app>.topbar #studioSettings span,body.studio #app>.topbar #save span{display:none}
+ body.studio #app>.topbar #studioTarget{flex:0 0 auto;gap:0}
+ body.studio #app>.topbar :is(#home,#save,#quickRingToggle,#studioSettings,#studioTarget button){width:clamp(39px,11.5vw,48px);min-width:0;height:46px;padding:0;flex:none}
+ body.studio #app>.topbar #studioTarget #viewActionsOpen{width:56px}
+ body.studio #app>.topbar #studioTarget #studioPanels{display:none}
+ body.studio #app>.fixed-workspace-actions{display:none!important}
+ body.studio:not(.illustro-focus-mode) #app>main#canvasArea{margin-inline:0;width:100%;height:calc(100dvh - var(--top) - var(--bottom))}
+ body.studio:not(.illustro-focus-mode) #app>.drawing-controls{left:0!important;right:0!important;width:auto;bottom:var(--hand);height:56px;padding:0 6px;gap:4px}
+ body.studio #app>.drawing-controls:not(.studio-alternate) #studioContext{display:none}
+ body.studio #app>.drawing-controls #studioStroke span{display:none}
+ body.studio #app>.drawing-controls #studioStroke{width:42px}
+ body.studio:not(.illustro-focus-mode) #app>#handBar{
+   position:fixed;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));z-index:12;
+   left:0;right:0;bottom:0;height:var(--hand);padding-bottom:env(safe-area-inset-bottom,0px);
+   background:var(--a-surface);border-top:1px solid var(--a-border);box-sizing:border-box
+ }
+ #app #handBar button{display:flex;align-items:center;justify-content:center;background:transparent;color:var(--a-text);min-width:0;padding:0;border:none;box-shadow:none;border-radius:0;position:relative}
+ #app #handBar button:disabled{opacity:.33}
+ #app #handBar button:active,#app #handBar #handTools{color:var(--a-focus)}
+ #app #handBar button span{display:none}
+ #app #handBar svg{width:23px;height:23px}
+ #handTools i{width:0;height:0;border:3px solid transparent;border-bottom-color:currentColor;border-right-color:currentColor;position:absolute;right:15%;bottom:22%}
+ #app #handBar .current-color{display:block;width:26px;height:26px;border-radius:50%}
+ #app #handBar #studioLayerThumb{width:28px;height:28px}
+ body.studio #app #toolShelf:not(.revealed){display:none!important}
+ body.studio:not(.illustro-focus-mode) #app #toolShelf.revealed{
+   display:grid!important;position:fixed;inset:auto 0 var(--hand);width:auto;max-width:none;max-height:calc(100dvh - var(--hand) - var(--top));
+   grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:auto;gap:4px;padding:10px 5px;overflow:auto;z-index:19;background:var(--a-surface);border-top:1px solid var(--a-border);touch-action:pan-y
+ }
+ body.studio #app #toolShelf.revealed button{position:relative;inset:auto;width:100%;max-width:none;height:60px;margin:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:0;min-width:0}
+ body.studio #app #toolShelf.revealed .tool-caption{display:block!important;max-width:100%;font-size:11px;white-space:nowrap}
+ #app #toolExtras:not([hidden]){display:contents}
+ #app #toolExtras button{font-size:11px}
+ body.studio.workspace-sheet:not(.illustro-focus-mode) #app #rightDock.open{
+   inset:auto 0 var(--hand);width:100%!important;max-width:none!important;height:min(59dvh,580px);max-height:calc(100dvh - var(--top) - var(--hand));padding-top:24px;box-sizing:border-box;z-index:16
+ }
+ body.studio #app #rightDock.open.tallSheet{height:calc(100dvh - var(--top) - var(--hand))!important}
+ body.studio #app #rightDock.open>.workspace-tabs{display:none!important}
+ body.studio #app #rightDock.open #closeLayerPage{display:flex}
+ #app #rightDock.open #sheetGrip{position:absolute;display:flex;align-items:center;justify-content:center;inset:0 0 auto;height:24px;min-height:0;width:100%;border:0;background:transparent;touch-action:none;padding:0}
+ #sheetGrip::before{content:"";width:44px;height:4px;border-radius:2px;background:var(--a-subtle);opacity:.6}
+}
+@media(max-height:500px) and (min-width:560px){
+ body.studio:not(.illustro-focus-mode){--hand:0px;--bottom:48px;--top:44px;--rail:50px}
+ body.studio:not(.illustro-focus-mode) #app>#handBar{inset:0 auto 0 0;height:100dvh;width:50px;grid-template-columns:1fr;grid-template-rows:repeat(7,minmax(0,1fr));z-index:21}
+ body.studio:not(.illustro-focus-mode) #app>.topbar{padding-left:54px}
+ body.studio:not(.illustro-focus-mode) #app>main#canvasArea{margin-left:50px;width:calc(100% - 50px)}
+ body.studio:not(.illustro-focus-mode) #app>.drawing-controls{left:50px!important;height:48px}
+ body.studio:not(.illustro-focus-mode) #app #toolShelf.revealed{left:50px;grid-template-columns:repeat(6,minmax(0,1fr))}
+ body.studio.workspace-sheet:not(.illustro-focus-mode) #app #rightDock.open{left:auto;right:0;width:min(390px,65vw)!important;height:calc(100dvh - var(--top))}
+}
+#sheetClose{display:none}
+@media(max-width:679px),(max-height:500px){
+ body.studio #app #rightDock.open#rightDock{padding-top:36px}
+ body.studio #app #rightDock.open #closeLayerPage{display:none}
+ #app #rightDock.open #sheetGrip{height:36px;inset-inline:44px;width:auto}
+ #app #rightDock.open #sheetClose{display:grid;place-items:center;position:absolute;top:0;right:0;width:44px;height:36px;min-height:0;border:none;background:transparent;box-shadow:none;color:var(--a-text)}
+ #app #handBar #studioBrush::after{content:"";position:absolute;width:17px;height:2px;background:currentColor;bottom:14%;transform:rotate(-9deg);border-radius:60%}
+ body.studio #app #toolShelf.revealed :is(#toolExtras button,#allFeatures){background:none;box-shadow:none;border:0;border-radius:0}
+ body.studio #app>.drawing-controls :is(.drawing-size,.drawing-opacity){gap:0;align-content:center}
+ body.studio #app>.drawing-controls .workspace-range-header{height:25px}
+ body.studio #app>.drawing-controls input[type=range]{height:21px}
+ body.studio #app #studioLayerTarget:not([hidden]) #studioLayerThumb:not([hidden])~svg{display:none}
+ body.studio #app #handBar #studioBrush svg{transform:translateY(-2px)}
+}

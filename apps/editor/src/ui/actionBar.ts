@@ -1,6 +1,8 @@
+import {installAdaptive} from './adaptive';
 import {icon,type IconName} from './icons';
 import type {ShellControl} from './shellBehavior';
 import './actionBar.css';
+import './adaptive.css';
 import {installCornerActions} from './cornerActions';
 
 const el=(id:string)=>document.getElementById(id)!;
@@ -140,6 +142,7 @@ export function installActionBar(shell:ShellControl,api:{
    const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;commands.append(b);
  }
  shelf.append(commands,clear);shelf.hidden=true;canvas.prepend(shelf);
+ const adapt=installAdaptive(shell);
  let previous='';
  const render=()=>{
    const s=api.read();
@@ -181,7 +184,9 @@ export function installActionBar(shell:ShellControl,api:{
        }
      }
    }
+   adapt(s.tool);
  };
+
  let frame=0;
  const refresh=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;render();});};
  new MutationObserver(refresh).observe(el('rightDock'),{attributes:true,attributeFilter:['data-panel']});
