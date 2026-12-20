@@ -1,4 +1,5 @@
 import {CanonicalBuilder,cpuReference,type FoundationPreset} from '@illustro/brush-rt';
+import {icon} from './icons';
 import {installWorkspaceDetails} from './workspaceDetails';
 
 const width=116,height=36;
@@ -13,7 +14,33 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
   picker.closest('label')!.after(catalog,opener);
   picker.closest('label')!.setAttribute('hidden','');
   const search=basic.querySelector('details');
-  if(search)search.open=true;
+  const filter=document.getElementById('brushGroup') as HTMLSelectElement;
+  const filters=document.createElement('div');filters.className='presetFilters';
+  const hero=document.createElement('div');hero.className='brushHero';
+  const sampleView=document.createElement('canvas');sampleView.width=width;sampleView.height=height;
+  sampleView.setAttribute('aria-hidden','true');
+  const selectedName=document.createElement('span');
+  const fav=document.getElementById('brushFavorite')!;
+  const detailButton=document.createElement('button');detailButton.type='button';detailButton.ariaLabel=detailButton.title='ブラシ設定';
+  detailButton.innerHTML=icon('settings');detailButton.onclick=()=>opener.click();
+  const heroButton=document.createElement('button');heroButton.type='button';heroButton.append(sampleView,selectedName);
+  heroButton.onclick=()=>opener.click();hero.append(heroButton,fav,detailButton);
+  for(const [value,title] of [['all','すべて'],['favorites','お気に入り'],['recent','最近']] as const){
+    const b=document.createElement('button');b.type='button';b.textContent=title;b.dataset.group=value;
+    b.onclick=()=>{
+      const input=document.getElementById('brushSearch') as HTMLInputElement;
+      input.value='';filter.value=value;filter.dispatchEvent(new Event('change',{bubbles:true}));
+      catalog.scrollTop=0;
+    };
+    filters.append(b);
+  }
+  if(search){
+    search.open=false;
+    const find=document.createElement('button');find.type='button';find.innerHTML=icon('search');find.ariaLabel=find.title='検索・絞り込み';
+    find.onclick=()=>{search.open=!search.open;if(search.open)document.getElementById('brushSearch')?.focus({preventScroll:true});};
+    search.addEventListener('toggle',()=>find.ariaExpanded=String(search.open));
+    filters.append(find);catalog.before(hero,filters,search);
+  }
   // The detailed controls are direct siblings of .m10-presets, not children of it.
   const brushSettings=Array.from(basic.parentElement!.querySelectorAll<HTMLDetailsElement>(':scope > details.brush-disclosure'));
   for(const [index,disclosure] of brushSettings.entries()){
@@ -23,6 +50,30 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
   catalog.after(document.getElementById('force')!.closest('label')!);
   if(brushSettings[0] instanceof HTMLDetailsElement)brushSettings[0].open=true;
 
+  const first=brushSettings[0];
+  if(first){
+    const advanced=first.querySelector<HTMLElement>('#brushEditorAdvanced')!;
+    const sections=[...advanced.querySelectorAll<HTMLDetailsElement>(':scope > .brush-editor-section')];
+    const tabs=document.createElement('div');tabs.className='brushSections';tabs.ariaLabel='調整する項目';
+    const names=['基本','筆圧','入り抜き','先端','質感','補正','散布','動き','ペン・指'];
+    const pages=[first,...sections,...brushSettings.slice(1)];
+    const choose=(at:number)=>{
+      const sub=at>0&&at<=sections.length;
+      first.hidden=at!==0&&!sub;first.open=true;
+      first.classList.toggle('showSub',sub);
+      advanced.hidden=!sub;
+      for(const [idx,page] of pages.entries()){
+        if(idx){page.hidden=idx!==at;page.open=idx===at;}
+        tabs.children[idx]?.setAttribute('aria-pressed',String(at===idx));
+      }
+      settings.scrollTop=0;
+    };
+    for(const [idx,page] of pages.entries()){
+      const b=document.createElement('button');b.type='button';b.textContent=names[idx]??page.querySelector('summary')!.textContent;
+      b.title=page.querySelector('summary')!.textContent??'';b.onclick=()=>choose(idx);tabs.append(b);
+    }
+    settings.prepend(tabs);choose(0);
+  }
   const cache=new Map<FoundationPreset,ImageData>(),waiting=new Map<HTMLCanvasElement,FoundationPreset>();
   let idle=0;
   const queue=()=>{
@@ -57,6 +108,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
       const context=canvas.getContext('2d');
       if(!context)throw Error('見本を表示できません。');
       context.putImageData(image,0,0);
+      if(picker.value===preset.id)sampleView.getContext('2d')?.putImageData(image,0,0);
       sample?.removeAttribute('data-preview-pending');
       sample?.removeAttribute('data-preview-error');
       }catch{
@@ -78,6 +130,12 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
     queue();
   });
   function render(brushes:readonly FoundationPreset[]){
+    selectedName.textContent=picker.selectedOptions[0]?.textContent?.replace(/^選択中 · |^★ /,'')??'';
+    const selected=brushes.find(b=>b.id===picker.value);
+    const preview=selected&&cache.get(selected);
+    const ctx=sampleView.getContext('2d');
+    if(preview)ctx?.putImageData(preview,0,0);else ctx?.clearRect(0,0,width,height);
+    for(const b of filters.querySelectorAll<HTMLButtonElement>('[data-group]'))b.ariaPressed=String(b.dataset.group===filter.value);
     const focused=document.activeElement instanceof HTMLButtonElement&&catalog.contains(document.activeElement)
       ?document.activeElement.dataset.brushId:undefined;
     observer.disconnect();waiting.clear();
@@ -99,7 +157,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
           if(!context)throw Error('見本を表示できません。');
           context.putImageData(cached,0,0);sample.removeAttribute('data-preview-pending');
         }catch{sample.removeAttribute('data-preview-pending');sample.setAttribute('data-preview-error','');}
-      }else if(preset.id.startsWith('foundation-')||preset.id.startsWith('illustro-'))waiting.set(canvas,preset);
+      }else if(picker.value===option.value||preset.id.startsWith('foundation-')||preset.id.startsWith('illustro-'))waiting.set(canvas,preset);
       else observer.observe(canvas);
       sample.append(canvas);
       const label=document.createElement('span');label.textContent=option.label;
@@ -110,6 +168,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement){
           waiting.set(canvas,preset);queue();
           if(picker.value===option.value)return;
         }
+        if(picker.value===option.value){opener.click();return;}
         picker.value=option.value;picker.dispatchEvent(new Event('change',{bubbles:true}));
       };
       return [button];

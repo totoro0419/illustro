@@ -61,13 +61,15 @@ export function installAdaptive(shell:ShellControl){
  },true);
  for(const [id,panel] of [['studioLayerTarget','layers'],['studioBrush','brushBox'],['studioColor','colorBox']] as const){
    get(id).addEventListener('click',e=>{
-     if(phone.matches&&dock.classList.contains('open')&&dock.dataset.panel===panel&&!dock.classList.contains('with-workspace-details')){
+     if(get('pageIndex').hidden&&dock.classList.contains('open')&&dock.dataset.panel===panel&&!dock.classList.contains('with-workspace-details')){
        e.stopImmediatePropagation();shell.close(false);
      }
    },true);
  }
  let start:number|null=null,dragged=false;
- const expand=(v:boolean)=>{dock.classList.toggle('tallSheet',v);grip.ariaExpanded=String(v);};
+ const heights=new Map<string,boolean>();
+ const applyHeight=(v:boolean)=>{dock.classList.toggle('tallSheet',v);grip.ariaExpanded=String(v);};
+ const expand=(v:boolean)=>{heights.set(dock.dataset.panel??'',v);applyHeight(v);};
  grip.onpointerdown=e=>{start=e.clientY;dragged=false;grip.setPointerCapture(e.pointerId);};
  grip.onpointercancel=()=>{start=null;};
  grip.onpointerup=e=>{
@@ -79,11 +81,12 @@ export function installAdaptive(shell:ShellControl){
  };
  grip.onclick=e=>{if(!dragged||!e.detail)expand(!dock.classList.contains('tallSheet'));};
  new MutationObserver(()=>{
-   if(!dock.classList.contains('open'))expand(false);
-   else setOpen(false);
- }).observe(dock,{attributes:true,attributeFilter:['class']});
+   applyHeight(phone.matches&&dock.classList.contains('open')&&!!heights.get(dock.dataset.panel??''));
+   if(dock.classList.contains('open'))setOpen(false);
+ }).observe(dock,{attributes:true,attributeFilter:['class','data-panel']});
  const layout=()=>{
-   setOpen(false);expand(false);
+   get('pageIndex').hidden=true;
+   setOpen(false);applyHeight(phone.matches&&!!heights.get(dock.dataset.panel??''));
    for(const {item,mark} of slots)if(phone.matches)bar.append(item);else mark.after(item);
  };
  phone.addEventListener('change',layout);layout();

@@ -1,3 +1,4 @@
+import {icon} from '../ui/icons';
 import {uiLocale} from '../ui/language';
 import {installGamutPicker} from './gamutPicker';
 import {installOrbitPicker} from './orbit';
@@ -58,12 +59,12 @@ export function colorMarkup():string {
    '<button id="referenceSampleOpen" type="button">参考画像から色を取る</button><small>作品の補助線・選択枠・色覚確認表示は採色に含めません。</small>'+
   '</div><form method="dialog"><button type="submit">閉じる</button></form></dialog>'+
  '<section id="colorPaletteScreen" role="tabpanel" aria-labelledby="colorShowPalette" class="color-palette-screen" hidden>'+
-  '<div class="color-section-header"><h3>カラーパレット</h3>'+button('＋ 色を追加','add-current','color-add-button')+'</div>'+
-  '<label for="colorPaletteSelect" class="color-palette-choice"><span>パレット</span><select id="colorPaletteSelect" aria-label="使うパレット"></select></label>'+
+  '<div class="color-section-header">'+button('＋ 色を追加','add-current','color-add-button')+'</div>'+
+  '<label for="colorPaletteSelect" class="color-palette-choice"><select id="colorPaletteSelect" aria-label="使うパレット"></select></label>'+
   '<div id="colorPaletteList" class="color-swatch-grid color-favorites-grid" role="group" aria-label="カラーパレット"></div>'+
-  '<div class="color-section-header color-history-heading"><h3>カラー履歴</h3>'+button('履歴を消去','clear-history')+'</div>'+
+  '<div class="color-section-header color-history-heading"><h3>最近の色</h3>'+button('履歴を消去','clear-history')+'</div>'+
   '<div id="colorHistoryList" class="color-swatch-grid color-history-strip" role="group" aria-label="カラー履歴"></div>'+
-  '<details id="colorPaletteTools" class="color-disclosure color-manage"><summary>パレットの編集・管理</summary><div class="color-detail-inner">'+
+  '<details id="colorPaletteTools" class="color-disclosure color-manage"><summary>パレット管理</summary><div class="color-detail-inner">'+
    '<div class="color-palette-actions">'+button('新規作成','new-palette')+button('名前の変更','rename-palette')+'</div>'+
    '<div class="color-palette-actions">'+button('書き出す','export-palette')+button('読み込む','import-palette')+'</div>'+
   '<label class="c04-palette-folder-label">整理用フォルダー名<input id="c04PaletteFolder" type="text" maxlength="80" placeholder="例：背景・人物・資料"></label>'+
@@ -89,6 +90,15 @@ hexField=id<HTMLInputElement>('colorHex'),
   colorScreen=id<HTMLElement>('colorScreen'),paletteScreen=id<HTMLElement>('colorPaletteScreen'),
   showColor=id<HTMLButtonElement>('colorShowColor'),showPalette=id<HTMLButtonElement>('colorShowPalette');
  const screenStage=document.createElement('div');screenStage.className='color-swipe-stage';colorScreen.before(screenStage);screenStage.append(colorScreen,paletteScreen);
+ const previous=document.createElement('button'),pick=document.createElement('button');
+ previous.type=pick.type='button';previous.id='previousPaint';pick.id='samplePaint';
+ pick.innerHTML=icon('eyedropper');pick.ariaLabel=pick.title='絵から色を拾う';
+ pick.onclick=()=>options.onPickTool();
+ previous.onclick=()=>state.choose(state.previous,state.sourceFor(state.previous));
+ current.after(previous,pick);
+ const recent=document.createElement('div');recent.id='recentPaint';recent.role='group';recent.ariaLabel='最近の色';
+ const valuesPanel=colorScreen.querySelector<HTMLElement>('.paint-color-values')!;
+ valuesPanel.before(recent);
  const orbitPicker=id<HTMLElement>('colorOrbitPicker');
  const orbit=installOrbitPicker(orbitPicker,{
   getHue:()=>hueMemory,
@@ -115,6 +125,8 @@ hexField=id<HTMLInputElement>('colorHex'),
   if(hsv.v>1e-7){saturationMemory=hsv.s;if(hsv.s>1e-7)hueMemory=hsv.h;}
   const displayS=hsv.v<=1e-7?saturationMemory:hsv.s;
   document.getElementById('colorPage')?.style.setProperty('--current-paint-color',hex(c));
+  previous.style.backgroundColor=hex(state.previous);
+  previous.title=previous.ariaLabel='変更前の色 '+hex(state.previous);
   current.style.backgroundColor=hex(c);code.textContent=hex(c);
   const hueIndex=hueLimits.findIndex(limit=>hsv.h<limit);
   const en=uiLocale()==='en-US';
@@ -333,7 +345,15 @@ hexField=id<HTMLInputElement>('colorHex'),
    number.onchange=finish;number.onblur=finish;
   });updateChannels();
  }
- function updateChannels(){const v=values();v.forEach((n,i)=>{const s=document.getElementById('colorSlider'+i) as HTMLInputElement|null,f=document.getElementById('colorNumber'+i) as HTMLInputElement|null;if(s)s.value=String(n);if(f&&document.activeElement!==f)f.value=String(Math.round(n*10)/10);});}
+ function updateChannels(){const v=values();v.forEach((n,i)=>{const s=document.getElementById('colorSlider'+i) as HTMLInputElement|null,f=document.getElementById('colorNumber'+i) as HTMLInputElement|null;if(s){
+    s.value=String(n);
+    const stops=(i===0&&model!=='RGB')?6:2;
+    const colors=Array.from({length:stops+1},(_,j)=>{
+      const a=[...v];a[i]=j/stops*channelDef()[i]![2];
+      return hex(model==='RGB'?rgb(a[0]!/255,a[1]!/255,a[2]!/255):model==='HSL'?hslToRgb(a[0]!,a[1]!/100,a[2]!/100):hsvToRgb(a[0]!,a[1]!/100,a[2]!/100));
+    });
+    s.style.setProperty('--channel-ramp','linear-gradient(to right,'+colors.join(',')+')');
+  }if(f&&document.activeElement!==f)f.value=String(Math.round(n*10)/10);});}
  // HSB/RGB/HSL values are directly visible below the diamond.
  const list=id<HTMLElement>('colorPaletteList'),manager=id<HTMLElement>('colorPaletteManageList'),history=id<HTMLElement>('colorHistoryList'),selector=id<HTMLSelectElement>('colorPaletteSelect');
  const clearHistory=document.querySelector<HTMLButtonElement>('[data-color-action="clear-history"]')!;
@@ -382,8 +402,9 @@ hexField=id<HTMLInputElement>('colorHex'),
    tags.onchange=()=>state.setSwatchTags(s.id,tags.value.split(/[,、，]+/));
    cell.append(tags);manager.append(cell);
   }
-  if(!list.childElementCount)list.innerHTML='<span class="color-empty">「＋ 色を追加」で現在の色を登録</span>';
+  if(!list.childElementCount)list.innerHTML='<span class="color-empty">登録色なし</span>';
   if(!manager.childElementCount)manager.innerHTML='<span class="color-empty">保存した色はありません。</span>';
+  recent.replaceChildren(...state.history.slice(0,10).map(c=>makeChip(c,'最近の色',()=>state.choose(c,state.sourceFor(c)))));
   history.replaceChildren(...state.history.map((c,i)=>{
    const source=state.sourceFor(c),chip=makeChip(c,'最近の色 '+(i+1)+(source?'・採色元 '+source.name:''),()=>state.choose(c,source));
    if(!source)return chip;
@@ -401,7 +422,7 @@ hexField=id<HTMLInputElement>('colorHex'),
    cell.append(chip,details);return cell;
   }));
   clearHistory.disabled=state.history.length===0;
-  if(!history.childElementCount)history.innerHTML='<span class="color-empty">色を選ぶと、ここからすぐ戻せます。</span>';
+  if(!history.childElementCount)history.innerHTML='<span class="color-empty">履歴なし</span>';
   selectedChipHex=hex(state.current);
   renderedCollectionsVersion=state.collectionsVersion;
  }

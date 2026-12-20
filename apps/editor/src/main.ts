@@ -3488,7 +3488,7 @@ function refreshBrushCatalog(selectId?:string){
 function selectPreset(id:string,remember=true){
  canvasToolRequest++;
  if(!surface||surface.inputActive)return;
- if(activeCanvasTool)leaveCanvasTool();
+ if(activeCanvasTool||byId('documentBoxBody').dataset.activeToolPanel==='stroke')leaveCanvasTool();
  surface.setSelectionMode(false);
  surface.panTool=false;byId('panView').setAttribute('aria-pressed','false');
  surface.setEyedropper(false);surface.selectById(id);brushUsage.markUsed(surface.brushId);
@@ -6599,8 +6599,7 @@ function studioCommand(id:string){
  switch(id){
    case 'paint':case 'erase':
     selectPreset(id==='paint'?lastBrushPresetId:lastEraserPresetId);
-    if(document.body.classList.contains('workspace-sheet'))shellUi.close();
-    else shellUi.openBox('colorBox');
+    if(document.body.classList.contains('workspace-sheet')&&!byId('documentBoxBody').dataset.activeToolPanel&&byId('rightDock').dataset.panel!=='documentBox')shellUi.close();
     break;
    case 'adjust':case 'filters':case 'colorAdjustment':case 'gradientMap':
      leaveCanvasTool();activeCanvasTool='adjust';reflectRailTool();shellUi.openBox('effectsBox');

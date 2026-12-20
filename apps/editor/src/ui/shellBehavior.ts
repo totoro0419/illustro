@@ -1,3 +1,4 @@
+import {icon} from './icons';
 import {FEATURE_CATEGORIES,RIGHT_BOXES} from './shell';
 import './paintingWorkspace.css';
 import {installWorkspaceDetails} from './workspaceDetails';
@@ -61,20 +62,39 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const clamp=(value:number)=>Math.min(440,Math.max(minimum(),Math.round(value)));
   let closeMotion:Animation|null=null;
   const cancelClose=()=>{if(closeMotion){const motion=closeMotion;closeMotion=null;motion.cancel();rightDock.inert=compact.matches&&!dockOpen;}};
+  const boxStack=byId<HTMLElement>('boxStack');
+  const positions=new Map<string,number>();
+  let currentPage='',restoreFrame=0;
+  const showPage=(next:string)=>{
+    const changed=next!==currentPage;
+    if(changed){
+      if(currentPage&&currentPage!=='layers'&&boxStack.clientHeight)positions.set(currentPage,boxStack.scrollTop);
+      currentPage=next;
+      cancelAnimationFrame(restoreFrame);
+    }
+    for(const section of boxStack.querySelectorAll<HTMLElement>(':scope > .workspace-box, :scope > .c04-panel-placeholder')){
+      section.hidden=!next||next==='layers'||section.dataset.boxId!==boxId(next);
+    }
+    if(changed&&next&&next!=='layers'){
+      const top=positions.get(next)??0;
+      boxStack.scrollTop=top;
+      if(top&&boxStack.scrollTop!==top)restoreFrame=requestAnimationFrame(()=>{boxStack.scrollTop=top;});
+    }
+  };
+  const index=document.createElement('div');
+  index.id='pageIndex';index.hidden=true;index.ariaLabel='パネル一覧';
+  rightDock.append(index);
   const syncPresentation=()=>{
     const isCompact=compact.matches;
+    if(!dockOpen)index.hidden=true;
+    if(!dockOpen&&currentPage&&currentPage!=='layers'&&boxStack.clientHeight)positions.set(currentPage,boxStack.scrollTop);
     document.body.classList.toggle('workspace-sheet',isCompact);
     document.body.classList.toggle('workspace-sheet-open',isCompact&&dockOpen);
     rightDock.inert=!!closeMotion||isCompact&&!dockOpen;
     rightDock.classList.toggle('open',dockOpen);
     rightDock.dataset.panel=layerOpen?'layers':panel;
     rightDock.dataset.box=boxId(panel);
-    // The selected panel is a scroll destination, not a visibility filter.
-    // The full layer manager is the one separate page; its legacy duplicate
-    // stays in the DOM for compatibility with existing artwork commands.
-    for(const section of rightDock.querySelectorAll<HTMLElement>('#boxStack > .workspace-box, #boxStack > .c04-panel-placeholder')){
-      section.hidden=(section.dataset.boxId??section.dataset.placeholderFor)==='right.layers';
-    }
+    showPage(dockOpen?rightDock.dataset.panel:'');
     rightDock.classList.toggle('dock-collapsed',!dockOpen);
     document.body.classList.toggle('right-collapsed',!isCompact&&!dockOpen);
     // Layer management is an explicit destination, not a companion to every tool.
@@ -93,7 +113,14 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     colorButton.setAttribute('aria-expanded',String(dockOpen&&panel==='colorBox'&&!layerOpen));
     brushButton.setAttribute('aria-expanded',String(dockOpen&&panel==='brushBox'&&!layerOpen));
   };
-  document.addEventListener('illustro:panel-placement-change',syncPresentation);
+  document.addEventListener('illustro:panel-placement-change',()=>{
+    if(!layerOpen&&byId(panel+'Body')?.closest('.c04-panel-float')){
+      const fallback=['colorBox','brushBox',...RIGHT_BOXES.map(b=>b[2])].find(id=>id!=='layersBox'&&byId(id+'Body')?.closest('#boxStack'));
+      if(fallback){panel=fallback;byId(panel+'Body').hidden=false;byId(panel+'Body').closest('.workspace-box')?.querySelector('.box-toggle')?.setAttribute('aria-expanded','true');}
+      else dockOpen=false;
+    }
+    syncPresentation();
+  });
   const applyWidth=(value:number,persist=false)=>{
     if(!compact.matches&&value<minimum()-36&&resizing){dockOpen=false;syncPresentation();return;}
     width=clamp(value);document.documentElement.style.setProperty('--workspace',width+'px');
@@ -103,6 +130,14 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     syncPresentation();if(persist)safeWrite(WIDTH_KEY,String(width));
     if(!byId<HTMLElement>('allFeaturesPanel').hidden)positionFeature();
   };
+  for(const [sourceId,label,glyph] of [['layerGroupSelected','選択中のレイヤーをフォルダに入れる','group'],['duplicateLayer','複製','copy']] as const){
+    const source=byId<HTMLButtonElement>(sourceId),button=document.createElement('button');
+    button.type='button';button.title=button.ariaLabel=label;button.innerHTML=icon(glyph);
+    button.dataset.layerCommand=sourceId;button.onclick=()=>source.click();
+    const sync=()=>{button.disabled=source.disabled;};
+    new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['disabled']});sync();
+    byId('layerSettingsTrigger').before(button);
+  }
   const layerMenu=byId('layerActionsMenu'),layerTrigger=byId<HTMLButtonElement>('layerSettingsTrigger');
   const layerDetails=[byId<HTMLDetailsElement>('layerComps'),byId<HTMLDetailsElement>('layerVectorMask')];
   const layerDetailBack=document.createElement('button');
@@ -142,9 +177,10 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   layerSettings.body.append(layerMenu);
   layerMenu.addEventListener('illustro:close-layer-settings',()=>layerSettings.show(false));
   const setLayerPage=(open:boolean,keyboardNavigation=false)=>{
-    if(open)cancelClose();
+    if(open){index.hidden=true;cancelClose();}
     if(layerOpen===open&&(!open||dockOpen))return;
     if(!open)layerSettings.show(false);
+    if(open){returnPage=null;document.dispatchEvent(new CustomEvent('illustro:panel-jump',{detail:'layers'}));}
     layerOpen=open;
     if(open)dockOpen=true;
     if(open)dockTrigger=layer;
@@ -153,7 +189,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(keyboardNavigation)(open?byId('closeLayerPage'):layer).focus({preventScroll:true});
   };
   layer.onclick=event=>setLayerPage(!layerOpen||!dockOpen,event.detail===0);
-  byId<HTMLButtonElement>('workspaceLayers').onclick=event=>setLayerPage(!layerOpen||!dockOpen,event.detail===0);
+  byId<HTMLButtonElement>('workspaceLayers').onclick=event=>index.hidden&&layerOpen&&dockOpen?close():setLayerPage(true,event.detail===0);
   byId('closeLayerPage').onclick=event=>setLayerPage(false,event.detail===0);
   const vectorMask=byId<HTMLDetailsElement>('layerVectorMask');
   vectorMask.addEventListener('illustro:open-layer-settings',()=>{
@@ -179,22 +215,35 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   };
   rightDock.addEventListener('illustro:close-dock',()=>close());
   rightDock.addEventListener('illustro:open-dialog-page',()=>{cancelClose();dockOpen=true;syncPresentation();});
-  const boxStack=byId<HTMLElement>('boxStack');
-  const scrollToBox=(section:HTMLElement)=>{
-    // Do not use scrollIntoView, which can scroll the surrounding artwork.
-    const r=section.getBoundingClientRect(),s=boxStack.getBoundingClientRect();
-    boxStack.scrollTo({top:boxStack.scrollTop+r.top-s.top-3,behavior:'instant'});
-  };
+  let returnPage:string|null=null;
+  const toolBody=byId('documentBoxBody');
+  new MutationObserver(()=>{
+    if(toolBody.dataset.activeToolPanel||returnPage===null)return;
+    const saved=returnPage;returnPage=null;
+    if(!dockOpen||layerOpen||panel!=='documentBox')return;
+    if(saved==='layers')setLayerPage(true);
+    else if(saved)openBox(saved);
+    else close();
+  }).observe(toolBody,{attributes:true,attributeFilter:['data-active-tool-panel']});
   function openBox(id:string,trigger?:HTMLElement,keyboard=false){
     cancelClose();
     if(id==='layersBox'||id==='layers'){setLayerPage(true,keyboard);return;}
-    if(id==='documentBox')delete byId('documentBoxBody').dataset.activeToolPanel;
+    if(!boxId(id))return;
+    index.hidden=true;
+    const section=byId(id+'Body')?.closest<HTMLElement>('.workspace-box');
+    if(section?.classList.contains('c04-panel-float')){
+      section.parentElement?.append(section);
+      if(section.querySelector('.box-toggle')?.getAttribute('aria-expanded')==='false')section.querySelector<HTMLElement>('.box-toggle')?.click();
+      return;
+    }
+    if(id==='documentBox'){
+      if(panel!=='documentBox'||layerOpen||!dockOpen)returnPage=dockOpen?(layerOpen?'layers':panel):'';
+      delete toolBody.dataset.activeToolPanel;
+    }else returnPage=null;
     setLayerPage(false);
     dockOpen=true;
-    panel=boxId(id)?id:'';
+    panel=id;
     dockTrigger=trigger??(panel==='colorBox'?colorButton:panel==='brushBox'?brushButton:byId('allFeatures'));
-    const section=byId(id+'Body')?.closest<HTMLElement>('.workspace-box');
-    if(section?.classList.contains('c04-panel-float')){section.style.zIndex='';section.parentElement?.append(section);}
     syncPresentation();
     document.dispatchEvent(new CustomEvent<string>('illustro:panel-jump',{detail:panel}));
     onLayerPageChange?.(false);
@@ -204,9 +253,9 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       if(id==='automationBox'){
         const macros=section.querySelector<HTMLDetailsElement>('.c04-simple-macros');if(macros)macros.open=true;
       }
-      if(!section.classList.contains('c04-panel-float'))scrollToBox(section);
+
       if(keyboard)(id==='brushBox'?section.querySelector<HTMLElement>('.brush-catalog button')??section.querySelector<HTMLElement>('.box-toggle'):section.querySelector<HTMLElement>('.box-toggle'))?.focus({preventScroll:true});
-    }else if(!id)boxStack.scrollTop=0;
+    }
   }
 
   const toggleWorkspace=(event:MouseEvent)=>{
@@ -217,17 +266,28 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(event.detail===0)byId('close').focus({preventScroll:true});
   };
   toggle.onclick=event=>showPanelList(event.detail===0);
+  const morePages=document.createElement('button');
+  morePages.id='morePages';morePages.type='button';morePages.title=morePages.ariaLabel='パネル一覧';
+  morePages.innerHTML=icon('all');
+  morePages.onclick=event=>{
+    cancelClose();
+    if(!index.hidden){index.hidden=true;return;}
+    if(!dockOpen){dockOpen=true;syncPresentation();}
+    populate(index);
+    index.hidden=false;
+    if(event.detail===0)index.querySelector('button')?.focus({preventScroll:true});
+  };
+  rightDock.querySelector('.workspace-tab-scroll')!.before(morePages);
   drawer.onclick=toggleWorkspace;
   mobileToggle.onclick=toggleWorkspace;
   collapse.onclick=()=>{if(dockOpen)close();else{dockOpen=true;syncPresentation();if(layerOpen)onLayerPageChange?.(true);}};
   for(const button of panelButtons)button.onclick=()=>{
-    cancelClose();setLayerPage(false);dockOpen=true;
     const target=button.dataset.workspacePanel;
     if(target)openBox(target,button);
-    else{panel='';syncPresentation();document.dispatchEvent(new CustomEvent<string>('illustro:panel-jump',{detail:''}));boxStack.scrollTop=0;}
   };
   byId('layersPage').onclick=event=>setLayerPage(true,event.detail===0);
   const togglePanel=(id:string,button:HTMLElement,event:MouseEvent)=>{
+    if(index.hidden&&dockOpen&&!layerOpen&&panel===id){close();return;}
     openBox(id,button,event.detail===0);
   };
   colorButton.onclick=event=>togglePanel('colorBox',colorButton,event);
@@ -304,7 +364,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     };
     menu.querySelector<HTMLButtonElement>('[data-collapse-box]')!.onclick=()=>{setBoxExpansion(section,false);menu.hidden=true;more.setAttribute('aria-expanded','false');if(document.documentElement.dataset.uiInput==='hover')control.focus({preventScroll:true});};
     menu.querySelector<HTMLButtonElement>('[data-expand-box]')!.onclick=()=>{setBoxExpansion(section,true);menu.hidden=true;more.setAttribute('aria-expanded','false');if(document.documentElement.dataset.uiInput==='hover')control.focus({preventScroll:true});};
-    setBoxExpansion(section,typeof expanded[id]==='boolean'?expanded[id]:defaultOpen);
+    setBoxExpansion(section,id==='right.color'||(typeof expanded[id]==='boolean'?expanded[id]:defaultOpen));
   }
   const splitter=byId<HTMLElement>('splitter');
   splitter.addEventListener('pointerdown',e=>{
@@ -368,22 +428,28 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   function showPanelList(keyboard:boolean){
     if(featurePanel.hidden)showFeature(true);
     categories.hidden=true;actions.hidden=true;list.hidden=false;
-    const entries=[['','すべてのパネル'],...RIGHT_BOXES.map(([,label,id])=>[id,label]),['layers','レイヤー']];
-    listTitle.replaceChildren();
+    populate(listTitle);
+    positionFeature();featurePanel.scrollTop=0;
+    if(keyboard)listTitle.querySelector('button')?.focus({preventScroll:true});
+  }
+  function populate(container:HTMLElement){
+    const entries=RIGHT_BOXES.map(([,label,id])=>[id==='layersBox'?'layers':id,label] as const);
+    container.replaceChildren();
     for(const [id,label] of entries){
       const button=document.createElement('button');
-      button.type='button';button.textContent=label??'';
+      button.type='button';button.textContent=label;
+      const source=id==='layers'?'workspaceLayers':id==='colorBox'?'colorPage':id==='brushBox'?'brushPage':'';
+      const glyph=source?byId(source):panelButtons.find(b=>b.dataset.workspacePanel===id);
+      if(glyph?.firstElementChild)button.prepend(glyph.firstElementChild.cloneNode(true));
       if(dockOpen&&(layerOpen?id==='layers':id===panel))button.setAttribute('aria-current','true');
       button.onclick=event=>{
         const keyboardSelection=event.detail===0;
-        showFeature(false,keyboardSelection);
+        index.hidden=true;showFeature(false,keyboardSelection);
         if(id==='layers')setLayerPage(true,keyboardSelection);
         else if(id!==panel||!dockOpen||layerOpen)openBox(id??'',featureButton,keyboardSelection);
       };
-      listTitle.append(button);
+      container.append(button);
     }
-    positionFeature();featurePanel.scrollTop=0;
-    if(keyboard)listTitle.querySelector('button')?.focus({preventScroll:true});
   }
   byId('workspacePanelBack').onclick=event=>{
     categories.hidden=false;list.hidden=true;positionFeature();
@@ -473,6 +539,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(document.querySelector('dialog:modal'))return; // native modal owns dismissal
     const t=event.target;
     if(!(t instanceof Node))return;
+    if(!index.hidden&&!rightDock.contains(t))index.hidden=true;
     if(!featurePanel.hidden&&!featurePanel.contains(t)&&!featureButton.contains(t))showFeature(false);
     if(qaCard?.open&&!qaCard.contains(t)&&!qaEntry?.contains(t))closeQa();
     // When drawing/outside the dock, dismiss on pointerdown so the same
@@ -517,6 +584,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   });
   document.addEventListener('keydown',event=>{
     if(event.target instanceof Element&&event.target.closest('.workspace-details-pane,#quickControllerPanel,input[type=number],input.layer-inline-name,#selectedLayerName'))return;
+    if(event.key==='Escape'&&!index.hidden){index.hidden=true;morePages.focus({preventScroll:true});event.preventDefault();return;}
     if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog:modal,#viewActions:popover-open,.workspace-options:popover-open,#quickControllerPanel:not([hidden])'))return;
     if(!layerSettings.detail.hidden){
       if(activeLayerDetail){showLayerDetail(null);event.preventDefault();return;}
