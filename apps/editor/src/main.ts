@@ -110,7 +110,7 @@ import {installSimpleMacros,type SimpleMacroService} from './ui/simpleMacros';
 import {moveRecordedBrush} from './ui/macroArtwork';
 import {installWorkspaceProfiles} from './ui/workspaceProfiles';
 import {installFloatingPanels} from './ui/floatingPanels';
-import {installInputDeviceProfiles,readPointerRoles} from './ui/inputDeviceProfiles';
+import {DEFAULT_FINGER_DRAWING,installInputDeviceProfiles,readPointerRoles} from './ui/inputDeviceProfiles';
 import {readPressureRange} from './ui/inputDiagnostics';
 import {installEditorHelp} from './ui/help';
 import {installGestureShortcuts} from './ui/gestureShortcuts';
@@ -239,7 +239,7 @@ function traceHistoryInput(button:HTMLButtonElement,direction:HistoryDirection,p
 
 let pressureRange=readPressureRange();
 let strokeComparisonListener:StrokeComparison|null=null;
-const inputPreferences={finger:false,palmGuard:true,penBarrelErase:false,rotationSnap:true,brushCursorEnabled:false,eraserSizeLink:false,paintBehind:false};
+const inputPreferences={finger:DEFAULT_FINGER_DRAWING,palmGuard:true,penBarrelErase:false,rotationSnap:true,brushCursorEnabled:false,eraserSizeLink:false,paintBehind:false};
 try{
   const saved=JSON.parse(localStorage.getItem('illustro.input-preferences.v1')??'null');
   for(const key of Object.keys(inputPreferences) as (keyof typeof inputPreferences)[])

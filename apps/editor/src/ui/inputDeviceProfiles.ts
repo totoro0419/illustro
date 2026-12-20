@@ -3,6 +3,7 @@ import {buttonActions,capturePointerButton,readPointerButtons,storePointerButton
 import {installInputDiagnostics,type PressureRange} from './inputDiagnostics';
 import type {BrushSurface,PointerRoleSettings,InputPointerRole} from '../brushSurface';
 const KEY='illustro.c04.input.pointer-roles.v1';
+export const DEFAULT_FINGER_DRAWING=true;
 const DEFAULT:PointerRoleSettings={pen:'draw',mouse:'draw'};
 export function readPointerRoles():PointerRoleSettings{
   try{
@@ -34,6 +35,7 @@ export function installInputDeviceProfiles(getSurface:()=>BrushSurface|null,pres
   };
   const fingerToggle=document.getElementById('finger') as HTMLInputElement|null;
   const finger=makeSelect('指',['navigate','draw'].map(x=>[x,x==='navigate'?'絵を動かす・拡大':'描く']) as [string,string][],fingerToggle?.checked?'draw':'navigate');
+  fingerToggle?.addEventListener('change',()=>{finger.value=fingerToggle.checked?'draw':'navigate';});
   const pen=makeSelect('ペン先',[['draw','描く'],['pan','絵を動かす'],['sample','色を取る']],roles.pen);
   const mouse=makeSelect('マウス左ボタン',[['draw','描く'],['pan','絵を動かす'],['sample','色を取る']],roles.mouse);
   const guard=document.getElementById('palmGuard') as HTMLInputElement|null;
@@ -136,7 +138,7 @@ export function installInputDeviceProfiles(getSurface:()=>BrushSurface|null,pres
   installInputDiagnostics(body,pressure);
   reset.onclick=()=>{
     roles={...DEFAULT};pen.value=roles.pen;mouse.value=roles.mouse;sync();
-    finger.value='navigate';finger.onchange?.(new Event('change'));
+    finger.value=DEFAULT_FINGER_DRAWING?'draw':'navigate';finger.onchange?.(new Event('change'));
     palm.checked=true;palm.onchange?.(new Event('change'));
     barrelEnabled.checked=false;barrelEnabled.onchange?.(new Event('change'));apply([]);
     status.textContent='各機器の標準操作に戻しました。';
