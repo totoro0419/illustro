@@ -5,6 +5,7 @@ GitHub APIで取得した 157 枝と 116 PR。HEADは整備前。分類は枝名
 ## ブランチ
 | 名前 | HEAD | 役割 | headが一致する名前のPR（状態） |
 |---|---|---|---|
+| design/adaptive-workspace | [9c97766](https://github.com/totoro0419/illustro/commit/9c97766cf068a0d2613350a5ad43f79e826175c5) | スマホ・タブレット制作画面の独立試作 | 未統合 |
 | archive/M10-failed-rebuild-2026-10-24 | [2469d7a](https://github.com/totoro0419/illustro/commit/2469d7aeae904e7c4aa52ba0c768388e7e873e3b) | 失敗・旧方式の保存 | 取得PRなし |
 | audit/c01-c10-completion-2026-11-22 | [16b75fe](https://github.com/totoro0419/illustro/commit/16b75fea2a7e8c32647051fee661ccb00061c030) | 監査 | [#107](https://github.com/totoro0419/illustro/pull/107) open draft |
 | brush/comparison-candidate-2026-10-02 | [55c80ef](https://github.com/totoro0419/illustro/commit/55c80efe109d77fcd09b4f88ac7a9cbfb72a54fd) | 筆の試作・基盤改善 | 取得PRなし |

@@ -2,6 +2,10 @@
 
 調査日: 2026-12-17 JST。以下はドキュメント整備前のスナップショット。全枝は [BRANCHES.md](BRANCHES.md)。PRは状態と実際の祖先関係を分ける。
 
+## 2026-12-20 追記
+
+[制作画面の端末別試作](https://totoro0419.github.io/illustro/adaptive-workspace/) は integration/stage8 の a395b0b から design/adaptive-workspace に分岐。作品保存は illustro-adaptive-workspace。統合版を維持し、実機評価待ち。[検証記録](https://github.com/totoro0419/illustro/blob/9c97766cf068a0d2613350a5ad43f79e826175c5/docs/action-workspace/adaptive/progress.md)。
+
 ## 主要ブランチ
 | ブランチ | 調査時HEAD | 状態 |
 |---|---|---|
