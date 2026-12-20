@@ -79,6 +79,7 @@ function edges(index:LineIndex,a:Runs,s:FillSettings,shape:boolean,selected:Set<
 export function coverage(index:LineIndex,choice:{selected:Set<Region>;partial:Runs|undefined;shape?:boolean},s:FillSettings,
  selection:MaskData|null,target:Uint8Array|null){
  let a:Runs=choice.partial??rectangles(choice.selected);
+ if(s.underpaint&&!choice.shape&&!s.edge)a=index.underpaint(choice.selected,a);
  if(s.edge||s.antialias)a=edges(index,a,s,!!choice.shape,choice.selected);
  if(!selection&&(!s.condition||s.condition==='all'))return a;
  const rgb=colorChannels(s.matchColor??s.color),out:number[]=[],row=new Uint8Array(index.width);

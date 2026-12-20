@@ -77,7 +77,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     disclosure.open=index===0;
     settings.append(disclosure);
   }
-  brushSettings[0]?.prepend(get('paintBehind').closest('label')!);
+  brushSettings[0]?.prepend(get('brushBoundary').closest('label')!,get('paintBehind').closest('label')!);
   if(brushSettings[0] instanceof HTMLDetailsElement)brushSettings[0].open=true;
 
   let frame=0,current:FoundationPreset|undefined;

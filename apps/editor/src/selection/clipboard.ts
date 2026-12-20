@@ -1,3 +1,4 @@
+import {imageKind} from '../fill/imageInk';
 import {pasteOver} from './pasteOver';
 import {legacyProfileTransform} from '../color/legacyProfiles';
 import {appConfirm} from '../ui/appDialogs';
@@ -434,6 +435,7 @@ export class ArtworkClipboard {
     }
     const tx=document.begin('画像を貼り付ける');
     const id=tx.addRasterLayerAbove(controller.selectedLayer.id,false);
+    if(record.sourceDocumentId==='external-image')tx.setFillInk(id,{width:root.width,height:root.height,tiles:{},image:imageKind(record.pixels)});
     tx.renameLayer(id,(record.sourceName||'貼り付け').slice(0,100)+'（貼り付け）');
     forEachPastedTile(record,{width:root.width,height:root.height},x,y,
       (tileX,tileY,bytes)=>tx.editTile(id,tileX,tileY,destination=>destination.set(bytes)));

@@ -34,6 +34,7 @@ export type LayerNode=Readonly<{
   blend?:LayerBlend|null;
   editable?:EditableArtwork|null;
   deformation?:LayerDeformation|null;
+  fillInk?:import("./fillInk").FillInk|null;
   lineRegions?:LineRegions|null;
   imageLink?:LayerImageLink|null;
 }>;

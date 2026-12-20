@@ -168,3 +168,6 @@ details[data-tool-panel="transform"]:not([data-transform-active]) > .transform-a
 .clipboard-command-groups button{min-height:44px;font-size:12px;white-space:normal;overflow-wrap:anywhere;background:var(--a-surface)}
 .clipboard-format-option{font-size:12px;line-height:1.5;display:flex;gap:8px}
 .clipboard-format-option input{flex:none}
+.fill-basis { display:flex; gap:4px; grid-column:1/-1; }
+.fill-basis button { flex:1; min-height:42px; border:0; border-radius:0; background:transparent; }
+.fill-basis button[aria-pressed=true] { box-shadow:inset 0 -2px var(--a-accent); color:var(--a-accent); }

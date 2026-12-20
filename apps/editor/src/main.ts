@@ -1,3 +1,7 @@
+import {isBoundary} from './fill/brushBoundary';
+import {boundaries,retainBoundary} from './fill/boundaries';
+import {originalInk,rememberInk} from './fill/ink';
+import {removePaper} from './fill/imageInk';
 import {fillTiles} from './fill/tileHistory';
 import {splitSource,joinSource} from './fill/sourceBlocks';
 import {gradientRender} from './artwork/gradientRender';
@@ -524,6 +528,7 @@ async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:Readonl
     const id=mode==='merge'
       ?tx.replaceRasterLayers(ids,reference,pixels as Uint8ClampedArray,'結合レイヤー')
       :tx.addRasterSnapshotAbove(reference,pixels,mode==='copy'?'統合コピー':root.getLayer(reference).name.slice(0,4070)+' のコピー',mode==='duplicate',mode==='duplicate');
+    if(mode==='duplicate'&&root.getLayer(reference).fillInk)tx.setFillInk(id,root.getLayer(reference).fillInk!);
     controller.lastPersistenceHandoff=tx.commit().persistence;
     controller.selectLayer(id);
     drawing.discardRedoProjection();
@@ -1217,6 +1222,8 @@ const renderLayers=()=>{
   const kindFilter=byId<HTMLSelectElement>('layerKindFilter').value;
   const filtering=!!(query||tagFilter||kindFilter);
   const tagField=byId<HTMLSelectElement>('selectedLayerTag');
+  byId<HTMLInputElement>('excludeInk').checked=!!selectedLayer.fillInk?.excluded;
+  byId<HTMLInputElement>('excludeInk').disabled=!hasLayer;
   tagField.value=selectedLayer.colorTag??'';
   tagField.disabled=!hasLayer;
   clearLayerOpacityPreview();
@@ -1747,6 +1754,13 @@ byId<HTMLButtonElement>('layerBatchUnlock').onclick=()=>changeLayerBatch('選ん
 byId<HTMLSelectElement>('layerKindFilter').onchange=()=>renderLayers();
 byId<HTMLSelectElement>('layerTagFilter').onchange=renderLayers;
 const layerTagField=byId<HTMLSelectElement>('selectedLayerTag');
+byId<HTMLInputElement>('excludeInk').onchange=()=>changeLayer('塗りの境界を変更しました。',tx=>{
+ const {width,height}=controller.document.root,layer=controller.selectedLayer;
+ return tx.setFillInk(layer.id,{...(layer.fillInk??{width,height,tiles:{}}),excluded:byId<HTMLInputElement>('excludeInk').checked});
+});
+byId<HTMLInputElement>('brushBoundary').onchange=()=>{
+ if(surface?.preset)try{localStorage.setItem('illustro.boundary.'+surface.preset.id,String(byId<HTMLInputElement>('brushBoundary').checked));}catch{}
+};
 layerTagField.onchange=()=>changeLayer('レイヤーの色タグを変更しました。',tx=>tx.setLayerColorTag(controller.selectedLayerId,parseLayerColorTag(layerTagField.value||null)));
 byId<HTMLButtonElement>('moveLayerUp').onclick=()=>changeLayer('レイヤーを一つ上に移動しました。',tx=>tx.moveRasterLayer(controller.selectedLayerId,1));
 byId<HTMLButtonElement>('moveLayerDown').onclick=()=>changeLayer('レイヤーを一つ下に移動しました。',tx=>tx.moveRasterLayer(controller.selectedLayerId,-1));
@@ -2297,6 +2311,8 @@ function applyBrushChange(change:(draft:FoundationPreset)=>void):boolean{
 function syncPreset(){
  if(!surface?.preset)return;
  const p=surface.preset;
+ const boundary=byId<HTMLInputElement>('brushBoundary');
+ boundary.checked=isBoundary(p.id);boundary.parentElement!.hidden=p.blend==='erase';
  const sizeNumber=byId<HTMLInputElement>('sizeNumber');
  syncBrushSize(byId<HTMLInputElement>('size'),sizeNumber,p);
  byId('brushBoxSummary').textContent=(surface.brushName||selectedTool)+' · '+Math.round(p.size)+'px';
@@ -5907,15 +5923,26 @@ async function collectFillMask(mask:LayerMask,width:number,height:number,valid:(
   }
   return {width,height,alpha};
 }
-// One same-layer line reference. Never substitute it for explicit colour
-// matching, another document, a transformed layer or a different surface.
-const fillLines=new WeakMap<CoreDocument,{surface:object;source:Uint8Array}>();
 fillPanel=installFillPanel(byId('documentBoxBody'),{
   onContextChanged:updateContextBar,
   drawing:()=>documentReady?surface:null,
   color:()=>hex(foreground.current),
   documentId:()=>controller.document.root.documentId,
   targetId:()=>controller.selectedLayerId,
+  imageKind:()=>controller.selectedLayer.fillInk?.image,
+  extractInk:async()=>{
+    await withClipboardAccess(async drawing=>{
+      const artwork=controller.document,layer=controller.selectedLayer,head=artwork.head;
+      const pixels=await drawing.fillReference(layer.id);
+      if(!pixels||artwork.head!==head||layer!==controller.selectedLayer)throw Error('元の画像が変わりました。');
+      const tx=artwork.begin('白背景から線画を抽出');
+      const id=tx.addRasterSnapshotAbove(layer.id,removePaper(pixels),'抽出した線画');
+      tx.setLayerVisibility(layer.id,false);
+      controller.lastPersistenceHandoff=tx.commit().persistence;
+      controller.selectLayer(id);
+      return 'edit';
+    });
+  },
   targetName:()=>controller.selectedLayer.name,
   selectTargetForQueuedFill:id=>{
     if(!documentReady||!surface||!controller.document.root.hasLayer(id as LayerId))throw Error('元の塗り対象が見つかりません。');
@@ -5944,7 +5971,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     });
     return created!;
   },
-  capture:async(reference,destination,layerIds,needTarget,stored,previewOnly)=>{
+  capture:async(reference,destination,layerIds,needTarget,stored,previewOnly,regionMode)=>{
     const artwork=controller.document,head=artwork.head,root=artwork.root,layer=controller.selectedLayer;
     const drawing=surface,selection=c06Selection?.active()??null;
     if(!drawing)throw Error('作品を開いてください。');
@@ -5966,8 +5993,12 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     // The raw target is already the exact reference on a plain active layer.
     const reuse=target&&mode==='active'&&revision===head&&sourceIds.length===1&&sourceIds[0]===layer.id&&
       layer.opacity===1&&!layer.vectorMask?.enabled&&!layer.clipSourceId&&!layer.blend&&!root.groupsForLayer(layer.id).length;
-    const priorLines=fillLines.get(artwork);
-    const source=reuse&&target?target:await readFillReference(artwork,revision,mode,sourceIds);
+    const automatic=regionMode&&!stored&&mode!=='vector'&&mode!=='vector-visible';
+    const ids=mode==='merged'?root.rootLayerIds:sourceIds;
+    const source=automatic?await boundaries(artwork,ids,layer.id,target,id=>drawing.fillReference(id),mode==='active')
+      :reuse&&target?target:await readFillReference(artwork,revision,mode,sourceIds);
+    const ink=target?originalInk(target,width,height,layer.fillInk):null;
+    const keepLine=automatic&&layer.fillInk?.image!=='paper'&&layer.fillInk?.image!=='color'&&ids.includes(layer.id)&&!layer.fillInk?.excluded&&(mode==='active'||root.isLayerVisible(layer.id));
     if(needTarget&&destination==='active'&&!target)throw Error('塗りつぶしに必要な画像を取得できません。');
     const valid=()=>surface===drawing&&controller.document===artwork&&artwork.head===head&&
       controller.selectedLayer.id===layer.id&&(c06Selection?.active()??null)===selection;
@@ -5992,7 +6023,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
       width,height,source,target,selection,targetMask,alphaLocked:destination==='active'&&!!layer.alphaLocked,valid,canAdjust,
       select:mask=>c06Selection?.replaceActive(mask),
       patchable:!!target&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1',
-      ...(reuse&&priorLines?.surface===layer.surface?{lineSource:priorLines.source}:{}),
+      ...(keepLine&&ink?{ink}:{}),
       apply:async(pixels,color,hints,patch,lines,opaque)=>{
         await withClipboardAccess(async()=>{
         if(applied?!canAdjust():!valid())throw Error('作品が変わったため塗りを取り消しました。');
@@ -6003,13 +6034,18 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
           ?fillTiles(target,pixels,width,height):undefined);
         if(delta)tx.patchLayerRasterTiles(id,delta.blocks,delta.next);
         else if(destination==='active')tx.replaceLayerRaster(id,pixels!);
+        if(lines){
+          const base=ink??new Uint8Array(width*height*4);
+          const changes=delta??(pixels?fillTiles(target??base,pixels,width,height,Infinity):undefined);
+          if(changes)tx.setFillInk(id,rememberInk(base,width,height,changes,target?layer.fillInk:null));
+        }
         if(hints)tx.setLineRegions(hints.id,hints.recipe);
         const receipt=tx.commit();
         controller.lastPersistenceHandoff=receipt.persistence;
         if(performance.getEntriesByName('illustro-profile').length)
           performance.measure('fill-stage-and-commit',{start:measure});
         if(delta)drawing.rememberRasterChange(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
-        if(reuse&&lines)fillLines.set(artwork,{surface:artwork.root.getLayer(id).surface,source:lines});
+        if(automatic&&lines&&target&&!applied)retainBoundary(artwork,layer,artwork.root.getLayer(id));
         controller.selectLayer(id);applied={revision:receipt.revision.id,id};
         if(opaque)drawing.presentCommittedFill(opaque,color);
         return 'edit';

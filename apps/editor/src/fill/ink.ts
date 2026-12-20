@@ -1,0 +1,51 @@
+import type {FillInk} from '@illustro/core';
+import type {Delta} from './paintRuns';
+
+const side=128;
+const words=(a:Uint8Array)=>new Uint32Array(a.buffer,a.byteOffset,a.byteLength/4);
+const origin=(key:string)=>key.split(',').map(n=>Number(n)*side) as [number,number];
+
+// A changed pixel (e.g. an eraser or a new stroke) supersedes its old pair.
+export function originalInk(image:Uint8Array,width:number,height:number,state?:FillInk|null){
+ if(!state||state.width!==width||state.height!==height)return image;
+ const ink=image.slice(),out=words(ink);
+ for(const [key,runs] of Object.entries(state.tiles)){
+  const [x,y]=origin(key);
+  for(let i=0;i<runs.length;i+=4){
+   const original=runs[i+2]!,shown=runs[i+3]!;
+   for(let j=runs[i]!;j<runs[i+1]!;j++){
+    const u=x+(j&127),p=(y+(j>>7))*width+u;
+    if(u<width&&out[p]===shown)out[p]=original;
+   }
+  }
+ }
+ return ink;
+}
+
+export function rememberInk(ink:Uint8Array,width:number,height:number,delta:Delta,state?:FillInk|null):FillInk{
+ const tiles={...((state?.width===width&&state.height===height)?state.tiles:{})};
+ const src=words(ink);
+ for(const [index,tile] of delta.next.entries()){
+  if(tile===delta.previous[index])continue;
+  const [x,y]=origin(tile.key),shown=words(tile.pixels),runs:number[]=[];
+  for(let v=0;v<side&&y+v<height;v++)for(let u=0;u<side&&x+u<width;u++){
+   const j=v*side+u,a=src[(y+v)*width+x+u]!,b=shown[j]!;
+   if(a===b)continue;
+   const n=runs.length;
+   if(n&&runs[n-3]===j&&runs[n-2]===a&&runs[n-1]===b)runs[n-3]=j+1;
+   else runs.push(j,j+1,a,b);
+  }
+  if(runs.length)tiles[tile.key]=Object.freeze(runs);
+  else delete tiles[tile.key];
+ }
+ return Object.freeze({...(state?.image?{image:state.image}:{}),...(state?.excluded?{excluded:true}:{}),width,height,tiles:Object.freeze(tiles)});
+}
+
+// Blend the previous display toward (original ink OVER new opaque base).
+// This keeps ink alpha constant, including repeated translucent fills.
+export function underInk(out:Uint8ClampedArray,p:number,ink:Uint8Array,q:number,rgb:readonly number[],amount:number){
+ const line=ink[q+3]!/255,prior=out[p+3]!/255*(1-amount),alpha=amount+prior;
+ if(!alpha)return;
+ for(let c=0;c<3;c++)out[p+c]=(prior*out[p+c]!+amount*(line*ink[q+c]!+(1-line)*rgb[c]!))/alpha;
+ out[p+3]=alpha*255;
+}

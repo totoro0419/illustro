@@ -50,7 +50,7 @@ import type {ProjectionCache,ProjectionCacheV1,ProjectionCheckpointDeltaV2} from
 export type InputPointerRole='draw'|'pan'|'sample';
 export type PointerRoleSettings=Readonly<{pen:InputPointerRole;mouse:InputPointerRole}>;
 type CanvasEditGesture=Readonly<{
-  path:boolean;width:number;color:string;complete:(points:readonly MaskStrokePoint[])=>void;
+  holdFill?:boolean;path:boolean;width:number;color:string;complete:(points:readonly MaskStrokePoint[])=>void;
   completeSamples?:(samples:readonly Sample[])=>void;
   updateSamples?:(samples:readonly Sample[])=>void;
   cancel?:()=>void;
@@ -888,7 +888,7 @@ export class BrushSurface{
     const canvas=document.createElement('canvas');
     canvas.width=r-l;canvas.height=b-t;
     canvas.setAttribute('aria-hidden','true');
-    canvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3;transform-origin:0 0;';
+    canvas.style.cssText='background:transparent;position:absolute;left:0;top:0;pointer-events:none;z-index:3;transform-origin:0 0;';
     canvas.dataset.docX=String(l);canvas.dataset.docY=String(t);
     const ctx=canvas.getContext('2d');if(!ctx)return;
     ctx.fillStyle=color;
@@ -906,7 +906,7 @@ export class BrushSurface{
     const {width,height}=this.controller.document.root;
     const previous=this.strokeStylePreview,canvas=previous&&previous.width===image.width&&previous.height===image.height?previous:document.createElement('canvas');
     if(canvas.width!==image.width)canvas.width=image.width;if(canvas.height!==image.height)canvas.height=image.height;
-    canvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3;transform-origin:0 0;background:repeating-conic-gradient(#e5e5e5 0% 25%,#fff 0% 50%) 50% / 16px 16px';
+    canvas.style.cssText='background:transparent;position:absolute;left:0;top:0;pointer-events:none;z-index:3;transform-origin:0 0;background:repeating-conic-gradient(#e5e5e5 0% 25%,#fff 0% 50%) 50% / 16px 16px';
     canvas.style.width=width+'px';canvas.style.height=height+'px';canvas.setAttribute('aria-hidden','true');
     const context=canvas.getContext('2d');if(!context)return;context.putImageData(image,0,0);this.positionDocumentOverlay(canvas);
     if(canvas!==previous){this.inputViewport.append(canvas);previous?.remove();}this.strokeStylePreview=canvas;
@@ -919,7 +919,7 @@ export class BrushSurface{
     if(canvas.height!==image.height)canvas.height=image.height;
     const {width,height}=this.controller.document.root;
     canvas.setAttribute('aria-hidden','true');
-    canvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3;transform-origin:0 0;';
+    canvas.style.cssText='background:transparent;position:absolute;left:0;top:0;pointer-events:none;z-index:3;transform-origin:0 0;';
     canvas.style.width=(region?.width??width)+'px';canvas.style.height=(region?.height??height)+'px';
     canvas.dataset.docX=String(region?.x??0);canvas.dataset.docY=String(region?.y??0);
     canvas.getContext('2d')?.putImageData(image,0,0);
@@ -1003,7 +1003,7 @@ export class BrushSurface{
     this.editStrokeOutline?.remove();
     this.editStrokeOutline=null;
     this.editTraceVisible=true;
-    if(notify&&interrupted)this.editGesture?.cancel?.();
+    if(notify&&interrupted){this.showFillGesturePreview(null);this.editGesture?.cancel?.();}
   }
   private appendEditPoint(event:PointerEvent){
     if(!this.view)return;
@@ -1122,7 +1122,7 @@ export class BrushSurface{
   }
   private finishCanvasEditGesture(event:PointerEvent){
     this.appendEditPoint(event);
-    this.showFillGesturePreview(null);
+    if(!this.editGesture?.holdFill)this.showFillGesturePreview(null);
     const gesture=this.editGesture,points=this.editPoints,index=this.editPointIndex,samples=this.editSamples;
     this.clearCanvasEditGestureStroke(false);
     if(gesture?.pointEdit){

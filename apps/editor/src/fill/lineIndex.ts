@@ -85,8 +85,85 @@ export class LineIndex{
   }
   this.regions=regions.sort((a,b)=>a.first-b.first);
   regions.forEach((r,i)=>r.id=i+1);
+  this.bases=undefined;
   this.key=key;
   return changes.length;
+ }
+ // Grow all islands simultaneously into the ink. Only the underpaint
+ // receives these spans. Hit tests and gap detection keep the original walls.
+ private bases:Map<Region,Runs>|undefined;
+ underpaint(selected:Set<Region>,runs:Runs):Runs{
+  if(!selected.size)return runs;
+  if(!this.bases)this.bases=this.assignWalls();
+  let length=runs.length;
+  for(const r of selected)length+=this.bases.get(r)?.length??0;
+  if(length===runs.length)return runs;
+  const out=new Uint32Array(length);
+  out.set(runs);let at=runs.length;
+  for(const r of selected){
+   const more=this.bases.get(r);
+   if(more){out.set(more,at);at+=more.length;}
+  }
+  return out;
+ }
+ private assignWalls(){
+  const w=this.width,h=this.height,owners=new Map<number,Uint32Array>(),lists=new Map<Region,number[]>();
+  const side=this.side,columns=this.columns;
+  // Allocate labels only in tiles containing actual boundaries.
+  const key=(x:number,y:number)=>Math.floor(y/side)*columns+Math.floor(x/side);
+  const slot=(x:number,y:number)=>y%side*side+x%side;
+  const get=(x:number,y:number)=>x<0||y<0||x>=w||y>=h?0:owners.get(key(x,y))?.[slot(x,y)]??this.at(x,y)?.id??0;
+  let front:number[]=[];
+  for(const t of this.tiles){
+   if(t.parts.length===1&&t.parts[0]!.area===t.w*t.h)continue;
+   const ids=new Uint32Array(side*side);
+   owners.set(key(t.x,t.y),ids);
+   for(let y=t.y;y<t.y+t.h;y++)for(let x=t.x;x<t.x+t.w;x++)ids[slot(x,y)]=local(t,x,y)?.region.id??0;
+  }
+  const nearest=(x:number,y:number)=>get(x-1,y)||get(x+1,y)||get(x,y-1)||get(x,y+1);
+  for(const [k,ids] of owners){
+   const t=this.tiles[k]!;
+   for(let y=t.y;y<t.y+t.h;y++)for(let x=t.x;x<t.x+t.w;x++){
+    if(!ids[slot(x,y)]&&nearest(x,y))front.push(y*w+x);
+   }
+  }
+  const prior=(x:number,y:number)=>{const id=get(x,y);return id<0x80000000?id:0;};
+  while(front.length){
+   const next:number[]=[];
+   for(const p of front){
+    const x=p%w,y=Math.floor(p/w),ids=owners.get(key(x,y))!;
+    if(ids[slot(x,y)])continue;
+    // Ignore labels assigned in the current wave, so fill order never
+    // determines which side owns a tie.
+    const id=prior(x-1,y)||prior(x+1,y)||prior(x,y-1)||prior(x,y+1);
+    if(!id)continue;
+    ids[slot(x,y)]=id+0x80000000;
+    if(x&&!get(x-1,y))next.push(p-1);
+    if(x+1<w&&!get(x+1,y))next.push(p+1);
+    if(y&&!get(x,y-1))next.push(p-w);
+    if(y+1<h&&!get(x,y+1))next.push(p+w);
+   }
+   for(const p of front){
+    const x=p%w,y=Math.floor(p/w);
+    owners.get(key(x,y))![slot(x,y)]!&=0x7fffffff;
+   }
+   front=next;
+  }
+  for(const [k,ids] of owners){
+   const t=this.tiles[k]!;
+   for(let y=t.y;y<t.y+t.h;y++)for(let x=t.x;x<t.x+t.w;){
+    const id=ids[slot(x,y)]!;
+    if(!id||local(t,x,y)){x++;continue;}
+    const start=x++;
+    while(x<t.x+t.w&&ids[slot(x,y)]===id&&!local(t,x,y))x++;
+    const r=this.regions[id-1]!;
+    let list=lists.get(r);if(!list)lists.set(r,list=[]);
+    list.push(start,y,x-start,1,255);
+   }
+  }
+  const result=new Map<Region,Runs>();
+  for(const [r,list] of lists)result.set(r,Uint32Array.from(list));
+  return result;
  }
  private split(x:number,y:number,w:number,h:number,ink:(i:number)=>number):Tile{
   const W=this.width,H=this.height;

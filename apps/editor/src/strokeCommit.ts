@@ -1,3 +1,4 @@
+import {isBoundary} from './fill/brushBoundary';
 import {CANONICAL_TILE_SIZE,CoreDocument,type DirtyTileHint,type LayerId,type RasterSemanticMutation} from '@illustro/core';
 import type {StrokeRecord} from '@illustro/brush-rt';
 import type {DocumentPort,DrawingTarget,StrokeCommitResult} from './ports';
@@ -48,6 +49,7 @@ export class CoreStrokeDocumentPort implements DocumentPort{
 }
 export function describeStroke(record:StrokeRecord,supplemental:boolean):RasterSemanticMutation{
   return {kind:'brush.stroke',schemaVersion:1,parameters:{
+     ...(!isBoundary(brushId(record))&&record.preset.blend!=='erase'?{fillBoundary:false}:{}),
     strokeRecord:record,strokeRecordVersion:record.version,engine:record.engine,brushId:brushId(record),
     action:record.preset.blend==='erase'?'erase':'paint',...(supplemental?{seamlessCopy:true}:{})
   },algorithmVersionRefs:[`engine:${record.engine}`,`reconstruction:${record.smoothing}`,`prng:${record.random}`,`stroke-schema:${record.version}`]};

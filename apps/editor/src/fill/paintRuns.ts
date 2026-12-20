@@ -1,3 +1,4 @@
+import {underInk} from './ink';
 import {applyColor,colorChannels,type FillSettings} from './pixels';
 import type {Runs} from './lineIndex';
 
@@ -15,7 +16,7 @@ function read(target:Uint32Array,width:number,height:number,x:number,y:number){
 }
 // Immutable uniform tiles share one allocation per distinct value, including
 // transparent Undo. The canonical writer still receives all four siblings.
-export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs,s:FillSettings,locked:boolean):Delta|undefined{
+export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs,s:FillSettings,locked:boolean,lines?:Uint8Array):Delta|undefined{
  if(!s.opacity||locked&&s.erase)return;
  const base=new Uint32Array(target.buffer,target.byteOffset,width*height),rgb=colorChannels(s.color);
  const ink=new Uint32Array(new Uint8Array([...rgb,255]).buffer)[0]!;
@@ -40,7 +41,7 @@ export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs
  for(const [id,list] of jobs){
   const u=id%cols,v=Math.floor(id/cols),x=u*size,y=v*size,key=u+','+v;
   const first=list[0]!;
-  const full=list.length===1&&!locked&&s.opacity===1&&runs[first+4]===255&&runs[first]!<=x&&runs[first+1]!<=y&&
+  const full=!lines&&list.length===1&&!locked&&s.opacity===1&&runs[first+4]===255&&runs[first]!<=x&&runs[first+1]!<=y&&
    runs[first]!+runs[first+2]!>=x+size&&runs[first+1]!+runs[first+3]!>=y+size;
   if(full){
    const value=s.erase?0:ink,old=tile(key,read(base,width,height,x,y));
@@ -55,7 +56,9 @@ export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs
   for(const i of list){
    const start=Math.max(0,runs[i]!-x),end=Math.min(size,runs[i]!+runs[i+2]!-x),a=runs[i+4]!*s.opacity/255;
    for(let j=Math.max(0,runs[i+1]!-y);j<Math.min(size,runs[i+1]!+runs[i+3]!-y);j++){
-    if(a===1&&!s.erase&&!locked)after.fill(ink,j*size+start,j*size+end);
+    if(lines){
+     for(let k=start;k<end;k++)underInk(bytes,(j*size+k)*4,lines,((y+j)*width+x+k)*4,rgb,a);
+    }else if(a===1&&!s.erase&&!locked)after.fill(ink,j*size+start,j*size+end);
     else for(let p=j*size+start;p<j*size+end;p++)applyColor(bytes,p*4,rgb,a,s.erase,locked);
    }
   }
@@ -76,7 +79,7 @@ export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs
   }
  }
  const delta:Delta={blocks:names,previous,next,changed};
- if(!locked&&!s.erase&&s.opacity===1&&runs.length<=100000){
+ if(!lines&&!locked&&!s.erase&&s.opacity===1&&runs.length<=100000){
   for(let i=4;i<runs.length;i+=5)if(runs[i]!==255)return delta;
   delta.overlay={runs,rgb};
  }

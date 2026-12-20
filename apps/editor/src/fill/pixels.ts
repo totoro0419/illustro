@@ -4,7 +4,7 @@ import {combineSelection,growOrShrink,rasterizeSelection,type MaskData} from '..
 import type {Point} from '../transform/geometry';
 
 export type FillSettings=Readonly<{
-  emptyLoopAsShape?:boolean;method:'color'|'line'|'lasso'|'lasso-closed';tolerance:number;gap:number;opacity:number;color:string;
+  underpaint?:boolean;colorGesture?:'single'|'cross'|'loop';emptyLoopAsShape?:boolean;method:'color'|'line'|'lasso'|'lasso-closed';tolerance:number;gap:number;opacity:number;color:string;
   erase:boolean;contiguous:boolean;closedOnly:boolean;
   edge?:number;edgeShape?:'square'|'round';traceWidth?:number;condition?:'all'|'transparent'|'color';
   alphaTolerance?:number;matchColor?:string;antialias?:boolean;excluded?:readonly number[];included?:readonly number[];
@@ -70,7 +70,7 @@ export function lineClassifier(source:Uint8Array,width:number,height:number,tole
   const count=width*height;
   if(!Number.isSafeInteger(count)||width<1||height<1||source.length<count*4)
     throw Error('線画の画像サイズが正しくありません。');
-  const threshold=Math.max(12,tolerance*2.55);
+  const threshold=tolerance===0?1:Math.max(12,tolerance*2.55);
   // Transparent art: every sufficiently visible stroke can be a boundary, including white.
   // Opaque art: use the consistent canvas-corner background instead of assuming black ink.
   const corners=[0,width-1,(height-1)*width,count-1].map(index=>index*4);
@@ -542,7 +542,7 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
   }else{
     const target=seed(points[0]??{x:-1,y:-1});
     if(target<0)throw Error('キャンバスの中を指定してください。');
-    const p=target*4,tolerance=settings.tolerance*2.55,alphaTolerance=(settings.alphaTolerance??settings.tolerance)*2.55;
+    let p=target*4;const tolerance=settings.tolerance*2.55,alphaTolerance=(settings.alphaTolerance??settings.tolerance)*2.55;
     const equalColor=(i:number)=>{
       const a=i*4,sa=source[a+3]!,ta=source[p+3]!;
       if(!sa&&!ta)return true;
@@ -550,10 +550,21 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
       const rgb=Math.hypot(source[a]!-source[p]!,source[a+1]!-source[p+1]!,source[a+2]!-source[p+2]!)/Math.sqrt(3);
       return rgb<=tolerance&&Math.abs(sa-ta)<=alphaTolerance;
     };
-    if(settings.contiguous){
-
+    if(settings.colorGesture==='loop'){
+      const area=rasterizeSelection({type:'lasso',points},width,height).alpha;
+      let first=area.findIndex(a=>a>127);
+      if(first>=0){
+        // Sample the interior, not the first point on the outline.
+        const center=points.reduce((a,b)=>({x:a.x+b.x/points.length,y:a.y+b.y/points.length}),{x:0,y:0});
+        const at=seed(center);if(at>=0&&area[at])first=at;
+        p=first*4;
+        if(settings.contiguous)spans(width,height,first,i=>!!area[i]&&equalColor(i),i=>{alpha[i]=area[i]!;});
+        else for(let i=0;i<length;i++)if(area[i]&&equalColor(i))alpha[i]=area[i]!;
+      }
+    }else if(settings.contiguous||settings.colorGesture==='cross'){
       for(const point of sampledPath(points)){
         const start=seed(point);
+        if(settings.colorGesture==='cross')p=start*4;
         if(start<0||alpha[start]||bridges?.[start]||!equalColor(start))continue;
         spans(width,height,start,i=>!alpha[i]&&!bridges?.[i]&&equalColor(i),i=>{alpha[i]=255;});
       }
