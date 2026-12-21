@@ -1,0 +1,8 @@
+
+import {applyRasterEffects as tipFX} from './effects/rasterFilters';
+import {newEffect as tipStep} from './effects/rasterSettings';
+Object.assign(window,{tipFX,tipStep,showStrokePage,pickLayerOnCanvas,getTip:()=>({surface,controller}),tipAdd:async(c,name)=>{
+const a=controller.document,h=a.head,t=a.begin(name),id=t.addRasterSnapshotAbove(controller.selectedLayer.id,new Uint8Array(c.getContext('2d').getImageData(0,0,c.width,c.height).data),name);
+controller.lastPersistenceHandoff=t.commit().persistence;controller.selectLayer(id);await surface.restoreDocumentProjection(undefined,h);renderLayers();updateHistoryButtons();}});
+import {blendArtworkPixel} from '../../../packages/brush-rt/src/layer-blending.mjs';window.mixTip=blendArtworkPixel;
+window.coral=()=>{foreground.begin();foreground.preview(fromHex("#ff695e"));foreground.commit()}
