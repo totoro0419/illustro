@@ -245,6 +245,7 @@ export class BrushSurface{
   set panTool(value:boolean){if(value&&this.editGesture?.continuous)this.setCanvasEditGesture(null);this.panningTool=value;}
   paintBehind=false;
   eraserPreset:()=>FoundationPreset|null=()=>null;
+  private penInViewport=false;
   private suppressedTouches=new Set<number>();
   private commonStabilization=0.25;
   private pressureCalibrationMidpoint=0.5;
@@ -520,7 +521,14 @@ export class BrushSurface{
     this.inputViewport.addEventListener('contextmenu',event=>{if(event instanceof PointerEvent&&(event.pointerType==='pen'&&this.barrelErases||
       this.pointerButtons.some(value=>value.device===event.pointerType&&value.button===2)))event.preventDefault();},{signal:this.abort.signal});
     this.renderer.setSurfaceStack(this.surfaceKeys());this.syncLayerStyles();this.session=(this.renderer as any).session as RealtimeSession;this.handoff=new StrokeHandoff(this.controller,(reservation,record,additional,result,undone)=>this.publishStroke(reservation,record,additional,undone),(record,reservation)=>{this.session?.forgetStaged(record);this.pendingStrokeIds.delete(reservation);});this.brushes=referenceBrushes;this.preset=structuredClone(this.brushes[0]!);(this.renderer as any).proxy?.prepare(this.preset);
-    const options={signal:this.abort.signal,capture:true},input=this.inputViewport;input.addEventListener('pointerdown',this.down,options);input.addEventListener('pointermove',this.move,options);input.addEventListener('pointerup',this.up,options);input.addEventListener('pointerleave',this.clearSymmetryCursor,options);input.addEventListener('pointercancel',this.cancel,options);input.addEventListener('lostpointercapture',this.cancel,options);this.frameId=requestAnimationFrame(this.frame);this.onStateChanged();}
+    const options={signal:this.abort.signal,capture:true},input=this.inputViewport;
+    const proximity={signal:this.abort.signal};
+    input.addEventListener('pointerenter',e=>{if(e.pointerType==='pen')this.penInViewport=true;},proximity);
+    const clearPen=(e:PointerEvent)=>{if(e.pointerType==='pen')this.penInViewport=false;};
+    input.addEventListener('pointerleave',clearPen,proximity);
+    input.addEventListener('pointercancel',clearPen,proximity);
+    window.addEventListener('blur',()=>{this.penInViewport=false;},proximity);
+    input.addEventListener('pointerdown',this.down,options);input.addEventListener('pointermove',this.move,options);input.addEventListener('pointerup',this.up,options);input.addEventListener('pointerleave',this.clearSymmetryCursor,options);input.addEventListener('pointercancel',this.cancel,options);input.addEventListener('lostpointercapture',this.cancel,options);this.frameId=requestAnimationFrame(this.frame);this.onStateChanged();}
   private pointerLocation(e:PointerEvent|WheelEvent):Point{const r=this.layoutRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
   private setBackingSize(exact?:{width:number;height:number}){if(!this.view)return;const r=this.layoutRect();if(r.width<=0||r.height<=0)return;
     this.view.resize(r.width,r.height);const dpr=lowLoadDisplay()?1:window.devicePixelRatio||1,estimatedW=Math.max(1,Math.round(r.width*dpr)),estimatedH=Math.max(1,Math.round(r.height*dpr));
@@ -1146,7 +1154,9 @@ export class BrushSurface{
     // Interactive editor controls inside the viewport must remain interactive.
     if(e.target instanceof Element&&e.target.closest('button,input,select,textarea,[contenteditable="true"],.crop-overlay,[data-canvas-no-input]'))return;
     if(e.button!==0&&this.dispatchPointerButton(e))return;
-    if(e.pointerType==='touch'&&this.palmGuard&&Math.max(e.width,e.height)>=45){
+    const penActive=(this.pointer!==null&&this.strokePointerType==='pen')||(this.editPointer!==null&&this.editPointerType==='pen');
+    // A broad fingertip alone is not evidence of palm contact.
+    if(e.pointerType==='touch'&&this.palmGuard&&(this.penInViewport||penActive)&&Math.max(e.width,e.height)>=45){
       this.suppressedTouches.add(e.pointerId);e.preventDefault();return;
     }
     if(this.beginRuler(e)){
@@ -1216,7 +1226,6 @@ export class BrushSurface{
     if(this.eyedropper){if(e.button!==0||this.eyedropperPointer!==null)return;e.preventDefault();this.eyedropperPointer=e.pointerId;this.inputViewport.setPointerCapture(e.pointerId);this.queueSample(this.screenToDocument(this.pointerLocation(e)),'preview');return;}
     if(e.pointerType==='touch'){
       e.preventDefault();
-      const penActive=(this.pointer!==null&&this.strokePointerType==='pen')||(this.editPointer!==null&&this.editPointerType==='pen');
       if(penActive){
         this.suppressedTouches.add(e.pointerId);this.inputViewport.setPointerCapture(e.pointerId);return;
       }
