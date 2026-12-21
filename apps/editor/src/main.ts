@@ -5737,7 +5737,12 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   // A fresh selection must address the visible pixels even on a previously moved layer.
   if(floatingPaste&&floatingPaste.revision!==head)floatingPaste=undefined;
   const floating=target==='layer'&&floatingPaste?.revision===head&&floatingPaste.layer===layer.id?floatingPaste:undefined;
-  const saved=target==='layer'?layer.deformation:null;
+  // A saved transform's source predates later drawing. A new move must
+  // include those pixels in both the drag frame and the committed image.
+  const rebase=target==='layer'&&!!layer.deformation&&(
+    !!layer.deformation.postPaint?.length||artwork.rasterReplayPlan(head).operations.some(
+      op=>op.kind==='brush.stroke'&&op.targetEntityIds[0]===layer.id));
+  const saved=target==='layer'&&!rebase?layer.deformation:null;
   if(target!=='layer'&&!activeSelection)throw Error('先に範囲を選択してください。');
   if(target!=='boundary'&&(layer.baseColor==='white'||layer.editable||layer.imageLink||artwork.root.isLayerContentLocked(layer.id)||artwork.root.isLayerPositionLocked(layer.id)))
     throw Error('変形できる描画用レイヤーを選び、位置と内容のロックを解除してください。');
@@ -5858,6 +5863,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         if(!valid())throw Error('作品が変更されました。');
         const tx=artwork.begin(target==='selected'?'選択した絵を変形':'レイヤーを変形');
         if(floating)tx.replaceLayerRaster(layer.id,pasteOver(result,floating.base,width,height));
+        else if(rebase)tx.replaceLayerRaster(layer.id,pixels,undefined,undefined,deformation);
         else if(deformation)tx.replaceLayerDeformation(layer.id,pixels,deformation);
         else tx.replaceLayerRaster(layer.id,pixels);
         if(mask)tx.setVectorLayerMask(layer.id,mask);
@@ -6002,7 +6008,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     const artwork=controller.document,head=artwork.head,root=artwork.root,layer=controller.selectedLayer;
     const drawing=surface,selection=c06Selection?.active()??null;
     if(!drawing)throw Error('作品を開いてください。');
-    if(needTarget&&destination==='active'&&(layer.baseColor==='white'||layer.editable||layer.deformation||layer.lineRegions||layer.imageLink||layer.blend?.gradientMap||layer.blend?.adjustment||root.isLayerContentLocked(layer.id)))
+    if(needTarget&&destination==='active'&&(layer.baseColor==='white'||layer.editable||layer.lineRegions||layer.imageLink||layer.blend?.gradientMap||layer.blend?.adjustment||root.isLayerContentLocked(layer.id)))
       throw Error('塗れるレイヤーを選ぶか、新しいレイヤーに塗ってください。');
     if(needTarget&&destination==='under'&&layer.baseColor==='white')throw Error('白い背景より上に塗りレイヤーを作ってください。');
     if(needTarget&&destination!=='active'&&root.groupsForLayer(layer.id).some(group=>group.locked))
@@ -6049,7 +6055,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         artwork.root.width===width&&artwork.root.height===height,
       width,height,source,target,selection,targetMask,alphaLocked:destination==='active'&&!!layer.alphaLocked,valid,canAdjust,
       select:mask=>c06Selection?.replaceActive(mask),
-      patchable:!!target&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1',
+      patchable:!!target&&!layer.deformation&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1',
       ...(keepLine&&ink?{ink}:{}),
       apply:async(pixels,color,hints,patch,lines,opaque)=>{
         await withClipboardAccess(async()=>{
@@ -6059,7 +6065,12 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         const measure=performance.now();
         const delta=patch??(pixels&&target&&!applied&&!hints&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1'
           ?fillTiles(target,pixels,width,height):undefined);
-        if(delta)tx.patchLayerRasterTiles(id,delta.blocks,delta.next);
+        // Painting changes the transformed pixels. Snapshot the visible
+        // result in this same undo step, without replaying later strokes twice.
+        if(destination==='active'&&layer.deformation){
+          if(!pixels)throw Error('移動後の塗り画像を取得できません。');
+          tx.replaceLayerRaster(id,pixels,undefined,undefined,null);
+        }else if(delta)tx.patchLayerRasterTiles(id,delta.blocks,delta.next);
         else if(destination==='active')tx.replaceLayerRaster(id,pixels!);
         if(lines){
           const base=ink??new Uint8Array(width*height*4);
