@@ -1,3 +1,4 @@
+import {splitEight} from '../interaction/route';
 import type {LineIndex,Region} from './lineIndex';
 import type {FillSettings} from './pixels';
 import type {Point} from '../transform/geometry';
@@ -5,6 +6,16 @@ import type {Point} from '../transform/geometry';
 // Same four samples and Uint8 truncation as rasterizeSelection. Store only
 // transitions in coverage, including fractional pixels along the lasso.
 export function insideLoop(index:LineIndex,points:readonly Point[],s:FillSettings){
+ const eight=splitEight(points);
+ if(!eight)return singleLoop(index,points,s);
+ const a=singleLoop(index,eight.loops[0],s),b=singleLoop(index,eight.loops[1],s);
+ // Rasterize both freeform lobes together for a single antialiased crossing.
+ if(a.shape&&b.shape)return singleLoop(index,points,s);
+ const partial=new Uint32Array(a.partial.length+b.partial.length);
+ partial.set(a.partial);partial.set(b.partial,a.partial.length);
+ return {selected:new Set([...a.selected,...b.selected]),partial,shape:a.shape||b.shape};
+}
+function singleLoop(index:LineIndex,points:readonly Point[],s:FillSettings){
  if(points.length<3)throw Error('塗る範囲を一筆で囲んでください。');
  const {width,height}=index,rows=new Map<number,number[]>();
  let top=height,bottom=0,left=width,right=0,area=0;

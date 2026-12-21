@@ -138,3 +138,14 @@ it('paints only the traced shape inside a larger enclosed area in both fill path
  expect(result.alpha[110*W+200]).toBe(0);
  expect(result.alpha.every((v,i)=>v===expected.alpha[i])).toBe(true);
 });
+it('uses both lobes independently when only one surrounds ink',()=>{
+ const src=new Uint8Array(100*100*4);
+ const pts=[{x:5,y:5},{x:95,y:95},{x:95,y:5},{x:5,y:95},{x:5,y:5}];
+ const index=new LineIndex(100,100);
+ for(let x=12;x<=26;x++)for(let y=42;y<=58;y++)if(x===12||x===26||y===42||y===58)src[4*(100*y+x)+3]=255;
+ index.update(src,15,0);
+ const s={...plain,method:'lasso-closed' as const,emptyLoopAsShape:true};
+ const a=expandMask(coverage(index,index.select(s,pts),s,null,null),100,100);
+ const b=fillMask(src,100,100,s,pts,buildRegions(src,100,100,15,0,[]),null);
+ for(const {alpha} of [a,b])expect([alpha[5020],alpha[5032],alpha[5080],alpha[2050]]).toEqual([255,0,255,0]);
+});

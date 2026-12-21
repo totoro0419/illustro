@@ -36,3 +36,16 @@ it('recognizes a near loop and an overshoot without treating a U or retrace as c
   expect(interpretFill([{x:0,y:0},{x:110,y:1},{x:80,y:1},{x:1,y:0}],'auto',zoom)).toBe('cross');
  }
 });
+it('counts opposite-winding lobes at a crossing, vertex or start and fills both colors',()=>{
+ const points=[{x:10,y:10},{x:90,y:90},{x:90,y:10},{x:10,y:90},{x:10,y:10}];
+ const center={x:50,y:50};
+ const src=new Uint8Array(100*100*4);
+ for(let y=0;y<100;y++)for(let x=50;x<100;x++)src[(100*y+x)*4+3]=255;
+ for(const path of [points,[center,points[1]!,points[2]!,center,points[3]!,points[0]!,center],points.slice().reverse()]){
+  expect(interpretFill(path,'auto')).toBe('loop');
+  expect(interpretFill(path,'cross')).toBe('cross');
+  const s:FillSettings={method:'color',colorGesture:'loop',tolerance:0,gap:0,opacity:1,color:'#123456',erase:false,contiguous:true,closedOnly:false};
+  const {alpha}=fillMask(src,100,100,s,path,null,null);
+  expect([alpha[5020],alpha[5080],alpha[2050],alpha[8050]]).toEqual([255,255,0,0]);
+ }
+});

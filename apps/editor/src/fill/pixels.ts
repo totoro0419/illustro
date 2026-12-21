@@ -1,3 +1,4 @@
+import {splitEight} from '../interaction/route';
 import {extendContours} from './extension';
 import {spans} from './spans';
 import type {ColorHint,RegionWalls} from '@illustro/core';
@@ -496,6 +497,19 @@ export function* sampledPath(points:readonly Point[]){
 
 export function fillMask(source:Uint8Array,width:number,height:number,settings:FillSettings,points:readonly Point[],
   graph:RegionGraph|null,selection:MaskData|null,bridges?:Uint8Array,destination?:Uint8Array|null):MaskData{
+  if(settings.colorGesture==='loop'||settings.method==='lasso-closed'){
+    const eight=splitEight(points);
+    if(eight){
+      const paint=(loop:readonly Point[])=>singleMask(source,width,height,settings,loop,graph,selection,bridges,destination);
+      const a=paint(eight.loops[0]),b=paint(eight.loops[1]);
+      for(let i=0;i<a.alpha.length;i++)a.alpha[i]=Math.max(a.alpha[i]!,b.alpha[i]!);
+      return a;
+    }
+  }
+  return singleMask(source,width,height,settings,points,graph,selection,bridges,destination);
+}
+function singleMask(source:Uint8Array,width:number,height:number,settings:FillSettings,points:readonly Point[],
+  graph:RegionGraph|null,selection:MaskData|null,bridges?:Uint8Array,destination?:Uint8Array|null):MaskData{
   const length=width*height;
   let alpha:Uint8Array=new Uint8Array(length);
   const seed=(point:Point)=>{
@@ -558,7 +572,7 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
         const center=points.reduce((a,b)=>({x:a.x+b.x/points.length,y:a.y+b.y/points.length}),{x:0,y:0});
         const at=seed(center);if(at>=0&&area[at])first=at;
         p=first*4;
-        if(settings.contiguous)spans(width,height,first,i=>!!area[i]&&equalColor(i),i=>{alpha[i]=area[i]!;});
+        if(settings.contiguous)spans(width,height,first,i=>!alpha[i]&&!!area[i]&&equalColor(i),i=>{alpha[i]=area[i]!;});
         else for(let i=0;i<length;i++)if(area[i]&&equalColor(i))alpha[i]=area[i]!;
       }
     }else if(settings.contiguous||settings.colorGesture==='cross'){

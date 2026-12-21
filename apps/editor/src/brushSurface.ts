@@ -1121,13 +1121,13 @@ export class BrushSurface{
     const points=this.editPoints.map(p=>v.screen(p));
     if(points.length===1)points.push({x:points[0]!.x+.01,y:points[0]!.y});
     const loop=gesture.fillLoop?.(this.editPoints)??false;
-    path.setAttribute('d',points.map(({x,y},i)=>(i?'L':'M')+x+' '+y).join(' ')+(gesture.path||loop?' Z':''));
+    path.setAttribute('d',points.map(({x,y},i)=>(i?'L':'M')+x+' '+y).join(' ')+(gesture.path?' Z':''));
     path.setAttribute('stroke',loop?'#ff4081':gesture.color);
     path.setAttribute('fill',gesture.path?'rgba(60,180,220,.16)':'none');
-    path.setAttribute('stroke-width',String(loop?3:gesture.path?2:Math.max(2,gesture.width*v.state.zoom)));
+    path.setAttribute('stroke-width',String(gesture.path?2:Math.max(2,gesture.width*v.state.zoom)));
     path.setAttribute('stroke-linecap','round');
     path.setAttribute('stroke-linejoin','round');
-    path.setAttribute('stroke-opacity',gesture.path||loop?'1':'.48');
+    path.setAttribute('stroke-opacity',gesture.path?'1':'.48');
     gesture.update?.(this.editPoints);
     gesture.updateSamples?.(this.editSamples);
   }
