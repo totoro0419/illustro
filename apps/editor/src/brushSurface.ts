@@ -50,6 +50,7 @@ import type {ProjectionCache,ProjectionCacheV1,ProjectionCheckpointDeltaV2} from
 export type InputPointerRole='draw'|'pan'|'sample';
 export type PointerRoleSettings=Readonly<{pen:InputPointerRole;mouse:InputPointerRole}>;
 type CanvasEditGesture=Readonly<{
+  fillLoop?:(points:readonly MaskStrokePoint[])=>boolean;
   holdFill?:boolean;path:boolean;width:number;color:string;complete:(points:readonly MaskStrokePoint[])=>void;
   completeSamples?:(samples:readonly Sample[])=>void;
   updateSamples?:(samples:readonly Sample[])=>void;
@@ -125,6 +126,7 @@ export class BrushSurface{
   private editPointer:number|null=null;
   private editPointIndex:number|null=null;
   private editPointerType='';
+  get editingWithFinger(){return this.editPointerType==='touch';}
   private editPoints:MaskStrokePoint[]=[];
   private editSamples:Sample[]=[];
   private editStrokeOutline:SVGSVGElement|null=null;
@@ -1118,13 +1120,14 @@ export class BrushSurface{
     }
     const points=this.editPoints.map(p=>v.screen(p));
     if(points.length===1)points.push({x:points[0]!.x+.01,y:points[0]!.y});
-    path.setAttribute('d',points.map(({x,y},i)=>(i?'L':'M')+x+' '+y).join(' ')+(gesture.path?' Z':''));
-    path.setAttribute('stroke',gesture.color);
+    const loop=gesture.fillLoop?.(this.editPoints)??false;
+    path.setAttribute('d',points.map(({x,y},i)=>(i?'L':'M')+x+' '+y).join(' ')+(gesture.path||loop?' Z':''));
+    path.setAttribute('stroke',loop?'#ff4081':gesture.color);
     path.setAttribute('fill',gesture.path?'rgba(60,180,220,.16)':'none');
-    path.setAttribute('stroke-width',String(gesture.path?2:Math.max(2,gesture.width*v.state.zoom)));
+    path.setAttribute('stroke-width',String(loop?3:gesture.path?2:Math.max(2,gesture.width*v.state.zoom)));
     path.setAttribute('stroke-linecap','round');
     path.setAttribute('stroke-linejoin','round');
-    path.setAttribute('stroke-opacity',gesture.path?'1':'.48');
+    path.setAttribute('stroke-opacity',gesture.path||loop?'1':'.48');
     gesture.update?.(this.editPoints);
     gesture.updateSamples?.(this.editSamples);
   }
@@ -1586,6 +1589,11 @@ export class BrushSurface{
     this.handoff.resume();this.onStateChanged();return true;
   }
   admitHistory(change:EditorHistoryChange){
+    if(change.changed){
+      if(this.editGesture?.fillLoop)this.editGesture.cancel?.();
+      this.showFillGesturePreview(null);
+      this.retireCommittedFill();
+    }
     if(change.changed)for(const op of change.operations)if(op.kind==='brush.stroke'){
       const record=this.strokeRecord(op),id=(this.session as any)?.recordIds.get(record);if(id!==undefined){const at=performance.now();if(change.direction==='undo')this.renderer?.hideStrokePreview(id);else this.renderer?.restoreStrokePreview(id);this.historyTraces.push({direction:change.direction,id,at,invalidatedAt:performance.now(),kind:'published'});}
     }this.handoff?.rebase();if(this.historyTraces.length>1200)this.historyTraces.splice(0,this.historyTraces.length-1200);

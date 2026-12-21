@@ -66,12 +66,13 @@ export function insideLoop(index:LineIndex,points:readonly Point[],s:FillSetting
     if(!r.outside&&full&&out.length-mark===5*h){out.length=mark;out.push(x,y,end-x,h,255);}
    }
   }
-  if(r.outside)covered+=inside;
+  covered+=inside;
   if(!r.outside&&inside===r.area&&!excluded.has(r.id))selected.add(r);
   else out.length=start;
  }
- // All covered pixels are exterior, no ink or interior was touched.
- if(s.emptyLoopAsShape&&area===covered){
+ // A loop wholly inside one open or enclosed area paints its own shape.
+ // Crossing ink still selects only complete regions.
+ if(s.emptyLoopAsShape&&area===covered&&!selected.size&&!excluded.size){
   for(const [y,row] of rows)for(let i=0;i<row.length;i+=3)out.push(row[i]!,y,row[i+1]!-row[i]!,1,row[i+2]!);
   return {selected,partial:Uint32Array.from(out),shape:true};
  }

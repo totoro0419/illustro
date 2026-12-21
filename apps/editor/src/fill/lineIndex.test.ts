@@ -127,3 +127,14 @@ it('sends clipped blocks including full erasure and invalidates global backgroun
  expect(diff.length).toBe(1);joinSource(diff,W,H,base);index.update(base,15,0,[5]);check(index,a);
  expect(base.every((v,i)=>v===a[i])).toBe(true);
 });
+it('paints only the traced shape inside a larger enclosed area in both fill paths',()=>{
+ const a=scene(),index=new LineIndex(W,H);index.update(a,15,0);
+ const graph=buildRegions(a,W,H,15,0,[]);
+ const pts=[{x:80,y:80},{x:170,y:80},{x:170,y:160},{x:80,y:160},{x:80,y:95}];
+ const s={...plain,method:'lasso-closed' as const,emptyLoopAsShape:true,underpaint:true};
+ const expected=fillMask(a,W,H,s,pts,graph,null);
+ const result=expandMask(coverage(index,index.select(s,pts),s,null,a),W,H);
+ expect(result.alpha[110*W+100]).toBe(255);
+ expect(result.alpha[110*W+200]).toBe(0);
+ expect(result.alpha.every((v,i)=>v===expected.alpha[i])).toBe(true);
+});

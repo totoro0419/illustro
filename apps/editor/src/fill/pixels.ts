@@ -507,18 +507,16 @@ export function fillMask(source:Uint8Array,width:number,height:number,settings:F
     alpha=rasterizeSelection({type:'lasso',points},width,height).alpha;
     if(settings.method==='lasso-closed'){
       if(!graph)throw Error('先に線画を解析してください。');
-      // Preserve simple shape drawing on blank paper only. Never paint over
-      // an open line or substitute a polygon for an intersected region.
-      let touchesInk=false,containsRegion=false;
+      // Match insideLoop: an unbroken lasso within a larger area is a shape.
+      let touchesInk=false;
       const rejected=new Uint8Array(graph.count+1);
       for(const id of settings.excluded??[])rejected[id]=1;
       for(let i=0;i<length;i++){
         const id=graph.labels[i]!;
         if(!id){if(alpha[i])touchesInk=true;continue;}
-        if(alpha[i]&&!graph.external[id])containsRegion=true;
         if(!alpha[i])rejected[id]=1;
       }
-      if(!touchesInk&&!containsRegion&&settings.emptyLoopAsShape)
+      if(!touchesInk&&!settings.excluded?.length&&settings.emptyLoopAsShape)
         return fillMask(source,width,height,{...settings,method:'lasso'},points,null,selection,bridges,destination);
       for(let i=0;i<length;i++){
         const id=graph.labels[i]!;

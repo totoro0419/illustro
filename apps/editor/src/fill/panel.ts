@@ -172,7 +172,7 @@ export function installFillPanel(host:HTMLElement,api:{
   });
   function gestureOptions(resolved:ReturnType<typeof interpretFill>|null,requested?:FillIntent):FillSettings{
     if(resolved&&method.value==='color')return {...settings(),method:'color',gap:0,colorGesture:resolved};
-    return resolved?{...settings(),underpaint:!erase.checked,emptyLoopAsShape:requested==='auto',method:resolved==='loop'?'lasso-closed':'line',closedOnly:resolved!=='single',traceWidth:resolved==='single'?1:value(trace)}:settings();
+    return resolved?{...settings(),underpaint:!erase.checked,emptyLoopAsShape:requested==='auto'||requested==='loop',method:resolved==='loop'?'lasso-closed':'line',closedOnly:resolved!=='single',traceWidth:resolved==='single'?1:value(trace)}:settings();
   }
   const activeIds=()=>reference.value==='layers'
     ?[...selectedRefs.querySelectorAll<HTMLInputElement>('input:checked')].map(input=>input.value)
@@ -540,7 +540,24 @@ export function installFillPanel(host:HTMLElement,api:{
     };
     const regionTrace=new LiveRegionTrace();
     let previewPixels:Uint8ClampedArray<ArrayBuffer>|undefined;
+    let lastRoute:FillIntent|undefined;
+    const route=(points:readonly Point[])=>interpretFill(points,intent,drawing.viewState?.zoom??1);
+    // A second finger cancels the trace before the history shortcut runs.
+    // Invalidate queued frames AND replies already in flight, even if Undo
+    // later returns to the same revision. Keep the tool armed for the next tap.
+    const resetTrace=()=>{
+      clearTimeout(tapTimer);clearTimeout(previewTimer);previewTimer=0;
+      cancelAnimationFrame(frame);frame=0;
+      latestPoints=[];version++;stroke++;sentContext=false;lastRoute=undefined;
+    };
     const update=(points:readonly Point[])=>{
+      if(previewColor){
+        const next=route(points);
+        if(lastRoute!==next){
+          drawing.showFillGesturePreview(null);
+          lastRoute=next;
+        }
+      }
       latestPoints=points;
       if(prepared&&!sourceValid()){
         if(repeatDirect){
@@ -548,6 +565,7 @@ export function installFillPanel(host:HTMLElement,api:{
           // completed fill. Ignore that preview without cancelling live input.
           prepared=undefined;context=undefined;sentContext=false;
           drawing.showFillGesturePreview(null);
+          if(!preparing&&!previewTimer)previewTimer=window.setTimeout(prepare,55);
           return;
         }
         stopGesture();output.textContent='作品が変わったため塗りの入力を終了しました。';
@@ -566,7 +584,10 @@ export function installFillPanel(host:HTMLElement,api:{
         version++;
         if(context){
           clearTimeout(tapTimer);
-          if(points.length===1)tapTimer=window.setTimeout(()=>void calculate(),40);
+          // The shortcut accepts another finger within 140 ms. Defer only
+          // the tap overlay during this window, never the actual pointer-up.
+          const fingerTap=drawing.editingWithFinger&&lastRoute==='single';
+          if(points.length===1||fingerTap)tapTimer=window.setTimeout(()=>void calculate(),fingerTap?145:40);
           else schedule();
         }
         else if(!preparing&&!previewTimer)previewTimer=window.setTimeout(prepare,55);
@@ -580,12 +601,14 @@ export function installFillPanel(host:HTMLElement,api:{
     // never hold the gesture setup hostage; a late preview is simply skipped.
     drawing.setCanvasEditGesture({holdFill:repeatDirect,path:closed,width:usesRegions()?value(trace):2,color:traceColor,
       queueInputWhileBusy:()=>repeatDirect&&(drawing.hasPendingStrokes||directRunning&&!!directSession&&directIdentity()===directSession),
-      ...(graph||previewColor?{update}:{}),
+      ...(graph||previewColor?{update,cancel:()=>{resetTrace();drawing.showFillGesturePreview(null);}}:{}),
+      ...(previewColor?{fillLoop:(points:readonly Point[])=>route(points)==='loop'}:{}),
       complete:points=>{
         if(repeatDirect){
           // BrushSurface remains armed across pointer-up; recreating the
           // gesture introduces a gap during which rapid taps can disappear.
-          clearTimeout(tapTimer);clearTimeout(previewTimer);previewTimer=0;latestPoints=[];version++;stroke++;sentContext=false;cancelAnimationFrame(frame);frame=0;
+          if(previewColor&&route(points)!==lastRoute)drawing.showFillGesturePreview(null);
+          resetTrace();
           if(points.length)void complete(points,sourceValid()?prepared:undefined,()=>true);
           return;
         }

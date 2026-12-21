@@ -26,3 +26,13 @@ it('full selection inverts to an empty but present mask, including partial cover
  mask.alpha[3]=36;
  expect(invertSelection(mask).alpha[3]).toBe(219);
 });
+it('recognizes a near loop and an overshoot without treating a U or retrace as closed',()=>{
+ const p=[{x:0,y:0},{x:195,y:0},{x:195,y:185},{x:0,y:185}];
+ for(const zoom of [.3,1,6]){
+  expect(interpretFill([...p,{x:0,y:60}],'auto',zoom)).toBe('loop');
+  expect(interpretFill([...p,{x:0,y:-115}],'auto',zoom)).toBe('loop');
+  expect(interpretFill(p,'auto',zoom)).toBe('cross');
+  expect(interpretFill([...p,p[0]!],'cross',zoom)).toBe('cross');
+  expect(interpretFill([{x:0,y:0},{x:110,y:1},{x:80,y:1},{x:1,y:0}],'auto',zoom)).toBe('cross');
+ }
+});
