@@ -18,6 +18,7 @@ export type CachedTransformJob=Omit<TransformJob,'pixels'|'selection'|'originalS
   kind:'cached';pixels?:Uint8Array;selection?:MaskData|null;postPaint?:readonly DeformationBrushPass[];
   originalStroke?:Omit<OriginalPreviewStroke,'preset'>&{preset?:FoundationPreset};
 };
+let background:{key:string;pixels:Uint8ClampedArray}|undefined;
 let cachedPixels:Uint8Array|null=null,cachedSelection:MaskData|null=null;
 let cachedPostPaint:readonly DeformationBrushPass[]=[];
 let cachedOriginalPreset:FoundationPreset|null=null;
@@ -26,7 +27,7 @@ self.onmessage=async ({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
   try{
     const cached='kind' in data&&data.kind==='cached';
     if(cached){
-      if(data.pixels)cachedPixels=data.pixels;
+      if(data.pixels){cachedPixels=data.pixels;background=undefined;}
       if('selection' in data)cachedSelection=data.selection??null;
       if('postPaint' in data)cachedPostPaint=data.postPaint??[];
     }
@@ -36,7 +37,14 @@ self.onmessage=async ({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
     const selection=cached?cachedSelection:(data.selection??null);
     const parallel=!selection&&width===outputWidth&&height===outputHeight
       ?await parallelAffine(pixels,width,height,settings):null;
-    const result=parallel??transformRaster(pixels,width,height,settings,selection,outputWidth,outputHeight,data.showProtection);
+    let base:Uint8ClampedArray|undefined;
+    if(cached&&!selection&&settings.mode==='liquify'&&(outputWidth<width||outputHeight<height)&&outputWidth*outputHeight<=600000){
+      const key=[width,height,outputWidth,outputHeight,settings.interpolation].join('/');
+      if(background?.key!==key)background={key,pixels:transformRaster(pixels,width,height,
+        {...settings,liquify:[]},null,outputWidth,outputHeight)};
+      base=background.pixels;
+    }
+    const result=parallel??transformRaster(pixels,width,height,settings,selection,outputWidth,outputHeight,data.showProtection,base);
     // Post-transform strokes belong in the destination coordinates. They are
     // not transformed again, matching the final commit path in main.ts.
     const passes=cached?cachedPostPaint:data.postPaint??[];

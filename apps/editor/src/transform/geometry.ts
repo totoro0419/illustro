@@ -260,7 +260,7 @@ function affineRows(source:Uint8Array,w:number,h:number,inverse:(x:number,y:numb
 }
 
 export function transformRaster(source:Uint8Array,width:number,height:number,t:Transform,selection:MaskData|null=null,
-  previewWidth=width,previewHeight=height,showProtection=false){
+  previewWidth=width,previewHeight=height,showProtection=false,warpBase?:Uint8ClampedArray){
   if(source.length!==width*height*4)throw Error('変形する画像の大きさが一致しません。');
   const warp=t.mode==='liquify'?liquifyMapping(t.liquify??[]):null;
   const inverse=warp?.inverse??inverseTransform(t,width,height),out=new Uint8ClampedArray(previewWidth*previewHeight*4);
@@ -280,6 +280,15 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
     return out;
   }
   let x0=0,x1=previewWidth,y0=0,y1=previewHeight;
+  if(warp&&warpBase&&!selection&&warpBase.length===out.length&&(sx>1||sy>1)){
+    // Reduced previews only. Every displacement is evaluated against source,
+    // never a previously warped image. Outside the brush the mapping is identity.
+    out.set(warpBase);
+    x0=Math.max(0,Math.floor(warp.bounds.left/sx)-1);x1=Math.min(previewWidth,Math.ceil(warp.bounds.right/sx)+1);
+    y0=Math.max(0,Math.floor(warp.bounds.top/sy)-1);y1=Math.min(previewHeight,Math.ceil(warp.bounds.bottom/sy)+1);
+    if(x0>=x1||y0>=y1)return out;
+    for(let y=y0;y<y1;y++)out.fill(0,(y*previewWidth+x0)*4,(y*previewWidth+x1)*4);
+  }
   if(!selection&&sx===1&&sy===1&&(warp||['push','expand','pinch','twist','restore'].includes(t.mode))){
     // Outside every dab (including protection), the inverse map is identity.
     // Leave a full pixel around the footprint for the area sampler.

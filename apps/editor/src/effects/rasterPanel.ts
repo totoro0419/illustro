@@ -18,24 +18,36 @@ type EffectCapture=Readonly<{
 }>;
 type Result=Readonly<{capture:EffectCapture;pixels:Uint8ClampedArray}>;
 
-function runEffect(request:RasterEffectRequest,signal:AbortSignal):Promise<Uint8ClampedArray>{
-  signal.throwIfAborted();
-  const worker=new Worker(new URL('./raster.worker.ts',import.meta.url),{type:'module'});
-  return new Promise((resolve,reject)=>{
-    function finish(){
-      worker.terminate();signal.removeEventListener('abort',aborted);
-    }
-    function aborted(){finish();reject(signal.reason);}
-    signal.addEventListener('abort',aborted,{once:true});
-    worker.onmessage=(event:MessageEvent<{pixels?:Uint8ClampedArray;error?:string}>)=>{
-      finish();
-      if(event.data.pixels)resolve(event.data.pixels);
-      else reject(Error(event.data.error??'効果を計算できませんでした。'));
-    };
-    worker.onerror=()=>{finish();reject(Error('効果を計算できませんでした。'));};
-    worker.onmessageerror=()=>{finish();reject(Error('効果の結果を受け取れませんでした。'));};
-    try{worker.postMessage(request);}catch(error){finish();reject(error);}
-  });
+// Keep a single immutable source in the worker while tuning an effect.
+// Invalidation terminates busy work. Idle buffers are evictable, never edits.
+function effectRenderer(){
+  let worker:Worker|null=null,source:Uint8Array|null=null,mask:Uint8Array|null=null,idle=0;
+  function release(){
+    clearTimeout(idle);worker?.terminate();worker=null;source=null;mask=null;
+  }
+  function run(request:RasterEffectRequest,signal:AbortSignal):Promise<Uint8ClampedArray>{
+    signal.throwIfAborted();clearTimeout(idle);
+    const current=worker??=new Worker(new URL('./raster.worker.ts',import.meta.url),{type:'module'});
+    return new Promise((resolve,reject)=>{
+      function finish(){
+        current.onmessage=current.onerror=current.onmessageerror=null;
+        signal.removeEventListener('abort',aborted);
+      }
+      function fail(error:unknown){finish();release();reject(error);}
+      function aborted(){fail(signal.reason);}
+      signal.addEventListener('abort',aborted,{once:true});
+      current.onmessage=(event:MessageEvent<{pixels?:Uint8ClampedArray;error?:string}>)=>{
+        if(!event.data.pixels)return fail(Error(event.data.error??'効果を計算できませんでした。'));
+        finish();idle=window.setTimeout(release,4000);resolve(event.data.pixels);
+      };
+      current.onerror=current.onmessageerror=()=>fail(Error('効果を計算できませんでした。'));
+      try{
+        current.postMessage(source===request.source&&mask===request.mask?{...request,source:null,mask:null}:request);
+        source=request.source;mask=request.mask;
+      }catch(error){fail(error);}
+    });
+  }
+  return {run,release};
 }
 
 function showPreview(canvas:HTMLCanvasElement,source:Uint8Array|Uint8ClampedArray,width:number,height:number,
@@ -130,6 +142,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     result=null;lastCompared=null;comparison.hidden=true;after.hidden=false;samplePointer=null;
     before.width=after.width=1;
   }
+  const renderer=effectRenderer();
   let timer=0,revision=0;
   const draft=editSession(panel,async()=>{
     clearTimeout(timer);revision++;
@@ -137,7 +150,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     try{
       const ready=await calculate();if(!ready)throw Error('効果の計算を中止しました。');
       await ready.capture.apply(ready.pixels,[...steps]);
-      prefix=null;cached=null;session=null;clearResult();api.preview(null);cancel.disabled=true;
+      renderer.release();prefix=null;cached=null;session=null;clearResult();api.preview(null);cancel.disabled=true;
       status.textContent='レイヤーに反映しました。取り消しや設定の再編集ができます。';
     }finally{applying=false;}
   },status);
@@ -145,7 +158,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     running?.abort();running=null;clearResult();clearTimeout(timer);
     const ticket=++revision;
     if(!dirty||!panel.open||applying||!steps.some(step=>step.enabled&&step.strength>0)){
-      prefix=null;cached=null;draft.cancel();api.preview(null);cancel.disabled=true;return;
+      renderer.release();prefix=null;cached=null;draft.cancel();api.preview(null);cancel.disabled=true;return;
     }
     cancel.disabled=false;
     draft.mark();
@@ -157,7 +170,11 @@ export function installRasterEffects(host:HTMLElement,api:{
         api.preview(new ImageData(new Uint8ClampedArray(ready.pixels.buffer as ArrayBuffer,ready.pixels.byteOffset,ready.pixels.length),width,height));
         status.textContent='キャンバスにプレビュー中です。編集を終えると反映されます。';
       }catch(error){if(ticket===revision){api.preview(null);status.textContent=error instanceof Error?error.message:String(error);}}
-    },110);
+    },rendererDelay());
+  }
+  function rendererDelay(){
+    const pixels=cached?.capture.source.length??session?.source.length??0;
+    return pixels>16_000_000?64:32;
   }
   function moveStep(from:number,to:number){
     if(from===to||!steps[from]||!steps[to])return;
@@ -259,8 +276,8 @@ export function installRasterEffects(host:HTMLElement,api:{
     parameters.append(maskInfo,setMask,removeMask);
     const strength=numberField(parameters,'効果の強さ（%）',step.strength,0,100,1);
     strength.oninput=()=>{
-      invalidate();
       if(strength.validity.valid&&Number.isFinite(strength.valueAsNumber))steps[selected]={...steps[selected]!,strength:strength.valueAsNumber};
+      invalidate();
     };
   }
   let pending:Promise<Result|null>|null=null;
@@ -292,8 +309,9 @@ export function installRasterEffects(host:HTMLElement,api:{
       const {source,width,height,mask,alphaLocked}=capture;
       if(prefix&&(prefix.capture!==capture||snapshot.length<=prefix.steps.length||
         !prefix.steps.every((step,i)=>step===snapshot[i])))prefix=null;
-      const pixels=await runEffect({source:prefix?.source??source,width,height,mask,alphaLocked,
+      const pixels=await renderer.run({source:prefix?.source??source,width,height,mask,alphaLocked,
         steps:prefix?snapshot.slice(prefix.steps.length):snapshot},abort.signal);
+      abort.signal.throwIfAborted();
       if(!capture.valid())throw Error('計算中に対象が変わりました。');
       return result={capture,pixels};
     }catch(error){if(!abort.signal.aborted)throw error;return null;}

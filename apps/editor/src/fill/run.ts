@@ -94,6 +94,9 @@ export function releaseLiveFillPreview(id:string){
 export function runFill(job:FillJob,signal?:AbortSignal):Promise<Response>{
   return new Promise<Response>((resolve,reject)=>{
     if(signal?.aborted){reject(new DOMException('塗りつぶしを中断しました。','AbortError'));return;}
+    // Preparation is optional. It must not displace the resident source
+    // or add latency behind a live gesture or an ordered edit.
+    if(job.type==='prepare-lines'&&(active||queue.length)){resolve({});return;}
     const task:Task={job,resolve,reject,signal};
     task.abort=()=>{
       const error=new DOMException('塗りつぶしを中断しました。','AbortError');

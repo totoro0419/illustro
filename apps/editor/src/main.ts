@@ -1157,7 +1157,7 @@ function scheduleLayerDrawingThumbnail(){
   }
   thumbnails.update(drawing&&documentReady&&!app.inert?{
     document:artwork,width:artwork.root.width,height:artwork.root.height,layers:controller.layers,
-    busy:()=>drawing.busy||geometryBusy||historyPending||persistence.state.saving,
+    busy:()=>drawing.deferBackground||geometryBusy||historyPending||persistence.state.saving,
     read:(id)=>drawing.layerThumbnail(id),
   }:null);
 }
@@ -1817,7 +1817,7 @@ layerOpacityInput.oninput=()=>{
   opacityPreviewFrame=requestAnimationFrame(()=>{
     opacityPreviewFrame=0;
     const preview=opacityPreview;
-    if(!preview||preview.document!==controller.document||preview.surface!==surface||surface.busy||historyPending||geometryBusy)return;
+    if(!preview||preview.document!==controller.document||preview.surface!==surface||preview.layerId!==controller.selectedLayerId||surface.busy||historyPending||geometryBusy)return;
     surface.setLayerOpacityPreview({layerId:preview.layerId,opacity:Number(layerOpacityInput.value)/100});
   });
 };
@@ -1851,6 +1851,7 @@ function noteCheckpointOperations(operations:readonly SemanticOperation[]){
 async function createProjectionCheckpoint(){
   if(projectionCheckpointBusy||!surface||!documentReady){if(documentReady)scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
   if(persistence.state.saving||historyPending||geometryBusy||surface.interacting){scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
+  if(surface.deferBackground&&checkpointOpsSinceLast<CHECKPOINT_OPERATION_INTERVAL){scheduleProjectionCheckpoint(300);return;}
   const activeSurface=surface,revisionId=controller.document.head,operations=checkpointOperations.slice(),fullSeed=checkpointNeedsFullSeed;projectionCheckpointBusy=true;
   try{
     const delta=await activeSurface.captureProjectionDelta(revisionId,fullSeed?undefined:operations,checkpointRevision);
@@ -1883,7 +1884,15 @@ function queueLatestCommit(){
     return {kind:'stroke',records:brushes.map(operation=>operation.parameters.strokeRecord as StrokeRecord)};
   });
 }
-function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();renderLayers();updateHistoryButtons();updateQa();inputFreezeTrace?.mark('committed-ui:end');fillPanel?.afterStroke();},reason=>{if(reason!=='view'&&reason!=='view-command')updatePersistenceDisplay();updateViewControls();redrawCrop();if(reason==='view'||reason==='view-command')scheduleViewSave(drawing);if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();updateQa();},backendOverride,(rgba,phase,point)=>{
+let strokePanelFrame=0;
+function refreshStrokePanels(drawing:BrushSurface){
+  if(strokePanelFrame)return;
+  strokePanelFrame=requestAnimationFrame(()=>{
+    strokePanelFrame=0;
+    if(surface===drawing&&documentReady)renderLayers();
+  });
+}
+function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();refreshStrokePanels(drawing);updateHistoryButtons();updateQa();inputFreezeTrace?.mark('committed-ui:end');fillPanel?.afterStroke();},reason=>{if(reason==='view'||reason==='view-command'){updateViewControls();redrawCrop();scheduleViewSave(drawing);}else updatePersistenceDisplay();if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();updateQa();},backendOverride,(rgba,phase,point)=>{
  if(phase==='cancel'){byId('colorSampleLoupe').hidden=true;foreground.cancel();if(releasedColorHold)restoreDrawingTool();return;}
  if(!rgba||rgba.length<4||rgba[3]===0){if(phase==='commit'){foreground.cancel();byId('status').textContent='透明な場所からは色を取得できません。';if(!holdingColorKey&&selectedTool==='eyedropper')restoreDrawingTool();}return;}
  const alpha=(rgba[3]??0)/255,fromComposite=(byId<HTMLSelectElement>('colorSampleSource').value==='composite');
@@ -3463,7 +3472,7 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
       // pointer listeners, navigation, the GPU device or the current tool.
       checkpointNeedsFullSeed=true;
       surface!.resumeHistory();
-      await surface!.restoreDocumentProjection(undefined,changes.length===1?changes[0]!.fromRevision:undefined);
+      await surface!.restoreDocumentProjection(undefined,changes.length===1?changes[0]!.fromRevision:undefined,changes);
     }else await surface!.syncHistoryBatch(changes);
     for(const change of changes){
       const backwards=change.direction==='undo',id=backwards?change.fromRevision:change.toRevision;
@@ -5816,7 +5825,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         ?{...item,...(mask?{mask}:{})}:item)};
       const rect=drawing.viewportRect;
       const {width:w,height:h}=progressiveTransformPreviewSize(width,height,rect.width,rect.height,window.devicePixelRatio,drawing.viewState?.zoom);
-      const composite=await renderFrozenArtworkTiledPreview(scene,w,h,{replacement:{surfaceId,pixels:result},signal});
+      const composite=await artworkPreviewPixels(scene,w,h,{replacement:{surfaceId,pixels:result},signal});
       if(!composite||!valid())throw Error('変形の重なりを表示できませんでした。');
       return new ImageData(new Uint8ClampedArray(composite),w,h);
     }}:{}),
@@ -6465,7 +6474,14 @@ async function largeGradientInput(doc:CoreDocument,drawing:BrushSurface,target:L
     signal.throwIfAborted();
     if(surface!==drawing||doc.head!==head||drawing.hasUncommittedInput)throw Error('作品が変わったため、調整を開き直してください。');
     if(!snapshot||snapshot.tileSize!==TILE)return null;
+    let sliceStart=performance.now();
     for(const tile of snapshot.tiles){
+      if(performance.now()-sliceStart>8){
+        await new Promise<void>(resolve=>setTimeout(resolve,0));
+        signal.throwIfAborted();
+        if(surface!==drawing||doc.head!==head||drawing.hasUncommittedInput)throw Error('作品が変わったため、調整を開き直してください。');
+        sliceStart=performance.now();
+      }
       const [tx=0,ty=0]=tile.key.split(',').map(Number),x=tx*TILE,y=ty*TILE;
       const bytes=Math.min(TILE,width-x)*4,rows=Math.min(TILE,height-y);
       for(let row=0;row<rows;row++){
@@ -6534,7 +6550,7 @@ const gradientMapPanel=installGradientMapPanel(byId('effectsBoxBody'),{
     const pixelsAt=(x:number,y:number)=>[Math.floor(x*width/w),Math.floor(y*height/h)] as const;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const [px,py]=pixelsAt(x,y),from=(py*width+px)*4,to=y*w+x;
-      sourcePixels.set(input.subarray(from,from+4),to*4);
+      for(let channel=0;channel<4;channel++)sourcePixels[to*4+channel]=input[from+channel]!;
       coverage[to]=Math.round(255*layerMaskCoverage(mask,px,py)*(edit?layer.opacity:1));
     }
     // Capture the true 1:1 pixels before the full-size render is released.
@@ -6935,7 +6951,10 @@ strokePage.onclick=e=>{const action=(e.target as Element).closest('button')?.dat
  if(action==='reset'){displayedStroke=undefined;syncStrokePage();return;}
  if(action)void applyStrokeEdit(action);
 };
-new MutationObserver(()=>requestAnimationFrame(syncStrokePage)).observe(byId('canvas'),{attributes:true,attributeFilter:['data-revision-id']});
+let strokePageFrame=0;
+new MutationObserver(()=>{
+  if(!strokePageFrame)strokePageFrame=requestAnimationFrame(()=>{strokePageFrame=0;syncStrokePage();});
+}).observe(byId('canvas'),{attributes:true,attributeFilter:['data-revision-id']});
 new MutationObserver(()=>{if(!strokePageActive())clearStrokeDraft();}).observe(byId('rightDock'),{attributes:true,attributeFilter:['class','data-panel']});
 new MutationObserver(()=>{if(!strokePageActive())clearStrokeDraft();}).observe(byId('documentBoxBody'),{attributes:true,attributeFilter:['data-active-tool-panel']});
 byId('canvas').closest('.surface')?.addEventListener('pointerdown',clearStrokeDraft,{capture:true});

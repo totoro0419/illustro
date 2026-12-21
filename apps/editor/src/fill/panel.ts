@@ -463,15 +463,15 @@ export function installFillPanel(host:HTMLElement,api:{
     gestureEpoch++;endLiveGesture?.();endLiveGesture=null;
     gesture?.setCanvasEditGesture(null);gesture=null;
   }
-  let idleTimer=0;
+  let idleTimer=0,warmEpoch=0;
   // A brush commit schedules no read on the stroke path. Only after a pause,
   // recheck input, target, document and settings before preparing a plain layer.
   function afterStroke(){
-    clearTimeout(idleTimer);
+    const epoch=++warmEpoch;clearTimeout(idleTimer);
     if(method.value!=='auto'||reference.value!=='active'||destination.value!=='active')return;
     const drawing=api.drawing(),id=api.targetId();
     if(!drawing)return;
-    const ready=()=>drawing===api.drawing()&&api.targetId()===id&&!drawing.busy&&!drawing.inputActive&&
+    const ready=()=>epoch===warmEpoch&&drawing===api.drawing()&&api.targetId()===id&&!drawing.deferBackground&&
       !drawing.hasPendingStrokes&&!gesture&&!directRunning&&!running&&method.value==='auto'&&
       reference.value==='active'&&destination.value==='active'&&!document.hidden;
     idleTimer=window.setTimeout(()=>{
@@ -485,7 +485,7 @@ export function installFillPanel(host:HTMLElement,api:{
       };
       if('requestIdleCallback' in window)window.requestIdleCallback(()=>void warm());
       else void warm();
-    },750);
+    },360);
   }
   function onCanvas(label:string,complete:(points:readonly Point[],prepared:FillCapture|undefined,current:()=>boolean)=>Promise<void>,closed=false,traceColor='#ffb742',liveFill=false,asSelection=false,repeatDirect=false){
     stopGesture();

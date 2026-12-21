@@ -532,7 +532,7 @@ export class BrushSurface{
     input.addEventListener('pointercancel',clearPen,proximity);
     window.addEventListener('blur',()=>{this.penInViewport=false;},proximity);
     input.addEventListener('pointerdown',this.down,options);input.addEventListener('pointermove',this.move,options);input.addEventListener('pointerup',this.up,options);input.addEventListener('pointerleave',this.clearSymmetryCursor,options);input.addEventListener('pointercancel',this.cancel,options);input.addEventListener('lostpointercapture',this.cancel,options);this.frameId=requestAnimationFrame(this.frame);this.onStateChanged();}
-  private pointerLocation(e:PointerEvent|WheelEvent):Point{const r=this.layoutRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
+  private pointerLocation(e:PointerEvent|WheelEvent,r=this.layoutRect()):Point{return {x:e.clientX-r.left,y:e.clientY-r.top};}
   private setBackingSize(exact?:{width:number;height:number}){if(!this.view)return;const r=this.layoutRect();if(r.width<=0||r.height<=0)return;
     this.view.resize(r.width,r.height);const dpr=lowLoadDisplay()?1:window.devicePixelRatio||1,estimatedW=Math.max(1,Math.round(r.width*dpr)),estimatedH=Math.max(1,Math.round(r.height*dpr));
     // Some emulated DPR browsers report CSS-sized devicePixelContentBox. If it disagrees
@@ -792,7 +792,7 @@ export class BrushSurface{
     this.updateView(true);
   }
   setReferencePattern(enabled:boolean){if(this.view){this.view.reference=enabled;this.updateView(true);}}
-  private sample(e:PointerEvent):Sample{const v=this.view,d=v?v.document(this.pointerLocation(e)):this.pointerLocation(e),p=snapToStraightGuide({x:d.x-(this.wrapOrigin?.x??0),y:d.y-(this.wrapOrigin?.y??0)},this.activeGuide);const sensors=nativeBrushSensors(e),range=this.pressureRange;
+  private sample(e:PointerEvent,rect=this.layoutRect()):Sample{const v=this.view,d=v?v.document(this.pointerLocation(e,rect)):this.pointerLocation(e,rect),p=snapToStraightGuide({x:d.x-(this.wrapOrigin?.x??0),y:d.y-(this.wrapOrigin?.y??0)},this.activeGuide);const sensors=nativeBrushSensors(e),range=this.pressureRange;
     const pressure=sensors.pressure;
     const mapped=pressure!==undefined&&pressure>0?range.fixed??Math.max(0,Math.min(1,(pressure-range.minimum)/(range.maximum-range.minimum))):pressure;
     return {x:p.x,y:p.y,t:e.timeStamp,...sensors,...(mapped===undefined?{}:{pressure:mapped})};}
@@ -1374,9 +1374,9 @@ export class BrushSurface{
     if(e.pointerId===this.eyedropperPointer){e.preventDefault();this.queueSample(this.screenToDocument(this.pointerLocation(e)),'preview');return;}
     if(e.pointerType==='touch'&&this.navigation?.touchMove(e.pointerId,this.pointerLocation(e))){e.preventDefault();return;}
      if(this.navigation?.mouseMove(e.pointerId,this.pointerLocation(e))){e.preventDefault();return;}
-     if(e.pointerId!==this.pointer||!this.session||this.interruptedStroke!==null)return;e.preventDefault();if(this.holdStroke)this.trackCorrectionHold(this.pointerLocation(e));const coalesced=e.getCoalescedEvents?.()??[],events=coalesced.length?coalesced:[e],actual:Sample[]=[];
+     if(e.pointerId!==this.pointer||!this.session||this.interruptedStroke!==null)return;e.preventDefault();const inputRect=this.layoutRect();if(this.holdStroke)this.trackCorrectionHold(this.pointerLocation(e,inputRect));const coalesced=e.getCoalescedEvents?.()??[],events=coalesced.length?coalesced:[e],actual:Sample[]=[];
      if(this.straightOrigin&&this.activeGuide&&this.view){
-       const p=this.view.document(this.pointerLocation(e)),a=this.straightOrigin;
+       const p=this.view.document(this.pointerLocation(e,inputRect)),a=this.straightOrigin;
        const dx=p.x-(this.wrapOrigin?.x??0)-a.x,dy=p.y-(this.wrapOrigin?.y??0)-a.y;
        if(Math.hypot(dx,dy)*this.view.state.zoom<6)return;
        this.activeGuide={...this.activeGuide,angle:straightHeading(dx,dy,this.straightDirection)};
@@ -1384,7 +1384,7 @@ export class BrushSurface{
      }
      if(this.pendingPerspectiveHeading&&this.view){
        const pending=this.pendingPerspectiveHeading;
-       const documentPoint=this.view.document(this.pointerLocation(e));
+       const documentPoint=this.view.document(this.pointerLocation(e,inputRect));
        const heading={x:documentPoint.x-(this.wrapOrigin?.x??0)-pending.origin.x,
          y:documentPoint.y-(this.wrapOrigin?.y??0)-pending.origin.y};
        if(Math.hypot(heading.x,heading.y)*this.view.zoom<3)return;
@@ -1399,7 +1399,7 @@ export class BrushSurface{
        }
      }
      for(let i=0;i<events.length;i++){
-      const sample=this.sample(events[i]!);
+      const sample=this.sample(events[i]!,inputRect);
       actual.push(sample);this.session.accept(sample,i===events.length-1);
     }
     if(this.holdStroke&&actual.length){
@@ -1419,7 +1419,7 @@ export class BrushSurface{
       this.queueSymmetryStrokePreview();
     }
     const predictedEvents=this.strokeMask?[]:e.getPredictedEvents?.()??[];
-    const predicted=this.clampPredicted(actual.at(-1)??this.sample(e),predictedEvents.slice(0,2).map(event=>({...this.sample(event),origin:'predicted'})));
+    const predicted=this.clampPredicted(actual.at(-1)??this.sample(e,inputRect),predictedEvents.slice(0,2).map(event=>({...this.sample(event,inputRect),origin:'predicted'})),inputRect);
     this.session.predictions(predicted);};
   private up=(e:PointerEvent)=>{
     const touch=this.editGesture?.pointEdit?.touch;
@@ -1656,7 +1656,17 @@ export class BrushSurface{
   private async cancelStroke(){this.interruptedStroke=null;this.endCorrectionHold();const id=this.activeStrokeId;if(this.reservation){this.handoff?.cancel(this.reservation);this.pendingStrokeIds.delete(this.reservation);if(!this.handoff?.pending)this.pendingBranch=false;this.reservation=null;}this.pointer=null;
     if(this.artworkGuideOverlay){this.artworkGuideOverlay.style.opacity='1';this.paintArtworkGuides();}
     this.strokeSymmetry=null;this.clearSymmetryStrokePreview();if(this.symmetryOverlay||this.symmetry.mode!=='off'){this.clearSymmetryCursor();this.updateSymmetryOverlay();}this.target=null;this.wrapOrigin=null;this.activeGuide=null;this.pendingPerspectiveHeading=null;this.updateGuideOverlay();this.strokeMask=null;this.activeStrokeId=null;this.finishing=true;this.onStateChanged();try{this.session?.predictions([]);await this.session?.cancel();}catch{this.status('描画を取り消せませんでした。');}finally{if(id!==null)this.renderer?.clearSeamlessPreviews(id);this.renderer?.setSeamlessPreview(false);this.finishing=false;this.onStateChanged();}}
-  private frame=(now:number)=>{if(this.disposed)return;this.lastFrameAt=now;this.session?.frame(now);if(this.viewNotificationPending){this.viewNotificationPending=false;this.onStateChanged('view');}const pressure=!!(this.renderer as any)?.backend.previewPressure;if(pressure!==this.previewPressureShown){this.previewPressureShown=pressure;if(pressure)this.status('表示処理が混み合っています。入力を保持して線の確定を優先しています。');else if(!this.handoffFault&&!this.historySyncing)this.status('描画を続けられます。');this.onStateChanged();}
+  private quietAfter=0;
+  private slowFrames=0;
+  // Cosmetic and speculative work only. Never gate input, durable writes or history.
+  get deferBackground(){return this.interacting||this.inputActive||performance.now()<this.quietAfter;}
+  private frame=(now:number)=>{if(this.disposed)return;
+    const elapsed=now-this.lastFrameAt;
+    if(this.inputActive||this.viewNotificationPending||this.hasPendingStrokes){
+      this.slowFrames=Math.max(0,Math.min(6,this.slowFrames+(elapsed>24?2:-1)));
+      this.quietAfter=performance.now()+60+this.slowFrames*36;
+    }
+    this.lastFrameAt=now;this.session?.frame(now);if(this.viewNotificationPending){this.viewNotificationPending=false;this.onStateChanged('view');}const pressure=!!(this.renderer as any)?.backend.previewPressure;if(pressure!==this.previewPressureShown){this.previewPressureShown=pressure;if(pressure)this.status('表示処理が混み合っています。入力を保持して線の確定を優先しています。');else if(!this.handoffFault&&!this.historySyncing)this.status('描画を続けられます。');this.onStateChanged();}
     const rendererErrors=this.renderer?.errors.length??0,sessionErrors=this.session?.errors.length??0;
     if(rendererErrors!==this.reportedFrameErrors.renderer||sessionErrors!==this.reportedFrameErrors.session){
       const increased=rendererErrors>this.reportedFrameErrors.renderer||sessionErrors>this.reportedFrameErrors.session;
@@ -1708,7 +1718,7 @@ export class BrushSurface{
     }catch(e){diagnostics.gpuVisibleCanvasError=String(e);}
     return diagnostics;
   }
-  private clampPredicted(last:Sample,predicted:Sample[]){if(!predicted.length)return[];const r=this.layoutRect(),target=this.target??this.controller.target(),maxLead=Math.max(1,target.width/Math.max(1,r.width)*3),out:Sample[]=[];let anchor=last;for(const p of predicted){let x=p.x,y=p.y;const dx=x-anchor.x,dy=y-anchor.y,d=Math.hypot(dx,dy);if(d>maxLead){const k=maxLead/d;x=anchor.x+dx*k;y=anchor.y+dy*k;}out.push({...p,x,y});anchor={...p,x,y};}return out;}
+  private clampPredicted(last:Sample,predicted:Sample[],r:DOMRect){if(!predicted.length)return[];const target=this.target??this.controller.target(),maxLead=Math.max(1,target.width/Math.max(1,r.width)*3),out:Sample[]=[];let anchor=last;for(const p of predicted){let x=p.x,y=p.y;const dx=x-anchor.x,dy=y-anchor.y,d=Math.hypot(dx,dy);if(d>maxLead){const k=maxLead/d;x=anchor.x+dx*k;y=anchor.y+dy*k;}out.push({...p,x,y});anchor={...p,x,y};}return out;}
   async syncHistory(change:EditorHistoryChange){await this.syncHistoryBatch([change]);}
   async syncHistoryBatch(changes:readonly EditorHistoryChange[]){
     if(!changes.length)return;if(!this.session)throw new Error('Renderer is not initialized');if(this.pointer!==null||this.finishing||this.historySyncing)throw new Error('History is busy');
@@ -2003,7 +2013,26 @@ export class BrushSurface{
     }
     return tiles;
   }
-  async restoreDocumentProjection(cache?:ProjectionCache,from?:RevisionId){
+  // A burst of consecutive raster edits on one surface needs only the last
+  // version of each touched tile. Never compose cached preview stamps.
+  private historyPatch(changes:readonly EditorHistoryChange[],to:RevisionId){
+    if(changes.length<2)return;
+    const from=changes[0]!.fromRevision;
+    let revision=from,surfaceId:string|undefined;
+    const tiles=new Map<string,Delta['next'][number]>();
+    for(const change of changes){
+      if(change.fromRevision!==revision)return;
+      const pair=this.changeBetween(revision,change.toRevision);
+      if(!pair||surfaceId!==undefined&&surfaceId!==pair.surfaceId)return;
+      surfaceId=pair.surfaceId;
+      const changed=pair.delta.changed?new Set(pair.delta.changed):null;
+      for(const tile of revision===pair.from?pair.delta.next:pair.delta.previous)
+        if(!changed||changed.has(tile.key))tiles.set(tile.key,tile);
+      revision=change.toRevision;
+    }
+    if(surfaceId&&revision===to&&from!==to&&tiles.size)return {from,to,surfaceId,tiles:[...tiles.values()]};
+  }
+  async restoreDocumentProjection(cache?:ProjectionCache,from?:RevisionId,changes?:readonly EditorHistoryChange[]){
     if(!this.session||!this.renderer)throw new Error('Renderer is not initialized');if(this.busy)throw new Error('Renderer is busy');
     const started=performance.now();this.historySyncing=true;this.onStateChanged();    try{
       this.syncLayerStack();
@@ -2022,8 +2051,9 @@ export class BrushSurface{
       const tiles=pair&&from&&!cache&&this.backend!=='canvas2d'
         ?pair.from===from&&pair.to===to?pair.delta.next:pair.to===from&&pair.from===to?pair.delta.previous:null:null;
       const changed=pair?.delta.changed?new Set(pair.delta.changed):null;
-      const patch=tiles&&pair?{from,to,overlay:to===pair.to?pair.delta.overlay:undefined,surfaceId:pair.surfaceId,tiles:changed?tiles.filter(t=>changed.has(t.key)):tiles}
-        :from&&!cache&&this.backend!=='canvas2d'?this.controller.document.rasterTransition(from,to):undefined;
+      const batch=changes&&!cache&&this.backend!=='canvas2d'?this.historyPatch(changes,to):undefined;
+      const patch=batch??(tiles&&pair?{from,to,overlay:to===pair.to?pair.delta.overlay:undefined,surfaceId:pair.surfaceId,tiles:changed?tiles.filter(t=>changed.has(t.key)):tiles}
+        :from&&!cache&&this.backend!=='canvas2d'?this.controller.document.rasterTransition(from,to):undefined);
       const baseGeometry:ProjectionCache|undefined=needsSeed&&!savedCache&&!patch
         ?geometry
           ?{version:1,revisionId:this.controller.document.head,width:root.width,height:root.height,

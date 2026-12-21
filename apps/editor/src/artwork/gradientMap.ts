@@ -2,7 +2,7 @@ import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {installWorkspaceDetails} from '../ui/workspaceDetails';
 import {validateGradientMap,type GradientMap,type GradientStop} from '@illustro/core';
-import {gradientMapIndex,gradientMapTable,mapGradientPixel} from '@illustro/brush-rt';
+import {gradientMapIndex,gradientMapTable} from '@illustro/brush-rt';
 import {button,labelledField,numberField,paintPreview,selectField} from './tools';
 import {gradientToneInspection} from './gradientToneInspection';
 
@@ -107,16 +107,35 @@ export function installGradientMapPanel(host:HTMLElement,api:{
       '、後 '+detail.nextDifference+'。全256段階で色が変わる境目は '+detail.transitions+'か所です。'+
       (map.dither?'実際の作品では位置による色の散らし方も反映されます。':'');
   }
+  // The source, coverage and dither coordinates stay fixed when a stop
+  // moves. Only levels/dither changes require a new lookup index.
+  const indices=new WeakMap<ImageData,{levels:number;dither:boolean;values:Uint8Array}>();
+  function toneIndices(sample:Pick<GradientMapDraft,'source'|'pixelsAt'>,map:GradientMap){
+    const {source,pixelsAt}=sample,prior=indices.get(source);
+    if(prior&&prior.levels===map.levels&&prior.dither===map.dither)return prior.values;
+    const {width,height,data}=source,values=new Uint8Array(width*height);
+    for(let y=0,i=0;y<height;y++)for(let x=0;x<width;x++,i++){
+      const o=i*4;
+      const light=(.2126*data[o]!+.7152*data[o+1]!+.0722*data[o+2]!)/255;
+      const [px,py]=pixelsAt(x,y);
+      values[i]=gradientMapIndex(map,light,px,py);
+    }
+    indices.set(source,{levels:map.levels,dither:map.dither,values});
+    return values;
+  }
   function refresh(){
     if(!draft)return;
     try{
       const map=data(),table=gradientMapTable(map);
       const paintMapped=(target:HTMLCanvasElement,sample:Pick<GradientMapDraft,'source'|'coverage'|'pixelsAt'>)=>{
-        const {source,coverage,pixelsAt}=sample,{width,height}=source;
+        const {source,coverage}=sample,{width,height}=source;
+        const index=toneIndices(sample,map);
         const pixels=new Uint8ClampedArray(source.data);
         if(view.value!=='before')for(let y=0;y<height;y++)for(let x=view.value==='split'?Math.floor(width/2):0;x<width;x++){
-          const i=y*width+x,[originalX,originalY]=pixelsAt(x,y);
-          mapGradientPixel(pixels,i*4,table,map,originalX,originalY,coverage[i]!/255);
+          const i=y*width+x,o=i*4;
+          if(!pixels[o+3]||!coverage[i])continue;
+          const k=index[i]!*4,amount=(coverage[i]!/255)*table[k+3]!/255;
+          for(let c=0;c<3;c++)pixels[o+c]=Math.round(pixels[o+c]!+(table[k+c]!-pixels[o+c]!)*amount);
         }
         paintPreview(target,pixels,width,height);
         if(target===comparison)api.preview(new ImageData(pixels,width,height));

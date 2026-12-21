@@ -43,10 +43,14 @@ async function parallelBlur({source,width,height,steps,mask,alphaLocked}:RasterE
   }finally{for(const worker of workers)worker.terminate();}
 }
 
-self.onmessage=async (event:MessageEvent<RasterEffectRequest>)=>{
+let input:Pick<RasterEffectRequest,'source'|'mask'>|null=null;
+self.onmessage=async (event:MessageEvent<Omit<RasterEffectRequest,'source'>&{source:Uint8Array|null}>)=>{
   try{
-    const {source,width,height,steps,mask,alphaLocked}=event.data;
-    const pixels=await parallelBlur(event.data)??applyRasterEffects(source,width,height,steps,mask,alphaLocked);
+    const {width,height,steps,alphaLocked}=event.data;
+    if(event.data.source)input={source:event.data.source,mask:event.data.mask};
+    if(!input)throw Error('効果を適用する元画像がありません。');
+    const {source,mask}=input;
+    const pixels=await parallelBlur({...event.data,source,mask})??applyRasterEffects(source,width,height,steps,mask,alphaLocked);
     self.postMessage({pixels},{transfer:[pixels.buffer]});
   }catch(error){self.postMessage({error:error instanceof Error?error.message:String(error)});}
 };
