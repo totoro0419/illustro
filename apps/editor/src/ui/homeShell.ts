@@ -17,12 +17,12 @@ export type HomeActions = Readonly<{
   exportWorks:(works:readonly WorkEntry[])=>void;
   readThumbnail:(id:string,revisionId:string)=>Promise<Blob|null>;
   renameWork:(id:string,name:string)=>Promise<void>;
-  duplicateWork:(id:string)=>Promise<void>;
-  deleteWork:(id:string)=>Promise<void>;
+  duplicateWork:(id:string,defer?:boolean)=>Promise<void>;
+  deleteWork:(id:string,defer?:boolean)=>Promise<void>;
   listTrashedWorks:()=>Promise<readonly WorkEntry[]>;
   restoreWork:(id:string)=>Promise<void>;
   purgeWork:(id:string)=>Promise<void>;
-  updateWorkCatalog:(id:string,changes:{folder?:string;tags?:readonly string[];favorite?:boolean})=>Promise<void>;
+  updateWorkCatalog:(id:string,changes:{folder?:string;tags?:readonly string[];favorite?:boolean},defer?:boolean)=>Promise<void>;
   resetWorks:()=>Promise<void>;
   openFile: ()=>void;
   previewRecovery?: (documentId:string,writerEpochId:string)=>Promise<Blob>;
@@ -68,9 +68,9 @@ const html = [
       '<div class="ih-main-grid">',
         '<div class="ih-welcome">',
           '<h1 id="ihHomeTitle">Illustro<span>.</span></h1>',
-          '<div class="ih-home-actions">',
+          '<div class="ih-home-actions"><button id="ihContinue" class="ih-action" hidden><span id="ihCover"></span><span class="ih-action-text"><small id="ihResumeLabel"></small><strong data-user-content id="ihResumeName"></strong></span><span aria-hidden="true">→</span></button>',
             '<button type="button" id="ihStart" class="ih-action ih-action-primary"><span class="ih-action-icon ih-primary-icon" aria-hidden="true">'+icon('plus')+'</span><span class="ih-action-text"><strong>新しい作品</strong></span><span class="ih-action-arrow" aria-hidden="true">↗</span></button>',
-            '<button type="button" id="ihMyWorks" class="ih-action"><span class="ih-action-icon" aria-hidden="true">'+icon('layers')+'</span><span class="ih-action-text"><strong>マイ作品へ</strong></span></button>',
+            '<button type="button" id="ihMyWorks" class="ih-action"><span class="ih-action-icon" aria-hidden="true">'+icon('layers')+'</span><span class="ih-action-text"><strong>マイ作品</strong></span></button>',
             '<button type="button" id="ihSelectFile" class="ih-action"><span class="ih-action-icon" aria-hidden="true">'+icon('open')+'</span><span class="ih-action-text"><strong>ファイルから開く</strong></span></button>',
           '</div>',
            '<p id="ihHomeSaveState" class="ih-save-status" role="status" aria-live="polite" hidden></p>',
@@ -79,20 +79,20 @@ const html = [
           '<div class="ih-discover-top"><span class="ih-discover-count" id="ihFeatureCounter">01 / 05</span></div>',
           '<button type="button" id="ihFeatureVisual" class="ih-feature-visual" aria-label="紹介中の機能について詳しく見る">',
             '<span class="ih-glow ih-glow-a" aria-hidden="true"></span><span class="ih-glow ih-glow-b" aria-hidden="true"></span>',
-            '<span class="ih-visual-frame" aria-hidden="true"><span class="ih-frame-handle"></span><span class="ih-frame-canvas"><svg viewBox="0 0 450 270" fill="none"><path d="M34 209 C105 148 120 224 180 143 S285 93 347 114 S405 89 430 55" stroke="url(#ihStroke)" stroke-width="22" stroke-linecap="round"/><path d="M39 210 C107 151 122 230 180 143 S285 93 347 114 S405 89 430 55" stroke="white" stroke-opacity=".55" stroke-width="2.5" stroke-linecap="round"/><defs><linearGradient id="ihStroke" x1="20" y1="210" x2="430" y2="56"><stop stop-color="#77B7FF"/><stop offset=".47" stop-color="#8290F8"/><stop offset="1" stop-color="#C28CE9"/></linearGradient></defs></svg></span><span class="ih-frame-caption">ILLUSTRO · CANVAS</span></span>',
+            '<span class="ih-visual-frame" aria-hidden="true"><span class="ih-frame-handle"></span><span class="ih-frame-canvas"><svg viewBox="0 0 450 270" fill="none"><path d="M34 209 C105 148 120 224 180 143 S285 93 347 114 S405 89 430 55" stroke="url(#ihStroke)" stroke-width="22" stroke-linecap="round"/><path d="M39 210 C107 151 122 230 180 143 S285 93 347 114 S405 89 430 55" stroke="white" stroke-opacity=".55" stroke-width="2.5" stroke-linecap="round"/><defs><linearGradient id="ihStroke" x1="20" y1="210" x2="430" y2="56"><stop stop-color="#77B7FF"/><stop offset=".47" stop-color="#8290F8"/><stop offset="1" stop-color="#C28CE9"/></linearGradient></defs></svg></span></span>',
             '<span class="ih-visual-orbit ih-orbit-one" aria-hidden="true"></span><span class="ih-visual-orbit ih-orbit-two" aria-hidden="true"></span>',
           '</button>',
           '<div class="ih-discover-bottom"><div class="ih-feature-meta"><span class="ih-feature-category" id="ihFeatureCategory">キャンバスの表示</span></div>',
             '<h3 id="ihFeatureTitle">キャンバスは、好きな角度で。</h3><p id="ihFeatureSummary">拡大・回転しても、作品そのものの大きさや向きは変わりません。</p>',
-            '<div class="ih-feature-bottom"><button type="button" id="ihFeatureMore" class="ih-more">機能を詳しく見る <span aria-hidden="true">↗</span></button><div class="ih-feature-controls"><button type="button" id="ihFeaturePrev" aria-label="前の機能">←</button><button type="button" id="ihFeatureNext" aria-label="次の機能">→</button></div></div>',
+            '<div class="ih-feature-bottom"><button type="button" id="ihFeatureMore" class="ih-more">使い方を見る <span aria-hidden="true">↗</span></button><div class="ih-feature-controls"><button type="button" id="ihFeaturePrev" aria-label="前の機能">←</button><button type="button" id="ihFeatureNext" aria-label="次の機能">→</button></div></div>',
           '</div>',
         '</section>',
       '</div>',
     '</section>',
     '<section class="ih-screen ih-inner-screen" data-ih-screen="works" hidden aria-labelledby="ihWorksTitle">',
-      '<div class="ih-page-top"><span class="ih-overline">YOUR WORKSPACE</span><h1 id="ihWorksTitle">マイ作品<span class="ih-period">.</span></h1><p>作品を選び、続きを描くための場所。</p></div>',
-      '<div class="ih-works-bar"><div class="ih-works-label"><span class="ih-works-pill">MY WORKS</span><strong>保存した作品</strong></div><div class="ih-works-controls"><button type="button" id="ihWorksRecovery" class="ih-quiet-button">作業を復元</button><span class="ih-works-count">作品を確認しています</span><button id="ihWorksReset" type="button" class="ih-debug-reset" hidden>初期化（全作品を削除）</button></div></div>',
-      '<div class="ih-works-tools"><label>作品を検索<input id="ihWorkSearch" type="search" placeholder="作品名・タグ・フォルダーで検索"></label><label>並べ替え<select id="ihWorkSort"><option value="updated">更新が新しい順</option><option value="name">名前順</option><option value="created">作成が新しい順</option><option value="favorite">お気に入り優先</option></select></label><label>フォルダー<select id="ihWorkFolder"><option value="">すべてのフォルダー</option></select></label><label>表示<select id="ihWorkFavorites"><option value="all">すべて</option><option value="only">お気に入りだけ</option></select></label></div><div id="ihWorkBatch" class="ih-work-batch" hidden><strong id="ihWorkSelectionCount">0件選択</strong><button type="button" id="ihWorkSelectAll">表示中をすべて選ぶ</button><button type="button" id="ihWorkExportSelected">一括出力</button><button type="button" id="ihWorkMoveSelected">フォルダーへ</button><button type="button" id="ihWorkFavoriteSelected">お気に入りにする</button><button type="button" id="ihWorkTrashSelected">ゴミ箱へ移動</button><button type="button" id="ihWorkClearSelected">選択解除</button></div><details id="ihWorkTrash" class="ih-work-trash"><summary>ゴミ箱（復元・完全削除）</summary><div id="ihWorkTrashGrid" class="ih-work-trash-list"></div></details><div id="ihWorksLoading" role="status" hidden>作品を読み込んでいます。</div><div id="ihWorkGrid" class="ih-work-grid"></div><p id="ihWorkNoResults" hidden>この名前の作品は見つかりませんでした。</p>',
+      '<div class="ih-page-top"><h1 id="ihWorksTitle">マイ作品</h1><span class="ih-works-count"></span><button type="button" id="ihWorksRecovery" class="ih-quiet-button">復元</button></div>',
+      '<button id="ihAddWork" class="ih-solid-button" aria-label="新しい作品">'+icon('plus')+'</button>',
+      '<div class="ih-works-tools"><label>作品を検索<input id="ihWorkSearch" type="search" placeholder="作品名・タグを検索"></label><button id="ihScale" aria-label="一覧の表示サイズを変更"></button><button id="ihFilter" aria-expanded="false" aria-controls="ihFilters">並べ替え・絞り込み</button></div><div class="ih-works-tools" id="ihFilters" hidden><label>並べ替え<select id="ihWorkSort"><option value="updated">更新が新しい順</option><option value="name">名前順</option><option value="created">作成が新しい順</option><option value="favorite">お気に入り優先</option></select></label><label>フォルダー<select id="ihWorkFolder"><option value="">すべてのフォルダー</option></select></label><label>表示<select id="ihWorkFavorites"><option value="all">すべて</option><option value="only">お気に入りだけ</option></select></label></div><div id="ihWorkBatch" class="ih-work-batch" hidden><strong id="ihWorkSelectionCount">0件選択</strong><button type="button" id="ihWorkSelectAll">全選択</button><button type="button" id="ihWorkExportSelected">書き出し</button><button type="button" id="ihWorkMoveSelected">フォルダーへ</button><button type="button" id="ihWorkFavoriteSelected">お気に入り</button><button id="ihDuplicateSelected" type="button">複製</button><button type="button" id="ihWorkTrashSelected">ゴミ箱へ移動</button><button type="button" id="ihWorkClearSelected">選択解除</button></div><details id="ihWorkTrash" class="ih-work-trash"><summary>ゴミ箱</summary><div id="ihWorkTrashGrid" class="ih-work-trash-list"></div></details><div id="ihWorksLoading" role="status" hidden>作品を読み込んでいます。</div><div id="ihWorkGrid" class="ih-work-grid"></div><p id="ihWorkNoResults" hidden>条件に合う作品がありません。</p>',
       '<div class="ih-empty-works"><div class="ih-empty-art" aria-hidden="true"><span class="ih-empty-sheet ih-sheet-one"></span><span class="ih-empty-sheet ih-sheet-two"></span><span class="ih-empty-spark">'+icon('effects')+'</span></div>',
         '<h2>最初の作品を、ここから。</h2><p>新しく作った作品は自動保存され、ここからいつでも続きを描けます。</p>',
         '<button id="ihWorksStart" type="button" class="ih-solid-button">新しい作品を作る <span aria-hidden="true">↗</span></button>',
@@ -100,23 +100,23 @@ const html = [
       '</div>',
     '</section>',
     '<section class="ih-screen ih-inner-screen" data-ih-screen="recovery" hidden aria-labelledby="ihRecoveryTitle">',
-      '<div class="ih-page-top"><span class="ih-overline">RESUME DRAWING</span><h1 id="ihRecoveryTitle">前回の作業<span class="ih-period">.</span></h1><p>保護された作業を確認して再開します。</p></div><div class="ih-recovery-list" id="ihRecoveryList"></div>',
+      '<div class="ih-page-top"><h1 id="ihRecoveryTitle">前回の作業<span class="ih-period">.</span></h1><p>保護された作業を確認して再開します。</p></div><div class="ih-recovery-list" id="ihRecoveryList"></div>',
     '</section>',
     '<section class="ih-screen ih-inner-screen" data-ih-screen="feature" hidden aria-labelledby="ihDetailTitle">',
       '<div class="ih-page-top"><span class="ih-overline" id="ihDetailCategory">DISCOVER ILLUSTRO</span><h1 id="ihDetailTitle">機能紹介</h1><p id="ihDetailSummary"></p></div>',
-      '<div class="ih-detail-layout"><div class="ih-detail-picture"><div class="ih-detail-glyph">'+icon('effects')+'</div><span>ILLUSTRO / DISCOVER</span></div><div class="ih-detail-copy"><h2>こんな場面で便利です</h2><p id="ihDetailDescription"></p><h3>使い方</h3><ol id="ihDetailSteps"></ol><button type="button" class="ih-solid-button" id="ihDetailEditor">描画画面へ <span aria-hidden="true">↗</span></button></div></div>',
+      '<div class="ih-detail-layout"><nav id="ihTips" aria-label="Tips 一覧"></nav><div class="ih-detail-copy"><p id="ihDetailDescription"></p><h3>使い方</h3><ol id="ihDetailSteps"></ol><button type="button" class="ih-solid-button" id="ihDetailEditor">描画画面へ <span aria-hidden="true">↗</span></button></div></div>',
     '</section>',
     '<section class="ih-screen ih-inner-screen" data-ih-screen="settings" hidden aria-labelledby="ihSettingsTitle">',
-      '<div class="ih-page-top"><span class="ih-overline">PREFERENCES</span><h1 id="ihSettingsTitle">設定<span class="ih-period">.</span></h1></div>',
-      '<div class="ih-settings-controls"><details name="preferences"><summary>表示</summary><div id="ihColorSettings"></div></details><details name="preferences"><summary>言語</summary><div id="ihLanguageSettings"></div></details><details name="preferences"><summary>操作</summary><div id="ihCornerSettings"></div></details><details name="preferences"><summary>ショートカット</summary><div id="ihShortcutSettings"></div></details><button type="button" class="ih-quiet-button" id="ihSettingsEditor">描画画面へ</button></div>',
+      '<div class="ih-page-top"><h1 id="ihSettingsTitle">設定<span class="ih-period">.</span></h1></div>',
+      '<div class="ih-settings-controls"><details name="preferences"><summary>表示</summary><div id="ihColorSettings"></div></details><details name="preferences"><summary>言語</summary><div id="ihLanguageSettings"></div></details><details name="preferences"><summary>操作</summary><div id="ihCornerSettings"></div></details><details name="preferences"><summary>ショートカット</summary><div id="ihShortcutSettings"></div></details><details id="ihStorage"><summary>作品データ</summary><button id="ihRestore">作業を復元</button><button id="ihWorksReset" type="button" class="ih-debug-reset" hidden>初期化（全作品を削除）</button></details><button type="button" class="ih-quiet-button" id="ihSettingsEditor">描画画面へ</button></div>',
     '</section>',
   '</main>',
   '<div class="ih-floating-notice" id="ihNotice" role="status" aria-live="polite" hidden></div>',
   '<dialog id="ihNewDialog" class="ih-new-dialog" aria-labelledby="ihNewTitle"><div class="ih-dialog-content">',
     '<div class="ih-dialog-head"><div><h2 id="ihNewTitle">新しい作品</h2></div><button type="button" id="ihNewClose" class="ih-dialog-close" aria-label="閉じる">×</button></div>',
-    '<form id="ihBlankForm" novalidate><div class="ih-new-body"><input id="ihNewName" name="name" type="hidden" value="新しい作品"><details id="ihCanvasSetup" class="ih-canvas-setup"><summary>サイズ・背景 <span id="ihSizeSummary">512 × 384 px</span></summary><div class="ih-size-presets"><button type="button" data-ih-preset="512x384" aria-pressed="true">標準</button><button type="button" data-ih-preset="1920x1080" aria-pressed="false">フルHD</button><button type="button" data-ih-preset="2048x1536" aria-pressed="false">高解像度</button><button type="button" data-ih-preset="4000x4000" aria-pressed="false">超高画質（4000×4000）</button><button type="button" id="ihA4Preset">A4（300 DPI）</button></div>',
-      '<div class="ih-dimensions"><label>幅 <input name="width" id="ihNewWidth" type="number" min="1" max="8192" step="1" required value="512" inputmode="decimal"></label><span aria-hidden="true">×</span><label>高さ <input name="height" id="ihNewHeight" type="number" min="1" max="8192" step="1" required value="384" inputmode="decimal"></label></div><div class="ih-dimensions"><label>単位<select id="ihNewUnit"><option value="px">px（画素）</option><option value="mm">mm（ミリメートル）</option></select></label><label>解像度（DPI）<input id="ihNewDpi" type="number" min="1" max="2400" step="1" value="72" inputmode="numeric"></label></div><p id="ihPixelPreview" class="ih-dialog-hint" aria-live="polite">512 × 384 px · 72 DPI · 用紙比 4 : 3</p>',
-      '<label class="ih-name-field">背景<select id="ihNewBackground"><option value="transparent">透明</option><option value="white">白い背景レイヤー</option></select></label><label class="ih-name-field"><input type="checkbox" id="ihNewEmptyLayers"> 空のレイヤー構成で始める</label><details><summary>作品情報（任意）</summary><label class="ih-name-field">作者<input id="ihNewAuthor" maxlength="160" autocomplete="off"></label><label class="ih-name-field">説明<textarea id="ihNewDescription" maxlength="2000" rows="2"></textarea></label></details><details><summary>サイズ設定の保存・読み込み</summary><label>保存した設定<select id="ihTemplateSelect"><option value="">選択してください</option></select></label><label>新しいテンプレート名<input id="ihTemplateName" maxlength="80" placeholder="例：A4 300DPI"></label><div class="ih-dialog-actions"><button type="button" id="ihTemplateSave" class="ih-quiet-button">設定を保存</button><button type="button" id="ihTemplateDelete" class="ih-quiet-button">選択した設定を削除</button></div></details></details><p id="ihNewError" class="ih-dialog-error" role="status" aria-live="polite"></p></div>',
+    '<form id="ihBlankForm" novalidate><div class="ih-new-body"><input id="ihNewName" name="name" type="hidden" value="新しい作品"><details id="ihCanvasSetup" class="ih-canvas-setup"><summary>キャンバス <span id="ihSizeSummary">512 × 384 px</span></summary><div id="ihSizes"></div>',
+      '<div class="ih-custom"><span id="ihShape"></span><div class="ih-dimensions"><label>幅 <input name="width" id="ihNewWidth" type="number" min="1" max="8192" step="1" required value="512" inputmode="decimal"></label><button type="button" aria-label="縦横を入れ替え" id="ihSwap">⇄</button><label>高さ <input name="height" id="ihNewHeight" type="number" min="1" max="8192" step="1" required value="384" inputmode="decimal"></label></div></div><div class="ih-background"><button type="button" id="ihTransparent">透明</button><button type="button" id="ihWhite">白</button><select hidden aria-label="背景" id="ihNewBackground"><option value="transparent">透明</option><option value="white">白い背景レイヤー</option></select><span id="ihPixelPreview" aria-live="polite"></span></div>',
+      '<details id="ihAdvanced"><summary>詳細設定</summary><div class="ih-dimensions"><label>単位<select id="ihNewUnit"><option value="px">px（画素）</option><option value="mm">mm（ミリメートル）</option></select></label><label>解像度（DPI）<input id="ihNewDpi" type="number" min="1" max="2400" step="1" value="72" inputmode="numeric"></label></div><label class="ih-name-field"><input type="checkbox" id="ihNewEmptyLayers"> 空のレイヤー構成で始める</label></details><details><summary>作品情報（任意）</summary><label class="ih-name-field">作者<input id="ihNewAuthor" maxlength="160" autocomplete="off"></label><label class="ih-name-field">説明<textarea id="ihNewDescription" maxlength="2000" rows="2"></textarea></label></details><details><summary>プリセットの管理</summary><label>保存した設定<select id="ihTemplateSelect"><option value="">選択してください</option></select></label><label>新しいテンプレート名<input id="ihTemplateName" maxlength="80" placeholder="例：A4 300DPI"></label><div class="ih-dialog-actions"><button type="button" id="ihTemplateSave" class="ih-quiet-button">設定を保存</button><button type="button" id="ihTemplateDelete" class="ih-quiet-button">選択した設定を削除</button></div></details></details><p id="ihNewError" class="ih-dialog-error" role="status" aria-live="polite"></p></div>',
       '<div class="ih-dialog-actions"><button type="button" id="ihNewCancel" class="ih-quiet-button">キャンセル</button><button type="submit" id="ihNewCreate" class="ih-solid-button">作成</button></div>',
     '</form>',
   '</div></dialog>'
@@ -139,7 +139,23 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   let generation=0,requestId=0,complete=false,dirty=true;
   const previewPending=new Set<string>();
   const selectedWorkIds=new Set<string>();
-  let visibleWorkIds:string[]=[];
+  let visibleWorkIds:string[]=[],worksScroll=0;
+  const refreshResume=()=>{
+    if(screen!=='home')return;
+    const last=works.find(w=>w.documentId===lastWorkId);
+    const candidate=recovery.find(r=>!last||(r.documentId===last.documentId&&r.writerEpochId!==last.writerEpochId&&r.updatedAt>last.updatedAt));
+    el('ihContinue').hidden=!last&&!candidate;
+    el('ihResumeLabel').textContent=candidate?'復元内容を確認':'続きを描く';
+    el('ihResumeName').textContent=candidate?.title||last?.name||'前回の作業';
+    const cover=el('ihCover');
+    if(!last||candidate){cover.replaceChildren();return;}
+    const cached=workUrls.get(last.documentId);
+    if(cached?.revision===last.revisionId){
+      if(cover.querySelector('img')?.src!==cached.url){
+        const img=new Image();img.alt='';img.src=cached.url;cover.replaceChildren(img);
+      }
+    }else{cover.replaceChildren();void fetchVisiblePreview(last);}
+  };
   const paintPreview=(button:HTMLButtonElement,work:WorkEntry)=>{
     const cached=workUrls.get(work.documentId);
     if(cached&&cached.revision===work.thumbnailRevision&&cached.revision===work.revisionId){
@@ -156,9 +172,11 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     try{
       const blob=await actions.readThumbnail(id,revision);if(!blob)return;
       const card=cards.get(id);
-      if(!card||card.dataset.workRevision!==revision||card.dataset.thumbnailRevision!==revision)return;
+      if(!works.some(w=>w.documentId===id&&w.revisionId===revision&&w.thumbnailRevision===revision))return;
       const existing=workUrls.get(id);if(existing)URL.revokeObjectURL(existing.url);
       const url=URL.createObjectURL(blob);workUrls.set(id,{revision,url});
+      if(id===lastWorkId)refreshResume();
+      if(!card||card.dataset.workRevision!==revision||card.dataset.thumbnailRevision!==revision)return;
       const button=card.querySelector<HTMLButtonElement>('.ih-work-preview');if(!button)return;
       const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=url;button.replaceChildren(img);
     }catch(error){console.warn('Preview read deferred:',error);}
@@ -174,20 +192,25 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const notify=(message:string)=>{const notice=el('ihNotice');notice.textContent=message;notice.hidden=!message;};
   const navigate=(next:Screen,writeHistory=true)=>{
     if(next==='editor'&&!actions.hasDocument()){showNew();return;}
+    if(screen==='works')worksScroll=root.scrollTop;
+    if(next==='works'&&screen!=='works')root.scrollTop=0;
+    if(next==='home'&&screen!=='home'&&screen!=='feature')chooseTrivia(featureIndex+1);
+    if(next!=='works')root.querySelector<HTMLElement>('.ih-work-menu:popover-open')?.hidePopover();
     const stayOnHome=screen==='home'&&next==='home';
     screen=next;const inEditor=next==='editor';
     root.hidden=inEditor;app.inert=!inEditor;app.setAttribute('aria-hidden',String(!inEditor));
-    if(inEditor)requestAnimationFrame(()=>actions.onEditorVisible?.());
+    if(inEditor)requestAnimationFrame(()=>{if(screen==='editor')actions.onEditorVisible?.();});
     for(const section of root.querySelectorAll<HTMLElement>('[data-ih-screen]'))section.hidden=section.dataset.ihScreen!==next;
     const homeNav=next==='home',worksNav=next==='works';
     el('ihNavHome').classList.toggle('is-active',homeNav);el('ihNavWorks').classList.toggle('is-active',worksNav);
     el('ihNavSettings').classList.toggle('is-active',next==='settings');
     el('ihNavHome').setAttribute('aria-current',homeNav?'page':'false');el('ihNavWorks').setAttribute('aria-current',worksNav?'page':'false');
+    if(next==='home')refreshResume();
     if(next==='works'){
-      if(dirty||!complete)renderWorks();
+      if(dirty||!complete)renderWorks();else {root.scrollTop=worksScroll;worksScroll=0;}
       void loadWorks();
     }else if(!complete){generation++;previewObserver?.disconnect();}
-    if(!inEditor){notify('');el('ihMain').scrollTop=0;root.scrollTop=0;}
+    if(!inEditor){notify('');el('ihMain').scrollTop=0;if(!worksNav)root.scrollTop=0;}
     if(dialog.open)dialog.close();
     const heading=inEditor?app.querySelector<HTMLElement>('#canvas'):root.querySelector<HTMLElement>('[data-ih-screen="'+next+'"] h1');if(heading&&!stayOnHome){heading.tabIndex=-1;heading.focus({preventScroll:true});}
     if(writeHistory){
@@ -205,7 +228,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     }
     refillTemplates();
     templateContent=undefined;
-    el<HTMLDetailsElement>('ihCanvasSetup').open=false;
+    el<HTMLDetailsElement>('ihCanvasSetup').open=true;
+    refreshPresetSelection();
+    dialog.querySelector('.ih-new-body')!.scrollTop=0;
     el('ihNewError').textContent='';
     dialog.showModal();
     schedulePrefetch();
@@ -217,15 +242,21 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el('ihFeatureVisual').setAttribute('data-art',card.art);
   };
   const showFeature=()=>{const card=HOME_TRIVIA[featureIndex]!;
+    el('ihTips').replaceChildren(...HOME_TRIVIA.map((tip,i)=>{
+      const b=document.createElement('button');b.textContent=tip.kicker;
+      b.setAttribute('aria-current',i===featureIndex?'page':'false');
+      b.onclick=()=>{chooseTrivia(i);history.replaceState(history.state,'','#feature/'+tip.id);showFeature();};
+      return b;
+    }));
     el('ihDetailTitle').textContent=card.title;el('ihDetailSummary').textContent=card.summary;el('ihDetailCategory').textContent=card.kicker;
     el('ihDetailDescription').textContent=card.details;const steps=el<HTMLOListElement>('ihDetailSteps');steps.replaceChildren(...card.steps.map(step=>{const li=document.createElement('li');li.textContent=step;return li;}));navigate('feature');
   };
   const run=async(action:()=>Promise<unknown>,button?:HTMLButtonElement)=>{if(button){button.disabled=true;button.setAttribute('aria-busy','true');}try{await action();}catch(error){notify(error instanceof Error?error.message:String(error));}finally{if(button){button.disabled=false;button.removeAttribute('aria-busy');}}};
   const updateBatch=()=>{
-    const valid=new Set(works.map(work=>work.documentId));
-    for(const id of selectedWorkIds)if(!valid.has(id))selectedWorkIds.delete(id);
+
+    el('ihWorkGrid').classList.toggle('picking',selectedWorkIds.size>0);
     el('ihWorkBatch').hidden=selectedWorkIds.size===0;
-    el('ihWorkSelectionCount').textContent=selectedWorkIds.size+'件を選択中';
+    el('ihWorkSelectionCount').textContent=selectedWorkIds.size+'件';
     el<HTMLButtonElement>('ihWorkSelectAll').disabled=visibleWorkIds.length===0;
   };
   const renderWorks=()=>{
@@ -243,7 +274,10 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       (!folder||work.catalogFolder===folder)&&(!favoriteOnly||work.favorite)
     ).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name,'ja-JP'):
       sort==='created'?b.createdAt-a.createdAt:sort==='favorite'?(Number(!!b.favorite)-Number(!!a.favorite)||b.updatedAt-a.updatedAt):b.updatedAt-a.updatedAt);
-    visibleWorkIds=filtered.map(work=>work.documentId);updateBatch();
+    visibleWorkIds=filtered.map(work=>work.documentId);
+    const visible=new Set(visibleWorkIds);
+    for(const id of selectedWorkIds)if(!visible.has(id))selectedWorkIds.delete(id);
+    updateBatch();
     root.querySelector('.ih-works-count')!.textContent=works.length+'作品';(root.querySelector('.ih-empty-works') as HTMLElement).hidden=works.length>0;
     el('ihWorkNoResults').hidden=works.length===0||filtered.length>0;
     previewObserver?.disconnect();
@@ -251,16 +285,21 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     grid.classList.toggle('ih-many',filtered.length>48);
     const format=new Intl.DateTimeFormat(uiLocale(),{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit'});
     dirty=false;complete=false;
+    const oldCards=new Map(cards),oldShown=new Map(shown);
+    const scroll=worksScroll||root.scrollTop;
     cards.clear();shown.clear();grid.replaceChildren();
     grid.setAttribute('aria-busy','true');
     const makeCard=(work:WorkEntry)=>{
       const card=document.createElement('article');card.className='ih-work-card';card.dataset.workId=work.documentId;card.dataset.workRevision=work.revisionId;card.dataset.thumbnailRevision=work.thumbnailRevision??'';
       const open=document.createElement('button');open.type='button';open.className='ih-work-preview';open.setAttribute('aria-label',work.name+'を開く');
       paintPreview(open,work);
-      open.onclick=()=>void run(async()=>{if(await actions.openWork(work.documentId))navigate('editor');},open);
+      open.onclick=()=>{
+        if(selectedWorkIds.size){checkbox.click();return;}
+        void run(async()=>{if(await actions.openWork(work.documentId)&&screen!=='editor')navigate('editor');},open);
+      };
       const info=document.createElement('div');info.className='ih-work-info';
-      const title=document.createElement('button');title.type='button';title.className='ih-work-title';title.dataset.userContent='';title.textContent=work.name;title.setAttribute('aria-label',work.name+'の名前を変更');
-      title.onclick=()=>showRename(work);
+      const title=document.createElement('button');title.type='button';title.className='ih-work-title';title.dataset.userContent='';title.textContent=(work.favorite?'★ ':'')+work.name;title.setAttribute('aria-label',work.name+'を開く');
+      title.onclick=()=>open.click();
       const meta=document.createElement('p');
       meta.textContent=[work.favorite?'★ お気に入り':'',work.catalogFolder??'',(work.catalogTags??[]).join(' / '),
         work.width+' × '+work.height+' px',format.format(work.updatedAt)].filter(Boolean).join(' · ');
@@ -272,11 +311,12 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         const opening=(event as ToggleEvent).newState==='open';
         menuToggle.setAttribute('aria-expanded',String(opening));
         if(!opening)return;
+        if(innerWidth<=640){details.style.cssText='';return;}
         const rect=menuToggle.getBoundingClientRect();
-        const width=Math.min(220,innerWidth-16);
+        const width=Math.min(248,innerWidth-16);
         details.style.width=width+'px';
         details.style.left=Math.max(8,Math.min(rect.right-width,innerWidth-width-8))+'px';
-        details.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-264))+'px';
+        details.style.top=Math.max(8,Math.min(rect.bottom+4,innerHeight-360))+'px';
       });
       // A background catalog refresh may have arrived while this menu was in use.
       details.addEventListener('toggle',event=>{
@@ -285,8 +325,10 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       });
       // Build each menu only on its first opening, including keyboard activation.
       details.addEventListener('beforetoggle',event=>{
-        if((event as ToggleEvent).newState!=='open'||details.childElementCount)return;
+        if((event as ToggleEvent).newState!=='open'||details.querySelector('button'))return;
         for(const [glyph,label,action] of [
+          ['layers','複数選択',async()=>{if(!checkbox.checked)checkbox.click();}],
+          ['export','書き出し',async()=>actions.exportWorks([work])],
           ['document','名前を変更',async()=>showRename(work)],
           ['effects',work.favorite?'お気に入りを解除':'お気に入り',async()=>{
             await actions.updateWorkCatalog(work.documentId,{favorite:!work.favorite});await loadWorks();
@@ -314,50 +356,66 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         else selectedWorkIds.delete(work.documentId);
         updateBatch();
       };
-      select.append(checkbox,' 選択');
-      info.append(title,meta,menuToggle,details);card.append(select,open,info);return card;
+      select.append(checkbox);details.append(meta);swipeDown(details,()=>{if(details.matches(':popover-open'))details.hidePopover();});
+      info.append(title,menuToggle,details);card.append(select,open,info);return card;
     };
     // Render the opening rows first. Use tasks after the first paint, so a
     // background tab doesn't need hundreds of animation frames to finish.
-    let at=0;
+    let at=0,restore:number|null=scroll||worksScroll;worksScroll=0;
     const append=()=>{
       if(ticket!==generation)return;
       const end=Math.min(at+(at?64:16),filtered.length),chunk=document.createDocumentFragment();
       for(;at<end;at++){
-        const work=filtered[at]!,element=makeCard(work);
+        const work=filtered[at]!,old=oldShown.get(work.documentId);
+        const element=old&&sameCard(old,work)&&old.thumbnailRevision===work.thumbnailRevision
+          ?oldCards.get(work.documentId)!:makeCard(work);
+        element.querySelector('input')!.checked=selectedWorkIds.has(work.documentId);
         cards.set(work.documentId,element);shown.set(work.documentId,work);chunk.append(element);
         if(workUrls.get(work.documentId)?.revision===work.thumbnailRevision)continue;
         if(previewObserver)previewObserver.observe(element);else void fetchVisiblePreview(work);
       }
       grid.append(chunk);
+      if(restore!==null){root.scrollTop=restore;if(root.scrollTop>=restore-1)restore=null;}
       if(at===filtered.length){complete=true;grid.removeAttribute('aria-busy');return;}
       if(at===16)requestAnimationFrame(()=>setTimeout(append,0));
       else setTimeout(append,0);
     };
     append();
   };
+  const syncSelection=()=>{
+    for(const [id,card] of cards)card.querySelector('input')!.checked=selectedWorkIds.has(id);
+    updateBatch();
+  };
   const selectedWorks=()=>works.filter(work=>selectedWorkIds.has(work.documentId));
   const batchAction=(id:string,action:()=>Promise<void>)=>{
     const button=el<HTMLButtonElement>(id);
     button.onclick=()=>void run(async()=>{
+      const bar=el('ihWorkBatch');
+      bar.inert=true;grid.inert=true;
       try{await action();}
-      finally{await loadWorks();updateBatch();}
+      finally{bar.inert=false;grid.inert=false;await loadWorks();syncSelection();}
     },button);
   };
   el<HTMLButtonElement>('ihWorkSelectAll').onclick=()=>{
     for(const id of visibleWorkIds)selectedWorkIds.add(id);
-    renderWorks();
+    syncSelection();
   };
   el<HTMLButtonElement>('ihWorkClearSelected').onclick=()=>{
-    selectedWorkIds.clear();renderWorks();
+    selectedWorkIds.clear();syncSelection();
   };
   el<HTMLButtonElement>('ihWorkExportSelected').onclick=()=>actions.exportWorks(selectedWorks());
+  batchAction('ihDuplicateSelected',async()=>{
+    for(const work of selectedWorks()){
+      await actions.duplicateWork(work.documentId,true);
+      selectedWorkIds.delete(work.documentId);
+    }
+  });
   batchAction('ihWorkMoveSelected',async()=>{
     const selected=selectedWorks();if(!selected.length)return;
     const folder=await appPrompt(selected.length+'件の作品を移動するフォルダー名（空欄なら未分類）');
     if(folder===null)return;
     for(const work of selected){
-      await actions.updateWorkCatalog(work.documentId,{folder});
+      await actions.updateWorkCatalog(work.documentId,{folder},true);
       selectedWorkIds.delete(work.documentId);
     }
     notify(selected.length+'件のフォルダーを変更しました。');
@@ -365,7 +423,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   batchAction('ihWorkFavoriteSelected',async()=>{
     const selected=selectedWorks();if(!selected.length)return;
     for(const work of selected){
-      await actions.updateWorkCatalog(work.documentId,{favorite:true});
+      await actions.updateWorkCatalog(work.documentId,{favorite:true},true);
       selectedWorkIds.delete(work.documentId);
     }
     notify(selected.length+'件をお気に入りにしました。');
@@ -373,7 +431,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   batchAction('ihWorkTrashSelected',async()=>{
     const selected=selectedWorks();if(!selected.length)return;
     for(const work of selected){
-      await actions.deleteWork(work.documentId);
+      await actions.deleteWork(work.documentId,true);
       selectedWorkIds.delete(work.documentId);
     }
     await loadTrash();
@@ -388,7 +446,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     a.catalogFolder===b.catalogFolder&&JSON.stringify(a.catalogTags)===JSON.stringify(b.catalogTags);
   const setWorks=(values:readonly WorkEntry[],last:string|null)=>{
     const previous=works;
-    works=values;lastWorkId=last;
+    works=values;lastWorkId=last;refreshResume();
     dirty ||= previous.length!==values.length||values.some((work,i)=>!sameCard(work,previous[i]!));
     // Thumbnail delivery should never replace a focused card or its open menu.
     if(!dirty){
@@ -430,7 +488,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       if(!trashed.length){grid.textContent='ゴミ箱は空です。';return;}
       for(const work of trashed){
         const row=document.createElement('div');row.className='ih-work-trash-entry';
-        const title=document.createElement('strong');title.dataset.userContent='';title.textContent=work.name;
+        const title=document.createElement('strong');title.dataset.userContent='';title.textContent=(work.favorite?'★ ':'')+work.name;
         const meta=document.createElement('small');
         meta.textContent=work.trashedAt?new Date(work.trashedAt).toLocaleString(uiLocale()):'';
         const restore=document.createElement('button');restore.type='button';restore.textContent='復元する';
@@ -458,6 +516,52 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   });
   el('ihWorkSearch').addEventListener('input',renderWorks);
   for(const id of ['ihWorkSort','ihWorkFolder','ihWorkFavorites'])el(id).addEventListener('change',renderWorks);
+  const grid=el('ihWorkGrid');
+  let columns=0;
+  const currentColumns=()=>getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+  const scaleGrid=(count:number)=>{
+    columns=Math.max(1,Math.min(Math.floor(grid.clientWidth/110)||1,count));
+    grid.style.gridTemplateColumns='repeat('+columns+',minmax(0,1fr))';
+    el('ihScale').textContent=columns+'列';
+  };
+  setButton('ihScale',()=>scaleGrid(currentColumns()<=1?Math.floor(grid.clientWidth/110):currentColumns()-1));
+  el('ihScale').textContent='表示幅';
+  setButton('ihFilter',()=>{
+    const filters=el('ihFilters');filters.hidden=!filters.hidden;
+    el('ihFilter').setAttribute('aria-expanded',String(!filters.hidden));
+  });
+  new ResizeObserver(()=>{if(columns&&grid.clientWidth)scaleGrid(columns);}).observe(grid);
+  let hold=0,originX=0,originY=0,pinch=0,base=0,suppress=false;
+  const cancelHold=()=>clearTimeout(hold);
+  grid.addEventListener('pointerdown',e=>{
+    cancelHold();
+    if(!e.isPrimary||e.button!==0)return;
+    suppress=false;
+    const card=(e.target as Element).closest<HTMLElement>('.ih-work-card');
+    if(!card||!(e.target as Element).closest('.ih-work-preview,.ih-work-title'))return;
+    originX=e.clientX;originY=e.clientY;
+    hold=window.setTimeout(()=>{
+      if(!card.isConnected||screen!=='works')return;
+      suppress=true;const input=card.querySelector('input')!;
+      if(!input.checked)input.click();
+    },430);
+  });
+  grid.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-originX,e.clientY-originY)>9)cancelHold();});
+  for(const name of ['pointercancel','pointerup','pointerleave'])grid.addEventListener(name,cancelHold);
+  root.addEventListener('scroll',cancelHold,{passive:true});
+  grid.addEventListener('contextmenu',e=>e.preventDefault());
+  grid.addEventListener('click',e=>{if(suppress&&e.detail){e.preventDefault();e.stopPropagation();}},true);
+  const distance=(t:TouchList)=>Math.hypot(t[0]!.clientX-t[1]!.clientX,t[0]!.clientY-t[1]!.clientY);
+  grid.addEventListener('touchstart',e=>{
+    if(e.touches.length===2){cancelHold();suppress=true;pinch=distance(e.touches);base=currentColumns();}
+  },{passive:true});
+  grid.addEventListener('touchmove',e=>{
+    if(!pinch||e.touches.length!==2||!e.cancelable)return;
+    if(e.cancelable)e.preventDefault();
+    const next=Math.round(base*pinch/Math.max(1,distance(e.touches)));
+    if(next!==columns)scaleGrid(next);
+  },{passive:false});
+  for(const name of ['touchend','touchcancel'])grid.addEventListener(name,()=>{pinch=0;});
   const reset=el<HTMLButtonElement>('ihWorksReset');
   // The independent review build always exposes its reset control. Main builds
   // keep it hidden unless explicitly requested for debugging.
@@ -480,7 +584,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const showRecovery=(continueLast=false)=>{void run(async()=>{
     const last=works.find(x=>x.documentId===lastWorkId);
     const newer=last?recovery.filter(x=>x.documentId===last.documentId&&x.writerEpochId!==last.writerEpochId&&x.updatedAt>last.updatedAt):recovery;
-    if(continueLast&&last&&!newer.length){if(await actions.openWork(last.documentId))navigate('editor');return;}
+    if(continueLast&&last&&!newer.length){if(await actions.openWork(last.documentId)&&screen!=='editor')navigate('editor');return;}
     const list=el('ihRecoveryList');list.replaceChildren();
     const interruptions=readInputInterruptions();
     if(interruptions.length){
@@ -499,7 +603,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     if(last){
       const button=document.createElement('button');button.type='button';button.className='ih-recovery-item';
       button.textContent=last.name+' — マイ作品の保存から続ける';
-      button.onclick=()=>void run(async()=>{if(await actions.openWork(last.documentId))navigate('editor');},button);
+      button.onclick=()=>void run(async()=>{if(await actions.openWork(last.documentId)&&screen!=='editor')navigate('editor');},button);
       list.append(button);
     }
     const valid=continueLast?newer:recovery;
@@ -543,7 +647,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   });};
   const setRecoveryCandidates=(candidates:readonly RecoverySummary[])=>{
     recovery=candidates.filter(x=>{try{return BigInt(x.protectedThrough)>0n;}catch{return false;}});
-    if(screen==='recovery')showRecovery();
+    refreshResume();if(screen==='recovery')showRecovery();
   };
   const showHome=async()=>{
     const leavingEditor=screen==='editor';
@@ -551,6 +655,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     if(leavingEditor)void actions.prepareHome().catch(error=>notify('作品情報を更新できませんでした。'+String(error)));
   };
 
+  setButton('ihContinue',()=>showRecovery(true));
+  setButton('ihRestore',()=>showRecovery());
+  setButton('ihAddWork',()=>showNew());
   setButton('ihBrand',()=>void showHome());setButton('ihNavHome',()=>void showHome());setButton('ihNavWorks',()=>navigate('works'));
   const showSettings=()=>{
     const leavingEditor=screen==='editor';
@@ -571,6 +678,16 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   dialog.addEventListener('keydown',event=>event.stopPropagation());
   dialog.addEventListener('cancel',event=>{if(createButton.disabled)event.preventDefault();});
   setButton('ihSelectFile',actions.openFile);
+  dialog.oncancel=e=>{if(createButton.disabled)e.preventDefault();};
+  const swipeDown=(handle:HTMLElement,close:()=>void)=>{
+    let y=0;
+    handle.addEventListener('touchstart',e=>{y=e.touches[0]!.clientY;},{passive:true});
+    handle.addEventListener('touchend',e=>{
+      if(innerWidth<=640&&e.changedTouches[0]!.clientY-y>56)close();
+    },{passive:true});
+  };
+  swipeDown(dialog.querySelector('.ih-dialog-head')!,()=>{if(!createButton.disabled)dialog.close();});
+  swipeDown(rename.querySelector('h2')??rename,()=>rename.close());
   let draftTimer:ReturnType<typeof setTimeout>|null=null;
   let currentUnit:DocumentUnit='px';
   const templateStore=(()=>{try{return localStorage;}catch{return null;}})();
@@ -579,6 +696,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const refillTemplates=(selected='')=>{
     templatePicker.replaceChildren(new Option('選択してください',''),...listCreationTemplates(templateStore).map(x=>new Option(x.name,x.name)));
     templatePicker.value=selected;
+    renderSizes();
   };
   const size=()=>resolveDocumentDimensions(
     Number(el<HTMLInputElement>('ihNewWidth').value),
@@ -594,10 +712,11 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         [el<HTMLInputElement>('ihNewWidth').valueAsNumber,d.width],
         [el<HTMLInputElement>('ihNewHeight').valueAsNumber,d.height],
       ].some(([mm,px])=>Math.abs(mm!*scale-px!)>.0001);
+      drawShape(el('ihShape'),d.width,d.height,54);
       el('ihSizeSummary').textContent=d.width+' × '+d.height+' px';
       let divisor=d.width,remainder=d.height;
       while(remainder){[divisor,remainder]=[remainder,divisor%remainder];}
-      el('ihPixelPreview').textContent=d.width+' × '+d.height+' px · '+d.dpi+' DPI · 用紙比 '+
+      el('ihPixelPreview').textContent=currentUnit+' · '+d.dpi+' DPI · '+
         d.width/divisor+' : '+d.height/divisor+(rounded?'（端数は最も近い画素に丸めます）':'');
       return d;
     }
@@ -617,10 +736,53 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el<HTMLInputElement>('ihNewHeight').value=String(currentUnit==='mm'?pixelToMillimeters(height,dpi):height);
     prefetchDraft();
   };
-  for(const preset of dialog.querySelectorAll<HTMLButtonElement>('[data-ih-preset]'))preset.addEventListener('click',()=>{
-    const [width,height]=preset.dataset.ihPreset!.split('x').map(Number);
-    setFromPixels(width!,height!);
-    for(const item of dialog.querySelectorAll<HTMLButtonElement>('[data-ih-preset]'))item.setAttribute('aria-pressed',String(item===preset));
+  const recentKey='illustro-adaptive-workspace.recentSizes';
+  const recentSizes=():{width:number;height:number;dpi:number}[]=>{
+    try{return JSON.parse(templateStore?.getItem(recentKey)??'[]').slice(0,4)
+      .map((v:{width:number;height:number;dpi:number})=>resolveDocumentDimensions(v.width,v.height,'px',v.dpi));}
+    catch{return [];}
+  };
+  const drawShape=(node:HTMLElement,w:number,h:number,max:number)=>{
+    const scale=max/Math.max(w,h);
+    node.style.width=Math.max(1,w*scale)+'px';node.style.height=Math.max(1,h*scale)+'px';
+  };
+  const renderSizes=()=>{
+    const host=el('ihSizes');host.replaceChildren();
+    const group=(label:string)=>{
+      const line=document.createElement('div');line.className='ih-size-presets';
+      const heading=document.createElement('small');heading.textContent=label;host.append(heading,line);
+      return (name:string,w:number,h:number,apply:()=>void)=>{
+        const b=document.createElement('button');b.type='button';b.dataset.ihPreset=w+'x'+h;
+        const frame=document.createElement('span'),shape=document.createElement('i'),size=document.createElement('small');
+        drawShape(shape,w,h,32);frame.append(shape);size.textContent=w+' × '+h;
+        b.title=name;b.append(frame,name,size);b.onclick=()=>{apply();refreshPresetSelection();};line.append(b);
+        return b;
+      };
+    };
+    const recent=recentSizes(),saved=listCreationTemplates(templateStore);
+    if(recent.length){
+      const add=group('最近使ったサイズ');
+      for(const d of recent)add(d.dpi+' DPI',d.width,d.height,()=>{
+        setUnit('px');dpiInput.value=String(lastValidDpi=d.dpi);setFromPixels(d.width,d.height);
+      });
+    }
+    if(saved.length){
+      const add=group('保存済み');
+      for(const t of saved)add(t.name,t.width,t.height,()=>{
+        templatePicker.value=t.name;templatePicker.dispatchEvent(new Event('change'));
+      });
+    }
+    const add=group('定番');
+    for(const [name,w,h] of [['標準',512,384],['正方形',2048,2048],['縦長',1080,1920],['フルHD',1920,1080],['高解像度',2048,1536],['正方形 大',4000,4000]] as const)
+      add(name,w,h,()=>{setUnit('px');setFromPixels(w,h);});
+    add('A4 · 300 DPI',2480,3508,()=>{
+      setUnit('mm');dpiInput.value=String(lastValidDpi=300);
+      el<HTMLInputElement>('ihNewWidth').value='210';el<HTMLInputElement>('ihNewHeight').value='297';
+    }).id='ihA4Preset';
+  };
+  setButton('ihSwap',()=>{
+    const w=el<HTMLInputElement>('ihNewWidth'),h=el<HTMLInputElement>('ihNewHeight');
+    [w.value,h.value]=[h.value,w.value];refreshPresetSelection();
   });
   const refreshPresetSelection=()=>{
     const d=sizePreview();
@@ -656,14 +818,17 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     }
     lastValidDpi=next;refreshPresetSelection();
   });
-  setButton('ihA4Preset',()=>{
-    setUnit('mm');dpiInput.value=String(lastValidDpi=300);
-    el<HTMLInputElement>('ihNewWidth').value='210';el<HTMLInputElement>('ihNewHeight').value='297';
-    refreshPresetSelection();
-  });
   for(const id of ['ihNewName','ihNewDpi','ihNewAuthor','ihNewDescription'])el(id).addEventListener('input',schedulePrefetch);
   const emptyLayers=el<HTMLInputElement>('ihNewEmptyLayers');
-  const refreshEmptyLayers=()=>{emptyLayers.disabled=background()!=='transparent';};
+  const refreshEmptyLayers=()=>{
+    const clear=background()==='transparent';emptyLayers.disabled=!clear;
+    el('ihTransparent').setAttribute('aria-pressed',String(clear));
+    el('ihWhite').setAttribute('aria-pressed',String(!clear));
+    el('ihShape').classList.toggle('clear',clear);
+  };
+  for(const [id,value] of [['ihTransparent','transparent'],['ihWhite','white']] as const)setButton(id,()=>{
+    el<HTMLSelectElement>('ihNewBackground').value=value;refreshEmptyLayers();prefetchDraft();
+  });
   el<HTMLSelectElement>('ihNewBackground').addEventListener('change',()=>{refreshEmptyLayers();prefetchDraft();});
   templatePicker.addEventListener('change',()=>{
     const template=listCreationTemplates(templateStore).find(x=>x.name===templatePicker.value);
@@ -729,7 +894,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       const setup={width:el<HTMLInputElement>('ihNewWidth').valueAsNumber,height:el<HTMLInputElement>('ihNewHeight').valueAsNumber,
         unit:currentUnit,background:background(),dpi:d.dpi};
       if(await actions.createDocument(d.width,d.height,name,setup.background,d.dpi,author(),description(),setup.background==='transparent'&&el<HTMLInputElement>('ihNewEmptyLayers').checked,templateContent)){
-        try{templateStore?.setItem(lastSetupKey,JSON.stringify(setup));}catch{}
+        try{templateStore?.setItem(lastSetupKey,JSON.stringify(setup));
+          const recent=recentSizes().filter(x=>x.width!==d.width||x.height!==d.height||x.dpi!==d.dpi);
+          templateStore?.setItem(recentKey,JSON.stringify([d,...recent].slice(0,4)));}catch{}
         navigate('editor');
       }
       else el('ihNewError').textContent='作成できませんでした。描画画面の状態を確認してください。';

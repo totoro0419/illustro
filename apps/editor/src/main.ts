@@ -4460,6 +4460,10 @@ function scheduleThumbnailRepair(delay=750){
   thumbnailRepairTimer=window.setTimeout(()=>{
     thumbnailRepairTimer=null;
     if(!app.inert)return;
+    if(document.hidden||surface?.busy||historyPending||geometryBusy||workSwitchBusy||
+      document.querySelector('dialog[open]')||!works.some(w=>w.documentId===candidate.documentId&&w.revisionId===candidate.revisionId&&w.thumbnailRevision!==w.revisionId)){
+      scheduleThumbnailRepair(800);return;
+    }
     thumbnailRepairRunning=true;
     void persistence.repairThumbnail(candidate.documentId).then(result=>{
       if(result.state==='unavailable')thumbnailRepairSkipped.add(candidate.documentId+':'+candidate.revisionId);
@@ -4575,7 +4579,7 @@ if(!qaMode){
       if(isOpen){const loaded=await persistence.loadWork(id);await activateOpened(loaded.opened,false,loaded.entry.writerEpochId);}
       await refreshWorks();
     },
-    duplicateWork:async(id)=>{
+    duplicateWork:async(id,defer)=>{
       if(!(await prepareWorkSwitch()))throw new Error('現在の作品を保存できませんでした。');
       if(documentReady&&controller.document.root.documentId===id)
         await c05References.flush();
@@ -4593,9 +4597,9 @@ if(!qaMode){
       }
       await activateOpened(copy);
       if(copied>0)homeUi?.notify(copied+'枚の参考資料を含めて作品を複製しました。');
-      await refreshWorks();
+      if(!defer)await refreshWorks();
     },
-    deleteWork:async(id)=>{
+    deleteWork:async(id,defer)=>{
       if(documentReady&&controller.document.root.documentId===id){
         if(!(await prepareWorkSwitch()))throw Error('現在の作品を保存してからゴミ箱へ移してください。');
       }
@@ -4603,12 +4607,12 @@ if(!qaMode){
       if(documentReady&&controller.document.root.documentId===id){
         surface?.destroy();surface=null;documentReady=false;resetCheckpointTracking();
       }
-      await refreshWorks();
+      if(!defer)await refreshWorks();
     },
     listTrashedWorks:async()=>(await listLocalWorks(true)).filter(work=>!!work.trashedAt),
     restoreWork:async id=>{await persistence.restoreWork(id);await refreshWorks();},
     purgeWork:async id=>{await persistence.purgeWork(id);await refreshWorks();},
-    updateWorkCatalog:async(id,changes)=>{await updateLocalCatalog(id,changes);await refreshWorks();},
+    updateWorkCatalog:async(id,changes,defer)=>{await updateLocalCatalog(id,changes);if(!defer)await refreshWorks();},
     resetWorks:async()=>{
       if(workSwitchBusy||!(await prepareWorkSwitch()))throw new Error('現在の操作が終わってから初期化してください。');
       workSwitchBusy=true;

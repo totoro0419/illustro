@@ -15,10 +15,14 @@ function readPresets():BatchPreset[]{
 
 export function openBatchExport(works:readonly WorkEntry[],load:(id:string)=>Promise<CoreDocument>){
   if(!works.length)return;
-  const dialog=document.createElement('dialog');dialog.className='export-dialog artwork-history-dialog';
+  const dialog=document.createElement('dialog');dialog.className='export-dialog artwork-history-dialog ih-export';
   dialog.setAttribute('aria-label','選んだ作品を一括で書き出す');
   const section=document.createElement('section'),title=document.createElement('h2');
-  title.textContent='作品の一括出力';
+  title.textContent=works.length===1?'作品を書き出す':works.length+'件を書き出す';
+  dialog.setAttribute('aria-label',title.textContent);
+  let startY=0;
+  title.ontouchstart=e=>{startY=e.touches[0]!.clientY;};
+  title.ontouchend=e=>{if(!active&&innerWidth<=640&&e.changedTouches[0]!.clientY-startY>56)dialog.close();};
   const label=document.createElement('label'),format=document.createElement('select');
   format.append(new Option('PNG','png'),new Option('JPEG','jpeg'),new Option('WebP','webp'));
   label.append('形式',format);
@@ -90,7 +94,7 @@ export function openBatchExport(works:readonly WorkEntry[],load:(id:string)=>Pro
   })();});
   destination.hidden=!chooseFolder;
   const note=document.createElement('p');note.textContent='作成したコピーを各行から保存できます。フォルダーを選んだ場合は、同名ファイルごとに上書きを確認します。';
-  const all=button('画像をまとめて作成',()=>{void run(rows);});
+  const all=button(works.length===1?'画像を作成':'画像をまとめて作成',()=>{void run(rows);});
   const retry=button('失敗・中止分を再試行',()=>{void run(rows.filter(row=>!row.url||row.failed));});
   const stop=button('中止',()=>active?.abort());
   const close=button('閉じる',()=>dialog.close());
