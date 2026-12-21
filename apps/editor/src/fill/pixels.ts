@@ -1,10 +1,11 @@
+import {extendContours} from './extension';
 import {spans} from './spans';
 import type {ColorHint,RegionWalls} from '@illustro/core';
 import {combineSelection,growOrShrink,rasterizeSelection,type MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
 
 export type FillSettings=Readonly<{
-  underpaint?:boolean;colorGesture?:'single'|'cross'|'loop';emptyLoopAsShape?:boolean;method:'color'|'line'|'lasso'|'lasso-closed';tolerance:number;gap:number;opacity:number;color:string;
+  autoGap?:boolean;underpaint?:boolean;colorGesture?:'single'|'cross'|'loop';emptyLoopAsShape?:boolean;method:'color'|'line'|'lasso'|'lasso-closed';tolerance:number;gap:number;opacity:number;color:string;
   erase:boolean;contiguous:boolean;closedOnly:boolean;
   edge?:number;edgeShape?:'square'|'round';traceWidth?:number;condition?:'all'|'transparent'|'color';
   alphaTolerance?:number;matchColor?:string;antialias?:boolean;excluded?:readonly number[];included?:readonly number[];
@@ -14,7 +15,7 @@ export function intersectFillMasks(selection:MaskData|null,targetMask:MaskData|n
   return !selection?targetMask:!targetMask?selection:combineSelection(selection,targetMask,'intersect');
 }
 export type Walls=RegionWalls;
-export type GapCandidate=Readonly<{from:Point;to:Point;length:number;kind?:'tips'|'edge'|'junction'|'near';review?:'automatic'|'likely'|'confirm'}>;
+export type GapCandidate=Readonly<{from:Point;to:Point;length:number;path?:readonly Point[];kind?:'tips'|'edge'|'junction'|'near';review?:'automatic'|'likely'|'confirm'}>;
 export type RegionGraph=Readonly<{
   width:number;height:number;walls:Uint8Array;bridges:Uint8Array;labels:Uint32Array|Uint16Array|Uint8Array;external:Uint8Array;count:number;
   candidates:readonly GapCandidate[];
@@ -105,14 +106,13 @@ export function lineClassifier(source:Uint8Array,width:number,height:number,tole
   }};
 }
 
-export function fillBoundaries(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls=[]){
+export function fillBoundaries(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls=[],adaptive=false){
   const count=width*height,walls=new Uint8Array(count);
   const {ink}=lineClassifier(source,width,height,tolerance);
   for(let i=0;i<count;i++)walls[i]=ink(i);
-  // The unmodified wall snapshot is only needed for automatic bridges or
-  // preserve-ink erasure. Most fills have gap=0 and no such edits: avoid
-  // allocating a second 4000x4000 wall buffer in that common case.
-  const radius=Math.round(limit(gap,0,32));
+  // Adaptive closure validates whole contours. Keep legacy pixel scans for
+  // explicit gap widths and previously saved analyses only.
+  const radius=adaptive?0:Math.round(limit(gap,0,32));
   const needsOriginal=radius>0||manual.some(edit=>edit.remove&&edit.preserveInk);
   const original=needsOriginal?walls.slice():walls;
   const bridges=new Uint8Array(count),candidates:GapCandidate[]=[];
@@ -374,6 +374,7 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
       }
     }
   }
+  if(gap>0&&candidates.length<4096)extendContours(source,width,height,walls,bridges,Math.min(32,gap),candidates,adaptive);
   for(const {remove,preserveInk,points} of manual){
     for(let i=0;i<points.length;i++){
       const a=points[Math.max(0,i-1)]!,b=points[i]!,steps=Math.max(1,Math.ceil(Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*2));
@@ -387,7 +388,8 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
       }
     }
   }
-  const remaining=candidates.filter(({from,to})=>{
+  const remaining=candidates.filter(({from,to,path})=>{
+    if(path)return path.some(p=>bridges[p.y*width+p.x]);
     const dx=to.x-from.x,dy=to.y-from.y,steps=Math.max(Math.abs(dx),Math.abs(dy));
     for(let i=1;i<steps;i++){
       const x=Math.round(from.x+dx*i/steps),y=Math.round(from.y+dy*i/steps);
@@ -398,8 +400,8 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
   return {walls,bridges,candidates:remaining};
 }
 
-export function buildRegions(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls,compact=false):RegionGraph{
-  const count=width*height,{walls,bridges,candidates}=fillBoundaries(source,width,height,tolerance,gap,manual);
+export function buildRegions(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls,compact=false,adaptive=false):RegionGraph{
+  const count=width*height,{walls,bridges,candidates}=fillBoundaries(source,width,height,tolerance,gap,manual,adaptive);
   // A blank image has one outside region. Avoid a 4K flood-fill queue and
   // two full-canvas topology scans when there are no boundary pixels.
   if(walls.indexOf(1)<0){
@@ -797,7 +799,7 @@ export function cropGapNeighborhood(graph:GapNeighborhood,at:Point,reach:number,
   const shift=(p:Point)=>({x:p.x-x,y:p.y-y});
   const inside=(p:Point)=>p.x>=x&&p.y>=y&&p.x<x+width&&p.y<y+height;
   const candidates=graph.candidates.filter(g=>inside(g.from)&&inside(g.to))
-    .map(g=>({...g,from:shift(g.from),to:shift(g.to)}));
+    .map(g=>({...g,...(g.path?{path:g.path.map(shift)}:{}),from:shift(g.from),to:shift(g.to)}));
   return {x,y,graph:{width,height,walls,bridges,candidates},point:shift(at),reach:radius,
     manual:manual.map(edit=>({...edit,points:edit.points.map(shift)}))};
 }
@@ -826,11 +828,13 @@ export function inspectLocalGaps(graph:GapNeighborhood,at:Point,reach:number,man
     }
   }
   const distanceTo=(g:GapCandidate)=>{
+    if(g.path)return Math.min(...g.path.map(p=>Math.hypot(p.x-at.x,p.y-at.y)));
     const dx=g.to.x-g.from.x,dy=g.to.y-g.from.y,len=dx*dx+dy*dy;
     const t=len?Math.max(0,Math.min(1,((at.x-g.from.x)*dx+(at.y-g.from.y)*dy)/len)):0;
     return Math.hypot(at.x-g.from.x-dx*t,at.y-g.from.y-dy*t);
   };
   const cells=(g:GapCandidate,visit:(x:number,y:number)=>boolean)=>{
+    if(g.path)return g.path.every(p=>visit(p.x,p.y));
     const dx=g.to.x-g.from.x,dy=g.to.y-g.from.y,steps=Math.max(Math.abs(dx),Math.abs(dy));
     for(let i=1;i<steps;i++)if(!visit(Math.round(g.from.x+dx*i/steps),Math.round(g.from.y+dy*i/steps)))return false;
     return true;

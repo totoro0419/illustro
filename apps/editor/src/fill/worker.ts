@@ -21,23 +21,23 @@ export type FillJob=(FillImage&{type:'prepare-lines'})|{type:'live-fill';id:stri
 let recent:{key:string;graph:RegionGraph}|null=null;
 let resident:{id:number;pixels:Uint8Array}|undefined;
 function regions(source:Uint8Array,width:number,height:number,settings:FillSettings,sourceId?:number){
-  const key=[sourceId,width,height,settings.tolerance,settings.gap].join('/');
+  const key=[sourceId,width,height,settings.tolerance,settings.gap,settings.autoGap].join('/');
   if(sourceId&&recent?.key===key)return recent.graph;
   recent=null;
-  const graph=buildRegions(source,width,height,settings.tolerance,settings.gap,[],true);
+  const graph=buildRegions(source,width,height,settings.tolerance,settings.gap,[],true,settings.autoGap);
   if(sourceId)recent={key,graph};
   return graph;
 }
 type Wire={pieces?:Parameters<typeof joinSource>[0];shared?:boolean;sourceId?:number;base?:number;dirty?:number[]};
 let atlas:{index:LineIndex;id:number;settings:string}|undefined;
 function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
-  const {source,width,height}=image,id=wire.sourceId??0,settings=s.tolerance+'/'+s.gap;
+  const {source,width,height}=image,id=wire.sourceId??0,settings=s.tolerance+'/'+s.gap+'/'+!!s.autoGap;
   if(id&&atlas?.id===id&&atlas.settings===settings)return atlas.index;
   const reuse=atlas&&atlas.id===wire.base&&atlas.index.width===width&&atlas.index.height===height;
   const index=reuse?atlas!.index:new LineIndex(width,height);
   atlas=undefined;recent=null;
   try{
-    index.update(source,s.tolerance,s.gap,reuse?wire.dirty:undefined,!wire.base&&wire.pieces?new Set(wire.pieces.map(p=>p.id)):undefined);
+    index.update(source,s.tolerance,s.gap,reuse?wire.dirty:undefined,!wire.base&&wire.pieces?new Set(wire.pieces.map(p=>p.id)):undefined,s.autoGap);
     if(id)atlas={index,id,settings};
     return index;
   }catch(e){
@@ -114,7 +114,7 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
     const {source,width,height,settings}=data;
     const post=self as unknown as Worker;
     if(data.type==='graph'){
-      const graph=buildRegions(source,width,height,settings.tolerance,settings.gap,data.manual);
+      const graph=buildRegions(source,width,height,settings.tolerance,settings.gap,data.manual,false,settings.autoGap);
       post.postMessage({graph},[graph.labels.buffer as ArrayBuffer,graph.walls.buffer as ArrayBuffer,graph.bridges.buffer as ArrayBuffer,graph.external.buffer as ArrayBuffer,
         graph.neighborOffsets.buffer as ArrayBuffer,graph.neighbors.buffer as ArrayBuffer,graph.depth.buffer as ArrayBuffer,graph.anchors.buffer as ArrayBuffer]);
       return;

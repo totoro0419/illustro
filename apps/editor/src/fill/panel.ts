@@ -130,6 +130,7 @@ export function installFillPanel(host:HTMLElement,api:{
   const view=select('解析の表示',[['regions','色分け'],['walls','境界と補完候補'],['outside','外側と閉領域'],['holes','囲まれた穴'],['original','元の線画']]);
   const tolerance=number('色の近さ・線の濃さ（%）',15,0,100,'%');
   const alphaTolerance=number('透明度の違いの許容範囲（%）',15,0,100,'%');
+  const closure=select('隙間を閉じる',[['auto','自動'],['weak','弱'],['strong','強'],['manual','幅を指定'],['off','OFF']]);
   const gap=number('埋める隙間（px）',0,0,32,'px');
   const edge=number('塗りの拡張・縮小（px）',0,-24,24,'px');
   const inspectId=number('調べる領域の番号',1,1,1);
@@ -155,9 +156,17 @@ export function installFillPanel(host:HTMLElement,api:{
   const showBefore=checkbox('塗る前を表示');
   const value=(input:HTMLInputElement)=>Math.max(Number(input.min),Math.min(Number(input.max),input.valueAsNumber||0));
   const usesRegions=()=>method.value==='line'||method.value==='lasso-closed';
+  function gapWidth(){
+    if(method.value==='color'||method.value==='auto'&&closure.value==='off')return 0;
+    if(method.value!=='auto'||closure.value==='manual')return value(gap);
+    const doc=api.drawing()?.viewState;
+    const size=Math.max(doc?.documentWidth??0,doc?.documentHeight??0);
+    const base=Math.min(20,Math.max(8,Math.round(size/160)));
+    return closure.value==='weak'?Math.floor(base/2):closure.value==='strong'?Math.min(32,base*2):base;
+  }
   const settings=():FillSettings=>({
     method:method.value==='auto'?'line':method.value as FillSettings['method'],tolerance:method.value==='auto'&&condition.value!=='color'?15:value(tolerance),alphaTolerance:value(alphaTolerance),
-    matchColor:matchColor.value,gap:method.value==='color'?0:value(gap),opacity:value(opacity)/100,
+    matchColor:matchColor.value,gap:gapWidth(),autoGap:method.value==='auto'&&closure.value!=='manual',opacity:value(opacity)/100,
     edge:Math.round(value(edge)),edgeShape:edgeShape.value as 'square'|'round',traceWidth:value(trace),condition:condition.value as 'all'|'transparent'|'color',
     color:api.color(),erase:erase.checked,contiguous:contiguous.checked,closedOnly:closedOnly.checked,antialias:smooth.checked
   });
@@ -242,7 +251,8 @@ export function installFillPanel(host:HTMLElement,api:{
       button.setAttribute('aria-pressed',String(button.dataset.basis===method.value));
     }
     for(const control of [alphaTolerance,contiguous])control.parentElement!.hidden=!colorMode;
-    gap.parentElement!.hidden=colorMode;
+    closure.parentElement!.hidden=method.value!=='auto';
+    gap.parentElement!.hidden=colorMode||method.value==='auto'&&closure.value!=='manual';
     tolerance.parentElement!.hidden=method.value==='auto'&&condition.value!=='color';
 
     if(displayDocument!==api.documentId()){
@@ -375,6 +385,7 @@ export function installFillPanel(host:HTMLElement,api:{
     if(gap&&!pending){
       context.lineWidth=2;context.strokeStyle='#e11769';context.beginPath();
       context.moveTo((gap.from.x+.5)*w/width,(gap.from.y+.5)*h/height);
+      for(const p of gap.path??[])context.lineTo((p.x+.5)*w/width,(p.y+.5)*h/height);
       context.lineTo((gap.to.x+.5)*w/width,(gap.to.y+.5)*h/height);context.stroke();
       const zoom=gapZoom.getContext('2d'),length=36;
       if(zoom){
@@ -392,6 +403,7 @@ export function installFillPanel(host:HTMLElement,api:{
         zoom.imageSmoothingEnabled=false;zoom.drawImage(small,0,0,gapZoom.width,gapZoom.height);
         zoom.strokeStyle='#e11769';zoom.lineWidth=2;zoom.beginPath();
         zoom.moveTo((gap.from.x+.5-x0)*factor,(gap.from.y+.5-y0)*factor);
+        for(const p of gap.path??[])zoom.lineTo((p.x+.5-x0)*factor,(p.y+.5-y0)*factor);
         zoom.lineTo((gap.to.x+.5-x0)*factor,(gap.to.y+.5-y0)*factor);zoom.stroke();
         gapZoom.hidden=false;
       }
@@ -1074,18 +1086,19 @@ export function installFillPanel(host:HTMLElement,api:{
     const result=await runFill({type:'local-gaps',graph:patch.graph,point:patch.point,reach:patch.reach,manual:patch.manual});
     if(!current()||graph!==currentGraph||source!==capture||documentId!==api.documentId()||gapValue!==value(gap)||toleranceValue!==value(tolerance)||!source.referenceValid()&&!saved)return;
     const restore=(p:Point)=>({x:p.x+patch.x,y:p.y+patch.y});
-    localGaps=(result.gaps??[]).map(g=>({...g,from:restore(g.from),to:restore(g.to)}));excludedGap=-1;
+    localGaps=(result.gaps??[]).map(g=>({...g,...(g.path?{path:g.path.map(restore)}:{}),from:restore(g.from),to:restore(g.to)}));excludedGap=-1;
     if(localGaps.length)focusGap(1);
     else{paint();output.textContent='周囲に候補がありません。必要なら境界線を手で足せます。';}
   });
   button('キャンバスで隙間を調べる',inspectGap);
   const acceptGap=button('この接続を採用',async()=>{
     const item=gapCandidates()[excludedGap];
-    if(item)await makeManualCandidate([item.from,item.to],false,false,true);
+    if(item)await makeManualCandidate([item.from,...(item.path??[]),item.to],false,false,true);
   });
   const rejectGap=button('この接続を取り消す',async()=>{
     const item=gapCandidates()[excludedGap];
     if(item){
+      if(item.path){await makeManualCandidate([...item.path],true,true,true);return;}
       const dx=item.to.x-item.from.x,dy=item.to.y-item.from.y,steps=Math.max(Math.abs(dx),Math.abs(dy));
       const from={x:Math.round(item.from.x+dx/steps),y:Math.round(item.from.y+dy/steps)};
       const to={x:Math.round(item.to.x-dx/steps),y:Math.round(item.to.y-dy/steps)};
@@ -1115,6 +1128,12 @@ export function installFillPanel(host:HTMLElement,api:{
   for(const control of [opacity,edge,edgeShape,diagnostic,smooth,trace,condition,closedOnly,erase,contiguous,matchColor,alphaTolerance]){
     control.addEventListener('change',updatePreview);
   }
+  closure.onchange=()=>{
+    if(closure.value==='manual'&&!value(gap))gap.value='8';
+    sync();
+    if(candidate)updatePreview();
+    else if(!running&&!directRunning)armFill();
+  };
   for(const control of [gap,tolerance])control.addEventListener('change',()=>{
     if(candidate?.adjustment){updatePreview();return;}
     if(usesRegions()){
@@ -1181,7 +1200,7 @@ export function installFillPanel(host:HTMLElement,api:{
   behavior.append(behaviorTitle,switcher,extract,tolerance.parentElement!,alphaTolerance.parentElement!,contiguous.parentElement!,edge.parentElement!);
   advancedOptions.prepend(...Array.from(options.children));
   options.prepend(behavior);
-  advanced.append(advancedTitle,gap.parentElement!,sources,advancedOptions,advancedActions);
+  advanced.append(advancedTitle,closure.parentElement!,gap.parentElement!,sources,advancedOptions,advancedActions);
   panel.ontoggle=()=>{if(panel.open){sync();refreshReferences();refreshRegionList();}else stopGesture();};
   const results=document.createElement('section');results.className='tool-comparison-results';
   const resultsTitle=document.createElement('h4');resultsTitle.textContent='塗る前と候補を見比べる';

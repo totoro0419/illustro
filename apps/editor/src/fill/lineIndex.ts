@@ -1,3 +1,4 @@
+import {PATH_MARK} from './extension';
 import {fillBoundaries,lineClassifier,sampledPath,type FillSettings} from './pixels';
 import type {Point} from '../transform/geometry';
 import {insideLoop} from './loopRuns';
@@ -5,7 +6,7 @@ import {insideLoop} from './loopRuns';
 // Packed rectangles [x, y, width, height, coverage]. A run is a one-row rectangle.
 export type Runs=Uint32Array;
 export const SIDE=256;
-export const PATH_MARK=173;
+export {PATH_MARK};
 type Part={rects:Runs;area:number;outside:boolean;first:number;edges:Set<Part>;region:Region};
 export type Region={parts:Part[];area:number;outside:boolean;first:number;id:number;left:number;top:number;right:number;bottom:number};
 type Tile={x:number;y:number;w:number;h:number;labels:Uint8Array|Uint16Array|null;parts:Part[]};
@@ -26,12 +27,12 @@ export class LineIndex{
  constructor(readonly width:number,readonly height:number,readonly side=SIDE){
   this.columns=Math.ceil(width/side);
  }
- update(source:Uint8Array,tolerance:number,gap:number,dirty?:readonly number[],occupied?:Set<number>){
+ update(source:Uint8Array,tolerance:number,gap:number,dirty?:readonly number[],occupied?:Set<number>,adaptive=false){
   const {width,height,columns,side}=this;
   const rule=lineClassifier(source,width,height,tolerance);
   const key=[rule.key,tolerance,gap].join('/');
   // Gap ranking has a global 4096-candidate limit. Preserve its exact ordering.
-  const repairs=gap?fillBoundaries(source,width,height,tolerance,gap):null;
+  const repairs=gap?fillBoundaries(source,width,height,tolerance,gap,[],adaptive):null;
   const ink=repairs?(i:number)=>repairs.walls[i]!:rule.ink;
   const count=columns*Math.ceil(height/side);
   const changes=dirty&&key===this.key&&!gap?dirty:Array.from({length:count},(_,i)=>i);

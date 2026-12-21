@@ -21,9 +21,9 @@ export class ExactColorFillPreview{
  render(settings:FillSettings,points:readonly Point[],maxDimension=512){
   const {source,target,width,height,selection,alphaLocked,asSelection}=this.context;
   const closed=settings.method==='line'||settings.method==='lasso-closed';
-  const regionKey=settings.tolerance+':'+settings.gap;
+  const regionKey=settings.tolerance+':'+settings.gap+':'+!!settings.autoGap;
   if(closed&&regionKey!==this.regionKey){
-   this.regions=this.lookup?.(source,width,height,settings,this.sourceId)??buildRegions(source,width,height,settings.tolerance,settings.gap,[],true);
+   this.regions=this.lookup?.(source,width,height,settings,this.sourceId)??buildRegions(source,width,height,settings.tolerance,settings.gap,[],true,settings.autoGap);
    this.regionKey=regionKey;
   }
   const key=!closed&&settings.contiguous&&settings.gap?settings.tolerance+':'+settings.gap:'';
