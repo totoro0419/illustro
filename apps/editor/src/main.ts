@@ -1,3 +1,4 @@
+import {progressiveTransformPreviewSize} from './transform/previewQuality';
 import {centers,snapshotInk,transformInk,linePixels} from './fill/trajectory';
 import type {FillInk} from '@illustro/core';
 import {isBoundary} from './fill/brushBoundary';
@@ -5813,8 +5814,8 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
       const surfaceId=layer.surface.descriptor.surfaceId;
       const scene={...previewScene,layers:previewScene.layers.map(item=>item.surfaceId===surfaceId
         ?{...item,...(mask?{mask}:{})}:item)};
-      const scale=Math.min(1,350/Math.max(width,height));
-      const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
+      const rect=drawing.viewportRect;
+      const {width:w,height:h}=progressiveTransformPreviewSize(width,height,rect.width,rect.height,window.devicePixelRatio,drawing.viewState?.zoom);
       const composite=await renderFrozenArtworkTiledPreview(scene,w,h,{replacement:{surfaceId,pixels:result},signal});
       if(!composite||!valid())throw Error('変形の重なりを表示できませんでした。');
       return new ImageData(new Uint8ClampedArray(composite),w,h);

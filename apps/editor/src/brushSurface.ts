@@ -262,11 +262,12 @@ export class BrushSurface{
   private strokeMask:MaskData|null=null;
   private movingFrame:HTMLElement|null=null;
   private artworkPreviewLayerId:LayerId|null=null;
-  showMovingFrame(frame:HTMLElement|null,layer:LayerId|null=null){
+  private refreshMovingFrame:(()=>void)|undefined;
+  showMovingFrame(frame:HTMLElement|null,layer:LayerId|null=null,refresh?:()=>void){
     if(this.movingFrame===frame)return;
     const previous=this.movingFrame;
     if(frame){this.positionDocumentOverlay(frame);this.inputViewport.append(frame);}
-    this.movingFrame=frame;
+    this.movingFrame=frame;this.refreshMovingFrame=refresh;
     if(this.artworkPreview)this.artworkPreview.style.display=frame?'none':'';
     this.setArtworkPreviewReplacement(frame?layer:this.artworkPreviewLayerId);
     previous?.remove();
@@ -572,7 +573,7 @@ export class BrushSurface{
     if(!this.navigation)return;
     e.preventDefault();this.navigation.wheelZoom(e.deltaY,this.pointerLocation(e));
   };
-  private updateView(immediate=false,backing?:readonly number[]){if(this.view&&this.renderer){const size=backing??(this.renderer as unknown as {backend:{viewTransform?:Float32Array}}).backend.viewTransform??[this.canvas.width,this.canvas.height];this.renderer.setViewTransform(this.view.uniform(size[0]!,size[1]!));this.viewNotificationPending=!immediate;if(this.activeGuide)this.updateGuideOverlay();if(this.artworkGuideOverlay||this.artworkGuides.length||this.guidePreview)this.paintArtworkGuides();if(this.symmetry.mode!=='off'||this.symmetryOverlay)this.updateSymmetryOverlay();if(this.selectionRect)this.updateSelectionOverlay();if(this.editPointer!==null||this.editGesture?.pointEdit||this.editGesture?.referencePoint)this.updateEditStrokeOutline();if(this.movingFrame)this.positionDocumentOverlay(this.movingFrame);if(this.artworkPreview)this.positionDocumentOverlay(this.artworkPreview);if(this.strokeStylePreview)this.positionDocumentOverlay(this.strokeStylePreview);if(this.fillGesturePreview)this.positionDocumentOverlay(this.fillGesturePreview);if(this.committedFill)this.positionDocumentOverlay(this.committedFill);if(this.maskInspection)this.positionDocumentOverlay(this.maskInspection);if(this.layerOutline)this.positionDocumentOverlay(this.layerOutline);if(immediate)this.onStateChanged('view-command');}}
+  private updateView(immediate=false,backing?:readonly number[]){if(this.view&&this.renderer){const size=backing??(this.renderer as unknown as {backend:{viewTransform?:Float32Array}}).backend.viewTransform??[this.canvas.width,this.canvas.height];this.renderer.setViewTransform(this.view.uniform(size[0]!,size[1]!));this.viewNotificationPending=!immediate;if(this.activeGuide)this.updateGuideOverlay();if(this.artworkGuideOverlay||this.artworkGuides.length||this.guidePreview)this.paintArtworkGuides();if(this.symmetry.mode!=='off'||this.symmetryOverlay)this.updateSymmetryOverlay();if(this.selectionRect)this.updateSelectionOverlay();if(this.editPointer!==null||this.editGesture?.pointEdit||this.editGesture?.referencePoint)this.updateEditStrokeOutline();if(this.movingFrame){this.positionDocumentOverlay(this.movingFrame);this.refreshMovingFrame?.();}if(this.artworkPreview)this.positionDocumentOverlay(this.artworkPreview);if(this.strokeStylePreview)this.positionDocumentOverlay(this.strokeStylePreview);if(this.fillGesturePreview)this.positionDocumentOverlay(this.fillGesturePreview);if(this.committedFill)this.positionDocumentOverlay(this.committedFill);if(this.maskInspection)this.positionDocumentOverlay(this.maskInspection);if(this.layerOutline)this.positionDocumentOverlay(this.layerOutline);if(immediate)this.onStateChanged('view-command');}}
   get viewState(){return this.view?.state??null;}
   restoreView(state:SavedCanvasView){this.view?.restore(state);this.updateView(true);}
   documentToScreen(point:Point){return this.view?.screen(point)??point;}

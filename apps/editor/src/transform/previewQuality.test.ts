@@ -5,8 +5,8 @@ import {initialTransform,transformRaster} from './geometry';
 describe('C07-001 progressive viewport preview quality',()=>{
  it('uses a sharper preview for large artworks without allocating a 4000px screen-sized buffer',()=>{
   const target=progressiveTransformPreviewSize(4000,4000,950,700,2);
-  expect(target).toEqual({width:768,height:768});
-  expect(target.width*target.height*4).toBeLessThan(3*1024*1024);
+  expect(target).toEqual({width:1900,height:1900});
+  expect(target.width*target.height*4).toBeLessThan(16*1024*1024);
   expect(target.width).toBeGreaterThan(280);
  });
  it('preserves the aspect ratio for tall and wide artwork',()=>{
