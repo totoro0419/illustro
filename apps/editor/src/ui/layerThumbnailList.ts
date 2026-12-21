@@ -15,7 +15,9 @@ export class LayerThumbnailList{
  private prior=new WeakMap<LayerNode,Thumbnail>();
  private running=false;
  private painted=new WeakMap<HTMLCanvasElement,Thumbnail>();
- constructor(private lists:readonly HTMLElement[]){}
+ constructor(private lists:readonly HTMLElement[]){
+  for(const list of lists)list.addEventListener('scroll',()=>this.schedule(45),{passive:true});
+ }
 
  update(view:CurrentView|null){
   const size=view?view.width+'×'+view.height:'';
@@ -34,10 +36,17 @@ export class LayerThumbnailList{
  private cachedSize='';
 
  private entries(){
-  const entries=this.lists.filter(list=>list.checkVisibility()).flatMap(list=>
-   [...list.querySelectorAll<HTMLCanvasElement>('canvas[data-thumbnail-layer]')]);
+  const entries=this.lists.filter(list=>list.checkVisibility()).flatMap(list=>{
+   const rows=[...list.querySelectorAll<HTMLCanvasElement>('canvas[data-thumbnail-layer]')];
+   if(rows.length<8||list.scrollHeight<=list.clientHeight)return rows;
+   const bounds=list.getBoundingClientRect();
+   return rows.filter(canvas=>{
+    const r=canvas.getBoundingClientRect();
+    return r.bottom>=bounds.top-64&&r.top<=bounds.bottom+64;
+   });
+  });
   const target=document.getElementById('studioLayerThumb') as HTMLCanvasElement|null;
-  if(target?.dataset.thumbnailLayer&&target.parentElement?.checkVisibility())entries.push(target);
+  if(target?.dataset.thumbnailLayer&&target.parentElement?.checkVisibility())entries.unshift(target);
   return entries;
  }
  private paintCached(entries=this.entries()){
@@ -79,10 +88,10 @@ export class LayerThumbnailList{
   this.paintCached(entries);
   const displayed=new Set(entries.map(canvas=>canvas.dataset.thumbnailLayer));
   if(!displayed.size)return;
-  const ids=new Set(view.layers.map(layer=>layer.id));
-  for(const id of this.cache.keys())if(!ids.has(id))this.cache.delete(id);
-  const layer=view.layers.find(layer=>{
-   if(!displayed.has(layer.id))return false;
+  const byId=new Map(view.layers.map(layer=>[layer.id,layer]));
+  for(const id of this.cache.keys())if(!byId.has(id))this.cache.delete(id);
+  const layer=[...displayed].map(id=>byId.get(id as LayerId)).find(layer=>{
+   if(!layer)return false;
    const old=this.cache.get(layer.id)?.layer;
    return !old||old.surface!==layer.surface||old.baseColor!==layer.baseColor||old.editable!==layer.editable||
     old.deformation!==layer.deformation||old.imageLink!==layer.imageLink||old.vectorMask!==layer.vectorMask;
@@ -104,7 +113,7 @@ export class LayerThumbnailList{
    retry=500;
   }finally{
    this.running=false;
-   this.paintCached();
+   if(!this.view?.busy())this.paintCached();
    this.schedule(retry);
   }
  }

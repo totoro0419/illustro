@@ -573,7 +573,32 @@ export class BrushSurface{
     if(!this.navigation)return;
     e.preventDefault();this.navigation.wheelZoom(e.deltaY,this.pointerLocation(e));
   };
-  private updateView(immediate=false,backing?:readonly number[]){if(this.view&&this.renderer){const size=backing??(this.renderer as unknown as {backend:{viewTransform?:Float32Array}}).backend.viewTransform??[this.canvas.width,this.canvas.height];this.renderer.setViewTransform(this.view.uniform(size[0]!,size[1]!));this.viewNotificationPending=!immediate;if(this.activeGuide)this.updateGuideOverlay();if(this.artworkGuideOverlay||this.artworkGuides.length||this.guidePreview)this.paintArtworkGuides();if(this.symmetry.mode!=='off'||this.symmetryOverlay)this.updateSymmetryOverlay();if(this.selectionRect)this.updateSelectionOverlay();if(this.editPointer!==null||this.editGesture?.pointEdit||this.editGesture?.referencePoint)this.updateEditStrokeOutline();if(this.movingFrame){this.positionDocumentOverlay(this.movingFrame);this.refreshMovingFrame?.();}if(this.artworkPreview)this.positionDocumentOverlay(this.artworkPreview);if(this.strokeStylePreview)this.positionDocumentOverlay(this.strokeStylePreview);if(this.fillGesturePreview)this.positionDocumentOverlay(this.fillGesturePreview);if(this.committedFill)this.positionDocumentOverlay(this.committedFill);if(this.maskInspection)this.positionDocumentOverlay(this.maskInspection);if(this.layerOutline)this.positionDocumentOverlay(this.layerOutline);if(immediate)this.onStateChanged('view-command');}}
+  private updateView(immediate=false,backing?:readonly number[]){
+    if(!this.view||!this.renderer)return;
+    const size=backing??(this.renderer as unknown as {backend:{viewTransform?:Float32Array}}).backend.viewTransform??[this.canvas.width,this.canvas.height];
+    this.renderer.setViewTransform(this.view.uniform(size[0]!,size[1]!));
+    this.viewNotificationPending=!immediate;
+    // The compositor responds to every gesture. Regenerate guide paths and
+    // other DOM overlays only once for the pose actually being presented.
+    if(immediate||!this.frameId){
+      this.updateViewOverlays();
+      if(immediate)this.onStateChanged('view-command');
+    }
+  }
+  private updateViewOverlays(){
+    if(this.activeGuide)this.updateGuideOverlay();
+    if(this.artworkGuideOverlay||this.artworkGuides.length||this.guidePreview)this.paintArtworkGuides();
+    if(this.symmetry.mode!=='off'||this.symmetryOverlay)this.updateSymmetryOverlay();
+    if(this.selectionRect)this.updateSelectionOverlay();
+    if(!this.editOutlineFrame&&(this.editPointer!==null||this.editGesture?.pointEdit||this.editGesture?.referencePoint))this.updateEditStrokeOutline();
+    if(this.movingFrame){this.positionDocumentOverlay(this.movingFrame);this.refreshMovingFrame?.();}
+    if(this.artworkPreview)this.positionDocumentOverlay(this.artworkPreview);
+    if(this.strokeStylePreview)this.positionDocumentOverlay(this.strokeStylePreview);
+    if(this.fillGesturePreview)this.positionDocumentOverlay(this.fillGesturePreview);
+    if(this.committedFill)this.positionDocumentOverlay(this.committedFill);
+    if(this.maskInspection)this.positionDocumentOverlay(this.maskInspection);
+    if(this.layerOutline)this.positionDocumentOverlay(this.layerOutline);
+  }
   get viewState(){return this.view?.state??null;}
   restoreView(state:SavedCanvasView){this.view?.restore(state);this.updateView(true);}
   documentToScreen(point:Point){return this.view?.screen(point)??point;}
@@ -1555,7 +1580,11 @@ export class BrushSurface{
       this.discardRedoProjection();
       this.onCommitted();
       this.finishing=false;
-      await this.restoreDocumentProjection();
+      // The worker still holds the unchanged portions of the input layer.
+      // Core verifies adjacency, dimensions, pending mutations and tile count
+      // before issuing a partial transition. Otherwise restore as usual.
+      const from=patchPlan&&artwork.hasRevision(target.baseRevision)?target.baseRevision:undefined;
+      await this.restoreDocumentProjection(undefined,from);
       this.status('選択範囲に反映しました。');
       report?.(record);
       if(!seamless&&!symmetry)this.recordCorrectionStroke(record,target.layerId,artwork.head,mask,hold);
@@ -1666,7 +1695,7 @@ export class BrushSurface{
       this.slowFrames=Math.max(0,Math.min(6,this.slowFrames+(elapsed>24?2:-1)));
       this.quietAfter=performance.now()+60+this.slowFrames*36;
     }
-    this.lastFrameAt=now;this.session?.frame(now);if(this.viewNotificationPending){this.viewNotificationPending=false;this.onStateChanged('view');}const pressure=!!(this.renderer as any)?.backend.previewPressure;if(pressure!==this.previewPressureShown){this.previewPressureShown=pressure;if(pressure)this.status('表示処理が混み合っています。入力を保持して線の確定を優先しています。');else if(!this.handoffFault&&!this.historySyncing)this.status('描画を続けられます。');this.onStateChanged();}
+    this.lastFrameAt=now;this.session?.frame(now);if(this.viewNotificationPending){this.viewNotificationPending=false;this.updateViewOverlays();this.onStateChanged('view');}const pressure=!!(this.renderer as any)?.backend.previewPressure;if(pressure!==this.previewPressureShown){this.previewPressureShown=pressure;if(pressure)this.status('表示処理が混み合っています。入力を保持して線の確定を優先しています。');else if(!this.handoffFault&&!this.historySyncing)this.status('描画を続けられます。');this.onStateChanged();}
     const rendererErrors=this.renderer?.errors.length??0,sessionErrors=this.session?.errors.length??0;
     if(rendererErrors!==this.reportedFrameErrors.renderer||sessionErrors!==this.reportedFrameErrors.session){
       const increased=rendererErrors>this.reportedFrameErrors.renderer||sessionErrors>this.reportedFrameErrors.session;
