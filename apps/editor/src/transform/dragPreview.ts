@@ -17,6 +17,9 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array){
   const x1=Math.min(width,Math.ceil(bounds.x+bounds.width)),y1=Math.min(height,Math.ceil(bounds.y+bounds.height));
   type Piece={x:number;y:number;w:number;h:number;fixed:boolean;canvas?:HTMLCanvasElement};
   const tiles:Piece[]=[];
+  const backdrop=document.createElement('div');
+  backdrop.style.cssText='position:absolute;inset:0';
+  frame.append(backdrop,plane);
   function split(x:number,y:number,right:number,bottom:number,fixed:boolean){
     const side=Math.max(right-x,bottom-y);
     const step=side>4096||(right-x)*(bottom-y)>6_000_000?1024:Math.max(1,side);
@@ -29,7 +32,7 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array){
     underlay(base.data,width,height);
     put({x:0,y:0,w:width,h:height,fixed:true},base);
   }else if(selection)split(0,0,width,height,true);
-  frame.append(plane);
+
   split(x0,y0,x1,y1,false);
   function put(piece:Piece,image=raw){
     const {x,y,w,h,fixed}=piece;
@@ -55,11 +58,14 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array){
       }
       ctx.putImageData(patch,left-x,top-y);
     }
-    (fixed?frame:plane).append(canvas);piece.canvas=canvas;
+    // The fixed pieces may be created after motion begins. Their parent
+    // always precedes the moving plane, independently of tile arrival order.
+    (fixed?backdrop:plane).append(canvas);piece.canvas=canvas;
   }
   const large=tiles.length>(selection?2:1);
   let pose:Transform|undefined;
-  function move(t:Transform){
+  function move(t:Transform,preparing=false){
+    const deadline=preparing?performance.now()+5:Infinity;
     pose=t;
     const rad=t.angle*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
     const a=t.sx*cos,b=t.sx*sin,c=t.shear*cos-t.sy*sin,d=t.shear*sin+t.sy*cos;
@@ -79,8 +85,12 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array){
           continue;
         }
       }
-      if(!piece.canvas)put(piece);
+      if(!piece.canvas){
+        if(preparing&&performance.now()>deadline)return false;
+        put(piece);
+      }
     }
+    return true;
   }
   return {frame,move,refresh:()=>{if(large&&pose)move(pose);}};
 }

@@ -34,3 +34,25 @@ describe('C07-014 exact area shrink on sparse artwork',()=>{
   expect([...result.slice(4)]).toEqual(Array.from({length:12},()=>0));
  });
 });
+
+describe('Native selection footprint and cached displacement previews',()=>{
+ it('preserves distant pixels and clears the old position when a selection crosses blocks',()=>{
+  const width=531,height=507,alpha=new Uint8Array(width*height),pixels=new Uint8Array(alpha.length*4);
+  const ink=[17,52,98,208],from=width*16+18,to=width*439+530;
+  pixels.set(ink,from*4);pixels.set(ink,360*width*4);alpha[from]=255;
+  pixels.set([255,0,0,0],200*width*4);
+  const output=transformRaster(pixels,width,height,{...initialTransform,dx:512,dy:423},{width,height,alpha});
+  const expected=new Uint8ClampedArray(pixels.length);
+  expected.set(ink,to*4);expected.set(ink,360*width*4);
+  expect(output.every((value,i)=>value===expected[i])).toBe(true);
+ });
+ it('recomputes displacement from the original pixels even when the background is cached',()=>{
+  const width=140,height=100,source=Uint8Array.from({length:width*height*4},(_,i)=>i%251);
+  const base={...initialTransform,mode:'liquify' as const};
+  const pose={...base,liquify:[{mode:'push' as const,radius:15,strength:.6,
+    points:[{x:30,y:20,pressure:1},{x:38,y:26,pressure:.8}]}]};
+  const background=transformRaster(source,width,height,base,null,65,44);
+  const result=transformRaster(source,width,height,pose,null,65,44,false,background);
+  expect(result).toEqual(transformRaster(source,width,height,pose,null,65,44));
+ });
+});

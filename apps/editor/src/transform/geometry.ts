@@ -232,15 +232,17 @@ function sampleWarpArea(source:Uint8Array,width:number,height:number,mask:MaskDa
 // Inverse images of affine rectangles have their extrema at the corners.
 // Include neighbouring texels for bilinear interpolation. Only skip blocks
 // proved to have no alpha, keeping the existing pixel arithmetic unchanged.
-function affineRows(source:Uint8Array,w:number,h:number,inverse:(x:number,y:number)=>Point){
+function affineRows(source:Uint8Array,w:number,h:number,inverse:(x:number,y:number)=>Point,mask:MaskData|null){
   const cols=Math.ceil(w/32),rows=Math.ceil(h/32),occupied=new Uint8Array(cols*rows);
   for(let by=0;by<rows;by++)for(let bx=0;bx<cols;bx++){
     const right=Math.min(w,bx*32+32),bottom=Math.min(h,by*32+32);
     scan:for(let y=by*32;y<bottom;y++)for(let x=bx*32;x<right;x++){
-      if(source[(y*w+x)*4+3]){occupied[by*cols+bx]=1;break scan;}
+      if((!mask||mask.alpha[y*w+x])&&source[(y*w+x)*4+3]){occupied[by*cols+bx]=1;break scan;}
     }
   }
   function intersects(x:number,y:number){
+    // A selected pixel can change both its old and new position.
+    if(mask&&occupied[(y>>5)*cols+(x>>5)])return true;
     const points=[inverse(x,y),inverse(x+32,y),inverse(x,y+32),inverse(x+32,y+32)];
     const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
     if(points.some(p=>!(Math.abs(p.x)<1e9&&Math.abs(p.y)<1e9)))return true;
@@ -323,8 +325,21 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
     const channel=(i:0|1|2|3)=>(a[i]*(1-dx)+b[i]*dx)*(1-dy)+(c[i]*(1-dx)+d[i]*dx)*dy;
     return [channel(0),channel(1),channel(2),channel(3)];
   };
-  const bands=!selection&&t.mode==='affine'&&sx===1&&sy===1&&width*height>=262144
-    ?affineRows(source,width,height,inverse):null;
+  const bands=t.mode==='affine'&&sx===1&&sy===1&&width*height>=262144
+    ?affineRows(source,width,height,inverse,selection):null;
+  if(bands&&selection){
+    // Outside both footprints the reference sampler returns the original
+    // pixel (transparent black for zero alpha). Do not resample the layer.
+    for(let y=0;y<height;y++){
+      const {start,end}=bands[y>>5]!;
+      const left=(y*width+Math.min(start,width))*4,right=(y*width+end)*4;
+      const first=y*width*4,last=first+width*4;
+      out.set(source.subarray(first,left),first);
+      out.set(source.subarray(right,last),right);
+      for(let i=first;i<left;i+=4)if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;
+      for(let i=right;i<last;i+=4)if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;
+    }
+  }
   for(let y=y0;y<y1;y++){
     const band=bands?.[y>>5],end=band?.end??x1;
     for(let x=band?.start??x0;x<end;x++){

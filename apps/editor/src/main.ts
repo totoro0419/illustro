@@ -5718,10 +5718,23 @@ function savedTransformSettings(saved:NonNullable<ReturnType<CoreDocument['root'
 // Reselecting a moved layer reuses the same immutable original revision.
 type ActiveMask=NonNullable<ReturnType<NonNullable<typeof c06Selection>['active']>>;
 const selectionMoves=new Map<RevisionId,{before:WeakRef<ActiveMask>;after:WeakRef<ActiveMask>}>();
-function moveSelection(mask:ActiveMask,settings:Transform){
+function moveSelection(mask:ActiveMask,settings:Transform,bounds?:{x:number;y:number;width:number;height:number}){
   const {width,height}=mask,alpha=new Uint8Array(width*height);
   const inverse=inverseTransform(settings,width,height);
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  let left=0,top=0,right=width,bottom=height;
+  if(bounds&&settings.mode==='affine'){
+    // Only the forward image of the nonzero mask can select an output
+    // pixel. Pad for roundoff and retain the original pixel-centre test.
+    const t=settings,r=t.angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const xs:number[]=[],ys:number[]=[];
+    for(const x of [bounds.x,bounds.x+bounds.width])for(const y of [bounds.y,bounds.y+bounds.height]){
+      const u=(x-t.cx)*t.sx+(y-t.cy)*t.shear,v=(y-t.cy)*t.sy;
+      xs.push(t.cx+t.dx+u*c-v*s);ys.push(t.cy+t.dy+u*s+v*c);
+    }
+    left=Math.max(0,Math.floor(Math.min(...xs))-1);right=Math.min(width,Math.ceil(Math.max(...xs))+1);
+    top=Math.max(0,Math.floor(Math.min(...ys))-1);bottom=Math.min(height,Math.ceil(Math.max(...ys))+1);
+  }
+  for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
     const p=inverse(x+.5,y+.5);
     if(p.x>=0&&p.y>=0&&p.x<width&&p.y<height)alpha[y*width+x]=mask.alpha[Math.floor(p.y)*width+Math.floor(p.x)]!;
   }
@@ -5866,7 +5879,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         if(mode==='liquify')deformation={...base,mode,strokes:settings.liquify??[]};
       }
       const moved=selection&&activeSelection&&(target==='selected'||saved?.selection&&selectionMoves.get(head)?.after.deref()===activeSelection)
-        ?moveSelection(selection,settings):null;
+        ?moveSelection(selection,settings,saved?undefined:bounds):null;
       const pixels=saved?.postPaint?.length?await replayBrushPasses(saved.postPaint,width,height,new Uint8Array(result)):result;
       const movedInk=floating?null:await transformInk(artwork,original,sourceRevision,inputRaster,pixels,settings,selection,saved?.postPaint);
       await withClipboardAccess(async()=>{

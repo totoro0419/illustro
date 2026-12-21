@@ -588,11 +588,12 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(!captured)return;
     if(captured.underlay||!captured.replacementLayerId&&!captured.compositePreview){void refreshPreview();return;}
     if(settings.mode==='affine'&&!captured.postPaint?.length){
-      prepareFrame=requestAnimationFrame(()=>{
+      const warm=()=>{
         if(source!==captured||busy||moving||originalDraft||editingOriginal||!captured.valid()||settings.mode!=='affine')return;
-        const cache=dragPreview(captured,captured.pixels);
-        cache.move(settings);prepared=cache;
-      });
+        prepared??=dragPreview(captured,captured.pixels);
+        if(!prepared.move(settings,true))prepareFrame=requestAnimationFrame(warm);
+      };
+      prepareFrame=requestAnimationFrame(warm);
     }
     void refreshPreview();
   });

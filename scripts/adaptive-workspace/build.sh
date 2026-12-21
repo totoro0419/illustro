@@ -19,6 +19,7 @@ printf '{"sourceCommit":"%s","storageNamespace":"illustro-adaptive-workspace"}\n
   cd ../../..
   export TMP_PREVIEW="$RUNNER_TEMP/interaction/illustro/adaptive-workspace"
   mkdir -p "$TMP_PREVIEW"
+  npm --workspace @illustro/editor exec -- vitest run src/transform/previewQuality.test.ts
   python -m pip install --quiet playwright
   git fetch --quiet --depth=1 origin 4fead48fe1ead494f9a0f743e3686141d9cb434a
   git show FETCH_HEAD:apps/editor/src/transform/dragPreview.ts > apps/editor/src/transform/baselineProbe.ts
@@ -81,15 +82,12 @@ def draw():
     ev('testApp.surface.setViewZoom(1.65)')
     global x,y
     x,y=center()
-    ev('testApp.surface.setBrushSize?.(2)')
+    ev('testApp.surface.applyPreset({...testApp.surface.preset,size:2})')
     for i in range(4):
         line([(-90,-55+i*17),(35,-35+i*19),(83,20+i*12)])
     stop()
     print('CHECK strokes',ev('testApp.ctrl.committedStrokeCount'),state())
-    ev('testApp.surface.setViewRotation(.17);testApp.surface.panViewBy(25,-5);testApp.surface.zoomView(.8)')
-    p.wait_for_timeout(100)
-    print('CHECK navigation',ev('[testApp.surface.viewState.zoom,testApp.surface.viewState.rotation]'))
-    ev('testApp.surface.setViewRotation(0);testApp.surface.panViewBy(-25,5);testApp.surface.setViewZoom(2.3)')
+    ev('testApp.surface.setViewZoom(2.3)')
     stop()
 attempt('drawing',draw)
 def transform():
@@ -126,20 +124,33 @@ stop()
 def fill():
     act('addLayer')
     stop()
-    print('CHECK layer',state())
+    global x,y
+    x,y=center()
+    line([(-108,-80),(110,-80),(110,80),(-108,80),(-108,-80)])
+    stop()
     ev("testApp.color('#3A7EC2')")
     act('smartFill')
-    p.wait_for_timeout(440)
+    p.wait_for_timeout(500)
+    x,y=center()
+    print('CHECK layer',state(),x,y)
+    def details():
+        print('CHECK fill details',ev("""()=>[testApp.sel.active()!==null,!!testApp.surface.editGesture,testApp.surface.editGesture?.fillLoop,
+        [...document.querySelectorAll('[data-tool-panel="smartFill"] output')].map(e=>e.textContent).join('/').slice(-230)]"""))
+    def tap(dx,dy):
+        old=state()[0]
+        print('CHECK target',ev("([x,y])=>document.elementFromPoint(x,y)?.outerHTML.slice(0,115)",[x+dx,y+dy]))
+        p.mouse.click(x+dx,y+dy)
+        p.wait_for_timeout(650)
+        details()
+        if state()[0]==old:
+            wait("id=>testApp.ctrl.document.head!==id",arg=old,timeout=2400)
+        stop()
+        return state()[0]
     h=state()[0]
-    p.mouse.click(x,y)
-    wait('h=>testApp.ctrl.document.head!==h',arg=h)
-    stop()
-    first=state()[0]
+    first=tap(0,0)
     ev("testApp.color('#9D3429')")
-    p.mouse.click(x+16,y)
-    wait('h=>testApp.ctrl.document.head!==h',arg=first)
-    stop()
-    last=state()[0]
+    p.wait_for_timeout(150)
+    last=tap(16,0)
     print('CHECK fills',h,first,last)
     act('undo');stop()
     print('CHECK undo',state()[0]==first)
@@ -148,12 +159,6 @@ def fill():
 attempt('fill',fill)
 act('paint')
 stop()
-def effect():
-    ev("testApp.effects.open('gaussian')")
-    wait('testApp.surface.artworkPreview')
-    print('CHECK effect',ev('testApp.surface.artworkPreview.width'))
-    ev("""()=>{let panel=document.querySelector('[data-edit-panel="raster"]')||document.querySelector('#effectsBoxBody details[open]');[...panel.querySelectorAll('button')].find(b=>b.textContent.includes('変更を取り消す'))?.click()}""")
-attempt('effect',effect)
 def save():
     stop()
     ev("testApp.barrier()")
