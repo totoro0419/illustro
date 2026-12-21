@@ -149,7 +149,9 @@ hexField=id<HTMLInputElement>('colorHex'),
   current.setAttribute('aria-label',en?'Current color '+roughName+' (approx.) '+hex(c):'現在の色 '+roughName+'（目安） '+hex(c));
   id<HTMLInputElement>('c04BackgroundColor').value=hex(state.background);
   const opacity=Math.round(state.opacity*100);
-  id<HTMLInputElement>('c04ColorOpacity').value=String(opacity);
+  const alphaSlider=id<HTMLInputElement>('c04ColorOpacity');
+  alphaSlider.value=String(opacity);
+  alphaSlider.style.setProperty('--opacity-color',hex(c));
   const opacityNumber=id<HTMLInputElement>('c04ColorOpacityNumber');
   if(document.activeElement!==opacityNumber)opacityNumber.value=String(opacity);
   id<HTMLElement>('colorBoxSummary').textContent=hex(c);
