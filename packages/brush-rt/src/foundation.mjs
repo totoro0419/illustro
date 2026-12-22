@@ -25,7 +25,7 @@ export function createPreset(id,name,changes={}){
 }
 function merge(a,b){const out=copy(a);for(const [k,v]of Object.entries(b)){if(v&&typeof v==='object'&&!Array.isArray(v)&&a[k]&&typeof a[k]==='object'&&!Array.isArray(a[k]))out[k]=merge(a[k],v);else out[k]=copy(v);}return out;}
 export function validateFoundation(p){
- keys(p,['format','version','engine','id','name','category','purpose','kind','renderer','size','opacity','flow','color','blend','paint','tip','spacing','pressure','stabilization','forceFade','prediction','dynamics','uiSizeRange','limits','taper','texture','scatter','random','resources','extensions'],'preset');
+ keys(p,['format','version','engine','id','name','category','purpose','kind','renderer','size','opacity','flow','color','blend','paint','tip','spacing','pressure','stabilization','forceFade','prediction','dynamics','uiSizeRange','limits','taper','texture','scatter','random','resources','extensions','studio'],'preset');
  if(p.format!=='illustro-brush-preset'||p.version!==2||p.engine!==FOUNDATION)throw Error('unsupported preset version');
  for(const k of ['id','name','category','purpose','kind','renderer'])text(p[k]);
  finite(p.size,.01,4096,'size');finite(p.opacity,0,1,'opacity');finite(p.flow,0,1,'flow');if(!Array.isArray(p.color)||p.color.length!==3)throw Error('invalid color');p.color.forEach(v=>finite(v,0,1,'color'));
@@ -45,6 +45,14 @@ export function validateFoundation(p){
  keys(p.texture,['tip','paper','stroke'],'texture layers');for(const t of Object.values(p.texture)){keys(t,Object.keys(textureDefault),'texture');choice(t.kind,['paper','hatch','noise','image'],'texture kind');choice(t.sizeMode,['absolute','relative'],'texture size');choice(t.space,['paper','tip'],'texture space');finite(t.strength,0,1,'texture strength');finite(t.minimum,0,1,'texture minimum');finite(t.scale,.1,2048,'texture scale');finite(t.rotation,-100,100,'texture rotation');for(const k of ['followDirection','invert','aa'])if(typeof t[k]!=='boolean')throw Error('invalid texture flag');if(t.kind==='image'&&(!Object.hasOwn(p.resources,t.resource)||p.resources[t.resource].kind!=='texture'))throw Error('missing or incompatible texture resource');}
  keys(p.scatter,['enabled','radius','radiusMode','particleSize','sizeMode','density','bias','rotation'],'scatter');if(typeof p.scatter.enabled!=='boolean')throw Error('invalid scatter flag');choice(p.scatter.radiusMode,['relative','absolute'],'scatter radius');choice(p.scatter.sizeMode,['relative','absolute'],'particle size');choice(p.scatter.rotation,['tip','direction','center'],'particle rotation');finite(p.scatter.radius,0,4096,'scatter radius');finite(p.scatter.particleSize,.01,4096,'particle size');finite(p.scatter.density,1,64,'density');finite(p.scatter.bias,-1,1,'scatter bias');
  if(!Array.isArray(p.random)||p.random.length>64)throw Error('invalid random');for(const r of p.random){keys(r,['target','amount'],'random');choice(r.target,[...targets,'position'],'random target');finite(r.amount,0,10,'random amount');}
+ if(p.studio!==undefined){
+  const s=p.studio;
+  keys(s,['mode','combine','strands'],'studio');
+  choice(s.mode,['random','sequence','pingpong','pressure','speed','direction','ribbon','bundle','dual'],'studio mode');
+  if(s.combine!==undefined)choice(s.combine,['min','max','multiply','subtract','add'],'combine');
+  if(s.strands!==undefined){finite(s.strands,2,24,'strands');if(!Number.isInteger(s.strands))throw Error('invalid strands');}
+  if(p.renderer!=='stamp')throw Error('studio requires stamp');
+ }
  keys(p.extensions,Object.keys(p.extensions??{}),'extensions');return p;
 }
 
@@ -57,7 +65,7 @@ export class RendererRegistry {
 export const rendererRegistry=new RendererRegistry;
 export function compilePreset(input,context={}){
  const p=copy(validateFoundation(input));
- keys(context,['commonStabilization','commonForceFade','deviceCurve','knownLength','knownDuration','forceFadeGeometry','stabilizationGeometry','alphaLocked','freehandStabilizationScale','strongFreehand','distanceCorrection','wrapDimensions','paintBehind'],'stroke context');
+ keys(context,['commonStabilization','commonForceFade','deviceCurve','knownLength','knownDuration','forceFadeGeometry','stabilizationGeometry','alphaLocked','freehandStabilizationScale','strongFreehand','distanceCorrection','studioInput','wrapDimensions','paintBehind'],'stroke context');
  if(context.stabilizationGeometry!==undefined&&context.stabilizationGeometry!=='adaptive-v2')throw Error('unsupported stabilization geometry');
  if(context.paintBehind!==undefined&&typeof context.paintBehind!=='boolean')throw Error('invalid behind mode');
  if(context.wrapDimensions!==undefined&&(!Array.isArray(context.wrapDimensions)||context.wrapDimensions.length!==2||
@@ -88,6 +96,30 @@ export function compilePreset(input,context={}){
  if(out.tip==='mask')out.mask=image(p.tip.resource);if(texture.kind==='image')out.texture=image(texture.resource);
  // Validate the compatibility surface before adding private renderer metadata.
  const forValidation={...out,mappings:[]};validatePreset(forValidation);
+ // Combine static tips once. Animated tips share a vertically stacked mask on CPU and GPU.
+ if(p.studio && out.mask && !['ribbon','bundle'].includes(p.studio.mode)){
+   const {width,height,alpha}=out.mask;
+   const variants=Object.keys(p.resources).filter(k=>/^variant[0-9]+$/.test(k)&&k!==p.tip.resource).sort().map(image);
+   if(height*(variants.length+1)>4096)throw Error("tip atlas too tall");
+   if(variants.length){
+    const frames=variants.map(m=>alpha.map((_,i)=>m.alpha[Math.floor(i/width*m.height/height)*m.width+Math.floor((i%width)*m.width/width)]));
+    if(p.studio.mode==='dual'){
+     out.mask.alpha=alpha.map((a,i)=>{
+      const b=frames[0][i];
+      switch(p.studio.combine){
+       case 'max': return Math.max(a,b);
+       case 'min': return Math.min(a,b);
+       case 'add': return Math.min(1,a+b);
+       case 'subtract': return Math.max(0,a-b);
+       default: return Math.round(255*a*b)/255;
+      }
+     });
+    }else{
+     if(height*(frames.length+1)>4096)throw Error('tip atlas too tall');
+     out.mask={width,height:height*(1+frames.length),alpha:alpha.concat(...frames)};
+    }
+   }
+ }
  if(context.alphaLocked)out.__alphaLocked=true;
  out.__foundation={version:1,preset:p,context:copy(context),solid,...(coverageUnion?{coverageUnion:true}:{}),material:!solid,texture,opacity:solid?1:p.paint==='saturated'?p.opacity:1};return out;
 }
@@ -117,8 +149,34 @@ export function foundationDabs(q,p,index,seed,distance,speed,dir,time){
   const r=stream=>random(seed,index+j,stream),position=b.random.find(a=>a.target==='position')?.amount??0;
   if(particle){const angle=r(700)*tau,u=r(701),exponent=b.scatter.bias>=0?.5+b.scatter.bias*3:.5/(1-b.scatter.bias*3),radius=(b.scatter.radiusMode==='absolute'?v.scatter:v.scatter*v.size)*u**exponent;d[0]+=Math.cos(angle)*radius;d[1]+=Math.sin(angle)*radius;if(b.scatter.rotation==='direction')d[4]+=dir;else if(b.scatter.rotation==='center')d[4]+=angle+Math.PI;}
   if(position){d[0]+=(r(702)*2-1)*position*v.size;d[1]+=(r(703)*2-1)*position*v.size;}
+  // Reserved channel 15 carries a negative mask frame code, never the stroke index.
+  const mode=b.studio?.mode;
+  if(mode==='bundle'){
+    const n=b.studio.strands??7;
+    for(let k=0;k<n;k++){
+      const t=k/(n-1)-.5, offset=(t+.042*Math.sin(distance*.04+k*3))*size*(.45+.55*q.p);
+      const hair=d.slice();
+      hair[0]-=Math.sin(dir)*offset; hair[1]+=Math.cos(dir)*offset;
+      hair[2]=Math.max(.26,size*(.58+random(seed,k,771)*.65)/n);
+      hair[5]*=.65+.35*random(seed,k,781);hair[13]=index+dabs.length;
+      dabs.push(hair);
+    }
+    continue;
+  }
+  if(mode==='ribbon'&&p.mask){
+    d[4]=dir;
+    d[15]=-2-(distance/Math.max(1,b.size)%1);
+  }else if(mode&&mode!=='dual'&&p.mask){
+    const n=p.mask.height/b.resources[b.tip.resource].height;
+    if(n>1){
+      const i=index+j, period=2*(n-1);
+      const frame=mode==='sequence'?i%n:mode==='pingpong'?Math.min(i%period,period-i%period):
+        Math.min(n-1,Math.floor(n*(mode==='pressure'?q.p:mode==='speed'?clamp(speed):mode==='direction'?((dir/tau+1)%1):r(765))));
+      d[15]=-10-n*10000-frame;
+    }
+  }
   dabs.push(d);
- }return {dabs,spacing:v.spacing};
+ }return {dabs,spacing:b.studio?.mode==='bundle'?Math.max(.35,Math.min(v.spacing,v.size/(b.studio.strands??7)*.38)):b.studio?.mode==='ribbon'?Math.max(.45,v.size*.038):v.spacing};
 }
 /** Prediction uses actual points only; browser endpoints pass the same safety gate. */
 export function predictFoundation(points,now,browser,preset){

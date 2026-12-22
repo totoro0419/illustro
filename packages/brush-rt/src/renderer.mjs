@@ -197,7 +197,7 @@ const PRESENT_WGSL_LINEAR=PRESENT_WGSL.replace(
 export function parameters(p=emptyPreset,x=0,y=0,n=0,mode=0,w=2048,h=1536,cw=1024,ch=768,same=false,liveBlend=0,bandSectors=64){const out=new Float32Array([x,y,n,mode,p.hardness,p.bristles,p.dualAspect??p.aspect,p.grainScale,Math.cos(p.grainRotation),Math.sin(p.grainRotation),S.kinds[p.tip],p.dual?S.kinds[p.dual]:-1,S.grainKinds[p.grainKind],S.brushBlendIndex(p),p.__foundation?.coverageUnion?2:p.__foundation?.material?1:0,p.__foundation?.opacity??1,w,h,0,0,cw,ch,0,0,same?1:0,liveBlend,0,liveAccumulation(p)?1:0,0,bandSectors,p.__legacyStarAa?1:0,0,...new Array(32).fill(0)]);const t=p.__foundation?.texture;if(t){out[32]=t.sizeMode==='relative'?1:0;out[33]=t.space==='tip'?1:0;out[34]=t.followDirection?1:0;out[35]=t.invert?1:0;out[36]=t.minimum;out[37]=t.aa?1:0;}return out;}
 
 // GPU-only slots 12/15 carry rotation coefficients; canonical commands are untouched.
-function packInto(a,cs,offset=0){cs.forEach((c,i)=>{const at=offset+i*STRIDE;a.set(c,at);a[at+12]=Math.cos(c[4]);a[at+15]=Math.sin(c[4]);a[at+14]=c[22];});return a;}
+function packInto(a,cs,offset=0){cs.forEach((c,i)=>{const at=offset+i*STRIDE;a.set(c,at);a[at+12]=Math.cos(c[4]);a[at+15]=Math.sin(c[4]);if(c[15]<0)a[at+13]=c[15];a[at+14]=c[22];});return a;}
 export const pack=cs=>packInto(new Float32Array(cs.length*STRIDE),cs);
 // One aligned parameter/command slab replaces per-job buffer creation and
 // redundant zero-command uploads. Dispatches, order and shader inputs match.

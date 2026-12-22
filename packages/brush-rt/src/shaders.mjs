@@ -10,21 +10,29 @@ export function brushBlendIndex(preset){
 export const glMath=`
 float sat(float x){return clamp(x,0.,1.);}
 float img(sampler2D t,vec2 uv,bool repeatImage){if(repeatImage)uv=fract(uv);else if(any(lessThan(uv,vec2(0)))||any(greaterThan(uv,vec2(1))))return 0.;ivec2 sz=textureSize(t,0);return texelFetch(t,min(sz-1,ivec2(floor(uv*vec2(sz)))),0).r;}
-float shape(int kind,vec2 xy,vec2 r){
+float shape(int kind,vec2 xy,vec2 r,float frame){
  if(kind==0&&r.x*r.y<.08)return 0.;
  if(kind==2||kind==3){float a=sat(.5-max(abs(xy.x)-r.x,abs(xy.y)-r.y));if(kind==3)a*=.3+.7*pow(abs(sin(xy.y/max(.35,r.y/max(1.,params[1].y))*3.141592653589793)),.5);return a;}
  if(kind==0&&r.x==r.y){float d=length(xy),h=r.x*params[1].x;if(d<=h)return 1.;return params[1].x==1.?sat(r.x+.5-d):sat((r.x+.5-d)/max(.5,r.x-h));}
  if(kind==4&&params[1].x==1.&&params[2].w<0.&&params[7].z==0.){vec2 uv=xy/r;float len=length(uv);vec2 u=uv/max(len,1e-12);float xx=u.x*u.x,yy=u.y*u.y,c5=u.x*(xx*xx-10.*xx*yy+5.*yy*yy),s5=u.y*(5.*xx*xx-10.*xx*yy+yy*yy),a=1.75*s5/max(len,1e-12),gradient=length(vec2((u.x-a*u.y)/r.x,(u.y+a*u.x)/r.y));return len>1e-12?sat(.5-(len-.65-.35*c5)/max(gradient,1e-12)):sat(.5+.3*min(r.x,r.y));}
  if(kind==1&&params[1].x==1.&&params[2].z==1.&&params[2].w<0.){float k0=length(xy/r),k1=length(xy/(r*r));return k1>1e-12?sat(.5-k0*(k0-1.)/k1):sat(.5+min(r.x,r.y));}
- float sum=0.;for(int x=0;x<2;x++)for(int y=0;y<2;y++){vec2 uv=(xy+vec2(float(x)*.5-.25,float(y)*.5-.25))/r;float d=length(uv);if(kind==6)sum+=img(maskImage,uv/2.+.5,false);else if(kind==0||kind==1)sum+=d<1.?(params[1].x==1.?1.:sat((1.-d)/max(.001,1.-params[1].x))):0.;else if(kind==4)sum+=d<.65+.35*cos(atan(uv.y,uv.x)*5.)?1.:0.;else if(kind==5)sum+=abs(uv.y)<sqrt(max(0.,1.-uv.x*uv.x))*(1.-abs(uv.x)*.7)?1.:0.;}return sum/4.;
+ float sum=0.;for(int x=0;x<2;x++)for(int y=0;y<2;y++){vec2 uv=(xy+vec2(float(x)*.5-.25,float(y)*.5-.25))/r;float d=length(uv);if(kind==6){
+  vec2 st=uv/2.+.5;
+  if(frame<0.){
+    if(any(greaterThan(abs(uv),vec2(1.))))continue;
+    if(frame<=-10.){float a=-frame-10.,n=floor(a/10000.);st.y=(mod(a,10000.)+min(.999999,st.y))/n;}
+    else{if(abs(uv.x)>.06)continue;st.x=fract(-frame-2.+uv.x*.5);}
+  }
+  sum+=img(maskImage,st,false);
+ }else if(kind==0||kind==1)sum+=d<1.?(params[1].x==1.?1.:sat((1.-d)/max(.001,1.-params[1].x))):0.;else if(kind==4)sum+=d<.65+.35*cos(atan(uv.y,uv.x)*5.)?1.:0.;else if(kind==5)sum+=abs(uv.y)<sqrt(max(0.,1.-uv.x*uv.x))*(1.-abs(uv.x)*.7)?1.:0.;}return sum/4.;
 }
 float cov(vec4 a,vec4 b,vec4 color,vec4 extra,vec4 seg,vec2 xy){
  vec2 delta=xy-a.xy;vec2 r=vec2(a.z,a.z*a.w)*.5;
  if(seg.w==1.){vec2 d=a.xy-seg.xy;float f=sat(dot(xy-seg.xy,d)/max(.000001,dot(d,d)));return sat(mix(seg.z,r.x,f)+.5-length(xy-seg.xy-d*f));}
  float cs=extra.x,sn=extra.w;vec2 local=vec2(dot(delta,vec2(cs,sn)),dot(delta,vec2(-sn,cs)));
- int kind=int(params[2].z);float v=((kind==0||(kind==4&&params[1].x==1.&&params[2].w<0.&&params[7].z==0.))&&r.x*r.y<.08)?max(0.,1.-abs(delta.x))*max(0.,1.-abs(delta.y))*min(1.,3.141592653589793*r.x*r.y*(kind==4?.48375:1.)):shape(kind,local,r);
+ int kind=int(params[2].z);float v=((kind==0||(kind==4&&params[1].x==1.&&params[2].w<0.&&params[7].z==0.))&&r.x*r.y<.08)?max(0.,1.-abs(delta.x))*max(0.,1.-abs(delta.y))*min(1.,3.141592653589793*r.x*r.y*(kind==4?.48375:1.)):shape(kind,local,r,extra.y);
  if(seg.w==2.){vec2 d=a.xy-seg.xy;float f=sat(dot(xy-seg.xy,d)/max(.000001,dot(d,d))),radius=mix(seg.z,r.x,f),dist=length(xy-seg.xy-d*f),h=radius*params[1].x;v=dist<=h?1.:sat((radius+.5-dist)/max(.5,radius-h));}
- if(params[2].w>=0.)v*=shape(int(params[2].w),local,vec2(r.x,r.x*params[1].z));
+ if(params[2].w>=0.)v*=shape(int(params[2].w),local,vec2(r.x,r.x*params[1].z),0.);
  if(b.w>0.&&v>0.){vec2 source=xy;vec2 rot=params[2].xy;float scale=params[1].w;if(params[3].z>0.){if(params[8].y==1.)source-=a.xy;if(params[8].z==1.)rot=vec2(rot.x*cos(extra.z)-rot.y*sin(extra.z),rot.y*cos(extra.z)+rot.x*sin(extra.z));if(params[8].x==1.)scale*=a.z;}vec2 g=vec2(dot(source,rot),dot(source,vec2(-rot.y,rot.x)))/scale;float t;int k=int(params[3].x);if(k==3){if(params[3].z>0.&&params[9].y==1.){ivec2 sz=textureSize(grainImage,0);vec2 z=fract(g)*vec2(sz)-.5;ivec2 i=ivec2(floor(z));vec2 f=fract(z);ivec2 i0=(i%sz+sz)%sz,i1=((i+1)%sz+sz)%sz;t=mix(mix(texelFetch(grainImage,i0,0).r,texelFetch(grainImage,ivec2(i1.x,i0.y),0).r,f.x),mix(texelFetch(grainImage,ivec2(i0.x,i1.y),0).r,texelFetch(grainImage,i1,0).r,f.x),f.y);}else t=img(grainImage,g,true);}else if(k==1)t=.15+.85*pow(abs(sin((g.x+g.y)*3.141592653589793)),.7);else{uint hash=(uint(int(floor(g.x))*73856093)^uint(int(floor(g.y))*19349663))*83492791u;t=float(hash)/4294967295.;if(k==0)t=.25+.75*t;}if(params[3].z>0.){if(params[8].w==1.)t=1.-t;t=params[9].x+(1.-params[9].x)*t;}v*=1.-b.w+b.w*t;}
  return sat(v);
 }
@@ -115,13 +123,21 @@ void main(){
 export const wgMath=`
 fn sat(x:f32)->f32{return clamp(x,0.,1.);}
 fn img(t:texture_2d<f32>,uv0:vec2f,repeatImage:bool)->f32{var uv=uv0;if(repeatImage){uv=fract(uv);}else if(any(uv<vec2f(0))||any(uv>vec2f(1))){return 0.;}let sz=textureDimensions(t);return textureLoad(t,min(vec2u(floor(uv*vec2f(sz))),sz-1u),0).r;}
-fn shape(kind:i32,xy:vec2f,r:vec2f)->f32{
+fn shape(kind:i32,xy:vec2f,r:vec2f,frame:f32)->f32{
  if(kind==0&&r.x*r.y<.08){return 0.;}
  if(kind==2||kind==3){var a=sat(.5-max(abs(xy.x)-r.x,abs(xy.y)-r.y));if(kind==3){a*=.3+.7*pow(abs(sin(xy.y/max(.35,r.y/max(1.,p.v[1].y))*3.141592653589793)),.5);}return a;}
  if(kind==0&&r.x==r.y){let d=length(xy);let h=r.x*p.v[1].x;if(d<=h){return 1.;}if(p.v[1].x==1.){return sat(r.x+.5-d);}return sat((r.x+.5-d)/max(.5,r.x-h));}
  if(kind==4&&p.v[1].x==1.&&p.v[2].w<0.&&p.v[7].z==0.){let uv=xy/r;let len=length(uv);let u=uv/max(len,1e-12);let xx=u.x*u.x;let yy=u.y*u.y;let c5=u.x*(xx*xx-10.*xx*yy+5.*yy*yy);let s5=u.y*(5.*xx*xx-10.*xx*yy+yy*yy);let a=1.75*s5/max(len,1e-12);let gradient=length(vec2f((u.x-a*u.y)/r.x,(u.y+a*u.x)/r.y));if(len>1e-12){return sat(.5-(len-.65-.35*c5)/max(gradient,1e-12));}return sat(.5+.3*min(r.x,r.y));}
  if(kind==1&&p.v[1].x==1.&&p.v[2].z==1.&&p.v[2].w<0.){let k0=length(xy/r);let k1=length(xy/(r*r));if(k1>1e-12){return sat(.5-k0*(k0-1.)/k1);}return sat(.5+min(r.x,r.y));}
- var sum=0.;for(var x=0;x<2;x++){for(var y=0;y<2;y++){let uv=(xy+vec2f(f32(x)*.5-.25,f32(y)*.5-.25))/r;let d=length(uv);if(kind==6){sum+=img(maskImage,uv/2.+.5,false);}else if(kind==0||kind==1){if(d<1.){if(p.v[1].x==1.){sum+=1.;}else{sum+=sat((1.-d)/max(.001,1.-p.v[1].x));}}}else if(kind==4){if(d<.65+.35*cos(atan2(uv.y,uv.x)*5.)){sum+=1.;}}else if(kind==5){if(abs(uv.y)<sqrt(max(0.,1.-uv.x*uv.x))*(1.-abs(uv.x)*.7)){sum+=1.;}}}}return sum/4.;
+ var sum=0.;for(var x=0;x<2;x++){for(var y=0;y<2;y++){let uv=(xy+vec2f(f32(x)*.5-.25,f32(y)*.5-.25))/r;let d=length(uv);if(kind==6){
+  var st=uv/2.+.5;
+  if(frame<0.){
+    if(any(abs(uv)>vec2f(1.))){continue;}
+    if(frame<=-10.){let a=-frame-10.;let n=floor(a/10000.);st.y=(a-10000.*n+min(.999999,st.y))/n;}
+    else{if(abs(uv.x)>.06){continue;}st.x=fract(-frame-2.+uv.x*.5);}
+  }
+  sum+=img(maskImage,st,false);
+ }else if(kind==0||kind==1){if(d<1.){if(p.v[1].x==1.){sum+=1.;}else{sum+=sat((1.-d)/max(.001,1.-p.v[1].x));}}}else if(kind==4){if(d<.65+.35*cos(atan2(uv.y,uv.x)*5.)){sum+=1.;}}else if(kind==5){if(abs(uv.y)<sqrt(max(0.,1.-uv.x*uv.x))*(1.-abs(uv.x)*.7)){sum+=1.;}}}}return sum/4.;
 }
 fn textureCoverage(v0:f32,a:vec4f,b:vec4f,extra:vec4f,xy:vec2f)->f32{var v=v0;
  if(b.w>0.&&v>0.){var source=xy;var rot=p.v[2].xy;var scale=p.v[1].w;if(p.v[3].z>0.){if(p.v[8].y==1.){source-=a.xy;}if(p.v[8].z==1.){rot=vec2f(rot.x*cos(extra.z)-rot.y*sin(extra.z),rot.y*cos(extra.z)+rot.x*sin(extra.z));}if(p.v[8].x==1.){scale*=a.z;}}let g=vec2f(dot(source,rot),dot(source,vec2f(-rot.y,rot.x)))/scale;var t=0.;let k=i32(p.v[3].x);if(k==3){if(p.v[3].z>0.&&p.v[9].y==1.){let sz=vec2i(textureDimensions(grainImage));let z=fract(g)*vec2f(sz)-.5;let i=vec2i(floor(z));let f=fract(z);let i0=(i%sz+sz)%sz;let i1=((i+1)%sz+sz)%sz;t=mix(mix(textureLoad(grainImage,i0,0).r,textureLoad(grainImage,vec2i(i1.x,i0.y),0).r,f.x),mix(textureLoad(grainImage,vec2i(i0.x,i1.y),0).r,textureLoad(grainImage,i1,0).r,f.x),f.y);}else{t=img(grainImage,g,true);}}else if(k==1){t=.15+.85*pow(abs(sin((g.x+g.y)*3.141592653589793)),.7);}else{let hash=((bitcast<u32>(i32(floor(g.x)))*73856093u) ^ (bitcast<u32>(i32(floor(g.y)))*19349663u))*83492791u;t=f32(hash)/4294967295.;if(k==0){t=.25+.75*t;}}if(p.v[3].z>0.){if(p.v[8].w==1.){t=1.-t;}t=p.v[9].x+(1.-p.v[9].x)*t;}v*=1.-b.w+b.w*t;}return sat(v);
@@ -129,8 +145,8 @@ fn textureCoverage(v0:f32,a:vec4f,b:vec4f,extra:vec4f,xy:vec2f)->f32{var v=v0;
 fn cov(a:vec4f,b:vec4f,color:vec4f,extra:vec4f,seg:vec4f,xy:vec2f)->f32{
  let delta=xy-a.xy;let r=vec2f(a.z,a.z*a.w)*.5;
  if(seg.w==1.){let d=a.xy-seg.xy;let f=sat(dot(xy-seg.xy,d)/max(.000001,dot(d,d)));return sat(mix(seg.z,r.x,f)+.5-length(xy-seg.xy-d*f));}
- let cs=extra.x;let sn=extra.w;let local=vec2f(dot(delta,vec2f(cs,sn)),dot(delta,vec2f(-sn,cs)));let kind=i32(p.v[2].z);var v=0.;if((kind==0||(kind==4&&p.v[1].x==1.&&p.v[2].w<0.&&p.v[7].z==0.))&&r.x*r.y<.08){v=max(0.,1.-abs(delta.x))*max(0.,1.-abs(delta.y))*min(1.,3.141592653589793*r.x*r.y*select(1.,.48375,kind==4));}else{v=shape(kind,local,r);}if(seg.w==2.){let d=a.xy-seg.xy;let f=sat(dot(xy-seg.xy,d)/max(.000001,dot(d,d)));let radius=mix(seg.z,r.x,f);let dist=length(xy-seg.xy-d*f);let h=radius*p.v[1].x;v=select(sat((radius+.5-dist)/max(.5,radius-h)),1.,dist<=h);}
- if(p.v[2].w>=0.){v*=shape(i32(p.v[2].w),local,vec2f(r.x,r.x*p.v[1].z));}
+ let cs=extra.x;let sn=extra.w;let local=vec2f(dot(delta,vec2f(cs,sn)),dot(delta,vec2f(-sn,cs)));let kind=i32(p.v[2].z);var v=0.;if((kind==0||(kind==4&&p.v[1].x==1.&&p.v[2].w<0.&&p.v[7].z==0.))&&r.x*r.y<.08){v=max(0.,1.-abs(delta.x))*max(0.,1.-abs(delta.y))*min(1.,3.141592653589793*r.x*r.y*select(1.,.48375,kind==4));}else{v=shape(kind,local,r,extra.y);}if(seg.w==2.){let d=a.xy-seg.xy;let f=sat(dot(xy-seg.xy,d)/max(.000001,dot(d,d)));let radius=mix(seg.z,r.x,f);let dist=length(xy-seg.xy-d*f);let h=radius*p.v[1].x;v=select(sat((radius+.5-dist)/max(.5,radius-h)),1.,dist<=h);}
+ if(p.v[2].w>=0.){v*=shape(i32(p.v[2].w),local,vec2f(r.x,r.x*p.v[1].z),0.);}
  return textureCoverage(v,a,b,extra,xy);
 }
 fn compose(d:vec4f,s:vec4f,mode:i32)->vec4f{if(s.a<=0.){return d;}

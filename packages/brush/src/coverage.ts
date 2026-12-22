@@ -48,7 +48,7 @@ function shape(
   y: number,
   rx: number,
   ry: number,
-  p: Preset,
+  p: Preset, frame=0,
 ): number {
   if (rx * ry < 0.08 && t === "round") return 0; // subpixel round handled in document coordinates
   if (t === "rect" || t === "bristle") {
@@ -84,7 +84,13 @@ function shape(
         v = (y + dy) / ry,
         r = Math.hypot(u, v);
       if (t === "mask") {
-        sum += image(p.mask!, u / 2 + 0.5, v / 2 + 0.5);
+        let a=u/2+.5,b=v/2+.5;
+        if(frame<0){
+          if(Math.abs(u)>1||Math.abs(v)>1)continue;
+          if(frame<=-10)b=((-frame-10)%10000+Math.min(.999999,b))/Math.floor((-frame-10)/10000);
+          else{if(Math.abs(u)>.06)continue;a=(-frame-1+u*.5)%1;}
+        }
+        sum += image(p.mask!, a, b);
         continue;
       }
       let q = 0;
@@ -148,7 +154,7 @@ export function coverage(
       ? Math.max(0, 1 - Math.abs(dx)) *
         Math.max(0, 1 - Math.abs(dy)) *
         Math.min(1, Math.PI * rx * ry)
-      : shape(p.tip, lx, ly, rx, ry, p);
+      : shape(p.tip, lx, ly, rx, ry, p, d[o+15]??0);
   if (p.dual)
     value *= shape(p.dual, lx, ly, rx, rx * (p.dualAspect ?? p.aspect), p);
   const grain = d[o + C.GRAIN]!;
