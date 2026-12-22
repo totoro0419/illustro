@@ -64,6 +64,7 @@ export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:Foundation
    if(p.tip.shape!=='mask')throw new Error('先に先端画像を読み込んでください。');
    return;
   }
+  if(p.studio?.mode!=='bundle')delete p.studio;
   p.tip.shape=shape;p.tip.resource=null;delete p.resources['editor-tip-image'];
  }));
  el<HTMLSelectElement>('brushTextureKind')?.addEventListener('change',e=>apply(p=>{
@@ -76,7 +77,14 @@ export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:Foundation
  }));
  el<HTMLSelectElement>('brushTextureSpace')?.addEventListener('change',e=>
   apply(p=>{p.texture.paper.space=(e.target as HTMLSelectElement).value as 'paper'|'tip';}));
- for(const [id,kind] of [['brushTipFile','mask'],['brushTextureFile','texture']] as const){
+ const originalFile=el<HTMLInputElement>('brushTipFile');
+ if(originalFile){
+   const label=document.createElement('label');
+   label.textContent='先端を追加';
+   const extra=document.createElement('input');extra.type='file';extra.accept='image/png,image/jpeg,image/webp';extra.id='brushExtraTip';
+   label.append(extra);(originalFile.closest('label')??originalFile).after(label);
+ }
+ for(const [id,kind] of [['brushExtraTip','mask'],['brushTipFile','mask'],['brushTextureFile','texture']] as const){
   el<HTMLInputElement>(id)?.addEventListener('change',async event=>{
    const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';
    const original=hooks.getPreset();if(!file||!original)return;
@@ -104,6 +112,13 @@ export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:Foundation
     }finally{bitmap.close();}
     if(request!==importSequence||hooks.getPreset()?.id!==original.id)return;
     if(apply(p=>{
+     if(id==='brushExtraTip'){
+       if(p.tip.shape!=='mask')throw Error('先に1枚目の先端画像を指定してください。');
+       const slot=Array.from({length:15},(_,i)=>'variant'+(i+1)).find(k=>!p.resources[k]);
+       if(!slot)throw Error('先端画像は16枚までです。');
+       p.resources[slot]={kind:'mask',width,height,alpha,label:file.name.slice(0,120)};
+       p.renderer='stamp';p.studio={mode:'random'};return;
+     }
      const key=kind==='mask'?'editor-tip-image':'editor-paper-image';
      p.resources[key]={kind,width,height,alpha,label:file.name.slice(0,120)};
      if(kind==='mask'){p.tip.shape='mask';p.tip.resource=key;}
@@ -178,6 +193,8 @@ export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:Foundation
    if(numeric&&document.activeElement!==numeric)numeric.value=value;
   }
   const set=(id:string,value:string)=>{const node=el<HTMLInputElement|HTMLSelectElement>(id);if(node)node.value=value;};
+  const extraTip=el<HTMLInputElement>('brushExtraTip');
+  if(extraTip)extraTip.disabled=p.tip.shape!=='mask'||p.renderer==='sweep';
   set('brushTipShape',p.tip.shape);
   set('brushTextureKind',p.texture.paper.kind);
   set('brushTextureSpace',p.texture.paper.space);

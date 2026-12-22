@@ -102,6 +102,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   if(brushSettings[0] instanceof HTMLDetailsElement)brushSettings[0].open=true;
 
   let frame=0,current:FoundationPreset|undefined;
+  let original:FoundationPreset|undefined,comparing=false;
   let trial:{x:number;y:number;t:number;pressure:number;pointerType:string}[]=[];
   const studio=document.createElement('div');studio.className='studioModes';
   const choices=document.createElement('select');choices.ariaLabel='先端の切り替え';
@@ -122,14 +123,15 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     taper.hidden=page!=='2';velocity.hidden=page!=='1';
     choices.hidden=!s||s.mode==='ribbon'||page!=='3';
     if(choices.hidden||!s)return;
-    const items=s.mode==='dual'?{min:'重なり',add:'加算',subtract:'引き算',multiply:'乗算',max:'強い方'}:
+    const items=s.mode==='dual'?{random:'複数先端に戻す',min:'重なり',add:'加算',subtract:'引き算',multiply:'乗算',max:'強い方'}:
       s.mode==='bundle'?Object.fromEntries(Array.from({length:23},(_,i)=>[String(i+2),'毛束 '+(i+2)+'本'])):
-      {random:'ランダム',sequence:'順番',pingpong:'往復',pressure:'筆圧',speed:'速度',direction:'方向'};
+      {dual:'2枚を合成',random:'ランダム',sequence:'順番',pingpong:'往復',pressure:'筆圧',speed:'速度',direction:'方向'};
     choices.replaceChildren(...Object.entries(items).map(([key,label])=>new Option(String(label),key)));
     choices.value=s.mode==='dual'?s.combine??'multiply':s.mode==='bundle'?String(s.strands??7):s.mode;
     choices.onchange=()=>apply(draft=>{
       const v=draft.studio!;
-      if(v.mode==='dual')v.combine=choices.value as NonNullable<typeof v.combine>;
+      if(choices.value==='dual'||choices.value==='random')draft.studio={mode:choices.value,combine:'multiply'};
+      else if(v.mode==='dual')v.combine=choices.value as NonNullable<typeof v.combine>;
       else if(v.mode==='bundle')v.strands=Number(choices.value);
       else v.mode=choices.value as typeof v.mode;
     });
@@ -165,6 +167,13 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     const live=document.createElement('canvas');live.className='liveStroke';live.width=width;live.height=height;
     live.ariaLabel='試し描き・ダブルタップで見本に戻す';tabs.after(live,studio);
     live.style.touchAction='none';
+    const controls=document.createElement('div');controls.className='brushSections';
+    const compare=document.createElement('button'),clear=document.createElement('button');
+    compare.type=clear.type='button';compare.textContent='長押しで比較';clear.textContent='見本に戻す';
+    compare.onpointerdown=e=>{compare.setPointerCapture(e.pointerId);comparing=true;if(current)preview(current);};
+    compare.onlostpointercapture=()=>{comparing=false;if(current)preview(current);};
+    clear.onclick=()=>{trial=[];if(current)preview(current);};
+    controls.append(compare,clear);live.after(controls);
     live.ondblclick=()=>{trial=[];if(current)preview(current);};
     const addPoint=(e:PointerEvent)=>{
       const rect=live.getBoundingClientRect();
@@ -215,7 +224,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
         const live=canvas.classList.contains('liveStroke');
         const tip=live&&details.detail.dataset.category==='3';
         const sample={...preset,...((tip&&preset.forceFade)?{forceFade:{...preset.forceFade,enabled:false}}:{}),size:tip?Math.min(28,preset.limits.size[1]):Math.min(23,Math.max(2,preset.size)),color:[.15,.18,.26] as [number,number,number]};
-        const builder=new CanonicalBuilder(sample,[371,552],0,{forceFadeGeometry:'adaptive-v1'});
+        const builder=new CanonicalBuilder(sample,[371,552],0,{forceFadeGeometry:'adaptive-v1',studioInput:true,freehandStabilizationScale:1,strongFreehand:true,distanceCorrection:true});
         if(live&&!tip&&trial.length){for(const pt of trial)builder.accept(pt);}
         else for(let i=0;i<=(tip?4:22);i++){
           const k=i/22;
@@ -293,6 +302,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       button.onpointerdown=e=>{
         const x=e.clientX,y=e.clientY;held=false;
         timer=window.setTimeout(()=>{
+          if(!button.isConnected)return;
           held=true;
           if(wetPresets.some(w=>w.id===preset.id)){toggle(preset.id);return;}
           picker.value=option.value;picker.dispatchEvent(new Event('change',{bubbles:true}));
@@ -334,7 +344,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     if(focused)[...catalog.querySelectorAll('button')].find(button=>button.dataset.brushId===focused)?.focus({preventScroll:true});
   }
   function preview(p:FoundationPreset){
-    if(current?.id!==p.id){trial=[];taper.selectedIndex=0;}
+    if(current?.id!==p.id){original=structuredClone(p);trial=[];taper.selectedIndex=0;}
     current=p;reflectMode(p);
     const texture=get('brushTexture').closest('.brush-editor-section-body');
     texture?.classList.toggle('textureOff',p.texture.paper.strength===0);
@@ -343,7 +353,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       frame=0;
       const canvas=details.detail.querySelector<HTMLCanvasElement>('.liveStroke');
       if(!current||!canvas||details.detail.hidden)return;
-      waiting.set(canvas,{...current});queue();
+      waiting.set(canvas,{...(comparing&&original?original:current)});queue();
     });
   }
   new MutationObserver(()=>{if(current)preview(current);}).observe(details.detail,{attributes:true,attributeFilter:['hidden']});

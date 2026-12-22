@@ -2287,7 +2287,7 @@ export class BrushSurface{
   }
   /** Refresh preset catalog without mutating an in-flight stroke or the artwork. */
   setBrushes(brushes:readonly FoundationPreset[]){
-    if(!brushes.length||brushes.length>256)throw Error('invalid brush collection');
+    if(!brushes.length||brushes.length>120+192)throw Error('invalid brush collection');
     const seen=new Set<string>();
     this.brushes=brushes.map(p=>{
       const valid=copyCatalogPreset(p,validateFoundation);
