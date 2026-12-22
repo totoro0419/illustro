@@ -3853,7 +3853,7 @@ function selectCanvasTool(id:string,start?:()=>void){
  const request=++canvasToolRequest,drawing=surface,deadline=performance.now()+15000;
  const open=()=>{
    if(request!==canvasToolRequest||!drawing||surface!==drawing||!documentReady)return;
-   if(drawing.inputActive||historyPending||geometryBusy){
+   if(drawing.inputActive||historyPending||geometryBusy||((id==='move'||id==='transform')&&(transformPanel?.isBusy()||c06Selection?.isPending()))){
      if(performance.now()<deadline)window.setTimeout(open,25);
      else byId('status').textContent='描画が終わってから道具を選び直してください。';
      return;
@@ -5767,6 +5767,9 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   // A saved transform's source predates later drawing. A new move must
   // include those pixels in both the drag frame and the committed image.
   const rebase=target==='layer'&&!!layer.deformation&&(
+    // Once the moved mask has been cleared or replaced, move the visible
+    // layer as a whole. Never resurrect an old selection from its transform.
+    (!!layer.deformation.selection&&(!activeSelection||selectionMoves.get(head)?.after.deref()!==activeSelection))||
     !!layer.deformation.postPaint?.length||artwork.rasterReplayPlan(head).operations.some(
       op=>op.kind==='brush.stroke'&&op.targetEntityIds[0]===layer.id));
   const saved=target==='layer'&&!rebase?layer.deformation:null;
@@ -6856,9 +6859,12 @@ function studioCommand(id:string){
    case 'copySelection':byId('c06CopySelection').click();break;
    case 'cutSelection':byId('c06CutSelection').click();break;
    case 'clear':{
+     canvasToolRequest++;
+     floatingPaste=undefined;
      if(activeCanvasTool==='transform'||activeCanvasTool==='move'){
-       transformPanel?.invalidate();
+       leaveCanvasTool();
        studioCommand('paint');
+       reflectRailTool();
      }
      c06Selection?.clear();break;
    }

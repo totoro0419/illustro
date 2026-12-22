@@ -289,7 +289,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   });
   meshTools.append(pointMode,pointLabel,lockLabel,labelX,labelY,colsLabel,rowsLabel,addPoint,removePoint);
 
-  let directCommit=false;
+  let directCommit=false,session=0;
   let moving:ReturnType<typeof dragPreview>|null=null;
   let prepared:ReturnType<typeof dragPreview>|null=null;
   let prepareFrame=0;
@@ -321,7 +321,10 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     directCommit=next.mode==='affine';
     try{
       change(next);
-      if(directCommit)void draft.finish().catch(()=>{});
+      if(directCommit)draft.finishDrag(()=>{
+        // A failed drag must not keep retrying a stale target on every click.
+        reset(status.textContent||'移動を確定できませんでした。');
+      });
     }finally{directCommit=false;}
   }
   function refreshHandles(){
@@ -575,8 +578,10 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   const start=button('変形を始める',async()=>{
     busy=true;sync();status.textContent='変形する絵を準備しています。';
     try{
-      source=await capture(target.value as Target);previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
-      if(!panel.open){reset('変形の編集を終了しました。');return;}
+      const request=++session;
+      const captured=await capture(target.value as Target);
+      if(request!==session||!panel.open)return;
+      source=captured;previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
       settings=source.initial??{...initialTransform,cx:source.bounds.x+source.bounds.width/2,cy:source.bounds.y+source.bounds.height/2};
       status.textContent=source.name+(source.maskLink===undefined?'':source.maskLink?' · マスク連動':' · マスク固定')+
         (source.compositePreview?' · 手を離すと重なりを反映':'');
@@ -716,7 +721,9 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       await current.apply(choice,pixels,originalDraft);
       const resume=fromDrag&&editingHandles&&choice.mode==='affine'&&panel.open;
       reset('変形を適用しました。');
-      if(resume)queueMicrotask(()=>{if(panel.open&&!busy&&!source){target.value='layer';start.click();}});
+      // Let queued tool changes run before preparing another drag.
+      const request=session;
+      if(resume)requestAnimationFrame(()=>{if(request===session&&panel.open&&!busy&&!source){target.value='layer';start.click();}});
     }finally{endMotion();busy=false;sync();}
   },status);
   function reset(message:string){
@@ -942,8 +949,9 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   };
   sync();
   return {
-    invalidate:()=>{if(source&&!busy)reset('変形の編集を終了しました。');},
-    leave:()=>{stopGesture();},
+    isBusy:()=>busy,
+    invalidate:()=>{session++;if(source&&!busy)reset('変形の編集を終了しました。');},
+    leave:()=>{session++;stopGesture();},
     open:(selected:boolean,move:boolean)=>{
       panel.open=true;
       if(busy)return;

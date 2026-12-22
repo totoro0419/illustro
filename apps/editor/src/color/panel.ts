@@ -133,7 +133,10 @@ hexField=id<HTMLInputElement>('colorHex'),
  };
  function reflect(){
   const c=state.current,hsv=rgbToHsv(c);
-  if(hsv.v>1e-7){saturationMemory=hsv.s;if(hsv.s>1e-7)hueMemory=hsv.h;}
+  if(hsv.v>1e-7){saturationMemory=hsv.s;if(hsv.s>1e-7){
+    // Both endpoints are red. Preserve the endpoint chosen on the linear slider.
+    if(hueMemory!==360||hsv.h!==0)hueMemory=hsv.h;
+  }}
   const displayS=hsv.v<=1e-7?saturationMemory:hsv.s;
   document.getElementById('colorPage')?.style.setProperty('--current-paint-color',hex(c));
   previous.style.backgroundColor=hex(state.previous);
@@ -330,7 +333,7 @@ hexField=id<HTMLInputElement>('colorHex'),
  };
  swipe(modelTabs,modelHandlers,true);swipe(channels,modelHandlers,true);
  const channelDef=(format:typeof model=model)=>format==='RGB'?[['R','R',255],['G','G',255],['B','B',255]] as const:format==='HSL'?[['H','色相',360],['S','彩度',100],['L','明るさ',100]] as const:[['H','色相',360],['S','彩度',100],['V','明るさ',100]] as const;
- const values=(format:typeof model=model)=>{const c=state.current,hsv=rgbToHsv(c),hsl=rgbToHsl(c);return format==='RGB'?[c.r*255,c.g*255,c.b*255]:format==='HSL'?[hsl.h,hsl.s*100,hsl.l*100]:[hueMemory,(hsv.v<=1e-7?saturationMemory:hsv.s)*100,hsv.v*100];};
+ const values=(format:typeof model=model)=>{const c=state.current,hsv=rgbToHsv(c),hsl=rgbToHsl(c);return format==='RGB'?[c.r*255,c.g*255,c.b*255]:format==='HSL'?[hueMemory,hsl.s*100,hsl.l*100]:[hueMemory,(hsv.v<=1e-7?saturationMemory:hsv.s)*100,hsv.v*100];};
  function previewValue(index:number,value:number){
   if(!Number.isFinite(value))return false;const defs=channelDef();if(value<0||value>defs[index]![2])return false;
   const v=values();v[index]=value;if(model!=='RGB'&&index===0)hueMemory=value;

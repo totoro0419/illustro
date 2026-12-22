@@ -14,12 +14,20 @@ export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,stat
  const mark=()=>{dirty=true;current=finish;};
  const cancel=()=>{dirty=false;if(current===finish)current=undefined;};
  panel.addEventListener('toggle',()=>{if(!panel.open&&dirty)void finish().catch(()=>{panel.open=true;});});
- return {mark,cancel,finish,dirty:()=>dirty};
+ // A drag starts saving on pointer-up, before the next toolbar click.
+ // Keep the same navigation barrier as a save initiated by a tool change.
+ const finishDrag=(onFailure:()=>void)=>{
+   const pending=finish().catch(onFailure).finally(()=>{
+     if(finishing===pending)finishing=undefined;
+   });
+   finishing=pending;
+ };
+ return {mark,cancel,finish,finishDrag,dirty:()=>dirty};
 }
 export function installEditSessions(){
  document.addEventListener('click',event=>{
    if(!(event.target instanceof Element)||(!current&&!finishing)||event.target.closest('dialog'))return;
-   const target=event.target.closest<HTMLElement>('[data-action-id],#paint,#erase,#smartFill,#selection,#shapes,#rulers,#move,#transform,#smudge,#eyedropper,#studioEffects,#exportImage,#saveCopy,#addLayerPage,[data-command],#studioLayerTarget,#studioBrush,#studioExport,#studioDismiss,#studioBack,#undo,#redo,#layerPageList button,#addLayer,#save,#home,#rightDock>.workspace-tabs button,#studioTarget button,.workspace-details-pane>header button,#effectsBoxBody>details:not([open])>summary');
+   const target=event.target.closest<HTMLElement>('[data-action-id],#paint,#erase,#smartFill,#selection,#selectionClear,#shapes,#rulers,#move,#transform,#smudge,#eyedropper,#studioEffects,#exportImage,#saveCopy,#addLayerPage,[data-command],#studioLayerTarget,#studioBrush,#studioExport,#studioDismiss,#studioBack,#undo,#redo,#layerPageList button,#addLayer,#save,#home,#rightDock>.workspace-tabs button,#studioTarget button,.workspace-details-pane>header button,#effectsBoxBody>details:not([open])>summary');
    // Navigating back to the tool must not commit the draft or drop its handles.
    if(!target||target.closest('.workspace-details-pane:has(>.tool-options) .workspace-detail-back'))return;
    event.preventDefault();event.stopImmediatePropagation();
