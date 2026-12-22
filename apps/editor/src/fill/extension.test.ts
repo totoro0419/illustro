@@ -57,3 +57,74 @@ it('closes against a stroke interior but leaves a parallel channel open',()=>{
  const g=graph();
  expect(g.labels[50*w+50]).not.toBe(1);expect(g.labels[60*w+101]).toBe(1);
 });
+
+for(const tracked of [true,false])for(const space of [1,2,3,4,5])it('closes T gap '+space+' tracked='+tracked,()=>{
+ const {line,graph}=image();
+ line(10,20,110,20,0,tracked);line(25,20,25,90,0,tracked);
+ line(25,90,75,90,0,tracked);line(75,90,75,21+space,0,tracked);
+ expect(graph(0).labels[50*w+50]).toBe(1);
+ expect(graph().labels[50*w+50]).not.toBe(1);
+});
+for(const tracked of [true,false])it('closes an oblique near miss on a sloping edge '+tracked,()=>{
+ const {line,graph}=image();
+ line(18,45,110,22,0,tracked);line(25,42,25,100,0,tracked);
+ line(25,100,65,90,0,tracked);line(65,90,83,46,0,tracked);line(83,46,86,30,0,tracked);
+ expect(graph(0).labels[60*w+45]).toBe(1);
+ expect(graph().labels[60*w+45]).not.toBe(1);
+});
+it('leaves a one-pixel parallel slot open',()=>{
+ const {line,graph}=image();
+ line(40,30,40,100,0,true);line(42,30,42,100,0,true);line(40,30,42,30,0,true);
+ expect(graph().labels[60*w+41]).toBe(1);
+});
+
+it('keeps a branch parallel to a long wall from pinching off a channel',()=>{
+ const {line,graph}=image();
+ line(24,12,24,110,0,true);line(24,100,27,100,0,true);line(27,100,27,32,0,true);
+ expect(graph().labels[60*w+25]).toBe(1);
+});
+it('retains a converging point beyond the ordinary tip distance',()=>{
+ const {line,graph}=image();
+ line(27,12,58,90,0,true);line(101,12,70,90,0,true);line(27,12,101,12,0,true);
+ expect(graph().labels[96*w+64]).not.toBe(1);
+});
+it('preserves a broad intentional opening between facing ends',()=>{
+ const {line,graph}=image();
+ line(15,20,55,20,0,true);line(68,20,100,20,0,true);line(15,20,15,90,0,true);
+ line(100,20,100,90,0,true);line(15,90,100,90,0,true);
+ expect(graph().labels[60*w+50]).toBe(1);
+});
+
+for(const tracked of [true,false])it('closes the outer loop alone with crossed loose ends '+tracked,()=>{
+ const {line,graph}=image();
+ const stroke=(points:number[][])=>{
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1]!,b=points[i]!;
+   line(a[0]!,a[1]!,b[0]!,b[1]!,0,tracked);
+  }
+ };
+ stroke([[34,99],[20,94],[14,80],[16,47],[31,20],[65,8],[90,12],[108,31],[105,51],[92,66],[70,78],[51,84],[36,86]]);
+ stroke([[24,89],[20,100],[24,112],[41,111],[55,104],[66,91],[70,80]]);
+ const g=graph();
+ expect(graph(0).labels[50*w+50]).toBe(1);
+ expect(g.labels[50*w+50]).not.toBe(1);
+ expect(g.labels[50*w+50]).toBe(g.labels[98*w+40]);
+ expect(g.labels[112*w+90]).toBe(1);
+});
+
+for(const tracked of [true,false])it('closes the outer loop with a second nearby gap '+tracked,()=>{
+ const {line,graph}=image();
+ const stroke=(points:number[][])=>{
+  for(let i=1;i<points.length;i++){
+   const a=points[i-1]!,b=points[i]!;
+   line(a[0]!,a[1]!,b[0]!,b[1]!,0,tracked);
+  }
+ };
+ stroke([[34,99],[20,94],[14,80],[16,47],[31,20],[65,8],[90,12],[108,31],[105,51],[92,66],[70,78],[51,84],[29,86]]);
+ stroke([[24,89],[20,100],[24,112],[41,111],[55,104],[66,91],[70,80]]);
+ const g=graph();
+ expect(graph(0).labels[50*w+50]).toBe(1);
+ expect(g.labels[50*w+50]).not.toBe(1);
+ expect(g.labels[98*w+40]).not.toBe(1);
+ expect(g.labels[112*w+90]).toBe(1);
+});

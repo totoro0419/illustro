@@ -1,7 +1,7 @@
 import type {GapCandidate} from './pixels';
 import type {Point} from '../transform/geometry';
 
-type Tip=Point & {p:number;dx:number;dy:number;radius:number;tracked:boolean;taper:boolean};
+type Tip=Point & {p:number;dx:number;dy:number;radius:number;tracked:boolean;taper:boolean;near?:Point;far?:Point};
 type Route={a:Tip;b?:Tip;end:number;cells:number[];score:number};
 const dist=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 const cross=(x:number,y:number,u:number,v:number)=>x*v-y*u;
@@ -25,17 +25,20 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   if(l===40||r===40)return;
   return {offset:(r-l)/2,width:r+l+1};
  }
- function track(p:number){
+ function track(p:number,raster=false){
   let prev=-1,current=p,steps=0;
   const start=point(p);
-  for(;steps<14;steps++){
+  let near:Point|undefined,mid:Point|undefined;
+  for(;steps<(adaptive?26:14);steps++){
+   if(steps===5)near=point(current);
+   if(steps===14)mid=point(current);
    const {x,y}=point(current);
    let next=-1;
    for(let j=-1;j<=1&&next!==-2;j++)for(let i=-1;i<=1;i++){
     if(!i&&!j)continue;
     const q=at(x+i,y+j);
-    if(q===prev||!path(q))continue;
-    if(i&&j&&(path(at(x+i,y))||path(at(x,y+j))))continue;
+    if(q===prev||!(raster?walls[q]:path(q)))continue;
+    if(!raster&&i&&j&&(path(at(x+i,y))||path(at(x,y+j))))continue;
     if(next>=0){next=-2;break;}
     next=q;
    }
@@ -43,17 +46,24 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
    prev=current;current=next;
   }
   if(steps<4)return;
-  const back=point(current),length=dist(start,back);
-  if(length<steps*.75)return;
+  const back=mid??point(current),length=dist(start,back);
+  if(length<Math.min(steps,14)*.75)return;
   const dx=(start.x-back.x)/length,dy=(start.y-back.y)/length;
   const u=Math.abs(dx)>Math.abs(dy)?0:1,v=1-u;
   const tip=section(start.x,start.y,u,v),base=section(back.x,back.y,u,v);
   if(!tip||!base)return;
   const radius=Math.floor(tip.width/2);
-  // End of an internal path or an intersection, not an exposed cap.
-  const probe=radius+2;
-  if(walls[at(start.x+Math.round(dx*probe),start.y+Math.round(dy*probe))])return;
-  tips.push({...start,p,dx,dy,radius,tracked:true,taper:base.width>tip.width+1});
+  // A nearby wall may belong to another stroke across a one-pixel gap.
+  let exposed=false;
+  for(let i=1;i<=radius+2;i++){
+   if(!walls[at(start.x+Math.round(dx*i),start.y+Math.round(dy*i))]){exposed=true;break;}
+  }
+  if(!exposed)return;
+  const unit=(q:Point)=>{
+   const d=dist(start,q)||1;
+   return {x:(start.x-q.x)/d,y:(start.y-q.y)/d};
+  };
+  tips.push({...start,p,dx,dy,radius,near:unit(near??back),far:unit(point(current)),tracked:!raster,taper:base.width>tip.width+1});
  }
  function cap(p:number,x:number,y:number,dx:number,dy:number){
   // Sample the middle of the end face, then follow its centre backwards.
@@ -82,6 +92,13 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   const x=p%w,y=Math.floor(p/w);
   if(!x||!y||x===w-1||y===h-1)continue;
   if(walls[p-1]&&walls[p+1]&&walls[p-w]&&walls[p+w])continue;
+  // Thin imported diagonal lines may have no axial run of three pixels.
+  if(adaptive&&walls[p-1]!+walls[p+1]!+walls[p-w]!+walls[p+w]!+
+    walls[p-w-1]!+walls[p-w+1]!+walls[p+w-1]!+walls[p+w+1]! ===1){
+   const before=tips.length;
+   track(p,true);
+   if(tips.length>before)continue;
+  }
   for(const [dx,dy] of directions){
    const d=dx+dy*w;
    if(!walls[p+d]&&walls[p-d]&&walls[at(x-3*dx,y-3*dy)])cap(p,x,y,dx,dy);
@@ -111,15 +128,45 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
    prev=next;
   }
   if(!cells.length)return;
+  if(adaptive){
+   // Test a temporary cut locally. A short path around it means the cut
+   // cannot separate these sides. Stop early in large open regions.
+   const middle=cells[cells.length>>1]!,x=middle%w,y=Math.floor(middle/w);
+   const vx=end%w-a.x,vy=Math.floor(end/w)-a.y;
+   const across=Math.abs(vx)>Math.abs(vy)?w:1;
+   if(across===w?y>0&&y<h-1:x>0&&x<w-1){
+    const left=middle-across,right=middle+across;
+    if(!walls[left]&&!walls[right]&&!cells.includes(left)&&!cells.includes(right)){
+     const cut=new Set(cells),limit=Math.min(64,8+cells.length*2);
+     const area=(start:number,other:number)=>{
+      const queue=[start],seen=new Set([start]);
+      for(let i=0;i<queue.length&&queue.length<limit;i++){
+       const p=queue[i]!,col=p%w;
+       for(const q of [p-w,p+w,col?p-1:-1,col<w-1?p+1:-1]){
+        if(q===other)return 0;
+        if(q<0||q>=walls.length||walls[q]||cut.has(q)||seen.has(q))continue;
+        seen.add(q);queue.push(q);
+       }
+      }
+      return queue.length;
+     };
+     const smaller=Math.min(area(left,right),area(right,left));
+     // A second gap may be closed by another proposal, so penalize
+     // local bypasses instead of rejecting multi-break contours.
+     if(smaller<limit)score+=cells.length*(1-smaller/limit);
+    }
+   }
+  }
   routes.push({a,...(b?{b}:{}),end,cells,score});
  }
  function pair(a:Tip,b:Tip){
   const x=b.x-a.x,y=b.y-a.y,d=Math.hypot(x,y);
   const r=Math.max(reach(a),reach(b)),empty=d-a.radius-b.radius-1;
-  if(empty>r||d<2)return;
+  if(d<2||empty>r*(adaptive?1.6:1))return;
   const dot=a.dx*b.dx+a.dy*b.dy;
   const toward=(x*a.dx+y*a.dy)/d,back=-(x*b.dx+y*b.dy)/d;
-  const score=empty+(a.tracked&&b.tracked?0:1);
+  if(empty>r&&(dot<=.25||toward<.16||back<.16))return;
+  const score=empty+Math.max(0,empty-r)+(a.tracked&&b.tracked?0:1);
   // Opposing tangents: cubic Hermite interpolation preserves a curved outline.
   if(dot<-.55&&toward>.78&&back>.78){
    const via:Point[]=[];
@@ -138,6 +185,50 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   if(t<=0||s<=0||t>limit+a.radius||s>limit+b.radius)return;
   propose(a,b,b.p,[{x:a.x+t*a.dx,y:a.y+t*a.dy}],score+.12*(t+s));
  }
+ // A short fan finds the nearest exposed edge even when the fitted tangent
+ // just misses it. Require ink on both sides, not a second parallel tip.
+ function nearby(a:Tip){
+  const seen=new Set<number>();
+  const max=Math.min(4,reach(a));
+  const ray=(dx:number,dy:number,range:number,bias:number)=>{
+   let first=0;
+   for(let i=1;i<=range+a.radius+2;i++){
+    const x=Math.round(a.x+i*dx),y=Math.round(a.y+i*dy),q=at(x,y);
+    if(q<0)return;
+    if(!walls[q]){first||=i;continue;}
+    if(!first)continue;
+    const space=i-first;
+    if(space>range||first>a.radius+2||seen.has(q))return;
+    const vx=x-a.x,vy=y-a.y,d=Math.hypot(vx,vy);
+    if(d<2||(vx*a.dx+vy*a.dy)<.48*d)return;
+    // Look along an actual local diameter of the receiving stroke.
+    // Oblique hits need not have support perpendicular to the incoming ray.
+    for(const [u,v] of [[3,0],[3,1],[3,2],[3,3],[2,3],[1,3],[0,3],[-1,3],[-2,3],[-3,3],[-3,2],[-3,1]] as const){
+     if(Math.abs(u*a.dy-v*a.dx)<.32*Math.hypot(u,v))continue;
+     if(!walls[at(x+u,y+v)]||!walls[at(x-u,y-v)])continue;
+     const sx=Math.round(u/3),sy=Math.round(v/3);
+     if(!walls[at(x+sx,y+sy)]&&!walls[at(x-sx,y-sy)])continue;
+     seen.add(q);
+     propose(a,undefined,q,[],space+.5+bias);
+     return;
+    }
+    return;
+   }
+  };
+  ray(a.dx,a.dy,max,0);
+  for(const turn of [.35,-.35,.7,-.7,1,-1]){
+   const k=Math.hypot(1,turn);
+   ray((a.dx-turn*a.dy)/k,(a.dy+turn*a.dx)/k,max,Math.abs(turn));
+  }
+  if(a.near&&a.far){
+   // Bounded extrapolation of the turn between short and long baselines.
+   const turn=Math.max(-.45,Math.min(.45,cross(a.far.x,a.far.y,a.near.x,a.near.y)));
+   if(Math.abs(turn)>.035){
+    const k=Math.hypot(1,turn);
+    ray((a.dx-turn*a.dy)/k,(a.dy+turn*a.dx)/k,reach(a),1.5);
+   }
+  }
+ }
  let comparisons=0;
  for(const a of tips){
   const bx=a.x>>7,by=a.y>>7;
@@ -149,6 +240,7 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   }
   const key=bx+','+by,list=bins.get(key)??[];
   list.push(a);bins.set(key,list);
+  if(adaptive)nearby(a);
   // Stop at the first stroke. Require ink extending on both sides of
   // the impact, so a glancing hit on a parallel strand cannot seal it.
   let first=0;
@@ -167,8 +259,13 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   }
  }
  if(!routes.length)return;
+ // Label once for both conflict resolution and final contour validation.
+ const labels=components(routes,walls,w,h);
+ const viable=adaptive&&routes.length<=512&&routes.length>1?
+  cycles(routes,labels):null;
  const used=new Set<number>(),selected:Route[]=[];
  for(const route of routes.sort((a,b)=>a.score-b.score)){
+  if(viable&&!viable.has(route))continue;
   if(used.has(route.a.p)||used.has(route.end)||route.cells.some(p=>bridges[p]))continue;
   used.add(route.a.p);used.add(route.end);
   selected.push(route);
@@ -176,7 +273,7 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   if(selected.length+candidates.length>=4096)break;
  }
  for(const route of selected)for(const p of route.cells)bridges[p]=0;
- const closed=cycles(selected,walls,w,h);
+ const closed=cycles(selected,labels);
  for(const route of selected){
   if(!closed.has(route))continue;
   const {a,end,cells}=route;
@@ -189,8 +286,7 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
 // Label only ink components touched by a proposal. A bridge is useful iff
 // another path connects its ends, possibly through OTHER proposed bridges.
 // Eight-connected ink is dual to the four-connected fill.
-function cycles(routes:Route[],walls:Uint8Array,w:number,h:number){
- if(!routes.length)return new Set<Route>();
+function components(routes:Route[],walls:Uint8Array,w:number,h:number){
  const ids=new Map<number,number>();
  for(const r of routes){walls[r.a.p]=3;walls[r.end]=3;}
  let label=0;
@@ -210,6 +306,9 @@ function cycles(routes:Route[],walls:Uint8Array,w:number,h:number){
   }
  }
  for(let i=0;i<walls.length;i++)if(walls[i]===2)walls[i]=1;
+ return ids;
+}
+function cycles(routes:Route[],ids:Map<number,number>){
  const graph=new Map<number,{to:number;r:Route}[]>();
  for(const r of routes){
   const a=ids.get(r.a.p)!,b=ids.get(r.end)!;
@@ -223,7 +322,7 @@ function cycles(routes:Route[],walls:Uint8Array,w:number,h:number){
   if(start===goal){closed.add(r);continue;}
   const seen=new Set([start]);
   for(const node of seen){
-   for(const edge of graph.get(node)!)if(edge.r!==r)seen.add(edge.to);
+   for(const edge of graph.get(node)!)if(edge.r!==r&&edge.r.a.p!==r.a.p&&edge.r.end!==r.end&&edge.r.a.p!==r.end&&edge.r.end!==r.a.p)seen.add(edge.to);
    if(seen.has(goal)){closed.add(r);break;}
   }
  }
