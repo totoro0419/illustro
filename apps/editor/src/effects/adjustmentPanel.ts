@@ -47,7 +47,8 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     await current.apply(...options(),toneEffects[step.kind as LayerAdjustment['kind']].label);
     current.display(null);session=null;fields.hidden=true;invalidate();
     status.textContent='調整を作品に保存しました。';
-  },status);
+  },status,()=>discard());
+  function discard(){session?.display(null);draft.cancel();session=null;fields.hidden=true;invalidate();}
   function invalidate(){
     version++;comparison.hidden=true;clearTimeout(timer);
     if(session){
@@ -93,10 +94,18 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     session?.display(b);paintPreview(before,a.data,a.width,a.height);paintPreview(after,b.data,b.width,b.height);comparison.hidden=false;
     status.textContent='選んだ範囲と強さを反映した比較です。';
   }
-  actions.append(button('前後を比較',compare,status),toolConfirmation(button('取り消す',()=>{session?.display(null);draft.cancel();session=null;fields.hidden=true;invalidate();},status),'cancel'));
+  actions.append(button('前後を比較',compare,status),toolConfirmation(button('取り消す',discard,status),'cancel'));
   fields.append(actions);
   panel.append(title,button('調整レイヤーを追加',()=>start(false),status),
     button('選んだ調整レイヤーを編集',()=>start(true),status),fields,status);host.append(panel);
   strength.oninput=invalidate;
-  return {show:(edit:boolean,initialKind?:LayerAdjustment['kind'])=>{panel.open=true;return start(edit,initialKind);}};
+  return {fromEffect:async(value:EffectStep)=>{
+    panel.open=true;
+    await start(false,value.kind as LayerAdjustment['kind']);
+    if(!session)return;
+    strength.value=String(value.strength);
+    step={...value,strength:100};
+    render();invalidate();panel.scrollIntoView({block:'nearest'});
+    status.textContent='調整レイヤーとしてプレビュー中です。対象と強さを確認して適用してください。';
+  },show:(edit:boolean,initialKind?:LayerAdjustment['kind'])=>{panel.open=true;return start(edit,initialKind);}};
 }

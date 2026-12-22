@@ -488,7 +488,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   autoTools.append(autoSource,toleranceField,contiguous,brightRange,autoColor,autoBrightness,autoInk,alpha);
   const armAuto=(name:'autoColor'|'autoBrightness'|'autoInk')=>{
     if(!source())return;
-    tool=tool===name?null:name;points=[];drawing=null;
+    preferredShape=name;tool=tool===name?null:name;points=[];drawing=null;
     callbacks.getSurface()?.setSelectionMode(false);refresh();overlayPath();
     if(tool)status.textContent=name==='autoInk'?'参照元を選び、閉じた線の内側をタップしてください。':'作品の中で選びたい色・明るさの場所をタップしてください。';
   };
@@ -501,7 +501,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!Number.isInteger(levelMin)||!Number.isInteger(levelMax)||levelMin<0||levelMax>255||levelMin>levelMax){
       status.textContent='明るさの範囲は0〜255の正しい順序で入力してください。';return;
     }
-    tool='autoShape';points=[];overlayPath();refresh();
+    points=[];overlayPath();refresh();
     pendingSelectionJob=request;
     status.textContent='画像から選択範囲を調べています。';
     try{

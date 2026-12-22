@@ -643,6 +643,9 @@ export function applyRasterEffects(source:Bytes,width:number,height:number,recip
 }
 function executeSteps(source:Bytes,width:number,height:number,steps:EffectStep[],mask:Uint8Array|null,alphaLocked:boolean){
   let result:Bytes=source;
+  // Keep pixels outside the selection unchanged for neighbourhood filters.
+  // Blend the common feather once after the stack, including partially covered pixels.
+  const combined=!!mask&&steps.filter(step=>step.enabled&&step.strength>0).length>1;
   for(const step of steps){
     if(!step.enabled||!step.strength)continue;
     const [a=0,b=0,c=0,d=0]=step.values;
@@ -669,7 +672,8 @@ function executeSteps(source:Bytes,width:number,height:number,steps:EffectStep[]
     const blended=filtered instanceof Uint8ClampedArray?filtered:new Uint8ClampedArray(result.length),strength=step.strength/100;
     for(let i=0;i<blended.length;i+=4){
       const p=i/4,clipMask=step.mask?.enabled?samplePixelMask(step.mask,p%width+.5,Math.floor(p/width)+.5)/255:1;
-      const w=strength*Math.min(clipMask,mask?byte(mask,p)/255:1),oldA=byte(result,i+3),newA=byte(filtered,i+3);
+      const coverage=mask?byte(mask,p)/255:1;
+      const w=strength*(combined?(coverage?Math.min(clipMask/coverage,1):0):Math.min(clipMask,coverage)),oldA=byte(result,i+3),newA=byte(filtered,i+3);
       if(w===0||alphaLocked&&oldA===0){for(let c=0;c<4;c++)blended[i+c]=result[i+c]!;continue;}
       const amount=alphaLocked?w:((1-w)*oldA+w*newA)>0?w*newA/((1-w)*oldA+w*newA):0;
       for(let k=0;k<3;k++){
@@ -681,6 +685,15 @@ function executeSteps(source:Bytes,width:number,height:number,steps:EffectStep[]
       blended[i+3]=alphaLocked?oldA:oldA*(1-w)+newA*w;
     }
     result=blended;
+  }
+  if(combined&&mask&&result!==source){
+    for(let p=0;p<mask.length;p++){
+      const coverage=mask[p]!/255;
+      if(!coverage||coverage===1)continue;
+      const i=p*4,base=source[i+3]!*(1-coverage),added=result[i+3]!*coverage,total=base+added;
+      if(total)for(let c=0;c<3;c++)result[i+c]=(source[i+c]!*base+result[i+c]!*added)/total;
+      result[i+3]=total;
+    }
   }
   return result!==source&&result instanceof Uint8ClampedArray?result:new Uint8ClampedArray(result);
 }

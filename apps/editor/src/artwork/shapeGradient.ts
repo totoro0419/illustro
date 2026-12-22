@@ -525,7 +525,12 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         content.kind==='path'?output.value as 'vector'|'raster':'vector');
       status.textContent=content.kind==='path'&&output.value==='raster'
         ?'画像として反映しました。ブラシや消しゴムで編集できます。':'作品に反映しました。';
-  },status);
+  },status,()=>discardShape());
+  function discardShape(){
+      draft.cancel();stopHandles();
+      ++previewId;editing=undefined;editingMask=null;points=[];draftDrawing=undefined;draftMask=null;
+      preview.hidden=true;panel.open=false;status.textContent='変更を取り消しました。';
+  }
   function stopHandles(){
     const wasEditing=editingHandles;
     editingHandles=false;
@@ -912,11 +917,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     },status),
     button('編集点を動かす',()=>editOnCanvas(true),status),
     toolConfirmation(button('確定',async()=>{if(editingHandles)draft.mark();await draft.finish();stopHandles();},status),'apply'),
-    toolConfirmation(button('取消',()=>{
-      draft.cancel();stopHandles();
-      ++previewId;editing=undefined;editingMask=null;points=[];draftDrawing=undefined;draftMask=null;
-      preview.hidden=true;panel.open=false;status.textContent='変更を取り消しました。';
-    },status),'cancel')
+    toolConfirmation(button('取消',discardShape,status),'cancel')
   );
   stopsArea.addEventListener('input',()=>draft.mark());
   stopsArea.addEventListener('change',()=>draft.mark());

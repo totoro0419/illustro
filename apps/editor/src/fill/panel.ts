@@ -35,7 +35,7 @@ type Candidate={captured?:FillSettings;intent?:FillIntent;zoom?:number;source:Fi
 type Entry={id:LayerId;name:string;data:LineRegions};
 
 export function installFillPanel(host:HTMLElement,api:{
-  imageKind:()=>string|undefined;extractInk:()=>Promise<void>;
+  selection:()=>MaskData|null;imageKind:()=>string|undefined;extractInk:()=>Promise<void>;
   onContextChanged?:()=>void;
   drawing:()=>BrushSurface|null;color:()=>string;documentId:()=>string;targetId:()=>string;targetName:()=>string;
   selectTargetForQueuedFill:(id:string)=>void;
@@ -745,7 +745,7 @@ export function installFillPanel(host:HTMLElement,api:{
   const retryShape=document.createElement('button');
   retryShape.type='button';retryShape.hidden=true;retryShape.textContent='投げ縄で塗る';
   function clearRetry(){retryShape.hidden=true;retryShape.onclick=null;}
-  const directQueue:{intent:FillIntent;options:FillSettings;points:Point[];prepared:FillCapture|undefined}[]=[];
+  const directQueue:{selection:MaskData|null;intent:FillIntent;options:FillSettings;points:Point[];prepared:FillCapture|undefined}[]=[];
   let directRunning=false,directSession:string|null=null,directGeneration=0,directTargetId:string|null=null;
   // A queued fill belongs to one work, one selected layer and one exact set of options.
   const directIdentity=()=>JSON.stringify([api.documentId(),api.targetId(),method.value,
@@ -769,6 +769,11 @@ export function installFillPanel(host:HTMLElement,api:{
           dropQueuedFills('塗り先または設定が変わったため、待機中の塗りを取り消しました。');break;
         }
         const queued=directQueue.shift()!,{points,prepared}=queued,expected=directSession;
+        if(queued.selection!==api.selection()){
+          output.textContent='選択範囲が変わったため、以前の範囲への塗りを見送りました。';
+          if(!directQueue.length){directSession=null;break;}
+          continue;
+        }
         output.textContent='塗り処理中・残り'+(directQueue.length+1)+'件';
         await fill(points,false,prepared,()=>directGeneration===generation&&directIdentity()===expected,queued);
         if(directGeneration!==generation||directIdentity()!==expected){
@@ -785,7 +790,7 @@ export function installFillPanel(host:HTMLElement,api:{
                 output.textContent='塗り先が変わりました。囲い直してください。';return;
               }
               directSession=expected;directTargetId=api.targetId();
-              directQueue.push({points,prepared:source,intent:'lasso',options:{...queued.options,
+              directQueue.push({selection:queued.selection,points,prepared:source,intent:'lasso',options:{...queued.options,
                 method:'lasso',gap:0,autoGap:false,closedOnly:false,condition:'all'}});
               void processDirectQueue();
             };
@@ -824,7 +829,7 @@ export function installFillPanel(host:HTMLElement,api:{
     directSession??=identity;
     directTargetId??=api.targetId();
     const options=gestureOptions(interpretFill(points,intent,api.drawing()?.viewState?.zoom??1),intent);
-    directQueue.push({points:[...points],prepared,intent,options});
+    directQueue.push({selection:api.selection(),points:[...points],prepared,intent,options});
     output.textContent='塗り処理中・残り'+directQueue.length+'件';
     if(!directRunning)void processDirectQueue();
   }
@@ -1169,7 +1174,7 @@ export function installFillPanel(host:HTMLElement,api:{
     if(condition.value==='color'&&/^#[0-9a-f]{6}$/i.test(api.color()))matchColor.value=api.color();
   });
   const updatePreview=()=>{
-    if(!candidate)return;
+    if(directRunning||!candidate)return;
     void refreshCandidate().catch(error=>{
       if(!(error instanceof Error&&error.name==='AbortError'))
         output.textContent=error instanceof Error?error.message:String(error);
@@ -1260,7 +1265,7 @@ export function installFillPanel(host:HTMLElement,api:{
   const swatch=document.createElement('button');
   swatch.type='button';swatch.title=swatch.ariaLabel='塗る色を変更';
   swatch.style.cssText='min-width:34px;min-height:32px;border:1px solid #8888;border-radius:50%;background:var(--current-paint-color,#333)';
-  swatch.onclick=()=>document.getElementById('colorPage')?.click();
+  swatch.onclick=()=>(document.getElementById('studioColor')??document.getElementById('colorPage'))?.click();
   const more=toolDetails(panel,'隙間・参照・線画の解析',advanced);
   advanced.open=true;advancedTitle.hidden=true;
   startFill.textContent='塗る';stopCanvasAction.textContent='終了';

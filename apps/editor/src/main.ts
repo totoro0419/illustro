@@ -1525,8 +1525,11 @@ const renderLayers=()=>{
     if(!entries.length)list.textContent=selectedLayer.implicitRaster?'ひと筆描くとレイヤーができます。':'一致するレイヤーがありません。';
   }
   }
+  const limitBatch=document.getElementById('limitBatch');
+  if(limitBatch)limitBatch.hidden=true;
   if(layerBatchIds.size){
     const outside=layerBatchIds.size-listedBatch().size;
+    if(limitBatch)limitBatch.hidden=!outside;
     if(outside)byId('layerBatchCount').textContent=layerBatchIds.size+'枚を選択（一覧外 '+outside+'枚）';
   }
   scheduleLayerDrawingThumbnail();
@@ -1681,9 +1684,26 @@ async function batchTargets(){
 }
 const batchTransform=document.createElement('button');
 batchTransform.id='batchTransform';batchTransform.type='button';batchTransform.textContent='まとめて移動';
-byId('layerBatchActions').prepend(batchTransform);
-batchTransform.onclick=()=>{
+const limitBatch=document.createElement('button');
+limitBatch.type='button';limitBatch.id='limitBatch';limitBatch.hidden=true;
+limitBatch.textContent='一覧内だけに絞る';
+limitBatch.onclick=()=>{
+  const shown=listedBatch();
+  for(const id of layerBatchIds)if(!shown.has(id))layerBatchIds.delete(id);
+  layerBatchAnchor=null;renderLayers();
+};
+byId('layerBatchActions').prepend(limitBatch,batchTransform);
+batchTransform.onclick=async()=>{
   if(layerBatchIds.size<2)return;
+  if(c06Selection?.active()){
+    const doc=controller.document,head=doc.head;
+    const target=await appChoose('移動する対象を選んでください。',[
+      {value:'layers',label:'選択した'+layerBatchIds.size+'枚全体'},
+      {value:'area',label:'描画先の選択範囲だけ'}
+    ]);
+    if(!target||doc!==controller.document||head!==doc.head)return;
+    if(target==='area'){studioCommand('move');return;}
+  }
   leaveCanvasTool();reflectRailTool();
   shellUi.openBox('documentBox');
   const host=byId('documentBoxBody');
@@ -4619,9 +4639,16 @@ async function openWork(id:string):Promise<boolean>{
     catch(error){
       showStorageError(error);
       const version=loaded.fallback?'前の正常な保存':'読み込めた保存内容';
+      let preview:HTMLElement|undefined;
+      try{
+        const scene=captureExport(loaded.opened.document);
+        const scale=Math.min(1,680/scene.width,540/scene.height);
+        const w=Math.max(1,Math.round(scene.width*scale)),h=Math.max(1,Math.round(scene.height*scale));
+        preview=artworkComparison(w,h,[{label:version+'（閲覧のみ）',pixels:await artworkPreviewPixels(scene,w,h)}]);
+      }catch{/* A missing preview must not prevent export of the verified document. */}
       const choice=await appChoose('編集を開始できません。'+version+'をレイヤー付きで書き出せます。',[
         {value:'export',label:'作品ファイルに救出'},{value:'back',label:'ホームへ戻る'}
-      ]);
+      ],preview);
       if(choice==='export'){
         await persistence.exportLoadedWork(loaded.opened);
         homeUi?.notify('ダウンロードを開始しました。保存先で作品ファイルを確認してください。');
@@ -6083,6 +6110,7 @@ async function collectFillMask(mask:LayerMask,width:number,height:number,valid:(
   return {width,height,alpha};
 }
 fillPanel=installFillPanel(byId('documentBoxBody'),{
+  selection:()=>c06Selection?.active()??null,
   onContextChanged:updateContextBar,
   drawing:()=>documentReady?surface:null,
   color:()=>hex(foreground.current),
@@ -6364,6 +6392,7 @@ function lastRasterFilter(artwork:CoreDocument,id:LayerId){
   return {source,steps:recipe,mask:decoded};
 }
 const rasterEffectPanel=installRasterEffects(byId('effectsBoxBody'),{
+  asAdjustment:step=>adjustmentPanel.fromEffect(step),
   preview:image=>surface?.showArtworkPreview(image,false,controller.selectedLayerId,controller.selectedLayer.opacity),
   selectionMask:()=>{
     const selection=c06Selection?.active();
@@ -6388,13 +6417,19 @@ const rasterEffectPanel=installRasterEffects(byId('effectsBoxBody'),{
     if(!pixels)throw Error('対象レイヤーの画素を取得できませんでした。');
     if(!valid())throw Error('選んだレイヤーや範囲が変更されました。');
     return {source:pixels,width,height,mask:mask?.alpha??null,alphaLocked:!!layer.alphaLocked,name:layer.name,
-      steps:saved?.steps??[],valid,apply:async(result,steps)=>withClipboardAccess(async()=>{
+      steps:saved?.steps??[],valid,apply:async(result,steps,backup)=>withClipboardAccess(async()=>{
         if(!valid())throw Error('効果の適用先が変わりました。');
+        const before=backup&&source!==head?(await drawing.captureDocumentLayers(new Set([layer.id]))).get(layer.id):pixels;
+        if(!valid()||!before)throw Error('適用前の画像を取得できません。');
         const tx=artwork.begin('レイヤーのフィルター');
         const savedMask=saved?.mask??(mask?selectionAsLayerMask(mask):null);
         tx.replaceLayerRaster(layer.id,result,source,undefined,undefined,{version:1,steps,mask:savedMask});
+        if(backup){
+          const id=tx.addRasterSnapshotAbove(layer.id,before,layer.name.slice(0,4050)+'（効果の前）',true);
+          tx.setLayerVisibility(id,false);
+        }
         controller.lastPersistenceHandoff=tx.commit().persistence;
-        if(source===head){
+        if(!backup&&source===head){
           const delta=fillTiles(pixels,result,width,height);
           if(delta)drawing.rememberRasterChange(head,artwork.head,layer.surface.descriptor.surfaceId,delta);
         }

@@ -167,7 +167,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     const current=draft;if(!current)return;
     await current.apply(data());
     if(draft===current){close();status.textContent='色の調整を作品に反映しました。';}
-  },status);
+  },status,()=>close());
   let frame=0,loading:AbortController|undefined;
   const changed=()=>{session.mark();if(!frame)frame=requestAnimationFrame(()=>{frame=0;refresh();});};
   const positionAt=(event:PointerEvent)=>{

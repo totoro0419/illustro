@@ -89,3 +89,10 @@ describe('FX-125 D-015 connected speck removal',()=>{
     expect(large.some(Boolean)).toBe(false);
   });
 });
+
+it('applies the common feather once across the whole recipe',()=>{
+  const input=Uint8Array.of(18,54,180,255,72,45,191,255);
+  const invert=newEffect('invert');
+  const result=applyRasterEffects(input,2,1,[invert,invert],Uint8Array.of(128,0));
+  expect([...result]).toEqual([18,54,180,255,72,45,191,255]);
+});

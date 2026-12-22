@@ -24,9 +24,11 @@ export function openLayerBatch(artwork:CoreDocument,selected:ReadonlySet<LayerId
     if(current)return;
     clearUrls();rows=[];list.replaceChildren();
     const names=new Set<string>(),kind=format.value as ImageFormat;
+    let excluded=0;
     for(const id of root.rootLayerIds){
       const layer=root.getLayer(id);
-      if(!(scope.value==='selection'?selected.has(id):root.isLayerVisible(id))||layer.blend?.gradientMap||layer.blend?.adjustment)continue;
+      if(!(scope.value==='selection'?selected.has(id):root.isLayerVisible(id)))continue;
+      if(layer.blend?.gradientMap||layer.blend?.adjustment){excluded++;continue;}
       const descriptor=frozen.layers.find(item=>item.surfaceId===layer.surface.descriptor.surfaceId)!;
       const {clipSurfaceId:_clip,isolation:_group,blend:_blend,...source}=descriptor;
       const scene={...frozen,layers:[{...source,visible:true}],basePixels:frozen.basePixels?.filter(item=>item.surfaceId===source.surfaceId)??[],
@@ -42,6 +44,7 @@ export function openLayerBatch(artwork:CoreDocument,selected:ReadonlySet<LayerId
       item.append(name,' ',result,' ',link,image);list.append(item);
       rows.push({scene,name,image,status:result,link});
     }
+    note.textContent=excluded?'調整レイヤー '+excluded+'枚を除外しました。下の絵に作用するため、単独の画像にはできません。作品全体の書き出しで反映できます。':'開始時点の作品から各レイヤーの画像を作ります。';
     status.textContent=rows.length?rows.length+'枚を出力できます。':'書き出せるレイヤーがありません。';
   }
   async function process(preview:boolean){

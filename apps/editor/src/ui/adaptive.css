@@ -391,3 +391,14 @@ body.studio #app #documentBoxBody .selection-combine{display:block;min-width:0;f
 body.studio #app #documentBoxBody #selectionOperations{display:flex;gap:0}
 body.studio #app #documentBoxBody #selectionOperations [aria-pressed=true]{color:var(--a-focus);background:var(--a-accent-soft)}
 body.studio #app #documentBoxBody [data-tool-panel=transform]:not([data-transform-active]) .transform-active-only{display:none}
+
+/* Keep the active tool's actions reachable while browsing a phone sheet. */
+@media (max-width:679px) and (min-height:501px){
+ body.studio.workspace-sheet:not(.illustro-focus-mode) #app:has(>.drawing-controls.studio-alternate) #rightDock.open{
+   bottom:var(--bottom);max-height:calc(100dvh - var(--top) - var(--bottom))
+ }
+ body.studio.workspace-sheet:not(.illustro-focus-mode) #app:has(#draftChoice:not([hidden])) #rightDock.open{
+   max-height:calc(100dvh - var(--top) - var(--bottom) - 54px)
+ }
+ body.studio.workspace-sheet #app:has(#rightDock.open) #draftChoice:not([hidden]){top:4px;bottom:auto}
+}

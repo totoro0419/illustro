@@ -1,5 +1,5 @@
-// An edit keeps a single draft through slider and keyboard input. Commit it
-// once before another tool takes ownership. Escape/cancel discards the draft.
+// A visible draft stays pending while browsing settings. Explicit apply or
+// cancel resolves it before a conflicting tool takes ownership.
 let current:(()=>Promise<void>)|undefined;
 const previews=new WeakMap<()=>Promise<void>,()=>void>();
 export function hasDraftPreview(){return !!current&&previews.has(current);}
@@ -23,7 +23,7 @@ export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,stat
  if(discard)previews.set(finish,discard);
  const mark=()=>{const fresh=current!==finish;dirty=true;current=finish;if(fresh&&discard)changed();};
  const cancel=()=>{dirty=false;if(current===finish){current=undefined;if(discard)changed();}};
- panel.addEventListener('toggle',()=>{if(!panel.open&&dirty)void finish().catch(()=>{panel.open=true;});});
+ panel.addEventListener('toggle',()=>{if(!panel.open&&dirty&&!discard)void finish().catch(()=>{panel.open=true;});});
  // A drag starts saving on pointer-up, before the next toolbar click.
  // Keep the same navigation barrier as a save initiated by a tool change.
  const finishDrag=(onFailure:()=>void)=>{
@@ -35,12 +35,35 @@ export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,stat
  return {mark,cancel,finish,finishDrag,dirty:()=>dirty};
 }
 export function installEditSessions(){
+ const bar=document.createElement('div');
+ bar.id='draftChoice';bar.hidden=true;bar.setAttribute('role','group');bar.ariaLabel='プレビューの操作';
+ const hint=document.createElement('span'),apply=document.createElement('button'),cancel=document.createElement('button');
+ apply.type=cancel.type='button';apply.textContent='適用';cancel.textContent='取消';
+ bar.append(hint,apply,cancel);document.getElementById('canvasArea')!.append(bar);
+ let queued:HTMLElement|null=null;
+ const reflect=()=>{queued=null;bar.hidden=!hasDraftPreview();hint.textContent='プレビュー';};
+ const resume=(target:HTMLElement|null)=>{
+   if(target?.isConnected&&!current)target.click();
+ };
+ document.addEventListener('illustro-draft-change',reflect);
+ cancel.onclick=()=>{const target=queued;if(cancelDraftPreview())resume(target);};
+ apply.onclick=()=>{
+   if(!current||finishing)return;
+   const save=current,target=queued;
+   finishing=save().then(()=>{finishing=undefined;resume(target);}).catch(error=>{hint.textContent=error instanceof Error?error.message:'適用できません。';}).finally(()=>{finishing=undefined;});
+ };
  document.addEventListener('click',event=>{
    if(!(event.target instanceof Element)||(!current&&!finishing)||event.target.closest('dialog'))return;
-   const target=event.target.closest<HTMLElement>('[data-action-id],#paint,#erase,#smartFill,#selection,#selectionClear,#shapes,#rulers,#move,#transform,#smudge,#eyedropper,#studioEffects,#exportImage,#saveCopy,#addLayerPage,[data-command],#studioLayerTarget,#studioBrush,#studioExport,#studioDismiss,#studioBack,#undo,#redo,#layerPageList button,#addLayer,#save,#home,#rightDock>.workspace-tabs button,#studioTarget button,.workspace-details-pane>header button,#effectsBoxBody>details:not([open])>summary');
+   const target=event.target.closest<HTMLElement>('[data-action-id],#paint,#erase,#smartFill,#selection,#selectionClear,#shapes,#rulers,#move,#transform,#smudge,#eyedropper,#studioEffects,#exportImage,#saveCopy,#addLayerPage,[data-command],#studioLayerTarget,#studioBrush,#studioExport,#studioDismiss,#studioBack,#undo,#redo,#layerPageList button,#layerBatchActions button,#duplicateLayer,#deleteLayer,#addLayer,#save,#home,#rightDock>.workspace-tabs button,#studioTarget button,.workspace-details-pane>header button,#effectsBoxBody>details:not([open])>summary');
    // Navigating back to the tool must not commit the draft or drop its handles.
    if(!target||target.closest('.workspace-details-pane:has(>.tool-options) .workspace-detail-back'))return;
-   if(hasDraftPreview()&&target.closest('#undo,#compactUndo,#redo,#compactRedo'))return;
+   if(hasDraftPreview()){
+     if(target.closest('#undo,#compactUndo,#redo,#compactRedo,#studioLayerTarget,#studioBrush,#studioDismiss,#studioBack,#colorPage,#layer,#rightDock>.workspace-tabs button,.workspace-details-pane>header button'))return;
+     event.preventDefault();event.stopImmediatePropagation();
+     queued=target.matches('#paint,#erase,#smartFill,#selection,#shapes,#rulers,#move,#transform,#smudge,#eyedropper,#studioEffects')?target:null;
+     hint.textContent=queued?'適用か取消で切替':'先に適用か取消を選択';
+     return;
+   }
    event.preventDefault();event.stopImmediatePropagation();
    if(finishing){
      void finishing.then(()=>{if(!current&&target.isConnected)target.click();});
