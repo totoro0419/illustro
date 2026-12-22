@@ -61,7 +61,23 @@ export const toneEffects={
   emboss:{id:'FX-136',label:'エンボス',parameters:[number('光の角度（°）',-180,180,45),number('距離（px）',1,24,2),number('深さ（%）',0,300,100),flag('元の色を残す')]},
 
 } as const satisfies Record<string,EffectDefinition>;
-export const rasterEffects={...neighborhoodEffects,...toneEffects};
+const center=[number('中心 X（%）',0,100,50),number('中心 Y（%）',0,100,50)];
+const direction=number('方向（°）',-180,180,-45);
+const light=number('明るさの境界',0,254,165);
+const ink=[number('幅（px）',1,32,1),flag('白地の暗い線')];
+export const finishingEffects={
+  bloom:{id:'FX-137',label:'ブルーム',parameters:[number('光の強さ（%）',0,300,135),number('広がり（px）',1,256,36),light]},
+  fringe:{id:'FX-138',label:'色収差',parameters:[number('ずれ（px）',0,96,5),number('角度（°）',-180,180,0),...center,flag('放射状',1)]},
+  rays:{id:'FX-139',label:'光芒',parameters:[number('長さ（%）',0,100,55),number('強さ（%）',0,300,145),light,...center]},
+  bokeh:{id:'FX-140',label:'玉ぼけ',parameters:[number('半径（px）',1,192,28),light,number('密度（%）',1,100,60)]},
+  vignette:{id:'FX-141',label:'周辺減光',parameters:[number('強さ（%）',0,100,65),number('開始位置（%）',0,99,32),...center]},
+  glitch:{id:'FX-142',label:'グリッチ',parameters:[number('ずれ（px）',0,256,28),number('帯の幅（px）',1,96,7),number('頻度（%）',0,100,35),number('模様の番号',0,65535,1)]},
+  rimLight:{id:'FX-143',label:'逆光',parameters:[direction,color('光の色',0xffdc95),number('幅（px）',1,96,8)]},
+  aerial:{id:'FX-144',label:'空気遠近',parameters:[number('方向（°）',-180,180,-90),number('開始位置（%）',0,99,15),color('空気の色',0xc9def4),number('濃度（%）',0,100,70)]},
+  thicken:{id:'FX-145',label:'太線化',parameters:ink},
+  thin:{id:'FX-146',label:'細線化',parameters:ink},
+} as const satisfies Record<string,EffectDefinition>;
+export const rasterEffects={...neighborhoodEffects,...toneEffects,...finishingEffects};
 export type RasterEffect=keyof typeof rasterEffects;
 export const effectBlends=['normal','multiply','screen','difference'] as const;
 export type EffectBlend=typeof effectBlends[number];

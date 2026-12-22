@@ -194,12 +194,30 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     track.querySelector<HTMLElement>('[aria-pressed=true]')!.style.left=at*100+'%';changed();
   };
   track.onlostpointercapture=()=>{drag=null;renderStops();};
-  const presets=document.createElement('div');presets.className='box-actions';
-  for(const [label,colors] of [['夕暮れ',['#232037','#b55352','#fff0ac']],['寒色',['#142241','#5484af','#f1fbff']],['白黒',['#000000','#ffffff']]] as const){
-    presets.append(button(label,()=>{
+  const presets=document.createElement('div');presets.className='map-presets';
+  const ramps={
+    白黒:'000000 ffffff',反転:'ffffff 000000',セピア:'211713 926445 ffefd2',青灰:'111b2b 627e93 dce7f1',
+    朝焼け:'20183c 754978 ff9680 fff3b5',夕焼け:'26152f 9b3643 f57636 ffe59a',
+    琥珀:'211510 75421d e59834 fff5c2',暖炉:'120f1b 611923 da5420 ffd79a',
+    月夜:'070d20 1c3159 5681a8 f3f4d2',深海:'040924 063368 018a99 d7fff4',
+    冬空:'15233e 6c8ec8 c5e1fd fffaf8',青い影:'0a1050 304aa3 9bacd2 fff5e2',
+    紫霞:'251538 75459b d2a4ca fff3dc',夢色:'513c77 c68cca ffc7d6 fffada',
+    オーロラ:'080c28 342069 118d82 7fffe2 ffffd8',星明かり:'08071d 231956 6973b0 fff3ad',
+    青橙:'08202d 146171 c88351 fff0c0',退色フィルム:'303239 7d7171 cba186 ffe9c0',
+    重厚:'050c15 222d36 7e634f e5c794',低彩度:'25252c 777779 c2bcb4 f4f0e7',
+    柔らかな肌:'552f44 b56e6c f6b8a0 fff2df',暖かな肌:'471c25 a64e36 f19765 ffe4b6',
+    透明感:'392e5e a282ae edc8c9 fffbee',血色:'531427 b13149 f5847f ffe0bf',
+    夕暮れ:'232037 b55352 fff0ac',寒色:'142241 5484af f1fbff'
+  };
+  for(const [label,hex] of Object.entries(ramps)){
+    const colors=hex.split(' ').map(v=>'#'+v);
+    const item=button(label,()=>{
       stops=colors.map((color,i)=>({color,at:i/(colors.length-1),midpoint:.5,opacity:1}));
+      for(const child of presets.children)child.ariaPressed=String(child===item);
       selectedStop=0;renderStops();changed();
-    },status));
+    },status);
+    const strip=document.createElement('span');strip.style.background='linear-gradient(90deg,'+colors.join(',')+')';
+    item.prepend(strip);presets.append(item);
   }
 
   function renderStops(){

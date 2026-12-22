@@ -4,3 +4,8 @@
 .raster-effect-comparison:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .raster-effect-comparison figure { margin:0; }
 .raster-effect-comparison canvas { max-width:100%; height:auto; background:repeating-conic-gradient(#ddd 0% 25%,#fff 0% 50%) 0 0/12px 12px; }
+.raster-effects .fx-gallery,.gradient-map-editor .map-presets{display:flex;gap:6px;max-width:100%;min-width:0;overflow-x:auto;padding:4px 0;scrollbar-width:thin;}
+.raster-effects .fx-gallery>button,.gradient-map-editor .map-presets>button{display:flex;flex:none;flex-direction:column;align-items:center;gap:4px;min-width:72px;height:auto;min-height:40px;padding:5px;font-size:12px;}
+.raster-effects .fx-gallery>button[aria-pressed=true],.gradient-map-editor .map-presets>button[aria-pressed=true]{box-shadow:inset 0 -3px var(--a-accent,currentColor)}
+.fx-gallery canvas,.map-presets span{border-radius:5px}
+.map-presets span{display:block;width:66px;height:14px}

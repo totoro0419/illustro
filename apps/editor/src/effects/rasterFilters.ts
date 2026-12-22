@@ -1,3 +1,4 @@
+import {finish} from './finish';
 import {gaussianRows} from './gaussian';
 import {samplePixelMask} from '@illustro/brush-rt';
 import {curveFromLegacy,curveTable} from './toneCurve';
@@ -548,7 +549,8 @@ const domains={
   selective:'point',invert:'point',posterize:'coordinate',threshold:'point',lut:'point',
   mosaic:'coordinate',offset:'coordinate',displace:'coordinate',halftone:'coordinate',
   edges:'local',recolor:'point',outline:'local',shadow:'local',glow:'local',
-  overlay:'coordinate',emboss:'local'
+  overlay:'coordinate',emboss:'local',bloom:'global',fringe:'coordinate',rays:'global',bokeh:'global',
+  vignette:'coordinate',glitch:'coordinate',rimLight:'local',aerial:'coordinate',thicken:'local',thin:'local'
 } as const satisfies Record<RasterEffect,'point'|'local'|'coordinate'|'global'>;
 
 export function effectSupport(step:EffectStep){
@@ -559,7 +561,7 @@ export function effectSupport(step:EffectStep){
     case 'gaussian':case 'highPass':case 'outline':case 'glow':return a;
     case 'shadow':return Math.max(Math.abs(a),Math.abs(b))+c;
     case 'median':return c?Infinity:a;
-    case 'edges':return 1;
+    case 'edges':return 1;case 'thin':case 'thicken':return a;case 'rimLight':return c;
     case 'emboss':return b;
     case 'sharpen':case 'unsharp':return b;
     default:return Infinity;
@@ -661,6 +663,8 @@ function executeSteps(source:Bytes,width:number,height:number,steps:EffectStep[]
       case 'halftone':case 'overlay':filtered=patternFilter(result,width,height,step);break;
       case 'outline':case 'glow':case 'shadow':filtered=alphaStyle(result,width,height,step);break;
       case 'edges':filtered=edgeFilter(result,width,height,step);break;
+      case 'bloom':case 'fringe':case 'rays':case 'bokeh':case 'vignette':case 'glitch':
+      case 'rimLight':case 'aerial':case 'thicken':case 'thin':filtered=finish(result,width,height,step);break;
       case 'emboss':filtered=emboss(result,width,height,step);break;
       case 'lut':filtered=step.resource?.kind==='colorTable'?applyColorTable(result,step.resource):result;break;
       case 'displace':filtered=step.resource?.kind==='displacement'?applyDisplacement(result,width,height,step.resource,a,b,c,!!d):result;break;

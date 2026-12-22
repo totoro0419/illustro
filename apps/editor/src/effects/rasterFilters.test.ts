@@ -96,3 +96,25 @@ it('applies the common feather once across the whole recipe',()=>{
   const result=applyRasterEffects(input,2,1,[invert,invert],Uint8Array.of(128,0));
   expect([...result]).toEqual([18,54,180,255,72,45,191,255]);
 });
+
+describe('illustration finishing',()=>{
+  it('dilates and erodes coloured strokes without introducing black fringes',()=>{
+    const image=new Uint8Array(5*5*4);
+    image.set([230,77,180,170],48);
+    const fat=applyRasterEffects(image,5,5,[newEffect('thicken')],null);
+    expect([...fat.slice(24,28)]).toEqual([230,77,180,170]);
+    const thin=applyRasterEffects(fat,5,5,[newEffect('thin')],null);
+    expect(thin.filter((_,i)=>i%4===3)).toEqual(new Uint8ClampedArray(image.filter((_,i)=>i%4===3)));
+  });
+  it('renders all ten effects deterministically and protects unselected pixels',()=>{
+    const src=new Uint8Array(72*48*4);
+    for(let p=0;p<72*48;p++)src.set([p%256,p%227,p%182,p%17?255:0],p*4);
+    const mask=new Uint8Array(72*48).fill(255);mask[0]=0;
+    for(const id of ['bloom','fringe','rays','bokeh','vignette','glitch','rimLight','aerial','thicken','thin'] as const){
+      const result=applyRasterEffects(src,72,48,[newEffect(id)],mask);
+      expect(result.some((v,i)=>v!==src[i]),id).toBe(true);
+      expect([...result.slice(0,4)]).toEqual([...src.slice(0,4)]);
+      expect(result).toEqual(applyRasterEffects(src,72,48,[newEffect(id)],mask));
+    }
+  });
+});
