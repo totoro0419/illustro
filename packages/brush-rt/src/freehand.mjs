@@ -3,8 +3,10 @@ const clamp = (value, minimum = 0, maximum = 1) => Math.max(minimum, Math.min(ma
 // Operate in screen pixels so the same hand movement gets the same correction
 // at different zoom levels. Keep the original timestamps and brush sensors.
 export class FreehandPath {
-  constructor(scale, constant, fast, speedMode, strong = false, distance = false) {
+  constructor(scale, constant, fast, speedMode, strong = false, distance = false, studio = false) {
     this.distance = distance;
+    this.studio = studio;
+    this.runLength = 0;
     this.recent = strong ? [] : null;
     this.scale = scale;
     this.constant = constant;
@@ -37,6 +39,21 @@ export class FreehandPath {
     const corner = shorterMove >= (steadyApproach ? .45 : 7) &&
       (last.dx * dx + last.dy * dy) * scale * scale < .65 * last.length * length;
     this.corner = corner;
+    if(this.studio){
+      // Stroke-start travel and travel since the last intentional turn are in
+      // screen pixels. Reduce spatial lag on tiny marks without resetting the
+      // slow-motion filter on repeated small reversals.
+      this.runLength = corner ? 0 : Math.min(18,this.runLength+length);
+      if(dt>100){
+        this.vx=this.vy=this.activity=this.runLength=0;
+        this.motion=undefined;
+        this.x=this.trendX=point.x;
+        this.y=this.trendY=point.y;
+        this.corner=true;
+        if(this.recent)this.recent.length=0;
+        return point;
+      }
+    }
 
     const velocityWeight = last && !corner ? -Math.expm1(-dt / 28) : 1;
     this.vx += (dx * scale / dt - this.vx) * velocityWeight;
@@ -72,7 +89,18 @@ export class FreehandPath {
       offsetX -= overshoot * ux;
       offsetY -= overshoot * uy;
     }
-    const bound = strength * (9 - 4 * pace);
+    let bound = strength * (9 - 4 * pace);
+    if(this.studio) {
+      const alignment=travelSpeed/Math.max(.001,this.activity);
+      // Permit stronger smoothing across the path than along it. Catch up
+      // gently on a clean approach, never extrapolate beyond a contact.
+      if(alignment>.8&&travelSpeed>.035){
+        const ux=this.vx/travelSpeed,uy=this.vy/travelSpeed;
+        const advance=(offsetX*ux+offsetY*uy)*clamp((alignment-.8)*4)*(.5+.5*pace);
+        offsetX-=advance*ux;offsetY-=advance*uy;
+      }
+      bound=Math.min(bound,.42+this.runLength*.47);
+    }
     const limit = Math.min(1, bound / Math.max(1e-9, Math.hypot(offsetX, offsetY)));
     const x = point.x - offsetX * limit / scale, y = point.y - offsetY * limit / scale;
     // Only new strokes opt in. Average recent estimates during alternating
@@ -87,7 +115,7 @@ export class FreehandPath {
         for (const p of history) { ax += p.x-x; ay += p.y-y; }
         const gain = Math.min(amount / history.length, 4 / (scale * Math.max(1e-9,Math.hypot(ax,ay))));
         const nx = x+ax*gain, ny = y+ay*gain;
-        if (Math.hypot(nx-point.x,ny-point.y)*scale <= 9) return {...point,x:nx,y:ny};
+        if (Math.hypot(nx-point.x,ny-point.y)*scale <= (this.studio?bound:9)) return {...point,x:nx,y:ny};
       }
     }
     return {...point,x,y};

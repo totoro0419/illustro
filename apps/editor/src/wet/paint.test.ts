@@ -83,3 +83,21 @@ it('samples clone offsets from pixel centers under subpixel pointer jitter',()=>
   expect([...result.pixels.slice(at(5,4),at(5,4)+4)]).toEqual([12,34,56,255]);
  }
 });
+
+import {paintChunks} from './paint';
+import {wetPresets} from './presets';
+it('retains mixed colors, brush load and wet edges across chunks for all presets',()=>{
+ const run=job();
+ for(let y=0;y<area.height;y++)for(let x=0;x<5;x++)run.destination.pixels.set([28,94,196,255],at(x,y));
+ const results=new Set<string>();
+ for(const preset of wetPresets){
+   const test={...run,settings:{...preset.settings,size:6,color:[212,70,15]},points:[{x:2,y:3},{x:9,y:6}]};
+   const chunks=paintChunks(test,1);
+   let step=chunks.next();expect(step.done).toBe(false);
+   while(!step.done)step=chunks.next();
+   expect(step.value).toEqual(paintWet(test));
+   expect(step.value.changed).toBe(true);
+   results.add(String(step.value.pixels));
+ }
+ expect(results.size).toBe(wetPresets.length);
+});

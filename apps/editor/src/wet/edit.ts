@@ -26,7 +26,7 @@ export async function createWetPatch(artwork:CoreDocument,drawing:BrushSurface,l
   if(!bounds)return null;
   const area=separate||preview?bounds:tileAlignedArea(bounds,width,height,TILE*2);
   if(preview&&area.width*area.height>320000)return null;
-  if(area.width*area.height>4800000)throw Error('一度に処理する範囲が大きすぎます。線を分けてください。');
+  if(area.width*area.height>(repair?4800000:16777216))throw Error('一度に処理する範囲が大きすぎます。線を分けてください。');
   const cache=new Map<LayerId,Uint8Array>();
   async function read(id:LayerId,frame:Area):Promise<Patch>{
     stroke.signal.throwIfAborted();

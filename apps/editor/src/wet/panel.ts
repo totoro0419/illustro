@@ -1,3 +1,5 @@
+import {wetTrial} from './trial';
+import {wetPresets} from './presets';
 import {toolDetails} from '../ui/toolDetails';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {button,labelledField,numberField,selectField} from '../artwork/tools';
@@ -46,6 +48,11 @@ export function installWetTools(host:HTMLElement,api:{
   const pigmentInput=numberField(fine,'筆圧による顔料量の変化（%）',0,-100,100);
   const waterSpeed=numberField(fine,'速さによる水量の変化（%）',0,-100,100);
   const pigmentSpeed=numberField(fine,'速さによる顔料量の変化（%）',0,-100,100);
+  const pickup=numberField(fine,'下の色を拾う量（%）',30,0,100);
+  const retention=numberField(fine,'拾った色の保持（%）',50,0,100);
+  const load=numberField(fine,'絵の具の持ち（%）',100,0,100);
+  const flat=numberField(fine,'筆の平たさ（%）',0,0,100);
+  const fibres=numberField(fine,'毛束の強さ（%）',0,0,100);
   const dynamicsHint=document.createElement('small');
   dynamicsHint.textContent='0で固定。正の値は強く・速く描くほど増え、負の値は減ります。';
   fine.append(dynamicsHint);
@@ -61,7 +68,7 @@ export function installWetTools(host:HTMLElement,api:{
   const target=document.createElement('p');target.setAttribute('role','status');
   let anchor:{point:Point;documentId:string;layerId:string;layerName:string}|null=null,offset:Point|null=null;
   let cancelDrawing:(()=>void)|null=null,pending:AbortController|null=null,revision=0;
-  const fields=[size,strength,pigment,diffusion,edge,grain,paperScale,absorb,thickness,water,waterInput,pigmentInput,waterSpeed,pigmentSpeed];
+  const fields=[size,strength,pigment,diffusion,edge,grain,paperScale,absorb,thickness,water,waterInput,pigmentInput,waterSpeed,pigmentSpeed,pickup,retention,load,flat,fibres];
   const key='illustro.round2.wet.v1';
   function restorePreferences(raw:string|null){
     const saved=JSON.parse(raw??'null');
@@ -80,7 +87,7 @@ export function installWetTools(host:HTMLElement,api:{
   const selected=()=>mode.value as WetMode;
   function settings():WetSettings{
     if(fields.some(field=>!field.validity.valid||!field.value))throw Error('筆の設定を範囲内で指定してください。');
-    return {mode:selected(),size:size.valueAsNumber,strength:strength.valueAsNumber/100,pigment:pigment.valueAsNumber/100,
+    return {pickup:pickup.valueAsNumber/100,retention:retention.valueAsNumber/100,load:load.valueAsNumber/100,flat:flat.valueAsNumber/100,fibres:fibres.valueAsNumber/100,mode:selected(),size:size.valueAsNumber,strength:strength.valueAsNumber/100,pigment:pigment.valueAsNumber/100,
       diffusion:diffusion.valueAsNumber/100,edge:edge.valueAsNumber/100,grain:grain.valueAsNumber/100,
       paperScale:paperScale.valueAsNumber,absorb:absorb.valueAsNumber/100,thickness:thickness.valueAsNumber/100,water:water.valueAsNumber/100,waterInput:waterInput.valueAsNumber/100,waterSpeed:waterSpeed.valueAsNumber/100,
       pigmentInput:pigmentInput.valueAsNumber/100,pigmentSpeed:pigmentSpeed.valueAsNumber/100,color:api.color()};
@@ -102,10 +109,15 @@ export function installWetTools(host:HTMLElement,api:{
     sourceLayer.parentElement!.hidden=reference.value!=='layer'||!allowsLayer;
     const ref=reference.value==='merged'?'表示中の全レイヤー':reference.value==='layer'?sourceLayer.selectedOptions[0]?.textContent??'なし':anchor?.layerName??context?.layerName??'なし';
     const paintMode=selected(),repair=needsSource(paintMode);
-    advanced.hidden=repair;
+    advanced.hidden=repair;trial.root.hidden=repair;
     if(repair&&edge.parentElement!.parentElement!==options)options.append(edge.parentElement!);
     else if(!repair&&edge.parentElement!.parentElement!==fine)fine.prepend(edge.parentElement!);
-    edge.parentElement!.hidden=false;
+    edge.parentElement!.hidden=!repair&&paintMode!=='water';
+    diffusion.parentElement!.hidden=paintMode!=='water'&&paintMode!=='blur';
+    thickness.parentElement!.hidden=paintMode!=='oil';
+    for(const field of [grain,paperScale,absorb])field.parentElement!.hidden=!['water','oil','pastel'].includes(paintMode);
+    for(const field of [pickup,retention])field.parentElement!.hidden=paintMode==='blur';
+    load.parentElement!.hidden=!['water','oil','pastel','mix'].includes(paintMode);
     if(edge.parentElement!.firstChild?.nodeType===Node.TEXT_NODE)edge.parentElement!.firstChild.textContent=repair?'境界の硬さ（%）':'水彩のふち（%）';
     target.textContent='参照 '+ref+' ／ 描画先 '+(reference.value==='merged'?'専用レイヤー':separate.checked?'新規レイヤー':context?.layerName??'なし')+
       (anchor&&needsSource(paintMode)?' ／ 採取点 '+Math.floor(anchor.point.x)+', '+Math.floor(anchor.point.y):'')+
@@ -205,12 +217,16 @@ export function installWetTools(host:HTMLElement,api:{
       },
     });
   }
+  const trial=wetTrial(settings);
+  for(const field of fields)field.addEventListener('input',trial.update);
   const sourceButton=button('元を指定',()=>api.activate(()=>arm(true)),status);
   const start=button('キャンバスで使う',()=>api.activate(()=>arm()),status);
   const stop=button('筆を終了',()=>{leave();api.left();},status);
   const actions=document.createElement('div');actions.className='box-actions';actions.append(sourceButton,start,toolConfirmation(stop,'cancel'));
   for(const field of [mode,reference,sourceLayer,...fields,separate,aligned,selectedPatch])field.onchange=()=>{
+    if(field===mode)trial.baseline();else trial.update();
     if(field===reference)suspendedLayer=false;
+    if(field===mode&&needsSource(selected())){flat.value=fibres.value="0";}
     if(field===mode||field===reference||field===sourceLayer){offset=null;anchor=null;}
     try{localStorage.setItem(key,snapshot());}catch{/* the current tool still works */}
     describe();
@@ -218,13 +234,24 @@ export function installWetTools(host:HTMLElement,api:{
   };
   panel.append(summary,options,target,advanced,actions,status);
   host.append(panel);
-  const more=toolDetails(panel,'混色・採取設定',reference.parentElement!,sourceLayer.parentElement!,separate.parentElement!,aligned.parentElement!,pigment.parentElement!,water.parentElement!,advanced);
+  const more=toolDetails(panel,'混色・採取設定',trial.root,reference.parentElement!,sourceLayer.parentElement!,separate.parentElement!,aligned.parentElement!,pigment.parentElement!,water.parentElement!,advanced);
   advanced.open=true;
   more.bar.prepend(sourceButton,start,stop);actions.remove();
   start.textContent='使う';stop.textContent='終了';
   describe();
-  return {open:()=>{panel.open=true;arm();},openRepair:(kind:'clone'|'heal'|'patch')=>{
-      leave();if(selected()!==kind)anchor=null;mode.value=kind;offset=null;panel.open=true;
+  function openPreset(id:string){
+    const p=wetPresets.find(brush=>brush.id===id)?.settings;
+    if(!p)return;
+    leave();anchor=null;offset=null;mode.value=p.mode;
+    const values=[p.size,p.strength,p.pigment,p.diffusion,p.edge,p.grain,p.paperScale,p.absorb,p.thickness,p.water,
+      p.waterInput,p.pigmentInput,p.waterSpeed,p.pigmentSpeed,p.pickup,p.retention,p.load,p.flat,p.fibres];
+    fields.forEach((field,i)=>{field.value=String(Math.round((values[i]??0)*(field===size||field===paperScale?1:100)));});
+    trial.baseline();panel.open=true;describe();
+    try{localStorage.setItem(key,snapshot());}catch{/* allow drawing without storage */}
+    arm();
+  }
+  return {openPreset,open:()=>{panel.open=true;arm();},openRepair:(kind:'clone'|'heal'|'patch')=>{
+      leave();if(selected()!==kind)anchor=null;mode.value=kind;flat.value=fibres.value='0';offset=null;panel.open=true;
       try{localStorage.setItem(key,snapshot());}catch{/* settings remain usable */}
       describe();arm();
     },stop:leave,settings,refresh:describe,

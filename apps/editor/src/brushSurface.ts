@@ -1339,11 +1339,15 @@ export class BrushSurface{
       if(this.artworkGuides.length||bypass)this.onArtworkGuideTarget(picked?picked.name+'へ吸着（'+picked.distance.toFixed(1)+' px）':bypass?'この一筆は吸着を解除':'作品の定規への吸着なし');
       this.updateGuideOverlay();
       this.renderer?.setSeamlessPreview(false);
+      let studioInput:true|'speed'=true;
+      if(e.pointerType==='touch'||e.pointerType==='mouse'){
+        try{if(localStorage.getItem('illustro.speed-pressure')==='1')studioInput='speed';}catch{/* device storage is optional */}
+      }
       const context={
         ...(this.paintBehind&&preset.blend!=='erase'?{paintBehind:true}:{}),
         ...(this.view.seamless?{wrapDimensions:[w,h] as const}:{}),
         // Ruler strokes already have a prescribed path. Preserve their existing evaluation.
-        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view.zoom,strongFreehand:true,distanceCorrection:true}:{stabilizationGeometry:'adaptive-v2' as const}),
+        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view.zoom,strongFreehand:true,distanceCorrection:true,studioInput}:{stabilizationGeometry:'adaptive-v2' as const}),
         ...(layer.alphaLocked?{alphaLocked:true}:{}),
         ...(this.pressureCalibrationMidpoint===0.5?{}:{deviceCurve:[[0,0],[0.5,this.pressureCalibrationMidpoint],[1,1]] as const}),
         ...(preset.stabilization.scope==='common'?{commonStabilization:{constant:this.commonStabilization,fast:preset.stabilization.fast,speedMode:preset.stabilization.speedMode,post:preset.stabilization.post}}:{})

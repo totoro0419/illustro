@@ -161,3 +161,18 @@ test('old records retain their versions and shapes; version mismatches are rejec
   assert.throws(() => validateRecord({...adaptive, smoothing: old.smoothing}), /unsupported foundation record/);
   assert.throws(() => validateRecord({...old, context: adaptive.context}), /unsupported foundation record/);
 });
+
+test('studio pressure and short mark correction replay without external settings',()=>{
+  const preset=structuredClone(referenceBrushes[0]);
+  preset.forceFade.enabled=false;
+  const stroke=(type,studioInput,dx)=>{
+    const b=new CanonicalBuilder(preset,[12,34],0,{freehandStabilizationScale:1,strongFreehand:true,distanceCorrection:true,studioInput});
+    for(let i=0;i<11;i++)b.accept({x:20+i*dx,y:30,t:10*i,pointerType:type,pressure:.63});
+    b.finish();
+    const record=b.record();assert.deepEqual(validateRecord(JSON.parse(JSON.stringify(record))),record);
+    return record.geometry.at(-1);
+  };
+  assert.ok(stroke('touch','speed',1).p>stroke('touch','speed',20).p);
+  assert.equal(stroke('pen','speed',1).p,stroke('pen',true,20).p);
+  assert.ok(stroke('pen',true,.3).x>22);
+});

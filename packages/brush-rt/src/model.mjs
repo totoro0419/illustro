@@ -17,7 +17,19 @@ export function continuous(p){if(p.__foundation)return p.__foundation.solid;retu
 export class Stabilizer {
  constructor(p,fast=0,adaptive=false,path=null){this.p=p;this.fast=fast;this.adaptive=adaptive;this.path=path;this.window=[];this.last=null;this.direction=null;}
  accept(s){
-  const q=normalize(s);if(this.p.__foundation)q.p=q.valid&1?curve(this.p.__foundation.preset.pressure.deviceCurve,q.p):this.p.__foundation.preset.pressure.fallback;q.p=curve(this.p.pressureCurve,q.p);
+  const q=normalize(s);
+  if(this.path?.studio==='speed'&&(s.pointerType==='mouse'||s.pointerType==='touch')){
+   // Express velocity in display pixels/ms; pressure is replayable solely
+   // from stored raw events and the stroke context (no clock/storage reads).
+   if(this.last){
+    const dt=Math.max(1,q.t-this.last.t);
+    const speed=Math.hypot(q.x-this.last.x,q.y-this.last.y)*this.path.scale/dt;
+    this.virtualSpeed+=(Math.min(3,speed)-this.virtualSpeed)*(-Math.expm1(-dt/22));
+   }else this.virtualSpeed=.28;
+   q.p=.18+.78/(1+this.virtualSpeed*.97);
+   q.valid|=1;
+  }
+  if(this.p.__foundation)q.p=q.valid&1?curve(this.p.__foundation.preset.pressure.deviceCurve,q.p):this.p.__foundation.preset.pressure.fallback;q.p=curve(this.p.pressureCurve,q.p);
   if(this.last&&q.t<this.last.t)throw Error('out-of-order input');
   if(this.path)return this.applyPressure(q,this.path.position(q,this.last));
   const dx=q.x-(this.last?.x??q.x),dy=q.y-(this.last?.y??q.y),len=Math.hypot(dx,dy);
@@ -44,9 +56,16 @@ export class Stabilizer {
   return this.applyPressure(q,{...q,x,y});
  }
  applyPressure(q,position){
-  // Pressure keeps the same calibration and timing for both path versions.
+  // Opt-in brush response is recorded in the stroke context for replay.
   const prev=this.output,dt=this.last?Math.max(0,q.t-this.last.t):0;
-  const alpha=this.p.pressureSmoothing?1-Math.exp(-dt/(2+this.p.pressureSmoothing*10)):1;
+  let alpha=this.p.pressureSmoothing?1-Math.exp(-dt/(2+this.p.pressureSmoothing*10)):1;
+  if(this.path?.studio&&prev&&this.p.pressureSmoothing&&(q.valid&1)){
+    // Dampen small quantization changes. Follow larger changes immediately,
+    // including samples coalesced under one timestamp on some digitizers.
+    const delta=Math.abs(q.p-prev.p),response=clamp((delta-.025)/.28);
+    const time=(2+this.p.pressureSmoothing*10)*(1.65-1.13*response);
+    alpha=-Math.expm1(-Math.max(1,dt)/time);
+  }
   const out={...position,p:prev?prev.p+(q.p-prev.p)*alpha:q.p};
   this.last=q;this.output=out;return out;
  }
@@ -64,7 +83,12 @@ export function predict(points,now,browser=[]){
 }
 export function taper(p,d,total,finished){let f=1;if(p.taperStart)f=Math.min(f,clamp(d/p.taperStart,p.taperMinimum));if(finished&&p.taperEnd)f=Math.min(f,clamp((total-d)/p.taperEnd,p.taperMinimum));return f;}
 export function limitFoundationDiameter(p,desired,lastRadius,travel){const slope=p.__foundation?.preset.pressure.sizeSlope??0;if(!slope||!Number.isFinite(lastRadius))return desired;const previous=lastRadius*2,maxDelta=slope*Math.max(.25,travel);return clamp(desired,Math.max(.01,previous-maxDelta),previous+maxDelta);}
-function forceFadeConfig(p){const f=p.__foundation?.preset.forceFade;return f?.enabled?f:null;}
+function forceFadeConfig(p){
+ const f=p.__foundation?.preset.forceFade;
+ if(!f?.enabled)return null;
+ // A short lash should keep a visible body even at maximum taper lengths.
+ return p.__foundation.context.studioInput?{...f,body:p.__foundation.preset.size}:f;
+}
 // Force Fade starts from the user's percentage-like intended distance and only
 // soft-limits that distance when it becomes very large. This keeps short and
 // medium strokes close to the requested reach while preventing extreme lines
@@ -72,7 +96,7 @@ function forceFadeConfig(p){const f=p.__foundation?.preset.forceFade;return f?.e
 // longer maximum reach than subtle settings.
 const forceFadeReach=level=>500+700*clamp(level);
 const softFadeDistance=(raw,level)=>{const cap=forceFadeReach(level);return cap*Math.tanh(raw/cap);};
-export function forceFadeLengths(f,total){if(!(total>0))return {start:0,end:0};let start=softFadeDistance(total*f.start,f.start),end=softFadeDistance(total*f.end,f.end),sum=start+end;if(sum>total&&sum>0){const k=total/sum;start*=k;end*=k;}return {start,end};}
+export function forceFadeLengths(f,total){if(!(total>0))return {start:0,end:0};let start=softFadeDistance(total*f.start,f.start),end=softFadeDistance(total*f.end,f.end),sum=start+end;const span=f.body?total*(1-.36*clamp(1-total/(8*f.body))):total;if(sum>span&&sum>0){const k=span/sum;start*=k;end*=k;}return {start,end};}
 function forceFadeScale(f,d,total){if(!(total>0))return 1;let scale=1;const {start,end}=forceFadeLengths(f,total);if(start>0){const progress=clamp(d/start),shaped=Math.sqrt(progress);scale=Math.min(scale,f.minimum+(1-f.minimum)*curve(f.curve,shaped));}if(end>0){const remaining=clamp((total-d)/end),shaped=Math.pow(remaining,.4);scale=Math.min(scale,f.minimum+(1-f.minimum)*curve(f.curve,shaped));}return scale;}
 export function forceFadePreviewCommands(commands,p){if(!forceFadeConfig(p))return null;const base=Math.max(.01,p.__foundation?.preset.size??p.size);return commands.map(source=>{const c=source.slice();c[2]=base;c[18]=base/2;c[23]=base/2;return c;});}
 function finalizeForceFade(commands,p,total){const f=commands.length>1?forceFadeConfig(p):null;if(!f||!(total>.5))return commands.map(c=>c.slice());const base=Math.max(.01,p.__foundation?.preset.size??p.size),out=[];let previous=null;for(const source of commands){const c=source.slice(),desired=Math.max(.01,base*forceFadeScale(f,c[21],total));c[18]=(previous??desired)/2;c[2]=desired;c[23]=desired/2;previous=desired;out.push(c);}return out;}
@@ -107,12 +131,13 @@ export class CanonicalBuilder {
  constructor(p,seed=[0x12345678,0x9abcdef0],fast=0,context={}){
   this.foundation=p.format==='illustro-brush-preset'?structuredClone(p):null;
   this.context=structuredClone(context);
+  if(this.foundation&&context.studioInput!==undefined&&typeof context.studioInput!=='boolean'&&context.studioInput!=='speed')throw Error('invalid studio input');
   if(this.foundation){p=compilePreset(p,context);fast=p.__foundation.preset.stabilization.fast;}else validatePreset(p);
   if(!Number.isFinite(fast)||fast<0||fast>1)throw Error('invalid fast stabilization');
   if(!Array.isArray(seed)||seed.length!==2||seed.some(x=>!Number.isInteger(x)||x<0||x>0xffffffff))throw Error('invalid seed');
   this.p=structuredClone(p);this.seed=[...seed];this.fast=fast;
   this.path=this.foundation&&context.freehandStabilizationScale!==undefined
-    ?new FreehandPath(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode,context.strongFreehand,context.distanceCorrection):null;
+    ?new FreehandPath(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode,context.strongFreehand,context.distanceCorrection,context.studioInput):null;
   this.filter=new Stabilizer(p,fast,!!this.foundation&&context.stabilizationGeometry==='adaptive-v2',this.path);
   this.raw=[];this.geometry=[];this.commands=[];this.distance=0;this.index=0;this.carry=0;this.finished=false;this.published=0;
   this.solid=continuous(p);this.sweep=!!p.__foundation?.coverageUnion;
