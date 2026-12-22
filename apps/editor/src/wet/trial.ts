@@ -10,10 +10,6 @@ export function wetTrial(read:()=>WetSettings){
   canvas.style.cssText='display:block;width:100%;touch-action:none;border-radius:8px';
   const ctx=canvas.getContext('2d');
   const area={x:0,y:0,width,height},pixels=new Uint8ClampedArray(width*height*4);
-  for(let i=0;i<width*height;i++){
-    const x=i%width;
-    pixels.set(x<65?[255,230,184,255]:x<118?[251,156,125,255]:x<162?[128,177,236,255]:[255,255,255,255],i*4);
-  }
   const demo=Array.from({length:50},(_,i)=>({x:16+4*i,y:40-14*Math.sin(i*.125),pressure:.5+.48*Math.sin(i*.063),t:6*i}));
   let points:Point[]=demo,frame=0,captured:number|null=null,base:WetSettings|undefined;
   const comparison=document.createElement('button');
@@ -29,6 +25,13 @@ export function wetTrial(read:()=>WetSettings){
     if(needsSource(settings.mode))return;
     base??=settings;
     if(comparison.getAttribute('aria-pressed')==='true')settings=base;
+    pixels.fill(0);
+    if(settings.mode==='blur'||settings.mode==='smudge'||!settings.pigment){
+      for(let i=0;i<width*height;i++){
+        const d=Math.hypot((i%width-68)/42,(Math.floor(i/width)-31)/14);
+        if(d<1)pixels.set([42,48,60,Math.round(230*Math.min(1,6*(1-d)))],4*i);
+      }
+    }
     const out=paintWet({destination:{area,pixels},points,offset:{x:0,y:0},selection:null,reference:null,alphaLocked:false,
       settings:{...settings,size:Math.min(58,settings.size)}});
     const image=ctx.createImageData(width,height);image.data.set(out.pixels);ctx.putImageData(image,0,0);

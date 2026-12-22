@@ -39,15 +39,21 @@ brush('チョーク','pastel',49,.75,.97,{flat:.74,fibres:.17,grain:.88,absorb:.
 
 export const wetPresets=recipes.map((recipe,i)=>({...recipe,id:'wet-'+String(i+1).padStart(2,'0'),
   category:i<10?'水彩':i<20?'厚塗り・油彩':'混色・パステル'}));
-export function wetPreview(id:string,width:number,height:number):ImageData{
+export function wetPixels(id:string,width:number,height:number){
   const recipe=wetPresets.find(p=>p.id===id)!;
   const pixels=new Uint8ClampedArray(width*height*4);
   const settings={...recipe.settings,color:[22,48,85],size:Math.max(3,height*(.29+recipe.settings.size/310))};
   const points=Array.from({length:41},(_,i)=>({x:width*(.09+.82*i/40),y:height*(.5-.21*Math.sin(i*Math.PI/20)),pressure:.35+.65*Math.sin(i*Math.PI/40),t:i*7}));
-  for(let y=0;y<height;y++)for(let x=Math.floor(width*.33);x<width*.65;x++){
-    if(Math.abs(y-height*.5)>height*.43)continue;
-    pixels.set(x<width*.5?[249,176,101,255]:[50,122,198,255],(y*width+x)*4);
+  if(settings.mode==='smudge'||settings.mode==='blur'||settings.pigment===0){
+    // Sample pigment from a short ink stroke, keeping the surrounding pixels clear.
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const d=Math.hypot((x/width-.30)*4,(y/height-.32)*6);
+      if(d<1)pixels.set([38,46,66,Math.round(255*Math.min(1,(1-d)*5))],(y*width+x)*4);
+    }
   }
   const result=paintWet({destination:{pixels,area:{x:0,y:0,width,height}},settings,points,reference:null,selection:null,alphaLocked:false,offset:{x:0,y:0}});
-  const image=new ImageData(width,height);image.data.set(result.pixels);return image;
+  return result.pixels;
+}
+export function wetPreview(id:string,width:number,height:number):ImageData{
+  const image=new ImageData(width,height);image.data.set(wetPixels(id,width,height));return image;
 }

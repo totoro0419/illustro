@@ -1,3 +1,4 @@
+import {gallery,preloadSample} from './brushGallery';
 import {CanonicalBuilder,cpuReference,type FoundationPreset} from '@illustro/brush-rt';
 import {groups} from '../brushCatalog';
 import {wetPreview,wetPresets} from '../wet/presets';
@@ -262,7 +263,19 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     }
     queue();
   });
+  let library:readonly FoundationPreset[]=[];
+  const openGallery=gallery(id=>{
+    if(!Array.from(picker.options).some(o=>o.value===id))picker.add(new Option(library.find(p=>p.id===id)?.name??id,id));
+    picker.value=id;picker.dispatchEvent(new Event('change',{bubbles:true}));
+  },isFavorite,toggle,(canvas,p)=>preloadSample(canvas,p.id,()=>{},()=>{
+    canvas.width=width;canvas.height=height;presets.set(canvas,p);observer.observe(canvas);
+  }));
+  const browse=action('ブラシ一覧','grip');browse.id='brushGalleryOpen';
+  browse.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">'+[3,13].flatMap(x=>[3,13].map(y=>'<rect x="'+x+'" y="'+y+'" width="8" height="8" rx="1.6"/>')).join('')+'</svg><span>一覧</span>';
+  browse.onclick=()=>openGallery(library,picker.value);
+  filters.prepend(browse);
   function render(brushes:readonly FoundationPreset[]){
+    library=brushes;
     details.label.textContent=brushes.find(b=>b.id===picker.value)?.name??'ブラシ';
     positions.set(last,catalog.scrollTop);
     const scroll=positions.get(filter.value)??0;
@@ -290,8 +303,10 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
           if(!context)throw Error('見本を表示できません。');
           context.putImageData(cached,0,0);sample.removeAttribute('data-preview-pending');
         }catch{sample.removeAttribute('data-preview-pending');sample.setAttribute('data-preview-error','');}
-      }else if(picker.value===option.value||preset.id.startsWith('foundation-')||preset.id.startsWith('illustro-'))waiting.set(canvas,preset);
-      else observer.observe(canvas);
+      }else preloadSample(canvas,preset.id,()=>sample.removeAttribute('data-preview-pending'),()=>{
+        if(!canvas.isConnected && sample.contains(canvas))return;
+        waiting.set(canvas,preset);queue();
+      });
       sample.append(canvas);
       const label=document.createElement('span');label.textContent=preset.name;button.title=preset.name;
       const star=action(preset.name+'のお気に入り','star');star.className='presetStar';
