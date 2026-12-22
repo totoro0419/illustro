@@ -1,9 +1,11 @@
 import {CanonicalBuilder,cpuReference,type FoundationPreset} from '@illustro/brush-rt';
+import {groups} from '../brushCatalog';
+import {wetPreview,wetPresets} from '../wet/presets';
 import {icon} from './icons';
 import {installWorkspaceDetails} from './workspaceDetails';
 
 const width=116,height=36;
-export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:string)=>void,isFavorite:(id:string)=>boolean){
+export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:string)=>void,isFavorite:(id:string)=>boolean,apply:(update:(p:FoundationPreset)=>void)=>boolean,move:(id:string,target:string)=>void,previous:()=>void){
   const basic=picker.closest('.m10-presets')!;
   const catalog=document.createElement('div');catalog.className='brush-catalog';
   catalog.setAttribute('role','group');catalog.setAttribute('aria-label','ブラシ一覧');
@@ -23,7 +25,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   const footer=document.createElement('div');footer.className='presetActions';
   const create=action('新規作成','plus'),more=action('その他','more');
   opener.innerHTML=icon('tune');opener.title=opener.ariaLabel='ブラシ設定';
-  footer.append(opener,create,more);
+  const back=action('前のブラシ','history');back.onclick=previous;
+  footer.append(back,opener,create,more);
   const manage=get('brushFavorite').closest('details')!;
   get('brushFavorite').hidden=true;
   const save=get('brushSave');
@@ -64,12 +67,30 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     };
     filters.append(b);
   }
+  const bar=document.createElement('div');bar.className='brushSections studioCategories';
+  const positions=new Map<string,number>();
+  const groupKey='illustro.brush.group';
+  for(const title of ['基本',...groups,'自作']){
+    const key=title==='基本'?'basic':title==='自作'?'user':'cat:'+title;
+    if(key!=='user')filter.add(new Option(title,key));
+    const tab=document.createElement('button');tab.type='button';tab.dataset.group=key;tab.textContent=title;
+    tab.onclick=()=>{
+      (get('brushSearch') as HTMLInputElement).value='';
+      filter.value=key;filter.dispatchEvent(new Event('change',{bubbles:true}));
+      bar.scrollLeft=tab.offsetLeft-bar.offsetLeft-(bar.clientWidth-tab.offsetWidth)/2;
+    };
+    bar.append(tab);
+  }
+  try{filter.value=localStorage.getItem(groupKey)??'basic';}catch{filter.value='basic';}
+  if(!filter.value)filter.value='basic';
+  let last=filter.value;
+  catalog.before(bar);
   if(search){
     search.open=false;
     const find=document.createElement('button');find.type='button';find.innerHTML=icon('search');find.ariaLabel=find.title='検索・絞り込み';
     find.onclick=()=>{search.open=!search.open;if(search.open)document.getElementById('brushSearch')?.focus({preventScroll:true});};
     search.addEventListener('toggle',()=>find.ariaExpanded=String(search.open));
-    filters.append(find);catalog.before(filters,search);
+    filters.append(find);bar.before(filters,search);
   }
   // The detailed controls are direct siblings of .m10-presets, not children of it.
   const brushSettings=Array.from(basic.parentElement!.querySelectorAll<HTMLDetailsElement>(':scope > details.brush-disclosure'));
@@ -81,6 +102,38 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   if(brushSettings[0] instanceof HTMLDetailsElement)brushSettings[0].open=true;
 
   let frame=0,current:FoundationPreset|undefined;
+  let trial:{x:number;y:number;t:number;pressure:number;pointerType:string}[]=[];
+  const studio=document.createElement('div');studio.className='studioModes';
+  const choices=document.createElement('select');choices.ariaLabel='先端の切り替え';
+  const taper=document.createElement('select');taper.ariaLabel='入り抜きの形';
+  for(const name of ['カスタム','自然','鋭い','丸い','長い','筆風'])taper.add(new Option(name));
+  taper.onchange=()=>{
+    const i=taper.selectedIndex;
+    if(!i)return;
+    apply(p=>{p.forceFade={enabled:true,scope:'brush',start:i===4?.46:i===5?.28:.15,end:i===4?.46:.22,minimum:i===3?.22:.025,curve:[[0,0],[.5,[.5,.5,.19,.84,.44,.7][i]!],[1,1]]};});
+  };
+  const velocity=document.createElement('label');velocity.textContent='指・マウスの速度で強弱';
+  const check=document.createElement('input');check.type='checkbox';velocity.prepend(check);
+  try{check.checked=localStorage.getItem('illustro.speed-pressure')==='1';}catch{}
+  check.onchange=()=>{try{localStorage.setItem('illustro.speed-pressure',check.checked?'1':'0');}catch{check.checked=false;}};
+  studio.append(choices,taper,velocity);
+  function reflectMode(p:FoundationPreset){
+    const s=p.studio,page=details.detail.dataset.category;
+    taper.hidden=page!=='2';velocity.hidden=page!=='1';
+    choices.hidden=!s||s.mode==='ribbon'||page!=='3';
+    if(choices.hidden||!s)return;
+    const items=s.mode==='dual'?{min:'重なり',add:'加算',subtract:'引き算',multiply:'乗算',max:'強い方'}:
+      s.mode==='bundle'?Object.fromEntries(Array.from({length:23},(_,i)=>[String(i+2),'毛束 '+(i+2)+'本'])):
+      {random:'ランダム',sequence:'順番',pingpong:'往復',pressure:'筆圧',speed:'速度',direction:'方向'};
+    choices.replaceChildren(...Object.entries(items).map(([key,label])=>new Option(String(label),key)));
+    choices.value=s.mode==='dual'?s.combine??'multiply':s.mode==='bundle'?String(s.strands??7):s.mode;
+    choices.onchange=()=>apply(draft=>{
+      const v=draft.studio!;
+      if(v.mode==='dual')v.combine=choices.value as NonNullable<typeof v.combine>;
+      else if(v.mode==='bundle')v.strands=Number(choices.value);
+      else v.mode=choices.value as typeof v.mode;
+    });
+  }
   const first=brushSettings[0];
   if(first){
     const advanced=first.querySelector<HTMLElement>('#brushEditorAdvanced')!;
@@ -110,9 +163,21 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     }
     tools.after(tabs);choose(0);
     const live=document.createElement('canvas');live.className='liveStroke';live.width=width;live.height=height;
-    live.ariaLabel='設定後の筆跡';tabs.after(live);
+    live.ariaLabel='試し描き・ダブルタップで見本に戻す';tabs.after(live,studio);
+    live.style.touchAction='none';
+    live.ondblclick=()=>{trial=[];if(current)preview(current);};
+    const addPoint=(e:PointerEvent)=>{
+      const rect=live.getBoundingClientRect();
+      if(trial.length>=360)return;
+      trial.push({x:(e.clientX-rect.left)*width/rect.width,y:(e.clientY-rect.top)*height/rect.height,t:e.timeStamp,pressure:e.pointerType==='pen'?e.pressure:.76,pointerType:'pen'});
+      if(current)preview(current);
+    };
     live.onpointerdown=e=>{
-      if(details.detail.dataset.category!=='3')return;
+      if(details.detail.dataset.category!=='3'){
+        trial=[];live.setPointerCapture(e.pointerId);addPoint(e);
+        live.onpointermove=move=>{if(live.hasPointerCapture(move.pointerId))addPoint(move);};
+        return;
+      }
       const angle=get('brushTipAngle') as HTMLInputElement,aspect=get('brushTipAspect') as HTMLInputElement;
       if(angle.disabled||aspect.disabled)return;
       const x=e.clientX,y=e.clientY,a=angle.valueAsNumber,r=aspect.valueAsNumber;
@@ -141,13 +206,18 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     if(canvas.isConnected){
       const sample=canvas.classList.contains('liveStroke')?null:canvas.parentElement;
       try{
-      let image=cache.get(preset);
+      const isLive=canvas.classList.contains('liveStroke');
+      let image=isLive?undefined:cache.get(preset);
+      if(!image&&wetPresets.some(w=>w.id===preset.id)){
+        image=wetPreview(preset.id,width,height);cache.set(preset,image);
+      }
       if(!image){
         const live=canvas.classList.contains('liveStroke');
         const tip=live&&details.detail.dataset.category==='3';
         const sample={...preset,...((tip&&preset.forceFade)?{forceFade:{...preset.forceFade,enabled:false}}:{}),size:tip?Math.min(28,preset.limits.size[1]):Math.min(23,Math.max(2,preset.size)),color:[.15,.18,.26] as [number,number,number]};
         const builder=new CanonicalBuilder(sample,[371,552],0,{forceFadeGeometry:'adaptive-v1'});
-        for(let i=0;i<=(tip?4:22);i++){
+        if(live&&!tip&&trial.length){for(const pt of trial)builder.accept(pt);}
+        else for(let i=0;i<=(tip?4:22);i++){
           const k=i/22;
           builder.accept({x:tip?57+i*.5:7+102*k,y:tip?18:18+6*Math.sin(k*Math.PI*2),t:i*9,
             pressure:tip?1:.18+Math.sin(k*Math.PI)*.76,pointerType:'pen'});
@@ -156,7 +226,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
         const base=preset.blend==='erase'?new Uint8ClampedArray(width*height*4):undefined;
         if(base)for(let i=0;i<base.length;i+=4)base.set([59,67,91,255],i);
         image=new ImageData(new Uint8ClampedArray(cpuReference(builder.record(),width,height,base)),width,height);
-        cache.set(preset,image);
+        if(!live)cache.set(preset,image);
         if(cache.size>72)cache.delete(cache.keys().next().value!);
       }
       const context=canvas.getContext('2d');
@@ -185,7 +255,10 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   });
   function render(brushes:readonly FoundationPreset[]){
     details.label.textContent=brushes.find(b=>b.id===picker.value)?.name??'ブラシ';
-    const scroll=catalog.scrollTop;
+    positions.set(last,catalog.scrollTop);
+    const scroll=positions.get(filter.value)??0;
+    last=filter.value;try{localStorage.setItem(groupKey,last);}catch{}
+    for(const b of bar.querySelectorAll<HTMLButtonElement>('button'))b.ariaPressed=String(b.dataset.group===last);
     for(const b of filters.querySelectorAll<HTMLButtonElement>('[data-group]'))b.ariaPressed=String(b.dataset.group===filter.value);
     const focused=document.activeElement instanceof HTMLButtonElement&&catalog.contains(document.activeElement)
       ?document.activeElement.dataset.brushId:undefined;
@@ -215,7 +288,34 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       const star=action(preset.name+'のお気に入り','star');star.className='presetStar';
       star.ariaPressed=String(isFavorite(preset.id));star.onclick=()=>toggle(preset.id);
       button.append(label,sample);
+      button.title=preset.purpose;
+      let timer=0,held=false;
+      button.onpointerdown=e=>{
+        const x=e.clientX,y=e.clientY;held=false;
+        timer=window.setTimeout(()=>{
+          held=true;
+          if(wetPresets.some(w=>w.id===preset.id)){toggle(preset.id);return;}
+          picker.value=option.value;picker.dispatchEvent(new Event('change',{bubbles:true}));
+          const fav=action('お気に入り','star');fav.onclick=()=>{menu.hidden=true;toggle(preset.id);};
+          showMenu(menu,more);menu.hidden=false;menu.prepend(fav);
+        },530);
+        button.onpointermove=m=>{if(Math.hypot(m.clientX-x,m.clientY-y)>7)clearTimeout(timer);};
+      };
+      button.onpointerup=button.onpointercancel=button.onlostpointercapture=()=>clearTimeout(timer);
+      if(filter.value==='favorites'){
+        star.style.touchAction='none';
+        star.onpointerdown=e=>{
+          star.setPointerCapture(e.pointerId);
+          star.onpointerup=u=>{
+            const target=document.elementFromPoint(u.clientX,u.clientY)?.closest('button');
+            const dest=target?.classList.contains('presetStar')?target.previousElementSibling:target;
+            const id=(dest as HTMLElement|null)?.dataset.brushId;
+            if(id&&id!==preset.id){star.onclick=null;move(preset.id,id);}
+          };
+        };
+      }
       button.onclick=()=>{
+        if(held){held=false;return;}
         if(sample.hasAttribute('data-preview-error')){
           sample.removeAttribute('data-preview-error');sample.setAttribute('data-preview-pending','');
           waiting.set(canvas,preset);queue();
@@ -234,7 +334,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     if(focused)[...catalog.querySelectorAll('button')].find(button=>button.dataset.brushId===focused)?.focus({preventScroll:true});
   }
   function preview(p:FoundationPreset){
-    current=p;
+    if(current?.id!==p.id){trial=[];taper.selectedIndex=0;}
+    current=p;reflectMode(p);
     const texture=get('brushTexture').closest('.brush-editor-section-body');
     texture?.classList.toggle('textureOff',p.texture.paper.strength===0);
     if(details.detail.hidden||frame)return;

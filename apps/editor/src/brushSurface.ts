@@ -1,3 +1,4 @@
+import {copyCatalogPreset} from './studioResources';
 import {registerFillUpdate} from './fill/run';
 import type {Delta} from './fill/paintRuns';
 import {axes,dragRuler,family,handles} from './artwork/rulerGeometry';
@@ -2289,7 +2290,7 @@ export class BrushSurface{
     if(!brushes.length||brushes.length>256)throw Error('invalid brush collection');
     const seen=new Set<string>();
     this.brushes=brushes.map(p=>{
-      const valid=structuredClone(validateFoundation(p));
+      const valid=copyCatalogPreset(p,validateFoundation);
       if(seen.has(valid.id))throw Error('duplicate brush preset ID');
       seen.add(valid.id);return valid;
     });

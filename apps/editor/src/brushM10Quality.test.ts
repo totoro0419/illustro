@@ -6,8 +6,8 @@ import {addSimpleMapping,changeSimpleMapping,removeSimpleMapping,isSimpleMapping
 describe('M10 protected quality baseline and new controls',()=>{
  it('preserves the seven original Foundation brushes while adding additional ready-to-use presets',()=>{
   const before=structuredClone(referenceBrushes),extra=additionalBrushes(referenceBrushes);
-  expect(extra.map(p=>p.id)).toEqual(['illustro-fine-liner-v1','illustro-soft-pencil-v1','illustro-opaque-marker-v1','illustro-airbrush-v1']);
-  expect(new Set([...referenceBrushes,...extra].map(p=>p.id)).size).toBe(11);
+  expect(extra.slice(0,4).map(p=>p.id)).toEqual(['illustro-fine-liner-v1','illustro-soft-pencil-v1','illustro-opaque-marker-v1','illustro-airbrush-v1']);
+  expect(new Set([...referenceBrushes,...extra].map(p=>p.id)).size).toBe(120);
   for(const p of extra)expect(()=>compilePreset(p,{forceFadeGeometry:'adaptive-v1'})).not.toThrow();
   expect(referenceBrushes).toEqual(before);
  });

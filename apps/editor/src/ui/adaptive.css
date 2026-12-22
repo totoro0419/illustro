@@ -402,3 +402,8 @@ body.studio #app #documentBoxBody [data-tool-panel=transform]:not([data-transfor
  }
  body.studio.workspace-sheet #app:has(#rightDock.open) #draftChoice:not([hidden]){top:4px;bottom:auto}
 }
+body.studio #app #rightDock .studioCategories{order:0;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none}
+#app .studioModes{flex:none;font-size:12px}
+#app .studioModes select:not([hidden]){width:100%;min-height:36px}
+#app .studioModes label:not([hidden]){display:flex;align-items:center;gap:6px}
+#app .liveStroke{cursor:crosshair}

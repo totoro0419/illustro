@@ -1,3 +1,4 @@
+import {copyCatalogPreset} from './studioResources';
 import {exportPresets,importPresets,validateFoundation,type FoundationPreset} from '@illustro/brush-rt';
 
 /**
@@ -29,7 +30,7 @@ export class BrushPresetLibrary {
   all(builtIns:readonly FoundationPreset[]):FoundationPreset[]{
     this.builtInIds=new Set(builtIns.map(p=>p.id));
     for(const user of this.users)if(this.builtInIds.has(user.id))throw Error('標準ブラシと識別番号が重複しています');
-    return [...builtIns,...this.users].map(copy);
+    return [...builtIns.map(p=>copyCatalogPreset(p)),...this.users.map(copy)];
   }
   get userPresets(){return this.users.map(copy);}
   isUser(id:string){return this.users.some(p=>p.id===id);}

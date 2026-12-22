@@ -109,6 +109,7 @@ import {sliderSize,syncBrushSize} from './ui/brushSizeControl';
 import {LayerThumbnailList} from './ui/layerThumbnailList';
 import {bindLayerReorder} from './ui/layerReorder';
 import {installShellUi} from './ui/shellBehavior';
+import {wetPresets} from './wet/presets';
 import {installBrushCatalogView} from './ui/brushCatalogView';
 import {installEditSessions,hasDraftPreview,cancelDraftPreview} from './ui/editSession';
 import {installWorkspaceControls} from './ui/workspaceControls';
@@ -3629,13 +3630,23 @@ document.addEventListener('keydown',e=>{
   if(!documentReady||!surface||(surface.inputActive&&!historyPending)||geometryBusy||(!available&&!historyPending))return;e.preventDefault();performHistory(direction);
 });
 
-const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id));
+const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=brushUsage.recentIds.find(i=>i!==surface?.brushId&&(surface?.brushes.some(b=>b.id===i)||wetPresets.some(b=>b.id===i)));if(id)chooseLibraryBrush(id);});
+function chooseLibraryBrush(id:string){
+ if(!surface||surface.inputActive)return;
+ if(wetPresets.some(w=>w.id===id)){
+  brushUsage.markUsed(id);selectCanvasTool('smudge',()=>wetTools?.openPreset(id));
+  byId<HTMLSelectElement>('brush').value=surface.brushId;
+ }else selectPreset(id);
+}
 function refreshBrushOptions(){
  if(!surface)return;
  const search=byId<HTMLInputElement>('brushSearch').value;
  const group=byId<HTMLSelectElement>('brushGroup').value as BrushCatalogGroup;
  const selected=surface.preset?.id??'';
- const matches=filterBrushCatalog(surface.brushes,{query:search,group,isUser:id=>brushPresets.isUser(id),favoriteIds:brushUsage.favoriteIds,recentIds:brushUsage.recentIds});
+ // Wet tools are display records only. Never persist them as dry brush presets.
+ const model=surface.brushes[0];
+ const library=model?[...surface.brushes,...wetPresets.map(w=>({...model,id:w.id,name:w.name,category:w.category,purpose:w.category+' '+w.name}))]:surface.brushes;
+ const matches=filterBrushCatalog(library,{query:search,group,isUser:id=>brushPresets.isUser(id),favoriteIds:brushUsage.favoriteIds,recentIds:brushUsage.recentIds});
  const picker=byId<HTMLSelectElement>('brush');picker.replaceChildren();
  // The active brush stays selectable even if excluded by the filter.
  const active=surface.brushes.find(p=>p.id===selected);
@@ -3645,7 +3656,7 @@ function refreshBrushOptions(){
    picker.add(new Option((brushUsage.isFavorite(preset.id)?'★ ':'')+preset.name+(brushPresets.isUser(preset.id)?' · 自作':''),preset.id));
  }
  if(selected)picker.value=selected;
- renderBrushCatalog(surface.brushes);
+ renderBrushCatalog(library);
  byId('brushCatalogCount').textContent=matches.length+'本が該当します。'+(outside?'選択中のブラシは引き続き使用できます。':'');
  const favorite=byId<HTMLButtonElement>('brushFavorite');favorite.disabled=!selected;
  favorite.setAttribute('aria-pressed',String(brushUsage.isFavorite(selected)));
@@ -3821,7 +3832,7 @@ byId<HTMLButtonElement>('brushExport').onclick=()=>{
  anchor.href=url;anchor.download='illustro-brushes.json';anchor.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);brushMessage('自作ブラシを書き出しました。');}
  catch(error){brushMessage('書き出せません: '+String(error));}
 };
-byId<HTMLSelectElement>('brush').onchange=e=>selectPreset((e.target as HTMLSelectElement).value);
+byId<HTMLSelectElement>('brush').onchange=e=>chooseLibraryBrush((e.target as HTMLSelectElement).value);
 const sizeSlider=byId<HTMLInputElement>('size'),sizeNumber=byId<HTMLInputElement>('sizeNumber');
 const changeBrushSize=(size:number)=>{if(!applyBrushChange(p=>{p.size=size;}))syncPreset();};
 const sizePreview=byId('brushSizePreview'),sizeCircle=sizePreview.querySelector<HTMLElement>('i')!,sizeLabel=sizePreview.querySelector('output')!;
@@ -6392,6 +6403,7 @@ function lastRasterFilter(artwork:CoreDocument,id:LayerId){
   return {source,steps:recipe,mask:decoded};
 }
 const rasterEffectPanel=installRasterEffects(byId('effectsBoxBody'),{
+ point:e=>{if(!surface)return null;const rect=surface.viewportRect,p=surface.screenToDocument({x:e.clientX-rect.left,y:e.clientY-rect.top}),r=controller.document.root;return {x:p.x/r.width,y:p.y/r.height};},
   asAdjustment:step=>adjustmentPanel.fromEffect(step),
   preview:image=>surface?.showArtworkPreview(image,false,controller.selectedLayerId,controller.selectedLayer.opacity),
   selectionMask:()=>{

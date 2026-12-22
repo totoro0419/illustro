@@ -34,6 +34,11 @@ export class BrushUsage{
   this.favoriteList=this.isFavorite(id)?this.favoriteList.filter(x=>x!==id):[...this.favoriteList.filter(x=>x!==id),id].slice(-128);
   this.persist();return this.isFavorite(id);
  }
+ move(id:string,before:string){
+  if(!this.isFavorite(id)||!this.isFavorite(before)||id===before)return;
+  const ids=this.favoriteList.filter(x=>x!==id);ids.splice(ids.indexOf(before),0,id);
+  this.favoriteList=ids;this.persist();
+ }
  remove(id:string){
   this.favoriteList=this.favoriteList.filter(x=>x!==id);
   this.recentList=this.recentList.filter(x=>x!==id);
