@@ -1,18 +1,28 @@
 // An edit keeps a single draft through slider and keyboard input. Commit it
 // once before another tool takes ownership. Escape/cancel discards the draft.
 let current:(()=>Promise<void>)|undefined;
+const previews=new WeakMap<()=>Promise<void>,()=>void>();
+export function hasDraftPreview(){return !!current&&previews.has(current);}
+export function cancelDraftPreview(){
+ const cancel=current&&previews.get(current);
+ if(!cancel||finishing)return false;
+ cancel();return true;
+}
+function changed(){document.dispatchEvent(new Event('illustro-draft-change'));}
 let finishing:Promise<void>|undefined;
-export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,status:HTMLOutputElement){
+export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,status:HTMLOutputElement,discard?:()=>void){
  let dirty=false;
  const finish=async()=>{
    if(!dirty)return;
    dirty=false;
    if(current===finish)current=undefined;
+   if(discard)changed();
    try{await save();}
-   catch(error){dirty=true;current=finish;status.textContent=error instanceof Error?error.message:String(error);throw error;}
+   catch(error){dirty=true;current=finish;if(discard)changed();status.textContent=error instanceof Error?error.message:String(error);throw error;}
  };
- const mark=()=>{dirty=true;current=finish;};
- const cancel=()=>{dirty=false;if(current===finish)current=undefined;};
+ if(discard)previews.set(finish,discard);
+ const mark=()=>{const fresh=current!==finish;dirty=true;current=finish;if(fresh&&discard)changed();};
+ const cancel=()=>{dirty=false;if(current===finish){current=undefined;if(discard)changed();}};
  panel.addEventListener('toggle',()=>{if(!panel.open&&dirty)void finish().catch(()=>{panel.open=true;});});
  // A drag starts saving on pointer-up, before the next toolbar click.
  // Keep the same navigation barrier as a save initiated by a tool change.
@@ -30,6 +40,7 @@ export function installEditSessions(){
    const target=event.target.closest<HTMLElement>('[data-action-id],#paint,#erase,#smartFill,#selection,#selectionClear,#shapes,#rulers,#move,#transform,#smudge,#eyedropper,#studioEffects,#exportImage,#saveCopy,#addLayerPage,[data-command],#studioLayerTarget,#studioBrush,#studioExport,#studioDismiss,#studioBack,#undo,#redo,#layerPageList button,#addLayer,#save,#home,#rightDock>.workspace-tabs button,#studioTarget button,.workspace-details-pane>header button,#effectsBoxBody>details:not([open])>summary');
    // Navigating back to the tool must not commit the draft or drop its handles.
    if(!target||target.closest('.workspace-details-pane:has(>.tool-options) .workspace-detail-back'))return;
+   if(hasDraftPreview()&&target.closest('#undo,#compactUndo,#redo,#compactRedo'))return;
    event.preventDefault();event.stopImmediatePropagation();
    if(finishing){
      void finishing.then(()=>{if(!current&&target.isConnected)target.click();});

@@ -669,7 +669,7 @@ function executeSteps(source:Bytes,width:number,height:number,steps:EffectStep[]
     const blended=filtered instanceof Uint8ClampedArray?filtered:new Uint8ClampedArray(result.length),strength=step.strength/100;
     for(let i=0;i<blended.length;i+=4){
       const p=i/4,clipMask=step.mask?.enabled?samplePixelMask(step.mask,p%width+.5,Math.floor(p/width)+.5)/255:1;
-      const w=strength*clipMask*(mask?byte(mask,p)/255:1),oldA=byte(result,i+3),newA=byte(filtered,i+3);
+      const w=strength*Math.min(clipMask,mask?byte(mask,p)/255:1),oldA=byte(result,i+3),newA=byte(filtered,i+3);
       if(w===0||alphaLocked&&oldA===0){for(let c=0;c<4;c++)blended[i+c]=result[i+c]!;continue;}
       const amount=alphaLocked?w:((1-w)*oldA+w*newA)>0?w*newA/((1-w)*oldA+w*newA):0;
       for(let k=0;k<3;k++){

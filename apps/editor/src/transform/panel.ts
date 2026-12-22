@@ -725,7 +725,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       const request=session;
       if(resume)requestAnimationFrame(()=>{if(request===session&&panel.open&&!busy&&!source){target.value='layer';start.click();}});
     }finally{endMotion();busy=false;sync();}
-  },status);
+  },status,()=>reset('変形のプレビューを取り消しました。'));
   function reset(message:string){
     draft.cancel();
     latestPose=null;source?.drawing.showArtworkPreview(null);stopGesture();source=null;originalPointer=null;originalInput=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;originalCanvas.hidden=true;marks=null;skipSnap=false;snapStatus.textContent='';previewId++;previewAbort?.abort();previewRunner?.dispose();previewRunner=null;

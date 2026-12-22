@@ -160,5 +160,5 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
   const attraction=strength.parentElement!;
   presets.after(attraction);strength.onchange=()=>advanced.dispatchEvent(new Event('change'));
   refresh();
-  return {refresh,toggleStraight:()=>current()?.enabled&&family(current()!.kind)==='straight'?power.click():void activate('straight',false).catch(e=>output.textContent=String(e))};
+  return {refresh,straightActive:()=>{const g=current();return !!g?.enabled&&family(g.kind)==='straight';},toggleStraight:()=>current()?.enabled&&family(current()!.kind)==='straight'?power.click():void activate('straight',false).catch(e=>output.textContent=String(e))};
 }

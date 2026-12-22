@@ -114,6 +114,16 @@ export class PersistenceCoordinator{
   async loadWork(documentId:string){const raw=await this.request('library-load',{documentId});
     const document=CoreDocument.restore({snapshot:raw.snapshot,blockPayloads:new Map(raw.blocks.map((b:{id:string;bytes:Uint8Array})=>[b.id,b.bytes]))});
     const selected=raw.entry.selectedLayerId;return {opened:{document,selectedLayerId:document.root.hasLayer(selected)?selected:document.root.rootLayerIds[0]!,preserved:raw.entry.preserved??{manifestExtras:{},optionalSections:[]},generationId:'library',snapshotRevisionId:document.head,selection:raw.entry.selection??null,projectionCache:raw.projectionCache??undefined} as PortableOpenResult,entry:raw.entry as WorkEntry,fallback:Boolean(raw.fallback)};}
+  // Export the verified library snapshot without binding a writer or using
+  // attachments and file handles from the previously active editor.
+  async exportLoadedWork(opened:PortableOpenResult){
+    const {document,selectedLayerId,preserved,selection}=opened;
+    const snapshot=document.captureSaveSnapshot(document.head,document.commitSequence);
+    const {blocks,transfer}=await prepareBlocks(document,snapshot);
+    const {bytes}=await this.request('encode-save',{snapshot,blocks,selectedLayerId,preserved,selection,
+      generationId:crypto.randomUUID(),createdAt:Date.now(),rescue:true},transfer);
+    downloadBlob(bytes,'Illustro-recovery.illustro');
+  }
   async readThumbnail(documentId:string,revisionId:string):Promise<Blob|null>{const result=await this.request('library-thumbnail-read',{documentId,revisionId});return result.image??null;}
   async repairThumbnail(documentId:string):Promise<{state:'pending'|'complete'|'current'|'unavailable'}>{return this.request('library-preview-step',{documentId});}
   async renameWork(documentId:string,name:string){await this.request('library-rename',{documentId,name});}
@@ -133,7 +143,20 @@ export class PersistenceCoordinator{
   }
   async storeThumbnail(documentId:string,revisionId:string,thumbnail:Blob){await this.request('library-thumbnail',{documentId,revisionId,thumbnail});}
   async barrier(){await this.flushPrepared();await this.request('flush',{});if(this.stateValue.storageError)throw new Error(this.stateValue.storageError);}
-  async retry(){this.cancelIdle();await this.drain();if(this.queue.length)throw new Error(this.stateValue.storageError??'保存に失敗しました。');if(this.controller){const d=this.controller.document;await this.request('set-head',{revisionId:d.head,name:d.root.name,width:d.root.width,height:d.root.height,previewLayers:previewLayersFor(d,d.head)});}this.patch({storageError:null});}
+  private storageFailures=0;
+  async retry(){
+    this.cancelIdle();
+    const failures=this.storageFailures;
+    await this.drain();
+    if(this.queue.length||failures!==this.storageFailures)throw new Error(this.stateValue.storageError??'保存に失敗しました。');
+    if(this.controller){
+      const d=this.controller.document,revisionId=d.head;
+      await this.request('set-head',{revisionId,name:d.root.name,width:d.root.width,height:d.root.height,previewLayers:previewLayersFor(d,revisionId)});
+      if(d!==this.controller.document||revisionId!==d.head||this.queue.length||failures!==this.storageFailures)
+        throw new Error('作品の状態が変わりました。保存状況を確認してください。');
+    }
+    this.patch({storageError:null});
+  }
   clearFileDestination(){this.fileHandle=null;this.externalFingerprint=null;}
   async listRecoveryCandidates():Promise<readonly Candidate[]>{const result=await this.request('list-recovery',{}) as any;this.applyStorage(result.storage);if(result.backend)this.patch({backend:String(result.backend)});return Object.freeze((Array.isArray(result.candidates)?result.candidates:[]) as Candidate[]);}
   async recover(candidate:Candidate,preview=false){
@@ -148,7 +171,7 @@ export class PersistenceCoordinator{
     const sections=new Map<string,{descriptor:PortableManifestSection;bytes:Uint8Array}>();for(const item of raw.sections as {descriptor:PortableManifestSection;bytes:Uint8Array}[])sections.set(item.descriptor.id,item);
     const decoded:Object={manifest:raw.manifest,sections},opened=openDecodedPortableDocument(decoded as DecodedPortableFile),projectionCache=isProjectionCache(raw.projectionCache)?raw.projectionCache:undefined;this.patch({reloadDurationMs:performance.now()-started});return Object.freeze({...opened,...(projectionCache?{projectionCache}:{})});
   }
-  async save(document:CoreDocument,selectedLayerId:LayerId,forceSaveCopy=false,pending?:Promise<RevisionId>,selection:SelectionRect|null=null,report?:(step:string)=>void){
+  async save(document:CoreDocument,selectedLayerId:LayerId,forceSaveCopy=false,pending?:Promise<RevisionId>,selection:SelectionRect|null=null,report?:(step:string)=>void,rescue=false){
     if(this.stateValue.saving)throw new Error('保存中です。');
     const existingHandle=this.fileHandle,previousFingerprint=this.externalFingerprint;
     const requestedRevision=document.head,requestedThrough=document.commitSequence,old=this.preserved??{manifestExtras:{},optionalSections:[]};
@@ -157,7 +180,7 @@ export class PersistenceCoordinator{
     try{
       const w=window as AnyWindow;
       // Open the picker in the user's click, even when an accepted line is still finalizing.
-      const picker=(!existingHandle||forceSaveCopy)&&w.showSaveFilePicker
+      const picker=!rescue&&(!existingHandle||forceSaveCopy)&&w.showSaveFilePicker
         ? w.showSaveFilePicker({suggestedName,types:[{description:'Illustro作品',accept:{'application/octet-stream':['.illustro']}}]})
           .then(handle=>({handle,error:null}),error=>({handle:null,error}))
         : null;
@@ -188,7 +211,7 @@ export class PersistenceCoordinator{
       };
       const {blocks:blockEntries,transfer}=await prepareBlocks(document,snapshot);
       report?.('作品を変換・検査中');
-      const raw=await this.request('encode-save',{snapshot,blocks:blockEntries,selectedLayerId,generationId,createdAt,preserved,selection},transfer) as {bytes:Uint8Array};
+      const raw=await this.request('encode-save',{snapshot,blocks:blockEntries,selectedLayerId,generationId,createdAt,preserved,selection,rescue},transfer) as {bytes:Uint8Array};
       const bytes=raw.bytes;
       let output:'picker'|'download';
       report?.('書き込み中');
@@ -197,7 +220,7 @@ export class PersistenceCoordinator{
         const reuse=existingHandle===destination.handle||await same?.isSameEntry?.(destination.handle)===true;
         const fingerprint=await this.writeExternal(destination.handle,bytes,reuse?previousFingerprint:null,report);
         this.fileHandle=destination.handle;this.externalFingerprint=fingerprint;output='picker';
-      }else if(existingHandle&&!forceSaveCopy){
+      }else if(existingHandle&&!forceSaveCopy&&!rescue){
         this.externalFingerprint=await this.writeExternal(existingHandle,bytes,previousFingerprint,report);output='picker';
       }else{downloadBlob(bytes,suggestedName);output='download';}
       // A browser download click cannot confirm that the file was retained by the OS.
@@ -231,13 +254,22 @@ export class PersistenceCoordinator{
   private cancelIdle(){if(this.idleHandle===null)return;const cancel=(window as unknown as {cancelIdleCallback?:(id:number)=>void}).cancelIdleCallback;if(cancel)cancel(this.idleHandle);else clearTimeout(this.idleHandle);this.idleHandle=null;}
   private async drain(){
     if(this.activeDrain)return this.activeDrain;
-    const run=(async()=>{try{while(this.queue.length){const item=this.queue.shift()!;
+    const run=(async()=>{try{while(this.queue.length){const item=this.queue[0]!,failures=this.storageFailures;
       // Keep the immutable revision references in the retry queue. Materialize
       // transferable bytes only once, on admission to the storage worker.
       try{
         const {blocks,transfer:transfers}=await prepareBlocks(item.document,item.packet);
-        const result=await this.request('protect',{selectedLayerId:item.selectedLayerId,name:item.name,packet:item.packet,blocks,supportedAlgorithms:item.supportedAlgorithms,previewLayers:item.previewLayers},transfers) as any;this.applyStorage(result.storage);this.patch({protectedThrough:String(result.protectedThrough??this.stateValue.protectedThrough),backend:String(result.backend??this.stateValue.backend),lastProtectionTime:Date.now(),storageError:null});}
-      catch(error){this.queue.unshift(item);this.patch({storageError:message(error),protectionPending:true});break;}this.patch({queueLength:this.queue.length,protectionPending:this.queue.length>0});}}finally{this.patch({queueLength:this.queue.length,protectionPending:this.queue.length>0});}})();
+        const result=await this.request('protect',{selectedLayerId:item.selectedLayerId,name:item.name,packet:item.packet,blocks,supportedAlgorithms:item.supportedAlgorithms,previewLayers:item.previewLayers},transfers);
+        const sequence=String(item.packet.handoff.commitSequence);
+        if(result.documentId!==item.document.root.documentId||result.sequence!==sequence||
+           BigInt(result.protectedThrough)<BigInt(sequence)||this.queue[0]!==item)
+          throw Error('保存した作品と編集順を確認できません。');
+        this.queue.shift();
+        this.applyStorage(result.storage);
+        this.patch({protectedThrough:String(result.protectedThrough),backend:String(result.backend??this.stateValue.backend),
+          lastProtectionTime:Date.now(),...(failures===this.storageFailures?{storageError:null}:{})});
+      }
+      catch(error){this.patch({storageError:message(error),protectionPending:true});break;}this.patch({queueLength:this.queue.length,protectionPending:this.queue.length>0});}}finally{this.patch({queueLength:this.queue.length,protectionPending:this.queue.length>0});}})();
     this.activeDrain=run;try{await run;}finally{if(this.activeDrain===run)this.activeDrain=null;if(this.queue.length&&!this.stateValue.storageError)this.schedule();}
   }
   private request(type:string,payload:Record<string,unknown>,transfer:Transferable[]=[]){
@@ -257,6 +289,7 @@ export class PersistenceCoordinator{
     this.patch({storageError:error.message});
   }
   private patch(patch:Partial<PersistenceState>){
+    if(patch.storageError)this.storageFailures++;
     const next={...this.stateValue,...patch,offline:!navigator.onLine};if(this.navigationPending>0)next.protectionPending=true;
     next.dirty=next.savedRevision===null?true:next.currentRevision!==next.savedRevision;
     this.stateValue=Object.freeze(next);this.onChange(this.stateValue);

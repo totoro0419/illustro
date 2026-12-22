@@ -153,7 +153,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       renderer.release();prefix=null;cached=null;session=null;clearResult();api.preview(null);cancel.disabled=true;
       status.textContent='レイヤーに反映しました。取り消しや設定の再編集ができます。';
     }finally{applying=false;}
-  },status);
+  },status,()=>cancel.click());
   function invalidate(dirty=true){
     running?.abort();running=null;clearResult();clearTimeout(timer);
     const ticket=++revision;
@@ -300,7 +300,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     const snapshot=[...steps];
     try{
       status.textContent='レイヤーの画素を取得しています。';
-      const explicit=snapshot.some(step=>step.mask);
+      const explicit=snapshot.some(step=>step.enabled&&step.mask);
       const capture=session??(cached?.explicit===explicit&&cached.capture.valid()?cached.capture:await api.capture(false,explicit));
       abort.signal.throwIfAborted();
       if(!capture.valid())throw Error('対象が変わりました。「新しい効果」から開き直してください。');
@@ -398,7 +398,9 @@ export function installRasterEffects(host:HTMLElement,api:{
   const resultsTitle=document.createElement('h4');resultsTitle.textContent='補正の前後を見比べる';
   results.setAttribute('aria-label',resultsTitle.textContent);
   results.append(resultsTitle,comparison);
-  panel.append(title,controls,recipe);
+  const note=document.createElement('small');
+  note.textContent='適用後に同じ層へ描くと再編集できません。元を残す場合は先に層を複製してください。';
+  panel.append(title,controls,recipe,note);
   details.body.append(results,parameters,actions,status,confirmation);
   panel.addEventListener('toggle',()=>{if(!panel.open)details.show(false);});
   for(const b of [add,fresh,edit])b.addEventListener('click',()=>details.show(true));

@@ -79,7 +79,7 @@ export function colorMarkup():string {
  '</div>';
 }
 
-export function installColorPanel(state:ForegroundColor,options:{onPickTool:()=>void,onBrushColor:()=>void,onReferenceSource?:(source:ColorSource)=>Promise<boolean>}){
+export function installColorPanel(state:ForegroundColor,options:{fillOpacity?:()=>{opacity:()=>number;setOpacity:(v:number)=>void}|undefined;onPickTool:()=>void,onBrushColor:()=>void,onReferenceSource?:(source:ColorSource)=>Promise<boolean>}){
  const harmony=installHarmonyTools(state);
  let model='HSV' as 'HSV'|'HSL'|'RGB',hueMemory=rgbToHsv(state.current).h;
  // Black RGB cannot encode the selected saturation. Preserve the SV marker
@@ -131,6 +131,11 @@ hexField=id<HTMLInputElement>('colorHex'),
   if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;
   e.preventDefault();selectScreen(e.key==='ArrowRight'||e.key==='End'?'palette':'color',true);
  };
+ const effectiveAlpha=()=>options.fillOpacity?.()?.opacity()??state.opacity;
+ const changeAlpha=(v:number)=>{
+   const fill=options.fillOpacity?.();
+   if(fill){fill.setOpacity(v);reflect();}else state.setOpacity(v);
+ };
  function reflect(){
   const c=state.current,hsv=rgbToHsv(c);
   if(hsv.v>1e-7){saturationMemory=hsv.s;if(hsv.s>1e-7){
@@ -151,7 +156,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   name.textContent=(en?'Approx. ':'目安：')+roughName;
   current.setAttribute('aria-label',en?'Current color '+roughName+' (approx.) '+hex(c):'現在の色 '+roughName+'（目安） '+hex(c));
   id<HTMLInputElement>('c04BackgroundColor').value=hex(state.background);
-  const opacity=Math.round(state.opacity*100);
+  const opacity=Math.round(effectiveAlpha()*100);
   const alphaSlider=id<HTMLInputElement>('c04ColorOpacity');
   alphaSlider.value=String(opacity);
   alphaSlider.style.setProperty('--opacity-color',hex(c));
@@ -173,22 +178,22 @@ hexField=id<HTMLInputElement>('colorHex'),
  }
  const opacityRange=id<HTMLInputElement>('c04ColorOpacity'),opacityNumeric=id<HTMLInputElement>('c04ColorOpacityNumber'),
    opacityStatus=id<HTMLElement>('c04ColorOpacityStatus');
- opacityRange.oninput=()=>{state.setOpacity(Number(opacityRange.value)/100);opacityStatus.textContent='';};
+ opacityRange.oninput=()=>{changeAlpha(Number(opacityRange.value)/100);opacityStatus.textContent='';};
  const finishOpacity=()=>{
   if(!opacityNumeric.validity.valid||!Number.isFinite(opacityNumeric.valueAsNumber)){
     opacityStatus.textContent='0〜100の数字を入力してください。';
     return false;
   }
   const value=opacityNumeric.valueAsNumber/100;
-  if(value!==state.opacity)state.setOpacity(value);
+  if(value!==effectiveAlpha())changeAlpha(value);
   opacityStatus.textContent='';
   return true;
  };
  opacityNumeric.onchange=finishOpacity;
- opacityNumeric.onblur=()=>{opacityNumeric.value=String(Math.round(state.opacity*100));};
+ opacityNumeric.onblur=()=>{opacityNumeric.value=String(Math.round(effectiveAlpha()*100));};
  opacityNumeric.onkeydown=event=>{
   if(event.key==='Enter'){event.preventDefault();if(finishOpacity())opacityNumeric.blur();}
-  if(event.key==='Escape'){event.preventDefault();opacityNumeric.value=String(Math.round(state.opacity*100));opacityStatus.textContent='';opacityNumeric.blur();}
+  if(event.key==='Escape'){event.preventDefault();opacityNumeric.value=String(Math.round(effectiveAlpha()*100));opacityStatus.textContent='';opacityNumeric.blur();}
  };
  current.onclick=()=>id<HTMLElement>('colorOrbitWheel').focus({preventScroll:true});
  id<HTMLInputElement>('c04BackgroundColor').onchange=event=>{const next=fromHex((event.target as HTMLInputElement).value);if(next)state.setBackground(next);};
@@ -476,5 +481,5 @@ hexField=id<HTMLInputElement>('colorHex'),
  window.addEventListener('illustro:language-change',reflect);
  renderChannels();reflect();renderCollections();
  const abandonGamut=installGamutPicker(advanced.body,state);
- return {destroy:()=>{window.removeEventListener('illustro:language-change',reflect);unsubscribe();abandonGamut();orbit.destroy();harmony.destroy();},showTab:(n:number)=>{selectScreen(n>=2?'palette':'color');if(n===1)selectModel('RGB');}};
+ return {reflect,destroy:()=>{window.removeEventListener('illustro:language-change',reflect);unsubscribe();abandonGamut();orbit.destroy();harmony.destroy();},showTab:(n:number)=>{selectScreen(n>=2?'palette':'color');if(n===1)selectModel('RGB');}};
 }

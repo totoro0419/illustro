@@ -85,6 +85,7 @@ export function installWetTools(host:HTMLElement,api:{
       paperScale:paperScale.valueAsNumber,absorb:absorb.valueAsNumber/100,thickness:thickness.valueAsNumber/100,water:water.valueAsNumber/100,waterInput:waterInput.valueAsNumber/100,waterSpeed:waterSpeed.valueAsNumber/100,
       pigmentInput:pigmentInput.valueAsNumber/100,pigmentSpeed:pigmentSpeed.valueAsNumber/100,color:api.color()};
   }
+  let suspendedLayer=false;
   function describe(){
     const context=api.current();
     if(anchor&&anchor.documentId!==context?.documentId){anchor=null;offset=null;}
@@ -92,7 +93,13 @@ export function installWetTools(host:HTMLElement,api:{
     if(anchor&&reference.value!=='merged'&&!sources.some(item=>item.id===anchor?.layerId)){anchor=null;offset=null;}
     sourceLayer.replaceChildren(new Option('選択してください',''),...sources.map(item=>new Option(item.name,item.id)));
     sourceLayer.value=sourceId&&[...sourceLayer.options].some(o=>o.value===sourceId)?sourceId:'';
-    sourceLayer.parentElement!.hidden=reference.value!=='layer'||!needsSource(selected());
+    const allowsLayer=needsSource(selected());
+    const layerOption=reference.querySelector<HTMLOptionElement>('option[value="layer"]');
+    if(layerOption)layerOption.hidden=layerOption.disabled=!allowsLayer;
+    if(!allowsLayer&&reference.value==='layer'){suspendedLayer=true;reference.value='active';}
+    else if(allowsLayer&&suspendedLayer){reference.value='layer';suspendedLayer=false;}
+    separate.parentElement!.hidden=separate.disabled=reference.value==='merged';
+    sourceLayer.parentElement!.hidden=reference.value!=='layer'||!allowsLayer;
     const ref=reference.value==='merged'?'表示中の全レイヤー':reference.value==='layer'?sourceLayer.selectedOptions[0]?.textContent??'なし':anchor?.layerName??context?.layerName??'なし';
     const paintMode=selected(),repair=needsSource(paintMode);
     advanced.hidden=repair;
@@ -100,7 +107,7 @@ export function installWetTools(host:HTMLElement,api:{
     else if(!repair&&edge.parentElement!.parentElement!==fine)fine.prepend(edge.parentElement!);
     edge.parentElement!.hidden=false;
     if(edge.parentElement!.firstChild?.nodeType===Node.TEXT_NODE)edge.parentElement!.firstChild.textContent=repair?'境界の硬さ（%）':'水彩のふち（%）';
-    target.textContent='参照 '+ref+' ／ 描画先 '+(separate.checked||reference.value==='merged'?'新規レイヤー':context?.layerName??'なし')+
+    target.textContent='参照 '+ref+' ／ 描画先 '+(reference.value==='merged'?'専用レイヤー':separate.checked?'新規レイヤー':context?.layerName??'なし')+
       (anchor&&needsSource(paintMode)?' ／ 採取点 '+Math.floor(anchor.point.x)+', '+Math.floor(anchor.point.y):'')+
       (paintMode==='smudge'||paintMode==='blur'?' ／ 既存の色だけ':paintMode==='mix'?' ／ 描画色を足す':'');
     aligned.parentElement!.hidden=!needsSource(selected());
@@ -203,6 +210,7 @@ export function installWetTools(host:HTMLElement,api:{
   const stop=button('筆を終了',()=>{leave();api.left();},status);
   const actions=document.createElement('div');actions.className='box-actions';actions.append(sourceButton,start,toolConfirmation(stop,'cancel'));
   for(const field of [mode,reference,sourceLayer,...fields,separate,aligned,selectedPatch])field.onchange=()=>{
+    if(field===reference)suspendedLayer=false;
     if(field===mode||field===reference||field===sourceLayer){offset=null;anchor=null;}
     try{localStorage.setItem(key,snapshot());}catch{/* the current tool still works */}
     describe();

@@ -158,7 +158,7 @@ async function handle(message:RequestMessage){
       const root=packet.replacementRoot??libraryWork;proof.verified(seq,{revisionId:packet.revision.id,selectedLayerId:uuid(message.selectedLayerId,'selected layer'),width:root?.width??0,height:root?.height??0});const protectedThrough=proof.through;
       if(proof.value){await writeHead(store,session,proof.value.revisionId);if(libraryWork)await publishCurrent({...proof.value,protectedThrough:protectedThrough.toString(),updatedAt:Date.now(),...(packet.revision.id===proof.value.revisionId?{previewLayers:parsePreviewLayers(message.previewLayers),...(typeof message.name==='string'?{name:message.name}:{})}:{})});}
       await touchMeta(store,session,undefined,packet.revision.id===proof.value?.revisionId&&typeof message.name==='string'?message.name:undefined);
-      reply(message.id,true,{protectedThrough:protectedThrough.toString(),backend:store.mode,storage:await storageInfo()});break;
+      reply(message.id,true,{documentId:session.documentId,sequence:seq.toString(),protectedThrough:protectedThrough.toString(),backend:store.mode,storage:await storageInfo()});break;
     }
     case 'set-head':{
       const session=requireSession(message),revisionId=uuid(message.revisionId,'revision id');await writeHead(store,session,revisionId);await touchMeta(store,session,undefined,typeof message.name==='string'?message.name:undefined);
@@ -201,12 +201,14 @@ async function handle(message:RequestMessage){
         makeEditorState(selectedLayerId,requestedSelection(message.selection,target.root.width,target.root.height),target.root.width,target.root.height)
       ))});
       const preserved=preservedSections(message.preserved);for(const section of preserved.sections){if(section.required)throw new Error('unknown preserved section cannot be required');if(sectionInputs.some(x=>x.id===section.id))continue;sectionInputs.push(section);}
-      const saveSession=currentSession?.documentId===target.root.documentId?currentSession:null;
+      // The core snapshot and all required raster blocks were verified above.
+      // A rescue copy must not depend on optional working-store caches.
+      const saveSession=!message.rescue&&currentSession?.documentId===target.root.documentId?currentSession:null;
       const allowedRevisions=new Set(snapshot.revisions.map(r=>r.id));
       const [preview,encodedTiles]=await Promise.all([
         // The optional thumbnail can disappear during a library update.
         // Never suppress errors for the document or projection data.
-        getWorkThumbnail(target.root.documentId,snapshot.snapshotRevisionId).then(async thumbnail=>{
+        message.rescue?null:getWorkThumbnail(target.root.documentId,snapshot.snapshotRevisionId).then(async thumbnail=>{
           if(!thumbnail||thumbnail.size>8*1024*1024||thumbnail.type!=='image/png')return null;
           const image=new Uint8Array(await thumbnail.arrayBuffer());
           return isPngPreview(image)?image:null;
@@ -418,13 +420,23 @@ async function verifiedBatches<T>(items:readonly T[],key:(item:T)=>string,write:
     for(const result of results)if(result.status==='rejected')throw result.reason;
   }
 }
+// Retry a partial write only when this worker observed the original missing block.
+const interruptedBlocks=new WeakMap<WorkingStore,Set<string>>();
 async function writeBlocks(store:WorkingStore,path:string,blocks:readonly {id:string;bytes:Uint8Array}[]){
   await verifiedBatches(blocks,b=>b.id,async block=>{
     uuid(block.id,'block id');
     const file=path+'/blocks/'+block.id+'.bin',existing=await store.get(file);
+    let interrupted=interruptedBlocks.get(store);
     if(existing){
-      if(!(await equalDigest(existing,block.bytes)))throw new Error('stored block collision');
-    }else await putVerified(store,file,block.bytes);
+      if(await equalDigest(existing,block.bytes)){interrupted?.delete(file);return;}
+      if(!interrupted?.has(file)||existing.length>=block.bytes.length||
+         !existing.every((v,i)=>v===block.bytes[i]))throw new Error('stored block collision');
+    }
+    try{await putVerified(store,file,block.bytes);interrupted?.delete(file);}
+    catch(error){
+      if(!interrupted){interrupted=new Set();interruptedBlocks.set(store,interrupted);}
+      interrupted.add(file);throw error;
+    }
   });
 }
 async function scanProtected(store:WorkingStore,session:Session){
@@ -671,10 +683,23 @@ class WorkingStore{
     value.db=await openDb();value.mode='indexeddb';return value;
   }
   async put(path:string,bytes:Uint8Array){if(this.root){const handle=await this.file(path,true),anyHandle=handle as unknown as {createSyncAccessHandle?:()=>Promise<{truncate:(n:number)=>void;write:(b:Uint8Array,o:{at:number})=>number;flush:()=>void;close:()=>void}>};
-      if(anyHandle.createSyncAccessHandle){try{const sync=await anyHandle.createSyncAccessHandle();sync.truncate(0);const written=sync.write(bytes,{at:0});if(written!==bytes.byteLength){sync.close();throw new Error('short OPFS sync write');}sync.flush();sync.close();this.mode='opfs-sync';return;}catch(error){if(this.mode==='opfs-sync')throw error;}}
-      const writable=await handle.createWritable();await writable.write(bytes as unknown as FileSystemWriteChunkType);await writable.close();this.mode='opfs-async';return;}
+      // Use staged writes for mutable files. Always release a failed block write.
+      if(path.includes('/blocks/')&&anyHandle.createSyncAccessHandle){
+        const sync=await anyHandle.createSyncAccessHandle().catch(()=>null);
+        if(sync){
+          try{
+            const written=sync.write(bytes,{at:0});
+            if(written!==bytes.byteLength)throw new Error('short OPFS sync write');
+            sync.truncate(bytes.byteLength);sync.flush();this.mode='opfs-sync';return;
+          }finally{sync.close();}
+        }
+      }
+      const writable=await handle.createWritable();
+      try{await writable.write(bytes as unknown as FileSystemWriteChunkType);await writable.close();}
+      catch(error){await writable.abort().catch(()=>{});throw error;}
+      this.mode='opfs-async';return;}
     await idbPut(this.db!,path,bytes);}
-  async get(path:string):Promise<Uint8Array|null>{if(this.root){try{const file=await (await this.file(path,false)).getFile();return new Uint8Array(await file.arrayBuffer());}catch{return null;}}return idbGet(this.db!,path);}
+  async get(path:string):Promise<Uint8Array|null>{if(this.root){try{const file=await (await this.file(path,false)).getFile();return new Uint8Array(await file.arrayBuffer());}catch(error){if(error instanceof DOMException&&error.name==='NotFoundError')return null;throw error;}}return idbGet(this.db!,path);}
   async exists(path:string){if(this.root){try{await this.file(path,false);return true;}catch{return false;}}return idbHas(this.db!,path);}
   async remove(path:string){if(this.root){try{const parts=split(path),name=parts.pop()!,dir=await this.dir(parts,false);await dir.removeEntry(name);}catch{}return;}await idbDelete(this.db!,path);}
   async entries(path:string):Promise<Entry[]>{if(this.root){try{const dir=await this.dir(split(path),false),result:Entry[]=[];for await(const value of (dir as unknown as {values:()=>AsyncIterableIterator<FileSystemHandle>}).values())result.push({name:value.name,kind:value.kind});return result;}catch{return [];}}

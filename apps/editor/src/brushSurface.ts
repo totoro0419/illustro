@@ -1293,7 +1293,7 @@ export class BrushSurface{
     const blocked=this.brushBlockedReason();
     if(blocked){e.preventDefault();this.status(blocked);return;}
     const eraser=penEraserInput(e,this.barrelErases)?this.eraserPreset():null,preset=eraser??this.preset;
-    if(this.selectionPending()){this.status('選択範囲の計算・復元中です。完了後に描画してください。');return;}
+    if(this.selectionPending()){this.status('選択を反映中です。完了後に描画してください。');return;}
     const mask=this.selectionMask();
     if(mask&&this.busy){this.status('前の描画を反映しています。');return;}
     if(this.layerBlendPreview?.layerId===this.controller.selectedLayer.id){this.status('合成モードを確定または取り消してから描いてください。');return;}

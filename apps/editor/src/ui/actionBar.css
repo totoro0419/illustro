@@ -552,3 +552,7 @@ body.studio #documentBoxBody[data-active-tool-panel=transform] [data-transform-a
  }
  body.studio.workspace-left-handed #app #rightDock.with-workspace-details>.workspace-details-pane{order:-2}
 }
+
+body.studio #studioSelection [hidden],body.studio #studioContext button[hidden]{display:none!important}
+body.studio #documentBoxBody[data-active-tool-panel=batchLayout] > :not([data-tool-panel=batchLayout]){display:none!important}
+body.studio #documentBoxBody[data-active-tool-panel=batchLayout] > [data-tool-panel=batchLayout]{display:block!important}

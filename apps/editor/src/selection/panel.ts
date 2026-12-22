@@ -20,7 +20,7 @@ import {exportSelectionSections,importSelectionSections} from './native';
 
 export type SelectionWorkbench=Readonly<{
   active:()=>MaskData|null;
-  hasArea:()=>boolean;
+  hasArea:()=>boolean;canRedo?:()=>boolean;
   undoSelection:()=>void;redoSelection:()=>void;
   open:()=>void;
   stop:()=>void;
@@ -191,9 +191,12 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     return drawing.screenToDocument({x:e.clientX-rect.left,y:e.clientY-rect.top});
   };
   let fitted:ReturnType<typeof heldEllipse>=null,holdTimer=0,pathFrame=0;
+  const fitLasso=document.createElement('input');fitLasso.type='checkbox';
+  const fitLabel=document.createElement('label');fitLabel.append(fitLasso,'投げ縄を長押しで楕円に補正');
+  actions.append(fitLabel);
   function scheduleFit(){
     clearTimeout(holdTimer);fitted=null;
-    if(tool!=='autoShape'&&tool!=='lasso')return;
+    if(tool!=='autoShape'&&!(tool==='lasso'&&fitLasso.checked))return;
     const gesture=drawing;
     holdTimer=window.setTimeout(()=>{
       if(!gesture||drawing!==gesture)return;
@@ -395,9 +398,8 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const current=++job,currentMode=mode.value as CombineMode,previous=active;
     pendingSelectionJob=current;
     points=[];drawing=null;overlayPath();
-    if(tool==='polygon'||tool==='magnetic')tool='autoShape';
-    magneticPixels=null;refresh();
-    status.textContent='選択の形を反映しています。キャンバス操作は続けられます。';
+    if(tool!=='magnetic')magneticPixels=null;refresh();
+    status.textContent='選択を反映中です。完了後に描画できます。';
     void raster.shape(shape,previous,currentMode,doc.width,doc.height)
       .then(next=>{
         if(current!==job||callbacks.getDocument()?.id!==doc.id)return;
@@ -415,7 +417,9 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     }else if((tool==='autoShape'||tool==='lasso'||tool==='magnetic')&&points.length>=3)applyShape({type:'lasso',points});
     else{points=[];drawing=null;overlayPath();}
   }
+  let preferredShape:Tool='autoShape';
   function arm(shape:Tool){
+    preferredShape=shape;
     const doc=source();if(!doc)return;
     if(shape==='magnetic'){
       if(tool==='magnetic'){
@@ -856,8 +860,8 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     void updateNamed();};
   refresh();documentChanged();
   return {
-    active:()=>active,undoSelection,redoSelection,hasArea:()=>!!selectionBounds,
-    open:()=>{panel.open=true;if(!tool)arm('autoShape');},
+    active:()=>active,canRedo:()=>future.length>0,undoSelection,redoSelection,hasArea:()=>!!selectionBounds,
+    open:()=>{panel.open=true;if(!tool)arm(preferredShape);},
     stop:()=>{
       if(automatic){automatic=null;job++;pendingSelectionJob=0;visual?.set(active);}
       if(pendingMagneticJob===job&&pendingMagneticJob!==0){

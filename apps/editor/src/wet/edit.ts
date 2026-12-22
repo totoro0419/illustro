@@ -8,9 +8,9 @@ import {needsSource,strokeArea,tileAlignedArea,type Area,type Patch} from './pai
 import {runWet} from './run';
 import type {WetStroke} from './panel';
 
-export async function createWetPatch(artwork:CoreDocument,drawing:BrushSurface,layerId:LayerId,mask:MaskData|null,stroke:WetStroke,preview=false){
+export async function createWetPatch(artwork:CoreDocument,drawing:BrushSurface,layerId:LayerId,mask:MaskData|null,stroke:WetStroke,preview=false,reuse=false){
   const {width,height}=artwork.root,mode=stroke.settings.mode,repair=needsSource(mode);
-  const separate=stroke.separate||stroke.reference==='merged';
+  const separate=!reuse&&(stroke.separate||stroke.reference==='merged');
   let {points,offset}=stroke;
   let sourceShape:Area|null=null;
   if(stroke.selectedPatch){

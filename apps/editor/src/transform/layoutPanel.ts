@@ -10,7 +10,7 @@ export type LayoutSource=Readonly<{
   apply:(moves:readonly LayoutMove[])=>Promise<void>;
   applyGroup?:(options:GroupTransformOptions)=>Promise<void>;
 }>;
-export function installLayoutPanel(host:HTMLElement,capture:()=>Promise<LayoutSource>){
+export function installLayoutPanel(host:HTMLElement,capture:(groupOnly?:boolean)=>Promise<LayoutSource>){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';
   const heading=document.createElement('summary');heading.textContent='レイヤーの整列・均等配置';
   const controls=document.createElement('div');controls.className='c06-clipboard-grid';
@@ -119,8 +119,11 @@ export function installLayoutPanel(host:HTMLElement,capture:()=>Promise<LayoutSo
   },status);
   const groupApply=button('選択したレイヤーをまとめて変形する',async()=>{
     if(!source?.valid()||!source.applyGroup)throw Error('複数レイヤーを確認してください。');
-    groupTransformPlan(source.items,source.width,source.height,groupOptions());
-    await source.applyGroup(groupOptions());
+    const options=groupOptions();
+    if(!options.dx&&!options.dy&&options.sx===1&&options.sy===1&&options.angle%360===0)
+      throw Error('移動量・倍率・角度のいずれかを変更してください。');
+    groupTransformPlan(source.items,source.width,source.height,options);
+    await source.applyGroup(options);
     source=null;moves=[];preview.hidden=true;groupPreview.hidden=true;
     status.textContent='複数レイヤーの変形を反映しました。1回のUndoでまとめて元へ戻せます。';
   },status);
@@ -139,5 +142,19 @@ export function installLayoutPanel(host:HTMLElement,capture:()=>Promise<LayoutSo
   controls.onchange=()=>{try{render();}catch(error){moves=[];apply.disabled=true;status.textContent=error instanceof Error?error.message:String(error);}};
   apply.disabled=true;
   panel.ontoggle=()=>{if(!panel.open){source=null;moves=[];preview.hidden=true;groupPreview.hidden=true;apply.disabled=true;}};
+  panel.dataset.toolPanel='batchLayout';
   panel.append(heading,controls,start,toolConfirmation(apply,'apply'),toolConfirmation(cancel,'cancel'),preview,groupFields,status);host.append(panel);
+  return {openGroup:()=>{
+    panel.open=true;source=null;preview.hidden=groupPreview.hidden=true;
+    dx.value=dy.value=angle.value='0';sx.value=sy.value='1';
+    status.textContent='対象を確認中…';
+    void capture(true).then(result=>{
+      if(!panel.open||!result.valid())return;
+      source=result;
+      groupLegend.textContent=result.items.length+'枚を移動・変形';
+      status.textContent=result.items.map(item=>item.name).join('、');
+      reference.replaceChildren(...result.items.map(item=>new Option(item.name,item.id)));
+      groupFields.scrollIntoView({block:'nearest'});
+    }).catch(error=>{status.textContent=error instanceof Error?error.message:String(error);});
+  }};
 }

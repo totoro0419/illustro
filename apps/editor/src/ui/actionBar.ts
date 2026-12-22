@@ -15,7 +15,7 @@ function button(label:string,glyph:IconName,run:()=>void){
 }
 export function installActionBar(shell:ShellControl,api:{
  run:(id:string)=>void;
- read:()=>{ready:boolean;name:string;target:string;parent:string;tool:string;brush:string;stroke:boolean;selected:boolean;fill:string|null;pending:boolean};
+ read:()=>{ready:boolean;name:string;target:string;parent:string;tool:string;brush:string;stroke:boolean;selected:boolean;fill:string|null;pending:boolean;areaReady?:boolean;redoArea?:boolean;straight?:boolean};
 }){
  document.body.classList.add('studio');
  const canvas=el('canvasArea');
@@ -129,7 +129,7 @@ export function installActionBar(shell:ShellControl,api:{
  tabsPanel.prepend(dismiss);
  // All ordinary panels live in a single scrolling list. No page-back button.
  const barItems:Record<string,[string,IconName,string][]>={
-   smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['動かす','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
+   smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['投げ縄','selectLasso','lasso'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['移動','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['複製','copy','duplicateSelection'],['貼り付け','paste','pasteSelection'],['貼り付け先・コピーの詳細','more','clipboard'],['反転','invert','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','copy','copySelection'],['切り取り','cut','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
    shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['直線','guide','straight'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
    adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
@@ -148,7 +148,8 @@ export function installActionBar(shell:ShellControl,api:{
  }
  for(const id of ['move','transform','duplicateSelection','invert'])commands.append(commands.querySelector('[data-command="'+id+'"]')!);
  commands.append(more,...commands.querySelectorAll('.selection-extra'));
- shelf.append(commands,clear);shelf.hidden=true;canvas.prepend(shelf);
+ const redoArea=button('選択をやり直す','redo',()=>api.run('redoSelection'));
+ shelf.append(commands,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
  installSecondaryPages();
  const adapt=installAdaptive(shell);
  let previous='';
@@ -162,7 +163,10 @@ export function installActionBar(shell:ShellControl,api:{
    pick.disabled=effects.disabled=!s.ready;stroke.hidden=!s.stroke;
    effects.ariaPressed=String(s.tool==='adjust');
    const transforming=s.tool==='move'||s.tool==='transform';
-   const visible=s.ready&&s.selected;
+   const visible=s.ready&&(s.selected||transforming||!!s.redoArea);
+   commands.hidden=!s.selected;
+   clear.hidden=!s.selected&&!transforming;
+   redoArea.hidden=s.selected||transforming||!s.redoArea;
    if(!visible){commands.classList.remove('expanded');more.ariaExpanded='false';}
    if(visible&&shelf.hidden)commands.scrollLeft=0;
    shelf.hidden=!visible;
@@ -178,15 +182,17 @@ export function installActionBar(shell:ShellControl,api:{
      const items=tool==='selection'?[]:barItems[tool]??[['配色を拾う','color','trail'],['直線','guide','straight']] as const;
      const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items]:[...items];
      context.replaceChildren(...choices.map(([name,glyph,id])=>{
-       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(['clipboard','duplicateSelection','pasteSelection','clear','invert','move','transform','copySelection','cutSelection','all','undoSelection','redoSelection'].includes(id))b.dataset.iconOnly='';if(id==='straight')b.ariaPressed=String((el('guideEnabled') as HTMLInputElement).checked);return b;
+       const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(['clipboard','duplicateSelection','pasteSelection','clear','invert','move','transform','copySelection','cutSelection','all','undoSelection','redoSelection'].includes(id))b.dataset.iconOnly='';if(id==='straight')b.ariaPressed=String(!!s.straight);return b;
      }));
      controls.classList.toggle('studio-alternate',!!barItems[tool]);
      controls.scrollLeft=0;
    }
+   context.querySelector('[data-command=straight]')?.setAttribute('aria-pressed',String(!!s.straight));
    if(tool==='smartFill'){
      for(const b of context.querySelectorAll<HTMLButtonElement>('button')){
        const id=b.dataset.command!;
-       if(['single','loop','cross','auto'].includes(id))b.ariaPressed=String(id===s.fill);
+       if(['mask','moveFill','shade','light','pour'].includes(id))b.hidden=!s.areaReady;
+       if(['single','loop','cross','auto','lasso'].includes(id))b.ariaPressed=String(id===s.fill);
        if(id==='commitFill'||id==='cancelFill'){
          if(b.hidden&&s.pending)controls.scrollLeft=0;
          b.hidden=!s.pending;
