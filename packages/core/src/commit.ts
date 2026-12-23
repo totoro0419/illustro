@@ -110,9 +110,13 @@ export function commitTransaction(tx:DocumentTransaction):CommitReceipt{
   const at=s.clock(),root=nextRoot.withModifiedAt(at),stamp=s.nextCommitStamp(),command=Object.freeze({version:2 as const,kind:'core.transaction.v2' as const,label:tx.label,operations:Object.freeze(operations)});
   let published=false;try{s.store.publishPrepared(prepared);published=true;const revision=s.history.publish(v.base,v.id,root,command,at,stamp,v.resultId,v.expectedHead);s.acceptCommitSequence(stamp.commitSequence);v.close();
     const requiredResourceIds=uniqueResources(operations.flatMap(x=>x.resourceRefs)),requiredAlgorithms=Object.freeze([...new Set(operations.flatMap(x=>x.algorithmVersionRefs))]);
+    // Geometry recovery replaces the entire root. Include every shared
+    // dependency in the protection closure, without reporting it as new.
+    const changedBlockIds=Object.freeze(prepared.entries.map(x=>x.id));
+    const requiredBlockIds=v.dimensions?Object.freeze([...new Set([...byLayer.values()].flatMap(m=>[...m.values()]))]):changedBlockIds;
     const persistence:PersistenceHandoff=Object.freeze({schemaVersion:2 as const,commitStamp:stamp,transactionId:v.id,parentRevisionIds:Object.freeze([v.base]),resultRevisionId:revision.id,
-      documentRootRef:Object.freeze({documentId:root.documentId,revisionId:revision.id}),semanticOperationRefs:Object.freeze(operations.map(x=>x.key)),requiredBlockIds:Object.freeze(prepared.entries.map(x=>x.id)),
-      requiredResourceIds,requiredAlgorithmVersionRefs:requiredAlgorithms,closureState:'pending' as const});return Object.freeze({revision,changedBlockIds:Object.freeze(prepared.entries.map(x=>x.id)),persistence});
+      documentRootRef:Object.freeze({documentId:root.documentId,revisionId:revision.id}),semanticOperationRefs:Object.freeze(operations.map(x=>x.key)),requiredBlockIds,
+      requiredResourceIds,requiredAlgorithmVersionRefs:requiredAlgorithms,closureState:'pending' as const});return Object.freeze({revision,changedBlockIds,persistence});
   }catch(e){if(published)s.store.rollbackPrepared(prepared);throw e;}
 }
 function uniqueResources(values:readonly ResourceId[]){return Object.freeze([...new Set(values)]);}

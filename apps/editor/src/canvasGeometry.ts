@@ -56,19 +56,34 @@ export function resizeImageRegion(source:Pixels,w:number,h:number,newW:number,ne
  if(newW===w&&newH===h)return cropCanvas(source,w,h,left,top,width,height);
  const out=new Uint8Array(width*height*4),rx=w/newW,ry=h/newH;
  if(method==='nearest'){
-   for(let y=top;y<top+height;y++)for(let x=left;x<left+width;x++){const sx=clamp(Math.floor((x+.5)*rx),0,w-1),sy=clamp(Math.floor((y+.5)*ry),0,h-1),a=(sy*w+sx)*4,b=((y-top)*width+x-left)*4;out.set(source.subarray(a,a+4),b);}return out;
- }
- const sampleMethod=method;
- for(let y=top;y<top+height;y++){
-   const wy:Array<[number,number]>=[];forWeights(y,ry,sampleMethod,h,(i,w)=>wy.push([i,w]));
-   for(let x=left;x<left+width;x++){
-     const wx:Array<[number,number]>=[];forWeights(x,rx,sampleMethod,w,(i,weight)=>wx.push([i,weight]));
-     let a=0,r=0,g=0,b=0,total=0;
-     for(const [sy,wyv] of wy)for(const [sx,wxv] of wx){
-       const v=wyv*wxv,i=(sy*w+sx)*4,alpha=(source[i+3]??0)/255;
-       total+=v;a+=v*alpha;r+=v*alpha*(source[i]??0);g+=v*alpha*(source[i+1]??0);b+=v*alpha*(source[i+2]??0);
+   const columns=Int32Array.from({length:width},(_,i)=>clamp(Math.floor((left+i+.5)*rx),0,w-1)*4);
+   for(let row=0;row<height;row++){
+     const start=clamp(Math.floor((top+row+.5)*ry),0,h-1)*w*4;
+     for(let col=0,p=row*width*4;col<width;col++,p+=4){
+       const i=start+columns[col]!;
+       out[p]=source[i]!;out[p+1]=source[i+1]!;out[p+2]=source[i+2]!;out[p+3]=source[i+3]!;
      }
-     const p=(y*newW+x)*4,opacity=total===0?0:clamp(a/total,0,1);
+   }
+   return out;
+ }
+ // Keep the original double-precision accumulation order. Reuse every
+ // horizontal kernel for the entire band instead of re-creating it per pixel.
+ const columns=Array.from({length:width},(_,col)=>{
+   const taps:number[]=[];
+   forWeights(left+col,rx,method,w,(x,weight)=>taps.push(x*4,weight));
+   return taps;
+ });
+ for(let y=top;y<top+height;y++){
+   const wy:number[]=[];
+   forWeights(y,ry,method,h,(i,weight)=>wy.push(i*w*4,weight));
+   for(let x=left;x<left+width;x++){
+     const wx=columns[x-left]!;
+     let a=0,r=0,g=0,b=0,total=0;
+     for(let j=0;j<wy.length;j+=2)for(let k=0;k<wx.length;k+=2){
+       const v=wy[j+1]!*wx[k+1]!,i=wy[j]!+wx[k]!,alpha=source[i+3]!/255;
+       total+=v;a+=v*alpha;r+=v*alpha*source[i]!;g+=v*alpha*source[i+1]!;b+=v*alpha*source[i+2]!;
+     }
+     const p=((y-top)*width+x-left)*4,opacity=total===0?0:clamp(a/total,0,1);
      out[p+3]=Math.round(opacity*255);
      if(a>1e-8){out[p]=Math.round(clamp(r/a,0,255));out[p+1]=Math.round(clamp(g/a,0,255));out[p+2]=Math.round(clamp(b/a,0,255));}
    }

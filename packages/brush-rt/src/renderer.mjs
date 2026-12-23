@@ -259,9 +259,45 @@ function appendSolidCommand(document,job,c){
  job.commands.push(c);document.count++;
 }
 
+// The drawing worker needs only iterable commands for fallback replay.
+// Keep constant columns once, without converting any number to float32.
+// The main document, transport format and active jobs keep their own arrays.
+class ReplayCommands {
+ constructor(commands){
+  this.length=commands.length;
+  this.seed=Float64Array.from(commands[0]);
+  this.columns=[];
+  for(let k=0;k<STRIDE;k++){
+   for(let i=1;i<this.length;i++)if(!Object.is(this.seed[k],commands[i][k])){
+    this.columns.push(k);break;
+   }
+  }
+  const data=this.data=new Float64Array(this.length*this.columns.length);
+  let at=0;
+  for(const command of commands)for(const column of this.columns)data[at++]=command[column];
+ }
+ *[Symbol.iterator](){
+  let at=0;
+  for(let i=0;i<this.length;i++){
+   const command=this.seed.slice();
+   for(const column of this.columns)command[column]=this.data[at++];
+   yield command;
+  }
+ }
+}
+export function compactWorkerReplay(record){
+ const cs=record.commands;
+// Bound additional temporary storage even for exceptional imported traces.
+ if(!Array.isArray(cs)||cs.length<128||cs.length>65536||
+    !cs.every(c=>c.length===STRIDE))return;
+ // A failed cache allocation cannot invalidate an already accepted stroke.
+ try{record.commands=new ReplayCommands(cs);}
+ catch(error){if(!(error instanceof RangeError))throw error;}
+}
+
 export class TileDocument {
  constructor(width,height){if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>8192||height>8192)throw Error('invalid dimensions');this.width=width;this.height=height;this.pruneSolid=false;this.formalCommandsPruned=0;this.jobs=[];this.open=new Map;this.touched=new Map;this.count=0;this.knownTime=0;this.full=new Set;this.solidSeen=new Map;}
- append(id,preset,commands,keyFilter=null,surfaceKey='default'){const solid=continuous(preset),prune=this.pruneSolid&&solid&&!preset.__alphaLocked&&preset.size>=512;let seen=this.solidSeen.get(id);if(solid&&!seen)this.solidSeen.set(id,seen=new Set);let touched=this.touched.get(id);if(!touched){touched={surfaceKey,keys:new Set};this.touched.set(id,touched);}else if(touched.surfaceKey!==surfaceKey)throw Error('stroke surface changed');for(const c of commands)this.knownTime=Math.max(this.knownTime,c[20]);for(const c of commands){if(solid&&c[19]===1){const tag=[0,1,2,16,17,18].map(i=>Math.fround(c[i])).join(',');if(seen.has(tag))continue;seen.add(tag);}for(const key of keysFor(c,this.width,this.height)){if(keyFilter&&!keyFilter.has(key))continue;touched.keys.add(key);const tag=surfaceKey+'\u0000'+id+':'+key;if(solid&&this.full.has(tag))continue;let j=this.open.get(tag);if(!j){j={id,key,surfaceKey,preset,commands:[],offset:0,commit:false};this.jobs.push(j);this.open.set(tag,j);}if(prune)appendSolidCommand(this,j,c);else{j.commands.push(c);this.count++;}}}}
+ append(id,preset,commands,keyFilter=null,surfaceKey='default'){const solid=continuous(preset),prune=this.pruneSolid&&solid&&!preset.__alphaLocked&&preset.size>=512;let seen=this.solidSeen.get(id);if(solid&&!seen)this.solidSeen.set(id,seen=new Set);let touched=this.touched.get(id);if(!touched){touched={surfaceKey,keys:new Set};this.touched.set(id,touched);}else if(touched.surfaceKey!==surfaceKey)throw Error('stroke surface changed');for(const c of commands){this.knownTime=Math.max(this.knownTime,c[20]);if(solid&&c[19]===1){const tag=[0,1,2,16,17,18].map(i=>Math.fround(c[i])).join(',');if(seen.has(tag))continue;seen.add(tag);}for(const key of keysFor(c,this.width,this.height)){if(keyFilter&&!keyFilter.has(key))continue;touched.keys.add(key);const tag=surfaceKey+'\u0000'+id+':'+key;if(solid&&this.full.has(tag))continue;let j=this.open.get(tag);if(!j){j={id,key,surfaceKey,preset,commands:[],offset:0,commit:false};this.jobs.push(j);this.open.set(tag,j);}if(prune)appendSolidCommand(this,j,c);else{j.commands.push(c);this.count++;}}}}
  end(id,preset,surfaceKey='default'){const touched=this.touched.get(id),keys=[...(touched?.keys??[])];if(touched&&touched.surfaceKey!==surfaceKey)throw Error('stroke surface changed');for(const key of keys){const tag=surfaceKey+'\u0000'+id+':'+key;this.open.delete(tag);this.jobs.push({id,key,surfaceKey,preset,commands:[],offset:0,commit:true});}this.touched.delete(id);this.solidSeen.delete(id);return keys;}
  peek(){const j=this.jobs[0];if(!j)return null;return {...j,commands:j.commands.slice(j.offset,j.offset+16),t:j.commands[j.offset]?.[20]??null};}
  complete(job){const j=this.jobs[0];if(!j||j.id!==job.id||j.key!==job.key||j.surfaceKey!==job.surfaceKey)throw Error('job ordering');const tag=j.surfaceKey+'\u0000'+j.id+':'+j.key;if(!j.commit){if(continuous(j.preset)&&job.commands.some(c=>solidTileCovered(c,j.key)))this.full.add(tag);j.offset+=job.commands.length;this.count-=job.commands.length;}if(j.commit)this.full.delete(tag);if(j.commit||j.offset===j.commands.length){this.jobs.shift();if(this.open.get(tag)===j)this.open.delete(tag);}}

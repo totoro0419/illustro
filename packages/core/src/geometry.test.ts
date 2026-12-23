@@ -46,3 +46,39 @@ describe('M08 atomic geometry and preservation',()=>{
   d.undo();expect(d.root.width).toBe(2);
  });
 });
+
+it('streams sparse layers and image bands atomically, including shared recovery blocks',async()=>{
+  const doc=new CoreDocument({width:4000,height:4000}),id=doc.defaultRasterLayerId;
+  for(let i=0;i<12;i++)doc.addRasterLayerAbove(id);
+  const first=doc.begin('paint');first.setPixel(id,30,20,[26,117,211,0]);first.setPixel(id,3999,3999,[1,2,3,255]);first.commit();
+  const prior=doc.head,block=doc.root.getLayer(id).surface.getBlockId(0,0);
+  const tx=doc.begin('extend');
+  await tx.resizeDocumentLayers(4256,4000,'document.canvas-resize',async()=>({x:256,y:0,width:4000,height:4000,pixels:'base'}),{anchor:'top-right'});
+  const receipt=tx.commit();
+  expect(receipt.changedBlockIds).toHaveLength(1);
+  expect(doc.root.getLayer(id).surface.getBlockId(1,0)).toBe(block);
+  expect(doc.captureRecoveryPacket(receipt.persistence).handoff.requiredBlockIds).toContain(block);
+  expect(doc.readPixel(id,286,20)).toEqual([26,117,211,0]);
+  expect(doc.readPixel(id,4255,3999)).toEqual([1,2,3,255]);
+  doc.undo();expect(doc.head).toBe(prior);doc.redo();
+  const crop=doc.begin('crop across blocks');
+  await crop.resizeDocumentLayers(570,40,'document.crop',async()=>({x:-55,y:-7,width:4256,height:4000,pixels:'base'}),{x:55,y:7});
+  crop.commit();
+  expect(doc.readPixel(id,231,13)).toEqual([26,117,211,0]);
+  const previous=doc.head,interrupted=doc.begin('interrupted');
+  await expect(interrupted.resizeDocumentLayers(3,300,'document.image-resize',async()=>({
+    x:0,y:0,width:3,height:300,pixels:async(y,n)=>{
+      if(y)throw Error('interrupted');
+      return new Uint8Array(3*n*4).fill(30);
+    },
+  }))).rejects.toThrow('interrupted');
+  expect(()=>interrupted.commit()).toThrow();
+  expect(doc.head).toEqual(previous);
+  const resize=doc.begin('strips');
+  await resize.resizeDocumentLayers(3,300,'document.image-resize',async layer=>({
+    x:0,y:0,width:3,height:300,pixels:async(y,n)=>new Uint8Array(3*n*4).fill(layer===id?(y?231:30):0),
+  }));
+  resize.commit();
+  expect(doc.readPixel(id,1,255)).toEqual([30,30,30,30]);
+  expect(doc.readPixel(id,2,256)).toEqual([231,231,231,231]);
+});

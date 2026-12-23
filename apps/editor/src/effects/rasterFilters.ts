@@ -135,16 +135,20 @@ function detailFilter(source:Bytes,width:number,height:number,step:EffectStep){
   const [a=0,b=0,c=0,d=0]=step.values,high=step.kind==='highPass',sharp=step.kind==='sharpen';
   if(!high&&!a)return source;
   const radius=high?a:b,blurred=blur(source,width,height,radius,radius,true);
-  const out=new Uint8ClampedArray(source);
+  // The last use of a blurred pixel is its own detail calculation. Keep
+  // the input immutable and recycle only a private blur result.
+  const out=blurred!==source&&blurred instanceof Uint8ClampedArray?blurred:new Uint8ClampedArray(source);
   for(let i=0;i<source.length;i+=4){
-    if(!source[i+3])continue;
-    const dr=byte(source,i)-byte(blurred,i),dg=byte(source,i+1)-byte(blurred,i+1),db=byte(source,i+2)-byte(blurred,i+2);
+    const r=source[i]!,g=source[i+1]!,blue=source[i+2]!,alpha=source[i+3]!;
+    const dr=r-blurred[i]!,dg=g-blurred[i+1]!,db=blue-blurred[i+2]!;
     const edge=Math.max(Math.abs(dr),Math.abs(dg),Math.abs(db));
-    if(!high&&!sharp&&edge<c)continue;
+    out[i+3]=alpha;
+    if(!alpha||!high&&!sharp&&edge<c){out[i]=r;out[i+1]=g;out[i+2]=blue;continue;}
     const amount=high?1:a/100*(sharp?1-(edge/255)*(c/100):1);
-    const gray=luminance(dr,dg,db),delta=[dr,dg,db];
-    for(let channel=0;channel<3;channel++)
-      out[i+channel]=(high&&!c?b:byte(source,i+channel))+(d?gray:delta[channel]!)*amount;
+    const gray=d?luminance(dr,dg,db):0;
+    out[i]=(high&&!c?b:r)+(d?gray:dr)*amount;
+    out[i+1]=(high&&!c?b:g)+(d?gray:dg)*amount;
+    out[i+2]=(high&&!c?b:blue)+(d?gray:db)*amount;
   }
   return out;
 }

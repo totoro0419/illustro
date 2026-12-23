@@ -32,6 +32,14 @@ export type RasterPixelTiles=Readonly<{
 }>;
 type RasterPixels=Uint8Array|Uint8ClampedArray|RasterPixelRegion|RasterPixelTiles;
 
+type GeometryPixels=Uint8Array|Uint8ClampedArray;
+/** Destination placement, optionally outside the new canvas. Read image
+ * resampling in strips; ordinary bounds changes never allocate the padding. */
+type GeometryLayer=Readonly<{
+  x:number;y:number;width:number;height:number;
+  pixels:GeometryPixels|'white'|'base'|((firstRow:number,rowCount:number)=>Promise<GeometryPixels>);
+}>;
+
 export class DocumentTransaction{
   private readonly baseValue:RevisionId;private readonly expectedHead:RevisionId;private resultId:RevisionId|undefined;private readonly rootValue;private readonly idValue:TransactionId;private readonly workingValue=new Map<LayerId,RasterWorkingSet>();
   private readonly updatesValue=new Map<LayerId,LayerNode>();private readonly slotsValue:OperationSlot[]=[];private rootOrderValue:LayerId[]|null=null;private groupsValue:readonly LayerGroup[]|null=null;private compsValue:readonly LayerComp[]|null=null;private deletedValue=new Set<LayerId>();private closed=false;private failed=false;private dimensionUpdate:{width:number;height:number}|null=null;
@@ -835,22 +843,48 @@ export class DocumentTransaction{
       algorithmVersionRefs:Object.freeze([...(mutation.algorithmVersionRefs??[])]),resourceRefs:Object.freeze([...(mutation.resourceRefs??[])]),sourceRevisionIds:Object.freeze([...(mutation.sourceRevisionIds??[this.baseValue])]),
       selectionSnapshotRefs:Object.freeze([...(mutation.selectionSnapshotRefs??[])]),resultValueRefs:Object.freeze([...(mutation.resultValueRefs??[])]),dirtyFootprint:footprint});
     this.slotsValue.push(Object.freeze({type:'semantic' as const,draft,layerId,key,dirtyTiles:Object.freeze(dirtyTiles.map(x=>Object.freeze({...x,bounds:Object.freeze({...x.bounds}),...(x.commandIndices?{commandIndices:Object.freeze([...x.commandIndices])}:{})})))}));return key;}
-  /** One atomic artwork revision. All layers are rebased onto their exact new pixel tiles. */
-  resizeDocument(width:number,height:number,kind:DocumentGeometryKind,layerPixels:ReadonlyMap<LayerId,Uint8Array|Uint8ClampedArray>,parameters:Readonly<Record<string,unknown>>={}){
+  /** Synchronous entry point for callers with already materialized output. */
+  resizeDocument(width:number,height:number,kind:DocumentGeometryKind,layerPixels:ReadonlyMap<LayerId,GeometryPixels>,parameters:Readonly<Record<string,unknown>>={}){
+    const stage=this.geometryStage(width,height,kind,parameters);
+    if(layerPixels.size!==this.rootValue.rootLayerIds.length)throw new Error('each raster layer must be rebased');
+    for(const id of this.rootValue.rootLayerIds){
+      const pixels=layerPixels.get(id);
+      if(!pixels)throw new Error('rebased raster dimensions mismatch');
+      stage.layer(id).write(0,0,width,height,pixels);
+    }
+    stage.finish();
+  }
+  /** Read exactly one source layer at a time. No draft is published (even
+   * to this transaction) until every layer has succeeded at the same head. */
+  async resizeDocumentLayers(width:number,height:number,kind:DocumentGeometryKind,read:(id:LayerId)=>Promise<GeometryLayer>,parameters:Readonly<Record<string,unknown>>={}){
+    const stage=this.geometryStage(width,height,kind,Object.freeze({...parameters}));
+    for(const id of this.rootValue.rootLayerIds){
+      const {write}=stage.layer(id);
+      const source=await read(id);
+      if(typeof source.pixels==='function'){
+        if(source.x!==0||source.y!==0||source.width!==width||source.height!==height)throw Error('invalid geometry strips');
+        for(let y=0;y<height;y+=CANONICAL_TILE_SIZE){
+          const rows=Math.min(CANONICAL_TILE_SIZE,height-y);
+          write(0,y,width,rows,await source.pixels(y,rows));
+        }
+      }else write(source.x,source.y,source.width,source.height,source.pixels);
+    }
+    stage.finish();
+  }
+  private geometryStage(width:number,height:number,kind:DocumentGeometryKind,parameters:Readonly<Record<string,unknown>>){
     this.open();if(this.slotsValue.length)throw new Error('geometry must be the only action in this transaction');
     if(!['document.crop','document.canvas-resize','document.image-resize'].includes(kind))throw new Error('unknown geometry action');
     if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>8192||height>8192)throw new Error('invalid canvas dimensions');
     if(this.rootValue.rootLayerIds.some(id=>{const layer=this.rootValue.getLayer(id);return layer.editable||layer.deformation||layer.imageLink;}))throw new Error('図形・文字・グラデーション・変形・参照画像を描画用に変換してから、作品の大きさを変更してください。');
-    if(layerPixels.size!==this.rootValue.rootLayerIds.length)throw new Error('each raster layer must be rebased');
-    const byteLength=width*height*4,T=CANONICAL_TILE_SIZE;
+    const T=CANONICAL_TILE_SIZE;
     const explicit=kind==='document.canvas-resize'&&(parameters.offsetX!==undefined||parameters.offsetY!==undefined);
     const xOffset=Number(parameters.offsetX),yOffset=Number(parameters.offsetY);
     if(explicit&&(!Number.isSafeInteger(xOffset)||!Number.isSafeInteger(yOffset)||Math.abs(xOffset)>8192||Math.abs(yOffset)>8192))
       throw Error('キャンバスの移動距離が正しくありません。');
-    for(const id of this.rootValue.rootLayerIds){
-      const layer=this.rootValue.getLayer(id),rgba=layerPixels.get(id);
+    const layers=new Map<LayerId,LayerNode>(),blocks=new Map<LayerId,RasterWorkingSet>();
+    const stageLayer=(id:LayerId)=>{
+      const layer=this.rootValue.getLayer(id);
       if(layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')throw new Error('unsupported direct raster sample encoding');
-      if(!rgba||rgba.length!==byteLength)throw new Error('rebased raster dimensions mismatch');
       const empty=new RasterSurfaceManifest(layer.surface.descriptor);
       // Geometry rebase writes exact full pixels; it no longer needs a virtual fill.
       const {baseColor:_baseColor,...materialized}=layer;
@@ -867,19 +901,68 @@ export class DocumentTransaction{
           vectorMask=transformLayerMask(mask,1,1,shiftX,shiftY);
         }
       }
-      this.updatesValue.set(id,Object.freeze({...materialized,surface:empty,...(vectorMask?{vectorMask}:{})}));
+      layers.set(id,Object.freeze({...materialized,surface:empty,...(vectorMask?{vectorMask}:{})}));
       const working=new RasterWorkingSet(empty,this.doc._internal(CORE_INTERNAL).store);
-      for(let ty=0;ty<Math.ceil(height/T);ty++)for(let tx=0;tx<Math.ceil(width/T);tx++){
-        const tile=new Uint8Array(T*T*4),copyW=Math.min(T,width-tx*T),copyH=Math.min(T,height-ty*T);let filled=false;
-        for(let row=0;row<copyH;row++){const segment=rgba.subarray(((ty*T+row)*width+tx*T)*4,((ty*T+row)*width+tx*T+copyW)*4);tile.set(segment,row*T*4);
-          if(!filled){for(let i=0;i<segment.length;i++){if(segment[i]!==0){filled=true;break;}}}
+      blocks.set(id,working);
+      const write=(x:number,y:number,w:number,h:number,rgba:GeometryPixels|'white'|'base')=>{
+        if(![x,y,w,h].every(Number.isSafeInteger)||Math.abs(x)>8192||Math.abs(y)>8192||w<1||h<1||w>8192||h>8192||
+          (rgba==='white'?layer.baseColor!=='white':rgba==='base'?layer.baseColor==='white'||w!==this.rootValue.width||h!==this.rootValue.height:rgba.length!==w*h*4))throw Error('rebased raster dimensions mismatch');
+        if(rgba==='base'){
+          // For resolved layers, translate the sparse blocks themselves. Never
+          // expose bytes outside the old bounds when enlarging a canvas.
+          for(const [key,value] of layer.surface.tiles.entries()){
+            if(value.mutations.length)throw Error('unresolved raster block');
+            if(!value.baseBlockId)continue;
+            const [sx,sy]=parseTileKey(key),left=x+sx*T,top=y+sy*T;
+            if(sx<0||sy<0||left>=width||top>=height)continue;
+            const right=Math.min(width,x+w,left+T),bottom=Math.min(height,y+h,top+T);
+            if(right<=Math.max(0,left)||bottom<=Math.max(0,top))continue;
+            if(left%T===0&&top%T===0&&right-left===T&&bottom-top===T){
+              working.changed.set(tileKey(left/T,top/T),value.baseBlockId);continue;
+            }
+            for(let ty=Math.max(0,Math.floor(top/T));ty*T<bottom;ty++)for(let tx=Math.max(0,Math.floor(left/T));tx*T<right;tx++){
+              const l=Math.max(tx*T,left),t=Math.max(ty*T,top);
+              working.editTile(tx,ty,tile=>working.store.copyRGBA(value.baseBlockId!,tile,(t-ty*T)*T+l-tx*T,T,
+                (t-top)*T+l-left,Math.min((tx+1)*T,right)-l,Math.min((ty+1)*T,bottom)-t));
+            }
+          }
+          return;
         }
-        if(filled)working.editTile(tx,ty,b=>b.set(tile));
+        const words=rgba!=='white'&&rgba.byteOffset%4===0?new Uint32Array(rgba.buffer,rgba.byteOffset,w*h):null;
+        const right=Math.min(width,x+w),bottom=Math.min(height,y+h);
+        for(let ty=Math.max(0,Math.floor(y/T));ty*T<bottom;ty++)for(let tx=Math.max(0,Math.floor(x/T));tx*T<right;tx++){
+          const left=Math.max(tx*T,x),top=Math.max(ty*T,y),cols=Math.min((tx+1)*T,right)-left,rows=Math.min((ty+1)*T,bottom)-top;
+          const start=(top-y)*w+left-x,dest=(top-ty*T)*T+left-tx*T,key=tileKey(tx,ty);
+          // Reject all-zero spans and share matching immutable blocks before
+          // allocating a destination tile. Include hidden RGB and edge padding.
+          if(words){
+            const old=dest===0?layer.surface.getBlockId(tx,ty):undefined;
+            const match=working.store.classifyRGBA(old,words,start,w,cols,rows);
+            if(match==='empty')continue;
+            if(match==='shared'&&old){working.changed.set(key,old);continue;}
+          }
+          const tile=new Uint8Array(T*T*4);
+          for(let row=0;row<rows;row++){
+            const at=(dest+row*T)*4;
+            if(rgba==='white')tile.fill(255,at,at+cols*4);
+            else tile.set(rgba.subarray((start+row*w)*4,(start+row*w+cols)*4),at);
+          }
+          if(words||rgba==='white'||tile.some(v=>v!==0))working.changed.set(key,tile);
+        }
+      };
+      return {write};
+    };
+    const finish=()=>{
+      this.open();
+      if(this.slotsValue.length||this.doc.head!==this.expectedHead)throw Error('stale geometry transaction');
+      for(const [id,layer] of layers)this.updatesValue.set(id,layer);
+      for(const [id,working] of blocks)if(working.changedTileCount){
+        this.workingValue.set(id,working);this.slotsValue.push(Object.freeze({type:'working' as const,layerId:id}));
       }
-      if(working.changedTileCount){this.workingValue.set(id,working);this.slotsValue.push(Object.freeze({type:'working' as const,layerId:id}));}
-    }
-    this.dimensionUpdate={width,height};
-    this.slotsValue.push(Object.freeze({type:'dimensions' as const,kind,width,height,parameters:Object.freeze({...parameters,fromWidth:this.rootValue.width,fromHeight:this.rootValue.height,toWidth:width,toHeight:height})}));
+      this.dimensionUpdate={width,height};
+      this.slotsValue.push(Object.freeze({type:'dimensions' as const,kind,width,height,parameters:Object.freeze({...parameters,fromWidth:this.rootValue.width,fromHeight:this.rootValue.height,toWidth:width,toHeight:height})}));
+    };
+    return {layer:stageLayer,finish};
   }
   setArtworkGuides(input:readonly ArtworkGuide[]){
     this.open();

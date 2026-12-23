@@ -15,8 +15,64 @@ export type RasterSurfaceDescriptor=Readonly<{
 }>;
 
 const I32_MIN=-2147483648,I32_MAX=2147483647;
-const MAX_MUTATION_REFS_PER_TILE=4096;
-const MAX_MUTATION_WORK_UNITS_PER_TILE=8_000_000;
+export const MAX_MUTATION_REFS_PER_TILE=4096;
+export const MAX_MUTATION_WORK_UNITS_PER_TILE=8_000_000;
+// Seal early to keep the cost of retaining each undo state small. A page
+// with a large index list is sealed on the next append so saving later
+// versions need not repeat thousands of command indices.
+const PAGE_ENTRIES=Math.min(16,MAX_MUTATION_REFS_PER_TILE);
+export function canAppendPage(count:number,work:number,next:number){
+  return count<PAGE_ENTRIES&&work<256&&work+next<=MAX_MUTATION_WORK_UNITS_PER_TILE;
+}
+
+/** Persistent, newest page first. The public flat view is constructed only
+ * for callers explicitly requesting every mutation, never during append. */
+export class MutationTile implements RasterTileValue{
+  readonly count:number;
+  readonly totalWork:number;
+  constructor(readonly baseBlockId:BlockId|null,readonly prefix:MutationTile|null,
+              readonly tail:readonly RasterMutationRef[],readonly work:number){
+    if(!tail.length||tail.length>MAX_MUTATION_REFS_PER_TILE||work>MAX_MUTATION_WORK_UNITS_PER_TILE)
+      throw new Error('raster semantic work admission limit');
+    this.count=(prefix?.count??0)+tail.length;
+    this.totalWork=(prefix?.totalWork??0)+work;
+    Object.freeze(this);
+  }
+  get mutations():readonly RasterMutationRef[]{
+    if(!this.prefix)return this.tail;
+    const result=new Array<RasterMutationRef>(this.count);
+    for(let page:MutationTile|null=this;page;page=page.prefix){
+      const start=page.count-page.tail.length;
+      for(let i=0;i<page.tail.length;i++)result[start+i]=page.tail[i]!;
+    }
+    return Object.freeze(result);
+  }
+}
+export function hasMutations(value?:RasterTileValue){
+  return value instanceof MutationTile||!!value?.mutations.length;
+}
+export function appendMutation(previous:RasterTileValue|undefined,mutation:RasterMutationRef):MutationTile{
+  const base=previous?.baseBlockId??null;
+  const page=previous instanceof MutationTile?previous:null;
+  if(page&&canAppendPage(page.tail.length,page.work,mutation.workUnits))
+    return new MutationTile(base,page.prefix,Object.freeze([...page.tail,mutation]),page.work+mutation.workUnits);
+  // Only externally supplied plain manifests can still have a legacy array.
+  let prefix=page;
+  if(!page&&previous?.mutations.length){
+    const tail=previous.mutations;
+    prefix=new MutationTile(base,null,tail,tail.reduce((total,item)=>total+item.workUnits,0));
+  }
+  return new MutationTile(base,prefix,Object.freeze([mutation]),mutation.workUnits);
+}
+export function findTileMutation(value:RasterTileValue,key:OperationKey){
+  const matches=(item:RasterMutationRef)=>item.operationKey.transactionId===key.transactionId&&item.operationKey.operationOrdinal===key.operationOrdinal;
+  if(!(value instanceof MutationTile))return value.mutations.findLast(matches);
+  for(let page:MutationTile|null=value;page;page=page.prefix){
+    const match=page.tail.findLast(matches);
+    if(match)return match;
+  }
+}
+
 
 export function tileKey(x:number,y:number):TileKey{
   tileCoordinate(x);tileCoordinate(y);return `${x},${y}`;
@@ -42,6 +98,7 @@ export class RasterSurfaceManifest{
   constructor(readonly descriptor:RasterSurfaceDescriptor,readonly tiles:PagedMap<TileKey,RasterTileValue>=PagedMap.empty()){
     Object.freeze(this);
   }
+  hasMutations(){return this.tiles.entries().some(([,value])=>hasMutations(value));}
   getValue(x:number,y:number){return this.tiles.get(tileKey(x,y));}
   getBlockId(x:number,y:number){return this.getValue(x,y)?.baseBlockId??undefined;}
   withBlocks(changes:ReadonlyMap<TileKey,BlockId>){
@@ -53,14 +110,11 @@ export class RasterSurfaceManifest{
     if(!hints.length)throw new Error('semantic raster mutation requires dirty tiles');
     const e=this.tiles.edit();
     for(const hint of hints){const key=tileKey(hint.tileX,hint.tileY);validateBounds(hint.bounds);validWork(hint.workUnits);
-      const previous=this.tiles.get(key)??Object.freeze({baseBlockId:null,mutations:Object.freeze([])});
-      const commandIndices=Object.freeze([...(hint.commandIndices??[])]);for(const i of commandIndices)if(!Number.isSafeInteger(i)||i<0)throw new Error('invalid command index');
+      const indices=hint.commandIndices??[];
+      const commandIndices=Array.isArray(indices)&&Object.isFrozen(indices)?indices:Object.freeze([...indices]);
+      for(const i of commandIndices)if(!Number.isSafeInteger(i)||i<0)throw new Error('invalid command index');
       const mutation=Object.freeze({operationKey:operationKeyValue,bounds:Object.freeze({...hint.bounds}),workUnits:hint.workUnits,commandIndices});
-      const mutations=Object.freeze([...previous.mutations,mutation]);
-      if(mutations.length>MAX_MUTATION_REFS_PER_TILE)throw new Error('raster semantic chain admission limit');
-      let work=0;for(const item of mutations)work+=item.workUnits;
-      if(work>MAX_MUTATION_WORK_UNITS_PER_TILE)throw new Error('raster semantic work admission limit');
-      e.set(key,Object.freeze({baseBlockId:previous.baseBlockId,mutations}));
+      e.set(key,appendMutation(this.tiles.get(key),mutation));
     }
     return new RasterSurfaceManifest(this.descriptor,e.commit());
   }

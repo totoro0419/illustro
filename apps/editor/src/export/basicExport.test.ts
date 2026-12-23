@@ -97,3 +97,14 @@ describe('M06 exact export pixel and state contracts',()=>{
   });
 
 });
+
+it('reads the captured materialized revision on demand, even after further editing',async()=>{
+  const doc=new CoreDocument({width:2,height:1}),id=doc.defaultRasterLayerId;
+  const seed=doc.begin('snapshot');
+  seed.resizeDocument(2,1,'document.canvas-resize',new Map([[id,Uint8Array.of(20,30,40,255,11,22,33,140)]]));
+  seed.commit();
+  const fixed=captureExport(doc);
+  const next=doc.begin('change');next.setPixel(id,0,0,[0,0,0,0]);next.commit();
+  const {renderFrozenArtwork}=await import('./basicExport');
+  expect([...await renderFrozenArtwork(fixed)]).toEqual([20,30,40,255,11,22,33,140]);
+});

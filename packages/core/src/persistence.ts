@@ -13,7 +13,7 @@ import type {Command,CommitStamp,Revision,RevisionHistoryState,SemanticOperation
 import type {PersistenceHandoff} from './recovery';
 import {DocumentRoot,parseLayerColorTag,validateDocumentInfo,type DocumentInfo,type LayerNode} from './model';
 import {PagedMap} from './pagedMap';
-import {RasterSurfaceManifest,parseTileKey,type DirtyTileHint,type RasterSampleEncoding,type RasterSurfaceDescriptor,type RasterTileValue,type RasterMutationRef,type TileKey} from './raster/surface';
+import {MutationTile,canAppendPage,findTileMutation,MAX_MUTATION_REFS_PER_TILE,MAX_MUTATION_WORK_UNITS_PER_TILE,RasterSurfaceManifest,parseTileKey,type DirtyTileHint,type RasterSampleEncoding,type RasterSurfaceDescriptor,type RasterTileValue,type RasterMutationRef,type TileKey} from './raster/surface';
 import {validateInput,type CanonicalTileStore,type RasterBlockDescriptor} from './raster/store';
 
 export const CORE_PERSISTENCE_SCHEMA_VERSION=1 as const;
@@ -26,9 +26,19 @@ export type PersistedRoot=Readonly<{
   documentId:string;width:number;height:number;name:string;colorProfileId:string;createdAt:number;modifiedAt:number;
   rootLayerIds:readonly string[];layers:readonly PersistedLayer[];creationBackground?:'white'|'transparent';layerGroups?:readonly LayerGroup[];layerComps?:readonly LayerComp[];artworkGuides?:readonly ArtworkGuide[];author?:string;description?:string;dpi?:number;
 }>;
+// Small tiles retain the existing v1 representation. Longer ones put sealed
+// prefixes in a flat, snapshot-local table. The discriminator replaces the
+// array rather than truncating it, so a legacy reader fails closed.
+type PageRef=Readonly<{format:'tile-pages.v1';prefix:number;count:number;tail:readonly RasterMutationRef[]}>;
+type StoredTile=Readonly<{baseBlockId:BlockId|null;mutations:readonly RasterMutationRef[]|PageRef}>;
+type StoredPage=Readonly<{layerId:string;key:string;value:StoredTile}>;
+type LoadedPage=Readonly<{layerId:string;key:string;value:MutationTile}>;
+type RecoveryPages={pages:StoredPage[];work:WeakMap<StoredTile,number>};
+type PageWriter={legacyBytes:number;pages:StoredPage[];indexes:Map<MutationTile,number>;surfaces:Map<RasterSurfaceManifest,SerializedSurface>};
+
 export type PersistedLayer=Readonly<{
   id:string;kind:'raster';name:string;visible:boolean;opacity:number;locked:boolean;baseColor?:'white';implicitRaster?:boolean;colorTag?:LayerNode['colorTag'];positionLocked?:boolean;contentLocked?:boolean;alphaLocked?:boolean;clipSourceId?:LayerId|null;vectorMask?:LayerMask|null;blend?:LayerBlend|null;editable?:EditableArtwork|null;deformation?:LayerDeformation|null;fillInk?:FillInk|null;lineRegions?:LineRegions|null;imageLink?:LayerImageLink|null;
-  surface:Readonly<{descriptor:RasterSurfaceDescriptor;tiles:readonly Readonly<{key:string;value:RasterTileValue}>[]}>;
+  surface:Readonly<{descriptor:RasterSurfaceDescriptor;tiles:readonly Readonly<{key:string;value:StoredTile}>[]}>;
 }>;
 export type PersistedRevision=Readonly<{
   id:string;parentIds:readonly string[];transactionId:string|null;root:PersistedRoot;command:Command|null;
@@ -36,18 +46,34 @@ export type PersistedRevision=Readonly<{
 }>;
 export type PersistedBlockDescriptor=Readonly<{id:string;descriptor:RasterBlockDescriptor}>;
 export type CorePersistenceSnapshotV1=Readonly<{
-  schema:'illustro.core.snapshot';schemaVersion:1;snapshotRevisionId:string;redoIds?:readonly string[];revisions:readonly PersistedRevision[];blocks:readonly PersistedBlockDescriptor[];
+  schema:'illustro.core.snapshot';schemaVersion:1;snapshotRevisionId:string;mutationPages?:readonly StoredPage[];redoIds?:readonly string[];revisions:readonly PersistedRevision[];blocks:readonly PersistedBlockDescriptor[];
 }>;
 
 export function captureCoreSnapshot(history:RevisionHistoryState<DocumentRoot>,store:CanonicalTileStore,targetRevisionId:RevisionId):CorePersistenceSnapshotV1{
   const byId=new Map(history.revisions.map(revision=>[revision.id,revision] as const));if(!byId.has(targetRevisionId))throw new Error('snapshot revision missing');
   const ordered:Revision<DocumentRoot>[]=[],visited=new Set<RevisionId>(),visiting=new Set<RevisionId>();
-  const visit=(id:RevisionId)=>{if(visited.has(id))return;if(visiting.has(id))throw new Error('revision cycle');const revision=byId.get(id);if(!revision)throw new Error('snapshot parent missing');
-    visiting.add(id);for(const parent of revision.parentIds)visit(parent);visiting.delete(id);visited.add(id);ordered.push(revision);};
-  visit(targetRevisionId);for(const revision of history.revisions)visit(revision.id);if(ordered.length>MAX_REVISIONS)throw new Error('too many retained revisions');
-  const blockIds=new Set<BlockId>();const revisions=ordered.map(revision=>serializeRevision(revision,blockIds));
+  // Use an explicit stack. Several thousand strokes can exhaust a JS call
+  // stack before the snapshot reaches its revision limit.
+  const visit=(start:RevisionId)=>{
+    const stack=[start];
+    while(stack.length){
+      const id=stack.at(-1)!;
+      if(visited.has(id)){stack.pop();continue;}
+      const revision=byId.get(id);if(!revision)throw new Error('snapshot parent missing');
+      visiting.add(id);
+      const parent=revision.parentIds.find(p=>!visited.has(p));
+      if(parent){
+        if(visiting.has(parent))throw new Error('revision cycle');
+        stack.push(parent);
+      }else{stack.pop();visiting.delete(id);visited.add(id);ordered.push(revision);}
+    }
+  };
+  visit(targetRevisionId);for(const revision of history.revisions)if(!visited.has(revision.id))visit(revision.id);
+  if(ordered.length>MAX_REVISIONS)throw new Error('too many retained revisions');
+  const writer:PageWriter={legacyBytes:4*1024*1024,pages:[],indexes:new Map(),surfaces:new Map()};
+  const blockIds=new Set<BlockId>();const revisions=ordered.map(revision=>serializeRevision(revision,blockIds,writer));
   const blocks=Object.freeze([...blockIds].sort().map(id=>Object.freeze({id,descriptor:store.descriptor(id)})));
-  return Object.freeze({schema:'illustro.core.snapshot' as const,schemaVersion:1 as const,snapshotRevisionId:targetRevisionId,...(targetRevisionId===history.head&&history.redoIds.length?{redoIds:history.redoIds}:{}),revisions:Object.freeze(revisions),blocks});
+  return Object.freeze({schema:'illustro.core.snapshot' as const,schemaVersion:1 as const,snapshotRevisionId:targetRevisionId,...(targetRevisionId===history.head&&history.redoIds.length?{redoIds:history.redoIds}:{}),revisions:Object.freeze(revisions),blocks,...(writer.pages.length?{mutationPages:Object.freeze(writer.pages)}:{})});
 }
 
 export function blockPayloadsForSnapshot(snapshot:CorePersistenceSnapshotV1,store:CanonicalTileStore){
@@ -68,8 +94,10 @@ export function parseCoreSnapshot(value:unknown,blockPayloads:ReadonlyMap<string
   for(const key of blockPayloads.keys())if(!blockDescriptors.has(key as BlockId))throw new Error('unexpected block payload');
   if(!Array.isArray(raw.revisions)||raw.revisions.length===0||raw.revisions.length>MAX_REVISIONS)throw new Error('invalid revisions');
   const revisions:Revision<DocumentRoot>[]=[],revisionIds=new Set<RevisionId>(),operationKeys=new Set<string>(),documentIds=new Set<DocumentId>();
+  const pages=readMutationPages(raw.mutationPages,blockDescriptors);
+  const checked=new WeakSet<RasterTileValue>(),layerCache=new WeakMap<object,LayerNode>();
   for(const item of raw.revisions){
-    const parsed=parseRevision(item,blockDescriptors,operationKeys);if(revisionIds.has(parsed.id))throw new Error('duplicate revision id');revisionIds.add(parsed.id);documentIds.add(parsed.root.documentId);revisions.push(parsed);
+    const parsed=parseRevision(item,blockDescriptors,operationKeys,pages,layerCache);if(revisionIds.has(parsed.id))throw new Error('duplicate revision id');revisionIds.add(parsed.id);documentIds.add(parsed.root.documentId);revisions.push(parsed);
   }
   if(!revisionIds.has(snapshotRevisionId))throw new Error('snapshot revision unavailable');if(documentIds.size!==1)throw new Error('mixed document identities');
   const byRevision=new Map(revisions.map(revision=>[revision.id,revision]));
@@ -93,8 +121,9 @@ export function parseCoreSnapshot(value:unknown,blockPayloads:ReadonlyMap<string
         deformation.sourceRevision===revision.id&&(source===id||original.getLayer(source).deformation))
         throw Error('変形前の原本が見つかりません。');
     }
-    validateMutationRefs(revision.root,operationKeys,blockDescriptors);
+    validateMutationRefs(revision.root,operationKeys,blockDescriptors,checked);
   }
+  if(pages.some(page=>!checked.has(page.value)))throw new Error('unreferenced mutation page');
   const target=revisions.find(revision=>revision.id===snapshotRevisionId)!;const first=target.root.rootLayerIds[0];if(!first)throw new Error('document has no layer');
   const redoIds=raw.redoIds;
   if(redoIds!==undefined&&(!Array.isArray(redoIds)||redoIds.length>revisions.length))throw new Error('invalid redo history');
@@ -114,24 +143,52 @@ export function restoreBlocks(store:CanonicalTileStore,snapshotValue:unknown,blo
   for(const item of raw.blocks){const b=record(item,'block descriptor'),id=uuid(b.id,'block id') as BlockId,descriptor=parseBlockDescriptor(b.descriptor),bytes=blockPayloads.get(id);if(!bytes)throw new Error('missing required block payload');store.restore(id,descriptor,bytes);}
 }
 
-function serializeRevision(revision:Revision<DocumentRoot>,blockIds:Set<BlockId>):PersistedRevision{
-  return Object.freeze({id:revision.id,parentIds:Object.freeze([...revision.parentIds]),transactionId:revision.transactionId,root:serializeRoot(revision.root,blockIds),
+function serializeRevision(revision:Revision<DocumentRoot>,blockIds:Set<BlockId>,writer:PageWriter):PersistedRevision{
+  return Object.freeze({id:revision.id,parentIds:Object.freeze([...revision.parentIds]),transactionId:revision.transactionId,root:serializeRoot(revision.root,blockIds,writer),
     command:revision.command,commitStamp:revision.commitStamp?Object.freeze({writerEpochId:revision.commitStamp.writerEpochId,commitSequence:revision.commitStamp.commitSequence.toString()}):null,committedAt:revision.committedAt});
 }
-// A surface is immutable. Reuse both its entries and its dependency list
-// across snapshots; a new manifest gets its own cache entry.
-const serializedSurfaces=new WeakMap<object,{tiles:PersistedLayer['surface']['tiles'];ids:BlockId[]}>();
-function serializeRoot(root:DocumentRoot,blockIds:Set<BlockId>):PersistedRoot{
+function storeTile(layerId:string,key:string,value:RasterTileValue,writer?:PageWriter):StoredTile{
+  if(!(value instanceof MutationTile))return value;
+  if(!value.prefix)return Object.freeze({baseBlockId:value.baseBlockId,mutations:value.tail});
+  if(!writer)throw new Error('geometry root requires materialized tiles');
+  // Keep conventional small saves readable in older builds. Never expand
+  // an unbounded number of prefixes just to produce the legacy array.
+  const estimate=value.count*200+value.totalWork*6;
+  if(estimate<=writer.legacyBytes&&value.count<=MAX_MUTATION_REFS_PER_TILE&&value.totalWork<=MAX_MUTATION_WORK_UNITS_PER_TILE){
+    writer.legacyBytes-=estimate;
+    return Object.freeze({baseBlockId:value.baseBlockId,mutations:value.mutations});
+  }
+  const {indexes,pages}=writer;
+  // Stop at a previously stored immutable page. No recursion, even for
+  // thousands of heavy single-stroke pages or a forked history.
+  const pending:MutationTile[]=[];
+  for(let page:MutationTile|null=value.prefix;page&&!indexes.has(page);page=page.prefix)pending.push(page);
+  const encode=(page:MutationTile):StoredTile=>Object.freeze({baseBlockId:page.baseBlockId,mutations:page.prefix?
+    Object.freeze({format:'tile-pages.v1' as const,prefix:indexes.get(page.prefix)!,count:page.count,tail:page.tail}):page.tail});
+  while(pending.length){
+    const page=pending.pop()!;
+    indexes.set(page,pages.length);pages.push(Object.freeze({layerId,key,value:encode(page)}));
+  }
+  return encode(value);
+}
+// Only self-contained surfaces may be shared across different snapshots.
+// Page numbers belong to a single writer.
+type SerializedSurface={tiles:PersistedLayer['surface']['tiles'];ids:BlockId[]};
+const serializedSurfaces=new WeakMap<RasterSurfaceManifest,SerializedSurface>();
+function serializeRoot(root:DocumentRoot,blockIds:Set<BlockId>,writer?:PageWriter):PersistedRoot{
   const layers:PersistedLayer[]=[],seenSurfaces=new Set<string>(),entries=root.layers.entries();if(entries.length>MAX_LAYERS)throw new Error('too many layers');
   for(const [id,layer] of entries){if(seenSurfaces.has(layer.surface.descriptor.surfaceId))throw new Error('duplicate surface id');seenSurfaces.add(layer.surface.descriptor.surfaceId);
-    let cached=serializedSurfaces.get(layer.surface);
+    let cached=serializedSurfaces.get(layer.surface)??writer?.surfaces.get(layer.surface);
     if(!cached){
       const ids:BlockId[]=[];
+      let paged=false;
       const tiles=Object.freeze(layer.surface.tiles.entries().map(([key,value])=>{
         if(value.baseBlockId)ids.push(value.baseBlockId);
-        return Object.freeze({key,value});
+        if(value instanceof MutationTile&&value.prefix)paged=true;
+        return Object.freeze({key,value:storeTile(id,key,value,writer)});
       }));
-      cached={tiles,ids};serializedSurfaces.set(layer.surface,cached);
+      cached={tiles,ids};
+      if(paged)writer!.surfaces.set(layer.surface,cached);else serializedSurfaces.set(layer.surface,cached);
     }
     for(const id of cached.ids)blockIds.add(id);
     const tiles=cached.tiles;
@@ -141,9 +198,9 @@ function serializeRoot(root:DocumentRoot,blockIds:Set<BlockId>):PersistedRoot{
     rootLayerIds:Object.freeze([...root.rootLayerIds]),layers:Object.freeze(layers)});
 }
 
-function parseRevision(value:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>,operationKeys:Set<string>):Revision<DocumentRoot>{
+function parseRevision(value:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>,operationKeys:Set<string>,pages:readonly LoadedPage[],layerCache:WeakMap<object,LayerNode>):Revision<DocumentRoot>{
   const r=record(value,'revision'),id=uuid(r.id,'revision id') as RevisionId,parentIds=uuidArray(r.parentIds,'revision parent') as RevisionId[];
-  const transactionId=r.transactionId===null?null:uuid(r.transactionId,'transaction id') as TransactionId,root=parseRoot(r.root,blocks),committedAt=integer(r.committedAt,'committedAt',0);
+  const transactionId=r.transactionId===null?null:uuid(r.transactionId,'transaction id') as TransactionId,root=parseRoot(r.root,blocks,pages,layerCache),committedAt=integer(r.committedAt,'committedAt',0);
   let command:Command|null=null;if(r.command!==null){const c=record(r.command,'command');if(c.version!==2||c.kind!=='core.transaction.v2'||typeof c.label!=='string'||!c.label.trim())throw new Error('invalid command');
     if(!transactionId)throw new Error('command without transaction');if(!Array.isArray(c.operations)||c.operations.length>MAX_OPERATIONS_PER_REVISION)throw new Error('invalid operation list');
     const operations=c.operations.map((item,index)=>parseOperation(item,transactionId,index,operationKeys));command=Object.freeze({version:2 as const,kind:'core.transaction.v2' as const,label:c.label,operations:Object.freeze(operations)});}
@@ -153,11 +210,14 @@ function parseRevision(value:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescr
   if(command&&!commitStamp)throw new Error('committed revision missing commit stamp');
   return Object.freeze({id,parentIds:Object.freeze(parentIds),transactionId,root,command,commitStamp,committedAt});
 }
-function parseRoot(value:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>):DocumentRoot{
+function parseRoot(value:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>,pages:readonly LoadedPage[]=[],layerCache?:WeakMap<object,LayerNode>):DocumentRoot{
   const r=record(value,'document root'),documentId=uuid(r.documentId,'document id') as DocumentId,width=dimension(r.width),height=dimension(r.height),name=text(r.name,'document name',1,4096),colorProfileId=text(r.colorProfileId,'color profile',1,4096);
   const createdAt=integer(r.createdAt,'createdAt',0),modifiedAt=integer(r.modifiedAt,'modifiedAt',createdAt);if(modifiedAt<createdAt)throw new Error('modifiedAt precedes createdAt');
   if(!Array.isArray(r.layers)||r.layers.length===0||r.layers.length>MAX_LAYERS)throw new Error('invalid layers');const edit=PagedMap.empty<LayerId,LayerNode>().edit(),layerIds=new Set<LayerId>(),surfaceIds=new Set<RasterSurfaceId>();
-  for(const item of r.layers){const layer=parseLayer(item,blocks);if(layerIds.has(layer.id))throw new Error('duplicate layer id');if(surfaceIds.has(layer.surface.descriptor.surfaceId))throw new Error('duplicate surface id');layerIds.add(layer.id);surfaceIds.add(layer.surface.descriptor.surfaceId);edit.set(layer.id,layer);}
+  for(const item of r.layers){
+    let layer=layerCache?.get(item);
+    if(!layer){layer=parseLayer(item,blocks,pages);layerCache?.set(item,layer);}
+    if(layerIds.has(layer.id))throw new Error('duplicate layer id');if(surfaceIds.has(layer.surface.descriptor.surfaceId))throw new Error('duplicate surface id');layerIds.add(layer.id);surfaceIds.add(layer.surface.descriptor.surfaceId);edit.set(layer.id,layer);}
   const rootLayerIds=uuidArray(r.rootLayerIds,'root layer') as LayerId[];if(rootLayerIds.length!==layerIds.size||new Set(rootLayerIds).size!==rootLayerIds.length)throw new Error('root layer order mismatch');for(const id of rootLayerIds)if(!layerIds.has(id))throw new Error('root layer missing');
   const creationBackground=r.creationBackground;
   if(creationBackground!==undefined&&creationBackground!=='white'&&creationBackground!=='transparent')
@@ -215,7 +275,7 @@ function parseLayerGroups(value:unknown):readonly LayerGroup[]{
       members:Object.freeze(uuidArray(group.members,'group layer') as LayerId[]),visible:group.visible,locked:group.locked,...(group.compositing?{compositing:group.compositing}:{})});
   }));
 }
-function parseLayer(value:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>):LayerNode{
+function parseLayer(value:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>,pages:readonly LoadedPage[]):LayerNode{
   const r=record(value,'layer'),id=uuid(r.id,'layer id') as LayerId;if(r.kind!=='raster')throw new Error('unsupported layer kind');const name=text(r.name,'layer name',1,4096);
   if(typeof r.visible!=='boolean'||typeof r.locked!=='boolean'||typeof r.opacity!=='number'||!Number.isFinite(r.opacity)||r.opacity<0||r.opacity>1)throw new Error('invalid layer state');
   if(r.baseColor!==undefined&&r.baseColor!=='white')throw new Error('invalid layer base color');
@@ -223,7 +283,7 @@ function parseLayer(value:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescript
   const s=record(r.surface,'surface'),descriptor=parseSurfaceDescriptor(s.descriptor);if(!Array.isArray(s.tiles)||s.tiles.length>MAX_TILES_PER_ROOT)throw new Error('invalid surface tiles');
   const edit=PagedMap.empty<TileKey,RasterTileValue>().edit(),keys=new Set<string>();
   for(const item of s.tiles){const t=record(item,'tile'),key=text(t.key,'tile key',1,64) as TileKey;parseTileKey(key);if(keys.has(key))throw new Error('duplicate tile key');keys.add(key);
-    const value=parseTileValue(t.value,blocks);edit.set(key,value);}
+    const value=parseTileValue(t.value,blocks,pages,id,key);edit.set(key,value);}
   return Object.freeze({id,kind:'raster' as const,name,visible:r.visible,opacity:r.opacity,locked:r.locked,...(r.implicitRaster===true?{implicitRaster:true}:{}),...(positionLocked?{positionLocked}:{}),...(contentLocked?{contentLocked}:{}),...(alphaLocked?{alphaLocked}:{}),...(clipSourceId?{clipSourceId}:{}),...(vectorMask?{vectorMask}:{}),...(blend?{blend}:{}),...(editable?{editable}:{}),...(deformation?{deformation}:{}),...(r.fillInk?{fillInk:readInk(r.fillInk)}:{}),...(lineRegions?{lineRegions}:{}),...(imageLink?{imageLink}:{}),...(colorTag?{colorTag}:{}),...(r.baseColor==='white'?{baseColor:'white' as const}:{}),surface:new RasterSurfaceManifest(descriptor,edit.commit())});
 }
 function parseSurfaceDescriptor(value:unknown):RasterSurfaceDescriptor{
@@ -231,11 +291,37 @@ function parseSurfaceDescriptor(value:unknown):RasterSurfaceDescriptor{
   if(d.rasterSchemaVersion!==2||d.tileGridVersion!=='tile256.v2'||d.channelModel!=='RGBA'||d.alphaMode!=='straight'||d.sparseDefault!=='transparent-black'||!SAMPLE_ENCODINGS.has(sampleEncoding as RasterSampleEncoding))throw new Error('unsupported raster descriptor');
   const workingColorSpaceRef=text(d.workingColorSpaceRef,'working color space',1,4096);return Object.freeze({surfaceId,rasterSchemaVersion:2 as const,tileGridVersion:'tile256.v2' as const,channelModel:'RGBA' as const,sampleEncoding:sampleEncoding as RasterSampleEncoding,alphaMode:'straight' as const,workingColorSpaceRef,sparseDefault:'transparent-black' as const});
 }
-function parseTileValue(value:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>):RasterTileValue{
+function readMutationPages(raw:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>){
+  const pages:LoadedPage[]=[];
+  if(raw===undefined)return pages;
+  if(!Array.isArray(raw)||raw.length>MAX_TILES_PER_ROOT*2)throw new Error('invalid mutation pages');
+  for(const entry of raw){
+    const page=record(entry,'mutation page'),layerId=uuid(page.layerId,'layer id'),key=text(page.key,'tile key',1,64);
+    parseTileKey(key);
+    // Only earlier entries may be referenced. This also rejects cycles.
+    const value=parseTileValue(page.value,blocks,pages,layerId,key);
+    if(!(value instanceof MutationTile))throw new Error('empty mutation page');
+    pages.push({layerId,key,value});
+  }
+  return pages;
+}
+function parseTileValue(value:unknown,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>,pages:readonly LoadedPage[],layerId:string,key:string):RasterTileValue{
   const r=record(value,'tile value');let baseBlockId:BlockId|null=null;if(r.baseBlockId!==null){baseBlockId=uuid(r.baseBlockId,'base block') as BlockId;if(!blocks.has(baseBlockId))throw new Error('tile block dependency missing');}
-  if(!Array.isArray(r.mutations)||r.mutations.length>4096)throw new Error('invalid tile mutations');const mutations=r.mutations.map(item=>{const m=record(item,'mutation'),operationKey=parseOperationKey(m.operationKey),bounds=parseBounds(m.bounds),workUnits=integer(m.workUnits,'workUnits',1);
+  let prefix:MutationTile|null=null,items=r.mutations;
+  if(!Array.isArray(items)){
+    const ref=record(items,'mutation reference'),parent=pages[integer(ref.prefix,'mutation prefix',0)];
+    if(ref.format!=='tile-pages.v1'||!parent||parent.layerId!==layerId||parent.key!==key||
+        parent.value.baseBlockId!==baseBlockId||!Array.isArray(ref.tail)||!ref.tail.length||
+        parent.value.count+ref.tail.length!==ref.count)throw new Error('invalid mutation prefix');
+    prefix=parent.value;items=ref.tail;
+  }
+  if(!Array.isArray(items)||items.length>MAX_MUTATION_REFS_PER_TILE)throw new Error('invalid tile mutations');
+  let work=0;
+  const mutations=items.map(item=>{const m=record(item,'mutation'),operationKey=parseOperationKey(m.operationKey),bounds=parseBounds(m.bounds),workUnits=integer(m.workUnits,'workUnits',1);
+    work+=workUnits;
     if(!Array.isArray(m.commandIndices)||m.commandIndices.length>1_000_000)throw new Error('invalid command indices');const commandIndices=m.commandIndices.map(x=>integer(x,'command index',0));return Object.freeze({operationKey,bounds,workUnits,commandIndices:Object.freeze(commandIndices)});});
-  return Object.freeze({baseBlockId,mutations:Object.freeze(mutations)});
+  if(!mutations.length)return Object.freeze({baseBlockId,mutations:Object.freeze([])});
+  return new MutationTile(baseBlockId,prefix,Object.freeze(mutations),work);
 }
 function parseOperation(value:unknown,transactionId:TransactionId,index:number,operationKeys:Set<string>):SemanticOperation{
   const o=record(value,'operation'),key=parseOperationKey(o.key);if(key.transactionId!==transactionId||key.operationOrdinal!==index)throw new Error('operation key ordering mismatch');const encodedKey=operationKeyText(key);if(operationKeys.has(encodedKey))throw new Error('duplicate operation key');operationKeys.add(encodedKey);
@@ -246,8 +332,14 @@ function parseOperation(value:unknown,transactionId:TransactionId,index:number,o
   const dirtyFootprint=o.dirtyFootprint.map(item=>{const f=record(item,'dirty footprint'),layerId=uuid(f.layerId,'dirty layer') as LayerId,tileX=tileCoord(f.tileX),tileY=tileCoord(f.tileY),bounds=parseBounds(f.bounds);return Object.freeze({layerId,tileX,tileY,bounds});});
   return Object.freeze({key,kind,schemaVersion,targetEntityIds:Object.freeze(targetEntityIds),parameters:Object.freeze(parameters),algorithmVersionRefs:Object.freeze(algorithmVersionRefs),resourceRefs:Object.freeze(resourceRefs),sourceRevisionIds:Object.freeze(sourceRevisionIds),selectionSnapshotRefs:Object.freeze(selectionSnapshotRefs),resultValueRefs:Object.freeze(resultValueRefs),dirtyFootprint:Object.freeze(dirtyFootprint)});
 }
-function validateMutationRefs(root:DocumentRoot,operationKeys:ReadonlySet<string>,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>){
-  for(const [,layer] of root.layers.entries())for(const [,value] of layer.surface.tiles.entries()){if(value.baseBlockId&&!blocks.has(value.baseBlockId))throw new Error('root block dependency missing');for(const mutation of value.mutations)if(!operationKeys.has(operationKeyText(mutation.operationKey)))throw new Error('raster mutation operation missing');}
+function validateMutationRefs(root:DocumentRoot,operationKeys:ReadonlySet<string>,blocks:ReadonlyMap<BlockId,RasterBlockDescriptor>,checked:WeakSet<RasterTileValue>){
+  for(const [,layer] of root.layers.entries())for(const [,value] of layer.surface.tiles.entries()){
+    if(value.baseBlockId&&!blocks.has(value.baseBlockId))throw new Error('root block dependency missing');
+    for(let page:MutationTile|null=value instanceof MutationTile?value:null;page&&!checked.has(page);page=page.prefix){
+      for(const mutation of page.tail)if(!operationKeys.has(operationKeyText(mutation.operationKey)))throw new Error('raster mutation operation missing');
+      checked.add(page);
+    }
+  }
 }
 function parseOperationKey(value:unknown):OperationKey{const k=record(value,'operation key'),transactionId=uuid(k.transactionId,'operation transaction') as TransactionId,operationOrdinal=integer(k.operationOrdinal,'operation ordinal',0);if(operationOrdinal>0xffffffff)throw new Error('operation ordinal overflow');return Object.freeze({transactionId,operationOrdinal});}
 function parseBlockDescriptor(value:unknown):RasterBlockDescriptor{const d=record(value,'block descriptor'),sampleEncoding=d.sampleEncoding;if(!SAMPLE_ENCODINGS.has(sampleEncoding as RasterSampleEncoding))throw new Error('unsupported block encoding');return Object.freeze({sampleEncoding:sampleEncoding as RasterSampleEncoding,bounds:parseBounds(d.bounds)});}
@@ -300,7 +392,7 @@ export function captureCoreRecoveryPacket(revision:Revision<DocumentRoot>,store:
       if(operation.kind==='layer.add-raster')structural=true;
     }else if(operation.kind==='brush.stroke'){
       for(const footprint of operation.dirtyFootprint){const key=`${footprint.tileX},${footprint.tileY}`,value=layer.surface.tiles.get(key);if(!value)throw new Error('recovery brush tile missing');
-        const mutation=value.mutations.findLast(item=>item.operationKey.transactionId===operation.key.transactionId&&item.operationKey.operationOrdinal===operation.key.operationOrdinal);if(!mutation)throw new Error('recovery brush mutation missing');
+        const mutation=findTileMutation(value,operation.key);if(!mutation)throw new Error('recovery brush mutation missing');
         tileChanges.push(Object.freeze({mode:'append-mutation' as const,layerId,key,mutation}));}
     }else if(operation.kind==='raster.strict-delta'||operation.kind==='layer.snapshot'){
       for(const footprint of operation.dirtyFootprint){const key=`${footprint.tileX},${footprint.tileY}`,value=layer.surface.tiles.get(key);if(!value?.baseBlockId||value.mutations.some(mutation=>mutation.operationKey.transactionId!==operation.key.transactionId||
@@ -311,7 +403,10 @@ export function captureCoreRecoveryPacket(revision:Revision<DocumentRoot>,store:
   // Dimension changes replace entire layer tile maps. Ordinary deltas cannot
   // describe erased old tiles or new document dimensions: persist the new root.
   const geometryBlocks=new Set<BlockId>(),replacementRoot=geometry?serializeRoot(revision.root,geometryBlocks):null;
-  if(geometry&&[...geometryBlocks].some(id=>!handoff.requiredBlockIds.includes(id)))throw new Error('geometry recovery dependency missing');
+  if(geometry){
+    const protectedIds=new Set(handoff.requiredBlockIds);
+    for(const id of geometryBlocks)if(!protectedIds.has(id))throw new Error('geometry recovery dependency missing');
+  }
   const blocks=Object.freeze(handoff.requiredBlockIds.map(id=>Object.freeze({id,descriptor:store.descriptor(id)})));
   const persistedHandoff:PersistedPersistenceHandoff=Object.freeze({schemaVersion:2 as const,writerEpochId:handoff.commitStamp.writerEpochId,commitSequence:handoff.commitStamp.commitSequence.toString(),
     transactionId:handoff.transactionId,parentRevisionIds:Object.freeze([...handoff.parentRevisionIds]),resultRevisionId:handoff.resultRevisionId,documentId:handoff.documentRootRef.documentId,
@@ -326,6 +421,8 @@ export function captureCoreRecoveryPacket(revision:Revision<DocumentRoot>,store:
 export function mergeCoreRecovery(baseValue:unknown,packetValues:readonly unknown[],headRevisionId?:string):CorePersistenceSnapshotV1{
   const base=record(baseValue,'recovery base') as unknown as CorePersistenceSnapshotV1;if(base.schema!=='illustro.core.snapshot'||base.schemaVersion!==1||!Array.isArray(base.revisions)||!Array.isArray(base.blocks))throw new Error('invalid recovery base');
   const revisions:PersistedRevision[]=[...base.revisions],revisionMap=new Map<string,PersistedRevision>(revisions.map(item=>[item.id,item])),blocks:PersistedBlockDescriptor[]=[...base.blocks],blockIds=new Set(blocks.map(item=>item.id));
+  if(base.mutationPages!==undefined&&!Array.isArray(base.mutationPages))throw new Error('invalid mutation pages');
+  const pages:StoredPage[]=[...(base.mutationPages??[])],writer:RecoveryPages={pages,work:new WeakMap()};
   let latest=base.snapshotRevisionId,lastSequence=0n,epoch:string|null=null;
   for(const packetValue of packetValues){
     const packet=parseRecoveryPacket(packetValue);const seq=BigInt(packet.handoff.commitSequence);if(epoch===null)epoch=packet.handoff.writerEpochId;else if(epoch!==packet.handoff.writerEpochId)throw new Error('mixed recovery writer epochs');
@@ -334,13 +431,13 @@ export function mergeCoreRecovery(baseValue:unknown,packetValues:readonly unknow
     const restore=packet.revision.command.operations.find(operation=>operation.kind==='document.history-restore');
     const restored=restore&&revisionMap.get(restore.sourceRevisionIds[0]??'');
     if(restore&&(!restored||packet.revision.command.operations.length!==1||restored.root.documentId!==parent.root.documentId))throw new Error('history restore source unavailable');
-    const root=restored?Object.freeze({...restored.root,modifiedAt:packet.modifiedAt}):applyRootDelta(parent.root,packet);const revision:Object=Object.freeze({...packet.revision,root});
+    const root=restored?Object.freeze({...restored.root,modifiedAt:packet.modifiedAt}):applyRootDelta(parent.root,packet,writer);const revision:Object=Object.freeze({...packet.revision,root});
     revisions.push(revision as PersistedRevision);revisionMap.set(packet.revision.id,revision as PersistedRevision);
     for(const block of packet.blocks){if(blockIds.has(block.id))continue;blockIds.add(block.id);blocks.push(block);}
     latest=packet.revision.id;
   }
   const selectedHead=headRevisionId&&revisionMap.has(headRevisionId)?headRevisionId:latest;
-  return Object.freeze({schema:'illustro.core.snapshot' as const,schemaVersion:1 as const,snapshotRevisionId:selectedHead,...(!packetValues.length&&selectedHead===base.snapshotRevisionId&&base.redoIds?{redoIds:base.redoIds}:{}),revisions:Object.freeze(revisions),blocks:Object.freeze(blocks)});
+  return Object.freeze({schema:'illustro.core.snapshot' as const,schemaVersion:1 as const,snapshotRevisionId:selectedHead,...(!packetValues.length&&selectedHead===base.snapshotRevisionId&&base.redoIds?{redoIds:base.redoIds}:{}),revisions:Object.freeze(revisions),blocks:Object.freeze(blocks),...(pages.length?{mutationPages:Object.freeze(pages)}:{})});
 }
 
 function parseRecoveryPacket(value:unknown):CoreRecoveryPacketV1{
@@ -367,7 +464,8 @@ function parseRecoveryPacket(value:unknown):CoreRecoveryPacketV1{
     const descriptors=new Map<BlockId,RasterBlockDescriptor>(packetBlocks.map(item=>[item.id as BlockId,item.descriptor]));
     const parsed=parseRoot(p.replacementRoot,descriptors),blockIds=new Set<BlockId>();
     const root=serializeRoot(parsed,blockIds);
-    if([...blockIds].some(id=>!requiredBlockIds.includes(id)))throw new Error('geometry recovery block not protected');
+    const protectedIds=new Set(requiredBlockIds);
+    for(const id of blockIds)if(!protectedIds.has(id))throw new Error('geometry recovery block not protected');
     return root;
   })();
   if(geometry!==!!replacementRoot)throw new Error('geometry recovery root missing or unexpected');
@@ -381,7 +479,27 @@ function parseDocumentInfo(value:unknown):DocumentInfo{
   return validateDocumentInfo({name:info.name,author:info.author,description:info.description,dpi:info.dpi});
 }
 
-function applyRootDelta(parent:PersistedRoot,packet:CoreRecoveryPacketV1):PersistedRoot{
+function appendStoredTile(writer:RecoveryPages,layerId:string,key:string,value:StoredTile,mutation:RasterMutationRef):StoredTile{
+  const {baseBlockId,mutations}=value;
+  const ref='format' in mutations?mutations:null;
+  const tail='format' in mutations?mutations.tail:mutations;
+  const count=(ref?.count??tail.length)+1;
+  // A pre-existing base from disk has no cached work estimate. Only its
+  // current page needs to be measured, once per branch.
+  const work=writer.work.get(value)??tail.reduce((total,item)=>total+item.workUnits,0);
+  if(canAppendPage(tail.length,work,mutation.workUnits)){
+    const items=Object.freeze([...tail,mutation]);
+    const result=Object.freeze({baseBlockId,mutations:ref?Object.freeze({...ref,count,tail:items}):items});
+    writer.work.set(result,work+mutation.workUnits);
+    return result;
+  }
+  const prefix=writer.pages.length;
+  writer.pages.push(Object.freeze({layerId,key,value}));
+  const result=Object.freeze({baseBlockId,mutations:Object.freeze({format:'tile-pages.v1' as const,prefix,count,tail:Object.freeze([mutation])})});
+  writer.work.set(result,mutation.workUnits);
+  return result;
+}
+function applyRootDelta(parent:PersistedRoot,packet:CoreRecoveryPacketV1,writer:RecoveryPages):PersistedRoot{
   if(packet.replacementRoot){
     if(packet.replacementRoot.documentId!==parent.documentId)throw new Error('geometry recovery document identity mismatch');
     return packet.replacementRoot;
@@ -401,7 +519,15 @@ function applyRootDelta(parent:PersistedRoot,packet:CoreRecoveryPacketV1):Persis
       ...(description?{description}:{}),...(dpi===null?{}:{dpi})});
   }
   const deleted=new Set(packet.revision.command.operations.filter(operation=>operation.kind==='layer.delete').flatMap(operation=>operation.targetEntityIds));
-  const layers=parent.layers.filter(layer=>!deleted.has(layer.id as LayerId)).map(layer=>({...layer,surface:{descriptor:layer.surface.descriptor,tiles:[...layer.surface.tiles]}})) as Array<{id:string;kind:'raster';name:string;visible:boolean;opacity:number;locked:boolean;implicitRaster?:boolean;colorTag?:LayerNode['colorTag'];positionLocked?:boolean;contentLocked?:boolean;alphaLocked?:boolean;clipSourceId?:LayerId|null;vectorMask?:LayerMask|null;blend?:LayerBlend|null;editable?:EditableArtwork|null;deformation?:LayerDeformation|null;fillInk?:FillInk|null;lineRegions?:LineRegions|null;imageLink?:LayerImageLink|null;surface:{descriptor:RasterSurfaceDescriptor;tiles:Array<{key:string;value:RasterTileValue}>}}>;
+  // Share unchanged layer tables across recovery revisions. Copy before
+  // any write, including a replacement that empties a layer without tiles.
+  const changed=new Set(packet.layerStates.map(state=>state.id));
+  for(const change of packet.tileChanges)changed.add(change.layerId);
+  for(const operation of packet.revision.command.operations){
+    if(operation.kind==='layer.snapshot'&&operation.parameters.replacesRaster===true&&operation.targetEntityIds[0])changed.add(operation.targetEntityIds[0]);
+  }
+  const layers=parent.layers.filter(layer=>!deleted.has(layer.id as LayerId)).map(layer=>changed.has(layer.id)
+    ?{...layer,surface:{descriptor:layer.surface.descriptor,tiles:[...layer.surface.tiles]}}:layer) as Array<{id:string;kind:'raster';name:string;visible:boolean;opacity:number;locked:boolean;implicitRaster?:boolean;colorTag?:LayerNode['colorTag'];positionLocked?:boolean;contentLocked?:boolean;alphaLocked?:boolean;clipSourceId?:LayerId|null;vectorMask?:LayerMask|null;blend?:LayerBlend|null;editable?:EditableArtwork|null;deformation?:LayerDeformation|null;fillInk?:FillInk|null;lineRegions?:LineRegions|null;imageLink?:LayerImageLink|null;surface:{descriptor:RasterSurfaceDescriptor;tiles:Array<{key:string;value:StoredTile}>}}>;
   for(const state of packet.layerStates){let layer=layers.find(x=>x.id===state.id);if(!layer){layer={id:state.id,kind:'raster',name:state.name,visible:state.visible,opacity:state.opacity,locked:state.locked,...(state.implicitRaster?{implicitRaster:true}:{}),...(state.positionLocked?{positionLocked:true}:{}),...(state.contentLocked?{contentLocked:true}:{}),...(state.alphaLocked?{alphaLocked:true}:{}),...(state.clipSourceId?{clipSourceId:state.clipSourceId}:{}),...(state.vectorMask?{vectorMask:state.vectorMask}:{}),...(state.blend?{blend:state.blend}:{}),...(state.editable?{editable:state.editable}:{}),...(state.deformation?{deformation:state.deformation}:{}),...(state.fillInk?{fillInk:state.fillInk}:{}),...(state.lineRegions?{lineRegions:state.lineRegions}:{}),...(state.imageLink?{imageLink:state.imageLink}:{}),...(state.colorTag?{colorTag:state.colorTag}:{}),surface:{descriptor:state.surfaceDescriptor,tiles:[]}};layers.push(layer);}
     else{layer.name=state.name;layer.visible=state.visible;layer.opacity=state.opacity;layer.locked=state.locked;if(state.implicitRaster!==undefined)layer.implicitRaster=state.implicitRaster;if(state.positionLocked!==undefined)layer.positionLocked=state.positionLocked;if(state.contentLocked!==undefined)layer.contentLocked=state.contentLocked;if(state.alphaLocked!==undefined)layer.alphaLocked=state.alphaLocked;if(state.clipSourceId!==undefined)layer.clipSourceId=state.clipSourceId;if(state.vectorMask!==undefined)layer.vectorMask=state.vectorMask;if(state.blend!==undefined)layer.blend=state.blend;if(state.editable!==undefined)layer.editable=state.editable;if(state.deformation!==undefined)layer.deformation=state.deformation;if(state.fillInk!==undefined)layer.fillInk=state.fillInk;if(state.lineRegions!==undefined)layer.lineRegions=state.lineRegions;if(state.imageLink!==undefined)layer.imageLink=state.imageLink;if(state.colorTag!==undefined)layer.colorTag=state.colorTag;if(layer.surface.descriptor.surfaceId!==state.surfaceDescriptor.surfaceId)throw new Error('recovery surface identity changed');}}
   for(const operation of packet.revision.command.operations){
@@ -411,7 +537,7 @@ function applyRootDelta(parent:PersistedRoot,packet:CoreRecoveryPacketV1):Persis
     layer.surface.tiles=[];
   }
   for(const change of packet.tileChanges){const layer=layers.find(x=>x.id===change.layerId);if(!layer)throw new Error('recovery tile layer missing');const index=layer.surface.tiles.findIndex(x=>x.key===change.key),previous=index>=0?layer.surface.tiles[index]!.value:Object.freeze({baseBlockId:null,mutations:Object.freeze([])});
-    let value:RasterTileValue;if(change.mode==='set-block')value=Object.freeze({baseBlockId:change.blockId as BlockId,mutations:Object.freeze([])});else value=Object.freeze({baseBlockId:previous.baseBlockId,mutations:Object.freeze([...previous.mutations,change.mutation])});
+    let value:StoredTile;if(change.mode==='set-block')value=Object.freeze({baseBlockId:change.blockId as BlockId,mutations:Object.freeze([])});else value=appendStoredTile(writer,change.layerId,change.key,previous,change.mutation);
     const entry={key:change.key,value};if(index>=0)layer.surface.tiles[index]=entry;else layer.surface.tiles.push(entry);}
-  const rootLayerIds=packet.rootLayerIds??parent.rootLayerIds;return Object.freeze({...parent,modifiedAt:packet.modifiedAt,...(packet.layerGroups!==undefined?{layerGroups:packet.layerGroups}:{}),...(packet.layerComps!==undefined?{layerComps:packet.layerComps}:{}),rootLayerIds:Object.freeze([...rootLayerIds]),layers:Object.freeze(layers.map(layer=>Object.freeze({...layer,surface:Object.freeze({descriptor:layer.surface.descriptor,tiles:Object.freeze(layer.surface.tiles.map(item=>Object.freeze(item)))})})))});
+  const rootLayerIds=packet.rootLayerIds??parent.rootLayerIds;return Object.freeze({...parent,modifiedAt:packet.modifiedAt,...(packet.layerGroups!==undefined?{layerGroups:packet.layerGroups}:{}),...(packet.layerComps!==undefined?{layerComps:packet.layerComps}:{}),rootLayerIds:Object.freeze([...rootLayerIds]),layers:Object.freeze(layers.map(layer=>!changed.has(layer.id)?layer:Object.freeze({...layer,surface:Object.freeze({descriptor:layer.surface.descriptor,tiles:Object.freeze(layer.surface.tiles.map(item=>Object.freeze(item)))})})))});
 }

@@ -5,7 +5,7 @@ import {DocumentRoot,rasterLayer,validateDocumentInfo} from './model';
 import {PagedMap} from './pagedMap';
 import {blockPayloadsForSnapshot,captureCoreRecoveryPacket,captureCoreSnapshot,parseCoreSnapshot,restoreBlocks,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from './persistence';
 import {CanonicalTileStore,type OwnershipTransfer} from './raster/store';
-import {bytesPerPixel,CANONICAL_TILE_SIZE,pixelToTile,parseTileKey,type RasterSampleEncoding} from './raster/surface';
+import {hasMutations,bytesPerPixel,CANONICAL_TILE_SIZE,pixelToTile,parseTileKey,type RasterSampleEncoding} from './raster/surface';
 import {DocumentTransaction} from './transaction';
 import type {PersistenceHandoff} from './recovery';
 import {CORE_INTERNAL,type CoreInternalToken} from './internal';
@@ -201,7 +201,7 @@ export class CoreDocument{
     if(!Number.isSafeInteger(tx)||!Number.isSafeInteger(ty)||tx<0||ty<0||
        tx*span>=root.width||ty*span>=root.height)throw Error('invalid raster block');
     const value=layer.surface.getValue(tx,ty);
-    if(value?.mutations.length||layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')return null;
+    if(hasMutations(value)||layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')return null;
     const width=Math.min(span,root.width-tx*span),height=Math.min(span,root.height-ty*span);
     const out=new Uint8Array(width*height*4);
     if(value?.baseBlockId)this.storeValue.copyRGBA(value.baseBlockId,out,0,width,0,width,height);
@@ -222,7 +222,7 @@ export class CoreDocument{
       const [tileX,tileY]=parseTileKey(key),left=tileX*canonical,top=tileY*canonical;
       if(left<0||top<0||left>=root.width||top>=root.height)continue;
       if(onlyKeys&&![0,1].some(dy=>[0,1].some(dx=>onlyKeys.has(`${tileX*2+dx},${tileY*2+dy}`))))continue;
-      if(value.mutations.length){
+      if(hasMutations(value)){
         // Reuse callers may omit pending blocks and read their final pixels
         // from the renderer. Ordinary snapshot readers still reject them.
         if(mode===true)continue;
@@ -259,8 +259,8 @@ export class CoreDocument{
     for(const key of new Set([...old.entries(),...next.entries()].map(([k])=>k))){
       const x=old.get(key),y=next.get(key);
       if(x===y)continue;
-      if(y?.mutations.length)return;
-      if(!x?.mutations.length&&x?.baseBlockId===y?.baseBlockId)continue;
+      if(hasMutations(y))return;
+      if(!hasMutations(x)&&x?.baseBlockId===y?.baseBlockId)continue;
       const [u,v]=parseTileKey(key);
       if(u<0||v<0)return;
       for(let j=2*v;j<2*v+2&&128*j<b.root.height;j++)
@@ -275,7 +275,7 @@ export class CoreDocument{
   getTileValue(layerId:LayerId,tileX:number,tileY:number){return this.root.getLayer(layerId).surface.getValue(tileX,tileY);}
   readPixel(layerId:LayerId,x:number,y:number){if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))throw new Error('invalid pixel coordinate');const l=this.root.getLayer(layerId);
     if(l.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')throw new Error('readPixel helper only supports rgba.unorm8.v1');const tx=pixelToTile(x),ty=pixelToTile(y),value=l.surface.getValue(tx.tile,ty.tile);
-    if(!value)return l.baseColor==='white'?[255,255,255,255] as const:[0,0,0,0] as const;if(value.mutations.length)throw new Error('strict raster materialization pending');if(value.baseBlockId===null)return [0,0,0,0] as const;
+    if(!value)return l.baseColor==='white'?[255,255,255,255] as const:[0,0,0,0] as const;if(hasMutations(value))throw new Error('strict raster materialization pending');if(value.baseBlockId===null)return [0,0,0,0] as const;
     const b=new Uint8Array(4),p=0;this.storeValue.copyRGBA(value.baseBlockId,b,0,1,ty.local*CANONICAL_TILE_SIZE+tx.local,1,1);return [b[p]??0,b[p+1]??0,b[p+2]??0,b[p+3]??0] as const;}
   _internal(token:CoreInternalToken){if(token!==CORE_INTERNAL)throw new Error('invalid internal capability');return {ids:this.idsValue,clock:this.clockValue,store:this.storeValue,history:this.historyValue,
     nextCommitStamp:()=>Object.freeze({writerEpochId:this.writerEpochId,commitSequence:this.commitSequenceValue+1n}),acceptCommitSequence:(n:bigint)=>{if(n!==this.commitSequenceValue+1n)throw new Error('invalid commit sequence');this.commitSequenceValue=n;}};}

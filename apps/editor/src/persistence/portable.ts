@@ -10,7 +10,8 @@ const EDITOR_SECTION='editor-state';
 const CORE_TYPE='document.core.v1',BLOCK_TYPE='raster.block.v1',EDITOR_TYPE='editor.state.v2';
 const PARTIAL_RASTER_TYPE='document.partial-raster.v1',PARTIAL_RASTER_SECTION='partial-raster-support';
 const EDITABLE_AFFINE_TYPE='document.editable-affine.v1',EDITABLE_AFFINE_SECTION='editable-affine-support';
-export const KNOWN_REQUIRED_TYPES:ReadonlySet<string>=new Set([CORE_TYPE,BLOCK_TYPE,PARTIAL_RASTER_TYPE,EDITABLE_AFFINE_TYPE]);
+const TILE_PAGES_TYPE='document.tile-pages.v1',TILE_PAGES_SECTION='tile-pages-support';
+export const KNOWN_REQUIRED_TYPES:ReadonlySet<string>=new Set([CORE_TYPE,BLOCK_TYPE,PARTIAL_RASTER_TYPE,EDITABLE_AFFINE_TYPE,TILE_PAGES_TYPE]);
 const textEncoder=new TextEncoder(),textDecoder=new TextDecoder('utf-8',{fatal:true});
 
 export type PreservedPortableData=Readonly<{
@@ -47,6 +48,8 @@ export function appendPortableCapabilitySections(snapshot:CorePersistenceSnapsho
   // silently interpreting a partial snapshot as an entire-layer replacement.
   if(hasPartialRasterSnapshots(snapshot))sections.push(Object.freeze({id:PARTIAL_RASTER_SECTION,
     type:PARTIAL_RASTER_TYPE,required:true,bytes:Uint8Array.of(1)}));
+  if(snapshot.mutationPages?.length)sections.push(Object.freeze({id:TILE_PAGES_SECTION,
+    type:TILE_PAGES_TYPE,required:true,bytes:Uint8Array.of(1)}));
   if(hasEditableAffine(snapshot))sections.push(Object.freeze({id:EDITABLE_AFFINE_SECTION,type:EDITABLE_AFFINE_TYPE,required:true,bytes:Uint8Array.of(1)}));
 }
 
@@ -76,6 +79,10 @@ function readPortable(decoded:DecodedPortableFile,verifyOnly:boolean):PortableOp
   const partial=decoded.sections.get(PARTIAL_RASTER_SECTION);
   if(hasPartialRasterSnapshots(snapshot)&&!partial||partial&&(!partial.descriptor.required||partial.descriptor.type!==PARTIAL_RASTER_TYPE||
     partial.bytes.length!==1||partial.bytes[0]!==1))throw Error('作品の区画保存情報を確認できません。');
+  const pages=decoded.sections.get(TILE_PAGES_SECTION);
+  if(!!snapshot.mutationPages?.length!==!!pages||pages&&(!pages.descriptor.required||
+    pages.descriptor.type!==TILE_PAGES_TYPE||pages.bytes.length!==1||pages.bytes[0]!==1))
+    throw Error('区画の描画履歴を確認できません。');
   const affine=decoded.sections.get(EDITABLE_AFFINE_SECTION);
   if(hasEditableAffine(snapshot)&&!affine||affine&&(!affine.descriptor.required||affine.descriptor.type!==EDITABLE_AFFINE_TYPE||affine.bytes.length!==1||affine.bytes[0]!==1))throw Error('図形と文字の変形情報を確認できません。');
   const target=(snapshot.revisions as readonly {id:string;root:{documentId:string}}[]).find(r=>r.id===snapshot.snapshotRevisionId);if(!target||target.root.documentId!==decoded.manifest.documentId)throw new Error('document identity manifest mismatch');
@@ -113,7 +120,7 @@ function readPortable(decoded:DecodedPortableFile,verifyOnly:boolean):PortableOp
   if(!selectedLayerId)throw new Error('opened document has no selectable layer');
   const preview=decoded.sections.get('render-preview'),previewImage=!verifyOnly&&preview&&preview.descriptor.type==='render.preview.png.v1'&&!preview.descriptor.required&&isPngPreview(preview.bytes)?preview.bytes.slice():undefined;
   const optionalSections:PortableSectionInput[]=[];
-  for(const {descriptor,bytes:sectionBytes} of decoded.sections.values()){if(descriptor.id===CORE_SECTION||descriptor.id===EDITOR_SECTION||descriptor.type===BLOCK_TYPE||descriptor.id===EDITABLE_AFFINE_SECTION&&descriptor.type===EDITABLE_AFFINE_TYPE||descriptor.id===PARTIAL_RASTER_SECTION&&descriptor.type===PARTIAL_RASTER_TYPE||descriptor.type==='render.cache.index.v1'||descriptor.type==='render.cache.layer.v1'||descriptor.type==='render.cache.index.v2'||descriptor.type==='render.cache.tile.v2'||(descriptor.id==='render-preview'&&descriptor.type==='render.preview.png.v1'))continue;if(descriptor.required)throw new Error('unknown required section');
+  for(const {descriptor,bytes:sectionBytes} of decoded.sections.values()){if(descriptor.id===CORE_SECTION||descriptor.id===EDITOR_SECTION||descriptor.type===BLOCK_TYPE||descriptor.id===TILE_PAGES_SECTION&&descriptor.type===TILE_PAGES_TYPE||descriptor.id===EDITABLE_AFFINE_SECTION&&descriptor.type===EDITABLE_AFFINE_TYPE||descriptor.id===PARTIAL_RASTER_SECTION&&descriptor.type===PARTIAL_RASTER_TYPE||descriptor.type==='render.cache.index.v1'||descriptor.type==='render.cache.layer.v1'||descriptor.type==='render.cache.index.v2'||descriptor.type==='render.cache.tile.v2'||(descriptor.id==='render-preview'&&descriptor.type==='render.preview.png.v1'))continue;if(descriptor.required)throw new Error('unknown required section');
     if(!verifyOnly)optionalSections.push(Object.freeze({id:descriptor.id,type:descriptor.type,required:false,codec:descriptor.codec,bytes:sectionBytes.slice(),descriptorExtras:descriptor.extras}));}
   if(!document)return null;
   const preserved=Object.freeze({manifestExtras:decoded.manifest.extras,optionalSections:Object.freeze(optionalSections)});

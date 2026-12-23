@@ -32,8 +32,11 @@ export function captureExport(document:CoreDocument,soloLayerId?:LayerId,revisio
   const byLayer=new Map(root.rootLayerIds.map(id=>[id,root.getLayer(id).surface.descriptor.surfaceId]));
   const strokes: {surfaceId:string;record:StrokeRecord;keys?:readonly string[]}[]=[];
   const {operations:visibleOperations,followsGeometry,seededLayers,tileFilteredLayers}=document.rasterReplayPlan(revision);
-  const basePixels=root.rootLayerIds.filter(id=>followsGeometry||seededLayers.has(id)).map(id=>({
-    surfaceId:root.getLayer(id).surface.descriptor.surfaceId,pixels:document.readBaseRasterPixels(id,revision),
+  // Only expand an immutable revision's sparse blocks when the consuming
+  // layer is read. The revision is fixed here, never resolved against head.
+  const basePixels=root.rootLayerIds.filter(id=>followsGeometry||seededLayers.has(id)).map(id=>Object.freeze({
+    surfaceId:root.getLayer(id).surface.descriptor.surfaceId,
+    get pixels(){return document.readBaseRasterPixels(id,revision);},
   }));
   for(const op of visibleOperations){
     const target=op.targetEntityIds[0];
@@ -124,10 +127,10 @@ export async function renderFrozenArtwork(frozen:FrozenExport):Promise<Uint8Clam
     l.blend?.effect?.enabled||content.has(l.surfaceId));
   if(!layers.length)return new Uint8ClampedArray(width*height*4);
   if(!strokes.length){
-    const seeds=new Map(frozen.basePixels?.map(s=>[s.surfaceId,s.pixels]));
+    const seeds=new Map(frozen.basePixels?.map(s=>[s.surfaceId,s]));
     let empty:Uint8Array|undefined;
     const image=await compositeArtworkRegion(layers,{x:0,y:0,width,height},async id=>
-      seeds.get(id)??(empty??=new Uint8Array(width*height*4)));
+      seeds.get(id)?.pixels??(empty??=new Uint8Array(width*height*4)));
     if(image)return image;
   }
   const canvas=createRenderCanvas(width,height);
@@ -216,7 +219,9 @@ export async function compositeArtworkRegion(
   const merged=new Uint8ClampedArray(length);
   let white:Uint8ClampedArray|null=null;
   const byId=new Map(layers.map(layer=>[layer.surfaceId,layer]));
-  const clippingSources=new Set(layers.flatMap(layer=>layer.clipSurfaceId?[layer.clipSurfaceId]:[]));
+  const clippingSources=new Map<string,FrozenExport['layers'][number]>();
+  for(const item of layers)if(item.clipSurfaceId&&item.visible&&item.opacity>0&&!item.referenceOnly)
+    clippingSources.set(item.clipSurfaceId,item);
   const clippedPixels=new Map<string,Uint8Array|Uint8ClampedArray>();
   const groups:Array<{id:string;pixels:Uint8ClampedArray}>=[];
   function closeGroup(){
@@ -244,6 +249,7 @@ export async function compositeArtworkRegion(
     if(clip&&(!clip.visible||clip.opacity<=0))continue;
     const destination=groups.at(-1)?.pixels??merged,clipPixels=clip?await readLayer(clip):null;
     if(clip&&!clipPixels)return null;
+    if(clip&&clippingSources.get(clip.surfaceId)===layer)clippedPixels.delete(clip.surfaceId);
     const map=layer.blend?.gradientMap,adjustment=layer.blend?.adjustment,lookup=map??adjustment;
     if(lookup){
       let table=tables.get(lookup);
@@ -354,30 +360,33 @@ export function exportFileName(name:string,format:ImageFormat):string{
 }
 
 function rgbaImageData(pixels:Uint8ClampedArray,width:number,height:number):ImageData{
-  return new ImageData(new Uint8ClampedArray(pixels),width,height,{colorSpace:'srgb'});
+  const view=pixels.buffer instanceof ArrayBuffer?pixels as Uint8ClampedArray<ArrayBuffer>:new Uint8ClampedArray(pixels);
+  return new ImageData(view,width,height,{colorSpace:'srgb'});
 }
 
 async function encodeBrowser(pixels:Uint8ClampedArray,width:number,height:number,format:'jpeg'|'webp',quality:number):Promise<Blob>{
   const canvas=typeof OffscreenCanvas!=='undefined'?new OffscreenCanvas(width,height):createRenderCanvas(width,height);
   const ctx=canvas.getContext('2d',{alpha:format!=='jpeg',colorSpace:'srgb'}) as OffscreenCanvasRenderingContext2D|CanvasRenderingContext2D|null;
   if(!ctx)throw new Error('画像の変換処理を開始できません。');
-  ctx.putImageData(rgbaImageData(pixels,width,height),0,0);
-  if('convertToBlob' in canvas)return canvas.convertToBlob({type:TYPE[format],quality});
-  return new Promise<Blob>((resolve,reject)=>(canvas as HTMLCanvasElement).toBlob(blob=>blob?resolve(blob):reject(new Error('画像の変換に失敗しました。')),TYPE[format],quality));
+  try{
+    ctx.putImageData(rgbaImageData(pixels,width,height),0,0);
+    if('convertToBlob' in canvas)return await canvas.convertToBlob({type:TYPE[format],quality});
+    return await new Promise<Blob>((resolve,reject)=>(canvas as HTMLCanvasElement).toBlob(blob=>blob?resolve(blob):reject(new Error('画像の変換に失敗しました。')),TYPE[format],quality));
+  }finally{canvas.width=1;canvas.height=1;}
 }
 
 // PNG RGBA8 encoder: stores straight RGBA byte-for-byte, avoiding Canvas 2D's
 // alpha=0 premultiplication which can discard RGB information.
 function write32(out:Uint8Array,at:number,v:number){out[at]=(v>>>24)&255;out[at+1]=(v>>>16)&255;out[at+2]=(v>>>8)&255;out[at+3]=v&255;}
 const CRC_TABLE=Uint32Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
-function pngChunk(type:string,data:Uint8Array):Uint8Array{
+function pngChunk(type:string,data:Uint8Array):Uint8Array<ArrayBuffer>{
   const out=new Uint8Array(12+data.length);write32(out,0,data.length);
   for(let i=0;i<4;i++)out[4+i]=type.charCodeAt(i);
   out.set(data,8);let crc=0xffffffff;
   for(let i=4;i<8+data.length;i++)crc=CRC_TABLE[(crc^out[i]!)&255]!^(crc>>>8);
   write32(out,8+data.length,(crc^0xffffffff)>>>0);return out;
 }
-function deflateStored(source:Uint8Array):Uint8Array{
+function deflateStored(source:Uint8Array):Uint8Array<ArrayBuffer>{
   // Standards-compliant zlib stream of uncompressed DEFLATE blocks; fallback
   // for browsers without CompressionStream.
   const chunks=Math.max(1,Math.ceil(source.length/65535)),out=new Uint8Array(source.length+chunks*5+6);
@@ -393,25 +402,42 @@ function deflateStored(source:Uint8Array):Uint8Array{
 type PngMetadata=Readonly<{includeIcc?:boolean;iccProfile?:Uint8Array;author?:string;copyright?:string;position?:ImagePosition}>;
 export async function encodePng(pixels:Uint8ClampedArray,width:number,height:number,dpi?:number,metadata:PngMetadata={}):Promise<Blob>{
   if(pixels.length!==width*height*4)throw new Error('PNGの画素数が正しくありません。');
-  const stride=width*4,raw=new Uint8Array((stride+1)*height);
-  for(let y=0;y<height;y++)raw.set(pixels.subarray(y*stride,(y+1)*stride),y*(stride+1)+1);
-  let zipped:Uint8Array;
+  // Assemble one IDAT from compressed parts. Both the filter-byte rows
+  // and the checksum are processed incrementally, without concatenating
+  // a second full raw image or copying the compressed image into a chunk.
+  const stride=width*4,rowsPerBatch=Math.max(1,Math.floor(1048576/(stride+1)));
+  const scanlines=(start:number,end:number)=>{
+    const raw=new Uint8Array((stride+1)*(end-start));
+    for(let y=start;y<end;y++)raw.set(pixels.subarray(y*stride,(y+1)*stride),(y-start)*(stride+1)+1);
+    return raw;
+  };
+  const header=Uint8Array.of(0,0,0,0,73,68,65,84),footer=new Uint8Array(4),parts:BlobPart[]=[];
+  let crc=0xffffffff,size=0;
+  const update=(bytes:Uint8Array)=>{
+    for(let i=0;i<bytes.length;i++)crc=CRC_TABLE[(crc^bytes[i]!)&255]!^(crc>>>8);
+  };
+  update(header.subarray(4));
   if(typeof CompressionStream!=='undefined'){
-    const compressor=new CompressionStream('deflate');
-    const writer=compressor.writable.getWriter();
-    const write=async()=>{
-      try{
-        const chunkSize=1024*1024;
-        for(let offset=0;offset<raw.length;offset+=chunkSize)
-          await writer.write(raw.subarray(offset,offset+chunkSize));
-        await writer.close();
-      }finally{writer.releaseLock();}
-    };
-    const [compressed]=await Promise.all([new Response(compressor.readable).arrayBuffer(),write()]);
-    zipped=new Uint8Array(compressed);
-  }else zipped=deflateStored(raw);
+    let row=0;
+    const stream=new ReadableStream<Uint8Array<ArrayBuffer>>({pull(controller){
+      const end=Math.min(height,row+rowsPerBatch);
+      controller.enqueue(scanlines(row,end));row=end;
+      if(row===height)controller.close();
+    }});
+    const reader=stream.pipeThrough(new CompressionStream('deflate')).getReader();
+    try{
+      for(;;){
+        const {value,done}=await reader.read();if(done)break;
+        update(value);size+=value.byteLength;parts.push(value);
+      }
+    }finally{reader.releaseLock();}
+  }else{
+    const bytes=deflateStored(scanlines(0,height));
+    update(bytes);size=bytes.length;parts.push(bytes);
+  }
+  write32(header,0,size);write32(footer,0,(crc^0xffffffff)>>>0);
   const head=new Uint8Array(13);write32(head,0,width);write32(head,4,height);head[8]=8;head[9]=6;
-  const sig=Uint8Array.of(137,80,78,71,13,10,26,10),ihdr=pngChunk('IHDR',head),idat=pngChunk('IDAT',zipped),end=pngChunk('IEND',new Uint8Array());
+  const sig=Uint8Array.of(137,80,78,71,13,10,26,10),ihdr=pngChunk('IHDR',head),end=pngChunk('IEND',new Uint8Array());
   const profile=metadata.iccProfile??(metadata.includeIcc?srgbIccBytes():null);
   let color=pngChunk('sRGB',Uint8Array.of(0));
   if(profile){
@@ -419,19 +445,19 @@ export async function encodePng(pixels:Uint8ClampedArray,width:number,height:num
     const zipped=deflateStored(profile),payload=new Uint8Array(label.length+zipped.length);
     payload.set(label);payload.set(zipped,label.length);color=pngChunk('iCCP',payload);
   }
-  const textChunks:Uint8Array[]=[];
+  const textChunks:Uint8Array<ArrayBuffer>[]=[];
   for(const [label,value] of [['Author',metadata.author],['Copyright',metadata.copyright]] as const){
     if(value?.trim())textChunks.push(pngChunk('iTXt',new TextEncoder().encode(label+'\0\0\0\0\0'+value.trim().slice(0,4096).replaceAll('\0',''))));
   }
   if(metadata.position)textChunks.push(pngChunk('eXIf',writeExif(dpi,metadata.position)));
-  const density:Uint8Array[]=[];
+  const density:Uint8Array<ArrayBuffer>[]=[];
   if(dpi!==undefined){
     if(!Number.isFinite(dpi)||dpi<1||dpi>2400)throw Error('PNGのDPIは1〜2400で指定してください。');
     const data=new Uint8Array(9),pixelsPerMetre=Math.round(dpi/.0254);
     write32(data,0,pixelsPerMetre);write32(data,4,pixelsPerMetre);data[8]=1;
     density.push(pngChunk('pHYs',data));
   }
-  return new Blob([sig,ihdr,color,...density,...textChunks,idat,end].map(bytes=>new Uint8Array(bytes).buffer as ArrayBuffer),{type:'image/png'});
+  return new Blob([sig,ihdr,color,...density,...textChunks,header,...parts,footer,end],{type:'image/png'});
 }
 
 export async function verifyImage(blob:Blob,format:ImageFormat,width:number,height:number):Promise<void>{
@@ -458,7 +484,9 @@ async function encodeLosslessWebp(pixels:Uint8ClampedArray,width:number,height:n
         else resolve(new Blob([event.data.buffer],{type:'image/webp'}));
       };
       worker.onerror=()=>reject(Error('WebPの可逆圧縮を開始できません。'));
-      const input=new Uint8ClampedArray(pixels);
+      // This is the private composite. Comparison uses an independent crop.
+      const input=pixels.buffer instanceof ArrayBuffer&&pixels.buffer.byteLength===pixels.byteLength
+        ?pixels as Uint8ClampedArray<ArrayBuffer>:new Uint8ClampedArray(pixels);
       worker.postMessage({pixels:input,width,height},[input.buffer]);
     });
   }finally{worker.terminate();}
@@ -495,7 +523,7 @@ export async function exportImage(frozen:FrozenExport,format:ImageFormat,quality
     pixels=maskImage(cropped,cropSelectionMask(selection,bounds));
   }
   if(pixelScale!==1){
-    pixels=new Uint8ClampedArray(resizeImagePixels(pixels,width,height,width*pixelScale,height*pixelScale,'nearest'));
+    pixels=new Uint8ClampedArray(resizeImagePixels(pixels,width,height,width*pixelScale,height*pixelScale,'nearest').buffer);
     width*=pixelScale;height*=pixelScale;
   }
   const encodedStart=performance.now();
@@ -530,10 +558,14 @@ export async function exportImage(frozen:FrozenExport,format:ImageFormat,quality
 
 async function seedBasePixels(renderer:GpuRenderer,layers:readonly {surfaceId:string;pixels:Uint8Array}[],width:number,height:number){
   const backend=(renderer as unknown as {backend:any}).backend,T=128;
-  for(const layer of layers)for(let ty=0;ty<Math.ceil(height/T);ty++)for(let tx=0;tx<Math.ceil(width/T);tx++){
-    const pixels=new Uint8Array(T*T*4);let nonEmpty=false;
-    for(let y=0;y<Math.min(T,height-ty*T);y++){const row=layer.pixels.subarray(((ty*T+y)*width+tx*T)*4,((ty*T+y)*width+tx*T+Math.min(T,width-tx*T))*4);pixels.set(row,y*T*4);for(let i=3;i<row.length;i+=4)if(row[i])nonEmpty=true;}
-    if(!nonEmpty)continue;const key=tx+','+ty,tile=backend.tile(key,layer.surfaceId),target=tile.layer[tile.l];
+  // Both uploads copy their bytes at submission. Reuse one scratch tile
+  // and zero its edge padding when the source covers only a partial tile.
+  const pixels=new Uint8Array(T*T*4);
+  for(const {surfaceId,pixels:source} of layers)for(let ty=0;ty<Math.ceil(height/T);ty++)for(let tx=0;tx<Math.ceil(width/T);tx++){
+    if((tx+1)*T>width||(ty+1)*T>height)pixels.fill(0);
+    let nonEmpty=false;
+    for(let y=0;y<Math.min(T,height-ty*T);y++){const row=source.subarray(((ty*T+y)*width+tx*T)*4,((ty*T+y)*width+tx*T+Math.min(T,width-tx*T))*4);pixels.set(row,y*T*4);for(let i=3;i<row.length;i+=4)if(row[i])nonEmpty=true;}
+    if(!nonEmpty)continue;const key=tx+','+ty,tile=backend.tile(key,surfaceId),target=tile.layer[tile.l];
     if(backend.gl){const g=backend.gl;g.bindTexture(g.TEXTURE_2D,target.t);g.texSubImage2D(g.TEXTURE_2D,0,0,0,T,T,g.RGBA,g.UNSIGNED_BYTE,pixels);}
     else backend.device.queue.writeTexture({texture:target},pixels,{bytesPerRow:T*4},[T,T]);
     tile.committedId=-1;backend.dirtyConfirmed.add(key);

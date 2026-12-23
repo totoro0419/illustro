@@ -1,5 +1,5 @@
 import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
-import {GpuRenderer} from '@rt/renderer';
+import {GpuRenderer,compactWorkerReplay} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
 import {WorkerStrokeSink} from '@rt/worker-stroke-sink';
 import {captureDocumentGroups,captureTilePages,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
@@ -545,7 +545,9 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
   else if(cache)await seed(cache);
   stage('seeded');
   for(const e of entries){const value=remember(e.token,e.record),id=++s.id;s.seedSequence=Math.max(s.seedSequence,value.seed?.[1]??0);s.records.push(value);s.recordIds.set(value,id);s.recordSurfaces.set(value,e.surfaceKey);s.indexRecord(value,e.keys,e.surfaceKey);
-   if(!e.cached){const preset=s.presetForRecord(value);r.document.append(id,preset,value.commands,new Set(e.keys),e.surfaceKey);r.document.end(id,preset,e.surfaceKey);}}
+   if(!e.cached){const preset=s.presetForRecord(value);r.document.append(id,preset,value.commands,new Set(e.keys),e.surfaceKey);r.document.end(id,preset,e.surfaceKey);}
+   compactWorkerReplay(value);
+  }
   // A resolved revision already has both its source and liveTarget.
   // Keep WebGL ordering without submitting an empty renderer frame and
   // waiting for its fence. Pixel reads and bitmap capture remain ordered.
@@ -651,7 +653,10 @@ async function command(method,a){const r=renderer,s=session;
  case 'end':{r.releaseInteractiveUntil=performance.now()+280;const value=await s.end(a.release);if(value)remember(a.token,value);return value;}
  case 'commit':{
   a.additional.forEach((value,i)=>remember(a.token+':copy:'+i,value));
-  const ids=s.commitRecord(record(a.token),a.additional,a.surfaceKey);
+  const primary=record(a.token),ids=s.commitRecord(primary,a.additional,a.surfaceKey);
+  // Only compact our private copy after the journal has acknowledged receipt.
+  compactWorkerReplay(primary);
+  for(const copy of a.additional)compactWorkerReplay(copy);
   // Off-canvas copies enqueue no jobs. Only await IDs actually submitted.
   return a.wait?waitForPresentation(ids):ids;
  }

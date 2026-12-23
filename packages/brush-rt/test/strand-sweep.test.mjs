@@ -112,3 +112,22 @@ test('bundle batches preserve every segment, float coordinates and final pending
   assert.equal(d.count,0);assert.equal(d.jobs.length,0);
  }
 });
+
+test('worker replay retains every original double and the same filtered tile jobs',async()=>{
+ const {TileDocument,compactWorkerReplay}=await import('../dist/rt/renderer.mjs');
+ const b=new CanonicalBuilder(makeBundle(),[1,2]);
+ for(let i=0;i<83;i++)b.accept(sample(10+i,60+10*Math.sin(i/9),i*6,.35+.6*i/83));
+ b.finish();
+ const record=b.record(),commands=record.commands;
+ const jobs=()=>{
+  const d=new TileDocument(TILE*2,TILE);
+  d.append(1,record.preset,record.commands,new Set(['0,0']));d.end(1,record.preset);
+  return d.jobs.flatMap(job=>job.commands.map(c=>Array.from(c)));
+ };
+ const expected=jobs();
+ compactWorkerReplay(record);
+ const packed=record.commands;
+ assert.ok((packed.seed.byteLength+packed.data.byteLength)<commands.length*24*8*.75);
+ assert.deepEqual(Array.from(packed,c=>Array.from(c)),commands);
+ assert.deepEqual(jobs(),expected);
+});
