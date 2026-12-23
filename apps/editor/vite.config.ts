@@ -20,7 +20,7 @@ export default defineConfig(({command,mode})=>{
   name:'brush-preload',
   buildStart(){if(sheet)this.emitFile({type:'asset',fileName:file,source:sheet.bytes});},
   transformIndexHtml(){
-   if(!sheet)return html;
+   if(!sheet)return;
    return [{tag:'link',attrs:{rel:'preload',as:'image',href:'./'+file},injectTo:'head-prepend' as const}];
   }
  } as Plugin,m05OfflineAssetManifest()]};

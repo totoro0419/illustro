@@ -1,10 +1,23 @@
-import {paintChunks,type WetJob} from './paint';
-self.onmessage=async (event:MessageEvent<WetJob>)=>{
+import {WetEngine,type Request} from './engine';
+
+const engine=new WetEngine();
+self.onmessage=async(event:MessageEvent<Request>)=>{
+  const request=event.data;
   try{
-    const chunks=paintChunks(event.data);
-    let step=chunks.next();
-    while(!step.done){await new Promise(resolve=>setTimeout(resolve,0));step=chunks.next();}
-    const {pixels,changed}=step.value;
-    self.postMessage({pixels,changed},{transfer:[pixels.buffer]});
-  }catch(error){self.postMessage({error:error instanceof Error?error.message:String(error)});}
+    const result=await engine.process(request);
+    if(!result)return;
+    const transfer:Transferable[]=[];
+    if(result.kind==='repair')transfer.push(result.pixels.buffer);
+    if(result.kind==='stroke'){
+      for(const patch of result.patches)transfer.push(patch.pixels.buffer);
+      for(const {resume} of result.evicted){
+        transfer.push(resume.pixels.buffer);
+        if(resume.pool)transfer.push(resume.pool.buffer);
+      }
+    }
+    self.postMessage(result,{transfer});
+  }catch(error){
+    self.postMessage({kind:'error',id:request.id,message:error instanceof Error?error.message:String(error)});
+  }
 };
+self.postMessage({kind:'ready'});

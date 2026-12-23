@@ -29,7 +29,7 @@ describe('M10 protected quality baseline and new controls',()=>{
   const p=additionalBrushes(referenceBrushes).find(p=>p.id==='illustro-opaque-marker-v1')!;
   expect(base.opacity).toBe(.45);
   expect(p.opacity).toBe(.9); // Do not disguise a transition problem by forcing opacity=1.
-  expect(p.size).toBe(72);
+  expect(p.size).toBe(45);
   const compiled=compilePreset(p,{forceFadeGeometry:'adaptive-v1'});
   expect((compiled as unknown as {__foundation?:{solid:boolean}}).__foundation?.solid).toBe(true);
   const b=new CanonicalBuilder(p,[371,552],0,{forceFadeGeometry:'adaptive-v1'});

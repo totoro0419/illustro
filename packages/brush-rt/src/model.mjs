@@ -3,7 +3,7 @@ import {makeDab,curve} from '@legacy/dynamics';
 import {validatePreset} from '@legacy/record';
 import {coverage} from '@legacy/coverage';
 import {FreehandPath} from '@rt/freehand';
-import {FOUNDATION,compilePreset,foundationDabs,textureFactor,interpolateAngle} from '@rt/foundation';
+import {FOUNDATION,compilePreset,foundationDabs,strandProfile,textureFactor,interpolateAngle} from '@rt/foundation';
 
 export const VERSION='illustro-rt-2.5';
 export const STRIDE=24;
@@ -98,7 +98,7 @@ const forceFadeReach=level=>500+700*clamp(level);
 const softFadeDistance=(raw,level)=>{const cap=forceFadeReach(level);return cap*Math.tanh(raw/cap);};
 export function forceFadeLengths(f,total){if(!(total>0))return {start:0,end:0};let start=softFadeDistance(total*f.start,f.start),end=softFadeDistance(total*f.end,f.end),sum=start+end;const span=f.body?total*(1-.36*clamp(1-total/(8*f.body))):total;if(sum>span&&sum>0){const k=span/sum;start*=k;end*=k;}return {start,end};}
 function forceFadeScale(f,d,total){if(!(total>0))return 1;let scale=1;const {start,end}=forceFadeLengths(f,total);if(start>0){const progress=clamp(d/start),shaped=Math.sqrt(progress);scale=Math.min(scale,f.minimum+(1-f.minimum)*curve(f.curve,shaped));}if(end>0){const remaining=clamp((total-d)/end),shaped=Math.pow(remaining,.4);scale=Math.min(scale,f.minimum+(1-f.minimum)*curve(f.curve,shaped));}return scale;}
-export function forceFadePreviewCommands(commands,p){if(!forceFadeConfig(p))return null;const base=Math.max(.01,p.__foundation?.preset.size??p.size);return commands.map(source=>{const c=source.slice();c[2]=base;c[18]=base/2;c[23]=base/2;return c;});}
+export function forceFadePreviewCommands(commands,p){if(!forceFadeConfig(p))return null;if(p.__foundation?.strandSweep)return commands;const base=Math.max(.01,p.__foundation?.preset.size??p.size);return commands.map(source=>{const c=source.slice();c[2]=base;c[18]=base/2;c[23]=base/2;return c;});}
 function finalizeForceFade(commands,p,total){const f=commands.length>1?forceFadeConfig(p):null;if(!f||!(total>.5))return commands.map(c=>c.slice());const base=Math.max(.01,p.__foundation?.preset.size??p.size),out=[];let previous=null;for(const source of commands){const c=source.slice(),desired=Math.max(.01,base*forceFadeScale(f,c[21],total));c[18]=(previous??desired)/2;c[2]=desired;c[23]=desired/2;previous=desired;out.push(c);}return out;}
 // Reconstruct only new, explicitly versioned forced solid strokes. Existing
 // records keep the old command-for-sample evaluator through their context.
@@ -121,12 +121,38 @@ export function adaptiveForceFade(commands,p,total){
   const cuts=[start,...breaks.filter(d=>d>start&&d<end),end];for(let i=1;i<cuts.length;i++)split(cuts[i-1],cuts[i]);
  }return out;
 }
-function finalizeFoundationRecord(commands,p,totalDistance,totalTime,context={}){if(forceFadeConfig(p))return context.forceFadeGeometry==='adaptive-v1'?adaptiveForceFade(commands,p,totalDistance):finalizeForceFade(commands,p,totalDistance);return releaseEnvelope(p)?finalizeFoundationCommands(commands,0,p,totalDistance,totalTime):commands.map(c=>{const a=c.slice();a[2]*=taper(p,a[21],totalDistance,true);a[18]*=taper(p,a[22],totalDistance,true);return a;});}
+// Every group contains one cross section of the brush. A release narrows
+// the entire bundle and each strand. Link to the same strand of the prior
+// group, including across the published/live cut, never to its neighbour.
+function finishStrands(commands,start,p,total,totalTime){
+ const n=p.__foundation.preset.studio.strands??7,force=forceFadeConfig(p);
+ const e=releaseEnvelope(p),out=[];
+ const span=e?.unit==='distance'?total:totalTime-(commands[0]?.[20]??0);
+ const end=e&&span>0?{...e,length:Math.min(e.length,span*.56)}:null;
+ for(let i=start;i<commands.length;i+=n){
+  const a=commands[i],b=commands[i+n-1],x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
+  const scale=force?forceFadeScale(force,a[21],total):end?releaseScale(end,a,total,totalTime):1;
+  for(let k=0;k<n;k++){
+   const c=commands[i+k].slice(),previous=i===start?commands[i+k-n]:out[out.length-n];
+   if(scale!==1){c[0]=x+(c[0]-x)*scale;c[1]=y+(c[1]-y)*scale;}
+   c[2]*=scale;c[5]*=Math.sqrt(scale);c[23]=c[2]/2;
+   c[16]=previous?.[0]??c[0];c[17]=previous?.[1]??c[1];c[18]=(previous?.[2]??c[2])/2;
+   out.push(c);
+  }
+ }
+ return out;
+}
+function finalizeFoundationRecord(commands,p,totalDistance,totalTime,context={}){
+ if(p.__foundation?.strandSweep)return finishStrands(commands,0,p,totalDistance,totalTime);
+ if(forceFadeConfig(p))return context.forceFadeGeometry==='adaptive-v1'?adaptiveForceFade(commands,p,totalDistance):finalizeForceFade(commands,p,totalDistance);return releaseEnvelope(p)?finalizeFoundationCommands(commands,0,p,totalDistance,totalTime):commands.map(c=>{const a=c.slice();a[2]*=taper(p,a[21],totalDistance,true);a[18]*=taper(p,a[22],totalDistance,true);return a;});}
 function releaseEnvelope(p){const e=p.__foundation?.preset.taper.size.end;return e?.mode==='release'?e:null;}
 function releasePosition(e,c,totalDistance,totalTime){return e.unit==='time'?Math.max(0,totalTime-c[20]):Math.max(0,totalDistance-c[21]);}
 function releaseScale(e,c,totalDistance,totalTime){const v=e.length?releasePosition(e,c,totalDistance,totalTime)/e.length:1;return e.minimum+(1-e.minimum)*curve(e.curve,clamp(v));}
 function releaseReady(e,c,totalDistance,totalTime){if(!e)return true;return releasePosition(e,c,totalDistance,totalTime)>=e.length;}
-function finalizeFoundationCommands(commands,start,p,totalDistance,totalTime){const e=commands.length>1?releaseEnvelope(p):null,out=[];let previous=start>0?commands[start-1][2]:null;for(let i=start;i<commands.length;i++){const c=commands[i].slice();if(e){let desired=c[2]*releaseScale(e,c,totalDistance,totalTime);if(previous!==null){const travel=Math.max(0,c[21]-commands[i-1][21]);desired=limitFoundationDiameter(p,desired,previous/2,travel);c[18]=previous/2;}else c[18]=desired/2;c[2]=desired;previous=desired;}else{c[2]*=taper(p,c[21],totalDistance,true);c[18]*=taper(p,c[22],totalDistance,true);}out.push(c);}return out;}
+function finalizeFoundationCommands(commands,start,p,totalDistance,totalTime){
+ const release=commands.length>1?releaseEnvelope(p):null,out=[];
+ const e=release?.sampling==='adaptive'?{...release,length:Math.min(release.length,totalDistance*.56)}:release;
+ let previous=start>0?commands[start-1][2]:null;for(let i=start;i<commands.length;i++){const c=commands[i].slice();if(e){let desired=c[2]*releaseScale(e,c,totalDistance,totalTime);if(previous!==null){const travel=Math.max(0,c[21]-commands[i-1][21]);desired=limitFoundationDiameter(p,desired,previous/2,travel);c[18]=previous/2;}else c[18]=desired/2;c[2]=desired;previous=desired;}else{c[2]*=taper(p,c[21],totalDistance,true);c[18]*=taper(p,c[22],totalDistance,true);}out.push(c);}return out;}
 export class CanonicalBuilder {
  constructor(p,seed=[0x12345678,0x9abcdef0],fast=0,context={}){
   this.foundation=p.format==='illustro-brush-preset'?structuredClone(p):null;
@@ -140,7 +166,9 @@ export class CanonicalBuilder {
     ?new FreehandPath(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode,context.strongFreehand,context.distanceCorrection,context.studioInput):null;
   this.filter=new Stabilizer(p,fast,!!this.foundation&&context.stabilizationGeometry==='adaptive-v2',this.path);
   this.raw=[];this.geometry=[];this.commands=[];this.distance=0;this.index=0;this.carry=0;this.finished=false;this.published=0;
-  this.solid=continuous(p);this.sweep=!!p.__foundation?.coverageUnion;
+  this.strands=p.__foundation?.strandSweep?strandProfile(p,this.seed):null;
+  this.adaptiveRelease=releaseEnvelope(p)?.sampling==='adaptive'&&!forceFadeConfig(p);
+  this.solid=continuous(p);this.sweep=!!p.__foundation?.coverageUnion&&!this.strands;
  }
  accept(s){
   if(this.finished)throw Error('closed');
@@ -180,7 +208,39 @@ export class CanonicalBuilder {
 
  emitSegment(a,q){
  const len=Math.hypot(q.x-a.x,q.y-a.y),speed=len/Math.max(.001,(q.t-a.t)/1000),dir=Math.atan2(q.y-a.y,q.x-a.x);
- if(this.solid||this.sweep){this.distance+=len;this.emit(q,a,speed,dir);return;}
+ if(this.strands){
+  // Long coalesced moves need intermediate controls for taper and weave,
+  // but never a stamp at each subpixel of travel.
+  const steps=Math.max(1,Math.ceil(len/8)),start=this.distance;
+  if(!len&&a.p===q.p)return;
+  for(let i=1;i<=steps;i++){
+   this.distance=start+len*(i/steps);
+   this.emitStrands(i===steps?q:this.interpolate(a,q,i/steps),speed,dir);
+  }
+  return;
+ }
+ if(this.solid||this.sweep){
+  if(this.adaptiveRelease&&len>3){
+   // A sparse move can span both tapers. Keep the body full-width by
+   // evaluating only a handful of controls near the two affected ends.
+   const {start,end}=this.p.__foundation.preset.taper.size;
+   const segmentStart=a,origin=this.distance,entry=start.mode==='ramp'?start.length-origin:0;
+   const cuts=[];
+   if(entry>0&&entry<len)cuts.push(entry);
+   if(end.length>0&&len>end.length*.5){
+    if(end.length<len)cuts.push(len-end.length);
+    cuts.push(len-Math.min(len,end.length)*.5);
+   }
+   let previous=0;
+   for(const step of cuts.sort((x,y)=>x-y)){
+    if(step-previous<.1||len-step<.1)continue;
+    const point=this.interpolate(segmentStart,q,step/len);
+    this.distance=origin+step;this.emit(point,a,speed,dir);a=point;previous=step;
+   }
+   this.distance=origin+len;
+  }else this.distance+=len;
+  this.emit(q,a,speed,dir);return;
+ }
  const startDistance=this.geometryDistance??0,dt=q.t-a.t;let traveled=0;
  // Distance and elapsed-time deposits are ordered by two actual input timestamps.
  // Derived time deposits are deterministic commands, never predicted input.
@@ -189,20 +249,72 @@ export class CanonicalBuilder {
  if(len===0&&q.p!==a.p&&this.commands.at(-1)?.[20]!==q.t)this.emit(q,null,0,dir);
  }
 
- emit(q,a,speed,dir){if(this.commands.length>=2000000)throw Error('command limit');const generated=this.foundation?foundationDabs(q,this.p,this.index,this.seed,this.distance,speed,dir,q.t-this.start):{dabs:[makeDab(q,this.p,this.index,this.seed,this.distance,speed,dir,q.t-this.start)]};for(const dab of generated.dabs){if(this.foundation&&this.solid&&a)dab[2]=limitFoundationDiameter(this.p,dab[2],this.lastRadius,Math.hypot(q.x-a.x,q.y-a.y));this.index++;const c=new Float64Array(STRIDE);c.set(dab);c[16]=a?.x??q.x;c[17]=a?.y??q.y;c[18]=a?(q.x===a.x&&q.y===a.y&&!this.compatLegacyRadius?Math.max(this.lastRadius,dab[2]/2):this.lastRadius):dab[2]/2;c[19]=this.solid?1:this.sweep?2:0;c[20]=q.t;c[21]=this.distance;c[22]=a?this.lastDistance:this.distance;c[23]=dab[2]/2;this.lastRadius=dab[2]/2;this.lastDistance=this.distance;this.spacing=generated.spacing??dab[2]*dab[14];if(this.foundation&&!this.solid)c[22]=dir;if(this.sweep)this.appendSweep(c,q);else this.commands.push(c);}}
+ emitStrands(q,speed,dir){
+  const n=this.strands.length,count=this.commands.length;
+  if(count+n>2000000)throw Error('command limit');
+  const travel=this.distance-(this.lastDistance??0);
+  if(travel>0){
+   if(this.strandAngle===undefined){
+    // Until the first movement the dot has no direction. Reorient that
+    // provisional contact before letting it enter the immutable prefix.
+    this.strandAngle=dir;
+    const first=this.geometry[0],nx=-Math.sin(dir),ny=Math.cos(dir);
+    for(const c of this.commands){
+     const d=c[1]-first.y;
+     c[0]=c[16]=first.x+nx*d;c[1]=c[17]=first.y+ny*d;
+     c[22]=dir;
+    }
+   }else{
+    // The brush axis is unoriented: a reversal should not swap all hairs.
+    const turn=dir-this.strandAngle;
+    const delta=Math.atan2(Math.sin(2*turn),Math.cos(2*turn))/2;
+    this.strandAngle+=delta*(-Math.expm1(-travel/Math.max(1,this.p.size*.16)));
+   }
+  }
+  const angle=this.strandAngle??0;
+  const {dabs}=foundationDabs(q,this.p,this.index,this.seed,this.distance,speed,angle,q.t-this.start,this.strands);
+  for(let k=0;k<n;k++){
+   const c=new Float64Array(STRIDE),prev=this.commands[count+k-n];c.set(dabs[k]);
+   c[16]=prev?.[0]??c[0];c[17]=prev?.[1]??c[1];c[18]=(prev?.[2]??c[2])/2;
+   c[19]=2;c[20]=q.t;c[21]=this.distance;c[22]=angle;c[23]=c[2]/2;
+   this.commands.push(c);
+  }
+  this.index+=n;this.lastDistance=this.distance;
+ }
+ // CPU previews consume the same stable prefix and revisable tip as
+ // RealtimeSession. The canonical journal remains owned by this builder.
+ previewTiles(width,height,finalized){
+  const cache=this.previewCache??=new CpuPreviewTiles(this.p,width,height);
+  const stable=finalized??this.ready();
+  const tail=finalized?[]:wrapCommands(this.pendingTail()??this.commands.slice(this.published),this.context.wrapDimensions);
+  return cache.update(forceFadePreviewCommands(stable,this.p)??stable,forceFadePreviewCommands(tail,this.p)??tail);
+ }
+ pendingTail(){
+  const endTime=this.commands.at(-1)?.[20]??0;
+  if(this.strands)return finishStrands(this.commands,this.published,this.p,this.distance,endTime);
+  if(this.adaptiveRelease)return finalizeFoundationCommands(this.commands,this.published,this.p,this.distance,endTime);
+  return null;
+ }
+ emit(q,a,speed,dir){if(this.strands)return this.emitStrands(q,speed,dir);if(this.commands.length>=2000000)throw Error('command limit');const generated=this.foundation?foundationDabs(q,this.p,this.index,this.seed,this.distance,speed,dir,q.t-this.start):{dabs:[makeDab(q,this.p,this.index,this.seed,this.distance,speed,dir,q.t-this.start)]};for(const dab of generated.dabs){if(this.foundation&&this.solid&&a)dab[2]=limitFoundationDiameter(this.p,dab[2],this.lastRadius,Math.hypot(q.x-a.x,q.y-a.y));this.index++;const c=new Float64Array(STRIDE);c.set(dab);c[16]=a?.x??q.x;c[17]=a?.y??q.y;c[18]=a?(q.x===a.x&&q.y===a.y&&!this.compatLegacyRadius?Math.max(this.lastRadius,dab[2]/2):this.lastRadius):dab[2]/2;c[19]=this.solid?1:this.sweep?2:0;c[20]=q.t;c[21]=this.distance;c[22]=a?this.lastDistance:this.distance;c[23]=dab[2]/2;this.lastRadius=dab[2]/2;this.lastDistance=this.distance;this.spacing=generated.spacing??dab[2]*dab[14];if(this.foundation&&!this.solid)c[22]=dir;if(this.sweep)this.appendSweep(c,q);else this.commands.push(c);}}
  appendSweep(c,q){const old=this.commands.at(-1),t=this.p.__foundation.texture,window=this.sweepWindow??[],same=old&&(this.filter.adaptive||this.commands.length-1>=this.published)&&window.length<64&&t.space==='paper'&&t.sizeMode==='absolute'&&!t.followDirection&&[2,3,5,6,7,8,9,10,18].every(i=>c[i]===old[i])&&old[18]===old[2]/2;let merge=!!same;if(merge){const dx=q.x-old[16],dy=q.y-old[17],den=dx*dx+dy*dy;for(const v of window){const f=clamp(((v.x-old[16])*dx+(v.y-old[17])*dy)/Math.max(1e-9,den));if(Math.hypot(v.x-old[16]-dx*f,v.y-old[17]-dy*f)>.05){merge=false;break;}}}if(merge){c[16]=old[16];c[17]=old[17];c[18]=old[18];this.commands[this.commands.length-1]=c;this.sweepWindow.push({...q});}else{this.commands.push(c);this.sweepWindow=[{x:c[16],y:c[17]},{...q}];}}
- ready(finish=false){let n=this.published,limit=this.commands.length-(this.sweep&&!finish?1:0),endTime=this.commands.at(-1)?.[20]??0,e=this.foundation?releaseEnvelope(this.p):null;while(n<limit&&(finish||(e?releaseReady(e,this.commands[n],this.distance,endTime):this.commands[n][21]<=this.distance-this.p.taperEnd)))n++;if(this.foundation&&finish&&e){const out=finalizeFoundationCommands(this.commands,this.published,this.p,this.distance,endTime);this.published=n;return wrapCommands(out,this.context.wrapDimensions);}const out=[];for(;this.published<n;this.published++){const c=this.commands[this.published].slice();c[2]*=taper(this.p,c[21],this.distance,finish);c[18]*=taper(this.p,c[22],this.distance,finish);out.push(c);}return wrapCommands(out,this.context.wrapDimensions);}
+ ready(finish=false){
+  if(this.strands){
+   if(finish){const final=this.pendingTail();this.published=this.commands.length;return wrapCommands(final,this.context.wrapDimensions);}
+   if(!this.distance)return [];
+  }
+  let n=this.published,limit=this.commands.length-(this.sweep&&!finish?1:0),endTime=this.commands.at(-1)?.[20]??0,e=this.foundation?releaseEnvelope(this.p):null;while(n<limit&&(finish||(e?releaseReady(e,this.commands[n],this.distance,endTime):this.commands[n][21]<=this.distance-this.p.taperEnd)))n++;if(this.foundation&&finish&&e){const out=finalizeFoundationCommands(this.commands,this.published,this.p,this.distance,endTime);this.published=n;return wrapCommands(out,this.context.wrapDimensions);}const out=[];for(;this.published<n;this.published++){const c=this.commands[this.published].slice();c[2]*=taper(this.p,c[21],this.distance,finish);c[18]*=taper(this.p,c[22],this.distance,finish);out.push(c);}return wrapCommands(out,this.context.wrapDimensions);}
  release(s){normalize(s);if(s.predicted||s.origin==='predicted')throw Error('prediction cannot be canonical');if(s.t<(this.raw.at(-1)?.t??0))throw Error('out-of-order release');this.releaseInput={...s,phase:'release'};}
  finish(){
   if(this.finished)throw Error('closed');
-  if(this.filter.adaptive&&(this.solid||this.sweep)&&this.p.stabilization>0&&this.geometry.length>1){
+  if(this.filter.adaptive&&(this.solid||this.sweep||this.strands)&&this.p.stabilization>0&&this.geometry.length>1){
    const previous=this.geometry.at(-1),raw=this.raw.at(-1),release=this.releaseInput;
    const end=release&&Math.hypot(release.x-raw.x,release.y-raw.y)<=16?release:raw;
    const travel=Math.hypot(end.x-previous.x,end.y-previous.y);
    if(travel>.05){
     const q={...previous,x:end.x,y:end.y,t:end.t,distance:this.distance+travel,elapsed:end.t-this.start};
-    this.distance+=travel;this.geometry.push(q);
-    this.emit(q,previous,Math.min(20000,travel*1000/Math.max(1,end.t-previous.t)),Math.atan2(q.y-previous.y,q.x-previous.x));
+    this.geometry.push(q);
+    if(this.strands||this.adaptiveRelease)this.emitSegment(previous,q);
+    else {this.distance+=travel;this.emit(q,previous,Math.min(20000,travel*1000/Math.max(1,end.t-previous.t)),Math.atan2(q.y-previous.y,q.x-previous.x));}
    }
   }
   this.finished=true;return this.ready(true);
@@ -234,8 +346,15 @@ export function capsuleCoverage(c,x,y){const ax=c[16],ay=c[17],dx=c[0]-ax,dy=c[1
 export function referenceCoverage(c,x,y,p,engine=VERSION){if(p.__foundation?.material){const q=Array.from(c);q[7]=0;return referenceCoverage(q,x,y,{...p,__foundation:undefined},engine)*textureFactor(c,x,y,p);}const ellipse=p.tip==='ellipse'&&p.hardness===1&&!p.dual,star=p.tip==='star'&&p.hardness===1&&!p.dual&&engine!=='illustro-rt-2.4';if(!ellipse&&!star)return coverage(c,0,x,y,p);const cs=Math.cos(c[4]),sn=Math.sin(c[4]),dx=x-c[0],dy=y-c[1],rx=c[2]/2,ry=rx*c[3],lx=dx*cs+dy*sn,ly=-dx*sn+dy*cs;let v;if(star){if(rx*ry<.08)v=Math.max(0,1-Math.abs(dx))*Math.max(0,1-Math.abs(dy))*Math.min(1,Math.PI*rx*ry*.48375);else{const u=lx/rx,w=ly/ry,r=Math.hypot(u,w),theta=Math.atan2(w,u),a=1.75*Math.sin(theta*5)/Math.max(r,1e-12),gradient=Math.hypot((Math.cos(theta)-a*Math.sin(theta))/rx,(Math.sin(theta)+a*Math.cos(theta))/ry);v=r>1e-12?clamp(.5-(r-.65-.35*Math.cos(theta*5))/Math.max(gradient,1e-12)):clamp(.5+.3*Math.min(rx,ry));}}else{const k0=Math.hypot(lx/rx,ly/ry),k1=Math.hypot(lx/(rx*rx),ly/(ry*ry));v=k1>1e-12?clamp(.5-k0*(k0-1)/k1):clamp(.5+Math.min(rx,ry));}if(c[7]&&v){const q=Array.from(c);q[0]=x;q[1]=y;q[2]=2;q[3]=1;q[4]=0;v*=coverage(q,0,x,y,{...p,tip:'round',hardness:1});}return v;}
 
 export function cpuReference(record,width,height,base=new Uint8ClampedArray(width*height*4),selection=null,originX=0,originY=0){
- const accum=new Float64Array(width*height*4),p=record.preset,material=p.__foundation?.material,coveragePreset=material?{...p,__foundation:undefined}:p;
+ const accum=new Float64Array(width*height*4);
+ depositReference(record,width,height,selection,originX,originY,accum);
+ return composeReference(record.preset,accum,base,selection);
+}
+function depositReference(record,width,height,selection,originX,originY,accum){
+ const p=record.preset,material=p.__foundation?.material,coveragePreset=material?{...p,__foundation:undefined}:p;
  for(const c of record.commands){const plain=material?Array.from(c):c;if(material)plain[7]=0;const b=commandBounds(c);for(let y=Math.max(0,Math.floor(b.y0)-originY);y<Math.min(height,Math.ceil(b.y1)-originY);y++)for(let x=Math.max(0,Math.floor(b.x0)-originX);x<Math.min(width,Math.ceil(b.x1)-originX);x++){const index=y*width+x;if(selection&&!selection[index])continue;const i=index*4,px=x+originX+.5,py=y+originY+.5,k=(c[19]===1?capsuleCoverage(c,px,py):c[19]===2?sweptCoverage(c,px,py,p):referenceCoverage(plain,px,py,coveragePreset,record.engine)*(material?textureFactor(c,px,py,p):1))*c[6];if(p.__foundation?.coverageUnion){const delta=Math.max(0,k*c[5]-accum[i+3]);for(let j=0;j<3;j++)accum[i+j]+=c[8+j]*delta;accum[i+3]+=delta;continue;}if(p.__foundation?.material){const a=k*c[5];for(let j=0;j<3;j++)accum[i+j]=accum[i+j]*(1-a)+c[8+j]*a;accum[i+3]+=a*(1-accum[i+3]);continue;}const d=c[19]===1?Math.max(0,c[5]*k-accum[i+3]):Math.max(0,c[5]-accum[i+3])*k;for(let j=0;j<3;j++)accum[i+j]+=d*c[8+j];accum[i+3]+=d;}}
+}
+function composeReference(p,accum,base,selection){
  if(p.__foundation?.material)for(let i=0;i<accum.length;i++)accum[i]*=p.__foundation.opacity;
  const out=base.slice();for(let i=0;i<out.length;i+=4){const density=selection?selection[i/4]/255:1,sa=accum[i+3]*density,da=base[i+3]/255;if(!sa)continue;
  if(p.__foundation?.context?.paintBehind&&p.blend!=='erase'){
@@ -253,6 +372,51 @@ export function cpuReference(record,width,height,base=new Uint8ClampedArray(widt
   }
   continue;
  }if(p.blend==='erase'){out[i+3]=Math.round(da*(1-sa)*255);continue;}const a=sa+da*(1-sa);for(let j=0;j<3;j++){const s=accum[i+j]*density/sa,d=base[i+j]/255,b=p.blend==='multiply'?s*d:p.blend==='screen'?1-(1-s)*(1-d):s;out[i+j]=Math.round(clamp(((1-sa)*da*d+(1-da)*sa*s+sa*da*b)/a)*255);}out[i+3]=Math.round(a*255);if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;}return out;
+}
+// Cache the uncomposited prefix, so repeated visits to the same tile do
+// not darken semitransparent paint. Retain 12 hot tiles (6 MiB); cold
+// tiles can be regenerated from the commands only if revisited.
+class CpuPreviewTiles{
+ constructor(preset,width,height){
+  this.preset=preset;this.width=width;this.height=height;
+  this.groups=new Map;this.hot=new Map;this.tips=new Set;
+ }
+ update(stable,tail){
+  const dirty=this.tips;
+  for(const key of dirty)this.groups.get(key).tip.length=0;
+  this.tips=new Set;
+  for(const [commands,isTip] of [[stable,false],[tail,true]]){
+   for(const c of commands)for(const key of keysFor(c,this.width,this.height)){
+    let g=this.groups.get(key);
+    if(!g){
+     const [x,y]=key.split(',').map(v=>Number(v)*TILE);
+     g={x,y,body:[],tip:[]};this.groups.set(key,g);
+    }
+    dirty.add(key);
+    if(isTip){this.tips.add(key);g.tip.push(c);}else g.body.push(c);
+   }
+  }
+  const changed=new Map;
+  for(const key of dirty){
+   const g=this.groups.get(key);
+   if(!g.body.length&&!g.tip.length){
+    this.groups.delete(key);this.hot.delete(key);changed.set(key,null);
+   }else changed.set(key,(base,mask)=>this.render(key,g,base,mask));
+  }
+  return changed;
+ }
+ render(key,g,base,mask){
+  const state=this.hot.get(key)??{prefix:new Float64Array(TILE*TILE*4),offset:0};
+  this.hot.delete(key);this.hot.set(key,state);
+  if(this.hot.size>12)this.hot.delete(this.hot.keys().next().value);
+  const deposit=(commands,accum)=>depositReference({preset:this.preset,commands},TILE,TILE,mask,g.x,g.y,accum);
+  if(state.offset<g.body.length){
+   deposit(g.body.slice(state.offset),state.prefix);state.offset=g.body.length;
+  }
+  const accum=state.prefix.slice();
+  if(g.tip.length)deposit(g.tip,accum);
+  return composeReference(this.preset,accum,base,mask);
+ }
 }
 export class LatestMailbox{constructor(){this.value=null;this.revision=0;this.obsolete=0;}set(v){if(this.value)this.obsolete++;this.value={...v,revision:++this.revision};}take(){const v=this.value;this.value=null;return v;}}
 export function validateRecord(r){if(r?.version===3){if(r.engine!==FOUNDATION||r.random!=='philox4x32-10'||r.smoothing!==(r.context?.freehandStabilizationScale===undefined?LEGACY_SMOOTHING:FREEHAND_SMOOTHING)||!Array.isArray(r.raw)||r.raw.length>500000)throw Error('unsupported foundation record');const b=new CanonicalBuilder(r.foundation,r.seed,0,r.context);for(const s of r.raw)b.accept(s);if(r.releaseInput)b.release(r.releaseInput);b.finish();const regenerated=b.record();for(const key of ['fast','preset','geometry','commands'])if(JSON.stringify(regenerated[key])!==JSON.stringify(r[key]))throw Error('foundation replay mismatch: '+key);return regenerated;}if(!r||r.version!==2||![VERSION,'illustro-rt-2.4'].includes(r.engine)||r.random!=='philox4x32-10'||r.smoothing!==LEGACY_SMOOTHING||!Array.isArray(r.raw)||r.raw.length>500000)throw Error('unsupported record');validatePreset(r.preset);const b=new CanonicalBuilder(r.preset,r.seed,r.fast);b.compatLegacyRadius=r.engine==='illustro-rt-2.4';b.replayEngine=r.engine;for(const s of r.raw)b.accept(s);b.finish();const regenerated=b.record();if(JSON.stringify(regenerated.geometry)!==JSON.stringify(r.geometry)||JSON.stringify(regenerated.commands)!==JSON.stringify(r.commands))throw Error('record replay mismatch');return regenerated;}

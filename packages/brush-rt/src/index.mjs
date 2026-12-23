@@ -7,3 +7,28 @@ export {FOUNDATION,createPreset,validateFoundation,compilePreset,evaluateDynamic
 export {decodeMaskTile,layerMaskTile,layerMaskCoverage,samplePixelMask,traceMaskPath} from '@rt/layer-mask-coverage';
 
 export {blendArtworkPixel,gradientMapTable,gradientMapIndex,mapGradientPixel,adjustmentCube,mapAdjustmentPixel} from '@rt/layer-blending';
+
+// Use the same sensor, device response, and bounded correction as the
+// canonical brush builder, without generating a second set of paint commands.
+import {Stabilizer as InputFilter} from '@rt/model';
+import {FreehandPath} from '@rt/freehand';
+export function createStrokeInput(zoom,strength,midpoint,speed){
+ const path=new FreehandPath(zoom,strength,0,'increase',true,true,speed?'speed':true);
+ const filter=new InputFilter({pressureCurve:[[0,0],[1,1]],pressureSmoothing:.15,
+  __foundation:{preset:{pressure:{deviceCurve:[[0,0],[.5,midpoint],[1,1]],fallback:1}}}},0,false,path);
+ let last,previous;
+ return sample=>{
+  const q=filter.accept(sample),curve=last&&path.segment(previous,last,q);
+  const result=[];
+  if(curve){
+   for(let i=1;i<curve.steps;i++){
+    const f=i/curve.steps,u=1-f,bend=3*f*u*(u*curve.first+f*curve.last);
+    result.push({x:last.x*u+q.x*f+curve.nx*bend,y:last.y*u+q.y*f+curve.ny*bend,
+     t:last.t*u+q.t*f,pressure:last.p*u+q.p*f,tilt:last.tilt*u+q.tilt*f});
+   }
+  }
+  result.push({...sample,x:q.x,y:q.y,t:q.t,pressure:q.p});
+  previous=last;last=q;
+  return result;
+ };
+}

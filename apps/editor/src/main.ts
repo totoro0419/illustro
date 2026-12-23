@@ -140,7 +140,7 @@ import {parseSavedCanvasView,seamlessBounds,type Point} from './canvasView';
 import {DEFAULT_GUIDE_SETTINGS,normalizeGuideSettings,type GuideSettings} from './strokeGuide';
 import {BrushPresetLibrary} from './brushPresets';
 import {readWorkBrushSettings,saveWorkBrushSettings,readLocalWorkBrushState,saveLocalWorkBrushState,encodeWorkBrushState,decodeWorkBrushState,WORK_BRUSH_SECTION,WORK_BRUSH_TYPE,type WorkBrushState} from './workBrushSettings';
-import {additionalBrushes} from './brushStarterPresets';
+import {standardBrushes} from './brushStarterPresets';
 import {installBrushDynamicsEditor} from './brushDynamicsEditor';
 import {filterBrushCatalog,type BrushCatalogGroup} from './brushCatalog';
 import {BrushUsage} from './brushUsage';
@@ -3271,7 +3271,7 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
     performance.mark('illustro-canvas:reused-home-gpu');
   }
   const acceptedBrushes=surface.brushes.map(p=>structuredClone(p));
-  builtInBrushes=[...acceptedBrushes,...additionalBrushes(acceptedBrushes)];
+  builtInBrushes=standardBrushes(acceptedBrushes);
   const documentId=controller.document.root.documentId;
   const section=opened?.preserved.optionalSections.find(part=>part.id===WORK_BRUSH_SECTION);
   let state:WorkBrushState|null=null,brushWarning='';

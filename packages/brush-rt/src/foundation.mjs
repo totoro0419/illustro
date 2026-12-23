@@ -39,7 +39,9 @@ export function validateFoundation(p){
  if(p.uiSizeRange!==null&&p.uiSizeRange!==undefined){if(!Array.isArray(p.uiSizeRange)||p.uiSizeRange.length!==2)throw Error('invalid UI size range');finite(p.uiSizeRange[0],.01,4096,'UI size minimum');finite(p.uiSizeRange[1],p.uiSizeRange[0],4096,'UI size maximum');}
  if(!Array.isArray(p.dynamics)||p.dynamics.length>128)throw Error('invalid dynamics');for(const m of p.dynamics){keys(m,['source','target','min','max','mode','curve','input','repeat','fallback'],'mapping');choice(m.source,sources,'source');choice(m.target,targets,'target');choice(m.mode,['multiply','add','replace'],'mode');finite(m.min,-10000,10000,'mapping min');finite(m.max,m.min,10000,'mapping max');checkCurve(m.curve);if(m.input!==undefined){if(!Array.isArray(m.input)||m.input.length!==2)throw Error('invalid input range');finite(m.input[0],-1e9,1e9,'input minimum');finite(m.input[1],m.input[0]+1e-9,1e9,'input maximum');}if(m.repeat!==undefined&&typeof m.repeat!=='boolean')throw Error('invalid repeat');if(m.fallback!==undefined)finite(m.fallback,0,1,'fallback');}
  keys(p.limits,['size','opacity','flow'],'limits');for(const k of ['size','opacity','flow']){const r=p.limits[k];if(!Array.isArray(r)||r.length!==2)throw Error('invalid range');finite(r[0],k==='size'?.01:0,k==='size'?4096:1,'range');finite(r[1],r[0],k==='size'?4096:1,'range');}
- keys(p.taper,['size','opacity','flow','grain'],'taper');for(const value of Object.values(p.taper)){keys(value,['start','end'],'taper phase');for(const phase of ['start','end']){const e=value[phase];keys(e,['mode','unit','length','minimum','curve'],'envelope');choice(e.mode,phase==='start'?['none','ramp']:['none','pressure','fade','known','release'],'envelope mode');choice(e.unit,['distance','time'],'envelope unit');finite(e.length,0,1e9,'envelope length');finite(e.minimum,0,2,'envelope minimum');checkCurve(e.curve);}}
+ keys(p.taper,['size','opacity','flow','grain'],'taper');for(const [target,value] of Object.entries(p.taper)){keys(value,['start','end'],'taper phase');for(const phase of ['start','end']){const e=value[phase];keys(e,['mode','unit','length','minimum','curve','sampling'],'envelope');
+ if(e.sampling!==undefined&&!(target==='size'&&e.mode==='release'&&e.unit==='distance'&&e.sampling==='adaptive'))throw Error('invalid envelope sampling');
+ choice(e.mode,phase==='start'?['none','ramp']:['none','pressure','fade','known','release'],'envelope mode');choice(e.unit,['distance','time'],'envelope unit');finite(e.length,0,1e9,'envelope length');finite(e.minimum,0,2,'envelope minimum');checkCurve(e.curve);}}
  keys(p.resources,Object.keys(p.resources??{}),'resources');if(Object.keys(p.resources).length>64)throw Error('too many resources');for(const [id,r]of Object.entries(p.resources)){text(id);keys(r,['kind','width','height','alpha','label'],'resource');choice(r.kind,['mask','texture'],'resource kind');finite(r.width,1,1024,'resource width');finite(r.height,1,1024,'resource height');if(!Number.isInteger(r.width)||!Number.isInteger(r.height)||!Array.isArray(r.alpha)||r.alpha.length!==r.width*r.height)throw Error('invalid resource');r.alpha.forEach(v=>finite(v,0,1,'resource alpha'));}
  if(p.tip.shape==='mask'&&(!Object.hasOwn(p.resources,p.tip.resource)||p.resources[p.tip.resource].kind!=='mask'))throw Error('missing or incompatible tip resource');
  keys(p.texture,['tip','paper','stroke'],'texture layers');for(const t of Object.values(p.texture)){keys(t,Object.keys(textureDefault),'texture');choice(t.kind,['paper','hatch','noise','image'],'texture kind');choice(t.sizeMode,['absolute','relative'],'texture size');choice(t.space,['paper','tip'],'texture space');finite(t.strength,0,1,'texture strength');finite(t.minimum,0,1,'texture minimum');finite(t.scale,.1,2048,'texture scale');finite(t.rotation,-100,100,'texture rotation');for(const k of ['followDirection','invert','aa'])if(typeof t[k]!=='boolean')throw Error('invalid texture flag');if(t.kind==='image'&&(!Object.hasOwn(p.resources,t.resource)||p.resources[t.resource].kind!=='texture'))throw Error('missing or incompatible texture resource');}
@@ -47,7 +49,8 @@ export function validateFoundation(p){
  if(!Array.isArray(p.random)||p.random.length>64)throw Error('invalid random');for(const r of p.random){keys(r,['target','amount'],'random');choice(r.target,[...targets,'position'],'random target');finite(r.amount,0,10,'random amount');}
  if(p.studio!==undefined){
   const s=p.studio;
-  keys(s,['mode','combine','strands'],'studio');
+  keys(s,['mode','combine','strands','strandModel'],'studio');
+  if(s.strandModel!==undefined&&(s.mode!=='bundle'||s.strandModel!=='continuous'))throw Error('invalid strand model');
   choice(s.mode,['random','sequence','pingpong','pressure','speed','direction','ribbon','bundle','dual'],'studio mode');
   if(s.combine!==undefined)choice(s.combine,['min','max','multiply','subtract','add'],'combine');
   if(s.strands!==undefined){finite(s.strands,2,24,'strands');if(!Number.isInteger(s.strands))throw Error('invalid strands');}
@@ -89,7 +92,10 @@ export function compilePreset(input,context={}){
  const texture=active[0]??p.texture.paper;
  const solid=p.paint==='saturated'&&p.limits.opacity[1]===1&&p.limits.flow[1]===1&&!['stamp','soft','sweep'].includes(p.renderer)&&p.tip.shape==='round'&&p.tip.hardness===1&&p.tip.aspect===1&&p.flow===1&&!texture.strength&&!p.scatter.enabled&&!p.random.length&&p.dynamics.every(m=>m.target==='size')&&['opacity','flow','grain'].every(t=>Object.values(p.taper[t]).every(e=>e.mode==='none'));
  if(p.renderer==='continuous'&&!solid)throw Error('continuous material requires round solid size-only dynamics');
- const coverageUnion=p.renderer==='sweep'&&p.paint==='saturated'&&p.tip.shape==='round'&&p.tip.aspect===1&&!p.scatter.enabled&&!p.random.length&&p.dynamics.every(m=>['size','opacity','flow','grain'].includes(m.target));
+ // Existing recordings keep the original overlapping stamps. New bundles
+ // use the same round, textured sweep that pencil uses for every strand.
+ const strandSweep=p.studio?.strandModel==='continuous'&&!p.spacing.exposureMs;
+ const coverageUnion=(p.renderer==='sweep'||strandSweep)&&p.paint==='saturated'&&p.tip.shape==='round'&&p.tip.aspect===1&&!p.scatter.enabled&&!p.random.length&&p.dynamics.every(m=>['size','opacity','flow','grain'].includes(m.target));
  if(p.renderer==='sweep'&&!coverageUnion)throw Error('swept coverage requires round saturated single-color material');
  const image=id=>{const r=p.resources[id];if(!r)return undefined;return {width:r.width,height:r.height,alpha:r.alpha.map(v=>Math.round(v*255)/255)};};
  const out={...copy(baseLegacy),id:p.id,name:p.name,category:p.category,purpose:p.purpose,size:p.size,opacity:p.opacity,flow:p.flow,spacing:solid?.09:Math.max(.01,Math.min(4,p.spacing.unit==='relative'?p.spacing.value:p.spacing.value/p.size)),rotation:p.tip.angle,follow:p.tip.direction,aspect:p.tip.aspect,hardness:p.tip.hardness,tip:p.tip.shape,grain:texture.strength,grainKind:texture.kind,grainScale:texture.scale,grainRotation:texture.rotation,stabilization:p.stabilization.constant,pressureSmoothing:p.pressure.smoothing,pressureCurve:p.pressure.curve,blend:p.blend,color:p.color,exposureMs:p.spacing.exposureMs,mappings:solid?p.dynamics.map(m=>({...m,source:'pressure',curve:linear})):[]};
@@ -121,7 +127,7 @@ export function compilePreset(input,context={}){
    }
  }
  if(context.alphaLocked)out.__alphaLocked=true;
- out.__foundation={version:1,preset:p,context:copy(context),solid,...(coverageUnion?{coverageUnion:true}:{}),material:!solid,texture,opacity:solid?1:p.paint==='saturated'?p.opacity:1};return out;
+ out.__foundation={version:1,preset:p,context:copy(context),solid,...(coverageUnion?{coverageUnion:true}:{}),...(coverageUnion&&strandSweep?{strandSweep:true}:{}),material:!solid,texture,opacity:solid?1:p.paint==='saturated'?p.opacity:1};return out;
 }
 function sourceValue(m,q,speed,dir,distance,time,seed,index){
  let raw;switch(m.source){case 'pressure':raw=q.valid&1?q.p:(m.fallback??q.p);break;case 'velocity':raw=speed;break;case 'tilt':raw=q.valid&2?q.tilt:(m.fallback??0);break;case 'azimuth':raw=q.valid&4?((q.azimuth%tau+tau)%tau):((m.fallback??0)*tau);break;case 'twist':raw=q.valid&8?((q.twist%tau+tau)%tau):((m.fallback??0)*tau);break;case 'direction':raw=(dir+tau)%tau;break;case 'distance':raw=distance;break;case 'time':raw=time;break;case 'random':raw=random(seed,index,100+pseudoStream(m));break;}
@@ -139,8 +145,44 @@ export function evaluateDynamics(q,renderPreset,index,seed,distance,speed,direct
  if(p.paint==='build-up')values.opacity*=p.opacity;
  return values;
 }
-export function foundationDabs(q,p,index,seed,distance,speed,dir,time){
+// The brush seed fixes each hair's position, thickness and deposit for
+// the entire stroke. Keep this outside the compiled/serialized preset.
+export function strandProfile(p,seed){
+ const n=p.__foundation.preset.studio.strands??7;
+ return Array.from({length:n},(_,k)=>({
+  across:k-(n-1)/2, inside:k!==0&&k!==n-1, phase:tau*random(seed,k,773),
+  diameter:.54+.30*random(seed,k,771), density:.65+.35*random(seed,k,781)
+ }));
+}
+
+function strandDabs(q,p,v,index,distance,dir,time,profile){
+ const n=profile.length;
+ // v.size already includes pressure, taper and the user's size setting.
+ // Only a small extra spread is due to pressure on the individual hairs.
+ const pitch=v.size*(.88+.12*q.p)/n,nx=-Math.sin(dir),ny=Math.cos(dir);
+ const wave=distance/Math.max(9,p.size*.55),flow=Math.sqrt(v.flow);
+ const dabs=[];
+ for(const hair of profile){
+  // Keep both outside hairs symmetric to recover the centre during release.
+  const drift=hair.inside?.16*Math.sin(wave+hair.phase):0;
+  const offset=(hair.across+drift)*pitch;
+  const d=new Float64Array(16);
+  d[0]=q.x+offset*nx;d[1]=q.y+offset*ny;
+  d[2]=Math.max(.01,pitch*hair.diameter);d[3]=1;d[4]=v.rotation;
+  // Avoid saturating unresolved hairs at subpixel scale. The innermost
+  // hairs retain enough pigment to keep a fine, continuous pressure stroke.
+  const weight=clamp((pitch-.25)/.85);
+  const detail=Math.abs(hair.across)<=.5?1:.36+.64*weight;
+  d[5]=v.opacity*hair.density*detail*Math.min(1,Math.sqrt(v.size));
+  d[6]=flow;d[7]=v.grain;d.set(p.color,8);
+  d[11]=distance;d[12]=time;d[13]=index+dabs.length;d[14]=v.spacing/Math.max(.01,v.size);
+  dabs.push(d);
+ }
+ return {dabs,spacing:v.spacing};
+}
+export function foundationDabs(q,p,index,seed,distance,speed,dir,time,profile){
  const f=p.__foundation,b=f.preset,v=evaluateDynamics(q,p,index,seed,distance,speed,dir,time);
+ if(f.strandSweep)return strandDabs(q,p,v,index,distance,dir,time,profile??strandProfile(p,seed));
  const particle=b.scatter.enabled,count=particle?Math.max(1,Math.min(64,Math.round(v.density))):1,dabs=[];
  for(let j=0;j<count;j++){
   const size=particle?(b.scatter.sizeMode==='absolute'?b.scatter.particleSize:b.scatter.particleSize*v.size):v.size;

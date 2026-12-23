@@ -4,7 +4,7 @@ import {makeDab} from '@legacy/dynamics';
 // A predicted stamp is emitted only when the next spatial/time deposit is due.
 // The builder, random index and all canonical input remain unchanged.
 export function predictedCommand(b,q){
- const prev=b.geometry.at(-1),p=b.p;if(!prev||!q)return null;
+ const prev=b.geometry.at(-1),p=b.p;if(!prev||!q||b.strands||b.adaptiveRelease)return null;
  const dx=q.x-prev.x,dy=q.y-prev.y,len=Math.hypot(dx,dy),dt=q.t-prev.t,solid=continuous(p),sweep=!!p.__foundation?.coverageUnion,segment=solid||sweep;
  const needed=Math.max(0,Math.max(.25,b.spacing??p.size*p.spacing)-b.carry);
  const spatial=len>0?needed/len:Infinity,temporal=p.exposureMs>0&&dt>0?(b.nextExposure-prev.t)/dt:Infinity;
@@ -29,9 +29,13 @@ export class RealtimeSession {
  // Preserve WebGL2 and legacy publication cadence.
  frame(now){this.flush();const a=this.active;if(!this.renderer.backend?.immediatePreview||!a?.builder.foundation||this.prediction&&a.preset.__foundation.preset.prediction.enabled)this.updateLive(now);return this.renderer.frame(now);}
  updateLive(now,finished=false,resetPreview=false){const a=this.active;if(!a?.showPreview)return;const b=a.builder,p=a.preset;
-  // Forced release is an endpoint effect. While the pen is down, show only pressure-driven geometry.
-  // finish() applies the forced release taper to the reserved tail after pointer-up.
-  const total=b.distance,sourceTail=b.commands.slice(b.published),forcedTail=forceFadePreviewCommands(sourceTail,p),tail=forcedTail??sourceTail.map(c=>{const d=c.slice();d[2]*=taper(p,d[21],total,finished);d[18]*=taper(p,d[22],total,finished);return d;});
+  // Only the unpublished tip can change. Render local release profiles
+  // with the same evaluator used on pointer-up.
+  let tail=b.pendingTail();
+  if(!tail){
+   const total=b.distance,sourceTail=b.commands.slice(b.published);
+   tail=forceFadePreviewCommands(sourceTail,p)??sourceTail.map(c=>{const d=c.slice();d[2]*=taper(p,d[21],total,finished);d[18]*=taper(p,d[22],total,finished);return d;});
+  }
   const q=this.prediction&&!finished?(b.foundation?predictFoundation(a.points.slice(-3),now,a.predicted,p):predict(a.points.slice(-3),now,a.predicted)):null;
   const predicted=predictedCommand(b,q);if(predicted)tail.push(predicted);
   const inputTip=a.points.at(-1),actual=b.commands.at(-1),drawn=predicted??actual;

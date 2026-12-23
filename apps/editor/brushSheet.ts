@@ -1,6 +1,6 @@
 import {createCanvas,ImageData} from '@napi-rs/canvas';
 import {referenceBrushes,CanonicalBuilder,cpuReference} from '@illustro/brush-rt';
-import {additionalBrushes} from './src/brushStarterPresets';
+import {standardBrushes} from './src/brushStarterPresets';
 import {wetPresets,wetPixels} from './src/wet/presets';
 
 // Render once at publication, using the same recorded commands as the editor.
@@ -12,7 +12,7 @@ export function brushSheet(){
    ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba),width,height),ids.length%10*width,Math.floor(ids.length/10)*height);
    ids.push(id);
  }
- for(const p of [...referenceBrushes,...additionalBrushes(referenceBrushes)]){
+ for(const p of standardBrushes(referenceBrushes)){
    const size=Math.max(4,Math.min(p.size*1.6,41));
    const builder=new CanonicalBuilder({...p,size,color:[.15,.18,.26]},[371,552],0,{forceFadeGeometry:'adaptive-v1',studioInput:true,freehandStabilizationScale:1,strongFreehand:true,distanceCorrection:true});
    for(let i=0;i<=46;i++){
