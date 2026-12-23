@@ -280,6 +280,14 @@ function resumeWork(b,id){
  return true;
 }
 
+// The 512px transport atlas is independent of artwork size and background.
+let prime=null;
+function primeDevice(backend){
+ // Only the unattached backend exists here. Its initial small target
+ // can be replaced without creating a session or history for a dummy work.
+ return GpuRenderer.prepareBackend(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),512,384,backend,
+  {webglDesynchronized:false,strokeHandoff:true,tiledPresentation:true});
+}
 async function init(m){
  // Allow the last outstanding background read to release its GPU buffers.
  // Before this barrier, replies still carry the old work number.
@@ -300,7 +308,7 @@ async function init(m){
  }
  diagnostics=!!m.diagnostics;
  const nextSink=new WorkerStrokeSink(requestPublish);nextSink.documentSpace=true;
- const options={...m.options,tiledPresentation:true,strokeOverlay:{...m.options.strokeOverlay,sink:nextSink,documentSpace:true}};
+ const options={...m.options,deferBlankTarget:true,tiledPresentation:true,strokeOverlay:{...m.options.strokeOverlay,sink:nextSink,documentSpace:true}};
  if(m.reuse){
   if(running!==1||!renderer||!session||session.active||session.resolvers.size||session.pendingInputs.size||
     session.errors.length||heldRecords.length||formalGate||recordGate||publishing||waiting.size||readyTickets.size||
@@ -315,7 +323,13 @@ async function init(m){
   visibilityEpoch=serial=lastSent=acknowledged=documentVersion=0;
   switching=publishRequested=viewRequested=initialView=false;
   for(const key of Object.keys(metrics))metrics[key]=key==='formal'?[]:0;
- }else renderer=await GpuRenderer.create(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),m.documentWidth,m.documentHeight,m.backend,options);
+ }else{
+  const prepared=await prime;
+  prime=null;
+  if(prepared&&!prepared.lost&&!prepared.error&&!prepared.gl?.isContextLost()){
+   renderer=GpuRenderer.attachBlank(prepared,m.documentWidth,m.documentHeight,options);
+  }else renderer=await GpuRenderer.create(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),m.documentWidth,m.documentHeight,m.backend,options);
+ }
  sink=nextSink;freshHost=true;
  unified=!!(m.unified&&renderer.backend.gl);directGroups=unified&&m.directGroups;renderer.backend.unified=unified;
  session=new RealtimeSession(renderer,m.canonicalUrl);const receive=session.worker.onmessage;session.worker.onmessage=event=>{if(recordGate&&event.data.type==='record')heldRecords.push(event);else receive(event);};
@@ -333,6 +347,7 @@ async function init(m){
    return Promise.resolve();
   }
   if(edge&&(args[1].length||args[2]?.length||!b.presentationHeld&&b.dirtyConfirmed.size))dropEdge(b);
+  b.ensureLiveTarget?.();
   const at=performance.now(),pending=render(...args);
   if(b.gl&&b.fence){polls=0;scheduleFrame();}
   if(b.lastSubmission?.lowerHits)metrics.lowerHits=(metrics.lowerHits??0)+b.lastSubmission.lowerHits;
@@ -853,7 +868,12 @@ async function pixelArea({x,y,width,height,surfaceKey}){
 async function settlePictures(){requestPublish();while(publishing||publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size||lastSent>acknowledged){if(renderer.errors.length)throw Error(renderer.errors.join(';'));await new Promise(ok=>setTimeout(ok,0));}}
 const visibilityReads=new Set(['progress','view','styles','stack','pictureAck','drain','read','readTiles','readViewport',
  'pixel','pixelArea','layerThumbnail','layerOutline','layerHits','discardRedo','stats']);
+// Empty views, brush input and layer metadata need no composited pixels.
+// All composition goes through render above. Direct reads, stamps and
+// restores must have a real target before touching the framebuffer.
+const needsTarget=new Set(['restore','navigate','readViewport','paintTiles','pixel','pixelArea']);
 async function command(method,a,request){const r=renderer,s=session;
+ if(needsTarget.has(method))r.backend.ensureLiveTarget?.();
  if(visibilityEdge&&!visibilityReads.has(method))visibilityEdge=null;
  switch(method){
  case 'begin':{
@@ -1017,4 +1037,6 @@ async function command(method,a,request){const r=renderer,s=session;
  default:throw Error('Unknown drawing worker command: '+method);
  }
 }
-self.onmessage=({data:m})=>{const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postToHost({type:'reply',request:m.request,result,state:stats(m.method==='restore'||m.method==='drain',m.method==='navigate'?m.args:null)},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};
+self.onmessage=({data:m})=>{
+ if(m.method==='prime'&&!workNumber){prime??=primeDevice(m.backend).catch(()=>null);return;}
+ const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postToHost({type:'reply',request:m.request,result,state:stats(m.method==='restore'||m.method==='drain',m.method==='navigate'?m.args:null)},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};

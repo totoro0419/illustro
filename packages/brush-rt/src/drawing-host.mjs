@@ -11,7 +11,7 @@ import {ViewportScene} from '@rt/viewport-scene';
 const handoffs=new WeakMap();
 let workNumber=0;
 export class DrawingHost {
- static async create(canvas,width,height,backend,options,workerUrl,canonicalUrl,diagnostics=false,presentationUrl,abortSignal=null){
+ static async create(canvas,width,height,backend,options,workerUrl,canonicalUrl,diagnostics=false,presentationUrl,abortSignal=null,takePrimed=null){
   if(abortSignal?.aborted)throw Error('Cancelled canvas initialization');
   const prior=handoffs.get(canvas);
   if(prior){clearTimeout(prior.timer);handoffs.delete(canvas);}
@@ -19,7 +19,7 @@ export class DrawingHost {
   if(prior&&!reuse)prior.worker.terminate();
   const retained=reuse&&prior.presentationUrl===presentationUrl?prior.presentation:null;
   if(!retained)prior?.presentation?.terminate();
-  const host=new DrawingHost(canvas,workerUrl,presentationUrl,reuse?prior.worker:null);
+  const host=new DrawingHost(canvas,workerUrl,presentationUrl,reuse?prior.worker:takePrimed?.(workerUrl,backend));
   host.diagnostics=diagnostics;host.presentationUrl=presentationUrl;host.requestedBackend=backend;host.workerUrl=workerUrl;host.documentPresentation=new DocumentPresentation(canvas,width,height);host.documentVersion=0;
   const abort=()=>host.destroy();
   abortSignal?.addEventListener('abort',abort,{once:true});

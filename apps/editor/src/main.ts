@@ -345,7 +345,7 @@ function beginBlankWarmup(width=512,height=384,name='新しい作品',background
   reportBlankWarmup('started',width+'x'+height,background);
   const entry:BlankWarmup={controller:draft,drawing,selectedLayerId:blank.selected,whiteSurfaceKey:blank.whiteSurfaceKey,background,cancelled:false,completed:false,started:performance.now(),ready:Promise.resolve(false)};
   initialBlankWarmup=entry;
-  entry.ready=drawing.initialize().then(async()=>{
+  entry.ready=drawing.initialize(true).then(async()=>{
     if(entry.cancelled){drawing.destroy();return false;}
     // Build the hidden catalog once while the new-work form is open.
     // This does not select a work, write preferences or accept input.
@@ -3400,6 +3400,18 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   try{
   updateHistoryButtons();const barrierStarted=performance.now();await historyNavigation?.barrier();
   measureCanvasStage('history-barrier',barrierStarted);
+  const nextController=EditorController.restored(opened.document,opened.selectedLayerId);
+  loadHistoryUndoLimit(opened.document);
+  if(opened.generationId==='new'||opened.generationId==='library'){
+    persistence.clearFileDestination();
+    const started=performance.now();
+    const newBlank=!qaMode&&opened.generationId==='new';
+    newStorageInit=persistence.initialize(nextController,null,opened.preserved,recovered,opened.selection??null,newBlank)
+      .then(()=>{
+        measureCanvasStage(newBlank?'storage-and-bind':'storage-init',started);
+        return {ok:true as const};
+      }).catch(error=>({ok:false as const,error}));
+  }
   const draft=initialBlankWarmup;
   if(draft&&!draft.completed)await draft.ready;
   discardBlankWarmup(true);
@@ -3423,17 +3435,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
     }
   }catch{/* The symmetry mode remains off if the work's settings cannot be read. */}
   symmetryPanel?.restore(symmetrySettings);
-  controller=EditorController.restored(opened.document,opened.selectedLayerId);loadHistoryUndoLimit(opened.document);lastQueuedRevision=null;resetCheckpointTracking();surface=makeSurface();
-  if(opened.generationId==='new'||opened.generationId==='library'){
-    persistence.clearFileDestination();
-    const started=performance.now();
-    const newBlank=!qaMode&&opened.generationId==='new';
-    newStorageInit=persistence.initialize(controller,null,opened.preserved,recovered,opened.selection??null,newBlank)
-      .then(()=>{
-        measureCanvasStage(newBlank?'storage-and-bind':'storage-init',started);
-        return {ok:true as const};
-      }).catch(error=>({ok:false as const,error}));
-  }
+  controller=nextController;lastQueuedRevision=null;resetCheckpointTracking();surface=makeSurface();
   // Only the library loader can supply the old writer's ID, after the
   // durable journal, referenced blocks and exact head have been verified.
   const verifiedEpoch=verifiedLibrary&&opened.generationId==='library'&&expectedEpoch?expectedEpoch:undefined;
@@ -3538,6 +3540,7 @@ async function activateFirstPrewarmedBlank(entry:BlankWarmup){
     measureCanvasStage('prewarm-await',warmAwaitStarted);
     if(!ready)throw Error('Home GPU preparation unavailable');
     const presetSetupStarted=performance.now();
+    entry.drawing.refreshVisibleViewport();
     await initializeCurrentSurface(false,undefined,true);
     measureCanvasStage('prewarmed-editor-setup',presetSetupStarted);
     const storage=await storagePromise;
@@ -4973,7 +4976,7 @@ if(!qaMode){
         byId<HTMLInputElement>('ihNewAuthor').value.trim(),
         byId<HTMLTextAreaElement>('ihNewDescription').value.trim());
     }catch{/* Invalid saved preferences do not block the new-work dialog. */}
-  },300);
+  },0);
 }
 void refreshRecoveryCandidates();if(!qaMode)void refreshWorks();
 if('serviceWorker' in navigator){const build=encodeURIComponent(import.meta.env.VITE_COMMIT_SHA??'dev');void navigator.serviceWorker.register('./sw.js?build='+build,{scope:'./'}).catch(()=>{});}

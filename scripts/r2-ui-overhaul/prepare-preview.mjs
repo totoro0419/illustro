@@ -15,6 +15,9 @@ for (const file of [
   const original = readFileSync(path,'utf8');
   if (!original.includes(baseNamespace)) throw Error('Storage marker missing in '+path);
   let source = original.replaceAll(baseNamespace,namespace);
+  if (file === 'src/r2-preview-bootstrap.js' && process.argv.includes('--adaptive-workspace')) {
+    source="import './primeDrawing';\n"+source;
+  }
   if (file === 'public/sw.js') {
     const cachePrefix = "const CACHE_PREFIX='"+namespace+"-';";
     if (!source.includes(cachePrefix)) throw Error('Unexpected service worker cache prefix');

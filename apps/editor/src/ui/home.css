@@ -578,3 +578,6 @@ body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [d
  #ihApp :is(#ihSelectFile,#ihMyWorks) .ih-action-text{flex:0 1 auto}
  #ihApp .ih-home-actions #ihContinue .ih-action-text{overflow:hidden}
 }
+
+/* Keep editor layout measurable without painting it underneath Home. */
+#app[aria-hidden="true"][inert]{visibility:hidden}

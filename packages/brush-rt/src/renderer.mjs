@@ -334,6 +334,10 @@ export class TileDocument {
 }
 export class GpuRenderer {
  static async create(canvas,width,height,backend='auto',options={}){
+  const device=await this.prepareBackend(canvas,width,height,backend,options);
+  return new GpuRenderer(device,width,height,options);
+ }
+ static async prepareBackend(canvas,width,height,backend,options){
   const requested=backend,selection={requested,selected:null,fallbackUsed:false,webgpu:{apiAvailable:!!navigator.gpu,attempted:false,usable:false,stage:'not-attempted',error:null}};
   if(backend!=='webgl2'){
    if(!navigator.gpu){
@@ -346,7 +350,7 @@ export class GpuRenderer {
      if(!adapter)throw Error('requestAdapter returned null');
      stage='request-device';selection.webgpu.stage=stage;const device=await adapter.requestDevice();
      stage='initialize-renderer';selection.webgpu.stage=stage;const r=new WebGpuBackend(canvas,width,height,device,adapter,!!options.strokeHandoff,!!options.tiledPresentation);await r.initialize();
-     stage='ready';selection.webgpu.stage=stage;selection.webgpu.usable=true;selection.selected='webgpu';r.info.selection=selection;if(options.strokeHandoff){await initializeSparseBackend(r);r.info.preparationPaths=0;r.info.preparationWallMs=0;}return new GpuRenderer(r,width,height,options);
+     stage='ready';selection.webgpu.stage=stage;selection.webgpu.usable=true;selection.selected='webgpu';r.info.selection=selection;if(options.strokeHandoff){await initializeSparseBackend(r);r.info.preparationPaths=0;r.info.preparationWallMs=0;}return r;
     }catch(e){
      const message=e instanceof Error?e.message:String(e);selection.webgpu.stage=stage;selection.webgpu.error=message;
      if(backend==='webgpu')throw Error('WebGPU unavailable at '+stage+': '+message,{cause:e});
@@ -354,7 +358,7 @@ export class GpuRenderer {
    }
   }
   selection.fallbackUsed=backend==='auto';selection.selected='webgl2';
-  try{const r=new WebGlBackend(canvas,width,height,options.webglDesynchronized??true,!!options.strokeHandoff,!!options.tiledPresentation);r.info.selection=selection;if(options.strokeHandoff){await initializeSparseBackend(r);r.info.preparationPaths=0;r.info.preparationWallMs=0;}return new GpuRenderer(r,width,height,options);}
+  try{const r=new WebGlBackend(canvas,width,height,options.webglDesynchronized??true,!!options.strokeHandoff,!!options.tiledPresentation);r.info.selection=selection;if(options.strokeHandoff){await initializeSparseBackend(r);r.info.preparationPaths=0;r.info.preparationWallMs=0;}return r;}
   catch(e){const message=e instanceof Error?e.message:String(e);throw Error((selection.fallbackUsed?'WebGPU unavailable ('+selection.webgpu.stage+': '+selection.webgpu.error+'); ':'')+'WebGL2 initialization failed: '+message,{cause:e});}
  }
  constructor(backend,width,height,options={}){this.tiledPresentation=!!options.tiledPresentation;backend.tiledPresentation=this.tiledPresentation;backend.historyBudget=Number.isSafeInteger(options.historyGpuBudgetBytes)?Math.max(HISTORY_TILE_RESERVATION,Math.min(64*1024*1024,options.historyGpuBudgetBytes)):HISTORY_GPU_BUDGET;if(typeof Worker==='function'&&options.tileHistory!==false&&options.strokeHandoff&&(backend.gl||backend.device))backend.imageHistory=new TileHistory(backend,{gpuBudget:backend.historyBudget,memoryBudget:options.historyMemoryBudgetBytes,diskBudget:options.historyDiskBudgetBytes,storageDisabled:options.historyStorageDisabled});this.hiddenStrokeIds=new Set;this.hiddenPreviewStates=new Map;this.previewCleanup=new Set;this.historyPreparing=false;this.navigationActive=false;this.navigationEpoch=0;this.historySupersededGpuJobs=0;this.historySupersededGpuCommands=0;this.historyBaseReuses=0;this.strokeHandoff=!!options.strokeHandoff;this.handoffJobLimit=32;this.inputStarts=new Map;this.inputPreviewSamples=[];this.strokeFrames=new Map;this.presentedStrokes=new Set;this.submissionNumber=0;this.backend=backend;this.document=new TileDocument(width,height);this.document.pruneSolid=this.strokeHandoff;
@@ -384,10 +388,16 @@ export class GpuRenderer {
   b.hasIsolation=false;b.paperOpacity=0;b.previewPressure=false;b.previewBytes=b.peakPreviewBytes=0;
   b.viewTransform=b.presentationView=b.lastSubmission=null;b.navigationPresentation=false;
   b.historyRejectedId=-1;b.historyOrder=[];b.historyReservedBytes=0;
+  return GpuRenderer.attachBlank(b,width,height,options);
+ }
+ static attachBlank(b,width,height,options){
+  const g=b.gl;
   if(width!==b.width||height!==b.height){
    if(g){
-    b.release(b.liveTarget);
-    b.liveTarget=b.surface(width,height,g.RGBA8,g.UNSIGNED_BYTE);
+    if(b.liveTarget)b.release(b.liveTarget);
+    // A tiled worker can present empty paper straight from zeroLayer.
+    // Never allocate and clear a document-sized target for a discarded draft.
+    b.liveTarget=options.deferBlankTarget?null:b.surface(width,height,g.RGBA8,g.UNSIGNED_BYTE);
    }else{
     b.liveTarget.destroy();
     b.liveTarget=b.device.createTexture({size:[width,height],format:b.format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_SRC|GPUTextureUsage.COPY_DST});
@@ -714,6 +724,12 @@ export class GpuRenderer {
 }
 class WebGlBackend {
  constructor(canvas,width,height,desynchronized=true,sparse=false,tiled=false){this.tiledPresentation=tiled;this.sparsePreview=sparse;this.immediatePreview=true;this.canvas=canvas;this.width=width;this.height=height;this.presentationHeld=false;this.viewTransform=null;this.historyPatches=new Map;this.historyOrder=[];this.historyReservedBytes=0;this.historyRejectedId=-1;const gl=canvas.getContext('webgl2',{alpha:!!tiled,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:true,desynchronized});if(!gl||!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL2 float render targets unavailable');this.gl=gl;this.tiles=new Map;this.surfaceStack=['default'];this.layered=false;this.previews=new Map;this.dirtyConfirmed=new Set;this.archiveIds=new Map;this.archivedThrough=-1;this.obsoleteFinished=0;this.images=new Map;this.maskKeys=new WeakMap;this.resources=[];this.uniforms=new Map;this.fence=null;this.pending=null;this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;this.pending?.reject(Error('GPU context lost; raw strokes remain exportable'));});this.deposit=this.program(B.glQuad,B.glDeposit);this.foundationDeposit=this.makeFoundationDeposit();this.foundationCommit=this.program(S.glQuad,S.glCommit);this.live=this.program(B.glLiveVertex,B.glLive);this.foundationLive=this.program(S.glLiveVertex,S.glLive);this.foundationSweepPlain=this.program(S.glLiveVertex,S.glSweepPlain);this.solidLive=this.program(B.glLiveVertex,B.glSolidLive);this.display=this.program(S.glDisplayVertex,S.glDisplay);this.sweepDisplay=this.program(S.glDisplayVertex,S.glSweepDisplay);this.present=this.program(PRESENT_GL_VERTEX,PRESENT_GL_FRAGMENT);this.presentLinear=this.program(PRESENT_GL_VERTEX,PRESENT_GL_LINEAR);this.presentClamp=gl.createSampler();this.presentRepeat=gl.createSampler();for(const [sampler,wrap]of [[this.presentClamp,gl.CLAMP_TO_EDGE],[this.presentRepeat,gl.REPEAT]]){gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_S,wrap);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_T,wrap);}this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);this.buffer=gl.createBuffer();this.liveTarget=this.surface(this.width,this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.archiveTarget=this.surface(sparse?1:this.width,sparse?1:this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.referenceImage=this.surface(512,512,gl.RGBA8,gl.UNSIGNED_BYTE);gl.bindTexture(gl.TEXTURE_2D,this.referenceImage.t);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,512,gl.RGBA,gl.UNSIGNED_BYTE,makeReferencePattern());this.zeroStroke=this.surface(TILE,TILE,gl.RGBA32F,gl.FLOAT);this.zeroLayer=this.surface(TILE,TILE,gl.RGBA8,gl.UNSIGNED_BYTE);this.defaultImage=this.image(null);this.zeroLive=this.surface(1,1,this.gl.RGBA16F,this.gl.HALF_FLOAT);const attrs=gl.getContextAttributes();this.info={backend:'WebGL2',desynchronized:!!attrs.desynchronized,alpha:!!attrs.alpha,premultipliedAlpha:!!attrs.premultipliedAlpha,artworkAlpha:true,presentationOpaque:true,renderer:gl.getParameter(gl.RENDERER),hardwareVerified:false};this.presentationPyramid=new PresentationPyramid(this,PRESENT_GL_VERTEX);this.presentationPyramid.initialize();this.viewportCache=new ViewportCache(this);this.presentCurrent();}
+ ensureLiveTarget(){
+  if(this.liveTarget)return;
+  const g=this.gl;
+  this.liveTarget=this.surface(this.width,this.height,g.RGBA8,g.UNSIGNED_BYTE);
+  this.presentationPyramid.clear();
+ }
  makeFoundationDeposit(){
   // Each canonical command uses six vec4 slots. Reserve 32 slots for
   // parameters and samplers, and keep the 16-command portability path.
@@ -740,12 +756,16 @@ class WebGlBackend {
     const shader=g.createShader(kind);
     try{
      g.shaderSource(shader,src);g.compileShader(shader);
-     if(!g.getShaderParameter(shader,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(shader));
      g.attachShader(p,shader);
     }finally{g.deleteShader(shader);}
    }
    g.linkProgram(p);
-   if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));
+   // LINK_STATUS covers both shader compiles. Only synchronize for
+   // individual logs when linking failed.
+   if(!g.getProgramParameter(p,g.LINK_STATUS)){
+    const logs=g.getAttachedShaders(p)?.map(shader=>g.getShaderInfoLog(shader))??[];
+    throw Error([g.getProgramInfoLog(p),...logs].filter(Boolean).join('\n')||'WebGL link failed');
+   }
    this.resources.push(['program',p]);return p;
   }catch(error){g.deleteProgram(p);throw error;}
  }
@@ -857,8 +877,9 @@ class WebGlBackend {
  cancelStroke(id,keys,surfaceKey){for(const key of keys){const qualified=surfaceTileKey(surfaceKey,key),t=this.tiles.get(qualified);if(t?.active!==id)continue;for(const s of t.stroke??[])this.release(s);t.stroke=null;t.active=null;t.preset=t.previousPreset??emptyPreset;delete t.previousPreset;if(t.uncommittedOwner===id){for(const s of t.layer)this.release(s);this.tiles.delete(qualified);}this.dirtyConfirmed.add(key);}this.dropHistory([id]);}
  invalidateTiles(keys,surfaceKey='default'){this.imageHistory?.invalidate(surfaceKey,keys);for(const key of keys){const qualified=surfaceTileKey(surfaceKey,key),t=this.tiles.get(qualified);if(t){for(const s of t.layer)this.release(s);if(t.stroke)for(const s of t.stroke)this.release(s);this.tiles.delete(qualified);}if(!this.layered)this.archiveIds.delete(key);this.dirtyConfirmed.add(key);}}
  clear(){for(const item of this.lowerCache?.values()??[])this.release(item.image);this.lowerCache?.clear();this.imageHistory?.clear();this.presentationPyramid.clear();for(const id of this.previews.keys())this.retirePreview(id);for(const id of [...this.historyPatches.keys()])this.historyRelease(id);for(const t of this.tiles.values()){for(const s of t.layer)this.release(s);if(t.stroke)for(const s of t.stroke)this.release(s);}this.tiles.clear();this.dirtyConfirmed.clear();this.archiveIds.clear();this.archivedThrough=-1;for(const a of this.strokeScratch??[])this.release(a);this.strokeScratch=[];
+ if(!this.liveTarget)return;
  this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,this.liveTarget.f);this.gl.clearColor(0,0,0,0);this.gl.clear(this.gl.COLOR_BUFFER_BIT);}
- destroy(){this.imageHistory?.destroy();if(this.viewFence)this.gl.deleteSync(this.viewFence);if(this.fence)this.gl.deleteSync(this.fence);this.pending?.reject(Error('renderer destroyed'));this.pending=null;this.fence=null;this.viewportCache.destroy();this.presentationPyramid.destroy();this.clear();for(const s of this.images.values())this.release(s);this.release(this.liveTarget);this.release(this.archiveTarget);this.release(this.referenceImage);this.release(this.zeroLive);this.release(this.zeroStroke);this.release(this.zeroLayer);this.gl.deleteSampler(this.presentClamp);this.gl.deleteSampler(this.presentRepeat);for(const [_,p]of this.resources)this.gl.deleteProgram(p);this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.uniforms.clear();}
+ destroy(){this.imageHistory?.destroy();if(this.viewFence)this.gl.deleteSync(this.viewFence);if(this.fence)this.gl.deleteSync(this.fence);this.pending?.reject(Error('renderer destroyed'));this.pending=null;this.fence=null;this.viewportCache.destroy();this.presentationPyramid.destroy();this.clear();for(const s of this.images.values())this.release(s);if(this.liveTarget)this.release(this.liveTarget);this.release(this.archiveTarget);this.release(this.referenceImage);this.release(this.zeroLive);this.release(this.zeroStroke);this.release(this.zeroLayer);this.gl.deleteSampler(this.presentClamp);this.gl.deleteSampler(this.presentRepeat);for(const [_,p]of this.resources)this.gl.deleteProgram(p);this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.uniforms.clear();}
 }
 // One bounded staging buffer and one queue submission per group, including
 // clipped right/bottom tiles. The returned layer owns its bytes before unmap.
@@ -898,7 +919,13 @@ class WebGpuBackend {
    this.feedbackLayout=d.createBindGroupLayout({entries:[...displayEntries,tex(12)]});
    this.blendLayout=d.createBindGroupLayout({entries:[...displayEntries,tex(12),tex(13),tex(14)]});
   }
-  d.pushErrorScope('validation');const module=code=>d.createShaderModule({code});for(const code of [S.wgDeposit,S.wgLive,S.wgDisplay,PRESENT_WGSL,PRESENT_WGSL_LINEAR]){const info=await module(code).getCompilationInfo();const errors=info.messages.filter(x=>x.type==='error');if(errors.length)throw Error(errors.map(x=>x.message).join('\n'));}
+  d.pushErrorScope('validation');
+  const modules=new Map();
+  const module=code=>{
+   if(!modules.has(code))modules.set(code,d.createShaderModule({code}));
+   return modules.get(code);
+  };
+  await Promise.all([S.wgDeposit,S.wgLive,S.wgDisplay,PRESENT_WGSL,PRESENT_WGSL_LINEAR].map(async code=>{const info=await module(code).getCompilationInfo();const errors=info.messages.filter(x=>x.type==='error');if(errors.length)throw Error(errors.map(x=>x.message).join('\n'));}));
   this.deposit=await d.createComputePipelineAsync({layout:d.createPipelineLayout({bindGroupLayouts:[this.depositLayout]}),compute:{module:module(B.wgDeposit),entryPoint:'main'}});
   this.live=await d.createRenderPipelineAsync({layout:d.createPipelineLayout({bindGroupLayouts:[this.liveLayout]}),vertex:{module:module(B.wgLive),entryPoint:'vertex'},fragment:{module:module(B.wgLive),entryPoint:'fragment',targets:[{format:'rgba16float',blend:{color:{operation:'max',srcFactor:'one',dstFactor:'one'},alpha:{operation:'max',srcFactor:'one',dstFactor:'one'}}}]},primitive:{topology:'triangle-list'}});
   this.liveSolid=await d.createRenderPipelineAsync({layout:d.createPipelineLayout({bindGroupLayouts:[this.liveLayout]}),vertex:{module:module(B.wgLive),entryPoint:'vertex'},fragment:{module:module(B.wgLive),entryPoint:'fragmentSolid',targets:[{format:'rgba16float',blend:{color:{operation:'max',srcFactor:'one',dstFactor:'one'},alpha:{operation:'max',srcFactor:'one',dstFactor:'one'}}}]},primitive:{topology:'triangle-list'}});

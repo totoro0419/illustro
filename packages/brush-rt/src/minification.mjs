@@ -102,6 +102,9 @@ export class PresentationPyramid{
  clear(){this.backend.viewportCache?.clear();this.full=true;this.dirty.clear();this.generation++;}
  source(view,encoder){
   const b=this.backend,base=view[14]>.5?b.referenceImage:b.liveTarget;
+  // All source samples are transparent until the first actual composition.
+  // Keep the normal paper boundary shader and skip the empty mip pyramid.
+  if(!base&&b.gl&&b.zeroLayer)return {source:b.zeroLayer,scale:Math.max(b.width,b.height)};
   // QA reference remains on the original sampler, for comparison with M08.
   if(view[14]>.5||view[13]>.5)return {source:base,scale:1};
   const footprint=Math.max(view[2]/view[0],view[3]/view[1])/view[6];

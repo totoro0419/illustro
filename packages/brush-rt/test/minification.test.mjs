@@ -35,3 +35,11 @@ test('coalescing preserves holes, odd-size overlap and disconnected dirty region
  let seed=7;const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed;};
  for(let trial=0;trial<80;trial++){const rects=Array.from({length:20},()=>{const x=next()%32,y=next()%32;return [x,y,x+next()%10,y+next()%10];}),merged=coalesceRectangles(rects);assert.deepEqual(pixels(merged),pixels(rects));const area=merged.reduce((n,[x,y,x1,y1])=>n+(x1-x)*(y1-y),0);assert.equal(area,pixels(rects).size,'merged rectangles must never overlap');}
 });
+test('empty tiled paper skips reduction until the first real composition',()=>{
+ const {p,v,calls}=cache(),b=p.backend;
+ b.gl={};b.zeroLayer={id:'blank'};b.liveTarget=null;
+ assert.equal(p.source(v).source,b.zeroLayer);
+ assert.equal(calls.length,0);
+ b.liveTarget={id:'ink'};p.clear();p.source(v);
+ assert.equal(calls[0].source,'ink');
+});

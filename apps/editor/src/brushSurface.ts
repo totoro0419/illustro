@@ -1,3 +1,4 @@
+import {takePrimed} from './primeDrawing';
 import {copyCatalogPreset} from './studioResources';
 import {registerFillUpdate} from './fill/run';
 import type {Delta} from './fill/paintRuns';
@@ -509,7 +510,8 @@ export class BrushSurface{
   private straightDirection:'free'|'snap'='snap';
   private pendingPerspectiveHeading:{origin:Point;eraser:boolean}|null=null;
   constructor(private canvas:HTMLCanvasElement,private controller:EditorController,private status:(text:string)=>void,private onCommitted:()=>void=()=>{},private onStateChanged:(reason?:'view'|'view-command'|'state')=>void=()=>{},private backendOverride:'auto'|'webgl2'|'webgpu'|null=null,private onSample:(rgba:readonly number[]|null,phase:'preview'|'commit'|'cancel',point:Point|null)=>void=()=>{}){}
-  async initialize(){const target=this.controller.document.root;this.view=new CanvasView(target.width,target.height,document.body.classList.contains('canvas-viewport')?.94:1);
+  private hiddenDraft=false;
+  async initialize(hiddenDraft=false){this.hiddenDraft=hiddenDraft;const target=this.controller.document.root;this.view=new CanvasView(target.width,target.height,document.body.classList.contains('canvas-viewport')?.94:1);
     this.canvas.style.aspectRatio=document.body.classList.contains('canvas-viewport')?'auto':target.width+' / '+target.height;
     const rect=this.layoutRect();this.view.resize(Math.max(1,rect.width),Math.max(1,rect.height));this.setBackingSize();
     const requested=new URLSearchParams(location.search).get('backend');
@@ -523,7 +525,7 @@ export class BrushSurface{
       let created:GpuRenderer;
       try{
         if(requested==='canvas2d')throw Error('Canvas2D selected');
-        created=await DrawingHost.create(this.canvas,target.width,target.height,backend,rendererOptions,drawingWorkerUrl,workerUrl,this.traceHandoff,presentationWorkerUrl,this.abort.signal) as GpuRenderer;
+        created=await DrawingHost.create(this.canvas,target.width,target.height,backend,rendererOptions,drawingWorkerUrl,workerUrl,this.traceHandoff,presentationWorkerUrl,this.abort.signal,takePrimed) as GpuRenderer;
       }catch(error){
         if(this.disposed||this.abort.signal.aborted||backend!=='auto')throw error;
         created=new CpuDrawingHost(this.canvas,target.width,target.height) as unknown as GpuRenderer;
@@ -583,7 +585,7 @@ export class BrushSurface{
   private windowResize=()=>this.setBackingSize();
   // Home may have resized the editor without changing its inert DOM state.
   // Update the real viewport after Home is hidden; do not reset actual ink.
-  refreshVisibleViewport(){if(this.disposed||!this.renderer)return;this.setBackingSize();this.updateView(true);}
+  refreshVisibleViewport(){if(this.disposed||!this.renderer)return;this.hiddenDraft=false;this.setBackingSize();this.updateView(true);}
   private get operationMode(): 'idle'|'drawing'|'navigation'{
     return this.navigation?.active?'navigation':this.pointer!==null||this.editPointer!==null?'drawing':'idle';
   }
@@ -608,7 +610,7 @@ export class BrushSurface{
     e.preventDefault();this.navigation.wheelZoom(e.deltaY,this.pointerLocation(e));
   };
   private updateView(immediate=false,backing?:readonly number[]){
-    if(!this.view||!this.renderer)return;
+    if(!this.view||!this.renderer||this.hiddenDraft)return;
     const size=backing??(this.renderer as unknown as {backend:{viewTransform?:Float32Array}}).backend.viewTransform??[this.canvas.width,this.canvas.height];
     this.renderer.setViewTransform(this.view.uniform(size[0]!,size[1]!));
     this.viewNotificationPending=!immediate;
