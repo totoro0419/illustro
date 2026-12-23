@@ -155,34 +155,35 @@ export function strandProfile(p,seed){
  }));
 }
 
-function strandDabs(q,p,v,index,distance,dir,time,profile){
+function strandDabs(q,p,v,index,distance,dir,time,profile,stride=16){
  const n=profile.length;
  // v.size already includes pressure, taper and the user's size setting.
  // Only a small extra spread is due to pressure on the individual hairs.
  const pitch=v.size*(.88+.12*q.p)/n,nx=-Math.sin(dir),ny=Math.cos(dir);
  const wave=distance/Math.max(9,p.size*.55),flow=Math.sqrt(v.flow);
- const dabs=[];
+ // Allocate one cross section, writing directly into final command slots.
+ const dabs=[],section=new Float64Array(n*stride);
+ const weight=clamp((pitch-.25)/.85),strength=Math.min(1,Math.sqrt(v.size));
  for(const hair of profile){
   // Keep both outside hairs symmetric to recover the centre during release.
   const drift=hair.inside?.16*Math.sin(wave+hair.phase):0;
   const offset=(hair.across+drift)*pitch;
-  const d=new Float64Array(16);
+  const d=section.subarray(dabs.length*stride,(dabs.length+1)*stride);
   d[0]=q.x+offset*nx;d[1]=q.y+offset*ny;
   d[2]=Math.max(.01,pitch*hair.diameter);d[3]=1;d[4]=v.rotation;
   // Avoid saturating unresolved hairs at subpixel scale. The innermost
   // hairs retain enough pigment to keep a fine, continuous pressure stroke.
-  const weight=clamp((pitch-.25)/.85);
   const detail=Math.abs(hair.across)<=.5?1:.36+.64*weight;
-  d[5]=v.opacity*hair.density*detail*Math.min(1,Math.sqrt(v.size));
+  d[5]=v.opacity*hair.density*detail*strength;
   d[6]=flow;d[7]=v.grain;d.set(p.color,8);
   d[11]=distance;d[12]=time;d[13]=index+dabs.length;d[14]=v.spacing/Math.max(.01,v.size);
   dabs.push(d);
  }
  return {dabs,spacing:v.spacing};
 }
-export function foundationDabs(q,p,index,seed,distance,speed,dir,time,profile){
+export function foundationDabs(q,p,index,seed,distance,speed,dir,time,profile,stride){
  const f=p.__foundation,b=f.preset,v=evaluateDynamics(q,p,index,seed,distance,speed,dir,time);
- if(f.strandSweep)return strandDabs(q,p,v,index,distance,dir,time,profile??strandProfile(p,seed));
+ if(f.strandSweep)return strandDabs(q,p,v,index,distance,dir,time,profile??strandProfile(p,seed),stride);
  const particle=b.scatter.enabled,count=particle?Math.max(1,Math.min(64,Math.round(v.density))):1,dabs=[];
  for(let j=0;j<count;j++){
   const size=particle?(b.scatter.sizeMode==='absolute'?b.scatter.particleSize:b.scatter.particleSize*v.size):v.size;

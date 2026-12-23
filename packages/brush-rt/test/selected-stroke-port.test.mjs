@@ -29,3 +29,37 @@ test('C06-001: a selection is uploaded once per immutable alpha reference',()=>{
  assert.equal(sent[0].args.selection.id,sent[1].args.selection.id);
  assert.equal(sent[1].args.showPreview,true);
 });
+
+test('a snapshot cannot overwrite the next stroke or double subtract pending samples',async()=>{
+ const {DrawingHost}=await import('../dist/rt/drawing-host.mjs');
+ const pending=[];
+ const host=Object.assign(Object.create(DrawingHost.prototype),{
+  backend:{viewTransform:null},document:{jobs:{}},localFaults:[],proxy:{pending:{},finalizations:{},footprints:{}},
+  send(){},call(){return new Promise(ok=>pending.push(ok));}
+ });
+ const s=host.session=new DrawingSessionPort(host);
+ function stroke(n){s.begin({});for(let i=0;i<n;i++)s.accept({x:i});return s.end();}
+ const first=stroke(3),second=stroke(5);
+ host.update({document:{jobs:0},proxy:{},session:{id:9,pendingRawCount:5,rawAccepted:3,browserPredictions:0}});
+ assert.equal(s.pendingRawCount,8);
+ pending.shift()({});await first;
+ assert.equal(s.pendingRawCount,5);
+ assert.equal(s.rawAccepted,8);
+ pending.shift()({});await second;
+ assert.equal(s.pendingRawCount,0);
+});
+
+test('rejected pictures remove only their own coverage and do not confirm a newer picture',async()=>{
+ const {DrawingHost}=await import('../dist/rt/drawing-host.mjs');
+ const sent=[];
+ const host=Object.assign(Object.create(DrawingHost.prototype),{
+  pendingCoverage:new Map([[1,{}],[2,{}]]),pendingRetirements:new Map([[21,1],[22,2]]),
+  send(method,receipt){sent.push([method,receipt]);}
+ });
+ host.acknowledgePicture({sequence:2,accepted:true});
+ host.acknowledgePicture({sequence:1,accepted:false});
+ assert.equal(sent.length,2);
+ assert.deepEqual([...host.pendingCoverage.keys()],[2]);
+ assert.deepEqual([...host.pendingRetirements.keys()],[22]);
+ assert.deepEqual(host.lastPictureAck,{sequence:2,accepted:true});
+});

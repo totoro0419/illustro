@@ -124,7 +124,7 @@ export function adaptiveForceFade(commands,p,total){
 // Every group contains one cross section of the brush. A release narrows
 // the entire bundle and each strand. Link to the same strand of the prior
 // group, including across the published/live cut, never to its neighbour.
-function finishStrands(commands,start,p,total,totalTime){
+function finishStrands(commands,start,p,total,totalTime,forRecord=false){
  const n=p.__foundation.preset.studio.strands??7,force=forceFadeConfig(p);
  const e=releaseEnvelope(p),out=[];
  const span=e?.unit==='distance'?total:totalTime-(commands[0]?.[20]??0);
@@ -133,7 +133,7 @@ function finishStrands(commands,start,p,total,totalTime){
   const a=commands[i],b=commands[i+n-1],x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
   const scale=force?forceFadeScale(force,a[21],total):end?releaseScale(end,a,total,totalTime):1;
   for(let k=0;k<n;k++){
-   const c=commands[i+k].slice(),previous=i===start?commands[i+k-n]:out[out.length-n];
+   const c=forRecord?Array.from(commands[i+k]):commands[i+k].slice(),previous=i===start?commands[i+k-n]:out[out.length-n];
    if(scale!==1){c[0]=x+(c[0]-x)*scale;c[1]=y+(c[1]-y)*scale;}
    c[2]*=scale;c[5]*=Math.sqrt(scale);c[23]=c[2]/2;
    c[16]=previous?.[0]??c[0];c[17]=previous?.[1]??c[1];c[18]=(previous?.[2]??c[2])/2;
@@ -143,7 +143,6 @@ function finishStrands(commands,start,p,total,totalTime){
  return out;
 }
 function finalizeFoundationRecord(commands,p,totalDistance,totalTime,context={}){
- if(p.__foundation?.strandSweep)return finishStrands(commands,0,p,totalDistance,totalTime);
  if(forceFadeConfig(p))return context.forceFadeGeometry==='adaptive-v1'?adaptiveForceFade(commands,p,totalDistance):finalizeForceFade(commands,p,totalDistance);return releaseEnvelope(p)?finalizeFoundationCommands(commands,0,p,totalDistance,totalTime):commands.map(c=>{const a=c.slice();a[2]*=taper(p,a[21],totalDistance,true);a[18]*=taper(p,a[22],totalDistance,true);return a;});}
 function releaseEnvelope(p){const e=p.__foundation?.preset.taper.size.end;return e?.mode==='release'?e:null;}
 function releasePosition(e,c,totalDistance,totalTime){return e.unit==='time'?Math.max(0,totalTime-c[20]):Math.max(0,totalDistance-c[21]);}
@@ -272,9 +271,9 @@ export class CanonicalBuilder {
    }
   }
   const angle=this.strandAngle??0;
-  const {dabs}=foundationDabs(q,this.p,this.index,this.seed,this.distance,speed,angle,q.t-this.start,this.strands);
+  const {dabs}=foundationDabs(q,this.p,this.index,this.seed,this.distance,speed,angle,q.t-this.start,this.strands,STRIDE);
   for(let k=0;k<n;k++){
-   const c=new Float64Array(STRIDE),prev=this.commands[count+k-n];c.set(dabs[k]);
+   const c=dabs[k],prev=this.commands[count+k-n];
    c[16]=prev?.[0]??c[0];c[17]=prev?.[1]??c[1];c[18]=(prev?.[2]??c[2])/2;
    c[19]=2;c[20]=q.t;c[21]=this.distance;c[22]=angle;c[23]=c[2]/2;
    this.commands.push(c);
@@ -319,7 +318,7 @@ export class CanonicalBuilder {
   }
   this.finished=true;return this.ready(true);
  }
- record(){if(!this.finished)throw Error('not finalized');const endTime=this.commands.at(-1)?.[20]??0,finalCommands=this.foundation?finalizeFoundationRecord(this.commands,this.p,this.distance,endTime,this.context).map(c=>Array.from(c)):this.commands.map(c=>{const a=Array.from(c);a[2]*=taper(this.p,a[21],this.distance,true);a[18]*=taper(this.p,a[22],this.distance,true);return a;});return {...(this.foundation?{foundation:this.foundation,context:this.context,...(this.releaseInput?{releaseInput:this.releaseInput}:{})}:{}),version:this.foundation?3:2,engine:this.replayEngine??(this.foundation?FOUNDATION:VERSION),smoothing:this.path?FREEHAND_SMOOTHING:LEGACY_SMOOTHING,fast:this.fast,random:'philox4x32-10',seed:this.seed,preset:this.p,raw:this.raw,geometry:this.geometry,commands:wrapCommands(finalCommands,this.context.wrapDimensions)};}
+ record(){if(!this.finished)throw Error('not finalized');const endTime=this.commands.at(-1)?.[20]??0,finalCommands=this.strands?finishStrands(this.commands,0,this.p,this.distance,endTime,true):this.foundation?finalizeFoundationRecord(this.commands,this.p,this.distance,endTime,this.context).map(c=>Array.from(c)):this.commands.map(c=>{const a=Array.from(c);a[2]*=taper(this.p,a[21],this.distance,true);a[18]*=taper(this.p,a[22],this.distance,true);return a;});return {...(this.foundation?{foundation:this.foundation,context:this.context,...(this.releaseInput?{releaseInput:this.releaseInput}:{})}:{}),version:this.foundation?3:2,engine:this.replayEngine??(this.foundation?FOUNDATION:VERSION),smoothing:this.path?FREEHAND_SMOOTHING:LEGACY_SMOOTHING,fast:this.fast,random:'philox4x32-10',seed:this.seed,preset:this.p,raw:this.raw,geometry:this.geometry,commands:wrapCommands(finalCommands,this.context.wrapDimensions)};}
 }
 export function commandBounds(c){const solid=c[19]>0,r=Math.max(c[2]/2,c[18])*(solid?1:Math.SQRT2)+2,ax=solid?c[16]:c[0],ay=solid?c[17]:c[1];return {x0:Math.min(c[0],ax)-r,y0:Math.min(c[1],ay)-r,x1:Math.max(c[0],ax)+r,y1:Math.max(c[1],ay)+r};}
 // Fold each finalized command into the base tile. The copies remain part of

@@ -134,6 +134,11 @@ export class DrawingHost {
   this.worker=new Worker(url,{type:'module'});this.requests=new Map;this.requestId=0;this.sequence=0;this.epoch=0;this.hiddenStrokeIds=new Set;this.layers=new Map;this.localFaults=[];this.errors=[];this.info={};this.completions=[];this.document={jobs:{length:0},count:0};this.backend={canvas,tiles:new Map,viewTransform:null,read:key=>this.read(key),readViewport:()=>this.call('readViewport'),readTiles:requests=>this.call('readTiles',requests)};
   this.proxy={prepare:p=>this.send('prepare',p),setEnabled:value=>this.send('overlayEnabled',value),invalidate:()=>this.send('overlayInvalidate'),pending:{size:0},finalizations:{size:0},footprints:{size:0}};this.session=new DrawingSessionPort(this);this.worker.onmessage=({data:m})=>{
    if(this.disposed){closePicture(m);return;}if(m.state)this.update(m.state);
+   if(m.type==='checkPicture'){
+    if(this.lastPictureAck?.sequence===m.sequence)this.send('pictureAck',this.lastPictureAck);
+    return;
+   }
+   if(m.type==='forgetTokens'){for(const token of m.tokens)this.session.recordsByToken.delete(token);return;}
    if(m.type==='image'){this.receiveDisplay({data:m});return;}
    if(m.type==='picture'){this.picture(m).catch(e=>this.fault(e.message));return;}if(m.type==='fault'){this.fault(m.message);return;}
    const request=this.requests.get(m.request);if(!request)return;this.requests.delete(m.request);if(m.error)request.reject(Error(m.error));else request.resolve(m.result);
@@ -149,10 +154,25 @@ export class DrawingHost {
   Object.assign(this.document,{width:s.document.width,height:s.document.height,count:s.document.count});this.document.jobs.length=s.document.jobs;
   for(const key of ['inflight','needsFrame','viewPending','historyPreparing','guardPreparing'])this[key]=s[key];this.backend.presentationHeld=s.presentationHeld;
   for(const [key,size]of [['pending',s.proxy.pending],['finalizations',s.proxy.finalizations],['footprints',s.proxy.footprints]])this.proxy[key].size=size;
-  this.proxy.error=s.proxy.error;const sessionId=this.session.id;Object.assign(this.session,s.session);this.session.id=Math.max(sessionId,s.session.id);if(s.tiles)this.backend.tiles=new Map(s.tiles.map(t=>[t.surfaceKey+'\u0000'+t.key,t]));
+  this.proxy.error=s.proxy.error;// In-flight input belongs to the host until the end reply arrives.
+  // Worker snapshots can predate subsequent strokes or already exclude
+  // this reply. Never subtract local counts from a remote snapshot.
+  const sessionId=this.session.id;
+  const {pendingRawCount,rawAccepted,browserPredictions,...remote}=s.session;
+  this.session.workerPendingRaw=pendingRawCount;
+  Object.assign(this.session,remote);this.session.id=Math.max(sessionId,s.session.id);if(s.tiles)this.backend.tiles=new Map(s.tiles.map(t=>[t.surfaceKey+'\u0000'+t.key,t]));
   if(s.recordIds)for(const [token,id]of s.recordIds){const r=this.session.recordsByToken.get(token);if(r&&id!==undefined)this.session.recordIds.set(r,id);}
  }
- async picture(m){if(m.sequence<=this.sequence||m.epoch!==this.epoch){closePicture(m);this.send('pictureAck',{sequence:m.sequence,accepted:false});return;}this.sequence=m.sequence;
+ acknowledgePicture(receipt){
+  // Remember only a receipt we actually produced, never an in-progress image.
+  if(!this.lastPictureAck||this.lastPictureAck.sequence<receipt.sequence)this.lastPictureAck=receipt;
+  if(!receipt.accepted){
+   this.pendingCoverage.delete(receipt.sequence);
+   for(const [id,sequence]of this.pendingRetirements)if(sequence===receipt.sequence)this.pendingRetirements.delete(id);
+  }
+  this.send('pictureAck',receipt);
+ }
+ async picture(m){if(m.sequence<=this.sequence||m.epoch!==this.epoch){closePicture(m);this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}this.sequence=m.sequence;
   // The browser paints after this task, so the exact base swap and retirement
   // of its corresponding CPU pictures are one visible change.
   if(m.pages?.length){
@@ -166,13 +186,13 @@ export class DrawingHost {
    const shown=new Promise((resolve,reject)=>this.presentationRequests.set(request,{resolve,reject}));
    if(m.directGroups)this.receiveDisplay({data:{type:'document',tiles:m.pages,epoch:m.epoch,version:m.sequence,request}});
    else this.presentation.postMessage({method:'tiles',stage:m.stage,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
-   await shown;
-   if(this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.send('pictureAck',{sequence:m.sequence,accepted:false});return;}
+   const installed=await shown;
+   if(installed?.accepted===false||this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}
    // Seamless and reference views have no retained-paper fallback; they must
    // observe the full precise GPU image before the formal picture is complete.
    if(this.backend.viewTransform?.[12]>.5||this.backend.viewTransform?.[14]>.5){
     await this.waitPrecise(m.sequence,m.epoch);
-    if(this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.send('pictureAck',{sequence:m.sequence,accepted:false});return;}
+    if(this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}
    }
   }
   for(const id of m.retired){if(this.pendingRetirements.has(id))continue;const layer=this.layers.get(id);layer?.element.remove();this.layers.delete(id);}
@@ -188,7 +208,7 @@ export class DrawingHost {
    layer.context.drawImage(data.bitmap,left,top);data.bitmap.close();
    const [x,y]=data.rect;Object.assign(layer.element.style,{left:originX+x+'px',top:originY+y+'px',width:layer.element.width/data.scale+'px',height:layer.element.height/data.scale+'px',display:this.hiddenStrokeIds.has(data.id)?'none':'block',clipPath:'polygon('+data.polygon.map(p=>(p.x-x)+'px '+(p.y-y)+'px').join(',')+')'});
   }
-  this.retireOverlays(this.presentationVersion);this.reproject();this.send('pictureAck',{sequence:m.sequence,accepted:true,retained:!!(m.retain&&this.documentPresentation.prior)});this.onPresentation?.({kind:'picture',at:performance.now(),sequence:m.sequence});
+  this.retireOverlays(this.presentationVersion);this.reproject();this.acknowledgePicture({sequence:m.sequence,accepted:true,retained:!!(m.retain&&this.documentPresentation.prior)});this.onPresentation?.({kind:'picture',at:performance.now(),sequence:m.sequence});
  }
  waitPrecise(version,epoch){
   if(this.presentationVersion>=version)return Promise.resolve(true);
@@ -256,7 +276,15 @@ export class DrawingHost {
  restoreStrokePreview(id){for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.hiddenStrokeIds.delete(id);const layer=this.layers.get(id);if(layer)layer.element.style.display='block';this.send('show',{id,epoch:++this.epoch});}
  prepareHistory(){return this.call('prepareHistory');}
  resumeHistory(){this.send('resumeHistory');}
- async waitStroke(ids){return this.call('waitStroke',ids);}
+ async waitStroke(ids){
+  const work=this.session.completions.get(ids);
+  if(!work)return this.call('waitStroke',ids);
+  this.session.completions.delete(ids);return work;
+ }
+ refreshProgress(){
+  if(!this.refreshing)this.refreshing=this.call('progress').finally(()=>{this.refreshing=null;});
+  return this.refreshing;
+ }
  async drain(finalFrame=true){this.update(await this.call('drain',finalFrame));}
  read(surfaceKey='default'){return this.call('read',surfaceKey);}
  readPixel(x,y,surfaceKey){return this.call('pixel',{x,y,surfaceKey});}
@@ -270,7 +298,7 @@ export class DrawingHost {
 function closePicture(m){for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();}
 
 export class DrawingSessionPort {
- constructor(host){this.renderer=host;this.prediction=true;this.id=0;this.previewMaskId=0;this.previewMaskBytes=null;this.previewMaskSize='';this.recordIds=new WeakMap;this.tokens=new WeakMap;this.recordsByToken=new Map;this.pending=[];this.pendingRawCount=0;this.rawAccepted=0;this.browserPredictions=0;this.errors=[];}
+ constructor(host){this.renderer=host;this.completions=new WeakMap;this.prediction=true;this.id=0;this.previewMaskId=0;this.previewMaskBytes=null;this.previewMaskSize='';this.recordIds=new WeakMap;this.tokens=new WeakMap;this.recordsByToken=new Map;this.pending=[];this.pendingRawCount=0;this.rawAccepted=0;this.browserPredictions=0;this.errors=[];}
  begin(preset,fast=0,context={},surfaceKey='default',showPreview=true,selectionMask=null){
   if(this.active)throw Error('Stroke already active');
   let selection=null;
@@ -303,10 +331,15 @@ export class DrawingSessionPort {
   return this.renderer.call('end',{release,token:active.token}).then(record=>{if(record){this.recordIds.set(record,active.id);this.tokens.set(record,active.token);this.recordsByToken.set(active.token,record);}return record;}).finally(()=>this.pendingRawCount=Math.max(0,this.pendingRawCount-active.count));
  }
  token(record){const token=this.tokens.get(record);if(!token)throw Error('Unknown main-thread stroke');return token;}
- commitRecord(record,additional=[],surfaceKey='default'){this.indexed=null;const id=this.recordIds.get(record),ids=[id,...additional.map(item=>{const dx=item.commands[0][0]-record.commands[0][0],dy=item.commands[0][1]-record.commands[0][1];return id+(dx===0?0:dx>0?3:6)+(dy===0?0:dy>0?1:2);})];additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);this.recordIds.set(item,ids[i+1]);});this.renderer.send('commit',{token:this.token(record),additional,surfaceKey});return ids;}
+ commitRecord(record,additional=[],surfaceKey='default'){this.indexed=null;const id=this.recordIds.get(record),ids=[id,...additional.map(item=>{const dx=item.commands[0][0]-record.commands[0][0],dy=item.commands[0][1]-record.commands[0][1];return id+(dx===0?0:dx>0?3:6)+(dy===0?0:dy>0?1:2);})];additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);this.recordIds.set(item,ids[i+1]);});const completion=this.renderer.call('commit',{token:this.token(record),additional,surfaceKey,wait:true});
+  this.completions.set(ids,completion);return ids;}
  commitUndoneRecord(record,additional=[],surfaceKey='default'){this.indexed=null;additional.forEach((item,i)=>{const token=this.token(record)+':copy:'+i;this.tokens.set(item,token);this.recordsByToken.set(token,item);});this.renderer.send('commitUndone',{token:this.token(record),additional,surfaceKey});}
  forgetStaged(record){this.renderer.send('forget',{token:this.token(record)});this.recordsByToken.delete(this.token(record));}
- discardUncommitted(record){return this.renderer.call('discardUncommitted',{token:this.token(record)});}
+ async discardUncommitted(record){
+  const token=this.token(record);
+  await this.renderer.call('discardUncommitted',{token});
+  this.recordsByToken.delete(token);
+ }
  cancel(){this.pending=[];this.active=null;return this.renderer.call('cancel');}
  discardRedo(){this.renderer.send('discardRedo');}
  setSurfaceStack(keys){this.renderer.setSurfaceStack(keys);}

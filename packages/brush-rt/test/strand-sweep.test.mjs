@@ -83,3 +83,32 @@ test('CPU tile previews reuse coverage and match canonical pixels with a soft se
   assert.deepEqual(pixels,cpuReference(record,TILE,TILE,undefined,mask,x,y));
  }
 });
+
+test('bundle batches preserve every segment, float coordinates and final pending counts',async()=>{
+ const {TileDocument,packFormalBatch}=await import('../../../prototypes/brush-rt/dist/rt/renderer.mjs');
+ const b=new CanonicalBuilder(makeBundle(),[1,2]);
+ for(let i=0;i<80;i++)b.accept(sample(10+i,60+6*Math.sin(i/9),i*6,.35+.6*i/80));
+ b.finish();
+ const {preset,commands}=b.record();
+ for(const [pass,size] of [['instances',256],['bounded',16],['bounded',64]]){
+  const d=new TileDocument(TILE,TILE);
+  d.strandPass=pass;d.strandBatch=size;
+  d.append(1,preset,commands);d.end(1,preset);
+  const jobs=d.peekMany(100),{params}=packFormalBatch(jobs);
+  assert.equal(jobs.length,Math.ceil(commands.length/size)+1);
+  assert.equal(jobs.at(-1).commit,true);
+  assert.deepEqual(jobs.flatMap(j=>j.commands),commands);
+  jobs.forEach((j,i)=>{
+   const p=params.subarray(i*64,i*64+64);
+   if(!j.commit){
+    assert.equal(p[3],pass==='instances'?2:0);
+    if(pass==='bounded')for(const c of j.commands){
+     assert.ok(p[40]<=Math.min(c[0],c[16])&&p[42]>=Math.max(c[0],c[16]));
+     assert.ok(p[41]<=Math.min(c[1],c[17])&&p[43]>=Math.max(c[1],c[17]));
+    }
+   }
+   d.complete(j);
+  });
+  assert.equal(d.count,0);assert.equal(d.jobs.length,0);
+ }
+});
