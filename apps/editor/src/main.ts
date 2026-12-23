@@ -3652,7 +3652,7 @@ function roleOf(id:string){
 }
 function currentWet(){return activeCanvasTool==='smudge'?wetTools?.recipe()??'':'';}
 const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush,wetState}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=brushUsage.recentIds.find(i=>i!==(currentWet()||surface?.brushId)&&(surface?.brushes.some(b=>b.id===i)||wetPresets.some(b=>b.id===i)));if(id)chooseLibraryBrush(id);});
-function chooseLibraryBrush(id:string){
+function chooseLibraryBrush(id:string,fromTool=false){
  if(!surface||surface.inputActive)return;
  if(wetPresets.some(w=>w.id===id)){
   const role=roleOf(id);
@@ -3660,8 +3660,9 @@ function chooseLibraryBrush(id:string){
    recentWet.set(role,id);if(role==='paint'){penWet=id;selectedTool=lastDrawingTool='brush';}
    wetTools?.openPreset(id);brushUsage.markUsed(id);
    const group=byId<HTMLSelectElement>('brushGroup');
-   if(role!=='paint')group.value='all';
-   else if(group.value==='all'||group.value==='basic')group.value='cat:'+wetPresets.find(p=>p.id===id)!.category;
+   if(fromTool)group.value='tool';
+   else if(group.value==='tool'&&role==='paint')group.value='all';
+   else if(group.value==='basic'&&role==='paint')group.value='cat:'+wetPresets.find(p=>p.id===id)!.category;
    shellUi.openBox('brushBox');brushDetailPane.show(false);refreshBrushOptions();reflectRailTool();
   },true);
  }else selectPreset(id);
@@ -3669,14 +3670,16 @@ function chooseLibraryBrush(id:string){
 function refreshBrushOptions(){
  if(!surface)return;
  const search=byId<HTMLInputElement>('brushSearch').value;
- const group=byId<HTMLSelectElement>('brushGroup').value as BrushCatalogGroup;
+ const group=byId<HTMLSelectElement>('brushGroup').value as BrushCatalogGroup|'tool';
  const wetId=currentWet(),selected=wetId||surface.preset?.id||'';
  // Wet tools are display records only. Never persist them as dry brush presets.
  const model=surface.brushes[0];
  const library=model?[...surface.brushes,...wetPresets.map(w=>({...model,id:w.id,name:w.name,category:w.category,purpose:w.category+' '+w.name}))]:surface.brushes;
  const family=roleOf(wetId);
- const pool=family==='paint'||group!=='all'||search?library:library.filter(b=>roleOf(b.id)===family);
- const matches=filterBrushCatalog(pool,{query:search,group,isUser:id=>brushPresets.isUser(id),favoriteIds:brushUsage.favoriteIds,recentIds:brushUsage.recentIds});
+ if(group==='tool'&&family==='paint')byId<HTMLSelectElement>('brushGroup').value='all';
+ const toolOnly=group==='tool';
+ const pool=family==='paint'||!toolOnly||search?library:library.filter(b=>roleOf(b.id)===family);
+ const matches=filterBrushCatalog(pool,{query:search,group:toolOnly?'all':group,isUser:id=>brushPresets.isUser(id),favoriteIds:brushUsage.favoriteIds,recentIds:brushUsage.recentIds});
  const picker=byId<HTMLSelectElement>('brush');picker.replaceChildren();
  // The active brush stays selectable even if excluded by the filter.
  const active=library.find(p=>p.id===selected);
@@ -4003,7 +4006,7 @@ function selectCanvasTool(id:string,start?:()=>void,quiet=false){
  open();
 }
 byId<HTMLButtonElement>('selection').onclick=()=>selectCanvasTool('selection',()=>c06Selection?.open());
-for(const id of ['smudge','softBlur','fingerDrag'])byId(id).onclick=()=>chooseLibraryBrush(recentWet.get(id)??wetPresets.find(w=>roleOf(w.id)===id)!.id);
+for(const id of ['smudge','softBlur','fingerDrag'])byId(id).onclick=()=>chooseLibraryBrush(recentWet.get(id)??wetPresets.find(w=>roleOf(w.id)===id)!.id,true);
 byId('repairInk').onclick=()=>openRepairTool('heal');
 byId('brush').addEventListener('wet-adjust',e=>{
  const [i,v]=(e as CustomEvent<[0|1,number]>).detail;

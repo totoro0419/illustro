@@ -409,7 +409,7 @@ body.studio #app #rightDock .studioCategories{order:0;min-width:0;max-width:100%
 #app .liveStroke{cursor:crosshair}
 body.studio #app #rightDock .presetFilters{overflow-x:auto;scrollbar-width:none}
 
-body.studio #app #rightDock .brushSections #brushGalleryOpen{display:flex;align-items:center;justify-content:center;gap:4px;min-width:64px}
+body.studio #app #rightDock .presetFilters #brushGalleryOpen{display:grid;place-items:center}
 body.studio #app .wetQuick:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:4px;align-items:center}
 body.studio #app .wetQuick label{display:grid;align-items:center;grid-template-columns:34px minmax(0,1fr) 48px;font-size:12px;min-height:34px}
 body.studio #app .wetQuick input{min-width:0;width:100%}

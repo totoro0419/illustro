@@ -59,8 +59,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     menu.hidden=tools.hidden=true;
     for(const item of [more,options,create])item.ariaExpanded='false';
   }).observe(details.detail,{attributes:true,attributeFilter:['hidden']});
-  for(const [value,title] of [['all','すべて'],['favorites','お気に入り'],['recent','最近']] as const){
-    const b=action(title,value==='all'?'grip':value==='favorites'?'star':'history');b.dataset.group=value;
+  for(const [value,title] of [['favorites','お気に入り'],['recent','最近']] as const){
+    const b=action(title,value==='favorites'?'star':'history');b.dataset.group=value;
     b.onclick=()=>{
       const input=document.getElementById('brushSearch') as HTMLInputElement;
       input.value='';filter.value=value;filter.dispatchEvent(new Event('change',{bubbles:true}));
@@ -71,9 +71,9 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   const bar=document.createElement('div');bar.className='brushSections studioCategories';
   const positions=new Map<string,number>();
   const groupKey='illustro.brush.group';
-  for(const title of ['基本',...groups,'自作']){
-    const key=title==='基本'?'basic':title==='自作'?'user':'cat:'+title;
-    if(key!=='user')filter.add(new Option(title,key));
+  for(const title of ['基本','一覧',...groups,'自作']){
+    const key=title==='基本'?'basic':title==='一覧'?'all':title==='自作'?'user':'cat:'+title;
+    if(key!=='user'&&key!=='all')filter.add(new Option(title,key));
     const tab=document.createElement('button');tab.type='button';tab.dataset.group=key;tab.textContent=title;
     tab.onclick=()=>{
       (get('brushSearch') as HTMLInputElement).value='';
@@ -84,6 +84,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   }
   try{filter.value=localStorage.getItem(groupKey)??'basic';}catch{filter.value='basic';}
   if(!filter.value)filter.value='basic';
+  const toolOnly=new Option('使用中の道具','tool');toolOnly.hidden=true;filter.add(toolOnly);
   let last=filter.value;
   catalog.before(bar);
   if(search){
@@ -270,10 +271,10 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   },isFavorite,toggle,(canvas,p)=>preloadSample(canvas,p.id,()=>{},()=>{
     canvas.width=width;canvas.height=height;presets.set(canvas,p);observer.observe(canvas);
   }));
-  const browse=action('ブラシ一覧','grip');browse.id='brushGalleryOpen';
-  browse.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">'+[3,13].flatMap(x=>[3,13].map(y=>'<rect x="'+x+'" y="'+y+'" width="8" height="8" rx="1.6"/>')).join('')+'</svg><span>一覧</span>';
+  const browse=action('ブラシをグリッドで表示','grip');browse.id='brushGalleryOpen';
+  browse.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">'+[3,13].flatMap(x=>[3,13].map(y=>'<rect x="'+x+'" y="'+y+'" width="8" height="8" rx="1.6"/>')).join('')+'</svg>';
   browse.onclick=()=>openGallery(library,picker.value);
-  bar.firstElementChild!.after(browse);
+  filters.prepend(browse);
   const controls=document.createElement('div');controls.className='wetQuick';controls.hidden=true;
   catalog.before(controls);
   const sliders=[['太さ',256,'px'],['強さ',100,'%']].map(([title,max,unit],index)=>{
@@ -294,7 +295,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     details.label.textContent=brushes.find(b=>b.id===picker.value)?.name??'ブラシ';
     positions.set(last,catalog.scrollTop);
     const scroll=positions.get(filter.value)??0;
-    last=filter.value;try{localStorage.setItem(groupKey,last);}catch{}
+    last=filter.value;if(last!=='tool')try{localStorage.setItem(groupKey,last);}catch{}
     for(const b of bar.querySelectorAll<HTMLButtonElement>('button'))b.ariaPressed=String(b.dataset.group===last);
     for(const b of filters.querySelectorAll<HTMLButtonElement>('[data-group]'))b.ariaPressed=String(b.dataset.group===filter.value);
     const focused=document.activeElement instanceof HTMLButtonElement&&catalog.contains(document.activeElement)
