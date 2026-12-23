@@ -122,21 +122,37 @@ export class RealtimeSession {
  async rebuildDirty(keys,surfaceKey='default'){const records=this.recordsForKeys(keys,surfaceKey),entries=records.map(r=>({id:++this.id,preset:this.presetForRecord(r),commands:r.commands}));await this.renderer.rebuildTiles(keys,entries,surfaceKey);}
  async navigateDerived(steps){try{
   if(this.active)throw Error('Cannot navigate during active input');if(!steps.length){this.renderer.resumeHistory();await this.renderer.drain();return;}
-  const records=[...this.records],redo=[...this.redoRecords],plans=[];
-  for(const step of steps){const {direction,record,keys,surfaceKey}=step,source=direction==='undo'?records:redo,target=direction==='undo'?redo:records;
-   if(source.at(-1)!==record)throw Error('Document/Renderer '+direction+' mismatch');if((this.recordSurfaces.get(record)??'default')!==surfaceKey)throw Error('Document/Renderer surface mismatch');if(!keys.length)throw Error('history dirty footprint missing');source.pop();target.push(record);plans.push({...step,id:this.recordIds.get(record)});
+  // A cursor over the applied stack followed by the reversed redo stack
+  // validates the whole batch without cloning either history.
+  const plans=[],split=this.records.length;
+  let cursor=split;
+  for(const step of steps){
+   const {direction,record,keys,surfaceKey}=step;
+   const index=direction==='undo'?--cursor:cursor++;
+   const expected=index<split?this.records[index]:this.redoRecords[this.redoRecords.length-1-(index-split)];
+   if(!record||expected!==record)throw Error('Document/Renderer '+direction+' mismatch');
+   if((this.recordSurfaces.get(record)??'default')!==surfaceKey)throw Error('Document/Renderer surface mismatch');
+   if(!keys.length)throw Error('history dirty footprint missing');
+   plans.push({...step,id:this.recordIds.get(record)});
   }
+  const move=()=>{
+   for(const p of plans){
+    if(p.direction==='undo'){this.redoRecords.push(this.records.pop());this.unindexRecord(p.record);}
+    else{this.records.push(this.redoRecords.pop());this.reindexRecord(p.record);}
+   }
+  };
   if(this.renderer.backend?.imageHistory){
-   if(this.renderer.document.jobs.length||plans.some(p=>p.direction==='undo'&&(this.renderer.strokeFrames.has(p.id)||this.renderer.ended.has(p.id))))return await this.navigateImageHistory(plans,records,redo);
+   if(this.renderer.document.jobs.length||plans.some(p=>p.direction==='undo'&&(this.renderer.strokeFrames.has(p.id)||this.renderer.ended.has(p.id))))return await this.navigateImageHistory(plans,move);
    // Fully deposited strokes keep the established PR35 path. Only unfinished
    // formal work needs interruption and partial before-image restoration.
-   this.renderer.resumeHistory();await this.renderer.drain(false);if(this.renderer.strokeFrames.size||this.renderer.backend.overlayDirty?.size)await this.renderer.drain();
+   if(this.renderer.strokeFrames.size||this.renderer.backend.overlayDirty?.size){this.renderer.resumeHistory();await this.renderer.drain();}
   }
   await this.renderer.prepareHistory();
   const pendingIds=new Set(this.renderer.document.jobs.map(j=>j.id)),pendingKeys=new Map,pendingEntries=[];
-  for(const record of this.records)if(pendingIds.has(this.recordIds.get(record))){const surface=this.recordSurfaces.get(record)??'default',recordKeys=this.recordTiles.get(record)??[];pendingEntries.push({record,id:this.recordIds.get(record),surfaceKey:surface,keys:recordKeys});let keys=pendingKeys.get(surface);if(!keys)pendingKeys.set(surface,keys=new Set);for(const key of recordKeys)keys.add(key);}
-  const retained=new Set(records),{discarded,baseReused}=this.renderer.discardPendingForHistory(pendingEntries,pendingEntries.every(p=>!retained.has(p.record)));
-  this.records=records;this.redoRecords=redo;for(const p of plans){if(p.direction==='undo')this.unindexRecord(p.record);else this.reindexRecord(p.record);}
+  if(pendingIds.size)for(const record of this.records)if(pendingIds.has(this.recordIds.get(record))){const surface=this.recordSurfaces.get(record)??'default',recordKeys=this.recordTiles.get(record)??[];pendingEntries.push({record,id:this.recordIds.get(record),surfaceKey:surface,keys:recordKeys});let keys=pendingKeys.get(surface);if(!keys)pendingKeys.set(surface,keys=new Set);for(const key of recordKeys)keys.add(key);}
+  const retained=pendingEntries.length?new Set(this.records.slice(0,cursor)):null;
+  const {discarded,baseReused}=this.renderer.discardPendingForHistory(pendingEntries,pendingEntries.every(p=>!retained.has(p.record)));
+  move();
   // Core and the record index have visited every requested head in order. Only
   // the derived image can cancel adjacent inverse moves of the same record.
   const renderPlans=[];for(const p of baseReused?plans.filter(p=>!pendingIds.has(p.id)):plans){const last=renderPlans.at(-1);if(last?.record===p.record&&last.direction!==p.direction)renderPlans.pop();else renderPlans.push(p);}
@@ -152,7 +168,7 @@ export class RealtimeSession {
   const groups=baseReused?new Map:pendingKeys;for(const p of renderPlans){let keys=groups.get(p.surfaceKey);if(!keys)groups.set(p.surfaceKey,keys=new Set);for(const key of p.keys)keys.add(key);}
   await this.renderer.rebuildTileGroups([...groups].map(([surfaceKey,keys])=>({surfaceKey,keys:[...keys],entries:this.recordsForKeys(keys,surfaceKey).map(record=>({id:++this.id,preset:this.presetForRecord(record),commands:record.commands}))})));
  }finally{this.renderer.refreshHistoryPreviews?.();}}
- async navigateImageHistory(plans,records,redo){
+ async navigateImageHistory(plans,move){
   const r=this.renderer,renderPlans=[];
   try{
   for(const p of plans){const last=renderPlans.at(-1);if(last?.record===p.record&&last.direction!==p.direction)renderPlans.pop();else renderPlans.push(p);}
@@ -160,8 +176,7 @@ export class RealtimeSession {
   // Before images already identify the desired predecessor. Retained formal
   // work resumes AFTER this restoration; publishing a canceled finished stroke
   // (or draining an unrelated stroke first) is not a history prerequisite.
-  this.records=records;this.redoRecords=redo;
-  for(const p of plans){if(p.direction==='undo')this.unindexRecord(p.record);else this.reindexRecord(p.record);}
+  move();
   if(await r.applyHistory(renderPlans)){this.historyPatchHits+=renderPlans.length;return;}
   this.historyReplayFallbacks+=renderPlans.length;
   if(this.hasRasterBase)throw Error('Raster baseline restore required');

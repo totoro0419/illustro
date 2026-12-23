@@ -44,3 +44,12 @@ test('materialized raster history preserves the warm image path and requests Cor
  await assert.rejects(cold.session.navigateDerived([cold.step('undo',2)]),/Raster baseline restore required/);
  assert.equal(cold.calls.rebuilds.length,0);assert.equal(cold.calls.appends.length,0);
 });
+
+test('navigation validates the full move before editing either original stack',async()=>{
+ const {session:s,step}=harness(),a=s.records,b=s.redoRecords;
+ await assert.rejects(s.navigateDerived([step('undo',2),step('undo',0)]),/mismatch/);
+ assert.equal(a.length,3);assert.equal(b.length,0);
+ await s.navigateDerived([step('undo',2),step('undo',1)]);
+ await s.navigateDerived([step('redo',1),step('undo',1),step('redo',1),step('redo',2)]);
+ assert.equal(s.records,a);assert.equal(s.redoRecords,b);assert.equal(a.length,3);assert.equal(b.length,0);
+});

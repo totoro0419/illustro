@@ -7,7 +7,8 @@ const qualified=(surface,key)=>surface+'\u0000'+key;
 export class TileHistory {
  constructor(backend,options={}){
   this.backend=backend;this.archive=options.archive??new HistoryArchive(options);this.patches=new Map;this.current=new Map;this.versions=new Map;this.resident=new Set;this.nextId=0;this.gpuBytes=0;this.peakGpuBytes=0;this.gpuBudget=options.gpuBudget??16*1024*1024;this.busy=false;this.closed=false;this.epoch=0;this.readbackBytes=0;
-  this.metrics={copies:0,sharedBefore:0,spilled:0,hotTiles:0,coldTiles:0,emptyTiles:0,restores:0,recoveryFallbacks:0,storageErrors:0,maxSliceMs:0};
+  this.slots=new WeakMap;
+  this.metrics={slotHits:0,copies:0,sharedBefore:0,spilled:0,hotTiles:0,coldTiles:0,emptyTiles:0,restores:0,recoveryFallbacks:0,storageErrors:0,maxSliceMs:0};
  }
  retain(v){if(v)v.refs++;return v;}
  release(v){if(!v||--v.refs>0)return;this.versions.delete(v.id);v.evict=true;this.evict(v);if(v.archived)this.archive.drop([v.id]);}
@@ -26,10 +27,15 @@ export class TileHistory {
    const v=t.uncommittedOwner===id?null:this.snapshot(t.layer[t.l],encoder);
    previous=this.state(t,this.retain(v));this.current.set(q,previous);
   }else this.metrics.sharedBefore++;
+  // A formal stroke writes the opposite layer slot exactly once. Remember
+  // the immutable version already in this one, without pinning any image.
+  this.slots.set(t.layer[t.l],previous.version?.id);
+  this.slots.delete(t.layer[1-t.l]);
   patch.tiles.set(q,{surfaceKey:t.surfaceKey,key,before:{...previous,version:this.retain(previous.version)},after:null,afterPreset:preset});
  }
  after(id,key,t,encoder){
   const q=qualified(t.surfaceKey,key),p=this.patches.get(id)?.tiles.get(q);if(!p||p.after)return;
+  this.slots.delete(t.layer[t.l]);
   const v=this.snapshot(t.layer[t.l],encoder);p.after=this.state(t,this.retain(v));
   this.release(this.current.get(q)?.version);this.current.set(q,{...p.after,version:this.retain(v)});
  }
@@ -96,10 +102,13 @@ export class TileHistory {
     const loaded=!missing.length?[]:this.archive.getMany?await this.archive.getMany(missing.map(([,p])=>p.target.version.id)):await Promise.all(missing.map(([,p])=>this.archive.get(p.target.version.id)));
     for(let i=0;i<missing.length;i++){const [q,p]=missing[i],result=loaded[i];if(result.missing){p.target.version.archived=false;this.metrics.recoveryFallbacks++;return null;}cold.set(q,result.pixels);}
     if(missing.length)slice=performance.now(); // Worker I/O already admitted UI tasks.
-    const b=this.backend,encoder=b.device?.createCommandEncoder(),start=performance.now();
+    const b=this.backend,start=performance.now();let encoder;
     for(const [q,p]of batch){const t=b.tiles.get(q)??b.tile(p.key,p.surfaceKey),target=t.layer[1-t.l],v=p.target.version;
-     if(v.gpu){copyHistoryImage(b,v.gpu,target,encoder);this.metrics.hotTiles++;}
-     else{uploadHistoryImage(b,cold.get(q),target);this.metrics.coldTiles++;}
+     // Only trust a resident version. Evicted data still goes through
+     // archive validation. Invalidate before a write, even on failure.
+     if(v.gpu&&this.slots.get(target)===v.id){this.metrics.slotHits++;}
+     else if(v.gpu){this.slots.delete(target);encoder??=b.device?.createCommandEncoder();copyHistoryImage(b,v.gpu,target,encoder);this.metrics.hotTiles++;}
+     else{this.slots.delete(target);uploadHistoryImage(b,cold.get(q),target);this.metrics.coldTiles++;}
      staged.push({q,t,state:p.target});
     }
     if(encoder)b.device.queue.submit([encoder.finish()]);this.metrics.maxSliceMs=Math.max(this.metrics.maxSliceMs,performance.now()-start);if(performance.now()-slice>=4){await historyYield();slice=performance.now();}
@@ -110,7 +119,12 @@ export class TileHistory {
  publish(plan){
   for(const {q,t,state}of plan.staged){
    if(!state.version){if(t){for(const image of t.layer)releaseHistoryImage(this.backend,image);if(t.stroke)for(const image of t.stroke)releaseHistoryImage(this.backend,image);this.backend.tiles.delete(q);}}
-   else{t.contentVersion={};t.opaque=false;t.l=1-t.l;t.committedId=state.committedId;t.preset=state.preset;t.active=null;}
+   else{
+    const current=this.current.get(q);
+    const previous=current?.committedId===(t.committedId??-1)?current?.version:null;
+    this.slots.set(t.layer[t.l],previous?.id);
+    this.slots.delete(t.layer[1-t.l]);
+    t.contentVersion={};t.opaque=false;t.l=1-t.l;t.committedId=state.committedId;t.preset=state.preset;t.active=null;}
    if(!this.backend.layered){const key=q.slice(q.indexOf('\u0000')+1);if(state.archiveId===undefined)this.backend.archiveIds.delete(key);else this.backend.archiveIds.set(key,state.archiveId);}
    this.release(this.current.get(q)?.version);this.current.set(q,{...state,version:this.retain(state.version)});
   }
@@ -118,7 +132,7 @@ export class TileHistory {
  }
  drop(ids){for(const id of ids){const patch=this.patches.get(id);if(!patch)continue;for(const p of patch.tiles.values()){this.release(p.before.version);this.release(p.after?.version);}this.patches.delete(id);}}
  invalidate(surface,keys){for(const key of keys){const q=qualified(surface,key),state=this.current.get(q);if(state)this.release(state.version);this.current.delete(q);}}
- clear(){this.epoch++;this.drop([...this.patches.keys()]);for(const state of this.current.values())this.release(state.version);this.current.clear();}
+ clear(){this.slots=new WeakMap;this.epoch++;this.drop([...this.patches.keys()]);for(const state of this.current.values())this.release(state.version);this.current.clear();}
  summary(){return {...this.metrics,gpuBytes:this.gpuBytes,gpuBudget:this.gpuBudget,peakGpuBytes:this.peakGpuBytes,readbackBytes:this.readbackBytes,patches:this.patches.size,versions:this.versions.size,pressure:this.pressure,archive:this.archive.metrics};}
  destroy(){this.closed=true;this.clear();void Promise.resolve(this.maintenance).finally(()=>this.archive.destroy());}
 }

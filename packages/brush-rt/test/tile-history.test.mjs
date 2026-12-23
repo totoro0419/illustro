@@ -59,3 +59,17 @@ test('unsubmitted stroke has an empty reversible before patch and no snapshot co
  const {h}=harness();h.interrupt(99);const plan=await h.prepare([{id:99,direction:'undo'}]);assert.ok(plan);assert.equal(plan.staged.length,0);publish(h,plan);
  assert.equal(h.metrics.copies,0);assert.equal(h.patches.get(99).state,'undone');assert.equal(await h.prepare([{id:99,direction:'redo'}]),null);h.drop([99]);assert.equal(h.patches.size,0);
 });
+
+test('resident Undo and Redo flip exact layer slots without a GPU copy',async()=>{
+ const {h,b,stroke,tile}=harness();stroke(1,20);stroke(2,80);
+ const copy=b.copySurface;let copies=0;
+ b.copySurface=(a,z)=>{copies++;copy(a,z);};
+ for(const [direction,value] of [['undo',20],['redo',80],['undo',20]]){
+  publish(h,await h.prepare([{id:2,direction}]));
+  assert.equal(tile.layer[tile.l].pixels[0],value);
+ }
+ assert.equal(copies,0);assert.equal(h.metrics.slotHits,3);
+ h.drop([2]);stroke(3,130);stroke(4,145);
+ publish(h,await h.prepare([{id:4,direction:'undo'},{id:3,direction:'undo'}]));
+ assert.equal(tile.layer[tile.l].pixels[0],20);assert.equal(copies,3);
+});

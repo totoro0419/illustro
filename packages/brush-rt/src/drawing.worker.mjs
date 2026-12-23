@@ -17,12 +17,15 @@ let previewMaskId=null,previewMask=null;
 const tokenFor=record=>recordTokens.get(record);
 function remember(token,record){records.set(token,record);recordTokens.set(record,token);return record;}
 function record(token){const value=records.get(token);if(!value)throw Error('Unknown stroke token');return value;}
-function stats(includeTiles=false){if(!renderer)return null;const r=renderer,b=r.backend,p=r.performanceSummary();
+function stats(includeTiles=false,moves=null){if(!renderer)return null;const r=renderer,b=r.backend,p=r.performanceSummary();
  if(p.instantPreview)p.instantPreview.samples=p.instantPreview.samples?.slice(-16);
  return {info:{...r.info,unified,directGroups,alpha:false,presentationOpaque:true},errors:r.errors,completions:r.completions.slice(-4),performance:{...p,execution:'document-tile-worker',publication:{...metrics,gpuWaiters:waiting.size,pictureWaiters:readyTickets.size+(sentPacket?.tickets.length??0),pendingTiles:pendingTiles.size,publishing,publishRequested,lastSent,acknowledged,changed:sink.changed.size,retired:sink.retired.size,formal:includeTiles?metrics.formal:[]}},
   document:{width:r.document.width,height:r.document.height,count:r.document.count,jobs:r.document.jobs.length},inflight:r.inflight,needsFrame:r.needsFrame,viewPending:r.viewPending,historyPreparing:r.historyPreparing,guardPreparing:r.guardPreparing,
   gates:{formal:!!formalGate,held:formalGate?.held??null,record:recordGate,heldRecords:heldRecords.length},proxy:{pending:r.proxy?.pending.size??0,finalizations:r.proxy?.finalizations.size??0,footprints:r.proxy?.footprints.size??0,error:r.proxy?.error},
   session:{id:session?.id??0,errors:session?.errors??[],pendingRawCount:session?.pendingRawCount??0,rawAccepted:session?.rawAccepted??0,browserPredictions:session?.browserPredictions??0,historyPatchHits:session?.historyPatchHits??0,historyReplayFallbacks:session?.historyReplayFallbacks??0,fullDocumentRebuilds:session?.fullDocumentRebuilds??0,fullReplayStrokes:session?.fullReplayStrokes??0,cancelledStrokeCount:session?.cancelledStrokeCount??0},
+  // Navigation only changes IDs for the moved records (e.g. cold redo).
+  // Full tile inventories are still supplied for drain/inspect/checkpoints.
+  ...(moves?{recordIds:moves.map(({token})=>[token,session.recordIds.get(records.get(token))])}:{}),
   ...(includeTiles?{tiles:[...b.tiles.values()].map(({surfaceKey,key,x,y})=>({surfaceKey,key,x,y})),recordIds:[...records].map(([token,value])=>[token,session.recordIds.get(value)])}:{}),presentationHeld:b.presentationHeld};
 }
 // One completion lane for all strokes. A ticket moves from GPU to the
@@ -159,7 +162,17 @@ async function publish(){
  const tickets=ready?[...readyTickets]:[];
  try{
   const direct=ready&&stamp&&stamp.keys.size===keys.length&&keys.every(k=>stamp.keys.has(k));
-  const hold=visibilityEdge&&displayEdge===visibilityEdge?visibilityEdge:edge;
+  if(ready&&keys.length&&inkCandidate){
+   // Retain a predecessor only for a single, isolated stroke. A GPU
+   // preview, grouped submission or another update cancels this proof.
+   const c=inkCandidate;inkCandidate=null;
+   if(keys.length<=8&&tickets.length===1&&tickets[0].ids.length===1&&tickets[0].ids[0]===c.id&&
+      c.stack===renderer.backend.surfaceStack&&c.styles===renderer.backend.surfaceStyles&&
+      c.epoch===epoch&&!renderer.document.jobs.length&&!renderer.previewStates.size&&!renderer.backend.previews.size){
+    inkEdge=displayEdge={...c,keys:new Set(keys),token:String(c.id),undo:false};
+   }
+  }
+  const hold=inkEdge&&displayEdge===inkEdge?inkEdge:visibilityEdge&&displayEdge===visibilityEdge?visibilityEdge:edge;
   const retain=!!(ready&&unified&&!directGroups&&hold&&displayEdge===hold&&keys.length&&
    keys.length===hold.keys.size&&keys.every(k=>hold.keys.has(k)));
   const saved=retain&&hold.displaySequence===acknowledged&&hold.displayEpoch===epoch;
@@ -308,6 +321,7 @@ async function init(m){
  session=new RealtimeSession(renderer,m.canonicalUrl);const receive=session.worker.onmessage;session.worker.onmessage=event=>{if(recordGate&&event.data.type==='record')heldRecords.push(event);else receive(event);};
  if(!m.reuse){
  const b=renderer.backend,render=b.render.bind(b),poll=b.poll?.bind(b);if(poll)b.poll=()=>{poll();return false;};
+ b.historyComposite=historyComposite;
  b.render=(...args)=>{
   // Empty tiled documents have no viewport pass: paper lives in the
   // presentation layer. Do not create a fence for a no-op style change.
@@ -324,7 +338,7 @@ async function init(m){
   if(b.lastSubmission?.lowerHits)metrics.lowerHits=(metrics.lowerHits??0)+b.lastSubmission.lowerHits;
   const changed=b.lastSubmission?.compositionKeys;
   if(changed?.length){
-   stamp=null;displayEdge=null;
+   stamp=null;displayEdge=null;inkEdge=null;
    // Only the exact GPU composition requested by one visibility toggle can
    // authorize a display swap. Other render jobs invalidate the transition.
    if(visibilityEdge?.pending&&!args[1].length&&!args[2]?.length&&
@@ -460,7 +474,7 @@ function seedFreshWhite(surfaceKey){
 }
 // One reversible revision edge. The two packed RGBA8 targets together cost
 // at most 16 MiB. Neither replaces the authoritative layer or its journal.
-let edge=null,stamp=null,displayEdge=null,visibilityEdge=null;
+let edge=null,stamp=null,displayEdge=null,visibilityEdge=null,inkEdge=null,inkCandidate=null;
 // Reuse only the existing reversible display slot. Actual GPU composition
 // still runs in its original order, so all readers see the current image.
 function applyStyles(r,styles){
@@ -491,7 +505,7 @@ function applyStyles(r,styles){
   displaySequence:reverse?old.displaySequence:undefined,displayEpoch:reverse?old.displayEpoch:undefined};
 }
 function dropEdge(b){
- visibilityEdge=null;
+ inkEdge=inkCandidate=visibilityEdge=null;
  if(!edge)return;
  // Only detached tiles belong to the cache. Attached ones are still
  // owned by the renderer, including the inactive ping-pong texture.
@@ -580,6 +594,41 @@ function beginEdge(b,patch,keys){
   styles:b.surfaceStyles,stack:b.surfaceStack,surface:patch.surfaceId,before:alloc()};
  copyComposite(b,edge,edge.before,false);
  return null;
+}
+// Retain at most one adjacent pair in the existing display cache.
+// Do not copy the large GL framebuffer just to prepare a possible Redo.
+function historyComposite(steps,keys){
+ const r=renderer,b=r.backend,prior=inkEdge;
+ inkEdge=inkCandidate=null;
+ if(!unified||directGroups||!steps.length||steps.length>32||!keys.size||keys.size>16||
+    b.dirtyConfirmed.size||pendingTiles.size||publishing||lastSent!==acknowledged||
+    b.previewGpuPending||b.overlayDirty.size||stamp||b.paintTiles?.size||b.previews.size||
+    r.previewStates.size||r.document.jobs.length||!coherentForPatch()||
+    steps.some(s=>!Number.isSafeInteger(s.id)||s.direction!==steps[0].direction))return;
+ const undo=steps[0].direction==='undo',ids=steps.map(s=>s.id);
+ const token=(undo?ids.reverse():ids).join(','),epoch=visibilityEpoch;
+ const held={keys,token,undo,stack:b.surfaceStack,styles:b.surfaceStyles};
+ const inverse=prior&&prior.displaySequence===acknowledged&&prior.token===token&&prior.undo!==undo&&
+  prior.stack===held.stack&&prior.styles===held.styles&&prior.keys.size===keys.size&&[...keys].every(k=>prior.keys.has(k));
+ return ()=>{
+  if(publishing||lastSent!==acknowledged||epoch!==visibilityEpoch||keys.size!==pendingTiles.size||
+     ![...keys].every(k=>pendingTiles.has(k)))return;
+  inkEdge=held;
+  if(!inverse||formalGate||waiting.size||readyTickets.size||sink.layers.size||sink.retired.size||
+     sink.changed.size||latestView?.[12]>.5||latestView?.[14]>.5){
+   displayEdge=held;return;
+  }
+  // Exact tiles were already installed and acknowledged. Send only a
+  // reversal, through the same sequence, epoch and retry protocol. A
+  // rejected receipt requeues the keys for authoritative publication.
+  pendingTiles.clear();displayEdge=null;
+  const sequence=++serial;documentVersion=lastSent=sequence;viewRequested=true;
+  sentPacket={tickets:[],keys:[...keys],retired:[],hold:held,epoch};
+  receiptTimer=setTimeout(checkReceipt,2000);
+  metrics.publications++;metrics.inkSwaps=(metrics.inkSwaps??0)+1;
+  postToHost({type:'picture',directGroups:false,retain:true,sequence,epoch,
+    pages:[{swap:true}],layers:[],retired:[],state:stats()});
+ };
 }
 async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteSurfaceKey=null,verifiedKey=null}){
  const first=freshHost;
@@ -826,6 +875,10 @@ async function command(method,a,request){const r=renderer,s=session;
   if(mask&&r.proxy?.enabled===false)r.proxy.setEnabled(true);
   const id=s.begin(a.preset,a.fast,a.context,a.surfaceKey,a.showPreview!==false,mask);
   if(id!==a.id)throw Error('Drawing worker stroke sequence mismatch');
+  if(unified&&!directGroups&&!mask&&!r.backend.paintTiles?.size&&coherent()&&coherentForPatch()&&
+     !r.document.jobs.length&&!r.backend.dirtyConfirmed.size&&!r.previewStates.size&&!r.backend.previews.size&&
+     !waiting.size&&!readyTickets.size&&!pendingTiles.size&&!publishing&&lastSent===acknowledged)
+   inkCandidate={id,stack:r.backend.surfaceStack,styles:r.backend.surfaceStyles,epoch:visibilityEpoch};
   return id;
  }
  case 'samples':s.prediction=a.prediction!==false;for(const sample of a.samples)s.accept(sample,false);s.predictions(a.predictions??[]);s.flush();s.updateLive(performance.now());return;
@@ -853,7 +906,13 @@ async function command(method,a,request){const r=renderer,s=session;
   if(tokens.length)postToHost({type:'forgetTokens',tokens});
   return;
  }
- case 'navigate':dropEdge(r.backend);return s.navigateDerived(a.map(e=>({...e,record:record(e.token)})));
+ case 'navigate':{
+  inkCandidate=null;if(edge)dropEdge(r.backend);
+  try{
+   if(a.length&&!r.historyPreparing)await r.prepareHistory();
+   return await s.navigateDerived(a.map(e=>({...e,record:record(e.token)})));}
+  catch(error){dropEdge(r.backend);throw error;}
+ }
  case 'restore':{const result=await restore(a);if(result?.resend)return {resend:true};if(a.solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:'settling'});await settlePictures();if(a.solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:'settled'});return {...stats(true),resumed:!!result?.resumed};}
  case 'pictureAck':
   if(a.sequence!==lastSent||!sentPacket)return;
@@ -958,4 +1017,4 @@ async function command(method,a,request){const r=renderer,s=session;
  default:throw Error('Unknown drawing worker command: '+method);
  }
 }
-self.onmessage=({data:m})=>{const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postToHost({type:'reply',request:m.request,result,state:stats(m.method==='navigate'||m.method==='restore'||m.method==='drain')},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};
+self.onmessage=({data:m})=>{const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postToHost({type:'reply',request:m.request,result,state:stats(m.method==='restore'||m.method==='drain',m.method==='navigate'?m.args:null)},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};

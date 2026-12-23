@@ -447,7 +447,12 @@ export class GpuRenderer {
   const ids=[id,...(this.wrapPreviews.get(id)??[])];
   for(const key of ids){this.hiddenStrokeIds.add(key);const state=this.previewStates.get(key);if(state)this.hiddenPreviewStates.set(key,state);this.previewStates.delete(key);this.proxy?.cancel?.(key);this.previewCleanup.add(key);}
   this.proxy?.closeGuards?.();if(ids.includes(this.snapshot?.id))this.snapshot=null;if(ids.includes(this.mailbox.value?.id))this.mailbox.value=null;
-  this.flushHiddenPreviews();this.needsFrame=true;this.requestWork();
+  // A fully presented stroke has no temporary resources left. Its
+  // history update will compose the changed tiles, so avoid an empty fence.
+  const redraw=ids.some(key=>this.hiddenPreviewStates.has(key)||this.backend.previews?.has(key)||
+    this.backend.overlayHoldIds?.has(key)||this.backend.overlayDirty?.has(key));
+  this.flushHiddenPreviews();
+  if(redraw){this.needsFrame=true;this.requestWork();}
  }
  flushHiddenPreviews(){if(this.inflight||this.guardPreparing)return;for(const id of this.previewCleanup)this.backend.retirePreview(id);this.previewCleanup.clear();}
  restoreStrokePreview(id){
@@ -668,14 +673,19 @@ export class GpuRenderer {
    const keys=new Set(b.dirtyConfirmed);for(const {q}of plan.staged)keys.add(q.slice(q.indexOf('\u0000')+1));
    // No image read can fail after this point. Stage in existing layer slots;
    // hold all presentation while the final dirty union is composed in slices.
-   b.setPresentationHeld(true);held=true;h.publish(plan);b.dirtyConfirmed.clear();
+   b.setPresentationHeld(true);held=true;
+   const submitted=b.historyComposite?.(steps,keys);
+   h.publish(plan);b.dirtyConfirmed.clear();
    const all=[...keys];let limit=32;for(let offset=0;offset<all.length;){
     const batch=all.slice(offset,offset+limit);offset+=batch.length;for(const key of batch)b.dirtyConfirmed.add(key);
     const submittedAt=performance.now();let done=false,error;const pending=Promise.resolve(b.render(null,[],[])).then(()=>{done=true;},e=>{error=e;done=true;});const cpuMs=performance.now()-submittedAt;
+    // A validated previous display can be shown while the same layer
+    // versions are being composed. Still wait for real GPU completion.
+    if(offset===all.length)submitted?.();
     const waitStarted=performance.now();while(!done){await historyYield();b.poll?.();if(performance.now()-waitStarted>30000)throw Error('History composition GPU timeout');}await pending;if(error)throw error;
     this.performance.renders++;this.performance.compositedTiles+=b.lastSubmission?.compositedTiles??0;this.performance.compositedLayerPasses+=b.lastSubmission?.compositedLayerPasses??0;
     limit=Math.max(8,Math.min(64,Math.floor(batch.length*4/Math.max(.5,cpuMs))));
-    await historyYield();
+    if(offset<all.length)await historyYield();
    }
    b.setPresentationHeld(false);held=false;this.syncOverlayView();await b.presentCurrent();this.viewPending=false;
    this.recordPresentation(performance.now(),started,'history');

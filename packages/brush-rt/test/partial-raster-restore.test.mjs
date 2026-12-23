@@ -11,7 +11,7 @@ test('drawing-worker restore applies Core tile clips and marks materialized hist
  const backend={tiles:new Map,previews:new Map,setPresentationHeld:v=>states.push(v),async presentCurrent(){}};
  const renderer={backend,document:{append:(...args)=>appends.push(args),end(){}},proxy:{setEnabled(){},invalidate(){}},async reset(){},async drain(){}};
  const session={seedSequence:0,indexRecord:(...args)=>indexed.push(args),presetForRecord:r=>r.preset};
- const context={renderer,session,records:new Map,pendingTiles:new Set,remember:(_token,record)=>record,
+ const context={diagnostics:false,freshHost:false,compactWorkerReplay(){},renderer,session,records:new Map,pendingTiles:new Set,remember:(_token,record)=>record,
   seed:async()=>{},stats:()=>({}),requestPublish(){},performance};
  runInNewContext(file.slice(start,end)+'\nglobalThis.restoreProjection=restore;',context);
  const record={seed:[1,2],preset:{},commands:[]};

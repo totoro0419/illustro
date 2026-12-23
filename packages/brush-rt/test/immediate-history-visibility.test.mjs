@@ -43,3 +43,9 @@ test('an exact restored composite completes retained frame waiters without an in
 test('a late stroke-completion callback cannot report a currently undone stroke as applied',async()=>{
  const r=new GpuRenderer({},4000,4000,{strokeHandoff:true});r.presentedStrokes.add(1);r.hiddenStrokeIds.add(1);assert.deepEqual(await r.waitStroke([1]),{superseded:true});assert.equal(r.presentedStrokes.has(1),false);
 });
+
+test('hiding a fully published line submits no empty GPU frame',()=>{
+ const r=new GpuRenderer({retirePreview(){},previews:new Map},4000,4000,{strokeHandoff:true});
+ r.needsFrame=false;r.requestWork=()=>assert.fail('no live picture remains');
+ r.hideStrokePreview(10);assert.equal(r.needsFrame,false);assert.ok(r.hiddenStrokeIds.has(10));
+});
