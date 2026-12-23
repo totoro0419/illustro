@@ -20,3 +20,11 @@ it('reads bounded changed tiles through the worker port and rejects stale or mal
  await expect(readGpuTiles({readTiles:async()=>[]},request,()=>true)).rejects.toThrow('Invalid remote tile batch');
  await expect(readGpuTiles({readTiles:async()=>[{...request[0],pixels:new Uint8Array(4)}]},request,()=>true)).rejects.toThrow('Invalid remote tile image');
 });
+
+it('marks only opt-in background images as dispensable during a work switch',async()=>{
+ const flags:boolean[]=[];
+ const backend={readTiles:async(_requests:unknown,optional:boolean)=>{flags.push(optional);return [];}};
+ await readGpuTiles(backend,[],()=>true);
+ await readGpuTiles(backend,[],()=>true,true);
+ expect(flags).toEqual([false,true]);
+});

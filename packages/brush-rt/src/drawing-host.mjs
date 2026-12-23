@@ -17,26 +17,36 @@ export class DrawingHost {
   if(prior){clearTimeout(prior.timer);handoffs.delete(canvas);}
   const reuse=prior?.backend===backend&&prior?.url===workerUrl;
   if(prior&&!reuse)prior.worker.terminate();
+  const retained=reuse&&prior.presentationUrl===presentationUrl?prior.presentation:null;
+  if(!retained)prior?.presentation?.terminate();
   const host=new DrawingHost(canvas,workerUrl,presentationUrl,reuse?prior.worker:null);
-  host.diagnostics=diagnostics;host.requestedBackend=backend;host.workerUrl=workerUrl;host.documentPresentation=new DocumentPresentation(canvas,width,height);host.documentVersion=0;
+  host.diagnostics=diagnostics;host.presentationUrl=presentationUrl;host.requestedBackend=backend;host.workerUrl=workerUrl;host.documentPresentation=new DocumentPresentation(canvas,width,height);host.documentVersion=0;
   const abort=()=>host.destroy();
   abortSignal?.addEventListener('abort',abort,{once:true});
   try{
    const mode=new URLSearchParams(location.search).get('engine'),unified=mode!=='split';
-   const state=await host.call('init',{workNumber:host.workNumber,reuse,width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,options,canonicalUrl,diagnostics,timeOrigin:performance.timeOrigin,unified,directGroups:mode==='direct'});
+   // A retained-only worker has no device and no unfinished tile replies
+   // at handoff. Drop its old canvases while the painter changes document.
+   const prepareDisplay=(worker,retainedOnly)=>{
+    const start=performance.now();
+    host.presentation=worker;
+    worker.onmessage=host.receiveDisplay;
+    worker.onerror=e=>{host.presentationReject(Error(e.message));host.fault(e.message);};
+    worker.postMessage({method:'init',width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,retainedOnly});
+    return host.presentationReady.then(()=>{
+     if(diagnostics)performance.measure('illustro-canvas:display-worker',{start});
+    });
+   };
+   const ready=host.call('init',{workNumber:host.workNumber,reuse,parkKey:prior?.parkKey,width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,options,canonicalUrl,diagnostics,timeOrigin:performance.timeOrigin,unified,directGroups:mode==='direct'});
+   const state=retained?(await Promise.all([ready,prepareDisplay(retained,true)]))[0]:await ready;
    if(diagnostics)performance.mark(reuse?'illustro-canvas:device-reused':'illustro-canvas:device-created');
    host.unified=state.info.unified;
    if(host.unified)host.display.backend.readViewport=()=>host.call('readViewport');
+   if(retained&&(!host.unified||state.info.directGroups))throw Error('Presentation mode changed');
    if(state.info.directGroups){
     host.stampSupported=true;
     host.presentationResolve();
-   }else{
-    host.presentation=new Worker(presentationUrl,{type:'module'});
-    host.presentation.onmessage=host.receiveDisplay;
-    host.presentation.onerror=e=>{host.presentationReject(Error(e.message));host.fault(e.message);};
-    host.presentation.postMessage({method:'init',width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,retainedOnly:host.unified});
-    await host.presentationReady;
-   }
+   }else if(!retained)await prepareDisplay(new Worker(presentationUrl,{type:'module'}),host.unified);
    if(abortSignal?.aborted||host.disposed)throw Error('Cancelled canvas initialization');
    host.update(state);return host;
   }catch(error){
@@ -148,9 +158,10 @@ export class DrawingHost {
     this.onPresentation?.({kind:'display-image',at:performance.now(),accepted});
    }
   };
-  this.worker=worker??new Worker(url,{type:'module'});this.requests=new Map;this.requestId=0;this.sequence=0;this.epoch=0;this.hiddenStrokeIds=new Set;this.layers=new Map;this.localFaults=[];this.errors=[];this.info={};this.completions=[];this.document={jobs:{length:0},count:0};this.backend={canvas,tiles:new Map,viewTransform:null,read:key=>this.read(key),readViewport:()=>this.call('readViewport'),readTiles:requests=>this.call('readTiles',requests)};
+  this.worker=worker??new Worker(url,{type:'module'});this.requests=new Map;this.requestId=0;this.sequence=0;this.epoch=0;this.hiddenStrokeIds=new Set;this.layers=new Map;this.localFaults=[];this.errors=[];this.info={};this.completions=[];this.document={jobs:{length:0},count:0};this.backend={canvas,tiles:new Map,viewTransform:null,read:key=>this.read(key),readViewport:()=>this.call('readViewport'),readTiles:(requests,optional=false)=>this.call('readTiles',optional?{optional:true,requests}:requests)};
   this.proxy={prepare:p=>this.send('prepare',p),setEnabled:value=>this.send('overlayEnabled',value),invalidate:()=>this.send('overlayInvalidate'),pending:{size:0},finalizations:{size:0},footprints:{size:0}};this.session=new DrawingSessionPort(this);this.worker.onmessage=({data:m})=>{
    if(this.disposed||m.workNumber!==this.workNumber){closePicture(m);return;}if(m.state)this.update(m.state);
+   if(m.type==='restore-stage'){performance.mark('illustro-canvas:restore-'+m.stage,{detail:{ms:Math.round(m.elapsed*10)/10,records:m.records,cached:m.cached,tiles:m.tiles}});return;}
    if(m.type==='checkPicture'){
     if(this.lastPictureAck?.sequence===m.sequence)this.send('pictureAck',this.lastPictureAck);
     return;
@@ -166,7 +177,7 @@ export class DrawingHost {
   if(!this.disposed)this.worker.postMessage({method:'paintTiles',args:{surfaceId,tiles,above,clear}},tiles.map(t=>t.pixels.buffer));
  }
  send(method,args){if(!this.disposed)this.worker.postMessage({method,args});}
- call(method,args){if(this.disposed)return Promise.reject(Error('Drawing host disposed'));const request=++this.requestId;return new Promise((resolve,reject)=>{this.requests.set(request,{resolve,reject,method});this.worker.postMessage({method,args,request});});}
+ call(method,args,transfer=[]){if(this.disposed)return Promise.reject(Error('Drawing host disposed'));const request=++this.requestId;return new Promise((resolve,reject)=>{this.requests.set(request,{resolve,reject,method});this.worker.postMessage({method,args,request},transfer);});}
  update(s){if(!s)return;this.info=s.info;this.errors=[...(s.errors??[]),...this.localFaults];this.completions=s.completions;this.summary=s.performance;
   Object.assign(this.document,{width:s.document.width,height:s.document.height,count:s.document.count});this.document.jobs.length=s.document.jobs;
   for(const key of ['inflight','needsFrame','viewPending','historyPreparing','guardPreparing'])this[key]=s[key];this.backend.presentationHeld=s.presentationHeld;
@@ -310,7 +321,7 @@ export class DrawingHost {
  performanceSummary(){const samples=this.viewSamples??[],sorted=[...samples].sort((a,b)=>a-b);return {...(this.summary??{}),viewTransforms:samples.length,viewComputeP95Ms:sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:null,displayWorker:this.presentationMetrics??null,retainedDocumentTiles:this.documentPresentation?.tiles.size??0,retainedDocumentGroups:this.documentPresentation?.tiles.size??0,deferredStrokePictures:this.pendingRetirements.size,retainedDocumentBytes:this.documentPresentation?.bytes??0};}
  frame(){return false;}
  async inspect(){const state=await this.call('inspect');this.update(state);return state;}
- offerForSwitch(){
+ offerForSwitch(parkKey=null){
   // The worker checks for outstanding work when it receives init.
   // A completed thumbnail or metadata reply still in transit is harmless:
   // the old port rejects its promise, the new port ignores its generation.
@@ -319,15 +330,21 @@ export class DrawingHost {
    return;
   }
   if(this.diagnostics&&this.requests.size)performance.mark('illustro-canvas:handoff-pending',{detail:[...this.requests.values()].map(r=>r.method)});
-  this.handingOff=true;
+  this.handingOff=true;this.parkKey=parkKey;
  }
  destroy(){if(this.disposed)return;this.disposed=true;for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.pendingCoverage.clear();this.pendingRetirements.clear();
   if(this.handingOff){
    const canvas=this.canvas,worker=this.worker;
    const prior=handoffs.get(canvas);
-   if(prior){clearTimeout(prior.timer);prior.worker.terminate();}
-   const timer=setTimeout(()=>{handoffs.delete(canvas);worker.terminate();},1500);
-   handoffs.set(canvas,{worker,timer,url:this.workerUrl,backend:this.requestedBackend});
+   if(prior){clearTimeout(prior.timer);prior.worker.terminate();prior.presentation?.terminate();}
+   const presentation=this.unified&&!this.presentationRequests.size?this.presentation:null;
+   if(presentation){
+    this.presentation=null;
+    presentation.onmessage=event=>{for(const tile of event.data.tiles??[])tile.bitmap?.close();};
+    presentation.onerror=null;
+   }
+   const timer=setTimeout(()=>{handoffs.delete(canvas);worker.terminate();presentation?.terminate();},1500);
+   handoffs.set(canvas,{worker,timer,url:this.workerUrl,backend:this.requestedBackend,parkKey:this.parkKey,presentation,presentationUrl:this.presentationUrl});
    worker.onmessage=event=>closePicture(event.data);worker.onerror=worker.onmessageerror=null;
   }else this.worker.terminate();
   for(const request of this.requests.values())request.reject(Error('Drawing host disposed'));this.requests.clear();for(const l of this.layers.values())l.element.remove();this.layers.clear();this.documentPresentation?.destroy();this.presentation?.terminate();this.viewportScene.destroy(this.canvas);for(const request of this.presentationRequests.values())request.reject(Error('Display host disposed'));this.presentationRequests.clear();}
@@ -381,7 +398,7 @@ export class DrawingSessionPort {
  discardRedo(){this.renderer.send('discardRedo');}
  setSurfaceStack(keys){this.renderer.setSurfaceStack(keys);}
  navigateDerived(steps){this.indexed=null;return this.renderer.call('navigate',steps.map(({record,...step})=>({...step,token:this.token(record)})));}
- async restore(entries,cache,geometry,patch){
+ async restore(entries,cache,geometry,patch,verifiedKey=null,consumeCache=false){
   const prior=this.indexed;
   const keepIndex=!!patch&&prior?.length===entries.length&&this.recordsByToken.size===entries.length&&
    entries.every((e,i)=>e.cached&&e.record===prior[i].record&&this.recordsByToken.get('restored:'+i)===e.record&&
@@ -410,11 +427,18 @@ export class DrawingSessionPort {
    host.presentation.postMessage({method:'prepareStamp',stage,version:host.documentVersion,epoch:host.epoch,
     keys:wire.tiles.map(t=>t.key),overlay:wire.overlay});
   }
-  const send=payload=>this.renderer.call('restore',{entries:data,cache,geometry,patch:payload,keepIndex});
+  // WebGL library opens own this verified optional projection. Keep
+  // canonical pixels and retryable WebGPU projections on their owner.
+  const buffers=new Set();
+  if(consumeCache&&cache&&!patch)for(const layer of cache.layers){
+   if(layer.pixels)buffers.add(layer.pixels.buffer);
+   else for(const tile of layer.tiles)buffers.add(tile.pixels.buffer);
+  }
+  const send=payload=>this.renderer.call('restore',{entries:data,cache,geometry,patch:payload,keepIndex,verifiedKey},[...buffers]);
   let state=await send(wire);
   if(state.resend)state=await send(patch);
   if(patch?.from&&patch.to&&state.info.unified)this.lastEdge={from:patch.from,to:patch.to,surfaceId:patch.surfaceId};
-  this.indexed=keepIndex?prior:data;this.id=state.session.id;this.renderer.update(state);
+  this.indexed=keepIndex?prior:data;this.id=state.session.id;this.renderer.update(state);return state.resumed;
  }
  destroy(){this.renderer.destroy();}
 }

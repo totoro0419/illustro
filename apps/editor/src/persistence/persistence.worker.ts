@@ -33,30 +33,36 @@ self.onmessage=(event:MessageEvent<RequestMessage>)=>{
   const message=event.data;serial=serial.then(()=>handle(message)).catch(error=>reply(message.id,false,undefined,error));
 };
 
+// Newly generated document IDs cannot have previous metadata. publishWork
+// still checks the current writer inside the same atomic gallery transaction.
+async function bindLibrary(store:WorkingStore,message:RequestMessage,fresh=false){
+  const session=requireSession(message),cached=justInitializedRoot?.documentId===session.documentId&&justInitializedRoot.writerEpochId===session.writerEpochId?justInitializedRoot:null;
+  // 'init' has already persisted and read-verified the complete root. Reopening the
+  // journal and rebuilding Core here was duplicate work on every artwork switch.
+  let root:CorePersistenceSnapshotV1['revisions'][number]['root'],revisionId:string,protectedThrough:string;
+  if(cached){root=cached.root;revisionId=cached.revisionId;protectedThrough='0';}
+  else{
+    const loaded=await loadRecovery(store,session);
+    const document=CoreDocument.restore({snapshot:loaded.snapshot,blockPayloads:new Map(loaded.blocks.map(b=>[b.id,b.bytes]))});
+    const current=document.root;root=loaded.snapshot.revisions.find(revision=>revision.id===document.head)!.root;revisionId=document.head;protectedThrough=loaded.protectedThrough;
+    if(current.documentId!==session.documentId)throw new Error('work binding document mismatch');
+  }
+  const old=fresh?null:await getWork(session.documentId),now=Date.now();
+  const entry:WorkEntry={documentId:session.documentId,writerEpochId:session.writerEpochId,revisionId,protectedThrough,
+    name:root.name,width:root.width,height:root.height,createdAt:old?.createdAt??root.createdAt,updatedAt:old?.updatedAt??now,openedAt:now,
+    selectedLayerId:uuid(message.selectedLayerId,'selected layer'),selection:requestedSelection(message.selection,root.width,root.height),thumbnail:old?.thumbnail??null,thumbnailRevision:old?.thumbnailRevision??null,
+    previewLayers:root.rootLayerIds.map(id=>{const layer=root.layers.find(layer=>layer.id===id);if(!layer)throw new Error('work binding layer missing');return {surfaceId:layer.surface.descriptor.surfaceId,visible:layer.visible&&!(root.layerGroups??[]).some(group=>!group.visible&&group.members.some(member=>member===id)),opacity:layer.opacity,...(layer.baseColor==='white'?{baseColor:'white' as const}:{})};}),
+    previous:old?{writerEpochId:old.writerEpochId,revisionId:old.revisionId,protectedThrough:old.protectedThrough}:null,preserved:message.preserved};
+  await publishWork(entry,typeof message.expectedEpoch==='string'?message.expectedEpoch:null);libraryWork=entry;
+  return entry;
+}
+
 async function handle(message:RequestMessage){
   const store=await getStore();
+  store.beginRequest();
   switch(message.type){
     case 'library-list':{reply(message.id,true,{works:await listWorks(),lastWorkId:await lastWorkId()});break;}
-    case 'library-bind':{
-      const session=requireSession(message),cached=justInitializedRoot?.documentId===session.documentId&&justInitializedRoot.writerEpochId===session.writerEpochId?justInitializedRoot:null;
-      // 'init' has already persisted and read-verified the complete root. Reopening the
-      // journal and rebuilding Core here was duplicate work on every artwork switch.
-      let root:CorePersistenceSnapshotV1['revisions'][number]['root'],revisionId:string,protectedThrough:string;
-      if(cached){root=cached.root;revisionId=cached.revisionId;protectedThrough='0';}
-      else{
-        const loaded=await loadRecovery(store,session);
-        const document=CoreDocument.restore({snapshot:loaded.snapshot,blockPayloads:new Map(loaded.blocks.map(b=>[b.id,b.bytes]))});
-        const current=document.root;root=loaded.snapshot.revisions.find(revision=>revision.id===document.head)!.root;revisionId=document.head;protectedThrough=loaded.protectedThrough;
-        if(current.documentId!==session.documentId)throw new Error('work binding document mismatch');
-      }
-      const old=await getWork(session.documentId),now=Date.now();
-      const entry:WorkEntry={documentId:session.documentId,writerEpochId:session.writerEpochId,revisionId,protectedThrough,
-        name:root.name,width:root.width,height:root.height,createdAt:old?.createdAt??root.createdAt,updatedAt:old?.updatedAt??now,openedAt:now,
-        selectedLayerId:uuid(message.selectedLayerId,'selected layer'),selection:requestedSelection(message.selection,root.width,root.height),thumbnail:old?.thumbnail??null,thumbnailRevision:old?.thumbnailRevision??null,
-        previewLayers:root.rootLayerIds.map(id=>{const layer=root.layers.find(layer=>layer.id===id);if(!layer)throw new Error('work binding layer missing');return {surfaceId:layer.surface.descriptor.surfaceId,visible:layer.visible&&!(root.layerGroups??[]).some(group=>!group.visible&&group.members.some(member=>member===id)),opacity:layer.opacity,...(layer.baseColor==='white'?{baseColor:'white' as const}:{})};}),
-        previous:old?{writerEpochId:old.writerEpochId,revisionId:old.revisionId,protectedThrough:old.protectedThrough}:null,preserved:message.preserved};
-      await publishWork(entry,typeof message.expectedEpoch==='string'?message.expectedEpoch:null);libraryWork=entry;reply(message.id,true,entry);break;
-    }
+    case 'library-bind':{reply(message.id,true,await bindLibrary(store,message));break;}
     case 'library-load':{
       const entry=await getWork(uuid(message.documentId,'document id'));if(!entry)throw new Error('作品が見つかりません。');
       const session={documentId:entry.documentId,writerEpochId:entry.writerEpochId,path:sessionPath(entry.documentId,entry.writerEpochId)};
@@ -145,14 +151,18 @@ async function handle(message:RequestMessage){
       const path=sessionPath(documentId,writerEpochId);currentSession={documentId,writerEpochId,path};protectionProofs.clear();libraryWork=null;justInitializedRoot=null;
       const current=snapshot.revisions.find(revision=>revision.id===snapshot.snapshotRevisionId);
       if(!current||current.root.documentId!==documentId||!current.root.rootLayerIds.length)throw new Error('invalid work root');
-      // Save status depends on the document ID only. Metadata is the
-      // recovery publication point and must follow verified blocks + base.
-      const initialSession=currentSession;
-      const [saves]=await Promise.all([documentSaveState(store,documentId),
-        writeBlocks(store,path,blocks).then(()=>writeRecoveryBase(store,initialSession,snapshot,current.root.name))]);
       const now=Date.now(),savedRevisionId=message.savedRevisionId===null||message.savedRevisionId===undefined?null:uuid(message.savedRevisionId,'saved revision'),meta={version:1,documentId,writerEpochId,createdAt:now,updatedAt:now,savedRevisionId,title:current.root.name};
-      await putVerified(store,path+'/meta.frame',await frameJson(meta));
+      // Only an actual newly generated, pixel-free document is eligible.
+      // The gallery remains unpublished until both files read back correctly.
+      const initialSession=currentSession;
+      const fresh=message.newBlank===true&&!blocks.length&&!savedRevisionId;
+      const metaWrite=async()=>putVerified(store,path+'/meta.frame',await frameJson(meta));
+      const [saves]=await Promise.all([documentSaveState(store,documentId),
+        writeBlocks(store,path,blocks).then(()=>writeRecoveryBase(store,initialSession,snapshot,current.root.name)),
+        fresh?metaWrite():undefined]);
+      if(!fresh)await metaWrite();
       justInitializedRoot={documentId,writerEpochId,revisionId:snapshot.snapshotRevisionId,root:current.root};
+      if(message.newBlank===true)await bindLibrary(store,message,fresh);
       reply(message.id,true,{backend:store.mode,protectedThrough:'0',...saves});break;
     }
     case 'protect':{
@@ -554,7 +564,7 @@ async function loadRecovery(store:WorkingStore,session:Session,chosenHead?:strin
     }
     packets.push(...await Promise.all(reads));
   }
-  let headRevisionId:string|undefined;const headBytes=await store.get(session.path+'/head.frame');if(headBytes){try{const head=await unframeJson(headBytes) as {revisionId?:unknown};if(typeof head.revisionId==='string')headRevisionId=head.revisionId;}catch{}}
+  let headRevisionId:string|undefined;const headBytes=chosenHead===undefined?await store.get(session.path+'/head.frame'):null;if(headBytes){try{const head=await unframeJson(headBytes) as {revisionId?:unknown};if(typeof head.revisionId==='string')headRevisionId=head.revisionId;}catch{}}
   const snapshot=mergeCoreRecovery(base,packets,chosenHead??headRevisionId),blocks:Array<{id:string;bytes:Uint8Array}>=[];
   for(let offset=0;offset<snapshot.blocks.length;offset+=8){
     const group=await Promise.all(snapshot.blocks.slice(offset,offset+8).map(async descriptor=>{
@@ -790,32 +800,58 @@ class WorkingStore{
           try{
             const written=sync.write(bytes,{at:0});
             if(written!==bytes.byteLength)throw new Error('short OPFS sync write');
-            sync.truncate(bytes.byteLength);sync.flush();this.mode='opfs-sync';return;
+            sync.truncate(bytes.byteLength);sync.flush();this.mode='opfs-sync';return handle;
           }finally{sync.close();}
         }
       }
       const writable=await handle.createWritable();
       try{await writable.write(bytes as unknown as FileSystemWriteChunkType);await writable.close();}
       catch(error){await writable.abort().catch(()=>{});throw error;}
-      this.mode='opfs-async';return;}
+      this.mode='opfs-async';return handle;}
     await idbPut(this.db!,path,bytes);}
   async get(path:string):Promise<Uint8Array|null>{if(this.root){try{const file=await (await this.file(path,false)).getFile();return new Uint8Array(await file.arrayBuffer());}catch(error){if(error instanceof DOMException&&error.name==='NotFoundError')return null;throw error;}}return idbGet(this.db!,path);}
   async exists(path:string){if(this.root){try{await this.file(path,false);return true;}catch{return false;}}return idbHas(this.db!,path);}
   async remove(path:string){if(this.root){try{const parts=split(path),name=parts.pop()!,dir=await this.dir(parts,false);await dir.removeEntry(name);}catch{}return;}await idbDelete(this.db!,path);}
   async entries(path:string):Promise<Entry[]>{if(this.root){try{const dir=await this.dir(split(path),false),result:Entry[]=[];for await(const value of (dir as unknown as {values:()=>AsyncIterableIterator<FileSystemHandle>}).values())result.push({name:value.name,kind:value.kind});return result;}catch{return [];}}
     return idbEntries(this.db!,path);}
-  async removeTree(path:string){if(this.root){const parts=split(path),name=parts.pop()!,dir=await this.dir(parts,false);await dir.removeEntry(name,{recursive:true});return;}for(const entry of await this.entries(path)){const target=path+'/'+entry.name;if(entry.kind==='directory')await this.removeTree(target);else await this.remove(target);}}
+  async removeTree(path:string){if(this.root){this.directories.clear();const parts=split(path),name=parts.pop()!,dir=await this.dir(parts,false);await dir.removeEntry(name,{recursive:true});return;}for(const entry of await this.entries(path)){const target=path+'/'+entry.name;if(entry.kind==='directory')await this.removeTree(target);else await this.remove(target);}}
   private async file(path:string,create:boolean){const parts=split(path),name=parts.pop();if(!name)throw new Error('invalid working path');return (await this.dir(parts,create)).getFileHandle(name,{create});}
-  private async dir(parts:string[],create:boolean){let dir=this.root!;for(const name of parts)dir=await dir.getDirectoryHandle(name,{create});return dir;}
+  // During one serialized request many tiles and history packets share
+  // the same directory. Share the lookup, never file contents. Never keep
+  // directory handles across commands from other works.
+  private directories=new Map<string,Promise<FileSystemDirectoryHandle>>();
+  beginRequest(){this.directories.clear();}
+  private async dir(parts:string[],create:boolean):Promise<FileSystemDirectoryHandle>{
+    if(!parts.length)return this.root!;
+    const key=(create?'w/':'r/')+parts.join('/');
+    const known=this.directories.get(key);
+    if(known)return known;
+    const pending=this.dir(parts.slice(0,-1),create).then(dir=>dir.getDirectoryHandle(parts.at(-1)!,{create}));
+    if(this.directories.size>=48)this.directories.clear();
+    this.directories.set(key,pending);
+    try{return await pending;}catch(error){
+      if(this.directories.get(key)===pending)this.directories.delete(key);
+      throw error;
+    }
+  }
 }
 function getStore(){return storePromise??=WorkingStore.create();}
-async function putVerified(store:WorkingStore,path:string,bytes:Uint8Array){await store.put(path,bytes);const read=await store.get(path);if(!read||!(await equalDigest(read,bytes)))throw new Error('durable write verification failed');return read;}
+async function putVerified(store:WorkingStore,path:string,bytes:Uint8Array){
+  // Reopen the just-closed file using its handle. Read and check the actual
+  // contents; traversing the directory tree again proves nothing extra.
+  const handle=await store.put(path,bytes);
+  const read=handle?.getFile?new Uint8Array(await (await handle.getFile()).arrayBuffer()):await store.get(path);
+  if(!read||!(await equalDigest(read,bytes)))throw new Error('durable write verification failed');return read;}
 async function frameJson(value:unknown){return framePayload(encoder.encode(JSON.stringify(value)));}
 async function framePayload(payload:Uint8Array){const hash=await digest(payload),outBytes=new Uint8Array(FRAME_HEADER+payload.byteLength+FRAME_HASH),view=new DataView(outBytes.buffer);outBytes.set(FRAME_MAGIC,0);view.setUint32(8,payload.byteLength,true);outBytes.set(payload,FRAME_HEADER);outBytes.set(hash,FRAME_HEADER+payload.byteLength);return outBytes;}
 async function unframeJson(bytes:Uint8Array){if(bytes.byteLength<FRAME_HEADER+FRAME_HASH)throw new Error('truncated recovery frame');for(let i=0;i<FRAME_MAGIC.length;i++)if(bytes[i]!==FRAME_MAGIC[i])throw new Error('invalid recovery frame');const length=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(8,true);if(length>FRAME_LIMIT||FRAME_HEADER+length+FRAME_HASH!==bytes.byteLength)throw new Error('invalid recovery frame length');
   const payload=bytes.subarray(FRAME_HEADER,FRAME_HEADER+length),hash=bytes.subarray(FRAME_HEADER+length);if(!equal(await digest(payload),hash))throw new Error('recovery frame integrity failed');try{return JSON.parse(decoder.decode(payload));}catch{throw new Error('malformed recovery frame');}}
 async function digest(bytes:Uint8Array){const copy=bytes.buffer instanceof ArrayBuffer?bytes:bytes.slice();return new Uint8Array(await crypto.subtle.digest('SHA-256',copy as Uint8Array<ArrayBuffer>));}
-async function equalDigest(a:Uint8Array,b:Uint8Array){if(a.byteLength!==b.byteLength)return false;return equal(await digest(a),await digest(b));}
+async function equalDigest(a:Uint8Array,b:Uint8Array){
+  if(a.byteLength!==b.byteLength)return false;
+  if(a.byteLength<=65536)return equal(a,b);
+  const [x,y]=await Promise.all([digest(a),digest(b)]);return equal(x,y);
+}
 function equal(a:Uint8Array,b:Uint8Array){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=(a[i]??0)^(b[i]??0);return diff===0;}
 function protectionInputs(value:unknown,share=false){
   const uniform=new Map<number,Uint8Array>();

@@ -2,13 +2,13 @@ import {TILE} from '@illustro/brush-rt';
 export type TileReadRequest={surfaceId:string;key:string};
 const bytes=TILE*TILE*4;
 /** One bounded transfer (at most 1 MiB), without allocating absent GPU tiles. */
-export async function readGpuTiles(backend:any,requests:readonly TileReadRequest[],valid:()=>boolean){
+export async function readGpuTiles(backend:any,requests:readonly TileReadRequest[],valid:()=>boolean,optional=false){
  if(requests.length>16)throw new Error('GPU readback batch exceeds 1 MiB');
  if(!valid())throw new Error('Projection checkpoint capture is stale');
  // The raster worker owns its GPU resources. Preserve the same bounded
  // changed-tile checkpoint protocol without exposing its textures to window.
  if(typeof backend.readTiles==='function'){
-  const result=await backend.readTiles(requests);
+  const result=await backend.readTiles(requests,optional);
   if(!valid())throw new Error('Projection checkpoint capture is stale');
   if(!Array.isArray(result)||result.length!==requests.length)throw new Error('Invalid remote tile batch');
   for(let i=0;i<requests.length;i++)if(result[i]?.surfaceId!==requests[i]!.surfaceId||result[i]?.key!==requests[i]!.key||!(result[i]?.pixels instanceof Uint8Array)||result[i].pixels.byteLength!==bytes)throw new Error('Invalid remote tile image');

@@ -11,6 +11,8 @@ const MAX_USER_PRESETS=192;
 const copy=(preset:FoundationPreset)=>structuredClone(preset);
 export class BrushPresetLibrary {
   private users:FoundationPreset[]=[];
+  private generation=0;
+  get catalogVersion(){return this.generation;}
   private builtInIds=new Set<string>();
   readonly storage:Storage|null;
   readonly loadError:string|null;
@@ -40,7 +42,7 @@ export class BrushPresetLibrary {
     if(!this.storage)throw Error('この端末ではブラシを保存できません');
     // Commit in-memory state only after persistent storage is successful.
     this.storage.setItem(BRUSH_LIBRARY_KEY,data);
-    this.users=next.map(copy);
+    this.users=next.map(copy);this.generation++;
   }
   duplicate(source:FoundationPreset,name:string):FoundationPreset{
     const title=name.trim();

@@ -221,6 +221,7 @@ const foreground=new ForegroundColor();
 const brushPresets=new BrushPresetLibrary();
 const brushUsage=new BrushUsage();
 let builtInBrushes:FoundationPreset[]=[];
+let sharedBrushCatalog:{source:readonly FoundationPreset[];version:number;items:readonly FoundationPreset[]}|undefined;
 const workBrushDrafts=new Map<string,Map<string,FoundationPreset>>();
 let brushDrafts=new Map<string,FoundationPreset>();
 const latestWorkBrushStates=new Map<string,WorkBrushState>();
@@ -346,6 +347,14 @@ function beginBlankWarmup(width=512,height=384,name='新しい作品',background
   initialBlankWarmup=entry;
   entry.ready=drawing.initialize().then(async()=>{
     if(entry.cancelled){drawing.destroy();return false;}
+    // Build the hidden catalog once while the new-work form is open.
+    // This does not select a work, write preferences or accept input.
+    if(surface===drawing&&!documentReady&&!documentActivationPending){
+      if(!builtInBrushes.length)builtInBrushes=standardBrushes(drawing.brushes);
+      drawing.setBrushes(currentBrushCatalog());
+      if(drawing.brushes.some(p=>p.id==='foundation-g-pen'))drawing.selectById('foundation-g-pen');
+      refreshBrushOptions();
+    }
     entry.completed=true;
     measureCanvasStage('home-gpu-prewarm',entry.started);
     reportBlankWarmup('ready',width+'x'+height,entry.background);
@@ -1928,13 +1937,14 @@ function noteCheckpointOperations(operations:readonly SemanticOperation[]){
 async function createProjectionCheckpoint(){
   if(projectionCheckpointBusy||!surface||!documentReady){if(documentReady)scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
   if(documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog')?.open||persistence.state.saving||historyPending||geometryBusy||surface.interacting){scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
-  if(surface.deferBackground&&checkpointOpsSinceLast<CHECKPOINT_OPERATION_INTERVAL){scheduleProjectionCheckpoint(300);return;}
+  if(!app.inert&&surface.deferBackground&&checkpointOpsSinceLast<CHECKPOINT_OPERATION_INTERVAL){scheduleProjectionCheckpoint(300);return;}
   if(checkpointRevision===controller.document.head&&!checkpointNeedsFullSeed&&!checkpointOperations.length)return;
   const activeSurface=surface,revisionId=controller.document.head,operations=checkpointOperations.slice(),fullSeed=checkpointNeedsFullSeed;projectionCheckpointBusy=true;
   try{
     const delta=await activeSurface.captureProjectionDelta(revisionId,fullSeed?undefined:operations,checkpointRevision);
     if(surface===activeSurface&&controller.document.head===revisionId&&!activeSurface.busy&&await persistence.storeProjectionDelta(delta,true)&&surface===activeSurface){
       checkpointRevision=revisionId;
+      if(perfMode)performance.mark('illustro-canvas:checkpoint-ready',{detail:{revisionId}});
       // A second edit may have requested a full seed during the disk write.
       // Keep that request and its dirty records until the new head is durable.
       if(controller.document.head!==revisionId){checkpointNeedsFullSeed=true;return;}
@@ -1942,7 +1952,7 @@ async function createProjectionCheckpoint(){
       thumbnailRepairSkipped.delete(controller.document.root.documentId+':'+revisionId);
       if(app.inert)scheduleThumbnailRepair(100);
     }
-  }catch(error){const message=error instanceof Error?error.message:String(error);if(message.includes('stale'))checkpointCancelled++;else{
+  }catch(error){const message=error instanceof Error?error.message:String(error);if(surface!==activeSurface||message.includes('stale'))checkpointCancelled++;else{
     if(message==='Projection checkpoint needs a full seed'){checkpointNeedsFullSeed=true;checkpointRevision=undefined;}
     checkpointErrors.push({at:new Date().toISOString(),message});if(checkpointErrors.length>12)checkpointErrors.shift();
   }}finally{
@@ -2401,8 +2411,13 @@ byId<HTMLSelectElement>('colorSampleSource').onchange=()=>{eyedropperSettings.ap
 addEventListener('keydown',e=>{if(e.key.toLowerCase()!=='i'||e.altKey||e.ctrlKey||e.metaKey||e.repeat||(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable],[role=combobox]')))return;e.preventDefault();if(selectedTool==='eyedropper')restoreDrawingTool();else activateEyedropper();});
 
 function currentBrushCatalog(){
- const catalog=brushPresets.all(builtInBrushes);
- if(embeddedWorkBrush&&!catalog.some(p=>p.id===embeddedWorkBrush?.id))catalog.push(structuredClone(embeddedWorkBrush));
+ const version=brushPresets.catalogVersion;
+ if(sharedBrushCatalog?.source!==builtInBrushes||sharedBrushCatalog.version!==version){
+  sharedBrushCatalog={source:builtInBrushes,version,items:Object.freeze(brushPresets.all(builtInBrushes))};
+ }
+ const catalog=sharedBrushCatalog.items;
+ if(embeddedWorkBrush&&!catalog.some(p=>p.id===embeddedWorkBrush?.id))
+   return [...catalog,structuredClone(embeddedWorkBrush)];
  return catalog;
 }
 function savedBrush(id:string):FoundationPreset|undefined{return currentBrushCatalog().find(p=>p.id===id);}
@@ -3300,7 +3315,7 @@ byId<HTMLFormElement>('canvasTemplateForm').onsubmit=event=>{
   }catch(error){byId('documentInfoStatus').textContent=error instanceof Error?error.message:String(error);}
 };
 
-async function initializeCurrentSurface(replay:boolean,projectionCache?:PortableOpenResult['projectionCache'],prewarmed=false,freshWhiteSurfaceKey:string|null=null,opened?:PortableOpenResult){
+async function initializeCurrentSurface(replay:boolean,projectionCache?:PortableOpenResult['projectionCache'],prewarmed=false,freshWhiteSurfaceKey:string|null=null,opened?:PortableOpenResult,verifiedEpoch?:string){
   if(!surface)throw new Error('描画面がありません。');
   if(!prewarmed){
     const gpuStarted=performance.now();
@@ -3363,15 +3378,15 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
     performance.mark('illustro-canvas:logical-white-ready');
   }else if(replay){
     const replayStarted=performance.now();
-    await surface.restoreDocumentProjection(projectionCache);
+    await surface.restoreDocumentProjection(projectionCache,undefined,undefined,undefined,verifiedEpoch);
     measureCanvasStage('projection-restore',replayStarted);
   }
   for(const id of ['brush','size','sizeNumber','force','addLayer','addLayerPage','save','saveCopy','exportImage','flipH','flipV','brushDuplicate','brushSave','brushOpacity','brushOpacityNumber','brushFlow','brushFlowNumber','brushSpacing','brushPressure','brushStabilization','brushStabilizationNumber','brushTexture','brushAzimuth','brushTwist'])(byId(id) as HTMLInputElement).disabled=false;
   // selectPreset already synced both editors and foreground on a fresh host.
-  if(replay){syncPreset();surface.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity);}
+  if(replay)surface.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity);
   documentReady=true;c06Selection?.documentChanged();renderLayers();void c05ReferenceBoard?.refreshIfChanged();updateHistoryButtons();
 }
-async function activateOpened(opened:PortableOpenResult,recovered=false,expectedEpoch:string|null=null,freshWhiteSurfaceKey:string|null=null){
+async function activateOpened(opened:PortableOpenResult,recovered=false,expectedEpoch:string|null=null,freshWhiteSurfaceKey:string|null=null,verifiedLibrary=false){
   if(documentActivationPending)throw new Error('別の作品を開いています。');
   const previous=controller,previousPreserved=persistence.preservedData,previousSymmetry=symmetrySettings,wasReady=documentReady;
   const priorInert=app.inert;app.inert=true;
@@ -3385,7 +3400,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   const draft=initialBlankWarmup;
   if(draft&&!draft.completed)await draft.ready;
   discardBlankWarmup(true);
-  surface?.destroy(true);
+  surface?.destroy(true,wasReady&&!qaMode);
   // Clearing an existing displayed bitmap is a constant-size browser reset.
   // Without it, a second pristine canvas can briefly show pixels from the
   // previous work while its brand-new display Worker prepares the first frame.
@@ -3409,20 +3424,17 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   if(opened.generationId==='new'||opened.generationId==='library'){
     persistence.clearFileDestination();
     const started=performance.now();
-    // Library binding depends on storage initialization, but neither depends
-    // on GPU worker readiness. Start both now instead of serializing them.
-    newStorageInit=persistence.initialize(controller,null,opened.preserved,recovered,opened.selection??null)
-      .then(async()=>{
-        measureCanvasStage('storage-init',started);
-        if(!qaMode&&opened.generationId==='new'){
-          const boundAt=performance.now();
-          await persistence.bindWork(expectedEpoch);
-          measureCanvasStage('work-bind',boundAt);
-        }
+    const newBlank=!qaMode&&opened.generationId==='new';
+    newStorageInit=persistence.initialize(controller,null,opened.preserved,recovered,opened.selection??null,newBlank)
+      .then(()=>{
+        measureCanvasStage(newBlank?'storage-and-bind':'storage-init',started);
         return {ok:true as const};
       }).catch(error=>({ok:false as const,error}));
   }
-  try{await initializeCurrentSurface(!firstEmptyCanvas,opened.projectionCache,false,freshWhiteSurfaceKey,opened);}
+  // Only the library loader can supply the old writer's ID, after the
+  // durable journal, referenced blocks and exact head have been verified.
+  const verifiedEpoch=verifiedLibrary&&opened.generationId==='library'&&expectedEpoch?expectedEpoch:undefined;
+  try{await initializeCurrentSurface(!firstEmptyCanvas,opened.projectionCache,false,freshWhiteSurfaceKey,opened,verifiedEpoch);}
   catch(error){
     const requested=new URLSearchParams(location.search).get('backend'),selection=surface?.backendSelection as {selected?:string}|null;
     if(requested!=='webgpu'&&requested!=='webgl2'&&selection?.selected==='webgpu'){
@@ -3512,12 +3524,9 @@ async function activateFirstPrewarmedBlank(entry:BlankWarmup){
   resetCheckpointTracking();
   persistence.clearFileDestination();
   const storageStarted=performance.now();
-  const storagePromise=persistence.initialize(controller,null,{manifestExtras:{},optionalSections:[]},false)
-    .then(async()=>{
-      measureCanvasStage('storage-init',storageStarted);
-      const bindStarted=performance.now();
-      await persistence.bindWork(null);
-      measureCanvasStage('work-bind',bindStarted);
+  const storagePromise=persistence.initialize(controller,null,{manifestExtras:{},optionalSections:[]},false,null,true)
+    .then(()=>{
+      measureCanvasStage('storage-and-bind',storageStarted);
       return {ok:true as const};
     }).catch(error=>({ok:false as const,error}));
   try{
@@ -3753,6 +3762,7 @@ function chooseLibraryBrush(id:string,fromTool=false){
   },true);
  }else selectPreset(id);
 }
+let lastBrushList:{source:readonly FoundationPreset[];signature:string}|undefined;
 function refreshBrushOptions(){
  if(!surface)return;
  const search=byId<HTMLInputElement>('brushSearch').value;
@@ -3766,16 +3776,22 @@ function refreshBrushOptions(){
  const toolOnly=group==='tool';
  const pool=family==='paint'||!toolOnly||search?library:library.filter(b=>roleOf(b.id)===family);
  const matches=filterBrushCatalog(pool,{query:search,group:toolOnly?'all':group,isUser:id=>brushPresets.isUser(id),favoriteIds:brushUsage.favoriteIds,recentIds:brushUsage.recentIds});
- const picker=byId<HTMLSelectElement>('brush');picker.replaceChildren();
- // The active brush stays selectable even if excluded by the filter.
+ const picker=byId<HTMLSelectElement>('brush');
  const active=library.find(p=>p.id===selected);
  const outside=Boolean(active&&!matches.some(p=>p.id===selected));
- if(active&&outside)picker.add(new Option('選択中 · '+active.name,active.id));
- for(const preset of matches){
-   picker.add(new Option((brushUsage.isFavorite(preset.id)?'★ ':'')+preset.name+(brushPresets.isUser(preset.id)?' · 自作':''),preset.id));
- }
- if(selected)picker.value=selected;
- renderBrushCatalog(library);
+ // Preserve all row canvases across documents if filtering, names,
+ // selection and favorite marks have not changed.
+ const signature=JSON.stringify([group,selected,search,brushUsage.favoriteIds,matches.map(p=>p.id)]);
+ if(lastBrushList?.source!==surface.brushes||lastBrushList.signature!==signature||
+    picker.options.length!==matches.length+Number(outside)){
+   const options=matches.map(preset=>new Option((brushUsage.isFavorite(preset.id)?'★ ':'')+preset.name+
+     (brushPresets.isUser(preset.id)?' · 自作':''),preset.id));
+   if(active&&outside)options.unshift(new Option('選択中 · '+active.name,active.id));
+   picker.replaceChildren(...options);
+   if(selected)picker.value=selected;
+   renderBrushCatalog(library);
+   lastBrushList={source:surface.brushes,signature};
+ }else if(selected)picker.value=selected;
  syncDrawingSliders();
  if(wetId)byId('brushBoxSummary').textContent=active?.name??'';
  byId('brushCatalogCount').textContent=matches.length+'本が該当します。'+(outside?'選択中のブラシは引き続き使用できます。':'');
@@ -4775,7 +4791,7 @@ function scheduleWorkThumbnail(delay=120){
     };
     const run=async()=>{
       if(!app.inert||!documentReady||!surface)return;
-      if(documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog').open||thumbnailInProgress||surface.busy){retry();return;}
+      if(documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog').open||thumbnailInProgress||projectionCheckpointBusy||surface.busy){retry();return;}
       thumbnailInProgress=true;
       try{await createWorkThumbnail();thumbnailRetryCount=0;await refreshWorks();}
       catch(error){console.warn('Thumbnail update deferred:',error);retry();}
@@ -4799,7 +4815,7 @@ async function openWork(id:string):Promise<boolean>{
   try{if(documentReady&&controller.document.root.documentId===id){homeUi?.showEditor();measureCanvasStage('same-work-return',started);return true;}
     if(!(await prepareWorkSwitch()))return false;
     const loaded=await persistence.loadWork(id);
-    try{await activateOpened(loaded.opened,false,loaded.entry.writerEpochId);}
+    try{await activateOpened(loaded.opened,false,loaded.entry.writerEpochId,null,!loaded.fallback);}
     catch(error){
       showStorageError(error);
       const version=loaded.fallback?'前の正常な保存':'読み込めた保存内容';

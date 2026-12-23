@@ -898,6 +898,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   },true);
   el<HTMLFormElement>('ihBlankForm').addEventListener('submit',event=>{event.preventDefault();void(async()=>{
     if(createButton.disabled)return;
+    const submittedAt=performance.now();
     const d=sizePreview();if(!d){el<HTMLDetailsElement>('ihCanvasSetup').open=true;el('ihNewError').textContent='サイズと解像度を確認してください。';return;}
     if(draftTimer!==null){clearTimeout(draftTimer);draftTimer=null;}
     createButton.disabled=true;createButton.setAttribute('aria-busy','true');
@@ -915,6 +916,10 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
           const recent=recentSizes().filter(x=>x.width!==d.width||x.height!==d.height||x.dpi!==d.dpi);
           templateStore?.setItem(recentKey,JSON.stringify([d,...recent].slice(0,4)));}catch{}
         navigate('editor');
+        // click-to-editable ends inside createDocument. Include the form
+        // closing and the editor becoming interactive in this second measure.
+        if(new URLSearchParams(location.search).get('perf')==='1'&&!app.inert&&!dialog.open)
+          performance.measure('illustro-canvas:form-to-editor',{start:submittedAt});
       }
       else el('ihNewError').textContent='作成できませんでした。描画画面の状態を確認してください。';
     }catch(error){console.error('C01_CREATE_DOCUMENT_FAULT',error instanceof Error?error.stack??error.message:error);el('ihNewError').textContent=error instanceof Error?error.message:'作成できませんでした。';}

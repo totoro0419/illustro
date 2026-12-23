@@ -51,7 +51,7 @@ function paint(g,{runs,rgb}){
  }
 }
 const snapshot=async g=>({key:g.key,x:g.x,y:g.y,w:g.w,h:g.h,bitmap:await createImageBitmap(g.canvas)});
-let candidate=null;
+let candidate=null,stageNumber=0;
 function discard(){
  const old=candidate;candidate=null;
  if(old)void old.ready.then(tiles=>{for(const t of tiles??[])t.bitmap.close();});
@@ -80,10 +80,20 @@ function prepareStamp(m){
  const stage=m.stage;
  candidate={stage,version,epoch,staged,ready};
  // An aborted drawing transaction may never send a publication.
- setTimeout(()=>{if(candidate?.stage===stage)discard();},1500);
+ const scheduled=++stageNumber;
+ setTimeout(()=>{if(stageNumber===scheduled)discard();},1500);
 }
 self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
  if(m.method==='init'){
+  if(retainedOnly){
+   if(!m.retainedOnly||renderer||running)throw Error('Cannot reset active display');
+   discard();
+   if(refreshTimer!==null)clearTimeout(refreshTimer);
+   prior=null;view=null;epoch=version=0;refreshTimer=null;again=false;
+   for(const g of groups.values())g.canvas.width=g.canvas.height=1;
+   groups.clear();
+   for(const key of Object.keys(metrics))metrics[key]=0;
+  }
   documentWidth=m.documentWidth;documentHeight=m.documentHeight;
   retainedOnly=m.retainedOnly;
   if(retainedOnly){postMessage({type:'ready',stampSupported:true});return;}

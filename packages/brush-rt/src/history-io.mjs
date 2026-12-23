@@ -7,7 +7,7 @@ export const historyYield=()=>new Promise(resolve=>setTimeout(resolve,0));
 
 /** Read immutable snapshots, not mutable document tiles. At most 512 KiB per
  * transfer. Fence polling/mapAsync yields; readPixels never waits on the CPU. */
-export async function readHistoryImages(b,images){
+export async function readHistoryImages(b,images,abandoned=null){
  if(images.length>8)throw Error('History transfer exceeds 512 KiB');
  if(!images.length)return [];
  const result=images.map(()=>new Uint8Array(HISTORY_BYTES));
@@ -18,7 +18,7 @@ export async function readHistoryImages(b,images){
    images.forEach((image,i)=>{g.bindFramebuffer(g.FRAMEBUFFER,image.f);g.readPixels(0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,i*HISTORY_BYTES);});
    fence=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);g.bindBuffer(g.PIXEL_PACK_BUFFER,null);g.flush();
    const start=performance.now();
-   for(;;){await historyYield();if(b.lost)throw Error('History GPU context lost');const status=g.clientWaitSync(fence,0,0);
+   for(;;){await historyYield();if(abandoned?.())throw Error('Projection checkpoint capture is stale');if(b.lost)throw Error('History GPU context lost');const status=g.clientWaitSync(fence,0,0);
     if(status===g.ALREADY_SIGNALED||status===g.CONDITION_SATISFIED)break;
     if(status===g.WAIT_FAILED||performance.now()-start>30000)throw Error('History read fence failed');}
    g.bindBuffer(g.PIXEL_PACK_BUFFER,pbo);
