@@ -21,8 +21,16 @@ float cov(vec4 a,vec4 b,vec4 color,vec4 extra,vec4 seg,vec2 xy){
  vec2 delta=xy-a.xy;vec2 r=vec2(a.z,a.z*a.w)*.5;
  if(seg.w==1.){vec2 d=a.xy-seg.xy;float f=sat(dot(xy-seg.xy,d)/max(.000001,dot(d,d)));return sat(mix(seg.z,r.x,f)+.5-length(xy-seg.xy-d*f));}
  float cs=extra.x,sn=extra.w;vec2 local=vec2(dot(delta,vec2(cs,sn)),dot(delta,vec2(-sn,cs)));
- int kind=int(params[2].z);float v=((kind==0||(kind==4&&params[1].x==1.&&params[2].w<0.&&params[7].z==0.))&&r.x*r.y<.08)?max(0.,1.-abs(delta.x))*max(0.,1.-abs(delta.y))*min(1.,3.141592653589793*r.x*r.y*(kind==4?.48375:1.)):shape(kind,local,r,extra.y);
- if(seg.w==2.){vec2 d=a.xy-seg.xy;float f=sat(dot(xy-seg.xy,d)/max(.000001,dot(d,d))),radius=mix(seg.z,r.x,f),dist=length(xy-seg.xy-d*f),h=radius*params[1].x;v=dist<=h?1.:sat((radius+.5-dist)/max(.5,radius-h));}
+ float v;
+ // A swept command replaces stamp coverage. Reject pixels outside this
+ // one segment before computing distance, dual tips or paper texture.
+ if(seg.w==2.){
+  vec2 pad=vec2(max(seg.z,r.x)+2.);
+  if(any(lessThan(xy,min(a.xy,seg.xy)-pad))||any(greaterThan(xy,max(a.xy,seg.xy)+pad)))return 0.;
+  vec2 d=a.xy-seg.xy;float f=sat(dot(xy-seg.xy,d)/max(.000001,dot(d,d))),radius=mix(seg.z,r.x,f),dist=length(xy-seg.xy-d*f),h=radius*params[1].x;v=dist<=h?1.:sat((radius+.5-dist)/max(.5,radius-h));
+ }else{
+  int kind=int(params[2].z);v=((kind==0||(kind==4&&params[1].x==1.&&params[2].w<0.&&params[7].z==0.))&&r.x*r.y<.08)?max(0.,1.-abs(delta.x))*max(0.,1.-abs(delta.y))*min(1.,3.141592653589793*r.x*r.y*(kind==4?.48375:1.)):shape(kind,local,r,extra.y);
+ }
  if(params[2].w>=0.)v*=shape(int(params[2].w),local,vec2(r.x,r.x*params[1].z),0.);
  if(b.w>0.&&v>0.){vec2 source=xy;vec2 rot=params[2].xy;float scale=params[1].w;if(params[3].z>0.){if(params[8].y==1.)source-=a.xy;if(params[8].z==1.)rot=vec2(rot.x*cos(extra.z)-rot.y*sin(extra.z),rot.y*cos(extra.z)+rot.x*sin(extra.z));if(params[8].x==1.)scale*=a.z;}vec2 g=vec2(dot(source,rot),dot(source,vec2(-rot.y,rot.x)))/scale;float t;int k=int(params[3].x);if(k==3){if(params[3].z>0.&&params[9].y==1.){ivec2 sz=textureSize(grainImage,0);vec2 z=fract(g)*vec2(sz)-.5;ivec2 i=ivec2(floor(z));vec2 f=fract(z);ivec2 i0=(i%sz+sz)%sz,i1=((i+1)%sz+sz)%sz;t=mix(mix(texelFetch(grainImage,i0,0).r,texelFetch(grainImage,ivec2(i1.x,i0.y),0).r,f.x),mix(texelFetch(grainImage,ivec2(i0.x,i1.y),0).r,texelFetch(grainImage,i1,0).r,f.x),f.y);}else t=img(grainImage,g,true);}else if(k==1)t=.15+.85*pow(abs(sin((g.x+g.y)*3.141592653589793)),.7);else{uint hash=(uint(int(floor(g.x))*73856093)^uint(int(floor(g.y))*19349663))*83492791u;t=float(hash)/4294967295.;if(k==0)t=.25+.75*t;}if(params[3].z>0.){if(params[8].w==1.)t=1.-t;t=params[9].x+(1.-params[9].x)*t;}v*=1.-b.w+b.w*t;}
  return sat(v);
@@ -41,7 +49,14 @@ vec4 compose(vec4 d,vec4 s,int mode){if(s.a<=0.)return d;
   if(mode==6)source=1.-(1.-source)*(1.-d.rgb);
   return vec4(floor(clamp(mix(d.rgb,source,s.a),0.,1.)*255.+.5)/255.,d.a);
  }if(mode==3){float a=floor(d.a*(1.-s.a)*255.+.5)/255.;return vec4(d.rgb,a);}vec3 sc=s.rgb/s.a,b=sc;if(mode==1)b=sc*d.rgb;else if(mode==2)b=1.-(1.-sc)*(1.-d.rgb);float a=s.a+d.a*(1.-s.a);vec3 c=((1.-s.a)*d.a*d.rgb+(1.-d.a)*s.a*sc+s.a*d.a*b)/max(a,.000001);vec4 q=floor(clamp(vec4(c,a),0.,1.)*255.+.5)/255.;return q.a==0.?vec4(0):q;}
-`,Ke=`#version 300 es
+`;(e=>`#version 300 es
+precision highp float;precision highp int;
+uniform vec4 params[16],commands[${e*6}];uniform sampler2D src,layer,maskImage,grainImage;out vec4 result;
+${Z}
+void main(){ivec2 pos=ivec2(gl_FragCoord.xy);vec4 old=texelFetch(src,pos,0);if(params[0].w==1.){result=compose(texelFetch(layer,pos,0),old*params[3].w,int(params[3].y));return;}vec2 xy=gl_FragCoord.xy+params[0].xy;
+ vec4 bounds=params[10];
+ if(bounds.z>bounds.x&&(any(lessThan(xy,bounds.xy))||any(greaterThan(xy,bounds.zw)))){result=old;return;}
+ for(int j=0;j<${e};j++){if(j>=int(params[0].z))break;int i=j*6;vec4 a=commands[i],b=commands[i+1],color=commands[i+2],extra=commands[i+3],seg=commands[i+4];if(params[3].z==0.&&old.a>=b.y)continue;float k=cov(a,b,color,extra,seg,xy)*b.z;if(params[3].z==2.){old=max(old,vec4(color.rgb,1.)*(k*b.y));continue;}if(params[3].z>0.){k*=b.y;old=old*(1.-k)+vec4(color.rgb,1.)*k;continue;}float d=seg.w==1.?max(0.,b.y*k-old.a):max(0.,b.y-old.a)*k;old+=vec4(color.rgb,1.)*d;}result=old;}`)(16);let Ke=`#version 300 es
 precision highp float;precision highp int;
 uniform vec4 params[16];uniform sampler2D layer,src,maskImage,grainImage;in vec2 doc;out vec4 result;
 uniform sampler2D archiveImage;
