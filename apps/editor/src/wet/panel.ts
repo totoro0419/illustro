@@ -239,22 +239,32 @@ export function installWetTools(host:HTMLElement,api:{
   more.bar.prepend(sourceButton,start,stop);actions.remove();
   start.textContent='使う';stop.textContent='終了';
   describe();
+  let recipe='';
+  const saved=new Map<string,string[]>();
+  const remember=()=>{if(recipe)saved.set(recipe,fields.map(f=>f.value));};
   function openPreset(id:string){
     const p=wetPresets.find(brush=>brush.id===id)?.settings;
     if(!p)return;
+    remember();recipe=id;
     leave();anchor=null;offset=null;mode.value=p.mode;
+    mode.parentElement!.hidden=true;
     const values=[p.size,p.strength,p.pigment,p.diffusion,p.edge,p.grain,p.paperScale,p.absorb,p.thickness,p.water,
       p.waterInput,p.pigmentInput,p.waterSpeed,p.pigmentSpeed,p.pickup,p.retention,p.load,p.flat,p.fibres];
     fields.forEach((field,i)=>{field.value=String(Math.round((values[i]??0)*(field===size||field===paperScale?1:100)));});
+    saved.get(id)?.forEach((v,i)=>fields[i]!.value=v);
     trial.baseline();panel.open=true;describe();
     try{localStorage.setItem(key,snapshot());}catch{/* allow drawing without storage */}
     arm();
   }
-  return {openPreset,open:()=>{panel.open=true;arm();},openRepair:(kind:'clone'|'heal'|'patch')=>{
+  return {openPreset,recipe:()=>recipe,adjust:(index:0|1,value:number)=>{
+    const input=fields[index]!;input.value=String(value);input.dispatchEvent(new Event('change'));remember();
+  },open:()=>{panel.open=true;arm();},openRepair:(kind:'clone'|'heal'|'patch')=>{
+      remember();recipe='';mode.parentElement!.hidden=false;
+      for(const option of mode.options)option.hidden=!needsSource(option.value as WetMode);
       leave();if(selected()!==kind)anchor=null;mode.value=kind;flat.value=fibres.value='0';offset=null;panel.open=true;
       try{localStorage.setItem(key,snapshot());}catch{/* settings remain usable */}
       describe();arm();
-    },stop:leave,settings,refresh:describe,
+    },stop:()=>{remember();recipe='';leave();},settings,refresh:describe,
     focusReference:()=>{panel.open=true;more.show(true);reference.focus();},
     context:()=>({tool:wetModes.find(([name])=>name===selected())?.[1]??'混色・修復',
       reference:reference.value==='merged'?'全レイヤー':anchor&&needsSource(selected())?anchor.layerName:'描画先のレイヤー',

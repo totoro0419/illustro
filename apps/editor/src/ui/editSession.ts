@@ -54,13 +54,13 @@ export function installEditSessions(){
  };
  document.addEventListener('click',event=>{
    if(!(event.target instanceof Element)||(!current&&!finishing)||event.target.closest('dialog'))return;
-   const target=event.target.closest<HTMLElement>('[data-action-id],#paint,#erase,#smartFill,#selection,#selectionClear,#shapes,#rulers,#move,#transform,#smudge,#eyedropper,#studioEffects,#exportImage,#saveCopy,#addLayerPage,[data-command],#studioLayerTarget,#studioBrush,#studioExport,#studioDismiss,#studioBack,#undo,#redo,#layerPageList button,#layerBatchActions button,#duplicateLayer,#deleteLayer,#addLayer,#save,#home,#rightDock>.workspace-tabs button,#studioTarget button,.workspace-details-pane>header button,#effectsBoxBody>details:not([open])>summary');
+   const target=event.target.closest<HTMLElement>('[data-action-id],#paint,#erase,#smartFill,#selection,#selectionClear,#shapes,#rulers,#move,#transform,#smudge,#softBlur,#fingerDrag,#repairInk,#eyedropper,#studioEffects,#exportImage,#saveCopy,#addLayerPage,[data-command],#studioLayerTarget,#studioBrush,#studioExport,#studioDismiss,#studioBack,#undo,#redo,#layerPageList button,#layerBatchActions button,#duplicateLayer,#deleteLayer,#addLayer,#save,#home,#rightDock>.workspace-tabs button,#studioTarget button,.workspace-details-pane>header button,#effectsBoxBody>details:not([open])>summary');
    // Navigating back to the tool must not commit the draft or drop its handles.
    if(!target||target.closest('.workspace-details-pane:has(>.tool-options) .workspace-detail-back'))return;
    if(hasDraftPreview()){
      if(target.closest('#undo,#compactUndo,#redo,#compactRedo,#studioLayerTarget,#studioBrush,#studioDismiss,#studioBack,#colorPage,#layer,#rightDock>.workspace-tabs button,.workspace-details-pane>header button'))return;
      event.preventDefault();event.stopImmediatePropagation();
-     queued=target.matches('#paint,#erase,#smartFill,#selection,#shapes,#rulers,#move,#transform,#smudge,#eyedropper,#studioEffects')?target:null;
+     queued=target.matches('#paint,#erase,#smartFill,#selection,#shapes,#rulers,#move,#transform,#smudge,#softBlur,#fingerDrag,#repairInk,#eyedropper,#studioEffects')?target:null;
      hint.textContent=queued?'適用か取消で切替':'先に適用か取消を選択';
      return;
    }

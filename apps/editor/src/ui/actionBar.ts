@@ -99,7 +99,7 @@ export function installActionBar(shell:ShellControl,api:{
  layerShortcut.before(effects);
  // A first tool tap retains the original production route. Re-tapping the
  // active tool opens its settings, without installing a second tool engine.
- for(const id of ['paint','erase','smartFill','selection','shapes','rulers','move','transform','smudge','eyedropper']){
+ for(const id of ['paint','erase','smartFill','selection','shapes','rulers','move','transform','smudge','softBlur','fingerDrag','repairInk','eyedropper']){
    const b=el(id);
    b.addEventListener('click',event=>{
      if(!event.isTrusted||!api.read().ready)return;
@@ -132,7 +132,11 @@ export function installActionBar(shell:ShellControl,api:{
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['投げ縄','selectLasso','lasso'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['移動','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['複製','copy','duplicateSelection'],['貼り付け','paste','pasteSelection'],['貼り付け先・コピーの詳細','more','clipboard'],['反転','invert','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','copy','copySelection'],['切り取り','cut','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
    shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['直線','guide','straight'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
-   adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['変形','transform','transform'],['移動','move','move'],['混色','smudge','smudge'],['履歴','history','history']],
+   smudge:[['設定','tune','detail']],
+   softBlur:[['設定','tune','detail']],
+   fingerDrag:[['設定','tune','detail']],
+   repairInk:[['設定','tune','detail']],
+   adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['変形','transform','transform'],['移動','move','move'],['履歴','history','history']],
  };
  const shelf=document.createElement('div');shelf.id='studioSelection';shelf.role='group';shelf.ariaLabel='選択範囲の操作';
  const commands=document.createElement('div');commands.className='selection-track';
@@ -155,7 +159,7 @@ export function installActionBar(shell:ShellControl,api:{
  let previous='';
  const render=()=>{
    const s=api.read();
-   const tool=['move','transform','smudge'].includes(s.tool)?'adjust':s.tool==='rulers'?'shapes':s.tool;
+   const tool=['move','transform'].includes(s.tool)?'adjust':s.tool==='rulers'?'shapes':s.tool;
    const key=JSON.stringify(s);if(previous===key)return;previous=key;
    title.textContent=s.name;target.querySelector('span')!.textContent=s.target;
    target.title=target.ariaLabel='描画先を変更　'+(s.parent?s.parent+' / ':'')+s.target;

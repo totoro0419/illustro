@@ -52,7 +52,7 @@ export function bindLayerReorder(
  };
  const clear=()=>{
   const row=target;active=null;point=null;setTarget(null);
-  ghost?.remove();ghost=null;cancelAnimationFrame(frame);source.classList.remove('layer-dragging');resetPreview();layout=[];
+  ghost?.remove();ghost=null;cancelAnimationFrame(frame);source.classList.remove('layer-dragging');resetPreview();for(const {row} of layout)row.classList.remove('clip-drag-base');layout=[];
   return row;
  };
  let press:HTMLElement|null=null;
@@ -71,10 +71,13 @@ export function bindLayerReorder(
   const first=!point;point=event;
   if(first){
    const r=source.getBoundingClientRect();ghost=source.cloneNode(true) as HTMLElement;
-   ghost.className='studio-layer-ghost layer-entry';ghost.ariaHidden='true';ghost.inert=true;ghost.removeAttribute('data-layer-drop');
+   ghost.className='studio-layer-ghost layer-entry';if(source.dataset.clipSource)ghost.classList.add('layer-clipped');ghost.ariaHidden='true';ghost.inert=true;ghost.removeAttribute('data-layer-drop');
    ghost.style.width=r.width+'px';ghost.style.height=r.height+'px';
    const original=source.querySelectorAll('canvas');ghost.querySelectorAll('canvas').forEach((copy,i)=>{if(original[i])copy.getContext('2d')?.drawImage(original[i]!,0,0);});
    const listTop=list.getBoundingClientRect().top,scrollTop=list.scrollTop;
+   if(source.dataset.clipSource)for(const row of list.querySelectorAll<HTMLElement>('[data-layer-drop]')){
+    if(row.dataset.layerDrop===source.dataset.clipSource)row.classList.add('clip-drag-base');
+   }
    layout=[...list.children].filter((e):e is HTMLElement=>e instanceof HTMLElement&&!!(e.dataset.layerDrop||e.dataset.groupDrop)).map(row=>{const r=row.getBoundingClientRect();return {row,top:r.top-listTop+scrollTop,height:r.height};});
    document.body.append(ghost);source.classList.add('layer-dragging');scroll();
   }else hit();

@@ -273,7 +273,22 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   const browse=action('ブラシ一覧','grip');browse.id='brushGalleryOpen';
   browse.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">'+[3,13].flatMap(x=>[3,13].map(y=>'<rect x="'+x+'" y="'+y+'" width="8" height="8" rx="1.6"/>')).join('')+'</svg><span>一覧</span>';
   browse.onclick=()=>openGallery(library,picker.value);
-  filters.prepend(browse);
+  bar.firstElementChild!.after(browse);
+  const controls=document.createElement('div');controls.className='wetQuick';controls.hidden=true;
+  catalog.before(controls);
+  const sliders=[['太さ',256,'px'],['強さ',100,'%']].map(([title,max,unit],index)=>{
+    const label=document.createElement('label'),input=document.createElement('input'),value=document.createElement('output');
+    input.type='range';input.min='1';input.max=String(max);input.ariaLabel=String(title);
+    input.oninput=()=>{value.textContent=input.value+unit;};
+    input.onchange=()=>picker.dispatchEvent(new CustomEvent('wet-adjust',{detail:[index,input.valueAsNumber]}));
+    label.append(String(title),input,value);controls.append(label);
+    return (n:number)=>{input.value=String(Math.round(n));value.textContent=input.value+unit;};
+  });
+  const adjust=action('筆の詳細','tune');adjust.onclick=()=>picker.dispatchEvent(new Event('wet-edit'));controls.append(adjust);
+  function wetState(id:string,size:number,strength:number){
+    controls.hidden=!id;footer.hidden=!!id;
+    if(id){sliders[0]!(size);sliders[1]!(strength);}
+  }
   function render(brushes:readonly FoundationPreset[]){
     library=brushes;
     details.label.textContent=brushes.find(b=>b.id===picker.value)?.name??'ブラシ';
@@ -346,7 +361,9 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
           waiting.set(canvas,preset);queue();
           if(picker.value===option.value)return;
         }
-        if(picker.value===option.value){details.show(true);return;}
+        if(picker.value===option.value){
+          if(wetPresets.some(w=>w.id===option.value))adjust.click();else details.show(true);return;
+        }
         picker.value=option.value;picker.dispatchEvent(new Event('change',{bubbles:true}));
       };
       return [button,star];
@@ -372,5 +389,5 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     });
   }
   new MutationObserver(()=>{if(current)preview(current);}).observe(details.detail,{attributes:true,attributeFilter:['hidden']});
-  return {render,details,preview};
+  return {render,details,preview,wetState};
 }

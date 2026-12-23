@@ -1521,6 +1521,19 @@ const renderLayers=()=>{
     }
     const scrollTop=(!documentReady||app.inert)?null:list.scrollTop;
     list.replaceChildren(...entries);
+    const clipRows=Array.from(list.querySelectorAll<HTMLElement>(':scope > .layer-entry[data-layer-drop]'));
+    const byLayer=new Map(clipRows.map(row=>[row.dataset.layerDrop,row]));
+    const focus=byLayer.get(selectedLayer.id)?.dataset.clipSource||selectedLayer.id;
+    for(const child of clipRows){
+      const key=child.dataset.clipSource,base=key&&byLayer.get(key);
+      if(!base||child.classList.contains('layer-clip-missing'))continue;
+      base.classList.add('clip-base');
+      if(key===focus){child.classList.add('clip-focus');base.classList.add('clip-focus');}
+      const next=child.nextElementSibling as HTMLElement|null;
+      if(next===base)base.classList.add('clip-end');
+      if(next===base||next?.dataset.clipSource===key)child.classList.add('clip-link');
+      if((child.previousElementSibling as HTMLElement|null)?.dataset.clipSource!==key)child.classList.add('clip-start');
+    }
     if(focusedRow)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
     if(scrollTop!==null)list.scrollTop=scrollTop;
     if(!entries.length)list.textContent=selectedLayer.implicitRaster?'ひと筆描くとレイヤーができます。':'一致するレイヤーがありません。';
@@ -2305,15 +2318,15 @@ function reflectRailTool(){
  const quick=byId<HTMLButtonElement>('switchDrawingTool');
  const label=lastDrawingTool==='eraser'?'ブラシに切り替え':'消しゴムに切り替え';
  quick.title=label;quick.setAttribute('aria-label',label);quick.innerHTML=icon(lastDrawingTool==='eraser'?'brush':'eraser');
- const current=activeCanvasTool||(selectedTool==='brush'?'paint':selectedTool==='eraser'?'erase':'eyedropper');
- for(const id of ['paint','erase','eyedropper','smartFill','selection','transform','move','shapes','rulers','smudge'])
+ const current=activeCanvasTool==='smudge'?(currentWet()?roleOf(currentWet()):'repairInk'):activeCanvasTool||(selectedTool==='brush'?'paint':selectedTool==='eraser'?'erase':'eyedropper');
+ for(const id of ['paint','erase','eyedropper','smartFill','selection','transform','move','shapes','rulers','smudge','softBlur','fingerDrag','repairInk'])
    byId(id).setAttribute('aria-pressed',String(id===current));
  updateContextBar();
 }
 function leaveCanvasTool(){
  if(activeCanvasTool==='transform'||activeCanvasTool==='move'){transformPanel?.leave();transformPanel?.invalidate();}
  if(activeCanvasTool==='selection')c06Selection?.stop();
- if(activeCanvasTool==='smudge'){wetResult=null;wetTools?.stop();}
+ if(activeCanvasTool==='smudge'){wetResult=null;wetTools?.stop();queueMicrotask(refreshBrushOptions);}
  if(activeCanvasTool==='smartFill')fillPanel?.stop();
  if(activeCanvasTool==='text'||activeCanvasTool==='vector'||activeCanvasTool==='trail'||activeCanvasTool==='shapes'||activeCanvasTool==='rulers'||activeCanvasTool==='pixels')surface?.setCanvasEditGesture(null);
  const tools=byId('documentBoxBody');
@@ -2321,7 +2334,7 @@ function leaveCanvasTool(){
  delete tools.dataset.activeToolPanel;
  activeCanvasTool='';updatePixelGrid();
 }
-function openCanvasTool(id:string){
+function openCanvasTool(id:string,quiet=false){
  if(!surface||!documentReady||surface.inputActive)return false;
  if(selectedTool==='eyedropper'){selectedTool=lastDrawingTool;sampleReturn='';holdingColorKey=releasedColorHold=false;}
  if(activeCanvasTool!==id)leaveCanvasTool();
@@ -2330,7 +2343,7 @@ function openCanvasTool(id:string){
  surface.panTool=false;
  byId('panView').setAttribute('aria-pressed','false');
  activeCanvasTool=id;
- shellUi.openBox('documentBox');
+ if(!quiet)shellUi.openBox('documentBox');
  const tools=byId('documentBoxBody'),panel=id==='move'?'transform':id;
  tools.dataset.activeToolPanel=panel;
  const details=tools.querySelector<HTMLDetailsElement>('[data-tool-panel="'+panel+'"]');
@@ -2343,6 +2356,7 @@ function openCanvasTool(id:string){
 }
 let sampleReturn='',eraseReturn='';
 function rememberTemporaryTool(){
+ if(currentWet())return currentWet();
  return ['smartFill','selection','smudge','rulers','shapes'].includes(activeCanvasTool)?activeCanvasTool:'';
 }
 function activateEyedropper(){if(!surface||!documentReady||surface.inputActive)return;
@@ -2351,7 +2365,7 @@ function activateEyedropper(){if(!surface||!documentReady||surface.inputActive)r
 let holdingColorKey=false,releasedColorHold=false;
 function restoreDrawingTool(){if(!surface)return;holdingColorKey=releasedColorHold=false;byId('colorSampleLoupe').hidden=true;const back=sampleReturn;sampleReturn='';
  surface.setEyedropper(false);selectedTool=lastDrawingTool;
- if(back)studioCommand(back);else selectPreset(lastDrawingTool==='eraser'?lastEraserPresetId:lastBrushPresetId);
+ if(back)restoreTool(back);else selectPreset(lastDrawingTool==='eraser'?lastEraserPresetId:lastBrushPresetId);
  updateQa();}
 document.addEventListener('keydown',event=>{
  if(event.key!=='Alt'||event.repeat||event.ctrlKey||event.metaKey||isTextEditingTarget(event.target)||
@@ -3630,26 +3644,42 @@ document.addEventListener('keydown',e=>{
   if(!documentReady||!surface||(surface.inputActive&&!historyPending)||geometryBusy||(!available&&!historyPending))return;e.preventDefault();performHistory(direction);
 });
 
-const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=brushUsage.recentIds.find(i=>i!==surface?.brushId&&(surface?.brushes.some(b=>b.id===i)||wetPresets.some(b=>b.id===i)));if(id)chooseLibraryBrush(id);});
+const recentWet=new Map<string,string>();
+let penWet='';
+function roleOf(id:string){
+ const m=wetPresets.find(p=>p.id===id)?.settings.mode;
+ return m==='smudge'?'fingerDrag':m==='blur'?'softBlur':m==='mix'?'smudge':'paint';
+}
+function currentWet(){return activeCanvasTool==='smudge'?wetTools?.recipe()??'':'';}
+const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush,wetState}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=brushUsage.recentIds.find(i=>i!==(currentWet()||surface?.brushId)&&(surface?.brushes.some(b=>b.id===i)||wetPresets.some(b=>b.id===i)));if(id)chooseLibraryBrush(id);});
 function chooseLibraryBrush(id:string){
  if(!surface||surface.inputActive)return;
  if(wetPresets.some(w=>w.id===id)){
-  brushUsage.markUsed(id);selectCanvasTool('smudge',()=>wetTools?.openPreset(id));
-  byId<HTMLSelectElement>('brush').value=surface.brushId;
+  const role=roleOf(id);
+  selectCanvasTool('smudge',()=>{
+   recentWet.set(role,id);if(role==='paint'){penWet=id;selectedTool=lastDrawingTool='brush';}
+   wetTools?.openPreset(id);brushUsage.markUsed(id);
+   const group=byId<HTMLSelectElement>('brushGroup');
+   if(role!=='paint')group.value='all';
+   else if(group.value==='all'||group.value==='basic')group.value='cat:'+wetPresets.find(p=>p.id===id)!.category;
+   shellUi.openBox('brushBox');brushDetailPane.show(false);refreshBrushOptions();reflectRailTool();
+  },true);
  }else selectPreset(id);
 }
 function refreshBrushOptions(){
  if(!surface)return;
  const search=byId<HTMLInputElement>('brushSearch').value;
  const group=byId<HTMLSelectElement>('brushGroup').value as BrushCatalogGroup;
- const selected=surface.preset?.id??'';
+ const wetId=currentWet(),selected=wetId||surface.preset?.id||'';
  // Wet tools are display records only. Never persist them as dry brush presets.
  const model=surface.brushes[0];
  const library=model?[...surface.brushes,...wetPresets.map(w=>({...model,id:w.id,name:w.name,category:w.category,purpose:w.category+' '+w.name}))]:surface.brushes;
- const matches=filterBrushCatalog(library,{query:search,group,isUser:id=>brushPresets.isUser(id),favoriteIds:brushUsage.favoriteIds,recentIds:brushUsage.recentIds});
+ const family=roleOf(wetId);
+ const pool=family==='paint'||group!=='all'||search?library:library.filter(b=>roleOf(b.id)===family);
+ const matches=filterBrushCatalog(pool,{query:search,group,isUser:id=>brushPresets.isUser(id),favoriteIds:brushUsage.favoriteIds,recentIds:brushUsage.recentIds});
  const picker=byId<HTMLSelectElement>('brush');picker.replaceChildren();
  // The active brush stays selectable even if excluded by the filter.
- const active=surface.brushes.find(p=>p.id===selected);
+ const active=library.find(p=>p.id===selected);
  const outside=Boolean(active&&!matches.some(p=>p.id===selected));
  if(active&&outside)picker.add(new Option('選択中 · '+active.name,active.id));
  for(const preset of matches){
@@ -3657,6 +3687,9 @@ function refreshBrushOptions(){
  }
  if(selected)picker.value=selected;
  renderBrushCatalog(library);
+ const settings=wetId?wetTools?.settings():null;
+ wetState(wetId,settings?.size??0,(settings?.strength??0)*100);
+ if(wetId)byId('brushBoxSummary').textContent=active?.name??'';
  byId('brushCatalogCount').textContent=matches.length+'本が該当します。'+(outside?'選択中のブラシは引き続き使用できます。':'');
  const favorite=byId<HTMLButtonElement>('brushFavorite');favorite.disabled=!selected;
  favorite.setAttribute('aria-pressed',String(brushUsage.isFavorite(selected)));
@@ -3675,7 +3708,7 @@ function selectPreset(id:string,remember=true){
  if(activeCanvasTool||byId('documentBoxBody').dataset.activeToolPanel==='stroke')leaveCanvasTool();
  surface.setSelectionMode(false);
  surface.panTool=false;byId('panView').setAttribute('aria-pressed','false');
- surface.setEyedropper(false);surface.selectById(id);brushUsage.markUsed(surface.brushId);
+ surface.setEyedropper(false);surface.selectById(id);if(surface.blendMode!=='erase')penWet='';brushUsage.markUsed(surface.brushId);
  const pending=brushDrafts.get(id);if(pending)surface.applyPreset(pending);
  surface.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity);
  const erasing=surface.blendMode==='erase';selectedTool=erasing?'eraser':'brush';
@@ -3876,7 +3909,7 @@ function restoreTemporaryEraser(){
  const back=eraseReturn;eraseReturn='';
  if(previous&&!activeCanvasTool&&surface&&documentReady&&selectedTool==='eraser'&&surface.brushes.some(brush=>brush.id===previous)){
   selectPreset(previous);
-  if(back)studioCommand(back);
+  if(back)restoreTool(back);
  }
 }
 document.addEventListener('keydown',event=>{
@@ -3946,7 +3979,7 @@ byId<HTMLInputElement>('force').onchange=e=>{if(!applyBrushChange(p=>{if(p.force
   updateQa();
  };
 }
-byId('erase').onclick=()=>selectPreset(lastEraserPresetId);byId('paint').onclick=()=>selectPreset(lastBrushPresetId);
+byId('erase').onclick=()=>selectPreset(lastEraserPresetId);byId('paint').onclick=()=>penWet?chooseLibraryBrush(penWet):selectPreset(lastBrushPresetId);
 byId('switchDrawingTool').onclick=()=>byId(lastDrawingTool==='eraser'?'paint':'erase').click();
 installWorkspaceControls();installEditSessions();document.addEventListener('illustro-draft-change',updateHistoryButtons);
 function toggleSelectionMode(){
@@ -3956,7 +3989,7 @@ function toggleSelectionMode(){
  surface.panTool=false;byId<HTMLButtonElement>('panView').setAttribute('aria-pressed','false');
  surface.setSelectionMode(!surface.selectingRectangle);
 }
-function selectCanvasTool(id:string,start?:()=>void){
+function selectCanvasTool(id:string,start?:()=>void,quiet=false){
  const request=++canvasToolRequest,drawing=surface,deadline=performance.now()+15000;
  const open=()=>{
    if(request!==canvasToolRequest||!drawing||surface!==drawing||!documentReady)return;
@@ -3965,14 +3998,24 @@ function selectCanvasTool(id:string,start?:()=>void){
      else byId('status').textContent='描画が終わってから道具を選び直してください。';
      return;
    }
-   if(openCanvasTool(id))start?.();
+   if(openCanvasTool(id,quiet))start?.();
  };
  open();
 }
 byId<HTMLButtonElement>('selection').onclick=()=>selectCanvasTool('selection',()=>c06Selection?.open());
-byId('smudge').onclick=()=>selectCanvasTool('smudge',()=>wetTools?.open());
+for(const id of ['smudge','softBlur','fingerDrag'])byId(id).onclick=()=>chooseLibraryBrush(recentWet.get(id)??wetPresets.find(w=>roleOf(w.id)===id)!.id);
+byId('repairInk').onclick=()=>openRepairTool('heal');
+byId('brush').addEventListener('wet-adjust',e=>{
+ const [i,v]=(e as CustomEvent<[0|1,number]>).detail;
+ if(currentWet())wetTools?.adjust(i,v);
+});
+byId('brush').addEventListener('wet-edit',()=>{
+ if(!currentWet())return;
+ shellUi.openBox('documentBox');byId('documentBoxBody').dataset.activeToolPanel='smudge';
+ wetTools?.open();
+});
 function openRepairTool(kind:'clone'|'heal'|'patch'){
-  selectCanvasTool('smudge',()=>wetTools?.openRepair(kind));
+  selectCanvasTool('smudge',()=>{wetTools?.openRepair(kind);refreshBrushOptions();reflectRailTool();});
 }
 byId('smudge').addEventListener('illustro:repair',event=>{
   const kind=(event as CustomEvent<string>).detail;
@@ -6920,11 +6963,14 @@ function beginDirectTool(id:string,start:()=>void){
    if(document.body.classList.contains('workspace-sheet'))shellUi.close();
  });
 }
+function restoreTool(id:string){
+ if(wetPresets.some(w=>w.id===id))chooseLibraryBrush(id);else studioCommand(id);
+}
 function studioCommand(id:string){
  if(!documentReady||!surface)return;
  switch(id){
    case 'paint':case 'erase':
-    selectPreset(id==='paint'?lastBrushPresetId:lastEraserPresetId);
+    if(id==='paint'&&penWet)chooseLibraryBrush(penWet);else selectPreset(id==='paint'?lastBrushPresetId:lastEraserPresetId);
     if(document.body.classList.contains('workspace-sheet')&&!byId('documentBoxBody').dataset.activeToolPanel&&byId('rightDock').dataset.panel!=='documentBox')shellUi.close();
     break;
    case 'adjust':case 'filters':case 'colorAdjustment':case 'gradientMap':
@@ -6934,7 +6980,7 @@ function studioCommand(id:string){
      break;
    case 'assets':case 'automation':case 'reference':shellUi.openBox(id+'Box');break;
 
-   case 'detail':if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
+   case 'detail':if(currentWet())shellUi.openBox('brushBox');else if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
     else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else {shellUi.openBox('brushBox');brushDetailPane.show(true);}break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
    case 'stroke':showStrokePage();break;
@@ -7013,7 +7059,7 @@ function studioCommand(id:string){
    }
    case 'undoSelection':c06Selection?.undoSelection();break;
    case 'redoSelection':c06Selection?.redoSelection();break;
-   case 'smudge':selectCanvasTool(id,()=>wetTools?.open());break;
+   case 'smudge':byId(id).click();break;
    case 'transform':case 'move':selectCanvasTool(id,()=>transformPanel?.open(Boolean(c06Selection?.active()),id==='move'));break;
  }
 }
@@ -7021,8 +7067,8 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
  run:studioCommand,
  read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
    parent:documentReady?controller.document.root.groupsForLayer(controller.selectedLayer.id).map(group=>group.name).join(' / '):'',
-   target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
-   selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
+   target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool==='smudge'?(currentWet()?roleOf(currentWet()):'repairInk'):activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
+   selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
 
 import {lineGuide,restyleStroke} from './interaction/lastResult';

@@ -26,7 +26,7 @@ export const FEATURE_CATEGORIES=[
 const shortToolLabels:Readonly<Record<string,string>>={erase:'消す',eyedropper:'採色',smudge:'混色',smartFill:'塗り',selection:'選択'};
 const railTools=[
   ['paint','brush','ブラシ',true],['erase','eraser','消しゴム',true],
-  ['smudge','smudge','ぼかし・混色',true],['eyedropper','eyedropper','スポイト',true],
+  ['smudge','smudge','混色',true],['softBlur','softBlur','ぼかし',true],['fingerDrag','fingerDrag','指先',true],['repairInk','repairInk','修復',true],['eyedropper','eyedropper','スポイト',true],
   ['smartFill','smartFill','塗りつぶし',true],['selection','selection','選択範囲',true],
   ['transform','transform','変形',true],['move','move','移動',true],
   ['shapes','shape','図形',true],['rulers','ruler','定規',true],

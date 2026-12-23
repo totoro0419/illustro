@@ -9,7 +9,7 @@ const safeRead=(key:string)=>{try{return localStorage.getItem(key)}catch{return 
 const safeWrite=(key:string,value:string)=>{try{localStorage.setItem(key,value)}catch{/* private browsing may disallow storage */}};
 const WIDTH_KEY='illustro.m07.rightWidth',BOX_KEY='illustro.m07.boxExpansion';
 const actionLabels:Readonly<Record<string,readonly [string,string][]>>={
-  drawing:[['ブラシ','paint'],['消しゴム','erase'],['ぼかし・混色','smudge']],
+  drawing:[['ブラシ','paint'],['消しゴム','erase'],['混色','smudge'],['ぼかし','softBlur'],['指先','fingerDrag'],['修復','repairInk']],
   'fill-color-region':[['スマート塗り','smartFill'],['スポイト','eyedropper'],['色を選ぶ','colorPage']],
   'vector-text-shape':[['図形・グラデーション','shapes']],
   'reference-assets':[['参考資料ボード','referenceBox'],['素材庫','assetsBox']],
