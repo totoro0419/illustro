@@ -146,11 +146,23 @@ export class LivePaint{
       }
     }
   }
-  private retire(path:Path,through:number,patches:Patch[]){
+  private retire(path:Path,through:number,patches:Patch[],changed?:Set<Block>){
     path.done=through;
     const affected=new Set<Block>();
     for(const patch of patches){
-      const b=this.block(patch.area);b.exact=patch.pixels;affected.add(b);
+      const {area,pixels}=patch;
+      const x=Math.floor(area.x/span)*span,y=Math.floor(area.y/span)*span;
+      const b=this.block({x,y,width:Math.min(span,this.width-x),height:Math.min(span,this.height-y)});
+      // Each symmetry pass starts with its own complete seed. Later packets
+      // can update that private buffer without mutating the prior pass.
+      if(area.width===b.area.width&&area.height===b.area.height)b.exact=pixels;
+      else{
+        if(!b.exact)throw Error('筆の描画データが不足しています。');
+        for(let row=0;row<area.height;row++)
+          b.exact.set(pixels.subarray(row*area.width*4,(row+1)*area.width*4),
+            ((row+area.y-y)*b.area.width+area.x-x)*4);
+      }
+      changed?.add(b);affected.add(b);
     }
     for(const b of path.blocks){
       if(!b.marks.some(m=>m.path===path&&m.index<=through))continue;
@@ -192,17 +204,16 @@ export class LivePaint{
         const original=b?(b.base??await b.original):
           this.doc.readResolvedBlock(this.layer,area.x/span,area.y/span)??await this.drawing.readPaintBlock(this.surfaceId,area);
         this.check(signal);
-        const base=(b&&prior.get(b))??(line.separate?new Uint8ClampedArray(original.length):original);
+        const base=(b&&prior.get(b))??(line.separate?null:original);
         const source=merged?await compositeArtworkRegion(layers,area,async id=>
           id===this.surfaceId?original:this.drawing.readPaintBlock(id,area),signal,tables):line.separate?original.slice():null;
         this.check(signal);
         if(merged&&!source)throw Error('混色する画像を取得できません。');
-        return {destination:{area,pixels:base.slice()},reference:source?{area,pixels:source}:null,
+        return {destination:{area,pixels:base?.slice()??new Uint8ClampedArray(original.length)},reference:source?{area,pixels:source}:null,
           selection:b?this.mask(b,line)?.slice()??null:line.selection?cropSelectionMask(line.selection,area).alpha:null};
       },(patches,_points,dabs)=>{
         this.check(signal);
-        for(const patch of patches)changed.add(this.block(patch.area));
-        this.retire(path,dabs,patches);
+        this.retire(path,dabs,patches,changed);
       });
       stream.append(path.points);path.points=[];
       await line.released;
@@ -214,12 +225,8 @@ export class LivePaint{
     const delta:Delta={previous:[],next:[],blocks:[],changed:[]};
     for(const b of changed){
       const before=wetPatchTiles(b.area,line.separate?new Uint8ClampedArray(b.base!.length):b.base!).tiles;
-      const {blocks,tiles}=wetPatchTiles(b.area,b.exact!);
-      const different=tiles.filter((tile,i)=>{
-        const a=new Uint32Array(tile.pixels.buffer),z=new Uint32Array(before[i]!.pixels.buffer);
-        for(let j=0;j<a.length;j++)if(a[j]!==z[j])return true;
-        return false;
-      });
+      const {blocks,tiles}=wetPatchTiles(b.area,b.exact!,before);
+      const different=tiles.filter((tile,i)=>tile!==before[i]);
       if(!different.length)continue;
       delta.previous.push(...before);delta.next.push(...tiles);delta.blocks.push(...blocks);
       delta.changed!.push(...different.map(tile=>tile.key));

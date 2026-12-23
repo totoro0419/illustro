@@ -85,12 +85,26 @@ export function movePatchCoverage(mask:MaskData,area:Area,offset:{x:number;y:num
   }
   return alpha;
 }
-export function wetPatchTiles(area:Area,pixels:Uint8ClampedArray){
+type WetTile={key:string;pixels:Uint8Array};
+export function wetPatchTiles(area:Area,pixels:Uint8ClampedArray,previous?:readonly WetTile[]){
+  const words=previous?new Uint32Array(pixels.buffer,pixels.byteOffset,pixels.length/4):null;
   const blocks:string[]=[],tiles:{key:string;pixels:Uint8Array}[]=[];
   for(let y=0;y<area.height;y+=TILE*2)for(let x=0;x<area.width;x+=TILE*2)
     blocks.push(((area.x+x)/(TILE*2))+','+((area.y+y)/(TILE*2)));
   for(let y=0;y<area.height;y+=TILE)for(let x=0;x<area.width;x+=TILE){
-    const w=Math.min(TILE,area.width-x),h=Math.min(TILE,area.height-y),tile=new Uint8Array(TILE*TILE*4);
+    const w=Math.min(TILE,area.width-x),h=Math.min(TILE,area.height-y);
+    const before=previous?.[tiles.length];
+    // Core needs all four siblings. Share the unchanged ones with Undo.
+    if(words&&before){
+      const old=new Uint32Array(before.pixels.buffer,before.pixels.byteOffset,TILE*TILE);
+      let same=true;
+      for(let row=0;same&&row<h;row++){
+        const start=(y+row)*area.width+x;
+        for(let i=0;i<w;i++)if(words[start+i]!==old[row*TILE+i]){same=false;break;}
+      }
+      if(same){tiles.push(before);continue;}
+    }
+    const tile=new Uint8Array(TILE*TILE*4);
     for(let row=0;row<h;row++){
       const from=((y+row)*area.width+x)*4;
       tile.set(pixels.subarray(from,from+w*4),row*TILE*4);

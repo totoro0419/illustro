@@ -6,15 +6,25 @@ import {ViewportScene} from '@rt/viewport-scene';
 // Window-side port: no brush reconstruction, pixel evaluation or GPU commands.
 // One current view transforms all immutable pictures, including old pictures
 // arriving after a more recent pan/zoom/rotation. Worker messages never own it.
+// A single immediate handoff per canvas. The DOM, requests, stroke port,
+// presentation and selection are always new, even for equal-size works.
+const handoffs=new WeakMap();
+let workNumber=0;
 export class DrawingHost {
  static async create(canvas,width,height,backend,options,workerUrl,canonicalUrl,diagnostics=false,presentationUrl,abortSignal=null){
   if(abortSignal?.aborted)throw Error('Cancelled canvas initialization');
-  const host=new DrawingHost(canvas,workerUrl,presentationUrl);host.documentPresentation=new DocumentPresentation(canvas,width,height);host.documentVersion=0;
+  const prior=handoffs.get(canvas);
+  if(prior){clearTimeout(prior.timer);handoffs.delete(canvas);}
+  const reuse=prior?.backend===backend&&prior?.url===workerUrl;
+  if(prior&&!reuse)prior.worker.terminate();
+  const host=new DrawingHost(canvas,workerUrl,presentationUrl,reuse?prior.worker:null);
+  host.requestedBackend=backend;host.workerUrl=workerUrl;host.documentPresentation=new DocumentPresentation(canvas,width,height);host.documentVersion=0;
   const abort=()=>host.destroy();
   abortSignal?.addEventListener('abort',abort,{once:true});
   try{
    const mode=new URLSearchParams(location.search).get('engine'),unified=mode!=='split';
-   const state=await host.call('init',{width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,options,canonicalUrl,diagnostics,timeOrigin:performance.timeOrigin,unified,directGroups:mode==='direct'});
+   const state=await host.call('init',{workNumber:host.workNumber,reuse,width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,options,canonicalUrl,diagnostics,timeOrigin:performance.timeOrigin,unified,directGroups:mode==='direct'});
+   if(diagnostics)performance.mark(reuse?'illustro-canvas:device-reused':'illustro-canvas:device-created');
    host.unified=state.info.unified;
    if(host.unified)host.display.backend.readViewport=()=>host.call('readViewport');
    if(state.info.directGroups){
@@ -29,10 +39,16 @@ export class DrawingHost {
    }
    if(abortSignal?.aborted||host.disposed)throw Error('Cancelled canvas initialization');
    host.update(state);return host;
-  }catch(error){host.destroy();throw error;}
+  }catch(error){
+   host.destroy();
+   // A device loss or an outstanding old read prevents reuse. Never
+   // substitute a partially reset document or skip backend selection.
+   if(reuse&&!abortSignal?.aborted)return DrawingHost.create(canvas,width,height,backend,options,workerUrl,canonicalUrl,diagnostics,presentationUrl,abortSignal);
+   throw error;
+  }
   finally{abortSignal?.removeEventListener('abort',abort);}
  }
- constructor(canvas,url,presentationUrl){this.remote=true;
+ constructor(canvas,url,presentationUrl,worker=null){this.remote=true;this.workNumber=++workNumber;
   // Split retained document uploads into browser tasks in the real editor.
   // The temporary stroke stays visible until all exact tiles are installed.
   // This must not be gated on a QA URL: real touch inputs need CPU time while
@@ -131,9 +147,9 @@ export class DrawingHost {
     this.onPresentation?.({kind:'display-image',at:performance.now(),accepted});
    }
   };
-  this.worker=new Worker(url,{type:'module'});this.requests=new Map;this.requestId=0;this.sequence=0;this.epoch=0;this.hiddenStrokeIds=new Set;this.layers=new Map;this.localFaults=[];this.errors=[];this.info={};this.completions=[];this.document={jobs:{length:0},count:0};this.backend={canvas,tiles:new Map,viewTransform:null,read:key=>this.read(key),readViewport:()=>this.call('readViewport'),readTiles:requests=>this.call('readTiles',requests)};
+  this.worker=worker??new Worker(url,{type:'module'});this.requests=new Map;this.requestId=0;this.sequence=0;this.epoch=0;this.hiddenStrokeIds=new Set;this.layers=new Map;this.localFaults=[];this.errors=[];this.info={};this.completions=[];this.document={jobs:{length:0},count:0};this.backend={canvas,tiles:new Map,viewTransform:null,read:key=>this.read(key),readViewport:()=>this.call('readViewport'),readTiles:requests=>this.call('readTiles',requests)};
   this.proxy={prepare:p=>this.send('prepare',p),setEnabled:value=>this.send('overlayEnabled',value),invalidate:()=>this.send('overlayInvalidate'),pending:{size:0},finalizations:{size:0},footprints:{size:0}};this.session=new DrawingSessionPort(this);this.worker.onmessage=({data:m})=>{
-   if(this.disposed){closePicture(m);return;}if(m.state)this.update(m.state);
+   if(this.disposed||m.workNumber!==this.workNumber){closePicture(m);return;}if(m.state)this.update(m.state);
    if(m.type==='checkPicture'){
     if(this.lastPictureAck?.sequence===m.sequence)this.send('pictureAck',this.lastPictureAck);
     return;
@@ -293,9 +309,22 @@ export class DrawingHost {
  performanceSummary(){const samples=this.viewSamples??[],sorted=[...samples].sort((a,b)=>a-b);return {...(this.summary??{}),viewTransforms:samples.length,viewComputeP95Ms:sorted.length?sorted[Math.ceil(sorted.length*.95)-1]:null,displayWorker:this.presentationMetrics??null,retainedDocumentTiles:this.documentPresentation?.tiles.size??0,retainedDocumentGroups:this.documentPresentation?.tiles.size??0,deferredStrokePictures:this.pendingRetirements.size,retainedDocumentBytes:this.documentPresentation?.bytes??0};}
  frame(){return false;}
  async inspect(){const state=await this.call('inspect');this.update(state);return state;}
- destroy(){if(this.disposed)return;this.disposed=true;for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.pendingCoverage.clear();this.pendingRetirements.clear();this.worker.terminate();for(const request of this.requests.values())request.reject(Error('Drawing host disposed'));this.requests.clear();for(const l of this.layers.values())l.element.remove();this.layers.clear();this.documentPresentation?.destroy();this.presentation?.terminate();this.viewportScene.destroy(this.canvas);for(const request of this.presentationRequests.values())request.reject(Error('Display host disposed'));this.presentationRequests.clear();}
+ offerForSwitch(){
+  if(this.disposed||this.requests.size||this.errors.length||this.session.errors.length||this.session.active||this.session.pendingRawCount)return;
+  this.handingOff=true;
+ }
+ destroy(){if(this.disposed)return;this.disposed=true;for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.pendingCoverage.clear();this.pendingRetirements.clear();
+  if(this.handingOff){
+   const canvas=this.canvas,worker=this.worker;
+   const prior=handoffs.get(canvas);
+   if(prior){clearTimeout(prior.timer);prior.worker.terminate();}
+   const timer=setTimeout(()=>{handoffs.delete(canvas);worker.terminate();},1500);
+   handoffs.set(canvas,{worker,timer,url:this.workerUrl,backend:this.requestedBackend});
+   worker.onmessage=event=>closePicture(event.data);worker.onerror=worker.onmessageerror=null;
+  }else this.worker.terminate();
+  for(const request of this.requests.values())request.reject(Error('Drawing host disposed'));this.requests.clear();for(const l of this.layers.values())l.element.remove();this.layers.clear();this.documentPresentation?.destroy();this.presentation?.terminate();this.viewportScene.destroy(this.canvas);for(const request of this.presentationRequests.values())request.reject(Error('Display host disposed'));this.presentationRequests.clear();}
 }
-function closePicture(m){for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();}
+function closePicture(m){m.bitmap?.close();for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();}
 
 export class DrawingSessionPort {
  constructor(host){this.renderer=host;this.completions=new WeakMap;this.prediction=true;this.id=0;this.previewMaskId=0;this.previewMaskBytes=null;this.previewMaskSize='';this.recordIds=new WeakMap;this.tokens=new WeakMap;this.recordsByToken=new Map;this.pending=[];this.pendingRawCount=0;this.rawAccepted=0;this.browserPredictions=0;this.errors=[];}

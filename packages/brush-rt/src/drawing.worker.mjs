@@ -7,6 +7,8 @@ import {historyYield,readHistoryImages} from '@rt/history-io';
 import {TILE} from '@rt/model';
 
 globalThis.requestAnimationFrame=fn=>setTimeout(()=>fn(performance.now()),0);
+let workNumber=0,running=0;
+function postToHost(packet,transfer=[]){self.postMessage({...packet,workNumber},transfer);}
 let renderer,session,sink,diagnostics=false,visibilityEpoch=0,latestView,initialView=false;
 let publishing=false,publishRequested=false,lastSent=0,acknowledged=0,serial=0,sentPacket=null;
 let formalGate=null,recordGate=false;const heldRecords=[],records=new Map,recordTokens=new WeakMap,pendingTiles=new Set;
@@ -30,7 +32,7 @@ const waiting=new Set,readyTickets=new Set;
 let publishQueued=false,receiptTimer;
 function checkReceipt(){
  if(!sentPacket)return;
- postMessage({type:'checkPicture',sequence:lastSent});
+ postToHost({type:'checkPicture',sequence:lastSent});
  receiptTimer=setTimeout(checkReceipt,2000);
 }
 function fail(error){
@@ -38,7 +40,7 @@ function fail(error){
  for(const t of readyTickets)t.reject(error);
  for(const t of sentPacket?.tickets??[])t.reject(error);
  waiting.clear();readyTickets.clear();
- postMessage({type:'fault',message:error instanceof Error?error.message:String(error)});}
+ postToHost({type:'fault',message:error instanceof Error?error.message:String(error)});}
 // Render work advances within the drawing worker, not from window rAF.
 let frameScheduled=false;
 function scheduleFrame(){
@@ -106,7 +108,7 @@ function presentView(){
  b.setViewTransform(view);
  b.drawViewport(true);
  const bitmap=b.canvas.transferToImageBitmap();
- postMessage({type:'image',view,version:documentVersion,epoch:visibilityEpoch,bitmap,performance:{uploads:0}},[bitmap]);
+ postToHost({type:'image',view,version:documentVersion,epoch:visibilityEpoch,bitmap,performance:{uploads:0}},[bitmap]);
 }
 async function publish(){
  if(publishing||!publishRequested||lastSent>acknowledged||!renderer||renderer.backend.presentationHeld)return;
@@ -138,15 +140,32 @@ async function publish(){
   receiptTimer=setTimeout(checkReceipt,2000);
   lastSent=++serial;sentPacket={tickets,keys,retired,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bitmap.width*l.bitmap.height*4,0);
   if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
-  postMessage({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
+  postToHost({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
  }finally{publishing=false;presentView();if(publishRequested)requestPublish();}
 }
 async function init(m){
- const nativeNow=performance.now.bind(performance),offset=performance.timeOrigin-m.timeOrigin;Object.defineProperty(performance,'now',{value:()=>nativeNow()+offset});Object.defineProperty(performance,'timeOrigin',{value:m.timeOrigin});
- diagnostics=!!m.diagnostics;sink=new WorkerStrokeSink(requestPublish);sink.documentSpace=true;
- renderer=await GpuRenderer.create(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),m.documentWidth,m.documentHeight,m.backend,{...m.options,tiledPresentation:true,strokeOverlay:{...m.options.strokeOverlay,sink,documentSpace:true}});
+ workNumber=m.workNumber;
+ if(!m.reuse){
+  const nativeNow=performance.now.bind(performance),offset=performance.timeOrigin-m.timeOrigin;Object.defineProperty(performance,'now',{value:()=>nativeNow()+offset});Object.defineProperty(performance,'timeOrigin',{value:m.timeOrigin});
+ }
+ diagnostics=!!m.diagnostics;
+ const nextSink=new WorkerStrokeSink(requestPublish);nextSink.documentSpace=true;
+ const options={...m.options,tiledPresentation:true,strokeOverlay:{...m.options.strokeOverlay,sink:nextSink,documentSpace:true}};
+ if(m.reuse){
+  if(running!==1||!renderer||!session||session.active||session.resolvers.size||session.pendingInputs.size||
+    session.errors.length||heldRecords.length||formalGate||recordGate||publishing||waiting.size||readyTickets.size||
+    sentPacket?.tickets.length||renderer.backend.paintTiles?.size)throw Error('Previous work has active operations');
+  clearTimeout(receiptTimer);dropEdge(renderer.backend);session.worker.terminate();
+  renderer=renderer.restartDocument(m.documentWidth,m.documentHeight,options);
+  records.clear();pendingTiles.clear();sentPacket=previewMask=previewMaskId=stamp=displayEdge=latestView=null;
+  visibilityEpoch=serial=lastSent=acknowledged=documentVersion=0;
+  publishRequested=viewRequested=initialView=false;
+  for(const key of Object.keys(metrics))metrics[key]=key==='formal'?[]:0;
+ }else renderer=await GpuRenderer.create(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),m.documentWidth,m.documentHeight,m.backend,options);
+ sink=nextSink;
  unified=!!(m.unified&&renderer.backend.gl);directGroups=unified&&m.directGroups;renderer.backend.unified=unified;
  session=new RealtimeSession(renderer,m.canonicalUrl);const receive=session.worker.onmessage;session.worker.onmessage=event=>{if(recordGate&&event.data.type==='record')heldRecords.push(event);else receive(event);};
+ if(!m.reuse){
  const b=renderer.backend,render=b.render.bind(b),poll=b.poll?.bind(b);if(poll)b.poll=()=>{poll();return false;};
  b.render=(...args)=>{
   if(edge&&(args[1].length||args[2]?.length||!b.presentationHeld&&b.dirtyConfirmed.size))dropEdge(b);
@@ -169,10 +188,28 @@ async function init(m){
  // No viewport copy, fence or borrowed default framebuffer exists here.
  // History/reload also invalidate document tiles through this same port.
  b.presentView=()=>true;b.presentCurrent=()=>{requestPublish();return true;};
+ }
  renderer.onContentReady=()=>{collectFinished();requestPublish();};renderer.setPerformanceEnabled(diagnostics);return stats(true);
 }
-async function readTiles(requests){const b=renderer.backend,result=requests.map(r=>({...r,pixels:new Uint8Array(TILE*TILE*4)}));
- for(let at=0;at<result.length;at+=8){const group=result.slice(at,at+8),occupied=group.filter(r=>b.tiles.has(r.surfaceId+'\u0000'+r.key)),images=occupied.map(r=>{const t=b.tiles.get(r.surfaceId+'\u0000'+r.key);return t.layer[t.l];}),pixels=await readHistoryImages(b,images);occupied.forEach((r,i)=>r.pixels=pixels[i]);}return result;
+async function readTiles(requests){
+ const b=renderer.backend,result=[];
+ // Fill the existing bounded readback groups with real tiles. Allocate a
+ // transparent result only when a request has no physical texture.
+ const occupied=[],images=[];
+ async function flush(){
+  const pixels=await readHistoryImages(b,images);
+  for(let i=0;i<occupied.length;i++)occupied[i].pixels=pixels[i];
+  images.length=occupied.length=0;
+ }
+ for(const request of requests){
+  const tile=b.tiles.get(request.surfaceId+'\u0000'+request.key);
+  const entry={...request};result.push(entry);
+  if(!tile){entry.pixels=new Uint8Array(TILE*TILE*4);continue;}
+  occupied.push(entry);images.push(tile.layer[tile.l]);
+  if(occupied.length===8)await flush();
+ }
+ if(occupied.length)await flush();
+ return result;
 }
 // Read only occupied tiles, in the same bounded batches as history. The first
 // pass finds the real alpha bounds, including tiny marks far from the center.
@@ -391,7 +428,7 @@ function beginEdge(b,patch,keys){
  return null;
 }
 async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteSurfaceKey=null}){
- const stage=name=>{if(solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:name,at:performance.now()});};
+ const stage=name=>{if(solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:name,at:performance.now()});};
  stage('start');
  if(solidWhiteSurfaceKey&&(typeof solidWhiteSurfaceKey!=='string'||!geometry||cache||entries.length))throw Error('Invalid fresh white seed');
 const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPresentationHeld(true);
@@ -627,11 +664,11 @@ async function command(method,a){const r=renderer,s=session;
   const tokens=s.redoRecords.map(tokenFor).filter(Boolean);
   s.discardRedo();
   for(const token of tokens)records.delete(token);
-  if(tokens.length)postMessage({type:'forgetTokens',tokens});
+  if(tokens.length)postToHost({type:'forgetTokens',tokens});
   return;
  }
  case 'navigate':dropEdge(r.backend);return s.navigateDerived(a.map(e=>({...e,record:record(e.token)})));
- case 'restore':if((await restore(a))?.resend)return {resend:true};if(a.solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:'settling'});await settlePictures();if(a.solidWhiteSurfaceKey&&diagnostics)postMessage({type:'white-seed-stage',stage:'settled'});return stats(true);
+ case 'restore':if((await restore(a))?.resend)return {resend:true};if(a.solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:'settling'});await settlePictures();if(a.solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:'settled'});return stats(true);
  case 'pictureAck':
   if(a.sequence!==lastSent||!sentPacket)return;
   clearTimeout(receiptTimer);
@@ -735,4 +772,4 @@ async function command(method,a){const r=renderer,s=session;
  default:throw Error('Unknown drawing worker command: '+method);
  }
 }
-self.onmessage=({data:m})=>{scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args)).then(result=>{scheduleFrame();if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postMessage({type:'reply',request:m.request,result,state:stats(m.method==='navigate'||m.method==='restore'||m.method==='drain')},transfer);}}).catch(error=>m.request?postMessage({type:'reply',request:m.request,error:String(error),state:stats()}):fail(error));};
+self.onmessage=({data:m})=>{running++;scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args)).then(result=>{scheduleFrame();if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postToHost({type:'reply',request:m.request,result,state:stats(m.method==='navigate'||m.method==='restore'||m.method==='drain')},transfer);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()}):fail(error)).finally(()=>{running--;});};

@@ -325,8 +325,38 @@ export class GpuRenderer {
  // One MAX pass over local hair segments replaces pairs of full-tile
  // read/write passes. Retain 32-bit accumulation on every backend.
  this.document.strandPass=backend.gl?.getExtension?.('EXT_float_blend')?'instances':'bounded';
- this.document.strandBatch=backend.device?64:16;
+ this.document.strandBatch=backend.device?64:backend.strandBatch??16;
  this.mailbox=new LatestMailbox;this.snapshot=null;this.inflight=false;this.completions=[];this.confirmedTime=0;this.errors=[];this.disposed=false;this.ended=new Set;this.formalQuantum=4;this.lastGpuWork=0;this.previewStates=new Map;this.seamlessPreview=false;this.wrapPreviews=new Map;this.wrapCaches=new Map;this.confirmDelay=0;this.lastConfirmed=0;this.onComplete=null;this.needsFrame=true;this.viewPending=false;this.finishSubmission=null;this.onPresentation=null;this.proxy=null;if(options.strokeOverlay&&this.strokeHandoff){try{this.proxy=new StrokeOverlay(backend,{...options.strokeOverlay,liveStates:this.previewStates,onFallback:state=>{if(state.selectionMask)return;releaseOverlayPublication(backend,state.id);this.mailbox.set(state);this.requestWork();}});}catch(error){backend.info.proxyUnavailable=String(error);}}this.instantJobLimit=16;this.workTimer=null;this.guardPreparing=false;backend.overlayHoldIds=new Set;backend.overlayDirty=new Map;this.performance={presentations:0,viewPresentations:0,renders:0,compositedTiles:0,compositedLayerPasses:0,supersededViews:0,samples:[]};}
+ // Rebuild all mutable per-work objects. Keep the device, compiled
+ // programs and dimension-independent scratch targets on this Worker.
+ restartDocument(width,height,options){
+  const b=this.backend,g=b.gl;
+  if(this.disposed||this.inflight||this.historyPreparing||this.guardPreparing||this.document.count||
+     this.document.jobs.length||this.strokeFrames.size||this.errors.length||b.pending||b.error||b.lost||
+     b.viewSubmission||b.presentationHeld||!b.sparsePreview||g?.isContextLost())throw Error('Renderer cannot be handed off');
+  clearTimeout(this.workTimer);this.disposed=true;this.proxy?.destroy();
+  b.imageHistory?.destroy();b.imageHistory=null;
+  if(g){g.disable(g.SCISSOR_TEST);g.colorMask(true,true,true,true);if(b.viewFence)g.deleteSync(b.viewFence);b.viewFence=null;}
+  b.clear();b.viewportCache.release();b.presentationPyramid.destroy();clearPreviewPool(b);
+  for(const mask of b.layerMaskTextures?.keys()??[])releaseLayerMaskTextures(b,mask);
+  for(const key of b.gradientMapTextures?.keys()??[])releaseGradientMapTexture(b,key);
+  for(const [key,image] of b.images)if(key!=='default'){g?b.release(image):image.destroy();b.images.delete(key);}
+  b.maskKeys=new WeakMap();b.surfaceStyles=new Map();b.setSurfaceStack(['default']);
+  b.hasIsolation=false;b.paperOpacity=0;b.previewPressure=false;b.previewBytes=b.peakPreviewBytes=0;
+  b.viewTransform=b.presentationView=b.lastSubmission=null;b.navigationPresentation=false;
+  b.historyRejectedId=-1;b.historyOrder=[];b.historyReservedBytes=0;
+  if(width!==b.width||height!==b.height){
+   if(g){
+    b.release(b.liveTarget);
+    b.liveTarget=b.surface(width,height,g.RGBA8,g.UNSIGNED_BYTE);
+   }else{
+    b.liveTarget.destroy();
+    b.liveTarget=b.device.createTexture({size:[width,height],format:b.format,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_SRC|GPUTextureUsage.COPY_DST});
+   }
+   b.width=width;b.height=height;
+  }
+  return new GpuRenderer(b,width,height,options);
+ }
  setSurfaceStack(surfaceKeys){if(!Array.isArray(surfaceKeys)||!surfaceKeys.length||new Set(surfaceKeys).size!==surfaceKeys.length||surfaceKeys.some(x=>typeof x!=='string'||!x))throw Error('invalid surface stack');if(this.backend.surfaceStack?.length===surfaceKeys.length&&surfaceKeys.every((key,i)=>key===this.backend.surfaceStack[i]))return;this.backend.setSurfaceStack(surfaceKeys);if(this.proxy?.footprints.size)this.proxy.fallback=true;else this.proxy?.invalidate();this.needsFrame=true;}
  setSurfaceStyles(styles){
   const b=this.backend;
@@ -628,8 +658,42 @@ export class GpuRenderer {
  get info(){return this.backend.info;}
 }
 class WebGlBackend {
- constructor(canvas,width,height,desynchronized=true,sparse=false,tiled=false){this.tiledPresentation=tiled;this.sparsePreview=sparse;this.immediatePreview=true;this.canvas=canvas;this.width=width;this.height=height;this.presentationHeld=false;this.viewTransform=null;this.historyPatches=new Map;this.historyOrder=[];this.historyReservedBytes=0;this.historyRejectedId=-1;const gl=canvas.getContext('webgl2',{alpha:!!tiled,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:true,desynchronized});if(!gl||!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL2 float render targets unavailable');this.gl=gl;this.tiles=new Map;this.surfaceStack=['default'];this.layered=false;this.previews=new Map;this.dirtyConfirmed=new Set;this.archiveIds=new Map;this.archivedThrough=-1;this.obsoleteFinished=0;this.images=new Map;this.maskKeys=new WeakMap;this.resources=[];this.uniforms=new Map;this.fence=null;this.pending=null;this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;this.pending?.reject(Error('GPU context lost; raw strokes remain exportable'));});this.deposit=this.program(B.glQuad,B.glDeposit);this.foundationDeposit=this.program(S.glQuad,S.glDeposit);this.live=this.program(B.glLiveVertex,B.glLive);this.foundationLive=this.program(S.glLiveVertex,S.glLive);this.foundationSweepPlain=this.program(S.glLiveVertex,S.glSweepPlain);this.solidLive=this.program(B.glLiveVertex,B.glSolidLive);this.display=this.program(S.glDisplayVertex,S.glDisplay);this.sweepDisplay=this.program(S.glDisplayVertex,S.glSweepDisplay);this.present=this.program(PRESENT_GL_VERTEX,PRESENT_GL_FRAGMENT);this.presentLinear=this.program(PRESENT_GL_VERTEX,PRESENT_GL_LINEAR);this.presentClamp=gl.createSampler();this.presentRepeat=gl.createSampler();for(const [sampler,wrap]of [[this.presentClamp,gl.CLAMP_TO_EDGE],[this.presentRepeat,gl.REPEAT]]){gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_S,wrap);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_T,wrap);}this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);this.buffer=gl.createBuffer();this.liveTarget=this.surface(this.width,this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.archiveTarget=this.surface(sparse?1:this.width,sparse?1:this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.referenceImage=this.surface(512,512,gl.RGBA8,gl.UNSIGNED_BYTE);gl.bindTexture(gl.TEXTURE_2D,this.referenceImage.t);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,512,gl.RGBA,gl.UNSIGNED_BYTE,makeReferencePattern());this.zeroStroke=this.surface(TILE,TILE,gl.RGBA32F,gl.FLOAT);this.zeroLayer=this.surface(TILE,TILE,gl.RGBA8,gl.UNSIGNED_BYTE);this.defaultImage=this.image(null);this.zeroLive=this.surface(1,1,this.gl.RGBA16F,this.gl.HALF_FLOAT);const attrs=gl.getContextAttributes();this.info={backend:'WebGL2',desynchronized:!!attrs.desynchronized,alpha:!!attrs.alpha,premultipliedAlpha:!!attrs.premultipliedAlpha,artworkAlpha:true,presentationOpaque:true,renderer:gl.getParameter(gl.RENDERER),hardwareVerified:false};this.presentationPyramid=new PresentationPyramid(this,PRESENT_GL_VERTEX);this.presentationPyramid.initialize();this.viewportCache=new ViewportCache(this);this.presentCurrent();}
- program(v,f){const g=this.gl,p=g.createProgram();for(const [kind,src] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){const s=g.createShader(kind);g.shaderSource(s,src);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s));g.attachShader(p,s);g.deleteShader(s);}g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));this.resources.push(['program',p]);return p;}
+ constructor(canvas,width,height,desynchronized=true,sparse=false,tiled=false){this.tiledPresentation=tiled;this.sparsePreview=sparse;this.immediatePreview=true;this.canvas=canvas;this.width=width;this.height=height;this.presentationHeld=false;this.viewTransform=null;this.historyPatches=new Map;this.historyOrder=[];this.historyReservedBytes=0;this.historyRejectedId=-1;const gl=canvas.getContext('webgl2',{alpha:!!tiled,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:true,desynchronized});if(!gl||!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL2 float render targets unavailable');this.gl=gl;this.tiles=new Map;this.surfaceStack=['default'];this.layered=false;this.previews=new Map;this.dirtyConfirmed=new Set;this.archiveIds=new Map;this.archivedThrough=-1;this.obsoleteFinished=0;this.images=new Map;this.maskKeys=new WeakMap;this.resources=[];this.uniforms=new Map;this.fence=null;this.pending=null;this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;this.pending?.reject(Error('GPU context lost; raw strokes remain exportable'));});this.deposit=this.program(B.glQuad,B.glDeposit);this.foundationDeposit=this.makeFoundationDeposit();this.live=this.program(B.glLiveVertex,B.glLive);this.foundationLive=this.program(S.glLiveVertex,S.glLive);this.foundationSweepPlain=this.program(S.glLiveVertex,S.glSweepPlain);this.solidLive=this.program(B.glLiveVertex,B.glSolidLive);this.display=this.program(S.glDisplayVertex,S.glDisplay);this.sweepDisplay=this.program(S.glDisplayVertex,S.glSweepDisplay);this.present=this.program(PRESENT_GL_VERTEX,PRESENT_GL_FRAGMENT);this.presentLinear=this.program(PRESENT_GL_VERTEX,PRESENT_GL_LINEAR);this.presentClamp=gl.createSampler();this.presentRepeat=gl.createSampler();for(const [sampler,wrap]of [[this.presentClamp,gl.CLAMP_TO_EDGE],[this.presentRepeat,gl.REPEAT]]){gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_S,wrap);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_T,wrap);}this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);this.buffer=gl.createBuffer();this.liveTarget=this.surface(this.width,this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.archiveTarget=this.surface(sparse?1:this.width,sparse?1:this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.referenceImage=this.surface(512,512,gl.RGBA8,gl.UNSIGNED_BYTE);gl.bindTexture(gl.TEXTURE_2D,this.referenceImage.t);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,512,gl.RGBA,gl.UNSIGNED_BYTE,makeReferencePattern());this.zeroStroke=this.surface(TILE,TILE,gl.RGBA32F,gl.FLOAT);this.zeroLayer=this.surface(TILE,TILE,gl.RGBA8,gl.UNSIGNED_BYTE);this.defaultImage=this.image(null);this.zeroLive=this.surface(1,1,this.gl.RGBA16F,this.gl.HALF_FLOAT);const attrs=gl.getContextAttributes();this.info={backend:'WebGL2',desynchronized:!!attrs.desynchronized,alpha:!!attrs.alpha,premultipliedAlpha:!!attrs.premultipliedAlpha,artworkAlpha:true,presentationOpaque:true,renderer:gl.getParameter(gl.RENDERER),hardwareVerified:false};this.presentationPyramid=new PresentationPyramid(this,PRESENT_GL_VERTEX);this.presentationPyramid.initialize();this.viewportCache=new ViewportCache(this);this.presentCurrent();}
+ makeFoundationDeposit(){
+  // Each canonical command uses six vec4 slots. Reserve 32 slots for
+  // parameters and samplers, and keep the 16-command portability path.
+  const gl=this.gl;
+  if(!gl.getExtension('EXT_float_blend')){
+   const slots=gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS);
+   for(const count of [64,32]){
+    if(!(slots>=6*count+32))continue;
+    try{
+     const program=this.program(S.glQuad,S.glDepositBatch(count));
+     this.strandBatch=count;
+     return program;
+    }catch(error){
+     if(gl.isContextLost())throw error;
+    }
+   }
+  }
+  return this.program(S.glQuad,S.glDeposit);
+ }
+ program(v,f){
+  const g=this.gl,p=g.createProgram();
+  try{
+   for(const [kind,src] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){
+    const shader=g.createShader(kind);
+    try{
+     g.shaderSource(shader,src);g.compileShader(shader);
+     if(!g.getShaderParameter(shader,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(shader));
+     g.attachShader(p,shader);
+    }finally{g.deleteShader(shader);}
+   }
+   g.linkProgram(p);
+   if(!g.getProgramParameter(p,g.LINK_STATUS))throw Error(g.getProgramInfoLog(p));
+   this.resources.push(['program',p]);return p;
+  }catch(error){g.deleteProgram(p);throw error;}
+ }
  surface(w,h,format,type,withDepth=false){const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texImage2D(g.TEXTURE_2D,0,format,w,h,0,g.RGBA,type,null);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);let depth=null;if(withDepth){depth=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,depth);}// RGBA8 tile pairs have identical dimensions and attachments. During
   // bulk seeding, validate the first pair and check GL errors after the batch.
   if((!this.bulkTiles||w!==TILE||h!==TILE||format!==g.RGBA8||withDepth||!this.bulkTiles.checked)&&
@@ -723,6 +787,35 @@ class WebGlBackend {
  clear(){for(const item of this.lowerCache?.values()??[])this.release(item.image);this.lowerCache?.clear();this.imageHistory?.clear();this.presentationPyramid.clear();for(const id of this.previews.keys())this.retirePreview(id);for(const id of [...this.historyPatches.keys()])this.historyRelease(id);for(const t of this.tiles.values()){for(const s of t.layer)this.release(s);if(t.stroke)for(const s of t.stroke)this.release(s);}this.tiles.clear();this.dirtyConfirmed.clear();this.archiveIds.clear();this.archivedThrough=-1;this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,this.liveTarget.f);this.gl.clearColor(0,0,0,0);this.gl.clear(this.gl.COLOR_BUFFER_BIT);}
  destroy(){this.imageHistory?.destroy();if(this.viewFence)this.gl.deleteSync(this.viewFence);if(this.fence)this.gl.deleteSync(this.fence);this.pending?.reject(Error('renderer destroyed'));this.pending=null;this.fence=null;this.viewportCache.destroy();this.presentationPyramid.destroy();this.clear();for(const s of this.images.values())this.release(s);this.release(this.liveTarget);this.release(this.archiveTarget);this.release(this.referenceImage);this.release(this.zeroLive);this.release(this.zeroStroke);this.release(this.zeroLayer);this.gl.deleteSampler(this.presentClamp);this.gl.deleteSampler(this.presentRepeat);for(const [_,p]of this.resources)this.gl.deleteProgram(p);this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.uniforms.clear();}
 }
+// One bounded staging buffer and one queue submission per group, including
+// clipped right/bottom tiles. The returned layer owns its bytes before unmap.
+export async function readGpuLayer(device,tiles,width,height){
+ const out=new Uint8ClampedArray(width*height*4);
+ if(!tiles.length)return out;
+ const batch=Math.min(32,tiles.length),bytes=TILE*TILE*4;
+ const buffer=device.createBuffer({size:batch*bytes,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+ try{
+  for(let at=0;at<tiles.length;at+=batch){
+   const n=Math.min(tiles.length-at,batch),encoder=device.createCommandEncoder();
+   for(let i=0;i<n;i++){
+    const tile=tiles[at+i];
+    encoder.copyTextureToBuffer({texture:tile.layer[tile.l]},{buffer,offset:i*bytes,bytesPerRow:TILE*4},[TILE,TILE]);
+   }
+   device.queue.submit([encoder.finish()]);
+   await buffer.mapAsync(GPUMapMode.READ,0,n*bytes);
+   const pixels=new Uint8Array(buffer.getMappedRange(0,n*bytes));
+   for(let i=0;i<n;i++){
+    const {x,y}=tiles[at+i],w=Math.min(TILE,width-x),h=Math.min(TILE,height-y);
+    for(let row=0;row<h;row++){
+     const start=i*bytes+row*TILE*4;
+     out.set(pixels.subarray(start,start+w*4),((row+y)*width+x)*4);
+    }
+   }
+   buffer.unmap();
+  }
+  return out;
+ }finally{buffer.destroy();}
+}
 class WebGpuBackend {
  // WebGPU resolves completion independently; WebGL fences are polled by the RAF loop.
  constructor(canvas,width,height,device,adapter,sparse=false,tiled=false){this.tiledPresentation=tiled;this.sparsePreview=sparse;this.immediatePreview=true;this.canvas=canvas;this.width=width;this.height=height;this.presentationHeld=false;this.historyPatches=new Map;this.historyOrder=[];this.historyReservedBytes=0;this.historyRejectedId=-1;this.historyRetired=null;this.historyRetirementPeak=0;this.device=device;this.adapter=adapter;this.tiles=new Map;this.surfaceStack=['default'];this.layered=false;this.previews=new Map;this.dirtyConfirmed=new Set;this.archiveIds=new Map;this.archivedThrough=-1;this.obsoleteFinished=0;this.images=new Map;this.maskKeys=new WeakMap;this.transient=[];this.error=null;this.device.lost.then(i=>{this.error=Error('GPU device lost: '+i.reason+'; raw strokes remain exportable');});this.device.addEventListener('uncapturederror',e=>{this.error=e.error;});this.info={backend:'WebGPU',adapter:adapter.info?.description??'unspecified',hardwareVerified:false,desynchronized:false,alpha:false,premultipliedAlpha:false,artworkAlpha:true,presentationOpaque:true};}
@@ -786,7 +879,11 @@ class WebGpuBackend {
   }finally{this.historyRetired=null;for(const texture of historyRetired)texture.destroy();}
  }
  async readViewport(){const d=this.device,w=this.width,h=this.height,stride=Math.ceil(w*4/256)*256,b=d.createBuffer({size:stride*h,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ}),e=d.createCommandEncoder();e.copyTextureToBuffer({texture:this.liveTarget},{buffer:b,bytesPerRow:stride},[w,h]);d.queue.submit([e.finish()]);await b.mapAsync(GPUMapMode.READ);const a=new Uint8Array(b.getMappedRange()),out=new Uint8ClampedArray(w*h*4),bgra=this.format.startsWith('bgra');for(let y=0;y<h;y++)for(let x=0;x<w;x++){const src=y*stride+x*4,dst=(y*w+x)*4;out[dst]=a[src+(bgra?2:0)];out[dst+1]=a[src+1];out[dst+2]=a[src+(bgra?0:2)];out[dst+3]=a[src+3];}b.unmap();b.destroy();return out;}
- async read(surfaceKey='default'){const d=this.device,out=new Uint8ClampedArray(this.width*this.height*4);for(const t of this.tiles.values()){if(t.surfaceKey!==surfaceKey)continue;const b=d.createBuffer({size:TILE*TILE*4,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});const e=d.createCommandEncoder();e.copyTextureToBuffer({texture:t.layer[t.l]},{buffer:b,bytesPerRow:TILE*4},[TILE,TILE]);d.queue.submit([e.finish()]);await b.mapAsync(GPUMapMode.READ);const a=new Uint8Array(b.getMappedRange());for(let y=0;y<TILE&&t.y+y<this.height;y++){const n=Math.min(TILE,this.width-t.x);out.set(a.subarray(y*TILE*4,(y*TILE+n)*4),((t.y+y)*this.width+t.x)*4);}b.unmap();b.destroy();}return out;}
+ async read(surfaceKey='default'){
+  const tiles=[];
+  for(const tile of this.tiles.values())if(tile.surfaceKey===surfaceKey)tiles.push(tile);
+  return readGpuLayer(this.device,tiles,this.width,this.height);
+ }
  async readTile(surfaceKey='default',key='0,0'){
   const tile=this.tiles.get(surfaceTileKey(surfaceKey,key));if(!tile)return null;
   const d=this.device,buffer=d.createBuffer({size:TILE*TILE*4,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});

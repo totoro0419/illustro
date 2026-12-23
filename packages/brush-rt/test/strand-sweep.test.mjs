@@ -90,7 +90,7 @@ test('bundle batches preserve every segment, float coordinates and final pending
  for(let i=0;i<80;i++)b.accept(sample(10+i,60+6*Math.sin(i/9),i*6,.35+.6*i/80));
  b.finish();
  const {preset,commands}=b.record();
- for(const [pass,size] of [['instances',256],['bounded',16],['bounded',64]]){
+ for(const [pass,size] of [['instances',256],['bounded',16],['bounded',32],['bounded',64]]){
   const d=new TileDocument(TILE,TILE);
   d.strandPass=pass;d.strandBatch=size;
   d.append(1,preset,commands);d.end(1,preset);

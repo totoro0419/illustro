@@ -7,6 +7,8 @@ export type WetBlock={key:number;input:WetInput;resume?:WetResume};
 type Page={
   area:Area;out:Uint8ClampedArray;source:Uint8ClampedArray;selection:Uint8Array|null;
   pool:Uint8Array|null;separate:boolean;left:number;top:number;right:number;bottom:number;
+  // Full painted extent for eviction, separate from this packet's damage.
+  saved?:Area;sent?:boolean;
 };
 
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
@@ -83,7 +85,7 @@ export class WetRaster {
         page.out.set(resume.pixels.subarray(4*i,4*(i+width)),4*j);
         if(resume.pool)page.pool!.set(resume.pool.subarray(i,i+width),j);
       }
-      expand(page,x,y);expand(page,x+width-1,y+height-1);
+      page.saved=resume.area;
     }
     this.pages.set(key,page);
   }
@@ -93,8 +95,9 @@ export class WetRaster {
   release(key:number):WetResume|null{
     const page=this.pages.get(key)!;
     this.pages.delete(key);
-    const {left:x,top:y,right,bottom,area}=page,width=right-x,height=bottom-y;
-    if(width<=0||height<=0)return null;
+    this.includeDamage(page);
+    if(!page.saved)return null;
+    const {area,saved:{x,y,width,height}}=page;
     const pixels=new Uint8ClampedArray(width*height*4),pool=page.pool?new Uint8Array(width*height):null;
     for(let row=0;row<height;row++){
       const i=row*width,j=(row+y-area.y)*area.width+x-area.x;
@@ -236,18 +239,36 @@ export class WetRaster {
     }
   }
 
+  private includeDamage(page:Page){
+    if(page.left>=page.right)return;
+    const {saved,left,top,right,bottom}=page;
+    const x=saved?Math.min(left,saved.x):left,y=saved?Math.min(top,saved.y):top;
+    page.saved={x,y,width:Math.max(right,saved?saved.x+saved.width:0)-x,
+      height:Math.max(bottom,saved?saved.y+saved.height:0)-y};
+  }
+
   // Wet edges are a display pass over maximum coverage, never input for
   // subsequent dabs. A loop crossing its own contour leaves no interior ring.
   private snapshot(page:Page):Patch{
-    const {area,pool,selection}=page,pixels=page.out.slice();
-    if(pool){
+    this.includeDamage(page);
+    // A newly loaded page seeds the receiver (including restored contours).
+    // Subsequent packets own only the rectangle whose output may differ.
+    const {area,pool,selection,saved}=page;
+    const crop=page.sent?{x:page.left,y:page.top,width:page.right-page.left,height:page.bottom-page.top}:area;
+    const pixels=crop===area?page.out.slice():new Uint8ClampedArray(crop.width*crop.height*4);
+    if(crop!==area)for(let row=0;row<crop.height;row++){
+      const start=((row+crop.y-area.y)*area.width+crop.x-area.x)*4;
+      pixels.set(page.out.subarray(start,start+crop.width*4),row*crop.width*4);
+    }
+    if(pool&&saved){
       const {edge,strength,pigment,grain,paperScale}=this.settings;
-      for(let y=page.top;y<page.bottom;y++){
-        let i=(y-area.y)*area.width+page.left-area.x;
-        for(let x=page.left;x<page.right;x++,i++){
+      const target=page.sent?crop:saved;
+      for(let y=target.y;y<target.y+target.height;y++){
+        let i=(y-area.y)*area.width+target.x-area.x;
+        for(let x=target.x;x<target.x+target.width;x++,i++){
           const depth=pool[i]!;
           if(!depth||depth>=92)continue;
-          const at=i*4,alpha=pixels[at+3]!/255;
+          const at=((y-crop.y)*crop.width+x-crop.x)*4,alpha=pixels[at+3]!/255;
           if(this.lock&&!alpha)continue;
           const amount=(1-Math.abs(depth-46)/46)*edge*strength*pigment*(selection?.[i]??255)/255*(1-grain*.5*paper(x,y,paperScale));
           const rest=alpha*(1-amount),sum=rest+amount;
@@ -257,7 +278,10 @@ export class WetRaster {
         }
       }
     }
-    return {area,pixels};
+    page.sent=true;
+    page.left=area.x+area.width;page.top=area.y+area.height;
+    page.right=area.x;page.bottom=area.y;
+    return {area:crop,pixels};
   }
   patches(){
     const result=Array.from(this.dirty,key=>this.snapshot(this.pages.get(key)!));

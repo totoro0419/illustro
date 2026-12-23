@@ -4,6 +4,7 @@ import {paintWet,type Area,type Point,type WetSettings} from './paint';
 import {startWetStream} from './run';
 import {wetPresets} from './presets';
 import {WetPath} from './dynamics';
+import {WetRaster} from './raster';
 
 const span=TILE*2;
 function source(area:Area){
@@ -45,6 +46,27 @@ async function compare(settings:WetSettings,points:Point[],width:number,height:n
 }
 
 describe('incremental wet strokes',()=>{
+  it('transfers only newly damaged pixels after the seed and retains the full wet contour',()=>{
+    const area={x:0,y:0,width:span,height:span},data=source(area);
+    const settings={...wetPresets[0]!.settings,size:16,color:[150,64,240]};
+    const raster=new WetRaster(settings,false,area,span),path=new WetPath(settings);
+    const points=Array.from({length:16},(_,i)=>({x:24+i*9,y:110+i,t:i*8}));
+    raster.add({key:0,input:data});
+    const output=data.destination.pixels.slice();
+    let bytes=0;
+    for(const [i,point] of points.entries()){
+      for(const batch of path.batches([point],i===points.length-1))for(const dab of batch.dabs)raster.stamp(dab);
+      const [patch]=raster.patches();
+      expect(patch).toBeDefined();
+      const {area:a,pixels}=patch!;
+      bytes+=pixels.byteLength;
+      for(let y=0;y<a.height;y++)output.set(pixels.subarray(y*a.width*4,(y+1)*a.width*4),((y+a.y)*span+a.x)*4);
+    }
+    const expected=paintWet({...data,settings,points,offset:{x:0,y:0},alphaLocked:false});
+    expect(output.every((n,i)=>n===expected.pixels[i])).toBe(true);
+    expect(bytes).toBeLessThan(2*output.byteLength);
+    expect(raster.release(0)!.area.width).toBeGreaterThan(130);
+  });
   it('matches the one-shot renderer through tile corners, masks and direction reversals',async()=>{
     const points=[{x:218,y:224,pressure:.15,t:0},{x:265,y:251,pressure:.72,t:20},
       {x:249,y:270,pressure:1,t:55},{x:230,y:232,pressure:.4,t:68}];
