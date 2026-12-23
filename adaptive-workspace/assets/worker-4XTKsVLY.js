@@ -52,7 +52,7 @@ vec4 compose(vec4 d,vec4 s,int mode){if(s.a<=0.)return d;
   if(mode==6)source=1.-(1.-source)*(1.-d.rgb);
   return vec4(floor(clamp(mix(d.rgb,source,s.a),0.,1.)*255.+.5)/255.,d.a);
  }if(mode==3){float a=floor(d.a*(1.-s.a)*255.+.5)/255.;return vec4(d.rgb,a);}vec3 sc=s.rgb/s.a,b=sc;if(mode==1)b=sc*d.rgb;else if(mode==2)b=1.-(1.-sc)*(1.-d.rgb);float a=s.a+d.a*(1.-s.a);vec3 c=((1.-s.a)*d.a*d.rgb+(1.-d.a)*s.a*sc+s.a*d.a*b)/max(a,.000001);vec4 q=floor(clamp(vec4(c,a),0.,1.)*255.+.5)/255.;return q.a==0.?vec4(0):q;}
-`;(e=>`#version 300 es
+`;`${P.slice(P.indexOf(`vec4 compose(`))}`,(e=>`#version 300 es
 precision highp float;precision highp int;
 uniform vec4 params[16],commands[${e*6}];uniform sampler2D src,layer,maskImage,grainImage;out vec4 result;
 ${P}
