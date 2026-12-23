@@ -23,3 +23,26 @@ test('drawing-worker restore applies Core tile clips and marks materialized hist
  await context.restoreProjection({entries:[{token:'cached',record,surfaceKey:'L',keys:['2,0'],cached:true}],cache:null,geometry:false});
  assert.equal(appends.length,0);assert.equal(session.hasRasterBase,false);
 });
+
+test('brush display swap needs the exact acknowledged inverse and an unchanged visibility epoch',()=>{
+ const file=readFileSync(new URL('../src/drawing.worker.mjs',import.meta.url),'utf8');
+ const start=file.indexOf('function historyComposite('),end=file.indexOf('async function restore(',start);
+ const backend={surfaceStack:[],surfaceStyles:new Map,dirtyConfirmed:new Set,overlayDirty:new Map,previews:new Map};
+ const sent=[],keys=new Set(['0,0']);
+ const context={renderer:{backend,previewStates:new Map,document:{jobs:[]}},coherentForPatch:()=>true,
+  unified:true,directGroups:false,pendingTiles:new Set,publishing:false,lastSent:1,acknowledged:1,
+  visibilityEpoch:2,stamp:null,formalGate:null,waiting:new Set,readyTickets:new Set,inkCandidate:null,
+  sink:{layers:new Map,retired:new Set,changed:new Set},latestView:null,serial:1,metrics:{publications:0},
+  setTimeout(){},checkReceipt(){},stats(){},postToHost:m=>sent.push(m)};
+ runInNewContext(file.slice(start,end),context);
+ for(const mode of ['wrong stroke','new epoch','correct']){
+  context.pendingTiles.clear();
+  context.inkEdge={keys,token:'8',undo:false,stack:backend.surfaceStack,styles:backend.surfaceStyles,displaySequence:1};
+  const submit=context.historyComposite([{id:mode==='wrong stroke'?9:8,direction:'undo'}],keys);
+  context.pendingTiles.add('0,0');
+  if(mode==='new epoch')context.visibilityEpoch++;
+  submit();
+  assert.equal(sent.length,mode==='correct'?1:0);
+ }
+ assert.equal(sent[0].pages[0].swap,true);assert.equal(context.pendingTiles.size,0);
+});

@@ -3598,9 +3598,15 @@ byId<HTMLButtonElement>('addLayer').onclick=()=>{if(!surface)return;if(surface.b
 
 byId<HTMLButtonElement>('addLayerPage').onclick=()=>byId<HTMLButtonElement>('addLayer').click();
 
+let historyPrepared=false;
 historyNavigation=new HistoryNavigation({
   admit:direction=>{transformPanel?.invalidate();const change=direction==='undo'?controller.undo():controller.redo();surface?.admitHistory(change);admittedHistoryChanges.push(change);},
-  prepare:async()=>{await surface?.prepareHistory();},apply:applyHistoryBatch,
+  // Keep collecting structural commands while their preparation runs.
+  // A worker ink batch takes ownership in the navigation call itself.
+  prepare:async()=>{
+    historyPrepared=!surface?.preparesInkInWorker||admittedHistoryChanges.some(c=>c.operations.some(op=>op.kind!=='brush.stroke'));
+    if(historyPrepared)await surface?.prepareHistory();
+  },apply:applyHistoryBatch,
   state:()=>{
     const pending=historyNavigation?.pending??false;
     if(historyPending!==pending){historyPending=pending;byId('studioTarget')?.setAttribute('aria-busy',String(pending));c06ClipboardUI?.refresh();}
@@ -3625,6 +3631,9 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
     const viewBefore=macroViews?.size?macroPresentationSignature():null;
     updateQa();
     const operations=changes.flatMap(change=>change.operations);
+    const inkOnly=operations.length>0&&operations.every(op=>op.kind==='brush.stroke');
+    if(!historyPrepared&&!inkOnly)await surface?.prepareHistory();
+    historyPrepared=false;
     if(operations.some(op=>['document.crop','document.canvas-resize','document.image-resize','document.history-restore'].includes(op.kind))){
       await reloadGeometryProjection();
     }else if(operations.some(op=>op.kind==='layer.delete'||op.kind==='layer.snapshot')){
@@ -3648,7 +3657,11 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
       }
     }
     undoCount+=changes.filter(c=>c.direction==='undo').length;redoCount+=changes.filter(c=>c.direction==='redo').length;
-    renderLayers();persistence.noteNavigation(controller.document);noteCheckpointOperations(changes.flatMap(c=>c.operations));
+    if(inkOnly&&previousLayerListDocument===controller.document&&!macroViews?.size){
+      if(wetResult&&!reuseWet(controller.document,controller.selectedLayer.id))wetResult=null;
+      syncHistoryBrush();scheduleLayerDrawingThumbnail();updateContextBar();
+    }else renderLayers();
+    persistence.noteNavigation(controller.document);noteCheckpointOperations(operations);
     const last=changes.at(-1)!;byId('status').textContent=last.direction==='undo'?'前の状態に戻しました。':'取り消した操作をやり直しました。';
   }catch(error){
     for(const change of [...changes,...admittedHistoryChanges.splice(0)].filter(change=>change.changed).reverse()){if(change.direction==='undo')controller.redo();else controller.undo();}if(controller.document.root.hasLayer(selectedBefore))controller.selectLayer(selectedBefore);

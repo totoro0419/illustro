@@ -24,3 +24,18 @@ it('retires all four replay tiles of a materialized block and preserves neighbou
     tiles:[{key:'1,0',pixels:new Uint8Array(128*128*4)}]});
   expect(packets[0]?.map(entry=>entry.keys)).toEqual([['2,1'],['0,0','1,1','2,1']]);
 });
+
+it('reuses a fill replay index only for the same immutable target revision',async()=>{
+  const s=Object.create(BrushSurface.prototype) as any;
+  Object.defineProperties(s,{busy:{value:false},backend:{value:"WebGL2"}});
+  let scans=0;
+  const doc={head:'b',root:{},currentRevision:{},rasterReplayPlan(){
+    scans++;return {operations:[],seededLayers:new Set(),followsGeometry:false};
+  }};
+  Object.assign(s,{controller:{document:doc,layers:[]},replayViews:new WeakMap(),replayViewCount:0,
+    syncLayerStack(){},onStateChanged(){},renderer:{},session:{async restore(){}},
+    changeBetween:()=>({from:'a',to:'b',surfaceId:'ink',delta:{next:[],previous:[]}})});
+  const visit=()=>s.restoreDocumentProjection(undefined,'a',[{}]);
+  await visit();await visit();expect(scans).toBe(1);
+  doc.currentRevision={};await visit();expect(scans).toBe(2);
+});

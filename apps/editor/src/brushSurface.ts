@@ -1788,6 +1788,7 @@ export class BrushSurface{
   }
   get canUndo(){return this.paintPending||this.handoff?.canUndo||this.controller.canUndo;}
   get canRedo(){return this.handoff?.canRedo||(!this.pendingBranch&&this.controller.canRedo);}
+  get preparesInkInWorker(){return this.renderer instanceof DrawingHost;}
   async prepareHistory(){await this.renderer?.prepareHistory();}
   resumeHistory(){this.renderer?.resumeHistory();}
   async settleStrokes(){await this.settleLogicalStrokes();await Promise.all(this.gpuFinishes.values());if(this.handoffFault)throw new Error(this.handoffFault);}
@@ -1919,7 +1920,10 @@ export class BrushSurface{
   async syncHistoryBatch(changes:readonly EditorHistoryChange[]){
     if(!changes.length)return;if(!this.session)throw new Error('Renderer is not initialized');if(this.pointer!==null||this.finishing||this.historySyncing)throw new Error('History is busy');
     this.historySyncing=true;this.onStateChanged();try{
-      this.syncLayerStack();const steps:import('@illustro/brush-rt').DerivedHistoryStep[]=[];
+      // Pure ink leaves stack, clipping, masks and styles untouched.
+      // A first stroke that materializes a layer still synchronizes it.
+      if(changes.some(c=>c.operations.some(op=>op.kind!=='brush.stroke')))this.syncLayerStack();
+      const steps:import('@illustro/brush-rt').DerivedHistoryStep[]=[];
       for(const change of changes){const operations=change.direction==='undo'?[...change.operations].reverse():change.operations;
         for(const operation of operations){if(operation.kind!=='brush.stroke')continue;steps.push({direction:change.direction,record:this.strokeRecord(operation),keys:this.runtimeKeys(operation),surfaceKey:this.surfaceForOperation(operation,change.direction==='undo'?change.fromRevision:change.toRevision)});}
       }if(!steps.length&&changes.every(change=>change.operations.length>0&&change.operations.every(op=>op.kind==='layer.metadata'||op.kind==='layer.add-raster')))return;
@@ -2282,6 +2286,10 @@ export class BrushSurface{
     this.gpuPaint=tiles.length>0;
     (this.renderer as unknown as Pick<CpuDrawingHost,'paintTiles'>).paintTiles(surfaceId,tiles,above,clear);
   }
+  // Revisit either side of a fill/transform without scanning the full
+  // history. Key by immutable revision identity, never by layer or index.
+  private replayViews=new WeakMap<object,{entries:ProjectedRecord[];needsSeed:boolean}>();
+  private replayViewCount=0;
   private paintIndex:{head:RevisionId;entries:ProjectedRecord[]}|null=null;
   async restoreDocumentProjection(cache?:ProjectionCache,from?:RevisionId,changes?:readonly EditorHistoryChange[],
       paint?:{base:RevisionId;surfaceId:string;tiles:Delta['next'];keepLive:boolean},verifiedEpoch?:string){
@@ -2293,12 +2301,14 @@ export class BrushSurface{
       // the previous replay index instead of walking the whole history.
       const prior=paint&&this.paintIndex?.head===paint.base?this.paintIndex.entries:null;
       this.paintIndex=null;
-      const plan=prior?null:this.controller.document.rasterReplayPlan();
+      const revision=changes?.length&&!cache&&!paint?this.controller.document.currentRevision:null;
+      const known=revision?this.replayViews.get(revision):undefined;
+      const plan=prior||known?null:this.controller.document.rasterReplayPlan();
       const root=this.controller.document.root;
       const geometry=!!plan?.followsGeometry;
-      const needsSeed=!!paint||geometry||this.controller.layers.some(layer=>plan?.seededLayers.has(layer.id));
+      const needsSeed=known?.needsSeed??(!!paint||geometry||this.controller.layers.some(layer=>plan?.seededLayers.has(layer.id)));
       ((this.renderer as any).proxy)?.setEnabled(!needsSeed);
-      const entries:ProjectedRecord[]=[];
+      const entries:ProjectedRecord[]=known?.entries??[];
       if(prior&&paint){
         const block=(key:string)=>{
           const [x,y]=key.split(',').map(Number);
@@ -2325,14 +2335,17 @@ export class BrushSurface{
       const batch=changes&&!cache&&this.backend!=='canvas2d'?this.historyPatch(changes,to):undefined;
       const patch=paint??batch??(tiles&&pair?{from,to,overlay:to===pair.to?pair.delta.overlay:undefined,surfaceId:pair.surfaceId,tiles:changed?tiles.filter(t=>changed.has(t.key)):tiles}
         :from&&!cache&&this.backend!=='canvas2d'?this.controller.document.rasterTransition(from,to):undefined);
+      // A full seed also needs the materialization plan, even if the
+      // adjacent pair has meanwhile been evicted.
+      const seedPlan=needsSeed&&!savedCache&&!patch?(plan??this.controller.document.rasterReplayPlan()):null;
       const baseGeometry:ProjectionCache|undefined=needsSeed&&!savedCache&&!patch
-        ?geometry
+        ?seedPlan?.followsGeometry
           ?{version:1,revisionId:this.controller.document.head,width:root.width,height:root.height,
             layers:this.controller.layers.map(layer=>({
               surfaceId:layer.surface.descriptor.surfaceId,pixels:this.controller.document.readBaseRasterPixels(layer.id)
             }))}
           :{version:2,revisionId:this.controller.document.head,width:root.width,height:root.height,tileSize:TILE,
-            layers:this.controller.layers.filter(layer=>plan?.seededLayers.has(layer.id)).map(layer=>({
+            layers:this.controller.layers.filter(layer=>seedPlan?.seededLayers.has(layer.id)).map(layer=>({
               surfaceId:layer.surface.descriptor.surfaceId,tiles:this.historySeed(layer.id)
             }))}
         :undefined;
@@ -2346,6 +2359,11 @@ export class BrushSurface{
       const resident=await (this.session as any).restore(entries.map(e=>({...e,cached:!!patch||exact||cachedKeys.has(e.operation.key)})),
         validCache,needsSeed,patch,verifiedKey,!!verifiedKey&&!!savedCache&&this.backend==='WebGL2');
       if(paint)this.paintIndex={head:to,entries};
+      if(revision&&patch&&!known&&entries.length<=4096&&entries.reduce((n,e)=>n+e.keys.length,0)<=16384){
+        if(this.replayViewCount>=2){this.replayViews=new WeakMap();this.replayViewCount=0;}
+        this.replayViewCount++;
+        this.replayViews.set(revision,{entries,needsSeed});
+      }
       this._projectionRestoreMode=resident===true||validCache?'cache':'replay-fallback';this._projectionCacheRevision=resident===true?to:validCache?.revisionId??null;
     }finally{
       this._projectionRestoreMs=performance.now()-started;if(!paint){this.historySyncing=false;this.onStateChanged();}
