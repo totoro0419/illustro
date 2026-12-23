@@ -123,7 +123,7 @@ export class CoreDocument{
     return captureCoreSnapshot({...state,revisions,redoIds},this.storeValue,revisionId);
   }
   persistenceBlockPayloads(snapshot:CorePersistenceSnapshotV1){return blockPayloadsForSnapshot(snapshot,this.storeValue);}
-  captureRecoveryPacket(handoff:PersistenceHandoff):CoreRecoveryPacketV1{return captureCoreRecoveryPacket(this.historyValue.snapshot(),this.storeValue,handoff);}
+  captureRecoveryPacket(handoff:PersistenceHandoff):CoreRecoveryPacketV1{return captureCoreRecoveryPacket(this.revision(handoff.resultRevisionId),this.storeValue,handoff);}
   *blockTransfers(state:CoreRecoveryPacketV1|CorePersistenceSnapshotV1){
     for(const block of state.blocks)yield this.storeValue.transferCopy(block.id as never);
   }

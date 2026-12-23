@@ -1,4 +1,4 @@
-import {ContiguousProtection} from './contiguousProtection';
+import {ContiguousProtection,protectionBatchSize,MAX_STROKE_BATCH} from './contiguousProtection';
 import {hasPixelData} from './pixelPresence';
 import {listWorks,getWork,getWorkThumbnail,storeWorkThumbnail,publishWork,updateWork,deleteWork,restoreWork,purgeWork,resetWorkLibrary,isWorkDeleted,lastWorkId,namedSnapshot,type WorkEntry} from './workLibrary';
 import {CoreDocument,mergeCoreRecovery,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from '@illustro/core';
@@ -139,7 +139,7 @@ async function handle(message:RequestMessage){
     case 'init':{
       const documentId=uuid(message.documentId,'document id'),writerEpochId=uuid(message.writerEpochId,'writer epoch'),snapshot=message.snapshot as CorePersistenceSnapshotV1,blocks=protectionInputs(message.blocks);
       if(snapshot?.schema!=='illustro.core.snapshot'||snapshot.schemaVersion!==1)throw new Error('invalid recovery base snapshot');
-      const path=sessionPath(documentId,writerEpochId);currentSession={documentId,writerEpochId,path};protectionProofs.delete(path);libraryWork=null;justInitializedRoot=null;
+      const path=sessionPath(documentId,writerEpochId);currentSession={documentId,writerEpochId,path};protectionProofs.clear();libraryWork=null;justInitializedRoot=null;
       const current=snapshot.revisions.find(revision=>revision.id===snapshot.snapshotRevisionId);
       if(!current||current.root.documentId!==documentId||!current.root.rootLayerIds.length)throw new Error('invalid work root');
       await writeBlocks(store,path,blocks);await putVerified(store,path+'/base.frame',await frameJson(snapshot));
@@ -150,15 +150,42 @@ async function handle(message:RequestMessage){
     }
     case 'protect':{
       const session=requireSession(message),packet=message.packet as CoreRecoveryPacketV1,blocks=protectionInputs(message.blocks),supported=new Set(stringArray(message.supportedAlgorithms,'supported algorithms'));
+      const prior=(message.prior??[]) as {packet:CoreRecoveryPacketV1;selectedLayerId:string;supportedAlgorithms:string[]}[];
+      if(!Array.isArray(prior)||prior.length>=MAX_STROKE_BATCH)throw Error('invalid protection batch size');
+      const entries=[...prior,{packet,selectedLayerId:uuid(message.selectedLayerId,'selected layer')}];
+      if(entries.length>1&&protectionBatchSize(entries)!==entries.length)throw Error('invalid protection batch order');
+      for(const item of prior){
+        uuid(item.selectedLayerId,'selected layer');
+        validateClosure(item.packet,[],new Set(stringArray(item.supportedAlgorithms,'supported algorithms')));
+      }
       validateClosure(packet,blocks,supported);await writeBlocks(store,session.path,blocks);
-      const seq=BigInt(packet.handoff.commitSequence),finalPath=session.path+'/commits/'+seq.toString().padStart(20,'0')+'.frame',bytes=await frameJson(packet),existing=await store.get(finalPath);
-      if(existing){if(!(await equalDigest(existing,bytes))){let valid=false;try{await unframeJson(existing);valid=true;}catch{}if(valid)throw new Error('duplicate recovery packet differs');await putVerified(store,finalPath,bytes);}}
-      else await putVerified(store,finalPath,bytes);
-      let proof=protectionProofs.get(session.path);if(!proof){proof=new ContiguousProtection<VerifiedHead>(seq===1n?0n:await scanProtected(store,session));protectionProofs.set(session.path,proof);}
-      const root=packet.replacementRoot??libraryWork;proof.verified(seq,{revisionId:packet.revision.id,selectedLayerId:uuid(message.selectedLayerId,'selected layer'),width:root?.width??0,height:root?.height??0});const protectedThrough=proof.through;
+      const seq=BigInt(packet.handoff.commitSequence);
+      let proof=protectionProofs.get(session.path);
+      if(!proof){
+        proof=new ContiguousProtection<VerifiedHead>(entries[0]!.packet.handoff.commitSequence==='1'?0n:await scanProtected(store,session));
+        protectionProofs.set(session.path,proof);
+      }
+      // Independent files may finish out of order. Never advance the public
+      // head until every frame in this contiguous group has been read back.
+      await verifiedBatches(entries,item=>item.packet.handoff.commitSequence,async item=>{
+        const finalPath=session.path+'/commits/'+item.packet.handoff.commitSequence.padStart(20,'0')+'.frame';
+        const bytes=await frameJson(item.packet),existing=await store.get(finalPath);
+        if(existing){
+          if(await equalDigest(existing,bytes))return;
+          let valid=false;try{await unframeJson(existing);valid=true;}catch{}
+          if(valid)throw new Error('duplicate recovery packet differs');
+        }
+        await putVerified(store,finalPath,bytes);
+      });
+      for(const item of entries){
+        const root=item.packet.replacementRoot??libraryWork;
+        proof.verified(BigInt(item.packet.handoff.commitSequence),{revisionId:item.packet.revision.id,
+          selectedLayerId:item.selectedLayerId,width:root?.width??0,height:root?.height??0});
+      }
+      const protectedThrough=proof.through;
       if(proof.value){await writeHead(store,session,proof.value.revisionId);if(libraryWork)await publishCurrent({...proof.value,protectedThrough:protectedThrough.toString(),updatedAt:Date.now(),...(packet.revision.id===proof.value.revisionId?{previewLayers:parsePreviewLayers(message.previewLayers),...(typeof message.name==='string'?{name:message.name}:{})}:{})});}
       await touchMeta(store,session,undefined,packet.revision.id===proof.value?.revisionId&&typeof message.name==='string'?message.name:undefined);
-      reply(message.id,true,{documentId:session.documentId,sequence:seq.toString(),protectedThrough:protectedThrough.toString(),backend:store.mode,storage:await storageInfo()});break;
+      reply(message.id,true,{documentId:session.documentId,sequence:seq.toString(),protectedThrough:protectedThrough.toString(),backend:store.mode,storage:protectionStorageInfo()});break;
     }
     case 'set-head':{
       const session=requireSession(message),revisionId=uuid(message.revisionId,'revision id');await writeHead(store,session,revisionId);await touchMeta(store,session,undefined,typeof message.name==='string'?message.name:undefined);
@@ -737,6 +764,18 @@ function protectionInputs(value:unknown,share=false){
 }
 function preservedSections(value:unknown):{manifestExtras:Readonly<Record<string,unknown>>;sections:PortableSectionInput[]}{if(!value||typeof value!=='object')return {manifestExtras:{},sections:[]};const x=value as {manifestExtras?:unknown;optionalSections?:unknown},manifestExtras=x.manifestExtras&&typeof x.manifestExtras==='object'&&!Array.isArray(x.manifestExtras)?x.manifestExtras as Record<string,unknown>:{},sections:PortableSectionInput[]=[];
   if(Array.isArray(x.optionalSections))for(const item of x.optionalSections){if(!item||typeof item!=='object')continue;const s=item as {id?:unknown;type?:unknown;required?:unknown;codec?:unknown;bytes?:unknown;descriptorExtras?:unknown};const descriptorExtras=s.descriptorExtras&&typeof s.descriptorExtras==='object'?s.descriptorExtras as Record<string,unknown>:undefined;sections.push({id:String(s.id??''),type:String(s.type??''),required:false,codec:'none',bytes:uint8(s.bytes,'optional bytes'),...(descriptorExtras?{descriptorExtras}:{})});}return {manifestExtras,sections};}
+// Capacity is advisory. A slow quota estimate must never hold up a
+// verified commit. Refresh in the background and bound outstanding queries.
+let pendingEstimate=false,nextEstimate=0,latestEstimate:Awaited<ReturnType<typeof storageInfo>>|undefined;
+function protectionStorageInfo(){
+  if(!pendingEstimate&&performance.now()>=nextEstimate){
+    pendingEstimate=true;
+    void storageInfo().then(value=>{latestEstimate=value;},()=>{}).finally(()=>{
+      nextEstimate=performance.now()+10_000;pendingEstimate=false;
+    });
+  }
+  return latestEstimate;
+}
 async function storageInfo(){const storage=(navigator as unknown as {storage?:{persisted?:()=>Promise<boolean>;estimate?:()=>Promise<{usage?:number;quota?:number}>}}).storage;let persisted:boolean|null=null,usage:number|null=null,quota:number|null=null;try{persisted=storage?.persisted?await storage.persisted():null;}catch{}try{const estimate=storage?.estimate?await storage.estimate():null;usage=estimate?.usage??null;quota=estimate?.quota??null;}catch{}return {persisted,usage,quota};}
 function split(path:string){const parts=path.split('/').filter(Boolean);if(parts.some(x=>x==='.'||x==='..'||!/^[A-Za-z0-9._:-]+$/.test(x)))throw new Error('invalid working path');return parts;}
 function uint8(value:unknown,name:string){if(value instanceof Uint8Array)return value;throw new Error('invalid '+name);}

@@ -282,8 +282,8 @@ export type CoreRecoveryPacketV1=Readonly<{
   layerComps?:readonly LayerComp[];
 }>;
 
-export function captureCoreRecoveryPacket(history:RevisionHistoryState<DocumentRoot>,store:CanonicalTileStore,handoff:PersistenceHandoff):CoreRecoveryPacketV1{
-  const revision=history.revisions.find(item=>item.id===handoff.resultRevisionId);if(!revision||!revision.command||!revision.commitStamp)throw new Error('recovery revision missing');
+export function captureCoreRecoveryPacket(revision:Revision<DocumentRoot>,store:CanonicalTileStore,handoff:PersistenceHandoff):CoreRecoveryPacketV1{
+  if(revision.id!==handoff.resultRevisionId||!revision.command||!revision.commitStamp)throw new Error('recovery revision missing');
   if(revision.commitStamp.writerEpochId!==handoff.commitStamp.writerEpochId||revision.commitStamp.commitSequence!==handoff.commitStamp.commitSequence)throw new Error('recovery handoff stamp mismatch');
   if(revision.parentIds.length!==handoff.parentRevisionIds.length||revision.parentIds.some((id,i)=>id!==handoff.parentRevisionIds[i]))throw new Error('recovery parent mismatch');
   const layerStates:RecoveryLayerState[]=[],layerStateIds=new Set<string>(),tileChanges:RecoveryTileChange[]=[];let structural=false,geometry=false;
@@ -300,7 +300,7 @@ export function captureCoreRecoveryPacket(history:RevisionHistoryState<DocumentR
       if(operation.kind==='layer.add-raster')structural=true;
     }else if(operation.kind==='brush.stroke'){
       for(const footprint of operation.dirtyFootprint){const key=`${footprint.tileX},${footprint.tileY}`,value=layer.surface.tiles.get(key);if(!value)throw new Error('recovery brush tile missing');
-        const mutation=[...value.mutations].reverse().find(item=>operationKeyText(item.operationKey)===operationKeyText(operation.key));if(!mutation)throw new Error('recovery brush mutation missing');
+        const mutation=value.mutations.findLast(item=>item.operationKey.transactionId===operation.key.transactionId&&item.operationKey.operationOrdinal===operation.key.operationOrdinal);if(!mutation)throw new Error('recovery brush mutation missing');
         tileChanges.push(Object.freeze({mode:'append-mutation' as const,layerId,key,mutation}));}
     }else if(operation.kind==='raster.strict-delta'||operation.kind==='layer.snapshot'){
       for(const footprint of operation.dirtyFootprint){const key=`${footprint.tileX},${footprint.tileY}`,value=layer.surface.tiles.get(key);if(!value?.baseBlockId||value.mutations.some(mutation=>mutation.operationKey.transactionId!==operation.key.transactionId||

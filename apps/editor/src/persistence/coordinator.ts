@@ -8,6 +8,7 @@ import {cloneProjectionTiles} from './projectionTransfer';
 import {exactBlobBuffer,writeNativeChunks} from './blobBuffer';
 import {needsUnloadWarning} from './unloadGuard';
 import {fingerprintOwnedBytes,fingerprintFileChunks} from './chunkFingerprint';
+import {protectionBatchSize} from './contiguousProtection';
 import {NavigationBarrier} from './navigationBarrier';
 import type {SelectionRect} from '../strokeSelection';
 
@@ -88,7 +89,7 @@ export class PersistenceCoordinator{
         revisionId,name:document.root.name,width:document.root.width,height:document.root.height,
         selectedLayerId:this.controller?.selectedLayerId,previewLayers:previewLayersFor(document,revisionId),
       });
-    }).catch(error=>this.patch({storageError:message(error)})).finally(()=>{
+    }).catch(error=>{this.patch({storageError:message(error)});this.scheduleRetry();}).finally(()=>{
       this.navigationPending--;
       this.patch({protectionPending:this.queue.length>0||this.navigationPending>0||this.activeDrain!==null});
     });
@@ -144,15 +145,37 @@ export class PersistenceCoordinator{
   async storeThumbnail(documentId:string,revisionId:string,thumbnail:Blob){await this.request('library-thumbnail',{documentId,revisionId,thumbnail});}
   async barrier(){await this.flushPrepared();await this.request('flush',{});if(this.stateValue.storageError)throw new Error(this.stateValue.storageError);}
   private storageFailures=0;
+  private retryTimer:number|null=null;
+  private retryDelay=500;
+  private cancelRetry(){
+    if(this.retryTimer!==null)clearTimeout(this.retryTimer);
+    this.retryTimer=null;
+  }
+  private scheduleRetry(){
+    if(this.retryTimer!==null||this.destroyed||this.workerFailure||!this.controller)return;
+    const owner=this.controller.document;
+    this.retryTimer=window.setTimeout(()=>{
+      this.retryTimer=null;
+      if(this.destroyed||owner!==this.controller?.document||!this.stateValue.storageError)return;
+      void this.retry().catch(()=>this.scheduleRetry());
+    },this.retryDelay);
+    this.retryDelay=Math.min(60_000,this.retryDelay*2);
+  }
   async retry(){
     this.cancelIdle();
-    const failures=this.storageFailures;
+    const failures=this.storageFailures,owner=this.controller;
     await this.drain();
+    if(owner!==this.controller||this.destroyed)return;
     if(this.queue.length||failures!==this.storageFailures)throw new Error(this.stateValue.storageError??'保存に失敗しました。');
     if(this.controller){
       const d=this.controller.document,revisionId=d.head;
-      await this.request('set-head',{revisionId,name:d.root.name,width:d.root.width,height:d.root.height,previewLayers:previewLayersFor(d,revisionId)});
-      if(d!==this.controller.document||revisionId!==d.head||this.queue.length||failures!==this.storageFailures)
+      try{
+        await this.request('set-head',{revisionId,selectedLayerId:this.controller.selectedLayerId,name:d.root.name,width:d.root.width,height:d.root.height,previewLayers:previewLayersFor(d,revisionId)});
+      }catch(error){
+        if(owner===this.controller&&!this.destroyed){this.patch({storageError:message(error)});this.scheduleRetry();}
+        throw error;
+      }
+      if(owner!==this.controller||d!==this.controller.document||revisionId!==d.head||this.queue.length||failures!==this.storageFailures)
         throw new Error('作品の状態が変わりました。保存状況を確認してください。');
     }
     this.patch({storageError:null});
@@ -249,27 +272,39 @@ export class PersistenceCoordinator{
     try{const estimate=storage?.estimate?await storage.estimate():null;usage=estimate?.usage??null;quota=estimate?.quota??null;}catch{}
     this.patch({storagePersisted:persisted,storageUsage:usage,storageQuota:quota});return {persisted,usage,quota};
   }
-  destroy(){this.destroyed=true;this.cancelIdle();this.failWorker(new Error('作品の保護処理が終了しました。'));this.worker.terminate();removeEventListener('online',this.onlineState);removeEventListener('offline',this.onlineState);removeEventListener('beforeunload',this.beforeUnload);document.removeEventListener('visibilitychange',this.visibility,{capture:true});removeEventListener('pagehide',this.pagehide,{capture:true});}
-  private schedule(){if(this.idleHandle!==null||this.activeDrain)return;const idle=(window as unknown as {requestIdleCallback?:(fn:()=>void,o?:{timeout:number})=>number}).requestIdleCallback;if(idle)this.idleHandle=idle(()=>{this.idleHandle=null;void this.drain();},{timeout:120});else this.idleHandle=window.setTimeout(()=>{this.idleHandle=null;void this.drain();},60);}
+  destroy(){this.destroyed=true;this.cancelRetry();this.cancelIdle();this.failWorker(new Error('作品の保護処理が終了しました。'));this.worker.terminate();removeEventListener('online',this.onlineState);removeEventListener('offline',this.onlineState);removeEventListener('beforeunload',this.beforeUnload);document.removeEventListener('visibilitychange',this.visibility,{capture:true});removeEventListener('pagehide',this.pagehide,{capture:true});}
+  private schedule(){if(this.idleHandle!==null||this.activeDrain||this.retryTimer!==null)return;const idle=(window as unknown as {requestIdleCallback?:(fn:()=>void,o?:{timeout:number})=>number}).requestIdleCallback;if(idle)this.idleHandle=idle(()=>{this.idleHandle=null;void this.drain();},{timeout:120});else this.idleHandle=window.setTimeout(()=>{this.idleHandle=null;void this.drain();},60);}
   private cancelIdle(){if(this.idleHandle===null)return;const cancel=(window as unknown as {cancelIdleCallback?:(id:number)=>void}).cancelIdleCallback;if(cancel)cancel(this.idleHandle);else clearTimeout(this.idleHandle);this.idleHandle=null;}
   private async drain(){
     if(this.activeDrain)return this.activeDrain;
-    const run=(async()=>{try{while(this.queue.length){const item=this.queue[0]!,failures=this.storageFailures;
-      // Keep the immutable revision references in the retry queue. Materialize
-      // transferable bytes only once, on admission to the storage worker.
-      try{
-        const {blocks,transfer:transfers}=await prepareBlocks(item.document,item.packet);
-        const result=await this.request('protect',{selectedLayerId:item.selectedLayerId,name:item.name,packet:item.packet,blocks,supportedAlgorithms:item.supportedAlgorithms,previewLayers:item.previewLayers},transfers);
-        const sequence=String(item.packet.handoff.commitSequence);
-        if(result.documentId!==item.document.root.documentId||result.sequence!==sequence||
-           BigInt(result.protectedThrough)<BigInt(sequence)||this.queue[0]!==item)
-          throw Error('保存した作品と編集順を確認できません。');
-        this.queue.shift();
-        this.applyStorage(result.storage);
-        this.patch({protectedThrough:String(result.protectedThrough),backend:String(result.backend??this.stateValue.backend),
-          lastProtectionTime:Date.now(),...(failures===this.storageFailures?{storageError:null}:{})});
+    const run=(async()=>{
+      while(this.queue.length){
+        const count=protectionBatchSize(this.queue),item=this.queue[count-1]!,failures=this.storageFailures;
+        // Only block-free strokes can precede the final item. Retry references
+        // stay in the queue until the worker verifies the complete prefix.
+        try{
+          const prior=this.queue.slice(0,count-1).map(({packet,selectedLayerId,supportedAlgorithms})=>
+            ({packet,selectedLayerId,supportedAlgorithms}));
+          const {blocks,transfer}=await prepareBlocks(item.document,item.packet);
+          const result=await this.request('protect',{prior,selectedLayerId:item.selectedLayerId,name:item.name,
+            packet:item.packet,blocks,supportedAlgorithms:item.supportedAlgorithms,previewLayers:item.previewLayers},transfer);
+          const sequence=item.packet.handoff.commitSequence;
+          if(result.documentId!==item.document.root.documentId||result.sequence!==sequence||
+             result.protectedThrough!==sequence||this.queue[count-1]!==item)
+            throw Error('保存した作品と編集順を確認できません。');
+          this.queue.splice(0,count);
+          const storage=result.storage;
+          this.patch({protectedThrough:sequence,backend:String(result.backend??this.stateValue.backend),
+            ...(storage?{storageUsage:storage.usage,storagePersisted:storage.persisted,storageQuota:storage.quota}:{}),
+            queueLength:this.queue.length,protectionPending:this.queue.length>0,lastProtectionTime:Date.now(),
+            ...(failures===this.storageFailures?{storageError:null}:{})});
+        }catch(error){
+          this.patch({storageError:message(error),protectionPending:true,queueLength:this.queue.length});
+          this.scheduleRetry();
+          break;
+        }
       }
-      catch(error){this.patch({storageError:message(error),protectionPending:true});break;}this.patch({queueLength:this.queue.length,protectionPending:this.queue.length>0});}}finally{this.patch({queueLength:this.queue.length,protectionPending:this.queue.length>0});}})();
+    })();
     this.activeDrain=run;try{await run;}finally{if(this.activeDrain===run)this.activeDrain=null;if(this.queue.length&&!this.stateValue.storageError)this.schedule();}
   }
   private request(type:string,payload:Record<string,unknown>,transfer:Transferable[]=[]){
@@ -290,6 +325,7 @@ export class PersistenceCoordinator{
   }
   private patch(patch:Partial<PersistenceState>){
     if(patch.storageError)this.storageFailures++;
+    if(patch.storageError===null){this.cancelRetry();this.retryDelay=500;}
     const next={...this.stateValue,...patch,offline:!navigator.onLine};if(this.navigationPending>0)next.protectionPending=true;
     next.dirty=next.savedRevision===null?true:next.currentRevision!==next.savedRevision;
     this.stateValue=Object.freeze(next);this.onChange(this.stateValue);
