@@ -1,15 +1,24 @@
 /** C06 bounded asynchronous mask jobs. The input thread never waits for pixel loops. */
-import {rasterizeSelection,combineSelection,featherMask,growOrShrink,selectionBorder,brushSelection,type SelectionBrushPoint,type SelectionBrushSettings,type SelectionShape,type MaskData,type CombineMode} from './mask';
+import {boundsOfSelection,rasterizeSelection,combineSelection,featherMask,growOrShrink,selectionBorder,brushSelection,type SelectionBrushPoint,type SelectionBrushSettings,type SelectionShape,type MaskData,type CombineMode} from './mask';
 import {selectFromPixels,type AnalyzeOptions} from './autoSelect';
 import type {SelectionBrushPreviewRaster} from './brushPreview';
-type Reply=Readonly<{id:number;ok:boolean;alpha?:Uint8Array;preview?:SelectionBrushPreviewRaster;error?:string}>;
+type Reply=Readonly<{id:number;ok:boolean;alpha?:Uint8Array;bounds?:ReturnType<typeof boundsOfSelection>;preview?:SelectionBrushPreviewRaster;error?:string}>;
 export class MaskRasterWorker{
   private worker:Worker|null=null;
   private nextId=0;
   private pending=new Map<number,{resolve:(value:MaskData)=>void;reject:(reason:Error)=>void;width:number;height:number}>();
   private previews=new Map<number,{resolve:(value:SelectionBrushPreviewRaster)=>void;reject:(reason:Error)=>void}>();
   private liveKey:string|null=null;
-  constructor(){
+  // One-shot metadata for a newly transferred, unmodified mask.
+  private measured=new WeakMap<MaskData,ReturnType<typeof boundsOfSelection>>();
+  takeBounds(mask:MaskData){
+    if(!this.measured.has(mask))return boundsOfSelection(mask);
+    const bounds=this.measured.get(mask)??null;this.measured.delete(mask);return bounds;
+  }
+  private started=false;
+  private start(){
+    if(this.started)return;
+    this.started=true;
     try{
       this.worker=new Worker(new URL('./mask.worker.ts',import.meta.url),{type:'module'});
       this.worker.onmessage=(event:MessageEvent<Reply>)=>{
@@ -24,8 +33,11 @@ export class MaskRasterWorker{
         const item=this.pending.get(message.id);
         if(!item)return;
         this.pending.delete(message.id);
-        if(message.ok&&message.alpha?.length===item.width*item.height)
-          item.resolve({width:item.width,height:item.height,alpha:message.alpha});
+        if(message.ok&&message.alpha?.length===item.width*item.height){
+          const mask={width:item.width,height:item.height,alpha:message.alpha};
+          if(message.bounds!==undefined)this.measured.set(mask,message.bounds);
+          item.resolve(mask);
+        }
         else item.reject(Error(message.error??'選択範囲を生成できませんでした。'));
       };
       this.worker.onerror=event=>{
@@ -40,6 +52,7 @@ export class MaskRasterWorker{
     shape?:SelectionShape;mode?:CombineMode;previous?:MaskData|null;radius?:number;
     brushPoints?:readonly SelectionBrushPoint[];brushSettings?:SelectionBrushSettings
   }):Promise<MaskData>{
+    this.start();
     if(!this.worker){
       return Promise.resolve().then(()=>{
         const old=params.previous??null;
@@ -59,7 +72,7 @@ export class MaskRasterWorker{
         return combineSelection(old,rasterizeSelection(params.shape,width,height),params.mode??'replace');
       });
     }
-    const id=++this.nextId,old=params.previous?.alpha.slice()??null;
+    const id=++this.nextId,old=action==='shape'&&params.mode==='replace'?null:params.previous?.alpha.slice()??null;
     const request={id,action,width,height,...(params.shape?{shape:params.shape}:{}),
       ...(params.mode?{mode:params.mode}:{}),...(params.radius!==undefined?{radius:params.radius}:{}),
       ...(params.brushPoints?{brushPoints:params.brushPoints}:{}),
@@ -82,8 +95,9 @@ export class MaskRasterWorker{
   brush(previous:MaskData|null,width:number,height:number,points:readonly SelectionBrushPoint[],settings:SelectionBrushSettings){
     return this.execute(width,height,'brush',{previous,brushPoints:points,brushSettings:settings});
   }
-  get supportsBrushPreview(){return this.worker!==null;}
+  get supportsBrushPreview(){this.start();return this.worker!==null;}
   brushPreview(liveKey:string,previous:MaskData|null,width:number,height:number,points:readonly SelectionBrushPoint[],settings:SelectionBrushSettings){
+    this.start();
     if(!this.worker)return Promise.reject(Error('選択ブラシの途中計算を使えません。'));
     const id=++this.nextId,initialize=this.liveKey!==liveKey;
     return new Promise<SelectionBrushPreviewRaster>((resolve,reject)=>{
@@ -103,6 +117,7 @@ export class MaskRasterWorker{
   analyze(pixels:Uint8ClampedArray,options:AnalyzeOptions):Promise<MaskData>{
     if(pixels.length!==options.width*options.height*4)
       return Promise.reject(Error('選択に必要な画素が不足しています。'));
+    this.start();
     if(!this.worker)return Promise.resolve().then(()=>selectFromPixels(pixels,options));
     const id=++this.nextId,transfer=new Uint8ClampedArray(pixels);
     return new Promise((resolve,reject)=>{
@@ -114,6 +129,7 @@ export class MaskRasterWorker{
     });
   }
   destroy(){
+    this.started=true;
     this.worker?.terminate();this.worker=null;
     for(const pending of this.pending.values())pending.reject(Error('選択範囲の処理を中止しました。'));
     this.pending.clear();

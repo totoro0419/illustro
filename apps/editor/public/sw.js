@@ -32,10 +32,21 @@ self.addEventListener('install',event=>{
     }catch(error){
       throw error;
     }
-    await Promise.all([...urls].map(async url=>{
-      if(url===scopeUrl||url===indexUrl||url===manifestUrl)return;
-      const asset=await fetch(url,{cache:'reload'});if(!asset.ok)throw new Error('M05 offline asset fetch failed: '+url);await cache.put(url,asset);
-    }));
+    // Only content-addressed build outputs can be borrowed across
+    // versions. Never match another preview's cache or an unhashed shell.
+    const previous=(await caches.keys()).filter(key=>key.startsWith(CACHE_PREFIX)&&key!==CACHE_NAME).at(-1);
+    const prior=previous?await caches.open(previous):null;
+    const pending=[...urls].filter(url=>url!==scopeUrl&&url!==indexUrl&&url!==manifestUrl);
+    const next=async()=>{
+      for(let url;(url=pending.pop());){
+        const hashed=/^(?:assets\/[^/]+-[\w-]{8,}\.[^/]+|brushes-[0-9a-f]{12}\.webp)$/.test(url.slice(scopeUrl.length));
+        const cached=hashed&&prior?await prior.match(url):null;
+        const asset=cached?.ok?cached:await fetch(url,{cache:'reload'});
+        if(!asset.ok)throw new Error('M05 offline asset fetch failed: '+url);
+        await cache.put(url,asset);
+      }
+    };
+    await Promise.all(Array.from({length:6},next));
     await self.skipWaiting();
   })());
 });

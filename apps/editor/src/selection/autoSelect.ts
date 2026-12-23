@@ -1,6 +1,7 @@
 /** C06 pixel-derived selection. Transparent pixels are never treated as white. */
 import type {MaskData} from './mask';
-import {buildRegions} from '../fill/pixels';
+import {fillBoundaries} from '../fill/pixels';
+import {spans} from '../fill/spans';
 export type AnalyzeOptions=Readonly<{
   action:'color'|'brightness'|'alpha'|'lineRegion';
   width:number;height:number;seedX:number;seedY:number;
@@ -14,10 +15,11 @@ export function selectFromPixels(pixels:Uint8ClampedArray|Uint8Array,options:Ana
   const x=Math.max(0,Math.min(width-1,Math.floor(options.seedX))),
     y=Math.max(0,Math.min(height-1,Math.floor(options.seedY))),seed=y*width+x;
   if(action==='lineRegion'){
-    const graph=buildRegions(new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength),width,height,tolerance,0,[]);
-    const id=graph.labels[seed]??0;
-    if(!id||graph.external[id])throw Error('閉じた領域がありません。線の上や隙間のある領域を避けてください。');
-    for(let i=0;i<n;i++)if(graph.labels[i]===id)alpha[i]=255;
+    // Same boundaries and four-neighbour rule as fill. Only the island
+    // under the seed matters, so no labels or topology for other islands.
+    const {walls}=fillBoundaries(new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength),width,height,tolerance,0,[]);
+    if(walls[seed]||spans(width,height,seed,i=>!walls[i]&&!alpha[i],i=>{alpha[i]=255;}))
+      throw Error('閉じた領域がありません。線の上や隙間のある領域を避けてください。');
     return {width,height,alpha};
   }
   const s=seed*4,target=[pixels[s]!,pixels[s+1]!,pixels[s+2]!,pixels[s+3]!];
@@ -43,21 +45,9 @@ export function selectFromPixels(pixels:Uint8ClampedArray|Uint8Array,options:Ana
     for(let i=0;i<n;i++)alpha[i]=match(i);
     return {width,height,alpha};
   }
-  const checked=new Uint8Array(n),queue=new Uint32Array(n);
-  let front=0,back=1;queue[0]=seed;checked[seed]=1;
-  while(front<back){
-    const current=queue[front++]!,weight=match(current);
-    if(!weight)continue;
-    alpha[current]=weight;
-    const px=current%width,py=Math.floor(current/width);
-    const add=(i:number)=>{
-      if(checked[i])return;
-      checked[i]=1;queue[back++]=i;
-    };
-    if(px>0)add(current-1);
-    if(px<width-1)add(current+1);
-    if(py>0)add(current-width);
-    if(py<height-1)add(current+width);
-  }
+  // The resulting weights also mark visited pixels. Queue adjacent runs,
+  // not one integer and one visited byte for every canvas pixel.
+  let weight=0;
+  spans(width,height,seed,i=>!alpha[i]&&(weight=match(i))>0,i=>{alpha[i]=weight;});
   return {width,height,alpha};
 }

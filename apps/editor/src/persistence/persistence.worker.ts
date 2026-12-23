@@ -2,7 +2,7 @@ import {ContiguousProtection,protectionBatchSize,MAX_STROKE_BATCH} from './conti
 import {hasPixelData} from './pixelPresence';
 import {listWorks,getWork,getWorkThumbnail,storeWorkThumbnail,publishWork,updateWork,deleteWork,restoreWork,purgeWork,resetWorkLibrary,isWorkDeleted,lastWorkId,namedSnapshot,type WorkEntry} from './workLibrary';
 import {CoreDocument,mergeCoreRecovery,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from '@illustro/core';
-import {decodeIllustroFile,type PortableSectionInput} from './format';
+import {decodeIllustroFile,M05_PORTABLE_LIMITS,type PortableSectionInput} from './format';
 import {makeEditorState,readEditorState} from './editorState';
 import {appendPortableCapabilitySections,encodeVerifiedPortableFile,isPngPreview,KNOWN_REQUIRED_TYPES} from './portable';
 import {clampSelectionRect,type SelectionRect} from '../strokeSelection';
@@ -20,7 +20,10 @@ type ProjectionCache=Readonly<{version:1;revisionId:string;width:number;height:n
 
 const out=self as unknown as {postMessage:(value:unknown,transfer?:Transferable[])=>void};
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
-const FRAME_MAGIC=encoder.encode('ILJRNL01'),FRAME_HEADER=12,FRAME_HASH=32;
+const FRAME_MAGIC=encoder.encode('ILJRNL01'),FRAME_HEADER=12,FRAME_HASH=32,FRAME_LIMIT=64*1024*1024;
+const PART_CHARS=4*1024*1024;
+const BASE_PARTS='illustro.recovery-base-parts.v1';
+type BaseParts={schema:typeof BASE_PARTS;documentId:string;writerEpochId:string;snapshotRevisionId:string;name:string;generation:string;hashes:string[]};
 let storePromise:Promise<WorkingStore>|null=null,currentSession:Session|null=null,serial=Promise.resolve();
 let libraryWork:WorkEntry|null=null;
 let previewTask:PreviewTask|null=null;
@@ -142,11 +145,15 @@ async function handle(message:RequestMessage){
       const path=sessionPath(documentId,writerEpochId);currentSession={documentId,writerEpochId,path};protectionProofs.clear();libraryWork=null;justInitializedRoot=null;
       const current=snapshot.revisions.find(revision=>revision.id===snapshot.snapshotRevisionId);
       if(!current||current.root.documentId!==documentId||!current.root.rootLayerIds.length)throw new Error('invalid work root');
-      await writeBlocks(store,path,blocks);await putVerified(store,path+'/base.frame',await frameJson(snapshot));
+      // Save status depends on the document ID only. Metadata is the
+      // recovery publication point and must follow verified blocks + base.
+      const initialSession=currentSession;
+      const [saves]=await Promise.all([documentSaveState(store,documentId),
+        writeBlocks(store,path,blocks).then(()=>writeRecoveryBase(store,initialSession,snapshot,current.root.name))]);
       const now=Date.now(),savedRevisionId=message.savedRevisionId===null||message.savedRevisionId===undefined?null:uuid(message.savedRevisionId,'saved revision'),meta={version:1,documentId,writerEpochId,createdAt:now,updatedAt:now,savedRevisionId,title:current.root.name};
       await putVerified(store,path+'/meta.frame',await frameJson(meta));
       justInitializedRoot={documentId,writerEpochId,revisionId:snapshot.snapshotRevisionId,root:current.root};
-      const saves=await documentSaveState(store,documentId),storage=await storageInfo();reply(message.id,true,{backend:store.mode,protectedThrough:'0',storage,...saves});break;
+      reply(message.id,true,{backend:store.mode,protectedThrough:'0',...saves});break;
     }
     case 'protect':{
       const session=requireSession(message),packet=message.packet as CoreRecoveryPacketV1,blocks=protectionInputs(message.blocks),supported=new Set(stringArray(message.supportedAlgorithms,'supported algorithms'));
@@ -288,23 +295,35 @@ async function handle(message:RequestMessage){
       const transfers=[bytes.buffer as ArrayBuffer];reply(message.id,true,{bytes,durationMs:0},undefined,transfers);break;
     }
     case 'activate-last-good':{
-      const session=requireSession(message),bytes=uint8(message.bytes,'save bytes');await decodeIllustroFile(bytes,{knownRequiredTypes:KNOWN_REQUIRED_TYPES});
+      const session=requireSession(message),bytes=uint8(message.bytes,'save bytes');
+      // These bytes are owned by this worker. Keep all digest and schema
+      // checks, but don't allocate another full payload for each readback.
+      const options={knownRequiredTypes:KNOWN_REQUIRED_TYPES,borrowSectionBytes:true};
+      await decodeIllustroFile(bytes,options);
       const saveRoot=documentSavePath(session.documentId),lastPath=saveRoot+'/last.illustro',previousPath=saveRoot+'/previous.illustro',candidatePath=saveRoot+'/candidate.illustro';
-      await putVerified(store,candidatePath,bytes);let previous=await store.get(lastPath);
-      if(!previous)previous=await store.get(session.path+'/saves/last.illustro');
-      if(previous){await decodeIllustroFile(previous,{knownRequiredTypes:KNOWN_REQUIRED_TYPES});await putVerified(store,previousPath,previous);}
-      await putVerified(store,lastPath,bytes);const verified=await store.get(lastPath);if(!verified)throw new Error('Last Good activation missing');await decodeIllustroFile(verified,{knownRequiredTypes:KNOWN_REQUIRED_TYPES});
+      await putVerified(store,candidatePath,bytes);
+      const previous=(await store.get(lastPath))??(await store.get(session.path+'/saves/last.illustro'));
+      if(previous){await decodeIllustroFile(previous,options);await putVerified(store,previousPath,previous);}
+      const verified=await putVerified(store,lastPath,bytes);
+      await decodeIllustroFile(verified,options);
       await store.remove(candidatePath);await touchMeta(store,session,String(message.savedRevisionId??''));reply(message.id,true,{lastGood:true,previousGood:Boolean(previous),backend:store.mode});break;
     }
     case 'load-last-good':{
-      const session=readSession(message),saveRoot=documentSavePath(session.documentId),last=(await store.get(saveRoot+'/last.illustro'))??(await store.get(session.path+'/saves/last.illustro')),previous=(await store.get(saveRoot+'/previous.illustro'))??(await store.get(session.path+'/saves/previous.illustro'));let chosen:Uint8Array|null=null,source:'last'|'previous'|null=null;
-      if(last)try{await decodeIllustroFile(last,{knownRequiredTypes:KNOWN_REQUIRED_TYPES});chosen=last;source='last';}catch{}
-      if(!chosen&&previous)try{await decodeIllustroFile(previous,{knownRequiredTypes:KNOWN_REQUIRED_TYPES});chosen=previous;source='previous';}catch{}
-      if(!chosen)throw new Error('正常に保存できた作品がありません。');reply(message.id,true,{bytes:chosen,source},undefined,[chosen.buffer as ArrayBuffer]);break;
+      const session=readSession(message),saveRoot=documentSavePath(session.documentId);
+      for(const source of ['last','previous'] as const){
+        const path='/'+source+'.illustro',bytes=(await store.get(saveRoot+path))??(await store.get(session.path+'/saves'+path));
+        if(!bytes)continue;
+        try{await decodeIllustroFile(bytes,{knownRequiredTypes:KNOWN_REQUIRED_TYPES,borrowSectionBytes:true});}
+        catch{continue;}
+        reply(message.id,true,{bytes,source},undefined,[bytes.buffer as ArrayBuffer]);return;
+      }
+      throw new Error('正常に保存できた作品がありません。');
     }
     case 'decode-portable':{
-      const bytes=uint8(message.bytes,'portable bytes'),decoded=await decodeIllustroFile(bytes,{knownRequiredTypes:KNOWN_REQUIRED_TYPES}),projectionCache=await decodeProjectionCache(decoded);
-      const sections=[...decoded.sections.values()].map(({descriptor,bytes})=>({descriptor,bytes})),transfers=sections.map(x=>x.bytes.buffer as ArrayBuffer);
+      const bytes=uint8(message.bytes,'portable bytes'),decoded=await decodeIllustroFile(bytes,{knownRequiredTypes:KNOWN_REQUIRED_TYPES,borrowSectionBytes:true}),projectionCache=await decodeProjectionCache(decoded);
+      // The section views share a single transfer. Retained metadata and
+      // raster blocks take their own copies during semantic restoration.
+      const sections=[...decoded.sections.values()],transfers=[bytes.buffer as ArrayBuffer];
       for(const layer of projectionCache?.layers??[]){if('pixels' in layer)transfers.push(layer.pixels.buffer as ArrayBuffer);else for(const tile of layer.tiles)transfers.push(tile.pixels.buffer as ArrayBuffer);}
       reply(message.id,true,{manifest:decoded.manifest,sections,projectionCache},undefined,transfers);break;
     }
@@ -472,8 +491,60 @@ async function scanProtected(store:WorkingStore,session:Session){
     try{const packet=await unframeJson(bytes) as CoreRecoveryPacketV1;if(packet?.schema!=='illustro.core.recovery-packet'||packet.handoff?.writerEpochId!==session.writerEpochId||packet.handoff?.commitSequence!==seq.toString())break;}catch{break;}expected++;}
   return expected-1n;
 }
+// Previously a >64 MiB base would be written and acknowledged, but the
+// journal reader could never reopen it. Publish the index *after* all parts
+// of a generation have been verified. Ordinary bases retain their old frame.
+async function writeRecoveryBase(store:WorkingStore,session:Session,snapshot:CorePersistenceSnapshotV1,name:string){
+  const json=JSON.stringify(snapshot),path=session.path+'/base.frame';
+  if(json.length<=FRAME_LIMIT){
+    const bytes=encoder.encode(json);
+    if(bytes.length<=FRAME_LIMIT){await putVerified(store,path,await framePayload(bytes));return;}
+  }
+  const generation=crypto.randomUUID(),folder=session.path+'/base-parts/'+generation,hashes:string[]=[];
+  let total=0;
+  try{
+    for(let start=0;start<json.length;){
+      let end=Math.min(json.length,start+PART_CHARS);
+      const last=json.charCodeAt(end-1);
+      if(last>=0xd800&&last<=0xdbff&&end<json.length)end--; // Keep surrogate pairs intact.
+      const part=encoder.encode(json.slice(start,end)),file=folder+'/'+hashes.length;
+      total+=part.length;
+      if(total>M05_PORTABLE_LIMITS.maxSectionBytes)throw Error('復元用の作品データが大きすぎます。');
+      const hash=await digestHex(part);
+      await store.put(file,part);
+      const read=await store.get(file);
+      if(!read||read.length!==part.length||await digestHex(read)!==hash)throw Error('recovery base part verification failed');
+      hashes.push(hash);start=end;
+    }
+  }catch(error){await store.removeTree(folder).catch(()=>{});throw error;}
+  const index:BaseParts={schema:BASE_PARTS,documentId:session.documentId,writerEpochId:session.writerEpochId,
+    snapshotRevisionId:snapshot.snapshotRevisionId,name,generation,hashes};
+  await putVerified(store,path,await frameJson(index));
+}
+
+async function readRecoveryBase(store:WorkingStore,session:Session){
+  const frame=await store.get(session.path+'/base.frame');if(!frame)throw Error('recovery base missing');
+  const base=await unframeJson(frame) as CorePersistenceSnapshotV1|BaseParts;
+  if(base.schema!==BASE_PARTS)return base;
+  if(base.documentId!==session.documentId||base.writerEpochId!==session.writerEpochId||
+    !isUuid(base.generation)||!Array.isArray(base.hashes)||!base.hashes.length||
+    base.hashes.length>1+Math.ceil(M05_PORTABLE_LIMITS.maxSectionBytes/PART_CHARS))throw Error('invalid recovery base index');
+  // An embedded U+FEFF at a part boundary is data, not a byte-order mark.
+  const utf8=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}),parts:string[]=[];
+  let total=0;
+  for(const [i,hash] of base.hashes.entries()){
+    const part=await store.get(session.path+'/base-parts/'+base.generation+'/'+i);
+    if(!part||!part.length||part.length>PART_CHARS*3||(total+=part.length)>M05_PORTABLE_LIMITS.maxSectionBytes||
+      await digestHex(part)!==hash)throw Error('recovery base part missing or damaged');
+    parts.push(utf8.decode(part));
+  }
+  const snapshot=JSON.parse(parts.join('')) as CorePersistenceSnapshotV1;
+  if(snapshot.snapshotRevisionId!==base.snapshotRevisionId||snapshot.revisions.find(r=>r.id===snapshot.snapshotRevisionId)?.root.documentId!==session.documentId)
+    throw Error('recovery base identity mismatch');
+  return snapshot;
+}
 async function loadRecovery(store:WorkingStore,session:Session,chosenHead?:string,chosenThrough?:string){
-  const baseBytes=await store.get(session.path+'/base.frame');if(!baseBytes)throw new Error('recovery base missing');const base=await unframeJson(baseBytes),protectedThrough=chosenThrough===undefined?await scanProtected(store,session):BigInt(chosenThrough),packets:unknown[]=[];
+  const base=await readRecoveryBase(store,session),protectedThrough=chosenThrough===undefined?await scanProtected(store,session):BigInt(chosenThrough),packets:unknown[]=[];
   // Bounded concurrent reads retain commit order while avoiding one storage round-trip per stroke.
   for(let seq=1n;seq<=protectedThrough;){
     const reads:Promise<unknown>[]=[];
@@ -669,26 +740,26 @@ function projectionLayerInputs(value:unknown,width:number,height:number){
 async function encodeProjectionPixels(bytes:Uint8Array):Promise<{encoding:ProjectionEncoding;bytes:Uint8Array}>{
   const Compression=(globalThis as unknown as {CompressionStream?:new(format:'gzip')=>TransformStream<Uint8Array,Uint8Array>}).CompressionStream;
   if(!Compression)return {encoding:'raw-rgba8',bytes:bytes.slice()};
-  try{const stream=new Blob([bytes.slice().buffer as ArrayBuffer]).stream().pipeThrough(new Compression('gzip')),compressed=new Uint8Array(await new Response(stream).arrayBuffer());if(compressed.byteLength+64<bytes.byteLength)return {encoding:'gzip-rgba8',bytes:compressed};}catch{}
+  try{const stream=new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new Compression('gzip')),compressed=new Uint8Array(await new Response(stream).arrayBuffer());if(compressed.byteLength+64<bytes.byteLength)return {encoding:'gzip-rgba8',bytes:compressed};}catch{}
   return {encoding:'raw-rgba8',bytes:bytes.slice()};
 }
 async function decodeProjectionPixels(bytes:Uint8Array,encoding:ProjectionEncoding,rawLength:number){
   if(encoding==='raw-rgba8'){if(bytes.byteLength!==rawLength)throw new Error('projection raw size mismatch');return bytes.slice();}
   const Decompression=(globalThis as unknown as {DecompressionStream?:new(format:'gzip')=>TransformStream<Uint8Array,Uint8Array>}).DecompressionStream;if(!Decompression)throw new Error('gzip projection cache unsupported');
-  const stream=new Blob([bytes.slice().buffer as ArrayBuffer]).stream().pipeThrough(new Decompression('gzip')),out=new Uint8Array(await new Response(stream).arrayBuffer());if(out.byteLength!==rawLength)throw new Error('projection inflate size mismatch');return out;
+  const stream=new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new Decompression('gzip')),out=new Uint8Array(await new Response(stream).arrayBuffer());if(out.byteLength!==rawLength)throw new Error('projection inflate size mismatch');return out;
 }
 function projectionEncoding(value:unknown):ProjectionEncoding{if(value==='raw-rgba8'||value==='gzip-rgba8')return value;throw new Error('invalid projection encoding');}
 function dimension(value:unknown,name:string){const n=integer(value,name,1);if(n>8192)throw new Error(name+' too large');return n;}
 
 async function listRecoveryCandidates(store:WorkingStore){
   const out:Array<Record<string,unknown>>=[],root='m05/sessions';for(const doc of await store.entries(root)){if(doc.kind!=='directory'||!isUuid(doc.name)||await isWorkDeleted(doc.name))continue;for(const epoch of await store.entries(root+'/'+doc.name)){if(epoch.kind!=='directory'||!isUuid(epoch.name))continue;
-      const session={documentId:doc.name,writerEpochId:epoch.name,path:root+'/'+doc.name+'/'+epoch.name};try{const baseBytes=await store.get(session.path+'/base.frame');if(!baseBytes)continue;const base=await unframeJson(baseBytes) as CorePersistenceSnapshotV1,protectedThrough=await scanProtected(store,session);
-        const target=base.revisions.find(x=>x.id===base.snapshotRevisionId),metaBytes=await store.get(session.path+'/meta.frame'),meta=metaBytes?await unframeJson(metaBytes) as Record<string,unknown>:{};
+      const session={documentId:doc.name,writerEpochId:epoch.name,path:root+'/'+doc.name+'/'+epoch.name};try{const baseBytes=await store.get(session.path+'/base.frame');if(!baseBytes)continue;const base=await unframeJson(baseBytes) as CorePersistenceSnapshotV1|BaseParts,protectedThrough=await scanProtected(store,session);
+        const baseName=base.schema===BASE_PARTS?base.name:base.revisions.find(x=>x.id===base.snapshotRevisionId)?.root.name,metaBytes=await store.get(session.path+'/meta.frame'),meta=metaBytes?await unframeJson(metaBytes) as Record<string,unknown>:{};
         const saves=await documentSaveState(store,session.documentId),lastGood=saves.lastGood,previousGood=saves.previousGood;
         // The gallery title is optional. A gallery DB failure must not hide a recoverable session.
         const work=await getWork(session.documentId).catch(()=>null);
         const title=(work?.writerEpochId===session.writerEpochId&&work.name)||
-          (typeof meta.title==='string'&&meta.title.trim())||target?.root.name||'作品';
+          (typeof meta.title==='string'&&meta.title.trim())||baseName||'作品';
         out.push({documentId:session.documentId,writerEpochId:session.writerEpochId,title,protectedThrough:protectedThrough.toString(),updatedAt:typeof meta.updatedAt==='number'?meta.updatedAt:0,savedRevisionId:typeof meta.savedRevisionId==='string'?meta.savedRevisionId:null,lastGood,previousGood});}catch{} }}
   return out.sort((a,b)=>(Number(b.updatedAt)||0)-(Number(a.updatedAt)||0));
 }
@@ -700,7 +771,9 @@ async function touchMeta(store:WorkingStore,session:Session,savedRevisionId?:str
 function sessionPath(documentId:string,writerEpochId:string){return 'm05/sessions/'+documentId+'/'+writerEpochId;}
 function documentSavePath(documentId:string){return 'm05/documents/'+documentId+'/saves';}
 async function documentSaveState(store:WorkingStore,documentId:string){
-  const root=documentSavePath(documentId);return {lastGood:await store.exists(root+'/last.illustro'),previousGood:await store.exists(root+'/previous.illustro')};
+  const root=documentSavePath(documentId);
+  const [lastGood,previousGood]=await Promise.all([store.exists(root+'/last.illustro'),store.exists(root+'/previous.illustro')]);
+  return {lastGood,previousGood};
 }
 
 class WorkingStore{
@@ -736,11 +809,12 @@ class WorkingStore{
   private async dir(parts:string[],create:boolean){let dir=this.root!;for(const name of parts)dir=await dir.getDirectoryHandle(name,{create});return dir;}
 }
 function getStore(){return storePromise??=WorkingStore.create();}
-async function putVerified(store:WorkingStore,path:string,bytes:Uint8Array){await store.put(path,bytes);const read=await store.get(path);if(!read||!(await equalDigest(read,bytes)))throw new Error('durable write verification failed');}
-async function frameJson(value:unknown){const payload=encoder.encode(JSON.stringify(value)),hash=await digest(payload),outBytes=new Uint8Array(FRAME_HEADER+payload.byteLength+FRAME_HASH),view=new DataView(outBytes.buffer);outBytes.set(FRAME_MAGIC,0);view.setUint32(8,payload.byteLength,true);outBytes.set(payload,FRAME_HEADER);outBytes.set(hash,FRAME_HEADER+payload.byteLength);return outBytes;}
-async function unframeJson(bytes:Uint8Array){if(bytes.byteLength<FRAME_HEADER+FRAME_HASH)throw new Error('truncated recovery frame');for(let i=0;i<FRAME_MAGIC.length;i++)if(bytes[i]!==FRAME_MAGIC[i])throw new Error('invalid recovery frame');const length=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(8,true);if(length>64*1024*1024||FRAME_HEADER+length+FRAME_HASH!==bytes.byteLength)throw new Error('invalid recovery frame length');
-  const payload=bytes.slice(FRAME_HEADER,FRAME_HEADER+length),hash=bytes.slice(FRAME_HEADER+length);if(!equal(await digest(payload),hash))throw new Error('recovery frame integrity failed');try{return JSON.parse(decoder.decode(payload));}catch{throw new Error('malformed recovery frame');}}
-async function digest(bytes:Uint8Array){const copy=bytes.byteOffset===0&&bytes.byteLength===bytes.buffer.byteLength?bytes:bytes.slice();return new Uint8Array(await crypto.subtle.digest('SHA-256',copy as Uint8Array<ArrayBuffer>));}
+async function putVerified(store:WorkingStore,path:string,bytes:Uint8Array){await store.put(path,bytes);const read=await store.get(path);if(!read||!(await equalDigest(read,bytes)))throw new Error('durable write verification failed');return read;}
+async function frameJson(value:unknown){return framePayload(encoder.encode(JSON.stringify(value)));}
+async function framePayload(payload:Uint8Array){const hash=await digest(payload),outBytes=new Uint8Array(FRAME_HEADER+payload.byteLength+FRAME_HASH),view=new DataView(outBytes.buffer);outBytes.set(FRAME_MAGIC,0);view.setUint32(8,payload.byteLength,true);outBytes.set(payload,FRAME_HEADER);outBytes.set(hash,FRAME_HEADER+payload.byteLength);return outBytes;}
+async function unframeJson(bytes:Uint8Array){if(bytes.byteLength<FRAME_HEADER+FRAME_HASH)throw new Error('truncated recovery frame');for(let i=0;i<FRAME_MAGIC.length;i++)if(bytes[i]!==FRAME_MAGIC[i])throw new Error('invalid recovery frame');const length=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(8,true);if(length>FRAME_LIMIT||FRAME_HEADER+length+FRAME_HASH!==bytes.byteLength)throw new Error('invalid recovery frame length');
+  const payload=bytes.subarray(FRAME_HEADER,FRAME_HEADER+length),hash=bytes.subarray(FRAME_HEADER+length);if(!equal(await digest(payload),hash))throw new Error('recovery frame integrity failed');try{return JSON.parse(decoder.decode(payload));}catch{throw new Error('malformed recovery frame');}}
+async function digest(bytes:Uint8Array){const copy=bytes.buffer instanceof ArrayBuffer?bytes:bytes.slice();return new Uint8Array(await crypto.subtle.digest('SHA-256',copy as Uint8Array<ArrayBuffer>));}
 async function equalDigest(a:Uint8Array,b:Uint8Array){if(a.byteLength!==b.byteLength)return false;return equal(await digest(a),await digest(b));}
 function equal(a:Uint8Array,b:Uint8Array){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=(a[i]??0)^(b[i]??0);return diff===0;}
 function protectionInputs(value:unknown,share=false){
@@ -786,11 +860,13 @@ function uuid(value:unknown,name:string){if(typeof value!=='string'||!isUuid(val
 function reply(id:number,ok:boolean,result?:unknown,error?:unknown,transfer:Transferable[]=[]){out.postMessage(ok?{id,ok:true,result}:{id,ok:false,error:error instanceof Error?error.message:String(error??'persistence failure')},transfer);}
 
 function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const request=indexedDB.open('illustro-m05-working',1);request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('files'))request.result.createObjectStore('files');};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
-function idbPut(db:IDBDatabase,key:string,value:Uint8Array){return new Promise<void>((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put(value.slice(),key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});}
+function idbPut(db:IDBDatabase,key:string,value:Uint8Array){return new Promise<void>((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put(value.byteLength===value.buffer.byteLength?value:value.slice(),key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});}
 function idbGet(db:IDBDatabase,key:string){return new Promise<Uint8Array|null>((resolve,reject)=>{const tx=db.transaction('files','readonly'),request=tx.objectStore('files').get(key);request.onsuccess=()=>{const value=request.result;resolve(value instanceof Uint8Array?value:value instanceof ArrayBuffer?new Uint8Array(value):null);};request.onerror=()=>reject(request.error);});}
 function idbHas(db:IDBDatabase,key:string){return new Promise<boolean>((resolve,reject)=>{const tx=db.transaction('files','readonly'),request=tx.objectStore('files').count(key);request.onsuccess=()=>resolve(request.result>0);request.onerror=()=>reject(request.error);});}
 function idbDelete(db:IDBDatabase,key:string){return new Promise<void>((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});}
-function idbEntries(db:IDBDatabase,path:string){return new Promise<Entry[]>((resolve,reject)=>{const prefix=path.replace(/\/+$/,'')+'/',entries=new Map<string,'file'|'directory'>(),tx=db.transaction('files','readonly'),request=tx.objectStore('files').openKeyCursor();request.onsuccess=()=>{const cursor=request.result;if(!cursor){resolve([...entries].map(([name,kind])=>({name,kind})));return;}const key=String(cursor.key);if(key.startsWith(prefix)){const rest=key.slice(prefix.length),slash=rest.indexOf('/'),name=slash<0?rest:rest.slice(0,slash);if(name)entries.set(name,slash<0?'file':'directory');}cursor.continue();};request.onerror=()=>reject(request.error);});}
+// All directory keys start with a slash-terminated prefix. The next
+// exclusive bound replaces the terminal slash with its successor "0".
+function idbEntries(db:IDBDatabase,path:string){return new Promise<Entry[]>((resolve,reject)=>{const prefix=path.replace(/\/+$/,'')+'/',entries=new Map<string,'file'|'directory'>(),tx=db.transaction('files','readonly'),request=tx.objectStore('files').openKeyCursor(IDBKeyRange.bound(prefix,prefix.slice(0,-1)+'0',false,true));request.onsuccess=()=>{const cursor=request.result;if(!cursor){resolve([...entries].map(([name,kind])=>({name,kind})));return;}const key=String(cursor.key);if(key.startsWith(prefix)){const rest=key.slice(prefix.length),slash=rest.indexOf('/'),name=slash<0?rest:rest.slice(0,slash);if(name)entries.set(name,slash<0?'file':'directory');}cursor.continue();};request.onerror=()=>reject(request.error);});}
 
 function requestedSelection(value:unknown,width:number,height:number):SelectionRect|null{
   if(value===undefined||value===null)return null;

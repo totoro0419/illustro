@@ -11,8 +11,10 @@ export class LayerThumbnailList{
  private timer:number|undefined;
  private view:CurrentView|null=null;
  private cache=new Map<LayerId,Cached>();
- // Immutable layers recur on undo. Weak keys let discarded revisions go.
+ // Undo retains immutable layer nodes. Bound the extra image payloads
+ // even when every one of those nodes is still reachable from history.
  private prior=new WeakMap<LayerNode,Thumbnail>();
+ private priorCount=0;
  private running=false;
  private painted=new WeakMap<HTMLCanvasElement,Thumbnail>();
  constructor(private lists:readonly HTMLElement[]){
@@ -22,7 +24,7 @@ export class LayerThumbnailList{
  update(view:CurrentView|null){
   const size=view?view.width+'×'+view.height:'';
   if(view&&(view.document!==this.cachedDocument||size!==this.cachedSize)){
-   this.cache.clear();this.prior=new WeakMap();
+   this.cache.clear();this.prior=new WeakMap();this.priorCount=0;
    const target=document.getElementById('studioLayerThumb');
    if(target)target.hidden=true;
    this.cachedDocument=view.document;
@@ -57,7 +59,10 @@ export class LayerThumbnailList{
    const {data,bounds}=cached.image,ctx=canvas.getContext('2d');
    if(!ctx)continue;
    ctx.clearRect(0,0,canvas.width,canvas.height);
-   if(data)ctx.putImageData(new ImageData(new Uint8ClampedArray(data),canvas.width,canvas.height),0,0);
+   if(data){
+     const rgba=data.buffer instanceof ArrayBuffer?new Uint8ClampedArray(data.buffer,data.byteOffset,data.byteLength):new Uint8ClampedArray(data);
+     ctx.putImageData(new ImageData(rgba,canvas.width,canvas.height),0,0);
+   }
    if(canvas.id==='studioLayerThumb'){
     canvas.hidden=!data;
     this.painted.set(canvas,cached.image);
@@ -106,7 +111,10 @@ export class LayerThumbnailList{
    if(current&&current.document===view.document&&current.width===view.width&&current.height===view.height&&
       current.layers.some(item=>item===layer)&&!current.busy()){
       this.cache.set(layer.id,{layer,image});
-      this.prior.set(layer,image);
+      if(!this.prior.has(layer)){
+       if(this.priorCount>=64){this.prior=new WeakMap();this.priorCount=0;}
+       this.prior.set(layer,image);this.priorCount++;
+      }
     }
   }catch{
    // A surface can close while the worker is reading it.

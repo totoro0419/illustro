@@ -24,10 +24,8 @@ import {installDeviceCapabilities} from './ui/deviceCapabilities';
 import {recordInputInterruption} from './persistence/inputInterruption';
 import {ICC_IMPORT_ACTION,ICC_LIMIT,ICC_ORIGINAL_SECTION,ICC_ASSIGNED_SECTION,ICC_ORIGINAL_TYPE,validIccBytes} from './export/iccMetadata';
 import {installAdjustmentPanel} from './effects/adjustmentPanel';
-import {openLayerBatch} from './export/layerBatch';
 import {convertExchangeColors,exchangeProfileComparison,exchangeFormat,importExchange} from './export/exchange';
 import {createExchangeDocument} from './export/exchangeDocument';
-import {openExchangePanel} from './export/exchangePanel';
 import {installWetTools,wetModes} from './wet/panel';
 import {createWetPatch,wetPatchTiles} from './wet/edit';
 import {LivePaint} from './wet/live';
@@ -35,7 +33,6 @@ import {LivePaint} from './wet/live';
 import {shouldShowPixelGrid} from './pixelGridVisibility';
 import {accessibilityFeedback,installAccessibility} from './ui/accessibility';
 import {applyPixelCell,pixelStroke} from './pixelStroke';
-import {openBatchExport} from './export/batchExport';
 import {installTimeline} from './recording/timeline';
 import {installWorkTime} from './recording/workTime';
 import {installRasterEffects} from './effects/rasterPanel';
@@ -334,11 +331,9 @@ function beginBlankWarmup(width=512,height=384,name='新しい作品',background
   const title=name.trim()||'新しい作品';
   if(qaMode||documentReady||documentActivationPending||byId<HTMLButtonElement>('new').disabled||
       !Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>8192||height>8192)return;
-  const active=initialBlankWarmup,root=active?.controller.document.root;
-  if(active&&!active.cancelled&&active.background===background&&root?.width===width&&root.height===height&&root.name===title&&root.metadata.dpi===dpi&&(root.metadata.author??'')===author&&(root.metadata.description??'')===description)return;
-  // Switching the intended blank size only replaces Home's unused renderer.
-  // An existing drawing is never in this path (documentReady is false).
-  if(active)discardBlankWarmup();
+  // Input edits (including a partial width or title) must not recompile
+  // pipelines. Use the exact draft if possible or only its device at submit.
+  if(initialBlankWarmup&&!initialBlankWarmup.cancelled)return;
   const idle=surface,initial=controller.document.root;
   const reuseIdle=background==='transparent'&&!!idle&&initial.width===width&&initial.height===height&&initial.name===title&&initial.metadata.dpi===dpi&&(initial.metadata.author??'')===author&&(initial.metadata.description??'')===description&&controller.document.operationsTo().length===0;
   if(!reuseIdle)idle?.destroy();
@@ -350,7 +345,6 @@ function beginBlankWarmup(width=512,height=384,name='新しい作品',background
   const entry:BlankWarmup={controller:draft,drawing,selectedLayerId:blank.selected,whiteSurfaceKey:blank.whiteSurfaceKey,background,cancelled:false,completed:false,started:performance.now(),ready:Promise.resolve(false)};
   initialBlankWarmup=entry;
   entry.ready=drawing.initialize().then(async()=>{
-    if(entry.cancelled){drawing.destroy();return false;}
     if(entry.cancelled){drawing.destroy();return false;}
     entry.completed=true;
     measureCanvasStage('home-gpu-prewarm',entry.started);
@@ -367,14 +361,14 @@ function beginBlankWarmup(width=512,height=384,name='新しい作品',background
     return false;
   });
 }
-function discardBlankWarmup(){
+function discardBlankWarmup(reuseDevice=false){
   const entry=initialBlankWarmup;
   if(!entry)return;
   initialBlankWarmup=null;
   entry.cancelled=true;
   // A host still initializing is disposed as soon as worker initialization
   // returns, so an interrupted Home warmup cannot leak pointer listeners.
-  entry.drawing.destroy();
+  entry.drawing.destroy(reuseDevice&&entry.completed);
   if(surface===entry.drawing)surface=null;
 }
 function matchedBlankWarmup(width:number,height:number,name:string,background:'transparent'|'white',dpi=72,author='',description=''){
@@ -1560,21 +1554,20 @@ const renderLayers=()=>{
 
 function updateHistoryButtons(){
   const ready=!!surface&&documentReady,blocked=!ready||geometryBusy||(surface?.inputActive===true&&!historyPending)||!!historyNavigation?.diagnostics.fault;
-  byId<HTMLButtonElement>('undo').disabled=blocked||!(surface?.canUndo||historyPending);
-  byId<HTMLButtonElement>('compactUndo').disabled=blocked||!(surface?.canUndo||historyPending);
-  byId<HTMLButtonElement>('redo').disabled=blocked||!(surface?.canRedo||historyPending);
-  byId<HTMLButtonElement>('compactRedo').disabled=blocked||!(surface?.canRedo||historyPending);
-  if(hasDraftPreview()){
-    for(const id of ['undo','compactUndo']){const button=byId<HTMLButtonElement>(id);button.disabled=blocked;button.title='プレビューを取り消す';}
-    for(const id of ['redo','compactRedo'])byId<HTMLButtonElement>(id).disabled=true;
-    return;
+  const preview=hasDraftPreview(),undo=blocked||(!preview&&!(surface?.canUndo||historyPending)),
+    redo=blocked||preview||!(surface?.canRedo||historyPending);
+  for(const [id,value] of [['undo',undo],['compactUndo',undo],['redo',redo],['compactRedo',redo]] as const){
+    const button=byId<HTMLButtonElement>(id);
+    if(button.disabled!==value)button.disabled=value;
+    if(preview&&id.toLowerCase().endsWith('undo'))button.title='プレビューを取り消す';
   }
+  if(preview)return;
   const name=(label:string|null|undefined)=>label==='Brush stroke'?'描画':label==='Add raster layer'?'レイヤーを追加':label;
   const undoLabel=name(controller.document.currentRevision.command?.label);
   const redoLabel=name(controller.document.nextRedoLabel);
-  for(const button of historyButtons())button.setAttribute('aria-busy',String(historyPending));
-  for(const id of ['undo','compactUndo'])byId(id).title=undoLabel?'元に戻す · '+undoLabel:'元に戻す';
-  for(const id of ['redo','compactRedo'])byId(id).title=redoLabel?'やり直す · '+redoLabel:'やり直す';
+  for(const button of historyButtons())if(button.getAttribute('aria-busy')!==String(historyPending))button.setAttribute('aria-busy',String(historyPending));
+  for(const id of ['undo','compactUndo']){const title=undoLabel?'元に戻す · '+undoLabel:'元に戻す';if(byId(id).title!==title)byId(id).title=title;}
+  for(const id of ['redo','compactRedo']){const title=redoLabel?'やり直す · '+redoLabel:'やり直す';if(byId(id).title!==title)byId(id).title=title;}
 }
 // Keep public diagnostics synchronous without repeatedly invalidating the DOM.
 function publishData(node:HTMLElement,key:string,value:string){
@@ -1619,7 +1612,7 @@ const updateQa=()=>{
   publishData(canvas,'revisionId',controller.document.head);
   publishData(canvas,'dirtyTiles',String(controller.lastCommit?.dirtyTileCount??0));
 
-  publishData(canvas,'layerCount',String(controller.layers.length));
+  publishData(canvas,'layerCount',String(controller.document.root.rootLayerIds.length));
   publishData(canvas,'selectedLayerId',controller.selectedLayerId);
   publishData(canvas,'selectedLayerName',selected.name);
 
@@ -1934,8 +1927,9 @@ function noteCheckpointOperations(operations:readonly SemanticOperation[]){
 }
 async function createProjectionCheckpoint(){
   if(projectionCheckpointBusy||!surface||!documentReady){if(documentReady)scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
-  if(persistence.state.saving||historyPending||geometryBusy||surface.interacting){scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
+  if(documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog')?.open||persistence.state.saving||historyPending||geometryBusy||surface.interacting){scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
   if(surface.deferBackground&&checkpointOpsSinceLast<CHECKPOINT_OPERATION_INTERVAL){scheduleProjectionCheckpoint(300);return;}
+  if(checkpointRevision===controller.document.head&&!checkpointNeedsFullSeed&&!checkpointOperations.length)return;
   const activeSurface=surface,revisionId=controller.document.head,operations=checkpointOperations.slice(),fullSeed=checkpointNeedsFullSeed;projectionCheckpointBusy=true;
   try{
     const delta=await activeSurface.captureProjectionDelta(revisionId,fullSeed?undefined:operations,checkpointRevision);
@@ -1968,15 +1962,25 @@ function queueLatestCommit(){
     return {kind:'stroke',records:brushes.map(operation=>operation.parameters.strokeRecord as StrokeRecord)};
   });
 }
-let strokePanelFrame=0;
+let strokePanelFrame=0,strokeListChanged=false;
 function refreshStrokePanels(drawing:BrushSurface){
+  const commit=controller.document.currentRevision.command;
+  strokeListChanged||=commit?.label!=='Brush stroke'||!commit.operations.length||commit.operations.some(op=>op.kind!=='brush.stroke');
   if(strokePanelFrame)return;
   strokePanelFrame=requestAnimationFrame(()=>{
-    strokePanelFrame=0;
-    if(surface===drawing&&documentReady)renderLayers();
+    const changed=strokeListChanged;strokeListChanged=false;strokePanelFrame=0;
+    if(surface!==drawing||!documentReady)return;
+    const command=controller.document.currentRevision.command;
+    // A pure paint commit cannot change layer properties. Layer creation,
+    // including the first implicit layer, still takes the full update path.
+    if(!changed&&previousLayerListDocument===controller.document&&command?.label==='Brush stroke'&&
+       command.operations.length&&command.operations.every(op=>op.kind==='brush.stroke')){
+      if(wetResult&&!reuseWet(controller.document,controller.selectedLayer.id))wetResult=null;
+      scheduleLayerDrawingThumbnail();
+    }else renderLayers();
   });
 }
-function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();refreshStrokePanels(drawing);updateHistoryButtons();updateQa();inputFreezeTrace?.mark('committed-ui:end');fillPanel?.afterStroke();},reason=>{if(reason==='view'||reason==='view-command'){updateViewControls();redrawCrop();scheduleViewSave(drawing);}else updatePersistenceDisplay();if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();updateQa();},backendOverride,(rgba,phase,point)=>{
+function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{if(surface!==drawing)return;inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();refreshStrokePanels(drawing);updateHistoryButtons();updateQa();inputFreezeTrace?.mark('committed-ui:end');fillPanel?.afterStroke();},reason=>{if(surface!==drawing)return;if(reason==='view'||reason==='view-command'){updateViewControls();redrawCrop();scheduleViewSave(drawing);}else updatePersistenceDisplay();if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();updateQa();},backendOverride,(rgba,phase,point)=>{
  if(phase==='cancel'){byId('colorSampleLoupe').hidden=true;foreground.cancel();if(releasedColorHold)restoreDrawingTool();return;}
  if(!rgba||rgba.length<4||rgba[3]===0){if(phase==='commit'){foreground.cancel();byId('status').textContent='透明な場所からは色を取得できません。';if(!holdingColorKey&&selectedTool==='eyedropper')restoreDrawingTool();}return;}
  const alpha=(rgba[3]??0)/255,fromComposite=(byId<HTMLSelectElement>('colorSampleSource').value==='composite');
@@ -3054,7 +3058,7 @@ new MutationObserver(refreshRecentHistory).observe(byId('rightDock'),{attributes
 new MutationObserver(refreshRecentHistory).observe(byId('canvas'),{attributes:true,attributeFilter:['data-revision-id','data-document-id']});
 
 async function reloadGeometryProjection(){
- const oldPreset=surface?.brushId,previousView=surface?.viewState;surface?.destroy();surface=makeSurface();
+ const oldPreset=surface?.brushId,previousView=surface?.viewState;surface?.destroy(true);surface=makeSurface();
  await initializeCurrentSurface(true);surface?.setInputBarrier(historyPending);
  // The prior checkpoint may describe a different raster size or surface layout.
  checkpointNeedsFullSeed=true;
@@ -3062,12 +3066,44 @@ async function reloadGeometryProjection(){
  if(oldPreset){try{selectPreset(oldPreset);}catch{}}
  updateViewControls();renderLayers();updateQa();redrawCrop();
 }
-/** Editing the white base itself is uncommon; only then do we materialize it.
- * All other layers are rebased from exact current GPU pixels, preserving ink.
- * This never runs during canvas creation, ordinary drawing, or native saves. */
+/** Freeze a geometry operation at one committed revision. A settled raster
+ * needs only placement, while strokes still awaiting materialization use the
+ * exact renderer. Image resampling returns one 256-row output band at a time. */
+function geometryReader(drawing:BrushSurface,artwork:CoreDocument,width:number,height:number,x:number,y:number,method?:ImageResample){
+  const root=artwork.root,head=artwork.head;
+  const check=()=>{
+    if(surface!==drawing||controller.document!==artwork||artwork.head!==head)throw Error('作品が変わりました。');
+  };
+  const output={x:0,y:0,width,height},source={x,y,width:root.width,height:root.height};
+  return async(id:LayerId)=>{
+    check();
+    const layer=root.getLayer(id);
+    if(layer.baseColor==='white')return {...(method?output:source),pixels:'white' as const};
+    const resolved=!layer.surface.hasMutations();
+    if(resolved&&(!method||!layer.surface.tiles.size))return {...source,pixels:'base' as const};
+    if(!method){
+      const left=Math.max(0,-x),top=Math.max(0,-y);
+      const area={x:left,y:top,width:Math.min(root.width,width-x)-left,height:Math.min(root.height,height-y)-top};
+      if(area.width*area.height<root.width*root.height/2){
+        const pixels=await drawing.captureDocumentLayerRegion(id,area);
+        check();
+        if(pixels)return {...area,x:x+left,y:y+top,pixels};
+      }
+    }
+    const pixels=resolved?artwork.readBaseRasterPixels(id,head):(await drawing.captureDocumentLayers(new Set([id]))).get(id);
+    check();
+    if(!pixels)throw Error('レイヤーを読み取れませんでした。');
+    if(!method)return {...source,pixels};
+    return {...output,pixels:async(firstRow:number,rows:number)=>{
+      if(firstRow)await new Promise<void>(resolve=>setTimeout(resolve,0));
+      check();
+      return resizeImageRegion(pixels,root.width,root.height,width,height,{x:0,y:firstRow,width,height:rows},method);
+    }};
+  };
+}
 async function materializeAndSelectWhiteLayer(layerId:LayerId){
   if(geometryBusy||!surface?.canChangeGeometry)throw new Error('描画処理中です。背景レイヤーの準備ができません。');
-  const root=controller.document.root;
+  const drawing=surface,artwork=controller.document,root=artwork.root;
   if(!root.hasLayer(layerId))throw new Error('背景レイヤーが見つかりません。');
   if(root.getLayer(layerId).baseColor!=='white'){controller.selectLayer(layerId);renderLayers();return;}
   geometryBusy=true;surface.setInputBarrier(true);
@@ -3075,14 +3111,11 @@ async function materializeAndSelectWhiteLayer(layerId:LayerId){
   try{
     await surface.settleStrokes();
     await historyNavigation?.barrier();
-    const pixels=await surface.captureDocumentLayers();
-    // This is the first point at which physical white bytes are needed.
-    // The usual path never allocates them, including native .illustro save.
-    const white=pixels.get(layerId);
-    if(!white)throw new Error('白背景のデータがありません。');
-    white.fill(255);
-    const tx=controller.document.begin('背景レイヤーを編集用に変換');
-    tx.resizeDocument(root.width,root.height,'document.canvas-resize',pixels,{materializeLogicalWhite:true});
+    if(drawing!==surface||artwork!==controller.document||root!==artwork.root)throw Error('作品が変わりました。');
+    const tx=artwork.begin('背景レイヤーを編集用に変換');
+    await tx.resizeDocumentLayers(root.width,root.height,'document.canvas-resize',
+      geometryReader(drawing,artwork,root.width,root.height,0,0),{materializeLogicalWhite:true});
+    if(drawing!==surface||artwork!==controller.document)throw Error('作品が変わりました。');
     const receipt=tx.commit();
     controller.lastPersistenceHandoff=receipt.persistence;
     queueLatestCommit();
@@ -3107,19 +3140,14 @@ async function applyGeometry(){
  const canvas=byId<HTMLCanvasElement>('canvas');canvas.style.pointerEvents='none';
  try{
   const keepOutside=dimensionInput('geometryKeepOutside').checked;
-  const source=await drawing.captureDocumentLayers(),out=new Map<LayerId,Uint8Array>();
-  if(drawing!==surface||controller.document!==artwork||artwork.head!==head)throw Error('作品が変わりました。');
   const anchor=dimensionInput('geometryAnchor').value as 'center'|'top-left'|'top-right'|'bottom-left'|'bottom-right';
-  const shift=shiftedForAnchor(old.width,old.height,w,h,anchor);
+  const shift=mode==='document.crop'?{x:-rect!.x,y:-rect!.y}:shiftedForAnchor(old.width,old.height,w,h,anchor);
   const method=dimensionInput('geometryFilter').value as ImageResample;
-  for(const [id,pixels] of source){
-   out.set(id,mode==='document.crop'?cropCanvas(pixels,old.width,old.height,rect!.x,rect!.y,w,h):
-     mode==='document.canvas-resize'?changeCanvasBounds(pixels,old.width,old.height,w,h,shift.x,shift.y):
-     resizeImagePixels(pixels,old.width,old.height,w,h,method));
-  }
   const tx=artwork.begin(mode==='document.crop'?(keepOutside?'外側を残して切り抜き':'外側を切り落とす'):
     mode==='document.canvas-resize'?'キャンバスサイズを変更':'画像サイズを変更');
-  tx.resizeDocument(w,h,mode,out,mode==='document.crop'?{x:rect!.x,y:rect!.y,keepOutside}:{anchor,filter:method});
+  await tx.resizeDocumentLayers(w,h,mode,geometryReader(drawing,artwork,w,h,shift.x,shift.y,
+    mode==='document.image-resize'?method:undefined),mode==='document.crop'?{x:rect!.x,y:rect!.y,keepOutside}:{anchor,filter:method});
+  if(drawing!==surface||controller.document!==artwork||artwork.head!==head)throw Error('作品が変わりました。');
   const receipt=tx.commit();controller.lastPersistenceHandoff=receipt.persistence;queueLatestCommit();
   geometryMode=null;geometryDialog.close();cropOverlay.setAttribute('hidden','');
   await reloadGeometryProjection();scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);
@@ -3168,8 +3196,11 @@ async function restoreCropOutside(){
   byId('status').textContent='切り抜きの外側を復元しています。';
   try{
     const original=artwork.revision(source).root;
-    const cropped=await drawing.captureDocumentLayers(),restored=new Map<LayerId,Uint8Array>();
-    for(const [id,pixels] of cropped){
+    const tx=artwork.begin('切り抜きの外側を復元');
+    await tx.resizeDocumentLayers(output.width,output.height,'document.canvas-resize',async id=>{
+      if(controller.document!==artwork||head!==artwork.head||surface!==drawing)throw Error('作品が変わりました。');
+      const pixels=(await drawing.captureDocumentLayers(new Set([id]))).get(id);
+      if(!pixels)throw Error('レイヤーを読み取れませんでした。');
       const prior=original.hasLayer(id)?original.getLayer(id):null;
       const width=original.width,height=original.height;
       const originalPixels=prior?.baseColor==='white'?new Uint8Array(width*height*4).fill(255):
@@ -3182,14 +3213,12 @@ async function restoreCropOutside(){
         }
         const transformed=width===placement.width&&height===placement.height?originalPixels:
           resizeImagePixels(originalPixels,width,height,placement.width,placement.height,filter);
-        target=new Uint8Array(changeCanvasBounds(transformed,placement.width,placement.height,output.width,output.height,placement.x,placement.y));
+        target=changeCanvasBounds(transformed,placement.width,placement.height,output.width,output.height,placement.x,placement.y);
       }else target=new Uint8Array(output.width*output.height*4);
       mergeRetainedCrop(target,pixels,root,plan);
-      restored.set(id,target);
-    }
+      return {x:0,y:0,width:output.width,height:output.height,pixels:target};
+    },{offsetX:currentX,offsetY:currentY,restoredCrop:source});
     if(controller.document!==artwork||head!==artwork.head||surface!==drawing)throw Error('作品が変わりました。');
-    const tx=artwork.begin('切り抜きの外側を復元');
-    tx.resizeDocument(output.width,output.height,'document.canvas-resize',restored,{offsetX:currentX,offsetY:currentY,restoredCrop:source});
     controller.lastPersistenceHandoff=tx.commit().persistence;queueLatestCommit();
     await reloadGeometryProjection();scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);
     byId('status').textContent='切り抜き後の編集を保ったまま、外側を復元しました。';
@@ -3282,8 +3311,7 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
     // renderer state. Re-initializing would destroy the whole benefit.
     performance.mark('illustro-canvas:reused-home-gpu');
   }
-  const acceptedBrushes=surface.brushes.map(p=>structuredClone(p));
-  builtInBrushes=standardBrushes(acceptedBrushes);
+  if(!builtInBrushes.length)builtInBrushes=standardBrushes(surface.brushes);
   const documentId=controller.document.root.documentId;
   const section=opened?.preserved.optionalSections.find(part=>part.id===WORK_BRUSH_SECTION);
   let state:WorkBrushState|null=null,brushWarning='';
@@ -3346,21 +3374,23 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
 async function activateOpened(opened:PortableOpenResult,recovered=false,expectedEpoch:string|null=null,freshWhiteSurfaceKey:string|null=null){
   if(documentActivationPending)throw new Error('別の作品を開いています。');
   const previous=controller,previousPreserved=persistence.preservedData,previousSymmetry=symmetrySettings,wasReady=documentReady;
+  const priorInert=app.inert;app.inert=true;
   persistCanvasView();documentActivationPending=true;documentReady=false;c06ClipboardUI?.refresh();
-  // A NEW work has no dependency between the GPU worker and the storage
-  // worker. Start storage during GPU initialization, but do not expose input
-  // before BOTH have finished. Other open/recovery paths stay unchanged.
+  // A verified library snapshot and a new document can prepare recovery
+  // storage alongside projection. Bind the loaded work only after replay.
   let newStorageInit:Promise<{ok:true}|{ok:false;error:unknown}>|null=null;
   try{
   updateHistoryButtons();const barrierStarted=performance.now();await historyNavigation?.barrier();
   measureCanvasStage('history-barrier',barrierStarted);
-  discardBlankWarmup();
-  surface?.destroy();
+  const draft=initialBlankWarmup;
+  if(draft&&!draft.completed)await draft.ready;
+  discardBlankWarmup(true);
+  surface?.destroy(true);
   // Clearing an existing displayed bitmap is a constant-size browser reset.
   // Without it, a second pristine canvas can briefly show pixels from the
   // previous work while its brand-new display Worker prepares the first frame.
   const firstEmptyCanvas=opened.generationId==='new'&&!opened.projectionCache&&(opened.document.operationsTo().length===0||freshWhiteSurfaceKey!==null);
-  if(firstEmptyCanvas){
+  if(firstEmptyCanvas||wasReady){
     const canvas=byId<HTMLCanvasElement>('canvas');
     canvas.width=canvas.width;
   }
@@ -3376,7 +3406,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   }catch{/* The symmetry mode remains off if the work's settings cannot be read. */}
   symmetryPanel?.restore(symmetrySettings);
   controller=EditorController.restored(opened.document,opened.selectedLayerId);loadHistoryUndoLimit(opened.document);lastQueuedRevision=null;resetCheckpointTracking();surface=makeSurface();
-  if(opened.generationId==='new'){
+  if(opened.generationId==='new'||opened.generationId==='library'){
     persistence.clearFileDestination();
     const started=performance.now();
     // Library binding depends on storage initialization, but neither depends
@@ -3384,7 +3414,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
     newStorageInit=persistence.initialize(controller,null,opened.preserved,recovered,opened.selection??null)
       .then(async()=>{
         measureCanvasStage('storage-init',started);
-        if(!qaMode){
+        if(!qaMode&&opened.generationId==='new'){
           const boundAt=performance.now();
           await persistence.bindWork(expectedEpoch);
           measureCanvasStage('work-bind',boundAt);
@@ -3412,7 +3442,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   }
   // For NEW works the library was bound concurrently with GPU startup.
   // Restored/imported works retain the existing serialized binding semantics.
-  if(!qaMode&&!newStorageInit){
+  if(!qaMode&&(!newStorageInit||opened.generationId==='library')){
     const started=performance.now();
     await persistence.bindWork(expectedEpoch);
     measureCanvasStage('work-bind',started);
@@ -3468,9 +3498,10 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
     surface?.destroy();const snapshot=previous.document.capturePersistenceSnapshot();controller=EditorController.restored(CoreDocument.restore({snapshot,blockPayloads:previous.document.persistenceBlockPayloads(snapshot)}),previous.selectedLayerId);surface=makeSurface();documentReady=false;
     if(wasReady){try{await initializeCurrentSurface(true);await persistence.initialize(controller,null,previousPreserved,false);const current=(await persistence.listWorks()).works.find(x=>x.documentId===controller.document.root.documentId);if(!qaMode)await persistence.bindWork(current?.writerEpochId??null);}catch{}}
     throw error;
-  }finally{documentActivationPending=false;c06ClipboardUI?.refresh();}
+  }finally{documentActivationPending=false;app.inert=priorInert;c06ClipboardUI?.refresh();if(!priorInert)scheduleLayerDrawingThumbnail();}
 }
 async function activateFirstPrewarmedBlank(entry:BlankWarmup){
+  const priorInert=app.inert;app.inert=true;
   documentActivationPending=true;documentReady=false;c06ClipboardUI?.refresh();
   // All resources belong to the exact document that was initialized on Home.
   // Never replace the CoreDocument after the host has bound its surface IDs.
@@ -3511,22 +3542,23 @@ async function activateFirstPrewarmedBlank(entry:BlankWarmup){
     documentReady=false;
     controller=new EditorController();
     throw error;
-  }finally{documentActivationPending=false;c06ClipboardUI?.refresh();}
+  }finally{documentActivationPending=false;app.inert=priorInert;c06ClipboardUI?.refresh();if(!priorInert)scheduleLayerDrawingThumbnail();}
 }
 async function createDocument(width:number,height:number,name='新しい作品',background:'transparent'|'white'='transparent',dpi=72,author='',description='',emptyDrawingLayer=false,content?:TemplateContent):Promise<boolean>{
   const createStarted=performance.now();
   const trigger=byId<HTMLButtonElement>('new');
-  if(trigger.disabled)return false;
+  if(trigger.disabled||documentActivationPending||workSwitchBusy)return false;
   if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>8192||height>8192){
     byId('status').textContent='幅と高さを1〜8192pxで指定してください。';return false;
   }
-  if(!qaMode&&!(await prepareWorkSwitch()))return false;
+  trigger.disabled=true;
+  if(!qaMode&&!(await prepareWorkSwitch())){trigger.disabled=false;return false;}
   measureCanvasStage('work-switch',createStarted);
-  trigger.disabled=true;byId('status').textContent='キャンバスを準備しています。';
+  byId('status').textContent='キャンバスを準備しています。';
   try{
     const documentStarted=performance.now();
     const warm=emptyDrawingLayer||content?.guides?.length||content?.palette?null:matchedBlankWarmup(width,height,name,background,dpi,author,description);
-    if(!warm)discardBlankWarmup();
+
     const blank=warm?{document:warm.controller.document,selected:warm.selectedLayerId,whiteSurfaceKey:warm.whiteSurfaceKey}:newBlankDocument(width,height,name,background,dpi,author,description,emptyDrawingLayer,content);
     const {document,selected,whiteSurfaceKey}=blank;
     measureCanvasStage('new-document-model',documentStarted);
@@ -4385,11 +4417,22 @@ async function saveWork(asCopy=false,rescue=false){
 byId('save').onclick=()=>{void saveWork();};
 byId('saveCopy').onclick=()=>{void saveWork(true);};
 
+let openingExchange=false;
+async function showExchange(artwork:CoreDocument,proof=false){
+  if(openingExchange)return;
+  openingExchange=true;
+  try{
+    const {openExchangePanel}=await import('./export/exchangePanel');
+    if(!documentReady||controller.document!==artwork||app.inert)return;
+    openExchangePanel(artwork,()=>documentReady&&controller.document===artwork,c06Download,savedImagePosition(),proof);
+  }catch(error){byId('status').textContent='書き出し画面を開けませんでした。'+String(error);}
+  finally{openingExchange=false;}
+}
 byId<HTMLButtonElement>('exchangeExport').onclick=()=>{
   if(!documentReady)return;
   const artwork=controller.document;
   byId<HTMLDialogElement>('exportDialog').close();
-  openExchangePanel(artwork,()=>documentReady&&controller.document===artwork,c06Download,savedImagePosition());
+  void showExchange(artwork);
 };
 const exportDialog=byId<HTMLDialogElement>('exportDialog'),exportFormat=byId<HTMLSelectElement>('exportFormat'),exportQuality=byId<HTMLInputElement>('exportQuality');
 const losslessWebp=byId<HTMLInputElement>('exportLosslessWebp');
@@ -4531,7 +4574,7 @@ exportSeparateLayers.onclick=async()=>{
   if(!documentReady||exportBusy||!exportDialog.open)return;
   const artwork=controller.document;
   try{
-    await historyNavigation?.barrier();
+    const [{openLayerBatch}]=await Promise.all([import('./export/layerBatch'),historyNavigation?.barrier()]);
     if(controller.document!==artwork||!exportDialog.open)return;
     const ids=new Set<LayerId>(layerBatchIds);if(!ids.size)ids.add(controller.selectedLayerId);
     openLayerBatch(artwork,ids);
@@ -4732,7 +4775,7 @@ function scheduleWorkThumbnail(delay=120){
     };
     const run=async()=>{
       if(!app.inert||!documentReady||!surface)return;
-      if(thumbnailInProgress||surface.busy){retry();return;}
+      if(documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog').open||thumbnailInProgress||surface.busy){retry();return;}
       thumbnailInProgress=true;
       try{await createWorkThumbnail();thumbnailRetryCount=0;await refreshWorks();}
       catch(error){console.warn('Thumbnail update deferred:',error);retry();}
@@ -4751,8 +4794,9 @@ async function prepareWorkSwitch(){
   catch(error){showStorageError(error);return false;}finally{app.inert=wasInert;librarySaving=false;updatePersistenceDisplay();}
 }
 async function openWork(id:string):Promise<boolean>{
-  if(workSwitchBusy)return false;workSwitchBusy=true;
-  try{if(documentReady&&controller.document.root.documentId===id){homeUi?.showEditor();return true;}
+  const started=performance.now();
+  if(workSwitchBusy||documentActivationPending||byId<HTMLButtonElement>('new').disabled)return false;workSwitchBusy=true;
+  try{if(documentReady&&controller.document.root.documentId===id){homeUi?.showEditor();measureCanvasStage('same-work-return',started);return true;}
     if(!(await prepareWorkSwitch()))return false;
     const loaded=await persistence.loadWork(id);
     try{await activateOpened(loaded.opened,false,loaded.entry.writerEpochId);}
@@ -4775,7 +4819,7 @@ async function openWork(id:string):Promise<boolean>{
       }
       return false;
     }
-    homeUi?.showEditor();window.setTimeout(()=>void refreshWorks(),0);
+    homeUi?.showEditor();measureCanvasStage('open-to-editable',started);window.setTimeout(()=>void refreshWorks(),0);
     if(loaded.fallback)homeUi?.notify('最新の保存を読み込めなかったため、前の正常な保存から開きました。');return true;
   }catch(error){showStorageError(error);return false;}finally{workSwitchBusy=false;}
 }
@@ -4786,26 +4830,34 @@ if(!qaMode){
   homeUi=installHomeShell(app,{
     createDocument,
     onBlankDraftChange:(w,h,title,background,dpi,author,description)=>beginBlankWarmup(w,h,title,background,dpi,author,description),
-    onEditorVisible:()=>surface?.refreshVisibleViewport(),
+    onEditorVisible:()=>{surface?.refreshVisibleViewport();scheduleLayerDrawingThumbnail();},
     openFile:()=>byId<HTMLInputElement>('openFile').click(),
     resume:async(documentId,writerEpochId)=>{
       if(!(await prepareWorkSwitch()))return false;
       const candidate=recoveryCandidates.find(item=>item.documentId===documentId&&item.writerEpochId===writerEpochId);
       return candidate?recoverCandidate(candidate):false;
     },
-    prepareHome:async()=>{thumbnailRetryCount=0;scheduleWorkThumbnail();void refreshWorks();
+    prepareHome:async()=>{thumbnailRetryCount=0;thumbnails.update(null);scheduleWorkThumbnail();void refreshWorks();
+      const priorSurface=surface;
       // Start durable protection after the Home screen has had a chance to paint.
-      window.setTimeout(()=>{void persistence.barrier().then(()=>{void createProjectionCheckpoint();return refreshWorks();}).catch(showStorageError);},40);
+      window.setTimeout(()=>{
+        if(surface!==priorSurface||documentActivationPending||workSwitchBusy)return;
+        void persistence.barrier().then(()=>{
+          if(surface!==priorSurface||documentActivationPending||!app.inert)return;
+          if(!byId<HTMLDialogElement>('ihNewDialog').open)void createProjectionCheckpoint();
+          return refreshWorks();
+        }).catch(showStorageError);
+      },40);
       return true;},
     listWorks:async()=>{const result=await persistence.listWorks();works=result.works;lastWorkId=result.lastWorkId;return {works,lastWorkId};},
     openWork,
-    exportWorks:entries=>openBatchExport(entries,async id=>{
+    exportWorks:entries=>void import('./export/batchExport').then(({openBatchExport})=>openBatchExport(entries,async id=>{
       if(documentReady&&controller.document.root.documentId===id){
         await persistence.barrier();
         if(controller.document.root.documentId===id)return controller.document;
       }
       return (await persistence.loadWork(id)).opened.document;
-    }),
+    })).catch(error=>homeUi?.notify('書き出し画面を開けませんでした。'+String(error))),
     readThumbnail:(id,revisionId)=>persistence.readThumbnail(id,revisionId),
     previewRecovery:async(documentId,writerEpochId)=>{
       const candidate=recoveryCandidates.find(item=>item.documentId===documentId&&item.writerEpochId===writerEpochId);
@@ -7109,7 +7161,7 @@ function studioCommand(id:string){
    case 'protection':byId('fileActions').showPopover();break;
    case 'proof':{
      const artwork=controller.document;
-     openExchangePanel(artwork,()=>documentReady&&controller.document===artwork,c06Download,savedImagePosition(),true);
+     void showExchange(artwork,true);
      break;
    }
    case 'works':case 'batch':

@@ -380,7 +380,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(active)lastSelection=active;
     active=next;
     visual?.set(active);
-    const bounds=active?boundsOfSelection(active):null;
+    const bounds=active?raster.takeBounds(active):null;
     selectionBounds=bounds;
     updateQuickPosition();
     callbacks.getSurface()?.restoreRectangleSelection(bounds);
@@ -515,7 +515,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       if(request!==job||callbacks.getDocument()?.id!==doc.id)return;
       const next=combineSelection(previous,result,combine);
       if(automatic){automatic.result=next;visual?.set(next);}else publish(next);
-      if(!boundsOfSelection(next))status.textContent='一致する色の範囲がありませんでした。';
+      if(!(automatic?boundsOfSelection(next):selectionBounds))status.textContent='一致する色の範囲がありませんでした。';
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
     finally{if(pendingSelectionJob===request)pendingSelectionJob=0;}
   }
@@ -558,7 +558,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   const byCoordinates=asButton('座標と大きさで四角く選ぶ',async()=>{
     const doc=source();
     if(!doc)return;
-    const start=boundsOfSelection(active??fullSelection(doc.width,doc.height));
+    const start=active?selectionBounds:{x:0,y:0,width:doc.width,height:doc.height};
     const answer=await appPrompt('左、上、幅、高さをピクセルで指定（例 0, 0, 200, 100）',
       [start?.x??0,start?.y??0,start?.width??doc.width,start?.height??doc.height].join(', '),{
         validate:text=>{

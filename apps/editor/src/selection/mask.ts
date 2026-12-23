@@ -79,10 +79,20 @@ export function fullSelection(width:number,height:number):MaskData{
 }
 export function boundsOfSelection(mask:MaskData):Readonly<{x:number;y:number;width:number;height:number}>|null{
   const {width,height,alpha}=mask;
-  let x0=width,y0=height,x1=0,y1=0,hit=false;
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++)
-    if(alpha[y*width+x]!==0){hit=true;x0=Math.min(x0,x);x1=Math.max(x1,x+1);y0=Math.min(y0,y);y1=Math.max(y1,y+1);}
-  return hit?{x:x0,y:y0,width:x1-x0,height:y1-y0}:null;
+  let left=width,top=height,right=-1,bottom=-1;
+  // Only scan inward to the first nonzero sample on each side. An
+  // existing horizontal extent never needs to be measured again.
+  for(let y=0;y<height;y++){
+    const row=y*width;
+    let x=0;
+    while(x<width&&!alpha[row+x])x++;
+    if(x===width)continue;
+    top=Math.min(top,y);bottom=y;left=Math.min(left,x);
+    let last=width-1;
+    while(last>right&&!alpha[row+last])last--;
+    right=last;
+  }
+  return bottom<0?null:{x:left,y:top,width:right-left+1,height:bottom-top+1};
 }
 export function translateSelection(mask:MaskData,dx:number,dy:number):MaskData{
   const offsetX=Math.round(dx),offsetY=Math.round(dy);
@@ -133,22 +143,23 @@ export function eraseMaskedPixels(pixels:Uint8Array|Uint8ClampedArray,mask:MaskD
 export function featherMask(mask:MaskData,radius:number):MaskData{
   if(!Number.isInteger(radius)||radius<0||radius>32)throw Error('ぼかし幅は0〜32pxで指定してください。');
   if(!radius)return mask;
-  const w=mask.width,h=mask.height,temporary=new Uint8Array(mask.alpha.length),out=new Uint8Array(mask.alpha.length);
+  const w=mask.width,h=mask.height,column=new Uint8Array(h),out=new Uint8Array(mask.alpha.length);
   const span=2*radius+1;
   for(let y=0;y<h;y++){
     let sum=0;for(let x=-radius;x<=radius;x++)sum+=mask.alpha[y*w+limit(x,0,w-1)]!;
     for(let x=0;x<w;x++){
-      temporary[y*w+x]=Math.round(sum/span);
+      out[y*w+x]=Math.round(sum/span);
       sum-=mask.alpha[y*w+limit(x-radius,0,w-1)]!;
       sum+=mask.alpha[y*w+limit(x+radius+1,0,w-1)]!;
     }
   }
   for(let x=0;x<w;x++){
-    let sum=0;for(let y=-radius;y<=radius;y++)sum+=temporary[limit(y,0,h-1)*w+x]!;
+    for(let y=0;y<h;y++)column[y]=out[y*w+x]!;
+    let sum=0;for(let y=-radius;y<=radius;y++)sum+=column[limit(y,0,h-1)]!;
     for(let y=0;y<h;y++){
       out[y*w+x]=Math.round(sum/span);
-      sum-=temporary[limit(y-radius,0,h-1)*w+x]!;
-      sum+=temporary[limit(y+radius+1,0,h-1)*w+x]!;
+      sum-=column[limit(y-radius,0,h-1)]!;
+      sum+=column[limit(y+radius+1,0,h-1)]!;
     }
   }
   return {width:w,height:h,alpha:out};
@@ -159,10 +170,10 @@ export function growOrShrink(mask:MaskData,radius:number,mode:'grow'|'shrink'):M
   if(!Number.isInteger(radius)||radius<0||radius>128)throw Error('拡張・縮小幅は0〜128pxで指定してください。');
   if(!radius)return mask;
   const w=mask.width,h=mask.height;
-  const temporary=new Uint8Array(mask.alpha.length),result=new Uint8Array(mask.alpha.length);
+  const column=new Uint8Array(h),result=new Uint8Array(mask.alpha.length);
   const max=mode==='grow',windowLength=2*radius+1;
+  const deque=new Int32Array(Math.max(w,h)+windowLength);
   const slide=(length:number,read:(index:number)=>number,write:(index:number,value:number)=>void)=>{
-    const deque=new Int32Array(length+windowLength);
     let head=0,tail=0;
     for(let i=-radius;i<length+radius;i++){
       const value=read(limit(i,0,length-1));
@@ -176,8 +187,11 @@ export function growOrShrink(mask:MaskData,radius:number,mode:'grow'|'shrink'):M
       }
     }
   };
-  for(let y=0;y<h;y++)slide(w,x=>mask.alpha[y*w+x]!, (x,value)=>{temporary[y*w+x]=value;});
-  for(let x=0;x<w;x++)slide(h,y=>temporary[y*w+x]!, (y,value)=>{result[y*w+x]=value;});
+  for(let y=0;y<h;y++)slide(w,x=>mask.alpha[y*w+x]!, (x,value)=>{result[y*w+x]=value;});
+  for(let x=0;x<w;x++){
+    for(let y=0;y<h;y++)column[y]=result[y*w+x]!;
+    slide(h,y=>column[y]!, (y,value)=>{result[y*w+x]=value;});
+  }
   return {width:w,height:h,alpha:result};
 }
 export function selectionBorder(mask:MaskData,radius:number):MaskData{

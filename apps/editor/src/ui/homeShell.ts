@@ -134,6 +134,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>
     (dialog.querySelector<T>('#'+id)??root.querySelector<T>('#'+id))!;
   let screen:Screen='home',featureIndex=0,recovery:readonly RecoverySummary[]=[],works:readonly WorkEntry[]=[],lastWorkId:string|null=null,workUrls=new Map<string,{revision:string|null;url:string}>();
+  const searchText=new WeakMap<WorkEntry,string>();
+  let workIndex=new Map<string,WorkEntry>();
+  let folderList:string[]=[];
   const cards=new Map<string,HTMLElement>();
   const shown=new Map<string,WorkEntry>();
   let generation=0,requestId=0,complete=false,dirty=true;
@@ -142,7 +145,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   let visibleWorkIds:string[]=[],worksScroll=0;
   const refreshResume=()=>{
     if(screen!=='home')return;
-    const last=works.find(w=>w.documentId===lastWorkId);
+    const last=lastWorkId?workIndex.get(lastWorkId):undefined;
     const candidate=recovery.find(r=>!last||(r.documentId===last.documentId&&r.writerEpochId!==last.writerEpochId&&r.updatedAt>last.updatedAt));
     el('ihContinue').hidden=!last&&!candidate;
     el('ihResumeLabel').textContent=candidate?'復元内容を確認':'続きを描く';
@@ -172,7 +175,8 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     try{
       const blob=await actions.readThumbnail(id,revision);if(!blob)return;
       const card=cards.get(id);
-      if(!works.some(w=>w.documentId===id&&w.revisionId===revision&&w.thumbnailRevision===revision))return;
+      const current=workIndex.get(id);
+      if(current?.revisionId!==revision||current.thumbnailRevision!==revision)return;
       const existing=workUrls.get(id);if(existing)URL.revokeObjectURL(existing.url);
       const url=URL.createObjectURL(blob);workUrls.set(id,{revision,url});
       if(id===lastWorkId)refreshResume();
@@ -260,17 +264,18 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el<HTMLButtonElement>('ihWorkSelectAll').disabled=visibleWorkIds.length===0;
   };
   const renderWorks=()=>{
-    const validIds=new Set(works.map(work=>work.documentId));
-    for(const [id,cached] of workUrls){if(!validIds.has(id)){URL.revokeObjectURL(cached.url);workUrls.delete(id);}}
     const query=el<HTMLInputElement>('ihWorkSearch').value.trim().toLocaleLowerCase('ja-JP'),sort=el<HTMLSelectElement>('ihWorkSort').value;
     let folder=el<HTMLSelectElement>('ihWorkFolder').value;
     const favoriteOnly=el<HTMLSelectElement>('ihWorkFavorites').value==='only';
     const folderSelector=el<HTMLSelectElement>('ihWorkFolder');
     const folders=[...new Set(works.map(w=>w.catalogFolder??'').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja-JP'));
-    folderSelector.replaceChildren(new Option('すべてのフォルダー',''),...folders.map(v=>new Option(v,v)));
+    if(!folderSelector.options.length||folders.length!==folderList.length||folders.some((name,i)=>folderList[i]!==name)){
+      folderSelector.replaceChildren(new Option('すべてのフォルダー',''),...folders.map(v=>new Option(v,v)));
+      folderList=folders;
+    }
     if(folders.includes(folder))folderSelector.value=folder;else folder='';
     const filtered=works.filter(work=>
-      [work.name,work.catalogFolder??'',...(work.catalogTags??[])].join(' ').toLocaleLowerCase('ja-JP').includes(query)&&
+      (!query||searchText.get(work)!.includes(query))&&
       (!folder||work.catalogFolder===folder)&&(!favoriteOnly||work.favorite)
     ).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name,'ja-JP'):
       sort==='created'?b.createdAt-a.createdAt:sort==='favorite'?(Number(!!b.favorite)-Number(!!a.favorite)||b.updatedAt-a.updatedAt):b.updatedAt-a.updatedAt);
@@ -446,6 +451,12 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     a.catalogFolder===b.catalogFolder&&JSON.stringify(a.catalogTags)===JSON.stringify(b.catalogTags);
   const setWorks=(values:readonly WorkEntry[],last:string|null)=>{
     const previous=works;
+    workIndex=new Map(values.map(work=>[work.documentId,work]));
+    for(const work of values)if(!searchText.has(work))searchText.set(work,
+      [work.name,work.catalogFolder??'',...(work.catalogTags??[])].join(' ').toLocaleLowerCase('ja-JP'));
+    for(const [id,cached] of workUrls)if(workIndex.get(id)?.revisionId!==cached.revision){
+      URL.revokeObjectURL(cached.url);workUrls.delete(id);
+    }
     works=values;lastWorkId=last;refreshResume();
     dirty ||= previous.length!==values.length||values.some((work,i)=>!sameCard(work,previous[i]!));
     // Thumbnail delivery should never replace a focused card or its open menu.
@@ -514,7 +525,13 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   el('ihWorkTrash').addEventListener('toggle',()=>{
     if((el('ihWorkTrash') as HTMLDetailsElement).open)void loadTrash();
   });
-  el('ihWorkSearch').addEventListener('input',renderWorks);
+  let searchFrame=0;
+  el('ihWorkSearch').addEventListener('input',()=>{
+    if(!searchFrame)searchFrame=requestAnimationFrame(()=>{
+      searchFrame=0;
+      if(screen==='works')renderWorks();else dirty=true;
+    });
+  });
   for(const id of ['ihWorkSort','ihWorkFolder','ihWorkFavorites'])el(id).addEventListener('change',renderWorks);
   const grid=el('ihWorkGrid');
   let columns=0;

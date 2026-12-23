@@ -6,6 +6,8 @@ export function splitSource(source:Uint8Array,width:number,height:number,dirty?:
  const cols=Math.ceil(width/SIDE),pieces:Piece[]=[];
  if(source.byteOffset%4||source.length!==width*height*4)return;
  const words=new Uint32Array(source.buffer,source.byteOffset,width*height);
+ const occupied:number[]=[];
+ if(dirty&&dirty.length>48)return;
  const ids=dirty??Array.from({length:cols*Math.ceil(height/SIDE)},(_,i)=>i);
  for(const id of ids){
   const x=id%cols*SIDE,y=Math.floor(id/cols)*SIDE,w=Math.min(SIDE,width-x),h=Math.min(SIDE,height-y);
@@ -17,7 +19,13 @@ export function splitSource(source:Uint8Array,width:number,height:number,dirty?:
    }
    if(!hit)continue;
   }
-  if(pieces.length>=48)return;
+  if(occupied.length>=48)return;
+  occupied.push(id);
+ }
+ // Decide whether a sparse message fits before allocating transfer buffers.
+ // Otherwise a dense 4K layer would copy 48 tiles and discard all of them.
+ for(const id of occupied){
+  const x=id%cols*SIDE,y=Math.floor(id/cols)*SIDE,w=Math.min(SIDE,width-x),h=Math.min(SIDE,height-y);
   const rgba=new Uint8Array(w*h*4);
   for(let j=0;j<h;j++){
    const start=((y+j)*width+x)*4;
