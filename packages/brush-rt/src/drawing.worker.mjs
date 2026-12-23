@@ -285,9 +285,38 @@ function residentEdge(b,patch){
  }
  return true;
 }
+// These are replacement pixels in the layer stack, never input to readTiles,
+// checkpoints or history. Both GPU backends sample the same straight RGBA.
+function paintTiles(r,{surfaceId,tiles,above=false,clear=false}){
+ const b=r.backend,live=b.paintTiles??=new Map(),g=b.gl;
+ if(!live.size)dropEdge(b);
+ if(clear){
+  for(const t of live.values()){
+   if(g)b.release(t.layer[0]);else t.layer[0].destroy();
+   b.dirtyConfirmed.add(t.key);
+  }
+  live.clear();
+ }
+ for(const {key,pixels} of tiles){
+  const id=surfaceId+'\0'+key;
+  let t=live.get(id);
+  if(!t){
+   const image=g?b.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE):b.texture(TILE,TILE,'rgba8unorm');
+   t={key,surfaceKey:surfaceId,layer:[image],l:0,active:null,committedId:-1};
+   live.set(id,t);
+  }
+  t.contentVersion={};t.above=above;
+  if(g){
+   g.bindTexture(g.TEXTURE_2D,t.layer[0].t);
+   g.texSubImage2D(g.TEXTURE_2D,0,0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,pixels);
+  }else b.device.queue.writeTexture({texture:t.layer[0]},pixels,{bytesPerRow:TILE*4},[TILE,TILE]);
+  b.dirtyConfirmed.add(key);
+ }
+ if(!b.presentationHeld){r.needsFrame=true;r.requestWork();}
+}
 function beginEdge(b,patch,keys){
  const g=b.gl;
- if(!g||!patch.from||!patch.to||!keys.size||keys.size>128||b.dirtyConfirmed.size||
+ if(b.paintTiles?.size||!g||!patch.from||!patch.to||!keys.size||keys.size>128||b.dirtyConfirmed.size||
     b.previews.size||renderer.previewStates.size||renderer.document.jobs.length||renderer.inflight||!coherentForPatch()){
   dropEdge(b);return null;
  }
@@ -314,6 +343,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
   // Reset replaces a projection in the SAME display host. Clear every old
   // occupied region as well as seeding the new ones, including removed ink.
   if(!patch)for(const t of b.tiles.values())pendingTiles.add(t.key);for(const v of b.previews.values())for(const key of v.keys??[])pendingTiles.add(key);
+  if(b.paintTiles?.size)paintTiles(r,{tiles:[],clear:true});
   if(patch){
    // Keep the exact current projection outside changed blocks. Clear history
    // tokens before rebuilding the semantic stroke index for the target head.
@@ -547,6 +577,7 @@ async function command(method,a){const r=renderer,s=session;
     return r.backend.read(a);
   return r.read(a);
  case 'readViewport':await r.drain();return r.backend.readViewport();
+ case 'paintTiles':return paintTiles(r,a);
  case 'readTiles':return readTiles(a);
  case 'pixel':return pixel(a);
  case 'pixelArea':return pixelArea(a);

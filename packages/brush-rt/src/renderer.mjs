@@ -850,7 +850,10 @@ function sparseWork(b,state,dirty,diag){
  const work=new Map;const entry=key=>{let e=work.get(key);if(!e)work.set(key,e={key,stable:[],live:[],clear:oldTail.has(key)});return e;};for(const key of oldTail)entry(key);for(const [commands,name]of [[stable,'stable'],[live,'live']])for(const c of commands)for(const key of keysFor(c,b.width,b.height))entry(key)[name].push(c);
  return {v,p,work,vertexCount,sectors};
 }
-function sparseLayer(b,key,surfaceKey,ordered){const t=b.tiles.get(surfaceTileKey(surfaceKey,key)),overlays=[];for(const v of ordered??[...b.previews.values()].sort((a,b)=>a.id-b.id)){if(v.surfaceKey!==surfaceKey||v.id<=(t?.committedId??-1))continue;const tile=v.tiles.get(key);if(tile)overlays.push({id:v.id,preset:v.preset,texture:tile.prefix},{id:v.id,preset:v.preset,texture:tile.tail});}return {t,overlays};}
+function sparseLayer(b,key,surfaceKey,ordered){
+ const id=surfaceTileKey(surfaceKey,key);
+ const live=b.paintTiles?.get(id);
+ const t=live&&!live.above?live:b.tiles.get(id),overlays=[];for(const v of ordered??[...b.previews.values()].sort((a,b)=>a.id-b.id)){if(v.surfaceKey!==surfaceKey||v.id<=(t?.committedId??-1))continue;const tile=v.tiles.get(key);if(tile)overlays.push({id:v.id,preset:v.preset,texture:tile.prefix},{id:v.id,preset:v.preset,texture:tile.tail});}return {t,overlays};}
 function sparseLayers(b,key){
  const layers=[],ordered=[...b.previews.values()].sort((a,b)=>a.id-b.id);
  for(const surfaceKey of b.surfaceStack){
@@ -858,6 +861,8 @@ function sparseLayers(b,key){
   if(style?.visible===false||(style?.opacity??1)===0)continue;
   const data=sparseLayer(b,key,surfaceKey,ordered);
   if(data.t||data.overlays.length||style?.blend?.gradientMap||style?.blend?.adjustment)layers.push({...data,opacity:style?.opacity??1,clipKey:style?.clipKey,mask:style?.mask,blend:style?.blend,isolation:style?.isolation});
+  const paint=b.paintTiles?.get(surfaceTileKey(surfaceKey,key));
+  if(paint?.above)layers.push({t:paint,overlays:[],opacity:1,isolation:style?.isolation});
  }
  return layers;
 }

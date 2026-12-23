@@ -70,6 +70,19 @@ export class CpuDrawingHost{
     for(const tile of this.backend.tiles.values())this.dirty.add(tile.key);
     this.schedule();
   }
+  private livePaint=new Map<string,Uint8Array>();
+  private paintAbove:string|null=null;
+  paintTiles(surfaceId:string,tiles:readonly {key:string;pixels:Uint8Array}[],above:boolean,clear:boolean){
+    if(clear){
+      for(const id of this.livePaint.keys())this.dirty.add(id.split('\0')[1]!);
+      this.livePaint.clear();
+    }
+    this.paintAbove=above?surfaceId:null;
+    for(const {key,pixels} of tiles){
+      this.livePaint.set(keyOf(surfaceId,key),pixels);this.dirty.add(key);
+    }
+    this.schedule();
+  }
   private presentSerial=0;
   private async present(){
     const view=this.backend.viewTransform;
@@ -131,8 +144,12 @@ export class CpuDrawingHost{
 
   private async composite(key:string,includeWhite:boolean){
     const [tx,ty]=key.split(',').map(Number);
-    const result=await compositeArtworkRegion(includeWhite?this.layers:this.layers.filter(layer=>!layer.baseColor),
+    const above=includeWhite?this.paintAbove:null;
+    const layers=above?this.layers.flatMap(layer=>layer.surfaceId===above
+      ?[layer,{surfaceId:'@paint',visible:true,opacity:1,isolation:layer.isolation??[]}]:[layer]):this.layers;
+    const result=await compositeArtworkRegion(includeWhite?layers:layers.filter(layer=>!layer.baseColor),
       {x:tx!*TILE,y:ty!*TILE,width:TILE,height:TILE},async id=>
+        (includeWhite&&(!above||id==='@paint')?this.livePaint.get(keyOf(above??id,key)):undefined)??
         this.backend.tiles.get(keyOf(id,key))?.pixels??new Uint8Array(TILE*TILE*4),undefined,this.viewTables);
     if(!result)throw Error('合成に必要な画素がありません。');
     return new Uint8ClampedArray(result);
@@ -170,8 +187,13 @@ export class CpuDrawingHost{
     finally{for(const id of ids)this.waiting.delete(id);}
     return {superseded:this.disposed};
   }
-  async restore(entries:readonly Entry[],cache?:ProjectionCache){
+  async restore(entries:readonly Entry[],cache?:ProjectionCache,patch?:{surfaceId:string;tiles:readonly {key:string;pixels:Uint8Array}[]}){
     await this.work;
+    this.paintTiles('',[],false,true);
+    if(patch){
+      for(const tile of patch.tiles)this.write(patch.surfaceId,tile.key,new Uint8Array(tile.pixels));
+      await this.present();return;
+    }
     this.backend.tiles.clear();this.completed.clear();this.dirty.clear();
     for(const layer of cache?.layers??[]){
       if('tiles' in layer)for(const {key,pixels} of layer.tiles)this.write(layer.surfaceId,key,new Uint8Array(pixels));
@@ -282,7 +304,7 @@ class CpuStrokeSession{
   discardRedo(){}
   setSurfaceStack(_keys:readonly string[]){}
   async navigateDerived(steps:readonly unknown[]){if(steps.length)throw Error('Raster baseline restore required');}
-  async restore(entries:readonly Entry[],cache?:ProjectionCache){return this.renderer.restore(entries,cache);}
+  async restore(entries:readonly Entry[],cache?:ProjectionCache,_geometry?:boolean,patch?:Parameters<CpuDrawingHost['restore']>[2]){return this.renderer.restore(entries,cache,patch);}
   selectedPreview(){
     const active=this.active;
     if(!active?.mask||!active.points.length)return null;

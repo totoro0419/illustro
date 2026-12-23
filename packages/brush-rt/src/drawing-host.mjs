@@ -140,6 +140,9 @@ export class DrawingHost {
   };this.worker.onerror=e=>this.fault(e.message||'Drawing worker failed');this.worker.onmessageerror=()=>this.fault('Drawing worker message could not be decoded');
  }
  fault(message){for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.localFaults.push(message);this.errors.push(message);for(const request of this.requests.values())request.reject(Error(message));this.requests.clear();for(const request of this.presentationRequests.values())request.reject(Error(message));this.presentationRequests.clear();}
+ paintTiles(surfaceId,tiles,above,clear){
+  if(!this.disposed)this.worker.postMessage({method:'paintTiles',args:{surfaceId,tiles,above,clear}},tiles.map(t=>t.pixels.buffer));
+ }
  send(method,args){if(!this.disposed)this.worker.postMessage({method,args});}
  call(method,args){if(this.disposed)return Promise.reject(Error('Drawing host disposed'));const request=++this.requestId;return new Promise((resolve,reject)=>{this.requests.set(request,{resolve,reject});this.worker.postMessage({method,args,request});});}
  update(s){if(!s)return;this.info=s.info;this.errors=[...(s.errors??[]),...this.localFaults];this.completions=s.completions;this.summary=s.performance;
