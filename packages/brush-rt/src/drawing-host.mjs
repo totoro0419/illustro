@@ -161,6 +161,26 @@ export class DrawingHost {
   this.worker=worker??new Worker(url,{type:'module'});this.requests=new Map;this.requestId=0;this.sequence=0;this.epoch=0;this.hiddenStrokeIds=new Set;this.layers=new Map;this.localFaults=[];this.errors=[];this.info={};this.completions=[];this.document={jobs:{length:0},count:0};this.backend={canvas,tiles:new Map,viewTransform:null,read:key=>this.read(key),readViewport:()=>this.call('readViewport'),readTiles:(requests,optional=false)=>this.call('readTiles',optional?{optional:true,requests}:requests)};
   this.proxy={prepare:p=>this.send('prepare',p),setEnabled:value=>this.send('overlayEnabled',value),invalidate:()=>this.send('overlayInvalidate'),pending:{size:0},finalizations:{size:0},footprints:{size:0}};this.session=new DrawingSessionPort(this);this.worker.onmessage=({data:m})=>{
    if(this.disposed||m.workNumber!==this.workNumber){closePicture(m);return;}if(m.state)this.update(m.state);
+   if(m.type==='queuedBatch'){
+    for(const id of m.members){
+     const item=this.requests.get(id);
+     if(item?.method==='commit')item.batch=m.members[0];
+    }
+    return;
+   }
+   if(m.type==='commitReplies'){
+    for(const {request,result} of m.batch){
+     const item=this.requests.get(request);
+     if(item?.method!=='commit')continue;
+     this.requests.delete(request);item.resolve(result);
+    }
+    return;
+   }
+   if(m.type==='painted'){
+    const item=this.requests.get(m.request);
+    if(item?.method==='commit')item.painted=true;
+    return;
+   }
    if(m.type==='restore-stage'){performance.mark('illustro-canvas:restore-'+m.stage,{detail:{ms:Math.round(m.elapsed*10)/10,records:m.records,cached:m.cached,tiles:m.tiles}});return;}
    if(m.type==='checkPicture'){
     if(this.lastPictureAck?.sequence===m.sequence)this.send('pictureAck',this.lastPictureAck);
@@ -191,6 +211,9 @@ export class DrawingHost {
   Object.assign(this.session,remote);this.session.id=Math.max(sessionId,s.session.id);if(s.tiles)this.backend.tiles=new Map(s.tiles.map(t=>[t.surfaceKey+'\u0000'+t.key,t]));
   if(s.recordIds)for(const [token,id]of s.recordIds){const r=this.session.recordsByToken.get(token);if(r&&id!==undefined)this.session.recordIds.set(r,id);}
  }
+ // Only still-live, work-scoped commit requests count. A receipt
+ // retires the request; it never clears any other stroke's barrier.
+ get strokePressure(){return strokePressure(this.requests);}
  acknowledgePicture(receipt){
   // Remember only a receipt we actually produced, never an in-progress image.
   if(!this.lastPictureAck||this.lastPictureAck.sequence<receipt.sequence)this.lastPictureAck=receipt;
@@ -441,4 +464,19 @@ export class DrawingSessionPort {
   this.indexed=keepIndex?prior:data;this.id=state.session.id;this.renderer.update(state);return state.resumed;
  }
  destroy(){this.renderer.destroy();}
+}
+
+// Discount only live members in the same worker-confirmed group. If
+// one was undone or already painted it cannot grant another credit.
+export function strokePressure(requests){
+ const batches=new Set;
+ let pictures=0,shared=0;
+ for(const item of requests.values()){
+  if(item.method!=='commit')continue;
+  if(item.painted){pictures++;continue;}
+  if(item.batch===undefined)continue;
+  if(batches.has(item.batch))shared++;
+  else batches.add(item.batch);
+ }
+ return {pictures,shared};
 }

@@ -59,6 +59,17 @@ vec4 compose(vec4 d,vec4 s,int mode){if(s.a<=0.)return d;
   return vec4(floor(clamp(mix(d.rgb,source,s.a),0.,1.)*255.+.5)/255.,d.a);
  }if(mode==3){float a=floor(d.a*(1.-s.a)*255.+.5)/255.;return vec4(d.rgb,a);}vec3 sc=s.rgb/s.a,b=sc;if(mode==1)b=sc*d.rgb;else if(mode==2)b=1.-(1.-sc)*(1.-d.rgb);float a=s.a+d.a*(1.-s.a);vec3 c=((1.-s.a)*d.a*d.rgb+(1.-d.a)*s.a*sc+s.a*d.a*b)/max(a,.000001);vec4 q=floor(clamp(vec4(c,a),0.,1.)*255.+.5)/255.;return q.a==0.?vec4(0):q;}
 `;
+// A finished coverage texture no longer needs any tip, texture or
+// per-command logic. Use exactly the same rounding and blend modes.
+export const glCommit=`#version 300 es
+precision highp float;precision highp int;
+uniform vec4 params[16];uniform sampler2D src,layer;out vec4 result;
+${glMath.slice(glMath.indexOf('vec4 compose('))}
+void main(){
+ ivec2 pos=ivec2(gl_FragCoord.xy);
+ vec4 old=texelFetch(src,pos,0);
+ result=compose(texelFetch(layer,pos,0),old*params[3].w,int(params[3].y));
+}`;
 export const glDepositBatch=count=>`#version 300 es
 precision highp float;precision highp int;
 uniform vec4 params[16],commands[${count*6}];uniform sampler2D src,layer,maskImage,grainImage;out vec4 result;

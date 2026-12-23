@@ -6,14 +6,14 @@ const qualified=(surface,key)=>surface+'\u0000'+key;
  * patch. Only an explicit archive failure may use the canonical recovery path. */
 export class TileHistory {
  constructor(backend,options={}){
-  this.backend=backend;this.archive=options.archive??new HistoryArchive(options);this.patches=new Map;this.current=new Map;this.versions=new Map;this.nextId=0;this.gpuBytes=0;this.peakGpuBytes=0;this.gpuBudget=options.gpuBudget??16*1024*1024;this.busy=false;this.closed=false;this.epoch=0;this.readbackBytes=0;
+  this.backend=backend;this.archive=options.archive??new HistoryArchive(options);this.patches=new Map;this.current=new Map;this.versions=new Map;this.resident=new Set;this.nextId=0;this.gpuBytes=0;this.peakGpuBytes=0;this.gpuBudget=options.gpuBudget??16*1024*1024;this.busy=false;this.closed=false;this.epoch=0;this.readbackBytes=0;
   this.metrics={copies:0,sharedBefore:0,spilled:0,hotTiles:0,coldTiles:0,emptyTiles:0,restores:0,recoveryFallbacks:0,storageErrors:0,maxSliceMs:0};
  }
  retain(v){if(v)v.refs++;return v;}
  release(v){if(!v||--v.refs>0)return;this.versions.delete(v.id);v.evict=true;this.evict(v);if(v.archived)this.archive.drop([v.id]);}
  snapshot(source,encoder){
   const gpu=newHistoryImage(this.backend);copyHistoryImage(this.backend,source,gpu,encoder);
-  const v={id:++this.nextId,refs:0,gpu,archived:false,pins:0};this.versions.set(v.id,v);this.gpuBytes+=HISTORY_BYTES;this.peakGpuBytes=Math.max(this.peakGpuBytes,this.gpuBytes);this.metrics.copies++;return v;
+  const v={id:++this.nextId,refs:0,gpu,archived:false,pins:0};this.versions.set(v.id,v);this.resident.add(v);this.gpuBytes+=HISTORY_BYTES;this.peakGpuBytes=Math.max(this.peakGpuBytes,this.gpuBytes);this.metrics.copies++;return v;
  }
  state(t,v){return {version:v,committedId:t.committedId??-1,preset:t.preset,archiveId:this.backend.layered?undefined:this.backend.archiveIds.get(t.key)};}
  before(id,key,t,preset,encoder){
@@ -39,19 +39,34 @@ export class TileHistory {
  }
  async trim(){
   while(!this.closed&&!this.busy&&this.gpuBytes>this.gpuBudget){
-   const victims=[...this.versions.values()].filter(v=>v.gpu&&!v.pins).slice(0,8);if(!victims.length)return;
+   // The archive can span hours. Only resident versions need eviction.
+   const victims=[];
+   for(const v of this.resident){
+    if(v.pins)continue;
+    victims.push(v);if(victims.length===8)break;
+   }
+   if(!victims.length)return;
    const epoch=this.epoch;for(const v of victims)v.pins++;
    try{
     const pending=victims.filter(v=>!v.archived);this.readbackBytes=pending.length*HISTORY_BYTES;
     const pixels=await readHistoryImages(this.backend,pending.map(v=>v.gpu));
-    for(let i=0;i<pending.length;i++){if(this.busy)break;const v=pending[i];try{const result=await this.archive.put(v.id,pixels[i]);v.archived=result.available;v.archiveFailed=!result.available;this.metrics.spilled++;}catch{v.archiveFailed=true;this.metrics.storageErrors++;}}
+    if(!this.busy&&epoch===this.epoch&&pending.length){
+     // The archive worker serializes alias changes. Send the bounded
+     // readback together instead of eight separate message round trips.
+     const results=this.archive.putMany?
+      await this.archive.putMany(pending.map(v=>v.id),pixels):
+      await Promise.all(pending.map((v,i)=>this.archive.put(v.id,pixels[i])));
+     for(const [i,v] of pending.entries()){
+      v.archived=results[i].available;v.archiveFailed=!v.archived;this.metrics.spilled++;
+     }
+    }
     if(epoch!==this.epoch)return;
    }catch(error){for(const v of victims)v.archiveFailed=true;this.metrics.storageErrors++;
    }finally{this.readbackBytes=0;for(const v of victims){v.pins--;v.evict=!!(v.archived||v.archiveFailed||!v.refs);this.evict(v);if(!v.refs&&v.archived)this.archive.drop([v.id]);}}
    await historyYield();
   }
  }
- evict(v){if(v.gpu&&!v.pins&&v.evict){releaseHistoryImage(this.backend,v.gpu);this.gpuBytes-=HISTORY_BYTES;v.gpu=null;}}
+ evict(v){if(v.gpu&&!v.pins&&v.evict){releaseHistoryImage(this.backend,v.gpu);this.gpuBytes-=HISTORY_BYTES;this.resident.delete(v);v.gpu=null;}}
  complete(plan){for(const v of plan?.pinned??[]){v.pins--;this.evict(v);}this.busy=false;}
  // A stopped stroke may have no GPU work, coverage only, or a committed subset.
  // Its before states are authoritative; its after states are not a complete Redo.

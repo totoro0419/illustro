@@ -35,3 +35,15 @@ test('parallel reads of one corrupt shared block free its capacity exactly once'
  const {send,files}=worker();await send('init');const pixels=new Uint8Array(65536).fill(11);await send('put',{id:1,pixels});await send('put',{id:2,pixels});await send('flush');for(const [key]of files)files.set(key,new Uint8Array([1,2,3]));
  const read=await send('get-many',{ids:[1,2]});assert.ok(read.tiles.every(t=>t.missing));assert.equal(read.metrics.diskBytes,0);assert.equal(read.metrics.memoryBytes,0);assert.equal(files.size,0);
 });
+
+test('a bounded history packet preserves ordered, independently addressable versions',async()=>{
+ const {send}=worker();await send('init',{});
+ const pixels=[1,2,1].map(v=>new Uint8Array(65536).fill(v));
+ const batch=await send('put-many',{ids:[1,2,3],pixels});
+ assert.equal(batch.results.filter(r=>r.available).length,3);
+ assert.equal(batch.metrics.blocks,2);
+ await send('drop',{ids:[1]});
+ assert.deepEqual((await send('get',{id:3})).pixels,pixels[2]);
+ assert.deepEqual((await send('get',{id:2})).pixels,pixels[1]);
+ assert.match((await send('put-many',{ids:Array(9),pixels:Array(9)})).error,/Invalid/);
+});

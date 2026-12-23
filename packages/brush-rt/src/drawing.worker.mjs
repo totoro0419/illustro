@@ -29,6 +29,36 @@ function stats(includeTiles=false){if(!renderer)return null;const r=renderer,b=r
 // first coherent picture containing its submission. Later input cannot
 // extend that ticket. Rejected pictures put their tickets back on the list.
 const waiting=new Set,readyTickets=new Set;
+// Reserve one unit per bounded batch of small jobs already in the GPU
+// queue. Uncommitted input, large marks, other surfaces and copies never
+// borrow these credits. Each ticket still has its own undo and receipt.
+let tailGroup=null;
+function groupCommit(request,primary,ids,surfaceKey){
+ const tiles=session.recordTiles.get(primary)?.length;
+ const commands=primary.commands.length;
+ if(!request||ids.length!==1||!tiles||tiles>4||commands>128||waiting.size<3){
+  tailGroup=null;return;
+ }
+ const epoch=renderer.navigationEpoch;
+ if(!tailGroup||tailGroup.surfaceKey!==surfaceKey||tailGroup.epoch!==epoch||
+    tailGroup.tiles+tiles>8||tailGroup.commands+commands>256||tailGroup.members.length>=4){
+  tailGroup={surfaceKey,epoch,tiles:0,commands:0,members:[]};
+ }
+ tailGroup.members.push(request);tailGroup.tiles+=tiles;tailGroup.commands+=commands;
+ if(tailGroup.members.length>1)postToHost({type:'queuedBatch',members:tailGroup.members});
+}
+// All commit promises released by one picture share a single status
+// snapshot, even if individual tickets were superseded by undo.
+let replies=[];
+function commitReply(request,result,generation){
+ replies.push({request,result});
+ if(replies.length!==1)return;
+ queueMicrotask(()=>{
+  const batch=replies;replies=[];
+  try{postToHost({type:'commitReplies',batch,state:stats()},[],generation);}
+  catch(error){fail(error);}
+ });
+}
 let publishQueued=false,receiptTimer;
 function checkReceipt(){
  if(!sentPacket)return;
@@ -42,18 +72,25 @@ function fail(error){
  waiting.clear();readyTickets.clear();
  postToHost({type:'fault',message:error instanceof Error?error.message:String(error)});}
 // Render work advances within the drawing worker, not from window rAF.
-let frameScheduled=false;
+let frameScheduled=false,frameTimer,frameDue=Infinity,polls=0;
 function scheduleFrame(){
- if(frameScheduled||switching||!renderer||!session)return;
- frameScheduled=true;
- setTimeout(()=>{
+ if(switching||!renderer||!session)return;
+ // Worker rAF is only a watchdog. A new GL fence preempts an idle tick.
+ // Back off on slow drivers; WebGPU continues from its completion promise.
+ const glPending=renderer.inflight&&renderer.backend.gl&&renderer.backend.fence;
+ const delay=glPending?Math.min(4,1<<Math.min(2,polls)):16;
+ const due=performance.now()+delay;
+ if(frameScheduled&&frameDue<=due)return;
+ if(frameScheduled)clearTimeout(frameTimer);
+ frameScheduled=true;frameDue=due;
+ frameTimer=setTimeout(()=>{
   frameScheduled=false;if(switching||!renderer)return;
   if(renderer.disposed){
    if(waiting.size||readyTickets.size)fail(Error(renderer.errors.join(';')||'Renderer stopped'));
    return;
   }
   try{
-   if(renderer.inflight&&renderer.backend.gl)renderer.backend.poll();
+   if(renderer.inflight&&renderer.backend.gl){polls++;renderer.backend.poll();}
    else session.frame(performance.now());
    presentView();
    if(renderer.errors.length||session.errors.length)throw Error([...renderer.errors,...session.errors].join(';'));
@@ -62,7 +99,7 @@ function scheduleFrame(){
   if(readyTickets.size&&!publishing&&lastSent===acknowledged&&coherent())requestPublish();
   if(waiting.size||session.active||renderer.inflight||renderer.needsFrame||renderer.viewPending||renderer.guardPreparing||
     renderer.document.jobs.length||renderer.mailbox.value||renderer.strokeFrames.size||renderer.backend.previewGpuPending) scheduleFrame();
- },renderer.inflight&&renderer.backend.gl?4:16);
+ },delay);
 }
 function collectFinished(){
  const r=renderer;
@@ -70,14 +107,18 @@ function collectFinished(){
   const stale=t.epoch!==r.navigationEpoch||t.ids.some(id=>r.supersededStrokes?.has(id));
   if(!stale&&!t.ids.every(id=>r.presentedStrokes.has(id)))continue;
   waiting.delete(t);
+  if(tailGroup?.members.includes(t.request))tailGroup=null;
   for(const id of t.ids){r.presentedStrokes.delete(id);r.supersededStrokes?.delete(id);}
   if(stale||t.ids.some(id=>r.hiddenStrokeIds.has(id)))t.resolve({superseded:true});
-  else readyTickets.add(t);
+  else {
+   readyTickets.add(t);
+   if(t.request)postToHost({type:'painted',request:t.request});
+  }
  }
 }
-function waitForPresentation(ids){
+function waitForPresentation(ids,request){
  return new Promise((resolve,reject)=>{
-  waiting.add({ids,epoch:renderer.navigationEpoch,resolve,reject});
+  waiting.add({ids,request,epoch:renderer.navigationEpoch,resolve,reject});
   collectFinished();
   if(readyTickets.size)requestPublish();
   scheduleFrame();
@@ -253,7 +294,7 @@ async function init(m){
     sentPacket?.tickets.length||renderer.backend.paintTiles?.size)throw Error('Previous work has active operations: '+JSON.stringify({running,active:!!session?.active,
       input:session?.pendingInputs.size,resolvers:session?.resolvers.size,publishing,waiting:waiting.size,ready:readyTickets.size,
       sent:sentPacket?.tickets.length,painting:renderer?.backend.paintTiles?.size}));
-  workNumber=m.workNumber;
+  workNumber=m.workNumber;tailGroup=null;
   clearTimeout(receiptTimer);dropEdge(renderer.backend);session.worker.terminate();
   parkWork(renderer.backend,m.parkKey);
   renderer=renderer.restartDocument(m.documentWidth,m.documentHeight,options);
@@ -279,6 +320,7 @@ async function init(m){
   }
   if(edge&&(args[1].length||args[2]?.length||!b.presentationHeld&&b.dirtyConfirmed.size))dropEdge(b);
   const at=performance.now(),pending=render(...args);
+  if(b.gl&&b.fence){polls=0;scheduleFrame();}
   if(b.lastSubmission?.lowerHits)metrics.lowerHits=(metrics.lowerHits??0)+b.lastSubmission.lowerHits;
   const changed=b.lastSubmission?.compositionKeys;
   if(changed?.length){
@@ -291,7 +333,7 @@ async function init(m){
    }else visibilityEdge=null;
   }
   for(const key of b.lastSubmission?.compositionKeys??[])pendingTiles.add(key);
-  if(diagnostics){metrics.formal.push({at:performance.timeOrigin+at,cpuMs:performance.now()-at,jobs:args[1].length,tiles:new Set(args[1].map(j=>j.key)).size,commands:args[1].reduce((n,j)=>n+j.commands.length,0),compositedTiles:b.lastSubmission?.compositedTiles??0});if(metrics.formal.length>1200)metrics.formal.shift();}
+  if(diagnostics){metrics.formal.push({at:performance.timeOrigin+at,cpuMs:performance.now()-at,jobs:args[1].length,strokes:new Set(args[1].map(j=>j.id)).size,tiles:new Set(args[1].map(j=>j.key)).size,commands:args[1].reduce((n,j)=>n+j.commands.length,0),compositedTiles:b.lastSubmission?.compositedTiles??0});if(metrics.formal.length>1200)metrics.formal.shift();}
   return Promise.resolve(pending).then(async result=>{if(formalGate?.stage==='formal'&&args[1].length){formalGate.held='formal';await formalGate.promise;}return result;});
  };
  // No viewport copy, fence or borrowed default framebuffer exists here.
@@ -762,7 +804,7 @@ async function pixelArea({x,y,width,height,surfaceKey}){
 async function settlePictures(){requestPublish();while(publishing||publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size||lastSent>acknowledged){if(renderer.errors.length)throw Error(renderer.errors.join(';'));await new Promise(ok=>setTimeout(ok,0));}}
 const visibilityReads=new Set(['progress','view','styles','stack','pictureAck','drain','read','readTiles','readViewport',
  'pixel','pixelArea','layerThumbnail','layerOutline','layerHits','discardRedo','stats']);
-async function command(method,a){const r=renderer,s=session;
+async function command(method,a,request){const r=renderer,s=session;
  if(visibilityEdge&&!visibilityReads.has(method))visibilityEdge=null;
  switch(method){
  case 'begin':{
@@ -792,10 +834,12 @@ async function command(method,a){const r=renderer,s=session;
   a.additional.forEach((value,i)=>remember(a.token+':copy:'+i,value));
   const primary=record(a.token),ids=s.commitRecord(primary,a.additional,a.surfaceKey);
   // Only compact our private copy after the journal has acknowledged receipt.
+  if(!a.additional.length)groupCommit(request,primary,ids,a.surfaceKey);
+  else tailGroup=null;
   compactWorkerReplay(primary);
   for(const copy of a.additional)compactWorkerReplay(copy);
   // Off-canvas copies enqueue no jobs. Only await IDs actually submitted.
-  return a.wait?waitForPresentation(ids):ids;
+  return a.wait?waitForPresentation(ids,request):ids;
  }
  case 'commitUndone':a.additional.forEach((value,i)=>remember(a.token+':copy:'+i,value));return s.commitUndoneRecord(record(a.token),a.additional,a.surfaceKey);
  case 'forget':s.forgetStaged(record(a.token));records.delete(a.token);return;
@@ -914,4 +958,4 @@ async function command(method,a){const r=renderer,s=session;
  default:throw Error('Unknown drawing worker command: '+method);
  }
 }
-self.onmessage=({data:m})=>{const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args)).then(result=>{scheduleFrame();if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postToHost({type:'reply',request:m.request,result,state:stats(m.method==='navigate'||m.method==='restore'||m.method==='drain')},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};
+self.onmessage=({data:m})=>{const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postToHost({type:'reply',request:m.request,result,state:stats(m.method==='navigate'||m.method==='restore'||m.method==='drain')},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};

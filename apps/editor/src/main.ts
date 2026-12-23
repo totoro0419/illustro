@@ -1932,12 +1932,15 @@ function scheduleProjectionCheckpoint(delay=CHECKPOINT_IDLE_MS){
 function noteCheckpointOperations(operations:readonly SemanticOperation[]){
   if(operations.some(operation=>operation.kind==='layer.snapshot'&&operation.parameters.replacesRaster))checkpointNeedsFullSeed=true;
   checkpointOperations.push(...operations);checkpointOpsSinceLast+=Math.max(1,operations.length);
-  scheduleProjectionCheckpoint(checkpointOpsSinceLast>=CHECKPOINT_OPERATION_INTERVAL?0:CHECKPOINT_IDLE_MS);
+  // The verified journal is queued immediately. Only take the optional
+  // projection when the target can actually stay current for the readback.
+  scheduleProjectionCheckpoint(checkpointOpsSinceLast>=CHECKPOINT_OPERATION_INTERVAL?
+    (surface?.hasPendingStrokes?300:0):CHECKPOINT_IDLE_MS);
 }
 async function createProjectionCheckpoint(){
   if(projectionCheckpointBusy||!surface||!documentReady){if(documentReady)scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
   if(documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog')?.open||persistence.state.saving||historyPending||geometryBusy||surface.interacting){scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
-  if(!app.inert&&surface.deferBackground&&checkpointOpsSinceLast<CHECKPOINT_OPERATION_INTERVAL){scheduleProjectionCheckpoint(300);return;}
+  if(!app.inert&&(surface.hasPendingStrokes||surface.deferBackground&&checkpointOpsSinceLast<CHECKPOINT_OPERATION_INTERVAL)){scheduleProjectionCheckpoint(300);return;}
   if(checkpointRevision===controller.document.head&&!checkpointNeedsFullSeed&&!checkpointOperations.length)return;
   const activeSurface=surface,revisionId=controller.document.head,operations=checkpointOperations.slice(),fullSeed=checkpointNeedsFullSeed;projectionCheckpointBusy=true;
   try{
@@ -1990,7 +1993,7 @@ function refreshStrokePanels(drawing:BrushSurface){
     }else renderLayers();
   });
 }
-function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{if(surface!==drawing)return;inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();refreshStrokePanels(drawing);updateHistoryButtons();updateQa();inputFreezeTrace?.mark('committed-ui:end');fillPanel?.afterStroke();},reason=>{if(surface!==drawing)return;if(reason==='view'||reason==='view-command'){updateViewControls();redrawCrop();scheduleViewSave(drawing);}else updatePersistenceDisplay();if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();updateQa();},backendOverride,(rgba,phase,point)=>{
+function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{if(surface!==drawing)return;inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();refreshStrokePanels(drawing);updateHistoryButtons();if(drawing.hasPendingStrokes)scheduleQaRefresh();else updateQa();inputFreezeTrace?.mark('committed-ui:end');fillPanel?.afterStroke();},reason=>{if(surface!==drawing)return;if(reason==='view'||reason==='view-command'){updateViewControls();redrawCrop();scheduleViewSave(drawing);}else updatePersistenceDisplay();if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();if(drawing.hasPendingStrokes)scheduleQaRefresh();else updateQa();},backendOverride,(rgba,phase,point)=>{
  if(phase==='cancel'){byId('colorSampleLoupe').hidden=true;foreground.cancel();if(releasedColorHold)restoreDrawingTool();return;}
  if(!rgba||rgba.length<4||rgba[3]===0){if(phase==='commit'){foreground.cancel();byId('status').textContent='透明な場所からは色を取得できません。';if(!holdingColorKey&&selectedTool==='eyedropper')restoreDrawingTool();}return;}
  const alpha=(rgba[3]??0)/255,fromComposite=(byId<HTMLSelectElement>('colorSampleSource').value==='composite');

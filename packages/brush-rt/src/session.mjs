@@ -21,9 +21,11 @@ export class RealtimeSession {
  recordsForKeys(keys,surfaceKey='default'){const wanted=new Set;for(const key of keys)for(const record of this.tileRecords.get(surfaceKey+'\u0000'+key)??[])wanted.add(record);return [...wanted].sort((a,b)=>(this.recordOrder.get(a)??0)-(this.recordOrder.get(b)??0));}
  presetForRecord(r){return {...r.preset,__legacyStarAa:r.engine==='illustro-rt-2.4'};}
  begin(p,fast=0,context={},surfaceKey='default',showPreview=true,selectionMask=null){if(context.forceFadeGeometry==='legacy'){const {forceFadeGeometry,...legacy}=context;context=legacy;}else if(p.format==='illustro-brush-preset'&&p.forceFade?.enabled&&context.forceFadeGeometry===undefined)context={...context,forceFadeGeometry:'adaptive-v1'};if(this.active)throw Error('stroke already active');if(typeof surfaceKey!=='string'||!surfaceKey)throw Error('invalid stroke surface');this.renderer.proxy?.prepare(p);const id=this.renderer.strokeHandoff?this.id+1:++this.id;if(this.renderer.strokeHandoff)this.id+=9;const seed=[0x12345678,this.renderer.strokeHandoff?++this.seedSequence:id>>>0],builder=new CanonicalBuilder(p,seed,fast,context);this.active={id,surfaceKey,showPreview,selectionMask,preset:builder.p,seed,fast:builder.fast,builder,stableSource:[],points:[],raw:[],distance:0,start:0,predicted:[]};this.strokePresets.set(id,this.active.preset);this.strokeSurfaces.set(id,surfaceKey);this.pending=[];
- // This builder already has every real sample. Strands do not depend on
- // publication cadence; predictions are never inserted into its geometry.
- this.active.reuse=!!(builder.strands&&this.renderer.tiledPresentation&&this.renderer.strokeHandoff);
+ // No second worker round trip for builders independent of how often
+ // ready() is called. Legacy sweep simplification reads the publication
+ // cursor, so retain its original packet boundaries and canonical worker.
+ const independent=builder.strands||!builder.sweep||builder.filter.adaptive;
+ this.active.reuse=!!(independent&&this.renderer.tiledPresentation&&this.renderer.strokeHandoff);
  if(!this.active.reuse)this.worker.postMessage({type:'begin',id,preset:p,seed,fast,context,deferCommands:!!this.renderer.strokeHandoff});return id;}
  accept(s,notify=true){const a=this.active;if(!a||s.predicted)return;const last=a.raw.at(-1);if(last&&s.t<last.t)return;if(last&&s.t===last.t&&['x','y','pressure','pointerType','tilt','azimuth','twist'].every(k=>s[k]===last[k]))return;a.builder.accept(s);const q=a.builder.geometry.at(-1),prev=a.points.at(-1);const ready=a.builder.ready(),forcePreview=forceFadePreviewCommands(ready,a.preset);for(const c of forcePreview??ready)a.stableSource.push(c);if(prev)a.distance+=Math.hypot(q.x-prev.x,q.y-prev.y);else a.start=q.t;a.raw.push({...s});a.points.push(q);if(a.points.length>500000)throw Error('input retention limit');if(!a.reuse)this.pending.push({...s});this.rawAccepted++;this.lastRaw=s;if(notify)this.updateLive(performance.now());}
  predictions(samples){if(!this.active)return;this.active.predicted=samples;this.browserPredictions+=samples.length;if(this.renderer.backend?.immediatePreview&&this.prediction&&this.active.preset?.__foundation?.preset?.prediction?.enabled)this.updateLive(performance.now());}
@@ -51,12 +53,16 @@ export class RealtimeSession {
  // The canonical worker owns the complete final record. Do not regenerate and
  // copy that same long Force Fade record on the pointerup task as well.
  finishPreview(id,record){if(this.renderer.hiddenStrokeIds?.has(id))return;if(!this.renderer.strokeHandoff||!record.preset.__foundation?.preset.forceFade?.enabled)return;const old=this.renderer.previewStates.get(id);if(!old)return;const state={...old,stableSource:record.commands,stableEnd:record.commands.length,commands:[],finished:true,resetPreview:true};this.renderer.previewStates.set(id,state);if(this.renderer.proxy?.enqueue(state))this.renderer.backend.overlayHoldIds.add(id);this.renderer.needsFrame=true;this.renderer.requestWork();}
- end(release=null){const a=this.active;if(!a)return Promise.resolve(null);this.flush();if(release)a.builder.release(release);const finalized=a.builder.finish(),forceFade=!!a.builder.p.__foundation?.preset.forceFade?.enabled;
+ end(release=null){const a=this.active;if(!a)return Promise.resolve(null);this.flush();if(release)a.builder.release(release);
+  // When the whole bundle is still adjustable at pen-up, finish()
+  // has already evaluated every hair, including final taper and wrap.
+  const fullBundle=a.reuse&&a.builder.strands&&!a.builder.published;
+  const finalized=a.builder.finish(),forceFade=!!a.builder.p.__foundation?.preset.forceFade?.enabled;
   if(forceFade&&!this.renderer.strokeHandoff){const commands=a.builder.record().commands.map(c=>Float64Array.from(c));a.stableSource.length=0;for(const c of commands)a.stableSource.push(c);a.builder.published=a.builder.commands.length;}
   else for(const c of forceFade?forceFadePreviewCommands(finalized,a.preset):finalized)a.stableSource.push(c);
   this.updateLive(performance.now(),true,forceFade&&!this.renderer.strokeHandoff);if(!this.renderer.strokeHandoff)this.renderer.markEnded(a.id);this.pendingInputs.set(a.id,a.raw.length);if(!a.reuse)this.worker.postMessage({type:'end',id:a.id,release});this.active=null;const promise=new Promise((resolve,reject)=>{this.resolvers.set(a.id,{resolve,reject});});this.resolvers.get(a.id).promise=promise;
   if(a.reuse){
-   try{this.worker.onmessage({data:{type:'record',id:a.id,record:a.builder.record()}});}
+   try{this.worker.onmessage({data:{type:'record',id:a.id,record:a.builder.record(fullBundle?finalized:undefined)}});}
    catch(error){this.pendingInputs.delete(a.id);this.resolvers.get(a.id)?.reject(error);this.resolvers.delete(a.id);}
   }
   return promise.then(record=>{this.renderer.needsFrame=true;return record;});}

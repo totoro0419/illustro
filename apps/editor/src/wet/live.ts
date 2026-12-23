@@ -24,7 +24,7 @@ type Line={
   selection:MaskData|null;lock:boolean;separate:boolean;finished:boolean;
 };
 type Block={
-  area:Area;original:Promise<Uint8ClampedArray>;base?:Uint8ClampedArray;
+  area:Area;baseTiles?:Tile[];original:Promise<Uint8ClampedArray>;base?:Uint8ClampedArray;
   exact?:Uint8ClampedArray;marks:Mark[];quick?:Uint8ClampedArray;
   applied:number;mask:Map<Line,Uint8Array|null>;
 };
@@ -224,8 +224,14 @@ export class LivePaint{
     if(!changed.size)return;
     const delta:Delta={previous:[],next:[],blocks:[],changed:[]};
     for(const b of changed){
-      const before=wetPatchTiles(b.area,line.separate?new Uint8ClampedArray(b.base!.length):b.base!).tiles;
+      // Consecutive strokes on this block can use the exact immutable
+      // tiles just handed to Core as their before image.
+      const previous=!line.separate&&b.baseTiles;
+      const before=previous&&previous.every(t=>t.pixels.byteLength===TILE*TILE*4)
+        ?previous:wetPatchTiles(b.area,line.separate?new Uint8ClampedArray(b.base!.length):b.base!).tiles;
       const {blocks,tiles}=wetPatchTiles(b.area,b.exact!,before);
+      if(b.marks.length)b.baseTiles=tiles;
+      else delete b.baseTiles;
       const different=tiles.filter((tile,i)=>tile!==before[i]);
       if(!different.length)continue;
       delta.previous.push(...before);delta.next.push(...tiles);delta.blocks.push(...blocks);
@@ -256,7 +262,7 @@ export class LivePaint{
         // The new layer is transparent outside the stroke, not a copy of
         // the layer sampled underneath it.
         for(const b of this.blocks.values())if(!changed.has(b)){
-          b.base=new Uint8ClampedArray(b.area.width*b.area.height*4);b.original=Promise.resolve(b.base);
+          delete b.baseTiles;b.base=new Uint8ClampedArray(b.area.width*b.area.height*4);b.original=Promise.resolve(b.base);
         }
       }
     }finally{this.presenting=false;}

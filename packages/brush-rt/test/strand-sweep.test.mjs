@@ -131,3 +131,12 @@ test('worker replay retains every original double and the same filtered tile job
  assert.deepEqual(Array.from(packed,c=>Array.from(c)),commands);
  assert.deepEqual(jobs(),expected);
 });
+
+test('a whole tapered bundle can reuse its final section without changing the journal',()=>{
+ for(const context of [{},{wrapDimensions:[128,128]}]){
+  const b=new CanonicalBuilder(makeBundle(),[1,2],0,context);
+  b.accept(sample(1,40,1,.45));b.accept(sample(17,34,8,.88));
+  const result=b.finish();
+  assert.ok(result.length>0);assert.deepEqual(b.record(result),b.record());
+ }
+});

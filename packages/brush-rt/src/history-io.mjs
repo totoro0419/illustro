@@ -61,6 +61,10 @@ export class HistoryArchive {
   return new Promise((resolve,reject)=>{const timer=setTimeout(()=>{this.pending.delete(request);reject(Error('History archive timeout'));},30000);this.pending.set(request,{resolve,reject,timer});this.worker.postMessage({type,request,...values},transfer);});
  }
  async put(id,pixels){await this.ready;return this.call('put',{id,pixels},[pixels.buffer]);}
+ async putMany(ids,pixels){
+  await this.ready;
+  return (await this.call('put-many',{ids,pixels},pixels.map(p=>p.buffer))).results;
+ }
  async get(id){await this.ready;return this.call('get',{id});}
  async getMany(ids){await this.ready;return (await this.call('get-many',{ids})).tiles;}
  drop(ids){if(ids.length)void this.ready.then(()=>this.call('drop',{ids})).catch(()=>{});}
