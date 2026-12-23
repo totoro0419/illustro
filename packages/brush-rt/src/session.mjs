@@ -1,5 +1,5 @@
 import {foundationDabs,predictFoundation,cursorState,geometryContext} from '@rt/foundation';
-import {wrapCommands,CanonicalBuilder,Stabilizer,predict,taper,continuous,limitFoundationDiameter,forceFadePreviewCommands,LatestMailbox,validateRecord,keysFor,STRIDE} from '@rt/model';
+import {wrapCommands,CanonicalBuilder,Stabilizer,predict,taper,continuous,limitFoundationDiameter,liveForceFade,forceFadePreviewCommands,LatestMailbox,validateRecord,keysFor,STRIDE} from '@rt/model';
 import {makeDab} from '@legacy/dynamics';
 // A predicted stamp is emitted only when the next spatial/time deposit is due.
 // The builder, random index and all canonical input remain unchanged.
@@ -21,13 +21,16 @@ export class RealtimeSession {
  recordsForKeys(keys,surfaceKey='default'){const wanted=new Set;for(const key of keys)for(const record of this.tileRecords.get(surfaceKey+'\u0000'+key)??[])wanted.add(record);return [...wanted].sort((a,b)=>(this.recordOrder.get(a)??0)-(this.recordOrder.get(b)??0));}
  presetForRecord(r){return {...r.preset,__legacyStarAa:r.engine==='illustro-rt-2.4'};}
  begin(p,fast=0,context={},surfaceKey='default',showPreview=true,selectionMask=null){if(context.forceFadeGeometry==='legacy'){const {forceFadeGeometry,...legacy}=context;context=legacy;}else if(p.format==='illustro-brush-preset'&&p.forceFade?.enabled&&context.forceFadeGeometry===undefined)context={...context,forceFadeGeometry:'adaptive-v1'};if(this.active)throw Error('stroke already active');if(typeof surfaceKey!=='string'||!surfaceKey)throw Error('invalid stroke surface');this.renderer.proxy?.prepare(p);const id=this.renderer.strokeHandoff?this.id+1:++this.id;if(this.renderer.strokeHandoff)this.id+=9;const seed=[0x12345678,this.renderer.strokeHandoff?++this.seedSequence:id>>>0],builder=new CanonicalBuilder(p,seed,fast,context);this.active={id,surfaceKey,showPreview,selectionMask,preset:builder.p,seed,fast:builder.fast,builder,stableSource:[],points:[],raw:[],distance:0,start:0,predicted:[]};this.strokePresets.set(id,this.active.preset);this.strokeSurfaces.set(id,surfaceKey);this.pending=[];
+ if(this.renderer.strokeHandoff&&builder.solid&&builder.p.__foundation?.preset.forceFade?.enabled&&
+    context.forceFadeGeometry==='adaptive-v1'&&!context.wrapDimensions&&builder.p.size<=32)
+  this.active.liveFade={stable:[],cursor:0};
  // No second worker round trip for builders independent of how often
  // ready() is called. Legacy sweep simplification reads the publication
  // cursor, so retain its original packet boundaries and canonical worker.
  const independent=builder.strands||!builder.sweep||builder.filter.adaptive;
  this.active.reuse=!!(independent&&this.renderer.tiledPresentation&&this.renderer.strokeHandoff);
  if(!this.active.reuse)this.worker.postMessage({type:'begin',id,preset:p,seed,fast,context,deferCommands:!!this.renderer.strokeHandoff});return id;}
- accept(s,notify=true){const a=this.active;if(!a||s.predicted)return;const last=a.raw.at(-1);if(last&&s.t<last.t)return;if(last&&s.t===last.t&&['x','y','pressure','pointerType','tilt','azimuth','twist'].every(k=>s[k]===last[k]))return;a.builder.accept(s);const q=a.builder.geometry.at(-1),prev=a.points.at(-1);const ready=a.builder.ready(),forcePreview=forceFadePreviewCommands(ready,a.preset);for(const c of forcePreview??ready)a.stableSource.push(c);if(prev)a.distance+=Math.hypot(q.x-prev.x,q.y-prev.y);else a.start=q.t;a.raw.push({...s});a.points.push(q);if(a.points.length>500000)throw Error('input retention limit');if(!a.reuse)this.pending.push({...s});this.rawAccepted++;this.lastRaw=s;if(notify)this.updateLive(performance.now());}
+ accept(s,notify=true){const a=this.active;if(!a||s.predicted)return;const last=a.raw.at(-1);if(last&&s.t<last.t)return;if(last&&s.t===last.t&&['x','y','pressure','pointerType','tilt','azimuth','twist'].every(k=>s[k]===last[k]))return;a.builder.accept(s);const q=a.builder.geometry.at(-1),prev=a.points.at(-1);const ready=a.builder.ready();if(!a.liveFade)for(const c of forceFadePreviewCommands(ready,a.preset)??ready)a.stableSource.push(c);if(prev)a.distance+=Math.hypot(q.x-prev.x,q.y-prev.y);else a.start=q.t;a.raw.push({...s});a.points.push(q);if(a.points.length>500000)throw Error('input retention limit');if(!a.reuse)this.pending.push({...s});this.rawAccepted++;this.lastRaw=s;if(notify)this.updateLive(performance.now());}
  predictions(samples){if(!this.active)return;this.active.predicted=samples;this.browserPredictions+=samples.length;if(this.renderer.backend?.immediatePreview&&this.prediction&&this.active.preset?.__foundation?.preset?.prediction?.enabled)this.updateLive(performance.now());}
  flush(){if(this.pending.length&&this.active){this.worker.postMessage({type:'samples',id:this.active.id,samples:this.pending});this.pending=[];}}
  // Actual input already publishes its complete current appearance in accept().
@@ -37,17 +40,26 @@ export class RealtimeSession {
  updateLive(now,finished=false,resetPreview=false){const a=this.active;if(!a?.showPreview)return;const b=a.builder,p=a.preset;
   // Only the unpublished tip can change. Render local release profiles
   // with the same evaluator used on pointer-up.
-  let tail=b.pendingTail();
+  const prefix=a.liveFade?.stable??a.stableSource;
+  let tail=a.liveFade?liveForceFade(b,a.liveFade):b.pendingTail();
   if(!tail){
    const total=b.distance,sourceTail=b.commands.slice(b.published);
    tail=forceFadePreviewCommands(sourceTail,p)??sourceTail.map(c=>{const d=c.slice();d[2]*=taper(p,d[21],total,finished);d[18]*=taper(p,d[22],total,finished);return d;});
   }
   const q=this.prediction&&!finished?(b.foundation?predictFoundation(a.points.slice(-3),now,a.predicted,p):predict(a.points.slice(-3),now,a.predicted)):null;
-  const predicted=predictedCommand(b,q);if(predicted)tail.push(predicted);
+  const predicted=predictedCommand(b,q);
+  if(predicted){
+   // Keep speculative feedback joined to the tapered tip. The input
+   // record and the final length never include this prediction.
+   if(a.liveFade&&tail.length){
+    predicted[2]=tail.at(-1)[2];predicted[18]=predicted[23]=predicted[2]/2;
+   }
+   tail.push(predicted);
+  }
   const inputTip=a.points.at(-1),actual=b.commands.at(-1),drawn=predicted??actual;
   const tip=actual?{...inputTip,x:actual[0],y:actual[1],t:predicted?inputTip.t:actual[20]}:inputTip;
   const previewTip=drawn?{...tip,x:drawn[0],y:drawn[1]}:tip;
-  this.renderer.setLive({id:a.id,surfaceKey:a.surfaceKey,preset:p,selectionMask:a.selectionMask,stableSource:a.stableSource,stableEnd:a.stableSource.length,commands:wrapCommands(tail,b.context.wrapDimensions),tip,inputTip,previewTip,predicted:!!predicted,rawTip:a.raw.at(-1),finished,resetPreview});
+  this.renderer.setLive({id:a.id,surfaceKey:a.surfaceKey,preset:p,selectionMask:a.selectionMask,stableSource:prefix,stableEnd:prefix.length,commands:wrapCommands(tail,b.context.wrapDimensions),tip,inputTip,previewTip,predicted:!!predicted,rawTip:a.raw.at(-1),finished,resetPreview});
  }
 
  // The canonical worker owns the complete final record. Do not regenerate and
@@ -59,7 +71,7 @@ export class RealtimeSession {
   const fullBundle=a.reuse&&a.builder.strands&&!a.builder.published;
   const finalized=a.builder.finish(),forceFade=!!a.builder.p.__foundation?.preset.forceFade?.enabled;
   if(forceFade&&!this.renderer.strokeHandoff){const commands=a.builder.record().commands.map(c=>Float64Array.from(c));a.stableSource.length=0;for(const c of commands)a.stableSource.push(c);a.builder.published=a.builder.commands.length;}
-  else for(const c of forceFade?forceFadePreviewCommands(finalized,a.preset):finalized)a.stableSource.push(c);
+  else if(!a.liveFade)for(const c of forceFade?forceFadePreviewCommands(finalized,a.preset):finalized)a.stableSource.push(c);
   this.updateLive(performance.now(),true,forceFade&&!this.renderer.strokeHandoff);if(!this.renderer.strokeHandoff)this.renderer.markEnded(a.id);this.pendingInputs.set(a.id,a.raw.length);if(!a.reuse)this.worker.postMessage({type:'end',id:a.id,release});this.active=null;const promise=new Promise((resolve,reject)=>{this.resolvers.set(a.id,{resolve,reject});});this.resolvers.get(a.id).promise=promise;
   if(a.reuse){
    try{this.worker.onmessage({data:{type:'record',id:a.id,record:a.builder.record(fullBundle?finalized:undefined)}});}

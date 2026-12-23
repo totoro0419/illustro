@@ -97,7 +97,7 @@ function forceFadeConfig(p){
 const forceFadeReach=level=>500+700*clamp(level);
 const softFadeDistance=(raw,level)=>{const cap=forceFadeReach(level);return cap*Math.tanh(raw/cap);};
 export function forceFadeLengths(f,total){if(!(total>0))return {start:0,end:0};let start=softFadeDistance(total*f.start,f.start),end=softFadeDistance(total*f.end,f.end),sum=start+end;const span=f.body?total*(1-.36*clamp(1-total/(8*f.body))):total;if(sum>span&&sum>0){const k=span/sum;start*=k;end*=k;}return {start,end};}
-function forceFadeScale(f,d,total){if(!(total>0))return 1;let scale=1;const {start,end}=forceFadeLengths(f,total);if(start>0){const progress=clamp(d/start),shaped=Math.sqrt(progress);scale=Math.min(scale,f.minimum+(1-f.minimum)*curve(f.curve,shaped));}if(end>0){const remaining=clamp((total-d)/end),shaped=Math.pow(remaining,.4);scale=Math.min(scale,f.minimum+(1-f.minimum)*curve(f.curve,shaped));}return scale;}
+function forceFadeScale(f,d,total,lengths){if(!(total>0))return 1;let scale=1;const {start,end}=lengths??forceFadeLengths(f,total);if(start>0){const progress=clamp(d/start),shaped=Math.sqrt(progress);scale=Math.min(scale,f.minimum+(1-f.minimum)*curve(f.curve,shaped));}if(end>0){const remaining=clamp((total-d)/end),shaped=Math.pow(remaining,.4);scale=Math.min(scale,f.minimum+(1-f.minimum)*curve(f.curve,shaped));}return scale;}
 export function forceFadePreviewCommands(commands,p){if(!forceFadeConfig(p))return null;if(p.__foundation?.strandSweep)return commands;const base=Math.max(.01,p.__foundation?.preset.size??p.size);return commands.map(source=>{const c=source.slice();c[2]=base;c[18]=base/2;c[23]=base/2;return c;});}
 function finalizeForceFade(commands,p,total){const f=commands.length>1?forceFadeConfig(p):null;if(!f||!(total>.5))return commands.map(c=>c.slice());const base=Math.max(.01,p.__foundation?.preset.size??p.size),out=[];let previous=null;for(const source of commands){const c=source.slice(),desired=Math.max(.01,base*forceFadeScale(f,c[21],total));c[18]=(previous??desired)/2;c[2]=desired;c[23]=desired/2;previous=desired;out.push(c);}return out;}
 // Reconstruct only new, explicitly versioned forced solid strokes. Existing
@@ -106,11 +106,14 @@ function finalizeForceFade(commands,p,total){const f=commands.length>1?forceFade
 // on the device to have delivered samples at the taper's important positions.
 export function adaptiveForceFade(commands,p,total){
  const f=forceFadeConfig(p);if(!f||commands.length<2||!(total>.5)||commands.some(c=>c[19]!==1))return finalizeForceFade(commands,p,total);
- const base=Math.max(.01,p.__foundation.preset.size),width=d=>Math.max(.01,base*forceFadeScale(f,d,total)),lengths=forceFadeLengths(f,total),knots=new Set([0,total,lengths.start,total-lengths.end]);
+ return sampleForceFade(commands,p,total,f,forceFadeLengths(f,total));
+}
+function sampleForceFade(commands,p,total,f,lengths,anchor){
+ const base=Math.max(.01,p.__foundation.preset.size),width=d=>Math.max(.01,base*forceFadeScale(f,d,total,lengths)),knots=new Set([0,total,lengths.start,total-lengths.end]);
  for(const [x]of f.curve){if(lengths.start)knots.add(lengths.start*x*x);if(lengths.end)knots.add(total-lengths.end*Math.pow(x,2.5));}
  const breaks=[...knots].filter(d=>d>=0&&d<=total).sort((a,b)=>a-b),out=[],error=Math.min(.2,base*.002);
  for(const source of commands){const end=source[21],distance=Math.hypot(source[0]-source[16],source[1]-source[17]),start=end-distance;
-  const append=d=>{if(out.length>=2000000)throw Error('force fade command limit');const c=source.slice(),prev=out.at(-1),at=distance>0?clamp((d-start)/distance):1;
+  const append=d=>{if(out.length>=2000000)throw Error('force fade command limit');const c=source.slice(),prev=out.at(-1)??anchor,at=distance>0?clamp((d-start)/distance):1;
    c[0]=source[16]+(source[0]-source[16])*at;c[1]=source[17]+(source[1]-source[17])*at;c[2]=width(d);c[13]=out.length;
    c[16]=prev?.[0]??c[0];c[17]=prev?.[1]??c[1];c[18]=(prev?.[2]??c[2])/2;c[21]=d;c[22]=prev?.[21]??d;c[23]=c[2]/2;out.push(c);
   };
@@ -120,6 +123,44 @@ export function adaptiveForceFade(commands,p,total){
   };
   const cuts=[start,...breaks.filter(d=>d>start&&d<end),end];for(let i=1;i<cuts.length;i++)split(cuts[i-1],cuts[i]);
  }return out;
+}
+// A live forced line has no known final length. Evaluate it as if
+// released here. Only a bounded tip can be redrawn on every sample.
+// Long strokes move older segments into an append-only preview prefix;
+// neither that approximation nor predictions enter the saved record.
+export function liveForceFade(builder,preview){
+ const {commands,p,distance:total}=builder,f=forceFadeConfig(p);
+ const base=p.__foundation.preset.size,stable=preview.stable;
+ const count=commands.length;
+ if(!count)return [];
+ let first=count,cost=0;
+ while(first>preview.cursor&&count-first<72){
+  const c=commands[first-1],pad=base+8;
+  const area=(Math.abs(c[0]-c[16])+pad)*(Math.abs(c[1]-c[17])+pad);
+  if(first<count&&cost+area>30000)break;
+  cost+=area;first--;
+ }
+ if(!first||count<=2)return adaptiveForceFade(commands,p,total);
+ const lengths=forceFadeLengths(f,total);
+ // Scale the exit to fit the mutable section. Never freeze the narrow
+ // end of the moving taper into the middle of the stroke.
+ const edge=commands[first-1][21];
+ lengths.end=Math.min(lengths.end,Math.max(0,total-edge));
+ const width=d=>Math.max(.01,base*forceFadeScale(f,d,total,lengths));
+ const segment=(source,prev)=>{
+  const c=source.slice();
+  c[2]=width(c[21]);c[18]=(prev?.[2]??c[2])/2;c[23]=c[2]/2;
+  return c;
+ };
+ for(;preview.cursor<first;preview.cursor++)
+  stable.push(segment(commands[preview.cursor],stable.at(-1)));
+ // A sparse input can cross the whole exit taper in one move.
+ // Use the curve knots in that case and keep dense updates linear.
+ if((total-edge)>8*(count-first))
+  return sampleForceFade(commands.slice(first),p,total,f,lengths,stable.at(-1));
+ const tail=[];
+ for(let i=first;i<count;i++)tail.push(segment(commands[i],tail.at(-1)??stable.at(-1)));
+ return tail;
 }
 // Every group contains one cross section of the brush. A release narrows
 // the entire bundle and each strand. Link to the same strand of the prior

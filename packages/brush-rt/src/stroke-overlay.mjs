@@ -87,13 +87,17 @@ export class StrokeOverlay{
  makePlan(preset={},ratio=this.ratio){
   if(!this.documentSpace)return previewPlan(this.view,preset,ratio);
   const w=this.backend.width,h=this.backend.height;
-  // One document pixel at high zoom. At fit, use the original screen coverage
-  // evaluator at the start density, covering the entire document sparsely.
+  // A narrow stroke must use the same texel centers as the saved tile.
+  // A second coverage estimate at fit zoom changes edge opacity and grain.
+  // Limit the worst-case extra rectangular sink for a long diagonal.
   const zoom=this.view[6],screenDensity=this.view[0]/this.view[2];
   // A wide feathered edge varies slowly across the screen. Keep the same
   // geometry/spacing and lower only the resolution of this disposable image.
   const softLimit=ratio==='auto'&&broadSoftRound(preset)&&preset.size*zoom>=128?.5:Infinity;
-  const density=Math.min(1,Math.max(1/128,Math.min(screenDensity,softLimit)*zoom));
+  const displayDensity=Math.min(1,Math.max(1/128,Math.min(screenDensity,softLimit)*zoom));
+  const fine=ratio==='auto'&&preset.__foundation&&preset.size<=32&&
+    (preset.size*displayDensity<=8||continuous(preset)||preset.__foundation.coverageUnion);
+  const density=fine&&w*h*4<=MAX_BYTES?1:displayDensity;
   const view=Float64Array.from([w*density,h*density,w,h,w,h,1,0,0,0,1,1,0,this.view[13],0,0]);
   const plan=previewPlan(view,preset,1);plan.rasterView=view;plan.smooth=softLimit<screenDensity&&density<1;if(density===1){plan.sampling='document-analytic';plan.samplesPerDocumentPixel=1;}return plan;
  }

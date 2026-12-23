@@ -30,3 +30,14 @@ for(const [name,index,size]of [['subpixel',0,.2],['one-pixel',0,1],['pencil text
  const {p}=setup(view(64,.4,-1),3,true),r=record(index,size);p.enqueue(state(r));drain(p);
  const actual=image(p),expected=cpuReference(r,64,64);let max=0;for(let i=0;i<actual.length;i++)max=Math.max(max,Math.abs(actual[i]-expected[i]));assert.ok(max<=1,'including all offscreen document pixels: '+max);p.destroy();
 });
+
+test('fit zoom retains document coverage on thin ink and textured edges',()=>{
+ for(const [index,size] of [[0,1],[4,8]]){
+  const {p}=setup(view(.15),3,true),r=record(index,size);
+  p.enqueue(state(r));drain(p);
+  assert.equal(p.states.get(1).plan.sampling,'document-analytic');
+  const actual=image(p),expected=cpuReference(r,64,64);
+  assert.ok(actual.every((v,i)=>Math.abs(v-expected[i])<=1));
+  p.destroy();
+ }
+});

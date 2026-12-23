@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {liveForceFade} from '../dist/rt/model.mjs';
 import {CanonicalBuilder,validateRecord,referenceBrushes} from '../dist/rt/index.mjs';
 function line({count=2,size=30,type='touch',pressure=.5,duration=100,length=300,adaptive=true}={}){
  const p=structuredClone(referenceBrushes[0]);p.size=size;p.stabilization.constant=p.stabilization.fast=0;
@@ -28,4 +29,38 @@ test('pre-adaptive saved forced strokes replay byte for byte without adopting th
  const fixture=JSON.parse(fs.readFileSync(new URL('./fixtures/pre-adaptive-force-fade.json',import.meta.url),'utf8'));
  assert.equal(fixture.source,'45d93027eabdd3d17fd74db185146c2533994f51');assert.deepEqual(validateRecord(fixture.record),fixture.record);
  const old=line({adaptive:false});assert.equal(old.commands.length,2);assert.ok(Math.max(...old.commands.map(c=>c[2]))<1);
+});
+
+test('thin forced preview matches release at current length, including sparse moves',()=>{
+ for(const [count,step] of [[2,500],[41,12]]){
+  const p=structuredClone(referenceBrushes[0]);p.size=2;p.stabilization.constant=p.stabilization.fast=0;
+  const b=new CanonicalBuilder(p,[12,34],0,{forceFadeGeometry:'adaptive-v1'}),preview={stable:[],cursor:0};
+  let tail;
+  for(let i=0;i<count;i++){
+   b.accept({x:i*step,y:i*step/2,t:i*8,pressure:.36,pointerType:'pen'});
+   b.ready();tail=liveForceFade(b,preview);
+  }
+  b.finish();const r=b.record();
+  assert.deepEqual([...preview.stable,...tail].map(c=>Array.from(c)),r.commands);
+  assert.deepEqual(validateRecord(r),r);
+ }
+});
+test('long live taper moves without changing the published prefix or recorded stroke',()=>{
+ const p=structuredClone(referenceBrushes[0]);p.size=3;p.stabilization.constant=p.stabilization.fast=0;
+ const b=new CanonicalBuilder(p,[12,34],0,{forceFadeGeometry:'adaptive-v1'}),preview={stable:[],cursor:0};
+ let first;
+ for(let i=0;i<160;i++){
+  b.accept({x:i*3,y:20,t:i*8,pressure:.3,pointerType:'pen'});b.ready();
+  const tail=liveForceFade(b,preview);
+  if(i===100)first=preview.stable.map(c=>Array.from(c));
+  if(i>=100){
+   assert.ok(tail.length<=72);
+   assert.equal(tail[0][18]*2,preview.stable.at(-1)[2]);
+   assert.equal(preview.stable.at(-1)[2],p.size);
+   assert.ok(tail.at(-1)[2]<p.size*.05);
+  }
+ }
+ assert.ok(first.length>0);
+ assert.deepEqual(preview.stable.slice(0,first.length).map(c=>Array.from(c)),first);
+ b.finish();const r=b.record();assert.deepEqual(validateRecord(r),r);
 });
