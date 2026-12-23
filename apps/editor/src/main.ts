@@ -2164,6 +2164,12 @@ function updateHoverBrushCursor(){
  const event=lastHoverEvent,drawing=surface,view=drawing?.viewState;
  if(!event||!drawing||!view||!inputPreferences.brushCursorEnabled)return;
  if(drawing.panTool||event.buttons&1||selectedTool==='eyedropper'){hideBrushCursor();return;}
+ const wet=wetPaintControls();
+ if(wet){
+   const bounds=drawing.viewportRect;
+   displayBrushCursor(event.clientX-bounds.left,event.clientY-bounds.top,wet.size,view.zoom);
+   return;
+ }
  const preset=(penEraserInput(event,drawing.barrelErases)?drawing.eraserPreset():null)??drawing.preset;
  if(!preset)return;
  const bounds=drawing.viewportRect;
@@ -2203,8 +2209,9 @@ byId('showBrushSize').onclick=()=>{
  const view=surface?.viewState;
  if(!view||!surface||!documentReady)return;
  hideBrushCursor();
- displayBrushCursor(view.cssWidth/2,view.cssHeight/2,surface.brushSize,view.zoom);
- brushMessage('基準の太さ '+Math.round(surface.brushSize*10)/10+' px。筆圧や先端形状で描画範囲が変わります。');
+ const size=wetPaintControls()?.size??surface.brushSize;
+ displayBrushCursor(view.cssWidth/2,view.cssHeight/2,size,view.zoom);
+ brushMessage('基準の太さ '+Math.round(size*10)/10+' px。筆圧や先端形状で描画範囲が変わります。');
  brushCursorTimer=window.setTimeout(hideBrushCursor,1800);
 };
 byId('panView').onclick=()=>{
@@ -2437,12 +2444,11 @@ function syncPreset(){
  const p=surface.preset;
  const boundary=byId<HTMLInputElement>('brushBoundary');
  boundary.checked=isBoundary(p.id);boundary.parentElement!.hidden=p.blend==='erase';
- const sizeNumber=byId<HTMLInputElement>('sizeNumber');
- syncBrushSize(byId<HTMLInputElement>('size'),sizeNumber,p);
+ syncDrawingSliders();
  byId('brushBoxSummary').textContent=(surface.brushName||selectedTool)+' · '+Math.round(p.size)+'px';
  byId<HTMLInputElement>('force').checked=p.forceFade?.enabled??false;
  const stabilization=p.stabilization.scope==='common'?commonStabilization:p.stabilization.constant;
- for(const [id,value] of [['brushOpacity',p.opacity],['brushFlow',p.flow],['brushSpacing',p.spacing.value],['brushPressure',p.pressure.smoothing],['brushStabilization',stabilization],['brushTexture',p.texture.paper.strength]] as const){
+ for(const [id,value] of [['brushFlow',p.flow],['brushSpacing',p.spacing.value],['brushPressure',p.pressure.smoothing],['brushStabilization',stabilization],['brushTexture',p.texture.paper.strength]] as const){
   const control=byId<HTMLInputElement>(id);control.value=String(Math.round(value*100));
   byId<HTMLOutputElement>(id+'Value').value=String(Math.round(value*100))+'%';
   const numeric=document.getElementById(id+'Number') as HTMLInputElement|null;
@@ -3670,6 +3676,35 @@ function roleOf(id:string){
  return m==='smudge'?'fingerDrag':m==='blur'?'softBlur':m==='mix'?'smudge':'paint';
 }
 function currentWet(){return activeCanvasTool==='smudge'?wetTools?.recipe()??'':'';}
+function wetPaintControls(){
+ return currentWet()?wetTools?.controls():undefined;
+}
+function drawingSizePreset(p:FoundationPreset){
+ const wet=wetPaintControls();
+ return wet?{...p,size:wet.size,limits:{...p.limits,size:[1,256] as [number,number]},uiSizeRange:[1,256] as [number,number]}:p;
+}
+function syncDrawingSliders(){
+ const p=surface?.preset;if(!p)return;
+ const wet=wetPaintControls(),id=currentWet();
+ wetState(id,wet?.size??0,wet?.strength??0,!!id&&roleOf(id)==='paint');
+ const number=byId<HTMLInputElement>('sizeNumber');
+ number.step=wet?'1':'any';
+ syncBrushSize(byId<HTMLInputElement>('size'),number,drawingSizePreset(p));
+ const range=byId<HTMLInputElement>('brushOpacity'),numeric=byId<HTMLInputElement>('brushOpacityNumber');
+ const name=wet?'強さ':'不透明度',value=String(wet?.strength??Math.round(p.opacity*100));
+ const label=range.labels?.[0];
+ if(label&&label.textContent!==name){
+  label.textContent=name;
+  const row=range.closest('.drawing-opacity');
+  row?.querySelector('.workspace-range-minus')?.setAttribute('aria-label',name+'を減らす');
+  row?.querySelector('.workspace-range-plus')?.setAttribute('aria-label',name+'を増やす');
+ }
+ numeric.ariaLabel=name+'の数値';
+ range.min=numeric.min=wet?'1':'0';
+ range.value=value;
+ if(document.activeElement!==numeric)numeric.value=value;
+ byId<HTMLOutputElement>('brushOpacityValue').value=value+'%';
+}
 const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush,wetState}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=brushUsage.recentIds.find(i=>i!==(currentWet()||surface?.brushId)&&(surface?.brushes.some(b=>b.id===i)||wetPresets.some(b=>b.id===i)));if(id)chooseLibraryBrush(id);});
 function chooseLibraryBrush(id:string,fromTool=false){
  if(!surface||surface.inputActive)return;
@@ -3709,8 +3744,7 @@ function refreshBrushOptions(){
  }
  if(selected)picker.value=selected;
  renderBrushCatalog(library);
- const settings=wetId?wetTools?.settings():null;
- wetState(wetId,settings?.size??0,(settings?.strength??0)*100);
+ syncDrawingSliders();
  if(wetId)byId('brushBoxSummary').textContent=active?.name??'';
  byId('brushCatalogCount').textContent=matches.length+'本が該当します。'+(outside?'選択中のブラシは引き続き使用できます。':'');
  const favorite=byId<HTMLButtonElement>('brushFavorite');favorite.disabled=!selected;
@@ -3760,6 +3794,10 @@ function bindBrushNumber(input:HTMLInputElement,current:()=>number,apply:(value:
 function editBrushParameter(controlId:string,change:(value:number)=>boolean){
  const input=byId<HTMLInputElement>(controlId);
  const changeValue=(number:number)=>{
+  if(controlId==='brushOpacity'&&wetPaintControls()){
+   if(!surface?.inputActive)wetTools?.adjust(1,number);
+   syncDrawingSliders();return;
+  }
   if(!Number.isFinite(number)||number<0||number>100||!change(number/100))syncPreset();
  };
  input.addEventListener('input',()=>changeValue(input.valueAsNumber));
@@ -3889,13 +3927,19 @@ byId<HTMLButtonElement>('brushExport').onclick=()=>{
 };
 byId<HTMLSelectElement>('brush').onchange=e=>chooseLibraryBrush((e.target as HTMLSelectElement).value);
 const sizeSlider=byId<HTMLInputElement>('size'),sizeNumber=byId<HTMLInputElement>('sizeNumber');
-const changeBrushSize=(size:number)=>{if(!applyBrushChange(p=>{p.size=size;}))syncPreset();};
+const changeBrushSize=(size:number)=>{
+ if(wetPaintControls()){
+  if(!surface?.inputActive)wetTools?.adjust(0,size);
+  syncDrawingSliders();return;
+ }
+ if(!applyBrushChange(p=>{p.size=size;}))syncPreset();
+};
 const sizePreview=byId('brushSizePreview'),sizeCircle=sizePreview.querySelector<HTMLElement>('i')!,sizeLabel=sizePreview.querySelector('output')!;
 let sizePreviewTimer:number|undefined,sizePointer:number|null=null;
 function hideSizePreview(){window.clearTimeout(sizePreviewTimer);sizePreview.hidden=true;}
 function showSizePreview(){
  const view=surface?.viewState;if(!surface||!view)return;
- const size=surface.brushSize,diameter=size*view.zoom,limit=Math.min(view.cssWidth,view.cssHeight)*.72;
+ const size=wetPaintControls()?.size??surface.brushSize,diameter=size*view.zoom,limit=Math.min(view.cssWidth,view.cssHeight)*.72;
  sizeCircle.style.width=sizeCircle.style.height=Math.min(diameter,limit)+'px';
  sizeLabel.textContent=size+' px'+(diameter>limit?'（表示を縮小）':'');
  sizePreview.hidden=false;
@@ -3913,10 +3957,10 @@ window.addEventListener('blur',()=>{sizePointer=null;hideSizePreview();});
 sizeSlider.addEventListener('blur',hideSizePreview);
 sizeSlider.addEventListener('input',()=>{
  const preset=surface?.preset;if(!preset)return;
- changeBrushSize(sliderSize(preset,sizeSlider.valueAsNumber));
+ changeBrushSize(sliderSize(drawingSizePreset(preset),sizeSlider.valueAsNumber));
  showSizePreview();
 });
-bindBrushNumber(sizeNumber,()=>surface?.preset?.size??sizeSlider.valueAsNumber,changeBrushSize);
+bindBrushNumber(sizeNumber,()=>wetPaintControls()?.size??surface?.preset?.size??sizeSlider.valueAsNumber,changeBrushSize);
 for(const [id,handler] of Object.entries({fitView:()=>surface?.fitView(),zoomOut:()=>surface?.zoomView(1/1.25),zoomIn:()=>surface?.zoomView(1.25),view100:()=>surface?.viewAt100(),actualPixels:()=>surface?.actualPixels(),resetRotation:()=>surface?.resetRotation(),flipH:()=>surface?.flipView('x'),flipV:()=>surface?.flipView('y')}))byId<HTMLButtonElement>(id).onclick=handler;
 byId<HTMLInputElement>('zoomPercent').onchange=e=>{const n=Number((e.target as HTMLInputElement).value);surface?.setViewZoom(n/100);};
 byId<HTMLInputElement>('angleDegree').onchange=e=>{const n=Number((e.target as HTMLInputElement).value);surface?.setViewRotation(n*Math.PI/180);};
@@ -4029,7 +4073,7 @@ for(const id of ['smudge','softBlur','fingerDrag'])byId(id).onclick=()=>chooseLi
 byId('repairInk').onclick=()=>openRepairTool('heal');
 byId('brush').addEventListener('wet-adjust',e=>{
  const [i,v]=(e as CustomEvent<[0|1,number]>).detail;
- if(currentWet())wetTools?.adjust(i,v);
+ if(currentWet()){wetTools?.adjust(i,v);syncDrawingSliders();}
 });
 byId('brush').addEventListener('wet-edit',()=>{
  if(!currentWet())return;
@@ -5408,7 +5452,7 @@ async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'
 }
 const paintQueues=new WeakMap<BrushSurface,LivePaint>();
 wetTools=installWetTools(byId('documentBoxBody'),{
-  onContext:updateContextBar,
+  onContext:updateContextBar,onBrushControls:syncDrawingSliders,
   activate:start=>selectCanvasTool('smudge',start),
   hasSelection:()=>!!c06Selection?.active(),
   current:()=>documentReady&&surface?{drawing:surface,documentId:controller.document.root.documentId,

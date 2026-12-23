@@ -939,6 +939,15 @@ export class BrushSurface{
     if(!this.movingFrame)this.setArtworkPreviewReplacement(replacement);
     if(!hadPreview)this.onStateChanged();
   }
+  // The global canvas rule stretches unspecified sizes to the whole viewport.
+  // These overlays use document pixels; only the view transform may scale them.
+  private sizeDocumentPatch(canvas:HTMLCanvasElement){
+    canvas.style.width=canvas.width+'px';
+    canvas.style.height=canvas.height+'px';
+    canvas.style.aspectRatio='auto';
+    canvas.style.maxWidth='none';
+    canvas.style.maxHeight='none';
+  }
   // A committed opaque top-layer fill can be presented exactly while the
   // drawing worker updates its textures. Discard on success *or* failure.
   presentCommittedFill(runs:Uint32Array,color:string){
@@ -959,6 +968,7 @@ export class BrushSurface{
     canvas.width=r-l;canvas.height=b-t;
     canvas.setAttribute('aria-hidden','true');
     canvas.style.cssText='background:transparent;position:absolute;left:0;top:0;pointer-events:none;z-index:3;transform-origin:0 0;';
+    this.sizeDocumentPatch(canvas);
     canvas.dataset.docX=String(l);canvas.dataset.docY=String(t);
     const ctx=canvas.getContext('2d');if(!ctx)return;
     ctx.fillStyle=color;
@@ -2189,6 +2199,7 @@ export class BrushSurface{
       canvas.setAttribute('aria-hidden','true');
       canvas.dataset.docX=String(area.x);canvas.dataset.docY=String(area.y);
       canvas.style.cssText='position:absolute;pointer-events:none;left:0;top:0;transform-origin:0 0;z-index:3;background:#fff';
+      this.sizeDocumentPatch(canvas);
       this.positionDocumentOverlay(canvas);
       this.inputViewport.append(canvas);
       this.paintCanvases.set(key,canvas);

@@ -286,9 +286,18 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     return (n:number)=>{input.value=String(Math.round(n));value.textContent=input.value+unit;};
   });
   const adjust=action('筆の詳細','tune');adjust.onclick=()=>picker.dispatchEvent(new Event('wet-edit'));controls.append(adjust);
-  function wetState(id:string,size:number,strength:number){
-    controls.hidden=!id;footer.hidden=!!id;
-    if(id){sliders[0]!(size);sliders[1]!(strength);}
+  function wetState(id:string,size:number,strength:number,paint:boolean){
+    // Paint brushes already have the main drawing controls. Only the
+    // independent mixing tools replace that bar with their own actions.
+    const independent=!!id&&!paint;
+    controls.hidden=!independent;footer.hidden=independent;
+    if(paint){
+      if(adjust.parentElement!==footer)footer.replaceChildren(back,adjust);
+      menu.hidden=true;
+    }else if(adjust.parentElement!==controls){
+      controls.append(adjust);footer.replaceChildren(back,opener,create,more);
+    }
+    if(independent){sliders[0]!(size);sliders[1]!(strength);}
   }
   function render(brushes:readonly FoundationPreset[]){
     library=brushes;

@@ -24,7 +24,7 @@ export type WetStroke=Readonly<{
 export function installWetTools(host:HTMLElement,api:{
   current:()=>{drawing:BrushSurface;documentId:string;layerId:string;layerName:string;revisionId:string;selectionKey:unknown}|null;
   sources:()=>readonly {id:string;name:string}[];
-  activate:(start:()=>void)=>void;hasSelection:()=>boolean;color:()=>readonly number[];draw:(stroke:WetStroke)=>Promise<boolean>;begin:(stroke:WetStroke)=>LivePen;left:()=>void;onContext?:()=>void;
+  activate:(start:()=>void)=>void;hasSelection:()=>boolean;color:()=>readonly number[];draw:(stroke:WetStroke)=>Promise<boolean>;begin:(stroke:WetStroke)=>LivePen;left:()=>void;onContext?:()=>void;onBrushControls?:()=>void;
 }){
   const panel=document.createElement('details');
   panel.className='c06-clipboard-panel';panel.dataset.toolPanel='smudge';
@@ -241,6 +241,7 @@ export function installWetTools(host:HTMLElement,api:{
     if(field===mode||field===reference||field===sourceLayer){offset=null;anchor=null;}
     try{localStorage.setItem(key,snapshot());}catch{/* the current tool still works */}
     if(fields.includes(field as HTMLInputElement))remember();
+    if((field===size||field===strength)&&field.validity.valid)api.onBrushControls?.();
     describe();
     if(cancelDrawing&&!pending)arm();
   };
@@ -282,8 +283,15 @@ export function installWetTools(host:HTMLElement,api:{
     try{localStorage.setItem(key,snapshot());}catch{/* allow drawing without storage */}
     arm();
   }
-  return {openPreset,recipe:()=>recipe,adjust:(index:0|1,value:number)=>{
-    const input=fields[index]!;input.value=String(value);input.dispatchEvent(new Event('change'));remember();
+  return {openPreset,recipe:()=>recipe,controls:()=>({size:size.valueAsNumber,strength:strength.valueAsNumber}),adjust:(index:0|1,value:number)=>{
+    const input=fields[index]!;
+    const next=Math.max(+input.min,Math.min(+input.max,Math.round(value)));
+    if(!Number.isFinite(next)||input.valueAsNumber===next)return;
+    input.value=String(next);
+    // The gesture reads these values at pen-down. Re-arming on every tick
+    // would cancel a stroke and rebuild the whole reference panel.
+    trial.update();remember();
+    try{localStorage.setItem(key,snapshot());}catch{/* storage optional */}
   },open:()=>{panel.open=true;arm();},openRepair:(kind:'clone'|'heal'|'patch')=>{
       remember();recipe='';mode.parentElement!.hidden=false;
       for(const option of mode.options)option.hidden=!needsSource(option.value as WetMode);
