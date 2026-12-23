@@ -343,7 +343,7 @@ const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPrese
   // Reset replaces a projection in the SAME display host. Clear every old
   // occupied region as well as seeding the new ones, including removed ink.
   if(!patch)for(const t of b.tiles.values())pendingTiles.add(t.key);for(const v of b.previews.values())for(const key of v.keys??[])pendingTiles.add(key);
-  if(b.paintTiles?.size)paintTiles(r,{tiles:[],clear:true});
+  if(b.paintTiles?.size&&!patch?.keepLive)paintTiles(r,{tiles:[],clear:true});
   if(patch){
    // Keep the exact current projection outside changed blocks. Clear history
    // tokens before rebuilding the semantic stroke index for the target head.

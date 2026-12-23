@@ -1,3 +1,5 @@
+import {prepareWetWorker} from './run';
+import type {LivePen} from './live';
 import {wetTrial} from './trial';
 import {wetPresets} from './presets';
 import {toolDetails} from '../ui/toolDetails';
@@ -22,7 +24,7 @@ export type WetStroke=Readonly<{
 export function installWetTools(host:HTMLElement,api:{
   current:()=>{drawing:BrushSurface;documentId:string;layerId:string;layerName:string;revisionId:string;selectionKey:unknown}|null;
   sources:()=>readonly {id:string;name:string}[];
-  activate:(start:()=>void)=>void;hasSelection:()=>boolean;color:()=>readonly number[];draw:(stroke:WetStroke)=>Promise<boolean>;preview:(stroke:WetStroke)=>Promise<boolean>;left:()=>void;onContext?:()=>void;
+  activate:(start:()=>void)=>void;hasSelection:()=>boolean;color:()=>readonly number[];draw:(stroke:WetStroke)=>Promise<boolean>;begin:(stroke:WetStroke)=>LivePen;left:()=>void;onContext?:()=>void;
 }){
   const panel=document.createElement('details');
   panel.className='c06-clipboard-panel';panel.dataset.toolPanel='smudge';
@@ -151,11 +153,10 @@ export function installWetTools(host:HTMLElement,api:{
       return;
     }
     const current=()=>revision===token&&api.current()?.drawing===context.drawing;
-    let preview:AbortController|null=null,previewAfter=0,strokeActive=false;
-    const clear=()=>{
-      strokeActive=false;preview?.abort();preview=null;previewAfter=0;
-      context.drawing.showFillGesturePreview(null);
-    };
+    let live:{pen:LivePen;controller:AbortController;count:number}|null=null;
+    let rejected=false;
+    const clear=()=>{live?.controller.abort();live=null;rejected=false;};
+    if(!repair&&!pick)prepareWetWorker();
     const request=(points:readonly Point[],signal:AbortSignal):WetStroke|null=>{
       const first=points[0],next=api.current();
       if(!first||!next||next.documentId!==context.documentId)return null;
@@ -166,30 +167,40 @@ export function installWetTools(host:HTMLElement,api:{
         sourceLayerId:repair&&!transfer()?anchor?.layerId??null:reference.value==='layer'?sourceLayer.value||null:next.layerId,selectedPatch:transfer(),separate:separate.checked,
         offset:delta??{x:0,y:0},points,signal,documentId:next.documentId,targetLayerId:next.layerId,targetRevision:next.revisionId,selectionKey:next.selectionKey};
     };
+    const feed=(points:readonly Point[])=>{
+      if(rejected||repair||pick||!points.length)return;
+      try{
+        if(!live){
+          const controller=new AbortController(),job=request([points[0]!],controller.signal);
+          if(!job)return;
+          live={pen:api.begin(job),controller,count:0};
+        }
+        if(live.count<points.length){
+          live.pen.append(points.slice(live.count));live.count=points.length;
+        }
+      }catch(error){
+        clear();rejected=true;status.textContent=error instanceof Error?error.message:String(error);
+      }
+    };
     status.textContent=pick?'キャンバスで採取する位置を選んでください。':brush==='patch'?(transfer()?'貼り付ける場所までドラッグしてください。':'貼り付け先の対角線をドラッグしてください。'):'';
     cancelDrawing=context.drawing.setCanvasEditGesture({
-      continuous:true,path:false,width:pick||brush==='patch'?2:Math.max(1,size.valueAsNumber),color:repair?'#2a8cc8':'#5c8c68',
+      continuous:true,paintInput:!repair&&!pick,path:false,width:pick||brush==='patch'?2:Math.max(1,size.valueAsNumber),color:'#2a8cc8',
       referencePoint:()=>repair&&!pick&&anchor?.documentId===context.documentId?anchor.point:null,
       cancel:clear,
       end:()=>{clear();if(current()){pending?.abort();pending=null;panel.ariaBusy="false";cancelDrawing=null;api.left();}},
-      update:points=>{
-        if(!points.length||pick||repair||pending||preview||performance.now()<previewAfter)return;
-        const controller=new AbortController();
-        // Only a short local segment is read from the renderer during contact.
-        const tail=points.at(-1)!;
-        let start=points.length-1;
-        while(start>Math.max(0,points.length-64)&&Math.hypot(points[start-1]!.x-tail.x,points[start-1]!.y-tail.y)<360)start--;
-        let job:WetStroke|null;
-        try{job=request(points.slice(start),controller.signal);}catch{return;}
-        if(!job)return;
-        strokeActive=true;preview=controller;
-        void api.preview(job).then(shown=>{
-          if(shown&&strokeActive&&!controller.signal.aborted&&current())context.drawing.showCanvasEditTrace(false);
-        }).catch(()=>{/* The position guide is available when a preview cannot be rendered. */}).finally(()=>{
-          if(preview===controller){preview=null;previewAfter=performance.now()+45;}
-        });
-      },
+      update:feed,
       complete:points=>{
+        if(!repair&&!pick){
+          feed(points);
+          const finished=live;live=null;rejected=false;
+          if(finished){
+            api.onContext?.();
+            void finished.pen.finish().catch(error=>{
+              if(!finished.controller.signal.aborted)status.textContent=error instanceof Error?error.message:String(error);
+            }).finally(()=>api.onContext?.());
+          }
+          return;
+        }
         clear();
         const first=points[0];
         const next=api.current();
@@ -229,6 +240,7 @@ export function installWetTools(host:HTMLElement,api:{
     if(field===mode&&needsSource(selected())){flat.value=fibres.value="0";}
     if(field===mode||field===reference||field===sourceLayer){offset=null;anchor=null;}
     try{localStorage.setItem(key,snapshot());}catch{/* the current tool still works */}
+    if(fields.includes(field as HTMLInputElement))remember();
     describe();
     if(cancelDrawing&&!pending)arm();
   };
@@ -241,7 +253,21 @@ export function installWetTools(host:HTMLElement,api:{
   describe();
   let recipe='';
   const saved=new Map<string,string[]>();
-  const remember=()=>{if(recipe)saved.set(recipe,fields.map(f=>f.value));};
+  const recipesKey=key+'.overrides';
+  try{
+    const overrides=JSON.parse(localStorage.getItem(recipesKey)??'{}');
+    for(const preset of wetPresets){
+      const values=overrides[preset.id];
+      if(Array.isArray(values)&&values.length===fields.length&&fields.every((field,i)=>
+        typeof values[i]==='string'&&values[i]!==''&&Number.isInteger(+values[i])&&
+        +values[i]>=+field.min&&+values[i]<=+field.max))saved.set(preset.id,values);
+    }
+  }catch{/* In-memory settings remain available. */}
+  const remember=()=>{
+    if(!recipe)return;
+    saved.set(recipe,fields.map(f=>f.value));
+    try{localStorage.setItem(recipesKey,JSON.stringify(Object.fromEntries(saved)));}catch{/* Storage optional. */}
+  };
   function openPreset(id:string){
     const p=wetPresets.find(brush=>brush.id===id)?.settings;
     if(!p)return;
@@ -268,7 +294,7 @@ export function installWetTools(host:HTMLElement,api:{
     focusReference:()=>{panel.open=true;more.show(true);reference.focus();},
     context:()=>({tool:wetModes.find(([name])=>name===selected())?.[1]??'混色・修復',
       reference:reference.value==='merged'?'全レイヤー':anchor&&needsSource(selected())?anchor.layerName:'描画先のレイヤー',
-      separate:separate.checked||reference.value==='merged',pending:!!pending}),
+      separate:separate.checked||reference.value==='merged',pending:!!pending||!!api.current()?.drawing.paintPending}),
     exportNative():PortableSectionInput{
       return {id:sectionId,type:sectionType,required:false,bytes:new TextEncoder().encode(snapshot())};
     },

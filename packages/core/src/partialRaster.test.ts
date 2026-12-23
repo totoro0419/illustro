@@ -15,6 +15,7 @@ describe('C06-002 partial raster snapshots',()=>{
   let tx=doc.begin('legacy full snapshot');tx.replaceLayerRasterTiles(id,[{key:'2,0',pixels:bytes(80)}]);
   packets.push(doc.captureRecoveryPacket(tx.commit().persistence));
   const old=ink(doc,id,[0,1]);packets.push(doc.captureRecoveryPacket(old.persistence));
+  expect(doc.readResolvedBlock(id,1,0)).toBeNull();
   const oldValue=doc.getTileValue(id,1,0),before=doc.head;
   tx=doc.begin('partial selection');tx.patchLayerRasterTiles(id,['0,0'],children());
   const patch=tx.commit();packets.push(doc.captureRecoveryPacket(patch.persistence));
@@ -24,6 +25,9 @@ describe('C06-002 partial raster snapshots',()=>{
   const plan=doc.rasterReplayPlan(),strokes=plan.operations.filter(op=>op.kind==='brush.stroke');
   expect(plan.tileFilteredLayers.has(id)).toBe(true);
   expect(strokes).toHaveLength(1);expect(strokes[0]?.dirtyFootprint.map(f=>f.tileX)).toEqual([1]);
+  const resolved=doc.readResolvedBlock(id,0,0)!;
+  expect([...resolved.subarray(0,4)]).toEqual([20,2,3,255]);
+  resolved.fill(0);
   expect(doc.readPixel(id,0,0)).toEqual([20,2,3,255]);
   expect(doc.readBaseRasterTiles(id,doc.head,'replay').map(t=>t.key).sort()).toEqual(['0,0','0,1','1,0','1,1','2,0']);
   doc.undo();expect(doc.head).toBe(before);expect(doc.rasterReplayPlan().operations.find(op=>op.kind==='brush.stroke')?.dirtyFootprint).toHaveLength(2);
@@ -62,6 +66,7 @@ describe('C06-002 partial raster snapshots',()=>{
   }
   const tile=bytes(110);tile.set([7,8,9,128],(43*128+7)*4);
   const tx=doc.begin('right bottom edge');tx.patchLayerRasterTiles(id,['2,1'],[{key:'4,2',pixels:tile}]);tx.commit();
+  expect(doc.readResolvedBlock(id,2,1)).toHaveLength(8*44*4);
   expect(doc.readPixel(id,519,299)).toEqual([7,8,9,128]);
  });
 });

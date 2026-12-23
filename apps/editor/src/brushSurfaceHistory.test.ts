@@ -8,3 +8,19 @@ describe('history preparation without canonical barriers',()=>{
     await surface.prepareHistory();expect(events).toEqual(['gpu']);
   });
 });
+
+it('retires all four replay tiles of a materialized block and preserves neighbouring strokes',async()=>{
+  const surface=Object.create(BrushSurface.prototype) as BrushSurface;
+  const packets:{surfaceKey:string;keys:string[]}[][]=[];
+  const head='revision-one',target='ink';
+  const layer={surfaceKey:target,record:{},operation:{},keys:['0,0','1,1','2,1']};
+  Object.assign(surface,{
+    paintIndex:{head,entries:[layer,{...layer,surfaceKey:'other'}]},
+    controller:{document:{head:'revision-two',root:{},rasterReplayPlan(){throw Error('unexpected full scan');}}},
+    syncLayerStack(){},renderer:{},session:{async restore(records:typeof packets[number]){packets.push(records);}}
+  });
+  await surface.restoreDocumentProjection(undefined,undefined,undefined,{
+    base:head as import('@illustro/core').RevisionId,surfaceId:target,keepLive:false,
+    tiles:[{key:'1,0',pixels:new Uint8Array(128*128*4)}]});
+  expect(packets[0]?.map(entry=>entry.keys)).toEqual([['2,1'],['0,0','1,1','2,1']]);
+});

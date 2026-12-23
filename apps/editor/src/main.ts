@@ -30,6 +30,7 @@ import {createExchangeDocument} from './export/exchangeDocument';
 import {openExchangePanel} from './export/exchangePanel';
 import {installWetTools,wetModes} from './wet/panel';
 import {createWetPatch,wetPatchTiles} from './wet/edit';
+import {LivePaint} from './wet/live';
 
 import {shouldShowPixelGrid} from './pixelGridVisibility';
 import {accessibilityFeedback,installAccessibility} from './ui/accessibility';
@@ -1411,7 +1412,12 @@ const renderLayers=()=>{
         row.title=state.textContent;
         row.setAttribute('aria-label',(row.getAttribute('aria-label')??layer.name)+'、'+state.textContent.replaceAll('・','、'));
       }
-      row.onclick=event=>{
+      row.onclick=async event=>{
+        if(surface?.paintPending){
+          const drawing=surface;
+          try{await drawing.settlePaint();}catch(error){showStorageError(error);return;}
+          if(surface!==drawing||!controller.document.root.hasLayer(layer.id))return;
+        }
         if(batchRow){
           selectLayerForBatch(layer.id,matching,event.shiftKey);
           return;
@@ -3600,8 +3606,21 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
     throw new Error('Undo / Redoを反映できなかったため、直前の状態へ戻しました。'+String(error));
   }
 }
+const afterPaintHistory:HistoryDirection[]=[];
 function performHistory(direction:HistoryDirection){
   if(!documentReady||!surface||geometryBusy)return 'not-ready';if(surface.inputActive&&!historyPending)return 'active-input';
+  if(surface.paintPending){
+    if(afterPaintHistory.length>=64)return 'capacity-or-fault';
+    afterPaintHistory.push(direction);
+    if(afterPaintHistory.length===1){
+      const drawing=surface;
+      void drawing.settlePaint().then(()=>{
+        const batch=afterPaintHistory.splice(0);
+        if(surface===drawing)for(const action of batch)performHistory(action);
+      }).catch(error=>{afterPaintHistory.length=0;showStorageError(error);});
+    }
+    return 'accepted';
+  }
   if(hasDraftPreview()){
     if(direction==='redo'||!cancelDraftPreview())return 'no-target';
     byId('status').textContent='プレビューを取り消しました。';updateHistoryButtons();return 'accepted';
@@ -5387,6 +5406,7 @@ async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'
     c06ClipboardUI?.refresh();
   }
 }
+const paintQueues=new WeakMap<BrushSurface,LivePaint>();
 wetTools=installWetTools(byId('documentBoxBody'),{
   onContext:updateContextBar,
   activate:start=>selectCanvasTool('smudge',start),
@@ -5396,17 +5416,48 @@ wetTools=installWetTools(byId('documentBoxBody'),{
   sources:()=>documentReady?controller.layers.map(layer=>({id:layer.id,name:layer.name})):[],
   color:()=>[foreground.current.r,foreground.current.g,foreground.current.b].map(channel=>Math.round(channel*255)),
   left:()=>{if(activeCanvasTool==='smudge'){leaveCanvasTool();reflectRailTool();}},
-  preview:async stroke=>{
-    const drawing=surface,artwork=controller.document,head=artwork.head,layer=controller.selectedLayer;
+  begin:stroke=>{
+    const drawing=surface,artwork=controller.document,root=artwork.root,layer=controller.selectedLayer;
     const selection=c06Selection?.active()??null;
-    if(!drawing||stroke.documentId!==artwork.root.documentId||stroke.targetLayerId!==layer.id||stroke.targetRevision!==head||stroke.selectionKey!==selection||!artwork.root.isLayerVisible(layer.id)||
-      artwork.root.groupsForLayer(layer.id).some(group=>group.locked)||
-      !stroke.separate&&stroke.reference!=='merged'&&(artwork.root.isLayerContentLocked(layer.id)||layer.baseColor||layer.editable||layer.deformation||layer.imageLink||layer.lineRegions))return false;
-    const patch=await createWetPatch(artwork,drawing,layer.id,selection,stroke,true,stroke.reference==='merged'&&reuseWet(artwork,layer.id));
-    if(!patch||stroke.signal.aborted||surface!==drawing||controller.document!==artwork||artwork.head!==head||
-      controller.selectedLayer.id!==layer.id||(c06Selection?.active()??null)!==selection)return false;
-    drawing.showFillGesturePreview(new ImageData(new Uint8ClampedArray(patch.pixels),patch.area.width,patch.area.height),patch.area);
-    return true;
+    const separate=(stroke.separate||stroke.reference==='merged')&&
+      !(stroke.reference==='merged'&&reuseWet(artwork,layer.id));
+    if(!drawing||!documentReady||geometryBusy||historyPending||documentActivationPending||
+       stroke.documentId!==root.documentId||stroke.targetLayerId!==layer.id||stroke.targetRevision!==artwork.head||
+       stroke.selectionKey!==selection||!root.isLayerVisible(layer.id)||root.groupsForLayer(layer.id).some(group=>group.locked)||
+       !separate&&(root.isLayerContentLocked(layer.id)||layer.baseColor||layer.editable||layer.deformation||
+         layer.imageLink||layer.lineRegions||layer.blend?.gradientMap||layer.blend?.adjustment))
+      throw Error('表示中の描画レイヤーを選ぶか、新規レイヤーに結果を置いてください。');
+    let paintQueue=paintQueues.get(drawing);
+    if(!paintQueue?.busy||paintQueue.doc!==artwork){
+      paintQueue=new LivePaint(drawing,artwork,layer.id,(id,head,delta,job,addLayer)=>{
+        job.signal.throwIfAborted();
+        if(surface!==drawing||controller.document!==artwork||artwork.head!==head||!artwork.root.hasLayer(id))
+          throw Error('描画先が変わったため処理を中止しました。');
+        const name=wetModes.find(([mode])=>mode===job.settings.mode)![1],tx=artwork.begin(name);
+        const target=addLayer?tx.addRasterSnapshotAbove(id,{x:0,y:0,width:root.width,height:root.height,
+          tileSize:TILE,tiles:delta.next},name):id;
+        if(!addLayer){
+          tx.patchLayerRasterTiles(id,delta.blocks,delta.next);
+          tx.activateDrawingLayer(id);
+        }
+        const receipt=tx.commit();
+        controller.lastPersistenceHandoff=receipt.persistence;
+        if(addLayer&&controller.selectedLayerId===id)controller.selectLayer(target);
+        const surfaceId=artwork.root.getLayer(target).surface.descriptor.surfaceId;
+        if(!addLayer)drawing.rememberRasterChange(head,receipt.revision.id,surfaceId,delta);
+        wetResult=job.reference==='merged'&&activeCanvasTool==='smudge'?{doc:artwork,head:artwork.head,layer:target}:null;
+        queueLatestCommit();checkpointNeedsFullSeed=true;
+        return {target,shown:()=>{
+          if(surface!==drawing)return;
+          if(addLayer||layer.implicitRaster){renderLayers();wetTools?.refresh();}
+          else scheduleLayerDrawingThumbnail();
+          updateHistoryButtons();updatePersistenceDisplay();updateQa();
+        }};
+      });
+      paintQueues.set(drawing,paintQueue);
+    }
+    const settings={...stroke.settings,strength:stroke.settings.strength*foreground.opacity};
+    return paintQueue.begin({...stroke,settings},selection,separate);
   },
   draw:async stroke=>{
     const artwork=controller.document,head=artwork.head,root=artwork.root,layer=controller.selectedLayer;
@@ -5421,7 +5472,7 @@ wetTools=installWetTools(byId('documentBoxBody'),{
       if(!root.isLayerVisible(layer.id)||root.groupsForLayer(layer.id).some(group=>group.locked)||
          !separate&&(root.isLayerContentLocked(layer.id)||layer.baseColor||layer.editable||layer.deformation||layer.imageLink||layer.lineRegions))
         throw Error('表示中の描画レイヤーを選ぶか、新規レイヤーに結果を置いてください。');
-      const patch=await createWetPatch(artwork,drawing,layer.id,selection,stroke,false,reuse);
+      const patch=await createWetPatch(artwork,drawing,layer.id,selection,stroke,reuse);
       if(!patch||!valid())return 'read';
       const name=wetModes.find(([id])=>id===stroke.settings.mode)?.[1]??'筆の加工';
       const tx=artwork.begin(name);

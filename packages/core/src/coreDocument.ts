@@ -194,6 +194,20 @@ export class CoreDocument{
       this.storeValue.copyRGBA(value.baseBlockId,out,ty*T*root.width+tx*T,root.width,0,copyW,copyH);
     }return out;
   }
+  /** Return an owned copy of one resolved block. Never read the base below
+   * a pending semantic stroke. Such blocks must come from the renderer. */
+  readResolvedBlock(id:LayerId,tx:number,ty:number):Uint8ClampedArray|null{
+    const root=this.root,layer=root.getLayer(id),span=CANONICAL_TILE_SIZE;
+    if(!Number.isSafeInteger(tx)||!Number.isSafeInteger(ty)||tx<0||ty<0||
+       tx*span>=root.width||ty*span>=root.height)throw Error('invalid raster block');
+    const value=layer.surface.getValue(tx,ty);
+    if(value?.mutations.length||layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')return null;
+    const width=Math.min(span,root.width-tx*span),height=Math.min(span,root.height-ty*span);
+    const out=new Uint8Array(width*height*4);
+    if(value?.baseBlockId)this.storeValue.copyRGBA(value.baseBlockId,out,0,width,0,width,height);
+    else if(layer.baseColor==='white')out.fill(255);
+    return new Uint8ClampedArray(out.buffer);
+  }
   /** Lossless sparse renderer tiles for a materialized baseline.
    * Splits 256px Core blocks into 128px display-worker tiles without ever
    * allocating the full canvas-sized RGBA image. */

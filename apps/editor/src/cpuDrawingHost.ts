@@ -2,7 +2,6 @@ import {CanonicalBuilder,cpuReference,TILE,type FoundationPreset,type Sample,typ
 import {CANONICAL_TILE_SIZE,type LayerBlend,type LayerMask} from '@illustro/core';
 import {compositeArtworkRegion,type FrozenExport} from './export/basicExport';
 import type {MaskData} from './selection/mask';
-import {selectedStrokeReadbackPlan,renderSelectedStrokeTiles} from './selection/tileStroke';
 import type {ProjectionCache} from './persistence/projectionCache';
 import {strokeTilesForCanvas} from './strokeCommit';
 
@@ -88,8 +87,17 @@ export class CpuDrawingHost{
     const view=this.backend.viewTransform;
     if(!view||this.disposed)return;
     const serial=++this.presentSerial;
+    this.session.updatePreview(this.dirty);
     for(const key of [...this.dirty]){
-      const tile=await this.composite(key,true);
+      const preview=this.session.previewLayers(key);
+      let tile:Uint8ClampedArray<ArrayBuffer>;
+      if(preview){
+        const [tx=0,ty=0]=key.split(',').map(Number);
+        const result=await compositeArtworkRegion(this.layers,{x:tx*TILE,y:ty*TILE,width:TILE,height:TILE},async id=>
+          preview.get(id)??this.backend.tiles.get(keyOf(id,key))?.pixels??new Uint8Array(TILE*TILE*4),undefined,this.viewTables);
+        if(!result)throw Error('描画中の区画を合成できません。');
+        tile=new Uint8ClampedArray(result);
+      }else tile=await this.composite(key,true);
       if(serial!==this.presentSerial||this.disposed)return;
       this.dirty.delete(key);
       let canvas=this.completed.get(key);
@@ -98,17 +106,6 @@ export class CpuDrawingHost{
       if(this.dirty.size>24&&this.dirty.size%12===0)await chunk();
     }
     if(this.disposed||serial!==this.presentSerial)return;
-    const preview=this.session.selectedPreview();
-    const displayTiles=new Map(this.completed);
-    if(preview){
-      for(const [key,pixels] of preview.tiles){
-        const [x,y]=key.split(',').map(Number);
-        const result=await compositeArtworkRegion(this.layers,{x:x!*TILE,y:y!*TILE,width:TILE,height:TILE},async id=>
-          id===preview.surfaceKey?pixels:this.backend.tiles.get(keyOf(id,key))?.pixels??new Uint8Array(TILE*TILE*4),undefined,this.viewTables);
-        if(serial!==this.presentSerial||this.disposed)return;
-        if(result){const tile=document.createElement('canvas');tile.width=TILE;tile.height=TILE;tile.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(result),TILE,TILE),0,0);displayTiles.set(key,tile);}
-      }
-    }
     const [width,height,cssWidth,cssHeight,docWidth,docHeight,zoom,rotation,panX,panY,flipX,flipY,repeat,nearest]=view as unknown as
       [number,number,number,number,number,number,number,number,number,number,number,number,number,number];
     const ctx=this.context,sx=width/cssWidth,sy=height/cssHeight;
@@ -124,14 +121,13 @@ export class CpuDrawingHost{
       ctx.save();ctx.translate(col*docWidth,row*docHeight);
       ctx.beginPath();ctx.rect(0,0,docWidth,docHeight);ctx.clip();
       if(paper){ctx.globalAlpha=paper.opacity;ctx.drawImage(this.whitePaper,0,0,docWidth,docHeight);ctx.globalAlpha=1;}
-      for(const [key,tile] of displayTiles){
+      for(const [key,tile] of this.completed){
         const [x,y]=key.split(',').map(Number);
         ctx.clearRect(x!*TILE,y!*TILE,TILE,TILE);
         ctx.drawImage(tile,x!*TILE,y!*TILE);
       }
       ctx.restore();
     }
-    this.session.preview(ctx);
     if(this.bitmap){
       const image=await createImageBitmap(this.target);
       if(serial!==this.presentSerial||this.disposed){image.close();return;}
@@ -187,9 +183,9 @@ export class CpuDrawingHost{
     finally{for(const id of ids)this.waiting.delete(id);}
     return {superseded:this.disposed};
   }
-  async restore(entries:readonly Entry[],cache?:ProjectionCache,patch?:{surfaceId:string;tiles:readonly {key:string;pixels:Uint8Array}[]}){
+  async restore(entries:readonly Entry[],cache?:ProjectionCache,patch?:{surfaceId:string;keepLive?:boolean;tiles:readonly {key:string;pixels:Uint8Array}[]}){
     await this.work;
-    this.paintTiles('',[],false,true);
+    if(!patch?.keepLive)this.paintTiles('',[],false,true);
     if(patch){
       for(const tile of patch.tiles)this.write(patch.surfaceId,tile.key,new Uint8Array(tile.pixels));
       await this.present();return;
@@ -244,7 +240,10 @@ export class CpuDrawingHost{
     return null;
   }
   update(){}
-  refreshPreview(){this.schedule();}
+  refreshPreview(keys?:Iterable<string>){
+    if(keys)for(const key of keys)this.dirty.add(key);
+    this.schedule();
+  }
   hideStrokePreview(id:number){this.session.hide(id);}
   restoreStrokePreview(_id:number){}
   setSeamlessPreview(_value:boolean){}
@@ -261,6 +260,11 @@ export class CpuDrawingHost{
   }
 }
 
+type PreviewTile=(base:Uint8ClampedArray,mask?:Uint8Array)=>Uint8ClampedArray;
+type CpuPreview={
+  id:number;surfaceKey:string;builder:CanonicalBuilder;mask:MaskData|null;
+  tiles:Map<string,PreviewTile>;changed:boolean;finalized?:Float64Array[];
+};
 class CpuStrokeSession{
   readonly errors:string[]=[];
   readonly recordIds=new WeakMap<StrokeRecord,number>();
@@ -268,72 +272,87 @@ class CpuStrokeSession{
   readonly pendingRawCount=0;
   rawAccepted=0;
   id=0;
-  private active:{id:number;builder:CanonicalBuilder;preset:FoundationPreset;surfaceKey:string;points:Sample[];fast:number;context:StrokeContext;mask:MaskData|null}|null=null;
-  private selectedCache:{surfaceKey:string;tiles:Map<string,Uint8Array>}|null=null;
+  private active:CpuPreview|null=null;
+  private previews=new Map<number,CpuPreview>();
   constructor(readonly renderer:CpuDrawingHost){}
-  begin(preset:FoundationPreset,fast=0,context:StrokeContext={},surfaceKey='default',_preview=true,mask:MaskData|null=null){
+  begin(preset:FoundationPreset,fast=0,context:StrokeContext={},surfaceKey='default',showPreview=true,mask:MaskData|null=null){
     const id=++this.id;
-    this.active={id,builder:new CanonicalBuilder(preset,[0x12345678,id],fast,context),preset,surfaceKey,points:[],fast,context,mask};this.selectedCache=null;
+    this.active={id,builder:new CanonicalBuilder(preset,[0x12345678,id],fast,context),surfaceKey,mask,tiles:new Map(),changed:false};
+    if(showPreview)this.previews.set(id,this.active);
     return id;
   }
   accept(sample:Sample){
-    if(!this.active||sample.t<(this.active.points.at(-1)?.t??-Infinity))return;
-    this.active.builder.accept(sample);this.active.points.push(sample);this.rawAccepted++;this.renderer.refreshPreview();
+    if(!this.active||sample.t<(this.active.builder.raw.at(-1)?.t??-Infinity))return;
+    this.active.builder.accept(sample);this.active.changed=true;this.rawAccepted++;this.renderer.refreshPreview();
   }
   async end(release:Sample|null){
     const active=this.active;if(!active)return null;
     this.active=null;
-    if(release)active.builder.release(release);
-    active.builder.finish();const record=active.builder.record();this.recordIds.set(record,active.id);
-    this.renderer.refreshPreview();return record;
+    try{
+      if(release)active.builder.release(release);
+      active.finalized=active.builder.finish();active.changed=true;
+      const record=active.builder.record();this.recordIds.set(record,active.id);
+      this.renderer.refreshPreview();return record;
+    }catch(error){this.hide(active.id);throw error;}
   }
-  hide(id:number){if(this.active?.id===id){this.active=null;this.renderer.refreshPreview();}}
-  async cancel(){this.active=null;this.renderer.refreshPreview();}
+  hide(id:number){
+    if(this.active?.id===id)this.active=null;
+    const preview=this.previews.get(id);
+    if(preview){this.previews.delete(id);this.renderer.refreshPreview(preview.tiles.keys());}
+  }
+  async cancel(){if(this.active)this.hide(this.active.id);}
   predictions(_samples:readonly Sample[]){}
   frame(_now:number){return false;}
   commitRecord(record:StrokeRecord,additional:readonly StrokeRecord[],surfaceKey:string){
     const id=this.recordIds.get(record)??++this.id;
     this.renderer.enqueue(id,async()=>{
-      for(const stroke of [record,...additional])await this.renderer.paint(stroke,surfaceKey);
+      try{for(const stroke of [record,...additional])await this.renderer.paint(stroke,surfaceKey);}
+      finally{this.hide(id);}
     });
     return [id];
   }
-  commitUndoneRecord(_record:StrokeRecord,_additional:readonly StrokeRecord[],_surfaceKey:string){}
-  forgetStaged(_record:StrokeRecord){}
-  async discardUncommitted(_record:StrokeRecord){this.renderer.refreshPreview();}
+  commitUndoneRecord(record:StrokeRecord,_additional:readonly StrokeRecord[],_surfaceKey:string){this.forgetStaged(record);}
+  forgetStaged(record:StrokeRecord){const id=this.recordIds.get(record);if(id!==undefined)this.hide(id);}
+  async discardUncommitted(record:StrokeRecord){this.forgetStaged(record);}
   discardRedo(){}
   setSurfaceStack(_keys:readonly string[]){}
   async navigateDerived(steps:readonly unknown[]){if(steps.length)throw Error('Raster baseline restore required');}
   async restore(entries:readonly Entry[],cache?:ProjectionCache,_geometry?:boolean,patch?:Parameters<CpuDrawingHost['restore']>[2]){return this.renderer.restore(entries,cache,patch);}
-  selectedPreview(){
-    const active=this.active;
-    if(!active?.mask||!active.points.length)return null;
-    if(active.points.length>4096)return this.selectedCache;
-    const builder=new CanonicalBuilder(active.preset,[0x12345678,active.id],active.fast,active.context);
-    for(const point of active.points)builder.accept(point);
-    builder.finish();
-    const record=builder.record(),mask=active.mask;
-    const plan=selectedStrokeReadbackPlan(mask.width,mask.height,mask.alpha,[record]);
-    if(!plan||plan.rendererKeys.size>64)return this.selectedCache;
-    const source=[...plan.rendererKeys].map(key=>({key,pixels:this.renderer.backend.tiles.get(keyOf(active.surfaceKey,key))?.pixels.slice()??new Uint8Array(TILE*TILE*4)}));
-    const result=renderSelectedStrokeTiles(mask.width,mask.height,mask.alpha,source,[record]);
-    this.selectedCache=result?{surfaceKey:active.surfaceKey,tiles:new Map(result.map(tile=>[tile.key,tile.pixels]))}:null;
-    return this.selectedCache;
+  updatePreview(dirty:Set<string>){
+    for(const preview of this.previews.values()){
+      if(!preview.changed)continue;
+      const updates=preview.builder.previewTiles(this.renderer.width,this.renderer.height,preview.finalized);
+      for(const [key,render] of updates){
+        if(render)preview.tiles.set(key,render);else preview.tiles.delete(key);
+        dirty.add(key);
+      }
+      preview.changed=false;
+    }
   }
-  preview(ctx:CanvasRenderingContext2D){
-    const active=this.active;
-    if(!active?.points.length||active.mask||active.preset.blend==='erase')return;
-    ctx.save();
-    const [r,g,b]=active.preset.color.map(channel=>Math.round(channel*255));
-    ctx.strokeStyle='rgb('+r+' '+g+' '+b+')';ctx.fillStyle=ctx.strokeStyle;
-    ctx.globalAlpha=active.preset.opacity;ctx.lineWidth=active.preset.size;ctx.lineCap=ctx.lineJoin='round';
-    ctx.beginPath();
-    const first=active.points[0]!;
-    ctx.moveTo(first.x,first.y);
-    for(const point of active.points.slice(1))ctx.lineTo(point.x,point.y);
-    if(active.points.length===1){ctx.arc(first.x,first.y,active.preset.size/2,0,Math.PI*2);ctx.fill();}
-    else ctx.stroke();
-    ctx.restore();
+  // Recompose only the tiles receiving input. The ordinary layer stack
+  // still supplies clipping, opacity, masks and the layer's blend mode.
+  previewLayers(key:string){
+    let layers:Map<string,Uint8Array>|undefined;
+    for(const preview of this.previews.values()){
+      const render=preview.tiles.get(key);if(!render)continue;
+      const {surfaceKey,mask}=preview;
+      let selection:Uint8Array|undefined;
+      if(mask){
+        const [tx=0,ty=0]=key.split(',').map(Number),x=tx*TILE,y=ty*TILE;
+        const width=Math.min(TILE,mask.width-x),height=Math.min(TILE,mask.height-y);
+        selection=new Uint8Array(TILE*TILE);
+        for(let row=0;row<height;row++){
+          const offset=(y+row)*mask.width+x;
+          selection.set(mask.alpha.subarray(offset,offset+width),row*TILE);
+        }
+        if(!selection.some(Boolean))continue;
+      }
+      const current=layers?.get(surfaceKey)??this.renderer.backend.tiles.get(keyOf(surfaceKey,key))?.pixels;
+      const base=current?new Uint8ClampedArray(current.buffer,current.byteOffset,current.byteLength):new Uint8ClampedArray(TILE*TILE*4);
+      const pixels=render(base,selection);
+      (layers??=new Map()).set(surfaceKey,new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength));
+    }
+    return layers;
   }
   destroy(){this.renderer.destroy();}
 }

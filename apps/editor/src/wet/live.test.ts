@@ -1,0 +1,60 @@
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {CoreDocument} from '@illustro/core';
+import type {BrushSurface} from '../brushSurface';
+import type {WetStroke} from './panel';
+import {wetPresets} from './presets';
+import {LivePaint} from './live';
+
+beforeEach(()=>{
+  vi.stubGlobal('requestAnimationFrame',()=>1);
+  vi.stubGlobal('cancelAnimationFrame',()=>{});
+});
+afterEach(()=>vi.unstubAllGlobals());
+
+function scene(){
+  const doc=new CoreDocument({width:520,height:256}),id=doc.defaultRasterLayerId;
+  const show=vi.fn(()=>true),deliver=vi.fn(async()=>{});
+  const drawing={paintSymmetry:{mode:'off'},trackPaint(){},showPaintTiles(){},
+    showPaperBlock:show,restoreDocumentProjection:deliver} as unknown as BrushSurface;
+  const live=new LivePaint(drawing,doc,id,(layer,head,delta)=>{
+    expect(head).toBe(doc.head);
+    const tx=doc.begin('ink');
+    tx.patchLayerRasterTiles(layer,delta.blocks,delta.next);
+    tx.commit();
+    return {target:layer,shown(){}};
+  });
+  function line(y:number,red:number,size=28,cancel=false){
+    const input=new AbortController(),stroke:WetStroke={
+      settings:{...wetPresets[0]!.settings,size,color:[red,80,220-red]},points:[],signal:input.signal,
+      documentId:doc.root.documentId,targetLayerId:id,targetRevision:doc.head,selectionKey:null,
+      reference:'active',separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}};
+    const pen=live.begin(stroke,null,false);
+    pen.append([{x:16,y,t:0,pressure:.8},{x:424,y,t:80,pressure:.8}]);
+    if(cancel)input.abort();
+    return pen.finish();
+  }
+  return {doc,id,live,show,deliver,line,bytes:()=>doc.readBaseRasterPixels(id)};
+}
+
+it('mixes two queued strokes in order, merging only the display transfer',async()=>{
+  const a=scene(),b=scene();
+  await Promise.all([a.line(86,210),a.line(86,10)]);
+  expect(a.deliver).toHaveBeenCalledTimes(1);
+  expect(a.show).toHaveBeenCalled();
+  await b.line(86,210);
+  a.doc.undo();
+  {const pixels=b.bytes();expect(a.bytes().every((v,i)=>v===pixels[i])).toBe(true);}
+  a.doc.redo();
+  await b.line(86,10);
+  {const pixels=b.bytes();expect(a.bytes().every((v,i)=>v===pixels[i])).toBe(true);}
+  expect(a.doc.readPixel(a.id,260,86)[3]).toBeGreaterThan(0);
+});
+
+it('drains an earlier large stroke if the last input was cancelled',async()=>{
+  const a=scene();
+  await Promise.all([a.line(65,210,160),a.line(202,10,12,true)]);
+  expect(a.live.busy).toBe(false);
+  expect(a.deliver).toHaveBeenCalledTimes(1);
+  expect(a.doc.readPixel(a.id,256,65)[3]).toBeGreaterThan(0);
+  expect(a.doc.readPixel(a.id,256,202)[3]).toBe(0);
+});

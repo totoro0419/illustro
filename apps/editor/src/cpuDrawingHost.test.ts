@@ -33,3 +33,31 @@ it('commits and restores a canonical mark across CPU tiles',async()=>{
   expect(await host.read('paint')).toEqual(before);
   host.destroy();
 });
+
+it('previews long selected strokes incrementally and holds the masked result until retired',async()=>{
+  const make=()=>createCanvas(1,1);
+  vi.stubGlobal('document',{createElement:make});
+  vi.stubGlobal('requestAnimationFrame',()=>1);vi.stubGlobal('cancelAnimationFrame',()=>{});
+  const canvas=make(),element={getContext:(mode:string)=>mode==='2d'?canvas.getContext('2d'):null};
+  const host=new CpuDrawingHost(element as unknown as HTMLCanvasElement,200,20);
+  const mask={width:200,height:20,alpha:Uint8Array.from({length:4000},(_,i)=>i%200<25?0:128)};
+  const {session}=host,dirty=new Set<string>();
+  session.begin(createPreset('cpu-mask','CPU mask',{size:5,opacity:.5}),0,{},'paint',true,mask);
+  for(let i=0;i<=4096;i++)session.accept({x:10+i/40,y:10,t:i,pressure:1});
+  session.updatePreview(dirty);
+  expect(dirty.has('0,0')).toBe(true);
+  const pixel=(x:number)=>session.previewLayers(Math.floor(x/TILE)+',0')?.get('paint')?.[(10*TILE+x%TILE)*4+3];
+  expect(pixel(12)).toBe(0);
+  expect(pixel(90)).toBe(64);
+  dirty.clear();session.accept({x:190,y:10,t:4097,pressure:1});session.updatePreview(dirty);
+  expect(dirty.has('1,0')).toBe(true);
+  expect(pixel(170)).toBe(64);
+  const record=(await session.end(null))!;
+  session.updatePreview(dirty);
+  expect(record.raw).toHaveLength(4098);
+  expect(pixel(170)).toBe(64);
+  await session.discardUncommitted(record);
+  expect(pixel(170)).toBeUndefined();
+  expect((await host.read('paint')).some(Boolean)).toBe(false);
+  host.destroy();
+});

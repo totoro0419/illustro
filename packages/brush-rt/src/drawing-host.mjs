@@ -343,7 +343,7 @@ export class DrawingSessionPort {
   const send=payload=>this.renderer.call('restore',{entries:data,cache,geometry,patch:payload,keepIndex});
   let state=await send(wire);
   if(state.resend)state=await send(patch);
-  if(patch&&state.info.unified)this.lastEdge={from:patch.from,to:patch.to,surfaceId:patch.surfaceId};
+  if(patch?.from&&patch.to&&state.info.unified)this.lastEdge={from:patch.from,to:patch.to,surfaceId:patch.surfaceId};
   this.indexed=keepIndex?prior:data;this.id=state.session.id;this.renderer.update(state);
  }
  destroy(){this.renderer.destroy();}
