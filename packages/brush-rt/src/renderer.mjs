@@ -369,7 +369,10 @@ export class GpuRenderer {
   const b=this.backend,g=b.gl;
   if(this.disposed||this.inflight||this.historyPreparing||this.guardPreparing||this.document.count||
      this.document.jobs.length||this.strokeFrames.size||this.errors.length||b.pending||b.error||b.lost||
-     b.viewSubmission||b.presentationHeld||!b.sparsePreview||g?.isContextLost())throw Error('Renderer cannot be handed off');
+     b.viewSubmission||b.presentationHeld||!b.sparsePreview||g?.isContextLost())throw Error('Renderer cannot be handed off: '+JSON.stringify({
+      disposed:this.disposed,inflight:this.inflight,history:this.historyPreparing,guard:this.guardPreparing,
+      count:this.document.count,jobs:this.document.jobs.length,frames:this.strokeFrames.size,errors:this.errors.length,
+      pending:!!b.pending,error:!!b.error,lost:!!b.lost,view:b.viewSubmission,held:b.presentationHeld,sparse:b.sparsePreview}));
   clearTimeout(this.workTimer);this.disposed=true;this.proxy?.destroy();
   b.imageHistory?.destroy();b.imageHistory=null;
   if(g){g.disable(g.SCISSOR_TEST);g.colorMask(true,true,true,true);if(b.viewFence)g.deleteSync(b.viewFence);b.viewFence=null;}

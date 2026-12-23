@@ -18,7 +18,7 @@ export class DrawingHost {
   const reuse=prior?.backend===backend&&prior?.url===workerUrl;
   if(prior&&!reuse)prior.worker.terminate();
   const host=new DrawingHost(canvas,workerUrl,presentationUrl,reuse?prior.worker:null);
-  host.requestedBackend=backend;host.workerUrl=workerUrl;host.documentPresentation=new DocumentPresentation(canvas,width,height);host.documentVersion=0;
+  host.diagnostics=diagnostics;host.requestedBackend=backend;host.workerUrl=workerUrl;host.documentPresentation=new DocumentPresentation(canvas,width,height);host.documentVersion=0;
   const abort=()=>host.destroy();
   abortSignal?.addEventListener('abort',abort,{once:true});
   try{
@@ -40,6 +40,7 @@ export class DrawingHost {
    if(abortSignal?.aborted||host.disposed)throw Error('Cancelled canvas initialization');
    host.update(state);return host;
   }catch(error){
+   if(diagnostics&&reuse)performance.mark('illustro-canvas:device-retry',{detail:String(error)});
    host.destroy();
    // A device loss or an outstanding old read prevents reuse. Never
    // substitute a partially reset document or skip backend selection.
@@ -165,7 +166,7 @@ export class DrawingHost {
   if(!this.disposed)this.worker.postMessage({method:'paintTiles',args:{surfaceId,tiles,above,clear}},tiles.map(t=>t.pixels.buffer));
  }
  send(method,args){if(!this.disposed)this.worker.postMessage({method,args});}
- call(method,args){if(this.disposed)return Promise.reject(Error('Drawing host disposed'));const request=++this.requestId;return new Promise((resolve,reject)=>{this.requests.set(request,{resolve,reject});this.worker.postMessage({method,args,request});});}
+ call(method,args){if(this.disposed)return Promise.reject(Error('Drawing host disposed'));const request=++this.requestId;return new Promise((resolve,reject)=>{this.requests.set(request,{resolve,reject,method});this.worker.postMessage({method,args,request});});}
  update(s){if(!s)return;this.info=s.info;this.errors=[...(s.errors??[]),...this.localFaults];this.completions=s.completions;this.summary=s.performance;
   Object.assign(this.document,{width:s.document.width,height:s.document.height,count:s.document.count});this.document.jobs.length=s.document.jobs;
   for(const key of ['inflight','needsFrame','viewPending','historyPreparing','guardPreparing'])this[key]=s[key];this.backend.presentationHeld=s.presentationHeld;
@@ -310,7 +311,14 @@ export class DrawingHost {
  frame(){return false;}
  async inspect(){const state=await this.call('inspect');this.update(state);return state;}
  offerForSwitch(){
-  if(this.disposed||this.requests.size||this.errors.length||this.session.errors.length||this.session.active||this.session.pendingRawCount)return;
+  // The worker checks for outstanding work when it receives init.
+  // A completed thumbnail or metadata reply still in transit is harmless:
+  // the old port rejects its promise, the new port ignores its generation.
+  if(this.disposed||this.errors.length||this.session.errors.length||this.session.active||this.session.pendingRawCount){
+   if(this.diagnostics)performance.mark('illustro-canvas:device-busy',{detail:{requests:this.requests.size,errors:this.errors.length,pending:this.session.pendingRawCount}});
+   return;
+  }
+  if(this.diagnostics&&this.requests.size)performance.mark('illustro-canvas:handoff-pending',{detail:[...this.requests.values()].map(r=>r.method)});
   this.handingOff=true;
  }
  destroy(){if(this.disposed)return;this.disposed=true;for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.pendingCoverage.clear();this.pendingRetirements.clear();
