@@ -1,4 +1,4 @@
-type Interruption=Readonly<{work:string;at:number;keep:boolean}>;
+type Interruption=Readonly<{work:string;at:number;keep:boolean;reason?:string}>;
 const key='illustro.input-interruptions.v1';
 
 export function readInputInterruptions():Interruption[]{
@@ -10,9 +10,9 @@ export function readInputInterruptions():Interruption[]{
   }catch{return [];}
 }
 
-export function recordInputInterruption(work:string,keep:boolean){
+export function recordInputInterruption(work:string,keep:boolean,reason?:string){
   try{
-    const entries:Interruption[]=[{work:work.slice(0,120),at:Date.now(),keep},...readInputInterruptions()];
+    const entries:Interruption[]=[{work:work.slice(0,120),at:Date.now(),keep,...(reason?{reason}:{})},...readInputInterruptions()];
     localStorage.setItem(key,JSON.stringify(entries.slice(0,5)));
   }catch{/* Recovery journal still records any committed stroke. */}
 }

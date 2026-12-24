@@ -2043,14 +2043,8 @@ function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentControl
      byId('addLayer').click();
    }).catch(studioFailure);
  };
- drawing.onInputInterrupted=async()=>{
-   if(surface!==drawing||!documentReady)return false;
-   const root=documentController.document.root;
-   const choice=await appChoose('ペン・マウスなどの入力が途切れました。届いたところまでの線を残しますか？',[
-     {value:'keep',label:'途中まで残す'}]);
-   const keep=choice==='keep'&&surface===drawing&&documentController.document.root.documentId===root.documentId;
-   recordInputInterruption(root.name,keep);
-   return keep;
+ drawing.onInputInterrupted=reason=>{
+   if(surface===drawing&&documentReady)recordInputInterruption(documentController.document.root.name,true,reason);
  };
  drawing.correctionHold=()=>strokeCorrection?.hold()??null;
  drawing.eraserPreset=()=>{

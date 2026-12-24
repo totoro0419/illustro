@@ -184,7 +184,7 @@ async function publish(){
   else pages=captureTilePages(renderer.backend,keys);
   if(ready)stamp=null;
   const images=sink.snapshot();const result=await images,layers=result.layers,retired=ready?result.retired:[];if(!ready)for(const id of result.retired)sink.retired.add(id);
-  if(epoch!==visibilityEpoch){for(const p of pages)p.bitmap?.close();for(const l of layers)l.bitmap.close();for(const key of keys)pendingTiles.add(key);sink.resend();for(const id of retired)sink.retired.add(id);publishRequested=true;return;}
+  if(epoch!==visibilityEpoch){for(const p of pages)p.bitmap?.close();for(const key of keys)pendingTiles.add(key);sink.resend();for(const id of retired)sink.retired.add(id);publishRequested=true;return;}
   if(!pages.length&&!layers.length&&!retired.length){
    // No new pixels: the previous coherent image has already been acknowledged.
    for(const t of tickets){readyTickets.delete(t);t.resolve();}
@@ -193,9 +193,9 @@ async function publish(){
   if(formalGate?.stage==='picture'&&pages.length){formalGate.held='picture';await formalGate.promise;}
   for(const t of tickets)readyTickets.delete(t);
   receiptTimer=setTimeout(checkReceipt,2000);
-  lastSent=++serial;sentPacket={tickets,keys,retired,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bitmap.width*l.bitmap.height*4,0);
+  lastSent=++serial;sentPacket={tickets,keys,retired,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bytes.byteLength,0);
   if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
-  postToHost({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bitmap)]);
+  postToHost({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bytes.buffer)]);
  }finally{publishing=false;presentView();if(publishRequested)requestPublish();}
 }
 // A recent, verified work can reclaim its GPU tiles. Each completed tile
@@ -901,7 +901,7 @@ async function command(method,a,request){const r=renderer,s=session;
    inkCandidate={id,stack:r.backend.surfaceStack,styles:r.backend.surfaceStyles,epoch:visibilityEpoch};
   return id;
  }
- case 'samples':s.prediction=a.prediction!==false;for(const sample of a.samples)s.accept(sample,false);s.predictions(a.predictions??[]);s.flush();s.updateLive(performance.now());return;
+ case 'samples':s.prediction=a.prediction!==false;for(const sample of a.samples)s.accept(sample,false);s.predictions(a.predictions??[],false);s.flush();s.updateLive(performance.now());return;
  case 'end':{r.releaseInteractiveUntil=performance.now()+280;const value=await s.end(a.release);if(value)remember(a.token,value);return value;}
  case 'commit':{
   a.additional.forEach((value,i)=>remember(a.token+':copy:'+i,value));

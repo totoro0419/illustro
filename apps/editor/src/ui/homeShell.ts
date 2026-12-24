@@ -609,7 +609,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       title.textContent='入力が途切れたときの記録';
       for(const entry of interruptions){
         const item=document.createElement('li'),date=new Date(entry.at).toLocaleString(uiLocale());
-        item.textContent=date+' · '+entry.work+' · '+(entry.keep?'途中まで残す操作を選択':'途中の線を取り消し');
+        item.textContent=date+' · '+entry.work+' · '+(entry.reason?'途切れた位置まで自動で確定処理を開始':entry.keep?'途中まで残す操作を選択':'途中の線を取り消し');
         events.append(item);
       }
       details.append(title,events);list.append(details);

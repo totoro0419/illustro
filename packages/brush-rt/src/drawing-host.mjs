@@ -238,26 +238,38 @@ export class DrawingHost {
    if(m.directGroups)this.receiveDisplay({data:{type:'document',tiles:m.pages,epoch:m.epoch,version:m.sequence,request}});
    else this.presentation.postMessage({method:'tiles',stage:m.stage,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
    const installed=await shown;
-   if(installed?.accepted===false||this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}
+   if(installed?.accepted===false||this.disposed||m.epoch!==this.epoch){this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}
    // Seamless and reference views have no retained-paper fallback; they must
    // observe the full precise GPU image before the formal picture is complete.
    if(this.backend.viewTransform?.[12]>.5||this.backend.viewTransform?.[14]>.5){
     await this.waitPrecise(m.sequence,m.epoch);
-    if(this.disposed||m.epoch!==this.epoch){for(const l of m.layers)l.bitmap.close();this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}
+    if(this.disposed||m.epoch!==this.epoch){this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}
    }
   }
   for(const id of m.retired){if(this.pendingRetirements.has(id))continue;const layer=this.layers.get(id);layer?.element.remove();this.layers.delete(id);}
   // Do not force layout of newly installed groups unless an ink overlay needs positioning.
   const originX=m.layers.length?this.canvas.offsetLeft:0,originY=m.layers.length?this.canvas.offsetTop:0;
-  for(const data of m.layers){let layer=this.layers.get(data.id);if(!layer){const element=document.createElement('canvas');element.className='illustro-stroke-overlay';element.setAttribute('aria-hidden','true');Object.assign(element.style,{position:'absolute',pointerEvents:'none',transformOrigin:'0 0',background:'transparent',aspectRatio:'auto'});layer={element,context:element.getContext('2d',{alpha:true})};if(!layer.context){element.remove();data.bitmap.close();this.fault('Transparent stroke preview Canvas2D unavailable');continue;}const next=[...this.layers].filter(([id])=>id>data.id).sort(([a],[b])=>a-b)[0]?.[1];if(next)next.element.before(element);else ([...this.layers].sort(([a],[b])=>a-b).at(-1)?.[1].element??this.canvas).after(element);this.layers.set(data.id,layer);}
+  for(const data of m.layers){let layer=this.layers.get(data.id);if(!layer){const element=document.createElement('div');element.className='illustro-stroke-overlay';element.setAttribute('aria-hidden','true');Object.assign(element.style,{position:'absolute',pointerEvents:'none',transformOrigin:'0 0',background:'transparent',aspectRatio:'auto'});layer={element,pages:new Map};const next=[...this.layers].filter(([id])=>id>data.id).sort(([a],[b])=>a-b)[0]?.[1];if(next)next.element.before(element);else ([...this.layers].sort(([a],[b])=>a-b).at(-1)?.[1].element??this.canvas).after(element);this.layers.set(data.id,layer);}
    layer.view=data.view;layer.rect=data.rect;layer.scale=data.scale;layer.polygon=data.polygon;layer.smooth=data.smooth;
-   if(layer.element.width!==data.width)layer.element.width=data.width;
-   if(layer.element.height!==data.height)layer.element.height=data.height;
-   // Canvas2D keeps the real alpha on mobile. Replace only the changed pixels.
-   const [left,top]=data.patch??[0,0];
-   layer.context.clearRect(left,top,data.bitmap.width,data.bitmap.height);
-   layer.context.drawImage(data.bitmap,left,top);data.bitmap.close();
-   const [x,y]=data.rect;Object.assign(layer.element.style,{left:originX+x+'px',top:originY+y+'px',width:layer.element.width/data.scale+'px',height:layer.element.height/data.scale+'px',display:this.hiddenStrokeIds.has(data.id)?'none':'block',clipPath:'polygon('+data.polygon.map(p=>(p.x-x)+'px '+(p.y-y)+'px').join(',')+')'});
+   if(data.reset){layer.element.replaceChildren();layer.pages.clear();}
+   const cell=32,page=256,size=cell*cell*4,scale=data.scale;
+   for(let i=0;i<data.keys.length;i++){
+    const [cx,cy]=data.keys[i].split(',').map(Number);
+    const x=cx*cell,y=cy*cell,left=Math.floor(x/page)*page,top=Math.floor(y/page)*page;
+    const key=left+','+top;
+    let context=layer.pages.get(key);
+    if(!context){
+     const canvas=document.createElement('canvas');canvas.width=canvas.height=page;
+     Object.assign(canvas.style,{position:'absolute',left:left/scale+'px',top:top/scale+'px',
+      width:page/scale+'px',height:page/scale+'px',background:'transparent',imageRendering:'inherit',pointerEvents:'none'});
+     context=canvas.getContext('2d',{alpha:true});
+     if(!context)throw Error('Transparent stroke preview Canvas2D unavailable');
+     layer.pages.set(key,context);layer.element.append(canvas);
+    }
+    context.putImageData(new ImageData(data.bytes.subarray(i*size,(i+1)*size),cell,cell),x-left,y-top);
+   }
+   Object.assign(layer.element.style,{left:originX+'px',top:originY+'px',width:data.rect[2]+'px',height:data.rect[3]+'px',
+    display:this.hiddenStrokeIds.has(data.id)?'none':'block',clipPath:'polygon('+data.polygon.map(p=>p.x+'px '+p.y+'px').join(',')+')'});
   }
   this.retireOverlays(this.presentationVersion);this.reproject();this.acknowledgePicture({sequence:m.sequence,accepted:true,retained:!!(m.retain&&this.documentPresentation.prior)});this.onPresentation?.({kind:'picture',at:performance.now(),sequence:m.sequence});
  }

@@ -156,7 +156,7 @@ export class StrokeOverlay{
   if(globalThis.scheduler?.postTask)globalThis.scheduler.postTask(run,{priority:'user-visible'}).catch(error=>{this.error=String(error);});else this.workHandle=setTimeout(run,0);
  }
  safeFlush(){try{this.flush();}catch(error){this.error=String(error);this.fallback=true;this.metrics.fallbacks++;}}
- flush(){if(!this.ready||this.disposed||this.fallback)return;const start=performance.now(),deadline=start+this.sliceMs,tips=[];let advanced=false;
+ flush(){if(!this.ready||this.disposed||this.fallback)return;const start=performance.now(),deadline=start+this.sliceMs*(this.pending.size>1&&this.sink?.sparse?1.5:1),tips=[];let advanced=false;
   // New active input precedes released strokes. There is one latest notification
   // and at most one resumable job per stroke, never a FIFO of old pointer moves.
   for(const [id,state]of [...this.pending].sort((a,b)=>Number(!!a[1].finished)-Number(!!b[1].finished)||b[0]-a[0])){
@@ -184,8 +184,13 @@ export class StrokeOverlay{
   // A frame notification can repeat the exact same prefix and no mutable tail.
   if(end===v.cursor&&!v.tailKeys.size&&!state.commands?.length&&!v.dirty.size&&v.last){v.last=state;v.coherent=true;return;}
   if(end<v.cursor||end>source.length)throw Error('Overlay stable cursor mismatch');
-  const oldTail=[...v.tailKeys];for(const key of oldTail){const t=v.tiles.get(key);t?.tail?.fill(0);if(t)t.tailLowerBound=0;v.dirty.add(key);}v.tailKeys.clear();
-  for(let n=v.cursor;n<end;n++){yield* this.rasterWork(v,source,n,n+1,false);v.cursor=n+1;}
+  const expired=v.expiredTail??=new Set;for(const key of v.tailKeys){expired.add(key);const t=v.tiles.get(key);t?.tail?.fill(0);if(t)t.tailLowerBound=0;v.dirty.add(key);}v.tailKeys.clear();
+  // Bound generator overhead on dense input. rasterWork itself yields inside commands.
+  while(v.cursor<end){
+   const stop=Math.min(end,v.cursor+64);
+   yield* this.rasterWork(v,source,v.cursor,stop,false);
+
+  }
   if(this.pending.get(v.id)!==state){this.metrics.cancelledUpdates++;return;}
   const tail=this.rasterWork(v,state.commands??[],0,(state.commands??[]).length,true);
   for(const step of tail){yield step;if(this.pending.get(v.id)!==state){this.metrics.cancelledUpdates++;return;}}
@@ -195,8 +200,9 @@ export class StrokeOverlay{
   for(const key of v.dirty){if(this.pending.get(v.id)!==state){this.metrics.cancelledUpdates++;return;}if(this.allocatedBytes+this.preparedBytes+CELL*CELL*4>MAX_BYTES)throw Error('Overlay preparation memory pressure; exact GPU feedback retained');v.prepared.set(key,this.composedCell(key,[v.id]));this.preparedBytes+=CELL*CELL*4;yield;}
   if(this.pending.get(v.id)!==state){this.metrics.cancelledUpdates++;return;}
   v.last=state;v.coherent=true;
-  for(const key of oldTail)if(!v.tailKeys.has(key)){const t=v.tiles.get(key);if(t?.tail){this.allocatedBytes-=t.tail.byteLength;v.bytes-=t.tail.byteLength;t.tail=null;}}
-  this.footprints.set(v.id,new Set(v.tiles.keys()));
+  for(const key of expired)if(!v.tailKeys.has(key)){const t=v.tiles.get(key);if(t?.tail){this.allocatedBytes-=t.tail.byteLength;v.bytes-=t.tail.byteLength;t.tail=null;}}
+  expired.clear();
+  this.footprints.set(v.id,v.tiles);
   // Only a complete, current prefix/tail pair is publishable. Superseded partial
   // pixels remain private, and can never resurrect after cancel / view changes.
   for(const key of v.dirty)this.dirty.add(key);
@@ -237,6 +243,7 @@ export class StrokeOverlay{
      if((y-top)%4===3)yield;
     }if(changed){if(full){const name=tail?'tailLowerBound':'prefixLowerBound';tile[name]=Math.max(tile[name]??0,ceiling);}v.dirty.add(key);if(!v.private&&!v.work)this.dirty.add(key);if(tail)v.tailKeys.add(key);}yield;
    }
+   if(!tail&&!v.private)v.cursor=n+1;
    // Offscreen commands also form cooperative boundaries; a long invisible
    // prefix must not run to completion inside one generator step.
    yield;
@@ -258,13 +265,20 @@ export class StrokeOverlay{
  // Each pending stroke owns its bitmap. Growing/removing the preceding long
  // stroke never clears or recomposes a newer stroke's image.
  present(start,tips=[]){if(!this.ready||this.disposed||!this.dirty.size)return;this.dirty.clear();let updatedPixels=0,changed=false;
-  for(const v of [...this.states.values()].filter(v=>!v.work&&v.coherent!==false).sort((a,b)=>Number(!!a.last?.finished)-Number(!!b.last?.finished))){if(!v.dirty.size)continue;const plan=v.plan??this.plan,view=v.view??this.view;const keys=[...v.tiles.keys()];if(!keys.length)continue;let x0=Infinity,y0=Infinity,x1=0,y1=0;for(const key of keys){const [x,y]=key.split(',').map(Number);x0=Math.min(x0,x*CELL);y0=Math.min(y0,y*CELL);x1=Math.max(x1,(x+1)*CELL);y1=Math.max(y1,(y+1)*CELL);}const bounds=[Math.max(0,x0/plan.scale),Math.max(0,y0/plan.scale),Math.min(view[2],x1/plan.scale),Math.min(view[3],y1/plan.scale)],sink=this.sink.forStroke?.(v.id)??this.sink,resized=sink.configure(plan,bounds);if(resized)for(const key of keys)v.dirty.add(key);const dirty=[...v.dirty];v.dirty.clear();const cells=dirty.map(key=>v.prepared?.get(key)??this.composedCell(key,[v.id]));sink.draw(plan,[],[],cells);const choice=this.policy.choices.get(v.id);if(choice)choice.cpuHasPresented=true;sink.reproject?.(view,this.view);updatedPixels+=dirty.length*CELL*CELL;changed=true;if(v.prepared){this.preparedBytes-=v.prepared.size*CELL*CELL*4;delete v.prepared;}}
+  for(const v of [...this.states.values()].filter(v=>!v.work&&v.coherent!==false).sort((a,b)=>Number(!!a.last?.finished)-Number(!!b.last?.finished))){if(!v.dirty.size)continue;const plan=v.plan??this.plan,view=v.view??this.view;
+   const sink=this.sink.forStroke?.(v.id)??this.sink;
+   if(sink.sparse){
+    if(sink.configure(plan))for(const key of v.tiles.keys())v.dirty.add(key);
+   }else{
+    const keys=[...v.tiles.keys()];if(!keys.length)continue;let x0=Infinity,y0=Infinity,x1=0,y1=0;for(const key of keys){const [x,y]=key.split(',').map(Number);x0=Math.min(x0,x*CELL);y0=Math.min(y0,y*CELL);x1=Math.max(x1,(x+1)*CELL);y1=Math.max(y1,(y+1)*CELL);}const bounds=[Math.max(0,x0/plan.scale),Math.max(0,y0/plan.scale),Math.min(view[2],x1/plan.scale),Math.min(view[3],y1/plan.scale)],resized=sink.configure(plan,bounds);if(resized)for(const key of keys)v.dirty.add(key);
+   }
+   const dirty=[...v.dirty];v.dirty.clear();const cells=dirty.map(key=>v.prepared?.get(key)??this.composedCell(key,[v.id]));sink.draw(plan,[],[],cells);const choice=this.policy.choices.get(v.id);if(choice)choice.cpuHasPresented=true;sink.reproject?.(view,this.view);updatedPixels+=dirty.length*CELL*CELL;changed=true;if(v.prepared){this.preparedBytes-=v.prepared.size*CELL*CELL*4;delete v.prepared;}}
   if(!changed)return;this.generation++;const end=performance.now();this.metrics.updates++;this.metrics.updatedPixels+=updatedPixels;this.metrics.peakPixels=Math.max(this.metrics.peakPixels,(this.sink?.pixels??0));this.metrics.peakBytes=Math.max(this.metrics.peakBytes,this.allocatedBytes+this.preparedBytes+(this.sink?.pixels??0)*4);this.metrics.maxCpuMs=Math.max(this.metrics.maxCpuMs,end-start);for(const t of tips)if(!t.finished)this.policy.observe(t.id,'cpu',{latency:Math.max(0,end-t.inputAt),cpuMs:end-start,bytes:this.allocatedBytes});if(this.measure)for(const t of tips){this.metrics.samples.push({...t,at:end,cpuMs:end-start,inputToUploadMs:Math.max(0,end-t.inputAt),updatedPixels,proxyPixels:(this.sink?.pixels??0),visibleArea:this.plan.visibleArea,viewEpoch:this.epoch,generation:this.generation});if(this.metrics.samples.length>3000)this.metrics.samples.shift();}
  }
  discardFinalization(id){const job=this.finalizations.get(id);if(!job)return;this.allocatedBytes-=job.v.bytes??0;this.preparedBytes-=(job.v.prepared?.size??0)*CELL*CELL*4;this.finalizations.delete(id);this.metrics.obsoleteFinalizations++;}
  queueFinalization(state,old){old.finalState=state;this.discardFinalization(state.id);if(this.navigationActive)return;const v={id:state.id,preset:state.preset,surfaceKey:state.surfaceKey,selectionMask:state.selectionMask??null,view:(this.makePlan(state.preset,this.ratio).rasterView??this.view).slice(),plan:this.makePlan(state.preset,this.ratio),tiles:new Map,tailKeys:new Set,dirty:new Set,cursor:state.stableEnd??state.stableSource.length,last:state,private:true,prepared:new Map};const steps=this.finalizeWork(v,state,old);this.finalizations.set(state.id,{v,state,steps,epoch:this.epoch});this.scheduleFinalizations();}
  *finalizeWork(v,state,old){yield* this.rasterWork(v,state.stableSource??[],0,state.stableEnd??state.stableSource.length,false);yield* this.rasterWork(v,state.commands??[],0,(state.commands??[]).length,true);for(const key of new Set([...old.tiles.keys(),...v.tiles.keys()])){v.prepared.set(key,this.composedCell(key,[v.id],v));this.preparedBytes+=CELL*CELL*4;v.dirty.add(key);yield;}}
- scheduleFinalizations(){if(this.finalizationScheduled||!this.finalizations.size||this.disposed)return;this.finalizationScheduled=true;const run=()=>{this.finalizationScheduled=false;if(this.disposed||!this.finalizations.size)return;const start=performance.now(),job=this.finalizations.values().next().value;try{let step;do{step=job.steps.next();}while(!step.done&&performance.now()-start<3);this.metrics.backgroundSlices++;this.metrics.peakBytes=Math.max(this.metrics.peakBytes,this.allocatedBytes+this.preparedBytes+(this.sink?.pixels??0)*4);this.metrics.maxBackgroundMs=Math.max(this.metrics.maxBackgroundMs,performance.now()-start);if(step.done&&job.epoch===this.epoch&&this.finalizations.get(job.v.id)===job){this.finalizations.delete(job.v.id);this.removeState(job.v.id,true);job.v.private=false;this.states.set(job.v.id,job.v);for(const key of job.v.tiles.keys()){let ids=this.cells.get(key);if(!ids)this.cells.set(key,ids=new Set);ids.add(job.v.id);}this.footprints.set(job.v.id,new Set(job.v.tiles.keys()));for(const key of job.v.dirty)this.dirty.add(key);this.metrics.finalizationSwaps++;this.present(performance.now(),[{id:job.v.id,inputAt:job.state.inputTip?.t??performance.now(),finished:true}]);}}catch(error){this.discardFinalization(job.v.id);this.error=String(error);this.fallback=true;this.metrics.fallbacks++;}this.scheduleFinalizations();};if(globalThis.scheduler?.postTask)globalThis.scheduler.postTask(run,{priority:'background'}).catch(error=>{this.error=String(error);});else setTimeout(run,0);}
+ scheduleFinalizations(){if(this.finalizationScheduled||!this.finalizations.size||this.disposed)return;this.finalizationScheduled=true;const run=()=>{this.finalizationScheduled=false;if(this.disposed||!this.finalizations.size)return;const start=performance.now(),job=this.finalizations.values().next().value;try{let step;do{step=job.steps.next();}while(!step.done&&performance.now()-start<3);this.metrics.backgroundSlices++;this.metrics.peakBytes=Math.max(this.metrics.peakBytes,this.allocatedBytes+this.preparedBytes+(this.sink?.pixels??0)*4);this.metrics.maxBackgroundMs=Math.max(this.metrics.maxBackgroundMs,performance.now()-start);if(step.done&&job.epoch===this.epoch&&this.finalizations.get(job.v.id)===job){this.finalizations.delete(job.v.id);this.removeState(job.v.id,true);job.v.private=false;this.states.set(job.v.id,job.v);for(const key of job.v.tiles.keys()){let ids=this.cells.get(key);if(!ids)this.cells.set(key,ids=new Set);ids.add(job.v.id);}this.footprints.set(job.v.id,job.v.tiles);for(const key of job.v.dirty)this.dirty.add(key);this.metrics.finalizationSwaps++;this.present(performance.now(),[{id:job.v.id,inputAt:job.state.inputTip?.t??performance.now(),finished:true}]);}}catch(error){this.discardFinalization(job.v.id);this.error=String(error);this.fallback=true;this.metrics.fallbacks++;}this.scheduleFinalizations();};if(globalThis.scheduler?.postTask)globalThis.scheduler.postTask(run,{priority:'background'}).catch(error=>{this.error=String(error);});else setTimeout(run,0);}
  removeState(id,keepSink=false){this.discardFinalization(id);if(!keepSink)this.policy.forget(id);const v=this.states.get(id);if(v){v.work=null;if(v.prepared)this.preparedBytes-=v.prepared.size*CELL*CELL*4;for(const [key,tile]of v.tiles){this.allocatedBytes-=(tile.prefix?.byteLength??0)+(tile.tail?.byteLength??0);this.cells.get(key)?.delete(id);if(!this.cells.get(key)?.size)this.cells.delete(key);}this.states.delete(id);}if(!keepSink)this.sink?.retireStroke?.(id);this.pending.delete(id);this.footprints.delete(id);}
  presented(id,epoch=this.epoch){if(epoch!==this.epoch)return;this.removeState(id);this.metrics.retirements++;
   // A transition guard must remain over the GPU scene until every guarded

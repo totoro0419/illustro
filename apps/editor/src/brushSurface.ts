@@ -107,7 +107,6 @@ export class BrushSurface{
     try{return (e.pointerType==='touch'||e.pointerType==='mouse')&&localStorage.getItem('illustro.speed-pressure')==='1';}
     catch{return false;}
   }
-  private interruptedStroke:number|null=null;
   lastCommitMs:number|null=null;
   onStrokeComparison:StrokeComparison|null=null;
   private comparisonZoom=1;
@@ -154,7 +153,7 @@ export class BrushSurface{
   // A tool may own the canvas without an active gesture (analysis or preview).
   brushBlockedReason:()=>string|null=()=>null;
   onDrawingLayerNeeded:()=>void=()=>{};
-  onInputInterrupted:()=>Promise<boolean>=async()=>false;
+  onInputInterrupted:(reason:string)=>void=()=>{};
 
   private editTraceVisible=true;
   get hasCanvasEditPreview(){return this.artworkPreview!==null||this.fillGesturePreview!==null;}
@@ -628,6 +627,9 @@ export class BrushSurface{
     window.addEventListener('keydown',this.keyNavigation,{signal:this.abort.signal});
     window.addEventListener('keyup',this.keyNavigation,{signal:this.abort.signal});
     window.addEventListener('blur',this.interruptInput,{signal:this.abort.signal});
+    document.addEventListener('visibilitychange',event=>{
+      if(document.hidden)this.interruptInput(event);
+    },{signal:this.abort.signal});
     window.addEventListener('pagehide',this.cancelRulerDrag,{signal:this.abort.signal});
     document.addEventListener('visibilitychange',()=>{
       if(document.hidden)this.cancelRulerDrag();
@@ -666,7 +668,7 @@ export class BrushSurface{
   }
   private keyNavigation=(e:KeyboardEvent)=>{
     if(e.type==='keydown'&&e.key==='Escape'&&this.heldPanPointer!==null){this.endHeldPan(true);e.preventDefault();return;}
-    if(e.type==='keydown'&&e.key==='Escape'&&this.pointer!==null&&this.interruptedStroke===null){
+    if(e.type==='keydown'&&e.key==='Escape'&&this.pointer!==null){
       void this.cancelStroke();e.preventDefault();return;
     }
     if(e.type==='keydown'&&e.key==='Escape'&&this.editGesture?.continuous){
@@ -1313,18 +1315,18 @@ export class BrushSurface{
   }
   // Changing brush engines can overtake a pending commit. Keep the
   // original coalesced events until the new raster baseline is installed.
-  private deferredInput:{id:number;events:PointerEvent[];cancelled:boolean}|null=null;
+  private deferredInput:{id:number;events:PointerEvent[];reason:string}|null=null;
   private replaying=false;
   private deferBrushInput(e:PointerEvent){
     if(this.deferredInput||this.inputBarrier||this.historySyncing)return;
     e.preventDefault();
     const preset=this.preset,layer=this.controller.selectedLayerId,gesture=this.editGesture;
-    const waiting={id:e.pointerId,events:[e],cancelled:false};
+    const waiting={id:e.pointerId,events:[e],reason:''};
     this.deferredInput=waiting;
     this.inputViewport.setPointerCapture(e.pointerId);
     const ready=gesture?this.settleStrokes():this.settlePaint();
     void ready.then(()=>{
-      if(this.disposed||waiting.cancelled||this.editGesture!==gesture||layer!==this.controller.selectedLayerId)return;
+      if(this.disposed||this.editGesture!==gesture||layer!==this.controller.selectedLayerId)return;
       const chosen=this.preset;
       try{
         this.replaying=true;this.preset=preset;
@@ -1333,12 +1335,13 @@ export class BrushSurface{
           else if(event.type==='pointerup')this.up(event);
           else this.move(event);
         }
+        if(waiting.reason&&this.pointer===waiting.id)this.recoverInterruptedStroke(waiting.reason);
       }finally{this.preset=chosen;this.replaying=false;}
     }).catch(error=>this.status(String(error))).finally(()=>{
       if(this.deferredInput===waiting)this.deferredInput=null;
     });
   }
-  private down=(e:PointerEvent)=>{this.requestFrame();if(!this.view||!this.session||!this.preset||this.interruptedStroke!==null)return;
+  private down=(e:PointerEvent)=>{this.requestFrame();if(!this.view||!this.session||!this.preset)return;
     // Undo can restore a virtual background while it remains selected. Do not
     // admit a stroke against nonexistent white raster; reselect to materialize.
 
@@ -1609,7 +1612,7 @@ export class BrushSurface{
     if(e.pointerId===this.eyedropperPointer){e.preventDefault();this.queueSample(this.screenToDocument(this.pointerLocation(e)),'preview');return;}
     if(e.pointerType==='touch'&&this.navigation?.touchMove(e.pointerId,this.pointerLocation(e))){e.preventDefault();return;}
      if(this.navigation?.mouseMove(e.pointerId,this.pointerLocation(e))){e.preventDefault();return;}
-     if(e.pointerId!==this.pointer||!this.session||this.interruptedStroke!==null)return;e.preventDefault();const inputRect=this.layoutRect();if(this.holdStroke)this.trackCorrectionHold(this.pointerLocation(e,inputRect));const coalesced=e.getCoalescedEvents?.()??[],events=coalesced.length?coalesced:[e],actual:Sample[]=[];
+     if(e.pointerId!==this.pointer||!this.session)return;e.preventDefault();const inputRect=this.layoutRect();if(this.holdStroke)this.trackCorrectionHold(this.pointerLocation(e,inputRect));const coalesced=e.getCoalescedEvents?.()??[],events=coalesced.length?coalesced:[e],actual:Sample[]=[];
      if(!this.updateGuideHeading(e,inputRect))return;
      for(let i=0;i<events.length;i++){
       const sample=this.sample(events[i]!,inputRect);
@@ -1654,7 +1657,7 @@ export class BrushSurface{
       if(!this.selectionRect||this.selectionRect.width<2||this.selectionRect.height<2)this.selectionRect=null;
       this.selectionMode=false;this.updateSelectionOverlay();this.onSelectionChanged();return;
     }
-    if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){e.preventDefault();this.eyedropperPointer=null;this.queueSample(this.screenToDocument(this.pointerLocation(e)),'commit');return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId!==this.pointer||!this.session||!this.target||this.interruptedStroke!==null)return;
+    if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){e.preventDefault();this.eyedropperPointer=null;this.queueSample(this.screenToDocument(this.pointerLocation(e)),'commit');return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId!==this.pointer||!this.session||!this.target)return;
     this.finishStroke(this.sample(e));};
   private finishStroke(release:Sample|null=null){if(!this.session||!this.target||this.pointer===null)return;const session=this.session,target=this.target,seamless=this.view?.seamless??false,strokeId=this.activeStrokeId,reservation=this.reservation,mask=this.strokeMask,symmetry=this.strokeSymmetry;session.predictions([]);const upAt=performance.now();this.pointer=null;
     if(this.artworkGuideOverlay){this.artworkGuideOverlay.style.opacity='1';this.paintArtworkGuides();}
@@ -1873,7 +1876,8 @@ export class BrushSurface{
   get hasPendingStrokes(){return this.paintPending||(this.handoff?.pending??0)>0||this.gpuFinishes.size>0;}
   get inputActive(){return !!this.editGesture?.pointEdit?.touch?.active()||!!this.rulerDrag||this.editPointer!==null||this.pointer!==null||this.finishing||this.historySyncing;}
   private cancel=(e:PointerEvent)=>{
-    if(e.pointerId===this.deferredInput?.id){this.deferredInput.cancelled=true;this.deferredInput=null;return;}
+    if(e.type==='lostpointercapture'&&this.inputViewport.hasPointerCapture(e.pointerId))return;
+    if(e.pointerId===this.deferredInput?.id){this.deferredInput.reason=e.type;this.deferredInput=null;return;}
     const touch=this.editGesture?.pointEdit?.touch;
     if(touch?.has(e.pointerId)){
       touch.end(e.pointerId,true);
@@ -1888,9 +1892,9 @@ export class BrushSurface{
     if(e.pointerId===this.selectionPointer){
       this.selectionPointer=null;this.selectionAnchor=null;this.selectionMode=false;this.updateSelectionOverlay();this.onSelectionChanged();return;
     }
-    if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){this.eyedropperPointer=null;this.pendingSample=null;this.sampleEpoch++;this.onSample(null,'cancel',null);return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId===this.pointer)void this.recoverInterruptedStroke();};
-  private interruptInput=()=>{
-    if(this.deferredInput){this.deferredInput.cancelled=true;this.deferredInput=null;}
+    if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){this.eyedropperPointer=null;this.pendingSample=null;this.sampleEpoch++;this.onSample(null,'cancel',null);return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId===this.pointer)this.recoverInterruptedStroke(e.type);};
+  private interruptInput=(event:Event)=>{
+    if(this.deferredInput){this.deferredInput.reason=event.type;this.deferredInput=null;}
     this.cancelRulerDrag();
     this.endHeldPan();
     this.spacePressed=false;
@@ -1902,25 +1906,16 @@ export class BrushSurface{
     if(this.eyedropperPointer!==null){
       this.eyedropperPointer=null;this.pendingSample=null;this.sampleEpoch++;this.onSample(null,'cancel',null);
     }
-    if(this.pointer!==null)void this.recoverInterruptedStroke();
+    if(this.pointer!==null)this.recoverInterruptedStroke(event.type);
   };
-  private async recoverInterruptedStroke(){
-    const id=this.activeStrokeId;
-    if(id===null||this.interruptedStroke!==null)return;
-    this.interruptedStroke=id;
-    this.session?.predictions([]);
-    this.status('描画が中断されました。途中までの線を残すか選んでください。');
-    let keep=false;
-    try{keep=await this.onInputInterrupted();}catch{}
-    if(this.disposed||this.interruptedStroke!==id||this.activeStrokeId!==id)return;
-    this.interruptedStroke=null;
-    if(keep)this.finishStroke(null);
-    else{
-      await this.cancelStroke();
-      if(!this.disposed)this.status('中断した線を取り消しました。');
-    }
+  private recoverInterruptedStroke(reason:string){
+    if(this.disposed||this.activeStrokeId===null||this.pointer===null||!this.target||!this.session)return;
+    // A cancellation has no reliable release coordinates. Keep the last real sample.
+    // finishStroke clears ownership synchronously, including on cancel followed by capture loss.
+    this.finishStroke(null);
+    this.onInputInterrupted(reason);
   }
-  private async cancelStroke(){this.interruptedStroke=null;this.endCorrectionHold();const id=this.activeStrokeId;if(this.reservation){this.handoff?.cancel(this.reservation);this.pendingStrokeIds.delete(this.reservation);if(!this.handoff?.pending)this.pendingBranch=false;this.reservation=null;}this.pointer=null;
+  private async cancelStroke(){this.endCorrectionHold();const id=this.activeStrokeId;if(this.reservation){this.handoff?.cancel(this.reservation);this.pendingStrokeIds.delete(this.reservation);if(!this.handoff?.pending)this.pendingBranch=false;this.reservation=null;}this.pointer=null;
     if(this.artworkGuideOverlay){this.artworkGuideOverlay.style.opacity='1';this.paintArtworkGuides();}
     this.strokeSymmetry=null;this.clearSymmetryStrokePreview();if(this.symmetryOverlay||this.symmetry.mode!=='off'){this.clearSymmetryCursor();this.updateSymmetryOverlay();}this.target=null;this.wrapOrigin=null;this.activeGuide=null;this.pendingPerspectiveHeading=null;this.updateGuideOverlay();this.strokeMask=null;this.activeStrokeId=null;this.finishing=true;this.onStateChanged();try{this.session?.predictions([]);await this.session?.cancel();}catch{this.status('描画を取り消せませんでした。');}finally{if(id!==null)this.renderer?.clearSeamlessPreviews(id);this.renderer?.setSeamlessPreview(false);this.finishing=false;this.onStateChanged();}}
   private quietAfter=0;

@@ -75,14 +75,18 @@ try{
     x=nx;y=ny;
    }
    await page.waitForFunction(()=>{
-    return [...document.querySelectorAll('canvas.illustro-stroke-overlay')].some(c=>c.width>64&&c.height>64&&c.style.display!=='none');
+    return [...document.querySelectorAll('canvas.illustro-stroke-overlay,.illustro-stroke-overlay canvas')].some(c=>c.width>64&&c.height>64&&c.getClientRects().length>0);
    },null,{timeout:45000});
    const pre=await page.evaluate(()=>{
-    const canvases=[...document.querySelectorAll('canvas.illustro-stroke-overlay')].filter(c=>c.style.display!=='none'&&c.width>64&&c.height>64);
-    const c=canvases.at(-1),data=c.getContext('2d',{alpha:true})?.getImageData(0,0,c.width,c.height).data;
-    let opaque=0,transparent=0;
-    if(data)for(let i=3;i<data.length;i+=4){if(data[i])opaque++;else transparent++;}
-    return {canvasCount:canvases.length,opaque,transparent,rect:(()=>{const r=c.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};})()};
+    const canvases=[...document.querySelectorAll('canvas.illustro-stroke-overlay,.illustro-stroke-overlay canvas')].filter(c=>c.getClientRects().length>0&&c.width>64&&c.height>64);
+    let opaque=0,transparent=0,x=Infinity,y=Infinity,right=-Infinity,bottom=-Infinity;
+    for(const c of canvases){
+     const data=c.getContext('2d',{alpha:true}).getImageData(0,0,c.width,c.height).data;
+     for(let i=3;i<data.length;i+=4){if(data[i])opaque++;else transparent++;}
+     const r=c.getBoundingClientRect();
+     x=Math.min(x,r.x);y=Math.min(y,r.y);right=Math.max(right,r.right);bottom=Math.max(bottom,r.bottom);
+    }
+    return {canvasCount:canvases.length,opaque,transparent,rect:{x,y,width:right-x,height:bottom-y}};
    });
    assert.ok(pre.opaque>10,'preview has actual ink');
    assert.ok(pre.transparent>100,'preview source keeps transparent pixels');
