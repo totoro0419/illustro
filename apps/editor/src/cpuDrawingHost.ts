@@ -43,8 +43,8 @@ export class CpuDrawingHost{
   private readonly whitePaper:HTMLCanvasElement;
   private readonly viewTables=new Map<object,Uint8Array>();
 
-  constructor(private canvas:HTMLCanvasElement,readonly width:number,readonly height:number){
-    this.bitmap=canvas.getContext('bitmaprenderer');
+  constructor(private canvas:HTMLCanvasElement,readonly width:number,readonly height:number,private startup=false){
+    this.bitmap=startup?null:canvas.getContext('bitmaprenderer');
     this.target=this.bitmap?document.createElement('canvas'):canvas;
     const context=this.target.getContext('2d');
     if(!context)throw Error('この端末で基本の2Dキャンバスを開けません。');
@@ -125,6 +125,11 @@ export class CpuDrawingHost{
         const [x,y]=key.split(',').map(Number);
         ctx.clearRect(x!*TILE,y!*TILE,TILE,TILE);
         ctx.drawImage(tile,x!*TILE,y!*TILE);
+      }
+      if(this.startup){
+        // Match the ordinary paper shown beneath transparent pixels.
+        ctx.globalCompositeOperation='destination-over';ctx.fillStyle='white';
+        ctx.fillRect(0,0,docWidth,docHeight);
       }
       ctx.restore();
     }
@@ -256,6 +261,7 @@ export class CpuDrawingHost{
   performanceSummary(){return {execution:'canvas2d-basic'};}
   destroy(){
     this.disposed=true;cancelAnimationFrame(this.frameId);
+    if(this.startup)this.canvas.remove();
     this.backend.tiles.clear();this.completed.clear();this.viewTables.clear();
   }
 }

@@ -510,8 +510,74 @@ export class BrushSurface{
   private straightDirection:'free'|'snap'='snap';
   private pendingPerspectiveHeading:{origin:Point;eraser:boolean}|null=null;
   constructor(private canvas:HTMLCanvasElement,private controller:EditorController,private status:(text:string)=>void,private onCommitted:()=>void=()=>{},private onStateChanged:(reason?:'view'|'view-command'|'state')=>void=()=>{},private backendOverride:'auto'|'webgl2'|'webgpu'|null=null,private onSample:(rgba:readonly number[]|null,phase:'preview'|'commit'|'cancel',point:Point|null)=>void=()=>{}){}
+  // The CPU editor owns real strokes, Undo and autosave while the device
+  // starts. The candidate GPU has its own session, never a second journal.
+  private async promoteBlank(opening:Promise<GpuRenderer>,cpu:CpuDrawingHost){
+    const doc=this.controller.document,blankHead=doc.head;
+    let candidate:GpuRenderer|undefined;
+    let release:((shown:boolean)=>void)|undefined;
+    const stop=()=>{release?.(false);candidate?.destroy();};
+    try{
+      candidate=await opening;
+      if(this.disposed)return;
+      this.abort.signal.addEventListener('abort',stop,{once:true});
+      const gpu=candidate,port=(gpu as any).session as RealtimeSession;
+      const idle=()=>!this.interacting&&!this.inputBarrier&&!this.paintPending&&this.selectionPointer===null&&this.eyedropperPointer===null&&
+        !this.layerBlendPreview&&!this.structurePreview&&!this.layerCompPreview&&!this.artworkPreview;
+      let projected=blankHead;
+      // Keep the interactive paper on top until the browser has accepted
+      // an actual frame. A view-transform message alone draws no pixels.
+      const firstFrame=new Promise<boolean>(resolve=>{
+        release=resolve;
+        gpu.onPresentation=metric=>{
+          const m=metric as {kind:string;accepted?:boolean};
+          if(m.kind==='display-image'&&m.accepted)resolve(true);
+        };
+      });
+      let shown=false;
+      while(!this.disposed&&this.controller.document===doc){
+        if(!idle()){
+          await new Promise<void>(resolve=>setTimeout(resolve,40));
+          continue;
+        }
+        const head=doc.head,view=cpu.backend.viewTransform;
+        if(!view)return;
+        gpu.setSurfaceStack(this.surfaceKeys());
+        this.syncLayerStyles(undefined,gpu);
+        gpu.setViewTransform(view);
+        if(!shown){
+          const timeout=setTimeout(()=>release?.(false),15000);
+          try{shown=await firstFrame;}finally{clearTimeout(timeout);}
+          if(!shown||this.disposed)return;
+          if(!idle()||doc.head!==head||view!==cpu.backend.viewTransform)continue;
+        }
+        if(projected!==head){
+          await this.restoreDocumentProjection(undefined,undefined,undefined,undefined,undefined,gpu);
+          await gpu.drain();
+          projected=head;
+        }
+        if(this.disposed||gpu.errors.length||port.errors.length)return;
+        // An Undo or another stroke can land while replay is in flight.
+        // Stay on CPU and catch up again without touching the live session.
+        if(!idle()||doc.head!==head||view!==cpu.backend.viewTransform)continue;
+        (gpu as any).proxy?.prepare(this.preset);
+        this.renderer=gpu;this.session=port;
+        candidate=undefined;
+        gpu.onPresentation=()=>this.markPresented();
+        cpu.destroy();
+        this.onStateChanged();
+        if(this.traceHandoff)performance.mark('illustro-canvas:blank-gpu-attached');
+        return;
+      }
+    }catch(error){
+      if(!this.disposed)console.warn('Retaining the active 2D editor',error);
+    }finally{
+      this.abort.signal.removeEventListener('abort',stop);
+      stop();
+    }
+  }
   private hiddenDraft=false;
-  async initialize(hiddenDraft=false){this.hiddenDraft=hiddenDraft;const target=this.controller.document.root;this.view=new CanvasView(target.width,target.height,document.body.classList.contains('canvas-viewport')?.94:1);
+  async initialize(hiddenDraft=false,blank=false){this.hiddenDraft=hiddenDraft;const target=this.controller.document.root;this.view=new CanvasView(target.width,target.height,document.body.classList.contains('canvas-viewport')?.94:1);
     this.canvas.style.aspectRatio=document.body.classList.contains('canvas-viewport')?'auto':target.width+' / '+target.height;
     const rect=this.layoutRect();this.view.resize(Math.max(1,rect.width),Math.max(1,rect.height));this.setBackingSize();
     const requested=new URLSearchParams(location.search).get('backend');
@@ -525,7 +591,16 @@ export class BrushSurface{
       let created:GpuRenderer;
       try{
         if(requested==='canvas2d')throw Error('Canvas2D selected');
-        created=await DrawingHost.create(this.canvas,target.width,target.height,backend,rendererOptions,drawingWorkerUrl,workerUrl,this.traceHandoff,presentationWorkerUrl,this.abort.signal,takePrimed) as GpuRenderer;
+        const opening:Promise<GpuRenderer>=DrawingHost.create(this.canvas,target.width,target.height,backend,rendererOptions,drawingWorkerUrl,workerUrl,this.traceHandoff,presentationWorkerUrl,this.abort.signal,takePrimed);
+        if(blank&&backend==='auto'){
+          const paper=document.createElement('canvas');
+          Object.assign(paper.style,{position:'absolute',inset:'0',width:'100%',height:'100%',
+            pointerEvents:'none',background:'var(--a-canvas-surround,#f1f4f9)'});
+          const cpu=new CpuDrawingHost(paper,target.width,target.height,true);
+          this.inputViewport.append(paper);
+          created=cpu as unknown as GpuRenderer;
+          void this.promoteBlank(opening,cpu);
+        }else created=await opening;
       }catch(error){
         if(this.disposed||this.abort.signal.aborted||backend!=='auto')throw error;
         created=new CpuDrawingHost(this.canvas,target.width,target.height) as unknown as GpuRenderer;
@@ -538,9 +613,9 @@ export class BrushSurface{
       throw new Error(this._initializationError,{cause:error});
     }
     this.renderer.onPresentation=()=>this.markPresented();
-     const host=this.renderer as unknown as {beginViewportNavigation:()=>void;endViewportNavigation:()=>void};
+     const host=()=>this.renderer as unknown as {beginViewportNavigation:()=>void;endViewportNavigation:()=>void};
      this.navigation=new CanvasNavigation(this.view,
-      ()=>host.beginViewportNavigation(),()=>this.updateView(),()=>host.endViewportNavigation());
+      ()=>host().beginViewportNavigation(),()=>this.updateView(),()=>host().endViewportNavigation());
     this.navigation.snapRotation=this.rotationSnap;
     this.updateView();
     this.resizeObserver=new ResizeObserver(entries=>{const e=entries[0];if(!e)return;const exact=e.devicePixelContentBoxSize?.[0];this.setBackingSize(exact?{width:exact.inlineSize,height:exact.blockSize}:undefined);});
@@ -2294,22 +2369,23 @@ export class BrushSurface{
   private replayViewCount=0;
   private paintIndex:{head:RevisionId;entries:ProjectedRecord[]}|null=null;
   async restoreDocumentProjection(cache?:ProjectionCache,from?:RevisionId,changes?:readonly EditorHistoryChange[],
-      paint?:{base:RevisionId;surfaceId:string;tiles:Delta['next'];keepLive:boolean},verifiedEpoch?:string){
+      paint?:{base:RevisionId;surfaceId:string;tiles:Delta['next'];keepLive:boolean},verifiedEpoch?:string,staging?:GpuRenderer){
+    const renderer=staging??this.renderer,session=staging?(staging as any).session:this.session;
     if(!this.session||!this.renderer)throw new Error('Renderer is not initialized');if(this.busy&&!paint)throw new Error('Renderer is busy');
-    const started=performance.now();if(!paint){this.historySyncing=true;this.onStateChanged();}
+    const started=performance.now();if(!paint&&!staging){this.historySyncing=true;this.onStateChanged();}
     try{
-      this.syncLayerStack();
+      if(!staging)this.syncLayerStack();
       // Contiguous wet revisions only materialize touched blocks. Reduce
       // the previous replay index instead of walking the whole history.
       const prior=paint&&this.paintIndex?.head===paint.base?this.paintIndex.entries:null;
-      this.paintIndex=null;
+      if(!staging)this.paintIndex=null;
       const revision=changes?.length&&!cache&&!paint?this.controller.document.currentRevision:null;
       const known=revision?this.replayViews.get(revision):undefined;
       const plan=prior||known?null:this.controller.document.rasterReplayPlan();
       const root=this.controller.document.root;
       const geometry=!!plan?.followsGeometry;
       const needsSeed=known?.needsSeed??(!!paint||geometry||this.controller.layers.some(layer=>plan?.seededLayers.has(layer.id)));
-      ((this.renderer as any).proxy)?.setEnabled(!needsSeed);
+      ((renderer as any).proxy)?.setEnabled(!needsSeed);
       const entries:ProjectedRecord[]=known?.entries??[];
       if(prior&&paint){
         const block=(key:string)=>{
@@ -2358,8 +2434,9 @@ export class BrushSurface{
       const cachedKeys=new Set(savedCache&&!exact?this.controller.document.rasterReplayPlan(savedCache.revisionId as RevisionId)
         .operations.filter(op=>op.kind==='brush.stroke').map(op=>op.key):[]);
       const verifiedKey=verifiedEpoch?[root.documentId,verifiedEpoch,to].join('/'):null;
-      const resident=await (this.session as any).restore(entries.map(e=>({...e,cached:!!patch||exact||cachedKeys.has(e.operation.key)})),
+      const resident=await (session as any).restore(entries.map(e=>({...e,cached:!!patch||exact||cachedKeys.has(e.operation.key)})),
         validCache,needsSeed,patch,verifiedKey,!!verifiedKey&&!!savedCache&&this.backend==='WebGL2');
+      if(staging)return;
       if(paint)this.paintIndex={head:to,entries};
       if(revision&&patch&&!known&&entries.length<=4096&&entries.reduce((n,e)=>n+e.keys.length,0)<=16384){
         if(this.replayViewCount>=2){this.replayViews=new WeakMap();this.replayViewCount=0;}
@@ -2368,7 +2445,10 @@ export class BrushSurface{
       }
       this._projectionRestoreMode=resident===true||validCache?'cache':'replay-fallback';this._projectionCacheRevision=resident===true?to:validCache?.revisionId??null;
     }finally{
-      this._projectionRestoreMs=performance.now()-started;if(!paint){this.historySyncing=false;this.onStateChanged();}
+      if(!staging){
+        this._projectionRestoreMs=performance.now()-started;
+        if(!paint){this.historySyncing=false;this.onStateChanged();}
+      }
     }
   }
   private validProjectionCache(cache?:ProjectionCache){
@@ -2426,11 +2506,11 @@ export class BrushSurface{
   setLayerOpacityPreview(preview?:{layerId:LayerId;opacity:number}){
     this.syncLayerStyles(preview);
   }
-  private syncLayerStyles(preview?:{layerId:LayerId;opacity:number}){
+  private syncLayerStyles(preview?:{layerId:LayerId;opacity:number},renderer=this.renderer){
     const solo=this.inspectedLayer,root=this.structurePreview??this.controller.document.root;
     const layers=this.layerCompPreview?new Map(this.layerCompPreview.layers.map(layer=>[layer.id,layer])):null;
     const groups=this.layerCompPreview?new Map(this.layerCompPreview.groups.map(group=>[group.id,group.visible])):null;
-    this.renderer?.setSurfaceStyles(root.rootLayerIds.map(id=>{
+    renderer?.setSurfaceStyles(root.rootLayerIds.map(id=>{
       const layer=root.getLayer(id),candidate=layers?.get(layer.id);
       const visible=this.layerCompPreview
         ?(candidate?.visible??layer.visible)&&root.groupsForLayer(layer.id).every(group=>groups?.get(group.id)??group.visible)

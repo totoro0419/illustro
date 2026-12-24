@@ -62,13 +62,43 @@ export class PersistenceCoordinator{
     addEventListener('online',this.onlineState);addEventListener('offline',this.onlineState);addEventListener('beforeunload',this.beforeUnload);document.addEventListener('visibilitychange',this.visibility,{capture:true});addEventListener('pagehide',this.pagehide,{capture:true});
   }
   get state(){return this.stateValue;}get preservedData(){return this.preserved;}
-  async initialize(controller:Readonly<{document:CoreDocument;selectedLayerId:LayerId}>,savedRevision:RevisionId|null=null,preserved?:PreservedPortableData,recovered=false,selection:SelectionRect|null=null,newBlank=false){
+  // A new blank has no transferred pixel buffers. Its immutable base can
+  // be retried unchanged while later edits remain in the normal FIFO.
+  private blankBase:Record<string,unknown>|null=null;
+  private binding:Promise<void>|null=null;
+  private bindBlank(){
+    if(this.binding)return this.binding;
+    if(!this.blankBase)return Promise.resolve();
+    const failures=this.storageFailures;
+    const job=this.request('init',this.blankBase).then(result=>{
+      this.blankBase=null;
+      this.patch({backend:String(result.backend??'unknown'),lastGood:Boolean(result.lastGood),
+        previousGood:Boolean(result.previousGood),protectionPending:this.queue.length>0,
+        ...(this.storageFailures===failures?{storageError:null}:{})});
+    }).catch(error=>{
+      this.patch({storageError:message(error),protectionPending:true});
+      this.scheduleRetry();
+    }).finally(()=>{this.binding=null;});
+    this.binding=job;
+    return job;
+  }
+  async initialize(controller:Readonly<{document:CoreDocument;selectedLayerId:LayerId}>,savedRevision:RevisionId|null=null,preserved?:PreservedPortableData,recovered=false,selection:SelectionRect|null=null,newBlank=false,background=false){
     // A previous document's Undo/Redo head write must not cross this switch.
     await this.flushPrepared();this.queue=[];this.controller=controller;this.preserved=preserved;this.selection=selection;const document=controller.document,snapshot=document.capturePersistenceSnapshot(),{blocks,transfer}=await prepareBlocks(document,snapshot);
     // Quota information is independent of durable storage and binding.
     // An actual failed write still rejects initialization.
     void this.storageStatus(true);
-    const result=await this.request('init',{documentId:document.root.documentId,writerEpochId:document.writerEpochId,snapshot,blocks,savedRevisionId:savedRevision,...(newBlank?{newBlank,selectedLayerId:controller.selectedLayerId,preserved,selection}:{})},transfer) as any;
+    const payload={documentId:document.root.documentId,writerEpochId:document.writerEpochId,snapshot,blocks,savedRevisionId:savedRevision,...(newBlank?{newBlank,selectedLayerId:controller.selectedLayerId,preserved,selection}:{})};
+    if(background&&newBlank&&!blocks.length&&!savedRevision&&!recovered){
+      this.blankBase=payload;
+      this.patch({currentRevision:document.head,savedRevision:null,protectedThrough:'0',backend:'準備中',
+        recovered:false,storageError:null,queueLength:0,protectionPending:true,saving:false,
+        lastProtectionTime:null,lastExplicitSaveTime:null,saveDurationMs:null,snapshotCaptureMs:null,
+        recoveryDurationMs:null,lastGood:false,previousGood:false});
+      void this.bindBlank();
+      return;
+    }
+    const result=await this.request('init',payload,transfer);
     this.patch({currentRevision:document.head,savedRevision,protectedThrough:String(result.protectedThrough??'0'),backend:String(result.backend??'unknown'),recovered,
       storageError:null,queueLength:0,protectionPending:false,saving:false,
       lastProtectionTime:null,lastExplicitSaveTime:null,saveDurationMs:null,snapshotCaptureMs:null,recoveryDurationMs:null,lastGood:Boolean(result.lastGood),previousGood:Boolean(result.previousGood)});
@@ -99,7 +129,7 @@ export class PersistenceCoordinator{
   private async flushCommitted(){
     this.cancelIdle();
     await this.drain();
-    if(this.stateValue.storageError||this.queue.length)
+    if(this.blankBase||this.stateValue.storageError||this.queue.length)
       throw new Error(this.stateValue.storageError??'自動保存が完了していません。');
   }
   async flushPrepared(){
@@ -165,6 +195,8 @@ export class PersistenceCoordinator{
   async retry(){
     this.cancelIdle();
     const failures=this.storageFailures,owner=this.controller;
+    if(this.blankBase)await this.bindBlank();
+    if(this.blankBase)throw Error(this.stateValue.storageError??'保存先を準備できません。');
     await this.drain();
     if(owner!==this.controller||this.destroyed)return;
     if(this.queue.length||failures!==this.storageFailures)throw new Error(this.stateValue.storageError??'保存に失敗しました。');
@@ -277,6 +309,8 @@ export class PersistenceCoordinator{
   private schedule(){if(this.idleHandle!==null||this.activeDrain||this.retryTimer!==null)return;const idle=(window as unknown as {requestIdleCallback?:(fn:()=>void,o?:{timeout:number})=>number}).requestIdleCallback;if(idle)this.idleHandle=idle(()=>{this.idleHandle=null;void this.drain();},{timeout:120});else this.idleHandle=window.setTimeout(()=>{this.idleHandle=null;void this.drain();},60);}
   private cancelIdle(){if(this.idleHandle===null)return;const cancel=(window as unknown as {cancelIdleCallback?:(id:number)=>void}).cancelIdleCallback;if(cancel)cancel(this.idleHandle);else clearTimeout(this.idleHandle);this.idleHandle=null;}
   private async drain(){
+    if(this.binding)await this.binding;
+    if(this.blankBase)return;
     if(this.activeDrain)return this.activeDrain;
     const run=(async()=>{
       while(this.queue.length){
@@ -327,7 +361,7 @@ export class PersistenceCoordinator{
   private patch(patch:Partial<PersistenceState>){
     if(patch.storageError)this.storageFailures++;
     if(patch.storageError===null){this.cancelRetry();this.retryDelay=500;}
-    const next={...this.stateValue,...patch,offline:!navigator.onLine};if(this.navigationPending>0)next.protectionPending=true;
+    const next={...this.stateValue,...patch,offline:!navigator.onLine};if(this.navigationPending>0||this.blankBase)next.protectionPending=true;
     next.dirty=next.savedRevision===null?true:next.currentRevision!==next.savedRevision;
     this.stateValue=Object.freeze(next);this.onChange(this.stateValue);
   }

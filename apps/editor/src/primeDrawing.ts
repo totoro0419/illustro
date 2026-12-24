@@ -11,8 +11,8 @@ function discard(){
   pending=null;
   clearTimeout(timer);
 }
-if(!document.hidden&&(!location.hash||location.hash==='#home')&&
-   !query.has('qa')&&!location.pathname.includes('/qa/')&&requested!=='canvas2d'){
+export function primeDrawing(){
+  if(pending||document.hidden||query.has('qa')||location.pathname.includes('/qa/')||requested==='canvas2d')return;
   try{
     pending=new Worker(url,{type:'module'});
     pending.onerror=discard;
@@ -20,6 +20,7 @@ if(!document.hidden&&(!location.hash||location.hash==='#home')&&
     timer=window.setTimeout(discard,15000);
   }catch{discard();}
 }
+if(!location.hash||location.hash==='#home')primeDrawing();
 export function takePrimed(workerUrl:string,mode:string){
   if(workerUrl!==url||mode!==backend)discard();
   const worker=pending;

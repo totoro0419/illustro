@@ -1,3 +1,4 @@
+import {primeDrawing} from './primeDrawing';
 import {progressiveTransformPreviewSize} from './transform/previewQuality';
 import {centers,snapshotInk,transformInk,linePixels} from './fill/trajectory';
 import type {FillInk} from '@illustro/core';
@@ -145,7 +146,7 @@ import {BrushUsage} from './brushUsage';
 import {installBrushAdvancedEditor} from './brushAdvancedEditor';
 import {sameEditableBrush} from './brushEditorModel';
 import './ui/brushEditor.css';
-import {cursorState,compilePreset,layerMaskTile,TILE,type FoundationPreset,type StrokeRecord} from '@illustro/brush-rt';
+import {referenceBrushes,cursorState,compilePreset,layerMaskTile,TILE,type FoundationPreset,type StrokeRecord} from '@illustro/brush-rt';
 import {changeCanvasBounds,cropCanvas,shiftedForAnchor,resizeImagePixels,resizeImageRegion,type ImageResample} from './canvasGeometry';
 import {captureExport,captureExportLayers,compositeLayer,encodePng,exportImage,exportFileName,renderFrozenArtwork,renderFrozenArtworkTiledPreview,type FrozenExport,type ImageFormat,type ImageExportOptions,type ImageExportResult} from './export/basicExport';
 import {ExternalFileConflict,PersistenceCoordinator,type Candidate,type PersistenceState} from './persistence/coordinator';
@@ -289,7 +290,17 @@ let checkpointOperations:SemanticOperation[]=[];let checkpointCancelled=0;const 
 function scheduleQaRefresh(){if(qaRefreshTimer!==null)return;qaRefreshTimer=window.setTimeout(()=>{qaRefreshTimer=null;updateQa();},250);}
 let persistenceState:PersistenceState|null=null;
 let lastExport:(Omit<ImageExportResult,'blob'>&{downloadBytes:number})|null=null,exportError:string|null=null,exportBusy=false,exportCount=0;
-const persistence=new PersistenceCoordinator(state=>{persistenceState=state;surface?.setProtectionQueueLength(state.queueLength);updatePersistenceDisplay();if(state.storageError&&typeof homeUi!=='undefined')showStorageError(new Error(state.storageError));updateQa();});
+let lastStorageNotice='';
+const persistence=new PersistenceCoordinator(state=>{
+  persistenceState=state;surface?.setProtectionQueueLength(state.queueLength);updatePersistenceDisplay();
+  if(state.storageError&&typeof homeUi!=='undefined')showStorageError(new Error(state.storageError));
+  else if(lastStorageNotice&&!state.protectionPending&&!state.queueLength){
+    if(byId('status').textContent===lastStorageNotice)byId('status').textContent='自動保存済み';
+    if(document.getElementById('ihNotice')?.textContent===lastStorageNotice)homeUi?.notify('');
+    lastStorageNotice='';
+  }
+  updateQa();
+});
 let homeUi:HomeShell|null=null;let works:WorkEntry[]=[],lastWorkId:string|null=null,workSwitchBusy=false,librarySaving=false;
 // A fresh blank document never contains pixels to replay. Existing works
 // still restore their saved contents before drawing is enabled.
@@ -332,6 +343,19 @@ function beginBlankWarmup(width=512,height=384,name='新しい作品',background
   const title=name.trim()||'新しい作品';
   if(qaMode||documentReady||documentActivationPending||byId<HTMLButtonElement>('new').disabled||
       !Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||width>8192||height>8192)return;
+  // Production starts with a document-independent device. No throwaway
+  // controller or listener set needs to finish before a different size opens.
+  const requested=new URLSearchParams(location.search).get('backend');
+  if(!requested||requested==='auto'){
+    primeDrawing();
+    if(surface&&!builtInBrushes.length){
+      builtInBrushes=standardBrushes(referenceBrushes);
+      surface.setBrushes(currentBrushCatalog());
+      if(surface.brushes.some(p=>p.id==='foundation-g-pen'))surface.selectById('foundation-g-pen');
+      refreshBrushOptions();
+    }
+    return;
+  }
   // Input edits (including a partial width or title) must not recompile
   // pipelines. Use the exact draft if possible or only its device at submit.
   if(initialBlankWarmup&&!initialBlankWarmup.cancelled)return;
@@ -3322,8 +3346,8 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
   if(!surface)throw new Error('描画面がありません。');
   if(!prewarmed){
     const gpuStarted=performance.now();
-    await surface.initialize();
-    measureCanvasStage('gpu-and-worker-init',gpuStarted);
+    await surface.initialize(false,!qaMode&&!replay&&opened?.generationId==='new');
+    measureCanvasStage(surface.backend==='canvas2d'?'cpu-editor-init':'gpu-and-worker-init',gpuStarted);
   }else{
     // The already-initialized host keeps its shader pipelines, Workers, and
     // renderer state. Re-initializing would destroy the whole benefit.
@@ -3406,9 +3430,11 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
     persistence.clearFileDestination();
     const started=performance.now();
     const newBlank=!qaMode&&opened.generationId==='new';
-    newStorageInit=persistence.initialize(nextController,null,opened.preserved,recovered,opened.selection??null,newBlank)
+    const background=newBlank&&!opened.projectionCache&&!recovered&&
+      (freshWhiteSurfaceKey!==null||opened.document.operationsTo().length===0);
+    newStorageInit=persistence.initialize(nextController,null,opened.preserved,recovered,opened.selection??null,newBlank,background)
       .then(()=>{
-        measureCanvasStage(newBlank?'storage-and-bind':'storage-init',started);
+        measureCanvasStage(background?'storage-queued':newBlank?'storage-and-bind':'storage-init',started);
         return {ok:true as const};
       }).catch(error=>({ok:false as const,error}));
   }
@@ -3586,7 +3612,7 @@ async function createDocument(width:number,height:number,name='新しい作品',
     }
     if(!qaMode){void storeBlankThumbnail(document.root.documentId,document.head,background);void refreshWorks();}
     const selection=surface?.backendSelection as {fallbackUsed?:boolean;selected?:string;webgpu?:{stage?:string;error?:string|null}}|null;
-    byId('status').textContent=selection?.fallbackUsed?'描画できます。WebGPUを使えなかったためWebGL2に切り替えました。':'描画できます。作業内容は自動的に保護されます。';
+    byId('status').textContent=persistence.state.protectionPending?'描画できます。':selection?.fallbackUsed?'描画できます。WebGPUを使えなかったためWebGL2に切り替えました。':'描画できます。作業内容は自動的に保護されます。';
     updateQa();measureCanvasStage('click-to-editable',createStarted);return true;
   }catch(error){
     const message=surface?.initializationError||(error instanceof Error?error.message:String(error));
@@ -4746,7 +4772,9 @@ function showStorageError(error:unknown){
  const detail=error instanceof Error?error.message:String(error);
  const text=/no space|quota|short OPFS/i.test(detail)?'保存容量が不足しています。作品を閉じずに救出してください。':
    detail.includes('stored block collision')?'保存データが一致しません。上書きを止めました。作品ファイルに救出してください。':
-   'アプリ内に保存できませんでした。'+detail;byId('status').textContent=text;homeUi?.notify(text);}
+   'アプリ内に保存できませんでした。'+detail;
+ if(persistenceState?.storageError===detail)lastStorageNotice=text;
+ byId('status').textContent=text;homeUi?.notify(text);}
 async function refreshWorks(){try{const result=await persistence.listWorks();works=result.works;lastWorkId=result.lastWorkId;homeUi?.setWorks(works,lastWorkId);scheduleThumbnailRepair();}catch(error){showStorageError(error);}}
 // Missing previews for closed artworks are rebuilt from verified saved tiles,
 // 16 at a time, while Home is visible. The input/UI path always takes priority.
