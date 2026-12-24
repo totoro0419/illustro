@@ -91,8 +91,17 @@ export class LivePaint{
     return mask;
   }
   private invalidate(block:Block,urgent=false){
-    this.dirty.add(block);
-    if(this.frame||this.flushing)return;
+    if(urgent&&this.dirty.size&&!this.dirty.has(block)){
+      const earlier=[...this.dirty];
+      this.dirty.clear();this.dirty.add(block);
+      for(const b of earlier)this.dirty.add(b);
+    }else this.dirty.add(block);
+    if(this.flushing)return;
+    if(this.frame){
+      if(!urgent)return;
+      // The first dab must not inherit a prior line's next-frame delay.
+      cancelAnimationFrame(this.frame);this.frame=0;
+    }
     if(urgent){
       this.flushing=true;
       queueMicrotask(()=>{this.flushing=false;this.flush();});

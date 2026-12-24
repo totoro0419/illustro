@@ -12,7 +12,7 @@ function postToHost(packet,transfer=[],generation=workNumber){self.postMessage({
 let renderer,session,sink,diagnostics=false,visibilityEpoch=0,latestView,initialView=false;
 let publishing=false,publishRequested=false,lastSent=0,acknowledged=0,serial=0,sentPacket=null;
 let formalGate=null,recordGate=false;const heldRecords=[],records=new Map,recordTokens=new WeakMap,pendingTiles=new Set;
-const metrics={edgeHits:0,edgeMisses:0,gpuCaptures:0,bitmapBytes:0,publications:0,formal:[]};
+const metrics={inkPackets:0,inkBytes:0,edgeHits:0,edgeMisses:0,gpuCaptures:0,bitmapBytes:0,publications:0,formal:[]};
 let previewMaskId=null,previewMask=null;
 const tokenFor=record=>recordTokens.get(record);
 function remember(token,record){records.set(token,record);recordTokens.set(record,token);return record;}
@@ -22,7 +22,7 @@ function stats(includeTiles=false,moves=null){if(!renderer)return null;const r=r
  return {info:{...r.info,unified,directGroups,alpha:false,presentationOpaque:true},errors:r.errors,completions:r.completions.slice(-4),performance:{...p,execution:'document-tile-worker',publication:{...metrics,gpuWaiters:waiting.size,pictureWaiters:readyTickets.size+(sentPacket?.tickets.length??0),pendingTiles:pendingTiles.size,publishing,publishRequested,lastSent,acknowledged,changed:sink.changed.size,retired:sink.retired.size,formal:includeTiles?metrics.formal:[]}},
   document:{width:r.document.width,height:r.document.height,count:r.document.count,jobs:r.document.jobs.length},inflight:r.inflight,needsFrame:r.needsFrame,viewPending:r.viewPending,historyPreparing:r.historyPreparing,guardPreparing:r.guardPreparing,
   gates:{formal:!!formalGate,held:formalGate?.held??null,record:recordGate,heldRecords:heldRecords.length},proxy:{pending:r.proxy?.pending.size??0,finalizations:r.proxy?.finalizations.size??0,footprints:r.proxy?.footprints.size??0,error:r.proxy?.error},
-  session:{id:session?.id??0,errors:session?.errors??[],pendingRawCount:session?.pendingRawCount??0,rawAccepted:session?.rawAccepted??0,browserPredictions:session?.browserPredictions??0,historyPatchHits:session?.historyPatchHits??0,historyReplayFallbacks:session?.historyReplayFallbacks??0,fullDocumentRebuilds:session?.fullDocumentRebuilds??0,fullReplayStrokes:session?.fullReplayStrokes??0,cancelledStrokeCount:session?.cancelledStrokeCount??0},
+  session:{seedSequence:session?.seedSequence??0,id:session?.id??0,errors:session?.errors??[],pendingRawCount:session?.pendingRawCount??0,rawAccepted:session?.rawAccepted??0,browserPredictions:session?.browserPredictions??0,historyPatchHits:session?.historyPatchHits??0,historyReplayFallbacks:session?.historyReplayFallbacks??0,fullDocumentRebuilds:session?.fullDocumentRebuilds??0,fullReplayStrokes:session?.fullReplayStrokes??0,cancelledStrokeCount:session?.cancelledStrokeCount??0},
   // Navigation only changes IDs for the moved records (e.g. cold redo).
   // Full tile inventories are still supplied for drain/inspect/checkpoints.
   ...(moves?{recordIds:moves.map(({token})=>[token,session.recordIds.get(records.get(token))])}:{}),
@@ -127,6 +127,46 @@ function waitForPresentation(ids,request){
   scheduleFrame();
  });
 }
+// Independent credit for live ink. Use the same FIFO transport so a
+// retirement can never overtake an earlier update or resurrect old ink.
+// While the browser is busy only the newest contents of each cell survive.
+// Raw input and exact jobs are never coalesced here.
+let inkInFlight=0,inkSequence=0,inkQueued=false;
+function requestInk(){
+ if(switching||!sink)return;
+ if(sink.retired.size)requestPublish();
+ if(inkQueued||inkInFlight||!sink.changed.size)return;
+ inkQueued=true;
+ queueMicrotask(()=>{
+  inkQueued=false;
+  if(switching||inkInFlight)return;
+  try{
+   const layers=sink.takeInk();
+   if(!layers.length)return;
+   const buffers=layers.map(l=>l.bytes.buffer);
+   metrics.inkPackets++;
+   for(const buffer of buffers)metrics.inkBytes+=buffer.byteLength;
+   inkInFlight=++inkSequence;
+   postToHost({type:'ink',sequence:inkInFlight,epoch:visibilityEpoch,layers},buffers);
+  }catch(error){fail(error);}
+ });
+}
+// Erasers, live paint and non-normal layer stacks need the actual pixels
+// beneath the tip. Mirror a bounded set of already composed GL groups while
+// a previous document is in transit. Never consume pendingTiles or tickets.
+let mirrorFlight=0,mirrorSerial=0;
+function mirrorPreview(){
+ const b=renderer.backend;
+ if(!unified||mirrorFlight||(!publishing&&lastSent===acknowledged)||!coherent()||
+    !pendingTiles.size||(!b.previews.size&&!b.paintTiles?.size)||
+    !latestView||latestView[12]>.5||latestView[14]>.5)return;
+ if(pendingTiles.size>8*(ATLAS_SIZE/TILE)**2)return;
+ const pages=captureTilePages(b,pendingTiles);
+ if(!pages.length)return;
+ mirrorFlight=++mirrorSerial;
+ postToHost({type:'mirror',epoch:visibilityEpoch,request:mirrorFlight,
+  after:serial,through:session.id,pages},pages.map(page=>page.bitmap));
+}
 function requestPublish(){
  if(switching)return;
  publishRequested=true;
@@ -183,19 +223,19 @@ async function publish(){
   else if(direct)pages=[{tiles:tilePages(keys,renderer.backend.width,renderer.backend.height).flat(),overlay:stamp.overlay}];
   else pages=captureTilePages(renderer.backend,keys);
   if(ready)stamp=null;
-  const images=sink.snapshot();const result=await images,layers=result.layers,retired=ready?result.retired:[];if(!ready)for(const id of result.retired)sink.retired.add(id);
-  if(epoch!==visibilityEpoch){for(const p of pages)p.bitmap?.close();for(const key of keys)pendingTiles.add(key);sink.resend();for(const id of retired)sink.retired.add(id);publishRequested=true;return;}
-  if(!pages.length&&!layers.length&&!retired.length){
+  const retired=ready?sink.takeRetired():[];
+  if(!pages.length&&!retired.length){
    // No new pixels: the previous coherent image has already been acknowledged.
    for(const t of tickets){readyTickets.delete(t);t.resolve();}
    return;
   }
+  const sequence=++serial;
   if(formalGate?.stage==='picture'&&pages.length){formalGate.held='picture';await formalGate.promise;}
   for(const t of tickets)readyTickets.delete(t);
   receiptTimer=setTimeout(checkReceipt,2000);
-  lastSent=++serial;sentPacket={tickets,keys,retired,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0)+layers.reduce((n,l)=>n+l.bytes.byteLength,0);
+  lastSent=sequence;sentPacket={tickets,keys,retired,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0);
   if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
-  postToHost({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,layers,retired,state:stats()},[...pages.filter(p=>p.bitmap).map(p=>p.bitmap),...layers.map(l=>l.bytes.buffer)]);
+  postToHost({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,retired,state:stats()},pages.filter(p=>p.bitmap).map(p=>p.bitmap));
  }finally{publishing=false;presentView();if(publishRequested)requestPublish();}
 }
 // A recent, verified work can reclaim its GPU tiles. Each completed tile
@@ -307,7 +347,7 @@ async function init(m){
   const nativeNow=performance.now.bind(performance),offset=performance.timeOrigin-m.timeOrigin;Object.defineProperty(performance,'now',{value:()=>nativeNow()+offset});Object.defineProperty(performance,'timeOrigin',{value:m.timeOrigin});
  }
  diagnostics=!!m.diagnostics;
- const nextSink=new WorkerStrokeSink(requestPublish);nextSink.documentSpace=true;
+ const nextSink=new WorkerStrokeSink(requestInk);nextSink.documentSpace=true;
  const options={...m.options,deferBlankTarget:true,tiledPresentation:true,strokeOverlay:{...m.options.strokeOverlay,sink:nextSink,documentSpace:true}};
  if(m.reuse){
   if(running!==1||!renderer||!session||session.active||session.resolvers.size||session.pendingInputs.size||
@@ -330,7 +370,7 @@ async function init(m){
    renderer=GpuRenderer.attachBlank(prepared,m.documentWidth,m.documentHeight,options);
   }else renderer=await GpuRenderer.create(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),m.documentWidth,m.documentHeight,m.backend,options);
  }
- sink=nextSink;freshHost=true;
+ mirrorFlight=inkInFlight=0;sink=nextSink;freshHost=true;
  unified=!!(m.unified&&renderer.backend.gl);directGroups=unified&&m.directGroups;renderer.backend.unified=unified;
  session=new RealtimeSession(renderer,m.canonicalUrl);const receive=session.worker.onmessage;session.worker.onmessage=event=>{if(recordGate&&event.data.type==='record')heldRecords.push(event);else receive(event);};
  if(!m.reuse){
@@ -369,7 +409,7 @@ async function init(m){
  // History/reload also invalidate document tiles through this same port.
  b.presentView=()=>true;b.presentCurrent=()=>{requestPublish();return true;};
  }
- renderer.onContentReady=()=>{collectFinished();requestPublish();};renderer.setPerformanceEnabled(diagnostics);return stats(true);
+ renderer.onContentReady=()=>{collectFinished();mirrorPreview();requestPublish();};renderer.setPerformanceEnabled(diagnostics);return stats(true);
 }
 async function readTiles(requests,optional=false){
  const b=renderer.backend,result=[];
@@ -865,7 +905,7 @@ async function pixelArea({x,y,width,height,surfaceKey}){
  }
  return output;
 }
-async function settlePictures(){requestPublish();while(publishing||publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size||lastSent>acknowledged){if(renderer.errors.length)throw Error(renderer.errors.join(';'));await new Promise(ok=>setTimeout(ok,0));}}
+async function settlePictures(){requestPublish();while(inkInFlight||publishing||publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size||lastSent>acknowledged){if(renderer.errors.length)throw Error(renderer.errors.join(';'));await new Promise(ok=>setTimeout(ok,0));}}
 const visibilityReads=new Set(['progress','view','styles','stack','pictureAck','drain','read','readTiles','readViewport',
  'pixel','pixelArea','layerThumbnail','layerOutline','layerHits','discardRedo','stats']);
 // Empty views, brush input and layer metadata need no composited pixels.
@@ -901,7 +941,11 @@ async function command(method,a,request){const r=renderer,s=session;
    inkCandidate={id,stack:r.backend.surfaceStack,styles:r.backend.surfaceStyles,epoch:visibilityEpoch};
   return id;
  }
- case 'samples':s.prediction=a.prediction!==false;for(const sample of a.samples)s.accept(sample,false);s.predictions(a.predictions??[],false);s.flush();s.updateLive(performance.now());return;
+ case 'samples':{const first=s.active?.raw.length===0;s.prediction=a.prediction!==false;for(const sample of a.samples)s.accept(sample,false);s.predictions(a.predictions??[],false);s.flush();s.updateLive(performance.now());
+  // Give the first contact one bounded slice in this input task.
+  if(first&&r.proxy?.pending.has(s.active?.id))r.proxy.safeFlush();
+  return;
+ }
  case 'end':{r.releaseInteractiveUntil=performance.now()+280;const value=await s.end(a.release);if(value)remember(a.token,value);return value;}
  case 'commit':{
   a.additional.forEach((value,i)=>remember(a.token+':copy:'+i,value));
@@ -944,7 +988,7 @@ async function command(method,a,request){const r=renderer,s=session;
   if(a.accepted&&a.retained&&sentPacket?.hold&&a.sequence===lastSent){
    sentPacket.hold.displaySequence=a.sequence;sentPacket.hold.displayEpoch=sentPacket.epoch;
   }
-  acknowledged=Math.max(acknowledged,a.sequence);if(!a.accepted&&sentPacket){for(const key of sentPacket.keys)pendingTiles.add(key);sink.resend();for(const id of sentPacket.retired)sink.retired.add(id);}sentPacket=null;if(readyTickets.size||publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size)requestPublish();return;
+  acknowledged=Math.max(acknowledged,a.sequence);if(!a.accepted&&sentPacket){for(const key of sentPacket.keys)pendingTiles.add(key);sink.resend();requestInk();for(const id of sentPacket.retired)sink.retired.add(id);}sentPacket=null;if(readyTickets.size||publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size)requestPublish();return;
  case 'waitStroke':return waitForPresentation(a);
  case 'progress':collectFinished();requestPublish();r.requestWork();return;
  case 'drain':await r.drain(a);await settlePictures();return stats(true);
@@ -1022,8 +1066,8 @@ async function command(method,a,request){const r=renderer,s=session;
  case 'styles':applyStyles(r,a);return;
  case 'seamless':r.setSeamlessPreview(a);return;
  case 'clearSeamless':r.clearSeamlessPreviews(a);return;
- case 'hide':visibilityEpoch=a.epoch;r.hideStrokePreview(a.id);sink.resend();requestPublish();return;
- case 'show':visibilityEpoch=a.epoch;r.restoreStrokePreview(a.id);sink.resend();requestPublish();return;
+ case 'hide':visibilityEpoch=a.epoch;r.hideStrokePreview(a.id);sink.resend();requestInk();requestPublish();return;
+ case 'show':visibilityEpoch=a.epoch;r.restoreStrokePreview(a.id);sink.resend();requestInk();requestPublish();return;
  case 'prepareHistory':return r.prepareHistory();
  case 'resumeHistory':return r.resumeHistory();
  case 'prepare':r.proxy?.prepare(a);return;
@@ -1038,5 +1082,13 @@ async function command(method,a,request){const r=renderer,s=session;
  }
 }
 self.onmessage=({data:m})=>{
+ if(m.method==='mirrorAck'){
+  if(m.args===mirrorFlight)mirrorFlight=0;
+  return;
+ }
+ if(m.method==='inkAck'){
+  if(m.args===inkInFlight){inkInFlight=0;requestInk();}
+  return;
+ }
  if(m.method==='prime'&&!workNumber){prime??=primeDevice(m.backend).catch(()=>null);return;}
  const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postToHost({type:'reply',request:m.request,result,state:stats(m.method==='restore'||m.method==='drain',m.method==='navigate'?m.args:null)},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};

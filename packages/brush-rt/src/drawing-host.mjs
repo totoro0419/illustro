@@ -81,6 +81,7 @@ export class DrawingHost {
      const current=applied&&!this.disposed&&m.epoch===this.epoch&&m.version>=this.documentVersion;
      if(current){
       this.documentVersion=m.version;
+      if(m.version>this.mirrorAfter)this.clearMirror();
       const coverage=this.pendingCoverage.get(m.version);
       if(!coverage?.covered)this.uncoveredVersion=Math.max(this.uncoveredVersion,m.version);
       this.pendingCoverage.delete(m.version);
@@ -161,6 +162,49 @@ export class DrawingHost {
   this.worker=worker??new Worker(url,{type:'module'});this.requests=new Map;this.requestId=0;this.sequence=0;this.epoch=0;this.hiddenStrokeIds=new Set;this.layers=new Map;this.localFaults=[];this.errors=[];this.info={};this.completions=[];this.document={jobs:{length:0},count:0};this.backend={canvas,tiles:new Map,viewTransform:null,read:key=>this.read(key),readViewport:()=>this.call('readViewport'),readTiles:(requests,optional=false)=>this.call('readTiles',optional?{optional:true,requests}:requests)};
   this.proxy={prepare:p=>this.send('prepare',p),setEnabled:value=>this.send('overlayEnabled',value),invalidate:()=>this.send('overlayInvalidate'),pending:{size:0},finalizations:{size:0},footprints:{size:0}};this.session=new DrawingSessionPort(this);this.worker.onmessage=({data:m})=>{
    if(this.disposed||m.workNumber!==this.workNumber){closePicture(m);return;}if(m.state)this.update(m.state);
+   if(m.type==='mirror'){
+    try{
+     if(m.epoch!==this.epoch||m.after<this.documentVersion){closePicture(m);return;}
+     if(!this.mirror){
+      const base=this.documentPresentation;
+      this.mirror=new DocumentPresentation(this.canvas,base.view[0],base.view[1]);
+      this.mirror.element.style.background='transparent';
+      this.mirror.element.classList.add('illustro-live-composite');
+
+     }
+     this.mirrorAfter=m.after;
+     const mirror=this.mirror;
+     const next=[...this.layers].filter(([id])=>id>m.through).sort(([a],[b])=>a-b)[0]?.[1];
+     if(next)next.element.before(mirror.element);
+     else ([...this.layers].sort(([a],[b])=>a-b).at(-1)?.[1].element??this.canvas).after(mirror.element);
+     for(const {bitmap,tiles} of m.pages){
+      try{
+       for(const {key,x,y,w,h,sx,sy} of tiles){
+        let tile=mirror.tiles.get(key);
+        if(!tile){
+         const element=document.createElement('canvas');
+         element.width=w;element.height=h;
+         Object.assign(element.style,{position:'absolute',left:x+'px',top:y+'px',width:w+'px',height:h+'px',background:'#fff'});
+         tile={element,context:element.getContext('2d')};
+         mirror.tiles.set(key,tile);mirror.element.append(element);
+        }
+        tile.context.globalCompositeOperation='copy';
+        tile.context.drawImage(bitmap,sx,sy,w,h,0,0,w,h);
+       }
+      }finally{bitmap.close();}
+     }
+     this.mirror.update(this.viewportScene.baseView??this.backend.viewTransform);
+    }catch(error){this.fault(error.message);}
+    finally{this.send('mirrorAck',m.request);}
+    return;
+   }
+   if(m.type==='ink'){
+    try{
+     if(m.epoch===this.epoch)this.installInk(m.layers);
+    }catch(error){this.fault(error.message);}
+    finally{this.send('inkAck',m.sequence);}
+    return;
+   }
    if(m.type==='queuedBatch'){
     for(const id of m.members){
      const item=this.requests.get(id);
@@ -205,10 +249,10 @@ export class DrawingHost {
   this.proxy.error=s.proxy.error;// In-flight input belongs to the host until the end reply arrives.
   // Worker snapshots can predate subsequent strokes or already exclude
   // this reply. Never subtract local counts from a remote snapshot.
-  const sessionId=this.session.id;
+  const sessionId=this.session.id,seed=this.session.seedSequence;
   const {pendingRawCount,rawAccepted,browserPredictions,...remote}=s.session;
   this.session.workerPendingRaw=pendingRawCount;
-  Object.assign(this.session,remote);this.session.id=Math.max(sessionId,s.session.id);if(s.tiles)this.backend.tiles=new Map(s.tiles.map(t=>[t.surfaceKey+'\u0000'+t.key,t]));
+  Object.assign(this.session,remote);this.session.seedSequence=Math.max(seed,s.session.seedSequence);this.session.id=Math.max(sessionId,s.session.id);if(s.tiles)this.backend.tiles=new Map(s.tiles.map(t=>[t.surfaceKey+'\u0000'+t.key,t]));
   if(s.recordIds)for(const [token,id]of s.recordIds){const r=this.session.recordsByToken.get(token);if(r&&id!==undefined)this.session.recordIds.set(r,id);}
  }
  // Only still-live, work-scoped commit requests count. A receipt
@@ -230,7 +274,7 @@ export class DrawingHost {
    // The old precise frame plus the still-visible temporary ink is complete.
    // Preserve both until the NEW precise bitmap is installed; switching the
    // document background on every stroke caused visible flashing.
-   const covered=m.retired.length>0&&m.retired.every(id=>(this.layers.has(id)||m.layers.some(layer=>layer.id===id))&&!this.hiddenStrokeIds.has(id));
+   const covered=m.retired.length>0&&m.retired.every(id=>this.layers.has(id)&&!this.hiddenStrokeIds.has(id));
    this.pendingCoverage.set(m.sequence,{covered});
    if(covered)for(const id of m.retired)this.pendingRetirements.set(id,m.sequence);
    const request=++this.presentationRequestId;
@@ -247,9 +291,12 @@ export class DrawingHost {
    }
   }
   for(const id of m.retired){if(this.pendingRetirements.has(id))continue;const layer=this.layers.get(id);layer?.element.remove();this.layers.delete(id);}
-  // Do not force layout of newly installed groups unless an ink overlay needs positioning.
-  const originX=m.layers.length?this.canvas.offsetLeft:0,originY=m.layers.length?this.canvas.offsetTop:0;
-  for(const data of m.layers){let layer=this.layers.get(data.id);if(!layer){const element=document.createElement('div');element.className='illustro-stroke-overlay';element.setAttribute('aria-hidden','true');Object.assign(element.style,{position:'absolute',pointerEvents:'none',transformOrigin:'0 0',background:'transparent',aspectRatio:'auto'});layer={element,pages:new Map};const next=[...this.layers].filter(([id])=>id>data.id).sort(([a],[b])=>a-b)[0]?.[1];if(next)next.element.before(element);else ([...this.layers].sort(([a],[b])=>a-b).at(-1)?.[1].element??this.canvas).after(element);this.layers.set(data.id,layer);}
+  this.retireOverlays(this.presentationVersion);this.reproject();this.acknowledgePicture({sequence:m.sequence,accepted:true,retained:!!(m.retain&&this.documentPresentation.prior)});this.onPresentation?.({kind:'picture',at:performance.now(),sequence:m.sequence});
+ }
+ installInk(layers){
+  const to=this.viewportScene.baseView??this.backend.viewTransform;
+  const originX=this.canvas.offsetLeft,originY=this.canvas.offsetTop;
+  for(const data of layers){let layer=this.layers.get(data.id);if(!layer){const element=document.createElement('div');element.className='illustro-stroke-overlay';element.setAttribute('aria-hidden','true');Object.assign(element.style,{position:'absolute',pointerEvents:'none',transformOrigin:'0 0',background:'transparent',aspectRatio:'auto'});layer={element,pages:new Map};const next=[...this.layers].filter(([id])=>id>data.id).sort(([a],[b])=>a-b)[0]?.[1];if(next)next.element.before(element);else ([...this.layers].sort(([a],[b])=>a-b).at(-1)?.[1].element??this.canvas).after(element);this.layers.set(data.id,layer);}
    layer.view=data.view;layer.rect=data.rect;layer.scale=data.scale;layer.polygon=data.polygon;layer.smooth=data.smooth;
    if(data.reset){layer.element.replaceChildren();layer.pages.clear();}
    const cell=32,page=256,size=cell*cell*4,scale=data.scale;
@@ -270,8 +317,8 @@ export class DrawingHost {
    }
    Object.assign(layer.element.style,{left:originX+'px',top:originY+'px',width:data.rect[2]+'px',height:data.rect[3]+'px',
     display:this.hiddenStrokeIds.has(data.id)?'none':'block',clipPath:'polygon('+data.polygon.map(p=>p.x+'px '+p.y+'px').join(',')+')'});
+   if(to)this.projectInk(layer,to);
   }
-  this.retireOverlays(this.presentationVersion);this.reproject();this.acknowledgePicture({sequence:m.sequence,accepted:true,retained:!!(m.retain&&this.documentPresentation.prior)});this.onPresentation?.({kind:'picture',at:performance.now(),sequence:m.sequence});
  }
  waitPrecise(version,epoch){
   if(this.presentationVersion>=version)return Promise.resolve(true);
@@ -301,10 +348,12 @@ export class DrawingHost {
   // by its temporary ink. Only unrepresented edits require the fallback scene.
   this.canvas.style.opacity=this.preferRetainedDocument&&ordinary||modeChanged||ordinary&&this.presentationVersion<this.uncoveredVersion?'0':'1';
  }
- reproject(){const to=this.viewportScene.baseView??this.backend.viewTransform;if(!to)return;this.documentPresentation?.update(to);
+ clearMirror(){this.mirror?.destroy();this.mirror=null;}
+ reproject(){const to=this.viewportScene.baseView??this.backend.viewTransform;if(!to)return;this.documentPresentation?.update(to);this.mirror?.update(to);
   if(this.presentationView?.length){const from=this.presentationView,[a,b,c,d,e,f]=viewAffine(from,to),x=from[2]/to[2],y=from[3]/to[3];Object.assign(this.canvas.style,{transformOrigin:'0 0',imageRendering:to[13]>.5?'pixelated':'auto',transform:`matrix(${[a*x,b*x,c*y,d*y,e,f].join(',')})`});}
-  for(const layer of this.layers.values()){const [a,b,c,d,e,f]=viewAffine(layer.view,to),[x,y]=layer.rect;layer.element.style.imageRendering=to[13]>.5&&!layer.smooth?'pixelated':'auto';layer.element.style.transform=`matrix(${a},${b},${c},${d},${e+a*x+c*y-x},${f+b*x+d*y-y})`;}
+  for(const layer of this.layers.values())this.projectInk(layer,to);
  }
+ projectInk(layer,to){const [a,b,c,d,e,f]=viewAffine(layer.view,to),[x,y]=layer.rect;layer.element.style.imageRendering=to[13]>.5&&!layer.smooth?'pixelated':'auto';layer.element.style.transform=`matrix(${a},${b},${c},${d},${e+a*x+c*y-x},${f+b*x+d*y-y})`;}
  setViewTransform(view){
   const old=this.backend.viewTransform;
   if(old&&view.every((n,i)=>n===old[i]))return;
@@ -335,8 +384,8 @@ export class DrawingHost {
  setSurfaceStyles(styles){this.send('styles',styles);}
  setSeamlessPreview(active){this.send('seamless',active);}
  clearSeamlessPreviews(id){this.send('clearSeamless',id);}
- hideStrokePreview(id){for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.hiddenStrokeIds.add(id);const layer=this.layers.get(id);if(layer)layer.element.style.display='none';this.send('hide',{id,epoch:++this.epoch});}
- restoreStrokePreview(id){for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.hiddenStrokeIds.delete(id);const layer=this.layers.get(id);if(layer)layer.element.style.display='block';this.send('show',{id,epoch:++this.epoch});}
+ hideStrokePreview(id){this.clearMirror();for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.hiddenStrokeIds.add(id);const layer=this.layers.get(id);if(layer)layer.element.style.display='none';this.send('hide',{id,epoch:++this.epoch});}
+ restoreStrokePreview(id){this.clearMirror();for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.hiddenStrokeIds.delete(id);const layer=this.layers.get(id);if(layer)layer.element.style.display='block';this.send('show',{id,epoch:++this.epoch});}
  prepareHistory(){return this.call('prepareHistory');}
  resumeHistory(){this.send('resumeHistory');}
  async waitStroke(ids){
@@ -382,12 +431,12 @@ export class DrawingHost {
    handoffs.set(canvas,{worker,timer,url:this.workerUrl,backend:this.requestedBackend,parkKey:this.parkKey,presentation,presentationUrl:this.presentationUrl});
    worker.onmessage=event=>closePicture(event.data);worker.onerror=worker.onmessageerror=null;
   }else this.worker.terminate();
-  for(const request of this.requests.values())request.reject(Error('Drawing host disposed'));this.requests.clear();for(const l of this.layers.values())l.element.remove();this.layers.clear();this.documentPresentation?.destroy();this.presentation?.terminate();this.viewportScene.destroy(this.canvas);for(const request of this.presentationRequests.values())request.reject(Error('Display host disposed'));this.presentationRequests.clear();}
+  for(const request of this.requests.values())request.reject(Error('Drawing host disposed'));this.requests.clear();for(const l of this.layers.values())l.element.remove();this.layers.clear();this.clearMirror();this.documentPresentation?.destroy();this.presentation?.terminate();this.viewportScene.destroy(this.canvas);for(const request of this.presentationRequests.values())request.reject(Error('Display host disposed'));this.presentationRequests.clear();}
 }
 function closePicture(m){m.bitmap?.close();for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();}
 
 export class DrawingSessionPort {
- constructor(host){this.renderer=host;this.completions=new WeakMap;this.prediction=true;this.id=0;this.previewMaskId=0;this.previewMaskBytes=null;this.previewMaskSize='';this.recordIds=new WeakMap;this.tokens=new WeakMap;this.recordsByToken=new Map;this.pending=[];this.pendingRawCount=0;this.rawAccepted=0;this.browserPredictions=0;this.errors=[];}
+ constructor(host){this.seedSequence=0;this.renderer=host;this.completions=new WeakMap;this.prediction=true;this.id=0;this.previewMaskId=0;this.previewMaskBytes=null;this.previewMaskSize='';this.recordIds=new WeakMap;this.tokens=new WeakMap;this.recordsByToken=new Map;this.pending=[];this.pendingRawCount=0;this.rawAccepted=0;this.browserPredictions=0;this.errors=[];}
  begin(preset,fast=0,context={},surfaceKey='default',showPreview=true,selectionMask=null){
   if(this.active)throw Error('Stroke already active');
   let selection=null;
@@ -399,7 +448,7 @@ export class DrawingSessionPort {
    if(!reused){this.previewMaskId++;this.previewMaskBytes=alpha;this.previewMaskSize=dimensions;}
    selection={id:this.previewMaskId,width,height,...(reused?{}:{alpha})};
   }
-  const id=this.id+1;this.id+=9;this.active={id,count:0,token:'stroke:'+id};
+  const id=this.id+1;this.id+=9;this.seedSequence++;this.active={id,count:0,token:'stroke:'+id};
   // Normal unified navigation already forwarded this transform. Avoid
   // drawing the blank viewport again ahead of the first dab.
   const view=this.renderer.backend.viewTransform;

@@ -34,8 +34,12 @@ export class WorkerStrokeSink {
  retireStroke(id){const layer=this.layers.get(id);if(!layer)return;layer.destroy();this.layers.delete(id);this.changed.delete(id);this.retired.add(id);this.notify();}
  hide(){for(const id of [...this.layers.keys()])this.retireStroke(id);}
  resend(){for(const [id,layer]of this.layers){layer.reset=true;this.changed.add(id);}}
- async snapshot(){
-  const layers=[],retired=[...this.retired];
+ takeRetired(){
+  const ids=[...this.retired];this.retired.clear();return ids;
+ }
+ snapshot(){return {layers:this.takeInk(),retired:this.takeRetired()};}
+ takeInk(){
+  const layers=[];
   for(const id of this.changed){
    const s=this.layers.get(id);if(!s?.view)continue;
    const {scale,polygon,smooth,screenWidth,screenHeight}=s.plan;
@@ -45,7 +49,7 @@ export class WorkerStrokeSink {
    layers.push({id,view:s.view,rect:[0,0,screenWidth,screenHeight],scale,polygon,smooth,keys,bytes,reset:s.reset});
    s.dirty.clear();s.reset=false;
   }
-  this.changed.clear();this.retired.clear();return {layers,retired};
+  this.changed.clear();return layers;
  }
  get pixels(){return this.cells.size*BYTES/4+[...this.layers.values()].reduce((n,s)=>n+s.pixels,0);}
  get totalAllocations(){return this.allocations+[...this.layers.values()].reduce((n,s)=>n+s.totalAllocations,0);}

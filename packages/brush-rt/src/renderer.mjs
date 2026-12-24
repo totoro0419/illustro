@@ -579,10 +579,18 @@ export class GpuRenderer {
  // Count pixel-command work as well as tiles; one wide, textured brush can
  // make four document tiles much more expensive than four thin pencil tiles.
  const formalWorkBudget=this.tiledPresentation?(interactiveFormal?Math.min(524288,65536*interactiveLimit):idleBacklog?1200000:this.lastGpuWork>48?240000:640000):Infinity;
+ // Compose the previous finished strokes at the start of the next
+ // submission when its whole first stroke fits. Only split jobs need
+ // an extra presentation fence to avoid delaying earlier receipts.
  const checkpoint=this.tiledPresentation&&!catchup&&this.strokeFrames.size>0&&this.document.jobs[0]?.commit===false&&
   !this.backend.overlayDirty.size&&this.document.jobs[0].offset===0&&this.ended.size>=3;
- let jobs=historyPressure||firstGpuPreview||checkpoint?[]:instant?boundedFormalJobs(this.document,Math.min(formalWorkBudget,active?1000000:2000000),Math.min(this.instantJobLimit,releaseLimit)):this.strokeHandoff?boundedFormalJobs(this.document,Math.min(formalWorkBudget,this.snapshot&&!this.snapshot.finished&&!catchup?1_000_000:2_000_000),Math.min(fallbackLimit,releaseLimit)):(this.confirmDelay<=0||now-this.lastConfirmed>=this.confirmDelay)?this.document.peekMany(this.snapshot&&!this.snapshot.finished?(this.lastGpuWork>32||this.snapshot.preset?.__foundation?.coverageUnion||(this.backend.immediatePreview&&foundationUnion(this.snapshot.preset))?0:1):this.formalQuantum):[];
+ let jobs=historyPressure||firstGpuPreview?[]:instant?boundedFormalJobs(this.document,Math.min(formalWorkBudget,active?1000000:2000000),Math.min(this.instantJobLimit,releaseLimit)):this.strokeHandoff?boundedFormalJobs(this.document,Math.min(formalWorkBudget,this.snapshot&&!this.snapshot.finished&&!catchup?1_000_000:2_000_000),Math.min(fallbackLimit,releaseLimit)):(this.confirmDelay<=0||now-this.lastConfirmed>=this.confirmDelay)?this.document.peekMany(this.snapshot&&!this.snapshot.finished?(this.lastGpuWork>32||this.snapshot.preset?.__foundation?.coverageUnion||(this.backend.immediatePreview&&foundationUnion(this.snapshot.preset))?0:1):this.formalQuantum):[];
  jobs=boundHistoryCopies(this.backend,jobs);
+ if(checkpoint&&jobs.length){
+  const id=jobs[0].id,last=jobs.findLast(j=>j.id===id);
+  const index=last.commit?this.document.jobs.findIndex(j=>j.id===id&&j.commit&&j.key===last.key):-1;
+  if(index<0||this.document.jobs[index+1]?.id===id)jobs=[];
+ }
  // Keep the original job order (including each before/after history copy).
  // Prefer a whole prefix over a partial next stroke: a partially written
  // overlay prevents publishing the entire group. Large first strokes split.

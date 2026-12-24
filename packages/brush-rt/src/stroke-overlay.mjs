@@ -139,7 +139,14 @@ export class StrokeOverlay{
   if(this.fallback&&!this.states.size&&!this.backend.previews.size)this.fallback=false;
   const selected=!!state.selectionMask,eligible=this.canUse(state.preset,state.surfaceKey),key=this.policy.choices.get(state.id)?.key??previewContext(this.view,state.preset,this.backend);
   const cpuOrderPending=[...this.states.keys(),...this.pending.keys()].some(id=>id<state.id),newerGpuPending=[...this.policy.choices.values()].some(c=>c.id>state.id&&c.route==='gpu'&&(!this.liveStates||this.liveStates.has(c.id)));
-  const choice=this.policy.choose(state.id,key,{cpuAvailable:eligible,cpuOrderPending,newerGpuPending,gpuAvailable:!selected&&!this.backend.lost&&!this.backend.error,gpuWaitMs:this.gpuWaitMs??0,memoryPressure:this.allocatedBytes+this.preparedBytes+(this.sink?.pixels??0)*4>MAX_BYTES*.8});
+  // GPU completion timings exclude the wait for document publication.
+  // A probe on that queue cannot replace an independently delivered tip.
+  const memoryPressure=this.allocatedBytes+this.preparedBytes+(this.sink?.pixels??0)*4>MAX_BYTES*.8;
+  const independent=this.documentSpace&&this.sink?.sparse&&this.policy.mode==='auto'&&
+   eligible&&!memoryPressure&&!newerGpuPending&&this.policy.choices.get(state.id)?.route!=='gpu';
+  const choice=this.policy.choose(state.id,key,{cpuAvailable:eligible,cpuOrderPending,newerGpuPending,
+   gpuAvailable:!selected&&!independent&&!this.backend.lost&&!this.backend.error,gpuWaitMs:this.gpuWaitMs??0,memoryPressure});
+  if(independent)choice.reason='完成画像を待たずに仮線を表示';
   if(choice.route==='gpu'){
    if(selected)return false;
    if((!eligible||cpuOrderPending||this.footprints.has(state.id))&&(this.states.size||this.pending.size)){this.fallback=true;this.metrics.fallbacks++;}
@@ -167,7 +174,7 @@ export class StrokeOverlay{
    // If this stroke has never been shown, switching cannot double-paint or
    // remove an existing image. Shed private CPU work after a measured 50ms
    // no-feedback deadline and retry the SAME immutable input on the GPU.
-   if(!state.selectionMask&&!v.last&&choice&&!choice.cpuHasPresented&&this.onFallback&&!this.backend.lost&&!this.backend.error&&performance.now()-choice.at>50&&this.policy.fallbackCpu(id,performance.now()-choice.at)){this.metrics.deadlineFallbacks++;if([...this.states.keys(),...this.pending.keys()].some(other=>other<id))this.fallback=true;this.removeState(id,true);this.onFallback(state);continue;}
+   if(!this.sink?.sparse&&!state.selectionMask&&!v.last&&choice&&!choice.cpuHasPresented&&this.onFallback&&!this.backend.lost&&!this.backend.error&&performance.now()-choice.at>50&&this.policy.fallbackCpu(id,performance.now()-choice.at)){this.metrics.deadlineFallbacks++;if([...this.states.keys(),...this.pending.keys()].some(other=>other<id))this.fallback=true;this.removeState(id,true);this.onFallback(state);continue;}
    if(v.last===state&&!v.work){this.pending.delete(id);continue;}
    if(!v.work){v.work=this.updateWork(v,state);}
    // Stable work already started is resumed exactly once. Obsolete mutable-tail

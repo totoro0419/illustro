@@ -25,7 +25,7 @@ import {rasterReplayKeys} from './rasterReplayKeys';
 import {compositeWhiteBackdrop} from './logicalWhitePixel';
 import {originalVisibleWithTransformPreview} from './transform/previewReplacement';
 import {averageSampledPixels} from './color/sampleAverage';
-import {createStrokeInput,TILE,validateRecord,validateFoundation,referenceBrushes,type FoundationPreset,type GpuRenderer,type RealtimeSession,type Sample,type StrokeRecord} from '@illustro/brush-rt';
+import {CanonicalBuilder,createStrokeInput,TILE,validateRecord,validateFoundation,referenceBrushes,type FoundationPreset,type GpuRenderer,type RealtimeSession,type Sample,type StrokeRecord} from '@illustro/brush-rt';
 import {CANONICAL_TILE_SIZE,type RasterPixelTiles,type LayerBlend,type LayerMask,type MaskPoint,type LayerComp,type LayerId,type RevisionId,type SemanticOperation} from '@illustro/core';
 import workerUrl from '../../../packages/brush-rt/dist/rt/canonical.worker.mjs?worker&url';
 import drawingWorkerUrl from '../../../packages/brush-rt/dist/rt/drawing.worker.mjs?worker&url';
@@ -710,6 +710,7 @@ export class BrushSurface{
     if(this.strokeStylePreview)this.positionDocumentOverlay(this.strokeStylePreview);
     if(this.fillGesturePreview)this.positionDocumentOverlay(this.fillGesturePreview);
     for(const canvas of this.paintCanvases.values())this.positionDocumentOverlay(canvas);
+    for(const canvas of this.waitingTiles)this.positionDocumentOverlay(canvas);
     if(this.committedFill)this.positionDocumentOverlay(this.committedFill);
     if(this.maskInspection)this.positionDocumentOverlay(this.maskInspection);
     if(this.layerOutline)this.positionDocumentOverlay(this.layerOutline);
@@ -1313,20 +1314,137 @@ export class BrushSurface{
     else gesture?.complete(points);
     if(this.editGesture?.referencePoint)this.updateEditStrokeOutline();
   }
+  private strokeOptions(e:PointerEvent,preset:FoundationPreset,w:number,h:number){
+      const layer=this.controller.selectedLayer;
+      const studioInput=this.speedPressure(e)?'speed' as const:true;
+      const context={
+        ...(this.paintBehind&&preset.blend!=='erase'?{paintBehind:true}:{}),
+        ...(this.view!.seamless?{wrapDimensions:[w,h] as const}:{}),
+        // Ruler strokes already have a prescribed path. Preserve their existing evaluation.
+        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view!.zoom,strongFreehand:true,distanceCorrection:true,studioInput}:{stabilizationGeometry:'adaptive-v2' as const}),
+        ...(layer.alphaLocked?{alphaLocked:true}:{}),
+        ...(this.pressureCalibrationMidpoint===0.5?{}:{deviceCurve:[[0,0],[0.5,this.pressureCalibrationMidpoint],[1,1]] as const}),
+        ...(preset.stabilization.scope==='common'?{commonStabilization:{constant:this.commonStabilization,fast:preset.stabilization.fast,speedMode:preset.stabilization.speedMode,post:preset.stabilization.post}}:{})
+      };
+      // Color opacity applies to this stroke, not to the stored brush preset.
+      // The eraser keeps its own separately configurable opacity.
+      const strokePreset=preset.blend==='erase'||this.colorOpacity===1?preset:
+        {...preset,opacity:preset.opacity*this.colorOpacity};
+      return {context,strokePreset};
+  }
+  // Only needed when the previous mask transaction owns the renderer,
+  // or ordinary admission is back-pressured. Use the canonical CPU tile
+  // evaluator on transparent tiles for a simple top layer. Never write
+  // the speculative image to the document, history or persistence.
+  private waitingTiles=new Set<HTMLCanvasElement>();
+  private waitingPreview(e:PointerEvent){
+    const root=this.controller.document.root,layer=this.controller.selectedLayer,preset=this.preset;
+    if(!this.view||!preset||preset.blend!=='normal'||penEraserInput(e,this.barrelErases)||
+      this.paintBehind||this.view.seamless||this.view.reference||layer.alphaLocked||layer.opacity!==1||
+      layer.blend||layer.vectorMask?.enabled||root.clippingSource(layer.id)||root.groupsForLayer(layer.id).length||
+      root.rootLayerIds.at(-1)!==layer.id||!root.isLayerVisible(layer.id)||root.isLayerContentLocked(layer.id)||
+      this.artworkGuides.length||this.activeGuide||this.symmetry.mode!=='off')return;
+    const {width,height}=root,mask=this.selectionMask(),{context,strokePreset}=this.strokeOptions(e,preset,width,height);
+    const sequence=(this.session as unknown as {seedSequence?:number}).seedSequence;
+    if(sequence===undefined)return;
+    let builder:CanonicalBuilder|undefined=new CanonicalBuilder(strokePreset,[0x12345678,sequence+this.deferredCount+1],0,context);
+    const canvases=new Map<string,HTMLCanvasElement>();
+    let frame=0,closed=false;
+    const remove=(canvas:HTMLCanvasElement)=>{
+      this.waitingTiles.delete(canvas);canvas.remove();canvas.width=canvas.height=1;
+    };
+    const close=()=>{
+      closed=true;builder=undefined;cancelAnimationFrame(frame);
+      for(const canvas of canvases.values())remove(canvas);
+      canvases.clear();
+    };
+    const draw=()=>{
+      frame=0;
+      if(this.disposed||closed||!builder)return;
+      try{
+        for(const [key,render] of builder.previewTiles(width,height)){
+          let canvas=canvases.get(key);
+          if(!render){if(canvas)remove(canvas);canvases.delete(key);continue;}
+          const [x=0,y=0]=key.split(',').map(n=>Number(n)*TILE);
+          const w=Math.min(TILE,width-x),h=Math.min(TILE,height-y);
+          const alpha=mask?new Uint8Array(TILE*TILE):undefined;
+          if(mask&&alpha){
+            for(let row=0;row<h;row++){
+              const offset=(y+row)*width+x;
+              alpha.set(mask.alpha.subarray(offset,offset+w),row*TILE);
+            }
+            if(!alpha.some(Boolean))continue;
+          }
+          if(!canvas){
+            if(this.waitingTiles.size>=128)continue;
+            canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+            canvas.dataset.docX=String(x);canvas.dataset.docY=String(y);
+            canvas.className='illustro-waiting-ink';
+            canvas.style.cssText='position:absolute;pointer-events:none;left:0;top:0;transform-origin:0 0;z-index:3;background:transparent';
+            this.sizeDocumentPatch(canvas);this.positionDocumentOverlay(canvas);
+            this.inputViewport.append(canvas);canvases.set(key,canvas);this.waitingTiles.add(canvas);
+          }
+          const image=new ImageData(TILE,TILE);
+          const result=render(image.data,alpha);
+          if(result!==image.data)image.data.set(result);
+          canvas.getContext('2d')?.putImageData(image,0,0);
+        }
+      }catch{close();}
+    };
+    const accept=(event:PointerEvent)=>{
+      if(closed||!builder)return;
+      try{
+        const points=event.getCoalescedEvents?.(),rect=this.layoutRect();
+        for(const point of points?.length?points:[event])builder.accept(this.sample(point,rect));
+        if(event.type==='pointerdown')draw();
+        else if(!frame)frame=requestAnimationFrame(draw);
+      }catch{close();}
+    };
+    accept(e);
+    return {accept,close,release(){if(frame){cancelAnimationFrame(frame);draw();}builder=undefined;}};
+  }
   // Changing brush engines can overtake a pending commit. Keep the
   // original coalesced events until the new raster baseline is installed.
-  private deferredInput:{id:number;events:PointerEvent[];reason:string}|null=null;
+  private deferredInput:{id:number;events:PointerEvent[];reason:string;preview?:ReturnType<BrushSurface["waitingPreview"]>}|null=null;
   private replaying=false;
-  private deferBrushInput(e:PointerEvent){
-    if(this.deferredInput||this.inputBarrier||this.historySyncing)return;
+  private deferredTail=Promise.resolve();
+  private deferredCount=0;
+  private deferredEvents=0;
+  private maskedCommit:Promise<void>|null=null;
+  private deferBrushInput(e:PointerEvent,ordered=false){
+    if(this.deferredInput||this.replaying||this.inputBarrier||this.historySyncing&&!this.maskedCommit)return;
+    // Bound admission BEFORE taking capture. An admitted trace is replayed
+    // intact, including its real release or cancellation and coalesced points.
+    if(this.deferredCount>=64||this.deferredEvents>=50000){
+      this.handoffRejected++;
+      this.status('入力の一時保管がいっぱいです。処理の完了をお待ちください。');
+      return;
+    }
     e.preventDefault();
     const preset=this.preset,layer=this.controller.selectedLayerId,gesture=this.editGesture;
-    const waiting={id:e.pointerId,events:[e],reason:''};
+    const waiting={id:e.pointerId,events:[e],reason:'',preview:undefined as ReturnType<BrushSurface['waitingPreview']>};
+    if(ordered){
+      try{waiting.preview=this.waitingPreview(e);}catch{/* Preserve raw input even if preview allocation fails. */}
+    }
     this.deferredInput=waiting;
     this.inputViewport.setPointerCapture(e.pointerId);
-    const ready=gesture?this.settleStrokes():this.settlePaint();
-    void ready.then(()=>{
+    this.deferredCount++;
+    this.deferredEvents++;
+    const ready=this.deferredTail.then(async()=>{
+      if(gesture)await this.settleSubmitted();
+      else await this.settlePaint();
+      if(ordered){
+        await this.maskedCommit;
+        if(this.selectionMask())await this.settleSubmitted();
+        while(!this.disposed&&!this.handoffFault&&this.strokeLimit()){
+          this.watchCapacity();
+          await new Promise<void>(resolve=>window.setTimeout(resolve,32));
+        }
+      }
+    });
+    this.deferredTail=ready.then(()=>{
       if(this.disposed||this.editGesture!==gesture||layer!==this.controller.selectedLayerId)return;
+      waiting.preview?.close();
       const chosen=this.preset;
       try{
         this.replaying=true;this.preset=preset;
@@ -1337,8 +1455,12 @@ export class BrushSurface{
         }
         if(waiting.reason&&this.pointer===waiting.id)this.recoverInterruptedStroke(waiting.reason);
       }finally{this.preset=chosen;this.replaying=false;}
-    }).catch(error=>this.status(String(error))).finally(()=>{
+    }).catch(error=>{this.status(String(error));}).finally(()=>{
+      waiting.preview?.close();
+      this.deferredCount--;
+      this.deferredEvents-=waiting.events.length;
       if(this.deferredInput===waiting)this.deferredInput=null;
+      if(!this.disposed)this.onStateChanged();
     });
   }
   private down=(e:PointerEvent)=>{this.requestFrame();if(!this.view||!this.session||!this.preset)return;
@@ -1468,6 +1590,10 @@ export class BrushSurface{
     const eraser=penEraserInput(e,this.barrelErases)?this.eraserPreset():null,preset=eraser??this.preset;
     if(this.selectionPending()){this.status('選択を反映中です。完了後に描画してください。');return;}
     const mask=this.selectionMask();
+    if(!this.replaying&&e.button===0&&this.pointer===null&&
+       (this.deferredCount||this.maskedCommit||mask&&this.hasPendingStrokes)){
+      this.deferBrushInput(e,true);return;
+    }
     if(mask&&this.busy){this.status('前の描画を反映しています。');return;}
     if(this.layerBlendPreview?.layerId===this.controller.selectedLayer.id){this.status('合成モードを確定または取り消してから描いてください。');return;}
     if(this.layerCompPreview){this.status('表示案の比較を終了してから描いてください。');return;}
@@ -1489,9 +1615,10 @@ export class BrushSurface{
     const limit=this.strokeLimit();
     if(limit){
       if(attempt){attempt.reason='resource-limit';attempt.state.limit=limit;}
-      this.lastLimit={reason:limit,at:performance.now()};this.handoffRejected++;
+      this.lastLimit={reason:limit,at:performance.now()};
       const waiting={presentation:'画面への反映',strokes:'筆跡の確定',commands:'描画の計算',samples:'入力点の処理',storage:'自動保存'}[limit];
-      this.status(waiting+'が混み合っています。次の一筆を少しお待ちください。');
+      this.deferBrushInput(e,true);
+      this.status(waiting+'が混み合っています。入力を保管しています。');
       this.watchCapacity();return;
     }
     e.preventDefault();
@@ -1521,20 +1648,7 @@ export class BrushSurface{
       if(this.artworkGuides.length||bypass)this.onArtworkGuideTarget(picked?picked.name+'へ吸着（'+picked.distance.toFixed(1)+' px）':bypass?'この一筆は吸着を解除':'作品の定規への吸着なし');
       this.updateGuideOverlay();
       this.renderer?.setSeamlessPreview(false);
-      const studioInput=this.speedPressure(e)?'speed' as const:true;
-      const context={
-        ...(this.paintBehind&&preset.blend!=='erase'?{paintBehind:true}:{}),
-        ...(this.view.seamless?{wrapDimensions:[w,h] as const}:{}),
-        // Ruler strokes already have a prescribed path. Preserve their existing evaluation.
-        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view.zoom,strongFreehand:true,distanceCorrection:true,studioInput}:{stabilizationGeometry:'adaptive-v2' as const}),
-        ...(layer.alphaLocked?{alphaLocked:true}:{}),
-        ...(this.pressureCalibrationMidpoint===0.5?{}:{deviceCurve:[[0,0],[0.5,this.pressureCalibrationMidpoint],[1,1]] as const}),
-        ...(preset.stabilization.scope==='common'?{commonStabilization:{constant:this.commonStabilization,fast:preset.stabilization.fast,speedMode:preset.stabilization.speedMode,post:preset.stabilization.post}}:{})
-      };
-      // Color opacity applies to this stroke, not to the stored brush preset.
-      // The eraser keeps its own separately configurable opacity.
-      const strokePreset=preset.blend==='erase'||this.colorOpacity===1?preset:
-        {...preset,opacity:preset.opacity*this.colorOpacity};
+      const {context,strokePreset}=this.strokeOptions(e,preset,w,h);
       this.activeStrokeId=this.session.begin(strokePreset,0,context,this.target.surfaceId,true,mask);if(this.reservation)this.pendingStrokeIds.set(this.reservation,this.activeStrokeId);if(attempt){attempt.acceptedAt=performance.now();attempt.id=this.activeStrokeId;}this.handoffAccepted++;const s=this.sample(e);this.session.accept(s);this.session.predictions([]);this.pointer=e.pointerId;
       this.artworkGuideOverlay?.querySelector('[data-ruler-handles]')?.setAttribute('display','none');
       if(this.artworkGuideOverlay){this.artworkGuideOverlay.style.opacity='.45';if(this.activeGuide?.ellipse)this.paintArtworkGuides();}
@@ -1576,7 +1690,7 @@ export class BrushSurface{
   }
   private move=(e:PointerEvent)=>{
     if(this.pointer!==null)this.requestFrame();
-    if(!this.replaying&&e.pointerId===this.deferredInput?.id){this.deferredInput.events.push(e);return;}
+    if(!this.replaying&&e.pointerId===this.deferredInput?.id){this.deferredEvents++;this.deferredInput.events.push(e);this.deferredInput.preview?.accept(e);return;}
     const touch=this.editGesture?.pointEdit?.touch;
     if(touch?.has(e.pointerId)){
       e.preventDefault();
@@ -1638,7 +1752,7 @@ export class BrushSurface{
     const predicted=this.clampPredicted(actual.at(-1)??this.sample(e,inputRect),predictedEvents.slice(0,2).map(event=>({...this.sample(event,inputRect),origin:'predicted'})),inputRect);
     this.session.predictions(predicted);};
   private up=(e:PointerEvent)=>{
-    if(!this.replaying&&e.pointerId===this.deferredInput?.id){this.deferredInput.events.push(e);this.deferredInput=null;return;}
+    if(!this.replaying&&e.pointerId===this.deferredInput?.id){this.deferredEvents++;this.deferredInput.events.push(e);this.deferredInput.preview?.release();this.deferredInput=null;return;}
     const touch=this.editGesture?.pointEdit?.touch;
     if(touch?.has(e.pointerId)){
       touch.end(e.pointerId,false);
@@ -1671,7 +1785,12 @@ export class BrushSurface{
         try{comparison(record,fromZoom,toZoom);}catch{/* The optional chart cannot affect drawing. */}
       });
     }:undefined;
-    if(mask){void this.finishMaskedStroke(session,target,mask,seamless,release,symmetry,hold,report);return;}
+    if(mask){
+      const task=this.finishMaskedStroke(session,target,mask,seamless,release,symmetry,hold,report);
+      this.maskedCommit=task;
+      void task.finally(()=>{if(this.maskedCommit===task)this.maskedCommit=null;if(!this.disposed)this.onStateChanged();});
+      return;
+    }
     if(!reservation)return;
     if(hold)this.heldReservations.set(reservation,hold);
     const promise=session.end(release?{...release,origin:'release'}:null),trace={id:strokeId!,upAt,readyMs:performance.now()-upAt} as (typeof this.handoffTraces)[number];if(this.traceHandoff){this.handoffTraces.push(trace);if(this.handoffTraces.length>1200)this.handoffTraces.shift();}const uiAt=performance.now();this.onStateChanged();trace.uiStateMs=performance.now()-uiAt;trace.readyMs=performance.now()-upAt;
@@ -1844,8 +1963,28 @@ export class BrushSurface{
     },this.protectionQueueLength>=128?500:160);
   }
   setProtectionQueueLength(count:number){this.protectionQueueLength=count;}
-  saveBoundary(){if(this.paintPending)return this.settlePaint().then(()=>this.controller.document.head);return this.handoff?.saveBoundary(this.reservation?.sequence)??Promise.resolve(this.controller.document.head);}
-  async settleLogicalStrokes(){await this.settlePaint();await this.handoff?.barrier();}
+  saveBoundary():Promise<RevisionId>{
+    if(this.deferredCount||this.maskedCommit){
+      return this.deferredTail.then(async()=>{
+        await this.maskedCommit;
+        await this.settlePaint();
+        return this.handoff?.saveBoundary(this.reservation?.sequence)??this.controller.document.head;
+      });
+    }
+    if(this.paintPending)return this.settlePaint().then(()=>this.controller.document.head);return this.handoff?.saveBoundary(this.reservation?.sequence)??Promise.resolve(this.controller.document.head);}
+  async settleLogicalStrokes(){
+    await this.deferredTail;
+    await this.maskedCommit;
+    await this.settlePaint();
+    await this.handoff?.barrier();
+  }
+  // A queued input waits only for predecessors, never its own queue tail.
+  private async settleSubmitted(){
+    await this.settlePaint();
+    await this.handoff?.barrier();
+    await Promise.all(this.gpuFinishes.values());
+    if(this.handoffFault)throw new Error(this.handoffFault);
+  }
   /** Consume a reserved entry immediately. Worker completion stays independent. */
   navigatePending(direction:'undo'|'redo'){
     if(!this.handoff||!this.renderer)return false;this.handoff.rebase();
@@ -1872,7 +2011,7 @@ export class BrushSurface{
   async prepareHistory(){await this.renderer?.prepareHistory();}
   resumeHistory(){this.renderer?.resumeHistory();}
   async settleStrokes(){await this.settleLogicalStrokes();await Promise.all(this.gpuFinishes.values());if(this.handoffFault)throw new Error(this.handoffFault);}
-  get hasUncommittedInput(){return this.paintPending||!!this.rulerDrag||this.editPointer!==null||this.pointer!==null||(this.handoff?.pending??0)>0;}
+  get hasUncommittedInput(){return !!this.deferredCount||!!this.maskedCommit||this.paintPending||!!this.rulerDrag||this.editPointer!==null||this.pointer!==null||(this.handoff?.pending??0)>0;}
   get hasPendingStrokes(){return this.paintPending||(this.handoff?.pending??0)>0||this.gpuFinishes.size>0;}
   get inputActive(){return !!this.editGesture?.pointEdit?.touch?.active()||!!this.rulerDrag||this.editPointer!==null||this.pointer!==null||this.finishing||this.historySyncing;}
   private cancel=(e:PointerEvent)=>{
@@ -2668,5 +2807,6 @@ export class BrushSurface{
         ?[doc.root.documentId,doc.writerEpochId,doc.head].join('/'):null;
       (this.renderer as unknown as {offerForSwitch?:(key:string|null)=>void}|null)?.offerForSwitch?.(key);
     }
+    for(const canvas of this.waitingTiles)canvas.remove();this.waitingTiles.clear();
     window.clearTimeout(this.capacityTimer);this.clearPaperBlocks();this.retireCommittedFill();this.showStrokeStylePreview(null);this.showMovingFrame(null);this.endCorrectionHold();this.clearSymmetryStrokePreview();this.showArtworkPreview(null);this.showFillGesturePreview(null);this.artworkGuideOverlay?.remove();cancelAnimationFrame(this.symmetryFrame);this.symmetryOverlay?.remove();this.cancelLayerPickHold();void this.showLayerOutline(null);this.setCanvasEditGesture(null);this.setMaskInspection();this.activeGuide=null;this.selectionRect=null;this.updateSelectionOverlay();this.updateGuideOverlay();this.resizeObserver?.disconnect();this.densityMedia?.removeEventListener('change',this.densityChanged);this.navigation?.dispose();this.navigation=null;this.disposed=true;cancelAnimationFrame(this.frameId);this.abort.abort();if(this.renderer)this.renderer.onPresentation=null;this.session?.destroy();}
 }
