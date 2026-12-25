@@ -1,0 +1,78 @@
+// Hold GPU readiness after the first bitmap, with real CPU painting and history.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)(process.env.RT_PLAYWRIGHT_PATH??'playwright');
+const url=new URL(process.argv[2]);
+url.search='?perf=1';url.hash='home';
+const browser=await chromium.launch({executablePath:process.env.HANDOFF_CHROMIUM,
+  args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
+try{
+  const page=await browser.newPage({viewport:{width:1200,height:816}});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+    window.drawingWorkers=0;
+    window.Worker=class extends Worker{
+      constructor(src,options){
+        super(src,options);
+        if(!String(src).includes('drawing.worker'))return;
+        window.drawingWorkers++;
+        const send=this.postMessage.bind(this);
+        this.postMessage=(m,...args)=>{
+          if(m.method==='readyForInk'){
+            window.resumeInk=()=>send(m,...args);
+            return;
+          }
+          send(m,...args);
+        };
+      }
+    };
+  });
+  await page.goto(url.href);
+  const click=id=>page.locator('#'+id).evaluate(el=>el.click());
+  if(process.env.HOME_MS)await page.waitForTimeout(Number(process.env.HOME_MS));
+  await click('ihStart');await click('ihTransparent');await click('ihNewCreate');
+  await page.waitForFunction(()=>window.resumeInk&&!document.querySelector('#app').inert);
+  assert.equal(await page.evaluate(()=>window.drawingWorkers),1);
+  const canvas=page.locator('#canvas'),box=await canvas.boundingBox();
+  const before=await canvas.getAttribute('data-revision-id');
+  await page.evaluate(()=>{
+    for(const [id,value] of [['brushGroup','all'],['brush','wet-01'],['sizeNumber','120']]){
+      const el=document.getElementById(id);el.value=value;
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+      el.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  });
+  assert.equal(await page.locator('#brush').inputValue(),'wet-01');
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  await page.mouse.move(x-45,y);await page.mouse.down();
+  await page.mouse.move(x+45,y+10,{steps:6});await page.mouse.up();
+  const at=Date.now();
+  await page.waitForFunction(()=>!document.querySelector('#undo').disabled&&!window.__illustroPerformance.isDrawingBusy());
+  const elapsed=Date.now()-at;
+  const revision=await canvas.getAttribute('data-revision-id');
+  assert.notEqual(revision,before);
+  await page.evaluate(async()=>{
+    const {renderer,controller}=window.__illustroPerformance.probe();
+    window.inkSurface=controller.selectedLayer.surface.descriptor.surfaceId;
+    window.firstPixels=await renderer.read(window.inkSurface);
+    if(!window.firstPixels.some((v,i)=>i%4===3&&v))throw Error('Missing watercolor');
+  });
+  const verifyPixels=async painted=>assert.equal(await page.evaluate(async painted=>{
+    const actual=await window.__illustroPerformance.probe().renderer.read(window.inkSurface);
+    return actual.length===window.firstPixels.length&&actual.every((v,i)=>v===(painted?window.firstPixels[i]:0));
+  },painted),true,'layer pixels');
+  const waitRevision=id=>page.waitForFunction(value=>document.querySelector('#canvas').dataset.revisionId===value&&
+    !window.__illustroPerformance.isDrawingBusy(),id);
+  await click('undo');await waitRevision(before);await verifyPixels(false);
+  await click('redo');await waitRevision(revision);await verifyPixels(true);
+  assert.equal(await canvas.getAttribute('data-backend'),'canvas2d');
+  await page.evaluate(()=>window.resumeInk());
+  await page.waitForFunction(()=>['WebGL2','WebGPU'].includes(document.querySelector('#canvas').dataset.backend));
+  assert.equal(await canvas.getAttribute('data-revision-id'),revision);
+  await verifyPixels(true);
+  await click('undo');await waitRevision(before);await verifyPixels(false);
+  await click('redo');await waitRevision(revision);await verifyPixels(true);
+  assert.deepEqual(errors,[]);
+  console.log('First watercolor committed before device release, Undo/Redo on both sides',elapsed,'ms');
+}finally{await browser.close();}

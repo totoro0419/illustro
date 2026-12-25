@@ -514,6 +514,16 @@ export class BrushSurface{
   constructor(private canvas:HTMLCanvasElement,private controller:EditorController,private status:(text:string)=>void,private onCommitted:()=>void=()=>{},private onStateChanged:(reason?:'view'|'view-command'|'state')=>void=()=>{},private backendOverride:'auto'|'webgl2'|'webgpu'|null=null,private onSample:(rgba:readonly number[]|null,phase:'preview'|'commit'|'cancel',point:Point|null)=>void=()=>{}){}
   // The CPU editor owns real strokes, Undo and autosave while the device
   // starts. The candidate GPU has its own session, never a second journal.
+  private startBlankPaper(opening:Promise<GpuRenderer>){
+    const target=this.controller.document.root;
+    const paper=document.createElement('canvas');
+    Object.assign(paper.style,{position:'absolute',inset:'0',width:'100%',height:'100%',
+      pointerEvents:'none',background:'var(--a-canvas-surround,#f1f4f9)'});
+    const cpu=new CpuDrawingHost(paper,target.width,target.height,true);
+    this.inputViewport.append(paper);
+    void this.promoteBlank(opening,cpu);
+    return cpu as unknown as GpuRenderer;
+  }
   private async promoteBlank(opening:Promise<GpuRenderer>,cpu:CpuDrawingHost){
     const doc=this.controller.document,blankHead=doc.head;
     let candidate:GpuRenderer|undefined;
@@ -551,6 +561,8 @@ export class BrushSurface{
           const timeout=setTimeout(()=>release?.(false),15000);
           try{shown=await firstFrame;}finally{clearTimeout(timeout);}
           if(!shown||this.disposed)return;
+          await (gpu as unknown as {call(method:'readyForInk'):Promise<boolean>}).call('readyForInk');
+          if(this.disposed)return;
           if(!idle()||doc.head!==head||view!==cpu.backend.viewTransform)continue;
         }
         if(projected!==head){
@@ -594,14 +606,11 @@ export class BrushSurface{
       try{
         if(requested==='canvas2d')throw Error('Canvas2D selected');
         const opening:Promise<GpuRenderer>=DrawingHost.create(this.canvas,target.width,target.height,backend,rendererOptions,drawingWorkerUrl,workerUrl,this.traceHandoff,presentationWorkerUrl,this.abort.signal,takePrimed);
-        if(blank&&backend==='auto'){
-          const paper=document.createElement('canvas');
-          Object.assign(paper.style,{position:'absolute',inset:'0',width:'100%',height:'100%',
-            pointerEvents:'none',background:'var(--a-canvas-surround,#f1f4f9)'});
-          const cpu=new CpuDrawingHost(paper,target.width,target.height,true);
-          this.inputViewport.append(paper);
-          created=cpu as unknown as GpuRenderer;
-          void this.promoteBlank(opening,cpu);
+        if(blank){
+          // An explicitly requested device must still pass selection. Its first
+          // frame can then finish asynchronously just like automatic selection.
+          if(backend!=='auto')await opening;
+          created=this.startBlankPaper(opening);
         }else created=await opening;
       }catch(error){
         if(this.disposed||this.abort.signal.aborted||backend!=='auto')throw error;
@@ -665,7 +674,19 @@ export class BrushSurface{
   private windowResize=()=>this.setBackingSize();
   // Home may have resized the editor without changing its inert DOM state.
   // Update the real viewport after Home is hidden; do not reset actual ink.
-  refreshVisibleViewport(){if(this.disposed||!this.renderer)return;this.hiddenDraft=false;this.setBackingSize();this.updateView(true);}
+  refreshVisibleViewport(){
+    if(this.disposed||!this.renderer)return;
+    // A matching Home draft has a device but has never submitted a visible
+    // frame. Install the same editable paper before sending its first view.
+    if(this.hiddenDraft&&this.renderer instanceof DrawingHost){
+      this.renderer=this.startBlankPaper(Promise.resolve(this.renderer));
+      this.renderer.onPresentation=()=>this.markPresented();
+      this.renderer.setSurfaceStack(this.surfaceKeys());
+      this.syncLayerStyles();
+      this.session=(this.renderer as any).session as RealtimeSession;
+    }
+    this.hiddenDraft=false;this.setBackingSize();this.updateView(true);
+  }
   private get operationMode(): 'idle'|'drawing'|'navigation'{
     return this.navigation?.active?'navigation':this.pointer!==null||this.editPointer!==null?'drawing':'idle';
   }

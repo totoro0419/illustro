@@ -25,6 +25,9 @@ try{
   });
   await page.waitForFunction(()=>location.hash==='#editor'&&!document.querySelector('#app').inert&&!document.querySelector('#save').disabled);
   const canvas=page.locator('#canvas');
+  // This test holds GPU-only commands. Startup paper accepts ink before
+  // that port exists; first-wet.mjs verifies that separate interval.
+  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.backend==='WebGL2');
   assert.equal(await canvas.getAttribute('data-backend'),'WebGL2');
   const box=await canvas.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;
   const gate=value=>page.evaluate(v=>window.__illustroPerformance.probe().renderer.call('gate',v),value);

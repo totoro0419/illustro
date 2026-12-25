@@ -390,6 +390,20 @@ export class GpuRenderer {
   b.historyRejectedId=-1;b.historyOrder=[];b.historyReservedBytes=0;
   return GpuRenderer.attachBlank(b,width,height,options);
  }
+ // Exercise the real layer program once, before any artwork exists.
+ // All inputs are empty and the only output is the reusable scratch tile.
+ static warmLayer(b){
+  const g=b.gl;
+  if(!g)return; // WebGPU pipeline creation is already awaited.
+  g.bindVertexArray(b.vao);
+  g.bindFramebuffer(g.FRAMEBUFFER,b.feedbackScratch[0].f);
+  g.viewport(0,0,TILE,TILE);
+  g.disable(g.SCISSOR_TEST);g.disable(g.DEPTH_TEST);
+  g.enable(g.BLEND);g.blendEquation(g.FUNC_ADD);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);
+  b.use(b.feedbackDirect,compositionParams(b,'0,0',null,[]),{...glTextures(b,null,[],null),layerMaskImage:b.zeroLayer});
+  g.drawArrays(g.TRIANGLES,0,6);
+  g.disable(g.BLEND);g.bindFramebuffer(g.FRAMEBUFFER,null);
+ }
  static attachBlank(b,width,height,options){
   const g=b.gl;
   if(width!==b.width||height!==b.height){

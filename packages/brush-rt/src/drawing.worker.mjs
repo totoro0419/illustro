@@ -322,11 +322,35 @@ function resumeWork(b,id){
 
 // The 512px transport atlas is independent of artwork size and background.
 let prime=null;
-function primeDevice(backend){
+async function primeDevice(backend){
  // Only the unattached backend exists here. Its initial small target
  // can be replaced without creating a session or history for a dummy work.
- return GpuRenderer.prepareBackend(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),512,384,backend,
+ const b=await GpuRenderer.prepareBackend(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),512,384,backend,
   {webglDesynchronized:false,strokeHandoff:true,tiledPresentation:true});
+ try{
+  GpuRenderer.warmLayer(b);
+  if(b.gl)b.drawViewport(true);
+  for(const page of captureTilePages(b,['0,0']))page.bitmap.close();
+  return b;
+ }catch(error){b.destroy();throw error;}
+}
+// A transferred blank bitmap may still be queued in the driver. Keep the
+// interactive 2D session live until the queue has really advanced past it.
+async function readyForInk(b){
+ const g=b.gl;
+ if(!g){await b.device.queue.onSubmittedWorkDone();return true;}
+ const sync=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);
+ if(!sync)throw Error('Cannot check device readiness');
+ try{
+  g.flush();
+  const start=performance.now();
+  for(let delay=2;;delay=Math.min(32,delay*2)){
+   const result=g.clientWaitSync(sync,0,0);
+   if(result===g.ALREADY_SIGNALED||result===g.CONDITION_SATISFIED)return true;
+   if(result===g.WAIT_FAILED||g.isContextLost()||performance.now()-start>60000)throw Error('Device did not become ready');
+   await new Promise(resolve=>setTimeout(resolve,delay));
+  }
+ }finally{g.deleteSync(sync);}
 }
 async function init(m){
  // Allow the last outstanding background read to release its GPU buffers.
@@ -916,6 +940,7 @@ async function command(method,a,request){const r=renderer,s=session;
  if(needsTarget.has(method))r.backend.ensureLiveTarget?.();
  if(visibilityEdge&&!visibilityReads.has(method))visibilityEdge=null;
  switch(method){
+ case 'readyForInk':return readyForInk(r.backend);
  case 'begin':{
   dropEdge(r.backend);
   let mask=null;

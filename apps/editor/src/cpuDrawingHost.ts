@@ -46,11 +46,11 @@ export class CpuDrawingHost{
   constructor(private canvas:HTMLCanvasElement,readonly width:number,readonly height:number,private startup=false){
     this.bitmap=startup?null:canvas.getContext('bitmaprenderer');
     this.target=this.bitmap?document.createElement('canvas'):canvas;
-    const context=this.target.getContext('2d');
+    const context=this.target.getContext('2d',{willReadFrequently:startup});
     if(!context)throw Error('この端末で基本の2Dキャンバスを開けません。');
     this.context=context;
     this.whitePaper=document.createElement('canvas');this.whitePaper.width=1;this.whitePaper.height=1;
-    const white=this.whitePaper.getContext('2d')!;white.fillStyle='#fff';white.fillRect(0,0,1,1);
+    const white=this.whitePaper.getContext('2d',{willReadFrequently:startup})!;white.fillStyle='#fff';white.fillRect(0,0,1,1);
   }
 
   private schedule(){
@@ -102,7 +102,7 @@ export class CpuDrawingHost{
       this.dirty.delete(key);
       let canvas=this.completed.get(key);
       if(!canvas){canvas=document.createElement('canvas');canvas.width=TILE;canvas.height=TILE;this.completed.set(key,canvas);}
-      canvas.getContext('2d')!.putImageData(new ImageData(tile,TILE,TILE),0,0);
+      canvas.getContext('2d',{willReadFrequently:this.startup})!.putImageData(new ImageData(tile,TILE,TILE),0,0);
       if(this.dirty.size>24&&this.dirty.size%12===0)await chunk();
     }
     if(this.disposed||serial!==this.presentSerial)return;
