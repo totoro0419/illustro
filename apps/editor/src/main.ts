@@ -4655,7 +4655,16 @@ function refreshRasterPresets(selected=''){
   byId<HTMLButtonElement>('rasterExportPresetRemove').disabled=!rasterPresetSelect.value;
 }
 function clearRasterComparison(){compareGeneration++;comparisonHost.hidden=true;comparisonHost.replaceChildren();}
+const lastRasterFormat='illustro.lastRasterFormat.v1';
+for(const option of exportFormat.options){
+  const b=document.createElement('button');b.type='button';b.dataset.format=option.value;
+  b.textContent=option.value==='webp'?'WebP':option.value.toUpperCase();
+  b.onclick=()=>{exportFormat.value=option.value;exportFormat.dispatchEvent(new Event('change',{bubbles:true}));};
+  byId('exportKinds').append(b);
+}
 function updateExportOptions(){
+  for(const b of byId('exportKinds').querySelectorAll('button'))b.ariaPressed=String(b.dataset.format===exportFormat.value);
+  byId('exportRun').textContent=(exportFormat.value==='webp'?'WebP':exportFormat.value.toUpperCase())+'を書き出す';
   const f=exportFormat.value as ImageFormat,lossy=f!=='png'&&(f!=='webp'||!losslessWebp.checked);
   byId('exportWebpMode').hidden=f!=='webp';
   byId('exportQualityRow').hidden=!lossy;
@@ -4665,7 +4674,7 @@ function updateExportOptions(){
     ?'JPEGは透明部分を白にして書き出します。'
     :f==='png'?'PNGは透明度を保ちます。':losslessWebp.checked?'WebPは透明度を保ち、画素を変えずに圧縮します。':'WebPは透明度を保ち、画質を調整できます。';
 }
-for(const control of [exportFormat,losslessWebp])control.onchange=updateExportOptions;
+for(const control of [exportFormat,losslessWebp])control.onchange=()=>{clearRasterComparison();updateExportOptions();};
 exportQuality.oninput=()=>{updateExportOptions();clearRasterComparison();};
 exportDialog.addEventListener('change',clearRasterComparison);
 exportIccFile.onchange=async()=>{
@@ -4747,6 +4756,12 @@ function showStudioExport(){
   if(!documentReady)return;
   byId('exportStatus').textContent='';
   clearRasterComparison();refreshRasterPresets();profileRequest++;
+  let last:string|null=null;
+  try{last=localStorage.getItem(lastRasterFormat);}catch{/* Local preferences unavailable. */}
+  exportFormat.value=last&&['png','jpeg','webp'].includes(last)?last:'png';
+  exportIncludeIcc.checked=exportIncludeIcc.defaultChecked;
+  byId<HTMLInputElement>('exportPixelScale').value='1';
+  for(const section of exportDialog.querySelectorAll('details'))section.open=false;
   exportIccFile.value='';outputIcc=null;needsOutputIcc=false;
   byId('exportProfileStatus').textContent='';
   byId<HTMLInputElement>('exportIncludeAuthor').checked=false;
@@ -4765,8 +4780,12 @@ function showStudioExport(){
 };
 byId<HTMLButtonElement>('exportImage').onclick=showStudioExport;
 const exportSeparateLayers=document.createElement('button');exportSeparateLayers.type='button';
-exportSeparateLayers.textContent='レイヤーを別々の画像に書き出す';
-byId('exchangeExport').before(exportSeparateLayers);
+exportSeparateLayers.textContent='層ごと';exportSeparateLayers.ariaLabel='レイヤーを別々の画像に書き出す';
+byId('exchangeExport').textContent='PSDなど';
+byId('exportPurpose').append(exportSeparateLayers,byId('exchangeExport'));
+byId('exportSingle').onclick=()=>byId('exportKinds').querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
+byId('exportLayerScopeRow').before(byId('exportTransparencyInfo'));
+byId('exportDpiRow').after(byId('exportWebpMode'),byId('exportQualityRow'));
 exportSeparateLayers.onclick=async()=>{
   if(!documentReady||exportBusy||!exportDialog.open)return;
   const artwork=controller.document;
@@ -4865,6 +4884,7 @@ runRaster.onclick=async()=>{
     const url=URL.createObjectURL(result.blob),anchor=document.createElement('a');
     anchor.href=url;anchor.download=filename;anchor.hidden=true;document.body.append(anchor);anchor.click();anchor.remove();
     window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+    try{localStorage.setItem(lastRasterFormat,format);}catch{/* Download is independent from preferences. */}
     const {blob,...evidence}=result;lastExport={...evidence,downloadBytes:blob.size};exportCount++;
     byId('exportStatus').textContent=filename+' を作成しました（'+result.width+'×'+result.height+'ピクセル、'+formatFileSize(blob.size)+'）。作品ファイルの保存状態は変わりません。';
     byId('status').textContent='画像を書き出しました（'+result.width+'×'+result.height+'ピクセル、'+formatFileSize(blob.size)+'）。引き続き描画できます。';

@@ -47,7 +47,14 @@ export function installActionBar(shell:ShellControl,api:{
    api.run(id);
  });
  el('fileDocumentInfo').after(fileCommand('作業時間','history','workTime'));
- el('exportImage').after(fileCommand('複数の作品を一括出力','export','batch'));
+ const batch=button('複数の作品','export',()=>{(el('exportDialog') as HTMLDialogElement).close();api.run('batch');});
+ batch.id='exportBatch';el('exchangeExport').after(batch);
+ const workFile=button('作品ファイルを保存','save',()=>{el('fileActions').hidePopover();el('save').click();});
+ workFile.id='saveWorkFile';
+ const syncSave=()=>{workFile.disabled=(el('save') as HTMLButtonElement).disabled;};
+ new MutationObserver(syncSave).observe(el('save'),{attributes:true,attributeFilter:['disabled']});syncSave();
+ el('new').before(workFile,el('exportImage'),el('saveCopy'));
+ el('open').after(el('recover'));
  const fullscreen=el('c04FullscreenToggle');
  const toggleScreen=button(fullscreen.textContent!,'zoom',()=>fullscreen.click());
  const syncScreen=()=>{
