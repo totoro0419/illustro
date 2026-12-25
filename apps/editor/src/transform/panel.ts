@@ -160,7 +160,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   for(const [value,title] of [
     ['illustration','一般的なイラスト'],['line-art','線画'],['pixel-art','ドット絵'],['photo','写真']
   ] as const)artworkKind.add(new Option(title,value));
-  const artworkKindLabel=document.createElement('label');artworkKindLabel.append('絵の種類（おすすめ用）',artworkKind);
+  const artworkKindLabel=document.createElement('label');artworkKindLabel.append('用途から選ぶ',artworkKind);
   const interpolationAdvice=document.createElement('output');interpolationAdvice.setAttribute('aria-live','polite');
   const acceptAdvice=button('おすすめを選ぶ',()=>{
     const recommended=recommendInterpolation(artworkKind.value as ArtworkKind,settings);
@@ -170,13 +170,16 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     }
     change({...settings,interpolation:recommended.value});
   });
-  precise.append(artworkKindLabel,interpolationAdvice,acceptAdvice);controls.append(precise);
-  artworkKind.onchange=()=>showInterpolationAdvice();
+  precise.append(artworkKindLabel,interpolationAdvice);controls.append(precise);
+  artworkKind.prepend(new Option('手動',''));artworkKind.value='';
+  artworkKind.onchange=()=>{if(artworkKind.value)acceptAdvice.click();showInterpolationAdvice();};
+  inputs.get('interpolation')?.addEventListener('change',()=>{artworkKind.value='';showInterpolationAdvice();});
   function showInterpolationAdvice(){
+    if(!artworkKind.value){interpolationAdvice.textContent='';return;}
     const recommended=recommendInterpolation(artworkKind.value as ArtworkKind,settings);
     const warning=artworkKind.value==='pixel-art'||settings.interpolation==='nearest'?pixelGridWarning(settings):null;
     interpolationAdvice.textContent='おすすめ：'+recommended.label+'。'+recommended.reason+
-      (warning?' '+warning:'')+' 現在の設定は自動では変更しません。';
+      (warning?' '+warning:'');
   }
   showInterpolationAdvice();
   number('dx','横の移動（px）',-8192,8192,.5);number('dy','縦の移動（px）',-8192,8192,.5);
@@ -219,9 +222,16 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       const x=p.x-t.cx,y=p.y-t.cy,u=t.sx*x+t.shear*y,v=t.sy*y;
       return {x:t.cx+t.dx+u*cos-v*sin,y:t.cy+t.dy+u*sin+v*cos};
     });
-    const radius=Math.abs(bounds.height*t.sy)*.5+30/(source?.drawing.viewState?.zoom??1);
+    const zoom=source?.drawing.viewState?.zoom??1;
+    const gapX=Math.max(0,44/zoom-Math.abs(bounds.width*t.sx))/2;
+    const gapY=Math.max(0,44/zoom-Math.abs(bounds.height*t.sy))/2;
+    const padded=corners.map((p,i)=>{
+      const x=(i===0||i===3?-1:1)*gapX*Math.sign(t.sx),y=(i<2?-1:1)*gapY*Math.sign(t.sy);
+      return {x:p.x+x*cos-y*sin,y:p.y+x*sin+y*cos};
+    });
+    const radius=Math.abs(bounds.height*t.sy)*.5+gapY+30/zoom;
     const center={x:t.cx+t.dx,y:t.cy+t.dy};
-    return {center,points:[...corners,{x:center.x+radius*Math.sin(rad),y:center.y-radius*Math.cos(rad)}]};
+    return {center,corners,points:[...padded,{x:center.x+radius*Math.sin(rad),y:center.y-radius*Math.cos(rad)}]};
   }
   const pointSelect=document.createElement('select');
   const pointLabel=document.createElement('label');pointLabel.append('制御点',pointSelect);
@@ -361,8 +371,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       ownedGesture=source.drawing;
       const bounds=source.bounds,base=settings;
       const resize=(index:number,point:TransformPoint):Transform=>{
-        const old=points[index]!,ox=old.x-center.x,oy=old.y-center.y;
-        const dx=point.x-center.x,dy=point.y-center.y;
+        const old=handles.corners[index]??points[index]!,ox=old.x-center.x,oy=old.y-center.y;
+        const dx=point.x-center.x+old.x-points[index]!.x,dy=point.y-center.y+old.y-points[index]!.y;
         if(index===4){
           const delta=Math.atan2(dy,dx)-Math.atan2(oy,ox);
           return {...base,angle:(base.angle+delta*180/Math.PI+540)%360-180};
@@ -396,7 +406,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         }
         let next={...input,sx,sy,angle};
         if(kind==='move'||kind==='pair'){
-          const corners=affineHandles(next,bounds).points.slice(0,4),xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
+          const corners=affineHandles(next,bounds).corners,xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
           const p=snapPoint({x:0,y:0},{x:Math.min(...xs),y:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)},zoom);
           next={...next,dx:next.dx+p.x,dy:next.dy+p.y};
           if(marks?.x.label||marks?.y.label)labels.push('位置');
@@ -861,6 +871,10 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     }
     start.disabled=busy||!!source;target.disabled=busy||!!source;cancel.disabled=!source||busy;
     apply.disabled=busy||!source||!draft.dirty();
+    apply.hidden=!draft.dirty();
+    cancel.textContent=cancel.ariaLabel=draft.dirty()?'破棄':'終了';
+    start.hidden=!!source;direct.hidden=editingHandles;
+    summary.textContent=source?source.name+' ・ '+(target.selectedOptions[0]?.textContent??'移動・変形'):'移動・変形';
     panel.toggleAttribute('data-transform-active',!!source);
     panel.setAttribute('aria-busy',String(busy&&!streaming));
     compare.disabled=busy;
@@ -1022,6 +1036,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   };
   sync();
   return {
+    dirty:()=>!!source&&draft.dirty()&&!streaming,
     isBusy:()=>busy,
     publishing:()=>{computing=undefined;},
     prepareInk:(ready:Promise<void>)=>{

@@ -32,7 +32,7 @@ function sphereLayers(){
  c.fillStyle=light;c.fillRect(61,7,46,46);c.restore();
  return sphereReference={base,overlay:c.getImageData(0,0,112,64)};
 }
-function blendSample(mode:(typeof LAYER_BLEND_MODES)[number]){
+export function blendSample(mode:(typeof LAYER_BLEND_MODES)[number]){
  const sample=document.createElement('canvas');sample.width=112;sample.height=64;sample.ariaHidden='true';sample.dataset.blendSample=mode;sample.dataset.previewArt='sphere';
  const ctx=sample.getContext('2d')!;
  let img=blendSamples.get(mode);
@@ -52,6 +52,7 @@ function blendSample(mode:(typeof LAYER_BLEND_MODES)[number]){
 }
 
 function bindSelect(select: HTMLSelectElement) {
+  if(select.id==='layerBlendChoice'&&document.body.dataset.appMode==='production'){select.hidden=true;return;}
   if (select.multiple || select.size > 1 || select.dataset.workspaceNative !== undefined) return;
   const trigger = document.createElement('button');
   const list = document.createElement('div');

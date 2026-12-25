@@ -96,7 +96,7 @@ import {moveSelection} from './transform/affineDetails';
 import {affineRun} from '@illustro/core';
 import {cornerMode,initialTransform,meshMode,type Transform} from './transform/geometry';
 import {alphaBounds} from './transform/quadrilateral';
-import {boundsOfSelection,fullSelection,invertSelection} from './selection/mask';
+import {boundsOfSelection,fullSelection,invertSelection,type CombineMode} from './selection/mask';
 import type {LayerDeformation} from '@illustro/core';
 import {ArtworkClipboard} from './selection/clipboard';
 import {installClipboardPanel,type ClipboardUI} from './selection/clipboardPanel';
@@ -222,6 +222,7 @@ const byId=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 let controller=EditorController.restored(new CoreDocument({width:512,height:384,name:'新しい作品',dpi:72}));
 const foreground=new ForegroundColor();
 const brushPresets=new BrushPresetLibrary();
+let areaContext:(()=>boolean)|undefined;
 const brushUsage=new BrushUsage();
 let paintedBrushes:string[]=[];
 function previousPaint(){
@@ -1257,7 +1258,7 @@ const renderLayers=()=>{
   const clipControl=byId<HTMLButtonElement>('layerClipping'),clip=root.clippingSource(selectedLayer.id);
   clipControl.textContent=selectedLayer.clipSourceId?'クリッピングを解除':'下の絵でクリップ';
   clipControl.setAttribute('aria-pressed',String(!!selectedLayer.clipSourceId));
-  clipControl.disabled=!documentReady||(!selectedLayer.clipSourceId&&!root.availableClippingSource(selectedLayer.id));
+  clipControl.disabled=!documentReady||root.isLayerLocked(selectedLayer.id)||(!selectedLayer.clipSourceId&&!root.availableClippingSource(selectedLayer.id));
   byId('layerClippingStatus').textContent=clip?'クリップ元 '+clip.name:selectedLayer.clipSourceId?'クリッピング元が見つかりません。':'';
   const alphaLock=byId<HTMLButtonElement>('layerAlphaLock');
   alphaLock.disabled=!hasLayer||selectedLayer.baseColor==='white';
@@ -1321,6 +1322,7 @@ const renderLayers=()=>{
   blendChoice.disabled=blendButton.disabled||root.isLayerLocked(selectedLayer.id);
   blendChoice.value=selectedLayer.blend?.mode??'normal';
   blendButton.setAttribute('aria-label','合成モード '+blendName);
+  blendButton.textContent=blendName;blendButton.disabled=blendChoice.disabled;
   if(activeBlend?.dialog.open&&(!documentReady||activeBlend.drawing!==surface||activeBlend.id!==selectedLayer.id))activeBlend.dialog.close('cancel');
   const canMove=hasLayer&&!layerBatchMode&&!filtering&&!root.isLayerPositionLocked(selectedLayer.id)&&selectedLayer.baseColor!=='white';
   for(const direction of [-1,1] as const){
@@ -1524,10 +1526,10 @@ const renderLayers=()=>{
         list.querySelector<HTMLButtonElement>(`[data-layer-id="${layer.id}"]`)?.parentElement?.querySelector<HTMLButtonElement>('.layer-lock')?.focus();
       };
       visibility.className='layer-visibility';
-      lock.className='layer-lock';
+      lock.className='layer-lock';lock.hidden=!layer.locked;
       const clipButton=document.createElement('button');clipButton.type='button';clipButton.className='layer-row-clip';
       const clipSource=root.clippingSource(layer.id),potential=root.availableClippingSource(layer.id);
-      clipButton.innerHTML=icon('clip');clipButton.setAttribute('aria-pressed',String(!!layer.clipSourceId));
+      clipButton.hidden=true;clipButton.innerHTML=icon('clip');clipButton.setAttribute('aria-pressed',String(!!layer.clipSourceId));
       clipButton.disabled=!documentReady||batchRow||effectiveLocked||layer.baseColor==='white'||(!layer.clipSourceId&&!potential);
       clipButton.title=layer.clipSourceId?(clipSource?'クリップ元：'+clipSource.name+'（解除）':'クリップ元なし（解除）'):'下の絵にクリップ';
       clipButton.ariaLabel=layer.name+'：'+clipButton.title;
@@ -1586,6 +1588,15 @@ const renderLayers=()=>{
       if(next===base)base.classList.add('clip-end');
       if(next===base||next?.dataset.clipSource===key)child.classList.add('clip-link');
       if((child.previousElementSibling as HTMLElement|null)?.dataset.clipSource!==key)child.classList.add('clip-start');
+    }
+    if(id==='layerPageList'){
+      const link=document.getElementById('clipJump')??document.createElement('button');link.id='clipJump';
+      if(!link.isConnected)list.before(link);
+      const source=root.clippingSource(selectedLayer.id),base=source&&byLayer.get(source.id);
+      link.textContent=source?'↓ '+source.name:'';
+      link.onclick=()=>base?.scrollIntoView({block:'nearest'});
+      const syncLink=()=>{link.hidden=!base||base.offsetTop+base.offsetHeight<=list.scrollTop+list.clientHeight&&base.offsetTop>=list.scrollTop;};
+      list.onscroll=syncLink;requestAnimationFrame(syncLink);
     }
     if(focusedRow)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
     if(scrollTop!==null)list.scrollTop=scrollTop;
@@ -7308,6 +7319,9 @@ function restoreTool(id:string){
 }
 function studioCommand(id:string){
  if(!documentReady||!surface)return;
+ if((activeCanvasTool==='move'||activeCanvasTool==='transform')&&transformPanel?.dirty()&&id!=='detail'){
+   openCanvasTool(activeCanvasTool);byId('status').textContent='変形を適用または破棄してください。';return;
+ }
  switch(id){
    case 'paint':case 'erase':
     if(id==='paint'&&penWet)chooseLibraryBrush(penWet);else selectPreset(id==='paint'?lastBrushPresetId:lastEraserPresetId);
@@ -7333,6 +7347,8 @@ function studioCommand(id:string){
    case 'mask':case 'moveFill':case 'shade':case 'light':case 'pour':
      void usePaintedArea(id).catch(studioFailure);break;
    case 'smartFill':beginDirectTool(id,()=>fillPanel?.open());break;
+   case 'selectionOptions':case 'selectionDetails':
+     selectCanvasTool('selection',()=>{c06Selection?.open();if(id==='selectionDetails')document.querySelector<HTMLButtonElement>('[data-tool-panel=selection] .tool-tune')?.click();});break;
    case 'selection':beginDirectTool(id,()=>c06Selection?.open());break;
    case 'straight':{
      rulerPanel?.toggleStraight();
@@ -7388,6 +7404,7 @@ function studioCommand(id:string){
    case 'copySelection':byId('c06CopySelection').click();break;
    case 'cutSelection':byId('c06CutSelection').click();break;
    case 'clear':{
+     if(transformPanel?.dirty()){openCanvasTool(activeCanvasTool);byId('status').textContent='変更を適用または破棄してください。';break;}
      canvasToolRequest++;
      floatingPaste=undefined;
      if(activeCanvasTool==='transform'||activeCanvasTool==='move'){
@@ -7395,7 +7412,7 @@ function studioCommand(id:string){
        studioCommand(lastDrawingTool==='eraser'?'erase':'paint');
        reflectRailTool();
      }
-     c06Selection?.clear();break;
+     c06Selection?.clear();if(activeCanvasTool==='selection')studioCommand(lastDrawingTool==='eraser'?'erase':'paint');break;
    }
    case 'undoSelection':c06Selection?.undoSelection();break;
    case 'redoSelection':c06Selection?.redoSelection();break;
@@ -7419,7 +7436,7 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
  read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
    parent:documentReady?controller.document.root.groupsForLayer(controller.selectedLayer.id).map(group=>group.name).join(' / '):'',
    target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool==='smudge'?(currentWet()?roleOf(currentWet()):'repairInk'):activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
-   selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
+   selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea()||validArea(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
 
 import {lineGuide,restyleStroke} from './interaction/lastResult';
@@ -7574,9 +7591,24 @@ async function editStudioStroke(choice:string,density:number,chosenColor:RGB){
 }
 function studioFailure(error:unknown){byId('status').textContent=error instanceof Error?error.message:String(error);}
 
+
+function validArea(){return areaContext?.()??false;}
 async function usePaintedArea(id:string){
- if(!fillPanel||!c06Selection||activeCanvasTool!=='smartFill')return;
- fillPanel.takeArea();
+ if(!fillPanel||!c06Selection)return;
+ if(activeCanvasTool==='smartFill'&&fillPanel.canUseArea()){
+   const prior=c06Selection.active(),doc=controller.document,head=doc.head,layer=controller.selectedLayerId;
+   let mode:CombineMode='replace';
+   if(prior){
+     const value=await appChoose('今の選択範囲と組み合わせる',[
+       {value:'replace',label:'置換'},{value:'add',label:'追加'},{value:'subtract',label:'削る'},
+       {value:'intersect',label:'共通'},{value:'xor',label:'重なり除外'}]);
+     if(!value||prior!==c06Selection.active()||!fillPanel.canUseArea())return;
+     mode=value as CombineMode;
+   }
+   fillPanel.takeArea(mode);
+   const mask=c06Selection.active();
+   areaContext=()=>doc===controller.document&&doc.head===head&&controller.selectedLayerId===layer&&!!mask&&mask===c06Selection?.active();
+ }else if(!validArea())return;
  if(id==='moveFill')studioCommand('move');
  else if(id==='pour')studioCommand('gradient');
  else if(id==='mask'){studioCommand('paint');byId('status').textContent='塗った面を選択しました。';}

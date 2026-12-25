@@ -1,3 +1,4 @@
+import {blendSample} from './workspaceControls';
 import {showEditorDialog} from './appDialogs';
 import {LAYER_BLEND_MODES,type LayerBlend,type LayerBlendMode,type LayerTone,type LayerColorEffect,type LayerMask} from '@illustro/core';
 
@@ -185,7 +186,7 @@ export function openLayerBlendDialog(options:{
   reflectEffect();
   const actions=document.createElement('menu');
   const cancel=document.createElement('button');cancel.type='submit';cancel.value='cancel';cancel.textContent='取り消す';
-  const apply=document.createElement('button');apply.type='submit';apply.value='apply';apply.textContent='確定';
+  const apply=document.createElement('button');apply.type='submit';apply.value='apply';apply.textContent='適用';
   actions.append(comparison,cancel,apply);
   const strength=field('レイヤーの不透明度',amount);
   const stages=document.createElement('details'),stageTitle=document.createElement('summary');
@@ -199,7 +200,18 @@ export function openLayerBlendDialog(options:{
   stages.append(stageTitle,order,transparency);
   title.className='layer-blend-title';
   const fields=document.createElement('div');fields.className='layer-blend-fields';
-  fields.append(field('モード',mode),field('色の混ぜ方',space),strength,tonePanel,effectPanel,stages);
+  const choices=document.createElement('div');choices.className='blendChoices';
+  for(const key of LAYER_BLEND_MODES){
+    const b=document.createElement('button');b.type='button';b.ariaPressed=String(mode.value===key);
+    b.append(blendSample(key),layerBlendNames[key]);choices.append(b);
+    b.onclick=()=>{mode.value=key;mode.dispatchEvent(new Event('change'));
+      for(const item of choices.querySelectorAll('button'))item.ariaPressed=String(b===item);};
+  }
+  const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='合成の詳細';
+  details.append(summary,field('色の混ぜ方',space),strength,tonePanel,effectPanel,stages);
+  fields.append(choices,details);
+  dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close('cancel');}});
   form.append(title,fields,actions);
   dialog.append(form);document.body.append(dialog);
   const key=(event:KeyboardEvent)=>{
@@ -238,7 +250,7 @@ export function openLayerBlendDialog(options:{
     if(options.anchor.checkVisibility())options.anchor.focus({preventScroll:true});
   },{once:true});
   showEditorDialog(dialog,false);position();
-  mode.focus();
+  choices.querySelector<HTMLElement>('[aria-pressed=true]')?.focus();
   update();if(tonePanel.open)void loadToneImage();
   return dialog;
 }

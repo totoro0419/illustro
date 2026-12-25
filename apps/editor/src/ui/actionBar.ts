@@ -149,7 +149,7 @@ export function installActionBar(shell:ShellControl,api:{
  tabsPanel.prepend(dismiss);
  // All ordinary panels live in a single scrolling list. No page-back button.
  const barItems:Record<string,[string,IconName,string][]>={
-   smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['投げ縄','selectLasso','lasso'],['境界を直す','guide','repair'],['範囲へ','selection','mask'],['移動','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
+   smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['投げ縄','selectLasso','lasso'],['境界を直す','guide','repair'],['範囲にする','selection','mask'],['移動','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['複製','copy','duplicateSelection'],['貼り付け','paste','pasteSelection'],['貼り付け先・コピーの詳細','more','clipboard'],['反転','invert','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','copy','copySelection'],['切り取り','cut','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
    shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['直線','guide','straight'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
    smudge:[['設定','tune','detail']],
@@ -160,20 +160,46 @@ export function installActionBar(shell:ShellControl,api:{
  };
  const shelf=document.createElement('div');shelf.id='studioSelection';shelf.role='group';shelf.ariaLabel='選択範囲の操作';
  const commands=document.createElement('div');commands.className='selection-track';
- const clear=button('選択を解除','close',()=>api.run('clear'));clear.dataset.command='clear';
+ const clear=button('解除','close',()=>api.run('clear'));clear.dataset.command='clear';
  const operations=el('selectionOperations');
  const combine=document.querySelector('.selection-combine')!;
  combine.append(operations);
- const more=button('その他','more',()=>{commands.classList.toggle('expanded');more.ariaExpanded=String(commands.classList.contains('expanded'));});
- more.ariaExpanded='false';
- for(const [name,glyph,id] of barItems.selection!){
-   const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(['move','transform','duplicateSelection','invert'].includes(id))commands.append(b);
-   else {b.classList.add('selection-extra');commands.append(b);}
+ const extra=document.createElement('div');extra.id='selectionOther';extra.popover='auto';extra.className='studioChoices';
+ const more=button('その他','more',()=>{});
+ more.popoverTargetElement=extra;
+ extra.ontoggle=()=>{more.ariaExpanded=String(extra.matches(':popover-open'));};
+ const methods=button('選択方法','selection',()=>api.run('detail'));
+ methods.id='selectionMethod';
+ const mainSelection=[['移動・変形','transform','transform'],['複製','duplicate','duplicateSelection'],['反転','invert','invert']] as const;
+ for(const [name,glyph,id] of mainSelection){
+   const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;commands.append(b);
  }
- for(const id of ['move','transform','duplicateSelection','invert'])commands.append(commands.querySelector('[data-command="'+id+'"]')!);
- commands.append(more,...commands.querySelectorAll('.selection-extra'));
+ commands.append(more);
+ const extras:[string,IconName,string][]=[['影','layers','shade'],['光','layers','light'],['色を流す','gradient','pour'],['選択方法と演算','selection','selectionOptions'],
+   ...barItems.selection!.filter(([, ,id])=>!['transform','move','duplicateSelection','invert'].includes(id)),['境界・保存範囲','tune','selectionDetails']];
+ for(const [name,glyph,id] of extras){
+   const b=button(name,glyph,()=>{extra.hidePopover();api.run(id);});b.dataset.command=id;extra.append(b);
+ }
+ const fillChoices=document.createElement('div');fillChoices.id='fillChoices';fillChoices.className='studioChoices';fillChoices.popover='auto';
+ const fillMode=button('自動','smartFill',()=>{});fillMode.popoverTargetElement=fillChoices;fillMode.id='fillMode';
+ const fillModes=barItems.smartFill!.slice(0,5);
+ for(const [i,[name,glyph,id]] of fillModes.entries()){
+   const b=button(name,glyph,()=>{fillChoices.hidePopover();api.run(id);});b.dataset.command=id;
+   const swatches=['M3 4H11V12H3ZM13 12H21V20H13Z','M3 4H11V20H3Z','M3 4H11V20H3ZM13 4H21V20H13Z','M3 5H10V18H3ZM13 6H20V18H13Z','M3 8Q12 -1 21 9L17 20H7Z'];
+   b.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24"><path d="'+swatches[i]+'" fill="currentColor" opacity=".55"/><path fill="none" stroke="currentColor" d="'+(i===2?'M1 12H23':i>2?'M2 6Q12 -2 22 6V19Q12 24 2 19Z':'M2 3H22V21H2ZM12 3V21')+'"/></svg><span>'+name+'</span>';
+   fillChoices.append(b);
+ }
+ document.body.append(extra,fillChoices);
+ for(const [trigger,menu] of [[more,extra],[fillMode,fillChoices]] as const){
+   menu.addEventListener('beforetoggle',()=>{
+     const r=trigger.getBoundingClientRect();
+     menu.style.left=Math.max(8,Math.min(innerWidth-242,r.right-180))+'px';
+     menu.style.top=r.top<innerHeight/2?r.bottom+'px':'auto';
+     menu.style.bottom=r.top>=innerHeight/2?innerHeight-r.top+'px':'auto';
+   });
+ }
  const redoArea=button('選択をやり直す','redo',()=>api.run('redoSelection'));
- shelf.append(commands,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
+ shelf.append(methods,commands,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
  installSecondaryPages();
  const adapt=installAdaptive(shell);
  let previous='';
@@ -187,7 +213,15 @@ export function installActionBar(shell:ShellControl,api:{
    pick.disabled=effects.disabled=!s.ready;stroke.hidden=!s.stroke;
    effects.ariaPressed=String(s.tool==='adjust');
    const transforming=s.tool==='move'||s.tool==='transform';
-   const visible=s.ready&&(s.selected||transforming||!!s.redoArea);
+   const visible=s.ready&&(s.selected||transforming||!!s.redoArea||tool==='selection');
+   methods.hidden=tool!=='selection'||s.selected;
+   if(!s.selected)extra.hidePopover();
+   if(tool!=='smartFill')fillChoices.hidePopover();
+   for(const b of extra.querySelectorAll<HTMLButtonElement>('[data-command=shade],[data-command=light],[data-command=pour]'))b.hidden=!s.areaReady;
+   const mode=fillChoices.querySelector<HTMLButtonElement>('[data-command="'+(s.fill??'auto')+'"]');
+   if(mode&&fillMode.innerHTML!==mode.innerHTML){fillMode.innerHTML=mode.innerHTML;fillMode.ariaLabel=fillMode.title='塗り方 '+mode.textContent;}
+   for(const b of fillChoices.querySelectorAll('button'))b.ariaPressed=String(b===mode);
+
    commands.hidden=!s.selected;
    clear.hidden=!s.selected&&!transforming;
    redoArea.hidden=s.selected||transforming||!s.redoArea;
@@ -196,18 +230,19 @@ export function installActionBar(shell:ShellControl,api:{
    shelf.hidden=!visible;
    clear.disabled=!s.selected&&!transforming;
    for(const b of commands.querySelectorAll<HTMLButtonElement>('[data-command=move],[data-command=transform]'))
-     b.ariaPressed=String(s.tool===b.dataset.command);
+     b.ariaPressed=String(transforming);
    clear.title=clear.ariaLabel=s.selected?'選択を解除':'変形を終了';
    for(const [name,id] of [['duplicateSelection','c06Duplicate'],['pasteSelection','c06Paste'],['copySelection','c06CopySelection'],['cutSelection','c06CutSelection']] as const)
-     commands.querySelector<HTMLButtonElement>('[data-command="'+name+'"]')!.disabled=(el(id) as HTMLButtonElement).disabled;
+     (name==='duplicateSelection'?commands:extra).querySelector<HTMLButtonElement>('[data-command="'+name+'"]')!.disabled=(el(id) as HTMLButtonElement).disabled;
    context.hidden=tool==='selection'||transforming;
    if(controls.dataset.action!==tool){
      controls.dataset.action=tool;
      const items=tool==='selection'?[]:barItems[tool]??[];
-     const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items]:[...items];
+     const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items.slice(5,7)]:[...items];
      context.replaceChildren(...choices.map(([name,glyph,id])=>{
        const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(['clipboard','duplicateSelection','pasteSelection','clear','invert','move','transform','copySelection','cutSelection','all','undoSelection','redoSelection'].includes(id))b.dataset.iconOnly='';if(id==='straight')b.ariaPressed=String(!!s.straight);return b;
      }));
+     if(tool==='smartFill')context.prepend(fillMode);
      controls.classList.toggle('studio-alternate',!!barItems[tool]&&!['smudge','softBlur','fingerDrag'].includes(tool));
      controls.scrollLeft=0;
    }

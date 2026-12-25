@@ -1,3 +1,4 @@
+import {combineSelection,type CombineMode as AreaCombine} from '../selection/mask';
 import {toolDetails} from '../ui/toolDetails';
 import {expandMask,packMask} from './coverage';
 import {paintRuns,type Delta} from './paintRuns';
@@ -1282,12 +1283,14 @@ export function installFillPanel(host:HTMLElement,api:{
     if(!directRunning)armFill();
     sync();
   }
-  function takeArea(){
+  function takeArea(mode:AreaCombine='replace'){
     if(candidate||running||directRunning)throw Error('先に塗りの候補を適用してください。');
     if(!painted?.source.canAdjust())throw Error('塗りを確定した直後に使えます。');
     const area=painted.mask();
     if(!area.alpha.some(Boolean))throw Error('塗った面がありません。');
-    painted.source.select(area);painted=null;
+    const combined=mode==='replace'?area:combineSelection(painted.source.selection,area,mode);
+    if(!combined)throw Error('組み合わせた範囲が空です。');
+    painted.source.select(combined);painted=null;
   }
   function repair(){
     void work(async()=>{

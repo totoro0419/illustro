@@ -90,7 +90,11 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       const select=document.getElementById('selection');
       if(select?.getAttribute('aria-pressed')!=='true')select?.click();
     });b.dataset.mode=opt.value;b.title=b.ariaLabel=opt.text;
-    b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="'+paths[i]+'"/><path fill="none" stroke="currentColor" stroke-dasharray="2 1" d="'+(i?'M3 3H15V15H3ZM9 9H21V21H9Z':'M4 4H20V20H4Z')+'"/></svg>';
+    const left='M12 6.26A7 7 0 1 0 12 17.74A7 7 0 0 1 12 6.26Z';
+    const center='M12 6.26A7 7 0 0 1 12 17.74A7 7 0 0 1 12 6.26Z';
+    const right='M12 6.26A7 7 0 1 1 12 17.74A7 7 0 0 0 12 6.26Z';
+    b.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path fill="currentColor" d="'+[center+right,left+center+right,left,center,left+right][i]+'"/><g fill="none" stroke="currentColor"><circle cx="8" cy="12" r="7"/><circle cx="16" cy="12" r="7"/></g></svg>';
+    b.append(['置換','追加','削る','共通','重なり除外'][i]!);
     operations.append(b);
   }
   choose('replace');
@@ -378,7 +382,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(next&&(next.width!==doc.width||next.height!==doc.height))throw Error('作品と選択範囲の大きさが異なります。');
     if(record){history.push(active);boundUndo(history);future.length=0;}
     if(active)lastSelection=active;
-    active=next;
+    active=next;if(!next)choose('replace');
     visual?.set(active);
     const bounds=knownBounds!==undefined?knownBounds:active?raster.takeBounds(active):null;
     selectionBounds=bounds;
@@ -770,9 +774,12 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   disclosure('選択ブラシ',[brushTools]);disclosure('色・明るさから選択',[autoTools]);const saves=disclosure('選択範囲の保存',[saveArea]);
   host.append(panel);
   const more=toolDetails(panel,'選択範囲の詳細',byCoordinates,showSelectionLabel,actions,saves!,quick);
-  more.bar.prepend(modes);tools.after(status);
+  tools.after(modes);tools.after(status);
   panel.addEventListener('toggle',()=>{if(panel.open)void updateNamed();});
   function refresh(){
+    modes.hidden=!active;
+    const method=document.querySelector('#selectionMethod span');
+    if(method)method.textContent=(tool&&shapeButtons.get(tool)?.textContent)||'選択方法';
     for(const [name,button] of shapeButtons){button.setAttribute('aria-pressed',String(tool===name));}
     autoColor.setAttribute('aria-pressed',String(tool==='autoColor'));
     autoBrightness.setAttribute('aria-pressed',String(tool==='autoBrightness'));

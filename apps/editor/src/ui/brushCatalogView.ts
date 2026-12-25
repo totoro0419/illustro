@@ -183,6 +183,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     body(fade).prepend(taper);body(tip).append(studio);
     const fine=wrap('精密設定',get('brushSpacing').closest('label')!);
     body(tip).append(fine);
+    const files=wrap('先端素材',get('brushTipFile').closest('label')!);
+    body(tip).append(files,studio);
     const mode=wrap('描き方',get('brushBoundary').closest('label')!,get('paintBehind').closest('label')!,get('showBrushSize'));
     first.querySelector('summary')!.textContent='基本';
     first.append(stabilize);
