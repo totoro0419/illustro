@@ -1,0 +1,67 @@
+import {inverseTransform,type Transform} from './geometry';
+import type {boundsOfSelection,MaskData} from '../selection/mask';
+export type AffineDetails={selection?:MaskData;bounds?:ReturnType<typeof boundsOfSelection>;centers?:Uint32Array};
+export function moveSelection(mask:MaskData,settings:Transform,bounds?:{x:number;y:number;width:number;height:number}){
+  const {width,height}=mask,alpha=new Uint8Array(width*height);
+  const inverse=inverseTransform(settings,width,height);
+  let left=0,top=0,right=width,bottom=height;
+  if(bounds&&settings.mode==='affine'){
+    // Only the forward image of the nonzero mask can select an output
+    // pixel. Pad for roundoff and retain the original pixel-centre test.
+    const t=settings,r=t.angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
+    const xs:number[]=[],ys:number[]=[];
+    for(const x of [bounds.x,bounds.x+bounds.width])for(const y of [bounds.y,bounds.y+bounds.height]){
+      const u=(x-t.cx)*t.sx+(y-t.cy)*t.shear,v=(y-t.cy)*t.sy;
+      xs.push(t.cx+t.dx+u*c-v*s);ys.push(t.cy+t.dy+u*s+v*c);
+    }
+    left=Math.max(0,Math.floor(Math.min(...xs))-1);right=Math.min(width,Math.ceil(Math.max(...xs))+1);
+    top=Math.max(0,Math.floor(Math.min(...ys))-1);bottom=Math.min(height,Math.ceil(Math.max(...ys))+1);
+  }
+  for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+    const p=inverse(x+.5,y+.5);
+    if(p.x>=0&&p.y>=0&&p.x<width&&p.y<height)alpha[y*width+x]=mask.alpha[Math.floor(p.y)*width+Math.floor(p.x)]!;
+  }
+  return {width,height,alpha};
+}
+
+// An ink center is binary. Sample only its alpha channel, preserving the
+// same source/destination overlap and byte rounding as transformRaster.
+export function transformCenters(path:Uint32Array,mask:MaskData|null,width:number,height:number,t:Transform){
+  const src=new Uint8Array(width*height),out:number[]=[];
+  const inverse=inverseTransform(t,width,height),nearest=t.interpolation==='nearest';
+  const r=t.angle*Math.PI/180,cos=Math.cos(r),sin=Math.sin(r);
+  const padX=Math.abs(t.sx*cos)+Math.abs(t.shear*cos-t.sy*sin)+1;
+  const padY=Math.abs(t.sx*sin)+Math.abs(t.shear*sin+t.sy*cos)+1;
+  const rows=Math.ceil(height/16),lo=new Int32Array(rows).fill(width),hi=new Int32Array(rows);
+  for(const p of path){
+    const x=p%width,y=Math.floor(p/width),row=y>>4;
+    if(mask){lo[row]=Math.min(lo[row]!,x);hi[row]=Math.max(hi[row]!,x+1);}
+    const a=src[p]=mask?mask.alpha[p]!:255;
+    if(!a)continue;
+    const u=(x+.5-t.cx)*t.sx+(y+.5-t.cy)*t.shear,v=(y+.5-t.cy)*t.sy;
+    const ox=t.cx+t.dx+u*cos-v*sin,oy=t.cy+t.dy+u*sin+v*cos;
+    const left=Math.max(0,Math.floor(ox-padX)),right=Math.min(width,Math.ceil(ox+padX));
+    if(left>=right)continue;
+    const last=Math.min(rows,Math.ceil((oy+padY)/16));
+    for(let j=Math.max(0,Math.floor((oy-padY)/16));j<last;j++){
+      lo[j]=Math.min(lo[j]!,left);hi[j]=Math.max(hi[j]!,right);
+    }
+  }
+  // Zero-weight source centers can still survive in the unselected base.
+  const original=mask?new Uint8Array(Math.ceil(width*height/8)):null;
+  if(original)for(const p of path)original[p>>3]=original[p>>3]!|(1<<(p&7));
+  const sample=(x:number,y:number)=>x<0||y<0||x>=width||y>=height?0:src[y*width+x]!/255;
+  for(let y=0;y<height;y++)for(let x=lo[y>>4]!;x<hi[y>>4]!;x++){
+    const q=inverse(x+.5,y+.5),p=y*width+x;
+    let a:number;
+    if(nearest)a=sample(Math.floor(q.x),Math.floor(q.y));
+    else{
+      const l=Math.floor(q.x-.5),top=Math.floor(q.y-.5),fx=q.x-l-.5,fy=q.y-top-.5;
+      a=(sample(l,top)*(1-fx)+sample(l+1,top)*fx)*(1-fy)
+       +(sample(l,top+1)*(1-fx)+sample(l+1,top+1)*fx)*fy;
+    }
+    if(mask&&original&&(original[p>>3]!&(1<<(p&7))))a+=Math.min(1-a,1-mask.alpha[p]!/255);
+    if(a*255>=63.5)out.push(p);
+  }
+  return Uint32Array.from(out);
+}

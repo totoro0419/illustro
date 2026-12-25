@@ -92,7 +92,8 @@ import type {SnapMark} from './transform/layout';
 import {runTransform} from './transform/run';
 import {replayBrushPasses} from './selection/brush';
 import {digestLayerMask,readSelectionMask,transformLinkedMask} from './transform/mask';
-import {cornerMode,initialTransform,inverseTransform,meshMode,type Transform} from './transform/geometry';
+import {moveSelection} from './transform/affineDetails';
+import {cornerMode,initialTransform,meshMode,type Transform} from './transform/geometry';
 import {alphaBounds} from './transform/quadrilateral';
 import {boundsOfSelection,fullSelection,invertSelection} from './selection/mask';
 import type {LayerDeformation} from '@illustro/core';
@@ -3694,6 +3695,9 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
 }
 const afterPaintHistory:HistoryDirection[]=[];
 function performHistory(direction:HistoryDirection){
+  // Touch and keyboard shortcuts bypass the click navigation barrier.
+  // Wait for this gesture's history entry, never undo an earlier edit.
+  if(transformPanel?.afterTransform(()=>performHistory(direction)))return 'accepted';
   if(!documentReady||!surface||geometryBusy)return 'not-ready';if(surface.inputActive&&!historyPending)return 'active-input';
   if(surface.paintPending){
     if(afterPaintHistory.length>=64)return 'capacity-or-fault';
@@ -6106,28 +6110,6 @@ function savedTransformSettings(saved:NonNullable<ReturnType<CoreDocument['root'
 // Reselecting a moved layer reuses the same immutable original revision.
 type ActiveMask=NonNullable<ReturnType<NonNullable<typeof c06Selection>['active']>>;
 const selectionMoves=new Map<RevisionId,{before:WeakRef<ActiveMask>;after:WeakRef<ActiveMask>}>();
-function moveSelection(mask:ActiveMask,settings:Transform,bounds?:{x:number;y:number;width:number;height:number}){
-  const {width,height}=mask,alpha=new Uint8Array(width*height);
-  const inverse=inverseTransform(settings,width,height);
-  let left=0,top=0,right=width,bottom=height;
-  if(bounds&&settings.mode==='affine'){
-    // Only the forward image of the nonzero mask can select an output
-    // pixel. Pad for roundoff and retain the original pixel-centre test.
-    const t=settings,r=t.angle*Math.PI/180,c=Math.cos(r),s=Math.sin(r);
-    const xs:number[]=[],ys:number[]=[];
-    for(const x of [bounds.x,bounds.x+bounds.width])for(const y of [bounds.y,bounds.y+bounds.height]){
-      const u=(x-t.cx)*t.sx+(y-t.cy)*t.shear,v=(y-t.cy)*t.sy;
-      xs.push(t.cx+t.dx+u*c-v*s);ys.push(t.cy+t.dy+u*s+v*c);
-    }
-    left=Math.max(0,Math.floor(Math.min(...xs))-1);right=Math.min(width,Math.ceil(Math.max(...xs))+1);
-    top=Math.max(0,Math.floor(Math.min(...ys))-1);bottom=Math.min(height,Math.ceil(Math.max(...ys))+1);
-  }
-  for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
-    const p=inverse(x+.5,y+.5);
-    if(p.x>=0&&p.y>=0&&p.x<width&&p.y<height)alpha[y*width+x]=mask.alpha[Math.floor(p.y)*width+Math.floor(p.x)]!;
-  }
-  return {width,height,alpha};
-}
 let transformOriginal:{doc:WeakRef<CoreDocument>;revision:RevisionId;layer:LayerId;
   data:Uint8Array|NonNullable<ReturnType<typeof splitSource>>}|undefined;
 async function originalTransformPixels(artwork:CoreDocument,original:ReturnType<CoreDocument['root']['getLayer']>,revision:RevisionId){
@@ -6196,20 +6178,28 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   // A floating paste contains only the pasted pixels, not the previous composite.
   const inputRaster=pixels;
   const initialRaster=!floating&&!saved&&target!=='boundary'?pixels:null;
-  const bounds=saved?.bounds??(selection?boundsOfSelection(selection):alphaBounds(pixels,width,height))??{x:0,y:0,width,height};
+  const knownBounds=selection&&selection===c06Selection?.active()?c06Selection.activeBounds?.():undefined;
+  const bounds=saved?.bounds??(selection?(knownBounds===undefined?boundsOfSelection(selection):knownBounds):alphaBounds(pixels,width,height))??{x:0,y:0,width,height};
   const linkedMask=Boolean(!floating&&(saved?saved.linkedMask:target==='layer')&&layer.vectorMask&&layer.vectorMask.linked!==false);
   const replacementOpacity=transformPreviewReplacementOpacity(artwork.root,layer.id,target);
   let previewScene:FrozenExport|undefined;
   // A preview is not an edit. Immutable layer snapshots identify real
   // target mutations while allowing unrelated document revisions.
   const stamp={drawing,artwork,layer,width,height,selection:activeSelection,target};
+  const continuousAffine=target!=='boundary'&&!floating&&!linkedMask&&!saved?.postPaint?.length;
+  let centerInput:Promise<Uint32Array>|undefined;
+  let committedHead=head;
+  let encodedSelection=saved?.selection;
+  let priorRaster=initialRaster;
   const valid=()=>transformTargetIsCurrent(stamp,{
     drawing:surface,artwork:controller.document,selectedLayerId:controller.selectedLayerId,
     selection:c06Selection?.active()??null
   });
   if(!valid())throw Error('読み込み中に変形する対象が変わりました。変形を開始し直してください。');
   return {
-    width,height,bounds,name:target==='boundary'?'選択の枠':target==='selected'?'選択した絵':layer.name,
+    lineCenters:()=>centerInput??=linePixels(artwork,original,inputRaster,sourceRevision)
+      .then(ink=>Uint32Array.from(centers(artwork,original,ink,sourceRevision))),
+    continuousAffine,width,height,bounds,name:target==='boundary'?'選択の枠':target==='selected'?'選択した絵':layer.name,
     ...(floating?{initial:floating.initial,underlay:(image:Uint8ClampedArray,w:number,h:number)=>pasteOver(image,floating.base,width,height,w,h)}:{}),
     pixels,selection:target==='boundary'?null:selection,drawing,valid,objectSnap:marks,originalAlphaLocked:!!original.alphaLocked,...(layer.vectorMask?{maskLink:linkedMask}:{}),
     ...(replacementOpacity===null?{}:{replacementLayerId:layer.id,replacementOpacity}),
@@ -6237,7 +6227,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
       x:[{value:guidePreferences.x??0,name:'定規の基準 X'}],y:[{value:guidePreferences.y??0,name:'定規の基準 Y'}]
     }:null,
     ...(saved?{initial:savedTransformSettings(saved),postPaint:saved.postPaint??[]}:{}),
-    apply:async(settings,result,editedOriginal)=>{
+    apply:async(settings,result,editedOriginal,details)=>{
       if(!valid())throw Error('変形を開始したときの対象から変更されています。');
       if(target==='boundary'){
         const alpha=new Uint8Array(width*height);
@@ -6258,7 +6248,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         const base={version:1 as const,sourceRevision,bounds,interpolation:settings.interpolation,linkedMask,
           ...(saved?.sourceLayerId?{sourceLayerId:saved.sourceLayerId}:{}),
           ...(saved?.postPaint?{postPaint:saved.postPaint}:{}),
-          selection:saved?.selection??(target==='selected'&&selection?selectionAsLayerMask(selection):null),
+          selection:encodedSelection??(target==='selected'&&selection?(encodedSelection=selectionAsLayerMask(selection)):null),
           ...(maskDigest?{maskDigest}:{})
         };
         if(mode==='affine'){
@@ -6270,11 +6260,16 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         if(mode==='liquify')deformation={...base,mode,strokes:settings.liquify??[]};
       }
       const moved=selection&&activeSelection&&(target==='selected'||saved?.selection&&selectionMoves.get(head)?.after.deref()===activeSelection)
-        ?moveSelection(selection,settings,saved?undefined:bounds):null;
+        ?details?.selection??moveSelection(selection,settings,saved?undefined:bounds):null;
       const pixels=saved?.postPaint?.length?await replayBrushPasses(saved.postPaint,width,height,new Uint8Array(result)):result;
-      const movedInk=floating?null:await transformInk(artwork,original,sourceRevision,inputRaster,pixels,settings,selection,saved?.postPaint);
+      const movedInk=floating?null:await transformInk(artwork,original,sourceRevision,inputRaster,pixels,settings,selection,saved?.postPaint,details?.centers);
+      // A new drag can already be underway when the previous image arrives.
+      // Never replace the pointer owner or commit against another document.
+      while(continuousAffine&&drawing.inputActive&&valid())await new Promise<void>(resolve=>setTimeout(resolve,12));
       await withClipboardAccess(async()=>{
         if(!valid())throw Error('作品が変更されました。');
+        const previousHead=artwork.head;
+        const previousSelection=stamp.selection;
         const tx=artwork.begin(target==='selected'?'選択した絵を変形':'レイヤーを変形');
         if(floating)tx.replaceLayerRaster(layer.id,pasteOver(result,floating.base,width,height));
         else if(rebase)tx.replaceLayerRaster(layer.id,pixels,undefined,undefined,deformation);
@@ -6284,15 +6279,21 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         if(movedInk)tx.setFillInk(layer.id,movedInk);
         if(editedOriginal)tx.replaceDeformationOriginal(layer.id,editedOriginal,original.vectorMask??null);
         controller.lastPersistenceHandoff=tx.commit().persistence;
-        drawing.prepareTransformCommit();
-        if(initialRaster&&!mask&&!editedOriginal&&pixels instanceof Uint8ClampedArray){
-          const delta=fillTiles(initialRaster,pixels,width,height);
-          if(delta)drawing.rememberRasterChange(head,artwork.head,layer.surface.descriptor.surfaceId,delta);
+        if(!transformPanel?.hasMorePoses())drawing.prepareTransformCommit();
+        if(priorRaster&&previousHead===committedHead&&!mask&&!editedOriginal&&pixels instanceof Uint8ClampedArray){
+          const delta=fillTiles(priorRaster,pixels,width,height);
+          if(delta)drawing.rememberRasterChange(previousHead,artwork.head,layer.surface.descriptor.surfaceId,delta);
         }
         if(floating)floatingPaste={...floating,revision:artwork.head,initial:settings};
-        if(moved&&activeSelection){
-          c06Selection?.replaceActive(moved);
-          selectionMoves.set(artwork.head,{before:new WeakRef(activeSelection),after:new WeakRef(moved)});
+        if(continuousAffine){
+          stamp.layer=artwork.root.getLayer(layer.id);
+          committedHead=artwork.head;
+          priorRaster=new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength);
+        }
+        if(moved&&previousSelection){
+          stamp.selection=moved;
+          c06Selection?.replaceActive(moved,details?.bounds);
+          selectionMoves.set(artwork.head,{before:new WeakRef(previousSelection),after:new WeakRef(moved)});
           if(selectionMoves.size>128)selectionMoves.delete(selectionMoves.keys().next().value!);
         }
         activeMacroService?.recordArtwork(()=>target==='layer'&&deformation?.mode==='affine'&&!deformation.postPaint?.length

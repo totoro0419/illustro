@@ -298,7 +298,10 @@ export class BrushSurface{
   private artworkPreviewLayerId:LayerId|null=null;
   private refreshMovingFrame:(()=>void)|undefined;
   showMovingFrame(frame:HTMLElement|null,layer:LayerId|null=null,refresh?:()=>void){
-    if(this.movingFrame===frame)return;
+    if(this.movingFrame===frame){
+      if(frame)this.setArtworkPreviewReplacement(layer);
+      return;
+    }
     const previous=this.movingFrame;
     if(frame){this.positionDocumentOverlay(frame);this.inputViewport.append(frame);}
     this.movingFrame=frame;this.refreshMovingFrame=refresh;
@@ -1482,9 +1485,12 @@ export class BrushSurface{
         new CustomEvent('illustro:ruler-pointer',{bubbles:true,detail:e.pointerId}));
       return;
     }
+    // During publication only the active transform's own handles may
+    // collect another pose. All painting and unrelated tools stay locked.
+    const poseOnly=this.editGesture?.pointEdit&&this.editGesture.queueInputWhileBusy?.()&&!this.hasPendingStrokes;
     const touch=this.editGesture?.pointEdit?.touch;
     if(e.pointerType==='touch'&&touch){
-      if(this.inputBarrier||this.editPointer!==null)return;
+      if(this.inputBarrier&&!poseOnly||this.editPointer!==null)return;
       e.preventDefault();
       const local=this.pointerLocation(e);
       if(this.navigation?.touchCount||!touch.begin(e.pointerId,this.screenToDocument(local)))
@@ -1492,7 +1498,7 @@ export class BrushSurface{
       this.inputViewport.setPointerCapture(e.pointerId);return;
     }
     if(this.editGesture?.pointEdit){
-      if(e.button!==0||this.busy||this.inputBarrier||this.editPointer!==null)return;
+      if(e.button!==0||!poseOnly&&(this.busy||this.inputBarrier)||this.editPointer!==null)return;
       const location=this.pointerLocation(e),v=this.view;
       let index=-1,distance=22;
       this.editGesture.pointEdit.points.forEach((point,i)=>{

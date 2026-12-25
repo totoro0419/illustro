@@ -38,6 +38,7 @@ export class SelectionOverlay{
   }
   private frame=0;
   private image:ImageData|null=null;
+  private coverage=new Uint8Array(0);
   private readonly resize=()=>this.updateView();
 
   constructor(private readonly viewport:HTMLElement,private readonly surface:()=>BrushSurface|null){
@@ -85,7 +86,9 @@ export class SelectionOverlay{
     const stepXx=(right.x-o.x)/width,stepXy=(right.y-o.y)/width;
     const stepYx=(down.x-o.x)/height,stepYy=(down.y-o.y)/height;
     const {width:mw,height:mh}=dimensions;
-    const coverage=new Uint8Array(width*height);
+    if(this.coverage.length!==width*height)this.coverage=new Uint8Array(width*height);
+    else this.coverage.fill(0);
+    const coverage=this.coverage;
     for(let y=0;y<height;y++){
       let sx=o.x+(y+.5)*stepYx+.5*stepXx,sy=o.y+(y+.5)*stepYy+.5*stepXy;
       for(let x=0;x<width;x++,sx+=stepXx,sy+=stepXy){
@@ -115,6 +118,6 @@ export class SelectionOverlay{
   destroy(){
     if(this.frame)cancelAnimationFrame(this.frame);
     window.removeEventListener('resize',this.resize);
-    this.canvas.remove();this.image=null;this.mask=null;
+    this.canvas.remove();this.image=null;this.mask=null;this.coverage=new Uint8Array(0);
   }
 }

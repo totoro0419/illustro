@@ -1,16 +1,18 @@
+import {moveSelection,transformCenters} from './affineDetails';
 import {parallelAffine} from './parallelAffine';
 import {transformRaster,type Transform} from './geometry';
 import {renderPostPaintPreview} from './postPaintPreview';
 import {renderOriginalStrokePreview,type OriginalPreviewStroke} from './originalStrokePreview';
 import type {FoundationPreset} from '@illustro/brush-rt';
 import type {DeformationBrushPass} from '@illustro/core';
-import type {MaskData} from '../selection/mask';
+import {boundsOfSelection,type MaskData} from '../selection/mask';
 
 export type TransformJob={
   pixels:Uint8Array;width:number;height:number;settings:Transform;selection:MaskData|null;
   outputWidth:number;outputHeight:number;showProtection?:boolean;
   postPaint?:readonly DeformationBrushPass[];
   originalStroke?:OriginalPreviewStroke;
+  path?:Uint32Array;moveBounds?:{x:number;y:number;width:number;height:number};
 };
 // A long-lived preview worker may keep exactly one source image and selection.
 // Each subsequent change sends only transform settings rather than copying the full image.
@@ -55,6 +57,11 @@ self.onmessage=async ({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
       cachedOriginalPreset=preset;
       composed=renderOriginalStrokePreview(composed,width,height,outputWidth,outputHeight,{...data.originalStroke,preset});
     }
-    (self as unknown as Worker).postMessage({pixels:composed},[composed.buffer]);
+    const moved=data.moveBounds&&selection?moveSelection(selection,settings,data.moveBounds):undefined;
+    const centers=data.path?transformCenters(data.path,selection,width,height,settings):undefined;
+    const transfers:Transferable[]=[composed.buffer as ArrayBuffer];
+    if(moved)transfers.push(moved.alpha.buffer as ArrayBuffer);
+    if(centers)transfers.push(centers.buffer as ArrayBuffer);
+    (self as unknown as Worker).postMessage({pixels:composed,selection:moved,bounds:moved?boundsOfSelection(moved):undefined,centers},transfers);
   }catch(error){self.postMessage({error:error instanceof Error?error.message:String(error)});}
 };

@@ -1,0 +1,25 @@
+import {expect,it} from 'vitest';
+import {transformCenters,moveSelection} from './affineDetails';
+import {initialTransform,transformRaster} from './geometry';
+
+it('preserves center coverage, soft edges and the general rotation sampler',()=>{
+  const width=67,height=48;
+  const mask={width,height,alpha:Uint8Array.from({length:width*height},(_,i)=>i*103%256)};
+  const pixels=Uint8Array.from({length:width*height*4},(_,i)=>i*79%256);
+  const path=Uint32Array.from(Array.from(mask.alpha.keys()).filter(i=>i%13===1||i%97===0));
+  const binary=new Uint8Array(pixels.length);
+  for(const p of path)binary[4*p+3]=255;
+  for(const interpolation of ['nearest','bilinear'] as const)for(const angle of [0,30,90,-131.5]){
+    const t={...initialTransform,angle,interpolation,cx:32,cy:22.5,dx:-1.5,dy:7,sx:-.7,sy:1.2,shear:.1};
+    const general={...t,mode:'perspective' as const,perspective:0};
+    for(const selection of [mask,null]){
+      const reference=transformRaster(binary,width,height,general,selection);
+      const expected=Array.from(mask.alpha.keys()).filter(p=>reference[p*4+3]!>=64);
+      expect([...transformCenters(path,selection,width,height,t)]).toEqual(expected);
+    }
+    const result=transformRaster(pixels,width,height,t,mask);
+    const ref=transformRaster(pixels,width,height,general,mask);
+    expect(result.every((x,i)=>x===ref[i])).toBe(true);
+    expect(moveSelection(mask,t,{x:0,y:0,width,height})).toEqual(moveSelection(mask,t));
+  }
+});

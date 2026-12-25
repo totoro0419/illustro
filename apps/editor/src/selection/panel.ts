@@ -20,7 +20,7 @@ import {exportSelectionSections,importSelectionSections} from './native';
 
 export type SelectionWorkbench=Readonly<{
   active:()=>MaskData|null;
-  hasArea:()=>boolean;canRedo?:()=>boolean;
+  activeBounds?:()=>ReturnType<typeof boundsOfSelection>;hasArea:()=>boolean;canRedo?:()=>boolean;
   undoSelection:()=>void;redoSelection:()=>void;
   open:()=>void;
   stop:()=>void;
@@ -31,7 +31,7 @@ export type SelectionWorkbench=Readonly<{
   applyRectangle:(rect:Readonly<{x:number;y:number;width:number;height:number}>)=>void;
   clear:()=>void;
   shiftActive:(dx:number,dy:number)=>void;
-  replaceActive:(mask:MaskData)=>void;
+  replaceActive:(mask:MaskData,bounds?:ReturnType<typeof boundsOfSelection>)=>void;
   exportNative:()=>Promise<readonly PortableSectionInput[]>;
   importNative:(preserved:PreservedPortableData|undefined)=>Promise<void>;
 }>;
@@ -372,7 +372,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       paintBrushOverlay();
     }else if(!brushPreviewFrame)brushPreviewFrame=requestAnimationFrame(paintBrushOverlay);
   }
-  function publish(next:MaskData|null,record=true,persist=true){
+  function publish(next:MaskData|null,record=true,persist=true,knownBounds?:ReturnType<typeof boundsOfSelection>){
     const doc=source();if(!doc)return;
     job++;pendingSelectionJob=0;
     if(next&&(next.width!==doc.width||next.height!==doc.height))throw Error('作品と選択範囲の大きさが異なります。');
@@ -380,7 +380,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(active)lastSelection=active;
     active=next;
     visual?.set(active);
-    const bounds=active?raster.takeBounds(active):null;
+    const bounds=knownBounds!==undefined?knownBounds:active?raster.takeBounds(active):null;
     selectionBounds=bounds;
     updateQuickPosition();
     callbacks.getSurface()?.restoreRectangleSelection(bounds);
@@ -880,7 +880,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     void updateNamed();};
   refresh();documentChanged();
   return {
-    active:()=>active,canRedo:()=>future.length>0,undoSelection,redoSelection,hasArea:()=>!!selectionBounds,
+    active:()=>active,activeBounds:()=>selectionBounds,canRedo:()=>future.length>0,undoSelection,redoSelection,hasArea:()=>!!selectionBounds,
     open:()=>{panel.open=true;if(!tool)arm(preferredShape);},
     stop:()=>{
       if(automatic){automatic=null;job++;pendingSelectionJob=0;visual?.set(active);}
@@ -894,7 +894,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     updateView:()=>{visual?.updateView();overlayPath();brushOverlayPath();updateQuickPosition();},
     refresh,
     clear:()=>{job++;publish(null);},
-    replaceActive:mask=>{job++;publish(mask);},
+    replaceActive:(mask,bounds)=>{job++;publish(mask,true,true,bounds);},
     shiftActive:(dx,dy)=>{if(active)publish(translateSelection(active,dx,dy));},
     exportNative:async()=>{
       const doc=source();if(!doc)return [];

@@ -20,6 +20,24 @@ export function rasterizeSelection(shape:SelectionShape,width:number,height:numb
   const x1=limit(Math.ceil(bounds.x+bounds.width)+1,0,width);
   const y1=limit(Math.ceil(bounds.y+bounds.height)+1,0,height);
   if(!Number.isFinite(x0+y0+x1+y1)||x0>=x1||y0>=y1)return {width,height,alpha:output};
+  if(shape.type==='rectangle'){
+    // The four coverage samples factor into two independent axes. All
+    // fully covered rows are identical, including their fractional edges.
+    const right=shape.x+shape.width,bottom=shape.y+shape.height;
+    let row=-1;
+    for(let y=y0;y<y1;y++){
+      const count=Number(y+.25>=shape.y&&y+.25<bottom)+Number(y+.75>=shape.y&&y+.75<bottom);
+      if(!count)continue;
+      const at=y*width;
+      if(count===2&&row>=0){output.copyWithin(at+x0,row+x0,row+x1);continue;}
+      if(count===2)row=at;
+      for(let x=x0;x<x1;x++){
+        const hits=Number(x+.25>=shape.x&&x+.25<right)+Number(x+.75>=shape.x&&x+.75<right);
+        output[at+x]=count*hits*255/4;
+      }
+    }
+    return {width,height,alpha:output};
+  }
   // Four subpixel samples as before. Intersect edges once per half-row.
   const hits:number[]=[],counts=new Uint8Array(width);
   for(let y=y0;y<y1;y++){
@@ -27,9 +45,7 @@ export function rasterizeSelection(shape:SelectionShape,width:number,height:numb
     for(const oy of [.25,.75]){
       const sy=y+oy;
       hits.length=0;
-      if(shape.type==='rectangle'){
-        if(sy>=shape.y&&sy<shape.y+shape.height)hits.push(shape.x,shape.x+shape.width);
-      }else if(shape.type==='ellipse'){
+      if(shape.type==='ellipse'){
         const rx=shape.width/2,ry=shape.height/2;
         if(rx<=0||ry<=0)continue;
         const v=((sy-shape.y-ry)/ry)**2;
@@ -80,11 +96,16 @@ export function fullSelection(width:number,height:number):MaskData{
 export function boundsOfSelection(mask:MaskData):Readonly<{x:number;y:number;width:number;height:number}>|null{
   const {width,height,alpha}=mask;
   let left=width,top=height,right=-1,bottom=-1;
+  const words=alpha.byteOffset%4===0?new Uint32Array(alpha.buffer,alpha.byteOffset,alpha.length>>>2):null;
   // Only scan inward to the first nonzero sample on each side. An
   // existing horizontal extent never needs to be measured again.
   for(let y=0;y<height;y++){
     const row=y*width;
     let x=0;
+    if(words){
+      while(x<width&&((row+x)&3)&&!alpha[row+x])x++;
+      if(!((row+x)&3))while(x+4<=width&&!words[(row+x)>>>2])x+=4;
+    }
     while(x<width&&!alpha[row+x])x++;
     if(x===width)continue;
     top=Math.min(top,y);bottom=y;left=Math.min(left,x);

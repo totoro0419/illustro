@@ -1,6 +1,7 @@
+import type {AffineDetails} from './affineDetails';
 import type {TransformJob,CachedTransformJob} from './worker';
 
-export function runTransform(job:TransformJob,signal?:AbortSignal){
+export function runTransform(job:TransformJob,signal?:AbortSignal,details?:AffineDetails){
   return new Promise<Uint8ClampedArray<ArrayBuffer>>((resolve,reject)=>{
     if(signal?.aborted){reject(signal.reason);return;}
     const worker=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
@@ -9,6 +10,7 @@ export function runTransform(job:TransformJob,signal?:AbortSignal){
     signal?.addEventListener('abort',abort,{once:true});
     worker.onmessage=({data})=>{
       close();
+      if(details){details.selection=data.selection;details.bounds=data.bounds;details.centers=data.centers;}
       if(data.error)reject(new Error(data.error));else resolve(data.pixels);
     };
     worker.onerror=event=>{
@@ -31,13 +33,14 @@ export function createTransformPreviewRunner(){
   let originalPreset:NonNullable<TransformJob['originalStroke']>['preset']|null=null;
   let queue:Promise<void>=Promise.resolve();
   let cancelCurrent:((reason:unknown)=>void)|null=null;
-  function run(job:TransformJob,signal?:AbortSignal){
+  function run(job:TransformJob,signal?:AbortSignal,details?:AffineDetails){
     const task=queue.then(()=>new Promise<Uint8ClampedArray<ArrayBuffer>>((resolve,reject)=>{
       if(disposed||signal?.aborted){reject(signal?.reason??Error('変形プレビューを終了しました。'));return;}
       const complete=()=>{worker.onmessage=null;worker.onerror=null;cancelCurrent=null;};
       cancelCurrent=reason=>{complete();reject(reason);};
       worker.onmessage=({data})=>{
         complete();
+        if(details){details.selection=data.selection;details.bounds=data.bounds;details.centers=data.centers;}
         if(disposed||signal?.aborted)reject(signal?.reason??Error('古いプレビューを取り消しました。'));
         else if(data.error)reject(new Error(data.error));
         else resolve(data.pixels as Uint8ClampedArray<ArrayBuffer>);
@@ -80,11 +83,11 @@ export function createTransformPreviewRunner(){
     cancelCurrent?.(Error('変形プレビューを終了しました。'));
     worker.terminate();source=null;selection=null;postPaint=undefined;originalPreset=null;
   }
-  function finish(job:TransformJob){
-    if(disposed||source!==job.pixels)return runTransform(job);
+  function finish(job:TransformJob,signal?:AbortSignal,details?:AffineDetails){
+    if(disposed||source!==job.pixels)return runTransform(job,signal,details);
     // Reset preview-only brush passes and protection explicitly. The
     // document applies post-paint once after receiving the full-sized result.
-    return run({...job,showProtection:false,postPaint:[]});
+    return run({...job,showProtection:false,postPaint:[]},signal,details);
   }
   return {run,dispose,finish};
 }

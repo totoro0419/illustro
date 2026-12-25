@@ -340,24 +340,47 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
       for(let i=right;i<last;i+=4)if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;
     }
   }
-  // Pure movement has separable coordinates. Reuse horizontal samples on
-  // every row and avoid temporary pixel tuples, including subpixel drags.
-  if(selection&&sx===1&&sy===1&&t.mode==='affine'&&t.sx===1&&t.sy===1&&!t.angle&&!t.shear&&
-     (t.interpolation!=='area'||[t.cx*2,t.cy*2,t.dx,t.dy].every(v=>Number.isSafeInteger(v)&&Math.abs(v)<2**30))){
+  // Reuse horizontal samples for axis-aligned transforms. For rotation
+  // retain the inverse mapping's exact rounding order, without pixel tuples.
+  const aligned=!t.angle&&!t.shear;
+  if(selection&&sx===1&&sy===1&&t.mode==='affine'&&
+     (t.interpolation!=='area'||aligned&&t.sx===1&&t.sy===1&&
+       [t.cx*2,t.cy*2,t.dx,t.dy].every(v=>Number.isSafeInteger(v)&&Math.abs(v)<2**30))){
     const mask=selection.alpha,nearest=t.interpolation==='nearest';
     const left=new Int32Array(width),weight=new Float64Array(width);
     const offset=nearest?0:.5;
-    for(let x=0;x<width;x++){
+    if(aligned)for(let x=0;x<width;x++){
       const u=inverse(x+.5,.5).x,lo=Math.floor(u-offset);
       left[x]=lo>=-1&&lo<width?lo:-2;
       weight[x]=nearest?0:u-lo-.5;
     }
     for(let y=0;y<height;y++){
-      const v=inverse(.5,y+.5).y,top=Math.floor(v-offset),fy=nearest?0:v-top-.5;
+      const v=inverse(.5,y+.5).y;
+      let top=Math.floor(v-offset),fy=nearest?0:v-top-.5;
       const band=bands?.[y>>5],end=band?.end??width;
       for(let x=band?.start??0;x<end;x++){
-        const p=y*width+x,i=p*4,l=left[x]!,fx=weight[x]!;
+        const p=y*width+x,i=p*4;
+        let l=left[x]!,fx=weight[x]!;
+        if(!aligned){
+          const sample=inverse(x+.5,y+.5);
+          l=Math.floor(sample.x-offset);top=Math.floor(sample.y-offset);
+          fx=nearest?0:sample.x-l-.5;fy=nearest?0:sample.y-top-.5;
+          if(l>=width||l< -1)l=-2;
+        }
         const a=top*width+l,b=a+1,c=a+width,d=c+1;
+        // Transparent holes and opaque interiors need no four-way blend.
+        if(l>=0&&top>=0&&top<height&&(!fx||l+1<width)&&(!fy||top+1<height)){
+          const full=mask[a]===255&&(!fx||mask[b]===255)&&(!fy||mask[c]===255)&&(!fx||!fy||mask[d]===255);
+          if(full&&source[a*4+3]===255&&(!fx||source[b*4+3]===255)&&(!fy||source[c*4+3]===255)&&(!fx||!fy||source[d*4+3]===255)){
+            for(let k=0;k<3;k++){
+              const upper=source[a*4+k]!*(1-fx)+(fx?source[b*4+k]!*fx:0);
+              const lower=fy?source[c*4+k]!*(1-fx)+(fx?source[d*4+k]!*fx:0):0;
+              out[i+k]=upper*(1-fy)+lower*fy;
+            }
+            out[i+3]=255;
+            continue;
+          }
+        }
         const aa=l>=0&&top>=0&&top<height?source[a*4+3]!/255*(mask[a]!/255):0;
         const ab=fx&&l>=-1&&l+1<width&&top>=0&&top<height?source[b*4+3]!/255*(mask[b]!/255):0;
         const ac=fy&&l>=0&&top>=-1&&top+1<height?source[c*4+3]!/255*(mask[c]!/255):0;

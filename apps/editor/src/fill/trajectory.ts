@@ -105,14 +105,18 @@ export function snapshotInk(ink:Bytes,shown:Bytes,width:number,height:number,pat
 }
 
 export async function transformInk(doc:CoreDocument,layer:LayerNode,revision:RevisionId,input:Uint8Array,
- shown:Bytes,settings:TransformJob['settings']|null,selection:TransformJob['selection'],post:TransformJob['postPaint']=[]){
+ shown:Bytes,settings:TransformJob['settings']|null,selection:TransformJob['selection'],post:TransformJob['postPaint']=[],transformedCenters?:Uint32Array){
  const {width,height}=doc.revision(revision).root,state=layer.fillInk;
  const ink=await linePixels(doc,layer,input,revision);
- let path=centers(doc,layer,ink,revision);
- if(!state&&!path.length&&ink===input)return null;
+ let path=transformedCenters?Array.from(transformedCenters):centers(doc,layer,ink,revision);
+ if(!state&&!path.length&&ink===input&&!transformedCenters)return null;
  const transform=(pixels:Uint8Array)=>settings?runTransform({pixels,width,height,settings,selection,outputWidth:width,outputHeight:height}):pixels;
  // Apply the same inverse mapping, selection and interpolation as the artwork,
  // including nonlinear warps. Do not join separated pieces of a selection.
+ if(transformedCenters){
+  const result=ink===input?shown:await replayBrushPasses(post,width,height,view(await transform(ink)));
+  return snapshotInk(result,shown,width,height,path,state);
+ }
  if(path.length&&settings&&!selection&&settings.mode==='affine'&&settings.sx===1&&settings.sy===1&&
    !settings.angle&&!settings.shear&&Number.isInteger(settings.dx)&&Number.isInteger(settings.dy)){
   const moved:number[]=[];
