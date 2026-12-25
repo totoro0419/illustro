@@ -105,12 +105,13 @@ export function snapshotInk(ink:Bytes,shown:Bytes,width:number,height:number,pat
 }
 
 export async function transformInk(doc:CoreDocument,layer:LayerNode,revision:RevisionId,input:Uint8Array,
- shown:Bytes,settings:TransformJob['settings']|null,selection:TransformJob['selection'],post:TransformJob['postPaint']=[],transformedCenters?:Uint32Array){
+ shown:Bytes,settings:TransformJob['settings']|null,selection:TransformJob['selection'],post:TransformJob['postPaint']=[],transformedCenters?:Uint32Array,signal?:AbortSignal){
  const {width,height}=doc.revision(revision).root,state=layer.fillInk;
  const ink=await linePixels(doc,layer,input,revision);
+ signal?.throwIfAborted();
  let path=transformedCenters?Array.from(transformedCenters):centers(doc,layer,ink,revision);
  if(!state&&!path.length&&ink===input&&!transformedCenters)return null;
- const transform=(pixels:Uint8Array)=>settings?runTransform({pixels,width,height,settings,selection,outputWidth:width,outputHeight:height}):pixels;
+ const transform=(pixels:Uint8Array)=>settings?runTransform({pixels,width,height,settings,selection,outputWidth:width,outputHeight:height},signal):pixels;
  // Apply the same inverse mapping, selection and interpolation as the artwork,
  // including nonlinear warps. Do not join separated pieces of a selection.
  if(transformedCenters){

@@ -1340,6 +1340,11 @@ export class BrushSurface{
   // evaluator on transparent tiles for a simple top layer. Never write
   // the speculative image to the document, history or persistence.
   private waitingTiles=new Set<HTMLCanvasElement>();
+  private pendingTransform?:{ready:Promise<boolean>;sample?:((x:number,y:number)=>number)|undefined};
+  holdInkForTransform(ready:Promise<boolean>,sample?:((x:number,y:number)=>number)){
+    const entry=this.pendingTransform={ready,sample};
+    void ready.finally(()=>{if(this.pendingTransform===entry)delete this.pendingTransform;});
+  }
   private waitingPreview(e:PointerEvent){
     const root=this.controller.document.root,layer=this.controller.selectedLayer,preset=this.preset;
     if(!this.view||!preset||preset.blend!=='normal'||penEraserInput(e,this.barrelErases)||
@@ -1347,6 +1352,7 @@ export class BrushSurface{
       layer.blend||layer.vectorMask?.enabled||root.clippingSource(layer.id)||root.groupsForLayer(layer.id).length||
       root.rootLayerIds.at(-1)!==layer.id||!root.isLayerVisible(layer.id)||root.isLayerContentLocked(layer.id)||
       this.artworkGuides.length||this.activeGuide||this.symmetry.mode!=='off')return;
+    const sample=this.pendingTransform?.sample;
     const {width,height}=root,mask=this.selectionMask(),{context,strokePreset}=this.strokeOptions(e,preset,width,height);
     const sequence=(this.session as unknown as {seedSequence?:number}).seedSequence;
     if(sequence===undefined)return;
@@ -1370,8 +1376,11 @@ export class BrushSurface{
           if(!render){if(canvas)remove(canvas);canvases.delete(key);continue;}
           const [x=0,y=0]=key.split(',').map(n=>Number(n)*TILE);
           const w=Math.min(TILE,width-x),h=Math.min(TILE,height-y);
-          const alpha=mask?new Uint8Array(TILE*TILE):undefined;
-          if(mask&&alpha){
+          const alpha=mask||sample?new Uint8Array(TILE*TILE):undefined;
+          if(sample&&alpha){
+            for(let row=0;row<h;row++)for(let col=0;col<w;col++)alpha[row*TILE+col]=sample(x+col,y+row);
+            if(!alpha.some(Boolean))continue;
+          }else if(mask&&alpha){
             for(let row=0;row<h;row++){
               const offset=(y+row)*width+x;
               alpha.set(mask.alpha.subarray(offset,offset+w),row*TILE);
@@ -1415,7 +1424,8 @@ export class BrushSurface{
   private deferredEvents=0;
   private maskedCommit:Promise<void>|null=null;
   private deferBrushInput(e:PointerEvent,ordered=false){
-    if(this.deferredInput||this.replaying||this.inputBarrier||this.historySyncing&&!this.maskedCommit)return;
+    const transform=this.pendingTransform;
+    if(this.deferredInput||this.replaying||!transform&&(this.inputBarrier||this.historySyncing&&!this.maskedCommit))return;
     // Bound admission BEFORE taking capture. An admitted trace is replayed
     // intact, including its real release or cancellation and coalesced points.
     if(this.deferredCount>=64||this.deferredEvents>=50000){
@@ -1434,6 +1444,7 @@ export class BrushSurface{
     this.deferredCount++;
     this.deferredEvents++;
     const ready=this.deferredTail.then(async()=>{
+      if(transform&&!await transform.ready)throw Error('変形に失敗したため、保留中の線を適用できませんでした。');
       if(gesture)await this.settleSubmitted();
       else await this.settlePaint();
       if(ordered){
@@ -1589,6 +1600,9 @@ export class BrushSurface{
       if(!this.replaying)this.inputViewport.setPointerCapture(e.pointerId);
       this.updateEditStrokeOutline();
       return;
+    }
+    if(this.pendingTransform&&!this.replaying&&e.button===0){
+      this.deferBrushInput(e,true);return;
     }
     if(this.paintPending){this.deferBrushInput(e);return;}
     const blocked=this.brushBlockedReason();

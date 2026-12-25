@@ -23,3 +23,24 @@ it('preserves center coverage, soft edges and the general rotation sampler',()=>
     expect(moveSelection(mask,t,{x:0,y:0,width,height})).toEqual(moveSelection(mask,t));
   }
 });
+
+it('matches the reference sampler at full coverage, including transparent RGB and clipped edges',()=>{
+  const width=61,height=43,mask={width,height,alpha:new Uint8Array(width*height).fill(255)};
+  const pixels=Uint8Array.from({length:width*height*4},(_,i)=>i%13===0?0:i*41%256);
+  for(const angle of [90,180,-30,41.25])for(const sx of [1,-1,.89]){
+    const t={...initialTransform,angle,cx:width/2,cy:height/2,sx,dx:3};
+    const ref=transformRaster(pixels,width,height,{...t,mode:'perspective'},mask);
+    const result=transformRaster(pixels,width,height,t,mask);
+    expect(result.every((v,i)=>v===ref[i])).toBe(true);
+  }
+});
+
+it('keeps exact full-mask edges with reversed, clipped and rotated axes',()=>{
+  const width=203,height=112,mask={width,height,alpha:new Uint8Array(width*height).fill(255)};
+  for(const angle of [0,30,90,180,-90,42.5])for(const sx of [1,-1,.73]){
+    const t={...initialTransform,angle,cx:width/2,cy:height/2,sx,sy:-1,dx:32,dy:-9.5};
+    const ref=moveSelection(mask,{...t,mode:'perspective'});
+    const result=moveSelection(mask,t,{x:0,y:0,width,height});
+    expect(result.alpha.every((v,i)=>v===ref.alpha[i])).toBe(true);
+  }
+});

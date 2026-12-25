@@ -1,6 +1,6 @@
-import {inverseTransform,type Transform} from './geometry';
+import {fullCoverage,inverseTransform,type Transform} from './geometry';
 import type {boundsOfSelection,MaskData} from '../selection/mask';
-export type AffineDetails={selection?:MaskData;bounds?:ReturnType<typeof boundsOfSelection>;centers?:Uint32Array};
+export type AffineDetails={signal?:AbortSignal;steps?:readonly import('@illustro/core').AffineStep[];selection?:MaskData;bounds?:ReturnType<typeof boundsOfSelection>;centers?:Uint32Array};
 export function moveSelection(mask:MaskData,settings:Transform,bounds?:{x:number;y:number;width:number;height:number}){
   const {width,height}=mask,alpha=new Uint8Array(width*height);
   const inverse=inverseTransform(settings,width,height);
@@ -16,6 +16,31 @@ export function moveSelection(mask:MaskData,settings:Transform,bounds?:{x:number
     }
     left=Math.max(0,Math.floor(Math.min(...xs))-1);right=Math.min(width,Math.ceil(Math.max(...xs))+1);
     top=Math.max(0,Math.floor(Math.min(...ys))-1);bottom=Math.min(height,Math.ceil(Math.max(...ys))+1);
+  }
+  if(settings.mode==='affine'&&!settings.shear&&width>=128&&fullCoverage(mask)){
+    // Along a scanline each inverse coordinate is monotonic. Intersect
+    // their in-bounds intervals using the exact same pixel-center test.
+    // This also handles reflections and floating-point ties at the edges.
+    for(let y=top;y<bottom;y++){
+      let lo=left,hi=right;
+      const first=(axis:'x'|'y',limit:number,rising:boolean)=>{
+        let a=lo,b=hi;
+        while(a<b){
+          const x=(a+b)>>>1;
+          if((inverse(x+.5,y+.5)[axis]<limit)===rising)a=x+1;
+          else b=x;
+        }
+        return a;
+      };
+      const start=inverse(lo+.5,y+.5),end=inverse(hi-.5,y+.5);
+      const rx=start.x<=end.x,ry=start.y<=end.y;
+      lo=first('x',rx?0:width,rx);
+      hi=first('x',rx?width:0,rx);
+      lo=first('y',ry?0:height,ry);
+      hi=first('y',ry?height:0,ry);
+      if(hi>lo)alpha.fill(255,y*width+lo,y*width+hi);
+    }
+    return {width,height,alpha};
   }
   for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
     const p=inverse(x+.5,y+.5);

@@ -84,7 +84,7 @@ export function createTransformPreviewRunner(){
     worker.terminate();source=null;selection=null;postPaint=undefined;originalPreset=null;
   }
   function finish(job:TransformJob,signal?:AbortSignal,details?:AffineDetails){
-    if(disposed||source!==job.pixels)return runTransform(job,signal,details);
+    if(disposed)return runTransform(job,signal,details);
     // Reset preview-only brush passes and protection explicitly. The
     // document applies post-paint once after receiving the full-sized result.
     return run({...job,showProtection:false,postPaint:[]},signal,details);

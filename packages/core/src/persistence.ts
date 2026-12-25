@@ -9,6 +9,7 @@ import {validateLayerMask,type LayerMask} from './layerMask';
 import type {LayerComp} from './layerComps';
 import {EMPTY_LAYER_GROUPS,type LayerGroup} from './layerGroups';
 import {operationKeyText,type BlockId,type DocumentId,type IdFactory,type LayerId,type OperationKey,type RasterSurfaceId,type ResourceId,type RevisionId,type TransactionId,type WriterEpochId} from './ids';
+import {affinePredecessors} from './history';
 import type {Command,CommitStamp,Revision,RevisionHistoryState,SemanticOperation} from './history';
 import type {PersistenceHandoff} from './recovery';
 import {DocumentRoot,parseLayerColorTag,validateDocumentInfo,type DocumentInfo,type LayerNode} from './model';
@@ -129,9 +130,10 @@ export function parseCoreSnapshot(value:unknown,blockPayloads:ReadonlyMap<string
   if(redoIds!==undefined&&(!Array.isArray(redoIds)||redoIds.length>revisions.length))throw new Error('invalid redo history');
   const redo=(redoIds??[]).map(value=>uuid(value,'redo revision') as RevisionId);
   const revisionsById=new Map(revisions.map(revision=>[revision.id,revision]));
+  const affineParents=affinePredecessors(revisionsById);
   let parent=snapshotRevisionId;
   for(const id of [...redo].reverse()){
-    if(revisionsById.get(id)?.parentIds[0]!==parent)throw new Error('redo history is not a continuation');
+    if((affineParents.get(id)??revisionsById.get(id)?.parentIds[0])!==parent)throw new Error('redo history is not a continuation');
     parent=id;
   }
   const history=Object.freeze({revisions:Object.freeze(revisions),head:snapshotRevisionId,redoIds:Object.freeze(redo)}) as RevisionHistoryState<DocumentRoot>;

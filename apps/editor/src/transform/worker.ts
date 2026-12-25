@@ -1,6 +1,6 @@
 import {moveSelection,transformCenters} from './affineDetails';
 import {parallelAffine} from './parallelAffine';
-import {transformRaster,type Transform} from './geometry';
+import {fullCoverage,transformRaster,type Transform} from './geometry';
 import {renderPostPaintPreview} from './postPaintPreview';
 import {renderOriginalStrokePreview,type OriginalPreviewStroke} from './originalStrokePreview';
 import type {FoundationPreset} from '@illustro/brush-rt';
@@ -37,8 +37,15 @@ self.onmessage=async ({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
     if(!pixels)throw Error('変形する元画像がありません。');
     const {width,height,settings,outputWidth,outputHeight}=data;
     const selection=cached?cachedSelection:(data.selection??null);
-    const parallel=!selection&&width===outputWidth&&height===outputHeight
-      ?await parallelAffine(pixels,width,height,settings):null;
+    // A full mask contributes no stationary pixels. Quarter turns are
+    // faster in the packed copy loop and do not need extra worker copies.
+    const parallel=width===outputWidth&&height===outputHeight&&(!selection||
+      settings.mode==='affine'&&settings.interpolation==='bilinear'&&width*height>=3_000_000&&
+      settings.angle%90!==0&&fullCoverage(selection))
+      ?parallelAffine(pixels,width,height,settings):null;
+    // Compute ink and the selection while the four crops are rendering.
+    const moved=data.moveBounds&&selection?moveSelection(selection,settings,data.moveBounds):undefined;
+    const centers=data.path?transformCenters(data.path,selection,width,height,settings):undefined;
     let base:Uint8ClampedArray|undefined;
     if(cached&&!selection&&settings.mode==='liquify'&&(outputWidth<width||outputHeight<height)&&outputWidth*outputHeight<=600000){
       const key=[width,height,outputWidth,outputHeight,settings.interpolation].join('/');
@@ -46,7 +53,7 @@ self.onmessage=async ({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
         {...settings,liquify:[]},null,outputWidth,outputHeight)};
       base=background.pixels;
     }
-    const result=parallel??transformRaster(pixels,width,height,settings,selection,outputWidth,outputHeight,data.showProtection,base);
+    const result=(await parallel)??transformRaster(pixels,width,height,settings,selection,outputWidth,outputHeight,data.showProtection,base);
     // Post-transform strokes belong in the destination coordinates. They are
     // not transformed again, matching the final commit path in main.ts.
     const passes=cached?cachedPostPaint:data.postPaint??[];
@@ -57,8 +64,6 @@ self.onmessage=async ({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
       cachedOriginalPreset=preset;
       composed=renderOriginalStrokePreview(composed,width,height,outputWidth,outputHeight,{...data.originalStroke,preset});
     }
-    const moved=data.moveBounds&&selection?moveSelection(selection,settings,data.moveBounds):undefined;
-    const centers=data.path?transformCenters(data.path,selection,width,height,settings):undefined;
     const transfers:Transferable[]=[composed.buffer as ArrayBuffer];
     if(moved)transfers.push(moved.alpha.buffer as ArrayBuffer);
     if(centers)transfers.push(centers.buffer as ArrayBuffer);

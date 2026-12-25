@@ -292,10 +292,19 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   meshTools.append(pointMode,pointLabel,lockLabel,labelX,labelY,colsLabel,rowsLabel,addPoint,removePoint);
 
   let directCommit=false,session=0;
-  // Only poses wait in the queue. The immutable source and its worker stay
-  // alive, and every release still has its own undo revision.
+  // Keep the immutable source and released coordinates. An interrupted
+  // render only needs a separate image if Undo visits that pose.
   let streaming=false;
   const releases:Transform[]=[];
+  let computing:AbortController|undefined;
+  const interrupt=()=>{
+    if(!computing)return;
+    computing.abort();
+    // A synchronous pixel loop cannot observe a posted cancel message.
+    // Terminate just the superseded worker, keeping the live overlay.
+    previewRunner?.dispose();previewRunner=null;
+    computing=undefined;
+  };
   const afterCommit:Array<()=>void>=[];
   let moving:ReturnType<typeof dragPreview>|null=null;
   let prepared:ReturnType<typeof dragPreview>|null=null;
@@ -318,6 +327,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   }
   function dragTransform(next:Transform,finish:boolean){
     if((busy&&!streaming)||!source?.valid())return;
+    if(streaming)interrupt();
     if(next.mode==='affine'&&!compare.checked&&!source.postPaint?.length){
       latestPose=null;++previewId;previewAbort?.abort();
       if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
@@ -735,16 +745,32 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       releases.push(choice);
       try{
         while(releases.length){
-          const pose=releases.shift()!;
-          const path=pose.interpolation==='area'?undefined:await current.lineCenters?.();
-          const details:AffineDetails={};
-          const pixels=await (previewRunner?.finish??runTransform)({pixels:current.pixels,width:current.width,height:current.height,
-            settings:pose,selection:current.selection,outputWidth:current.width,outputHeight:current.height,
-            ...(path?.length?{path}:{}),...(current.selection?{moveBounds:current.bounds}:{})},undefined,details);
-          if(!current.valid()||source!==current)throw Error('計算中に作品が変更されました。');
-          await current.apply(pose,pixels,undefined,details);
-          if(!current.valid()||source!==current)throw Error('変形中に編集対象が変更されました。');
-          current.initial=pose;
+          // Do not send an image while the next gesture is still moving.
+          // A canceled gesture leaves the last released pose in place.
+          await new Promise<void>(resolve=>setTimeout(resolve,32));
+          if(!current.valid()||source!==current)throw Error('変形対象が変わりました。');
+          if(current.drawing.inputActive)continue;
+          const count=releases.length,pose=releases[count-1]!;
+          const request=computing=new AbortController(),signal=request.signal;
+          const details:AffineDetails={signal};
+          try{
+            const path=pose.interpolation==='area'?undefined:await current.lineCenters?.();
+            if(signal.aborted)continue;
+            previewRunner??=createTransformPreviewRunner();
+            const pixels=await previewRunner.finish({pixels:current.pixels,width:current.width,height:current.height,
+              settings:pose,selection:current.selection,outputWidth:current.width,outputHeight:current.height,
+              ...(path?.length?{path}:{}),...(current.selection?{moveBounds:current.bounds}:{})},signal,details);
+            if(signal.aborted)continue;
+            if(!current.valid()||source!==current)throw Error('計算中に作品が変更されました。');
+            if(count>1)details.steps=Object.freeze(releases.slice(0,count-1).map(
+              ({dx,dy,sx,sy,angle,shear,cx,cy,interpolation})=>Object.freeze({dx,dy,sx,sy,angle,shear,cx,cy,interpolation})));
+            await current.apply(pose,pixels,undefined,details);
+            if(!current.valid()||source!==current)throw Error('変形中に編集対象が変更されました。');
+            releases.splice(0,count);
+            current.initial=pose;
+          }catch(error){
+            if(!signal.aborted||error!==signal.reason)throw error;
+          }finally{if(computing===request)computing=undefined;}
         }
         undo=[];redo=[];
         if(!current.drawing.inputActive){
@@ -752,6 +778,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
           if(moving){current.drawing.showMovingFrame(null);prepared=moving;moving=null;}
         }
         status.textContent='変形を適用しました。';
+        if(!editingHandles)reset(status.textContent);
         for(const action of afterCommit)queueMicrotask(action);
       }finally{
         afterCommit.length=0;
@@ -996,13 +1023,32 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   sync();
   return {
     isBusy:()=>busy,
-    hasMorePoses:()=>streaming&&releases.length>0,
+    publishing:()=>{computing=undefined;},
+    prepareInk:(ready:Promise<void>)=>{
+      if(!streaming||!source?.valid()||!editingHandles||afterCommit.length)return false;
+      const current=source,mask=current.selection;
+      const inverse=inverseTransform(settings,current.width,current.height);
+      let applied=false;
+      afterCommit.push(()=>{applied=true;});
+      current.drawing.holdInkForTransform(ready.then(()=>applied),mask?(x,y)=>{
+        const p=inverse(x+.5,y+.5);
+        return p.x>=0&&p.y>=0&&p.x<mask.width&&p.y<mask.height
+          ?mask.alpha[Math.floor(p.y)*mask.width+Math.floor(p.x)]!:0;
+      }:undefined);
+      return true;
+    },
     afterTransform:(action:()=>void)=>{
       if(!streaming)return false;
       afterCommit.push(action);return true;
     },
     invalidate:()=>{session++;if(source&&!busy)reset('変形の編集を終了しました。');},
-    leave:()=>{session++;stopGesture();},
+    leave:()=>{
+      session++;
+      if(!streaming){stopGesture();return;}
+      // The pen owns the pointer immediately, but the last transform frame
+      // stays visible until the new base image is installed.
+      releaseGesture?.();releaseGesture=undefined;ownedGesture=null;editingHandles=false;
+    },
     open:(selected:boolean,move:boolean)=>{
       panel.open=true;
       if(busy)return;

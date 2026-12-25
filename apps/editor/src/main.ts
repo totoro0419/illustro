@@ -93,6 +93,7 @@ import {runTransform} from './transform/run';
 import {replayBrushPasses} from './selection/brush';
 import {digestLayerMask,readSelectionMask,transformLinkedMask} from './transform/mask';
 import {moveSelection} from './transform/affineDetails';
+import {affineRun} from '@illustro/core';
 import {cornerMode,initialTransform,meshMode,type Transform} from './transform/geometry';
 import {alphaBounds} from './transform/quadrilateral';
 import {boundsOfSelection,fullSelection,invertSelection} from './selection/mask';
@@ -3693,10 +3694,69 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
     throw new Error('Undo / Redoを反映できなかったため、直前の状態へ戻しました。'+String(error));
   }
 }
+// A burst stores only its final raster. On crossing an unrendered release,
+// rebuild that one pose from the same frozen source, never from a rotated
+// result. The resulting sibling revision is reused by subsequent Undo/Redo.
+const affineNavigation:HistoryDirection[]=[];
+let expandingAffine=false;
+function deferredPose(){
+  const doc=controller.document,revision=doc.currentRevision,run=affineRun(revision);
+  if(!run||!doc.canUndo||doc.previousHistoryId!==revision.parentIds[0])return;
+  const final='steps' in run?revision.id:run.final;
+  const record=affineRun(doc.revision(final));
+  if(!record||!('steps' in record))return;
+  const index=('steps' in run?run.steps.length:run.index)-1;
+  if(index<0)return;
+  const id=revision.command?.operations[0]?.targetEntityIds[0],step=record.steps[index];
+  if(!id||!step)return;
+  return {doc,revision,final,index,id,step};
+}
+async function restoreAffinePose(request:NonNullable<ReturnType<typeof deferredPose>>){
+  const {doc,revision,final,index,id,step}=request;
+  if(historyPending)await historyNavigation!.barrier();
+  if(doc!==controller.document||doc.head!==revision.id||!surface)throw Error('履歴の位置が変わりました。');
+  transformPanel?.invalidate();
+  await withClipboardAccess(async drawing=>{
+    const layer=doc.root.getLayer(id),saved=layer.deformation;
+    if(saved?.mode!=='affine'||saved.linkedMask||saved.postPaint?.length)throw Error('変形の履歴を復元できません。');
+    const {interpolation,dx,dy,sx,sy,angle,shear,cx,cy}=step;
+    const affine={dx,dy,sx,sy,angle,shear,cx,cy};
+    const settings={...initialTransform,...affine,interpolation};
+    const {width,height}=doc.root;
+    const original=doc.revision(saved.sourceRevision).root.getLayer(saved.sourceLayerId??id);
+    const selection=saved.selection?readSelectionMask(saved.selection,width,height):null;
+    const input=await originalTransformPixels(doc,original,saved.sourceRevision);
+    const details:import('./transform/affineDetails').AffineDetails={};
+    const path=interpolation==='area'?undefined:Uint32Array.from(centers(doc,original,
+      await linePixels(doc,original,input,saved.sourceRevision),saved.sourceRevision));
+    const pixels=await runTransform({pixels:input,width,height,settings,selection,outputWidth:width,outputHeight:height,
+      ...(selection?{moveBounds:saved.bounds}:{}),...(path?.length?{path}:{})},undefined,details);
+    const ink=await transformInk(doc,original,saved.sourceRevision,input,pixels,settings,selection,[],details.centers);
+    if(doc!==controller.document||surface!==drawing||doc.head!==revision.id)throw Error('履歴の位置が変わりました。');
+    const tx=doc.beginAdjustment(revision.id,revision.command!.label);
+    const deformation={...saved,interpolation,affine};
+    if(saved.sourceRevision===tx.baseRevision)tx.replaceLayerRaster(id,pixels,undefined,undefined,deformation);
+    else tx.replaceLayerDeformation(id,pixels,deformation);
+    tx.setAffineRun(Object.freeze({final,next:revision.id,index}));
+    if(ink)tx.setFillInk(id,ink);
+    controller.lastPersistenceHandoff=tx.commit().persistence;
+    const pair=selectionMoves.get(revision.id),moved=details.selection;
+    if(pair&&moved){
+      const ref=new WeakRef(moved);
+      selectionMoves.set(doc.head,{before:pair.before,after:ref});
+      selectionMoves.set(revision.id,{before:ref,after:pair.after});
+      if(c06Selection?.active()===pair.after.deref())c06Selection?.replaceActive(moved,details.bounds);
+    }
+    undoCount++;
+    return 'edit';
+  });
+  byId('status').textContent='前の変形に戻しました。';
+}
 const afterPaintHistory:HistoryDirection[]=[];
 function performHistory(direction:HistoryDirection){
   // Touch and keyboard shortcuts bypass the click navigation barrier.
   // Wait for this gesture's history entry, never undo an earlier edit.
+  if(expandingAffine){affineNavigation.push(direction);return 'accepted';}
   if(transformPanel?.afterTransform(()=>performHistory(direction)))return 'accepted';
   if(!documentReady||!surface||geometryBusy)return 'not-ready';if(surface.inputActive&&!historyPending)return 'active-input';
   if(surface.paintPending){
@@ -3714,6 +3774,19 @@ function performHistory(direction:HistoryDirection){
   if(hasDraftPreview()){
     if(direction==='redo'||!cancelDraftPreview())return 'no-target';
     byId('status').textContent='プレビューを取り消しました。';updateHistoryButtons();return 'accepted';
+  }
+  const step=direction==='undo'?deferredPose():undefined;
+  if(step){
+    expandingAffine=true;
+    void restoreAffinePose(step).catch(error=>{
+      affineNavigation.length=0;
+      byId('status').textContent='変形を復元できませんでした。'+String(error);
+    }).finally(()=>{
+      expandingAffine=false;
+      if(controller.document===step.doc)for(const d of affineNavigation.splice(0))performHistory(d);
+      else affineNavigation.length=0;
+    });
+    return 'accepted';
   }
   const available=historyPending||(direction==='undo'?surface.canUndo:surface.canRedo);if(!available)return 'no-target';
   if(surface.navigatePending(direction)){if(direction==='undo')undoCount++;else redoCount++;byId('status').textContent=direction==='undo'?'線を取り消しました。':'取り消した線をやり直します。';updateHistoryButtons();updatePersistenceDisplay();updateQa();return 'accepted';}
@@ -4138,7 +4211,12 @@ byId<HTMLInputElement>('force').onchange=e=>{if(!applyBrushChange(p=>{if(p.force
 }
 byId('erase').onclick=()=>selectPreset(lastEraserPresetId);byId('paint').onclick=()=>penWet?chooseLibraryBrush(penWet):selectPreset(lastBrushPresetId);
 byId('switchDrawingTool').onclick=()=>byId(lastDrawingTool==='eraser'?'paint':'erase').click();
-installWorkspaceControls();installEditSessions();document.addEventListener('illustro-draft-change',updateHistoryButtons);
+installWorkspaceControls();
+installEditSessions((id,ready)=>{
+  if(id==='paint'&&penWet||!surface||surface.inputActive||historyPending||geometryBusy)return false;
+  return transformPanel?.prepareInk(ready)??false;
+});
+document.addEventListener('illustro-draft-change',updateHistoryButtons);
 function toggleSelectionMode(){
  if(!surface||!documentReady)return;
  if(selectedTool==='eyedropper')restoreDrawingTool();
@@ -6262,12 +6340,15 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
       const moved=selection&&activeSelection&&(target==='selected'||saved?.selection&&selectionMoves.get(head)?.after.deref()===activeSelection)
         ?details?.selection??moveSelection(selection,settings,saved?undefined:bounds):null;
       const pixels=saved?.postPaint?.length?await replayBrushPasses(saved.postPaint,width,height,new Uint8Array(result)):result;
-      const movedInk=floating?null:await transformInk(artwork,original,sourceRevision,inputRaster,pixels,settings,selection,saved?.postPaint,details?.centers);
+      const movedInk=floating?null:await transformInk(artwork,original,sourceRevision,inputRaster,pixels,settings,selection,saved?.postPaint,details?.centers,details?.signal);
       // A new drag can already be underway when the previous image arrives.
       // Never replace the pointer owner or commit against another document.
-      while(continuousAffine&&drawing.inputActive&&valid())await new Promise<void>(resolve=>setTimeout(resolve,12));
+      while(continuousAffine&&drawing.inputActive&&valid()&&!details?.signal?.aborted)await new Promise<void>(resolve=>setTimeout(resolve,12));
+      details?.signal?.throwIfAborted();
       await withClipboardAccess(async()=>{
         if(!valid())throw Error('作品が変更されました。');
+        details?.signal?.throwIfAborted();
+        if(details?.signal)transformPanel?.publishing();
         const previousHead=artwork.head;
         const previousSelection=stamp.selection;
         const tx=artwork.begin(target==='selected'?'選択した絵を変形':'レイヤーを変形');
@@ -6275,11 +6356,12 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         else if(rebase)tx.replaceLayerRaster(layer.id,pixels,undefined,undefined,deformation);
         else if(deformation)tx.replaceLayerDeformation(layer.id,pixels,deformation);
         else tx.replaceLayerRaster(layer.id,pixels);
+        if(details?.steps)tx.setAffineRun(Object.freeze({steps:details.steps}));
         if(mask)tx.setVectorLayerMask(layer.id,mask);
         if(movedInk)tx.setFillInk(layer.id,movedInk);
         if(editedOriginal)tx.replaceDeformationOriginal(layer.id,editedOriginal,original.vectorMask??null);
         controller.lastPersistenceHandoff=tx.commit().persistence;
-        if(!transformPanel?.hasMorePoses())drawing.prepareTransformCommit();
+        drawing.prepareTransformCommit();
         if(priorRaster&&previousHead===committedHead&&!mask&&!editedOriginal&&pixels instanceof Uint8ClampedArray){
           const delta=fillTiles(priorRaster,pixels,width,height);
           if(delta)drawing.rememberRasterChange(previousHead,artwork.head,layer.surface.descriptor.surfaceId,delta);

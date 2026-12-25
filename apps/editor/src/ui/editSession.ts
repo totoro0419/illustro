@@ -34,7 +34,7 @@ export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,stat
  };
  return {mark,cancel,finish,finishDrag,dirty:()=>dirty};
 }
-export function installEditSessions(){
+export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>boolean){
  const bar=document.createElement('div');
  bar.id='draftChoice';bar.hidden=true;bar.setAttribute('role','group');bar.ariaLabel='プレビューの操作';
  const hint=document.createElement('span'),apply=document.createElement('button'),cancel=document.createElement('button');
@@ -64,6 +64,7 @@ export function installEditSessions(){
      hint.textContent=queued?'適用か取消で切替':'先に適用か取消を選択';
      return;
    }
+   if(finishing&&target.matches('#paint,#erase')&&acceptInk?.(target.id,finishing))return;
    event.preventDefault();event.stopImmediatePropagation();
    if(finishing){
      void finishing.then(()=>{if(!current&&target.isConnected)target.click();});

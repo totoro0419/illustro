@@ -261,12 +261,69 @@ function affineRows(source:Uint8Array,w:number,h:number,inverse:(x:number,y:numb
   });
 }
 
+// Sparse layers benefit more from skipping empty bands.
+export function denseRaster(pixels:Uint8Array){
+  if(pixels.length<4*262144)return true;
+  let occupied=0;
+  for(let i=3;i<pixels.length;i+=4093*4)if(pixels[i])occupied++;
+  return occupied*4093>=pixels.length*.05;
+}
+
+// A fully selected image has no stationary contribution. Test packed
+// coverage once instead of sampling the mask five times per output pixel.
+export function fullCoverage(mask:MaskData){
+  const data=mask.alpha;
+  if(data.byteOffset%4||data.length!==mask.width*mask.height)return false;
+  const words=new Uint32Array(data.buffer,data.byteOffset,data.length>>>2);
+  for(let i=0;i<words.length;i++)if(words[i]!==0xffffffff)return false;
+  for(let i=words.length*4;i<data.length;i++)if(data[i]!==255)return false;
+  return true;
+}
+
+function resampleFull(source:Uint8Array,out:Uint8ClampedArray,width:number,height:number,
+  inverse:(x:number,y:number)=>Point,t:Transform){
+  const packed=new Uint32Array(source.buffer,source.byteOffset,width*height);
+  const dst=new Uint32Array(out.buffer);
+  const quarter=t.angle%90===0&&Math.abs(t.sx)===1&&Math.abs(t.sy)===1&&!t.shear;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const q=inverse(x+.5,y+.5),p=y*width+x;
+    if(q.x<=-.5||q.y<=-.5||q.x>=width+.5||q.y>=height+.5)continue;
+    if(quarter){
+      const u=Math.floor(q.x),v=Math.floor(q.y),at=v*width+u;
+      // Only skip interpolation when trig roundoff cannot affect a byte.
+      // Zero-alpha samples still need the normal hidden-RGB handling.
+      if(u>=0&&u<width&&v>=0&&v<height&&source[at*4+3]&&
+        Math.abs(q.x-u-.5)<1e-10&&Math.abs(q.y-v-.5)<1e-10){
+        dst[p]=packed[at]!;continue;
+      }
+    }
+    const l=Math.floor(q.x-.5),j=Math.floor(q.y-.5),fx=q.x-l-.5,fy=q.y-j-.5;
+    const a=(j*width+l)*4,b=a+4,c=a+4*width,d=c+4;
+    const aa=l>=0&&j>=0?source[a+3]!/255:0,ab=l+1<width&&j>=0?source[b+3]!/255:0;
+    const ac=l>=0&&j+1<height?source[c+3]!/255:0,ad=l+1<width&&j+1<height?source[d+3]!/255:0;
+    const alpha=(aa*(1-fx)+ab*fx)*(1-fy)+(ac*(1-fx)+ad*fx)*fy;
+    if(!alpha)continue;
+    const i=p*4;
+    out[i+3]=alpha*255;
+    for(let k=0;k<3;k++){
+      const upper=(aa?source[a+k]!*aa*(1-fx):0)+(ab?source[b+k]!*ab*fx:0);
+      const lower=(ac?source[c+k]!*ac*(1-fx):0)+(ad?source[d+k]!*ad*fx:0);
+      out[i+k]=(upper*(1-fy)+lower*fy)/alpha;
+    }
+  }
+  return out;
+}
+
 export function transformRaster(source:Uint8Array,width:number,height:number,t:Transform,selection:MaskData|null=null,
   previewWidth=width,previewHeight=height,showProtection=false,warpBase?:Uint8ClampedArray){
   if(source.length!==width*height*4)throw Error('変形する画像の大きさが一致しません。');
   const warp=t.mode==='liquify'?liquifyMapping(t.liquify??[]):null;
   const inverse=warp?.inverse??inverseTransform(t,width,height),out=new Uint8ClampedArray(previewWidth*previewHeight*4);
   const sx=width/previewWidth,sy=height/previewHeight;
+  if(selection&&sx===1&&sy===1&&t.mode==='affine'&&t.interpolation==='bilinear'&&
+     (t.angle||t.shear||t.sx!==1||t.sy!==1)&&source.byteOffset%4===0&&fullCoverage(selection)&&denseRaster(source)){
+    return resampleFull(source,out,width,height,inverse,t);
+  }
   // An integer translation maps pixel centers and pixel edges exactly for
   // all three samplers. Copy only the intersection. The reference sampler
   // emits transparent black at zero alpha, including hidden source RGB.

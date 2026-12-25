@@ -1,4 +1,4 @@
-import {inverseTransform,type Transform} from './geometry';
+import {denseRaster,inverseTransform,type Transform} from './geometry';
 import type {Job,Tile} from './affine.worker';
 
 export async function parallelAffine(pixels:Uint8Array,width:number,height:number,settings:Transform){
@@ -6,9 +6,7 @@ export async function parallelAffine(pixels:Uint8Array,width:number,height:numbe
     pixels.length!==width*height*4||typeof Worker==='undefined'||navigator.hardwareConcurrency<4||
     (!settings.angle&&!settings.shear&&settings.sx===1&&settings.sy===1))return null;
   // Keep the existing empty-band skipping path for sparse layers.
-  let occupied=0;
-  for(let i=3;i<pixels.length;i+=4093*4)if(pixels[i])occupied++;
-  if(occupied*4093<width*height*.2)return null;
+  if(!denseRaster(pixels))return null;
   const inverse=inverseTransform(settings,width,height);
   const columns=[0,width>>1,width],rows=[0,height>>1,height];
   const jobs:{tile:Tile;crop:Tile}[]=[];

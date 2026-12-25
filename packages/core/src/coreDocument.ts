@@ -1,6 +1,6 @@
 import {cryptoIdFactory,operationKeyText,type IdFactory,type LayerId,type RevisionId,type WriterEpochId} from './ids';
 import {validateArtworkGuides,type ArtworkGuide} from './artworkGuides';
-import {RevisionHistory,type Command} from './history';
+import {affineRun,RevisionHistory,type Command} from './history';
 import {DocumentRoot,rasterLayer,validateDocumentInfo} from './model';
 import {PagedMap} from './pagedMap';
 import {blockPayloadsForSnapshot,captureCoreRecoveryPacket,captureCoreSnapshot,parseCoreSnapshot,restoreBlocks,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from './persistence';
@@ -74,6 +74,10 @@ export class CoreDocument{
       if(!revision)throw new Error('履歴の参照先が見つかりません。');
       keep.add(id);
       pending.push(...revision.parentIds);
+      const previous=this.historyValue.previous(id);
+      if(previous)pending.push(previous);
+      const run=affineRun(revision);
+      if(run&&'next' in run)pending.push(run.next);
       for(const operation of revision.command?.operations??[])pending.push(...operation.sourceRevisionIds);
       for(const layerId of revision.root.rootLayerIds){
         const regions=revision.root.getLayer(layerId).lineRegions;
@@ -99,6 +103,7 @@ export class CoreDocument{
     this.commitSequenceValue--;return true;
   }
   previewHistoryNavigation(steps:readonly ('undo'|'redo')[]){return this.historyValue.previewNavigation(steps);}
+  get previousHistoryId(){return this.historyValue.previous(this.head);}
   get nextRedoLabel(){return this.historyValue.nextRedo?.command?.label??null;}
   undo(){return this.historyValue.undo();}redo(){return this.historyValue.redo();}hasRevision(id:RevisionId){return this.historyValue.has(id);}revision(id:RevisionId){return this.historyValue.get(id);}
   historyEntries(){
