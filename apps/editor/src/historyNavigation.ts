@@ -1,12 +1,13 @@
 export type HistoryDirection='undo'|'redo';
 type Request=Readonly<{direction:HistoryDirection;sequence:number;at:number}>;
-type Ports={admit?:(direction:HistoryDirection)=>void;prepare:()=>Promise<void>;apply:(directions:readonly HistoryDirection[])=>Promise<void>;state:()=>void;failed:(message:string,unprocessed:number)=>void};
+type Ports={recover?:(error:Error)=>Promise<void>;admit?:(direction:HistoryDirection)=>void;prepare:()=>Promise<void>;apply:(directions:readonly HistoryDirection[])=>Promise<void>;state:()=>void;failed:(message:string,unprocessed:number)=>void};
 
 /** A bounded command queue. Every accepted command keeps its order; only derived
  * presentation is batched. No debounce timer, repeat suppression or dropped clicks. */
 export class HistoryNavigation{
   private requests:Request[]=[];private running=false;private issued=0;private finished=0;
   private waiters:Array<{through:number;resolve:()=>void;reject:(error:Error)=>void}>=[];
+  private failures=0;private lastFailure:string|null=null;
   private fault:Error|null=null;private active:readonly Request[]=[];
   private accepted=0;private refused=0;private batches=0;private peak=0;
   private traces:Array<{sequence:number;direction:HistoryDirection;queueMs:number;completeMs:number}>=[];
@@ -18,7 +19,7 @@ export class HistoryNavigation{
     if(!this.running){this.running=true;this.ports.state();void this.pump();}return true;
   }
   barrier(){if(this.fault)return Promise.reject(this.fault);if(this.finished===this.issued)return Promise.resolve();return new Promise<void>((resolve,reject)=>this.waiters.push({through:this.issued,resolve,reject}));}
-  get diagnostics(){return {pending:this.pending,queued:this.requests.length,active:this.active.length,accepted:this.accepted,refused:this.refused,batches:this.batches,peak:this.peak,fault:this.fault?.message??null,traces:this.measure?this.traces:[]};}
+  get diagnostics(){return {pending:this.pending,queued:this.requests.length,active:this.active.length,accepted:this.accepted,refused:this.refused,batches:this.batches,peak:this.peak,failures:this.failures,lastFailure:this.lastFailure,fault:this.fault?.message??null,traces:this.measure?this.traces:[]};}
   private async pump(){
     try{
       await this.ports.prepare();
@@ -32,7 +33,22 @@ export class HistoryNavigation{
       }
     }catch(error){
       this.fault=error instanceof Error?error:new Error(String(error));const unprocessed=this.requests.length+this.active.length;this.requests=[];this.active=[];
-      for(const w of this.waiters)w.reject(this.fault);this.waiters=[];this.ports.failed(this.fault.message,unprocessed);
+      // Reject callers that depended on the failed batch. Keep admission
+      // closed during rollback, including reentrant input from UI callbacks.
+      const failure=this.fault;
+      this.failures++;this.lastFailure=failure.message;
+      for(const w of this.waiters)w.reject(failure);
+      this.waiters=[];
+      if(this.ports.recover){
+        try{
+          await this.ports.recover(failure);
+          this.finished=this.issued;
+          this.fault=null;
+        }catch(restore){
+          this.fault=new Error('履歴の表示を復旧できませんでした。'+String(restore),{cause:failure});
+        }
+      }
+      this.ports.failed(this.fault?.message??'操作前の状態に戻しました。もう一度操作できます。',unprocessed);
     }finally{this.running=false;this.ports.state();}
   }
 }

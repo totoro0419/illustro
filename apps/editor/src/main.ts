@@ -243,7 +243,8 @@ let advancedBrushEditor:ReturnType<typeof installBrushAdvancedEditor>|null=null;
 let dynamicsEditor:ReturnType<typeof installBrushDynamicsEditor>|null=null;
 let eyedropperOriginal=foreground.current;
 let historyNavigation:HistoryNavigation|undefined;
-const admittedHistoryChanges:EditorHistoryChange[]=[];
+type HistoryAdmission={change:EditorHistoryChange;selected:LayerId;previewError?:Error};
+const admittedHistoryChanges:HistoryAdmission[]=[];
 const historyInputs:Array<{at:number;eventAt:number;button:string;direction:string;phase:string;pointerType:string;disabled:boolean;reason?:string}>=[];
 function traceHistoryInput(button:HTMLButtonElement,direction:HistoryDirection,phase:string,event:Event,reason?:string){if(!perfMode)return;historyInputs.push({at:performance.now(),eventAt:event.timeStamp,button:button.id,direction,phase,pointerType:(event as PointerEvent).pointerType??'keyboard',disabled:button.disabled,...(reason?{reason}:{})});if(historyInputs.length>1200)historyInputs.shift();}
 
@@ -3095,9 +3096,10 @@ function refreshRecentHistory(){
 new MutationObserver(refreshRecentHistory).observe(byId('rightDock'),{attributes:true,attributeFilter:['class','data-panel']});
 new MutationObserver(refreshRecentHistory).observe(byId('canvas'),{attributes:true,attributeFilter:['data-revision-id','data-document-id']});
 
-async function reloadGeometryProjection(){
- const oldPreset=surface?.brushId,previousView=surface?.viewState;surface?.destroy(true);surface=makeSurface();
- await initializeCurrentSurface(true);surface?.setInputBarrier(historyPending);
+async function reloadGeometryProjection(recovery?:'fresh'|'cpu'){
+ const oldPreset=surface?.brushId,previousView=surface?.viewState;surface?.destroy(!recovery);surface=makeSurface();
+ surface.setInputBarrier(historyPending);
+ await initializeCurrentSurface(true,undefined,false,null,undefined,undefined,recovery==='cpu');surface?.setInputBarrier(historyPending);
  // The prior checkpoint may describe a different raster size or surface layout.
  checkpointNeedsFullSeed=true;
  if(previousView&&previousView.documentWidth===controller.document.root.width&&previousView.documentHeight===controller.document.root.height)surface?.restoreView(previousView);
@@ -3338,11 +3340,11 @@ byId<HTMLFormElement>('canvasTemplateForm').onsubmit=event=>{
   }catch(error){byId('documentInfoStatus').textContent=error instanceof Error?error.message:String(error);}
 };
 
-async function initializeCurrentSurface(replay:boolean,projectionCache?:PortableOpenResult['projectionCache'],prewarmed=false,freshWhiteSurfaceKey:string|null=null,opened?:PortableOpenResult,verifiedEpoch?:string){
+async function initializeCurrentSurface(replay:boolean,projectionCache?:PortableOpenResult['projectionCache'],prewarmed=false,freshWhiteSurfaceKey:string|null=null,opened?:PortableOpenResult,verifiedEpoch?:string,forceCpu=false){
   if(!surface)throw new Error('描画面がありません。');
   if(!prewarmed){
     const gpuStarted=performance.now();
-    await surface.initialize(false,!qaMode&&!replay&&opened?.generationId==='new');
+    await surface.initialize(false,!qaMode&&!replay&&opened?.generationId==='new',forceCpu);
     measureCanvasStage(surface.backend==='canvas2d'?'cpu-editor-init':'gpu-and-worker-init',gpuStarted);
   }else{
     // The already-initialized host keeps its shader pipelines, Workers, and
@@ -3625,13 +3627,47 @@ byId<HTMLButtonElement>('addLayerPage').onclick=()=>byId<HTMLButtonElement>('add
 
 let historyPrepared=false;
 historyNavigation=new HistoryNavigation({
-  admit:direction=>{transformPanel?.invalidate();const change=direction==='undo'?controller.undo():controller.redo();surface?.admitHistory(change);admittedHistoryChanges.push(change);},
+  admit:direction=>{
+    transformPanel?.invalidate();
+    const selected=controller.selectedLayerId;
+    const change=direction==='undo'?controller.undo():controller.redo();
+    const entry:HistoryAdmission={change,selected};
+    admittedHistoryChanges.push(entry);
+    // Core already moved. A broken preview must follow the same rollback
+    // path as a failed worker response, never escape the input handler.
+    try{surface?.admitHistory(change);}
+    catch(error){entry.previewError=error instanceof Error?error:Error(String(error));}
+  },
   // Keep collecting structural commands while their preparation runs.
   // A worker ink batch takes ownership in the navigation call itself.
   prepare:async()=>{
-    historyPrepared=!surface?.preparesInkInWorker||admittedHistoryChanges.some(c=>c.operations.some(op=>op.kind!=='brush.stroke'));
+    historyPrepared=!surface?.preparesInkInWorker||admittedHistoryChanges.some(c=>c.change.operations.some(op=>op.kind!=='brush.stroke'));
     if(historyPrepared)await surface?.prepareHistory();
-  },apply:applyHistoryBatch,
+  },
+  apply:async directions=>{
+    await applyHistoryBatch(directions);
+    admittedHistoryChanges.splice(0,directions.length);
+  },
+  recover:async error=>{
+    historyPrepared=false;
+    const changes=admittedHistoryChanges.splice(0);
+    const selected=changes[0]?.selected;
+    console.warn('History presentation failed',error,changes.length);
+    // Undo only admissions not yet displayed, including those made during
+    // the failed batch. Never move an unrelated edit or replace Core.
+    for(const {change} of changes.reverse()){
+      if(!change.changed)continue;
+      if(controller.document.head!==change.toRevision)throw Error('履歴の位置が変わりました。');
+      const inverse=change.direction==='undo'?controller.redo():controller.undo();
+      if(inverse.toRevision!==change.fromRevision)throw Error('元の履歴と一致しません。');
+    }
+    if(selected&&controller.document.root.hasLayer(selected))controller.selectLayer(selected);
+    try{await reloadGeometryProjection('fresh');}
+    catch(restore){
+      console.warn('Retrying history on CPU',restore);
+      await reloadGeometryProjection('cpu');
+    }
+  },
   state:()=>{
     const pending=historyNavigation?.pending??false;
     if(historyPending!==pending){historyPending=pending;byId('studioTarget')?.setAttribute('aria-busy',String(pending));c06ClipboardUI?.refresh();}
@@ -3639,18 +3675,18 @@ historyNavigation=new HistoryNavigation({
     updateHistoryButtons();updatePersistenceDisplay();updateQa();
   },
   failed:(message,unprocessed)=>{
-    // Preparation can fail before applyHistoryBatch owns the admitted changes.
-    // Refused capacity requests have no admitted change and must keep the queue.
-    if(unprocessed)for(const change of admittedHistoryChanges.splice(0).filter(change=>change.changed).reverse()){
-      const inverse=change.direction==='undo'?controller.redo():controller.undo();surface?.admitHistory(inverse);
-    }
-    byId('status').textContent=message+(unprocessed?' 未処理のUndo / Redo '+unprocessed+'件は反映していません。':'');
+    byId('status').textContent=message+(unprocessed?'（未反映 '+unprocessed+'件）':'');
   },
 },perfMode);
 async function applyHistoryBatch(directions:readonly HistoryDirection[]){
-  const changes:EditorHistoryChange[]=[],selectedBefore=controller.selectedLayerId;
-  try{
-    for(const direction of directions){const change=admittedHistoryChanges.shift();if(!change||change.direction!==direction)throw new Error('履歴操作の順序が一致しません。');if(change.changed)changes.push(change);}
+    const changes:EditorHistoryChange[]=[];
+    for(const [index,direction] of directions.entries()){
+      const entry=admittedHistoryChanges[index];
+      if(entry?.previewError)throw entry.previewError;
+      const change=entry?.change;
+      if(!change||change.direction!==direction)throw new Error('履歴操作の順序が一致しません。');
+      if(change.changed)changes.push(change);
+    }
     if(!changes.length){byId('status').textContent='これ以上その方向へ履歴を移動できません。';return;}
     const macroViews=macroPresentations.get(controller.document);
     const viewBefore=macroViews?.size?macroPresentationSignature():null;
@@ -3688,11 +3724,7 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
     }else renderLayers();
     persistence.noteNavigation(controller.document);noteCheckpointOperations(operations);
     const last=changes.at(-1)!;byId('status').textContent=last.direction==='undo'?'前の状態に戻しました。':'取り消した操作をやり直しました。';
-  }catch(error){
-    for(const change of [...changes,...admittedHistoryChanges.splice(0)].filter(change=>change.changed).reverse()){if(change.direction==='undo')controller.redo();else controller.undo();}if(controller.document.root.hasLayer(selectedBefore))controller.selectLayer(selectedBefore);
-    try{await reloadGeometryProjection();}catch(restoreError){throw new Error('Undo / Redoの表示復旧に失敗しました。'+String(restoreError)+' 原因：'+String(error));}
-    throw new Error('Undo / Redoを反映できなかったため、直前の状態へ戻しました。'+String(error));
-  }
+
 }
 // A burst stores only its final raster. On crossing an unrendered release,
 // rebuild that one pose from the same frozen source, never from a rotated

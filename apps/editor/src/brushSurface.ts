@@ -591,7 +591,7 @@ export class BrushSurface{
     }
   }
   private hiddenDraft=false;
-  async initialize(hiddenDraft=false,blank=false){this.hiddenDraft=hiddenDraft;const target=this.controller.document.root;this.view=new CanvasView(target.width,target.height,document.body.classList.contains('canvas-viewport')?.94:1);
+  async initialize(hiddenDraft=false,blank=false,forceCpu=false){this.hiddenDraft=hiddenDraft;const target=this.controller.document.root;this.view=new CanvasView(target.width,target.height,document.body.classList.contains('canvas-viewport')?.94:1);
     this.canvas.style.aspectRatio=document.body.classList.contains('canvas-viewport')?'auto':target.width+' / '+target.height;
     const rect=this.layoutRect();this.view.resize(Math.max(1,rect.width),Math.max(1,rect.height));this.setBackingSize();
     const requested=new URLSearchParams(location.search).get('backend');
@@ -604,7 +604,7 @@ export class BrushSurface{
       const rendererOptions={webglDesynchronized:false,strokeHandoff:true,strokeOverlay:{mode:new URLSearchParams(location.search).get('overlay')==='gpu'?'gpu':new URLSearchParams(location.search).get('overlay')==='cpu'?'cpu':'auto',ratio:new URLSearchParams(location.search).get('overlayRatio')||'auto'},tileHistory:new URLSearchParams(location.search).get('tileHistory')!=='legacy',historyMemoryBudgetBytes:((navigator as Navigator&{deviceMemory?:number}).deviceMemory??0)>=8?16*1024*1024:8*1024*1024,historyGpuBudgetBytes:((navigator as Navigator&{deviceMemory?:number}).deviceMemory??0)>=8?64*1024*1024:32*1024*1024} as const;
       let created:GpuRenderer;
       try{
-        if(requested==='canvas2d')throw Error('Canvas2D selected');
+        if(forceCpu||requested==='canvas2d')throw Error('Canvas2D selected');
         const opening:Promise<GpuRenderer>=DrawingHost.create(this.canvas,target.width,target.height,backend,rendererOptions,drawingWorkerUrl,workerUrl,this.traceHandoff,presentationWorkerUrl,this.abort.signal,takePrimed);
         if(blank){
           // An explicitly requested device must still pass selection. Its first
@@ -613,7 +613,7 @@ export class BrushSurface{
           created=this.startBlankPaper(opening);
         }else created=await opening;
       }catch(error){
-        if(this.disposed||this.abort.signal.aborted||backend!=='auto')throw error;
+        if(this.disposed||this.abort.signal.aborted||(!forceCpu&&backend!=='auto'))throw error;
         created=new CpuDrawingHost(this.canvas,target.width,target.height) as unknown as GpuRenderer;
       }
       if(this.disposed){created.destroy();throw Error('Discarded Home warmup completed after cancellation');}

@@ -73,6 +73,24 @@ try{
   await page.waitForFunction(()=>['WebGL2','WebGPU'].includes(document.querySelector('#canvas').dataset.backend));
   assert.equal(await canvas.getAttribute('data-revision-id'),revision);
   await verifyPixels(true);
+  // Fail both preparation and application. Neither may silently advance
+  // the document, clear its pixels or prevent the next history command.
+  for(const stage of ['prepare','restore']){
+    await page.evaluate(stage=>{
+      const {renderer,session}=window.__illustroPerformance.probe();
+      window.failedStage=null;
+      const fail=async()=>{window.failedStage=stage;throw Error('Injected '+stage+' failure');};
+      if(stage==='prepare')renderer.prepareHistory=fail;
+      else session.restore=fail;
+    },stage);
+    await click('undo');
+    await page.waitForFunction(stage=>window.failedStage===stage&&
+      !window.__illustroPerformance.read().historyNavigation.pending,stage);
+    assert.equal(await canvas.getAttribute('data-revision-id'),revision);
+    assert.equal(await page.locator('#undo').isDisabled(),false);
+    await verifyPixels(true);
+  }
+  assert.equal(await page.evaluate(()=>window.__illustroPerformance.read().historyNavigation.failures),2);
   await click('undo');await waitRevision(before);await verifyPixels(false);
   await click('redo');await waitRevision(revision);await verifyPixels(true);
   assert.deepEqual(errors,[]);

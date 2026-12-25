@@ -28,3 +28,34 @@ it('admits each target synchronously before the first GPU barrier',async()=>{
  const gate=deferred(),events:string[]=[],q=new HistoryNavigation({admit:d=>events.push('admit '+d),prepare:()=>{events.push('gpu');return gate.promise;},apply:async ds=>{events.push(...ds);},state:()=>{},failed:m=>{throw Error(m);}});
  q.enqueue('undo');q.enqueue('undo');expect(events).toEqual(['admit undo','gpu','admit undo']);gate.resolve();await q.barrier();expect(events.slice(-2)).toEqual(['undo','undo']);
 });
+
+it('rejects the failed batch, holds new input during recovery and reopens save and navigation',async()=>{
+ const restoring=deferred(),gate=deferred(),events:string[]=[];
+ let first=true;
+ const q=new HistoryNavigation({
+  prepare:async()=>{},state:()=>{},failed:(_message,n)=>{if(n)events.push('failed '+n);},
+  apply:async directions=>{
+    if(first){first=false;await gate.promise;throw Error('display lost');}
+    events.push(...directions);
+  },
+  recover:async()=>{events.push('restore');await restoring.promise;},
+ });
+ q.enqueue('undo');await Promise.resolve();q.enqueue('redo');
+ const save=q.barrier();gate.resolve();
+ await expect(save).rejects.toThrow('display lost');
+ expect(q.enqueue('undo')).toBe(false);
+ await expect(q.barrier()).rejects.toThrow('display lost');
+ restoring.resolve();await restoring.promise;await Promise.resolve();
+ expect(q.diagnostics).toMatchObject({pending:false,fault:null,failures:1,lastFailure:'display lost'});
+ await q.barrier();expect(q.enqueue('undo')).toBe(true);await q.barrier();
+ expect(events).toEqual(['restore','failed 2','undo']);
+});
+
+it('keeps barriers closed when the original revision cannot be restored',async()=>{
+ const reported=deferred();
+ const q=new HistoryNavigation({prepare:async()=>{throw Error('lost');},apply:async()=>{},state:()=>{},
+   recover:async()=>{throw Error('wrong revision');},failed:()=>reported.resolve()});
+ q.enqueue('undo');await reported.promise;
+ await expect(q.barrier()).rejects.toThrow('wrong revision');
+ expect(q.enqueue('redo')).toBe(false);
+});
