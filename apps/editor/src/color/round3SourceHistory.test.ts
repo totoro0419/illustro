@@ -8,7 +8,7 @@ describe('D-027: source information survives restart without changing RGB histor
       const red=fromHex('#AA3311')!,blue=fromHex('#1133AA')!;
       const source={assetId:'asset-a',boardItemId:'board-a',documentId:'doc-a',name:'資料',origin:'作者のメモ'};
       const first=new ForegroundColor();
-      first.choose(red,source);first.choose(blue);
+      first.choose(red,source);first.used(red);first.choose(blue);first.used(blue);
       const restored=new ForegroundColor();
       expect(restored.sourceFor(red)).toEqual(source);
       expect(restored.sourceFor(blue)).toBeNull();

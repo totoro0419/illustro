@@ -1,6 +1,8 @@
 // A visible draft stays pending while browsing settings. Explicit apply or
 // cancel resolves it before a conflicting tool takes ownership.
 let current:(()=>Promise<void>)|undefined;
+const labels=new WeakMap<()=>Promise<void>,()=>string>();
+const revisit=new WeakMap<()=>Promise<void>,()=>void>();
 const previews=new WeakMap<()=>Promise<void>,()=>void>();
 export function hasDraftPreview(){return !!current&&previews.has(current);}
 export function cancelDraftPreview(){
@@ -10,7 +12,7 @@ export function cancelDraftPreview(){
 }
 function changed(){document.dispatchEvent(new Event('illustro-draft-change'));}
 let finishing:Promise<void>|undefined;
-export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,status:HTMLOutputElement,discard?:()=>void){
+export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,status:HTMLOutputElement,discard?:()=>void,label?:()=>string,back?:()=>void){
  let dirty=false;
  const finish=async()=>{
    if(!dirty)return;
@@ -20,6 +22,7 @@ export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,stat
    try{await save();}
    catch(error){dirty=true;current=finish;if(discard)changed();status.textContent=error instanceof Error?error.message:String(error);throw error;}
  };
+ if(label)labels.set(finish,label);if(back)revisit.set(finish,back);
  if(discard)previews.set(finish,discard);
  const mark=()=>{const fresh=current!==finish;dirty=true;current=finish;if(fresh&&discard)changed();};
  const cancel=()=>{dirty=false;if(current===finish){current=undefined;if(discard)changed();}};
@@ -37,20 +40,21 @@ export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,stat
 export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>boolean){
  const bar=document.createElement('div');
  bar.id='draftChoice';bar.hidden=true;bar.setAttribute('role','group');bar.ariaLabel='プレビューの操作';
- const hint=document.createElement('span'),apply=document.createElement('button'),cancel=document.createElement('button');
- apply.type=cancel.type='button';apply.textContent='適用';cancel.textContent='取消';
+ const hint=document.createElement('button'),apply=document.createElement('button'),cancel=document.createElement('button');
+ apply.type=cancel.type='button';apply.textContent='適用';cancel.textContent='破棄';
  bar.append(hint,apply,cancel);document.getElementById('canvasArea')!.append(bar);
- let queued:HTMLElement|null=null;
- const reflect=()=>{queued=null;bar.hidden=!hasDraftPreview();hint.textContent='プレビュー';};
- const resume=(target:HTMLElement|null)=>{
-   if(target?.isConnected&&!current)target.click();
+ hint.type='button';hint.onclick=()=>{if(current)revisit.get(current)?.();};
+ const reflect=()=>{
+   bar.hidden=!hasDraftPreview();
+   hint.disabled=!(current&&revisit.has(current));
+   hint.textContent=current?labels.get(current)?.()??'プレビュー':'';
  };
  document.addEventListener('illustro-draft-change',reflect);
- cancel.onclick=()=>{const target=queued;if(cancelDraftPreview())resume(target);};
+ cancel.onclick=()=>{cancelDraftPreview();};
  apply.onclick=()=>{
    if(!current||finishing)return;
-   const save=current,target=queued;
-   finishing=save().then(()=>{finishing=undefined;resume(target);}).catch(error=>{hint.textContent=error instanceof Error?error.message:'適用できません。';}).finally(()=>{finishing=undefined;});
+   const save=current;
+   finishing=save().catch(error=>{hint.textContent=error instanceof Error?error.message:'適用できません。';}).finally(()=>{finishing=undefined;});
  };
  document.addEventListener('click',event=>{
    if(!(event.target instanceof Element)||(!current&&!finishing)||event.target.closest('dialog'))return;
@@ -60,8 +64,7 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
    if(hasDraftPreview()){
      if(target.closest('#undo,#compactUndo,#redo,#compactRedo,#studioLayerTarget,#studioBrush,#studioDismiss,#studioBack,#colorPage,#layer,#rightDock>.workspace-tabs button,.workspace-details-pane>header button'))return;
      event.preventDefault();event.stopImmediatePropagation();
-     queued=target.matches('#paint,#erase,#smartFill,#selection,#shapes,#rulers,#move,#transform,#smudge,#softBlur,#fingerDrag,#repairInk,#eyedropper,#studioEffects')?target:null;
-     hint.textContent=queued?'適用か取消で切替':'先に適用か取消を選択';
+     hint.textContent='先に適用か破棄を選択';
      return;
    }
    if(finishing&&target.matches('#paint,#erase')&&acceptInk?.(target.id,finishing))return;

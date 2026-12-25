@@ -2060,7 +2060,7 @@ function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentControl
  }
  else{byId('colorSampleLoupe').hidden=true;foreground.begin();foreground.commit(color);byId('status').textContent='キャンバスから '+hex(foreground.current)+' を取得しました。';if(!holdingColorKey&&selectedTool==='eyedropper')restoreDrawingTool();}
  });
- drawing.onPainted=id=>{if(drawing===surface)painted(id);};
+ drawing.onPainted=(id,c)=>{if(drawing===surface){painted(id);foreground.used(rgb(c[0]!,c[1]!,c[2]!));}};
  drawing.onStrokeComparison=strokeComparisonListener;
  drawing.brushBlockedReason=()=>activeCanvasTool==='smartFill'
    ?'塗りの操作中です。塗り方を選ぶか、線を描くには「描く」に戻ってください。':null;
@@ -5740,7 +5740,11 @@ wetTools=installWetTools(byId('documentBoxBody'),{
         if(addLayer&&controller.selectedLayerId===id)controller.selectLayer(target);
         const surfaceId=artwork.root.getLayer(target).surface.descriptor.surfaceId;
         if(!addLayer)drawing.rememberRasterChange(head,receipt.revision.id,surfaceId,delta);
-        if(job.recipe)painted(job.recipe);
+        if(job.recipe){
+          painted(job.recipe);
+          const c=job.settings.color;
+          if(['mix','water','oil','pastel'].includes(job.settings.mode))foreground.used(rgb(c[0]!/255,c[1]!/255,c[2]!/255));
+        }
         wetResult=job.reference==='merged'&&activeCanvasTool==='smudge'?{doc:artwork,head:artwork.head,layer:target}:null;
         queueLatestCommit();checkpointNeedsFullSeed=true;
         return {target,shown:()=>{
@@ -6640,6 +6644,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(hints)tx.setLineRegions(hints.id,hints.recipe);
         const receipt=tx.commit();
         controller.lastPersistenceHandoff=receipt.persistence;
+        const used=fromHex(color);if(used&&!hints)foreground.used(used);
         if(performance.getEntriesByName('illustro-profile').length)
           performance.measure('fill-stage-and-commit',{start:measure});
         if(delta)drawing.rememberRasterChange(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
@@ -6710,6 +6715,7 @@ const artworkActions:ArtworkActions={
       // Source visibility and result creation must share a single Undo step.
       for(const sourceId of sources)tx.setLayerVisibility(sourceId,false);
       controller.lastPersistenceHandoff=tx.commit().persistence;
+      if(content.kind==='text'){const used=fromHex(content.color);if(used)foreground.used(used);}
       controller.selectLayer(sourceOf??id);
       return 'edit';
     });
@@ -7442,7 +7448,7 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
 import {lineGuide,restyleStroke} from './interaction/lastResult';
 const strokePage=document.createElement('section');
 strokePage.id='strokePage';strokePage.dataset.toolPanel='stroke';
-strokePage.innerHTML='<h3>この一筆</h3><output role="status"></output><div class="stroke-color-swatch" aria-label="変更後の線の色"></div><div class="stroke-color-controls"><div class="stroke-sv-plane" role="group" aria-label="色を選ぶ"><span></span></div><label>色相<input type="range" min="0" max="359" data-stroke-hue aria-label="色相"></label><label>線の色<input type="text" data-stroke-hex maxlength="7" aria-label="一筆の色（16進数）"></label><label>赤<input type="range" min="0" max="255" data-color-channel="r"></label><label>緑<input type="range" min="0" max="255" data-color-channel="g"></label><label>青<input type="range" min="0" max="255" data-color-channel="b"></label><button type="button" data-edit="use-foreground">現在の描画色を使う</button></div><label>不透明度<input type="range" min="0" max="100" step="1" data-unit="%" data-stroke-density aria-label="この一筆の濃さ"><span data-density-value></span></label><div class="stroke-edit-actions"><button type="button" data-edit="reset">元に戻す</button><button type="button" data-edit="style">確定</button></div>';
+strokePage.innerHTML='<h3>この一筆</h3><output role="status"></output><button type="button" data-edit="color" class="stroke-color-swatch" aria-label="この線の色" aria-expanded="false"></button><div class="stroke-color-controls" hidden><div class="stroke-sv-plane" role="group" aria-label="色を選ぶ"><span></span></div><label>色相<input type="range" min="0" max="359" data-stroke-hue aria-label="色相"></label><label>線の色<input type="text" data-stroke-hex maxlength="7" aria-label="一筆の色（16進数）"></label><label>赤<input type="range" min="0" max="255" data-color-channel="r"></label><label>緑<input type="range" min="0" max="255" data-color-channel="g"></label><label>青<input type="range" min="0" max="255" data-color-channel="b"></label><button type="button" data-edit="use-foreground">現在の描画色を使う</button></div><label>不透明度<input type="range" min="0" max="100" step="1" data-unit="%" data-stroke-density aria-label="この一筆の濃さ"><span data-density-value></span></label><div class="stroke-edit-actions"><button type="button" data-edit="close">閉じる</button><button type="button" data-edit="style" hidden>この線に反映</button></div>';
 const strokeSize=document.createElement('input');strokeSize.id="strokeWidth";strokeSize.type='number';strokeSize.step='any';strokeSize.inputMode='decimal';
 const strokeSizeLabel=document.createElement('label');strokeSizeLabel.append('太さ',strokeSize,'px');
 strokePage.querySelector('.stroke-color-controls')!.after(strokeSizeLabel);
@@ -7465,8 +7471,36 @@ function updateStrokeDensity(){strokePage.querySelector('[data-density-value]')!
 strokeChannels.forEach(input=>input.addEventListener('input',()=>setStrokeColor(rgb(...strokeChannels.map(field=>Number(field.value)/255) as [number,number,number]))));
 strokeHex.addEventListener('change',()=>{const color=fromHex(strokeHex.value);if(color)setStrokeColor(color);else{strokeHex.value=hex(strokeColor);strokeMessage.textContent='色は #RRGGBB の形式で入力してください。';}});
 strokeDensity.addEventListener('input',updateStrokeDensity);
+const strokeMore=document.createElement('details'),strokeFooter=strokePage.querySelector('.stroke-edit-actions')!;
+strokeMore.innerHTML='<summary>その他</summary><button type="button" data-edit="reset">元の線に戻す</button>';
+strokeFooter.before(strokeMore);
+const strokeSwatch=strokePage.querySelector<HTMLButtonElement>('.stroke-color-swatch')!;
+const strokeControls=strokePage.querySelector<HTMLElement>('.stroke-color-controls')!;
+strokeMore.before(strokeSwatch,strokeControls);
+const strokeExample=document.createElement('canvas');strokeExample.width=320;strokeExample.height=56;
+strokeExample.style.cssText='width:100%;height:48px;background:#f1f4f8';strokeSizeLabel.before(strokeExample);
+const resets=[strokeSize,strokeDensity].map(input=>{
+ const reset=document.createElement('button');reset.type='button';reset.textContent='開始時';
+ reset.onclick=()=>{input.value=input.dataset.start!;input.dispatchEvent(new Event('input',{bubbles:true}));};
+ input.parentElement!.append(reset);return reset;
+});
+let initialLineColor='',strokeChanged=false;
+function reflectLine(){
+ const changes=[strokeSize,strokeDensity].map((input,i)=>{
+   const changed=input.value!==input.dataset.start;
+   resets[i]!.hidden=!changed;return changed;
+ });
+ strokeChanged=!!displayedStroke&&(changes.some(Boolean)||initialLineColor!==hex(strokeColor));
+ strokeMore.querySelector<HTMLElement>('[data-edit=reset]')!.hidden=!strokeChanged;
+ strokeFooter.querySelector<HTMLElement>('[data-edit=close]')!.textContent=strokeChanged?'破棄':'閉じる';
+ strokeFooter.querySelector<HTMLElement>('[data-edit=style]')!.hidden=!strokeChanged;
+ const ctx=strokeExample.getContext('2d')!;
+ ctx.clearRect(0,0,320,56);ctx.strokeStyle=hex(strokeColor);ctx.globalAlpha=+strokeDensity.value/100;
+ ctx.lineWidth=Math.min(28,Math.max(1,+strokeSize.value));ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(22,38);ctx.bezierCurveTo(123,-28,155,86,298,19);ctx.stroke();
+}
 for(const [action,name,glyph] of [['separate','別レイヤーに分離','layers'],['guide','線から定規を作成','guide'],['brush','この筆を取り出す','brush']] as const){
- const b=document.createElement('button');b.type='button';b.dataset.edit=action;b.innerHTML=icon(glyph)+name;strokePage.append(b);
+ const b=document.createElement('button');b.type='button';b.dataset.edit=action;b.innerHTML=icon(glyph)+name;strokeMore.append(b);
 }
 byId('documentBoxBody').append(strokePage);
 let strokeBusy=false,displayedStroke:ReturnType<typeof readCurrentStroke>;
@@ -7474,7 +7508,7 @@ function readCurrentStroke(){return surface?.correctionStroke;}
 let strokeDraftTimer=0,strokeDraftEpoch=0,strokeDraftAbort:AbortController|null=null,strokeDraftDrawing:BrushSurface|null=null,strokeDraftRunning=false,strokeDraftQueued=false;
 function strokePageActive(){return byId('documentBoxBody').dataset.activeToolPanel==='stroke'&&byId('rightDock').classList.contains('open')&&strokePage.checkVisibility();}
 function clearStrokeDraft(){strokeDraftEpoch++;clearTimeout(strokeDraftTimer);strokeDraftAbort?.abort();strokeDraftQueued=false;strokeDraftDrawing?.showStrokeStylePreview(null);strokeDraftDrawing=null;}
-function queueStrokeDraft(){if(!strokePageActive()||strokeBusy)return;strokeDraftEpoch++;strokeDraftAbort?.abort();clearTimeout(strokeDraftTimer);strokeDraftTimer=window.setTimeout(()=>{if(strokeDraftRunning){strokeDraftQueued=true;return;}void renderStrokeDraft();},140);}
+function queueStrokeDraft(){if(!strokePageActive()||strokeBusy)return;reflectLine();if(!strokeChanged){clearStrokeDraft();return;}strokeDraftEpoch++;strokeDraftAbort?.abort();clearTimeout(strokeDraftTimer);strokeDraftTimer=window.setTimeout(()=>{if(strokeDraftRunning){strokeDraftQueued=true;return;}void renderStrokeDraft();},140);}
 async function renderStrokeDraft(){
  const drawing=surface,source=readCurrentStroke(),doc=controller.document,epoch=strokeDraftEpoch;
  if(!drawing||!source||source!==displayedStroke||!strokePageActive()||drawing.busy||strokeBusy||!doc.root.hasLayer(source.layer))return;
@@ -7508,7 +7542,8 @@ function syncStrokePage(){
    }
    strokeSizeLabel.hidden=line?.record.version!==3;
    strokeDensity.value=String(Math.round((preset?.opacity??1)*100));
-   const color=preset?.color;setStrokeColor(color?rgb(color[0]!,color[1]!,color[2]!):rgb(0,0,0));
+   strokeSize.dataset.start=strokeSize.value;strokeDensity.dataset.start=strokeDensity.value;
+   const color=preset?.color;initialLineColor=color?hex(rgb(color[0]!,color[1]!,color[2]!)):'#000000';setStrokeColor(color?rgb(color[0]!,color[1]!,color[2]!):rgb(0,0,0));
    strokeDensity.dispatchEvent(new Event('input',{bubbles:true}));
  }
  for(const b of strokePage.querySelectorAll('button,input'))(b as HTMLButtonElement).disabled=!line;
@@ -7527,6 +7562,8 @@ async function applyStrokeEdit(action:string){
  finally{strokeBusy=false;syncStrokePage();}
 }
 strokePage.onclick=e=>{const action=(e.target as Element).closest('button')?.dataset.edit;
+ if(action==='color'){strokeControls.hidden=!strokeControls.hidden;strokeSwatch.ariaExpanded=String(!strokeControls.hidden);return;}
+ if(action==='close'){clearStrokeDraft();displayedStroke=undefined;strokeControls.hidden=true;strokeSwatch.ariaExpanded='false';shellUi.close();return;}
  if(action==='use-foreground'){setStrokeColor(foreground.current);return;}
  if(action==='reset'){displayedStroke=undefined;syncStrokePage();return;}
  if(action)void applyStrokeEdit(action);

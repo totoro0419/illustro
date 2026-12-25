@@ -108,7 +108,7 @@ export class BrushSurface{
     catch{return false;}
   }
   lastCommitMs:number|null=null;
-  onPainted?:(id:string)=>void;
+  onPainted?:(id:string,color:readonly number[])=>void;
   onStrokeComparison:StrokeComparison|null=null;
   private comparisonZoom=1;
   private pointerButtons:readonly PointerButtonBinding[]=[];
@@ -314,6 +314,12 @@ export class BrushSurface{
   private guideSettings:GuideSettings=DEFAULT_GUIDE_SETTINGS;
   onRulerChange:(g:ArtworkGuide)=>void=()=>{};
   private rulerDrag:{id:number;index:number;update:ReturnType<typeof dragRuler>;snapped:boolean}|null=null;
+  private rulerStop(g:ArtworkGuide){
+    const origin=this.view!.screen(g.origin),{width,height}=this.viewportRect;
+    const points=handles(g,this.view!.zoom).map(p=>this.view!.screen(p));
+    return [[1,-1],[-1,-1],[1,1],[-1,1]].map(([dx,dy])=>({x:origin.x+dx!*36,y:origin.y+dy!*36}))
+      .find(q=>q.x>20&&q.y>20&&q.x<width-20&&q.y<height-20&&points.every(p=>Math.hypot(p.x-q.x,p.y-q.y)>42));
+  }
   private beginRuler(e:PointerEvent){
     const g=this.artworkGuides[0],v=this.view;
     // A new press with the same pointer cannot belong to the previous drag.
@@ -327,7 +333,12 @@ export class BrushSurface{
       const q=v.screen(h),d=Math.hypot(p.x-q.x,p.y-q.y);
       if(d<distance){distance=d;index=i;}
     });
-    if(index<0)return false;
+    if(index<0){
+      const stop=this.rulerStop(g);
+      if(!stop||Math.hypot(p.x-stop.x,p.y-stop.y)>(e.pointerType==='touch'?21:15))return false;
+      e.preventDefault();if(!this.busy&&!this.inputBarrier)this.onRulerChange({...g,enabled:false});
+      return true;
+    }
     e.preventDefault();
     if(this.busy||this.inputBarrier)return true;
     const update=dragRuler(g,index,v.document(p),v.zoom);
@@ -377,6 +388,14 @@ export class BrushSurface{
     group.replaceChildren();
     if(!group.parentNode)svg.append(group);
     group.setAttribute('display',this.pointer===null?'inline':'none');
+    const stop=this.rulerStop(g);
+    if(stop){
+      const mark=document.createElementNS(ns,'path');
+      mark.setAttribute('transform','translate('+stop.x+' '+stop.y+')');
+      mark.setAttribute('d','M-13 -10H13V10H-13Z M-8 -10V-5 M-3 -10V-7 M2 -10V-5 M7 -10V-7 M-3 -2V6 M3 -2V6');
+      mark.setAttribute('fill','#fff');mark.setAttribute('stroke','#157ba7');mark.setAttribute('stroke-width','2');
+      mark.setAttribute('aria-label','定規を休止');group.append(mark);
+    }
     handles(g,v.zoom).forEach((p,i)=>{
       const {x,y}=v.screen(p),selected=this.rulerDrag?.index===i;
       const grid=family(g.kind)==='grid',spread=grid&&i===2;
@@ -1947,7 +1966,7 @@ export class BrushSurface{
       // before issuing a partial transition. Otherwise restore as usual.
       const from=patchPlan&&artwork.hasRevision(target.baseRevision)?target.baseRevision:undefined;
       await this.restoreDocumentProjection(undefined,from);
-      if(record.preset.blend!=='erase')this.onPainted?.(record.preset.id);
+      if(record.preset.blend!=='erase')this.onPainted?.(record.preset.id,record.version===3?record.foundation.color:record.preset.color);
       this.status('選択範囲に反映しました。');
       report?.(record);
       if(!seamless&&!symmetry)this.recordCorrectionStroke(record,target.layerId,artwork.head,mask,hold);
@@ -1965,7 +1984,7 @@ export class BrushSurface{
     const session=this.session!,started=performance.now();this.pendingBranch=false;this.pendingStrokeIds.delete(reservation);let ids:number[];try{session.discardRedo();if(undone){session.commitUndoneRecord(record,additional,reservation.target.surfaceId);this.onCommitted();return;}ids=session.commitRecord(record,additional,reservation.target.surfaceId);this.onCommitted();}catch(error){this.handoffFault=error instanceof Error?error.message:String(error);this.status('線の記録後に表示更新で問題が起きました。'+this.handoffFault);throw error;}const trace=this.handoffTraces.find(item=>item.id===ids[0]);if(trace)trace.savePrepareMs=performance.now()-started;
     if(!additional.length&&!this.view?.seamless&&this.symmetry.mode==='off')
       this.recordCorrectionStroke(record,reservation.target.layerId,this.controller.document.head,null,this.heldReservations.get(reservation));
-    if(!undone&&record.preset.blend!=='erase')this.onPainted?.(record.preset.id);
+    if(!undone&&record.preset.blend!=='erase')this.onPainted?.(record.preset.id,record.version===3?record.foundation.color:record.preset.color);
     this.heldReservations.delete(reservation);
     const promise=session.renderer.waitStroke(ids).catch(async error=>{
       // The document is already committed. A failed notification alone

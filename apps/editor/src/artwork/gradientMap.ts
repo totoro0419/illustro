@@ -1,5 +1,5 @@
 import {editSession} from '../ui/editSession';
-import {toolConfirmation} from '../ui/toolConfirmation';
+
 import {installWorkspaceDetails} from '../ui/workspaceDetails';
 import {validateGradientMap,type GradientMap,type GradientStop} from '@illustro/core';
 import {gradientMapIndex,gradientMapTable} from '@illustro/brush-rt';
@@ -167,7 +167,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     const current=draft;if(!current)return;
     await current.apply(data());
     if(draft===current){close();status.textContent='色の調整を作品に反映しました。';}
-  },status,()=>close());
+  },status,()=>close(),()=>'階調配色',()=>{panel.open=true;settings.show(true);});
   let frame=0,loading:AbortController|undefined;
   const changed=()=>{session.mark();if(!frame)frame=requestAnimationFrame(()=>{frame=0;refresh();});};
   const positionAt=(event:PointerEvent)=>{
@@ -299,7 +299,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     draft=next;
     selectedStop=0;stops=[...(next.map?.stops??defaults)];levels.value=String(next.map?.levels??256);
     dither.checked=next.map?.dither??false;view.value='after';
-    renderStops();editor.hidden=false;if(!edit)session.mark();showSettings.hidden=false;finish.before(status);settings.show(true);refresh();
+    renderStops();editor.hidden=false;if(!edit)session.mark();showSettings.hidden=false;editor.append(status);settings.show(true);refresh();
   }
   const close=()=>{
     loading?.abort();loading=undefined;cancelAnimationFrame(frame);frame=0;
@@ -310,22 +310,17 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     button('調整レイヤーを作る',()=>start(false),status),
     button('選んだ調整レイヤーを編集',()=>start(true),status)
   );
-  const finish=document.createElement('div');finish.className='tool-confirmation-actions gradient-map-finish';
-  finish.append(
-    toolConfirmation(button('取り消す',()=>{close();status.textContent='色の調整を取り消しました。';},status),'cancel')
-  );
   const paletteAction=button('停止点の色をパレットへ追加',()=>{
       api.storeColors(data().stops.map(stop=>stop.color));
       status.textContent='停止点の色をパレットへ追加しました。';
     },status);
-  finish.prepend(finish.lastElementChild!);
+
   panel.addEventListener('toggle',()=>{if(!panel.open&&!session.dirty()&&draft)close();});
   const pane=settings.body.parentElement!;
   new MutationObserver(()=>{
     if(pane.hidden&&loading){close();return;}
     if(pane.hidden&&draft&&!editor.hidden){
-      if(session.dirty())void session.finish().catch(()=>settings.show(true));
-      else close();
+      if(!session.dirty())close();
     }
   }).observe(pane,{attributes:true,attributeFilter:['hidden']});
   const diagnostics=document.createElement('details'),diagnosticsTitle=document.createElement('summary');
@@ -334,7 +329,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   const results=document.createElement('section');results.className='gradient-map-comparison';
   const resultsTitle=document.createElement('h4');resultsTitle.textContent='作品の仕上がり';
   results.append(resultsTitle,comparisonControls,comparison);
-  editor.append(labels,track,presets,stopFields,results,diagnostics,paletteAction,finish);
+  editor.append(labels,track,presets,stopFields,results,diagnostics,paletteAction);
   panel.append(heading,actions,showSettings,status);host.append(panel);
   return {show:(edit:boolean)=>{void start(edit).catch(error=>{status.textContent=String(error);});}};
 }

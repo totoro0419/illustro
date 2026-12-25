@@ -101,8 +101,7 @@ hexField=id<HTMLInputElement>('colorHex'),
  previous.append(swap);
  current.after(previous,pick);
  const recent=document.createElement('div');recent.id='recentPaint';recent.role='group';recent.ariaLabel='最近の色';
- const valuesPanel=colorScreen.querySelector<HTMLElement>('.paint-color-values')!;
- valuesPanel.after(recent);
+ screenStage.before(recent);
  const numbers=document.createElement('button');numbers.type='button';numbers.id='colorAdvanced';
  numbers.ariaLabel=numbers.title='配色・色域';numbers.innerHTML=icon('tune');
  pick.after(numbers);
@@ -381,6 +380,17 @@ hexField=id<HTMLInputElement>('colorHex'),
   }if(f&&document.activeElement!==f)f.value=String(Math.round(n*10)/10);});}
  // HSB/RGB/HSL values are directly visible below the diamond.
  const list=id<HTMLElement>('colorPaletteList'),manager=id<HTMLElement>('colorPaletteManageList'),history=id<HTMLElement>('colorHistoryList'),selector=id<HTMLSelectElement>('colorPaletteSelect');
+ const register=paletteScreen.querySelector<HTMLButtonElement>('[data-color-action="add-current"]')!;
+ register.parentElement!.remove();
+ const paletteTools=id<HTMLDetailsElement>('colorPaletteTools');
+ const manage=document.createElement('button');manage.type='button';manage.textContent='…';manage.ariaLabel='パレット管理';
+ const choice=selector.parentElement!;
+ const bar=document.createElement('div');bar.className='palette-tools-bar';choice.before(bar);
+ bar.append(choice,manage);bar.after(paletteTools);paletteTools.querySelector('summary')!.hidden=true;
+ manage.ariaExpanded='false';manage.onclick=()=>{paletteTools.open=!paletteTools.open;manage.ariaExpanded=String(paletteTools.open);};
+ const older=document.createElement('details');older.innerHTML='<summary>色の履歴</summary>';
+ const heading=paletteScreen.querySelector('.color-history-heading')!;
+ history.before(older);older.append(heading,history);heading.querySelector('h3')!.remove();
  const clearHistory=document.querySelector<HTMLButtonElement>('[data-color-action="clear-history"]')!;
  const chipsByHex=new Map<string,HTMLButtonElement[]>();
  let selectedChipHex=hex(state.current),renderedCollectionsVersion=-1;
@@ -427,9 +437,11 @@ hexField=id<HTMLInputElement>('colorHex'),
    tags.onchange=()=>state.setSwatchTags(s.id,tags.value.split(/[,、，]+/));
    cell.append(tags);manager.append(cell);
   }
-  if(!list.childElementCount)list.innerHTML='<span class="color-empty">登録色なし</span>';
+  register.textContent=list.childElementCount?'＋':'この色を登録';register.ariaLabel='この色を登録';
+  register.style.setProperty('--current',hex(state.current));list.append(register);
+  older.hidden=!state.history.length;
   if(!manager.childElementCount)manager.innerHTML='<span class="color-empty">保存した色はありません。</span>';
-  recent.replaceChildren(...state.history.slice(0,10).map(c=>makeChip(c,'最近の色',()=>state.choose(c,state.sourceFor(c)))));
+  recent.replaceChildren(...state.history.slice(0,6).map(c=>makeChip(c,'最近の色',()=>state.choose(c,state.sourceFor(c)))));
   history.replaceChildren(...state.history.map((c,i)=>{
    const source=state.sourceFor(c),chip=makeChip(c,'最近の色 '+(i+1)+(source?'・採色元 '+source.name:''),()=>state.choose(c,source));
    if(!source)return chip;
@@ -479,7 +491,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   try{state.importPalette(await file.text());selectScreen('palette');notice.textContent='パレットを読み込みました。';}catch(ex){error.textContent=ex instanceof Error?ex.message:String(ex);}
  };
  const unsubscribe=state.subscribe(()=>{
-  reflect();
+  reflect();register.style.setProperty('--current',hex(state.current));
   if(!state.isEditing&&state.collectionsVersion!==renderedCollectionsVersion)renderCollections();
  });
  window.addEventListener('illustro:language-change',reflect);

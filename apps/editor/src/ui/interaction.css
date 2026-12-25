@@ -87,3 +87,24 @@ body.studio #app #layerPageList .layer-entry .layer-lock{grid-column:5}
 body.studio #app #layerPageList .layer-entry .layer-grip{grid-column:6;min-height:44px}
 body.studio #app #layerPageList .layer-visibility{min-height:44px}
 #clipJump{color:#196acf;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app .effect-library{max-height:48dvh;overflow:auto;overscroll-behavior:contain}
+#app .effect-library h4{margin:12px 6px 4px;font-size:13px;color:#516582}
+#app .effect-library button{display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:48px;background:transparent;border:0;border-radius:0;gap:12px;text-align:left}
+#app .effect-library button[aria-pressed=true]{background:#eef2ff;color:#394cca}
+#app .effect-library button[aria-pressed=true]::after{content:'✓';margin-left:auto}
+#app .effect-library canvas{width:64px;height:40px;flex:none}
+#app .raster-effects>.c06-clipboard-grid{display:flex;align-items:center;flex-wrap:wrap}
+#app .raster-effects>.c06-clipboard-grid>button:first-child{flex:1}
+#app #draftChoice button:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;opacity:1;background:none;border:0}
+#app .text-apply,#app #strokePage .stroke-edit-actions{position:sticky;bottom:0;background:white;display:flex;gap:6px;z-index:3}
+#app .text-apply button,#app #strokePage .stroke-edit-actions button{min-height:44px;flex:1;justify-content:center}
+#app #strokePage button.stroke-color-swatch{width:42px;height:42px;min-height:42px;border-radius:50%;border:1px solid #aab7c9}
+#app #strokePage .stroke-color-controls[hidden],#app #strokePage button[hidden]{display:none!important}
+#app #strokePage .stroke-edit-actions button:last-child{flex:2;background:#4457c7;color:white}
+#app #colorPaletteList .color-add-button:only-child{grid-column:1/-1;min-height:46px;display:flex;align-items:center;gap:12px}
+#app #colorPaletteList .color-add-button:only-child::before{content:'';width:26px;height:26px;background:var(--current);border-radius:50%;border:1px solid #d2daed}
+#app #colorBoxBody #recentPaint .color-swatch{border-radius:50%}
+#app .palette-tools-bar{display:flex;align-items:center;gap:4px}
+#app .palette-tools-bar label{flex:1;min-width:0}
+#app .palette-tools-bar button{width:44px;min-height:44px}
+#app #colorPaletteTools:not([open]){display:none}

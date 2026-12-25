@@ -240,7 +240,8 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
     button('フォントを読み込む',()=>file.click(),status),
     toolConfirmation(button('文字を適用',async()=>{
       if(composing)throw Error('変換中の文字を確定してください。');
-      await api.save(draft(),'文字',editing);status.textContent='文字レイヤーに保存しました。';
+      if(!text.value.trim())throw Error('文字を入力してください。');
+      await api.save(draft(),'文字',editing);editing=api.context()?.selected.id;syncTarget();status.textContent='文字レイヤーに保存しました。';
     },status),'apply'),
     toolConfirmation(button('文字の変更を取り消す',()=>{
       reset();preview.hidden=true;status.textContent='候補を取り消しました。';panel.open=false;
@@ -281,9 +282,22 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
   const more=toolDetails(panel,'文字の詳細',layout!,partial,load!,embed.parentElement!,actions);
   more.body.addEventListener('change',schedulePreview);
   create!.textContent='新規';edit!.textContent='再編集';place!.textContent='配置';
-  apply!.textContent='確定';cancel!.textContent='取消';
-  more.bar.prepend(create!,cancel!,apply!);
+  cancel!.textContent='破棄';
+  function syncTarget(){
+    const layer=api.context()?.selected;
+    edit!.hidden=layer?.content?.kind!=='text';
+    edit!.textContent='編集 · '+(layer?.name??'');
+    create!.hidden=edit!.hidden&&!editing;
+    apply!.textContent=editing?'更新':'追加';
+    (apply as HTMLButtonElement).disabled=!text.value.trim()||!!editing&&layer?.id!==editing;
+  }
+  for(const el of [edit!,create!])el.addEventListener('click',()=>queueMicrotask(syncTarget));
+  panel.addEventListener('toggle',syncTarget);
+  text.addEventListener('input',syncTarget);
+  const footer=document.createElement('div');footer.className='text-apply';footer.append(cancel!,apply!);
+  panel.append(footer);
+  more.bar.prepend(create!,edit!);
   controls.classList.add('text-basic');
   controls.prepend(text.parentElement!,family.parentElement!,systemFont.parentElement!,size.parentElement!,color.parentElement!);
-  controls.append(edit!,place!);
+  controls.append(place!);
 }

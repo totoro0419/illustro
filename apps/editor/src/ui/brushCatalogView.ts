@@ -41,13 +41,14 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   details.header.after(tools);
   const menu=document.createElement('div');menu.className='presetMenu';menu.hidden=true;
   const entries=[get('brushDuplicate'),get('brushRename'),get('brushExport'),get('brushReset'),get('brushDelete')];
+  const libraryTools=[get('brushRecoverLast'),get('brushImport')];
   const showMenu=(host:HTMLElement,button:HTMLButtonElement)=>{
     const hide=!host.hidden&&button.ariaExpanded==='true';
     for(const item of [more,options])item.ariaExpanded='false';
     tools.hidden=menu.hidden=true;
     if(hide)return;
-    host.replaceChildren(...entries.filter(b=>b.id!=='brushDuplicate'||!get('brushRename').hasAttribute('disabled')));
-    if(button===more)host.append(get('brushRecoverLast'),get('brushImport'));
+    host.replaceChildren(...entries.filter(b=>b.id!=='brushDuplicate'||!entries[1]!.hasAttribute('disabled')));
+    if(button===more)host.append(...libraryTools);
     host.hidden=false;button.ariaExpanded='true';
     host.onclick=e=>{if((e.target as Element).closest('button')){host.hidden=true;button.ariaExpanded='false';}};
   };

@@ -1,5 +1,5 @@
 import {editSession} from '../ui/editSession';
-import {toolConfirmation} from '../ui/toolConfirmation';
+
 import {ADJUSTMENT_KINDS,type LayerAdjustment,type LayerBlend} from '@illustro/core';
 import {button,labelledField,numberField,paintPreview,selectField} from '../artwork/tools';
 import {applyRasterEffects} from './rasterFilters';
@@ -47,12 +47,14 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     await current.apply(...options(),toneEffects[step.kind as LayerAdjustment['kind']].label);
     current.display(null);session=null;fields.hidden=true;invalidate();
     status.textContent='調整を作品に保存しました。';
-  },status,()=>discard());
+  },status,()=>discard(),()=>kind.selectedOptions[0]!.text+'の調整',()=>{
+    panel.open=true;fields.scrollIntoView({block:'nearest'});kind.focus();
+  });
   function discard(){session?.display(null);draft.cancel();session=null;fields.hidden=true;invalidate();}
-  function invalidate(){
+  function invalidate(changed=true){
     version++;comparison.hidden=true;clearTimeout(timer);
     if(session){
-      draft.mark();
+      if(changed)draft.mark();initial.hidden=draft.dirty();
       timer=window.setTimeout(()=>{if(session)void compare().catch(error=>{status.textContent=String(error);});},90);
     }
   }
@@ -68,6 +70,8 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     });
   }
   async function start(edit:boolean,initialKind?:LayerAdjustment['kind']){
+    if(draft.dirty()){status.textContent='現在の調整を適用または破棄してください。';return;}
+    discard();
     const ticket=++version,opened=await open(edit);
     if(ticket!==version)return;
     session=opened;
@@ -75,11 +79,11 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     step=saved?{...newEffect(saved.kind),values:saved.values,...(saved.curve?{curve:saved.curve}:{})}:newEffect(initialKind??'brightness');
     kind.value=step.kind;target.value=opened.clipped?'clip':'below';
     mask.checked=!edit&&opened.selected;mask.disabled=!opened.selected;strength.value=String(opened.strength);
-    fields.hidden=false;render();if(!saved)invalidate();
+    fields.hidden=false;render();initial.hidden=!!saved;if(!saved)invalidate(false);
     status.textContent=saved?'保存した調整を開きました。':'元の絵を保ったまま、現在のレイヤーの上に調整を追加します。';
   }
   kind.onchange=()=>{step=newEffect(kind.value as LayerAdjustment['kind']);invalidate();render();};
-  for(const control of [target,mask,strength])control.onchange=invalidate;
+  for(const control of [target,mask,strength])control.onchange=()=>invalidate();
   function options(){
     if(!session||!readEffectSteps([step])||!strength.validity.valid||!strength.value)throw Error('調整の設定を確認してください。');
     const blend:LayerBlend={mode:'normal',space:'encoded',seed:0,adjustment:buildAdjustment(step)};
@@ -94,11 +98,17 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     session?.display(b);paintPreview(before,a.data,a.width,a.height);paintPreview(after,b.data,b.width,b.height);comparison.hidden=false;
     status.textContent='選んだ範囲と強さを反映した比較です。';
   }
-  actions.append(button('前後を比較',compare,status),toolConfirmation(button('取り消す',discard,status),'cancel'));
+  const initial=button('この設定で追加',()=>{draft.mark();return draft.finish();},status);
+  actions.append(button('前後を比較',compare,status),initial);
+  panel.addEventListener('toggle',()=>{if(!panel.open&&!draft.dirty())discard();});
+  document.addEventListener('click',event=>{
+    if(session&&!draft.dirty()&&event.target instanceof Element&&!panel.contains(event.target)
+       &&event.target.closest('#paint,#erase,#smartFill,#selection,#shapes,#rulers,#transform,#layerPageList button,#home,[data-command],[data-action-id],#handTools button,#sheetClose,#studioDismiss,#effectsBoxBody summary'))discard();
+  },true);
   fields.append(actions);
   panel.append(title,button('調整レイヤーを追加',()=>start(false),status),
     button('選んだ調整レイヤーを編集',()=>start(true),status),fields,status);host.append(panel);
-  strength.oninput=invalidate;
+  strength.oninput=()=>invalidate();
   return {fromEffect:async(value:EffectStep)=>{
     panel.open=true;
     await start(false,value.kind as LayerAdjustment['kind']);

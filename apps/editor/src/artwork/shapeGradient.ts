@@ -525,7 +525,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         content.kind==='path'?output.value as 'vector'|'raster':'vector');
       status.textContent=content.kind==='path'&&output.value==='raster'
         ?'画像として反映しました。ブラシや消しゴムで編集できます。':'作品に反映しました。';
-  },status,()=>discardShape());
+  },status,()=>discardShape(),()=>editing?'図形の更新':'図形の追加',()=>{panel.open=true;controls.scrollIntoView({block:'nearest'});});
   function discardShape(){
       draft.cancel();stopHandles();
       ++previewId;editing=undefined;editingMask=null;points=[];draftDrawing=undefined;draftMask=null;
@@ -931,9 +931,21 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   gradientFields.prepend(stopsArea);
   const [create,trace,edit,pointsButton,apply,cancel]=Array.from(tools.children) as HTMLButtonElement[];
   const page=toolDetails(panel,'座標・描画設定',shapeOptions,gradientOptions,...coords.map(c=>c.parentElement!),trace!,pointsButton!);
-  page.bar.prepend(create!,cancel!,apply!);
+  const reflectTarget=()=>{
+    const selected=api.context()?.selected;
+    edit!.hidden=!selected?.content||selected.content.kind==='text';
+    edit!.textContent='編集 · '+(selected?.name??'');
+    apply!.textContent=editing?'更新':'追加';
+    cancel!.textContent='破棄';
+    apply!.hidden=cancel!.hidden=draft.dirty();
+  };
+  panel.addEventListener('toggle',reflectTarget);
+  document.addEventListener('illustro-draft-change',()=>{if(panel.open)reflectTarget();});
+  for(const b of [create!,edit!])b.addEventListener('click',()=>requestAnimationFrame(reflectTarget));
+  page.bar.prepend(create!,edit!);
+  tools.classList.add('text-apply');tools.append(cancel!,apply!);
   page.body.addEventListener('change',changeFields);
-  tools.prepend(edit!);
+
   shapeFields.classList.add('shape-basic');
   shapeFields.prepend(choices,outlined.parentElement!,stroke.parentElement!,filled.parentElement!,fill.parentElement!,width.parentElement!);
   for(const kind of ['shape','gradient'])panel.addEventListener('studio:'+kind,page.close);

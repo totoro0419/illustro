@@ -28,6 +28,7 @@ describe('M09 one foreground state and workspace palette',()=>{
   for(let i=0;i<30;i++)s.preview(hsvToRgb(i,1,1));
   expect(s.collectionsVersion).toBe(before);
   s.commit();
+  expect(s.collectionsVersion).toBe(before);s.used(s.current);
   expect(s.collectionsVersion).toBe(before+1);
   s.setOpacity(.5);
   expect(s.collectionsVersion).toBe(before+1);
@@ -44,16 +45,16 @@ describe('M09 one foreground state and workspace palette',()=>{
  it('previews then commits once, previous and history do not enter artwork revision',()=>{
   const s=new ForegroundColor(false),initial=s.current;
   s.begin();for(let n=0;n<100;n++)s.preview(hsvToRgb(n,1,1));
-  expect(s.history).toHaveLength(0);s.commit();expect(s.history).toHaveLength(1);
+  expect(s.history).toHaveLength(0);s.commit();expect(s.history).toHaveLength(0);s.used(s.current);expect(s.history).toHaveLength(1);
   expect(s.previous).toEqual(initial);
   s.begin();s.preview(rgb(0,0,0));s.cancel();expect(s.current).toEqual(s.history[0]);
   s.clearHistory();expect(s.history).toHaveLength(0);
  });
  it('caps 24 history colors, de-duplicates the same selection',()=>{
   const s=new ForegroundColor(false);
-  for(let n=0;n<100;n++)s.choose(rgb(n/100,0,0));
+  for(let n=0;n<100;n++){s.choose(rgb(n/100,0,0));s.used(s.current);}
   expect(s.history).toHaveLength(24);
-  const c=s.history[5]!;s.choose(c);
+  const c=s.history[5]!;s.choose(c);expect(s.history[5]).toEqual(c);s.used(c);expect(s.history[0]).toEqual(c);
   expect(s.history.filter(x=>hex(x)===hex(c))).toHaveLength(1);
   expect(hex(s.current)).toBe(hex(c));
  });

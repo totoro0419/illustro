@@ -151,15 +151,19 @@ export class ForegroundColor {
  preview(c:RGB){if(!validRGB(c))return;this.current=rgb(c.r,c.g,c.b);this.notify();}
  commit(c?:RGB,source?:ColorSource|null){if(c)this.preview(c);const prior=this.origin??this.current;this.origin=null;
   const changed=!same(prior,this.current),stored=source?validColorSource(source):null;
-  if(changed||stored||source===null&&this.sourceFor(this.current)){
-   if(changed)this.previous=prior;
-   const old=this.historySources;this.history=[this.current,...this.history.filter(x=>!same(x,this.current))].slice(0,MAX_HISTORY);
-   const next:Record<string,ColorSource>={};
-   if(stored)next[hex(this.current)]=stored;
-   for(const color of this.history.slice(1)){const key=hex(color);if(old[key])next[key]=old[key]!;}
-   this.historySources=next;this.collectionsVersion++;
-  }
+  if(changed)this.previous=prior;
+  this.chosenSource=stored?{color:hex(this.current),source:stored}:null;
   this.save();this.notify();
+ }
+ private chosenSource:{color:string;source:ColorSource}|null=null;
+ used(c:RGB){
+   const key=hex(c),source=this.chosenSource?.color===key?this.chosenSource.source:this.sourceFor(c);
+   if(this.history.length&&same(c,this.history[0]!)&&source===this.sourceFor(c))return;
+   this.history=[c,...this.history.filter(x=>!same(x,c))].slice(0,MAX_HISTORY);
+   const next:Record<string,ColorSource>={};
+   if(source)next[key]=source;
+   for(const color of this.history.slice(1)){const k=hex(color);if(this.historySources[k])next[k]=this.historySources[k]!;}
+   this.historySources=next;this.collectionsVersion++;this.save();this.notify();
  }
  cancel(){if(this.origin){this.current=this.origin;this.origin=null;this.notify();}}
  choose(c:RGB,source:ColorSource|null=null){this.begin();this.preview(c);this.commit(undefined,source);}
@@ -169,7 +173,7 @@ export class ForegroundColor {
    const old=this.current,newForeground=this.background;
    this.background=old;this.choose(newForeground);this.save();this.notify();
  }
- clearHistory(){this.history=[];this.historySources={};this.collectionsVersion++;this.save();this.notify();}
+ clearHistory(){this.chosenSource=null;this.history=[];this.historySources={};this.collectionsVersion++;this.save();this.notify();}
  get palette(){return this.documentPalette?.id===this.paletteId?this.documentPalette:this.palettes.find(p=>p.id===this.paletteId)??this.palettes[0]!;}
  selectPalette(id:string){if(this.paletteId!==id&&this.availablePalettes.some(p=>p.id===id)){this.paletteId=id;this.collectionsVersion++;this.save();this.notify();}}
  createPalette(name:string){if(this.palettes.length>=MAX_PALETTES)throw new Error('パレットは32個までです。');const n=cleanName(name);if(!n)throw new Error('名前を入力してください。');const p={id:ident(),name:n,swatches:[]};this.palettes.push(p);this.paletteId=p.id;this.collectionsVersion++;this.save();this.notify();}

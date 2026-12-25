@@ -11,7 +11,7 @@ const kinds:readonly [ArtworkGuide['kind'],string][]=[
 ];
 
 const presetDiagrams:Record<ArtworkGuide['kind'],string>={
-  straight:'<path d="M7 37L57 7"/>',
+  straight:'<path d="M7 34L52 7M13 41L58 14"/>',
   parallel:'<path d="M5 35L40 6 M13 42L55 6 M30 42L59 18"/>',
   circle:'<circle cx="32" cy="24" r="18"/>',
   ellipse:'<ellipse cx="32" cy="24" rx="25" ry="14" transform="rotate(-18 32 24)"/>',
@@ -68,7 +68,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     const saved=last.findLast(g=>family(g.kind)===type);
     const g:ArtworkGuide=saved??{id:crypto.randomUUID(),name:kinds.find(([k])=>k===type)![1],
       kind:type,...placement(type),activeAxis:0,angle:0,spacing:32,strength:1,range:0,enabled:true,locked:false,applyEraser:false};
-    await save({...g,enabled:true,locked:false});
+    await save({...g,enabled:!saved?.enabled,locked:false});
     if(close)document.dispatchEvent(new Event('illustro:ruler-canvas'));
   }
   for(const [type,label] of kinds){
@@ -124,6 +124,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     for(const el of presets.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.rulerPreset===active));
     center.disabled=!g;more.opener.disabled=!g;attraction.hidden=details.hidden=fields.hidden=palette.hidden=!g;
     if(!g)return;
+    if(active)presets.after(attraction);else advanced.prepend(attraction);
     for(const el of palette.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.color===(g.color??'#359ace')));
     const perspective=g.kind.startsWith('perspective'),round=family(g.kind)==='ellipse';
     angle.parentElement!.hidden=perspective;
@@ -156,9 +157,9 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
   host.append(panel);
   const more=toolDetails(panel,'定規の詳細',palette,fields,details);
   details.open=true;summary.hidden=true;
-  more.bar.prepend(power,center);row.remove();
+  more.bar.prepend(center);row.remove();
   const attraction=strength.parentElement!;
-  presets.after(attraction);strength.onchange=()=>advanced.dispatchEvent(new Event('change'));
+  presets.after(attraction);strength.onchange=()=>!advanced.contains(strength)&&advanced.dispatchEvent(new Event('change'));
   refresh();
   return {refresh,straightActive:()=>{const g=current();return !!g?.enabled&&family(g.kind)==='straight';},toggleStraight:()=>current()?.enabled&&family(current()!.kind)==='straight'?power.click():void activate('straight',false).catch(e=>output.textContent=String(e))};
 }

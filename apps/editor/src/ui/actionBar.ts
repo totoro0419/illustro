@@ -94,7 +94,8 @@ export function installActionBar(shell:ShellControl,api:{
    const b=el(id);b.textContent=b.title=b.ariaLabel=name;pixels.append(b);
  }
  el('navigatorBoxBody').prepend(pixels);
- el('samplePaint')?.after(button('配色を拾う','eyedropper',()=>api.run('trail')));
+ const samples=el('colorEyedropperOptions') as HTMLDialogElement;
+ samples.querySelector('.color-detail-inner')!.prepend(button('配色を拾う','eyedropper',()=>{samples.close();api.run('trail');}));
  const pick=button('絵から層を選ぶ','pick',()=>api.run('pick'));pick.id='studioPick';
  const stroke=button('この一筆','brush',()=>api.run('stroke'));stroke.id='studioStroke';
  const color=button('色','color',()=>shell.openBox('colorBox'));
@@ -151,7 +152,7 @@ export function installActionBar(shell:ShellControl,api:{
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['投げ縄','selectLasso','lasso'],['境界を直す','guide','repair'],['範囲にする','selection','mask'],['移動','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['複製','copy','duplicateSelection'],['貼り付け','paste','pasteSelection'],['貼り付け先・コピーの詳細','more','clipboard'],['反転','invert','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','copy','copySelection'],['切り取り','cut','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
-   shapes:[['図形','shape','shapes'],['グラデーション','color','gradient'],['直線','guide','straight'],['定規','guide','rulers'],['文字','document','text'],['ベクター','brush','vector'],['登録済み','all','presets']],
+   shapes:[['図形','shape','shapes'],['文字','document','text'],['グラデ','color','gradient'],['線編集','brush','vector'],['登録済み','all','presets']],
    smudge:[['設定','tune','detail']],
    softBlur:[['設定','tune','detail']],
    fingerDrag:[['設定','tune','detail']],
@@ -205,7 +206,7 @@ export function installActionBar(shell:ShellControl,api:{
  let previous='';
  const render=()=>{
    const s=api.read();
-   const tool=['move','transform'].includes(s.tool)?'adjust':s.tool==='rulers'?'shapes':s.tool;
+   const tool=['move','transform'].includes(s.tool)?'adjust':['text','vector','gradient'].includes(s.tool)?'shapes':s.tool;
    const key=JSON.stringify(s);if(previous===key)return;previous=key;
    title.textContent=s.name;target.querySelector('span')!.textContent=s.target;
    target.title=target.ariaLabel='描画先を変更　'+(s.parent?s.parent+' / ':'')+s.target;
