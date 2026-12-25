@@ -1,0 +1,1886 @@
+﻿採取順,親領域の識別子,IDまたはクラス等,種類,取得名またはテキスト断片,選択肢断片,検討規則
+1,topbar,home,button,ホーム,,目的・遷移
+2,topbar,fileActionsOpen,button,作品,,目的・遷移
+3,topbar,save,button,作品ファイルを保存,,目的・遷移
+4,topbar,studioLayerTarget,button,描画先を変更 Layer 3,,目的・遷移
+5,topbar,studioColor,button,色,,目的・遷移
+6,topbar,viewActionsOpen,button,表示倍率・回転・集中表示,,目的・遷移
+7,topbar,studioPanels,button,パネル一覧,,目的・遷移
+8,topbar,commandSearchOpen,button,全機能検索,,目的・遷移
+9,topbar,studioSettings,button,設定,,目的・遷移
+10,topbar,dockCompactToggle,button,作業パネルを開閉,,目的・遷移
+11,topbar,c04FocusExit,button,集中表示を終了,,目的・遷移
+12,toolShelf,paint,button,ブラシ,,目的・遷移
+13,toolShelf,erase,button,消しゴム,,目的・遷移
+14,toolShelf,smudge,button,混色,,目的・遷移
+15,toolShelf,softBlur,button,ぼかし,,目的・遷移
+16,toolShelf,fingerDrag,button,指先,,目的・遷移
+17,toolShelf,repairInk,button,修復,,目的・遷移
+18,toolShelf,eyedropper,button,スポイト,,目的・遷移
+19,toolShelf,smartFill,button,塗りつぶし,,目的・遷移
+20,toolShelf,selection,button,選択範囲,,目的・遷移
+21,toolShelf,studioPick,button,絵から選ぶ,,目的・遷移
+22,toolShelf,transform,button,変形,,目的・遷移
+23,toolShelf,move,button,移動,,目的・遷移
+24,toolShelf,shapes,button,図形,,目的・遷移
+25,toolShelf,rulers,button,定規,,目的・遷移
+26,toolShelf,studioEffects,button,効果,,目的・遷移
+27,toolShelf,layer,button,レイヤー,,目的・遷移
+28,toolShelf,allFeatures,button,すべての機能,,目的・遷移
+29,toolShelf,,button,配色を拾う,,目的・遷移
+30,toolShelf,,button,直線,,目的・遷移
+31,allFeaturesPanel,featuresClose,submit,閉じる,,目的・遷移
+32,allFeaturesPanel,workspaceToggle,button,パネル一覧,,目的・遷移
+33,allFeaturesPanel,c04HelpOpen,button,使い方を見る,,目的・遷移
+34,allFeaturesPanel,feature-category,button,描画の機能一覧,,目的・遷移
+35,allFeaturesPanel,feature-category,button,塗り・色の機能一覧,,目的・遷移
+36,allFeaturesPanel,feature-category,button,選択・変形の機能一覧,,目的・遷移
+37,allFeaturesPanel,feature-category,button,ベクター・文字・図形の機能一覧,,目的・遷移
+38,allFeaturesPanel,feature-category,button,定規・ガイドの機能一覧,,目的・遷移
+39,allFeaturesPanel,feature-category,button,レイヤー・合成の機能一覧,,目的・遷移
+40,allFeaturesPanel,feature-category,button,補正・フィルター・修復の機能一覧,,目的・遷移
+41,allFeaturesPanel,feature-category,button,資料・アセットの機能一覧,,目的・遷移
+42,allFeaturesPanel,feature-category,button,履歴・自動化の機能一覧,,目的・遷移
+43,allFeaturesPanel,feature-category,button,キャンバス・表示の機能一覧,,目的・遷移
+44,allFeaturesPanel,feature-category,button,ドキュメント・編集・出力の機能一覧,,目的・遷移
+45,allFeaturesPanel,feature-category,button,ワークスペース・設定の機能一覧,,目的・遷移
+46,allFeaturesPanel,featuresBack,button,カテゴリへ戻る,,目的・遷移
+47,allFeaturesPanel,workspacePanelBack,button,カテゴリへ戻る,,目的・遷移
+48,allFeaturesPanel,,button,レイヤー,,目的・遷移
+49,allFeaturesPanel,,button,色,,目的・遷移
+50,allFeaturesPanel,,button,ブラシ,,目的・遷移
+51,allFeaturesPanel,,button,選んでいる対象,,目的・遷移
+52,allFeaturesPanel,,button,参考資料,,目的・遷移
+53,allFeaturesPanel,,button,素材,,目的・遷移
+54,allFeaturesPanel,,button,補正・効果,,目的・遷移
+55,allFeaturesPanel,,button,ナビゲーター,,目的・遷移
+56,allFeaturesPanel,,button,履歴,,目的・遷移
+57,allFeaturesPanel,,button,操作セット,,目的・遷移
+58,allFeaturesPanel,,button,作品,,目的・遷移
+59,allFeaturesPanel,,button,作業画面,,目的・遷移
+60,-,move,button,移動,,目的・遷移
+61,-,transform,button,変形,,目的・遷移
+62,-,duplicateSelection,button,複製,,目的・遷移
+63,-,invert,button,反転,,目的・遷移
+64,-,,button,その他,,目的・遷移
+65,-,pasteSelection,button,貼り付け,,目的・遷移
+66,-,clipboard,button,貼り付け先・コピーの詳細,,目的・遷移
+67,-,copySelection,button,コピー,,目的・遷移
+68,-,cutSelection,button,切り取り,,目的・遷移
+69,-,all,button,すべて選ぶ,,目的・遷移
+70,-,undoSelection,button,選択を戻す,,目的・遷移
+71,-,redoSelection,button,やり直す,,目的・遷移
+72,-,,button,選択をやり直す,,目的・遷移
+73,-,clear,button,変形を終了,,目的・遷移
+74,-,maskPaintHide,button,隠す（黒）,,目的・遷移
+75,-,maskPaintReveal,button,戻す（白）,,目的・遷移
+76,-,doneMaskEditing,button,絵を編集,,目的・遷移
+77,-,,number,強さの数値,,数値
+78,-,workspace-range-minus,button,強さを減らす,,目的・遷移
+79,-,historyBrushStrength,range,強さ,,数値
+80,-,workspace-range-plus,button,強さを増やす,,目的・遷移
+81,-,doneHistoryBrush,button,終了,,目的・遷移
+82,-,doneMaskInspection,button,マスク確認を終了,,目的・遷移
+83,-,studio-operation-icon,button,適用,,目的・遷移
+84,-,studio-operation-icon,button,取消,,目的・遷移
+85,-,studioBrush,button,ブラシ一覧・Gペン,,目的・遷移
+86,-,studioStroke,button,この一筆,,目的・遷移
+87,-,filters,button,フィルター,,目的・遷移
+88,-,colorAdjustment,button,調整レイヤー,,目的・遷移
+89,-,gradientMap,button,階調配色,,目的・遷移
+90,-,transform,button,変形,,目的・遷移
+91,-,move,button,移動,,目的・遷移
+92,-,history,button,履歴,,目的・遷移
+93,-,sizeNumber,number,ブラシの太さの数値,,数値
+94,-,workspace-range-minus,button,太さを減らす,,目的・遷移
+95,-,size,range,ブラシの太さ,,数値
+96,-,workspace-range-plus,button,太さを増やす,,目的・遷移
+97,-,brushOpacityNumber,number,不透明度の数値,,数値
+98,-,workspace-range-minus,button,不透明度を減らす,,目的・遷移
+99,-,brushOpacity,range,不透明度,,数値
+100,-,workspace-range-plus,button,不透明度を増やす,,目的・遷移
+101,-,undo,button,元に戻す,,目的・遷移
+102,-,redo,button,やり直す,,目的・遷移
+103,-,flipH,button,表示を左右反転,,目的・遷移
+104,-,flipV,button,表示を上下反転,,目的・遷移
+105,-,switchDrawingTool,button,消しゴムに切り替え,,目的・遷移
+106,-,retryWorkSave,button,保存を再試行,,目的・遷移
+107,-,rescueWorkSave,button,作品ファイルに救出,,目的・遷移
+108,-,new,button,新規キャンバス,,目的・遷移
+109,-,open,button,開く,,目的・遷移
+110,-,fileDocumentInfo,button,作品情報,,目的・遷移
+111,-,,button,作業時間,,目的・遷移
+112,-,recover,button,復元,,目的・遷移
+113,-,saveCopy,button,別名保存,,目的・遷移
+114,-,exportImage,button,画像を書き出す,,目的・遷移
+115,-,,button,複数の作品を一括出力,,目的・遷移
+116,-,fitView,button,全体を表示,,目的・遷移
+117,-,zoomOut,button,縮小,,目的・遷移
+118,-,zoomPercent,number,倍率%,,数値
+119,-,zoomIn,button,拡大,,目的・遷移
+120,-,angleDegree,number,回転°,,数値
+121,-,resetRotation,button,回転を元に戻す,,目的・遷移
+122,-,view100,button,作品の1pxを画面の1pxとして表示,,目的・遷移
+123,-,actualPixels,button,作品の1pxを端末の1pxとして表示,,目的・遷移
+124,-,panView,button,キャンバスを移動,,目的・遷移
+125,-,c04FullscreenToggle,button,画面いっぱい,,目的・遷移
+126,-,c04FocusToggle,button,集中表示,,目的・遷移
+127,-,,button,表示の詳細設定,,目的・遷移
+128,-,,button,元に戻す,,目的・遷移
+129,-,,button,やり直す,,目的・遷移
+130,-,,button,左右反転,,目的・遷移
+131,-,,button,上下反転,,目的・遷移
+132,-,,button,消しゴムに切り替え,,目的・遷移
+133,-,c04ContextTool,button,道具: Gペン,,目的・遷移
+134,-,c04ContextLayer,button,描画先: Layer 3,,目的・遷移
+135,-,c04ContextReference,button,採色元: 見えている作品全体,,目的・遷移
+136,-,c04ContextSelection,button,選択なし,,目的・遷移
+137,-,,button,確定,,目的・遷移
+138,-,studio-operation-icon,button,取消,,目的・遷移
+139,-,sheetGrip,button,パネルの高さを切り替え,,目的・遷移
+140,-,sheetClose,button,パネルを閉じる,,目的・遷移
+141,workspace-tabs,studioDismiss,button,パネルを閉じる,,目的・遷移
+142,workspace-tabs,close,button,作業パネルを折りたたむ,,目的・遷移
+143,workspace-tabs,morePages,button,パネル一覧,,目的・遷移
+144,workspace-tabs,workspaceEffects,button,補正・効果,,目的・遷移
+145,workspace-tabs,workspaceNavigator,button,表示,,目的・遷移
+146,workspace-tabs,workspaceHistory,button,履歴,,目的・遷移
+147,workspace-tabs,workspaceInspector,button,選んでいる対象,,目的・遷移
+148,workspace-tabs,workspaceReference,button,参考資料,,目的・遷移
+149,workspace-tabs,workspaceAssets,button,素材,,目的・遷移
+150,workspace-tabs,workspaceAutomation,button,操作セット,,目的・遷移
+151,workspace-tabs,workspaceDocument,button,作品,,目的・遷移
+152,workspace-tabs,workspaceLayout,button,作業画面,,目的・遷移
+153,workspace-tabs,brushPage,button,ブラシを選ぶ,,目的・遷移
+154,workspace-tabs,colorPage,button,色を選ぶ,,目的・遷移
+155,workspace-tabs,workspaceLayers,button,レイヤー,,目的・遷移
+156,workspace-box レイヤー,box-toggle,button,レイヤーを折りたたむ,,目的・遷移
+157,workspace-box レイヤー,box-more c04-float-handle,button,レイヤーの操作,,目的・遷移
+158,workspace-box レイヤー,,button,折りたたむ,,目的・遷移
+159,workspace-box レイヤー,studio-operation-icon,button,開く,,目的・遷移
+160,workspace-box レイヤー,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+161,workspace-box レイヤー,c04-move-action,button,先頭へ移動,,目的・遷移
+162,workspace-box レイヤー,c04-move-action,button,上へ移動,,目的・遷移
+163,workspace-box レイヤー,c04-move-action,button,下へ移動,,目的・遷移
+164,workspace-box レイヤー,c04-move-action,button,末尾へ移動,,目的・遷移
+165,workspace-box レイヤー,layer-visibility,button,Layer 3（貼り付け）を非表示にする,,目的・遷移
+166,workspace-box レイヤー,layer-row,button,Layer 3（貼り付け）、変形を再編集可、クリップ中,,目的・遷移
+167,workspace-box レイヤー,layer-inline-name,button,Layer 3（貼り付け）の名前を変更,,目的・遷移
+168,workspace-box レイヤー,layer-row-clip,button,Layer 3（貼り付け）：クリップ元：Layer 3（解除）,,目的・遷移
+169,workspace-box レイヤー,layer-lock,button,Layer 3（貼り付け）をロックする,,目的・遷移
+170,workspace-box レイヤー,layer-grip,button,Layer 3（貼り付け）の順番を変更,,目的・遷移
+171,workspace-box レイヤー,layer-visibility,button,Layer 3を非表示にする,,目的・遷移
+172,workspace-box レイヤー,layer-row,button,Layer 3、選択中、描画先,,目的・遷移
+173,workspace-box レイヤー,layer-inline-name,button,Layer 3の名前を変更,,目的・遷移
+174,workspace-box レイヤー,layer-row-clip,button,Layer 3：下の絵にクリップ,,目的・遷移
+175,workspace-box レイヤー,layer-lock,button,Layer 3をロックする,,目的・遷移
+176,workspace-box レイヤー,layer-grip,button,Layer 3の順番を変更,,目的・遷移
+177,workspace-box レイヤー,layer-visibility,button,Layer 2を非表示にする,,目的・遷移
+178,workspace-box レイヤー,layer-row,button,Layer 2,,目的・遷移
+179,workspace-box レイヤー,layer-inline-name,button,Layer 2の名前を変更,,目的・遷移
+180,workspace-box レイヤー,layer-row-clip,button,Layer 2：下の絵にクリップ,,目的・遷移
+181,workspace-box レイヤー,layer-lock,button,Layer 2をロックする,,目的・遷移
+182,workspace-box レイヤー,layer-grip,button,Layer 2の順番を変更,,目的・遷移
+183,workspace-box レイヤー,layer-visibility,button,背景を非表示にする,,目的・遷移
+184,workspace-box レイヤー,layer-row,button,背景,,目的・遷移
+185,workspace-box レイヤー,layer-inline-name,button,背景の名前を変更,,目的・遷移
+186,workspace-box レイヤー,layer-row-clip,button,背景：下の絵にクリップ,,目的・遷移
+187,workspace-box レイヤー,layer-lock,button,背景をロックする,,目的・遷移
+188,workspace-box レイヤー,layer-grip,button,背景の順番を変更,,目的・遷移
+189,workspace-box レイヤー,addLayer,button,レイヤー追加,,目的・遷移
+190,workspace-box レイヤー,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+191,workspace-box 色,box-toggle,button,色を折りたたむ,,目的・遷移
+192,workspace-box 色,box-more c04-float-handle,button,色の操作,,目的・遷移
+193,workspace-box 色,,button,折りたたむ,,目的・遷移
+194,workspace-box 色,studio-operation-icon,button,開く,,目的・遷移
+195,workspace-box 色,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+196,workspace-box 色,c04-move-action,button,先頭へ移動,,目的・遷移
+197,workspace-box 色,c04-move-action,button,上へ移動,,目的・遷移
+198,workspace-box 色,c04-move-action,button,下へ移動,,目的・遷移
+199,workspace-box 色,c04-move-action,button,末尾へ移動,,目的・遷移
+200,workspace-box 色,colorCurrent,button,現在の色 水色（目安） #2D6196,,目的・遷移
+201,workspace-box 色,previousPaint,button,直前の色と入れ替える #467BC1,,目的・遷移
+202,workspace-box 色,samplePaint,button,絵から色を拾う,,目的・遷移
+203,workspace-box 色,colorAdvanced,button,配色・色域,,目的・遷移
+204,workspace-box 色,colorShowColor,button,色相環,,目的・遷移
+205,workspace-box 色,colorShowPalette,button,パレット,,目的・遷移
+206,colorScreen,colorOrbitWheel,CANVAS,色相。短くタップして表示中の色を選択。円周をなぞって回転、手前は左右スライド,,目的・遷移
+207,colorScreen,colorHex,text,カラーコード,,入力
+208,colorScreen,colorModelHSV,button,HSV,,目的・遷移
+209,colorScreen,colorModelRGB,button,RGB,,目的・遷移
+210,colorScreen,colorModelHSL,button,HSL,,目的・遷移
+211,colorScreen,colorNumber0,number,色相の数値,,数値
+212,colorScreen,workspace-range-minus,button,色相を減らす,,目的・遷移
+213,colorScreen,colorSlider0,range,色相のスライダー,,数値
+214,colorScreen,workspace-range-plus,button,色相を増やす,,目的・遷移
+215,colorScreen,colorNumber1,number,彩度の数値,,数値
+216,colorScreen,workspace-range-minus,button,彩度を減らす,,目的・遷移
+217,colorScreen,colorSlider1,range,彩度のスライダー,,数値
+218,colorScreen,workspace-range-plus,button,彩度を増やす,,目的・遷移
+219,colorScreen,colorNumber2,number,明るさの数値,,数値
+220,colorScreen,workspace-range-minus,button,明るさを減らす,,目的・遷移
+221,colorScreen,colorSlider2,range,明るさのスライダー,,数値
+222,colorScreen,workspace-range-plus,button,明るさを増やす,,目的・遷移
+223,colorScreen,c04ColorOpacityNumber,number,描画色の不透明度の数値,,数値
+224,colorScreen,workspace-range-minus,button,不透明度を減らす,,目的・遷移
+225,colorScreen,c04ColorOpacity,range,描画色の不透明度,,数値
+226,colorScreen,workspace-range-plus,button,不透明度を増やす,,目的・遷移
+227,colorScreen,color-swatch,button,最近の色 #2D6196,,目的・遷移
+228,colorScreen,color-swatch,button,最近の色 #467BC1,,目的・遷移
+229,colorScreen,color-swatch,button,最近の色 #654041,,目的・遷移
+230,colorScreen,color-swatch,button,最近の色 #FFD4AB,,目的・遷移
+231,colorScreen,color-swatch,button,最近の色 #B47D53,,目的・遷移
+232,colorScreen,color-swatch,button,最近の色 #66B4DD,,目的・遷移
+233,colorPaletteScreen,color-add-button,button,現在色を登録,,目的・遷移
+234,colorPaletteScreen,colorPaletteSelect,select-one,使うパレット,マイパレット/作品のパレット,候補比較
+235,colorPaletteScreen,workspace-choice,button,使うパレット 作品のパレット,,目的・遷移
+236,colorPaletteScreen,,button,履歴を消去,,目的・遷移
+237,colorPaletteScreen,color-swatch,button,最近の色 1 #2D6196,,目的・遷移
+238,colorPaletteScreen,color-swatch,button,最近の色 2 #467BC1,,目的・遷移
+239,colorPaletteScreen,color-swatch,button,最近の色 3 #654041,,目的・遷移
+240,colorPaletteScreen,color-swatch,button,最近の色 4 #FFD4AB,,目的・遷移
+241,colorPaletteScreen,color-swatch,button,最近の色 5 #B47D53,,目的・遷移
+242,colorPaletteScreen,color-swatch,button,最近の色 6 #66B4DD,,目的・遷移
+243,colorPaletteScreen,,SUMMARY,パレット管理,,展開
+244,colorPaletteScreen,studio-operation-icon,button,新規作成,,目的・遷移
+245,colorPaletteScreen,,button,名前の変更,,目的・遷移
+246,colorPaletteScreen,studio-operation-icon,button,書き出す,,目的・遷移
+247,colorPaletteScreen,studio-operation-icon,button,読み込む,,目的・遷移
+248,colorPaletteScreen,c04PaletteFolder,text,整理用フォルダー名,,入力
+249,colorPaletteScreen,colorPaletteFile,file,,,目的・遷移
+250,colorPaletteForm,colorPaletteName,text,パレットの名前,,入力
+251,colorPaletteForm,colorPaletteCancel,button,やめる,,目的・遷移
+252,colorPaletteForm,colorPaletteConfirm,submit,保存,,目的・遷移
+253,workspace-box 色,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+254,workspace-box ブラシ,box-toggle,button,ブラシを折りたたむ,,目的・遷移
+255,workspace-box ブラシ,box-more c04-float-handle,button,ブラシの操作,,目的・遷移
+256,workspace-box ブラシ,,button,折りたたむ,,目的・遷移
+257,workspace-box ブラシ,studio-operation-icon,button,開く,,目的・遷移
+258,workspace-box ブラシ,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+259,workspace-box ブラシ,c04-move-action,button,先頭へ移動,,目的・遷移
+260,workspace-box ブラシ,c04-move-action,button,上へ移動,,目的・遷移
+261,workspace-box ブラシ,c04-move-action,button,下へ移動,,目的・遷移
+262,workspace-box ブラシ,c04-move-action,button,末尾へ移動,,目的・遷移
+263,workspace-box ブラシ,brush,select-one,ブラシの種類Gペン丸ペンアニメ線画鉛筆ラフ鉛筆ベタ塗りマーカーエアブラシ透明水彩平筆混色筆指先Gペン,Gペン/丸ペン/アニメ線画/鉛筆/ラフ鉛筆/ベタ塗り/マーカー/エアブラシ/透明水彩/平筆/混色筆/指先,候補比較
+264,workspace-box ブラシ,workspace-choice,button,ブラシの種類 Gペン,,目的・遷移
+265,workspace-box ブラシ,brushGalleryOpen,button,ブラシをグリッドで表示,,目的・遷移
+266,workspace-box ブラシ,,button,お気に入り,,目的・遷移
+267,workspace-box ブラシ,,button,最近,,目的・遷移
+268,workspace-box ブラシ,,button,検索・絞り込み,,目的・遷移
+269,workspace-box ブラシ,,SUMMARY,検索・絞り込み,,展開
+270,workspace-box ブラシ,brushSearch,search,ブラシを検索,,入力
+271,workspace-box ブラシ,brushGroup,select-one,ブラシの種類で絞り込む,すべて/★ お気に入り/最近使った/ペン・線画/鉛筆・下描き/塗り/消しゴム/自作ブラシ/その他/基本/基本ペン/線画・特殊ペン/鉛筆・下描き/基本塗り/エアブラシ・陰影/水彩/厚塗り・油彩/混色・パステル/人物・髪/植物/背景・自然/光・天候/装飾/紙・特殊質感/消しゴム/使用中の道具,候補比較
+272,workspace-box ブラシ,workspace-choice,button,ブラシの種類で絞り込む 基本,,目的・遷移
+273,workspace-box ブラシ,,button,基本,,目的・遷移
+274,workspace-box ブラシ,,button,一覧,,目的・遷移
+275,workspace-box ブラシ,,button,基本ペン,,目的・遷移
+276,workspace-box ブラシ,,button,線画・特殊ペン,,目的・遷移
+277,workspace-box ブラシ,,button,鉛筆・下描き,,目的・遷移
+278,workspace-box ブラシ,,button,基本塗り,,目的・遷移
+279,workspace-box ブラシ,,button,エアブラシ・陰影,,目的・遷移
+280,workspace-box ブラシ,,button,水彩,,目的・遷移
+281,workspace-box ブラシ,,button,厚塗り・油彩,,目的・遷移
+282,workspace-box ブラシ,,button,混色・パステル,,目的・遷移
+283,workspace-box ブラシ,,button,人物・髪,,目的・遷移
+284,workspace-box ブラシ,,button,植物,,目的・遷移
+285,workspace-box ブラシ,,button,背景・自然,,目的・遷移
+286,workspace-box ブラシ,,button,光・天候,,目的・遷移
+287,workspace-box ブラシ,,button,装飾,,目的・遷移
+288,workspace-box ブラシ,,button,紙・特殊質感,,目的・遷移
+289,workspace-box ブラシ,studio-operation-icon,button,消しゴム,,目的・遷移
+290,workspace-box ブラシ,,button,自作,,目的・遷移
+291,workspace-box ブラシ,,button,強制入り抜きONでは、ブラシサイズと軌跡から独立した最終線を生成する。OFFでは通常の筆圧・入り抜きを使う。,,目的・遷移
+292,workspace-box ブラシ,presetStar,button,Gペンのお気に入り,,目的・遷移
+293,workspace-box ブラシ,,button,細い曲線・小さい形・短線を筆圧で描く。,,目的・遷移
+294,workspace-box ブラシ,presetStar,button,丸ペンのお気に入り,,目的・遷移
+295,workspace-box ブラシ,,button,整った輪郭線,,目的・遷移
+296,workspace-box ブラシ,presetStar,button,アニメ線画のお気に入り,,目的・遷移
+297,workspace-box ブラシ,,button,筆圧で太さと黒鉛の付着量・粒状感が変わる。薄い筆圧を透明度だけで表現しない。,,目的・遷移
+298,workspace-box ブラシ,presetStar,button,鉛筆のお気に入り,,目的・遷移
+299,workspace-box ブラシ,,button,速く描くほど細くなる下描き,,目的・遷移
+300,workspace-box ブラシ,presetStar,button,ラフ鉛筆のお気に入り,,目的・遷移
+301,workspace-box ブラシ,,button,均一な不透明の下塗り,,目的・遷移
+302,workspace-box ブラシ,presetStar,button,ベタ塗りのお気に入り,,目的・遷移
+303,workspace-box ブラシ,,button,一筆の濃さを一定に保ち、別の線とは重なります。,,目的・遷移
+304,workspace-box ブラシ,presetStar,button,マーカーのお気に入り,,目的・遷移
+305,workspace-box ブラシ,,button,柔らかいぼかしや、色を少しずつ重ねるためのブラシ。,,目的・遷移
+306,workspace-box ブラシ,presetStar,button,エアブラシのお気に入り,,目的・遷移
+307,workspace-box ブラシ,,button,水彩 透明水彩,,目的・遷移
+308,workspace-box ブラシ,presetStar,button,透明水彩のお気に入り,,目的・遷移
+309,workspace-box ブラシ,,button,厚塗り・油彩 平筆,,目的・遷移
+310,workspace-box ブラシ,presetStar,button,平筆のお気に入り,,目的・遷移
+311,workspace-box ブラシ,,button,混色・パステル 混色筆,,目的・遷移
+312,workspace-box ブラシ,presetStar,button,混色筆のお気に入り,,目的・遷移
+313,workspace-box ブラシ,,button,混色・パステル 指先,,目的・遷移
+314,workspace-box ブラシ,presetStar,button,指先のお気に入り,,目的・遷移
+315,workspace-box ブラシ,,button,前のブラシ,,目的・遷移
+316,workspace-box ブラシ,brush-detail-open,button,ブラシ設定,,目的・遷移
+317,workspace-box ブラシ,,button,新規作成,,目的・遷移
+318,workspace-box ブラシ,,button,その他,,目的・遷移
+319,workspace-box ブラシ,,SUMMARY,ブラシの管理,,展開
+320,workspace-box ブラシ,brushFavorite,button,☆ お気に入り,,目的・遷移
+321,workspace-box ブラシ,brushDuplicate,button,複製,,目的・遷移
+322,workspace-box ブラシ,brushRecoverLast,button,この作品で直前に描いた線のブラシ設定を取り出す,,目的・遷移
+323,workspace-box ブラシ,brushRename,button,名前変更,,目的・遷移
+324,workspace-box ブラシ,brushDelete,button,削除,,目的・遷移
+325,workspace-box ブラシ,brushImport,button,ブラシを読み込む,,目的・遷移
+326,workspace-box ブラシ,brushExport,button,ブラシを書き出す,,目的・遷移
+327,workspace-box ブラシ,brushImportFile,file,,,目的・遷移
+328,workspace-box ブラシ,brushReset,button,変更を元に戻す,,目的・遷移
+329,workspace-box ブラシ,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+330,workspace-box 選んでいる対象,box-toggle,button,選んでいる対象を折りたたむ,,目的・遷移
+331,workspace-box 選んでいる対象,box-more c04-float-handle,button,選んでいる対象の操作,,目的・遷移
+332,workspace-box 選んでいる対象,,button,折りたたむ,,目的・遷移
+333,workspace-box 選んでいる対象,studio-operation-icon,button,開く,,目的・遷移
+334,workspace-box 選んでいる対象,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+335,workspace-box 選んでいる対象,c04-move-action,button,先頭へ移動,,目的・遷移
+336,workspace-box 選んでいる対象,c04-move-action,button,上へ移動,,目的・遷移
+337,workspace-box 選んでいる対象,c04-move-action,button,下へ移動,,目的・遷移
+338,workspace-box 選んでいる対象,c04-move-action,button,末尾へ移動,,目的・遷移
+339,workspace-box 選んでいる対象,,button,範囲を選択,,目的・遷移
+340,workspace-box 選んでいる対象,,button,絵から選ぶ,,目的・遷移
+341,workspace-box 選んでいる対象,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+342,workspace-box 参考資料,box-toggle,button,参考資料を折りたたむ,,目的・遷移
+343,workspace-box 参考資料,box-more c04-float-handle,button,参考資料の操作,,目的・遷移
+344,workspace-box 参考資料,,button,折りたたむ,,目的・遷移
+345,workspace-box 参考資料,studio-operation-icon,button,開く,,目的・遷移
+346,workspace-box 参考資料,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+347,workspace-box 参考資料,c04-move-action,button,先頭へ移動,,目的・遷移
+348,workspace-box 参考資料,c04-move-action,button,上へ移動,,目的・遷移
+349,workspace-box 参考資料,c04-move-action,button,下へ移動,,目的・遷移
+350,workspace-box 参考資料,c04-move-action,button,末尾へ移動,,目的・遷移
+351,workspace-box 参考資料,,button,資料を追加,,目的・遷移
+352,workspace-box 参考資料,,file,,,目的・遷移
+353,workspace-box 参考資料,,SUMMARY,表示・配置,,展開
+354,workspace-box 参考資料,,button,資料を一時的に隠す,,目的・遷移
+355,workspace-box 参考資料,,button,資料の操作を戻す,,目的・遷移
+356,workspace-box 参考資料,,button,資料をやり直す,,目的・遷移
+357,workspace-box 参考資料,,button,配置を書き出す,,目的・遷移
+358,workspace-box 参考資料,,button,表示を更新,,目的・遷移
+359,workspace-box 参考資料,workspace-choice-source,select-one,作品ファイルに参考画像を含めるか,画像を作品ファイルに含める（別端末でも開ける）/この端末の素材庫を参照（画像は含めない）,候補比較
+360,workspace-box 参考資料,workspace-choice,button,作品ファイルに参考画像を含めるか 画像を作品ファイルに含める（別端末でも開ける）,,目的・遷移
+361,workspace-box 参考資料,,SUMMARY,資料の全体と細部を見る,,展開
+362,workspace-box 参考資料,workspace-choice-source,select-one,ナビゲーターで見る資料,,候補比較
+363,workspace-box 参考資料,workspace-choice,button,ナビゲーターで見る資料 選択してください,,目的・遷移
+364,workspace-box 参考資料,workspace-choice-source,select-one,資料のグループ,グループを選ぶ,候補比較
+365,workspace-box 参考資料,workspace-choice,button,資料のグループ グループを選ぶ,,目的・遷移
+366,workspace-box 参考資料,,button,グループを隠す,,目的・遷移
+367,workspace-box 参考資料,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+368,workspace-box 素材,box-toggle,button,素材を折りたたむ,,目的・遷移
+369,workspace-box 素材,box-more c04-float-handle,button,素材の操作,,目的・遷移
+370,workspace-box 素材,,button,折りたたむ,,目的・遷移
+371,workspace-box 素材,studio-operation-icon,button,開く,,目的・遷移
+372,workspace-box 素材,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+373,workspace-box 素材,c04-move-action,button,先頭へ移動,,目的・遷移
+374,workspace-box 素材,c04-move-action,button,上へ移動,,目的・遷移
+375,workspace-box 素材,c04-move-action,button,下へ移動,,目的・遷移
+376,workspace-box 素材,c04-move-action,button,末尾へ移動,,目的・遷移
+377,c05-asset-panel,,search,素材を検索,,入力
+378,c05-asset-panel,workspace-choice-source,select-one,素材の種類,すべての素材/ブラシ/ブラシ先端/紙/質感/模様/グラデーション/色セット/自動操作/作業場/参考画像/図形/フォント,候補比較
+379,c05-asset-panel,workspace-choice,button,素材の種類 すべての素材,,目的・遷移
+380,c05-asset-panel,workspace-choice-source,select-one,素材の絞り込み,保存した素材/お気に入り/非表示/ゴミ箱/最近使った,候補比較
+381,c05-asset-panel,workspace-choice,button,素材の絞り込み 保存した素材,,目的・遷移
+382,c05-asset-panel,,SUMMARY,読み込み・管理,,展開
+383,c05-asset-panel,workspace-choice-source,select-one,取り込む素材の種類,ブラシ/ブラシ先端/紙/質感/模様/グラデーション/色セット/自動操作/作業場/参考画像/図形/フォント,候補比較
+384,c05-asset-panel,workspace-choice,button,取り込む素材の種類 ブラシ,,目的・遷移
+385,c05-asset-panel,,button,素材を追加,,目的・遷移
+386,c05-asset-panel,,button,素材セットを読み込む,,目的・遷移
+387,c05-asset-panel,,button,表示中をまとめて書き出す,,目的・遷移
+388,c05-asset-panel,,button,保存した続きから再開,,目的・遷移
+389,c05-asset-panel,,button,再開記録を破棄,,目的・遷移
+390,c05-asset-panel,,button,追加した素材を見る,,目的・遷移
+391,c05-asset-panel,,button,元の絞り込みに戻す,,目的・遷移
+392,c05-asset-panel,,SUMMARY,読み込めなかった素材の詳細,,展開
+393,c05-asset-panel,,file,,,目的・遷移
+394,c05-asset-panel,,file,,,目的・遷移
+395,workspace-box 素材,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+396,workspace-box 補正・効果,box-toggle,button,補正・効果を折りたたむ,,目的・遷移
+397,workspace-box 補正・効果,box-more c04-float-handle,button,補正・効果の操作,,目的・遷移
+398,workspace-box 補正・効果,,button,折りたたむ,,目的・遷移
+399,workspace-box 補正・効果,studio-operation-icon,button,開く,,目的・遷移
+400,workspace-box 補正・効果,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+401,workspace-box 補正・効果,c04-move-action,button,先頭へ移動,,目的・遷移
+402,workspace-box 補正・効果,c04-move-action,button,上へ移動,,目的・遷移
+403,workspace-box 補正・効果,c04-move-action,button,下へ移動,,目的・遷移
+404,workspace-box 補正・効果,c04-move-action,button,末尾へ移動,,目的・遷移
+405,workspace-box 補正・効果,,SUMMARY,レイヤーのフィルター,,展開
+406,workspace-box 補正・効果,workspace-choice-source,select-one,選択中の効果ガウスぼかしボックスぼかし移動ぼかし放射ぼかしレンズぼかしシャープアンシャープマスク細部を抽出（High Pass）ノイズメディ,ガウスぼかし/ボックスぼかし/移動ぼかし/放射ぼかし/レンズぼかし/シャープ/アンシャープマスク/細部を抽出（High Pass）/ノイズ/メディアン・ごみ取り/明るさ・コントラスト/レベル/トーンカーブ/露出/色相・彩度・明度/自然な彩度/カラーバランス/色温度・色かぶり/白黒/チャンネルミキサー/選択色補正/色を反転/階調を減らす/二値化/LUT（色変換表）/モザイク/オフセット/画像で位置をずらす/網点・スクリーントーン/輪郭検出・線画抽出/線画の色を変える/縁取り/影/光彩/色・グラデーション・模様を重ねる/エンボス/ブルーム/色収差/光芒/玉ぼけ/周辺減光/グリッチ/逆光/空気遠近/太線化/細線化,候補比較
+407,workspace-box 補正・効果,workspace-choice,button,選択中の効果 ガウスぼかし,,目的・遷移
+408,workspace-box 補正・効果,,button,効果を調整,,目的・遷移
+409,workspace-box 補正・効果,,button,効果を追加,,目的・遷移
+410,workspace-box 補正・効果,,button,新しい効果,,目的・遷移
+411,workspace-box 補正・効果,,button,保存した設定を開く,,目的・遷移
+412,workspace-box 補正・効果,,button,ブルーム,,目的・遷移
+413,workspace-box 補正・効果,,button,色収差,,目的・遷移
+414,workspace-box 補正・効果,,button,光芒,,目的・遷移
+415,workspace-box 補正・効果,,button,玉ぼけ,,目的・遷移
+416,workspace-box 補正・効果,,button,周辺減光,,目的・遷移
+417,workspace-box 補正・効果,,button,グリッチ,,目的・遷移
+418,workspace-box 補正・効果,,button,逆光,,目的・遷移
+419,workspace-box 補正・効果,,button,空気遠近,,目的・遷移
+420,workspace-box 補正・効果,,button,太線化,,目的・遷移
+421,workspace-box 補正・効果,,button,細線化,,目的・遷移
+422,workspace-box 補正・効果,,checkbox,ガウスぼかしを有効にする,,状態
+423,workspace-box 補正・効果,,button,ガウスぼかし,,目的・遷移
+424,workspace-box 補正・効果,,button,効果を前へ,,目的・遷移
+425,workspace-box 補正・効果,,button,効果を後ろへ,,目的・遷移
+426,workspace-box 補正・効果,studio-operation-icon,button,削除,,目的・遷移
+427,workspace-box 補正・効果,,SUMMARY,色の調整レイヤー,,展開
+428,workspace-box 補正・効果,,button,調整レイヤーを追加,,目的・遷移
+429,workspace-box 補正・効果,,button,選んだ調整レイヤーを編集,,目的・遷移
+430,workspace-box 補正・効果,workspace-choice-source,select-one,調整の種類明るさ・コントラストレベルトーンカーブ露出色相・彩度・明度自然な彩度カラーバランス色温度・色かぶり明るさ・コントラスト,明るさ・コントラスト/レベル/トーンカーブ/露出/色相・彩度・明度/自然な彩度/カラーバランス/色温度・色かぶり,候補比較
+431,workspace-box 補正・効果,workspace-choice,button,調整の種類 明るさ・コントラスト,,目的・遷移
+432,workspace-box 補正・効果,workspace-choice-source,select-one,作用先この層より下の全体直下のクリッピング元の範囲この層より下の全体,この層より下の全体/直下のクリッピング元の範囲,候補比較
+433,workspace-box 補正・効果,workspace-choice,button,作用先 この層より下の全体,,目的・遷移
+434,workspace-box 補正・効果,,checkbox,現在の選択に範囲を限定する,,状態
+435,workspace-box 補正・効果,,number,強さ（%）,,数値
+436,workspace-box 補正・効果,,number,明るさ,,数値
+437,workspace-box 補正・効果,,number,コントラスト,,数値
+438,workspace-box 補正・効果,,number,明るさだけを調整,,数値
+439,workspace-box 補正・効果,,button,前後を比較,,目的・遷移
+440,workspace-box 補正・効果,,button,取り消す,,目的・遷移
+441,workspace-box 補正・効果,,SUMMARY,グラデーションマップ・階調,,展開
+442,workspace-box 補正・効果,,button,調整レイヤーを作る,,目的・遷移
+443,workspace-box 補正・効果,,button,選んだ調整レイヤーを編集,,目的・遷移
+444,workspace-box 補正・効果,,button,調整の設定を開く,,目的・遷移
+445,workspace-box 補正・効果,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+446,workspace-box ナビゲーター,box-toggle,button,ナビゲーターを折りたたむ,,目的・遷移
+447,workspace-box ナビゲーター,box-more c04-float-handle,button,ナビゲーターの操作,,目的・遷移
+448,workspace-box ナビゲーター,,button,折りたたむ,,目的・遷移
+449,workspace-box ナビゲーター,studio-operation-icon,button,開く,,目的・遷移
+450,workspace-box ナビゲーター,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+451,workspace-box ナビゲーター,c04-move-action,button,先頭へ移動,,目的・遷移
+452,workspace-box ナビゲーター,c04-move-action,button,上へ移動,,目的・遷移
+453,workspace-box ナビゲーター,c04-move-action,button,下へ移動,,目的・遷移
+454,workspace-box ナビゲーター,c04-move-action,button,末尾へ移動,,目的・遷移
+455,workspace-box ナビゲーター,studio-operation-icon,button,全体表示,,目的・遷移
+456,workspace-box ナビゲーター,studio-operation-icon,button,100%,,目的・遷移
+457,workspace-box ナビゲーター,,button,実画素表示,,目的・遷移
+458,workspace-box ナビゲーター,studio-operation-icon,button,回転を戻す,,目的・遷移
+459,workspace-box ナビゲーター,,button,画面いっぱい,,目的・遷移
+460,workspace-box ナビゲーター,,SUMMARY,グリッド・繰り返し,,展開
+461,workspace-box ナビゲーター,seamless,checkbox,繰り返し表示,,状態
+462,workspace-box ナビゲーター,seamlessCount,select-one,繰り返し数 制限なし3 × 35 × 57 × 79 × 9制限なし,制限なし/3 × 3/5 × 5/7 × 7/9 × 9,候補比較
+463,workspace-box ナビゲーター,workspace-choice,button,繰り返し数 制限なし,,目的・遷移
+464,workspace-box ナビゲーター,pixelGridToggle,checkbox,ピクセルグリッド,,状態
+465,workspace-box ナビゲーター,pixelGridThreshold,number,グリッドの表示倍率 %,,数値
+466,workspace-box ナビゲーター,pixelGridColor,color,グリッドの色,,目的・遷移
+467,workspace-box ナビゲーター,rotationSnap,checkbox,回転を直角で止めやすくする,,状態
+468,workspace-box ナビゲーター,selectionStart,button,四角く範囲を選ぶ,,目的・遷移
+469,workspace-box ナビゲーター,selectionClear,button,選択を解除,,目的・遷移
+470,workspace-box ナビゲーター,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+471,workspace-box 履歴,box-toggle,button,履歴を折りたたむ,,目的・遷移
+472,workspace-box 履歴,box-more c04-float-handle,button,履歴の操作,,目的・遷移
+473,workspace-box 履歴,,button,折りたたむ,,目的・遷移
+474,workspace-box 履歴,studio-operation-icon,button,開く,,目的・遷移
+475,workspace-box 履歴,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+476,workspace-box 履歴,c04-move-action,button,先頭へ移動,,目的・遷移
+477,workspace-box 履歴,c04-move-action,button,上へ移動,,目的・遷移
+478,workspace-box 履歴,c04-move-action,button,下へ移動,,目的・遷移
+479,workspace-box 履歴,c04-move-action,button,末尾へ移動,,目的・遷移
+480,workspace-box 履歴,openArtworkHistory,button,比較・復元・管理,,目的・遷移
+481,workspace-box 履歴,,button,描画14:10:36,,目的・遷移
+482,workspace-box 履歴,,button,厚塗り風14:09:59,,目的・遷移
+483,workspace-box 履歴,,button,水彩風14:09:56,,目的・遷移
+484,workspace-box 履歴,,button,クリッピングを設定しました。14:09:23,,目的・遷移
+485,workspace-box 履歴,,button,描画14:09:15,,目的・遷移
+486,workspace-box 履歴,,button,合成モードを乗算に変更しました。14:08:41,,目的・遷移
+487,workspace-box 履歴,,button,レイヤーを変形14:08:20,,目的・遷移
+488,workspace-box 履歴,,button,画像を貼り付ける14:08:05,,目的・遷移
+489,workspace-box 履歴,,button,定規を変更14:07:40,,目的・遷移
+490,workspace-box 履歴,,button,描画14:07:13,,目的・遷移
+491,workspace-box 履歴,,button,描画14:07:13,,目的・遷移
+492,workspace-box 履歴,,button,描画14:07:12,,目的・遷移
+493,workspace-box 履歴,,button,定規を変更14:07:11,,目的・遷移
+494,workspace-box 履歴,,button,塗りつぶす14:06:35,,目的・遷移
+495,workspace-box 履歴,,button,塗りつぶす14:06:33,,目的・遷移
+496,workspace-box 履歴,,button,塗りつぶす14:06:17,,目的・遷移
+497,workspace-box 履歴,,button,描画14:05:48,,目的・遷移
+498,workspace-box 履歴,,button,描画14:05:47,,目的・遷移
+499,workspace-box 履歴,,button,描画14:05:47,,目的・遷移
+500,workspace-box 履歴,,button,描画14:05:46,,目的・遷移
+501,workspace-box 履歴,,button,描画14:05:46,,目的・遷移
+502,workspace-box 履歴,,button,描画14:05:46,,目的・遷移
+503,workspace-box 履歴,,button,描画14:05:46,,目的・遷移
+504,workspace-box 履歴,,button,レイヤーを追加14:05:23,,目的・遷移
+505,workspace-box 履歴,,button,レイヤーの不透明度を変更しました。14:05:22,,目的・遷移
+506,workspace-box 履歴,,button,描画14:05:10,,目的・遷移
+507,workspace-box 履歴,,button,描画14:05:10,,目的・遷移
+508,workspace-box 履歴,,button,描画14:05:09,,目的・遷移
+509,workspace-box 履歴,,button,レイヤーを追加14:04:53,,目的・遷移
+510,workspace-box 履歴,,button,作品を作成14:04:53,,目的・遷移
+511,workspace-box 履歴,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+512,workspace-box 操作セット,box-toggle,button,操作セットを折りたたむ,,目的・遷移
+513,workspace-box 操作セット,box-more c04-float-handle,button,操作セットの操作,,目的・遷移
+514,workspace-box 操作セット,,button,折りたたむ,,目的・遷移
+515,workspace-box 操作セット,studio-operation-icon,button,開く,,目的・遷移
+516,workspace-box 操作セット,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+517,workspace-box 操作セット,c04-move-action,button,先頭へ移動,,目的・遷移
+518,workspace-box 操作セット,c04-move-action,button,上へ移動,,目的・遷移
+519,workspace-box 操作セット,c04-move-action,button,下へ移動,,目的・遷移
+520,workspace-box 操作セット,c04-move-action,button,末尾へ移動,,目的・遷移
+521,workspace-box 操作セット,,SUMMARY,よく使う操作をまとめる,,展開
+522,workspace-box 操作セット,workspace-choice-source,select-one,保存した操作セット,新しい操作セット,候補比較
+523,workspace-box 操作セット,workspace-choice,button,保存した操作セット 新しい操作セット,,目的・遷移
+524,workspace-box 操作セット,,button,新しく作る,,目的・遷移
+525,workspace-box 操作セット,,SUMMARY,記録・編集,,展開
+526,workspace-box 操作セット,,text,操作セットの名前,,入力
+527,workspace-box 操作セット,workspace-choice-source,select-one,追加する操作,元に戻す · 履歴/やり直す · 履歴/ブラシで描く · 描画/消しゴム · 描画/スポイト · 色/レイヤー画面 · レイヤー/範囲を選択する · 編集/選択を解除する · 編集/作品全体を表示 · 表示/100%表示 · 表示/実画素の倍率 · 表示/表示の回転を戻す · 表示/左右反転して確認 · 表示/上下反転して確認 · 表示/画面を拡大 · 表示/画面を縮小 · 表示/キャンバス移動 · 表示/選んだレイヤーだけ表示 · レイヤー/レイヤーをクリッピング · レイヤー/透明部分を保護 · レイヤー/直線定規の設定 · 描画/色の画面 · 色/ブラシの設定 · 描画/作業欄を開閉 · 設定/集中表示を切り替える · 表示/ブラシの一覧 · 設定/色の選択 · 設定/履歴 · 設定/作業欄の設定 · 設定/表示の設定 · 設定/参考資料ボード · 設定/素材庫 · 設定/操作セットを記録・再生 · 履歴・自動化/描画色 #1F2633 · 色/描画色 #FFFFFF · 色/不透明度を設定 · 実行時に入力/レイヤー名を設定 · 実行時に入力,候補比較
+528,workspace-box 操作セット,workspace-choice,button,追加する操作 元に戻す · 履歴,,目的・遷移
+529,workspace-box 操作セット,,button,操作を追加,,目的・遷移
+530,workspace-box 操作セット,,button,操作の記録を開始,,目的・遷移
+531,workspace-box 操作セット,,button,実行,,目的・遷移
+532,workspace-box 操作セット,,button,実行を中止,,目的・遷移
+533,workspace-box 操作セット,,button,前回の表示操作を取り消す,,目的・遷移
+534,workspace-box 操作セット,,SUMMARY,保存・共有,,展開
+535,workspace-box 操作セット,studio-operation-icon,button,保存,,目的・遷移
+536,workspace-box 操作セット,,button,操作セットを書き出す,,目的・遷移
+537,workspace-box 操作セット,,button,素材に登録,,目的・遷移
+538,workspace-box 操作セット,studio-operation-icon,button,削除,,目的・遷移
+539,workspace-box 操作セット,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+540,workspace-box 作品,box-toggle,button,作品を折りたたむ,,目的・遷移
+541,workspace-box 作品,box-more c04-float-handle,button,作品の操作,,目的・遷移
+542,workspace-box 作品,,button,折りたたむ,,目的・遷移
+543,workspace-box 作品,studio-operation-icon,button,開く,,目的・遷移
+544,workspace-box 作品,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+545,workspace-box 作品,c04-move-action,button,先頭へ移動,,目的・遷移
+546,workspace-box 作品,c04-move-action,button,上へ移動,,目的・遷移
+547,workspace-box 作品,c04-move-action,button,下へ移動,,目的・遷移
+548,workspace-box 作品,c04-move-action,button,末尾へ移動,,目的・遷移
+549,workspace-box 作品,,button,新規作成,,目的・遷移
+550,workspace-box 作品,,button,作品を開く,,目的・遷移
+551,workspace-box 作品,,button,作品を保存,,目的・遷移
+552,workspace-box 作品,,button,画像を書き出す,,目的・遷移
+553,workspace-box 作品,,button,自動保存から戻す,,目的・遷移
+554,workspace-box 作品,newCanvasWidth,number,新しい作品の横幅（px）,,数値
+555,workspace-box 作品,newCanvasHeight,number,新しい作品の縦幅（px）,,数値
+556,workspace-box 作品,,SUMMARY,作品情報・サイズ,,展開
+557,workspace-box 作品,documentInfoOpen,button,作品情報,,目的・遷移
+558,workspace-box 作品,cropStart,button,切り抜き,,目的・遷移
+559,workspace-box 作品,restoreCropOutside,button,切り抜きの外側を復元,,目的・遷移
+560,workspace-box 作品,canvasResizeStart,button,キャンバスサイズを変更,,目的・遷移
+561,workspace-box 作品,imageResizeStart,button,画像の大きさを変更,,目的・遷移
+562,workspace-box 作品,docTools,button,その他の道具,,目的・遷移
+563,smudge,,SUMMARY,混色・水彩・修復,,展開
+564,smudge,,button,元を指定,,目的・遷移
+565,smudge,,button,使う,,目的・遷移
+566,smudge,,button,終了,,目的・遷移
+567,smudge,tool-tune,button,混色・採取設定,,目的・遷移
+568,smudge,workspace-choice-source,select-one,筆の作用色を引きずる筆でぼかす色を足して混ぜる水彩風厚塗り風パステル風クローン修復ブラシ範囲パッチ厚塗り風,色を引きずる/筆でぼかす/色を足して混ぜる/水彩風/厚塗り風/パステル風/クローン/修復ブラシ/範囲パッチ,候補比較
+569,smudge,workspace-choice,button,筆の作用 厚塗り風,,目的・遷移
+570,smudge,,number,直径（px）,,数値
+571,smudge,,number,強さ（%）,,数値
+572,smudge,,checkbox,選択中の形を採取し、ドラッグの終点へコピー,,状態
+573,pixels,,SUMMARY,1pxのドット絵,,展開
+574,pixels,,button,1pxで描く,,目的・遷移
+575,pixels,,button,1pxで消す,,目的・遷移
+576,selection,,SUMMARY,選択範囲を編集,,展開
+577,selection,,button,新しい範囲に置き換える,,目的・遷移
+578,selection,,button,範囲を足す,,目的・遷移
+579,selection,,button,範囲を引く,,目的・遷移
+580,selection,,button,重なる部分だけ残す,,目的・遷移
+581,selection,,button,重なる部分だけ除く,,目的・遷移
+582,selection,,button,選択外を暗く表示,,目的・遷移
+583,selection,tool-tune,button,選択範囲の詳細,,目的・遷移
+584,selection,,button,自動,,目的・遷移
+585,selection,,button,四角形,,目的・遷移
+586,selection,,button,楕円,,目的・遷移
+587,selection,,button,投げ縄,,目的・遷移
+588,selection,,button,輪郭に吸い付く投げ縄,,目的・遷移
+589,selection,,button,多角形,,目的・遷移
+590,selection,,button,直前の点を戻す,,目的・遷移
+591,selection,,button,多角形を閉じる,,目的・遷移
+592,selection,,button,選んでいる点を取り消す,,目的・遷移
+593,selection,,SUMMARY,選択ブラシ,,展開
+594,selection,,button,選択を筆で足す,,目的・遷移
+595,selection,,button,選択を筆で消す,,目的・遷移
+596,selection,,number,選択ブラシの太さ（px）,,数値
+597,selection,,number,選択の濃さの数値,,数値
+598,selection,workspace-range-minus,button,選択の濃さを減らす,,目的・遷移
+599,selection,workspace-slider-1,range,選択の濃さ,,数値
+600,selection,workspace-range-plus,button,選択の濃さを増やす,,目的・遷移
+601,selection,,number,縁の硬さの数値,,数値
+602,selection,workspace-range-minus,button,縁の硬さを減らす,,目的・遷移
+603,selection,workspace-slider-2,range,縁の硬さ,,数値
+604,selection,workspace-range-plus,button,縁の硬さを増やす,,目的・遷移
+605,selection,,SUMMARY,色・明るさから選択,,展開
+606,selection,workspace-choice-source,select-one,自動選択に使う画像,選択中のレイヤー/見えている絵の合成,候補比較
+607,selection,workspace-choice,button,自動選択に使う画像 選択中のレイヤー,,目的・遷移
+608,selection,,number,色の許容範囲の数値,,数値
+609,selection,workspace-range-minus,button,色の許容範囲を減らす,,目的・遷移
+610,selection,workspace-slider-3,range,色の許容範囲,,数値
+611,selection,workspace-range-plus,button,色の許容範囲を増やす,,目的・遷移
+612,selection,,checkbox,つながった部分だけ選ぶ,,状態
+613,selection,,number,明るさの下限,,数値
+614,selection,,number,明るさの上限,,数値
+615,selection,,button,色をタップして選ぶ,,目的・遷移
+616,selection,,button,明るさをタップして選ぶ,,目的・遷移
+617,selection,,button,線画で囲まれた部分を選ぶ,,目的・遷移
+618,selection,,button,レイヤーの描いた部分,,目的・遷移
+619,links,,SUMMARY,リンク画像・埋め込み・同じ画像の複製,,展開
+620,links,workspace-choice-source,select-one,元にする画像レイヤー選択してください,,候補比較
+621,links,workspace-choice,button,元にする画像レイヤー 選択してください,,目的・遷移
+622,links,,checkbox,配置する座標を指定,,状態
+623,links,,number,左端 X（px）,,数値
+624,links,,number,上端 Y（px）,,数値
+625,links,,button,ファイルをリンクして配置,,目的・遷移
+626,links,,button,ファイルを埋め込んで配置,,目的・遷移
+627,links,,button,外部ファイルの更新を確認,,目的・遷移
+628,links,,button,元ファイルを選び直す,,目的・遷移
+629,links,,button,同じ画像を参照する複製を作る,,目的・遷移
+630,links,,button,選んだ画像の位置を変更,,目的・遷移
+631,links,,button,複製の元を選び直す,,目的・遷移
+632,links,,button,選択レイヤーの現在の画像を埋め込む,,目的・遷移
+633,links,,button,参照を解除して独立した描画レイヤーにする,,目的・遷移
+634,links,,button,表示した候補を確定,,目的・遷移
+635,links,,button,候補を取り消す,,目的・遷移
+636,batchLayout,,SUMMARY,レイヤーの整列・均等配置,,展開
+637,batchLayout,workspace-choice-source,select-one,並べ方左端をそろえる横の中心をそろえる右端をそろえる上端をそろえる縦の中心をそろえる下端をそろえる横に等間隔縦に等間隔左端をそろえる,左端をそろえる/横の中心をそろえる/右端をそろえる/上端をそろえる/縦の中心をそろえる/下端をそろえる/横に等間隔/縦に等間隔,候補比較
+638,batchLayout,workspace-choice,button,並べ方 左端をそろえる,,目的・遷移
+639,batchLayout,workspace-choice-source,select-one,動かさない基準選択してください,,候補比較
+640,batchLayout,workspace-choice,button,動かさない基準 選択してください,,目的・遷移
+641,batchLayout,,button,複数選択したレイヤーを確認,,目的・遷移
+642,batchLayout,,button,この位置に適用,,目的・遷移
+643,batchLayout,,button,候補を取り消す,,目的・遷移
+644,batchLayout,,number,横へ移動（px）,,数値
+645,batchLayout,,number,縦へ移動（px）,,数値
+646,batchLayout,,number,横の倍率,,数値
+647,batchLayout,,number,縦の倍率,,数値
+648,batchLayout,,number,回転角度（°）,,数値
+649,batchLayout,workspace-choice-source,select-one,画像の補間方法なめらかドット絵縮小向けなめらか,なめらか/ドット絵/縮小向け,候補比較
+650,batchLayout,workspace-choice,button,画像の補間方法 なめらか,,目的・遷移
+651,batchLayout,workspace-choice-source,select-one,絵の種類（おすすめ用）一般的なイラスト線画ドット絵写真一般的なイラスト,一般的なイラスト/線画/ドット絵/写真,候補比較
+652,batchLayout,workspace-choice,button,絵の種類（おすすめ用） 一般的なイラスト,,目的・遷移
+653,batchLayout,,button,おすすめを選ぶ,,目的・遷移
+654,batchLayout,,button,まとめて変形する位置を確認,,目的・遷移
+655,batchLayout,,button,選択したレイヤーをまとめて変形する,,目的・遷移
+656,transform,,SUMMARY,変形,,展開
+657,transform,,button,取り消す,,目的・遷移
+658,transform,,button,確定,,目的・遷移
+659,transform,tool-tune,button,座標・補間・吸着,,目的・遷移
+660,transform,workspace-choice-source,select-one,変形する対象,レイヤー全体/選択した絵/選択の枠だけ,候補比較
+661,transform,workspace-choice,button,変形する対象 レイヤー全体,,目的・遷移
+662,transform,,button,変形を始める,,目的・遷移
+663,transform,,checkbox,縦横比を保つ,,状態
+664,transform,workspace-choice-source,select-one,変形の方法移動・拡大縮小・回転自由変形・四隅遠近・四隅傾斜・辺をずらす遠近・強さで指定網で曲げる囲いで曲げる中央を曲げるゆがみブラシ移動・拡,移動・拡大縮小・回転/自由変形・四隅/遠近・四隅/傾斜・辺をずらす/遠近・強さで指定/網で曲げる/囲いで曲げる/中央を曲げる/ゆがみブラシ,候補比較
+665,transform,workspace-choice,button,変形の方法 移動・拡大縮小・回転,,目的・遷移
+666,transform,,button,点の配置・固定,,目的・遷移
+667,transform,workspace-choice-source,select-one,制御点選択してください,,候補比較
+668,transform,workspace-choice,button,制御点 選択してください,,目的・遷移
+669,transform,,checkbox,この点を固定,,状態
+670,transform,,number,X（px）,,数値
+671,transform,,number,Y（px）,,数値
+672,transform,workspace-choice-source,select-one,横方向の点の数234562,2/3/4/5/6,候補比較
+673,transform,workspace-choice,button,横方向の点の数 2,,目的・遷移
+674,transform,workspace-choice-source,select-one,縦方向の点の数234562,2/3/4/5/6,候補比較
+675,transform,workspace-choice,button,縦方向の点の数 2,,目的・遷移
+676,transform,,button,この点の次に追加,,目的・遷移
+677,transform,,button,追加した点を削除,,目的・遷移
+678,transform,workspace-choice-source,select-one,作用押す膨らませる縮める回すなぞった場所を戻すなぞった場所を保護保護を消す押す,押す/膨らませる/縮める/回す/なぞった場所を戻す/なぞった場所を保護/保護を消す,候補比較
+679,transform,workspace-choice,button,作用 押す,,目的・遷移
+680,transform,,checkbox,仮表示に保護した範囲を表示,,状態
+681,transform,,button,絵の上で位置を指定,,目的・遷移
+682,transform,,button,消失点を置く,,目的・遷移
+683,transform,studio-operation-icon,button,左右反転,,目的・遷移
+684,transform,studio-operation-icon,button,上下反転,,目的・遷移
+685,transform,,button,直前の調整を戻す,,目的・遷移
+686,transform,,button,調整をやり直す,,目的・遷移
+687,transform,,checkbox,変形前を見る,,状態
+688,smartFill,,SUMMARY,塗りつぶし・線画の領域,,展開
+689,smartFill,,button,塗る色を変更,,目的・遷移
+690,smartFill,,button,投げ縄で塗る,,目的・遷移
+691,smartFill,,button,塗る,,目的・遷移
+692,smartFill,,button,終了,,目的・遷移
+693,smartFill,tool-tune,button,隙間・参照・線画の解析,,目的・遷移
+694,smartFill,,button,領域,,目的・遷移
+695,smartFill,,button,色,,目的・遷移
+696,smartFill,,button,白背景を抜いて線画を複製,,目的・遷移
+697,smartFill,,number,色の近さ・線の濃さ（%）の数値,,数値
+698,smartFill,workspace-range-minus,button,色の近さ・線の濃さ（%）を減らす,,目的・遷移
+699,smartFill,workspace-slider-4,range,色の近さ・線の濃さ（%）,,数値
+700,smartFill,workspace-range-plus,button,色の近さ・線の濃さ（%）を増やす,,目的・遷移
+701,smartFill,,number,透明度の違いの許容範囲（%）の数値,,数値
+702,smartFill,workspace-range-minus,button,透明度の違いの許容範囲（%）を減らす,,目的・遷移
+703,smartFill,workspace-slider-5,range,透明度の違いの許容範囲（%）,,数値
+704,smartFill,workspace-range-plus,button,透明度の違いの許容範囲（%）を増やす,,目的・遷移
+705,smartFill,,checkbox,続いている部分だけ,,状態
+706,smartFill,,number,塗りの拡張・縮小（px）の数値,,数値
+707,smartFill,workspace-range-minus,button,塗りの拡張・縮小（px）を減らす,,目的・遷移
+708,smartFill,workspace-slider-6,range,塗りの拡張・縮小（px）,,数値
+709,smartFill,workspace-range-plus,button,塗りの拡張・縮小（px）を増やす,,目的・遷移
+710,smartFill,,button,閉じた領域を連続塗り,,目的・遷移
+711,smartFill,,button,領域を選択範囲にする,,目的・遷移
+712,smartFill,,button,直前の塗りを調整,,目的・遷移
+713,smartFill,,button,計算を中止,,目的・遷移
+714,smartFill,,button,塗り候補を取り消す,,目的・遷移
+715,smartFill,,button,候補を適用,,目的・遷移
+716,workspace-box 作品,,SUMMARY,手描き線の形状補正,,展開
+717,workspace-box 作品,,checkbox,形状補正を使う,,状態
+718,workspace-box 作品,,checkbox,ペンを止めて候補を出す,,状態
+719,workspace-box 作品,,number,候補が出るまで（ミリ秒）,,数値
+720,workspace-box 作品,,button,直前の線を補正,,目的・遷移
+721,workspace-box 作品,,button,選んだ補正を元の手描き線に戻す,,目的・遷移
+722,workspace-box 作品,workspace-choice-source,select-one,候補の形直線楕円長方形直線,直線/楕円/長方形,候補比較
+723,workspace-box 作品,workspace-choice,button,候補の形 直線,,目的・遷移
+724,workspace-box 作品,,number,線幅（px）,,数値
+725,workspace-box 作品,,number,回転（度）,,数値
+726,workspace-box 作品,,number,大きさ（%）,,数値
+727,workspace-box 作品,,button,この形を適用,,目的・遷移
+728,workspace-box 作品,,button,取り消す,,目的・遷移
+729,shapes,,SUMMARY,図形・グラデーション,,展開
+730,shapes,studio-operation-icon,button,新規,,目的・遷移
+731,shapes,studio-operation-icon,button,取消,,目的・遷移
+732,shapes,,button,確定,,目的・遷移
+733,shapes,tool-tune,button,座標・描画設定,,目的・遷移
+734,shapes,workspace-choice-source,select-one,描くもの図形グラデーション図形,図形/グラデーション,候補比較
+735,shapes,workspace-choice,button,描くもの 図形,,目的・遷移
+736,shapes,,button,長方形,,目的・遷移
+737,shapes,,button,角丸長方形,,目的・遷移
+738,shapes,,button,多角形,,目的・遷移
+739,shapes,,button,楕円,,目的・遷移
+740,shapes,,button,直線・折れ線,,目的・遷移
+741,shapes,,button,ベジェ曲線,,目的・遷移
+742,shapes,,checkbox,線,,状態
+743,shapes,,color,線の色,,目的・遷移
+744,shapes,,checkbox,塗り,,状態
+745,shapes,,color,塗り色,,目的・遷移
+746,shapes,,number,線幅（px）,,数値
+747,shapes,workspace-choice-source,select-one,形長方形角丸長方形多角形楕円直線・折れ線ベジェ曲線長方形,長方形/角丸長方形/多角形/楕円/直線・折れ線/ベジェ曲線,候補比較
+748,shapes,workspace-choice,button,形 長方形,,目的・遷移
+749,shapes,,number,角の丸み（px）,,数値
+750,shapes,,number,角の数,,数値
+751,shapes,,checkbox,道筋を閉じる,,状態
+752,shapes,,checkbox,縦横比 1:1,,状態
+753,shapes,,button,色の並びを反転,,目的・遷移
+754,shapes,workspace-choice-source,select-one,広がり方直線放射反射角度直線,直線/放射/反射/角度,候補比較
+755,shapes,workspace-choice,button,広がり方 直線,,目的・遷移
+756,shapes,,button,選択層を編集,,目的・遷移
+757,vector,,SUMMARY,ベクター線・点の編集,,展開
+758,vector,,button,確定,,目的・遷移
+759,vector,studio-operation-icon,button,取消,,目的・遷移
+760,vector,tool-tune,button,点・曲線・図形演算,,目的・遷移
+761,vector,,button,選択層を編集,,目的・遷移
+762,vector,,button,点を動かす,,目的・遷移
+763,vector,,button,選択層に描く,,目的・遷移
+764,vector,,button,新規層に描く,,目的・遷移
+765,vector,,button,描画を終了,,目的・遷移
+766,vector,,color,線の色,,目的・遷移
+767,vector,,color,内側の色,,目的・遷移
+768,vector,,checkbox,内側を塗る,,状態
+769,vector,,checkbox,線を閉じる,,状態
+770,vector,,number,線幅（px）,,数値
+771,vector,workspace-choice-source,select-one,線の見た目実線破線点線筆圧で太さを変える筆圧で太さを変える,実線/破線/点線/筆圧で太さを変える,候補比較
+772,vector,workspace-choice,button,線の見た目 筆圧で太さを変える,,目的・遷移
+773,vector,,button,赤い範囲を消す,,目的・遷移
+774,vector,,button,消去を取り消す,,目的・遷移
+775,text,,SUMMARY,文字,,展開
+776,text,studio-operation-icon,button,新規,,目的・遷移
+777,text,studio-operation-icon,button,取消,,目的・遷移
+778,text,,button,確定,,目的・遷移
+779,text,tool-tune,button,文字の詳細,,目的・遷移
+780,text,,textarea,文字を入力,,目的・遷移
+781,text,workspace-choice-source,select-one,フォント端末のフォントを使う端末のフォントを使う,端末のフォントを使う,候補比較
+782,text,workspace-choice,button,フォント 端末のフォントを使う,,目的・遷移
+783,text,workspace-choice-source,select-one,端末のフォントゴシック明朝等幅ゴシック,ゴシック/明朝/等幅,候補比較
+784,text,workspace-choice,button,端末のフォント ゴシック,,目的・遷移
+785,text,,number,文字サイズ（px）,,数値
+786,text,,color,文字の色,,目的・遷移
+787,text,,button,再編集,,目的・遷移
+788,text,,button,配置,,目的・遷移
+789,text,,file,,,目的・遷移
+790,rulers,,SUMMARY,定規・ガイド,,展開
+791,rulers,,button,定規 OFF,,目的・遷移
+792,rulers,,button,画面中央へ,,目的・遷移
+793,rulers,tool-tune,button,定規の詳細,,目的・遷移
+794,rulers,,button,直線,,目的・遷移
+795,rulers,,button,円・楕円,,目的・遷移
+796,rulers,,button,格子,,目的・遷移
+797,rulers,,button,一点透視,,目的・遷移
+798,rulers,,button,二点透視,,目的・遷移
+799,rulers,,button,三点透視,,目的・遷移
+800,rulers,,number,吸着の強さ（%）,,数値
+801,rulers,,SUMMARY,直線定規,,展開
+802,rulers,guideEnabled,checkbox,直線に沿って描く,,状態
+803,rulers,guideDirectionMode,select-one,直線の方向自由な方向水平・垂直・斜めに吸着指定した角度自由な方向,自由な方向/水平・垂直・斜めに吸着/指定した角度,候補比較
+804,rulers,workspace-choice,button,直線の方向 自由な方向,,目的・遷移
+805,rulers,guideAngle,number,定規の角度 °,,数値
+806,rulers,,number,定規への吸着の数値,,数値
+807,rulers,workspace-range-minus,button,定規への吸着を減らす,,目的・遷移
+808,rulers,guideStrength,range,定規への吸着,,数値
+809,rulers,workspace-range-plus,button,定規への吸着を増やす,,目的・遷移
+810,rulers,guideApplyEraser,checkbox,消しゴムにも適用,,状態
+811,presets,,SUMMARY,定規・図形のプリセット,,展開
+812,presets,,text,プリセットの名前,,入力
+813,presets,workspace-choice-source,select-one,素材庫のプリセット選択してください,,候補比較
+814,presets,workspace-choice,button,素材庫のプリセット 選択してください,,目的・遷移
+815,presets,workspace-choice-source,select-one,配置サイズ元の座標と大きさこの作品の縦横に合わせる元の座標と大きさ,元の座標と大きさ/この作品の縦横に合わせる,候補比較
+816,presets,workspace-choice,button,配置サイズ 元の座標と大きさ,,目的・遷移
+817,presets,,number,横の移動（px）,,数値
+818,presets,,number,縦の移動（px）,,数値
+819,presets,,button,定規セットを登録,,目的・遷移
+820,presets,,button,選んだ図形を登録,,目的・遷移
+821,presets,,button,配置をプレビュー,,目的・遷移
+822,presets,,button,配置を確定,,目的・遷移
+823,presets,studio-operation-icon,button,取消,,目的・遷移
+824,workspace-box 作品,,SUMMARY,対称描画,,展開
+825,workspace-box 作品,workspace-choice-source,select-one,反映方法使わない鏡写し放射万華鏡使わない,使わない/鏡写し/放射/万華鏡,候補比較
+826,workspace-box 作品,workspace-choice,button,反映方法 使わない,,目的・遷移
+827,workspace-box 作品,,number,中心 X（px）,,数値
+828,workspace-box 作品,,number,中心 Y（px）,,数値
+829,workspace-box 作品,,number,基準の角度（°）,,数値
+830,workspace-box 作品,,number,分割数,,数値
+831,workspace-box 作品,,checkbox,消しゴムにも使う,,状態
+832,workspace-box 作品,,button,キャンバスで軸を置く,,目的・遷移
+833,selection,,SUMMARY,コピー・切り取り・貼り付け,,展開
+834,selection,c06CopySelection,button,選択範囲をコピー,,目的・遷移
+835,selection,c06CopyLayer,button,レイヤー全体をコピー,,目的・遷移
+836,selection,c06CopyGroup,button,現在のグループをコピー,,目的・遷移
+837,selection,c06CopyMerged,button,見えている絵をコピー,,目的・遷移
+838,selection,c06CopyMergedSelection,button,選択範囲の見た目をコピー,,目的・遷移
+839,selection,c06CutSelection,button,選択範囲を切り取る,,目的・遷移
+840,selection,,checkbox,文字レイヤーのコピーにフォントも含める（作品に同梱できるフォントのみ）,,状態
+841,selection,c06Duplicate,button,選択範囲を複製,,目的・遷移
+842,selection,pasteDestination,button,貼り付け先 新規レイヤー,,目的・遷移
+843,selection,c06Paste,button,貼り付け,,目的・遷移
+844,selection,c06PasteCenter,button,中央に貼り付け,,目的・遷移
+845,selection,c06PasteInPlace,button,元の位置に貼り付け,,目的・遷移
+846,selection,c06PastePreview,button,位置を見ながら貼り付け,,目的・遷移
+847,selection,c06CopyPng,button,コピーをPNGで取り出す,,目的・遷移
+848,selection,c06ImportImage,button,画像ファイルを貼り付け用に読む,,目的・遷移
+849,selection,c06SystemCopy,button,端末へ画像をコピー,,目的・遷移
+850,selection,c06SystemPaste,button,端末から画像を読む,,目的・遷移
+851,selection,c06ClipboardFile,file,,,目的・遷移
+852,stroke,,number,色相の数値,,数値
+853,stroke,workspace-range-minus,button,色相を減らす,,目的・遷移
+854,stroke,workspace-slider-7,range,色相,,数値
+855,stroke,workspace-range-plus,button,色相を増やす,,目的・遷移
+856,stroke,,button,現在の描画色を使う,,目的・遷移
+857,stroke,,SUMMARY,RGB・HEX,,展開
+858,stroke,,text,一筆の色（16進数）,,入力
+859,stroke,,number,赤の数値,,数値
+860,stroke,workspace-range-minus,button,赤を減らす,,目的・遷移
+861,stroke,workspace-slider-8,range,赤,,数値
+862,stroke,workspace-range-plus,button,赤を増やす,,目的・遷移
+863,stroke,,number,緑の数値,,数値
+864,stroke,workspace-range-minus,button,緑を減らす,,目的・遷移
+865,stroke,workspace-slider-9,range,緑,,数値
+866,stroke,workspace-range-plus,button,緑を増やす,,目的・遷移
+867,stroke,,number,青の数値,,数値
+868,stroke,workspace-range-minus,button,青を減らす,,目的・遷移
+869,stroke,workspace-slider-10,range,青,,数値
+870,stroke,workspace-range-plus,button,青を増やす,,目的・遷移
+871,stroke,strokeWidth,number,太さpx,,数値
+872,stroke,,number,不透明度の数値,,数値
+873,stroke,workspace-range-minus,button,不透明度を減らす,,目的・遷移
+874,stroke,workspace-slider-11,range,この一筆の濃さ,,数値
+875,stroke,workspace-range-plus,button,不透明度を増やす,,目的・遷移
+876,stroke,studio-operation-icon,button,元に戻す,,目的・遷移
+877,stroke,,button,確定,,目的・遷移
+878,stroke,,button,別レイヤーに分離,,目的・遷移
+879,stroke,,button,線から定規を作成,,目的・遷移
+880,stroke,,button,この筆を取り出す,,目的・遷移
+881,workspace-box 作品,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+882,workspace-box 作業画面,box-toggle,button,作業画面を折りたたむ,,目的・遷移
+883,workspace-box 作業画面,box-more c04-float-handle,button,作業画面の操作,,目的・遷移
+884,workspace-box 作業画面,,button,折りたたむ,,目的・遷移
+885,workspace-box 作業画面,studio-operation-icon,button,開く,,目的・遷移
+886,workspace-box 作業画面,c04-float-menu,button,パネルを持ち出す,,目的・遷移
+887,workspace-box 作業画面,c04-move-action,button,先頭へ移動,,目的・遷移
+888,workspace-box 作業画面,c04-move-action,button,上へ移動,,目的・遷移
+889,workspace-box 作業画面,c04-move-action,button,下へ移動,,目的・遷移
+890,workspace-box 作業画面,c04-move-action,button,末尾へ移動,,目的・遷移
+891,workspace-box 作業画面,c04BackgroundColor,color,背景色を選ぶ,,目的・遷移
+892,workspace-box 作業画面,c04SwapColor,button,描画色と交換,,目的・遷移
+893,workspace-box 作業画面,openEyedropperSettings,button,スポイトの設定,,目的・遷移
+894,workspace-box 作業画面,,SUMMARY,作業画面の幅,,展開
+895,workspace-box 作業画面,,number,右側の幅の数値,,数値
+896,workspace-box 作業画面,workspace-range-minus,button,右側の幅を減らす,,目的・遷移
+897,workspace-box 作業画面,width,range,右側の幅,,数値
+898,workspace-box 作業画面,workspace-range-plus,button,右側の幅を増やす,,目的・遷移
+899,workspace-box 作業画面,narrower,button,狭く,,目的・遷移
+900,workspace-box 作業画面,wider,button,広く,,目的・遷移
+901,workspace-box 作業画面,resetWidth,button,元の幅,,目的・遷移
+902,workspace-box 作業画面,hideWorkspace,button,右側を閉じる,,目的・遷移
+903,workspace-box 作業画面,,SUMMARY,「道具」の並びと表示,,展開
+904,workspace-box 作業画面,,checkbox,描画の基本操作のため表示を固定しています。,,状態
+905,workspace-box 作業画面,,button,ブラシを上へ,,目的・遷移
+906,workspace-box 作業画面,,button,ブラシを下へ,,目的・遷移
+907,workspace-box 作業画面,,checkbox,描画の基本操作のため表示を固定しています。,,状態
+908,workspace-box 作業画面,,button,消しゴムを上へ,,目的・遷移
+909,workspace-box 作業画面,,button,消しゴムを下へ,,目的・遷移
+910,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+911,workspace-box 作業画面,,button,混色を上へ,,目的・遷移
+912,workspace-box 作業画面,,button,混色を下へ,,目的・遷移
+913,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+914,workspace-box 作業画面,,button,ぼかしを上へ,,目的・遷移
+915,workspace-box 作業画面,,button,ぼかしを下へ,,目的・遷移
+916,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+917,workspace-box 作業画面,,button,指先を上へ,,目的・遷移
+918,workspace-box 作業画面,,button,指先を下へ,,目的・遷移
+919,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+920,workspace-box 作業画面,,button,修復を上へ,,目的・遷移
+921,workspace-box 作業画面,,button,修復を下へ,,目的・遷移
+922,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+923,workspace-box 作業画面,,button,スポイトを上へ,,目的・遷移
+924,workspace-box 作業画面,,button,スポイトを下へ,,目的・遷移
+925,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+926,workspace-box 作業画面,,button,塗りつぶしを上へ,,目的・遷移
+927,workspace-box 作業画面,,button,塗りつぶしを下へ,,目的・遷移
+928,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+929,workspace-box 作業画面,,button,選択範囲を上へ,,目的・遷移
+930,workspace-box 作業画面,,button,選択範囲を下へ,,目的・遷移
+931,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+932,workspace-box 作業画面,,button,変形を上へ,,目的・遷移
+933,workspace-box 作業画面,,button,変形を下へ,,目的・遷移
+934,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+935,workspace-box 作業画面,,button,移動を上へ,,目的・遷移
+936,workspace-box 作業画面,,button,移動を下へ,,目的・遷移
+937,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+938,workspace-box 作業画面,,button,図形を上へ,,目的・遷移
+939,workspace-box 作業画面,,button,図形を下へ,,目的・遷移
+940,workspace-box 作業画面,,checkbox,表示を切り替える,,状態
+941,workspace-box 作業画面,,button,定規を上へ,,目的・遷移
+942,workspace-box 作業画面,,button,定規を下へ,,目的・遷移
+943,workspace-box 作業画面,,button,初期の並びに戻す,,目的・遷移
+944,c04-workspace-settings,workspace-choice-source,select-one,保存した作業場,保存済みの配置はありません,候補比較
+945,c04-workspace-settings,workspace-choice,button,保存した作業場 保存済みの配置はありません,,目的・遷移
+946,c04-workspace-settings,,text,保存する作業場の名前,,入力
+947,c04-workspace-settings,,submit,この配置に戻す,,目的・遷移
+948,c04-workspace-settings,,submit,配置を保存,,目的・遷移
+949,c04-workspace-settings,workspace-choice-source,select-one,用途に合わせた標準の配置,線画/塗り/色塗り/写真・資料/ドット絵/最小限,候補比較
+950,c04-workspace-settings,workspace-choice,button,用途に合わせた標準の配置 線画,,目的・遷移
+951,c04-workspace-settings,,button,標準の配置を試す,,目的・遷移
+952,c04-workspace-settings,,checkbox,左利き用に左右を入れ替える,,状態
+953,c04-workspace-settings,,checkbox,画面の表示をコンパクトにする,,状態
+954,c04-workspace-settings,,SUMMARY,設定の読み込み・書き出し,,展開
+955,c04-workspace-settings,,submit,設定を読み込む,,目的・遷移
+956,c04-workspace-settings,,submit,設定を書き出す,,目的・遷移
+957,c04-workspace-settings,,submit,作業場とキー設定をまとめて読み込む,,目的・遷移
+958,c04-workspace-settings,,submit,作業場とキー設定をまとめて書き出す,,目的・遷移
+959,c04-workspace-settings,,SUMMARY,削除・初期化,,展開
+960,c04-workspace-settings,studio-operation-icon,submit,削除,,目的・遷移
+961,c04-workspace-settings,,submit,初期配置に戻す,,目的・遷移
+962,c04-workspace-settings,,button,直前の配置に戻す,,目的・遷移
+963,c04-workspace-settings,,button,削除した配置を戻す,,目的・遷移
+964,c04-workspace-settings,,file,,,目的・遷移
+965,c04-workspace-settings,,file,,,目的・遷移
+966,workspace-box 作業画面,,SUMMARY,指・ペン・マウスの操作設定,,展開
+967,workspace-box 作業画面,workspace-choice-source,select-one,指,絵を動かす・拡大/描く,候補比較
+968,workspace-box 作業画面,workspace-choice,button,指 描く,,目的・遷移
+969,workspace-box 作業画面,workspace-choice-source,select-one,ペン先,描く/絵を動かす/色を取る,候補比較
+970,workspace-box 作業画面,workspace-choice,button,ペン先 描く,,目的・遷移
+971,workspace-box 作業画面,workspace-choice-source,select-one,マウス左ボタン,描く/絵を動かす/色を取る,候補比較
+972,workspace-box 作業画面,workspace-choice,button,マウス左ボタン 描く,,目的・遷移
+973,workspace-box 作業画面,,checkbox,ペン使用中の大きな手のひら入力を抑える,,状態
+974,workspace-box 作業画面,,checkbox,ペンの消去ボタンで消す（対応端末のみ）,,状態
+975,workspace-box 作業画面,,button,接続した機器を確認,,目的・遷移
+976,workspace-box 作業画面,,button,初期設定に戻す,,目的・遷移
+977,workspace-box 作業画面,workspace-choice-source,select-one,登録する動作,押している間だけ表示を移動/表示移動を切り替え/消しゴムを切り替え/一度だけ色を取る/一度だけ元に戻す/一度だけやり直す/全体を表示,候補比較
+978,workspace-box 作業画面,workspace-choice,button,登録する動作 押している間だけ表示を移動,,目的・遷移
+979,workspace-box 作業画面,workspace-choice-source,select-one,使う場面,キャンバス全般/筆や消しゴムを使用中/選択・変形などを使用中,候補比較
+980,workspace-box 作業画面,workspace-choice,button,使う場面 キャンバス全般,,目的・遷移
+981,workspace-box 作業画面,,button,ペン・マウスのボタンを登録,,目的・遷移
+982,workspace-box 作業画面,,SUMMARY,ペン入力の確認・筆圧の調整,,展開
+983,workspace-box 作業画面,,number,筆圧を拾い始める点（%）,,数値
+984,workspace-box 作業画面,,number,最大の強さとして扱う点（%）,,数値
+985,workspace-box 作業画面,,checkbox,ペンの筆圧を一定値にする,,状態
+986,workspace-box 作業画面,,number,一定時の強さ（%）,,数値
+987,workspace-box 作業画面,,SUMMARY,入力と筆跡の軌跡を比較,,展開
+988,workspace-box 作業画面,,SUMMARY,指で戻す・やり直す,,展開
+989,workspace-box 作業画面,workspace-choice-source,select-one,二本指元に戻すやり直す割り当てなし元に戻す,元に戻す/やり直す/割り当てなし,候補比較
+990,workspace-box 作業画面,workspace-choice,button,二本指 元に戻す,,目的・遷移
+991,workspace-box 作業画面,workspace-choice-source,select-one,三本指元に戻すやり直す割り当てなしやり直す,元に戻す/やり直す/割り当てなし,候補比較
+992,workspace-box 作業画面,workspace-choice,button,三本指 やり直す,,目的・遷移
+993,workspace-box 作業画面,,SUMMARY,画面の見やすさ・通知,,展開
+994,workspace-box 作業画面,workspace-choice-source,select-one,操作画面の文字標準大きいさらに大きい標準,標準/大きい/さらに大きい,候補比較
+995,workspace-box 作業画面,workspace-choice,button,操作画面の文字 標準,,目的・遷移
+996,workspace-box 作業画面,workspace-choice-source,select-one,操作ボタンの間隔と大きさ標準詰める（PC）ボタンを大きく標準,標準/詰める（PC）/ボタンを大きく,候補比較
+997,workspace-box 作業画面,workspace-choice,button,操作ボタンの間隔と大きさ 標準,,目的・遷移
+998,workspace-box 作業画面,,checkbox,操作と文字のコントラストを上げる,,状態
+999,workspace-box 作業画面,,checkbox,画面の動きを減らす,,状態
+1000,workspace-box 作業画面,workspace-choice-source,select-one,作品の色の見え方元の色グレー1型（赤の感度が低い場合）2型（緑の感度が低い場合）3型（青の感度が低い場合）元の色,元の色/グレー/1型（赤の感度が低い場合）/2型（緑の感度が低い場合）/3型（青の感度が低い場合）,候補比較
+1001,workspace-box 作業画面,workspace-choice,button,作品の色の見え方 元の色,,目的・遷移
+1002,workspace-box 作業画面,,checkbox,ファイル作成時に音を鳴らす,,状態
+1003,workspace-box 作業画面,,checkbox,ファイル作成時に振動する,,状態
+1004,workspace-box 作業画面,,button,通知を試す,,目的・遷移
+1005,workspace-box 作業画面,,button,見やすさと通知を標準に戻す,,目的・遷移
+1006,workspace-box 作業画面,,SUMMARY,端末で使える操作と処理時間,,展開
+1007,workspace-box 作業画面,,checkbox,画面の描画を軽くする（作品の画素数は保持）,,状態
+1008,workspace-box 作業画面,,button,現在の状態を確認,,目的・遷移
+1009,workspace-box 作業画面,,SUMMARY,制作記録,,展開
+1010,workspace-box 作業画面,,number,最初のコマ,,数値
+1011,workspace-box 作業画面,,number,最後のコマ,,数値
+1012,workspace-box 作業画面,,number,1秒あたりのコマ,,数値
+1013,workspace-box 作業画面,workspace-choice-source,select-one,画像の長辺（px）3607201080360,360/720/1080,候補比較
+1014,workspace-box 作業画面,workspace-choice,button,画像の長辺（px） 360,,目的・遷移
+1015,workspace-box 作業画面,,number,最後の絵を止める秒数,,数値
+1016,workspace-box 作業画面,workspace-choice-source,select-one,フレームの間隔一定の間隔実際の間隔（最大6秒）長い休止を短縮一定の間隔,一定の間隔/実際の間隔（最大6秒）/長い休止を短縮,候補比較
+1017,workspace-box 作業画面,workspace-choice,button,フレームの間隔 一定の間隔,,目的・遷移
+1018,workspace-box 作業画面,,text,動画に入れる透かし（任意）,,入力
+1019,workspace-box 作業画面,,SUMMARY,記録したコマの採用・除外,,展開
+1020,workspace-box 作業画面,,button,除外したコマを記録一覧から外す,,目的・遷移
+1021,workspace-box 作業画面,,button,記録を開始,,目的・遷移
+1022,workspace-box 作業画面,,button,再生,,目的・遷移
+1023,workspace-box 作業画面,,button,WebMを書き出す,,目的・遷移
+1024,workspace-box 作業画面,,button,中止,,目的・遷移
+1025,workspace-box 作業画面,,button,制作記録を消去,,目的・遷移
+1026,workspace-box 作業画面,c04-float-resize,button,ドラッグで幅と高さを変更、矢印キーでも変更,,目的・遷移
+1027,layerPage,addLayerPage,button,レイヤーを追加,,目的・遷移
+1028,layerPage,,button,選択中のレイヤーをフォルダに入れる,,目的・遷移
+1029,layerPage,,button,複製,,目的・遷移
+1030,layerPage,layerClipping,button,下のレイヤーの絵がある範囲だけ表示します,,目的・遷移
+1031,layerPage,,button,削除,,目的・遷移
+1032,layerPage,layerSettingsTrigger,button,レイヤー詳細,,目的・遷移
+1033,layerPage,closeLayerPage,button,レイヤー画面を閉じる,,目的・遷移
+1034,layerPage,layer-visibility,button,Layer 3（貼り付け）を非表示にする,,目的・遷移
+1035,layerPage,layer-row,button,Layer 3（貼り付け）、変形を再編集可、クリップ中,,目的・遷移
+1036,layerPage,layer-inline-name,button,Layer 3（貼り付け）の名前を変更,,目的・遷移
+1037,layerPage,layer-row-clip,button,Layer 3（貼り付け）：クリップ元：Layer 3（解除）,,目的・遷移
+1038,layerPage,layer-lock,button,Layer 3（貼り付け）をロックする,,目的・遷移
+1039,layerPage,layer-grip,button,Layer 3（貼り付け）の順番を変更,,目的・遷移
+1040,layerPage,layer-visibility,button,Layer 3を非表示にする,,目的・遷移
+1041,layerPage,layer-row,button,Layer 3、選択中、描画先,,目的・遷移
+1042,layerPage,layer-inline-name,button,Layer 3の名前を変更,,目的・遷移
+1043,layerPage,layer-row-clip,button,Layer 3：下の絵にクリップ,,目的・遷移
+1044,layerPage,layer-lock,button,Layer 3をロックする,,目的・遷移
+1045,layerPage,layer-grip,button,Layer 3の順番を変更,,目的・遷移
+1046,layerPage,layer-visibility,button,Layer 2を非表示にする,,目的・遷移
+1047,layerPage,layer-row,button,Layer 2,,目的・遷移
+1048,layerPage,layer-inline-name,button,Layer 2の名前を変更,,目的・遷移
+1049,layerPage,layer-row-clip,button,Layer 2：下の絵にクリップ,,目的・遷移
+1050,layerPage,layer-lock,button,Layer 2をロックする,,目的・遷移
+1051,layerPage,layer-grip,button,Layer 2の順番を変更,,目的・遷移
+1052,layerPage,layer-visibility,button,背景を非表示にする,,目的・遷移
+1053,layerPage,layer-row,button,背景,,目的・遷移
+1054,layerPage,layer-inline-name,button,背景の名前を変更,,目的・遷移
+1055,layerPage,layer-row-clip,button,背景：下の絵にクリップ,,目的・遷移
+1056,layerPage,layer-lock,button,背景をロックする,,目的・遷移
+1057,layerPage,layer-grip,button,背景の順番を変更,,目的・遷移
+1058,layerPage,layerBlendChoice,select-one,合成モード,通常/比較（暗）/比較（明）/乗算/スクリーン/焼き込みカラー/覆い焼きカラー/ハードライト/オーバーレイ/ソフトライト/差の絶対値/除外/焼き込み（リニア）/加算（発光）/ビビッドライト/リニアライト/ピンライト/ハードミックス/減算/除算/色相/彩度/カラー/輝度/ディザ合成,候補比較
+1059,layerPage,workspace-choice,button,合成モード 通常,,目的・遷移
+1060,layerPage,layerBlendMode,button,合成モード 通常,,目的・遷移
+1061,layerPage,,button,レイヤーのロック,,目的・遷移
+1062,layerPage,,button,レイヤーを検索,,目的・遷移
+1063,layerPage,,number,不透明度の数値,,数値
+1064,layerPage,workspace-range-minus,button,不透明度を減らす,,目的・遷移
+1065,layerPage,layerOpacity,range,不透明度,,数値
+1066,layerPage,workspace-range-plus,button,不透明度を増やす,,目的・遷移
+1067,layerPage,limitBatch,button,一覧内だけに絞る,,目的・遷移
+1068,layerPage,batchTransform,button,0枚を移動・変形,,目的・遷移
+1069,layerPage,layerBatchShow,button,表示,,目的・遷移
+1070,layerPage,layerBatchHide,button,非表示,,目的・遷移
+1071,layerPage,layerBatchLock,button,ロック,,目的・遷移
+1072,layerPage,layerBatchUnlock,button,ロック解除,,目的・遷移
+1073,layerPage,layerBatchMerge,button,まとめて結合,,目的・遷移
+1074,layerPage,layerBatchDelete,button,まとめて削除,,目的・遷移
+1075,layerPage,layerBatchDestination,button,移動先,,目的・遷移
+1076,layerPage,layerBatchGroup,button,グループ化,,目的・遷移
+1077,layerPage,layerBatchUp,button,まとめて上へ,,目的・遷移
+1078,layerPage,layerBatchDown,button,まとめて下へ,,目的・遷移
+1079,layerPage,,button,複数選択を終了,,目的・遷移
+1080,HEADER,workspace-detail-back,button,レイヤー操作だけ閉じる,,目的・遷移
+1081,HEADER,workspace-detail-close,button,レイヤー操作を閉じる,,目的・遷移
+1082,layersDetails,layer-detail-back,button,レイヤー操作に戻る,,目的・遷移
+1083,layersDetails,,SUMMARY,レイヤーを絞り込む,,展開
+1084,layersDetails,layerSearch,search,名前で検索,,入力
+1085,layersDetails,layerTagFilter,select-one,色タグで絞り込む すべてタグなし赤オレンジ黄緑青紫すべて,すべて/タグなし/赤/オレンジ/黄/緑/青/紫,候補比較
+1086,layersDetails,workspace-choice,button,色タグで絞り込む すべて,,目的・遷移
+1087,layersDetails,layerKindFilter,select-one,種類で絞り込む すべて描画レイヤー白背景グループすべて,すべて/描画レイヤー/白背景/グループ,候補比較
+1088,layersDetails,workspace-choice,button,種類で絞り込む すべて,,目的・遷移
+1089,layersDetails,excludeInk,checkbox,塗りの境界から除外,,状態
+1090,layersDetails,selectedLayerTag,select-one,選択レイヤーの色タグ なし赤オレンジ黄緑青紫なし,なし/赤/オレンジ/黄/緑/青/紫,候補比較
+1091,layersDetails,workspace-choice,button,選択レイヤーの色タグ なし,,目的・遷移
+1092,layersDetails,selectedLayerName,text,選択レイヤーの名前,,入力
+1093,layersDetails,layerAlphaLock,button,すでに描いた部分だけを塗り、不透明度は変えません,,目的・遷移
+1094,layersDetails,layerFullLock,button,レイヤー全体をロック,,目的・遷移
+1095,layersDetails,layerContentLock,button,内容をロック,,目的・遷移
+1096,layersDetails,layerPositionLock,button,位置をロック,,目的・遷移
+1097,layersDetails,duplicateLayer,button,複製,,目的・遷移
+1098,layersDetails,mergeLayerDown,button,下へ結合,,目的・遷移
+1099,layersDetails,mergeVisibleLayers,button,表示中を結合,,目的・遷移
+1100,layersDetails,flattenLayerCopy,button,統合コピー,,目的・遷移
+1101,layersDetails,deleteLayer,button,削除,,目的・遷移
+1102,layersDetails,layerDestination,button,移動先,,目的・遷移
+1103,layersDetails,moveLayerUp,button,一つ上へ,,目的・遷移
+1104,layersDetails,moveLayerDown,button,一つ下へ,,目的・遷移
+1105,layersDetails,pickLayerOnCanvas,button,絵からレイヤーを選ぶ,,目的・遷移
+1106,layersDetails,layerSoloToggle,button,選択レイヤーだけ表示,,目的・遷移
+1107,layersDetails,layerBatchToggle,button,複数選択,,目的・遷移
+1108,layersDetails,layerGroupSelected,button,フォルダにまとめる,,目的・遷移
+1109,layersDetails,,SUMMARY,レイヤーマスク,,展開
+1110,layersDetails,maskThumbnail,button,このマスクを編集,,目的・遷移
+1111,layersDetails,pixelMaskAdd,button,塗って隠すマスクを追加,,目的・遷移
+1112,layersDetails,maskPathEdit,button,輪郭を手描き,,目的・遷移
+1113,layersDetails,maskPointEdit,button,輪郭の点を動かす,,目的・遷移
+1114,layersDetails,maskInspectOnly,button,マスクだけ見る,,目的・遷移
+1115,layersDetails,maskInspectRed,button,赤を重ねて見る,,目的・遷移
+1116,layersDetails,vectorMaskShape,select-one,形 選択の形と濃さ長方形楕円選択の形と濃さ,選択の形と濃さ/長方形/楕円,候補比較
+1117,layersDetails,workspace-choice,button,形 選択の形と濃さ,,目的・遷移
+1118,layersDetails,vectorMaskFromSelection,button,選択範囲から作成,,目的・遷移
+1119,layersDetails,vectorMaskEnabled,checkbox,有効,,状態
+1120,layersDetails,maskLinked,checkbox,レイヤーと一緒に移動,,状態
+1121,layersDetails,vectorMaskInverted,checkbox,内側と外側を反転,,状態
+1122,layersDetails,,number,濃さの数値,,数値
+1123,layersDetails,workspace-range-minus,button,濃さを減らす,,目的・遷移
+1124,layersDetails,vectorMaskDensity,range,濃さ,,数値
+1125,layersDetails,workspace-range-plus,button,濃さを増やす,,目的・遷移
+1126,layersDetails,vectorMaskApply,button,絵に適用,,目的・遷移
+1127,layersDetails,vectorMaskRemove,button,マスクを外す,,目的・遷移
+1128,layersDetails,,SUMMARY,表示案,,展開
+1129,layersDetails,layerCompList,select-one,保存済み 選択してください,,候補比較
+1130,layersDetails,workspace-choice,button,保存済み 選択してください,,目的・遷移
+1131,layersDetails,layerCompName,text,名前,,入力
+1132,layersDetails,layerCompVisibility,checkbox,表示,,状態
+1133,layersDetails,layerCompOpacity,checkbox,不透明度,,状態
+1134,layersDetails,layerCompBlend,checkbox,合成モード,,状態
+1135,layersDetails,layerCompSave,button,別の案として保存,,目的・遷移
+1136,layersDetails,layerCompCompare,button,比較,,目的・遷移
+1137,layersDetails,layerCompApply,button,適用,,目的・遷移
+1138,layersDetails,layerCompUpdate,button,更新,,目的・遷移
+1139,layersDetails,layerCompDelete,button,削除,,目的・遷移
+1140,HEADER,workspace-detail-back,button,配色・色域だけ閉じる,,目的・遷移
+1141,HEADER,workspace-detail-close,button,配色・色域を閉じる,,目的・遷移
+1142,colorBoxDetails,,SUMMARY,配色・明るさの比較,,展開
+1143,SECTION,workspace-choice-source,select-one,配色候補の種類,近い色/反対の色/3色の組合せ/反対色の両隣,候補比較
+1144,SECTION,workspace-choice,button,配色候補の種類 近い色,,目的・遷移
+1145,SECTION,,checkbox,作品を白黒表示で確認する（元の色は変更しません）,,状態
+1146,SECTION,workspace-choice-source,select-one,色覚の見え方を比べる,通常の表示/赤の違いを感じにくい見え方（参考）/緑の違いを感じにくい見え方（参考）/青の違いを感じにくい見え方（参考）,候補比較
+1147,SECTION,workspace-choice,button,色覚の見え方を比べる 通常の表示,,目的・遷移
+1148,colorBoxDetails,,SUMMARY,明るさと色域（OKLCH）,,展開
+1149,colorBoxDetails,,number,見た目の明るさ L（%）,,数値
+1150,colorBoxDetails,,number,色の鮮やかさ C,,数値
+1151,colorBoxDetails,,number,色相 H（°）,,数値
+1152,colorBoxDetails,,button,描画色に使う,,目的・遷移
+1153,colorBoxDetails,,button,現在の色に戻す,,目的・遷移
+1154,colorBoxDetails,,SUMMARY,使う色の範囲を絞る,,展開
+1155,colorBoxDetails,,checkbox,このパレットの色域マスクを有効にする,,状態
+1156,colorBoxDetails,,number,許可する色相の中心（°）,,数値
+1157,colorBoxDetails,,number,許可する色相の幅（°）,,数値
+1158,colorBoxDetails,,number,最小の明るさ（%）,,数値
+1159,colorBoxDetails,,number,最大の明るさ（%）,,数値
+1160,colorBoxDetails,,number,最大の鮮やかさ,,数値
+1161,colorBoxDetails,,button,色域マスクを保存,,目的・遷移
+1162,HEADER,workspace-detail-back,button,ブラシ設定だけ閉じる,,目的・遷移
+1163,HEADER,brushSave,button,保存,,目的・遷移
+1164,HEADER,,button,その他,,目的・遷移
+1165,HEADER,workspace-detail-close,button,ブラシ設定を閉じる,,目的・遷移
+1166,brushBoxDetails,,button,描き味を調整,,目的・遷移
+1167,brushBoxDetails,,button,筆圧に対する反応の曲線,,目的・遷移
+1168,brushBoxDetails,,button,入り抜きの細かな調整,,目的・遷移
+1169,brushBoxDetails,,button,ブラシ先端,,目的・遷移
+1170,brushBoxDetails,,button,質感,,目的・遷移
+1171,brushBoxDetails,,button,補正の詳細,,目的・遷移
+1172,brushBoxDetails,,button,粒の散らばり,,目的・遷移
+1173,brushBoxDetails,,button,ペンの動きに反応する設定,,目的・遷移
+1174,brushBoxDetails,,button,ペン・指の設定,,目的・遷移
+1175,brushBoxDetails,,button,長押しで比較,,目的・遷移
+1176,brushBoxDetails,,button,見本に戻す,,目的・遷移
+1177,brushBoxDetails,workspace-choice-source,select-one,先端の切り替え,,候補比較
+1178,brushBoxDetails,workspace-choice,button,先端の切り替え 選択してください,,目的・遷移
+1179,brushBoxDetails,workspace-choice-source,select-one,入り抜きの形,カスタム/自然/鋭い/丸い/長い/筆風,候補比較
+1180,brushBoxDetails,workspace-choice,button,入り抜きの形 カスタム,,目的・遷移
+1181,brushBoxDetails,,checkbox,指・マウスの速度で強弱,,状態
+1182,brushBoxDetails,brushBoundary,checkbox,塗りの境界にする,,状態
+1183,brushBoxDetails,paintBehind,checkbox,同じレイヤーの背面に描く,,状態
+1184,brushBoxDetails,,SUMMARY,描き味を調整,,展開
+1185,brushBoxDetails,showBrushSize,button,ブラシの太さを確認,,目的・遷移
+1186,brushBoxDetails,brushFlowNumber,number,強さの数値,,数値
+1187,brushBoxDetails,workspace-range-minus,button,強さを減らす,,目的・遷移
+1188,brushBoxDetails,brushFlow,range,強さ,,数値
+1189,brushBoxDetails,workspace-range-plus,button,強さを増やす,,目的・遷移
+1190,brushBoxDetails,,number,間隔の数値,,数値
+1191,brushBoxDetails,workspace-range-minus,button,間隔を減らす,,目的・遷移
+1192,brushBoxDetails,brushSpacing,range,間隔,,数値
+1193,brushBoxDetails,workspace-range-plus,button,間隔を増やす,,目的・遷移
+1194,brushBoxDetails,,number,滑らかさの数値,,数値
+1195,brushBoxDetails,workspace-range-minus,button,滑らかさを減らす,,目的・遷移
+1196,brushBoxDetails,brushPressure,range,滑らかさ,,数値
+1197,brushBoxDetails,workspace-range-plus,button,滑らかさを増やす,,目的・遷移
+1198,brushBoxDetails,brushStabilizationNumber,number,補正の数値,,数値
+1199,brushBoxDetails,workspace-range-minus,button,補正を減らす,,目的・遷移
+1200,brushBoxDetails,brushStabilization,range,補正,,数値
+1201,brushBoxDetails,workspace-range-plus,button,補正を増やす,,目的・遷移
+1202,brushBoxDetails,brushAzimuth,checkbox,傾き,,状態
+1203,brushBoxDetails,brushTwist,checkbox,ひねり,,状態
+1204,brushBoxDetails,brushStabilizationScope,select-one,補正の使い方このブラシ固有全ブラシ共通の値このブラシ固有,このブラシ固有/全ブラシ共通の値,候補比較
+1205,brushBoxDetails,workspace-choice,button,補正の使い方 このブラシ固有,,目的・遷移
+1206,brushBoxDetails,,number,端末の筆圧感度の数値,,数値
+1207,brushBoxDetails,workspace-range-minus,button,端末の筆圧感度を減らす,,目的・遷移
+1208,brushBoxDetails,devicePressureSensitivity,range,端末の筆圧感度,,数値
+1209,brushBoxDetails,workspace-range-plus,button,端末の筆圧感度を増やす,,目的・遷移
+1210,brushBoxDetails,,SUMMARY,筆圧に対する反応の曲線,,展開
+1211,brushBoxDetails,brushCurvePoint,select-one,点 始点終点終点,始点/終点,候補比較
+1212,brushBoxDetails,workspace-choice,button,点 終点,,目的・遷移
+1213,brushBoxDetails,brushCurveAdd,button,点を追加,,目的・遷移
+1214,brushBoxDetails,brushCurveDelete,button,点を削除,,目的・遷移
+1215,brushBoxDetails,brushCurveStraight,button,直線に戻す,,目的・遷移
+1216,brushBoxDetails,brushCurveX,number,入力 %,,数値
+1217,brushBoxDetails,brushCurveY,number,出力 %,,数値
+1218,brushBoxDetails,,SUMMARY,入り抜きの細かな調整,,展開
+1219,brushBoxDetails,force,checkbox,強制入り抜き,,状態
+1220,brushBoxDetails,brushFadeStartNumber,number,入りの長さの数値,,数値
+1221,brushBoxDetails,workspace-range-minus,button,入りの長さを減らす,,目的・遷移
+1222,brushBoxDetails,brushFadeStart,range,入りの長さ,,数値
+1223,brushBoxDetails,workspace-range-plus,button,入りの長さを増やす,,目的・遷移
+1224,brushBoxDetails,brushFadeEndNumber,number,抜きの長さの数値,,数値
+1225,brushBoxDetails,workspace-range-minus,button,抜きの長さを減らす,,目的・遷移
+1226,brushBoxDetails,brushFadeEnd,range,抜きの長さ,,数値
+1227,brushBoxDetails,workspace-range-plus,button,抜きの長さを増やす,,目的・遷移
+1228,brushBoxDetails,brushFadeMinNumber,number,最小の太さの数値,,数値
+1229,brushBoxDetails,workspace-range-minus,button,最小の太さを減らす,,目的・遷移
+1230,brushBoxDetails,brushFadeMin,range,最小の太さ,,数値
+1231,brushBoxDetails,workspace-range-plus,button,最小の太さを増やす,,目的・遷移
+1232,brushBoxDetails,,SUMMARY,ブラシ先端,,展開
+1233,brushBoxDetails,brushTipShape,select-one,先端の形 丸楕円四角毛束星葉読み込んだ画像丸,丸/楕円/四角/毛束/星/葉/読み込んだ画像,候補比較
+1234,brushBoxDetails,workspace-choice,button,先端の形 丸,,目的・遷移
+1235,brushBoxDetails,brushTipFile,file,先端画像を読み込む（最大64 pxに縮小）,,目的・遷移
+1236,brushBoxDetails,brushExtraTip,file,先端を追加,,目的・遷移
+1237,brushBoxDetails,brushHardnessNumber,number,輪郭の硬さの数値,,数値
+1238,brushBoxDetails,workspace-range-minus,button,輪郭の硬さを減らす,,目的・遷移
+1239,brushBoxDetails,brushHardness,range,輪郭の硬さ,,数値
+1240,brushBoxDetails,workspace-range-plus,button,輪郭の硬さを増やす,,目的・遷移
+1241,brushBoxDetails,brushTipAspectNumber,number,縦横比の数値,,数値
+1242,brushBoxDetails,workspace-range-minus,button,縦横比を減らす,,目的・遷移
+1243,brushBoxDetails,brushTipAspect,range,縦横比,,数値
+1244,brushBoxDetails,workspace-range-plus,button,縦横比を増やす,,目的・遷移
+1245,brushBoxDetails,brushTipAngleNumber,number,先端の角度の数値,,数値
+1246,brushBoxDetails,workspace-range-minus,button,先端の角度を減らす,,目的・遷移
+1247,brushBoxDetails,brushTipAngle,range,先端の角度,,数値
+1248,brushBoxDetails,workspace-range-plus,button,先端の角度を増やす,,目的・遷移
+1249,brushBoxDetails,brushTipFollow,checkbox,線の向きに合わせて先端を回す,,状態
+1250,brushBoxDetails,,SUMMARY,質感,,展開
+1251,brushBoxDetails,,number,質感の数値,,数値
+1252,brushBoxDetails,workspace-range-minus,button,質感を減らす,,目的・遷移
+1253,brushBoxDetails,brushTexture,range,質感,,数値
+1254,brushBoxDetails,workspace-range-plus,button,質感を増やす,,目的・遷移
+1255,brushBoxDetails,brushTextureKind,select-one,模様 紙粒状斜線読み込んだ画像紙,紙/粒状/斜線/読み込んだ画像,候補比較
+1256,brushBoxDetails,workspace-choice,button,模様 紙,,目的・遷移
+1257,brushBoxDetails,brushTextureFile,file,質感に使う画像（最大64 pxに縮小）,,目的・遷移
+1258,brushBoxDetails,brushTextureSpace,select-one,模様の固定先用紙ブラシ先端用紙,用紙/ブラシ先端,候補比較
+1259,brushBoxDetails,workspace-choice,button,模様の固定先 用紙,,目的・遷移
+1260,brushBoxDetails,brushTextureScaleNumber,number,模様の細かさの数値,,数値
+1261,brushBoxDetails,workspace-range-minus,button,模様の細かさを減らす,,目的・遷移
+1262,brushBoxDetails,brushTextureScale,range,模様の細かさ,,数値
+1263,brushBoxDetails,workspace-range-plus,button,模様の細かさを増やす,,目的・遷移
+1264,brushBoxDetails,brushTextureRotationNumber,number,模様の角度の数値,,数値
+1265,brushBoxDetails,workspace-range-minus,button,模様の角度を減らす,,目的・遷移
+1266,brushBoxDetails,brushTextureRotation,range,模様の角度,,数値
+1267,brushBoxDetails,workspace-range-plus,button,模様の角度を増やす,,目的・遷移
+1268,brushBoxDetails,,SUMMARY,補正の詳細,,展開
+1269,brushBoxDetails,brushStabilizationFastNumber,number,速く動かしたときの補正の数値,,数値
+1270,brushBoxDetails,workspace-range-minus,button,速く動かしたときの補正を減らす,,目的・遷移
+1271,brushBoxDetails,brushStabilizationFast,range,速く動かしたときの補正,,数値
+1272,brushBoxDetails,workspace-range-plus,button,速く動かしたときの補正を増やす,,目的・遷移
+1273,brushBoxDetails,brushStabilizationMode,select-one,速いときの補正の方向 速いほど強くする速いほど弱くする速いほど強くする,速いほど強くする/速いほど弱くする,候補比較
+1274,brushBoxDetails,workspace-choice,button,速いときの補正の方向 速いほど強くする,,目的・遷移
+1275,brushBoxDetails,brushPrediction,checkbox,先端の動きを予測して表示する,,状態
+1276,brushBoxDetails,brushWidthChangeNumber,number,太さ変化の上限の数値,,数値
+1277,brushBoxDetails,workspace-range-minus,button,筆圧による太さの急変を抑えるを減らす,,目的・遷移
+1278,brushBoxDetails,brushWidthChange,range,筆圧による太さの急変を抑える,,数値
+1279,brushBoxDetails,workspace-range-plus,button,筆圧による太さの急変を抑えるを増やす,,目的・遷移
+1280,brushBoxDetails,,SUMMARY,粒の散らばり,,展開
+1281,brushBoxDetails,brushScatterEnabled,checkbox,粒を散らして描く,,状態
+1282,brushBoxDetails,brushScatterRadiusNumber,number,散らばる範囲の数値,,数値
+1283,brushBoxDetails,workspace-range-minus,button,散らばる範囲を減らす,,目的・遷移
+1284,brushBoxDetails,brushScatterRadius,range,散らばる範囲,,数値
+1285,brushBoxDetails,workspace-range-plus,button,散らばる範囲を増やす,,目的・遷移
+1286,brushBoxDetails,,SUMMARY,ペンの動きに反応する設定,,展開
+1287,brushBoxDetails,workspace-choice-source,select-one,反応する入力 1,筆圧/ペンの速さ/ペンの傾き/ペンの向き/ペンのひねり/線の向き/描いた距離/経過時間/ランダム,候補比較
+1288,brushBoxDetails,workspace-choice,button,反応する入力 1 筆圧,,目的・遷移
+1289,brushBoxDetails,workspace-choice-source,select-one,変化するもの 1,太さ/濃さ/塗りの量/間隔/先端の角度/先端の縦横比/散らばる範囲/粒の密度/紙の質感/色相/彩度/明度,候補比較
+1290,brushBoxDetails,workspace-choice,button,変化するもの 1 太さ,,目的・遷移
+1291,brushBoxDetails,,number,最小の反応 1,,数値
+1292,brushBoxDetails,,number,最大の反応 1,,数値
+1293,brushBoxDetails,,button,反応設定 1 の強弱を反転,,目的・遷移
+1294,brushBoxDetails,studio-operation-icon,button,反応設定 1 を削除,,目的・遷移
+1295,brushBoxDetails,brushDynamicsSource,select-one,反応させる入力,筆圧/ペンの速さ/ペンの傾き/ペンの向き/ペンのひねり/線の向き/描いた距離/経過時間/ランダム,候補比較
+1296,brushBoxDetails,workspace-choice,button,反応させる入力 筆圧,,目的・遷移
+1297,brushBoxDetails,brushDynamicsTarget,select-one,変える対象,太さ/濃さ/塗りの量/間隔/先端の角度/先端の縦横比/散らばる範囲/粒の密度/紙の質感/色相/彩度/明度,候補比較
+1298,brushBoxDetails,workspace-choice,button,変える対象 太さ,,目的・遷移
+1299,brushBoxDetails,brushDynamicsAdd,button,反応を追加,,目的・遷移
+1300,brushBoxDetails,,SUMMARY,ペン・指の設定,,展開
+1301,brushBoxDetails,finger,checkbox,指で描く,,状態
+1302,brushBoxDetails,palmGuard,checkbox,ペン使用中に手のひらの接触を抑える,,状態
+1303,brushBoxDetails,penBarrelErase,checkbox,対応ペンの横ボタンを押しながら消す,,状態
+1304,brushBoxDetails,eraserSizeLink,checkbox,一時消しゴムをブラシと同じ太さにする,,状態
+1305,brushBoxDetails,brushCursorEnabled,checkbox,ブラシの輪郭と中心を表示,,状態
+1306,HEADER,workspace-detail-back,button,混色・採取設定だけ閉じる,,目的・遷移
+1307,HEADER,workspace-detail-close,button,混色・採取設定を閉じる,,目的・遷移
+1308,documentBoxDetails,,button,変更前,,目的・遷移
+1309,documentBoxDetails,,button,見本に戻す,,目的・遷移
+1310,documentBoxDetails,workspace-choice-source,select-one,参照元描画先のレイヤー見えている絵の全体指定したレイヤー描画先のレイヤー,描画先のレイヤー/見えている絵の全体/指定したレイヤー,候補比較
+1311,documentBoxDetails,workspace-choice,button,参照元 描画先のレイヤー,,目的・遷移
+1312,documentBoxDetails,workspace-choice-source,select-one,採取するレイヤー選択してください背景Layer 2Layer 3Layer 3（貼り付け）選択してください,選択してください/背景/Layer 2/Layer 3/Layer 3（貼り付け）,候補比較
+1313,documentBoxDetails,workspace-choice,button,採取するレイヤー 選択してください,,目的・遷移
+1314,documentBoxDetails,,checkbox,新しいレイヤーに結果を置く,,状態
+1315,documentBoxDetails,,checkbox,次の一筆にも採取元との位置関係を保つ,,状態
+1316,documentBoxDetails,,number,顔料量・足す色の量（%）,,数値
+1317,documentBoxDetails,,number,水量（%）,,数値
+1318,documentBoxDetails,,SUMMARY,顔料・にじみ・紙,,展開
+1319,documentBoxDetails,,number,にじみ（%）,,数値
+1320,documentBoxDetails,,number,水彩のふち（%）,,数値
+1321,documentBoxDetails,,number,粒状感（%）,,数値
+1322,documentBoxDetails,,number,紙目の大きさ（px）,,数値
+1323,documentBoxDetails,,number,紙の吸収・かすれ（%）,,数値
+1324,documentBoxDetails,,number,厚塗りの明るい盛り上がり（%）,,数値
+1325,documentBoxDetails,,number,筆圧による水量の変化（%）,,数値
+1326,documentBoxDetails,,number,筆圧による顔料量の変化（%）,,数値
+1327,documentBoxDetails,,number,速さによる水量の変化（%）,,数値
+1328,documentBoxDetails,,number,速さによる顔料量の変化（%）,,数値
+1329,documentBoxDetails,,number,下の色を拾う量（%）,,数値
+1330,documentBoxDetails,,number,拾った色の保持（%）,,数値
+1331,documentBoxDetails,,number,絵の具の持ち（%）,,数値
+1332,documentBoxDetails,,number,筆の平たさ（%）,,数値
+1333,documentBoxDetails,,number,毛束の強さ（%）,,数値
+1334,HEADER,workspace-detail-back,button,選択範囲の詳細だけ閉じる,,目的・遷移
+1335,HEADER,workspace-detail-close,button,選択範囲の詳細を閉じる,,目的・遷移
+1336,documentBoxDetails-2,,button,座標と大きさで四角く選ぶ,,目的・遷移
+1337,documentBoxDetails-2,,checkbox,選択の境界を表示する（隠しても選択は有効）,,状態
+1338,documentBoxDetails-2,,checkbox,投げ縄を長押しで楕円に補正,,状態
+1339,documentBoxDetails-2,studio-operation-icon,button,すべて選ぶ,,目的・遷移
+1340,documentBoxDetails-2,studio-operation-icon,button,選択を解除,,目的・遷移
+1341,documentBoxDetails-2,,button,直前を選び直す,,目的・遷移
+1342,documentBoxDetails-2,,button,選択を反転,,目的・遷移
+1343,documentBoxDetails-2,,button,境界だけ移動,,目的・遷移
+1344,documentBoxDetails-2,,button,選んだ絵を移動,,目的・遷移
+1345,documentBoxDetails-2,,button,数値で移動,,目的・遷移
+1346,documentBoxDetails-2,,button,範囲を広げる,,目的・遷移
+1347,documentBoxDetails-2,,button,範囲を縮める,,目的・遷移
+1348,documentBoxDetails-2,,button,選択の縁をぼかす,,目的・遷移
+1349,documentBoxDetails-2,,button,境界だけ選ぶ,,目的・遷移
+1350,documentBoxDetails-2,,button,選択だけ元に戻す,,目的・遷移
+1351,documentBoxDetails-2,,button,選択だけやり直す,,目的・遷移
+1352,documentBoxDetails-2,,SUMMARY,選択範囲の保存,,展開
+1353,documentBoxDetails-2,workspace-choice-source,select-one,保存した選択範囲,保存した範囲を選ぶ,候補比較
+1354,documentBoxDetails-2,workspace-choice,button,保存した選択範囲 保存した範囲を選ぶ,,目的・遷移
+1355,documentBoxDetails-2,,button,名前を付けて保存,,目的・遷移
+1356,documentBoxDetails-2,,button,選んだ保存を上書き,,目的・遷移
+1357,documentBoxDetails-2,,button,保存した範囲を使う,,目的・遷移
+1358,documentBoxDetails-2,,button,保存した範囲を削除,,目的・遷移
+1359,documentBoxDetails-2,studio-operation-icon,button,コピー,,目的・遷移
+1360,documentBoxDetails-2,,button,切り取る,,目的・遷移
+1361,HEADER,workspace-detail-back,button,座標・補間・吸着だけ閉じる,,目的・遷移
+1362,HEADER,workspace-detail-close,button,座標・補間・吸着を閉じる,,目的・遷移
+1363,documentBoxDetails-3,,SUMMARY,数値・補間,,展開
+1364,documentBoxDetails-3,workspace-choice-source,select-one,変形後の画素なめらかドット絵向け縮小向けなめらか,なめらか/ドット絵向け/縮小向け,候補比較
+1365,documentBoxDetails-3,workspace-choice,button,変形後の画素 なめらか,,目的・遷移
+1366,documentBoxDetails-3,workspace-choice-source,select-one,絵の種類（おすすめ用）一般的なイラスト線画ドット絵写真一般的なイラスト,一般的なイラスト/線画/ドット絵/写真,候補比較
+1367,documentBoxDetails-3,workspace-choice,button,絵の種類（おすすめ用） 一般的なイラスト,,目的・遷移
+1368,documentBoxDetails-3,,button,おすすめを選ぶ,,目的・遷移
+1369,documentBoxDetails-3,,number,横の移動（px）,,数値
+1370,documentBoxDetails-3,,number,縦の移動（px）,,数値
+1371,documentBoxDetails-3,,number,横の倍率,,数値
+1372,documentBoxDetails-3,,number,縦の倍率,,数値
+1373,documentBoxDetails-3,,number,角度（°）,,数値
+1374,documentBoxDetails-3,,number,傾き,,数値
+1375,documentBoxDetails-3,,number,遠近の強さ,,数値
+1376,documentBoxDetails-3,,number,曲げる方向・横（px）,,数値
+1377,documentBoxDetails-3,,number,曲げる方向・縦（px）,,数値
+1378,documentBoxDetails-3,,number,中心 X（px）,,数値
+1379,documentBoxDetails-3,,number,中心 Y（px）,,数値
+1380,documentBoxDetails-3,,number,ゆがみの半径（px）,,数値
+1381,documentBoxDetails-3,,number,ゆがみの強さ,,数値
+1382,documentBoxDetails-3,,checkbox,画素,,状態
+1383,documentBoxDetails-3,,checkbox,キャンバスの端・中央,,状態
+1384,documentBoxDetails-3,,checkbox,45°・元の大きさ・縦横比,,状態
+1385,documentBoxDetails-3,,checkbox,複数選択した他のレイヤー,,状態
+1386,documentBoxDetails-3,,checkbox,定規の基準位置,,状態
+1387,documentBoxDetails-3,,number,吸着する距離（px）,,数値
+1388,documentBoxDetails-3,,button,次の操作だけ吸着を解除,,目的・遷移
+1389,documentBoxDetails-3,,number,左上 X,,数値
+1390,documentBoxDetails-3,,number,左上 Y,,数値
+1391,documentBoxDetails-3,,number,右上 X,,数値
+1392,documentBoxDetails-3,,number,右上 Y,,数値
+1393,documentBoxDetails-3,,number,右下 X,,数値
+1394,documentBoxDetails-3,,number,右下 Y,,数値
+1395,documentBoxDetails-3,,number,左下 X,,数値
+1396,documentBoxDetails-3,,number,左下 Y,,数値
+1397,documentBoxDetails-3,,SUMMARY,元の絵と適用済みの変形,,展開
+1398,documentBoxDetails-3,,button,元の絵に描く,,目的・遷移
+1399,documentBoxDetails-3,,button,元の絵の編集を戻す,,目的・遷移
+1400,documentBoxDetails-3,,button,元の絵の編集をやり直す,,目的・遷移
+1401,documentBoxDetails-3,,button,変形の上に描画用レイヤーを追加,,目的・遷移
+1402,documentBoxDetails-3,,button,変形を表示・非表示,,目的・遷移
+1403,documentBoxDetails-3,,button,元の絵に戻して変形を外す,,目的・遷移
+1404,documentBoxDetails-3,,button,適用済みの変形を画像に焼き込む,,目的・遷移
+1405,HEADER,workspace-detail-back,button,隙間・参照・線画の解析だけ閉じる,,目的・遷移
+1406,HEADER,workspace-detail-close,button,隙間・参照・線画の解析を閉じる,,目的・遷移
+1407,documentBoxDetails-4,,SUMMARY,隙間・参照・線画の解析,,展開
+1408,documentBoxDetails-4,workspace-choice-source,select-one,隙間を閉じる自動弱強幅を指定OFF自動,自動/弱/強/幅を指定/OFF,候補比較
+1409,documentBoxDetails-4,workspace-choice,button,隙間を閉じる 自動,,目的・遷移
+1410,documentBoxDetails-4,,number,埋める隙間（px）の数値,,数値
+1411,documentBoxDetails-4,workspace-range-minus,button,埋める隙間（px）を減らす,,目的・遷移
+1412,documentBoxDetails-4,workspace-slider-12,range,埋める隙間（px）,,数値
+1413,documentBoxDetails-4,workspace-range-plus,button,埋める隙間（px）を増やす,,目的・遷移
+1414,documentBoxDetails-4,workspace-choice-source,select-one,参照する絵選んだレイヤー見えている絵の全体指定するレイヤー指定する複数のレイヤーベクターのパスベクターの見た目見えている絵の全体,選んだレイヤー/見えている絵の全体/指定するレイヤー/指定する複数のレイヤー/ベクターのパス/ベクターの見た目,候補比較
+1415,documentBoxDetails-4,workspace-choice,button,参照する絵 見えている絵の全体,,目的・遷移
+1416,documentBoxDetails-4,workspace-choice-source,select-one,参照するレイヤー選択してください背景Layer 2Layer 3選択してください,選択してください/背景/Layer 2/Layer 3,候補比較
+1417,documentBoxDetails-4,workspace-choice,button,参照するレイヤー 選択してください,,目的・遷移
+1418,documentBoxDetails-4,workspace-choice-source,select-one,全体参照から外すレイヤー選択してください背景Layer 2Layer 3選択してください,選択してください/背景/Layer 2/Layer 3,候補比較
+1419,documentBoxDetails-4,workspace-choice,button,全体参照から外すレイヤー 選択してください,,目的・遷移
+1420,documentBoxDetails-4,,checkbox,背景,,状態
+1421,documentBoxDetails-4,,checkbox,Layer 2,,状態
+1422,documentBoxDetails-4,,checkbox,Layer 3,,状態
+1423,documentBoxDetails-4,workspace-choice-source,select-one,塗る場所選んだレイヤー上の新しいレイヤー下の新しいレイヤー色の名前でレイヤーを作る選んだレイヤー,選んだレイヤー/上の新しいレイヤー/下の新しいレイヤー/色の名前でレイヤーを作る,候補比較
+1424,documentBoxDetails-4,workspace-choice,button,塗る場所 選んだレイヤー,,目的・遷移
+1425,documentBoxDetails-4,workspace-choice-source,select-one,塗る範囲線画から自動判定同じ色線をなぞって領域を指定囲い全体囲いの中の閉じた領域線画から自動判定,線画から自動判定/同じ色/線をなぞって領域を指定/囲い全体/囲いの中の閉じた領域,候補比較
+1426,documentBoxDetails-4,workspace-choice,button,塗る範囲 線画から自動判定,,目的・遷移
+1427,documentBoxDetails-4,,checkbox,通常塗りも候補を確認してから適用,,状態
+1428,documentBoxDetails-4,,checkbox,輪郭を滑らかにする（1pxの薄い縁を追加）,,状態
+1429,documentBoxDetails-4,,number,塗りの濃さ（%）の数値,,数値
+1430,documentBoxDetails-4,workspace-range-minus,button,塗りの濃さ（%）を減らす,,目的・遷移
+1431,documentBoxDetails-4,workspace-slider-13,range,塗りの濃さ（%）,,数値
+1432,documentBoxDetails-4,workspace-range-plus,button,塗りの濃さ（%）を増やす,,目的・遷移
+1433,documentBoxDetails-4,workspace-choice-source,select-one,塗る先の画素の条件すべて透明な画素だけ指定した元の色に近い画素だけすべて,すべて/透明な画素だけ/指定した元の色に近い画素だけ,候補比較
+1434,documentBoxDetails-4,workspace-choice,button,塗る先の画素の条件 すべて,,目的・遷移
+1435,documentBoxDetails-4,,color,塗り替えたい元の色,,目的・遷移
+1436,documentBoxDetails-4,,checkbox,指定部分を透明にする,,状態
+1437,documentBoxDetails-4,workspace-choice-source,select-one,作品に保存した線画領域選択してください選択してください,選択してください,候補比較
+1438,documentBoxDetails-4,workspace-choice,button,作品に保存した線画領域 選択してください,,目的・遷移
+1439,documentBoxDetails-4,workspace-choice-source,select-one,解析の表示色分け境界と補完候補外側と閉領域囲まれた穴元の線画色分け,色分け/境界と補完候補/外側と閉領域/囲まれた穴/元の線画,候補比較
+1440,documentBoxDetails-4,workspace-choice,button,解析の表示 色分け,,目的・遷移
+1441,documentBoxDetails-4,,number,調べる領域の番号,,数値
+1442,documentBoxDetails-4,workspace-choice-source,select-one,つなぐ隣の領域選択してください,,候補比較
+1443,documentBoxDetails-4,workspace-choice,button,つなぐ隣の領域 選択してください,,目的・遷移
+1444,documentBoxDetails-4,workspace-choice-source,select-one,確認する箇所選択してください,,候補比較
+1445,documentBoxDetails-4,workspace-choice,button,確認する箇所 選択してください,,目的・遷移
+1446,documentBoxDetails-4,workspace-choice-source,select-one,拡張・縮小の角角を保つ角を丸める角を保つ,角を保つ/角を丸める,候補比較
+1447,documentBoxDetails-4,workspace-choice,button,拡張・縮小の角 角を保つ,,目的・遷移
+1448,documentBoxDetails-4,,checkbox,補完と塗り残しの候補を表示,,状態
+1449,documentBoxDetails-4,,number,なぞりの幅（px）,,数値
+1450,documentBoxDetails-4,,checkbox,色指示の線を表示,,状態
+1451,documentBoxDetails-4,,checkbox,透明にする指示,,状態
+1452,documentBoxDetails-4,workspace-choice-source,select-one,取り消す色指示選択してください,,候補比較
+1453,documentBoxDetails-4,workspace-choice,button,取り消す色指示 選択してください,,目的・遷移
+1454,documentBoxDetails-4,,checkbox,閉じた領域だけ,,状態
+1455,documentBoxDetails-4,,checkbox,比較する解析結果を表示,,状態
+1456,documentBoxDetails-4,,checkbox,塗る前を表示,,状態
+1457,documentBoxDetails-4,,button,表示中の絵から1枚を除外して参照,,目的・遷移
+1458,documentBoxDetails-4,,button,座標で塗る場所を指定,,目的・遷移
+1459,documentBoxDetails-4,,button,直前の調整を終える,,目的・遷移
+1460,documentBoxDetails-4,,button,線画を解析・更新,,目的・遷移
+1461,documentBoxDetails-4,,button,ベクターのパスと見た目を比較,,目的・遷移
+1462,documentBoxDetails-4,,button,線画領域を確定・保存,,目的・遷移
+1463,documentBoxDetails-4,,button,保存した領域を使う,,目的・遷移
+1464,documentBoxDetails-4,,button,色指示を描く,,目的・遷移
+1465,documentBoxDetails-4,,button,選んだ色指示の色を変更,,目的・遷移
+1466,documentBoxDetails-4,,button,選んだ色指示を移動,,目的・遷移
+1467,documentBoxDetails-4,,button,選んだ色指示をキャンバスで直接ドラッグ,,目的・遷移
+1468,documentBoxDetails-4,,button,選んだ色指示を取り消す,,目的・遷移
+1469,documentBoxDetails-4,,button,色指示で塗る候補を作る,,目的・遷移
+1470,documentBoxDetails-4,,button,色指示だけを保存,,目的・遷移
+1471,documentBoxDetails-4,,button,境界線を足す,,目的・遷移
+1472,documentBoxDetails-4,,button,境界線を切る,,目的・遷移
+1473,documentBoxDetails-4,,button,選んだ二つの領域をつなぐ候補,,目的・遷移
+1474,documentBoxDetails-4,,button,この領域の除外を切り替える,,目的・遷移
+1475,documentBoxDetails-4,,button,見えている絵を参照して通常の色で塗る,,目的・遷移
+1476,documentBoxDetails-4,,button,手直し・解析候補を取り消す,,目的・遷移
+1477,documentBoxDetails-4,,button,次の隙間候補,,目的・遷移
+1478,documentBoxDetails-4,,button,前の隙間候補,,目的・遷移
+1479,documentBoxDetails-4,,button,キャンバスで隙間を調べる,,目的・遷移
+1480,documentBoxDetails-4,,button,この接続を採用,,目的・遷移
+1481,documentBoxDetails-4,,button,この接続を取り消す,,目的・遷移
+1482,HEADER,workspace-detail-back,button,座標・描画設定だけ閉じる,,目的・遷移
+1483,HEADER,workspace-detail-close,button,座標・描画設定を閉じる,,目的・遷移
+1484,documentBoxDetails-5,workspace-choice-source,select-one,保存する形式形を後から直せる図形ブラシで描き直せる画像形を後から直せる図形,形を後から直せる図形/ブラシで描き直せる画像,候補比較
+1485,documentBoxDetails-5,workspace-choice,button,保存する形式 形を後から直せる図形,,目的・遷移
+1486,documentBoxDetails-5,workspace-choice-source,select-one,色の繰り返し端の色を延ばす同じ並びを繰り返す往復して繰り返す端の色を延ばす,端の色を延ばす/同じ並びを繰り返す/往復して繰り返す,候補比較
+1487,documentBoxDetails-5,workspace-choice,button,色の繰り返し 端の色を延ばす,,目的・遷移
+1488,documentBoxDetails-5,,number,放射の縦横比（%、100で円）,,数値
+1489,documentBoxDetails-5,workspace-choice-source,select-one,形状追従に使う範囲レイヤーのマスクレイヤーのマスク,レイヤーのマスク,候補比較
+1490,documentBoxDetails-5,workspace-choice,button,形状追従に使う範囲 レイヤーのマスク,,目的・遷移
+1491,documentBoxDetails-5,workspace-choice-source,select-one,見比べる通常形状に沿う候補左右で比較通常,通常/形状に沿う候補/左右で比較,候補比較
+1492,documentBoxDetails-5,workspace-choice,button,見比べる 通常,,目的・遷移
+1493,documentBoxDetails-5,,checkbox,形状に沿う候補を採用する,,状態
+1494,documentBoxDetails-5,,number,始点 X,,数値
+1495,documentBoxDetails-5,,number,始点 Y,,数値
+1496,documentBoxDetails-5,,number,終点 X,,数値
+1497,documentBoxDetails-5,,number,終点 Y,,数値
+1498,documentBoxDetails-5,,button,軌跡で指定,,目的・遷移
+1499,documentBoxDetails-5,,button,編集点を動かす,,目的・遷移
+1500,HEADER,workspace-detail-back,button,効果の調整だけ閉じる,,目的・遷移
+1501,HEADER,workspace-detail-close,button,効果の調整を閉じる,,目的・遷移
+1502,effectsBoxDetails,,button,長押しで元の絵,,目的・遷移
+1503,tool-comparison-results,workspace-choice-source,select-one,比較に表示適用後変更予定（ピンク）変更された画素選択中の効果の作用範囲適用後,適用後/変更予定（ピンク）/変更された画素/選択中の効果の作用範囲,候補比較
+1504,tool-comparison-results,workspace-choice,button,比較に表示 適用後,,目的・遷移
+1505,effectsBoxDetails,,number,半径（px）,,数値
+1506,effectsBoxDetails,,checkbox,元の透明度を保つ,,状態
+1507,effectsBoxDetails,workspace-choice-source,select-one,効果の合成通常乗算スクリーン差の絶対値通常,通常/乗算/スクリーン/差の絶対値,候補比較
+1508,effectsBoxDetails,workspace-choice,button,効果の合成 通常,,目的・遷移
+1509,effectsBoxDetails,,button,現在の選択範囲をこの効果に固定,,目的・遷移
+1510,effectsBoxDetails,,button,この効果のマスクを外す,,目的・遷移
+1511,effectsBoxDetails,,number,効果の強さ（%）,,数値
+1512,effectsBoxDetails,,button,前後を比較,,目的・遷移
+1513,effectsBoxDetails,,button,元を残して固定コピーを作る,,目的・遷移
+1514,effectsBoxDetails,,button,効果を画素に固定,,目的・遷移
+1515,effectsBoxDetails,,button,マスク・合成を含めて外観を固定,,目的・遷移
+1516,effectsBoxDetails,,button,元を複製して適用,,目的・遷移
+1517,effectsBoxDetails,,button,調整レイヤーへ,,目的・遷移
+1518,effectsBoxDetails,,button,変更を取り消す,,目的・遷移
+1519,HEADER,workspace-detail-back,button,色と階調の設定だけ閉じる,,目的・遷移
+1520,HEADER,workspace-detail-close,button,色と階調の設定を閉じる,,目的・遷移
+1521,effectsBoxDetails-2,,button,白黒,,目的・遷移
+1522,effectsBoxDetails-2,studio-operation-icon,button,反転,,目的・遷移
+1523,effectsBoxDetails-2,,button,セピア,,目的・遷移
+1524,effectsBoxDetails-2,,button,青灰,,目的・遷移
+1525,effectsBoxDetails-2,,button,朝焼け,,目的・遷移
+1526,effectsBoxDetails-2,,button,夕焼け,,目的・遷移
+1527,effectsBoxDetails-2,,button,琥珀,,目的・遷移
+1528,effectsBoxDetails-2,,button,暖炉,,目的・遷移
+1529,effectsBoxDetails-2,,button,月夜,,目的・遷移
+1530,effectsBoxDetails-2,,button,深海,,目的・遷移
+1531,effectsBoxDetails-2,,button,冬空,,目的・遷移
+1532,effectsBoxDetails-2,,button,青い影,,目的・遷移
+1533,effectsBoxDetails-2,,button,紫霞,,目的・遷移
+1534,effectsBoxDetails-2,,button,夢色,,目的・遷移
+1535,effectsBoxDetails-2,,button,オーロラ,,目的・遷移
+1536,effectsBoxDetails-2,,button,星明かり,,目的・遷移
+1537,effectsBoxDetails-2,,button,青橙,,目的・遷移
+1538,effectsBoxDetails-2,,button,退色フィルム,,目的・遷移
+1539,effectsBoxDetails-2,,button,重厚,,目的・遷移
+1540,effectsBoxDetails-2,,button,低彩度,,目的・遷移
+1541,effectsBoxDetails-2,,button,柔らかな肌,,目的・遷移
+1542,effectsBoxDetails-2,,button,暖かな肌,,目的・遷移
+1543,effectsBoxDetails-2,,button,透明感,,目的・遷移
+1544,effectsBoxDetails-2,,button,血色,,目的・遷移
+1545,effectsBoxDetails-2,,button,夕暮れ,,目的・遷移
+1546,effectsBoxDetails-2,,button,寒色,,目的・遷移
+1547,gradient-map-comparison,workspace-choice-source,select-one,見比べる反映後反映前左が反映前・右が反映後反映後,反映後/反映前/左が反映前・右が反映後,候補比較
+1548,gradient-map-comparison,workspace-choice,button,見比べる 反映後,,目的・遷移
+1549,effectsBoxDetails-2,,SUMMARY,階調・色の詳しい確認,,展開
+1550,effectsBoxDetails-2,,number,階調数,,数値
+1551,effectsBoxDetails-2,,checkbox,色の段差を目立ちにくくする,,状態
+1552,effectsBoxDetails-2,,number,元の明るさを1段階ずつ確認の数値,,数値
+1553,effectsBoxDetails-2,workspace-range-minus,button,元の明るさを1段階ずつ確認を減らす,,目的・遷移
+1554,effectsBoxDetails-2,workspace-slider-14,range,元の明るさを1段階ずつ確認,,数値
+1555,effectsBoxDetails-2,workspace-range-plus,button,元の明るさを1段階ずつ確認を増やす,,目的・遷移
+1556,effectsBoxDetails-2,,button,停止点の色をパレットへ追加,,目的・遷移
+1557,effectsBoxDetails-2,,button,取り消す,,目的・遷移
+1558,HEADER,workspace-detail-back,button,点・曲線・図形演算だけ閉じる,,目的・遷移
+1559,HEADER,workspace-detail-close,button,点・曲線・図形演算を閉じる,,目的・遷移
+1560,documentBoxDetails-6,,button,全体の塗りをこの色にそろえる,,目的・遷移
+1561,documentBoxDetails-6,,number,編集する点の番号,,数値
+1562,documentBoxDetails-6,,number,この点の線幅（全体の線幅に対する%）,,数値
+1563,documentBoxDetails-6,,number,点の X,,数値
+1564,documentBoxDetails-6,,number,点の Y,,数値
+1565,documentBoxDetails-6,,number,前の曲線ハンドル X,,数値
+1566,documentBoxDetails-6,,number,前の曲線ハンドル Y,,数値
+1567,documentBoxDetails-6,,number,次の曲線ハンドル X,,数値
+1568,documentBoxDetails-6,,number,次の曲線ハンドル Y,,数値
+1569,documentBoxDetails-6,,number,点を減らす許容幅（px）,,数値
+1570,documentBoxDetails-6,workspace-choice-source,select-one,組み合わせるレイヤー選択してください,,候補比較
+1571,documentBoxDetails-6,workspace-choice,button,組み合わせるレイヤー 選択してください,,目的・遷移
+1572,documentBoxDetails-6,workspace-choice-source,select-one,直す元の形1つ目の形2つ目の形1つ目の形,1つ目の形/2つ目の形,候補比較
+1573,documentBoxDetails-6,workspace-choice,button,直す元の形 1つ目の形,,目的・遷移
+1574,documentBoxDetails-6,,checkbox,演算結果を作ったら元の2レイヤーを隠す（Undoで戻せます）,,状態
+1575,documentBoxDetails-6,workspace-choice-source,select-one,形の組み合わせ方重ね合わせる重なる部分だけ重なる部分を引く重ならない部分だけ重ね合わせる,重ね合わせる/重なる部分だけ/重なる部分を引く/重ならない部分だけ,候補比較
+1576,documentBoxDetails-6,workspace-choice,button,形の組み合わせ方 重ね合わせる,,目的・遷移
+1577,documentBoxDetails-6,,button,選んだ点に曲線ハンドルを付ける,,目的・遷移
+1578,documentBoxDetails-6,,button,この点の線幅を変更,,目的・遷移
+1579,documentBoxDetails-6,,button,選んだ点の幅を絵の上で調整,,目的・遷移
+1580,documentBoxDetails-6,,button,点と曲線ハンドルを更新,,目的・遷移
+1581,documentBoxDetails-6,,button,選んだ点を角にする,,目的・遷移
+1582,documentBoxDetails-6,,button,次の点との間に点を足す,,目的・遷移
+1583,documentBoxDetails-6,,button,選んだ点を外す,,目的・遷移
+1584,documentBoxDetails-6,,button,線の途中に幅の点を追加,,目的・遷移
+1585,documentBoxDetails-6,,button,線の区間を消す,,目的・遷移
+1586,documentBoxDetails-6,,button,線をまるごと消す,,目的・遷移
+1587,documentBoxDetails-6,,button,点を減らす,,目的・遷移
+1588,documentBoxDetails-6,,button,曲線をなめらかにする,,目的・遷移
+1589,documentBoxDetails-6,,button,選んだ点で線を分ける,,目的・遷移
+1590,documentBoxDetails-6,,button,別の線と端をつなぐ,,目的・遷移
+1591,documentBoxDetails-6,,button,交点まで消す,,目的・遷移
+1592,documentBoxDetails-6,,button,演算前の形を直す,,目的・遷移
+1593,documentBoxDetails-6,,button,元の形から演算を更新,,目的・遷移
+1594,documentBoxDetails-6,,button,2つの形を組み合わせる,,目的・遷移
+1595,HEADER,workspace-detail-back,button,文字の詳細だけ閉じる,,目的・遷移
+1596,HEADER,workspace-detail-close,button,文字の詳細を閉じる,,目的・遷移
+1597,documentBoxDetails-7,,SUMMARY,字間・行間・配置,,展開
+1598,documentBoxDetails-7,,number,配置 X,,数値
+1599,documentBoxDetails-7,,number,配置 Y,,数値
+1600,documentBoxDetails-7,workspace-choice-source,select-one,横書きの揃え方左中央右左,左/中央/右,候補比較
+1601,documentBoxDetails-7,workspace-choice,button,横書きの揃え方 左,,目的・遷移
+1602,documentBoxDetails-7,,number,文字間隔（px）,,数値
+1603,documentBoxDetails-7,,number,行間（文字サイズに対する倍率）,,数値
+1604,documentBoxDetails-7,,number,文字枠の幅（px、0で制限なし）,,数値
+1605,documentBoxDetails-7,,number,文字枠の高さ（px、0で制限なし）,,数値
+1606,documentBoxDetails-7,workspace-choice-source,select-one,文字の向き横書き縦書き横書き,横書き/縦書き,候補比較
+1607,documentBoxDetails-7,workspace-choice,button,文字の向き 横書き,,目的・遷移
+1608,documentBoxDetails-7,,checkbox,縦書きの2桁数字を横に並べる,,状態
+1609,documentBoxDetails-7,,SUMMARY,選択した文字だけ書式を変える,,展開
+1610,documentBoxDetails-7,,color,選択部分の色,,目的・遷移
+1611,documentBoxDetails-7,,number,選択部分の文字サイズ（px）,,数値
+1612,documentBoxDetails-7,workspace-choice-source,select-one,選択部分の書体ゴシック明朝等幅ゴシック,ゴシック/明朝/等幅,候補比較
+1613,documentBoxDetails-7,workspace-choice,button,選択部分の書体 ゴシック,,目的・遷移
+1614,documentBoxDetails-7,,button,選択した文字の色を変更,,目的・遷移
+1615,documentBoxDetails-7,,button,選択した文字のサイズを変更,,目的・遷移
+1616,documentBoxDetails-7,,button,選択した文字の書体を変更,,目的・遷移
+1617,documentBoxDetails-7,,button,選択した文字を太字に,,目的・遷移
+1618,documentBoxDetails-7,,button,選択した文字の太字を解除,,目的・遷移
+1619,documentBoxDetails-7,,button,選択した文字を斜体に,,目的・遷移
+1620,documentBoxDetails-7,,button,選択した文字の斜体を解除,,目的・遷移
+1621,documentBoxDetails-7,,button,選択部分の書式を解除,,目的・遷移
+1622,documentBoxDetails-7,,button,フォントを読み込む,,目的・遷移
+1623,documentBoxDetails-7,,checkbox,共有が許可されたフォントを作品ファイルに同梱,,状態
+1624,documentBoxDetails-7,,button,文字の輪郭をパスへ変換,,目的・遷移
+1625,documentBoxDetails-7,,button,描画用レイヤーへ変換,,目的・遷移
+1626,HEADER,workspace-detail-back,button,定規の詳細だけ閉じる,,目的・遷移
+1627,HEADER,workspace-detail-close,button,定規の詳細を閉じる,,目的・遷移
+1628,documentBoxDetails-8,,button,補助線を青に変更,,目的・遷移
+1629,documentBoxDetails-8,,button,補助線を赤に変更,,目的・遷移
+1630,documentBoxDetails-8,,button,補助線を緑に変更,,目的・遷移
+1631,documentBoxDetails-8,,button,補助線を紫に変更,,目的・遷移
+1632,documentBoxDetails-8,,button,補助線を黒に変更,,目的・遷移
+1633,documentBoxDetails-8,,button,補助線を白に変更,,目的・遷移
+1634,documentBoxDetails-8,,number,不透明度（%）,,数値
+1635,documentBoxDetails-8,,SUMMARY,詳細設定,,展開
+1636,documentBoxDetails-8,,number,角度（°）,,数値
+1637,documentBoxDetails-8,,number,線の間隔（px）,,数値
+1638,documentBoxDetails-8,,number,横の半径,,数値
+1639,documentBoxDetails-8,,number,縦の半径,,数値
+1640,documentBoxDetails-8,,checkbox,消しゴムにも使う,,状態
+1641,documentBoxDetails-8,,number,基準点 X,,数値
+1642,documentBoxDetails-8,,number,基準点 Y,,数値
+1643,documentBoxDetails-8,,number,第2消失点 X,,数値
+1644,documentBoxDetails-8,,number,第2消失点 Y,,数値
+1645,documentBoxDetails-8,,number,第3消失点 X,,数値
+1646,documentBoxDetails-8,,number,第3消失点 Y,,数値
+1647,documentBoxDetails-8,,button,次の一筆だけ吸着を解除,,目的・遷移
+1648,documentBoxDetails-8,,button,定規を削除,,目的・遷移
+1649,-,compactUndo,button,元に戻す · 描画,,目的・遷移
+1650,-,compactRedo,button,やり直す,,目的・遷移
+1651,-,drawer,button,,,目的・遷移
+1652,-,layersPage,button,,,目的・遷移
+1653,exportForm,exportFormat,select-one,画像の種類PNG（透明な背景を保持）JPEG（背景を白にする）WebP（透明な背景を保持）PNG（透明な背景を保持）,PNG（透明な背景を保持）/JPEG（背景を白にする）/WebP（透明な背景を保持）,候補比較
+1654,exportForm,workspace-choice,button,画像の種類 PNG（透明な背景を保持）,,目的・遷移
+1655,exportForm,,number,画質の数値,,数値
+1656,exportForm,workspace-range-minus,button,画質を減らす,,目的・遷移
+1657,exportForm,exportQuality,range,画質,,数値
+1658,exportForm,workspace-range-plus,button,画質を増やす,,目的・遷移
+1659,exportForm,exportLayerScope,select-one,書き出す範囲 作品の表示どおり単独表示レイヤーだけ選択中のレイヤー選択範囲を切り出す作品の表示どおり,作品の表示どおり/単独表示レイヤーだけ/選択中のレイヤー/選択範囲を切り出す,候補比較
+1660,exportForm,workspace-choice,button,書き出す範囲 作品の表示どおり,,目的・遷移
+1661,exportForm,exportPixelScale,number,画素を保って拡大（整数倍）,,数値
+1662,exportForm,exportDpi,checkbox,作品のDPIを入れる,,状態
+1663,exportForm,exportLosslessWebp,checkbox,可逆圧縮（画素を保つ）,,状態
+1664,exportForm,,SUMMARY,色とファイル情報,,展開
+1665,exportForm,exportIncludeIcc,checkbox,ICCを埋め込む,,状態
+1666,exportForm,exportColorProfile,file,出力用RGB ICC（任意）,,目的・遷移
+1667,exportForm,exportIncludeAuthor,checkbox,作品の作者名を含める,,状態
+1668,exportForm,exportCopyright,text,権利表示（任意）,,入力
+1669,exportForm,,checkbox,,,状態
+1670,exportForm,,SUMMARY,書き出し設定を保存・読み込み,,展開
+1671,exportForm,rasterExportPreset,select-one,保存済みの設定選択してください,,候補比較
+1672,exportForm,workspace-choice,button,保存済みの設定 選択してください,,目的・遷移
+1673,exportForm,rasterExportPresetSave,button,名前を付けて保存,,目的・遷移
+1674,exportForm,rasterExportPresetRemove,button,選んだ設定を削除,,目的・遷移
+1675,exportForm,exportCompareRaster,button,中央を原寸で比較,,目的・遷移
+1676,exportForm,exportCancel,button,閉じる,,目的・遷移
+1677,exportForm,exportRun,button,書き出す,,目的・遷移
+1678,exportForm,,button,レイヤーを別々の画像に書き出す,,目的・遷移
+1679,exportForm,exchangeExport,button,PSDなどで書き出す,,目的・遷移
+1680,FORM,geometryWidth,number,横幅（px）,,数値
+1681,FORM,geometryHeight,number,高さ（px）,,数値
+1682,FORM,geometryKeepOutside,checkbox,切り抜きの外側を残す,,状態
+1683,FORM,geometryX,number,左から（px）,,数値
+1684,FORM,geometryY,number,上から（px）,,数値
+1685,FORM,geometryAnchor,select-one,配置中央左上右上左下右下中央,中央/左上/右上/左下/右下,候補比較
+1686,FORM,workspace-choice,button,配置 中央,,目的・遷移
+1687,FORM,geometryKeepRatio,checkbox,縦横比を固定,,状態
+1688,FORM,geometryFilter,select-one,画像の補間自動（推奨）最も近い色（ドット絵）滑らか高品質縮小時の平均化自動（推奨）,自動（推奨）/最も近い色（ドット絵）/滑らか/高品質/縮小時の平均化,候補比較
+1689,FORM,workspace-choice,button,画像の補間 自動（推奨）,,目的・遷移
+1690,FORM,geometryCompare,button,中央を原寸で比較,,目的・遷移
+1691,FORM,geometryDpiOnly,button,DPIだけを変更,,目的・遷移
+1692,FORM,geometryCancel,button,キャンセル,,目的・遷移
+1693,FORM,geometryApply,button,適用,,目的・遷移
+1694,documentInfoForm,documentInfoName,text,作品名,,入力
+1695,documentInfoForm,documentInfoAuthor,text,作者,,入力
+1696,documentInfoForm,documentInfoDpi,number,解像度（DPI）,,数値
+1697,documentInfoForm,documentInfoDescription,textarea,説明,,目的・遷移
+1698,documentInfoForm,documentInfoClose,button,キャンセル,,目的・遷移
+1699,documentInfoForm,studio-operation-icon,submit,適用,,目的・遷移
+1700,documentInfoForm,,SUMMARY,作業時間,,展開
+1701,documentInfoForm,,button,計測を開始,,目的・遷移
+1702,documentInfoForm,,button,今日の時間を補正,,目的・遷移
+1703,documentInfoForm,,SUMMARY,補正の履歴,,展開
+1704,canvasTemplateForm,canvasTemplateGuides,checkbox,作品の定規も含める,,状態
+1705,canvasTemplateForm,canvasTemplatePalette,checkbox,作品のパレットも含める,,状態
+1706,canvasTemplateForm,canvasTemplateInfo,checkbox,作品名・作者・説明も含める,,状態
+1707,canvasTemplateForm,canvasTemplateName,text,テンプレート名,,入力
+1708,canvasTemplateForm,,submit,テンプレートを保存,,目的・遷移
+1709,colorEyedropperOptions,colorSampleSource,select-one,取得する場所見えている絵全体選んでいるレイヤー指定したレイヤー見えている絵全体,見えている絵全体/選んでいるレイヤー/指定したレイヤー,候補比較
+1710,colorEyedropperOptions,workspace-choice,button,取得する場所 見えている絵全体,,目的・遷移
+1711,colorEyedropperOptions,colorSampleLayerId,select-one,取得するレイヤーレイヤーを選んでください背景Layer 2レイヤーを選んでください,レイヤーを選んでください/背景/Layer 2,候補比較
+1712,colorEyedropperOptions,workspace-choice,button,取得するレイヤー レイヤーを選んでください,,目的・遷移
+1713,colorEyedropperOptions,colorSampleDiameter,select-one,取得する範囲1画素（点）3×3画素の平均5×5画素の平均1画素（点）,1画素（点）/3×3画素の平均/5×5画素の平均,候補比較
+1714,colorEyedropperOptions,workspace-choice,button,取得する範囲 1画素（点）,,目的・遷移
+1715,colorEyedropperOptions,colorSampleTransparency,select-one,透明の扱い透明な画素は除外透明も平均に含める白背景上の見た目透明な画素は除外,透明な画素は除外/透明も平均に含める/白背景上の見た目,候補比較
+1716,colorEyedropperOptions,workspace-choice,button,透明の扱い 透明な画素は除外,,目的・遷移
+1717,colorEyedropperOptions,referenceSampleOpen,button,参考画像から色を取る,,目的・遷移
+1718,FORM,studio-operation-icon,submit,閉じる,,目的・遷移
+1719,handBar,,button,元に戻す,,目的・遷移
+1720,handBar,,button,やり直す,,目的・遷移
+1721,handBar,,button,消しゴムに切り替え,,目的・遷移
+1722,handBar,handTools,button,道具一覧・効果,,目的・遷移
+1723,-,,file,,,目的・遷移
+1724,referenceSampleDialog,,button,別の画像を開く,,目的・遷移
+1725,referenceSampleDialog,studio-operation-icon,button,閉じる,,目的・遷移
+1726,HEADER,,button,閉じる,,目的・遷移
+1727,brushGallery,,search,ブラシを検索,,入力
+1728,NAV,,button,すべて,,目的・遷移
+1729,NAV,,button,お気に入り,,目的・遷移
+1730,NAV,,button,自作,,目的・遷移
+1731,NAV,,button,基本ペン,,目的・遷移
+1732,NAV,,button,線画・特殊ペン,,目的・遷移
+1733,NAV,,button,鉛筆・下描き,,目的・遷移
+1734,NAV,,button,基本塗り,,目的・遷移
+1735,NAV,,button,エアブラシ・陰影,,目的・遷移
+1736,NAV,,button,水彩,,目的・遷移
+1737,NAV,,button,厚塗り・油彩,,目的・遷移
+1738,NAV,,button,混色・パステル,,目的・遷移
+1739,NAV,,button,人物・髪,,目的・遷移
+1740,NAV,,button,植物,,目的・遷移
+1741,NAV,,button,背景・自然,,目的・遷移
+1742,NAV,,button,光・天候,,目的・遷移
+1743,NAV,,button,装飾,,目的・遷移
+1744,NAV,,button,紙・特殊質感,,目的・遷移
+1745,NAV,studio-operation-icon,button,消しゴム,,目的・遷移
+1746,HEADER,,button,取り消す,,目的・遷移
+1747,-,,button,7,,目的・遷移
+1748,-,,button,8,,目的・遷移
+1749,-,,button,9,,目的・遷移
+1750,-,,button,1文字削除,,目的・遷移
+1751,-,,button,4,,目的・遷移
+1752,-,,button,5,,目的・遷移
+1753,-,,button,6,,目的・遷移
+1754,-,,button,全消去,,目的・遷移
+1755,-,,button,1,,目的・遷移
+1756,-,,button,2,,目的・遷移
+1757,-,,button,3,,目的・遷移
+1758,-,,button,1段階増やす,,目的・遷移
+1759,-,,button,正負切替,,目的・遷移
+1760,-,,button,0,,目的・遷移
+1761,-,,button,小数点,,目的・遷移
+1762,-,,button,1段階減らす,,目的・遷移
+1763,FOOTER,studio-operation-icon,button,取消,,目的・遷移
+1764,FOOTER,,button,確定,,目的・遷移
+1765,-,openFile,file,,,目的・遷移
+1766,ih-header,ihBrand,button,Illustro ホーム,,目的・遷移
+1767,ih-nav,ihNavHome,button,ホーム,,目的・遷移
+1768,ih-nav,ihNavWorks,button,マイ作品,,目的・遷移
+1769,ih-nav,ihNavSettings,button,設定,,目的・遷移
+1770,ih-screen ih-home,ihContinue,submit,続きを描く前回の作業→,,目的・遷移
+1771,ih-screen ih-home,ihStart,button,新しい作品↗,,目的・遷移
+1772,ih-screen ih-home,ihMyWorks,button,マイ作品,,目的・遷移
+1773,ih-screen ih-home,ihSelectFile,button,ファイルから開く,,目的・遷移
+1774,ih-discover,ihFeatureVisual,button,紹介中の機能について詳しく見る,,目的・遷移
+1775,ih-discover,ihFeatureMore,button,使い方を見る ↗,,目的・遷移
+1776,ih-discover,ihFeaturePrev,button,前の機能,,目的・遷移
+1777,ih-discover,ihFeatureNext,button,次の機能,,目的・遷移
+1778,ih-screen ih-inner-screen,ihWorksRecovery,button,復元,,目的・遷移
+1779,ih-screen ih-inner-screen,ihAddWork,submit,新しい作品,,目的・遷移
+1780,ih-screen ih-inner-screen,ihWorkSearch,search,作品を検索,,入力
+1781,ih-screen ih-inner-screen,ihScale,submit,一覧の表示サイズを変更,,目的・遷移
+1782,ih-screen ih-inner-screen,ihFilter,submit,並べ替え・絞り込み,,目的・遷移
+1783,ih-screen ih-inner-screen,ihWorkSort,select-one,並べ替え更新が新しい順名前順作成が新しい順お気に入り優先更新が新しい順,更新が新しい順/名前順/作成が新しい順/お気に入り優先,候補比較
+1784,ih-screen ih-inner-screen,workspace-choice,button,並べ替え 更新が新しい順,,目的・遷移
+1785,ih-screen ih-inner-screen,ihWorkFolder,select-one,フォルダーすべてのフォルダーすべてのフォルダー,すべてのフォルダー,候補比較
+1786,ih-screen ih-inner-screen,workspace-choice,button,フォルダー すべてのフォルダー,,目的・遷移
+1787,ih-screen ih-inner-screen,ihWorkFavorites,select-one,表示すべてお気に入りだけすべて,すべて/お気に入りだけ,候補比較
+1788,ih-screen ih-inner-screen,workspace-choice,button,表示 すべて,,目的・遷移
+1789,ih-screen ih-inner-screen,ihWorkSelectAll,button,全選択,,目的・遷移
+1790,ih-screen ih-inner-screen,ihWorkExportSelected,button,書き出し,,目的・遷移
+1791,ih-screen ih-inner-screen,ihWorkMoveSelected,button,フォルダーへ,,目的・遷移
+1792,ih-screen ih-inner-screen,ihWorkFavoriteSelected,button,お気に入り,,目的・遷移
+1793,ih-screen ih-inner-screen,ihDuplicateSelected,button,複製,,目的・遷移
+1794,ih-screen ih-inner-screen,ihWorkTrashSelected,button,ゴミ箱へ移動,,目的・遷移
+1795,ih-screen ih-inner-screen,ihWorkClearSelected,button,選択解除,,目的・遷移
+1796,ih-screen ih-inner-screen,,SUMMARY,ゴミ箱,,展開
+1797,ih-screen ih-inner-screen,ihWorksStart,button,新しい作品を作る ↗,,目的・遷移
+1798,ih-screen ih-inner-screen,ihDetailEditor,button,描画画面へ ↗,,目的・遷移
+1799,ih-screen ih-inner-screen,,SUMMARY,表示,,展開
+1800,ih-screen ih-inner-screen,,SUMMARY,言語,,展開
+1801,ih-screen ih-inner-screen,workspace-choice-source,select-one,表示言語,日本語/English,候補比較
+1802,ih-screen ih-inner-screen,workspace-choice,button,表示言語 日本語,,目的・遷移
+1803,ih-screen ih-inner-screen,,SUMMARY,操作,,展開
+1804,studioCornerSettings,studioCornerSlot1,select-one,1番目のボタン,元に戻す/やり直す/左右反転/上下反転/ペン・消しゴム切替/ブラシ/消しゴム/スポイト/塗りつぶし/選択範囲/変形/移動/混色/図形/定規/レイヤー/色/ブラシ一覧/全体表示/回転を戻す/キャンバス移動,候補比較
+1805,studioCornerSettings,workspace-choice,button,1番目のボタン 元に戻す,,目的・遷移
+1806,studioCornerSettings,studioCornerSlot2,select-one,2番目のボタン,元に戻す/やり直す/左右反転/上下反転/ペン・消しゴム切替/ブラシ/消しゴム/スポイト/塗りつぶし/選択範囲/変形/移動/混色/図形/定規/レイヤー/色/ブラシ一覧/全体表示/回転を戻す/キャンバス移動,候補比較
+1807,studioCornerSettings,workspace-choice,button,2番目のボタン やり直す,,目的・遷移
+1808,studioCornerSettings,studioCornerSlot3,select-one,3番目のボタン,元に戻す/やり直す/左右反転/上下反転/ペン・消しゴム切替/ブラシ/消しゴム/スポイト/塗りつぶし/選択範囲/変形/移動/混色/図形/定規/レイヤー/色/ブラシ一覧/全体表示/回転を戻す/キャンバス移動,候補比較
+1809,studioCornerSettings,workspace-choice,button,3番目のボタン 左右反転,,目的・遷移
+1810,studioCornerSettings,studioCornerSlot4,select-one,4番目のボタン,元に戻す/やり直す/左右反転/上下反転/ペン・消しゴム切替/ブラシ/消しゴム/スポイト/塗りつぶし/選択範囲/変形/移動/混色/図形/定規/レイヤー/色/ブラシ一覧/全体表示/回転を戻す/キャンバス移動,候補比較
+1811,studioCornerSettings,workspace-choice,button,4番目のボタン 上下反転,,目的・遷移
+1812,studioCornerSettings,studioCornerSlot5,select-one,5番目のボタン,元に戻す/やり直す/左右反転/上下反転/ペン・消しゴム切替/ブラシ/消しゴム/スポイト/塗りつぶし/選択範囲/変形/移動/混色/図形/定規/レイヤー/色/ブラシ一覧/全体表示/回転を戻す/キャンバス移動,候補比較
+1813,studioCornerSettings,workspace-choice,button,5番目のボタン ペン・消しゴム切替,,目的・遷移
+1814,studioCornerSettings,studioCornerReset,button,初期配置に戻す,,目的・遷移
+1815,ih-screen ih-inner-screen,,SUMMARY,ショートカット,,展開
+1816,c04-shortcut-settings ih-setting-section,shortcutCommand,select-one,登録する機能,元に戻す · 履歴/やり直す · 履歴/ブラシで描く · 描画/消しゴム · 描画/ぼかし・混色 · 描画/スマート塗り · 描画/変形 · 編集/レイヤーを移動 · 編集/スポイト · 色/レイヤーを追加 · レイヤー/レイヤー画面 · レイヤー/作品ファイルを保存 · 保存/別名で作品を保存 · 保存/作品ファイルを開く · 保存/新しいキャンバス · 保存/自動保存から復元 · 保存/PNG・JPEG・WebPで書き出す · 保存/範囲を選択する · 編集/選択を解除する · 編集/選択範囲をコピー · 編集/レイヤーをコピー · 編集/見えている絵をコピー · 編集/選択範囲の合成をコピー · 編集/選択範囲を切り取る · 編集/コピーした絵を貼り付け · 編集/元の位置に貼り付け · 編集/画像を端末のクリップボードへ · 編集/端末から画像を取り込む · 編集/画像ファイルを配置する · 編集/作品全体を表示 · 表示/100%表示 · 表示/実画素の倍率 · 表示/表示の回転を戻す · 表示/左右反転して確認 · 表示/上下反転して確認 · 表示/画面を拡大 · 表示/画面を縮小 · 表示/キャンバス移動 · 表示/レイヤーの合成モード · レイヤー/選んだレイヤーだけ表示 · レイヤー/レイヤーをクリッピング · レイヤー/透明部分を保護 · レイヤー/レイヤーを複数選択 · レイヤー/作品の情報 · 作品/絵を切り抜く · 編集/キャンバスの大きさを変更 · 編集/画像の大きさを変更 · 編集/切り抜きの外側を復元 · 編集/直線定規の設定 · 描画/色の画面 · 色/ブラシの設定 · 描画/作業欄を開閉 · 設定/集中表示を切り替える · 表示/画面いっぱいに表示 · 表示/ホーム画面 · 作品/ブラシの一覧 · 設定/色の選択 · 設定/履歴 · 設定/作業欄の設定 · 設定/表示の設定 · 設定/参考資料ボード · 設定/素材庫 · 設定/操作セットを記録・再生 · 履歴・自動化/端末で使える操作と処理時間 · 設定/画面の見やすさを調整 · 設定/描画色 #1F2633 · 色/描画色 #FFFFFF · 色,候補比較
+1817,c04-shortcut-settings ih-setting-section,workspace-choice,button,登録する機能 元に戻す · 履歴,,目的・遷移
+1818,c04-shortcut-settings ih-setting-section,workspace-choice-source,select-one,キーを押したときの動作,一度だけ実行/押すたび切替/押している間だけ,候補比較
+1819,c04-shortcut-settings ih-setting-section,workspace-choice,button,キーを押したときの動作 一度だけ実行,,目的・遷移
+1820,c04-shortcut-settings ih-setting-section,,checkbox,キーボード上の位置を優先,,状態
+1821,c04-shortcut-settings ih-setting-section,shortcutCapture,button,キーを押して登録,,目的・遷移
+1822,c04-shortcut-settings ih-setting-section,,button,設定を初期状態に戻す,,目的・遷移
+1823,c04-shortcut-settings ih-setting-section,,button,キー設定を書き出す,,目的・遷移
+1824,c04-shortcut-settings ih-setting-section,,button,キー設定を読み込む,,目的・遷移
+1825,c04-shortcut-settings ih-setting-section,,file,,,目的・遷移
+1826,ih-screen ih-inner-screen,,SUMMARY,作品データ,,展開
+1827,ih-screen ih-inner-screen,ihRestore,submit,作業を復元,,目的・遷移
+1828,ih-screen ih-inner-screen,ihWorksReset,button,初期化（全作品を削除）,,目的・遷移
+1829,ih-screen ih-inner-screen,studio-operation-icon,button,キャンセル,,目的・遷移
+1830,ih-screen ih-inner-screen,,button,全作品を削除する,,目的・遷移
+1831,ih-screen ih-inner-screen,ihSettingsEditor,button,描画画面へ,,目的・遷移
+1832,ih-dialog-content,,text,作品名,,入力
+1833,ih-dialog-content,ih-quiet-button studio-operation-icon,button,キャンセル,,目的・遷移
+1834,ih-dialog-content,ih-solid-button,submit,変更する,,目的・遷移
+1835,ihNewDialog,ihNewClose,button,閉じる,,目的・遷移
+1836,ihBlankForm,ihNewName,hidden,,,目的・遷移
+1837,ihBlankForm,,SUMMARY,キャンバス 512 × 384 px,,展開
+1838,ihBlankForm,,button,標準,,目的・遷移
+1839,ihBlankForm,,button,正方形,,目的・遷移
+1840,ihBlankForm,,button,縦長,,目的・遷移
+1841,ihBlankForm,,button,フルHD,,目的・遷移
+1842,ihBlankForm,,button,高解像度,,目的・遷移
+1843,ihBlankForm,,button,正方形 大,,目的・遷移
+1844,ihBlankForm,ihA4Preset,button,A4 · 300 DPI,,目的・遷移
+1845,ihBlankForm,ihNewWidth,number,幅,,数値
+1846,ihBlankForm,ihSwap,button,縦横を入れ替え,,目的・遷移
+1847,ihBlankForm,ihNewHeight,number,高さ,,数値
+1848,ihBlankForm,ihTransparent,button,透明,,目的・遷移
+1849,ihBlankForm,ihWhite,button,白,,目的・遷移
+1850,ihBlankForm,ihNewBackground,select-one,背景,透明/白い背景レイヤー,候補比較
+1851,ihBlankForm,workspace-choice,button,背景 白い背景レイヤー,,目的・遷移
+1852,ihBlankForm,,SUMMARY,詳細設定,,展開
+1853,ihBlankForm,ihNewUnit,select-one,単位px（画素）mm（ミリメートル）px（画素）,px（画素）/mm（ミリメートル）,候補比較
+1854,ihBlankForm,workspace-choice,button,単位 px（画素）,,目的・遷移
+1855,ihBlankForm,ihNewDpi,number,解像度（DPI）,,数値
+1856,ihBlankForm,ihNewEmptyLayers,checkbox,空のレイヤー構成で始める,,状態
+1857,ihBlankForm,,SUMMARY,作品情報（任意）,,展開
+1858,ihBlankForm,ihNewAuthor,text,作者,,入力
+1859,ihBlankForm,ihNewDescription,textarea,説明,,目的・遷移
+1860,ihBlankForm,,SUMMARY,プリセットの管理,,展開
+1861,ihBlankForm,ihTemplateSelect,select-one,保存した設定選択してください選択してください,選択してください,候補比較
+1862,ihBlankForm,workspace-choice,button,保存した設定 選択してください,,目的・遷移
+1863,ihBlankForm,ihTemplateName,text,新しいテンプレート名,,入力
+1864,ihBlankForm,ihTemplateSave,button,設定を保存,,目的・遷移
+1865,ihBlankForm,ihTemplateDelete,button,選択した設定を削除,,目的・遷移
+1866,ihBlankForm,ihNewCancel,button,キャンセル,,目的・遷移
+1867,ihBlankForm,ihNewCreate,submit,作成,,目的・遷移
+1868,SECTION,,search,機能検索,,入力
+1869,SECTION,studio-operation-icon,button,閉じる,,目的・遷移
+1870,SECTION,,button,この操作を開く,,目的・遷移
+1871,SECTION,,button,この操作を開く,,目的・遷移
+1872,SECTION,,button,この操作を開く,,目的・遷移
+1873,SECTION,,button,この操作を開く,,目的・遷移
+1874,SECTION,,button,この操作を開く,,目的・遷移
+1875,SECTION,,button,この操作を開く,,目的・遷移
+1876,SECTION,,button,この操作を開く,,目的・遷移
+1877,SECTION,,button,この操作を開く,,目的・遷移
+1878,SECTION,,button,この操作を開く,,目的・遷移
+1879,c04HelpDialog,studio-operation-icon,button,閉じる,,目的・遷移
+1880,c04-layout-preview,,button,この配置を使う,,目的・遷移
+1881,c04-layout-preview,,button,元の配置に戻す,,目的・遷移
+1882,c06-drop-dialog,,button,作品に新しいレイヤーとして貼る,,目的・遷移
+1883,c06-drop-dialog,,button,参考資料として開く,,目的・遷移
+1884,c06-drop-dialog,,button,素材庫に保存する,,目的・遷移
+1885,c06-drop-dialog,studio-operation-icon,button,キャンセル,,目的・遷移
