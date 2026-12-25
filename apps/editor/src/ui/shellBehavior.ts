@@ -1,3 +1,4 @@
+import {installFeedback} from './feedback';
 import {icon} from './icons';
 import {FEATURE_CATEGORIES,RIGHT_BOXES} from './shell';
 import './paintingWorkspace.css';
@@ -140,10 +141,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   }
   const layerMenu=byId('layerActionsMenu'),layerTrigger=byId<HTMLButtonElement>('layerSettingsTrigger');
   const layerDetails=[byId<HTMLDetailsElement>('layerComps'),byId<HTMLDetailsElement>('layerVectorMask')];
-  const layerDetailBack=document.createElement('button');
-  layerDetailBack.type='button';layerDetailBack.textContent='レイヤー操作に戻る';
-  layerDetailBack.className='layer-detail-back';layerDetailBack.hidden=true;
-  layerMenu.prepend(layerDetailBack);
+  const layerPositions=new Map<HTMLDetailsElement|null,number>();
   layerMenu.removeAttribute('popover');layerMenu.classList.remove('editor-popover');
   layerTrigger.removeAttribute('popovertarget');
   const controls=page.querySelector('.layer-properties')!;
@@ -158,39 +156,70 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       detail.open=detail===next;
     }
     layerMenu.classList.toggle('layer-detail-active',!!next);
-    layerDetailBack.hidden=!next;
-    layerSettings.body.scrollTop=0;
+    layerPositions.set(previous,layerSettings.body.scrollTop);
+    layerSettings.body.scrollTop=layerPositions.get(next)??0;
     layerSettings.label.textContent=next===layerDetails[0]?'表示案':next===layerDetails[1]?'レイヤーマスク':'レイヤー操作';
     if(previous&&!next&&!layerSettings.detail.hidden)previous.querySelector('summary')?.focus({preventScroll:true});
   }
-  layerDetailBack.onclick=()=>showLayerDetail(null);
+
   for(const detail of layerDetails)detail.querySelector('summary')!.addEventListener('click',event=>{
     event.preventDefault();
     showLayerDetail(detail);
-    if(event.detail===0)layerDetailBack.focus({preventScroll:true});
+    if(event.detail===0)layerSettings.header.querySelector('button')?.focus({preventScroll:true});
   });
   // A real, persistent child pane of the dock, not a floating popover.
   const layerSettings=installWorkspaceDetails('レイヤー操作','layers',layerTrigger,{
-    onVisibility:visible=>{if(!visible)showLayerDetail(null);},
+    onVisibility:visible=>{if(!visible&&activeLayerDetail)showLayerDetail(null);},
     onEscape:()=>{if(!activeLayerDetail)return false;showLayerDetail(null);return true;}
   });
+  layerSettings.header.querySelector('button')?.addEventListener('click',event=>{
+    if(activeLayerDetail){event.stopImmediatePropagation();showLayerDetail(null);}
+  },true);
   layerSettings.body.append(layerMenu);
   const toolbar=page.querySelector<HTMLElement>('.layer-toolbar')!;
   const trash=toolbar.querySelector('[data-layer-command="deleteLayer"]')!;
   trash.before(byId('layerClipping'));
   layerTrigger.innerHTML=icon('expand');layerTrigger.title=layerTrigger.ariaLabel='レイヤー詳細';
-  const filters=layerMenu.querySelector<HTMLDetailsElement>('.layer-filters')!;
+  const oldFilters=layerMenu.querySelector<HTMLDetailsElement>('.layer-filters')!;
+  const filters=document.createElement('div');filters.append(...oldFilters.querySelectorAll('label'));oldFilters.remove();
   const search=document.createElement('button');search.type='button';search.innerHTML=icon('search');
   search.title=search.ariaLabel='レイヤーを検索';
   const name=byId('selectedLayerName').closest('label')!,tag=byId('selectedLayerTag').closest('label')!;
-  const exclude=byId('excludeInk').closest('label')!,container=filters.parentElement!;
+  const exclude=byId('excludeInk').closest('label')!,container=name.parentElement!;
   name.firstChild!.textContent='名前 ';tag.firstChild!.textContent='色タグ ';
-  container.prepend(name,tag,exclude,filters);
-  const filterActive=()=>['layerSearch','layerTagFilter','layerKindFilter'].some(id=>byId<HTMLInputElement>(id).value);
-  const refreshFilter=()=>{filters.hidden=!filters.open&&!filterActive();};
-  filters.addEventListener('toggle',refreshFilter);
-  layerTrigger.addEventListener('click',()=>{filters.open=false;refreshFilter();});
-  search.onclick=()=>{layerSettings.show(true);showLayerDetail(null);filters.hidden=false;filters.open=true;filters.querySelector('input')?.focus();};
+  container.prepend(name,tag,exclude);
+  const layerList=byId('layerPageList');
+  layerList.before(filters);filters.hidden=true;filters.id='inlineLayerFilters';
+  filters.setAttribute('role','search');
+  search.setAttribute('aria-controls',filters.id);search.ariaExpanded='false';
+  const query=byId<HTMLInputElement>('layerSearch');
+  query.placeholder='レイヤー名';query.ariaLabel='名前で検索';
+  const clear=document.createElement('button');clear.type='button';clear.textContent='解除';
+  const tagFilter=byId<HTMLSelectElement>('layerTagFilter'),kindFilter=byId<HTMLSelectElement>('layerKindFilter');
+  const hint=document.createElement('button');hint.type='button';hint.className='filterHint';name.after(hint);hint.hidden=true;
+  filters.append(clear);
+  let position=0;
+  function refreshFilter(){
+    const active=!!(query.value||tagFilter.value||kindFilter.value);
+    search.ariaPressed=String(active);hint.hidden=!active;
+    hint.textContent='絞り込み　'+[query.value,...[tagFilter,kindFilter].map(s=>s.value?s.selectedOptions[0]?.textContent:'')].filter(Boolean).join('・');
+    if(active)filters.hidden=false;
+    search.ariaExpanded=String(!filters.hidden);
+  }
+  function openFilter(){
+    if(filters.hidden)position=layerList.scrollTop;
+    filters.hidden=false;refreshFilter();query.focus({preventScroll:true});
+  }
+  const reset=()=>{
+    query.value=tagFilter.value=kindFilter.value='';
+    filters.hidden=true;refreshFilter();query.dispatchEvent(new Event('input',{bubbles:true}));
+    layerList.scrollTop=position;search.focus({preventScroll:true});
+  };
+  clear.onclick=reset;
+  hint.onclick=()=>{layerSettings.show(false);openFilter();};
+  search.onclick=()=>filters.hidden?openFilter():reset();
+  filters.addEventListener('input',refreshFilter);filters.addEventListener('change',refreshFilter);
+  filters.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector(':popover-open')){e.preventDefault();reset();}});
   const lock=document.createElement('button');lock.type='button';lock.innerHTML=icon('lock');
   lock.title=lock.ariaLabel='レイヤーのロック';
   lock.onclick=()=>page.querySelector<HTMLButtonElement>('.layer-entry:has(.layer-row[aria-pressed=true]) .layer-lock,.layer-entry:has(.layer-row[aria-selected=true]) .layer-lock')?.click();
@@ -204,7 +233,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(open){index.hidden=true;cancelClose();}
     if(layerOpen===open&&(!open||dockOpen))return;
     if(!open)layerSettings.show(false);
-    if(open){returnPage=null;document.dispatchEvent(new CustomEvent('illustro:panel-jump',{detail:'layers'}));}
+    if(open){closeOnToolExit=false;document.dispatchEvent(new CustomEvent('illustro:panel-jump',{detail:'layers'}));}
     layerOpen=open;
     if(open)dockOpen=true;
     if(open)dockTrigger=layer;
@@ -212,7 +241,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     onLayerPageChange?.(open);
     if(keyboardNavigation)(open?byId('closeLayerPage'):layer).focus({preventScroll:true});
   };
-  layer.onclick=event=>setLayerPage(!layerOpen||!dockOpen,event.detail===0);
+  layer.onclick=event=>layerOpen&&dockOpen?close():setLayerPage(true,event.detail===0);
   byId<HTMLButtonElement>('workspaceLayers').onclick=event=>index.hidden&&layerOpen&&dockOpen?close():setLayerPage(true,event.detail===0);
   byId('closeLayerPage').onclick=event=>setLayerPage(false,event.detail===0);
   const vectorMask=byId<HTMLDetailsElement>('layerVectorMask');
@@ -224,6 +253,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const close=(focus=false)=>{
     if(!dockOpen||closeMotion)return;
     const finish=()=>{
+      closeOnToolExit=false;
       layerSettings.show(false);dockOpen=false;syncPresentation();
       if(focus){const target=dockTrigger.isConnected&&dockTrigger.checkVisibility()?dockTrigger:byId('allFeatures');target.focus({preventScroll:true});}
     };
@@ -239,15 +269,13 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   };
   rightDock.addEventListener('illustro:close-dock',()=>close());
   rightDock.addEventListener('illustro:open-dialog-page',()=>{cancelClose();dockOpen=true;syncPresentation();});
-  let returnPage:string|null=null;
+  let closeOnToolExit=false;
   const toolBody=byId('documentBoxBody');
   new MutationObserver(()=>{
-    if(toolBody.dataset.activeToolPanel||returnPage===null)return;
-    const saved=returnPage;returnPage=null;
+    if(toolBody.dataset.activeToolPanel||!closeOnToolExit)return;
+    closeOnToolExit=false;
     if(!dockOpen||layerOpen||panel!=='documentBox')return;
-    if(saved==='layers')setLayerPage(true);
-    else if(saved)openBox(saved);
-    else close();
+    close();
   }).observe(toolBody,{attributes:true,attributeFilter:['data-active-tool-panel']});
   function openBox(id:string,trigger?:HTMLElement,keyboard=false){
     cancelClose();
@@ -261,9 +289,9 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       return;
     }
     if(id==='documentBox'){
-      if(panel!=='documentBox'||layerOpen||!dockOpen)returnPage=dockOpen?(layerOpen?'layers':panel):'';
+      if(panel!=='documentBox'||layerOpen||!dockOpen)closeOnToolExit=true;
       delete toolBody.dataset.activeToolPanel;
-    }else returnPage=null;
+    }else closeOnToolExit=false;
     setLayerPage(false);
     dockOpen=true;
     panel=id;
@@ -371,7 +399,16 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   for(const [id,,domId,defaultOpen] of RIGHT_BOXES){
     const section=byId(domId+'Body')?.closest<HTMLElement>('.workspace-box');if(!section)continue;
     const control=section.querySelector<HTMLButtonElement>('.box-toggle')!;
-    // Only the separate chevron button owns expand/collapse.
+    // A dock page already has a single outer close action. A detached
+    // window can still collapse independently.
+    const syncHeading=()=>{
+      const single=!section.closest('.c04-panel-float')&&document.body.classList.contains('studio');
+      control.hidden=single;
+      for(const entry of section.querySelectorAll<HTMLElement>('[data-collapse-box],[data-expand-box]'))entry.hidden=single;
+      if(single&&control.ariaExpanded==='false')setBoxExpansion(section,true);
+    };
+    new MutationObserver(syncHeading).observe(section,{attributes:true,attributeFilter:['class']});
+    requestAnimationFrame(syncHeading);
     // Heading text and summary are not inside a button, and never trigger it.
     control.onclick=()=>setBoxExpansion(section,control.getAttribute('aria-expanded')!=='true');
     // Titles and summaries are static labels. They must neither collapse the
@@ -608,7 +645,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
   });
   document.addEventListener('keydown',event=>{
-    if(event.target instanceof Element&&event.target.closest('.workspace-details-pane,#quickControllerPanel,input[type=number],input.layer-inline-name,#selectedLayerName'))return;
+    if(event.target instanceof Element&&event.target.closest('#studioNumberPad,#inlineLayerFilters,.workspace-details-pane,#quickControllerPanel,input[type=number],input.layer-inline-name,#selectedLayerName'))return;
     if(event.key==='Escape'&&!index.hidden){index.hidden=true;morePages.focus({preventScroll:true});event.preventDefault();return;}
     if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog:modal,#viewActions:popover-open,.workspace-options:popover-open,#quickControllerPanel:not([hidden])'))return;
     if(!layerSettings.detail.hidden){
@@ -627,17 +664,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
 
   // Keep feedback available without reserving a permanent row of status text.
   const status=byId('status');
-  let statusTimer=0;
-  const refreshStatus=()=>{
-    const text=status.textContent?.trim()??'';
-    clearTimeout(statusTimer);
-    const visibleResult=/^(消去を作品に反映しました。|合成モードを.+に変更しました。|.+を追加して選択しました。)$/.test(text);
-    const quiet=!text||visibleResult||text==='線を作品に反映しました。'||/^(描画できます。|新規キャンバスを開くか、)/.test(text);
-    status.classList.toggle('visible-message',!quiet);
-    if(!quiet&&!/失敗|できません|ありません|エラー|不足|確認してください/.test(text))
-      statusTimer=window.setTimeout(()=>status.classList.remove('visible-message'),3600);
-  };
-  new MutationObserver(refreshStatus).observe(status,{childList:true,characterData:true,subtree:true});
+  installFeedback(status);
   const files=byId<HTMLElement>('fileActions');
   const fileButton=byId('fileActionsOpen'),saveState=byId('saveState');
   new MutationObserver(()=>{

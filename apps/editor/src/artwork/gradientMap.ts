@@ -173,7 +173,9 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     if(draft===current){close();status.textContent='色の調整を作品に反映しました。';}
   },status,()=>close(),()=>'階調配色',()=>{panel.open=true;settings.show(true);});
   let frame=0,loading:AbortController|undefined;
-  const changed=()=>{session.mark();if(!frame)frame=requestAnimationFrame(()=>{frame=0;refresh();});};
+  const initial=button('この設定で追加',()=>{session.mark();return session.finish();},status);
+  initial.hidden=true;settings.detail.append(initial);
+  const changed=()=>{initial.hidden=true;session.mark();if(!frame)frame=requestAnimationFrame(()=>{frame=0;refresh();});};
   const positionAt=(event:PointerEvent)=>{
     const rect=track.getBoundingClientRect();
     return Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
@@ -311,11 +313,11 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     draft=next;
     selectedStop=0;stops=[...(next.map?.stops??defaults)];startStops=[...stops];levels.value=String(next.map?.levels??256);
     dither.checked=next.map?.dither??false;view.value='after';
-    renderStops();editor.hidden=false;if(!edit)session.mark();showSettings.hidden=false;editor.append(status);settings.show(true);refresh();
+    renderStops();editor.hidden=false;initial.hidden=edit;showSettings.hidden=false;editor.append(status);settings.show(true);refresh();
   }
   const close=()=>{
     loading?.abort();loading=undefined;cancelAnimationFrame(frame);frame=0;
-    session.cancel();api.preview(null);sequence++;draft=null;editor.hidden=true;showSettings.hidden=true;settings.show(false);exactLabel.hidden=true;exactPreview.hidden=true;
+    initial.hidden=true;session.cancel();api.preview(null);sequence++;draft=null;editor.hidden=true;showSettings.hidden=true;settings.show(false);exactLabel.hidden=true;exactPreview.hidden=true;
     panel.append(status);
   };
   actions.append(

@@ -133,7 +133,11 @@ export function installActionBar(shell:ShellControl,api:{
      if(!event.isTrusted||!api.read().ready)return;
      if(b.getAttribute('aria-pressed')==='true'){
        event.stopImmediatePropagation();
-       if(id==='eyedropper')shell.openBox('colorBox');else api.run('detail');
+       const owner=id==='eyedropper'?'colorBox':id==='paint'||id==='erase'?'brushBox':'documentBox';
+       const host=el('rightDock');
+       if(host.classList.contains('open')&&host.dataset.panel===owner&&
+          (owner!=='documentBox'||el('documentBoxBody').dataset.activeToolPanel===id))shell.close();
+       else if(id==='eyedropper')shell.openBox('colorBox');else api.run('detail');
      }else if(['paint','erase','smartFill','selection','shapes'].includes(id)){
        event.stopImmediatePropagation();api.run(id);
      }

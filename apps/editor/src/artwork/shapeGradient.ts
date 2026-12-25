@@ -511,6 +511,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   let releaseHandles:(()=>void)|undefined;
   const draft=editSession(panel,async()=>{
       if(api.context()?.drawing!==draftDrawing)throw Error('作品を開き直したため、「新しく作る」か「選んだレイヤーを編集」を選んでください。');
+      if(editing&&editing!==api.context()?.selected.id)throw Error('編集対象のレイヤーが変わりました。');
       const content=data();
       previewAbort?.abort();
       // Freeze the handle position before the asynchronous save. A second
@@ -523,6 +524,10 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       await api.save(content,content.kind==='gradient'?'グラデーション':'図形',editing,
         shapeGradientInitialMask(editing,draftMask),undefined,
         content.kind==='path'?output.value as 'vector'|'raster':'vector');
+      if(output.value!=='raster'||content.kind!=='path'){
+        editing=api.context()?.selected.id;editingMask=api.context()?.selected.mask??null;
+      }
+      reflectTarget();
       status.textContent=content.kind==='path'&&output.value==='raster'
         ?'画像として反映しました。ブラシや消しゴムで編集できます。':'作品に反映しました。';
   },status,()=>discardShape(),()=>editing?'図形の更新':'図形の追加',()=>{panel.open=true;controls.scrollIntoView({block:'nearest'});});
@@ -823,7 +828,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     status.textContent='';void refresh();
   }
   for(const kind of ['shape','gradient'])panel.addEventListener('studio:'+kind,event=>{
-    if(!api.context())return;
+    if(!api.context()||draft.dirty())return;
     try{
       const changed=type.value!==kind;
       type.value=kind;
@@ -864,7 +869,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     sides.parentElement!.hidden=shape.value!=='polygon';
     if(shape.value==='rounded'||shape.value==='polygon')closed.checked=true;
   };
-  type.onchange=()=>{reset();updateFields();editOnCanvas();};
+  type.onchange=()=>{if(draft.dirty()){type.value=type.value==='gradient'?'shape':'gradient';return;}reset();updateFields();editOnCanvas();reflectTarget();};
   boundary.onchange=()=>{applied.checked=false;view.value='follow';};
   applied.onchange=()=>{view.value=applied.checked?'follow':'normal';};
   const changeFields=()=>{
@@ -872,8 +877,9 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     void refresh();
   };
   controls.addEventListener('change',changeFields);
+  controls.addEventListener('input',e=>{if(e.target instanceof HTMLInputElement)draft.mark();});
   tools.append(
-    button('新規',async()=>{await draft.finish();reset();editOnCanvas();},status),
+    button('新規',()=>{if(draft.dirty())return;reset();editOnCanvas();reflectTarget();},status),
     button('軌跡で指定',()=>{
       const current=api.context();
       if(!current)throw Error('作品を開いてください。');
@@ -892,7 +898,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       });
     },status),
     button('選択層を編集',async()=>{
-      await draft.finish();stopHandles();
+      if(draft.dirty())return;stopHandles();
       const current=api.context(),selected=current?.selected.content;
       if(!current||!selected||selected.kind==='text')throw Error('図形かグラデーションのレイヤーを選んでください。');
       if(selected.kind==='path'&&selected.fillRuns)throw Error('複数色の文字輪郭は「ベクター線・点の編集」で点や色を調整してください。');
@@ -937,7 +943,10 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     edit!.textContent='編集 · '+(selected?.name??'');
     apply!.textContent=editing?'更新':'追加';
     cancel!.textContent='破棄';
-    apply!.hidden=cancel!.hidden=draft.dirty();
+    apply!.hidden=cancel!.hidden=draft.dirty()||!!editing;
+    edit!.disabled=create!.disabled=draft.dirty();
+    edit!.ariaPressed=String(!!editing);create!.ariaPressed=String(!editing);
+    create!.hidden=edit!.hidden&&!editing;
   };
   panel.addEventListener('toggle',reflectTarget);
   panel.addEventListener('studio:edit-layer',()=>{
@@ -947,8 +956,9 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   document.addEventListener('illustro-draft-change',()=>{if(panel.open)reflectTarget();});
   for(const b of [create!,edit!])b.addEventListener('click',()=>requestAnimationFrame(reflectTarget));
   page.bar.prepend(create!,edit!);
-  tools.classList.add('text-apply');tools.append(cancel!,apply!);
+  tools.classList.add('text-apply');tools.append(cancel!,apply!);panel.append(tools);
   page.body.addEventListener('change',changeFields);
+  page.body.addEventListener('input',e=>{if(e.target instanceof HTMLInputElement)draft.mark();});
 
   shapeFields.classList.add('shape-basic');
   shapeFields.prepend(choices,outlined.parentElement!,stroke.parentElement!,filled.parentElement!,fill.parentElement!,width.parentElement!);

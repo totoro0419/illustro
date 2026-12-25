@@ -254,8 +254,9 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       if(switched){reset();taper.selectedIndex=0;groups[positions.get(p.id)??0]!.open=true;}
       reflectMode(p);
       const precise=p.renderer==='sweep'||p.studio?.mode==='ribbon';
-      if(precise!==fine.contains(spacing)){
-        if(precise)fine.append(spacing);else fine.before(spacing);
+      const row=get('brushSpacing').closest('.workspace-range')??spacing;
+      if(precise!==fine.contains(row)){
+        if(precise)fine.append(row);else fine.before(row);
       }
       fine.hidden=!precise;files.hidden=p.renderer==='sweep';
       if(groups[2]!.open)drawAxis();

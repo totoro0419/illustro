@@ -2,7 +2,7 @@ import {nativeBrushSensors} from '../brushInput';
 import {defaultPressureRange,readPressureRange} from './inputDiagnostics';
 
 export type SamplePoint={x:number;y:number;t:number;pressure:number;pointerType:string};
-export function strokeSample(label:string,render:(canvas:HTMLCanvasElement,path:SamplePoint[],compare:boolean)=>{changed:boolean;scale:number}){
+export function strokeSample(label:string,render:(canvas:HTMLCanvasElement,path:SamplePoint[],compare:boolean)=>{changed:boolean;scale:number},ownResolution=false){
   const root=document.createElement('div');root.className='strokeSample';
   const fold=document.createElement('button'),restore=document.createElement('button'),compare=document.createElement('button');
   const canvas=document.createElement('canvas'),ratio=document.createElement('small');
@@ -21,7 +21,7 @@ export function strokeSample(label:string,render:(canvas:HTMLCanvasElement,path:
       frame=0;
       if(!visible||!canvas.clientWidth||!canvas.clientHeight)return;
       const w=Math.round(canvas.clientWidth),h=Math.round(canvas.clientHeight);
-      if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+      if(!ownResolution&&(canvas.width!==w||canvas.height!==h)){canvas.width=w;canvas.height=h;}
       const finger=document.querySelector<HTMLInputElement>('#finger');
       canvas.style.touchAction=finger?.checked?'none':'pan-y';
       try{
@@ -45,6 +45,10 @@ export function strokeSample(label:string,render:(canvas:HTMLCanvasElement,path:
     const pressure=raw!==undefined&&raw>0?range.fixed??Math.max(0,Math.min(1,(raw-range.minimum)/(range.maximum-range.minimum))):raw;
     const p={...sensors,x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,t:e.timeStamp-origin,
       pressure:pressure??.76,pointerType:e.pointerType};
+    const last=path.at(-1);
+    if(last&&last.x===p.x&&last.y===p.y&&(e.type==='pointerup'||last.pressure===p.pressure&&last.t===p.t))return;
+    if(last)p.t=Math.max(p.t,last.t);
+    if(e.pointerType==='pen'&&e.pressure<=0)p.pressure=e.type==='pointerup'?0:last?.pressure??.05;
     if(path.length>=720){
       // Keep both pressure extrema in each short interval and both ends.
       const reduced=[path[0]!];
@@ -66,7 +70,7 @@ export function strokeSample(label:string,render:(canvas:HTMLCanvasElement,path:
     const events=e.getCoalescedEvents?.();
     if(events?.length)for(const point of events)add(point);else add(e);
   };
-  canvas.onpointerup=e=>{if(active===e.pointerId){active=null;update();}};
+  canvas.onpointerup=e=>{if(active===e.pointerId){add(e);active=null;update();}};
   canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(active===e.pointerId){active=null;path=old;update();}};
   new IntersectionObserver(entries=>{visible=!!entries.at(-1)?.isIntersecting;update();}).observe(canvas);
   new ResizeObserver(update).observe(canvas);

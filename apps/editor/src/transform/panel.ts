@@ -20,7 +20,7 @@ import {cornersTowardVanishingPoint,rectCorners} from './quadrilateral';
 import {addCagePoint,cageMesh,changeGrid,gridMesh,meshEdges} from './mesh';
 
 export type TransformSource={
-  width:number;height:number;name:string;pixels:Uint8Array;selection:MaskData|null;
+  width:number;height:number;name:string;copy?:boolean;pixels:Uint8Array;selection:MaskData|null;
   drawing:BrushSurface;valid:()=>boolean;bounds:TransformBounds;initial?:Transform;maskLink?:boolean;
   continuousAffine?:boolean;lineCenters?:()=>Promise<Uint32Array>;
   underlay?:(image:Uint8ClampedArray,w:number,h:number)=>void;
@@ -217,7 +217,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(settings.quadrilateral)change({...settings,quadrilateral:{...settings.quadrilateral,corners}});
   }
   const usesHandles=(mode:Transform['mode'])=>mode==='affine'||cornerMode(mode)||meshMode(mode);
-  function affineHandles(t:Transform,bounds:TransformBounds){
+  let rotationSide=-1;
+  function affineHandles(t:Transform,bounds:TransformBounds,preferred=rotationSide){
     const rad=t.angle*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
     const corners=rectCorners(bounds).map(p=>{
       const x=p.x-t.cx,y=p.y-t.cy,u=t.sx*x+t.shear*y,v=t.sy*y;
@@ -244,9 +245,14 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         const q=drawing.documentToScreen(point);
         const margin=Math.min(q.x,q.y,r.width-q.x,r.height-q.y);
         if(margin>best){best=margin;rotation=point;}
+        if(margin>14&&point===candidates[preferred]){rotation=point;break;}
       }
     }
-    return {center,corners,points:[...padded,rotation]};
+    if(drawing&&best<14){
+      const q=drawing.documentToScreen(rotation),r=drawing.viewportRect;
+      rotation=drawing.screenToDocument({x:Math.min(r.width-14,Math.max(14,q.x)),y:Math.min(r.height-14,Math.max(14,q.y))});
+    }
+    return {center,corners,side:candidates.indexOf(rotation),points:[...padded,rotation]};
   }
   const pointSelect=document.createElement('select');
   const pointLabel=document.createElement('label');pointLabel.append('制御点',pointSelect);
@@ -383,7 +389,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(!source||!editingHandles)return;
     if(settings.mode==='affine'){
       const handles=affineHandles(settings,source.bounds),{center,points}=handles;
-      ownedGesture=source.drawing;
+      rotationSide=handles.side;ownedGesture=source.drawing;
       const bounds=source.bounds,base=settings;
       const resize=(index:number,point:TransformPoint):Transform=>{
         const old=handles.corners[index]??points[index]!,ox=old.x-center.x,oy=old.y-center.y;
@@ -431,19 +437,29 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         snapStatus.textContent=finish?'':labels.join(' · ');
         return next;
       };
+      let links=handles.corners;
+      let pose:Transform|undefined;
+      const guide=(pose:Transform)=>{
+        const frame=affineHandles(pose,bounds,handles.side);
+        links=frame.corners;
+        return frame.points;
+      };
       const touch=directTouch(base,points,ownedGesture.viewState?.zoom??1,resize,adjust,(next,finish)=>{
-        dragTransform(next,finish);return affineHandles(next,bounds).points;
+        dragTransform(next,finish);return guide(next);
       });
       releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
         cancel:()=>{void refreshPreview();},
-        queueInputWhileBusy:()=>streaming,pointEdit:{points,touch,links:handles.corners,edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
+        queueInputWhileBusy:()=>streaming,pointEdit:{points,touch,get links(){return links;},edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
           translate:(dx,dy,finish)=>{
             if(!dx&&!dy)return;
             const raw={x:base.dx+dx,y:base.dy+dy};
             dragTransform(adjust({...base,dx:raw.x,dy:raw.y},'move',finish),finish);
           },
-          geometry:(i,p)=>affineHandles(resize(i,p),bounds).points,
-          preview:(i,p)=>dragTransform(adjust(resize(i,p),i===4?'rotate':'resize',false),false),
+          geometry:(i,p)=>{
+            pose=adjust(resize(i,p),i===4?'rotate':'resize',false);
+            return guide(pose);
+          },
+          preview:()=>{if(pose)dragTransform(pose,false);pose=undefined;},
           commit:(i,p)=>dragTransform(adjust(resize(i,p),i===4?'rotate':'resize',true),true)}});
       return;
     }
@@ -632,7 +648,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       const request=++session;
       const captured=await capture(target.value as Target);
       if(request!==session||!panel.open)return;
-      source=captured;previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
+      rotationSide=-1;source=captured;previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
       settings=source.initial??{...initialTransform,cx:source.bounds.x+source.bounds.width/2,cy:source.bounds.y+source.bounds.height/2};
       status.textContent=[source.maskLink===undefined?'':source.maskLink?'マスク連動':'マスク固定',
         source.compositePreview?'手を離すと重なりを反映':''].filter(Boolean).join(' · ');
@@ -757,7 +773,11 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   const removeEffect=button('元の絵に戻して変形を外す',async()=>{
     const message=await changeEnabled(true);if(message)status.textContent=message;
   });
-  const cancel=button('取り消す',()=>reset('変形を取り消しました。'));
+  const finishEditing=()=>{
+    session++;reset('変形を終了しました。');
+    document.dispatchEvent(new Event('illustro:transform-finished'));
+  };
+  const cancel=button('取り消す',finishEditing);
   const draft=editSession(panel,async()=>{
     if(!undo.length&&!originalDraft)return;
     const current=source;
@@ -822,7 +842,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       const request=session;
       if(resume)requestAnimationFrame(()=>{if(request===session&&panel.open&&!busy&&!source){target.value='layer';start.click();}});
     }finally{endMotion();busy=false;sync();}
-  },status,()=>reset('変形のプレビューを取り消しました。'));
+  },status,finishEditing);
   function reset(message:string){
     draft.cancel();
     latestPose=null;source?.drawing.showArtworkPreview(null);stopGesture();source=null;originalPointer=null;originalInput=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;originalCanvas.hidden=true;marks=null;skipSnap=false;snapStatus.textContent='';previewId++;previewAbort?.abort();previewRunner?.dispose();previewRunner=null;
@@ -889,7 +909,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     apply.hidden=!draft.dirty();
     cancel.textContent=cancel.ariaLabel=draft.dirty()?'破棄':'終了';
     start.hidden=!!source;direct.hidden=editingHandles;
-    summary.textContent=source?source.name+' ・ '+(target.selectedOptions[0]?.textContent??'移動・変形'):'移動・変形';
+    summary.textContent=source?source.name+' ・ '+(source.copy?'複製した絵':target.selectedOptions[0]?.textContent??'移動・変形'):'移動・変形';
     subject.hidden=!source;subject.textContent=source?summary.textContent:'';
     target.hidden=!!source;
     panel.toggleAttribute('data-transform-active',!!source);
@@ -1073,6 +1093,10 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     afterTransform:(action:()=>void)=>{
       if(!streaming)return false;
       afterCommit.push(action);return true;
+    },
+    checkTarget:()=>{
+      if(busy||!source||source.valid())return false;
+      session++;reset('対象が変わりました。');return true;
     },
     invalidate:()=>{session++;if(source&&!busy)reset('変形の編集を終了しました。');},
     leave:()=>{

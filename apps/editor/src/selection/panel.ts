@@ -82,6 +82,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   const paths=['M4 4H20V20H4Z','M3 3H15V9H21V21H9V15H3Z','M3 3H15V9H9V15H3Z','M9 9H15V15H9Z','M3 3H15V9H21V21H9V15H3ZM9 9H15V15H9Z'];
   function choose(value:string){
     mode.value=value;
+    if(operations.isConnected)updateSelectionLabel();
     for(const b of operations.querySelectorAll<HTMLButtonElement>('button[data-mode]'))b.ariaPressed=String(b.dataset.mode===value);
   }
   for(const [i,opt] of Array.from(mode.options).entries()){
@@ -134,6 +135,9 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   }
   const viewport=document.querySelector<HTMLElement>('.surface');
   const visual=viewport?new SelectionOverlay(viewport,callbacks.getSurface):null;
+  function updateSelectionLabel(){
+    box.textContent=selectionBounds?selectionBounds.width+'×'+selectionBounds.height+' px ・ '+(mode.selectedOptions[0]?.textContent??''):'選択範囲はありません。';
+  }
   const box=document.createElement('div');box.className='c06-selection-notice';box.hidden=true;
   const preview=document.createElementNS('http://www.w3.org/2000/svg','svg');
   preview.classList.add('c06-selection-preview');preview.setAttribute('aria-hidden','true');
@@ -392,7 +396,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     callbacks.onMaskChanged(active);
     if(persist)scheduleStore(doc.id,active);
     box.hidden=!active;
-    box.textContent=bounds?'選択中：'+bounds.width+'×'+bounds.height+' px':'選択範囲はありません。';
+    updateSelectionLabel();
     status.textContent=bounds?'選択範囲を更新しました。':active?'選択範囲は空です。解除すると全体に描けます。':'選択を解除しました。';
     refresh();
   }

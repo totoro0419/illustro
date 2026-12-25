@@ -1226,6 +1226,7 @@ function scheduleLayerDrawingThumbnail(){
 let previousLayerListKey:string|null=null;
 let previousLayerListDocument:CoreDocument|null=null;
 const renderLayers=()=>{
+  if((activeCanvasTool==='transform'||activeCanvasTool==='move')&&transformPanel?.checkTarget())resumeSelection();
   if(wetResult&&!reuseWet(controller.document,controller.selectedLayer.id))wetResult=null;
   fillPanel?.refresh();imageLinkPanel?.refresh();rulerPanel?.refresh();
   if(surface)surface.setArtworkGuides(controller.document.root.artworkGuides);
@@ -1302,6 +1303,17 @@ const renderLayers=()=>{
   const tagFilter=byId<HTMLSelectElement>('layerTagFilter').value;
   const kindFilter=byId<HTMLSelectElement>('layerKindFilter').value;
   const filtering=!!(query||tagFilter||kindFilter);
+  const matches=(layer:typeof selectedLayer)=>
+    (!tagFilter||(layer.colorTag??'none')===tagFilter)&&
+    (!kindFilter||kindFilter===(layer.baseColor==='white'?'background':layer.kind))&&layer.name.toLocaleLowerCase().includes(query);
+  if(filtering){
+    const hidden=!matches(selectedLayer);
+    if(hidden){
+      byId<HTMLButtonElement>('deleteLayer').disabled=true;
+      byId<HTMLButtonElement>('duplicateLayer').disabled=true;
+    }
+    if(hidden||(!clip&&root.availableClippingSource(selectedLayer.id)&&!matches(root.availableClippingSource(selectedLayer.id)!)))clipControl.disabled=true;
+  }
   const tagField=byId<HTMLSelectElement>('selectedLayerTag');
   byId<HTMLInputElement>('excludeInk').checked=!!selectedLayer.fillInk?.excluded;
   byId<HTMLInputElement>('excludeInk').disabled=!hasLayer;
@@ -1373,11 +1385,7 @@ const renderLayers=()=>{
     const list=byId<HTMLDivElement>(id);
     const focused=document.activeElement;
     const focusedRow=focused instanceof HTMLButtonElement&&list.contains(focused)?focused.dataset.layerId:null;
-    const matching=id==='layerPageList'?rows.filter(layer=>{
-      const tagMatches=!tagFilter||(layer.colorTag??'none')===tagFilter;
-      const kind=layer.baseColor==='white'?'background':layer.kind;
-      return tagMatches&&(!kindFilter||kindFilter===kind)&&layer.name.toLocaleLowerCase().includes(query);
-    }):rows;
+    const matching=id==='layerPageList'?rows.filter(matches):rows;
     if(id==='layerPageList'){
       byId('layerPageSelected').textContent=selectedName+(matching.includes(selectedLayer)?'':'（絞り込みで一覧に表示されていません）');
     }
@@ -1482,7 +1490,7 @@ const renderLayers=()=>{
           void materializeAndSelectWhiteLayer(layer.id).catch(showStorageError);
           return;
         }
-        try{controller.selectLayer(layer.id);if(!qaMode)void persistence.selectWorkLayer(layer.id).catch(showStorageError);renderLayers();byId('status').textContent=layer.name+(root.isLayerContentLocked(layer.id)?'を選びました。内容はロック中です。':effectiveVisible?'を選びました。次の線はこのレイヤーに入ります。':'を選びました。描くにはレイヤーを表示してください。');updateHistoryButtons();updateQa();}
+        try{controller.selectLayer(layer.id);if(!qaMode)void persistence.selectWorkLayer(layer.id).catch(showStorageError);renderLayers();byId('status').textContent=layer.name+(root.isLayerContentLocked(layer.id)?'を選びました。内容はロック中です。':effectiveVisible?'を選びました。':'を選びました。描くにはレイヤーを表示してください。');updateHistoryButtons();updateQa();}
         catch{byId('status').textContent='そのレイヤーを選択できませんでした。';}
       };
       const entry=document.createElement('div');
@@ -1623,7 +1631,7 @@ const renderLayers=()=>{
     }
     if(focusedRow)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
     if(scrollTop!==null)list.scrollTop=scrollTop;
-    if(!entries.length)list.textContent=selectedLayer.implicitRaster?'ひと筆描くとレイヤーができます。':'一致するレイヤーがありません。';
+    if(!entries.length)list.textContent=filtering&&id==='layerPageList'?'条件に合うレイヤーはありません。絞り込みを解除すると全件表示します。':selectedLayer.implicitRaster?'ひと筆描くとレイヤーができます。':'一致するレイヤーがありません。';
   }
   }
   const limitBatch=document.getElementById('limitBatch');
@@ -3777,6 +3785,7 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
       if(wetResult&&!reuseWet(controller.document,controller.selectedLayer.id))wetResult=null;
       syncHistoryBrush();scheduleLayerDrawingThumbnail();updateContextBar();
     }else renderLayers();
+    if(activeCanvasTool==='transform'||activeCanvasTool==='move')resumeSelection();
     persistence.noteNavigation(controller.document);noteCheckpointOperations(operations);
     const last=changes.at(-1)!;byId('status').textContent=last.direction==='undo'?'前の状態に戻しました。':'取り消した操作をやり直しました。';
 
@@ -5748,6 +5757,11 @@ async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'
 }
 const paintQueues=new WeakMap<BrushSurface,LivePaint>();
 wetTools=installWetTools(byId('documentBoxBody'),{
+  trialInput:()=>{
+    let speed=false;
+    try{speed=localStorage.getItem('illustro.speed-pressure')==='1';}catch{}
+    return {stabilization:commonStabilization,midpoint:devicePressureSensitivity,speed};
+  },
   onContext:updateContextBar,onBrushControls:syncDrawingSliders,
   activate:start=>selectCanvasTool('smudge',start),
   hasSelection:()=>!!c06Selection?.active(),
@@ -6309,7 +6323,18 @@ async function originalTransformPixels(artwork:CoreDocument,original:ReturnType<
     strokes:frozen.strokes.filter(item=>item.surfaceId===surfaceId),
     basePixels:frozen.basePixels?.filter(item=>item.surfaceId===surfaceId)??[]}));
 }
+let copyTarget:{head:RevisionId;layer:LayerId;selection:WeakRef<ActiveMask>}|undefined;
+function resumeSelection(){
+ if(!c06Selection?.active())return;
+ const quiet=byId('rightDock').dataset.panel!=='documentBox'||!byId('rightDock').classList.contains('open');
+ selectCanvasTool('selection',()=>c06Selection?.open(),quiet);
+}
 let floatingPaste:{revision:RevisionId;layer:LayerId;base:Uint8Array;top:Uint8Array;initial?:Transform}|undefined;
+document.addEventListener('illustro:transform-finished',()=>{
+ if(activeCanvasTool!=='transform'&&activeCanvasTool!=='move')return;
+ if(c06Selection?.active())selectCanvasTool('selection',()=>c06Selection?.open());
+ else studioCommand(lastDrawingTool==='eraser'?'erase':'paint');
+});
 transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   const artwork=controller.document,head=artwork.head,layer=controller.selectedLayer;
   const {width,height}=artwork.root;
@@ -6317,6 +6342,9 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   if(!drawing)throw Error('作品を開いてください。');
   // A fresh selection must address the visible pixels even on a previously moved layer.
   if(floatingPaste&&floatingPaste.revision!==head)floatingPaste=undefined;
+  // The pasted pixels are already masked. Follow their pose with the
+  // outline only, without applying feathered alpha a second time.
+  const copied=target==='layer'&&copyTarget?.head===head&&copyTarget.layer===layer.id&&copyTarget.selection.deref()===activeSelection?activeSelection:null;
   const floating=target==='layer'&&floatingPaste?.revision===head&&floatingPaste.layer===layer.id?floatingPaste:undefined;
   // A saved transform's source predates later drawing. A new move must
   // include those pixels in both the drag frame and the committed image.
@@ -6379,7 +6407,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   let committedHead=head;
   let encodedSelection=saved?.selection;
   let priorRaster=initialRaster;
-  const valid=()=>transformTargetIsCurrent(stamp,{
+  const valid=()=> (!copied||c06Selection?.active()===stamp.selection)&&transformTargetIsCurrent(stamp,{
     drawing:surface,artwork:controller.document,selectedLayerId:controller.selectedLayerId,
     selection:c06Selection?.active()??null
   });
@@ -6387,7 +6415,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   return {
     lineCenters:()=>centerInput??=linePixels(artwork,original,inputRaster,sourceRevision)
       .then(ink=>Uint32Array.from(centers(artwork,original,ink,sourceRevision))),
-    continuousAffine,width,height,bounds,name:layer.name,
+    continuousAffine,width,height,bounds,name:layer.name,copy:!!copied,
     ...(floating?{initial:floating.initial,underlay:(image:Uint8ClampedArray,w:number,h:number)=>pasteOver(image,floating.base,width,height,w,h)}:{}),
     pixels,selection:target==='boundary'?null:selection,drawing,valid,objectSnap:marks,originalAlphaLocked:!!original.alphaLocked,...(layer.vectorMask?{maskLink:linkedMask}:{}),
     ...(replacementOpacity===null?{}:{replacementLayerId:layer.id,replacementOpacity}),
@@ -6447,7 +6475,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
         if(meshMode(mode)&&settings.mesh)deformation={...base,mode,mesh:settings.mesh.controls};
         if(mode==='liquify')deformation={...base,mode,strokes:settings.liquify??[]};
       }
-      const moved=selection&&activeSelection&&(target==='selected'||saved?.selection&&selectionMoves.get(head)?.after.deref()===activeSelection)
+      const moved=copied?moveSelection(copied,settings):selection&&activeSelection&&(target==='selected'||saved?.selection&&selectionMoves.get(head)?.after.deref()===activeSelection)
         ?details?.selection??moveSelection(selection,settings,saved?undefined:bounds):null;
       const pixels=saved?.postPaint?.length?await replayBrushPasses(saved.postPaint,width,height,new Uint8Array(result)):result;
       const movedInk=floating?null:await transformInk(artwork,original,sourceRevision,inputRaster,pixels,settings,selection,saved?.postPaint,details?.centers,details?.signal);
@@ -6848,6 +6876,10 @@ function lastRasterFilter(artwork:CoreDocument,id:LayerId){
   return {source,steps:recipe,mask:decoded};
 }
 const rasterEffectPanel=installRasterEffects(byId('effectsBoxBody'),{
+  target:()=>{
+    const artwork=controller.document,head=artwork.head,layer=controller.selectedLayerId,drawing=surface;
+    return ()=>controller.document===artwork&&artwork.head===head&&controller.selectedLayerId===layer&&surface===drawing;
+  },
  point:e=>{if(!surface)return null;const rect=surface.viewportRect,p=surface.screenToDocument({x:e.clientX-rect.left,y:e.clientY-rect.top}),r=controller.document.root;return {x:p.x/r.width,y:p.y/r.height};},
   asAdjustment:step=>adjustmentPanel.fromEffect(step),
   preview:image=>surface?.showArtworkPreview(image,false,controller.selectedLayerId,controller.selectedLayer.opacity),
@@ -7221,9 +7253,10 @@ symmetryPanel=installSymmetryPanel(byId('documentBoxBody'),artworkActions,settin
 });
 symmetryPanel.restore(symmetrySettings);
 async function pasteArtwork(placement:'auto'|'center'|'original'|{x:number;y:number;confirmed?:true},current=false,duplicate=false){
-  let transform=false;
+  let transform=false;const request=canvasToolRequest,originalMask=c06Selection?.active();
   await withClipboardAccess(async drawing=>{
     if(duplicate)await c06Clipboard.copy(controller,drawing,{merged:false,selectionOnly:true});
+    if(duplicate&&originalMask!==c06Selection?.active())throw Error('選択範囲が変わったため複製を中止しました。');
     const info=c06Clipboard.summary;
     const {width,height,documentId}=controller.document.root;
     if(placement==='auto'&&info){
@@ -7233,10 +7266,12 @@ async function pasteArtwork(placement:'auto'|'center'|'original'|{x:number;y:num
     }
     const result=await c06Clipboard.paste(controller,placement==='auto'?'center':placement,current?drawing:undefined);
     floatingPaste=result.floating?{...result.floating,revision:result.revision,layer:result.layerId}:undefined;
+    const mask=c06Selection?.active();
+    copyTarget=duplicate&&mask?{head:result.revision,layer:result.layerId,selection:new WeakRef(mask)}:undefined;
     transform=!c06Clipboard.summary?.group&&!controller.selectedLayer.editable;
     return 'edit';
   });
-  if(transform){transformPanel?.invalidate();selectCanvasTool('transform',()=>transformPanel?.open(false,false));}
+  if(transform&&request===canvasToolRequest&&(!duplicate||originalMask===c06Selection?.active())){transformPanel?.invalidate();selectCanvasTool('transform',()=>transformPanel?.open(false,false));}
 }
 c06ClipboardUI=installClipboardPanel({
   canEdit:()=>documentReady&&!!surface&&!geometryBusy&&!historyPending&&!documentActivationPending,
@@ -7482,6 +7517,12 @@ document.addEventListener('studio-setting',event=>{
    for(let node=target?.parentElement;node;node=node.parentElement)if(node instanceof HTMLDetailsElement)node.open=true;
    target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});
  });
+});
+document.addEventListener('illustro:resume-edit',e=>{
+ const owner=(e as CustomEvent<HTMLDetailsElement>).detail;
+ const tool=owner.dataset.toolPanel;
+ if(tool)openCanvasTool(tool);else shellUi.openBox('effectsBox');
+ owner.open=true;
 });
 if(!qaMode)studioRefresh=installActionBar(shellUi,{
  run:studioCommand,

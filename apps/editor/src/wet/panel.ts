@@ -23,6 +23,7 @@ export type WetStroke=Readonly<{
 }>;
 
 export function installWetTools(host:HTMLElement,api:{
+  trialInput:()=>import('./sample').TrialInput;
   current:()=>{drawing:BrushSurface;documentId:string;layerId:string;layerName:string;revisionId:string;selectionKey:unknown}|null;
   sources:()=>readonly {id:string;name:string}[];
   activate:(start:()=>void)=>void;hasSelection:()=>boolean;color:()=>readonly number[];draw:(stroke:WetStroke)=>Promise<boolean>;begin:(stroke:WetStroke)=>LivePen;left:()=>void;onContext?:()=>void;onBrushControls?:()=>void;
@@ -230,7 +231,7 @@ export function installWetTools(host:HTMLElement,api:{
       },
     });
   }
-  const trial=wetTrial(settings);
+  const trial=wetTrial(settings,api.trialInput);
   for(const field of fields)field.addEventListener('input',trial.update);
   const sourceButton=button('元を指定',()=>api.activate(()=>arm(true)),status);
   const start=button('キャンバスで使う',()=>api.activate(()=>arm()),status);

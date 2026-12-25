@@ -14,8 +14,8 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
   const header=document.createElement('header');
   const label=document.createElement('strong');label.textContent=title;
   const close=document.createElement('button');close.type='button';close.innerHTML=icon('back');close.className='workspace-detail-back';
-  close.setAttribute('aria-label',title+'だけ閉じる');
-  const closeIcon=document.createElement('button');closeIcon.type='button';closeIcon.innerHTML=icon('close');closeIcon.ariaLabel=title+'を閉じる';closeIcon.className='workspace-detail-close';
+  close.setAttribute('aria-label','戻る');
+  const closeIcon=document.createElement('button');closeIcon.type='button';closeIcon.innerHTML=icon('close');closeIcon.ariaLabel='パネルを閉じる';closeIcon.className='workspace-detail-close';
   header.append(close,label,closeIcon);
 
   const body=document.createElement('div');
@@ -25,6 +25,8 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
   const belongs=()=>!dock.classList.contains('dock-collapsed')&&
     (belongsTo==='layers'?dock.dataset.panel==='layers':dock.dataset.panel!=='layers'&&
     (dock.dataset.panel===belongsTo||opener.closest('#boxStack .workspace-box')?.checkVisibility()===true));
+  let position=0;
+  body.addEventListener('scroll',()=>{if(!detail.hidden&&body.clientHeight)position=body.scrollTop;},{passive:true});
   const show=(open:boolean)=>{
     const visible=open&&belongs();
     const width=parseFloat(dock.style.getPropertyValue('--detail-dock-width'))||dock.getBoundingClientRect().width;
@@ -33,7 +35,9 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     }
     const changed=detail.hidden===visible;
     detail.getAnimations().forEach(a=>a.cancel());
+    if(changed&&!visible&&body.clientHeight)position=body.scrollTop;
     detail.hidden=!visible;
+    if(changed&&visible&&position)body.scrollTop=position;
     opener.setAttribute('aria-expanded',String(!detail.hidden));
     const hasDetails=Boolean(dock.querySelector('.workspace-details-pane:not([hidden])'));
     if(hasDetails&&visible&&width>0)dock.style.setProperty('--detail-dock-width',width+'px');
@@ -67,7 +71,7 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
   };
   closeIcon.onclick=()=>{show(false);dock.dispatchEvent(new Event('illustro:close-dock'));};
   detail.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&!document.querySelector(':popover-open')){
+    if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector(':popover-open')){
       event.preventDefault();event.stopPropagation();if(!options.onEscape?.())close.click();
     }
   });

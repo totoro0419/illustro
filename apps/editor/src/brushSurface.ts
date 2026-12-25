@@ -1297,11 +1297,24 @@ export class BrushSurface{
         return 'M'+start.x+' '+start.y+'L'+end.x+' '+end.y;
       }).join(' '):points.map(({x,y},i)=>(i?'L':'M')+x+' '+y).join(' ')+(gesture.pointEdit.closed===false?'':' Z');
       const links=gesture.pointEdit.links;
-      const leaders=links&&!geometry&&!this.touchOutline?links.map((p,i)=>{
-        const q=v.screen(moving?{x:p.x+last.x-first.x,y:p.y+last.y-first.y}:p),d=points[i]!;
-        return 'M'+q.x+' '+q.y+'L'+d.x+' '+d.y;
-      }).join(' '):'';
-      path.setAttribute('d',outline+leaders);
+      const corners=links?.map(p=>v.screen(moving?{x:p.x+last.x-first.x,y:p.y+last.y-first.y}:p));
+      const leaders=corners?.map((q,i)=>'M'+q.x+' '+q.y+'L'+points[i]!.x+' '+points[i]!.y).join(' ')??'';
+      let guide='';
+      if(corners&&points[4]){
+        const a=corners[0]!,b=corners[2]!,x=(a.x+b.x)/2,y=(a.y+b.y)/2,rot=points[4];
+        const mids=points.slice(0,4).map((p,i)=>({x:(p.x+points[(i+1)%4]!.x)/2,y:(p.y+points[(i+1)%4]!.y)/2}));
+        const dist=(p:Point)=>Math.hypot(p.x-rot.x,p.y-rot.y);
+        const near=mids.reduce((u,v)=>dist(u)<dist(v)?u:v);
+        guide='M'+near.x+' '+near.y+'L'+rot.x+' '+rot.y+'M'+(x-5)+' '+y+'h10M'+x+' '+(y-5)+'v10';
+        if(corners.some((q,i)=>Math.hypot(q.x-points[i]!.x,q.y-points[i]!.y)>1)){
+          guide+='M'+corners.map(p=>p.x+' '+p.y).join('L')+'Z';
+        }
+        if(handle!==null&&handle>=0){
+          const p=points[handle]!;
+          if(p)guide+='M'+(p.x-18)+' '+p.y+'a18 18 0 1 0 36 0a18 18 0 1 0 -36 0';
+        }
+      }
+      path.setAttribute('d',outline+leaders+guide);
       path.setAttribute('fill',gesture.pointEdit.closed===false?'none':'rgba(60,180,220,.12)');
       path.setAttribute('stroke','#43bfea');
       path.setAttribute('stroke-width','2');

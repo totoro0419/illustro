@@ -40,7 +40,7 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   }
   const status=document.createElement('output');status.setAttribute('role','status');
   let session:Session|null=null,step=newEffect('brightness'),version=0;
-  let timer=0;
+  let timer=0,opening=false;
   const draft=editSession(panel,async()=>{
     if(!session)return;
     const current=session;
@@ -50,7 +50,7 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   },status,()=>discard(),()=>kind.selectedOptions[0]!.text+'の調整',()=>{
     panel.open=true;fields.scrollIntoView({block:'nearest'});kind.focus();
   });
-  function discard(){session?.display(null);draft.cancel();session=null;fields.hidden=true;invalidate();}
+  function discard(){opening=false;session?.display(null);draft.cancel();session=null;fields.hidden=true;invalidate();}
   function invalidate(changed=true){
     version++;comparison.hidden=true;clearTimeout(timer);
     if(session){
@@ -72,7 +72,8 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   async function start(edit:boolean,initialKind?:LayerAdjustment['kind']){
     if(draft.dirty()){status.textContent='現在の調整を適用または破棄してください。';return;}
     discard();
-    const ticket=++version,opened=await open(edit);
+    opening=true;const ticket=++version;
+    const opened=await open(edit).finally(()=>{if(ticket===version)opening=false;});
     if(ticket!==version)return;
     session=opened;
     const saved=opened.initial??null;
@@ -93,7 +94,9 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   async function compare(){
     const ticket=++version,values=options();
     status.textContent='比較画像を作っています。';
-    const [a,b]=await session!.preview(...values);
+    const result=await session!.preview(...values).catch(error=>{if(ticket===version)throw error;return null;});
+    if(!result)return;
+    const [a,b]=result;
     if(ticket!==version)return;
     session?.display(b);paintPreview(before,a.data,a.width,a.height);paintPreview(after,b.data,b.width,b.height);comparison.hidden=false;
     status.textContent='選んだ範囲と強さを反映した比較です。';
@@ -102,7 +105,7 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   actions.append(button('前後を比較',compare,status),initial);
   panel.addEventListener('toggle',()=>{if(!panel.open&&!draft.dirty())discard();});
   document.addEventListener('click',event=>{
-    if(session&&!draft.dirty()&&event.target instanceof Element&&!panel.contains(event.target)
+    if((session||opening)&&!draft.dirty()&&event.target instanceof Element&&!panel.contains(event.target)
        &&event.target.closest('#paint,#erase,#smartFill,#selection,#shapes,#rulers,#transform,#layerPageList button,#home,[data-command],[data-action-id],#handTools button,#sheetClose,#studioDismiss,#effectsBoxBody summary'))discard();
   },true);
   fields.append(actions);

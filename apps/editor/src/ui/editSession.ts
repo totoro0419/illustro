@@ -1,5 +1,6 @@
 // A visible draft stays pending while browsing settings. Explicit apply or
 // cancel resolves it before a conflicting tool takes ownership.
+const owners=new WeakMap<()=>Promise<void>,HTMLDetailsElement>();
 let current:(()=>Promise<void>)|undefined;
 const labels=new WeakMap<()=>Promise<void>,()=>string>();
 const revisit=new WeakMap<()=>Promise<void>,()=>void>();
@@ -22,6 +23,7 @@ export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,stat
    try{await save();}
    catch(error){dirty=true;current=finish;if(discard)changed();status.textContent=error instanceof Error?error.message:String(error);throw error;}
  };
+ owners.set(finish,panel);
  if(label)labels.set(finish,label);if(back)revisit.set(finish,back);
  if(discard)previews.set(finish,discard);
  const mark=()=>{const fresh=current!==finish;dirty=true;current=finish;if(fresh&&discard)changed();};
@@ -43,17 +45,32 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
  const hint=document.createElement('button'),apply=document.createElement('button'),cancel=document.createElement('button');
  apply.type=cancel.type='button';apply.textContent='適用';cancel.textContent='破棄';
  bar.append(hint,apply,cancel);document.getElementById('canvasArea')!.append(bar);
- hint.type='button';hint.onclick=()=>{if(current)revisit.get(current)?.();};
+ hint.type='button';hint.onclick=()=>{
+   if(!current)return;
+   const owner=owners.get(current);
+   if(owner)document.dispatchEvent(new CustomEvent('illustro:resume-edit',{detail:owner}));
+   revisit.get(current)?.();
+   reflect();
+ };
  const reflect=()=>{
-   const detail=current&&labels.get(current)?.()==='階調配色'
+   const owner=current&&owners.get(current),tool=owner?.dataset.toolPanel;
+   const artwork=tool==='text'||tool==='shapes';
+   const label=current?labels.get(current)?.()??'プレビュー':'';
+   apply.textContent=artwork?(label.endsWith('更新')?'更新':'追加'):'適用';
+   const detail=current&&label==='階調配色'
      ?document.querySelector<HTMLElement>('[data-draft-footer="gradient-map"]:not([hidden])'):null;
-   const container=detail??document.getElementById('canvasArea')!;
+   const dock=document.getElementById('rightDock')!;
+   const footer=artwork&&owner?.open&&dock.classList.contains('open')&&!dock.classList.contains('dock-collapsed')&&owner.checkVisibility()?owner:null;
+   const container=detail??footer??document.getElementById('canvasArea')!;
    if(bar.parentElement!==container)container.append(bar);
+   bar.dataset.owner=tool??'';
    bar.hidden=!hasDraftPreview();
    hint.disabled=!(current&&revisit.has(current));
-   hint.textContent=current?labels.get(current)?.()??'プレビュー':'';
+   hint.textContent=label;
  };
  document.addEventListener('illustro-draft-change',reflect);
+ new MutationObserver(()=>{if(current)reflect();}).observe(document.getElementById('rightDock')!,{attributes:true,attributeFilter:['class','data-panel']});
+ document.addEventListener('toggle',e=>{if(current&&e.target===owners.get(current))reflect();},true);
  cancel.onclick=()=>{cancelDraftPreview();};
  apply.onclick=()=>{
    if(!current||finishing)return;
@@ -66,6 +83,7 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
    // Navigating back to the tool must not commit the draft or drop its handles.
    if(!target||target.closest('.workspace-details-pane:has(>.tool-options) .workspace-detail-back'))return;
    if(hasDraftPreview()){
+     if(current&&owners.get(current)?.contains(target))return;
      if(target.closest('#undo,#compactUndo,#redo,#compactRedo,#studioLayerTarget,#studioBrush,#studioDismiss,#studioBack,#colorPage,#layer,#rightDock>.workspace-tabs button,.workspace-details-pane>header button'))return;
      event.preventDefault();event.stopImmediatePropagation();
      hint.textContent='先に適用か破棄を選択';
@@ -96,10 +114,12 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
      clearTimeout(delay);clearTimeout(stall);delay=0;progress.hidden=true;
    }else if(!delay){
      delay=window.setTimeout(()=>{
+       for(const item of active)if(!item.isConnected||item.ariaBusy!=='true')active.delete(item);
+       if(!active.size){delay=0;return;}
        progress.textContent=Array.from(active).some(el=>el.id==='undo')?'履歴を反映中':'処理中';
        progress.className='studio-busy';progress.hidden=false;
        stall=window.setTimeout(()=>{progress.textContent='処理に時間がかかっています';},12000);
-     },180);
+     },360);
    }
  }).observe(document.getElementById('app')!,{subtree:true,attributes:true,attributeFilter:['aria-busy']});
 }

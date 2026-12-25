@@ -1,3 +1,4 @@
+import {numericUnit} from './numericEditing';
 import {fromHex,hex,hsvToRgb,rgbToHsv} from '../color/model';
 
 const emit=(field:HTMLInputElement,type='input')=>field.dispatchEvent(new Event(type,{bubbles:true}));
@@ -11,9 +12,17 @@ export function installSettingBindings(){
  pad.innerHTML='<header><strong id="studioNumberTitle">数値入力</strong><button type="button" data-key="cancel" aria-label="取り消す">×</button></header>'+
    '<output class="studio-number-display" aria-live="polite"></output><small class="studio-number-limits"></small>'+
    '<div class="studio-number-grid">'+['7','8','9','back','4','5','6','clear','1','2','3','plus','sign','0','.','minus'].map(k=>'<button type="button" data-key="'+k+'" aria-label="'+(names[k]??k)+'">'+(glyphs[k]??k)+'</button>').join('')+'</div>'+
-   '<output class="studio-number-error" role="status"></output><footer><button type="button" data-key="cancel">取消</button><button type="button" data-key="ok">確定</button></footer>';
+   '<output class="studio-number-error" role="status"></output><footer><button type="button" data-key="start">開始時</button><button type="button" data-key="ok">確定</button></footer>';
  document.body.append(pad);
  const display=pad.querySelector<HTMLOutputElement>('.studio-number-display')!,limits=pad.querySelector<HTMLElement>('.studio-number-limits')!,error=pad.querySelector<HTMLOutputElement>('.studio-number-error')!,title=pad.querySelector<HTMLElement>('#studioNumberTitle')!,ok=pad.querySelector<HTMLButtonElement>('[data-key=ok]')!;
+ const restore=pad.querySelector<HTMLButtonElement>('[data-key=start]')!;
+ const starts=new WeakMap<HTMLInputElement,{value:string;last:string}>();
+ let start='',unit='';
+ function remember(f:HTMLInputElement){
+   const old=starts.get(f);
+   const value=f.dataset.rangeStart??(old?.last===f.value?old.value:f.value);
+   starts.set(f,{value,last:f.value});return value;
+ }
  let field:HTMLInputElement|null=null,draft='',fresh=true,closing=false,lastScrub=-1000,host:Element|null=null;
  const stepFor=(f:HTMLInputElement,start:number)=>f.step==='any'?(f.id==='sizeNumber'?Math.max(.01,10**(Math.floor(Math.log10(Math.max(.1,Math.abs(start))))-1)):.1):Number(f.step)||1;
  function adjusted(f:HTMLInputElement,start:number,ticks:number,fine=false){
@@ -34,7 +43,10 @@ export function installSettingBindings(){
  }).filter(Boolean).join(' ')||'数値入力');
  function sync(){
    if(!field)return;
-   display.value=draft||'—';display.classList.toggle('fresh',fresh);
+   display.value=(draft||'—')+unit;
+   restore.hidden=!valid(field,start);
+   restore.disabled=start===draft;
+   restore.textContent='開始時 '+start+unit;display.classList.toggle('fresh',fresh);
    const good=valid(field,draft);ok.disabled=!good;
    error.value=good||draft===''?'':'入力できる範囲・刻みに合わせてください';
    pad.querySelector<HTMLButtonElement>('[data-key=sign]')!.disabled=field.min!==''&&Number(field.min)>=0;
@@ -60,7 +72,7 @@ export function installSettingBindings(){
    if(pad.matches(':popover-open'))pad.hidePopover();
    if(commit&&f.isConnected&&!f.disabled&&!f.readOnly){
      const next=String(Number(value));
-     if(f.value!==next){f.value=next;emit(f);f.value=next;emit(f,'change');}
+     if(f.value!==next){f.value=next;emit(f);f.value=next;emit(f,'change');starts.set(f,{value:start,last:f.value});}
    }
    closing=false;host=null;
  }
@@ -70,6 +82,8 @@ export function installSettingBindings(){
    f.inputMode='none';field=f;draft=f.value;fresh=true;
    f.classList.add('studio-number-active');f.setAttribute('aria-expanded','true');
    title.textContent=label(f);
+   start=remember(f);
+   unit=f.dataset.unit||f.closest('.workspace-range')?.querySelector<HTMLInputElement>('input[type=range]')?.dataset.unit||numericUnit(title.textContent);
    limits.textContent=(f.min!==''||f.max!==''?'範囲 '+(f.min||'制限なし')+' ～ '+(f.max||'制限なし')+'　':'')+(f.step==='any'?'自由入力':'刻み '+(f.step||'1'));
    host=f.closest('dialog[open], [popover]:popover-open')??document.body;
    if(pad.parentElement!==host)host.append(pad);
@@ -78,6 +92,7 @@ export function installSettingBindings(){
  }
  function key(k:string,coarse=false,fine=false){
    if(!field)return;
+   if(k==='start'){draft=start;fresh=true;sync();return;}
    if(k==='cancel'){close(false);return;}if(k==='ok'){close(true);return;}
    if(k==='plus'||k==='minus'){
      draft=adjusted(field,Number(draft)||0,(k==='plus'?1:-1)*(coarse?10:1),fine);fresh=false;
@@ -114,7 +129,7 @@ export function installSettingBindings(){
  }if(field&&(!field.isConnected||field.disabled||!field.checkVisibility()))close(false);}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['type','inputmode','disabled','hidden']});
  // Touch and pen never focus the native input; keyboard traversal goes straight to the pad.
  document.addEventListener('focusin',e=>{const f=number(e.target);if(f&&!closing)open(f);},true);
- document.addEventListener('keydown',e=>{
+ window.addEventListener('keydown',e=>{
    if(e.isComposing)return;
    if(!field){const f=number(e.target);if(f&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open(f);}return;}
    const k=e.key;
@@ -131,13 +146,16 @@ export function installSettingBindings(){
    if(!d.moved){if(!cancel&&f.isConnected&&!f.disabled)open(f);return;}
    lastScrub=performance.now();
    if(cancel){f.value=d.original;emit(f);}
-   else if(d.value!==d.original&&f.isConnected&&!f.disabled){f.value=d.value;emit(f,'change');}
+   else if(d.value!==d.original&&f.isConnected&&!f.disabled){f.value=d.value;emit(f,'change');const state=starts.get(f);if(state)state.last=f.value;}
    f.classList.remove('scrubbing');
  }
  document.addEventListener('pointerdown',e=>{
-   if(field&&e.target instanceof Node&&!pad.contains(e.target)&&e.target!==field)close(false);
+   if(field&&e.target instanceof Node&&!pad.contains(e.target)&&e.target!==field){
+     close(false);
+     if(e.target instanceof Element&&e.target.closest('#canvasArea')){e.preventDefault();e.stopImmediatePropagation();return;}
+   }
    const f=number(e.target);if(!f||drag||!e.isPrimary||e.button)return;
-   e.preventDefault();prepare(f);
+   e.preventDefault();prepare(f);remember(f);
    drag={field:f,id:e.pointerId,x:e.clientX,start:Number.isFinite(f.valueAsNumber)?f.valueAsNumber:0,original:f.value,value:f.value,moved:false};
    try{f.setPointerCapture(e.pointerId);}catch{/* detached target */}
  },true);

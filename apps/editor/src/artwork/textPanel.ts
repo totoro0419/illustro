@@ -1,3 +1,4 @@
+import {editSession} from '../ui/editSession';
 import {toolDetails} from '../ui/toolDetails';
 import {disclosure} from '../ui/progressive';
 import {toolConfirmation} from '../ui/toolConfirmation';
@@ -193,7 +194,7 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
     const range=selectedTextRange();
     const next=applyTextSelectionStyle(text.value,styleRanges,range.start,range.end,patch,clear);
     if(next.length>text.value.length)throw Error('部分書式が多すぎます。近くの同じ書式をまとめてください。');
-    styleRanges=next;
+    styleRanges=next;changed();
     embed.disabled=!fontId&&!styleRanges.some(range=>range.fontAsset);
     if(embed.disabled)embed.checked=false;
     partialMessage.textContent=clear?'選択部分の個別書式を解除しました。':'選択部分の書式を変更しました。';
@@ -217,15 +218,38 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
     if(!selected)return;
     try{
       const asset=await importFont(selected);
-      fontId=asset.id;embed.checked=false;await refreshFonts();schedulePreview();
+      fontId=asset.id;embed.checked=false;await refreshFonts();changed();schedulePreview();
       status.textContent='フォントをこの端末の素材庫へ読み込みました。';
       await inspectFont();
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
   };
+  let owner:ReturnType<typeof api.context>,baseline='';
+  const fingerprint=()=>{try{return JSON.stringify(draft());}catch{return '';}};
+  const remember=()=>{owner=api.context();baseline=fingerprint();};
+  const session=editSession(panel,async()=>{
+    if(composing)throw Error('変換中の文字を確定してください。');
+    if(!text.value.trim())throw Error('文字を入力してください。');
+    const now=api.context();
+    if(!now||now.drawing!==owner?.drawing||now.selected.id!==(editing??owner.selected.id))
+      throw Error('描画先が変わりました。元のレイヤーを選んでください。');
+    await api.save(draft(),'文字',editing);
+    editing=api.context()?.selected.id;remember();syncTarget();
+  },status,()=>discard(),()=>editing?'文字の更新':'文字の追加',()=>{panel.open=true;text.focus();});
+  function discard(){
+    session.cancel();reset();remember();syncTarget();
+  }
+  function changed(){
+    if(!initialized)return;
+    if(!owner)owner=api.context();
+    const state=fingerprint();
+    if((!editing&&!text.value.trim())||(state&&state===baseline))session.cancel();
+    else session.mark();
+    syncTarget();
+  }
   actions.append(
-    button('新しい文字',async()=>{reset();await refreshFonts();text.focus();},status),
+    button('新しい文字',async()=>{if(session.dirty())return;reset();remember();await refreshFonts();text.focus();},status),
     button('選んだ文字を編集',async()=>{
-      const current=selectedText();editing=current.id;initialized=true;write(current.content);
+      if(session.dirty())return;const current=selectedText();editing=current.id;initialized=true;write(current.content);remember();
       status.textContent=current.name+'を編集します。';await refreshFonts();await inspectFont();schedulePreview();
     },status),
     button('キャンバスで配置を指定',()=>{
@@ -234,18 +258,12 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
       status.textContent='文字を置く場所をタップしてください。';
       locate(context.drawing,points=>{
         const point=editedTransform?mapArtworkPoint(points[0]!,inverseArtworkAffine(editedTransform)):points[0]!;
-        x.value=String(point.x);y.value=String(point.y);void refresh();
+        x.value=String(point.x);y.value=String(point.y);changed();void refresh();
       });
     },status),
     button('フォントを読み込む',()=>file.click(),status),
-    toolConfirmation(button('文字を適用',async()=>{
-      if(composing)throw Error('変換中の文字を確定してください。');
-      if(!text.value.trim())throw Error('文字を入力してください。');
-      await api.save(draft(),'文字',editing);editing=api.context()?.selected.id;syncTarget();status.textContent='文字レイヤーに保存しました。';
-    },status),'apply'),
-    toolConfirmation(button('文字の変更を取り消す',()=>{
-      reset();preview.hidden=true;status.textContent='候補を取り消しました。';panel.open=false;
-    },status),'cancel'),
+    toolConfirmation(button('文字を適用',()=>session.finish(),status),'apply'),
+    toolConfirmation(button('文字の変更を取り消す',()=>discard(),status),'cancel'),
     button('文字の輪郭をパスへ変換',async()=>{
       const current=selectedText(),outline=await outlineText(current.content);
       await show(current.content,originalPreview);
@@ -274,7 +292,7 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
   if(outlineButton)outlineButton.before(outlineHint);
   panel.ontoggle=()=>{
     if(!panel.open)return;
-    if(!initialized&&api.context())reset();
+    if(api.context()&&(!initialized||(!session.dirty()&&(owner?.drawing!==api.context()?.drawing||editing&&editing!==api.context()?.selected.id)))){reset();remember();}
     void refreshFonts().catch(error=>{status.textContent=error instanceof Error?error.message:String(error);});
   };
   panel.append(title,controls,compatibility,actions,file,overflowWarning,originalPreview,preview,previewCaption,missing,status);host.append(panel);
@@ -288,6 +306,9 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
     edit!.hidden=layer?.content?.kind!=='text';
     edit!.textContent='編集 · '+(layer?.name??'');
     create!.hidden=edit!.hidden&&!editing;
+    apply!.hidden=cancel!.hidden=true;
+    (edit as HTMLButtonElement).disabled=(create as HTMLButtonElement).disabled=session.dirty();
+    edit!.ariaPressed=String(!!editing);create!.ariaPressed=String(!editing);
     apply!.textContent=editing?'更新':'追加';
     (apply as HTMLButtonElement).disabled=!text.value.trim()||!!editing&&layer?.id!==editing;
   }
@@ -297,7 +318,10 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
     syncTarget();
     if(!edit!.hidden)(edit as HTMLButtonElement).click();
   });
-  text.addEventListener('input',syncTarget);
+  for(const root of [controls,more.body]){
+    root.addEventListener('input',changed);root.addEventListener('change',changed);
+  }
+  document.addEventListener('illustro-draft-change',()=>{if(panel.open)syncTarget();});
   const footer=document.createElement('div');footer.className='text-apply';footer.append(cancel!,apply!);
   panel.append(footer);
   more.bar.prepend(create!,edit!);

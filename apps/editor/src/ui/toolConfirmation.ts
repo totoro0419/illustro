@@ -29,7 +29,11 @@ export function installToolConfirmation(context:HTMLElement,app:HTMLElement,acti
       const candidates=panel?[...panel.querySelectorAll<HTMLButtonElement>('[data-tool-confirm="'+entry.action+'"]')]
         .filter(button=>canUse(button,panel)):[];
       entry.target=candidates.sort((a,b)=>Number(b.dataset.toolConfirmPriority)-Number(a.dataset.toolConfirmPriority))[0]??null;
-      entry.button.disabled=!entry.target;
+      entry.button.disabled=entry.button.hidden=!entry.target;
+      if(entry.target){
+        const name=entry.target.ariaLabel||entry.target.textContent||'';
+        if(entry.button.textContent!==name)entry.button.textContent=name;
+      }
       hasAction||=!!entry.target;
     }
     footer.hidden=!hasAction;

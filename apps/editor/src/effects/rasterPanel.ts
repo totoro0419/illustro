@@ -143,6 +143,7 @@ function fieldVisible(kind:RasterEffect,i:number,v:readonly number[]){
   return true;
 }
 export function installRasterEffects(host:HTMLElement,api:{
+  target?:()=>()=>boolean;
   point?:(event:PointerEvent)=>{x:number;y:number}|null;
   asAdjustment:(step:EffectStep)=>Promise<void>;
   preview:(image:ImageData|null)=>void;
@@ -190,6 +191,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       api.preview(new ImageData(new Uint8ClampedArray(result.pixels.buffer as ArrayBuffer,result.pixels.byteOffset,result.pixels.length),width,height));
     }
   };
+  let stillCurrent:(()=>boolean)|undefined;
   let steps:EffectStep[]=[],selected=0,session:EffectCapture|null=null;
   let previous:{steps:EffectStep[];selected:number;session:EffectCapture|null}|null=null;
   const remember=()=>{previous={steps:[...steps],selected,session};};
@@ -229,18 +231,18 @@ export function installRasterEffects(host:HTMLElement,api:{
       const ready=await calculate();if(!ready)throw Error('効果の計算を中止しました。');
       await ready.capture.apply(ready.pixels,[...steps],backup);
       gallery.remember(steps.filter(s=>s.enabled&&s.strength>0).map(s=>s.kind));
-      previous=null;restore.hidden=true;
+      stillCurrent=undefined;previous=null;restore.hidden=true;
       renderer.release();prefix=null;cached=null;session=null;clearResult();api.preview(null);cancel.disabled=true;
       status.textContent='レイヤーに反映しました。取り消しや設定の再編集ができます。';
     }finally{applying=false;}
-  },status,()=>invalidate(false),()=>steps[selected]?rasterEffects[steps[selected]!.kind].label:'フィルター',()=>{panel.open=true;details.show(true);});
+  },status,()=>{session=null;invalidate(false);},()=>steps[selected]?rasterEffects[steps[selected]!.kind].label:'フィルター',()=>{panel.open=true;details.show(true);});
   function invalidate(dirty=true){
     running?.abort();running=null;clearResult();clearTimeout(timer);
     const ticket=++revision;
     if(!dirty||!panel.open||applying||!steps.some(step=>step.enabled&&step.strength>0)){
-      renderer.release();prefix=null;cached=null;draft.cancel();api.preview(null);cancel.disabled=true;return;
+      stillCurrent=undefined;renderer.release();prefix=null;cached=null;draft.cancel();api.preview(null);cancel.disabled=true;return;
     }
-    cancel.disabled=false;
+    cancel.disabled=false;stillCurrent??=api.target?.();
     draft.mark();
     timer=window.setTimeout(async()=>{
       try{
@@ -430,6 +432,7 @@ export function installRasterEffects(host:HTMLElement,api:{
   }
   async function compute(){
     if(running)return null;
+    if(stillCurrent&&!stillCurrent())throw Error('効果の対象が変わりました。元のレイヤーに戻るか破棄してください。');
     if(!steps.some(step=>step.enabled&&step.strength>0))throw Error('少なくとも1つの効果を有効にしてください。');
     if(steps.some(step=>step.enabled&&step.strength>0&&(step.kind==='lut'||step.kind==='displace')&&!step.resource))
       throw Error('LUTや変位の参照ファイルを選んでください。');
@@ -476,7 +479,8 @@ export function installRasterEffects(host:HTMLElement,api:{
   const fresh=button('すべて置き換える',()=>{more.open=false;showList('fresh');},status);
   const edit=button('保存した設定を開く',async()=>{
     if(applying||running)return;
-    const capture=await api.capture(true);
+    const ticket=revision,capture=await api.capture(true);
+    if(ticket!==revision||!panel.open||!capture.valid())return;
     remember();more.open=false;session=capture;steps=[...capture.steps];selected=0;invalidate(false);refresh();
     status.textContent=capture.name+'の効果設定を開きました。';
   },status);
@@ -566,6 +570,7 @@ export function installRasterEffects(host:HTMLElement,api:{
   host.append(panel);refresh();
   return {open:(kind?:RasterEffect)=>{
     panel.open=true;
+    if(draft.dirty()){details.show(true);return;}
     if(!kind)return;
     intent='replace';choose.value=kind;
     choose.dispatchEvent(new Event('change',{bubbles:true}));

@@ -1,3 +1,4 @@
+import {numericUnit} from './numericEditing';
 import {installSettingBindings} from './settingBindings';
 import {blendArtworkPixel} from '@illustro/brush-rt';
 import {LAYER_BLEND_MODES} from '@illustro/core';
@@ -261,7 +262,9 @@ function bindRange(range: HTMLInputElement) {
   const caption = implicit ? document.createElement('label') : parent.querySelector('label') ?? document.createElement('label');
   const name = (implicit ? labelText.map(node => node.textContent).join('').trim() : caption.textContent?.trim())
     || range.getAttribute('aria-label') || '数値';
-  caption.textContent = name;
+  const suffix=numericUnit(name);
+  if(!range.dataset.unit&&suffix)range.dataset.unit=suffix;
+  caption.textContent = suffix?name.replace('（'+suffix+'）','').replace('('+suffix+')',''):name;
   range.id ||= 'workspace-slider-' + ++nextRange;
   caption.htmlFor = range.id;
 
@@ -330,6 +333,8 @@ function bindRange(range: HTMLInputElement) {
     return button;
   });
   const sync = () => {
+    const min=Number(range.min||0),max=Number(range.max||100);
+    range.style.setProperty('--amount',100*(range.valueAsNumber-min)/(max-min||1)+'%');
     if (!existing) {
       if (number.min !== range.min) number.min = range.min;
       if (number.max !== range.max) number.max = range.max;
@@ -353,6 +358,8 @@ function bindRange(range: HTMLInputElement) {
       number.value = range.value;
     };
     number.addEventListener('blur', sync);
+  }
+  {
     const property = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!;
     Object.defineProperty(range, 'value', {
       configurable: true,
@@ -374,11 +381,12 @@ function bindRange(range: HTMLInputElement) {
   const reflectStart=()=>{
     const unit=range.dataset.unit??'';
     if(!initial)initial=range.value;
+    number.dataset.rangeStart=initial;
     number.title=(range.min||'0')+unit+' 〜 '+(range.max||'100')+unit;
     reset.textContent='開始時 '+initial+unit;
     reset.hidden=range.value===initial||!row.matches(':focus-within');
   };
-  reset.onclick=()=>{range.value=initial;commitRange();number.focus();reflectStart();};
+  reset.onclick=()=>{range.value=initial;commitRange();range.focus();reflectStart();};
   row.addEventListener('focusin',reflectStart);
   row.addEventListener('focusout',()=>requestAnimationFrame(()=>{if(!row.matches(':focus-within'))reset.hidden=true;}));
   range.addEventListener('pointerdown',()=>{
@@ -392,11 +400,11 @@ function bindRange(range: HTMLInputElement) {
     dragStart='';
   };
   range.addEventListener('pointercancel',()=>end(true));
-  range.addEventListener('pointerup',()=>end(false));
+  range.addEventListener('pointerup',()=>{end(false);reflectStart();});
   range.addEventListener('lostpointercapture',()=>end(false));
   range.addEventListener('input',()=>{sync();if(!dragStart)reflectStart();});
   range.addEventListener('change',reflectStart);
-  range.addEventListener('studio-reset-values',()=>{initial='';reset.hidden=true;});
+  range.addEventListener('studio-reset-values',()=>{initial='';delete number.dataset.rangeStart;reset.hidden=true;});
   new MutationObserver(sync).observe(range, {attributes: true, attributeFilter: ['min', 'max', 'step', 'disabled', 'value']});
   sync();
 }
