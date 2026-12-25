@@ -3,18 +3,18 @@ import {icon,type IconName} from './icons';
 // Explicit semantic mapping: keep the existing handlers and accessible names.
 // Ambiguous operations retain their text; only well-known toolbar actions may be icon-only.
 const ids:Record<string,IconName>={
- duplicateLayer:'copy',mergeLayerDown:'merge',mergeVisibleLayers:'merge',flattenLayerCopy:'copy',
+ duplicateLayer:'duplicate',mergeLayerDown:'merge',mergeVisibleLayers:'merge',flattenLayerCopy:'copy',
  deleteLayer:'trash',layerDestination:'move',moveLayerUp:'moveUp',moveLayerDown:'moveDown',
  layerBatchShow:'eye',layerBatchHide:'eyeOff',layerBatchLock:'lock',layerBatchUnlock:'unlock',
  layerBatchMerge:'merge',layerBatchDelete:'trash',layerBatchDestination:'move',layerBatchGroup:'group',
  layerBatchUp:'moveUp',layerBatchDown:'moveDown',layerGroupSelected:'group',layerClipping:'clip',
- layerAlphaLock:'lock',layerFullLock:'lock',layerContentLock:'lock',layerPositionLock:'lock',
- layerSoloToggle:'eye',layerBatchToggle:'selection',pickLayerOnCanvas:'selection',
+ layerAlphaLock:'alphaLock',layerFullLock:'lock',layerContentLock:'lock',layerPositionLock:'lock',
+ layerSoloToggle:'eye',layerBatchToggle:'selection',pickLayerOnCanvas:'pick',
  pixelMaskAdd:'mask',maskPathEdit:'brush',maskPointEdit:'move',maskInspectOnly:'eye',
  maskInspectRed:'eye',vectorMaskFromSelection:'mask',vectorMaskApply:'check',vectorMaskRemove:'trash',
  layerCompSave:'save',layerCompCompare:'compare',layerCompApply:'check',layerCompUpdate:'recover',layerCompDelete:'trash',
  brushDuplicate:'copy',brushRename:'rename',brushSave:'save',brushDelete:'trash',
- brushImport:'open',brushExport:'export',brushReset:'undo',brushCurveAdd:'plus',brushCurveDelete:'minus',
+ brushImport:'open',brushExport:'export',brushCurveAdd:'plus',brushCurveDelete:'minus',
  selectionStart:'selectRectangle',selectionClear:'close',c06CopySelection:'copy',c06CutSelection:'cut',
  c06Paste:'paste',c06PasteSelection:'paste',openArtworkHistory:'history',documentInfoOpen:'document',
  cropStart:'selectRectangle',canvasResizeStart:'transform',imageResizeStart:'transform',
@@ -23,7 +23,7 @@ const ids:Record<string,IconName>={
  shortcutCapture:'settings',studioCornerReset:'recover',
 };
 const labels:Record<string,IconName>={
- '追加':'plus','削除':'trash','複製':'copy','コピー':'copy','切り取り':'cut','貼り付け':'paste',
+ '追加':'plus','削除':'trash','複製':'duplicate','コピー':'copy','切り取り':'cut','貼り付け':'paste',
  '結合':'merge','下へ結合':'merge','表示中を結合':'merge','統合コピー':'copy',
  '一つ上へ':'moveUp','一つ下へ':'moveDown','上へ':'moveUp','下へ':'moveDown','移動':'move',
  '変形':'transform','左右反転':'flipH','上下反転':'flipV','回転を戻す':'rotate',

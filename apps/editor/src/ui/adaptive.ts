@@ -22,7 +22,10 @@ export function installAdaptive(shell:ShellControl){
  },true);
  document.addEventListener('pointerdown',e=>{
    if(!rail.classList.contains('revealed'))return;
-   if(!e.composedPath().includes(rail)&&!e.composedPath().includes(tools))setOpen(false);
+   if(!e.composedPath().includes(rail)&&!e.composedPath().includes(tools)){
+     setOpen(false);
+     if((e.target as Element).closest('.surface')){e.preventDefault();e.stopImmediatePropagation();}
+   }
  },true);
  document.addEventListener('keydown',e=>{
    if(e.key==='Escape'&&rail.classList.contains('revealed')){setOpen(false);tools.focus();}
@@ -44,7 +47,7 @@ export function installAdaptive(shell:ShellControl){
  const sample=document.createElementNS('http://www.w3.org/2000/svg','svg');
  sample.setAttribute('viewBox','0 0 24 24');sample.setAttribute('aria-hidden','true');
  sample.classList.add('presetSample');
- sample.innerHTML='<path fill="currentColor" d="M2 8Q20 -2 21 5C23 10 8 13 7 16Q13 14 22 15Q14 16 6 21C2 23 0 18 3 15C6 12 18 7 17 6Q13 5 2 8Z"/>';
+ sample.innerHTML=icon('presets').replace(/^<svg[^>]*>|<\/svg>$/g,'');
  get('studioBrush').append(sample);
  const slots=['studioBrush','studioColor','studioLayerTarget'].map(id=>{
    const item=get(id),mark=document.createComment(id);
@@ -57,11 +60,13 @@ export function installAdaptive(shell:ShellControl){
  close.onclick=()=>shell.close(false);
  dock.prepend(grip,close);
  get('canvasArea').addEventListener('pointerdown',e=>{
-   if(phone.matches&&dock.classList.contains('open')&&(e.target as Element).closest('.surface'))shell.close(false);
+   if(phone.matches&&dock.classList.contains('open')&&(e.target as Element).closest('.surface')){
+     shell.close(false);e.preventDefault();e.stopImmediatePropagation();
+   }
  },true);
  for(const [id,panel] of [['studioLayerTarget','layers'],['studioBrush','brushBox'],['studioColor','colorBox']] as const){
    get(id).addEventListener('click',e=>{
-     if(get('pageIndex').hidden&&dock.classList.contains('open')&&dock.dataset.panel===panel&&!dock.classList.contains('with-workspace-details')){
+     if(dock.classList.contains('open')&&dock.dataset.panel===panel){
        e.stopImmediatePropagation();shell.close(false);
      }
    },true);
@@ -90,20 +95,16 @@ export function installAdaptive(shell:ShellControl){
    for(const {item,mark} of slots)if(phone.matches)bar.append(item);else mark.after(item);
  };
  phone.addEventListener('change',layout);layout();
- const extras=document.createElement('div');extras.id='toolExtras';
- rail.append(extras);
- for(const [id,label] of [['trail','配色を拾う'],['straight','直線']] as const){
-   const b=document.createElement('button');b.type='button';b.innerHTML=icon(id==='trail'?'color':'guide')+'<span>'+label+'</span>';
-   b.onclick=()=>document.querySelector<HTMLButtonElement>('#studioContext [data-command="'+id+'"]')?.click();
-   extras.append(b);
- }
-
+ const heading=document.createElement('strong');heading.className='toolHeading';rail.prepend(heading);
+ const other=get('allFeatures');other.ariaLabel=other.title='その他';
+ const caption=other.querySelector('span');if(caption)caption.textContent='その他';
+ document.addEventListener('show-history',()=>shell.openBox('historyBox'));
  const update=(tool:string)=>{
    const active=get(tool)??rail.querySelector<HTMLButtonElement>('.tool-button[aria-pressed=true]');
    const label=active?.title||active?.ariaLabel||'道具';
    tools.title=tools.ariaLabel='道具一覧・'+label;
    tools.innerHTML=(active?.querySelector('svg')?.outerHTML??icon('all'))+'<i></i>';
-   extras.hidden=!document.querySelector('#studioContext [data-command="trail"]');
+   heading.textContent=label;
 
    const brush=get('studioBrush');
    brush.title=brush.ariaLabel='ブラシ一覧・'+brush.textContent;

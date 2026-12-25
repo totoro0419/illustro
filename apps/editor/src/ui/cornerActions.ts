@@ -32,9 +32,12 @@ export function installCornerActions(utility:HTMLElement){
  let assignments=read();
  utility.setAttribute('aria-label','右下のクイック操作');
  const details=document.createElement('section');details.id='studioCornerSettings';details.className='ih-setting-section';
- const summary=document.createElement('h3');summary.textContent='右下の5ボタン';
- const intro=document.createElement('p');intro.textContent='左から順に機能を選択できます。割当済みの機能を選ぶと、その位置と入れ替わります。';
- const preview=document.createElement('div');preview.className='studio-corner-preview';preview.setAttribute('aria-hidden','true');
+ const summary=document.createElement('h3');summary.textContent='広い画面用の5ボタン';
+ const intro=document.createElement('p');intro.textContent='変更する位置を押してください。割当済みの機能を選ぶと、その位置と入れ替わります。';
+ const preview=document.createElement('div');preview.className='studio-corner-preview';let selected=0;
+ const history=document.createElement('div');history.className='historyFallback';
+ document.getElementById('historyBoxBody')!.prepend(history);
+ const parked=document.createElement('div');parked.hidden=true;utility.after(parked);
  const fields=document.createElement('div');fields.className='studio-corner-fields';
  const selects=defaults.map((_,i)=>{
    const row=document.createElement('label');row.textContent=(i+1)+'番目';
@@ -73,9 +76,10 @@ export function installCornerActions(utility:HTMLElement){
    for(const id of defaults){
      const original=source(id);
      if(!assignments.includes(id)){
-       view.append(original);viewCopies.get(id)!.hidden=true;
+       if(id==='undo'||id==='redo')history.append(original);
+       else if(id==='switchDrawingTool')parked.append(original);else view.append(original);viewCopies.get(id)!.hidden=true;
      }else{
-       view.append(viewCopies.get(id)!);viewCopies.get(id)!.hidden=false;
+       if(id==='flipH'||id==='flipV')view.append(viewCopies.get(id)!);
      }
    }
    utility.replaceChildren(...assignments.map((id,i)=>{
@@ -85,9 +89,11 @@ export function installCornerActions(utility:HTMLElement){
    for(const id of defaults)if(!assignments.includes(id)){
      delete source(id).dataset.cornerSlot;delete source(id).dataset.cornerAction;
    }
-   selects.forEach((s,i)=>s.value=assignments[i]!);
-   preview.replaceChildren(...assignments.map(id=>{
-     const item=document.createElement('span');
+   selects.forEach((s,i)=>{s.value=assignments[i]!;s.parentElement!.hidden=i!==selected;});
+   preview.replaceChildren(...assignments.map((id,i)=>{
+     const item=document.createElement('button');item.type='button';item.ariaPressed=String(i===selected);
+     item.title=item.ariaLabel=(i+1)+'番目 '+options.find(o=>o[0]===id)![1];
+     item.onclick=()=>{selected=i;render();selects[i]?.focus();};
      item.innerHTML=icon(options.find(o=>o[0]===id)![2]);return item;
    }));
  }

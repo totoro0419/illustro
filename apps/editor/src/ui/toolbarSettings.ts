@@ -44,6 +44,7 @@ export function installToolbarSettings():ToolbarSettingsService{
   const available=()=>new Map(buttons().map(button=>[button.id,button]));
   const visible=(id:string)=>MUST_SHOW.has(id)||!state.hidden.includes(id);
   const apply=()=>{
+    root.classList.toggle('standardOrder',!state.hidden.length&&state.order.join()===DEFAULT_TOOL_ORDER.join());
     const actual=available();
     for(const id of state.order){
       const button=actual.get(id);

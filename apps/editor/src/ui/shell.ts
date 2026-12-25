@@ -28,15 +28,15 @@ const railTools=[
   ['paint','brush','ブラシ',true],['erase','eraser','消しゴム',true],
   ['smudge','smudge','混色',true],['softBlur','softBlur','ぼかし',true],['fingerDrag','fingerDrag','指先',true],['repairInk','repairInk','修復',true],['eyedropper','eyedropper','スポイト',true],
   ['smartFill','smartFill','塗りつぶし',true],['selection','selection','選択範囲',true],
-  ['transform','transform','変形',true],['move','move','移動',true],
-  ['shapes','shape','図形',true],['rulers','ruler','定規',true],
+  ['transform','transform','移動・変形',true],['move','move','移動',true],
+  ['shapes','shape','図形・文字',true],['rulers','ruler','定規',true],
 ] as const;
 export const DEFAULT_TOOL_ORDER=railTools.map(([id])=>id);
 const boxIcons:Record<(typeof RIGHT_BOXES)[number][0],IconName>={
   'right.layers':'layers','right.color':'color','right.brush':'brush',
-  'right.inspector':'settings','right.reference':'reference','right.assets':'all',
+  'right.inspector':'inspect','right.reference':'reference','right.assets':'assets',
   'right.effects':'effects','right.navigator':'zoom','right.history':'history',
-  'right.automation':'settings','right.document':'document','right.workspace':'workspace',
+  'right.automation':'automation','right.document':'document','right.workspace':'workspace',
 };
 const categoryIcons:readonly IconName[]=[
   'brush','smartFill','transform','shape','guide','layers',

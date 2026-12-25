@@ -9,3 +9,28 @@ body #app .locationHint{outline:3px solid #c93847!important;outline-offset:-3px}
  body.studio #app .topbar #fileActionsOpen #studioSave{grid-column:1;min-width:max-content}
  body.studio #app .topbar #fileActionsOpen{min-width:66px}
 }
+.toolHeading,body.studio #app #toolShelf.standardOrder>#move,body.studio #app #studioDismiss,body.studio #app #rightDock.open:not(.dock-collapsed) #close,body.studio #app #rightDock #dockCompactToggle{display:none!important}
+body.studio #app #toolShelf.revealed .toolHeading{display:block!important;grid-column:1/-1;padding:2px 14px;font-size:13px}
+body.studio #app #handTools i{border:5px solid transparent;border-top-color:currentColor;bottom:5%;right:7%}
+body.studio #app #handBar button[aria-expanded=true]{box-shadow:inset 0 -2px var(--a-accent)}
+body.studio #app #toolShelf.revealed button[aria-pressed=true],.studio-corner-preview button[aria-pressed=true]{background:var(--a-accent-soft);color:var(--a-focus)}
+body.studio #app #toolShelf.revealed button[hidden],body.studio #app #toolShelf.revealed.standardOrder>#move{display:none!important}
+body.studio #app #rightDock.with-workspace-details #sheetClose{display:none}
+body.studio #app #rightDock.with-workspace-details .workspace-detail-close{display:grid}
+@media(min-width:680px) and (min-height:501px){
+ body.studio #app #rightDock.open:not(.with-workspace-details,.dock-collapsed) #sheetClose{display:grid;place-items:center;position:absolute;right:4px;top:0;width:36px;height:36px;z-index:5;background:var(--a-surface)}
+ body.studio #app #rightDock.open:not(.with-workspace-details,.dock-collapsed) :is(#workspace,#layerPage){padding-top:36px}
+}
+.settingsIndex{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+.settingsIndex button,.studio-corner-preview button{min-height:42px;border:0;background:transparent}
+.studio-corner-preview button{flex:1;min-width:0}
+.historyFallback:empty{display:none}
+.historyFallback{display:flex;position:sticky;top:0;z-index:2;background:var(--a-surface)}
+.historyFallback button{min-height:44px;flex:1}
+body.studio #app .workspace-range:not(:focus-within) :is(.workspace-range-minus,.workspace-range-plus){visibility:hidden}
+body.studio #app .workspace-range .startValue{font-size:12px;min-height:32px;grid-column:1/-1}
+@media(max-width:679px),(max-height:500px){
+ body.studio #app #rightDock:has(.tuning){background:transparent;box-shadow:none}
+ body.studio #app #rightDock .tuning{background:var(--a-surface);position:relative;z-index:4}
+ body.studio #app #rightDock:has(.tuning) .workspace-range:not(.tuning){opacity:.12}
+}

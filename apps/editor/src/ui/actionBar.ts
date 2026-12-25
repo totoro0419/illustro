@@ -56,9 +56,20 @@ export function installActionBar(shell:ShellControl,api:{
  new MutationObserver(syncScreen).observe(fullscreen,{childList:true});
  el('navigatorBoxBody').querySelector('.box-actions')?.append(toggleScreen);
  const settings=button('設定','settings',()=>{
-   const global=el('ihNavSettings');
-   if(global)global.click();else shell.openBox('workspaceBox');
+   shell.openBox('workspaceBox');
+   settingsIndex.scrollIntoView({block:'start'});
  });settings.id='studioSettings';
+ const settingsIndex=document.createElement('nav');settingsIndex.className='settingsIndex';
+ el('workspaceBoxBody').prepend(settingsIndex);
+ for(const [name,selector] of [['指・ペン','#studioInput'],['利き手と配置','.c04-workspace-settings'],['よく使う操作','#studioCornerSettings'],['キー','#shortcutCommand'],['表示・通知','#ihColorSettings'],['言語と作品管理','#ihLanguageSettings']] as const){
+   const b=document.createElement('button');b.type='button';b.textContent=name;
+   b.onclick=()=>{
+     const section=document.querySelector<HTMLElement>(selector);if(!section)return;
+     if(section.closest('.ih-screen'))el('ihNavSettings').click();
+     for(let n:HTMLElement|null=section;n;n=n.parentElement)if(n instanceof HTMLDetailsElement)n.open=true;
+     requestAnimationFrame(()=>section.scrollIntoView({block:'start'}));
+   };settingsIndex.append(b);
+ }
  const search=el('commandSearchOpen');
  search.innerHTML=icon('search');
  search.ariaLabel='全機能検索';search.title='機能を探す';
@@ -77,7 +88,14 @@ export function installActionBar(shell:ShellControl,api:{
  view.append(el('c04FocusToggle'));
  const navigator=button('表示の詳細設定','settings',()=>{view.hidePopover();shell.openBox('navigatorBox');});
  view.append(navigator);
- const pick=button('絵から選ぶ','pick',()=>api.run('pick'));pick.id='studioPick';
+ el('zoomIn').after(el('fitView'));
+ const pixels=document.createElement('div');pixels.className='box-actions';
+ for(const [id,name] of [['view100','画面の1px'],['actualPixels','端末の1画素']] as const){
+   const b=el(id);b.textContent=b.title=b.ariaLabel=name;pixels.append(b);
+ }
+ el('navigatorBoxBody').prepend(pixels);
+ el('samplePaint')?.after(button('配色を拾う','eyedropper',()=>api.run('trail')));
+ const pick=button('絵から層を選ぶ','pick',()=>api.run('pick'));pick.id='studioPick';
  const stroke=button('この一筆','brush',()=>api.run('stroke'));stroke.id='studioStroke';
  const color=button('色','color',()=>shell.openBox('colorBox'));
  color.querySelector('svg')?.replaceWith(Object.assign(document.createElement('i'),{className:'current-color'}));
@@ -185,7 +203,7 @@ export function installActionBar(shell:ShellControl,api:{
    context.hidden=tool==='selection'||transforming;
    if(controls.dataset.action!==tool){
      controls.dataset.action=tool;
-     const items=tool==='selection'?[]:barItems[tool]??[['配色を拾う','color','trail'],['直線','guide','straight']] as const;
+     const items=tool==='selection'?[]:barItems[tool]??[];
      const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items]:[...items];
      context.replaceChildren(...choices.map(([name,glyph,id])=>{
        const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(['clipboard','duplicateSelection','pasteSelection','clear','invert','move','transform','copySelection','cutSelection','all','undoSelection','redoSelection'].includes(id))b.dataset.iconOnly='';if(id==='straight')b.ariaPressed=String(!!s.straight);return b;

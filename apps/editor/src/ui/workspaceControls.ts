@@ -368,7 +368,34 @@ function bindRange(range: HTMLInputElement) {
     if (event.key === 'Escape' && range.id !== 'size') number.value = range.value;
     number.blur();
   });
-  range.addEventListener('input', sync);
+  let initial='',dragStart='';
+  const reset=document.createElement('button');reset.type='button';reset.className='startValue';reset.hidden=true;row.append(reset);
+  const reflectStart=()=>{
+    const unit=range.dataset.unit??'';
+    if(!initial)initial=range.value;
+    number.title=(range.min||'0')+unit+' 〜 '+(range.max||'100')+unit;
+    reset.textContent='開始時 '+initial+unit;
+    reset.hidden=range.value===initial||!row.matches(':focus-within');
+  };
+  reset.onclick=()=>{range.value=initial;commitRange();number.focus();reflectStart();};
+  row.addEventListener('focusin',reflectStart);
+  row.addEventListener('focusout',()=>requestAnimationFrame(()=>{if(!row.matches(':focus-within'))reset.hidden=true;}));
+  range.addEventListener('pointerdown',()=>{
+    if(!initial)initial=range.value;
+    dragStart=range.value;
+  },true);
+  range.addEventListener('pointermove',e=>{if(dragStart&&e.buttons)row.classList.add('tuning');});
+  const end=(cancel:boolean)=>{
+    row.classList.remove('tuning');
+    if(cancel&&dragStart){range.value=dragStart;commitRange();}
+    dragStart='';
+  };
+  range.addEventListener('pointercancel',()=>end(true));
+  range.addEventListener('pointerup',()=>end(false));
+  range.addEventListener('lostpointercapture',()=>end(false));
+  range.addEventListener('input',()=>{sync();if(!dragStart)reflectStart();});
+  range.addEventListener('change',reflectStart);
+  range.addEventListener('studio-reset-values',()=>{initial='';reset.hidden=true;});
   new MutationObserver(sync).observe(range, {attributes: true, attributeFilter: ['min', 'max', 'step', 'disabled', 'value']});
   sync();
 }

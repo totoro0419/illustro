@@ -658,7 +658,14 @@ export class BrushSurface{
     window.addEventListener('blur',()=>{this.penInViewport=false;},proximity);
     input.addEventListener('pointerdown',this.down,options);input.addEventListener('pointermove',this.move,options);input.addEventListener('pointerup',this.up,options);input.addEventListener('pointerleave',this.clearSymmetryCursor,options);input.addEventListener('pointercancel',this.cancel,options);input.addEventListener('lostpointercapture',this.cancel,options);this.requestFrame();this.onStateChanged();}
   private pointerLocation(e:PointerEvent|WheelEvent,r=this.layoutRect()):Point{return {x:e.clientX-r.left,y:e.clientY-r.top};}
+  private lastViewport?:{left:number;top:number;width:number;height:number;portrait:boolean};
   private setBackingSize(exact?:{width:number;height:number}){if(!this.view)return;const r=this.layoutRect();if(r.width<=0||r.height<=0)return;
+    const prev=this.lastViewport,portrait=innerHeight>innerWidth;
+    this.lastViewport={left:r.left,top:r.top,width:r.width,height:r.height,portrait};
+    // Keep the document under the same screen pixels during dock transitions.
+    if(prev&&portrait===prev.portrait&&document.body.classList.contains('studio')){
+      this.view.pan(prev.left-r.left+(prev.width-r.width)/2,prev.top-r.top+(prev.height-r.height)/2);
+    }
     this.view.resize(r.width,r.height);const dpr=lowLoadDisplay()?1:window.devicePixelRatio||1,estimatedW=Math.max(1,Math.round(r.width*dpr)),estimatedH=Math.max(1,Math.round(r.height*dpr));
     // Some emulated DPR browsers report CSS-sized devicePixelContentBox. If it disagrees
     // substantially with DPR scaling, preserve rendering fidelity by using the larger
