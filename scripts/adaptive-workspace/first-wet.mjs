@@ -62,7 +62,9 @@ try{
     const actual=await window.__illustroPerformance.probe().renderer.read(window.inkSurface);
     return actual.length===window.firstPixels.length&&actual.every((v,i)=>v===(painted?window.firstPixels[i]:0));
   },painted),true,'layer pixels');
+  // The revision changes on admission, before history has applied its pixels.
   const waitRevision=id=>page.waitForFunction(value=>document.querySelector('#canvas').dataset.revisionId===value&&
+    document.querySelector('#canvas').dataset.historyBusy==='false'&&
     !window.__illustroPerformance.isDrawingBusy(),id);
   await click('undo');await waitRevision(before);await verifyPixels(false);
   await click('redo');await waitRevision(revision);await verifyPixels(true);
