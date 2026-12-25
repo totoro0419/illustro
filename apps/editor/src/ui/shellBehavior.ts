@@ -182,7 +182,15 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const filters=layerMenu.querySelector<HTMLDetailsElement>('.layer-filters')!;
   const search=document.createElement('button');search.type='button';search.innerHTML=icon('search');
   search.title=search.ariaLabel='レイヤーを検索';
-  search.onclick=()=>{layerSettings.show(true);showLayerDetail(null);filters.open=true;filters.querySelector('input')?.focus();};
+  const name=byId('selectedLayerName').closest('label')!,tag=byId('selectedLayerTag').closest('label')!;
+  const exclude=byId('excludeInk').closest('label')!,container=filters.parentElement!;
+  name.firstChild!.textContent='名前 ';tag.firstChild!.textContent='色タグ ';
+  container.prepend(name,tag,exclude,filters);
+  const filterActive=()=>['layerSearch','layerTagFilter','layerKindFilter'].some(id=>byId<HTMLInputElement>(id).value);
+  const refreshFilter=()=>{filters.hidden=!filters.open&&!filterActive();};
+  filters.addEventListener('toggle',refreshFilter);
+  layerTrigger.addEventListener('click',()=>{filters.open=false;refreshFilter();});
+  search.onclick=()=>{layerSettings.show(true);showLayerDetail(null);filters.hidden=false;filters.open=true;filters.querySelector('input')?.focus();};
   const lock=document.createElement('button');lock.type='button';lock.innerHTML=icon('lock');
   lock.title=lock.ariaLabel='レイヤーのロック';
   lock.onclick=()=>page.querySelector<HTMLButtonElement>('.layer-entry:has(.layer-row[aria-pressed=true]) .layer-lock,.layer-entry:has(.layer-row[aria-selected=true]) .layer-lock')?.click();

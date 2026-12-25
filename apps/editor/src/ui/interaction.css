@@ -141,3 +141,28 @@ body #fileActions button svg{width:20px;height:20px;flex:none}
 #exportDialog #exportRun{flex:1;background:#4256c8;color:white}
 #app #studioCornerSettings .studio-corner-preview{display:flex;gap:2px}
 #app #studioCornerSettings .studio-corner-preview button{min-width:0;min-height:44px;flex:1}
+body.studio .layer-blend-dialog .blend-editor-fields{display:block;min-height:0;width:100%;min-width:0;overflow:auto;overscroll-behavior:contain;flex:1;font-size:14px}
+body.studio .layer-blend-dialog .blend-editor-fields summary{padding-block:12px}
+body.studio .layer-blend-dialog .blend-editor-fields :is(input,canvas,select){max-width:100%}
+body.studio #app #rightDock .blendChoices>button{width:100%;min-height:48px;max-width:none;padding:6px 10px;gap:12px;white-space:normal;text-align:left;justify-content:flex-start;font-size:14px}
+body.studio .layer-blend-dialog .blendChoices canvas{flex:0 0 54px;width:54px;height:31px}
+body.studio .layer-blend-dialog form{width:100%;min-height:0}
+body.studio #app #rightDock #previousBrush canvas{width:56px;height:20px;object-fit:contain}
+body.studio #app #rightDock #previousBrush{max-width:56%;gap:5px}
+body.studio #app #rightDock [data-transform-active]>.transform-subject{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px;padding:8px 0}
+body.studio #app #rightDock [data-transform-active]>select[aria-label="変形する対象"]+.workspace-choice{display:none!important}
+#app #rightDock .fx-fine,#app #rightDock .fx-pair{grid-column:1/-1;min-width:0;padding:4px;border:0;border-top:1px solid #dce3ef}
+#app #rightDock .fx-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#app #rightDock .fx-fine summary{padding:12px 2px}
+#app [data-tool-panel=transform]>output:empty{display:none}
+@media(min-width:680px) and (max-height:500px){
+ body.studio #app .topbar #fileActionsOpen{display:grid;grid-template-columns:auto minmax(0,1fr);max-width:180px;justify-content:flex-start}
+ body.studio #app .topbar #fileActionsOpen :is(span,small){grid-column:2;justify-self:start}
+}
+
+#app #rightDock [data-draft-footer] > #draftChoice:not([hidden]) {
+  position:sticky;inset:auto;bottom:0;transform:none;flex-shrink:0;
+  justify-content:flex-end;width:100%;max-width:100%;border-radius:0;
+  box-shadow:none;border-top:1px solid #dce2ea;background:var(--a-surface,#fff)
+}
+#app #rightDock [data-draft-footer] > #draftChoice button{min-height:40px}

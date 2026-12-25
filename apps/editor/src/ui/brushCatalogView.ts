@@ -7,7 +7,7 @@ import {icon} from './icons';
 import {installWorkspaceDetails} from './workspaceDetails';
 
 const width=116,height=36;
-export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:string)=>void,isFavorite:(id:string)=>boolean,apply:(update:(p:FoundationPreset)=>void)=>boolean,move:(id:string,target:string)=>void,previous:()=>void){
+export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:string)=>void,isFavorite:(id:string)=>boolean,apply:(update:(p:FoundationPreset)=>void)=>boolean,move:(id:string,target:string)=>void,previous:()=>void,common:()=>number){
   const basic=picker.closest('.m10-presets')!;
   const catalog=document.createElement('div');catalog.className='brush-catalog';
   catalog.setAttribute('role','group');catalog.setAttribute('aria-label','ブラシ一覧');
@@ -47,6 +47,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     for(const item of [more,options])item.ariaExpanded='false';
     tools.hidden=menu.hidden=true;
     if(hide)return;
+    // Keep original command nodes connected when changing the menu's owner.
+    manage.append(...entries,...libraryTools);
     host.replaceChildren(...entries.filter(b=>b.id!=='brushDuplicate'||!entries[1]!.hasAttribute('disabled')));
     if(button===more)host.append(...libraryTools);
     host.hidden=false;button.ariaExpanded='true';
@@ -96,14 +98,20 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   category.onclick=()=>{bar.hidden=!bar.hidden;category.ariaExpanded=String(!bar.hidden);};
   filters.append(category);catalog.before(bar);bar.hidden=true;
   const query=get('brushSearch') as HTMLInputElement;
-  let prior='';
+  let prior='',returnTop=0,restoring=false;
   query.addEventListener('input',()=>{
+    if(!prior&&query.value)returnTop=catalog.scrollTop;
+    restoring=!!prior&&!query.value;
+  });
+  query.addEventListener('input',()=>{
+    if(filter.value==='tool')filter.value='all';
     if(query.value&&!prior){prior=filter.value;if(prior==='basic'||prior==='tool')filter.value='all';}
     else if(!query.value&&prior){filter.value=prior;prior='';}
   });
   query.addEventListener('keydown',e=>{if(e.key==='Escape'&&query.value){e.preventDefault();e.stopPropagation();query.value='';query.dispatchEvent(new Event('input'));}});
 
   if(search){
+    filter.closest('label')!.hidden=true;
     search.open=false;
     const find=document.createElement('button');find.type='button';find.innerHTML=icon('search');find.ariaLabel=find.title='検索・絞り込み';
     find.onclick=()=>{search.open=!search.open;if(search.open)document.getElementById('brushSearch')?.focus({preventScroll:true});};
@@ -175,14 +183,27 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     input.append(get('devicePressureSensitivity').closest('label')!,velocity);
     get('workspaceBoxBody').prepend(input);
     const jump=document.createElement('button');jump.type='button';jump.textContent='端末の入力設定';
-    jump.onclick=()=>{document.dispatchEvent(new CustomEvent('studio-setting',{detail:'gesture'}));input.open=true;requestAnimationFrame(()=>input.scrollIntoView());};
+    jump.onclick=()=>{document.dispatchEvent(new CustomEvent('studio-setting',{detail:'input'}));input.open=true;requestAnimationFrame(()=>input.scrollIntoView());};
     const wrap=(name:string,...nodes:HTMLElement[])=>{
       const d=document.createElement('details'),title=document.createElement('summary');
       title.textContent=name;d.append(title,...nodes);return d;
     };
     const body=(d:HTMLDetailsElement)=>d.querySelector<HTMLElement>('.brush-editor-section-body')!;
     body(fade).prepend(taper);body(tip).append(studio);
-    const fine=wrap('精密設定',get('brushSpacing').closest('label')!);
+    const spacing=get('brushSpacing').closest('label')!;
+    const fine=wrap('精密設定',spacing);
+    const axis=document.createElement('canvas');axis.width=168;axis.height=104;
+    axis.style.cssText='display:block;width:84px;height:52px;margin:auto;pointer-events:none';
+    axis.ariaLabel='先端の角度と縦横比';body(tip).prepend(axis);
+    const drawAxis=()=>{
+      if(!current||details.detail.hidden||!axis.clientWidth)return;
+      const ctx=axis.getContext('2d')!,{angle,aspect}=current.tip;
+      ctx.clearRect(0,0,168,104);ctx.save();ctx.translate(84,52);ctx.rotate(angle);
+      ctx.fillStyle='#d9dfeb';ctx.beginPath();ctx.ellipse(0,0,40,Math.max(1,40*aspect),0,0,2*Math.PI);ctx.fill();
+      ctx.strokeStyle='#355aca';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-47,0);ctx.lineTo(47,0);ctx.stroke();
+      ctx.beginPath();ctx.arc(43,0,5,0,2*Math.PI);ctx.fillStyle='#355aca';ctx.fill();ctx.restore();
+    };
+    new ResizeObserver(drawAxis).observe(axis);
     body(tip).append(fine);
     const files=wrap('先端素材',get('brushTipFile').closest('label')!);
     body(tip).append(files,studio);
@@ -208,8 +229,12 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       const midpoint=Number((get('devicePressureSensitivity') as HTMLInputElement).value)/100;
       const builder=new CanonicalBuilder({...p,size,color:[.15,.18,.26]},[371,552],0,{
         forceFadeGeometry:'adaptive-v1',studioInput:check.checked&&trial[0]?.pointerType!=='pen'?'speed':true,
+        ...(p.stabilization.scope==='common'?{commonStabilization:{...p.stabilization,constant:common()}}:{}),
         deviceCurve:[[0,0],[.5,midpoint],[1,1]],freehandStabilizationScale:1,strongFreehand:true,distanceCorrection:true});
-      if(trial.length){for(const point of trial)builder.accept(point);}
+      if(trial.length)for(const point of trial){
+        if(point.pointerType==='pen')builder.accept(point);
+        else{const {pressure,...position}=point;builder.accept(position);}
+      }
       else for(let i=0;i<=32;i++){const k=i/32;builder.accept({x:w*(.07+.86*k),y:h*(.5+.18*Math.sin(k*Math.PI*2)),t:i*9,pressure:.18+Math.sin(k*Math.PI)*.76,pointerType:'pen'});}
       builder.finish();
       const base=p.blend==='erase'?new Uint8ClampedArray(w*h*4):undefined;
@@ -228,6 +253,12 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       const switched=current?.id!==p.id;current=p;
       if(switched){reset();taper.selectedIndex=0;groups[positions.get(p.id)??0]!.open=true;}
       reflectMode(p);
+      const precise=p.renderer==='sweep'||p.studio?.mode==='ribbon';
+      if(precise!==fine.contains(spacing)){
+        if(precise)fine.append(spacing);else fine.before(spacing);
+      }
+      fine.hidden=!precise;files.hidden=p.renderer==='sweep';
+      if(groups[2]!.open)drawAxis();
       texture.classList.toggle('textureOff',p.texture.paper.strength===0);
       sample.update();
     };
@@ -308,6 +339,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   adjust.onclick=()=>picker.dispatchEvent(new Event('wet-edit'));
   function wetState(id:string){
     if(id){
+      if(filter.value==='tool'&&search)search.open=false;
       if(adjust.parentElement!==footer)footer.replaceChildren(back,adjust);
       menu.hidden=true;
     }else if(adjust.parentElement===footer){
@@ -320,7 +352,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
 
     details.label.textContent=brushes.find(b=>b.id===picker.value)?.name??'ブラシ';
     positions.set(last,catalog.scrollTop);
-    const scroll=positions.get(filter.value)??0;
+    const scroll=restoring?returnTop:positions.get(filter.value)??0;
+    restoring=false;
     last=filter.value;if(last!=='tool')try{localStorage.setItem(groupKey,last);}catch{}
     for(const b of bar.querySelectorAll<HTMLButtonElement>('button'))b.ariaPressed=String(b.dataset.group===last);
     for(const b of filters.querySelectorAll<HTMLButtonElement>('[data-group]'))b.ariaPressed=String(b.dataset.group===filter.value);
@@ -365,7 +398,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
           fav.onclick=()=>{closeMenu();toggle(preset.id);};
           const desc=document.createElement('strong');desc.textContent=preset.name+'　'+preset.purpose;
           if(picker.value===preset.id&&!wetPresets.some(w=>w.id===preset.id)){closeMenu();showMenu(menu,more);menu.prepend(desc,fav);}
-          else{menu.replaceChildren(desc,fav);menu.hidden=false;}
+          else{manage.append(...entries,...libraryTools);menu.replaceChildren(desc,fav);menu.hidden=false;}
         },530);
         button.onpointermove=m=>{if(Math.hypot(m.clientX-x,m.clientY-y)>7)clearTimeout(timer);};
       };

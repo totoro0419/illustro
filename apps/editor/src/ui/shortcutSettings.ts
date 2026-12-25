@@ -113,6 +113,10 @@ export function installShortcutSettings(commands:CommandService,canSwitchTools:(
   const latestHoldEpoch=new Map<string,number>();
   function render(){
     list.replaceChildren();
+    for(const id of ['undo','redo']){
+      const command=document.getElementById(id);
+      if(command)command.dataset.boundKeys=bindings.filter(b=>b.commandId===id).map(human).join(' / ');
+    }
     const names=new Map(commands.list().map(c=>[c.id,c.label]));
     for(const [i,entry] of bindings.entries()){
       const row=document.createElement('div');row.className='c04-shortcut-row';

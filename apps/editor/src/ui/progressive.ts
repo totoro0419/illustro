@@ -46,7 +46,7 @@ export function installSecondaryPages(){
    pick.onclick=()=>find('#studioPick')?.click();inspector.replaceWith(select,pick);
  }
  const palette=find('#colorPaletteScreen .color-add-button');
- if(palette){palette.title=palette.ariaLabel='現在色を登録';palette.innerHTML=icon('plus');}
+ if(palette)palette.title=palette.ariaLabel='現在色を登録';
  const manage=find('#colorPaletteTools > summary');
  if(manage){manage.title=manage.ariaLabel='パレット管理';manage.innerHTML=icon('more');}
  const layers=find('#layerPage .layer-blend-fields');

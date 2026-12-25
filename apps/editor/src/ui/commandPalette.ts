@@ -506,7 +506,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
   const vocabularyByCommand=new Map(Object.entries(vocabulary).map(([id,s])=>[id,s.toLocaleLowerCase('ja-JP')]));
   const fold=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
   const terms:Record<string,string>={colorAdjustment:'色調補正 しきちょうほせい',undo:'もどす 取り消し',redo:'やりなおす',save:'ほぞん',erase:'けしごむ',brushPage:'ふで ぶらし',guideEnabled:'じょうぎ'};
-  for(const [id,label,aliases] of [['correctionSettings','ブラシ補正','手ブレ 手ぶれ補正 てぶれ ほせい'],['keySettings','ショートカット','キー設定 キーボード']] as const){
+  for(const [id,label,aliases] of [['liquifySettings','ゆがみブラシ','歪み ゆがみ 変形'],['lineEditor','線編集','ベクター 線の編集'],['correctionSettings','ブラシ補正','手ブレ 手ぶれ補正 てぶれ ほせい'],['keySettings','ショートカット','キー設定 キーボード']] as const){
     known.push({id,label,category:'設定',aliases,availability:()=>null,execute:()=>{document.dispatchEvent(new CustomEvent('studio-setting',{detail:id}));}});
   }
   let more=()=>{};

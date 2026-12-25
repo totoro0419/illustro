@@ -159,12 +159,12 @@ export function installActionBar(shell:ShellControl,api:{
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['投げ縄','selectLasso','lasso'],['境界を直す','guide','repair'],['範囲にする','selection','mask'],['移動','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['複製','copy','duplicateSelection'],['貼り付け','paste','pasteSelection'],['貼り付け先・コピーの詳細','more','clipboard'],['反転','invert','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','copy','copySelection'],['切り取り','cut','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
-   shapes:[['図形','shape','shapes'],['文字','document','text'],['グラデ','color','gradient'],['線編集','brush','vector'],['登録済み','all','presets']],
+   shapes:[['図形','shape','shapes'],['文字','document','text'],['グラデ','gradient','gradient'],['線編集','brush','vector'],['登録済み','all','presets']],
    smudge:[['設定','tune','detail']],
    softBlur:[['設定','tune','detail']],
    fingerDrag:[['設定','tune','detail']],
    repairInk:[['設定','tune','detail']],
-   adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['変形','transform','transform'],['移動','move','move'],['履歴','history','history']],
+   adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['移動・変形','transform','transform'],['履歴','history','history']],
  };
  const shelf=document.createElement('div');shelf.id='studioSelection';shelf.role='group';shelf.ariaLabel='選択範囲の操作';
  const commands=document.createElement('div');commands.className='selection-track';
@@ -176,7 +176,7 @@ export function installActionBar(shell:ShellControl,api:{
  const more=button('その他','more',()=>{});
  more.popoverTargetElement=extra;
  extra.ontoggle=()=>{more.ariaExpanded=String(extra.matches(':popover-open'));};
- const methods=button('選択方法','selection',()=>api.run('detail'));
+ const methods=button('選択方法','selection',()=>api.run('selectionOptions'));
  methods.id='selectionMethod';
  const mainSelection=[['移動・変形','transform','transform'],['複製','duplicate','duplicateSelection'],['反転','invert','invert']] as const;
  for(const [name,glyph,id] of mainSelection){
@@ -239,6 +239,8 @@ export function installActionBar(shell:ShellControl,api:{
    clear.disabled=!s.selected&&!transforming;
    for(const b of commands.querySelectorAll<HTMLButtonElement>('[data-command=move],[data-command=transform]'))
      b.ariaPressed=String(transforming);
+   const endLabel=clear.querySelector('span')!;
+   endLabel.textContent=s.selected?'解除':'終了';
    clear.title=clear.ariaLabel=s.selected?'選択を解除':'変形を終了';
    for(const [name,id] of [['duplicateSelection','c06Duplicate'],['pasteSelection','c06Paste'],['copySelection','c06CopySelection'],['cutSelection','c06CutSelection']] as const)
      (name==='duplicateSelection'?commands:extra).querySelector<HTMLButtonElement>('[data-command="'+name+'"]')!.disabled=(el(id) as HTMLButtonElement).disabled;

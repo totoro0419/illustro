@@ -71,16 +71,15 @@ export function installCornerActions(utility:HTMLElement){
  // When reassigned, keep the original available in the display menu.
  const originalActions=new Set<Action>(defaults);
  const proxies=new Map(options.filter(o=>!originalActions.has(o[0])).map(o=>[o[0],proxy(o[0])]));
- const viewCopies=new Map(defaults.map(id=>[id,proxy(id)]));
+ const flips=['flipH','flipV'] as const;
+ const viewCopies=new Map(flips.map(id=>[id,proxy(id)]));
  function render(){
-   for(const id of defaults){
-     const original=source(id);
-     if(!assignments.includes(id)){
-       if(id==='undo'||id==='redo')history.append(original);
-       else if(id==='switchDrawingTool')parked.append(original);else view.append(original);viewCopies.get(id)!.hidden=true;
-     }else{
-       if(id==='flipH'||id==='flipV')view.append(viewCopies.get(id)!);
-     }
+   for(const id of ['undo','redo'] as const)if(!assignments.includes(id))history.append(source(id));
+   if(!assignments.includes('switchDrawingTool'))parked.append(source('switchDrawingTool'));
+   for(const id of flips){
+     const copy=viewCopies.get(id)!;
+     copy.remove();
+     source('panView').before(assignments.includes(id)?copy:source(id));
    }
    utility.replaceChildren(...assignments.map((id,i)=>{
      const b=originalActions.has(id)?source(id):proxies.get(id)!;

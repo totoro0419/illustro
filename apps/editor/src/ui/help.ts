@@ -39,6 +39,11 @@ export function installEditorHelp(){
       const visible=(item:HTMLElement|null)=>item?.getClientRects().length?item:null;
       const alternate:Record<string,string>={new:'fileActionsOpen',brushPage:'studioBrush',colorPage:'studioColor',layer:'studioLayerTarget',workspaceToggle:'studioSettings'};
       let node=visible(document.querySelector<HTMLElement>('[data-link="'+entry.command+'"]'))||visible(target())||visible(document.getElementById(alternate[entry.command]??''));
+      if(entry.command==='new'||entry.command==='c04FocusToggle'){
+        const parent=document.getElementById(entry.command==='new'?'fileActions':'viewActions');
+        if(parent&&!parent.matches(':popover-open'))parent.showPopover();
+        node=visible(target())??node;
+      }
       if(!node&&entry.command==='undo'){
         document.dispatchEvent(new CustomEvent('show-history'));
         node=document.getElementById('undo');
@@ -59,7 +64,11 @@ export function installEditorHelp(){
     button.dataset.new='false';
     try{localStorage.setItem(KEY,'opened');}catch{/* no persist */}
     const assigned=Array.from(document.querySelectorAll<HTMLSelectElement>('.c04-gesture-settings select'),(s,i)=>(i+2)+'本指で'+(s.selectedOptions[0]?.textContent??'無効'));
-    if(gestures)gestures.textContent=assigned.concat(matchMedia('(pointer:fine)').matches?['戻す Ctrl+Z','やり直す Ctrl+Y']:[]).join(' ・ ');
+    const keys=['undo','redo'].map((id,i)=>{
+      const custom=document.getElementById(id)?.dataset.boundKeys;
+      return (i?'やり直す Ctrl+Y / Ctrl+Shift+Z':'戻す Ctrl+Z')+(custom?' / '+custom:'');
+    });
+    if(gestures)gestures.textContent=assigned.concat(matchMedia('(pointer:fine)').matches?keys:[]).join(' ・ ');
     dialog.showModal();
   };
 }

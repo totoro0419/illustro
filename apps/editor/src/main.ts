@@ -144,6 +144,7 @@ import {readWorkBrushSettings,saveWorkBrushSettings,readLocalWorkBrushState,save
 import {standardBrushes} from './brushStarterPresets';
 import {installBrushDynamicsEditor} from './brushDynamicsEditor';
 import {filterBrushCatalog,type BrushCatalogGroup} from './brushCatalog';
+import {preloadSample} from './ui/brushGallery';
 import {BrushUsage} from './brushUsage';
 import {installBrushAdvancedEditor} from './brushAdvancedEditor';
 import {sameEditableBrush} from './brushEditorModel';
@@ -232,9 +233,15 @@ function showPrevious(){
  const button=document.getElementById('previousBrush');if(!button)return;
  const id=previousPaint();button.hidden=!id;
  const preset=surface?.brushes.find(b=>b.id===id)??wetPresets.find(b=>b.id===id);
- if(!preset||button.dataset.id===id)return;
+ if(!id||!preset||button.dataset.id===id)return;
  button.dataset.id=id;button.ariaLabel=button.title='前のブラシ '+preset.name;
- button.querySelector('span')?.remove();const text=document.createElement('span');text.textContent=preset.name;button.append(text);
+ const canvas=document.createElement('canvas');canvas.width=116;canvas.height=36;canvas.ariaHidden='true';
+ const row=[...document.querySelectorAll<HTMLElement>('[data-brush-id]')].find(el=>el.dataset.brushId===id);
+ preloadSample(canvas,id,()=>{},()=>{
+   const src=row?.querySelector('canvas');
+   if(src)canvas.getContext('2d')?.drawImage(src,0,0,116,36);else canvas.hidden=true;
+ });
+ button.replaceChildren(canvas);const text=document.createElement('span');text.textContent=preset.name;button.append(text);
 }
 function painted(id:string){
  if(paintedBrushes[0]===id)return;
@@ -1542,7 +1549,8 @@ const renderLayers=()=>{
       if(layer.blend?.effect){const mark=document.createElement('span');mark.innerHTML=icon('effects');mark.title='色の効果';stateIcons.append(mark);}
       if(stateIcons.childElementCount&&(!selected||batchRow))description.append(stateIcons);
       const editingTargets=id==='layerPageList'&&selected&&!layerBatchMode?layerEditingTargets(layer):[];
-      if(editingTargets.length){
+      const editable=id==='layerPageList'&&selected&&!layerBatchMode&&!root.isLayerContentLocked(layer.id)?layer.editable:null;
+      if(editingTargets.length||editable){
         const shortcuts=document.createElement('div');shortcuts.className='layer-edit-shortcuts';
         const buttons=editingTargets.map(item=>{
           const edit=document.createElement('button');
@@ -1570,6 +1578,16 @@ const renderLayers=()=>{
           };
           return edit;
         });
+        if(editable){
+          const reopen=document.createElement('button'),tool=editable.kind==='text'?'text':'shapes';
+          reopen.type='button';reopen.className='layer-edit-shortcut';
+          reopen.textContent=tool==='text'?'文字を編集':editable.kind==='gradient'?'グラデーションを編集':'図形を編集';
+          reopen.onclick=()=>selectCanvasTool(tool,()=>{
+            if(controller.document.root!==root||controller.selectedLayerId!==layer.id)return;
+            byId('documentBoxBody').querySelector('[data-tool-panel="'+tool+'"]')?.dispatchEvent(new Event('studio:edit-layer'));
+          });
+          buttons.unshift(reopen);
+        }
         shortcuts.append(...buttons);entry.append(visibility,row,rename,clipButton,lock,grip,shortcuts);
       }else entry.append(visibility,row,rename,clipButton,lock,grip);
       entries.push(entry);
@@ -1595,7 +1613,12 @@ const renderLayers=()=>{
       const source=root.clippingSource(selectedLayer.id),base=source&&byLayer.get(source.id);
       link.textContent=source?'↓ '+source.name:'';
       link.onclick=()=>base?.scrollIntoView({block:'nearest'});
-      const syncLink=()=>{link.hidden=!base||base.offsetTop+base.offsetHeight<=list.scrollTop+list.clientHeight&&base.offsetTop>=list.scrollTop;};
+      const syncLink=()=>{
+        const item=base?.getBoundingClientRect(),view=list.getBoundingClientRect();
+        link.hidden=!item||!view.height||item.bottom<=view.bottom&&item.top>=view.top;
+        const label=source&&item?(item.top<view.top?'↑ ':'↓ ')+source.name:'';
+        if(link.textContent!==label)link.textContent=label;
+      };
       list.onscroll=syncLink;requestAnimationFrame(syncLink);
     }
     if(focusedRow)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
@@ -1623,15 +1646,15 @@ function updateHistoryButtons(){
   for(const [id,value] of [['undo',undo],['compactUndo',undo],['redo',redo],['compactRedo',redo]] as const){
     const button=byId<HTMLButtonElement>(id);
     if(button.disabled!==value)button.disabled=value;
-    if(preview&&id.toLowerCase().endsWith('undo'))button.title='プレビューを取り消す';
+    if(preview&&id.toLowerCase().endsWith('undo')&&button.title!=='プレビューを取り消す')button.ariaLabel=button.title='プレビューを取り消す';
   }
   if(preview)return;
   const name=(label:string|null|undefined)=>label==='Brush stroke'?'描画':label==='Add raster layer'?'レイヤーを追加':label;
   const undoLabel=name(controller.document.currentRevision.command?.label);
   const redoLabel=name(controller.document.nextRedoLabel);
   for(const button of historyButtons())if(button.getAttribute('aria-busy')!==String(historyPending))button.setAttribute('aria-busy',String(historyPending));
-  for(const id of ['undo','compactUndo']){const title=undoLabel?'元に戻す · '+undoLabel:'元に戻す';if(byId(id).title!==title)byId(id).title=title;}
-  for(const id of ['redo','compactRedo']){const title=redoLabel?'やり直す · '+redoLabel:'やり直す';if(byId(id).title!==title)byId(id).title=title;}
+  for(const id of ['undo','compactUndo']){const title=undoLabel?'元に戻す · '+undoLabel:'元に戻す';if(byId(id).title!==title||byId(id).ariaLabel!==title)byId(id).ariaLabel=byId(id).title=title;}
+  for(const id of ['redo','compactRedo']){const title=redoLabel?'やり直す · '+redoLabel:'やり直す';if(byId(id).title!==title||byId(id).ariaLabel!==title)byId(id).ariaLabel=byId(id).title=title;}
 }
 // Keep public diagnostics synchronous without repeatedly invalidating the DOM.
 function publishData(node:HTMLElement,key:string,value:string){
@@ -3134,7 +3157,7 @@ async function reloadGeometryProjection(recovery?:'fresh'|'cpu'){
  // The prior checkpoint may describe a different raster size or surface layout.
  checkpointNeedsFullSeed=true;
  if(previousView&&previousView.documentWidth===controller.document.root.width&&previousView.documentHeight===controller.document.root.height)surface?.restoreView(previousView);
- if(oldPreset){try{selectPreset(oldPreset);}catch{}}
+ if(oldPreset){try{selectPreset(oldPreset,false);}catch{}}
  updateViewControls();renderLayers();updateQa();redrawCrop();
 }
 /** Freeze a geometry operation at one committed revision. A settled raster
@@ -3926,7 +3949,7 @@ function syncDrawingSliders(){
  if(document.activeElement!==numeric)numeric.value=value;
  byId<HTMLOutputElement>('brushOpacityValue').value=value+'%';
 }
-const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush,wetState}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=previousPaint();if(id)chooseLibraryBrush(id);});
+const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush,wetState}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=previousPaint();if(id)chooseLibraryBrush(id);},()=>commonStabilization);
 function chooseLibraryBrush(id:string,fromTool=false){
  if(!surface||surface.inputActive)return;
  if(wetPresets.some(w=>w.id===id)){
@@ -3946,8 +3969,8 @@ let lastBrushList:{source:readonly FoundationPreset[];signature:string}|undefine
 function refreshBrushOptions(){
  if(!surface)return;
  showPrevious();
- const search=byId<HTMLInputElement>('brushSearch').value;
  const group=byId<HTMLSelectElement>('brushGroup').value as BrushCatalogGroup|'tool';
+ const search=group==='tool'?'':byId<HTMLInputElement>('brushSearch').value;
  const wetId=currentWet(),selected=wetId||surface.preset?.id||'';
  // Wet tools are display records only. Never persist them as dry brush presets.
  const model=surface.brushes[0];
@@ -3984,7 +4007,7 @@ function refreshBrushCatalog(selectId?:string){
  if(!surface)return;
  surface.setBrushes(currentBrushCatalog());
  refreshBrushOptions();
- if(selectId)selectPreset(selectId);else if(surface.preset)selectPreset(surface.preset.id);
+ if(selectId)selectPreset(selectId);else if(surface.preset)selectPreset(surface.preset.id,false);
 }
 function selectPreset(id:string,remember=true){
  if(remember){sampleReturn='';holdingColorKey=releasedColorHold=false;temporaryEraserReturn=null;eraseReturn='';}
@@ -3993,7 +4016,7 @@ function selectPreset(id:string,remember=true){
  if(activeCanvasTool||byId('documentBoxBody').dataset.activeToolPanel==='stroke')leaveCanvasTool();
  surface.setSelectionMode(false);
  surface.panTool=false;byId('panView').setAttribute('aria-pressed','false');
- surface.setEyedropper(false);surface.selectById(id);if(surface.blendMode!=='erase')penWet='';brushUsage.markUsed(surface.brushId);
+ surface.setEyedropper(false);surface.selectById(id);if(surface.blendMode!=='erase')penWet='';if(remember)brushUsage.markUsed(surface.brushId);
  const pending=brushDrafts.get(id);if(pending)surface.applyPreset(pending);
  surface.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity);
  const erasing=surface.blendMode==='erase';selectedTool=erasing?'eraser':'brush';
@@ -5582,6 +5605,8 @@ const c04FloatingPanels=installFloatingPanels();
 const c04Toolbar=installToolbarSettings();
 const c04WorkspaceService=installWorkspaceProfiles(c04FloatingPanels,c04Toolbar);
 installInputDeviceProfiles(()=>surface,range=>{pressureRange=range;surface?.setPressureRange(range);});
+const deviceProfile=document.querySelector<HTMLElement>('.c04-device-profile');
+if(deviceProfile)document.getElementById('studioInput')?.append(deviceProfile);
 installStrokeComparison(byId('workspaceBoxBody'),listener=>{
   strokeComparisonListener=listener;
   if(surface)surface.onStrokeComparison=listener;
@@ -6362,7 +6387,7 @@ transformPanel=installTransformPanel(byId('documentBoxBody'),async target=>{
   return {
     lineCenters:()=>centerInput??=linePixels(artwork,original,inputRaster,sourceRevision)
       .then(ink=>Uint32Array.from(centers(artwork,original,ink,sourceRevision))),
-    continuousAffine,width,height,bounds,name:target==='boundary'?'選択の枠':target==='selected'?'選択した絵':layer.name,
+    continuousAffine,width,height,bounds,name:layer.name,
     ...(floating?{initial:floating.initial,underlay:(image:Uint8ClampedArray,w:number,h:number)=>pasteOver(image,floating.base,width,height,w,h)}:{}),
     pixels,selection:target==='boundary'?null:selection,drawing,valid,objectSnap:marks,originalAlphaLocked:!!original.alphaLocked,...(layer.vectorMask?{maskLink:linkedMask}:{}),
     ...(replacementOpacity===null?{}:{replacementLayerId:layer.id,replacementOpacity}),
@@ -7449,10 +7474,11 @@ function studioCommand(id:string){
 document.addEventListener('studio-setting',event=>{
  const key=(event as CustomEvent<string>).detail;
  if(key==='correctionSettings'){shellUi.openBox('brushBox');brushDetailPane.show(true);}
- else if(key==='keySettings'&&document.getElementById('ihShortcutSettings'))document.getElementById('ihNavSettings')?.click();
+ else if(key==='lineEditor'){studioCommand('vector');return;}
+ else if(key==='liquifySettings'){selectCanvasTool('transform',()=>transformPanel?.open(Boolean(c06Selection?.active()),false,true));return;}
  else shellUi.openBox('workspaceBox');
  requestAnimationFrame(()=>{
-   const target=document.querySelector<HTMLElement>(key==='correctionSettings'?'#brushStabilization':key==='keySettings'?'#shortcutCommand':'.c04-gesture-settings select');
+   const target=document.querySelector<HTMLElement>(key==='correctionSettings'?'#brushStabilization':key==='keySettings'?'#shortcutCommand':key==='input'?'#studioInput > summary':'.c04-gesture-settings select');
    for(let node=target?.parentElement;node;node=node.parentElement)if(node instanceof HTMLDetailsElement)node.open=true;
    target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});
  });
@@ -7505,11 +7531,16 @@ const resets=[strokeSize,strokeDensity].map(input=>{
  input.parentElement!.append(reset);return reset;
 });
 let initialLineColor='',strokeChanged=false;
+const restoreStrokeColor=document.createElement('button');
+restoreStrokeColor.type='button';restoreStrokeColor.textContent='色を開始時に戻す';
+restoreStrokeColor.onclick=()=>{const value=fromHex(initialLineColor);if(value)setStrokeColor(value);};
+strokeControls.append(restoreStrokeColor);
 function reflectLine(){
  const changes=[strokeSize,strokeDensity].map((input,i)=>{
    const changed=input.value!==input.dataset.start;
    resets[i]!.hidden=!changed;return changed;
  });
+ restoreStrokeColor.hidden=initialLineColor===hex(strokeColor);
  strokeChanged=!!displayedStroke&&(changes.some(Boolean)||initialLineColor!==hex(strokeColor));
  strokeMore.querySelector<HTMLElement>('[data-edit=reset]')!.hidden=!strokeChanged;
  strokeFooter.querySelector<HTMLElement>('[data-edit=close]')!.textContent=strokeChanged?'破棄':'閉じる';

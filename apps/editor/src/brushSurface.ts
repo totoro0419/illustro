@@ -64,7 +64,7 @@ type CanvasEditGesture=Readonly<{
   queueInputWhileBusy?:()=>boolean;
   /** At most once per animation frame while tracing a canvas interaction. */
   update?:(points:readonly MaskStrokePoint[])=>void;
-  pointEdit?:Readonly<{points:readonly MaskPoint[];edges?:readonly (readonly [number,number])[];fixed?:readonly boolean[];closed?:boolean;drawOutside?:boolean;
+  pointEdit?:Readonly<{links?:readonly MaskPoint[];points:readonly MaskPoint[];edges?:readonly (readonly [number,number])[];fixed?:readonly boolean[];closed?:boolean;drawOutside?:boolean;
     touch?:ReturnType<typeof import("./transform/directTouch").directTouch>;
     segment?:(start:MaskPoint,end:MaskPoint,finish:boolean)=>void;
     translate?:(dx:number,dy:number,finish:boolean)=>void;
@@ -678,13 +678,18 @@ export class BrushSurface{
     window.addEventListener('blur',()=>{this.penInViewport=false;},proximity);
     input.addEventListener('pointerdown',this.down,options);input.addEventListener('pointermove',this.move,options);input.addEventListener('pointerup',this.up,options);input.addEventListener('pointerleave',this.clearSymmetryCursor,options);input.addEventListener('pointercancel',this.cancel,options);input.addEventListener('lostpointercapture',this.cancel,options);this.requestFrame();this.onStateChanged();}
   private pointerLocation(e:PointerEvent|WheelEvent,r=this.layoutRect()):Point{return {x:e.clientX-r.left,y:e.clientY-r.top};}
+  private viewAnchor?:Point;
   private lastViewport?:{left:number;top:number;width:number;height:number;portrait:boolean};
   private setBackingSize(exact?:{width:number;height:number}){if(!this.view)return;const r=this.layoutRect();if(r.width<=0||r.height<=0)return;
     const prev=this.lastViewport,portrait=innerHeight>innerWidth;
     this.lastViewport={left:r.left,top:r.top,width:r.width,height:r.height,portrait};
     // Keep the document under the same screen pixels during dock transitions.
     if(prev&&portrait===prev.portrait&&document.body.classList.contains('studio')){
-      this.view.pan(prev.left-r.left+(prev.width-r.width)/2,prev.top-r.top+(prev.height-r.height)/2);
+      const at=this.viewAnchor??{x:prev.left+prev.width/2,y:prev.top+prev.height/2};
+      const shift=(p:number,start:number,size:number)=>Math.max(start+12,Math.min(start+size-12,p))-p;
+      const dx=shift(at.x,r.left,r.width),dy=shift(at.y,r.top,r.height);
+      this.view.pan(prev.left-r.left+(prev.width-r.width)/2+dx,prev.top-r.top+(prev.height-r.height)/2+dy);
+      this.viewAnchor={x:at.x+dx,y:at.y+dy};
     }
     this.view.resize(r.width,r.height);const dpr=lowLoadDisplay()?1:window.devicePixelRatio||1,estimatedW=Math.max(1,Math.round(r.width*dpr)),estimatedH=Math.max(1,Math.round(r.height*dpr));
     // Some emulated DPR browsers report CSS-sized devicePixelContentBox. If it disagrees
@@ -1291,7 +1296,12 @@ export class BrushSurface{
         const start=points[a]!,end=points[b]!;
         return 'M'+start.x+' '+start.y+'L'+end.x+' '+end.y;
       }).join(' '):points.map(({x,y},i)=>(i?'L':'M')+x+' '+y).join(' ')+(gesture.pointEdit.closed===false?'':' Z');
-      path.setAttribute('d',outline);
+      const links=gesture.pointEdit.links;
+      const leaders=links&&!geometry&&!this.touchOutline?links.map((p,i)=>{
+        const q=v.screen(moving?{x:p.x+last.x-first.x,y:p.y+last.y-first.y}:p),d=points[i]!;
+        return 'M'+q.x+' '+q.y+'L'+d.x+' '+d.y;
+      }).join(' '):'';
+      path.setAttribute('d',outline+leaders);
       path.setAttribute('fill',gesture.pointEdit.closed===false?'none':'rgba(60,180,220,.12)');
       path.setAttribute('stroke','#43bfea');
       path.setAttribute('stroke-width','2');
@@ -1300,7 +1310,10 @@ export class BrushSurface{
         const dot=this.editStrokeOutline.children[i+1]!;
         dot.setAttribute('cx',String(points[i]!.x));
         dot.setAttribute('cy',String(points[i]!.y));
-        dot.setAttribute('r',i===this.editPointIndex?'8':'6');
+        const rotate=!!links&&i===4;
+        dot.setAttribute('r',i===this.editPointIndex?'9':rotate?'8':'6');
+        dot.setAttribute('stroke',rotate?'#c26222':'#137e9b');
+        if(rotate)dot.setAttribute('stroke-dasharray','40 10');else dot.removeAttribute('stroke-dasharray');
         dot.setAttribute('fill',gesture.pointEdit.fixed?.[i]?'#303640':'#fff');
       }
       // Geometry is rendered separately from the guide, so dragging never
@@ -1525,7 +1538,7 @@ export class BrushSurface{
       if(!this.disposed)this.onStateChanged();
     });
   }
-  private down=(e:PointerEvent)=>{this.requestFrame();if(!this.view||!this.session||!this.preset)return;
+  private down=(e:PointerEvent)=>{this.viewAnchor={x:e.clientX,y:e.clientY};this.requestFrame();if(!this.view||!this.session||!this.preset)return;
     // Undo can restore a virtual background while it remains selected. Do not
     // admit a stroke against nonexistent white raster; reselect to materialize.
 

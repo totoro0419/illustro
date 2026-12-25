@@ -91,6 +91,57 @@ function showPreview(canvas:HTMLCanvasElement,source:Uint8Array|Uint8ClampedArra
   context.putImageData(preview,0,0);
 }
 
+// Parameter positions are the stable saved-recipe indices. Only presentation changes.
+const fineFields:Record<string,number[]>={
+  'FX-101':[2],
+  'FX-102':[3, 4],
+  'FX-104':[1, 2],
+  'FX-105':[3],
+  'FX-106':[1],
+  'FX-107':[4],
+  'FX-111':[5],
+  'FX-112':[1],
+  'FX-113':[1, 2],
+  'FX-114':[1, 2, 3],
+  'FX-116':[1],
+  'FX-117':[3],
+  'FX-118':[2, 3],
+  'FX-119':[4],
+  'FX-120':[2, 3],
+  'FX-121':[1, 2],
+  'FX-122':[2, 3],
+  'FX-123':[1],
+  'FX-124':[2, 3, 4],
+  'FX-125':[1, 2],
+  'FX-126':[3, 4, 5],
+  'FX-127':[3],
+  'FX-128':[3],
+  'FX-129':[3],
+  'FX-130':[3],
+  'FX-131':[1, 2],
+  'FX-132':[2, 3],
+  'FX-133':[4, 5],
+  'FX-134':[2, 3],
+  'FX-135':[5],
+  'FX-136':[2, 3],
+  'FX-137':[2],
+  'FX-139':[2],
+  'FX-140':[2],
+  'FX-142':[3],
+  'FX-143':[2],
+  'FX-144':[1],
+  'FX-145':[1],
+  'FX-146':[1],
+};
+function fieldVisible(kind:RasterEffect,i:number,v:readonly number[]){
+  if(kind==='grayscale'&&i===7)return !!v[6];
+  if((kind==='box'||kind==='mosaic')&&i===1)return !v[2];
+  if(kind==='lens'&&i===4)return v[3]!>=3;
+  if(kind==='offset'&&i<2)return !v[3];
+  if(kind==='overlay'&&i>=2&&i<=4)return i===4?v[0]===2:!!v[0];
+  if(kind==='fringe'&&i===1)return !v[4];
+  return true;
+}
 export function installRasterEffects(host:HTMLElement,api:{
   point?:(event:PointerEvent)=>{x:number;y:number}|null;
   asAdjustment:(step:EffectStep)=>Promise<void>;
@@ -252,6 +303,11 @@ export function installRasterEffects(host:HTMLElement,api:{
     if(!step){details.show(false);return;}
     choose.value=step.kind;
     const definition=rasterEffects[step.kind];details.label.textContent=definition.label;
+    const fine=document.createElement('details');fine.className='fx-fine';
+    fine.innerHTML='<summary>精密設定</summary>';
+    const fineGrid=document.createElement('div');fineGrid.className='c06-clipboard-grid';fine.append(fineGrid);
+    const groups=new Map<number,HTMLElement>(),rows:HTMLElement[]=[];
+    const reveal=()=>rows.forEach((row,i)=>row.hidden=!fieldVisible(step.kind,i,steps[selected]!.values));
     if(step.kind==='curves'){
       const index=selected;
       curve=installToneCurvePanel(parameters,step,edited=>{
@@ -261,23 +317,42 @@ export function installRasterEffects(host:HTMLElement,api:{
         if(lastCompared){after.hidden=true;status.textContent='カーブを調整しました。前後を比較して更新できます。';}
       },status);
     }else definition.parameters.forEach((param,index)=>{
+      let host:HTMLElement=fineFields[definition.id]?.includes(index)?fineGrid:parameters;
+      if(step.kind==='mixer'&&index<12||param.label.startsWith('中心 ')){
+        const group=step.kind==='mixer'?Math.floor(index/4):3;
+        if(!groups.has(group)){
+          const box=document.createElement('fieldset'),legend=document.createElement('legend');
+          legend.textContent=['赤の出力','緑の出力','青の出力','中心位置'][group]!;
+          box.className='fx-pair';box.append(legend);parameters.append(box);groups.set(group,box);
+        }
+        host=groups.get(group)!;
+      }
       const write=(value:number)=>{
         const current=steps[selected]!;
         const values=[...current.values];values[index]=value;
-        steps[selected]={...current,values};invalidate();
+        steps[selected]={...current,values};reveal();invalidate();
       };
-      if(param.max===0xffffff){
+      const labels=param.label.match(/^(.+)（0: (.+)）$/);
+      if(labels&&param.label.includes('1: ')){
+        const field=document.createElement('select');
+        for(const [n,name] of labels[2]!.split(/、\d+: /).entries())field.add(new Option(name,String(n)));
+        labelledField(host,labels[1]!,field);field.value=String(step.values[index]);
+        field.onchange=()=>write(Number(field.value));
+      }else if(param.max===0xffffff){
         const field=document.createElement('input');field.type='color';
         field.value='#'+step.values[index]!.toString(16).padStart(6,'0');
-        labelledField(parameters,param.label,field);field.oninput=()=>write(Number.parseInt(field.value.slice(1),16));
+        labelledField(host,param.label,field);field.oninput=()=>write(Number.parseInt(field.value.slice(1),16));
       }else if(param.min===0&&param.max===1&&param.step===1){
         const control=document.createElement('input');control.type='checkbox';control.checked=!!step.values[index];
-        labelledField(parameters,param.label,control);control.onchange=()=>write(Number(control.checked));
+        labelledField(host,param.label,control);control.onchange=()=>write(Number(control.checked));
       }else{
-        const field=numberField(parameters,param.label,step.values[index]!,param.min,param.max,param.step);
-        field.oninput=()=>{invalidate();if(field.validity.valid&&Number.isFinite(field.valueAsNumber))write(field.valueAsNumber);};
+        const field=numberField(host,param.label,step.values[index]!,param.min,param.max,param.step);
+        field.oninput=()=>{if(field.validity.valid&&Number.isFinite(field.valueAsNumber))write(field.valueAsNumber);else invalidate();};
       }
+      rows[index]=host.lastElementChild as HTMLElement;
     });
+    reveal();
+    if(fineGrid.childElementCount)parameters.append(fine);
     const center=step.kind==='rays'?3:step.kind==='vignette'||step.kind==='fringe'?2:-1;
     if(api.point&&(center>=0||step.kind==='rimLight'||step.kind==='aerial')){
       const place=button(center>=0?'絵の上で中心を指定':'絵の上で方向を指定',()=>{

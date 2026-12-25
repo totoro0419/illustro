@@ -55,7 +55,10 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   const editor=document.createElement('div');editor.className='gradient-map-editor';editor.hidden=true;
   const showSettings=document.createElement('button');
   showSettings.type='button';showSettings.textContent='調整の設定を開く';showSettings.hidden=true;
-  const settings=installWorkspaceDetails('色と階調の設定','effectsBox',showSettings);
+  const settings=installWorkspaceDetails('色と階調の設定','effectsBox',showSettings,{
+    onVisibility:()=>document.dispatchEvent(new Event('illustro-draft-change'))
+  });
+  settings.detail.dataset.draftFooter='gradient-map';
   settings.body.append(editor);
   const fields=document.createElement('div');fields.className='c06-clipboard-grid';
   const status=document.createElement('output');status.setAttribute('role','status');
@@ -86,6 +89,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   toneSwatch.setAttribute('aria-label','選んだ明るさに対応する出力色の拡大表示');
   let draft:GradientMapDraft|null=null,sequence=0;
   let stops=[...defaults];
+  let startStops=[...stops];
 
   function data(){
     return validateGradientMap({stops,levels:levels.valueAsNumber,dither:dither.checked});
@@ -183,7 +187,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
       const at=positionAt(e),ctx=mapping.getContext('2d')!;
       const rgb=ctx.getImageData(Math.round(at*255),20,1,1).data;
       const color='#'+Array.from(rgb.slice(0,3),v=>v.toString(16).padStart(2,'0')).join('');
-      selectedStop=stops.length;stops.push({at,color,opacity:1,midpoint:.5});changed();
+      selectedStop=stops.length;stops.push({at,color,opacity:1,midpoint:.5});startStops.push(stops.at(-1)!);changed();
     }else selectedStop=Number(index);
     drag=e.pointerId;track.setPointerCapture(drag);renderStops();e.preventDefault();
   };
@@ -212,7 +216,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   for(const [label,hex] of Object.entries(ramps)){
     const colors=hex.split(' ').map(v=>'#'+v);
     const item=button(label,()=>{
-      stops=colors.map((color,i)=>({color,at:i/(colors.length-1),midpoint:.5,opacity:1}));
+      stops=colors.map((color,i)=>({color,at:i/(colors.length-1),midpoint:.5,opacity:1}));startStops=[...stops];
       for(const child of presets.children)child.ariaPressed=String(child===item);
       selectedStop=0;renderStops();changed();
     },status);
@@ -256,17 +260,24 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     const position=numberField(controls,'明るさ（%）',stop.at*100,0,100,.1);
     const midpoint=numberField(controls,'次の色までの中間（%）',stop.midpoint*100,1,99,.1);
     const opacity=numberField(controls,'置き換える強さ（%）',stop.opacity*100,0,100,.1);
+    const baseline=startStops[selectedStop];
+    const resetPoint=button('この点を開始時に戻す',()=>{
+      if(!baseline)return;
+      stops[selectedStop]=baseline;renderStops();changed();
+    },status);
+    const atStart=()=>!baseline||JSON.stringify(stops[selectedStop])===JSON.stringify(baseline);
+    resetPoint.hidden=atStart();controls.append(resetPoint);
     controls.oninput=controls.onchange=()=>{
       stops[selectedStop]={at:position.valueAsNumber/100,color:color.value,midpoint:midpoint.valueAsNumber/100,opacity:opacity.valueAsNumber/100};
-      buttons[selectedStop]?.update();
+      resetPoint.hidden=atStart();buttons[selectedStop]?.update();
       const pin=track.querySelector<HTMLElement>('[aria-pressed=true]')!;
       pin.style.left=position.value+'%';pin.style.background=color.value;changed();
     };
     if(stops.length>2)controls.append(button('この色を外す',()=>{
-      stops.splice(selectedStop,1);renderStops();changed();
+      stops.splice(selectedStop,1);startStops.splice(selectedStop,1);renderStops();changed();
     },status));
     if(stops.length<64)controls.append(button('色を追加',()=>{
-      stops.push({at:.5,color:'#a46870',opacity:1,midpoint:.5});
+      stops.push({at:.5,color:'#a46870',opacity:1,midpoint:.5});startStops.push(stops.at(-1)!);
       selectedStop=stops.length-1;renderStops();changed();
     },status));
     stopFields.replaceChildren(markers,controls);
@@ -276,6 +287,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   tone.oninput=()=>{try{refreshTone();}catch(error){status.textContent=String(error);}};
 
   async function start(edit:boolean){
+    if(session.dirty()){panel.open=true;settings.show(true);return;}
     panel.open=true;
     const id=++sequence;
     panel.append(status);status.textContent='元の絵を読み込んでいます。';
@@ -283,7 +295,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     editor.hidden=false;showSettings.hidden=false;settings.show(true);
     editor.inert=true;editor.ariaBusy='true';results.hidden=true;
     editor.before(status);
-    selectedStop=0;stops=[...defaults];renderStops();
+    selectedStop=0;stops=[...defaults];startStops=[...stops];renderStops();
     mapping.getContext('2d')?.clearRect(0,0,mapping.width,mapping.height);
     loading?.abort();
     const controller=loading=new AbortController();
@@ -297,7 +309,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
     if(id!==sequence)return;
     loading=undefined;editor.inert=false;editor.ariaBusy='false';results.hidden=false;
     draft=next;
-    selectedStop=0;stops=[...(next.map?.stops??defaults)];levels.value=String(next.map?.levels??256);
+    selectedStop=0;stops=[...(next.map?.stops??defaults)];startStops=[...stops];levels.value=String(next.map?.levels??256);
     dither.checked=next.map?.dither??false;view.value='after';
     renderStops();editor.hidden=false;if(!edit)session.mark();showSettings.hidden=false;editor.append(status);settings.show(true);refresh();
   }

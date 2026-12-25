@@ -250,15 +250,16 @@ export function installFillPanel(host:HTMLElement,api:{
     extract.hidden=api.imageKind()!=='paper';
     extract.disabled=running||directRunning;
     swatch.style.background=api.color();
-    switcher.hidden=intent==='lasso';
+    behavior.hidden=intent==='lasso';
+    switcher.hidden=behavior.hidden;
     const colorMode=method.value==='color';
     for(const button of switcher.querySelectorAll('button')){
       button.disabled=running||directRunning;
       button.setAttribute('aria-pressed',String(button.dataset.basis===method.value));
     }
     for(const control of [alphaTolerance,contiguous])control.parentElement!.hidden=!colorMode;
-    closure.parentElement!.hidden=method.value!=='auto';
-    gap.parentElement!.hidden=colorMode||method.value==='auto'&&closure.value!=='manual';
+    closure.parentElement!.hidden=behavior.hidden||method.value!=='auto';
+    gap.parentElement!.hidden=behavior.hidden||colorMode||method.value==='auto'&&closure.value!=='manual';
     tolerance.parentElement!.hidden=method.value==='auto'&&condition.value!=='color';
 
     if(displayDocument!==api.documentId()){
@@ -1252,11 +1253,11 @@ export function installFillPanel(host:HTMLElement,api:{
   const sourcesTitle=document.createElement('legend');sourcesTitle.textContent='参照と塗り先';
   sources.append(sourcesTitle,reference.parentElement!,referenceLayer.parentElement!,omittedLayer.parentElement!,selectedRefs,destination.parentElement!);
   const behavior=document.createElement('fieldset');behavior.className='fill-field-group';
-  const behaviorTitle=document.createElement('legend');behaviorTitle.textContent='塗り方';
+  const behaviorTitle=document.createElement('legend');behaviorTitle.textContent='境界の基準';
   behavior.append(behaviorTitle,switcher,extract,tolerance.parentElement!,alphaTolerance.parentElement!,contiguous.parentElement!,edge.parentElement!);
   advancedOptions.prepend(...Array.from(options.children));
-  options.prepend(behavior);
-  advanced.append(advancedTitle,closure.parentElement!,gap.parentElement!,sources,advancedOptions,advancedActions);
+  options.prepend(behavior,sources);
+  advanced.append(advancedTitle,closure.parentElement!,gap.parentElement!,advancedOptions,advancedActions);
   panel.ontoggle=()=>{if(panel.open){sync();refreshReferences();refreshRegionList();}else stopGesture();};
   const results=document.createElement('section');results.className='tool-comparison-results';
   const resultsTitle=document.createElement('h4');resultsTitle.textContent='塗る前と候補を見比べる';

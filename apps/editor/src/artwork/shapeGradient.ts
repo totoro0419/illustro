@@ -940,6 +940,10 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     apply!.hidden=cancel!.hidden=draft.dirty();
   };
   panel.addEventListener('toggle',reflectTarget);
+  panel.addEventListener('studio:edit-layer',()=>{
+    reflectTarget();
+    if(!edit!.hidden)(edit as HTMLButtonElement).click();
+  });
   document.addEventListener('illustro-draft-change',()=>{if(panel.open)reflectTarget();});
   for(const b of [create!,edit!])b.addEventListener('click',()=>requestAnimationFrame(reflectTarget));
   page.bar.prepend(create!,edit!);

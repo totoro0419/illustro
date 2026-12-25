@@ -185,7 +185,7 @@ export function openLayerBlendDialog(options:{
     effectDescription);
   reflectEffect();
   const actions=document.createElement('menu');
-  const cancel=document.createElement('button');cancel.type='submit';cancel.value='cancel';cancel.textContent='取り消す';
+  const cancel=document.createElement('button');cancel.type='submit';cancel.value='cancel';cancel.textContent='戻る';cancel.formNoValidate=true;
   const apply=document.createElement('button');apply.type='submit';apply.value='apply';apply.textContent='適用';
   actions.append(comparison,cancel,apply);
   const strength=field('レイヤーの不透明度',amount);
@@ -199,7 +199,7 @@ export function openLayerBlendDialog(options:{
   transparency.textContent='透明部分は透明度の分だけ合成が弱まります。透明度が0の部分は下の絵に影響しません。';
   stages.append(stageTitle,order,transparency);
   title.className='layer-blend-title';
-  const fields=document.createElement('div');fields.className='layer-blend-fields';
+  const fields=document.createElement('div');fields.className='blend-editor-fields';
   const choices=document.createElement('div');choices.className='blendChoices';
   for(const key of LAYER_BLEND_MODES){
     const b=document.createElement('button');b.type='button';b.ariaPressed=String(mode.value===key);
@@ -215,7 +215,7 @@ export function openLayerBlendDialog(options:{
   form.append(title,fields,actions);
   dialog.append(form);document.body.append(dialog);
   const key=(event:KeyboardEvent)=>{
-    if(event.key==='Escape'&&dialog.open&&!event.defaultPrevented&&!document.querySelector('.workspace-options:popover-open')){event.preventDefault();dialog.close('cancel');}
+    if(event.key==='Escape'&&dialog.open&&!event.defaultPrevented&&!document.querySelector('.workspace-options:popover-open')){event.preventDefault();event.stopPropagation();dialog.close('cancel');}
   };
   const position=()=>{
     const layer=options.anchor.closest('#layerPage');
@@ -235,12 +235,18 @@ export function openLayerBlendDialog(options:{
     dialog.style.bottom=bottom+'px';
     dialog.style.maxHeight=Math.max(0,Math.min(690,visibleHeight-16,innerHeight-bottom-8))+'px';
   };
+  const leave=(e:Event)=>{
+    if(dialog.open&&e.target instanceof Element&&!dialog.contains(e.target)&&!e.target.closest('.workspace-options,dialog,#layerBlendMode')&&
+      e.target.closest('.rail button,.topbar button,#sheetClose,[data-command],#rightDock button'))dialog.close('cancel');
+  };
+  document.addEventListener('click',leave,true);
   window.addEventListener('resize',position);
   window.visualViewport?.addEventListener('resize',position);
   window.visualViewport?.addEventListener('scroll',position);
-  window.addEventListener('keydown',key);
+  window.addEventListener('keydown',key,true);
   dialog.addEventListener('close',()=>{
-    window.removeEventListener('keydown',key);
+    window.removeEventListener('keydown',key,true);
+    document.removeEventListener('click',leave,true);
     window.removeEventListener('resize',position);
     window.visualViewport?.removeEventListener('resize',position);
     window.visualViewport?.removeEventListener('scroll',position);

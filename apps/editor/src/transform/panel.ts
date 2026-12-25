@@ -35,6 +35,7 @@ type Target='layer'|'selected'|'boundary';
 export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>Promise<TransformSource>,bake:()=>Promise<void>,addAbove:()=>Promise<void>,changeEnabled:(remove:boolean)=>Promise<string>){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.editPanel='transform';panel.dataset.toolPanel='transform';
   const summary=document.createElement('summary');summary.textContent='変形';
+  const subject=document.createElement('strong');subject.className='transform-subject';
   const target=document.createElement('select');target.setAttribute('aria-label','変形する対象');
   target.add(new Option('レイヤー全体','layer'));target.add(new Option('選択した絵','selected'));target.add(new Option('選択の枠だけ','boundary'));
   const status=document.createElement('output');status.setAttribute('role','status');
@@ -229,9 +230,23 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       const x=(i===0||i===3?-1:1)*gapX*Math.sign(t.sx),y=(i<2?-1:1)*gapY*Math.sign(t.sy);
       return {x:p.x+x*cos-y*sin,y:p.y+x*sin+y*cos};
     });
-    const radius=Math.abs(bounds.height*t.sy)*.5+gapY+30/zoom;
+    const radius=Math.abs(bounds.height*t.sy)*.5+gapY+38/zoom;
+    const side=Math.abs(bounds.width*t.sx)*.5+gapX+38/zoom;
     const center={x:t.cx+t.dx,y:t.cy+t.dy};
-    return {center,corners,points:[...padded,{x:center.x+radius*Math.sin(rad),y:center.y-radius*Math.cos(rad)}]};
+    const drawing=source?.drawing;
+    const candidates=[[0,-radius],[0,radius],[side,0],[-side,0]].map(([u,v])=>({
+      x:center.x+u!*cos-v!*sin,y:center.y+u!*sin+v!*cos
+    }));
+    let rotation=candidates[0]!,best=-Infinity;
+    if(drawing){
+      const r=drawing.viewportRect;
+      for(const point of candidates){
+        const q=drawing.documentToScreen(point);
+        const margin=Math.min(q.x,q.y,r.width-q.x,r.height-q.y);
+        if(margin>best){best=margin;rotation=point;}
+      }
+    }
+    return {center,corners,points:[...padded,rotation]};
   }
   const pointSelect=document.createElement('select');
   const pointLabel=document.createElement('label');pointLabel.append('制御点',pointSelect);
@@ -421,7 +436,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       });
       releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
         cancel:()=>{void refreshPreview();},
-        queueInputWhileBusy:()=>streaming,pointEdit:{points,touch,edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
+        queueInputWhileBusy:()=>streaming,pointEdit:{points,touch,links:handles.corners,edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
           translate:(dx,dy,finish)=>{
             if(!dx&&!dy)return;
             const raw={x:base.dx+dx,y:base.dy+dy};
@@ -619,8 +634,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       if(request!==session||!panel.open)return;
       source=captured;previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
       settings=source.initial??{...initialTransform,cx:source.bounds.x+source.bounds.width/2,cy:source.bounds.y+source.bounds.height/2};
-      status.textContent=source.name+(source.maskLink===undefined?'':source.maskLink?' · マスク連動':' · マスク固定')+
-        (source.compositePreview?' · 手を離すと重なりを反映':'');
+      status.textContent=[source.maskLink===undefined?'':source.maskLink?'マスク連動':'マスク固定',
+        source.compositePreview?'手を離すと重なりを反映':''].filter(Boolean).join(' · ');
       editingHandles=usesHandles(settings.mode);placingPoints=false;refreshHandles();compare.checked=false;
     }finally{busy=false;sync();}
     // The live layer already shows the exact initial pose, including a saved
@@ -875,9 +890,12 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     cancel.textContent=cancel.ariaLabel=draft.dirty()?'破棄':'終了';
     start.hidden=!!source;direct.hidden=editingHandles;
     summary.textContent=source?source.name+' ・ '+(target.selectedOptions[0]?.textContent??'移動・変形'):'移動・変形';
+    subject.hidden=!source;subject.textContent=source?summary.textContent:'';
+    target.hidden=!!source;
     panel.toggleAttribute('data-transform-active',!!source);
     panel.setAttribute('aria-busy',String(busy&&!streaming));
     compare.disabled=busy;
+    back.hidden=forward.hidden=!undo.length&&!redo.length;
     back.disabled=!source||busy||!undo.length;forward.disabled=!source||busy||!redo.length;
     direct.disabled=!source||busy||editingOriginal;direct.textContent=liquify?'キャンバスでゆがみブラシを使う':'絵の上で位置を指定';
     flipX.hidden=flipY.hidden=usingCorners||!!mesh||liquify;
@@ -1017,7 +1035,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   confirmation.append(cancel,apply);
   tools.append(direct,vanishing,flipX,flipY,back,forward);
   for(const section of [controls,tools,confirmation])section.classList.add('transform-active-only');
-  panel.append(summary,target,start,status,controls,snapFields,cornerFields,meshFields,liquifyFields,
+  panel.append(summary,subject,target,start,status,controls,snapFields,cornerFields,meshFields,liquifyFields,
     tools,comparison,preview,original,confirmation);host.append(panel);
   const more=toolDetails(panel,'座標・補間・吸着',precise,snapFields,cornerFields,original);
   precise.open=true;heading.hidden=true;
@@ -1064,13 +1082,26 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       // stays visible until the new base image is installed.
       releaseGesture?.();releaseGesture=undefined;ownedGesture=null;editingHandles=false;
     },
-    open:(selected:boolean,move:boolean)=>{
+    open:(selected:boolean,move:boolean,findWarp=false)=>{
+      const reveal=()=>{
+        if(!findWarp)return;
+        requestAnimationFrame(()=>{
+          const method=inputs.get('mode');
+          const trigger=method?.nextElementSibling as HTMLElement|null;
+          if(trigger?.classList.contains('workspace-choice')){
+            trigger.click();
+            const item=trigger.nextElementSibling?.querySelector<HTMLElement>('[role=option]:last-child');
+            item?.scrollIntoView({block:'center'});item?.classList.add('locationHint');
+          }else method?.focus();
+        });
+      };
       panel.open=true;
       if(busy)return;
-      if(source?.valid()){if(move&&!editingHandles)direct.click();return;}
+      if(source?.valid()){if(move&&!editingHandles)direct.click();reveal();return;}
       target.value=selected?'selected':'layer';
       void Promise.resolve(start.onclick?.(new PointerEvent('click'))).then(()=>{
         if(move&&source?.valid()&&!editingHandles)direct.click();
+        reveal();
       });
     },
   };

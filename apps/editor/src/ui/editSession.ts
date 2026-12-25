@@ -45,6 +45,10 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
  bar.append(hint,apply,cancel);document.getElementById('canvasArea')!.append(bar);
  hint.type='button';hint.onclick=()=>{if(current)revisit.get(current)?.();};
  const reflect=()=>{
+   const detail=current&&labels.get(current)?.()==='階調配色'
+     ?document.querySelector<HTMLElement>('[data-draft-footer="gradient-map"]:not([hidden])'):null;
+   const container=detail??document.getElementById('canvasArea')!;
+   if(bar.parentElement!==container)container.append(bar);
    bar.hidden=!hasDraftPreview();
    hint.disabled=!(current&&revisit.has(current));
    hint.textContent=current?labels.get(current)?.()??'プレビュー':'';

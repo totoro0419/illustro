@@ -293,6 +293,10 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
   }
   for(const el of [edit!,create!])el.addEventListener('click',()=>queueMicrotask(syncTarget));
   panel.addEventListener('toggle',syncTarget);
+  panel.addEventListener('studio:edit-layer',()=>{
+    syncTarget();
+    if(!edit!.hidden)(edit as HTMLButtonElement).click();
+  });
   text.addEventListener('input',syncTarget);
   const footer=document.createElement('div');footer.className='text-apply';footer.append(cancel!,apply!);
   panel.append(footer);

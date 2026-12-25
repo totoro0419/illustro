@@ -392,8 +392,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     callbacks.onMaskChanged(active);
     if(persist)scheduleStore(doc.id,active);
     box.hidden=!active;
-    box.textContent=bounds?'選択中：'+bounds.width+'×'+bounds.height+'px'+
-      ' · 加算・減算・解除ができます。':'選択範囲はありません。';
+    box.textContent=bounds?'選択中：'+bounds.width+'×'+bounds.height+' px':'選択範囲はありません。';
     status.textContent=bounds?'選択範囲を更新しました。':active?'選択範囲は空です。解除すると全体に描けます。':'選択を解除しました。';
     refresh();
   }
