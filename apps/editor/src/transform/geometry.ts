@@ -340,6 +340,43 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
       for(let i=right;i<last;i+=4)if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;
     }
   }
+  // Pure movement has separable coordinates. Reuse horizontal samples on
+  // every row and avoid temporary pixel tuples, including subpixel drags.
+  if(selection&&sx===1&&sy===1&&t.mode==='affine'&&t.sx===1&&t.sy===1&&!t.angle&&!t.shear&&
+     (t.interpolation!=='area'||[t.cx*2,t.cy*2,t.dx,t.dy].every(v=>Number.isSafeInteger(v)&&Math.abs(v)<2**30))){
+    const mask=selection.alpha,nearest=t.interpolation==='nearest';
+    const left=new Int32Array(width),weight=new Float64Array(width);
+    const offset=nearest?0:.5;
+    for(let x=0;x<width;x++){
+      const u=inverse(x+.5,.5).x,lo=Math.floor(u-offset);
+      left[x]=lo>=-1&&lo<width?lo:-2;
+      weight[x]=nearest?0:u-lo-.5;
+    }
+    for(let y=0;y<height;y++){
+      const v=inverse(.5,y+.5).y,top=Math.floor(v-offset),fy=nearest?0:v-top-.5;
+      const band=bands?.[y>>5],end=band?.end??width;
+      for(let x=band?.start??0;x<end;x++){
+        const p=y*width+x,i=p*4,l=left[x]!,fx=weight[x]!;
+        const a=top*width+l,b=a+1,c=a+width,d=c+1;
+        const aa=l>=0&&top>=0&&top<height?source[a*4+3]!/255*(mask[a]!/255):0;
+        const ab=fx&&l>=-1&&l+1<width&&top>=0&&top<height?source[b*4+3]!/255*(mask[b]!/255):0;
+        const ac=fy&&l>=0&&top>=-1&&top+1<height?source[c*4+3]!/255*(mask[c]!/255):0;
+        const ad=fx&&fy&&l>=-1&&l+1<width&&top>=-1&&top+1<height?source[d*4+3]!/255*(mask[d]!/255):0;
+        const moved=(aa*(1-fx)+ab*fx)*(1-fy)+(ac*(1-fx)+ad*fx)*fy;
+        const base=source[i+3]!/255;
+        if(!moved&&!base)continue;
+        const uncovered=Math.min(1-moved,1-mask[p]!/255),alpha=moved+base*uncovered;
+        if(!alpha)continue;
+        out[i+3]=alpha*255;
+        for(let k=0;k<3;k++){
+          const upper=(aa?source[a*4+k]!*aa*(1-fx):0)+(ab?source[b*4+k]!*ab*fx:0);
+          const lower=(ac?source[c*4+k]!*ac*(1-fx):0)+(ad?source[d*4+k]!*ad*fx:0);
+          out[i+k]=(upper*(1-fy)+lower*fy+source[i+k]!*base*uncovered)/alpha;
+        }
+      }
+    }
+    return out;
+  }
   for(let y=y0;y<y1;y++){
     const band=bands?.[y>>5],end=band?.end??x1;
     for(let x=band?.start??x0;x<end;x++){

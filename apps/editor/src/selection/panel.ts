@@ -393,18 +393,36 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     status.textContent=bounds?'選択範囲を更新しました。':active?'選択範囲は空です。解除すると全体に描けます。':'選択を解除しました。';
     refresh();
   }
+  // Queue geometry only. Resolve the previous mask at execution time so
+  // consecutive add/subtract gestures see all earlier edits in order.
+  let shapeJob=0;
+  const shapes:{shape:SelectionShape;mode:CombineMode}[]=[];
   function applyShape(shape:SelectionShape){
-    const doc=source();if(!doc)return;
-    const current=++job,currentMode=mode.value as CombineMode,previous=active;
-    pendingSelectionJob=current;
+    const selectedMode=mode.value as CombineMode;
     points=[];drawing=null;overlayPath();
     if(tool!=='magnetic')magneticPixels=null;refresh();
-    status.textContent='選択を反映中です。完了後に描画できます。';
+    if(shapeJob&&shapeJob===pendingSelectionJob&&shapeJob===job){shapes.push({shape,mode:selectedMode});return;}
+    shapes.length=0;
+    runShape(shape,selectedMode);
+  }
+  function runShape(shape:SelectionShape,currentMode:CombineMode){
+    const doc=source();if(!doc)return;
+    const current=++job,previous=active;shapeJob=current;
+    pendingSelectionJob=current;
+    status.textContent='選択を反映中です。';
     void raster.shape(shape,previous,currentMode,doc.width,doc.height)
       .then(next=>{
         if(current!==job||callbacks.getDocument()?.id!==doc.id)return;
         publish(next);
-      }).catch(error=>{status.textContent=error instanceof Error?error.message:String(error);})
+        if(drawing||points.length)overlayPath();
+        const following=shapes.shift();
+        if(following)runShape(following.shape,following.mode);
+      }).catch(error=>{
+        if(job!==current)return;
+        status.textContent=error instanceof Error?error.message:String(error);
+        const following=shapes.shift();
+        if(following)runShape(following.shape,following.mode);
+      })
       .finally(()=>{if(pendingSelectionJob===current)pendingSelectionJob=0;});
   }
   function endStroke(){
@@ -773,7 +791,9 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   // Intercept only while intentionally entering a selection gesture. In all other
   // cases brush, pen, touch navigation and pointer capture remain untouched.
   document.addEventListener('pointerdown',event=>{
-    if(pendingSelectionJob&&pendingSelectionJob===job&&
+    const canQueue=shapeJob===job&&tool&&shapeButtons.has(tool)&&event.button===0&&
+      (event.pointerType!=='touch'||callbacks.getSurface()?.fingerDrawing);
+    if(pendingSelectionJob&&pendingSelectionJob===job&&!canQueue&&
       event.target instanceof Element&&event.target.closest('.surface')&&
       !event.target.closest('button,input,select,textarea,[contenteditable],.c05-reference-frame,.c06-selection-quick,.c06-placement-preview')){
       event.preventDefault();event.stopImmediatePropagation();

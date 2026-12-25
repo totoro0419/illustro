@@ -1,3 +1,4 @@
+import {moveSelectedCenters} from './moveCenters';
 import type {CoreDocument,FillInk,LayerNode,RevisionId} from '@illustro/core';
 import {validateRecord,type StrokeRecord} from '@illustro/brush-rt';
 import type {TransformJob} from '../transform/worker';
@@ -120,6 +121,9 @@ export async function transformInk(doc:CoreDocument,layer:LayerNode,revision:Rev
    if(x>=0&&x<width&&y>=0&&y<height)moved.push(y*width+x);
   }
   path=moved;
+ }else if(path.length&&settings&&selection&&settings.mode==='affine'&&settings.sx===1&&settings.sy===1&&
+   !settings.angle&&!settings.shear&&[settings.dx,settings.dy,settings.cx*2,settings.cy*2].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<2**30)){
+  path=moveSelectedCenters(path,selection,settings.dx,settings.dy);
  }else if(path.length&&settings){
   const mask=new Uint8Array(width*height*4);
   for(const p of path)mask[4*p+3]=255;
