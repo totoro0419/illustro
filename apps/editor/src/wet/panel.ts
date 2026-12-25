@@ -17,6 +17,7 @@ export const wetModes=[
   ['clone','クローン'],['heal','修復ブラシ'],['patch','範囲パッチ'],
 ] as const satisfies readonly (readonly [WetMode,string])[];
 export type WetStroke=Readonly<{
+  recipe?:string;
   settings:WetSettings;source:Point|null;reference:'active'|'merged'|'layer';separate:boolean;
   offset:Point;points:readonly Point[];selectedPatch?:boolean;signal:AbortSignal;documentId:string;sourceLayerId:string|null;targetLayerId:string;targetRevision:string;selectionKey:unknown;
 }>;
@@ -129,6 +130,7 @@ export function installWetTools(host:HTMLElement,api:{
     for(const control of [pigmentInput,pigmentSpeed])control.parentElement!.hidden=!['water','mix','oil','pastel'].includes(selected());
     pigment.parentElement!.hidden=!['water','mix','oil','pastel'].includes(selected());
     sourceButton.hidden=!needsSource(selected())||transfer();
+    stop.hidden=!repair;
     selectedPatch.parentElement!.hidden=selected()!=='patch';
     if(transfer())target.textContent+=' ／ 選択範囲の形を採取';
     api.onContext?.();
@@ -163,7 +165,7 @@ export function installWetTools(host:HTMLElement,api:{
       const tail=points.at(-1)!;
       const origin=brush==='patch'?{x:Math.min(first.x,tail.x),y:Math.min(first.y,tail.y)}:first;
       const delta=anchor&&(offset&&aligned.checked?offset:{x:anchor.point.x-origin.x,y:anchor.point.y-origin.y});
-      return {settings:settings(),source:anchor?.point??null,reference:reference.value==='merged'?'merged':reference.value==='layer'?'layer':'active',
+      return {recipe,settings:settings(),source:anchor?.point??null,reference:reference.value==='merged'?'merged':reference.value==='layer'?'layer':'active',
         sourceLayerId:repair&&!transfer()?anchor?.layerId??null:reference.value==='layer'?sourceLayer.value||null:next.layerId,selectedPatch:transfer(),separate:separate.checked,
         offset:delta??{x:0,y:0},points,signal,documentId:next.documentId,targetLayerId:next.layerId,targetRevision:next.revisionId,selectionKey:next.selectionKey};
     };
@@ -249,8 +251,8 @@ export function installWetTools(host:HTMLElement,api:{
   host.append(panel);
   const more=toolDetails(panel,'混色・採取設定',trial.root,reference.parentElement!,sourceLayer.parentElement!,separate.parentElement!,aligned.parentElement!,pigment.parentElement!,water.parentElement!,advanced);
   advanced.open=true;
-  more.bar.prepend(sourceButton,start,stop);actions.remove();
-  start.textContent='使う';stop.textContent='終了';
+  more.bar.prepend(sourceButton,stop);actions.remove();
+  stop.textContent='採取中止';
   describe();
   let recipe='';
   const saved=new Map<string,string[]>();

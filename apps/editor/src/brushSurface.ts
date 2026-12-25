@@ -108,6 +108,7 @@ export class BrushSurface{
     catch{return false;}
   }
   lastCommitMs:number|null=null;
+  onPainted?:(id:string)=>void;
   onStrokeComparison:StrokeComparison|null=null;
   private comparisonZoom=1;
   private pointerButtons:readonly PointerButtonBinding[]=[];
@@ -1946,6 +1947,7 @@ export class BrushSurface{
       // before issuing a partial transition. Otherwise restore as usual.
       const from=patchPlan&&artwork.hasRevision(target.baseRevision)?target.baseRevision:undefined;
       await this.restoreDocumentProjection(undefined,from);
+      if(record.preset.blend!=='erase')this.onPainted?.(record.preset.id);
       this.status('選択範囲に反映しました。');
       report?.(record);
       if(!seamless&&!symmetry)this.recordCorrectionStroke(record,target.layerId,artwork.head,mask,hold);
@@ -1963,6 +1965,7 @@ export class BrushSurface{
     const session=this.session!,started=performance.now();this.pendingBranch=false;this.pendingStrokeIds.delete(reservation);let ids:number[];try{session.discardRedo();if(undone){session.commitUndoneRecord(record,additional,reservation.target.surfaceId);this.onCommitted();return;}ids=session.commitRecord(record,additional,reservation.target.surfaceId);this.onCommitted();}catch(error){this.handoffFault=error instanceof Error?error.message:String(error);this.status('線の記録後に表示更新で問題が起きました。'+this.handoffFault);throw error;}const trace=this.handoffTraces.find(item=>item.id===ids[0]);if(trace)trace.savePrepareMs=performance.now()-started;
     if(!additional.length&&!this.view?.seamless&&this.symmetry.mode==='off')
       this.recordCorrectionStroke(record,reservation.target.layerId,this.controller.document.head,null,this.heldReservations.get(reservation));
+    if(!undone&&record.preset.blend!=='erase')this.onPainted?.(record.preset.id);
     this.heldReservations.delete(reservation);
     const promise=session.renderer.waitStroke(ids).catch(async error=>{
       // The document is already committed. A failed notification alone

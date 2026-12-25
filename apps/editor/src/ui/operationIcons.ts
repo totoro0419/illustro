@@ -13,7 +13,7 @@ const ids:Record<string,IconName>={
  pixelMaskAdd:'mask',maskPathEdit:'brush',maskPointEdit:'move',maskInspectOnly:'eye',
  maskInspectRed:'eye',vectorMaskFromSelection:'mask',vectorMaskApply:'check',vectorMaskRemove:'trash',
  layerCompSave:'save',layerCompCompare:'compare',layerCompApply:'check',layerCompUpdate:'recover',layerCompDelete:'trash',
- brushDuplicate:'copy',brushRename:'rename',brushSave:'save',brushDelete:'trash',
+ brushDuplicate:'copy',brushRename:'rename',brushDelete:'trash',
  brushImport:'open',brushExport:'export',brushCurveAdd:'plus',brushCurveDelete:'minus',
  selectionStart:'selectRectangle',selectionClear:'close',c06CopySelection:'copy',c06CutSelection:'cut',
  c06Paste:'paste',c06PasteSelection:'paste',openArtworkHistory:'history',documentInfoOpen:'document',

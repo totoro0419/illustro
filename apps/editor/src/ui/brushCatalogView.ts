@@ -1,4 +1,5 @@
-import {gallery,preloadSample} from './brushGallery';
+import {strokeSample} from './strokeSample';
+import {preloadSample} from './brushGallery';
 import {CanonicalBuilder,cpuReference,type FoundationPreset} from '@illustro/brush-rt';
 import {groups} from '../brushCatalog';
 import {wetPreview,wetPresets} from '../wet/presets';
@@ -24,14 +25,14 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     const b=document.createElement('button');b.type='button';b.title=b.ariaLabel=title;b.innerHTML=icon(glyph);return b;
   }
   const footer=document.createElement('div');footer.className='presetActions';
-  const create=action('新規作成','plus'),more=action('その他','more');
+  const more=action('その他','more');
   opener.innerHTML=icon('tune');opener.title=opener.ariaLabel='ブラシ設定';
-  const back=action('前のブラシ','history');back.onclick=previous;
-  footer.append(back,opener,create,more);
+  const back=action('前のブラシ','back');back.id='previousBrush';back.hidden=true;back.onclick=previous;
+  footer.append(back,opener,more);
   const manage=get('brushFavorite').closest('details')!;
   get('brushFavorite').hidden=true;
   const save=get('brushSave');
-  save.title=save.ariaLabel='保存';save.innerHTML=icon('save');
+  save.title=save.ariaLabel='自作に保存';save.textContent='自作に保存';
   const options=action('その他','more');
   const tools=document.createElement('div');tools.className='presetMenu';tools.hidden=true;
   const message=get('brushLibraryStatus');message.textContent='';
@@ -39,31 +40,35 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   details.label.after(status,save,options);
   details.header.after(tools);
   const menu=document.createElement('div');menu.className='presetMenu';menu.hidden=true;
-  const addCopy=action('現在のブラシから作成','plus');addCopy.append('現在のブラシから作成');
-  addCopy.onclick=()=>get('brushDuplicate').click();
   const entries=[get('brushDuplicate'),get('brushRename'),get('brushExport'),get('brushReset'),get('brushDelete')];
   const showMenu=(host:HTMLElement,button:HTMLButtonElement)=>{
     const hide=!host.hidden&&button.ariaExpanded==='true';
-    for(const item of [more,options,create])item.ariaExpanded='false';
+    for(const item of [more,options])item.ariaExpanded='false';
     tools.hidden=menu.hidden=true;
     if(hide)return;
-    host.replaceChildren(...(button===create?[addCopy,get('brushRecoverLast'),get('brushImport')]:entries));
+    host.replaceChildren(...entries.filter(b=>b.id!=='brushDuplicate'||!get('brushRename').hasAttribute('disabled')));
+    if(button===more)host.append(get('brushRecoverLast'),get('brushImport'));
     host.hidden=false;button.ariaExpanded='true';
     host.onclick=e=>{if((e.target as Element).closest('button')){host.hidden=true;button.ariaExpanded='false';}};
   };
-  create.onclick=()=>showMenu(menu,create);more.onclick=()=>showMenu(menu,more);options.onclick=()=>showMenu(tools,options);
+  more.onclick=()=>showMenu(menu,more);options.onclick=()=>showMenu(tools,options);
+  const closeMenu=()=>{menu.hidden=tools.hidden=true;more.ariaExpanded=options.ariaExpanded='false';};
+  document.addEventListener('pointerdown',e=>{if((!menu.hidden||!tools.hidden)&&!(e.target as Element).closest('.presetMenu,.presetActions,.workspace-details-pane header')){
+    closeMenu();if((e.target as Element).closest('.surface')){e.preventDefault();e.stopImmediatePropagation();}
+  }},true);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(!menu.hidden||!tools.hidden)){e.stopImmediatePropagation();closeMenu();}},true);
   manage.before(menu,footer,message);manage.hidden=true;
   new MutationObserver(()=>{
     const host=details.detail.hidden?basic:details.detail;
     if(message.parentElement!==host)host.append(message);
     menu.hidden=tools.hidden=true;
-    for(const item of [more,options,create])item.ariaExpanded='false';
+    for(const item of [more,options])item.ariaExpanded='false';
   }).observe(details.detail,{attributes:true,attributeFilter:['hidden']});
-  for(const [value,title] of [['favorites','お気に入り'],['recent','最近']] as const){
+  for(const [value,title] of [['recent','最近'],['favorites','お気に入り']] as const){
     const b=action(title,value==='favorites'?'star':'history');b.dataset.group=value;
     b.onclick=()=>{
       const input=document.getElementById('brushSearch') as HTMLInputElement;
-      input.value='';filter.value=value;filter.dispatchEvent(new Event('change',{bubbles:true}));
+      filter.value=value;filter.dispatchEvent(new Event('change',{bubbles:true}));
       catalog.scrollTop=0;
     };
     filters.append(b);
@@ -76,17 +81,27 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     if(key!=='user'&&key!=='all')filter.add(new Option(title,key));
     const tab=document.createElement('button');tab.type='button';tab.dataset.group=key;tab.textContent=title;
     tab.onclick=()=>{
-      (get('brushSearch') as HTMLInputElement).value='';
+      bar.hidden=true;category.ariaExpanded='false';
       filter.value=key;filter.dispatchEvent(new Event('change',{bubbles:true}));
       bar.scrollLeft=tab.offsetLeft-bar.offsetLeft-(bar.clientWidth-tab.offsetWidth)/2;
     };
-    bar.append(tab);
+    if(key==='basic')filters.prepend(tab);else bar.append(tab);
   }
   try{filter.value=localStorage.getItem(groupKey)??'basic';}catch{filter.value='basic';}
   if(!filter.value)filter.value='basic';
   const toolOnly=new Option('使用中の道具','tool');toolOnly.hidden=true;filter.add(toolOnly);
   let last=filter.value;
-  catalog.before(bar);
+  const category=document.createElement('button');category.type='button';category.textContent='分類';
+  category.onclick=()=>{bar.hidden=!bar.hidden;category.ariaExpanded=String(!bar.hidden);};
+  filters.append(category);catalog.before(bar);bar.hidden=true;
+  const query=get('brushSearch') as HTMLInputElement;
+  let prior='';
+  query.addEventListener('input',()=>{
+    if(query.value&&!prior){prior=filter.value;if(prior==='basic'||prior==='tool')filter.value='all';}
+    else if(!query.value&&prior){filter.value=prior;prior='';}
+  });
+  query.addEventListener('keydown',e=>{if(e.key==='Escape'&&query.value){e.preventDefault();e.stopPropagation();query.value='';query.dispatchEvent(new Event('input'));}});
+
   if(search){
     search.open=false;
     const find=document.createElement('button');find.type='button';find.innerHTML=icon('search');find.ariaLabel=find.title='検索・絞り込み';
@@ -103,9 +118,15 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   brushSettings[0]?.prepend(get('brushBoundary').closest('label')!,get('paintBehind').closest('label')!);
   if(brushSettings[0] instanceof HTMLDetailsElement)brushSettings[0].open=true;
 
-  let frame=0,current:FoundationPreset|undefined;
-  let original:FoundationPreset|undefined,comparing=false;
-  let trial:{x:number;y:number;t:number;pressure:number;pointerType:string}[]=[];
+  let current:FoundationPreset|undefined,original:FoundationPreset|undefined;
+  const strands=document.createElement('input');strands.type='number';strands.min='2';strands.max='24';strands.step='1';strands.ariaLabel='毛数';
+  const bundle=document.createElement('div');bundle.className='strandCount';
+  bundle.append('毛数',strands);
+  const setStrands=()=>{if(strands.validity.valid&&Number.isInteger(strands.valueAsNumber))apply(p=>{if(p.studio?.mode==='bundle')p.studio.strands=strands.valueAsNumber;});
+    else if(current?.studio?.mode==='bundle')strands.value=String(current.studio.strands??7);};
+  strands.onchange=setStrands;
+  for(const sign of [-1,1]){const b=document.createElement('button');b.type='button';b.textContent=sign===1?'＋':'−';
+    b.onclick=()=>{strands.stepUp(sign);setStrands();};bundle.append(b);}
   const studio=document.createElement('div');studio.className='studioModes';
   const choices=document.createElement('select');choices.ariaLabel='先端の切り替え';
   const taper=document.createElement('select');taper.ariaLabel='入り抜きの形';
@@ -119,11 +140,12 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   const check=document.createElement('input');check.type='checkbox';velocity.prepend(check);
   try{check.checked=localStorage.getItem('illustro.speed-pressure')==='1';}catch{}
   check.onchange=()=>{try{localStorage.setItem('illustro.speed-pressure',check.checked?'1':'0');}catch{check.checked=false;}};
-  studio.append(choices,taper,velocity);
+  studio.append(choices,bundle);
   function reflectMode(p:FoundationPreset){
-    const s=p.studio,page=details.detail.dataset.category;
-    taper.hidden=page!=='2';velocity.hidden=page!=='1';
-    choices.hidden=!s||s.mode==='ribbon'||page!=='3';
+    const s=p.studio;
+    bundle.hidden=s?.mode!=='bundle';
+    if(!bundle.hidden)strands.value=String(s?.strands??7);
+    choices.hidden=!s||s.mode==='ribbon'||s.mode==='bundle';
     if(choices.hidden||!s)return;
     const items=s.mode==='dual'?{random:'複数先端に戻す',min:'重なり',add:'加算',subtract:'引き算',multiply:'乗算',max:'強い方'}:
       s.mode==='bundle'?Object.fromEntries(Array.from({length:23},(_,i)=>[String(i+2),'毛束 '+(i+2)+'本'])):
@@ -138,6 +160,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       else v.mode=choices.value as typeof v.mode;
     });
   }
+  let onPreview:(p:FoundationPreset)=>void=()=>{};
   const first=brushSettings[0];
   if(first){
     const advanced=first.querySelector<HTMLElement>('#brushEditorAdvanced')!;
@@ -146,62 +169,67 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     const texture=sections[3]?.querySelector<HTMLElement>('.brush-editor-section-body')!;
     const strength=get('brushTexture').closest('label');
     if(texture&&strength)texture.prepend(strength);
-    const tabs=document.createElement('div');tabs.className='brushSections';tabs.ariaLabel='調整する項目';
-    const names=['基本','筆圧','入り抜き','先端','質感','補正','散布','動き','ペン・指'];
-    const pages=[first,...sections,...brushSettings.slice(1)];
-    const choose=(at:number)=>{
-      const sub=at>0&&at<=sections.length;
-      first.hidden=at!==0&&!sub;first.open=true;
-      first.classList.toggle('showSub',sub);
-      advanced.hidden=!sub;
-      for(const [idx,page] of pages.entries()){
-        if(idx){page.hidden=idx!==at;page.open=idx===at;}
-        tabs.children[idx]?.setAttribute('aria-pressed',String(at===idx));
-      }
-      settings.scrollTop=0;details.detail.dataset.category=String(at);
-      if(details.detail.hidden===false&&current)preview(current);
+    const [curve,fade,tip,paper,stabilize,scatter,dynamics]=sections as [HTMLDetailsElement,HTMLDetailsElement,HTMLDetailsElement,HTMLDetailsElement,HTMLDetailsElement,HTMLDetailsElement,HTMLDetailsElement];
+    const input=brushSettings[1]!;input.id='studioInput';
+    input.append(get('devicePressureSensitivity').closest('label')!,velocity);
+    get('workspaceBoxBody').prepend(input);
+    const jump=document.createElement('button');jump.type='button';jump.textContent='端末の入力設定';
+    jump.onclick=()=>{document.dispatchEvent(new CustomEvent('studio-setting',{detail:'gesture'}));input.open=true;requestAnimationFrame(()=>input.scrollIntoView());};
+    const wrap=(name:string,...nodes:HTMLElement[])=>{
+      const d=document.createElement('details'),title=document.createElement('summary');
+      title.textContent=name;d.append(title,...nodes);return d;
     };
-    for(const [idx,page] of pages.entries()){
-      const b=document.createElement('button');b.type='button';b.textContent=names[idx]??page.querySelector('summary')!.textContent;
-      b.title=page.querySelector('summary')!.textContent??'';b.onclick=()=>{choose(idx);tabs.scrollLeft=b.offsetLeft-tabs.offsetLeft-(tabs.clientWidth-b.clientWidth)/2;};tabs.append(b);
+    const body=(d:HTMLDetailsElement)=>d.querySelector<HTMLElement>('.brush-editor-section-body')!;
+    body(fade).prepend(taper);body(tip).append(studio);
+    const fine=wrap('精密設定',get('brushSpacing').closest('label')!);
+    body(tip).append(fine);
+    const mode=wrap('描き方',get('brushBoundary').closest('label')!,get('paintBehind').closest('label')!,get('showBrushSize'));
+    first.querySelector('summary')!.textContent='基本';
+    first.append(stabilize);
+    advanced.replaceChildren();advanced.hidden=true;
+    const groups=[first,wrap('筆圧と入り抜き',body(curve),body(fade),jump),wrap('先端',body(tip)),wrap('質感と散布',body(paper),body(scatter)),wrap('動き',body(dynamics)),mode];
+    settings.replaceChildren(...groups);
+    const positions=new Map<string,number>();
+    for(const [i,d] of groups.entries()){
+      d.classList.add('brushSection');d.name='brushAccordion';
+      d.addEventListener('toggle',()=>{if(!d.open||!current)return;
+        positions.set(current.id,i);
+        if(!details.detail.hidden)settings.scrollTop=d.offsetTop-groups[0]!.offsetTop;
+      });
     }
-    tools.after(tabs);choose(0);
-    const live=document.createElement('canvas');live.className='liveStroke';live.width=width;live.height=height;
-    live.ariaLabel='試し描き・ダブルタップで見本に戻す';tabs.after(live,studio);
-    live.style.touchAction='none';
-    const controls=document.createElement('div');controls.className='brushSections';
-    const compare=document.createElement('button'),clear=document.createElement('button');
-    compare.type=clear.type='button';compare.textContent='長押しで比較';clear.textContent='見本に戻す';
-    compare.onpointerdown=e=>{compare.setPointerCapture(e.pointerId);comparing=true;if(current)preview(current);};
-    compare.onlostpointercapture=()=>{comparing=false;if(current)preview(current);};
-    clear.onclick=()=>{trial=[];if(current)preview(current);};
-    controls.append(compare,clear);live.after(controls);
-    live.ondblclick=()=>{trial=[];if(current)preview(current);};
-    const addPoint=(e:PointerEvent)=>{
-      const rect=live.getBoundingClientRect();
-      if(trial.length>=360)return;
-      trial.push({x:(e.clientX-rect.left)*width/rect.width,y:(e.clientY-rect.top)*height/rect.height,t:e.timeStamp,pressure:e.pointerType==='pen'?e.pressure:.76,pointerType:'pen'});
-      if(current)preview(current);
+    const sample=strokeSample('筆跡見本・ここに試し描き',(canvas,trial,before)=>{
+      if(!current||!original)return {changed:false,scale:1};
+      const changed=JSON.stringify(original)!==JSON.stringify(current);
+      const p=before&&changed?original:current;
+      const {width:w,height:h}=canvas,size=Math.min(h*.62,p.size);
+      const midpoint=Number((get('devicePressureSensitivity') as HTMLInputElement).value)/100;
+      const builder=new CanonicalBuilder({...p,size,color:[.15,.18,.26]},[371,552],0,{
+        forceFadeGeometry:'adaptive-v1',studioInput:check.checked&&trial[0]?.pointerType!=='pen'?'speed':true,
+        deviceCurve:[[0,0],[.5,midpoint],[1,1]],freehandStabilizationScale:1,strongFreehand:true,distanceCorrection:true});
+      if(trial.length){for(const point of trial)builder.accept(point);}
+      else for(let i=0;i<=32;i++){const k=i/32;builder.accept({x:w*(.07+.86*k),y:h*(.5+.18*Math.sin(k*Math.PI*2)),t:i*9,pressure:.18+Math.sin(k*Math.PI)*.76,pointerType:'pen'});}
+      builder.finish();
+      const base=p.blend==='erase'?new Uint8ClampedArray(w*h*4):undefined;
+      if(base)for(let i=0;i<base.length;i+=4)base.set([59,67,91,255],i);
+      canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(cpuReference(builder.record(),w,h,base)),w,h),0,0);
+      return {changed,scale:size/p.size};
+    });
+    tools.after(sample.root);
+    const reset=()=>{
+      original=current&&structuredClone(current);sample.reset();
+      settings.querySelectorAll('input[type=range]').forEach(r=>r.dispatchEvent(new Event('studio-reset-values')));
     };
-    live.onpointerdown=e=>{
-      if(details.detail.dataset.category!=='3'){
-        trial=[];live.setPointerCapture(e.pointerId);addPoint(e);
-        live.onpointermove=move=>{if(live.hasPointerCapture(move.pointerId))addPoint(move);};
-        return;
-      }
-      const angle=get('brushTipAngle') as HTMLInputElement,aspect=get('brushTipAspect') as HTMLInputElement;
-      if(angle.disabled||aspect.disabled)return;
-      const x=e.clientX,y=e.clientY,a=angle.valueAsNumber,r=aspect.valueAsNumber;
-      live.setPointerCapture(e.pointerId);
-      live.onpointermove=move=>{
-        if(!live.hasPointerCapture(move.pointerId))return;
-        const values=[a+(move.clientX-x)*1.5,r-(move.clientY-y)];
-        for(const [i,input] of [angle,aspect].entries()){
-          input.value=String(values[i]);input.dispatchEvent(new Event('input',{bubbles:true}));
-        }
-      };
+    save.addEventListener('brush-saved',reset);
+    new MutationObserver(()=>{if(details.detail.hidden)sample.reset();else reset();}).observe(details.detail,{attributes:true,attributeFilter:['hidden']});
+    onPreview=p=>{
+      const switched=current?.id!==p.id;current=p;
+      if(switched){reset();taper.selectedIndex=0;groups[positions.get(p.id)??0]!.open=true;}
+      reflectMode(p);
+      texture.classList.toggle('textureOff',p.texture.paper.strength===0);
+      sample.update();
     };
   }
+
   const cache=new Map<FoundationPreset,ImageData>(),waiting=new Map<HTMLCanvasElement,FoundationPreset>();
   let idle=0;
   const queue=()=>{
@@ -214,7 +242,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     if(next.done)return;
     const [canvas,preset]=next.value;
     waiting.delete(canvas);
-    if(canvas.isConnected){
+    if(canvas.isConnected&&canvas.offsetWidth){
       const sample=canvas.classList.contains('liveStroke')?null:canvas.parentElement;
       try{
       const isLive=canvas.classList.contains('liveStroke');
@@ -223,21 +251,17 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
         image=wetPreview(preset.id,width,height);cache.set(preset,image);
       }
       if(!image){
-        const live=canvas.classList.contains('liveStroke');
-        const tip=live&&details.detail.dataset.category==='3';
-        const sample={...preset,...((tip&&preset.forceFade)?{forceFade:{...preset.forceFade,enabled:false}}:{}),size:tip?Math.min(28,preset.limits.size[1]):Math.min(23,Math.max(2,preset.size)),color:[.15,.18,.26] as [number,number,number]};
+        const sample={...preset,size:Math.min(23,Math.max(2,preset.size)),color:[.15,.18,.26] as [number,number,number]};
         const builder=new CanonicalBuilder(sample,[371,552],0,{forceFadeGeometry:'adaptive-v1',studioInput:true,freehandStabilizationScale:1,strongFreehand:true,distanceCorrection:true});
-        if(live&&!tip&&trial.length){for(const pt of trial)builder.accept(pt);}
-        else for(let i=0;i<=(tip?4:22);i++){
+        for(let i=0;i<=22;i++){
           const k=i/22;
-          builder.accept({x:tip?57+i*.5:7+102*k,y:tip?18:18+6*Math.sin(k*Math.PI*2),t:i*9,
-            pressure:tip?1:.18+Math.sin(k*Math.PI)*.76,pointerType:'pen'});
+          builder.accept({x:7+102*k,y:18+6*Math.sin(k*Math.PI*2),t:i*9,pressure:.18+Math.sin(k*Math.PI)*.76,pointerType:'pen'});
         }
         builder.finish();
         const base=preset.blend==='erase'?new Uint8ClampedArray(width*height*4):undefined;
         if(base)for(let i=0;i<base.length;i+=4)base.set([59,67,91,255],i);
         image=new ImageData(new Uint8ClampedArray(cpuReference(builder.record(),width,height,base)),width,height);
-        if(!live)cache.set(preset,image);
+        cache.set(preset,image);
         if(cache.size>72)cache.delete(cache.keys().next().value!);
       }
       const context=canvas.getContext('2d');
@@ -264,17 +288,19 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     }
     queue();
   });
-  let library:readonly FoundationPreset[]=[];
-  const openGallery=gallery(id=>{
-    if(!Array.from(picker.options).some(o=>o.value===id))picker.add(new Option(library.find(p=>p.id===id)?.name??id,id));
-    picker.value=id;picker.dispatchEvent(new Event('change',{bubbles:true}));
-  },isFavorite,toggle,(canvas,p)=>preloadSample(canvas,p.id,()=>{},()=>{
-    canvas.width=width;canvas.height=height;presets.set(canvas,p);observer.observe(canvas);
-  }));
   const browse=action('ブラシをグリッドで表示','grip');browse.id='brushGalleryOpen';
   browse.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">'+[3,13].flatMap(x=>[3,13].map(y=>'<rect x="'+x+'" y="'+y+'" width="8" height="8" rx="1.6"/>')).join('')+'</svg>';
-  browse.onclick=()=>openGallery(library,picker.value);
-  filters.prepend(browse);
+  const gridIcon=browse.innerHTML;
+  browse.onclick=()=>{
+    const top=[...catalog.querySelectorAll<HTMLElement>('[data-brush-id]')].find(node=>node.getBoundingClientRect().bottom>catalog.getBoundingClientRect().top);
+    const grid=catalog.classList.toggle('asGrid');browse.ariaPressed=String(grid);
+    browse.innerHTML=grid?'<svg viewBox="0 0 24 24" width="20"><path stroke="currentColor" stroke-width="2" d="M3 7h18M3 17h18"/></svg>':gridIcon;
+    browse.title=browse.ariaLabel=grid?'縦列で表示':'格子で表示';
+    top?.scrollIntoView({block:'start'});
+    try{localStorage.setItem('illustro.brush.grid',String(grid));}catch{}
+  };
+  filters.append(browse);
+  try{if(localStorage.getItem('illustro.brush.grid')==='true')browse.click();}catch{}
   const adjust=action('筆の詳細','tune');
   adjust.onclick=()=>picker.dispatchEvent(new Event('wet-edit'));
   function wetState(id:string){
@@ -282,11 +308,13 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       if(adjust.parentElement!==footer)footer.replaceChildren(back,adjust);
       menu.hidden=true;
     }else if(adjust.parentElement===footer){
-      footer.replaceChildren(back,opener,create,more);
+      footer.replaceChildren(back,opener,more);
     }
   }
   function render(brushes:readonly FoundationPreset[]){
-    library=brushes;
+    category.textContent=filter.value==='all'?'全体':filter.value.startsWith('cat:')?filter.value.slice(4):filter.value==='user'?'自作':'分類';
+    category.title=category.textContent;
+
     details.label.textContent=brushes.find(b=>b.id===picker.value)?.name??'ブラシ';
     positions.set(last,catalog.scrollTop);
     const scroll=positions.get(filter.value)??0;
@@ -316,24 +344,25 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
         }catch{sample.removeAttribute('data-preview-pending');sample.setAttribute('data-preview-error','');}
       }else preloadSample(canvas,preset.id,()=>sample.removeAttribute('data-preview-pending'),()=>{
         if(!canvas.isConnected && sample.contains(canvas))return;
-        waiting.set(canvas,preset);queue();
+        observer.observe(canvas);
       });
       sample.append(canvas);
       const label=document.createElement('span');label.textContent=preset.name;button.title=preset.name;
       const star=action(preset.name+'のお気に入り','star');star.className='presetStar';
       star.ariaPressed=String(isFavorite(preset.id));star.onclick=()=>toggle(preset.id);
       button.append(label,sample);
-      button.title=preset.purpose;
+      button.title=preset.purpose;button.ariaLabel=preset.name+' '+preset.purpose;
       let timer=0,held=false;
       button.onpointerdown=e=>{
         const x=e.clientX,y=e.clientY;held=false;
         timer=window.setTimeout(()=>{
           if(!button.isConnected)return;
           held=true;
-          if(wetPresets.some(w=>w.id===preset.id)){toggle(preset.id);return;}
-          picker.value=option.value;picker.dispatchEvent(new Event('change',{bubbles:true}));
-          const fav=action('お気に入り','star');fav.onclick=()=>{menu.hidden=true;toggle(preset.id);};
-          showMenu(menu,more);menu.hidden=false;menu.prepend(fav);
+          const fav=action('お気に入り','star');fav.textContent=isFavorite(preset.id)?'★を外す':'★に追加';
+          fav.onclick=()=>{closeMenu();toggle(preset.id);};
+          const desc=document.createElement('strong');desc.textContent=preset.name+'　'+preset.purpose;
+          if(picker.value===preset.id&&!wetPresets.some(w=>w.id===preset.id)){closeMenu();showMenu(menu,more);menu.prepend(desc,fav);}
+          else{menu.replaceChildren(desc,fav);menu.hidden=false;}
         },530);
         button.onpointermove=m=>{if(Math.hypot(m.clientX-x,m.clientY-y)>7)clearTimeout(timer);};
       };
@@ -371,19 +400,6 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     catalog.scrollTop=scroll;
     if(focused)[...catalog.querySelectorAll('button')].find(button=>button.dataset.brushId===focused)?.focus({preventScroll:true});
   }
-  function preview(p:FoundationPreset){
-    if(current?.id!==p.id){original=structuredClone(p);trial=[];taper.selectedIndex=0;}
-    current=p;reflectMode(p);
-    const texture=get('brushTexture').closest('.brush-editor-section-body');
-    texture?.classList.toggle('textureOff',p.texture.paper.strength===0);
-    if(details.detail.hidden||frame)return;
-    frame=requestAnimationFrame(()=>{
-      frame=0;
-      const canvas=details.detail.querySelector<HTMLCanvasElement>('.liveStroke');
-      if(!current||!canvas||details.detail.hidden)return;
-      waiting.set(canvas,{...(comparing&&original?original:current)});queue();
-    });
-  }
-  new MutationObserver(()=>{if(current)preview(current);}).observe(details.detail,{attributes:true,attributeFilter:['hidden']});
+  function preview(p:FoundationPreset){onPreview(p);}
   return {render,details,preview,wetState};
 }
