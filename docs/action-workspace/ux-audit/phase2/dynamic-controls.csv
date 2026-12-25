@@ -1,0 +1,16 @@
+﻿第1次の識別子,延べ記録行数,場面例,表示例,機能ID,判定,採用仕様
+c04-command-result,51,find,元に戻す 履歴,V07,統合,通常は行全体で移動、実行する命令は末尾に分離。ヘルプからは実行不可
+c04-command-run,51,find,元に戻す 履歴,V07,統合,通常は行全体で移動、実行する命令は末尾に分離。ヘルプからは実行不可
+ih-work-menu-toggle,2,workMenu,新しい作品の作品操作,V79,統合,縮小画と題名は同じ開く操作。…だけ管理
+ih-work-preview,2,workMenu,新しい作品を開く,V79,統合,縮小画と題名は同じ開く操作。…だけ管理
+ih-work-title,2,workMenu,新しい作品を開く,V79,統合,縮小画と題名は同じ開く操作。…だけ管理
+layer-edit-shortcut,4,afterCancel,Layer 3（貼り付け）の変形設定を開く,V15,条件表示,対象のある層だけに再編集入口を置く
+selection-extra,24,afterCancel,貼り付け,V21,統合,上辺を動かさず別面へ
+studio-number-active,1,toneChanged,明るさ,V25,維持,単位と編集状態を同じ欄に表示
+workspace-choices-6-0,1,blend,通常,V63,維持,合成一覧で選択中に仮反映。適用で1履歴
+workspace-choices-6-1,1,blend,比較（暗）,V63,維持,合成一覧で選択中に仮反映。適用で1履歴
+workspace-choices-6-2,1,blend,比較（明）,V63,維持,合成一覧で選択中に仮反映。適用で1履歴
+workspace-choices-6-3,1,blend,乗算,V63,維持,合成一覧で選択中に仮反映。適用で1履歴
+workspace-choices-6-4,1,blend,スクリーン,V63,維持,合成一覧で選択中に仮反映。適用で1履歴
+workspace-choices-6-5,1,blend,焼き込みカラー,V63,維持,合成一覧で選択中に仮反映。適用で1履歴
+workspace-choices-6-6,1,blend,覆い焼きカラー,V63,維持,合成一覧で選択中に仮反映。適用で1履歴
