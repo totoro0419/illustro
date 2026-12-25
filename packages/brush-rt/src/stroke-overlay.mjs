@@ -95,8 +95,11 @@ export class StrokeOverlay{
   // geometry/spacing and lower only the resolution of this disposable image.
   const softLimit=ratio==='auto'&&broadSoftRound(preset)&&preset.size*zoom>=128?.5:Infinity;
   const displayDensity=Math.min(1,Math.max(1/128,Math.min(screenDensity,softLimit)*zoom));
-  const fine=ratio==='auto'&&preset.__foundation&&preset.size<=32&&
-    (preset.size*displayDensity<=8||continuous(preset)||preset.__foundation.coverageUnion);
+  // Paper grain is defined in document pixels, independent of pen width.
+  const fine=ratio==='auto'&&preset.__foundation&&(
+    preset.__foundation.texture?.strength>0||preset.grain>0||preset.mask||
+    (preset.__foundation.opacity<1&&!broadSoftRound(preset))||
+    (preset.size<=32&&(preset.size*displayDensity<=8||continuous(preset)||preset.__foundation.coverageUnion)));
   const density=fine&&w*h*4<=MAX_BYTES?1:displayDensity;
   const view=Float64Array.from([w*density,h*density,w,h,w,h,1,0,0,0,1,1,0,this.view[13],0,0]);
   const plan=previewPlan(view,preset,1);plan.rasterView=view;plan.smooth=softLimit<screenDensity&&density<1;if(density===1){plan.sampling='document-analytic';plan.samplesPerDocumentPixel=1;}return plan;
@@ -217,6 +220,11 @@ export class StrokeOverlay{
  *rasterWork(v,commands,start,end,tail){const plan=v.plan??this.plan,view=v.view??this.view,p=v.preset,z=view[6]*plan.scale,angle=view[7],cos=Math.cos(angle),sin=Math.sin(angle),stepX=cos*view[10]/z,stepY=-sin*view[11]/z,qPreset={...p,__foundation:undefined,grainScale:p.grainScale*z},softRound=broadSoftRound(p);
   for(let n=start;n<end;n++){
    const c=commands[n];this.metrics.commands++;
+   // Split the shape and texture once per stamp. referenceCoverage would
+   // otherwise clone the command and preset for every single texel.
+   const materialStamp=plan.sampling==='document-analytic'&&c[19]===0&&p.__foundation?.material;
+   const shape=materialStamp?Float64Array.from(c):c;
+   if(materialStamp)shape[7]=0;
    const a=toScreen(view,c[0],c[1]),f=toScreen(view,c[16],c[17]),ax=a.x*plan.scale,ay=a.y*plan.scale,fx=f.x*plan.scale,fy=f.y*plan.scale;
    const dx=ax-fx,dy=ay-fy,den=Math.max(1e-6,dx*dx+dy*dy);
    const softStamp=softRound&&c[19]===0&&c[3]===1&&c[7]===0&&c[2]*z>=8;
@@ -241,10 +249,10 @@ export class StrokeOverlay{
       if(full)k=1;
       else if(softStamp){const dx=x+.5-ax,dy=y+.5-ay,d2=dx*dx+dy*dy;
        k=d2<=hardSquared?1:d2>=edgeSquared?0:clamp((edge-Math.sqrt(d2))*invFeather);
-      }else if(plan.sampling==='document-analytic')k=c[19]===1?capsuleCoverage(c,docX,docY):c[19]===2?sweptCoverage(c,docX,docY,p):referenceCoverage(c,docX,docY,p);
+      }else if(plan.sampling==='document-analytic')k=c[19]===1?capsuleCoverage(c,docX,docY):c[19]===2?sweptCoverage(c,docX,docY,p):referenceCoverage(shape,docX,docY,materialStamp?qPreset:p);
       else if(c[19]>0){const t=clamp(((x+.5-fx)*dx+(y+.5-fy)*dy)/den),r=(c[18]+(c[2]/2-c[18])*t)*z,px=x+.5-fx-dx*t,py=y+.5-fy-dy*t,d=Math.sqrt(px*px+py*py),h=r*(c[19]===1?1:p.hardness);k=r<.5?thinCoverage(r,d):c[19]===1?clamp(r+.5-d):d<=h?1:clamp((r+.5*z-d)/Math.max(.5*z,r-h));}
       else k=referenceCoverage(packed,x+.5,y+.5,qPreset);
-      if(plan.sampling!=='document-analytic'&&c[7]&&k)k*=textureFactor(c,docX,docY,p);if(!k)continue;
+      if((materialStamp||plan.sampling!=='document-analytic')&&c[7]&&k)k*=textureFactor(c,docX,docY,p);if(!k)continue;
       if(!tile){tile={prefix:null,tail:null};v.tiles.set(key,tile);if(!v.private){let ids=this.cells.get(key);if(!ids)this.cells.set(key,ids=new Set);ids.add(v.id);}}if(!pixels){const bytes=CELL*CELL*16;if(this.allocatedBytes+this.preparedBytes+bytes>MAX_BYTES)throw Error('Overlay memory pressure; exact GPU feedback retained');pixels=tile[name]=new Float32Array(CELL*CELL*4);this.allocatedBytes+=bytes;v.bytes=(v.bytes??0)+bytes;}const i=((y%CELL)*CELL+x%CELL)*4;accumulate(pixels,i,c,k,p);changed=true;
      }
      if((y-top)%4===3)yield;

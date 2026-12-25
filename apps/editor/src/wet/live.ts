@@ -7,7 +7,7 @@ import {cropSelectionMask,type MaskData} from '../selection/mask';
 import {symmetryCopies,symmetryPoint} from '../strokeSymmetry';
 import {WetPath,type WetDab} from './dynamics';
 import {wetPatchTiles} from './edit';
-import {contact} from './instant';
+import {WetRaster} from './raster';
 import type {Area,Patch,Point} from './paint';
 import type {WetStroke} from './panel';
 import {startWetStream} from './run';
@@ -26,7 +26,8 @@ type Line={
 type Block={
   area:Area;baseTiles?:Tile[];original:Promise<Uint8ClampedArray>;base?:Uint8ClampedArray;
   exact?:Uint8ClampedArray;marks:Mark[];quick?:Uint8ClampedArray;
-  applied:number;mask:Map<Line,Uint8Array|null>;
+  preview?:{path:Path;ink:ReturnType<typeof WetRaster.preview>};
+  visible?:number;applied:number;mask:Map<Line,Uint8Array|null>;
 };
 type Commit=(layer:LayerId,head:RevisionId,delta:Delta,line:WetStroke,separate:boolean)=>{target:LayerId;shown:()=>void};
 export type LivePen={append:(points:readonly Point[])=>void;finish:()=>Promise<void>};
@@ -39,6 +40,13 @@ export class LivePaint{
   private projected:RevisionId;
   private readonly blocks=new Map<string,Block>();
   private readonly dirty=new Set<Block>();
+  // At most four caught-up blocks retain raw pigment near the tip. A
+  // precision patch includes the wet outline and cannot seed the next dab
+  // without baking that outline into the stroke.
+  private readonly tips=new Set<Block>();
+  private discardPreview(b:Block){
+    this.tips.delete(b);delete b.quick;delete b.preview;b.applied=0;
+  }
   private tail=Promise.resolve();
   private readonly lines=new Set<Line>();
   private frame=0;
@@ -107,6 +115,20 @@ export class LivePaint{
       queueMicrotask(()=>{this.flushing=false;this.flush();});
     }else this.frame=requestAnimationFrame(()=>{this.frame=0;this.flush();});
   }
+  // Neighbour reads can run several times per pixel along a seam.
+  // Cache only for one synchronous flush, never across revisions.
+  private readonly samples=new Map<number,Patch|null>();
+  private neighbour=(x:number,y:number,current:boolean):Patch|undefined=>{
+    if(x<0||y<0||x>=this.width||y>=this.height)return;
+    const col=Math.floor(x/span),row=Math.floor(y/span);
+    const key=(row*Math.ceil(this.width/span)+col)*2+Number(current);
+    const previous=this.samples.get(key);
+    if(previous!==undefined)return previous??undefined;
+    const b=this.blocks.get(col*span+','+row*span);
+    const result=b?.base?{area:b.area,pixels:current?b.quick??b.exact??b.base:b.base}:null;
+    this.samples.set(key,result);
+    return result??undefined;
+  };
   private flush(){
     if(!this.busy||this.failed||!this.dirty.size||(this.presenting&&this.lines.size===1))return;
     const first=this.lines.values().next().value!;
@@ -115,20 +137,29 @@ export class LivePaint{
     for(const b of this.dirty){
       this.dirty.delete(b);
       if(!b.base)continue;
+      this.samples.clear();
       const base=b.exact??(first.separate?undefined:b.base);
       let pixels=base;
       if(b.marks.length){
         pixels=b.quick??=base?.slice()??new Uint8ClampedArray(b.base.length);
         for(;b.applied<b.marks.length;b.applied++){
-          const {line,dab}=b.marks[b.applied]!;
+          const {line,dab,path}=b.marks[b.applied]!;
           if(line.stroke.signal.aborted)continue;
-          contact(b.area,pixels,b.base,this.mask(b,line),line.lock,line.stroke.settings,dab);
+          if(b.preview?.path!==path){
+            b.preview={path,ink:WetRaster.preview(line.stroke.settings,line.lock,b.area,pixels,
+              b.base,this.mask(b,line),line.separate,this.neighbour)};
+          }
+          b.preview.ink.stamp(dab);
           // Preserve the remaining contact marks for the next frame. The
           // precise worker may have already covered them by then.
           if(b.applied+1<b.marks.length&&(dab.r>40||b.applied%16===15)&&performance.now()-start>5){
             b.applied++;this.invalidate(b);break;
           }
         }
+        // Never replace a later visible tip with a partially replayed prefix.
+        if(b.applied<(b.visible??0))break;
+        b.visible=b.applied;
+        if(b.preview)pixels=b.preview.ink.pixels();
       }
       pixels??=new Uint8ClampedArray(b.base.length);
       if(!this.paper||first.separate||!this.drawing.showPaperBlock(b.area,pixels))
@@ -137,6 +168,7 @@ export class LivePaint{
         this.invalidate(this.dirty.values().next().value!);break;
       }
     }
+    this.samples.clear();
     if(tiles.length)this.drawing.showPaintTiles(this.surfaceId,tiles,first.separate);
   }
   private mark(line:Line,path:Path,points:readonly Point[],final=false){
@@ -149,6 +181,7 @@ export class LivePaint{
         for(let y=top;y<Math.min(this.height,dab.y+pad);y+=span)
           for(let x=left;x<Math.min(this.width,dab.x+pad);x+=span){
             const b=this.block({x,y,width:Math.min(span,this.width-x),height:Math.min(span,this.height-y)});
+            if(this.tips.delete(b)&&b.preview?.path!==path)this.discardPreview(b);
             b.marks.push({path,index,dab,line});path.blocks.add(b);
             if(b.base)this.invalidate(b,index===1);
           }
@@ -175,11 +208,35 @@ export class LivePaint{
     }
     for(const b of path.blocks){
       if(!b.marks.some(m=>m.path===path&&m.index<=through))continue;
-      b.marks=b.marks.filter(m=>m.path!==path||m.index>through);
+      const old=b.marks;
+      let visible=0;
+      b.marks=old.filter((m,i)=>{
+        if(m.path===path&&m.index<=through)return false;
+        if(i<(b.visible??0))visible++;
+        return true;
+      });
+      b.visible=visible;
+      const removed=old.length-b.marks.length;
       if(!b.marks.some(m=>m.path===path))path.blocks.delete(b);
+      // Only a contiguous prefix from this path may be reused.
+      if(b.preview?.path===path&&b.applied>=removed&&
+        old.slice(0,removed).every(m=>m.path===path&&m.index<=through)){
+        b.applied-=removed;
+        if(b.marks[0]?.path===path){
+          affected.delete(b);
+          continue;
+        }
+        if(!b.marks.length&&!old[0]!.line.finished){
+          this.tips.add(b);
+          if(this.tips.size>4)this.discardPreview(this.tips.values().next().value!);
+          // Show the exact result, but keep the uncomposited pigment.
+          affected.delete(b);this.invalidate(b);
+          continue;
+        }
+      }
       affected.add(b);
     }
-    for(const b of affected){delete b.quick;b.applied=0;this.invalidate(b);}
+    for(const b of affected){this.discardPreview(b);this.invalidate(b);}
   }
   // When several lines have already ended on the same layer, keep a
   // separate Core revision for each but submit only the newest tile values
@@ -291,7 +348,7 @@ export class LivePaint{
       release();
       // Even a queued line can already have visible contact marks.
       for(const path of paths)for(const b of path.blocks){
-        b.marks=b.marks.filter(m=>m.line!==line);delete b.quick;b.applied=0;
+        b.marks=b.marks.filter(m=>m.line!==line);b.visible=0;this.discardPreview(b);
         this.invalidate(b,true);
       }
     };
@@ -314,10 +371,10 @@ export class LivePaint{
       if(!this.busy){
         cancelAnimationFrame(this.frame);this.frame=0;
         this.drawing.showPaintTiles(this.surfaceId,[],false,true);
-        this.dirty.clear();this.blocks.clear();
+        this.tips.clear();this.dirty.clear();this.blocks.clear();
       }else{
         for(const [key,b] of this.blocks){
-          delete b.exact;delete b.quick;b.applied=0;b.mask.delete(line);
+          delete b.exact;this.discardPreview(b);b.visible=0;b.mask.delete(line);
           b.marks=b.marks.filter(m=>m.line!==line);
           if(!b.marks.length){this.dirty.delete(b);this.blocks.delete(key);}
           else this.invalidate(b,true);

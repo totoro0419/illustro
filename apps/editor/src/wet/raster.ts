@@ -6,7 +6,7 @@ export type WetResume={area:Area;pixels:Uint8ClampedArray;pool:Uint8Array|null};
 export type WetBlock={key:number;input:WetInput;resume?:WetResume};
 type Page={
   area:Area;out:Uint8ClampedArray;source:Uint8ClampedArray;selection:Uint8Array|null;
-  pool:Uint8Array|null;separate:boolean;left:number;top:number;right:number;bottom:number;
+  empty?:boolean;pool:Uint8Array|null;separate:boolean;left:number;top:number;right:number;bottom:number;
   // Full painted extent for eviction, separate from this packet's damage.
   saved?:Area;sent?:boolean;
 };
@@ -69,6 +69,28 @@ export class WetRaster {
     this.picked=new Float64Array(4*this.count);
   }
 
+  // The live block owns its scratch output. Never write to the source or
+  // feed the contour pass back into pigment calculations.
+  static preview(settings:WetSettings,lock:boolean,area:Area,out:Uint8ClampedArray,
+    source:Uint8ClampedArray,selection:Uint8Array|null,separate:boolean,
+    neighbour?:(x:number,y:number,current:boolean)=>Patch|undefined){
+    const r=new WetRaster(settings,lock,area,Math.max(area.width,area.height));
+    if(neighbour)r.neighbour=neighbour;
+    const page:Page={area,source,out,selection,separate,pool:null,
+      left:area.x+area.width,top:area.y+area.height,right:area.x,bottom:area.y};
+    r.pages.set(0,page);
+    return {
+      stamp:(dab:WetDab)=>r.stamp(dab),
+      pixels:()=>{
+        if(!page.pool)return out;
+        // Return the complete display block even after incremental changes.
+        page.sent=false;
+        return r.snapshot(page).pixels;
+      }
+    };
+  }
+  private neighbour?: (x:number,y:number,current:boolean)=>Patch|undefined;
+
   add({key,input,resume}:WetBlock){
     const {destination,reference,selection}=input;
     const {area,pixels}=destination;
@@ -112,13 +134,20 @@ export class WetRaster {
   }
   private collect(x:number,y:number,current=false){
     const {bounds:b}=this;
-    if(x<b.x||y<b.y||x>=b.x+b.width||y>=b.y+b.height)return;
+    if(x<b.x||y<b.y||x>=b.x+b.width||y>=b.y+b.height){
+      const other=this.neighbour?.(x,y,current);
+      if(other)accumulate(other.pixels,4*((y-other.area.y)*other.area.width+x-other.area.x),this.sample);
+      return;
+    }
     const page=this.pages.get(this.key(x,y))!,{area:a}=page;
     accumulate(current&&!page.separate?page.out:page.source,4*((y-a.y)*a.width+x-a.x),this.sample);
   }
   private mean(page:Page,x:number,y:number,at:number,s:number){
     const {area:a,source}=page;
     this.sample.fill(0);
+    // An empty immutable page needs no five-tap colour lookup. Keep
+    // cross-page taps at the boundary, where neighbours can contain paint.
+    if(page.empty&&x-s>=a.x&&x+s<a.x+a.width&&y-s>=a.y&&y+s<a.y+a.height)return;
     accumulate(source,at,this.sample);
     // Bypass spatial lookup for the common case, including most large dabs.
     if(x-s>=a.x&&x+s<a.x+a.width&&y-s>=a.y&&y+s<a.y+a.height){
@@ -157,6 +186,11 @@ export class WetRaster {
       for(let start=left;start<right;){
         const key=this.key(start,y),page=this.pages.get(key)!;
         const {area,out,selection}=page,end=Math.min(right,area.x+area.width);
+        if(page.empty===undefined&&r>=32&&(mode==='water'||mode==='blur')){
+          let empty=true;
+          for(let i=3;i<page.source.length;i+=4)if(page.source[i]){empty=false;break;}
+          page.empty=empty;
+        }
         let index=(y-area.y)*area.width+start-area.x;
         let changed=false;
         for(let x=start;x<end;x++,index++){
@@ -192,12 +226,17 @@ export class WetRaster {
             const texture=mode==='mix'?1:(1-grain+grain*noise)*dry;
             let dye=pigment*texture,light=0;
             if(mode==='water'){
-              this.mean(page,x,y,at,sampleStep);
-              const factor=(1-wetWeight)*.2;
-              red=sample[0]!*factor+red*wetWeight;
-              green=sample[1]!*factor+green*wetWeight;
-              blue=sample[2]!*factor+blue*wetWeight;
-              a=sample[3]!*factor+a*wetWeight;
+              if(page.empty&&x-sampleStep>=area.x&&x+sampleStep<area.x+area.width&&
+                y-sampleStep>=area.y&&y+sampleStep<area.y+area.height){
+                red*=wetWeight;green*=wetWeight;blue*=wetWeight;a*=wetWeight;
+              }else{
+                this.mean(page,x,y,at,sampleStep);
+                const factor=(1-wetWeight)*.2;
+                red=sample[0]!*factor+red*wetWeight;
+                green=sample[1]!*factor+green*wetWeight;
+                blue=sample[2]!*factor+blue*wetWeight;
+                a=sample[3]!*factor+a*wetWeight;
+              }
               dye*=clamp((1-distance)*(1+2*diffusion+water*.8))*(1-water*.45);
               amount*=.62-.25*absorb;
               if(pool){

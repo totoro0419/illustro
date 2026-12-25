@@ -275,29 +275,15 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   browse.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">'+[3,13].flatMap(x=>[3,13].map(y=>'<rect x="'+x+'" y="'+y+'" width="8" height="8" rx="1.6"/>')).join('')+'</svg>';
   browse.onclick=()=>openGallery(library,picker.value);
   filters.prepend(browse);
-  const controls=document.createElement('div');controls.className='wetQuick';controls.hidden=true;
-  catalog.before(controls);
-  const sliders=[['太さ',256,'px'],['強さ',100,'%']].map(([title,max,unit],index)=>{
-    const label=document.createElement('label'),input=document.createElement('input'),value=document.createElement('output');
-    input.type='range';input.min='1';input.max=String(max);input.ariaLabel=String(title);
-    input.oninput=()=>{value.textContent=input.value+unit;};
-    input.onchange=()=>picker.dispatchEvent(new CustomEvent('wet-adjust',{detail:[index,input.valueAsNumber]}));
-    label.append(String(title),input,value);controls.append(label);
-    return (n:number)=>{input.value=String(Math.round(n));value.textContent=input.value+unit;};
-  });
-  const adjust=action('筆の詳細','tune');adjust.onclick=()=>picker.dispatchEvent(new Event('wet-edit'));controls.append(adjust);
-  function wetState(id:string,size:number,strength:number,paint:boolean){
-    // Paint brushes already have the main drawing controls. Only the
-    // independent mixing tools replace that bar with their own actions.
-    const independent=!!id&&!paint;
-    controls.hidden=!independent;footer.hidden=independent;
-    if(paint){
+  const adjust=action('筆の詳細','tune');
+  adjust.onclick=()=>picker.dispatchEvent(new Event('wet-edit'));
+  function wetState(id:string){
+    if(id){
       if(adjust.parentElement!==footer)footer.replaceChildren(back,adjust);
       menu.hidden=true;
-    }else if(adjust.parentElement!==controls){
-      controls.append(adjust);footer.replaceChildren(back,opener,create,more);
+    }else if(adjust.parentElement===footer){
+      footer.replaceChildren(back,opener,create,more);
     }
-    if(independent){sliders[0]!(size);sliders[1]!(strength);}
   }
   function render(brushes:readonly FoundationPreset[]){
     library=brushes;

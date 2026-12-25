@@ -64,10 +64,11 @@ function recipe(category:string,slug:string,name:string,[size,sliderMax]:Size,pu
  return deferResources(p,()=>{
   const r:P['resources']={};
   if(o.mask){
-   r.head=motif(o.mask);
-   if(o.studio?.mode==='dual')r.variant1=motif('grain');
+   const resolution=sliderMax>64?128:64;
+   r.head=motif(o.mask,0,resolution);
+   if(o.studio?.mode==='dual')r.variant1=motif('grain',0,resolution);
    else if(o.studio&&o.studio.mode!=='ribbon'){
-    r.variant1=motif(o.mask,1);r.variant2=motif(o.mask,2);
+    r.variant1=motif(o.mask,1,resolution);r.variant2=motif(o.mask,2,resolution);
    }
   }
   if(o.paper)r.surface={...motif(o.paper),kind:'texture'};

@@ -477,4 +477,4 @@ export function solidTileCovered(c,key){
 // accumulation for complex stamps; varying flow/grain/shape remain supported.
 export function liveAccumulation(p){if(p.__foundation)return p.__foundation.material&&!p.__foundation.coverageUnion;return Array.isArray(p.mappings)&&!continuous(p)&&!p.opacityJitter&&!p.hueJitter&&p.mappings.every(m=>!['opacity','hue','saturation','value'].includes(m.target));}
 
-export function sweptCoverage(c,x,y,p){const dx=c[0]-c[16],dy=c[1]-c[17],f=clamp(((x-c[16])*dx+(y-c[17])*dy)/Math.max(1e-6,dx*dx+dy*dy)),r=c[18]+(c[2]/2-c[18])*f,d=Math.hypot(x-c[16]-dx*f,y-c[17]-dy*f),h=r*p.hardness;return (d<=h?1:clamp((r+.5-d)/Math.max(.5,r-h)))*textureFactor(c,x,y,p);}
+export function sweptCoverage(c,x,y,p){const dx=c[0]-c[16],dy=c[1]-c[17],f=clamp(((x-c[16])*dx+(y-c[17])*dy)/Math.max(1e-6,dx*dx+dy*dy)),r=c[18]+(c[2]/2-c[18])*f,d=Math.hypot(x-c[16]-dx*f,y-c[17]-dy*f),h=r*p.hardness;if(d>=r+.5)return 0;return (d<=h?1:clamp((r+.5-d)/Math.max(.5,r-h)))*textureFactor(c,x,y,p);}

@@ -3843,7 +3843,7 @@ function drawingSizePreset(p:FoundationPreset){
 function syncDrawingSliders(){
  const p=surface?.preset;if(!p)return;
  const wet=wetPaintControls(),id=currentWet();
- wetState(id,wet?.size??0,wet?.strength??0,!!id&&roleOf(id)==='paint');
+ wetState(id);
  const number=byId<HTMLInputElement>('sizeNumber');
  number.step=wet?'1':'any';
  syncBrushSize(byId<HTMLInputElement>('size'),number,drawingSizePreset(p));
@@ -4240,10 +4240,6 @@ function selectCanvasTool(id:string,start?:()=>void,quiet=false){
 byId<HTMLButtonElement>('selection').onclick=()=>selectCanvasTool('selection',()=>c06Selection?.open());
 for(const id of ['smudge','softBlur','fingerDrag'])byId(id).onclick=()=>chooseLibraryBrush(recentWet.get(id)??wetPresets.find(w=>roleOf(w.id)===id)!.id,true);
 byId('repairInk').onclick=()=>openRepairTool('heal');
-byId('brush').addEventListener('wet-adjust',e=>{
- const [i,v]=(e as CustomEvent<[0|1,number]>).detail;
- if(currentWet()){wetTools?.adjust(i,v);syncDrawingSliders();}
-});
 byId('brush').addEventListener('wet-edit',()=>{
  if(!currentWet())return;
  shellUi.openBox('documentBox');byId('documentBoxBody').dataset.activeToolPanel='smudge';

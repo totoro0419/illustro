@@ -102,3 +102,14 @@ test('a transition capture requested before Undo cannot resurrect canceled feedb
 test('pending bitmap reprojection follows the selected nearest or smooth presentation',()=>{const sink={layers:new Map,rect:[0,0,32,32],element:{style:{}}},from=view(),to=view();to[6]=64;to[13]=1;StrokeSink.prototype.reproject.call(sink,from,to);assert.equal(sink.element.style.imageRendering,'pixelated');to[13]=0;StrokeSink.prototype.reproject.call(sink,from,to);assert.equal(sink.element.style.imageRendering,'auto');});
 
 test('a finer new brush uses its own grid without invalidating the previous pending image',()=>{const {p}=setup(),wide=record(1024);p.enqueue(live(wide));flush(p);const epoch=p.epoch,old=p.states.get(1),count=p.metrics.commands,fine=record(1);p.enqueue({...live(fine,10),finished:false});flush(p);assert.equal(p.epoch,epoch);assert.equal(p.states.get(1),old);assert.equal(p.metrics.commands-count,fine.commands.length);assert.equal('viewRefineTimer' in p,false);p.destroy();});
+
+test('paper texture keeps document samples across the old 32px width threshold',()=>{
+ const overlay=new StrokeOverlay({width:4000,height:4000},{documentSpace:true});
+ overlay.view=view();
+ for(const size of [10,32,33,120,256]){
+  const p={size,__foundation:{material:true,texture:{strength:.85}}};
+  const plan=overlay.makePlan(p);
+  assert.equal(plan.sampling,'document-analytic');
+  assert.equal(plan.samplesPerDocumentPixel,1);
+ }
+});

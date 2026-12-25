@@ -76,3 +76,13 @@ describe('editor brush defaults',()=>{
   expect(coverage('foundation-technical',.15)).toBe(coverage('foundation-technical',1));
  });
 });
+
+it('evaluates large built-in tip geometry in all four quadrants at 128px',()=>{
+ const tip=standardBrushes(referenceBrushes).find(p=>p.name==='桜')!.resources.head!;
+ expect(tip.width).toBe(128);
+ const quadrants=[false,false,false,false];
+ tip.alpha.forEach((a,i)=>{
+  if(a>.5)quadrants[Number(i%128>=64)+2*Number(i>=128*64)]=true;
+ });
+ expect(quadrants.every(Boolean)).toBe(true);
+});

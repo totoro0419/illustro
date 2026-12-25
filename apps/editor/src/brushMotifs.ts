@@ -2,21 +2,24 @@ import type {Resource} from '@illustro/brush-rt';
 
 // Small self-contained alpha masks. Coordinates use a 64-unit square, y down.
 // Never call Math.random: imported and built-in copies must match on every device.
-export function motif(id:string, variant=0):Resource {
- const width=64,alpha=new Array<number>(width*width).fill(0);
+export function motif(id:string, variant=0, width:64|128=64):Resource {
+ // Re-evaluate the original geometry, including sub-pixel lines, rather
+ // than enlarging a 64px bitmap. Paper patterns keep their own frequency.
+ const scale=width/64,alpha=new Array<number>(width*width).fill(0);
  let seed=variant+73;
  for(const c of id)seed=(31*seed+c.charCodeAt(0))>>>0;
  function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
  const {PI,sin,cos,abs,hypot,pow,min,max}=Math;
  function field(f:(x:number,y:number)=>number){
-  for(let i=0;i<alpha.length;i++)alpha[i]=max(0,min(1,f(i%64-31.5,(i>>6)-31.5)));
+  for(let i=0;i<alpha.length;i++)alpha[i]=max(0,min(1,f((i%width+.5)/scale-32,(Math.floor(i/width)+.5)/scale-32)));
  }
  function ellipse(x:number,y:number,w:number,h=w,a=0,ink=1,soft=0){
+  x*=scale;y*=scale;w*=scale;h*=scale;
   const c=cos(a),s=sin(a),dx=abs(w*c)+abs(h*s)+1,dy=abs(w*s)+abs(h*c)+1;
-  for(let j=max(0,Math.floor(y-dy));j<min(64,y+dy);j++)for(let i=max(0,Math.floor(x-dx));i<min(64,x+dx);i++){
+  for(let j=max(0,Math.floor(y-dy));j<min(width,y+dy);j++)for(let i=max(0,Math.floor(x-dx));i<min(width,x+dx);i++){
    const u=i+.5-x,v=j+.5-y,d=hypot((u*c+v*s)/w,(v*c-u*s)/h);
    const cover=soft?pow(max(0,1-d*d),soft):min(1,max(0,(1-d)*min(w,h)+.5));
-   const k=j*64+i;
+   const k=j*width+i;
    if(ink<0)alpha[k]=max(0,alpha[k]!+ink*cover);
    else alpha[k]=max(alpha[k]!,ink*cover);
   }

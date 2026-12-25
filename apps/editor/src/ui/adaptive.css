@@ -410,11 +410,7 @@ body.studio #app #rightDock .studioCategories{order:0;min-width:0;max-width:100%
 body.studio #app #rightDock .presetFilters{overflow-x:auto;scrollbar-width:none}
 
 body.studio #app #rightDock .presetFilters #brushGalleryOpen{display:grid;place-items:center}
-body.studio #app .wetQuick:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:4px;align-items:center}
-body.studio #app .wetQuick label{display:grid;align-items:center;grid-template-columns:34px minmax(0,1fr) 48px;font-size:12px;min-height:34px}
-body.studio #app .wetQuick input{min-width:0;width:100%}
-body.studio #app .wetQuick button{grid-column:2;grid-row:1/3}
-body.studio #app :is(.wetQuick,.presetActions)[hidden]{display:none!important}
+body.studio #app .presetActions[hidden]{display:none!important}
 body.studio .layer-entry:is(.layer-clipped,.clip-base){position:relative;--clip-line:#568fd1}
 body.studio .layer-entry:is(.clip-focus,.clip-drag-base){--clip-line:#2686ff;background-color:color-mix(in srgb,var(--clip-line) 9%,transparent)}
 body.studio :is(#layerPageList,#layerList) .layer-entry.layer-clipped,body.studio>.studio-layer-ghost.layer-clipped{grid-template-columns:26px 56px minmax(0,1fr) 26px 26px 24px!important}

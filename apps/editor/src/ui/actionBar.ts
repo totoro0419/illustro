@@ -188,7 +188,7 @@ export function installActionBar(shell:ShellControl,api:{
      context.replaceChildren(...choices.map(([name,glyph,id])=>{
        const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(['clipboard','duplicateSelection','pasteSelection','clear','invert','move','transform','copySelection','cutSelection','all','undoSelection','redoSelection'].includes(id))b.dataset.iconOnly='';if(id==='straight')b.ariaPressed=String(!!s.straight);return b;
      }));
-     controls.classList.toggle('studio-alternate',!!barItems[tool]);
+     controls.classList.toggle('studio-alternate',!!barItems[tool]&&!['smudge','softBlur','fingerDrag'].includes(tool));
      controls.scrollLeft=0;
    }
    context.querySelector('[data-command=straight]')?.setAttribute('aria-pressed',String(!!s.straight));

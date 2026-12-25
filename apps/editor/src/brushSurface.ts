@@ -2501,7 +2501,9 @@ export class BrushSurface{
       this.inputViewport.append(canvas);
       this.paintCanvases.set(key,canvas);
     }
-    const ctx=canvas.getContext('2d');
+    // This replacement receives CPU pixels only. Keep its backing store
+    // independent of the document GPU queue during first-use compilation.
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
     if(!ctx)return false;
     ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer,pixels.byteOffset,pixels.length),area.width,area.height),0,0);
     return true;
