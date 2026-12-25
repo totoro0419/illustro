@@ -4,6 +4,7 @@ import {icon,type IconName} from './icons';
 import type {ShellControl} from './shellBehavior';
 import './actionBar.css';
 import './adaptive.css';
+import './interaction.css';
 import {installCornerActions} from './cornerActions';
 
 const el=(id:string)=>document.getElementById(id)!;
@@ -35,7 +36,8 @@ export function installActionBar(shell:ShellControl,api:{
     },12000);
     state.textContent=step;
   }
-  if(!step&&state.textContent!==save.textContent)state.textContent=save.textContent;
+  const compact=/保存できません|未保存/.test(save.textContent??'')?'保存失敗':save.textContent?.replace('アプリ内に保存済み','端末内保存済').replace('アプリ内に保存中','保存中');
+  if(!step&&state.textContent!==compact)state.textContent=compact??'';
   if(state.title!==state.textContent)state.title=state.textContent??'';
  };
  new MutationObserver(mirror).observe(save,{childList:true,attributes:true,attributeFilter:['data-saving','data-step']});mirror();

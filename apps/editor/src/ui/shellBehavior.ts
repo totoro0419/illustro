@@ -623,7 +623,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const refreshStatus=()=>{
     const text=status.textContent?.trim()??'';
     clearTimeout(statusTimer);
-    const quiet=!text||text==='線を作品に反映しました。'||/^(描画できます。|新規キャンバスを開くか、)/.test(text);
+    const visibleResult=/^(消去を作品に反映しました。|合成モードを.+に変更しました。|.+を追加して選択しました。)$/.test(text);
+    const quiet=!text||visibleResult||text==='線を作品に反映しました。'||/^(描画できます。|新規キャンバスを開くか、)/.test(text);
     status.classList.toggle('visible-message',!quiet);
     if(!quiet&&!/失敗|できません|ありません|エラー|不足|確認してください/.test(text))
       statusTimer=window.setTimeout(()=>status.classList.remove('visible-message'),3600);
@@ -632,7 +633,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const files=byId<HTMLElement>('fileActions');
   const fileButton=byId('fileActionsOpen'),saveState=byId('saveState');
   new MutationObserver(()=>{
-    const error=/保存できません|保存待ち/.test(saveState.textContent??'');
+    const error=/保存できません|保存待ち|未保存/.test(saveState.textContent??'');
     fileButton.toggleAttribute('data-storage-error',error);
     fileButton.setAttribute('aria-label',error?'作品・自動保存に問題があります':'作品');
   }).observe(saveState,{childList:true,characterData:true,subtree:true});

@@ -6,7 +6,7 @@ const entries:readonly HelpEntry[]=[
   {title:'ブラシと消しゴムを使う',description:'左側の道具を選び、画面下でブラシの種類と太さを変えます。',command:'brushPage'},
   {title:'色を選ぶ',description:'色相環・数値・色コードで色を選び、必要な色はパレットへ保存します。',command:'colorPage'},
   {title:'レイヤーを編集する',description:'レイヤーの選択、順番、表示、合成などを管理します。',command:'layer'},
-  {title:'元に戻す・やり直す',description:'画面上部の矢印で元に戻したり、やり直したりします。',command:'undo'},
+  {title:'元に戻す・やり直す',description:'戻す・やり直すの矢印で元に戻したり、やり直したりします。',command:'undo'},
   {title:'作品を保存する',description:'レイヤー情報を残す保存と、PNGなど1枚画像への書き出しは別です。',command:'save'},
   {title:'作業場を調整する',description:'右側の幅、パネルの順番、保存済み配置やキー設定を変更します。',command:'workspaceToggle'},
   {title:'機能名から探す',description:'機能検索で名前を調べ、その場で起動できます。',command:'commandSearchOpen'},
@@ -25,25 +25,41 @@ export function installEditorHelp(){
   const intro=document.createElement('p');intro.textContent='必要な操作だけ探せます。説明はいつでも閉じられます。';
   const list=document.createElement('div');list.className='c04-help-list';
   const closing=document.createElement('button');closing.type='button';closing.textContent='閉じる';closing.onclick=()=>dialog.close();
+  let gestures:HTMLElement|undefined;
   for(const entry of entries){
     const row=document.createElement('section');
     const label=document.createElement('strong');label.textContent=entry.title;
     const text=document.createElement('p');text.textContent=entry.description;
-    const jump=document.createElement('button');jump.type='button';jump.textContent='この操作を開く';
+    if(entry.command==='undo')gestures=text;
+    const jump=document.createElement('button');jump.type='button';jump.textContent='場所を表示';
     const target=()=>document.getElementById(entry.command) as HTMLButtonElement|null;
     jump.onclick=()=>{
-      const current=target();
-      if(!current||current.disabled){
-        jump.textContent='この作品ではまだ使えません';return;
+      dialog.close();
+      if(document.getElementById('handTools')?.ariaExpanded==='true')document.getElementById('handTools')?.click();
+      const visible=(item:HTMLElement|null)=>item?.getClientRects().length?item:null;
+      const alternate:Record<string,string>={new:'fileActionsOpen',brushPage:'studioBrush',colorPage:'studioColor',layer:'studioLayerTarget',workspaceToggle:'studioSettings'};
+      let node=visible(document.querySelector<HTMLElement>('[data-link="'+entry.command+'"]'))||visible(target())||visible(document.getElementById(alternate[entry.command]??''));
+      if(!node&&entry.command==='undo'){
+        document.dispatchEvent(new CustomEvent('show-history'));
+        node=document.getElementById('undo');
       }
-      dialog.close();current.click();
+      if(!node)node=document.getElementById('fileActionsOpen');
+      if(node){
+        node.scrollIntoView({block:'nearest'});node.focus({preventScroll:true});
+        node.classList.add('locationHint');const hint=node;setTimeout(()=>hint.classList.remove('locationHint'),2800);
+      }
     };
     row.append(label,text,jump);list.append(row);
   }
+  const settings=document.createElement('button');settings.type='button';settings.textContent='指の操作設定';
+  settings.onclick=()=>{dialog.close();document.dispatchEvent(new CustomEvent('studio-setting',{detail:'gesture'}));};
+  list.append(settings);
   dialog.append(heading,intro,list,closing);document.body.append(dialog);
   button.onclick=()=>{
     button.dataset.new='false';
     try{localStorage.setItem(KEY,'opened');}catch{/* no persist */}
+    const assigned=Array.from(document.querySelectorAll<HTMLSelectElement>('.c04-gesture-settings select'),(s,i)=>(i+2)+'本指で'+(s.selectedOptions[0]?.textContent??'無効'));
+    if(gestures)gestures.textContent=assigned.concat(matchMedia('(pointer:fine)').matches?['戻す Ctrl+Z','やり直す Ctrl+Y']:[]).join(' ・ ');
     dialog.showModal();
   };
 }

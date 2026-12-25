@@ -1,0 +1,11 @@
+/* Hidden controls must not override their native display contract. */
+html body #app [hidden]:not([hidden="until-found"]),html body dialog [hidden],body #fileActions [hidden]{display:none!important}
+body .current-color,body #colorCurrent{
+ background:linear-gradient(var(--current-paint-color),var(--current-paint-color)),repeating-conic-gradient(#ddd 0 25%,white 0 50%) 0/10px 10px!important
+}
+body.studio #app .topbar #studioSave{white-space:nowrap;overflow:visible;font-size:11px;color:var(--a-text)}
+body #app .locationHint{outline:3px solid #c93847!important;outline-offset:-3px}
+@media(max-width:679px),(max-height:500px){
+ body.studio #app .topbar #fileActionsOpen #studioSave{grid-column:1;min-width:max-content}
+ body.studio #app .topbar #fileActionsOpen{min-width:66px}
+}

@@ -143,10 +143,14 @@ hexField=id<HTMLInputElement>('colorHex'),
     if(hueMemory!==360||hsv.h!==0)hueMemory=hsv.h;
   }}
   const displayS=hsv.v<=1e-7?saturationMemory:hsv.s;
-  document.getElementById('colorPage')?.style.setProperty('--current-paint-color',hex(c));
+  const paint=hex(c)+Math.round(255*effectiveAlpha()).toString(16).padStart(2,'0');
+  document.documentElement.style.setProperty('--current-paint-color',paint);
+  for(const target of document.querySelectorAll<HTMLElement>('#colorPage,#studioColor')){
+    target.ariaLabel=target.title='描画色 '+hex(c)+' ・ '+Math.round(effectiveAlpha()*100)+'%';
+  }
   previous.style.backgroundColor=hex(state.previous);
   previous.title=previous.ariaLabel=(uiLocale()==='en-US'?'Swap with previous color ':'直前の色と入れ替える ')+hex(state.previous);
-  current.style.backgroundColor=hex(c);code.textContent=hex(c);
+  current.style.backgroundColor='transparent';code.textContent=hex(c);
   const hueIndex=hueLimits.findIndex(limit=>hsv.h<limit);
   const en=uiLocale()==='en-US';
   const roughName=en?(hsv.v<.1?'black':hsv.s<.12?(hsv.v>.93?'white':'gray'):

@@ -108,7 +108,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     ['open','作品ファイルを開く','保存','読み込み'],
     ['new','新しいキャンバス','保存','新規作成'],
     ['recover','自動保存から復元','保存','回復'],
-    ['exportImage','PNG・JPEG・WebPで書き出す','保存','画像 書出'],
+    ['exportImage','画像を書き出す','保存','画像 PNG JPEG WebP 書出 書き出し かきだし かきだす エクスポート'],
     ['selection','範囲を選択する','編集','選択'],
     ['selectionClear','選択を解除する','編集','解除'],
     ['c06CopySelection','選択範囲をコピー','編集','Clipboard Copy 範囲'],
@@ -504,16 +504,23 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
   // The index only points to existing actions. It never creates a second command
   // or changes slot, shortcut, macro or availability semantics.
   const vocabularyByCommand=new Map(Object.entries(vocabulary).map(([id,s])=>[id,s.toLocaleLowerCase('ja-JP')]));
+  const fold=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
+  const terms:Record<string,string>={colorAdjustment:'色調補正 しきちょうほせい',undo:'もどす 取り消し',redo:'やりなおす',save:'ほぞん',erase:'けしごむ',brushPage:'ふで ぶらし',guideEnabled:'じょうぎ'};
+  for(const [id,label,aliases] of [['correctionSettings','ブラシ補正','手ブレ 手ぶれ補正 てぶれ ほせい'],['keySettings','ショートカット','キー設定 キーボード']] as const){
+    known.push({id,label,category:'設定',aliases,availability:()=>null,execute:()=>{document.dispatchEvent(new CustomEvent('studio-setting',{detail:id}));}});
+  }
+  let more=()=>{};
+  results.onscroll=()=>{if(results.scrollTop+results.clientHeight>=results.scrollHeight-100)more();};
   function renderSearch(){
     const commands=dynamicCommands();
-    const q=field.value.trim().toLocaleLowerCase('ja-JP');
+    const q=fold(field.value.trim());
     const tokens=q.split(/\s+/).filter(Boolean);
     const sorted=commands.filter(command=>{
-      const haystack=[command.label,translateUi(command.label),command.category,translateUi(command.category),command.aliases,command.id].join(' ').toLocaleLowerCase('ja-JP');
-      const related=vocabularyByCommand.get(command.id)??'';
+      const haystack=fold([terms[command.id]??'',command.label,translateUi(command.label),command.category,translateUi(command.category),command.aliases,command.id].join(' '));
+      const related=fold(vocabularyByCommand.get(command.id)??'');
       return tokens.every(token=>haystack.includes(token)||related.includes(token));
     }).sort((a,b)=>{
-      const score=(c:CommandDefinition)=>(slots.includes(c.id)?2:0)+(recents.includes(c.id)?1:0)+((q&&c.label.toLocaleLowerCase('ja-JP').startsWith(q))?5:0);
+      const score=(c:CommandDefinition)=>((q&&fold(c.aliases+' '+(terms[c.id]??'')+' '+c.label).split(' ').includes(q))?15:0)+(slots.includes(c.id)?2:0)+(recents.includes(c.id)?1:0)+((q&&c.label.toLocaleLowerCase('ja-JP').startsWith(q))?5:0);
       return score(b)-score(a);
     });
     results.replaceChildren();
@@ -523,7 +530,12 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
         return Array.isArray(data?.bindings)?data.bindings as Array<Record<string,unknown>>:[];
       }catch{return [] as Array<Record<string,unknown>>;}
     })();
-    for(const command of sorted.slice(0,70)){
+    let offset=0;
+    results.scrollTop=0;
+    more=()=>{
+    if(offset>=sorted.length)return;
+    const start=offset;offset+=70;
+    for(const command of sorted.slice(start,offset)){
       const row=document.createElement('div');row.className='c04-command-result';row.setAttribute('role','option');
       const run=document.createElement('button');run.type='button';run.className='c04-command-run';
       const name=document.createElement('strong');name.textContent=translateUi(command.label);
@@ -554,6 +566,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
       row.append(run);if(QUICK_MENU_ENABLED)row.append(pin);row.append(reveal);results.append(row);
     }
     requestAnimationFrame(checkNames);
+    };more();
     status.textContent=sorted.length?sorted.length+'件見つかりました。':'一致する機能はありません。';
   }
   const checkNames=()=>{
@@ -578,6 +591,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
   });
   results.addEventListener('keydown',e=>{
     if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+    if(e.key==='ArrowDown'&&(e.target as HTMLElement).closest('.c04-command-result')===results.lastElementChild)more();
     const candidates=[...results.querySelectorAll<HTMLButtonElement>('.c04-command-run:not(:disabled)')];
     const current=candidates.indexOf(document.activeElement as HTMLButtonElement);
     if(!candidates.length)return;

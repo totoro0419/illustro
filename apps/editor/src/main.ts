@@ -416,7 +416,7 @@ function matchedBlankWarmup(width:number,height:number,name:string,background:'t
 let thumbnailTimer:number|null=null,thumbnailInProgress=false,thumbnailRetryCount=0;
 let thumbnailRepairTimer:number|null=null,thumbnailRepairRunning=false;const thumbnailRepairSkipped=new Set<string>();
 
-document.body.dataset.appMode=qaMode?'qa':'production';if(!qaMode){const retry=document.createElement('button');retry.type='button';retry.textContent='保存を再試行';retry.id='retryWorkSave';retry.onclick=()=>{void persistence.retry().then(()=>{byId('status').textContent='アプリ内に保存しました。';updatePersistenceDisplay();}).catch(showStorageError);};const rescue=document.createElement('button');rescue.type='button';rescue.id='rescueWorkSave';rescue.textContent='作品ファイルに救出';rescue.hidden=true;rescue.onclick=()=>{void saveWork(true,true);};byId('saveState').after(retry,rescue);}
+document.body.dataset.appMode=qaMode?'qa':'production';if(!qaMode){const retry=document.createElement('button');retry.type='button';retry.hidden=true;retry.textContent='保存を再試行';retry.id='retryWorkSave';retry.onclick=()=>{void persistence.retry().then(()=>{byId('status').textContent='アプリ内に保存しました。';updatePersistenceDisplay();}).catch(showStorageError);};const rescue=document.createElement('button');rescue.type='button';rescue.id='rescueWorkSave';rescue.textContent='作品ファイルに救出';rescue.hidden=true;rescue.onclick=()=>{void saveWork(true,true);};byId('saveState').after(retry,rescue);}
 const historyButtons=()=>[byId<HTMLButtonElement>('undo'),byId<HTMLButtonElement>('redo'),byId<HTMLButtonElement>('compactUndo'),byId<HTMLButtonElement>('compactRedo')];
 
 const layerTagNames:Record<LayerColorTag,string>={
@@ -7381,6 +7381,17 @@ function studioCommand(id:string){
    case 'transform':case 'move':selectCanvasTool(id,()=>transformPanel?.open(Boolean(c06Selection?.active()),id==='move'));break;
  }
 }
+document.addEventListener('studio-setting',event=>{
+ const key=(event as CustomEvent<string>).detail;
+ if(key==='correctionSettings'){shellUi.openBox('brushBox');brushDetailPane.show(true);}
+ else if(key==='keySettings'&&document.getElementById('ihShortcutSettings'))document.getElementById('ihNavSettings')?.click();
+ else shellUi.openBox('workspaceBox');
+ requestAnimationFrame(()=>{
+   const target=document.querySelector<HTMLElement>(key==='correctionSettings'?'#brushStabilization':key==='keySettings'?'#shortcutCommand':'.c04-gesture-settings select');
+   for(let node=target?.parentElement;node;node=node.parentElement)if(node instanceof HTMLDetailsElement)node.open=true;
+   target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});
+ });
+});
 if(!qaMode)studioRefresh=installActionBar(shellUi,{
  run:studioCommand,
  read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
