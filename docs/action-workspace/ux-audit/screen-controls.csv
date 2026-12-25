@@ -1048,6 +1048,75 @@ brushEdit,390,844,handTools,BUTTON,道具一覧・ブラシ,195,809,52,51,16px,0
 brushEdit,390,844,studioBrush,BUTTON,ブラシ一覧・ラフ鉛筆,247,809,52,51,16px,0,1,
 brushEdit,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
 brushEdit,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 2,352,809,52,51,16px,0,1,
+brushOnce testOpen,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
+brushOnce testOpen,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
+brushOnce testOpen,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
+brushOnce testOpen,390,844,viewActionsOpen,BUTTON,表示倍率・回転・集中表示,305,30,56,46,11px,0,1,
+brushOnce testOpen,390,844,commandSearchOpen,BUTTON,全機能検索,255,30,45,46,11px,0,1,
+brushOnce testOpen,390,844,studioSettings,BUTTON,設定,356,30,45,46,12px,0,1,
+brushOnce testOpen,390,844,studioStroke,BUTTON,この一筆,351,755,42,36,12px,0,0,
+brushOnce testOpen,390,844,sizeNumber,number,ブラシの太さの数値,122,742,53,32,12px,0,0,
+brushOnce testOpen,390,844,size,range,ブラシの太さ,92,768,142,28,11px,0,0,
+brushOnce testOpen,390,844,brushOpacityNumber,number,不透明度の数値,280,742,53,32,12px,0,0,
+brushOnce testOpen,390,844,brushOpacity,range,不透明度,248,768,142,28,11px,0,0,
+brushOnce testOpen,390,844,sheetGrip,BUTTON,パネルの高さを切り替え,196,307,277,44,16px,0,1,
+brushOnce testOpen,390,844,sheetClose,BUTTON,パネルを閉じる,356,307,44,44,16px,0,1,
+brushOnce testOpen,390,844,box-toggle,BUTTON,ブラシを折りたたむ,35,340,40,36,16px,0,1,
+brushOnce testOpen,390,844,box-more c04-float-handle,BUTTON,ブラシの操作,355,340,42,40,10px,0,1,
+brushOnce testOpen,390,844,brushGalleryOpen,BUTTON,ブラシをグリッドで表示,65,384,84,44,12px,0,1,
+brushOnce testOpen,390,844,,BUTTON,お気に入り,152,384,84,44,12px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,最近,239,384,84,44,12px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,検索・絞り込み,326,384,84,44,12px,0,1,
+brushOnce testOpen,390,844,,BUTTON,基本,45,428,44,44,13px,0,1,true
+brushOnce testOpen,390,844,,BUTTON,一覧,92,428,44,44,13px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,基本ペン,149,428,64,44,13px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,線画・特殊ペン,236,428,103,44,13px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,鉛筆・下描き,335,428,90,44,13px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,強制入り抜きONでは、ブラシサイズと軌跡から独立した最終線を生成する。OFFでは通常の筆圧・入り抜きを使う。,174,476,301,52,12px,0,1,true
+brushOnce testOpen,390,844,presetStar,BUTTON,Gペンのお気に入り,346,476,44,52,12px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,細い曲線・小さい形・短線を筆圧で描く。,174,528,301,52,12px,0,1,false
+brushOnce testOpen,390,844,presetStar,BUTTON,丸ペンのお気に入り,346,528,44,52,12px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,整った輪郭線,174,580,301,52,12px,0,1,false
+brushOnce testOpen,390,844,presetStar,BUTTON,アニメ線画のお気に入り,346,580,44,52,12px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,筆圧で太さと黒鉛の付着量・粒状感が変わる。薄い筆圧を透明度だけで表現しない。,174,632,301,52,12px,0,1,false
+brushOnce testOpen,390,844,presetStar,BUTTON,鉛筆のお気に入り,346,632,44,52,12px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,速く描くほど細くなる下描き,174,684,301,52,12px,0,1,false
+brushOnce testOpen,390,844,presetStar,BUTTON,ラフ鉛筆のお気に入り,346,684,44,52,12px,0,1,false
+brushOnce testOpen,390,844,,BUTTON,均一な不透明の下塗り,174,736,301,52,12px,0,0,false
+brushOnce testOpen,390,844,presetStar,BUTTON,ベタ塗りのお気に入り,346,736,44,52,12px,0,0,false
+brushOnce testOpen,390,844,,BUTTON,一筆の濃さを一定に保ち、別の線とは重なります。,174,788,301,52,12px,0,0,false
+brushOnce testOpen,390,844,presetStar,BUTTON,マーカーのお気に入り,346,788,44,52,12px,0,0,false
+brushOnce testOpen,390,844,,BUTTON,柔らかいぼかしや、色を少しずつ重ねるためのブラシ。,174,840,301,52,12px,0,0,false
+brushOnce testOpen,390,844,presetStar,BUTTON,エアブラシのお気に入り,346,840,44,52,12px,0,0,false
+brushOnce testOpen,390,844,,BUTTON,前のブラシ,65,737,84,44,12px,0,1,
+brushOnce testOpen,390,844,brush-detail-open,BUTTON,ブラシ設定,152,737,84,44,12px,0,1,
+brushOnce testOpen,390,844,,BUTTON,新規作成,239,737,84,44,12px,0,1,
+brushOnce testOpen,390,844,,BUTTON,その他,326,737,84,44,12px,0,1,
+brushOnce testOpen,390,844,,BUTTON,元に戻す,38,809,52,51,16px,0,1,
+brushOnce testOpen,390,844,,BUTTON,やり直す,90,809,52,51,16px,1,1,
+brushOnce testOpen,390,844,,BUTTON,消しゴムに切り替え,143,809,52,51,16px,0,1,
+brushOnce testOpen,390,844,handTools,BUTTON,道具一覧・ブラシ,195,809,52,51,16px,0,1,
+brushOnce testOpen,390,844,studioBrush,BUTTON,ブラシ一覧・Gペン,247,809,52,51,16px,0,1,
+brushOnce testOpen,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
+brushOnce testOpen,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 1,352,809,52,51,16px,0,1,
+brushTwice sampled testBack testInk,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
+brushTwice sampled testBack testInk,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
+brushTwice sampled testBack testInk,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
+brushTwice sampled testBack testInk,390,844,viewActionsOpen,BUTTON,表示倍率・回転・集中表示,305,30,56,46,11px,0,1,
+brushTwice sampled testBack testInk,390,844,commandSearchOpen,BUTTON,全機能検索,255,30,45,46,11px,0,1,
+brushTwice sampled testBack testInk,390,844,studioSettings,BUTTON,設定,356,30,45,46,12px,0,1,
+brushTwice sampled testBack testInk,390,844,studioStroke,BUTTON,この一筆,351,755,42,36,12px,0,1,
+brushTwice sampled testBack testInk,390,844,sizeNumber,number,ブラシの太さの数値,122,742,53,32,12px,0,1,
+brushTwice sampled testBack testInk,390,844,size,range,ブラシの太さ,92,768,142,28,11px,0,1,
+brushTwice sampled testBack testInk,390,844,brushOpacityNumber,number,不透明度の数値,280,742,53,32,12px,0,1,
+brushTwice sampled testBack testInk,390,844,brushOpacity,range,不透明度,248,768,142,28,11px,0,1,
+brushTwice sampled testBack testInk,390,844,,BUTTON,元に戻す,38,809,52,51,16px,0,1,
+brushTwice sampled testBack testInk,390,844,,BUTTON,やり直す,90,809,52,51,16px,1,1,
+brushTwice sampled testBack testInk,390,844,,BUTTON,消しゴムに切り替え,143,809,52,51,16px,0,1,
+brushTwice sampled testBack testInk,390,844,handTools,BUTTON,道具一覧・ブラシ,195,809,52,51,16px,0,1,
+brushTwice sampled testBack testInk,390,844,studioBrush,BUTTON,ブラシ一覧・Gペン,247,809,52,51,16px,0,1,
+brushTwice sampled testBack testInk,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
+brushTwice sampled testBack testInk,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 1,352,809,52,51,16px,0,1,
 bucket,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
 bucket,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
 bucket,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
@@ -2166,6 +2235,39 @@ fill,390,844,handTools,BUTTON,道具一覧・塗りつぶし,195,809,52,51,16px,
 fill,390,844,studioBrush,BUTTON,ブラシ一覧・Gペン,247,809,52,51,16px,0,1,
 fill,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
 fill,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 3,352,809,52,51,16px,0,1,
+fillAgain,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
+fillAgain,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
+fillAgain,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
+fillAgain,390,844,viewActionsOpen,BUTTON,表示倍率・回転・集中表示,305,30,56,46,11px,0,1,
+fillAgain,390,844,commandSearchOpen,BUTTON,全機能検索,255,30,45,46,11px,0,1,
+fillAgain,390,844,studioSettings,BUTTON,設定,356,30,45,46,12px,0,1,
+fillAgain,390,844,studioStroke,BUTTON,この一筆,39,755,42,36,12px,0,1,
+fillAgain,390,844,,BUTTON,自動,98,755,59,44,12px,0,1,true
+fillAgain,390,844,,BUTTON,一面,159,755,59,44,12px,0,1,false
+fillAgain,390,844,,BUTTON,横切り,226,755,70,44,12px,0,1,false
+fillAgain,390,844,,BUTTON,囲い,293,755,59,44,12px,0,1,false
+fillAgain,390,844,,BUTTON,投げ縄,359,755,70,44,12px,0,1,false
+fillAgain,390,844,sheetGrip,BUTTON,パネルの高さを切り替え,196,251,277,44,16px,0,1,
+fillAgain,390,844,sheetClose,BUTTON,パネルを閉じる,356,251,44,44,16px,0,1,
+fillAgain,390,844,,BUTTON,塗る色を変更,72,293,100,32,12px,0,1,
+fillAgain,390,844,,BUTTON,塗る,174,293,98,42,12px,0,1,
+fillAgain,390,844,,BUTTON,終了,275,293,98,42,12px,0,1,
+fillAgain,390,844,tool-tune,BUTTON,隙間・参照・線画の解析,348,293,42,42,12px,0,1,
+fillAgain,390,844,,BUTTON,領域,108,370,172,42,11px,0,1,true
+fillAgain,390,844,,BUTTON,色,283,370,172,42,11px,0,1,false
+fillAgain,390,844,,number,塗りの拡張・縮小（px）の数値,326,419,57,30,13px,0,1,
+fillAgain,390,844,workspace-range-minus,BUTTON,塗りの拡張・縮小（px）を減らす,40,456,36,43,11px,0,1,
+fillAgain,390,844,workspace-slider-6,range,塗りの拡張・縮小（px）,196,456,265,28,13px,0,1,
+fillAgain,390,844,workspace-range-plus,BUTTON,塗りの拡張・縮小（px）を増やす,351,456,36,43,11px,0,1,
+fillAgain,390,844,,BUTTON,閉じた領域を連続塗り,107,512,171,43,11px,0,1,
+fillAgain,390,844,,BUTTON,領域を選択範囲にする,284,512,171,43,11px,0,1,
+fillAgain,390,844,,BUTTON,元に戻す,38,809,52,51,16px,0,1,
+fillAgain,390,844,,BUTTON,やり直す,90,809,52,51,16px,1,1,
+fillAgain,390,844,,BUTTON,消しゴムに切り替え,143,809,52,51,16px,0,1,
+fillAgain,390,844,handTools,BUTTON,道具一覧・塗りつぶし,195,809,52,51,16px,0,1,
+fillAgain,390,844,studioBrush,BUTTON,ブラシ一覧・Gペン,247,809,52,51,16px,0,1,
+fillAgain,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
+fillAgain,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 1,352,809,52,51,16px,0,1,
 fillShelf,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
 fillShelf,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
 fillShelf,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
@@ -2735,6 +2837,24 @@ gradient,1366,768,,BUTTON,色を追加,1122,246,66,35,12px,0,1,
 gradient,1366,768,,BUTTON,色の並びを反転,1220,289,261,35,12px,0,1,
 gradient,1366,768,workspace-choice,BUTTON,広がり方 直線,1265,332,170,40,13px,0,1,
 gradient,1366,768,,BUTTON,選択層を編集,1153,375,128,43,11px,0,1,
+grid gridDraw,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
+grid gridDraw,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
+grid gridDraw,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
+grid gridDraw,390,844,viewActionsOpen,BUTTON,表示倍率・回転・集中表示,305,30,56,46,11px,0,1,
+grid gridDraw,390,844,commandSearchOpen,BUTTON,全機能検索,255,30,45,46,11px,0,1,
+grid gridDraw,390,844,studioSettings,BUTTON,設定,356,30,45,46,12px,0,1,
+grid gridDraw,390,844,studioStroke,BUTTON,この一筆,39,755,42,36,12px,0,1,
+grid gridDraw,390,844,,BUTTON,図形,98,755,59,44,12px,0,1,
+grid gridDraw,390,844,,BUTTON,グラデーション,187,755,115,44,12px,0,1,
+grid gridDraw,390,844,,BUTTON,直線,276,755,59,44,12px,0,1,false
+grid gridDraw,390,844,,BUTTON,定規,337,755,59,44,12px,0,1,
+grid gridDraw,390,844,,BUTTON,元に戻す,38,809,52,51,16px,0,1,
+grid gridDraw,390,844,,BUTTON,やり直す,90,809,52,51,16px,1,1,
+grid gridDraw,390,844,,BUTTON,消しゴムに切り替え,143,809,52,51,16px,0,1,
+grid gridDraw,390,844,handTools,BUTTON,道具一覧・定規,195,809,52,51,16px,0,1,
+grid gridDraw,390,844,studioBrush,BUTTON,ブラシ一覧・Gペン,247,809,52,51,16px,0,1,
+grid gridDraw,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
+grid gridDraw,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 1,352,809,52,51,16px,0,1,
 guide,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
 guide,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
 guide,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
@@ -3118,6 +3238,42 @@ layerDetail,390,844,handTools,BUTTON,道具一覧・ブラシ,195,809,52,51,16px
 layerDetail,390,844,studioBrush,BUTTON,ブラシ一覧・ラフ鉛筆,247,809,52,51,16px,0,1,
 layerDetail,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
 layerDetail,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 3,352,809,52,51,16px,0,1,
+mapAlone,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
+mapAlone,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
+mapAlone,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
+mapAlone,390,844,viewActionsOpen,BUTTON,表示倍率・回転・集中表示,305,30,56,46,11px,0,1,
+mapAlone,390,844,commandSearchOpen,BUTTON,全機能検索,255,30,45,46,11px,0,1,
+mapAlone,390,844,studioSettings,BUTTON,設定,356,30,45,46,12px,0,1,
+mapAlone,390,844,studio-operation-icon,BUTTON,適用,193,81,65,38,12px,0,1,
+mapAlone,390,844,studio-operation-icon,BUTTON,取消,264,81,65,38,12px,0,1,
+mapAlone,390,844,studioStroke,BUTTON,この一筆,39,755,42,36,12px,0,1,
+mapAlone,390,844,,BUTTON,フィルター,114,755,93,44,12px,0,1,
+mapAlone,390,844,,BUTTON,調整レイヤー,214,755,104,44,12px,0,1,
+mapAlone,390,844,,BUTTON,階調配色,309,755,81,44,12px,0,1,
+mapAlone,390,844,,BUTTON,変形,374,755,44,44,12px,0,1,
+mapAlone,390,844,sheetGrip,BUTTON,パネルの高さを切り替え,196,251,277,44,16px,0,1,
+mapAlone,390,844,sheetClose,BUTTON,パネルを閉じる,356,251,44,44,16px,0,1,
+mapAlone,390,844,workspace-detail-back,BUTTON,色と階調の設定だけ閉じる,26,276,44,44,16px,0,1,
+mapAlone,390,844,,BUTTON,明るさ 0% #232037,27,391,22,24,13px,0,1,true
+mapAlone,390,844,,BUTTON,明るさ 100% #f5ba72,364,391,22,24,13px,0,1,false
+mapAlone,390,844,,BUTTON,白黒,54,464,78,69,12px,0,1,
+mapAlone,390,844,studio-operation-icon,BUTTON,反転,138,464,78,69,12px,0,1,
+mapAlone,390,844,,BUTTON,セピア,222,464,78,69,12px,0,1,
+mapAlone,390,844,,BUTTON,青灰,306,464,78,69,12px,0,1,
+mapAlone,390,844,,BUTTON,朝焼け,390,464,78,69,12px,0,0,
+mapAlone,390,844,,BUTTON,明るさ 0% の色 #232037,41,536,52,44,13px,0,1,true
+mapAlone,390,844,,BUTTON,明るさ 100% の色 #f5ba72,99,536,52,44,13px,0,1,false
+mapAlone,390,844,,color,出力色,40,611,50,27,13px,0,1,
+mapAlone,390,844,,number,明るさ（%）,196,700,361,44,13px,0,0,
+mapAlone,390,844,,number,次の色までの中間（%）,196,799,361,44,13px,0,0,
+mapAlone,390,844,,BUTTON,取り消す,196,692,361,44,13px,0,1,
+mapAlone,390,844,,BUTTON,元に戻す,38,809,52,51,16px,0,1,
+mapAlone,390,844,,BUTTON,やり直す,90,809,52,51,16px,1,1,
+mapAlone,390,844,,BUTTON,消しゴムに切り替え,143,809,52,51,16px,0,1,
+mapAlone,390,844,handTools,BUTTON,道具一覧・効果,195,809,52,51,16px,0,1,
+mapAlone,390,844,studioBrush,BUTTON,ブラシ一覧・Gペン,247,809,52,51,16px,0,1,
+mapAlone,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
+mapAlone,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 1,352,809,52,51,16px,0,1,
 mini,320,640,home,BUTTON,ホーム,32,30,39,46,12px,0,1,
 mini,320,640,fileActionsOpen,BUTTON,作品,93,30,84,36,12px,0,1,
 mini,320,640,save,BUTTON,作品ファイルを保存,155,30,39,46,12px,0,1,
@@ -3600,6 +3756,43 @@ pad,820,1100,redo,BUTTON,やり直す,653,1071,48,59,16px,1,1,
 pad,820,1100,flipH,BUTTON,表示を左右反転,700,1071,48,59,16px,0,1,false
 pad,820,1100,flipV,BUTTON,表示を上下反転,748,1071,48,59,16px,0,1,false
 pad,820,1100,switchDrawingTool,BUTTON,消しゴムに切り替え,796,1071,48,59,16px,0,1,
+padNum,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
+padNum,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
+padNum,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
+padNum,390,844,viewActionsOpen,BUTTON,表示倍率・回転・集中表示,305,30,56,46,11px,0,1,
+padNum,390,844,commandSearchOpen,BUTTON,全機能検索,255,30,45,46,11px,0,1,
+padNum,390,844,studioSettings,BUTTON,設定,356,30,45,46,12px,0,1,
+padNum,390,844,studioStroke,BUTTON,この一筆,351,755,42,36,12px,0,1,
+padNum,390,844,sizeNumber,number,ブラシの太さの数値,122,742,53,32,12px,0,1,
+padNum,390,844,size,range,ブラシの太さ,92,768,142,28,11px,0,1,
+padNum,390,844,brushOpacityNumber,number,不透明度の数値,280,742,53,32,12px,0,1,
+padNum,390,844,brushOpacity,range,不透明度,248,768,142,28,11px,0,1,
+padNum,390,844,,BUTTON,元に戻す,38,809,52,51,16px,0,1,
+padNum,390,844,,BUTTON,やり直す,90,809,52,51,16px,1,1,
+padNum,390,844,,BUTTON,消しゴムに切り替え,143,809,52,51,16px,0,1,
+padNum,390,844,handTools,BUTTON,道具一覧・ブラシ,195,809,52,51,16px,0,1,
+padNum,390,844,studioBrush,BUTTON,ブラシ一覧・Gペン,247,809,52,51,16px,0,1,
+padNum,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
+padNum,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 1,352,809,52,51,16px,0,1,
+padNum,390,844,,BUTTON,取り消す,231,393,36,40,20px,0,1,
+padNum,390,844,,BUTTON,7,43,499,56,42,18px,0,1,
+padNum,390,844,,BUTTON,8,102,499,56,42,18px,0,1,
+padNum,390,844,,BUTTON,9,162,499,56,42,18px,0,1,
+padNum,390,844,,BUTTON,1文字削除,221,499,56,42,18px,0,1,
+padNum,390,844,,BUTTON,4,43,544,56,42,18px,0,1,
+padNum,390,844,,BUTTON,5,102,544,56,42,18px,0,1,
+padNum,390,844,,BUTTON,6,162,544,56,42,18px,0,1,
+padNum,390,844,,BUTTON,全消去,221,544,56,42,18px,0,1,
+padNum,390,844,,BUTTON,1,43,589,56,42,18px,0,1,
+padNum,390,844,,BUTTON,2,102,589,56,42,18px,0,1,
+padNum,390,844,,BUTTON,3,162,589,56,42,18px,0,1,
+padNum,390,844,,BUTTON,1段階増やす,221,589,56,42,18px,0,1,
+padNum,390,844,,BUTTON,正負切替,43,634,56,42,18px,1,1,
+padNum,390,844,,BUTTON,0,102,634,56,42,18px,0,1,
+padNum,390,844,,BUTTON,小数点,162,634,56,42,18px,0,1,
+padNum,390,844,,BUTTON,1段階減らす,221,634,56,42,18px,0,1,
+padNum,390,844,studio-operation-icon,BUTTON,取消,72,690,114,42,13px,0,1,
+padNum,390,844,,BUTTON,確定,192,690,114,42,13px,0,1,
 paintSwitch,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
 paintSwitch,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
 paintSwitch,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
@@ -4869,24 +5062,6 @@ target,390,844,handTools,BUTTON,道具一覧・ブラシ,195,809,52,51,16px,0,1,
 target,390,844,studioBrush,BUTTON,ブラシ一覧・油彩筆,247,809,52,51,16px,0,1,
 target,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
 target,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 3,352,809,52,51,16px,0,1,
-testBack testInk,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
-testBack testInk,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
-testBack testInk,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
-testBack testInk,390,844,viewActionsOpen,BUTTON,表示倍率・回転・集中表示,305,30,56,46,11px,0,1,
-testBack testInk,390,844,commandSearchOpen,BUTTON,全機能検索,255,30,45,46,11px,0,1,
-testBack testInk,390,844,studioSettings,BUTTON,設定,356,30,45,46,12px,0,1,
-testBack testInk,390,844,studioStroke,BUTTON,この一筆,351,755,42,36,12px,0,1,
-testBack testInk,390,844,sizeNumber,number,ブラシの太さの数値,122,742,53,32,12px,0,1,
-testBack testInk,390,844,size,range,ブラシの太さ,92,768,142,28,11px,0,1,
-testBack testInk,390,844,brushOpacityNumber,number,不透明度の数値,280,742,53,32,12px,0,1,
-testBack testInk,390,844,brushOpacity,range,不透明度,248,768,142,28,11px,0,1,
-testBack testInk,390,844,,BUTTON,元に戻す,38,809,52,51,16px,0,1,
-testBack testInk,390,844,,BUTTON,やり直す,90,809,52,51,16px,1,1,
-testBack testInk,390,844,,BUTTON,消しゴムに切り替え,143,809,52,51,16px,0,1,
-testBack testInk,390,844,handTools,BUTTON,道具一覧・ブラシ,195,809,52,51,16px,0,1,
-testBack testInk,390,844,studioBrush,BUTTON,ブラシ一覧・Gペン,247,809,52,51,16px,0,1,
-testBack testInk,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
-testBack testInk,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 1,352,809,52,51,16px,0,1,
 testNormal testTall,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
 testNormal testTall,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
 testNormal testTall,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
@@ -4946,57 +5121,6 @@ testNormal testTall,390,844,handTools,BUTTON,道具一覧・ブラシ,195,809,52
 testNormal testTall,390,844,studioBrush,BUTTON,ブラシ一覧・Gペン,247,809,52,51,16px,0,1,
 testNormal testTall,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
 testNormal testTall,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 1,352,809,52,51,16px,0,1,
-testOpen,390,844,home,BUTTON,ホーム,34,30,45,46,12px,0,1,
-testOpen,390,844,fileActionsOpen,BUTTON,作品,122,30,131,36,12px,0,1,
-testOpen,390,844,save,BUTTON,作品ファイルを保存,210,30,45,46,12px,0,1,
-testOpen,390,844,viewActionsOpen,BUTTON,表示倍率・回転・集中表示,305,30,56,46,11px,0,1,
-testOpen,390,844,commandSearchOpen,BUTTON,全機能検索,255,30,45,46,11px,0,1,
-testOpen,390,844,studioSettings,BUTTON,設定,356,30,45,46,12px,0,1,
-testOpen,390,844,studioStroke,BUTTON,この一筆,351,755,42,36,12px,0,0,
-testOpen,390,844,sizeNumber,number,ブラシの太さの数値,122,742,53,32,12px,0,0,
-testOpen,390,844,size,range,ブラシの太さ,92,768,142,28,11px,0,0,
-testOpen,390,844,brushOpacityNumber,number,不透明度の数値,280,742,53,32,12px,0,0,
-testOpen,390,844,brushOpacity,range,不透明度,248,768,142,28,11px,0,0,
-testOpen,390,844,sheetGrip,BUTTON,パネルの高さを切り替え,196,307,277,44,16px,0,1,
-testOpen,390,844,sheetClose,BUTTON,パネルを閉じる,356,307,44,44,16px,0,1,
-testOpen,390,844,box-toggle,BUTTON,ブラシを折りたたむ,35,340,40,36,16px,0,1,
-testOpen,390,844,box-more c04-float-handle,BUTTON,ブラシの操作,355,340,42,40,10px,0,1,
-testOpen,390,844,brushGalleryOpen,BUTTON,ブラシをグリッドで表示,65,384,84,44,12px,0,1,
-testOpen,390,844,,BUTTON,お気に入り,152,384,84,44,12px,0,1,false
-testOpen,390,844,,BUTTON,最近,239,384,84,44,12px,0,1,false
-testOpen,390,844,,BUTTON,検索・絞り込み,326,384,84,44,12px,0,1,
-testOpen,390,844,,BUTTON,基本,45,428,44,44,13px,0,1,true
-testOpen,390,844,,BUTTON,一覧,92,428,44,44,13px,0,1,false
-testOpen,390,844,,BUTTON,基本ペン,149,428,64,44,13px,0,1,false
-testOpen,390,844,,BUTTON,線画・特殊ペン,236,428,103,44,13px,0,1,false
-testOpen,390,844,,BUTTON,鉛筆・下描き,335,428,90,44,13px,0,1,false
-testOpen,390,844,,BUTTON,強制入り抜きONでは、ブラシサイズと軌跡から独立した最終線を生成する。OFFでは通常の筆圧・入り抜きを使う。,174,476,301,52,12px,0,1,true
-testOpen,390,844,presetStar,BUTTON,Gペンのお気に入り,346,476,44,52,12px,0,1,false
-testOpen,390,844,,BUTTON,細い曲線・小さい形・短線を筆圧で描く。,174,528,301,52,12px,0,1,false
-testOpen,390,844,presetStar,BUTTON,丸ペンのお気に入り,346,528,44,52,12px,0,1,false
-testOpen,390,844,,BUTTON,整った輪郭線,174,580,301,52,12px,0,1,false
-testOpen,390,844,presetStar,BUTTON,アニメ線画のお気に入り,346,580,44,52,12px,0,1,false
-testOpen,390,844,,BUTTON,筆圧で太さと黒鉛の付着量・粒状感が変わる。薄い筆圧を透明度だけで表現しない。,174,632,301,52,12px,0,1,false
-testOpen,390,844,presetStar,BUTTON,鉛筆のお気に入り,346,632,44,52,12px,0,1,false
-testOpen,390,844,,BUTTON,速く描くほど細くなる下描き,174,684,301,52,12px,0,1,false
-testOpen,390,844,presetStar,BUTTON,ラフ鉛筆のお気に入り,346,684,44,52,12px,0,1,false
-testOpen,390,844,,BUTTON,均一な不透明の下塗り,174,736,301,52,12px,0,0,false
-testOpen,390,844,presetStar,BUTTON,ベタ塗りのお気に入り,346,736,44,52,12px,0,0,false
-testOpen,390,844,,BUTTON,一筆の濃さを一定に保ち、別の線とは重なります。,174,788,301,52,12px,0,0,false
-testOpen,390,844,presetStar,BUTTON,マーカーのお気に入り,346,788,44,52,12px,0,0,false
-testOpen,390,844,,BUTTON,柔らかいぼかしや、色を少しずつ重ねるためのブラシ。,174,840,301,52,12px,0,0,false
-testOpen,390,844,presetStar,BUTTON,エアブラシのお気に入り,346,840,44,52,12px,0,0,false
-testOpen,390,844,,BUTTON,前のブラシ,65,737,84,44,12px,0,1,
-testOpen,390,844,brush-detail-open,BUTTON,ブラシ設定,152,737,84,44,12px,0,1,
-testOpen,390,844,,BUTTON,新規作成,239,737,84,44,12px,0,1,
-testOpen,390,844,,BUTTON,その他,326,737,84,44,12px,0,1,
-testOpen,390,844,,BUTTON,元に戻す,38,809,52,51,16px,0,1,
-testOpen,390,844,,BUTTON,やり直す,90,809,52,51,16px,1,1,
-testOpen,390,844,,BUTTON,消しゴムに切り替え,143,809,52,51,16px,0,1,
-testOpen,390,844,handTools,BUTTON,道具一覧・ブラシ,195,809,52,51,16px,0,1,
-testOpen,390,844,studioBrush,BUTTON,ブラシ一覧・Gペン,247,809,52,51,16px,0,1,
-testOpen,390,844,studioColor,BUTTON,色,300,809,52,51,16px,0,1,
-testOpen,390,844,studioLayerTarget,BUTTON,描画先を変更 Layer 1,352,809,52,51,16px,0,1,
 text,1366,768,home,BUTTON,ホーム,26,26,36,36,12px,0,1,
 text,1366,768,fileActionsOpen,BUTTON,作品,147,26,200,43,12px,0,1,
 text,1366,768,save,BUTTON,作品ファイルを保存,283,26,65,36,12px,0,1,
