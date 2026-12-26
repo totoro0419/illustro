@@ -1,11 +1,15 @@
 // Compare adjacent builds in alternating order. Each case has a fresh browser.
 // No elapsed delay between creation, WebGL attachment and the first stroke.
 // Example: ROUNDS=3 LAYERS=13 node first-ink.mjs http://before/ http://after/
+// SIZE=1200 uses a centered test on a fresh 1-layer document by default.
 // MORE_STROKES=1 adds 12 neighboring strokes. Each waits for idle.
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)(process.env.RT_PLAYWRIGHT_PATH??'playwright');
 const rounds=Number(process.env.ROUNDS??1),layers=Number(process.env.LAYERS??1);
+const size=Number(process.env.SIZE??4000);
+assert.ok(size===1200||size===4000);
+if(process.env.CHECK_PIXELS==='1')assert.equal(size,4000);
 const urls=process.argv.slice(2);
 assert.ok(urls.length&&rounds>=1&&layers>=1);
 for(let i=0;i<rounds;i++){
@@ -14,7 +18,7 @@ for(let i=0;i<rounds;i++){
     args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
   try{
    const result=await measure(browser,new URL(href));
-   console.log(JSON.stringify({round:i+1,href,layers,...result}));
+   console.log(JSON.stringify({round:i+1,href,size,layers,...result}));
   }finally{await browser.close();}
  }
 }
@@ -54,9 +58,9 @@ async function measure(browser,url){
   },old);
  };
  await click('ihStart');
- for(const key of ['Width','Height'])await page.locator('#ihNew'+key).evaluate(e=>{
-  e.value='4000';e.dispatchEvent(new Event('input',{bubbles:true}));
- });
+ for(const key of ['Width','Height'])await page.locator('#ihNew'+key).evaluate((e,size)=>{
+  e.value=String(size);e.dispatchEvent(new Event('input',{bubbles:true}));
+ },size);
  await click('ihTransparent');await click('ihNewCreate');
  await page.waitForFunction(()=>{
   if(location.hash!=='#editor'||document.querySelector('#app').inert)return false;
@@ -91,11 +95,12 @@ async function measure(browser,url){
   assert.ok(t.pointerdown<t.pointerup&&t.pointerup<=t.idle);
   return {afterUp:t.idle-t.pointerup,drag:t.pointerup-t.pointerdown,compositePixels,t};
  }
- const first=await stroke(-145),second=await stroke(-127);
+ const firstY=size===1200?-5:-145;
+ const first=await stroke(firstY),second=await stroke(firstY+18);
  const next=process.env.MORE_STROKES==='1'?[]:undefined;
  if(next){
   for(let i=0;i<12;i++){
-   const {t}=await stroke(-109+i*18);
+   const {t}=await stroke(firstY+36+i*18);
    next.push({inputToInk:t.ink-t.pointerdown,commitToPainted:t.painted-t.commit,
     upToIdle:t.idle-t.pointerup,downToIdle:t.idle-t.pointerdown});
   }

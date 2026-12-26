@@ -220,6 +220,19 @@ export class DrawingHost {
     return;
    }
    if(m.type==='forgetTokens'){for(const token of m.tokens)this.session.recordsByToken.delete(token);return;}
+   if(m.type==='paper'){
+    // A message can cross a view change or the first retained update.
+    // Never replace anything except the matching empty ordinary page.
+    const view=this.backend.viewTransform;
+    if(this.unified&&view&&m.epoch===this.epoch&&!this.sequence&&!this.documentVersion&&
+       !this.documentPresentation.tiles.size&&view[12]<.5&&view[14]<.5){
+     this.preferRetainedDocument=true;
+     this.presentationView=null;this.canvas.style.transform='';
+     this.reproject();this.syncVisibility();
+     this.onPresentation?.({kind:'display-image',at:performance.now(),accepted:true});
+    }
+    return;
+   }
    if(m.type==='image'){this.receiveDisplay({data:m});return;}
    if(m.type==='picture'){this.picture(m).catch(e=>this.fault(e.message));return;}if(m.type==='fault'){this.fault(m.message);return;}
    const request=this.requests.get(m.request);if(!request)return;this.requests.delete(m.request);if(m.error)request.reject(Error(m.error));else request.resolve(m.result);
@@ -441,7 +454,7 @@ export class DrawingSessionPort {
    if(!reused){this.previewMaskId++;this.previewMaskBytes=alpha;this.previewMaskSize=dimensions;}
    selection={id:this.previewMaskId,width,height,...(reused?{}:{alpha})};
   }
-  const id=this.id+1;this.id+=9;this.seedSequence++;this.active={id,count:0,token:'stroke:'+id};
+  const id=this.id+1;this.id+=9;this.seedSequence++;this.active={id,count:0,token:'stroke:'+id,moveSent:false};
   // Normal unified navigation already forwarded this transform. Avoid
   // drawing the blank viewport again ahead of the first dab.
   const view=this.renderer.backend.viewTransform;
@@ -455,9 +468,20 @@ export class DrawingSessionPort {
   // Start the overlay in this input task. Batch subsequent points as before.
   if(this.active.count===1&&this.renderer.unified){this.predicted=[];this.flush();}
  }
- predictions(samples){this.predicted=samples;this.browserPredictions+=samples.length;}
+ predictions(samples){
+  this.predicted=samples;this.browserPredictions+=samples.length;
+  // Browser coalesced points are complete here. The first move of a frame
+  // can leave immediately. A burst remains one ordered packet on the next
+  // animation tick, and end() always flushes it before releasing the pen.
+  if(this.active&&this.renderer.unified&&!this.active.moveSent&&this.pending.length){
+   this.active.moveSent=true;this.flush();
+  }
+ }
  flush(){if(!this.active||!this.pending.length)return;this.renderer.send('samples',{samples:this.pending,predictions:this.predicted??[],prediction:this.prediction});this.pending=[];}
- frame(){this.flush();return this.renderer.frame();}
+ frame(){
+  if(this.active)this.active.moveSent=!!this.pending.length;
+  this.flush();return this.renderer.frame();
+ }
  end(release=null){if(!this.active)return Promise.resolve(null);this.flush();const active=this.active;this.active=null;this.pendingRawCount+=active.count;
   return this.renderer.call('end',{release,token:active.token}).then(record=>{if(record){this.recordIds.set(record,active.id);this.tokens.set(record,active.token);this.recordsByToken.set(active.token,record);}return record;}).finally(()=>this.pendingRawCount=Math.max(0,this.pendingRawCount-active.count));
  }

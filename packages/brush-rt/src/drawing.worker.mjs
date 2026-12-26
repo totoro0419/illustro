@@ -1,6 +1,6 @@
 import {spareLayer} from '@rt/tile-history';
 import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
-import {GpuRenderer,compactWorkerReplay} from '@rt/renderer';
+import {GpuRenderer,compactWorkerReplay,canComposeFinalInk} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
 import {WorkerStrokeSink} from '@rt/worker-stroke-sink';
 import {workTileRect,captureDocumentGroups,captureTilePages,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
@@ -199,6 +199,15 @@ function presentView(){
  // Ordinary navigation uses the retained paper. Special modes need an exact
  // viewport sampled from this same target, never a partially committed one.
  if(documentVersion&&view[12]<.5&&view[14]<.5)return;
+ // The unified host already positions an opaque white paper element under
+ // its retained tiles. A clean empty document needs no screen-sized blank
+ // bitmap, even on rotation. Special views still use the GPU sampler.
+ if(!documentVersion&&view[12]<.5&&view[14]<.5&&!b.tiles.size&&!b.previews.size&&
+    !b.dirtyConfirmed.size&&!b.paintTiles?.size&&!b.previewGpuPending&&!b.deferredHistoryDirty){
+  b.setViewTransform(view);
+  postToHost({type:'paper',view,version:0,epoch:visibilityEpoch});
+  return;
+ }
  if(b.liveTarget?.crop)b.ensureLiveTarget();
  b.setViewTransform(view);
  b.drawViewport(true);
@@ -420,7 +429,12 @@ async function init(m){
   // is still in flight. Nothing has been issued to GL for this preview.
   const onlyInk=b.gl&&args[0]?.finished&&b.independentPreviewIds.has(args[0].id)&&
      !b.presentationHeld&&!b.previewPressure&&!b.overlayDirty.size&&!b.deferredHistoryDirty;
-  if((onlyInk||!args[0]&&!b.tiles.size)&&!args[1].length&&!args[2]?.length&&!b.previews.size&&
+  // The previous fence includes this exact composite. Keep the normal
+  // overlay retirement / ticket protocol without another empty GL fence.
+  const composed=b.lastSubmission?.composedStroke;
+  const receipt=!args[0]&&composed!==undefined&&renderer.strokeFrames.has(composed)&&
+     !b.presentationHeld&&!b.previewPressure&&!b.overlayDirty.size&&!b.deferredHistoryDirty;
+  if((onlyInk||receipt||!args[0]&&!b.tiles.size)&&!args[1].length&&!args[2]?.length&&!b.previews.size&&
      !b.dirtyConfirmed.size&&!b.pendingHistory?.length&&!b.previewGpuPending&&
      (!b.presentationHeld||freshHost)&&!b.error&&!b.lost&&!b.gl?.isContextLost()){
    b.lastSubmission={compositedTiles:0,compositedLayerPasses:0,presentationSubmitted:true};
@@ -428,7 +442,8 @@ async function init(m){
    return Promise.resolve();
   }
   if(edge&&(args[1].length||args[2]?.length||!b.presentationHeld&&b.dirtyConfirmed.size))dropEdge(b);
-  const at=performance.now(),pending=render(...args);
+  const composeFinal=canComposeFinalInk(b,args[1],renderer.document.jobs,renderer.ended,args[2]??[]);
+  const at=performance.now(),pending=render(...args,composeFinal);
   if(b.gl&&b.fence){polls=0;scheduleFrame();}
   if(b.lastSubmission?.lowerHits)metrics.lowerHits=(metrics.lowerHits??0)+b.lastSubmission.lowerHits;
   const changed=b.lastSubmission?.compositionKeys;
@@ -442,7 +457,7 @@ async function init(m){
    }else visibilityEdge=null;
   }
   for(const key of b.lastSubmission?.compositionKeys??[])pendingTiles.add(key);
-  if(diagnostics){metrics.formal.push({at:performance.timeOrigin+at,cpuMs:performance.now()-at,jobs:args[1].length,strokes:new Set(args[1].map(j=>j.id)).size,tiles:new Set(args[1].map(j=>j.key)).size,commands:args[1].reduce((n,j)=>n+j.commands.length,0),compositedTiles:b.lastSubmission?.compositedTiles??0});if(metrics.formal.length>1200)metrics.formal.shift();}
+  if(diagnostics){metrics.formal.push({composeFinal,at:performance.timeOrigin+at,cpuMs:performance.now()-at,jobs:args[1].length,strokes:new Set(args[1].map(j=>j.id)).size,tiles:new Set(args[1].map(j=>j.key)).size,commands:args[1].reduce((n,j)=>n+j.commands.length,0),compositedTiles:b.lastSubmission?.compositedTiles??0});if(metrics.formal.length>1200)metrics.formal.shift();}
   return Promise.resolve(pending).then(async result=>{if(formalGate?.stage==='formal'&&args[1].length){formalGate.held='formal';await formalGate.promise;}return result;});
  };
  // No viewport copy, fence or borrowed default framebuffer exists here.
@@ -984,6 +999,8 @@ async function command(method,a,request){const r=renderer,s=session;
  if(needsTarget.has(method))r.backend.ensureLiveTarget?.();
  if(visibilityEdge&&!visibilityReads.has(method))visibilityEdge=null;
  switch(method){
+ // A fence issued during Home cannot cover the later switch to the
+ // editor. Keep the CPU sheet active until that switch has also cleared.
  case 'readyForInk':return readyForInk(r.backend);
  case 'begin':{
   dropEdge(r.backend);

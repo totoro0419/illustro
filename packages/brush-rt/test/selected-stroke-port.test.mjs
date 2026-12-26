@@ -63,3 +63,23 @@ test('rejected pictures remove only their own coverage and do not confirm a newe
  assert.deepEqual([...host.pendingRetirements.keys()],[22]);
  assert.deepEqual(host.lastPictureAck,{sequence:2,accepted:true});
 });
+
+test('unified moves send completed point groups early, keeping real samples and release order',async()=>{
+ const sent=[],host={unified:true,backend:{viewTransform:null},frame(){},
+  send(method,args){if(method==='samples')sent.push(args);},
+  async call(method){sent.push(method);return null;}};
+ const s=new DrawingSessionPort(host);
+ s.begin({});s.accept({x:0});s.predictions([]);
+ assert.equal(sent.length,1);
+ const group=(a,b)=>{for(let x=a;x<=b;x++)s.accept({x});s.predictions([{x:b+.5}]);};
+ group(1,3);assert.equal(sent.length,2);
+ group(4,5);group(6,7);assert.equal(sent.length,2);
+ s.frame();assert.equal(sent.length,3);
+ group(8,9);assert.equal(sent.length,3);
+ s.frame();s.frame();group(10,11);assert.equal(sent.length,5);
+ group(12,13);s.predictions([]);await s.end();
+ assert.equal(sent.pop(),'end');
+ assert.deepEqual(sent.map(p=>p.predictions[0]?.x),[undefined,3.5,7.5,9.5,11.5,undefined]);
+ assert.deepEqual(sent.flatMap(p=>p.samples.map(a=>a.x)),Array.from({length:14},(_,i)=>i));
+ assert.equal(s.rawAccepted,14);
+});

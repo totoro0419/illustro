@@ -26,3 +26,31 @@ test('pending pressure discounts only grouped, outstanding commits; presentation
  for(const item of requests.values())delete item.batch;
  assert.deepEqual(strokePressure(requests),{pictures:1,shared:0});
 });
+
+test('only the final full tile boundary of one independently covered stroke composes inline',async()=>{
+ const {canComposeFinalInk}=await import('../dist/rt/renderer.mjs');
+ const held=new Set([7]),queue=[false,true].flatMap(commit=>['0,0','1,0'].map(key=>({id:7,key,commit})));
+ const b={gl:{},unified:true,windowedComposite:true,overlayHoldIds:held,independentPreviewIds:held,
+   overlayDirty:new Map,dirtyConfirmed:new Set,previews:new Map};
+ const ok=(jobs=queue,changes={},ended=held,states=[])=>canComposeFinalInk({...b,...changes},jobs,queue,ended,states);
+ assert.equal(ok(),true);
+ assert.equal(ok(queue.slice(-1)),true);
+ for(let i=0;i<queue.length;i++)assert.equal(ok(queue.slice(0,i)),false);
+ assert.equal(ok([{id:5,key:'0,0',commit:true},...queue]),false);
+ assert.equal(ok(queue,{},new Set([7,8])),false);
+ assert.equal(ok(queue,{},held,[{id:8}]),false);
+ for(const changes of [{presentationHeld:true},{previewGpuPending:true},{previewPressure:true},{unified:false},
+   {overlayHoldIds:new Set([8])},{independentPreviewIds:new Set()},{windowedComposite:false},
+   {previews:new Map([[9,{}]])},{paintTiles:new Map([['0,0',{}]])},{dirtyConfirmed:new Set(['1,0'])},
+   {overlayDirty:new Map([[7,new Set(['0,0'])]])},{pendingHistory:[1]},{deferredHistoryDirty:new Set()}])
+   assert.equal(ok(queue,changes),false);
+});
+
+test('ordinary completion does not enqueue a seamless retirement frame',async()=>{
+ const {GpuRenderer}=await import('../dist/rt/renderer.mjs');
+ const retired=[],r=new GpuRenderer({retirePreview:id=>retired.push(id)},512,384);
+ r.needsFrame=false;r.clearSeamlessPreviews(1);
+ assert.equal(r.needsFrame,false);
+ r.wrapPreviews.set(3,[4,5]);r.clearSeamlessPreviews(3);
+ assert.equal(r.needsFrame,true);assert.deepEqual(retired,[4,5]);
+});
