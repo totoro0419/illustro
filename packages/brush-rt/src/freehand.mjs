@@ -20,6 +20,12 @@ export class FreehandPath {
   }
 
   position(point, previous) {
+    // The input filter skips this method on pressure-only updates. Keep
+    // the incoming chord even when position smoothing itself is disabled.
+    if (this.refined) {
+      this.approach = previous;
+      this.motionTime = point.t;
+    }
     if (!this.constant && this.fast <= 0) return point;
     if (!previous) {
       this.x = this.trendX = point.x;
@@ -165,6 +171,10 @@ export class FreehandPath {
     const dx = release.x - contact.x, dy = release.y - contact.y;
     const length = Math.hypot(dx, dy), pixels = length * this.scale;
     if (pixels < .65 || pixels > 16) return contact;
+    if (this.refined && before && before.x === contact.x && before.y === contact.y) {
+      if (release.t - this.motionTime > 80) return contact;
+      before = this.approach;
+    }
     if (!before) return release;
     const ax = contact.x - before.x, ay = contact.y - before.y;
     const approach = Math.hypot(ax, ay);

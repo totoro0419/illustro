@@ -93,3 +93,20 @@ test('a reversing tapered pen replays the exact published widths',()=>{
  const samples=Array.from({length:25},(_,i)=>pen(381+114*Math.min(i/24,1-i/24),21+38*i/24,i*4,1));
  draw(samples,null,{brush,strength:brush.stabilization.constant});
 });
+
+test('pressure-only packets preserve a fresh direction for release but cannot extend an old hold',()=>{
+ for(const strength of [0,1])for(const firstOnly of [true,false]){
+  const start=pen(20,30,0,.4),contact=pen(25,30,4,.5),x=firstOnly?20:25;
+  const path=firstOnly?[start]:[start,contact];
+  path.push(pen(x,30,9,.7),pen(x,30,14,.8));
+  const end=pen(x+5,30,20,0);
+  const record=draw(path,end,{strength});
+  assert.equal(record.geometry.at(-1).x,x+5);
+  const wet=createStrokeInput(1,strength,.5,false);
+  for(const p of path)wet(p);
+  assert.equal(wet({...end,phase:'release'})[0].x,x+5);
+  if(!firstOnly)assert.equal(draw(path,pen(x-5,30,20,0),{strength}).geometry.at(-1).x,x);
+  path.push(pen(x,30,67),pen(x,30,86));
+  assert.equal(draw(path,pen(x+5,30,90,0),{strength}).geometry.at(-1).x,x);
+ }
+});

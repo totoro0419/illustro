@@ -77,3 +77,14 @@ it('selects connected clear pixels regardless of hidden imported RGB without cro
   expect([...selectFromPixels(pixels,{...options,connected:true}).alpha]).toEqual([255,255,0,0]);
   expect([...selectFromPixels(pixels,{...options,connected:false}).alpha]).toEqual([255,255,0,255]);
 });
+
+it('includes the exact endpoint of every neutral brightness band, including white',()=>{
+  const pixels=Uint8Array.from({length:256*4},(_,i)=>i%4===3?255:i>>2);
+  for(let level=0;level<=255;level++){
+    const result=selectFromPixels(pixels,{width:256,height:1,action:'brightness',seedX:level,seedY:0,
+      tolerance:0,connected:true,brightnessMin:level,brightnessMax:level});
+    expect(result.alpha[level],String(level)).toBe(255);
+    expect(result.alpha.indexOf(255)).toBe(level);
+    expect(result.alpha.lastIndexOf(255)).toBe(level);
+  }
+});

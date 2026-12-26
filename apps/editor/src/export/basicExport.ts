@@ -261,16 +261,32 @@ export async function compositeArtworkRegion(
         }
         continue;
       }
+      // Retain one row of mask tiles. A fixed column stride aliases wide
+      // regions, and keeping all tiles pinned can cost an extra full mask.
       const cache=new Map<number,readonly [number|Uint8Array,number|Uint8Array]>();
-      for(let row=0;row<height;row++)for(let col=0;col<width;col++){
-        const px=x+col,py=y+row,tx=Math.floor(px/TILE),ty=Math.floor(py/TILE),key=ty*128+tx;
-        let masks=cache.get(key);
-        if(!masks){const tileKey=tx+','+ty;masks=[layerMaskTile(layer.mask,tileKey),layerMaskTile(clip?.mask,tileKey)];cache.set(key,masks);}
-        const [own,clipping]=masks,local=(py%TILE)*TILE+px%TILE,offset=(row*width+col)*4;
-        const coverage=layer.opacity*(typeof own==='number'?own:own[local]!)/255*
-          (clip&&clipPixels?clipPixels[offset+3]!*clip.opacity*(typeof clipping==='number'?clipping:clipping[local]!)/65025:1);
-        if(map)mapGradientPixel(destination,offset,table,map,px,py,coverage);
-        else mapAdjustmentPixel(destination,offset,table,coverage);
+      let tileY=-1;
+      for(let row=0;row<height;row++){
+        const py=y+row,ty=Math.floor(py/TILE);
+        if(tileY!==ty){cache.clear();tileY=ty;}
+        for(let col=0;col<width;){
+          const tx=Math.floor((x+col)/TILE),end=Math.min(width,(tx+1)*TILE-x);
+          if(!(end>col))throw Error('合成範囲の座標が正しくありません。');
+          let masks=cache.get(tx);
+          if(!masks){
+            const tileKey=tx+','+ty;
+            masks=[layerMaskTile(layer.mask,tileKey),layerMaskTile(clip?.mask,tileKey)];
+            cache.set(tx,masks);
+          }
+          const [own,clipping]=masks;
+          let local=(py%TILE)*TILE+(x+col)%TILE;
+          for(;col<end;col++,local++){
+            const offset=(row*width+col)*4;
+            const coverage=layer.opacity*(typeof own==='number'?own:own[local]!)/255*
+              (clip&&clipPixels?clipPixels[offset+3]!*clip.opacity*(typeof clipping==='number'?clipping:clipping[local]!)/65025:1);
+            if(map)mapGradientPixel(destination,offset,table,map,x+col,py,coverage);
+            else mapAdjustmentPixel(destination,offset,table,coverage);
+          }
+        }
       }
       continue;
     }

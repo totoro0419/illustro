@@ -500,7 +500,8 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const doc=source();if(!doc)return;
     const previous=active,combine=mode.value as CombineMode;
     const target=autoSource.value==='merged'?'merged' as const:'layer' as const;
-    const levelMin=Number(low.value),levelMax=Number(high.value);
+    const levelMin=action==='brightness'?low.valueAsNumber:0;
+    const levelMax=action==='brightness'?high.valueAsNumber:255;
     if(!Number.isInteger(levelMin)||!Number.isInteger(levelMax)||levelMin<0||levelMax>255||levelMin>levelMax){
       status.textContent='明るさの範囲は0〜255の正しい順序で入力してください。';return;
     }

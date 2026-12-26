@@ -24,14 +24,16 @@ export function selectFromPixels(pixels:Uint8ClampedArray|Uint8Array,options:Ana
   }
   const s=seed*4,target=[pixels[s]!,pixels[s+1]!,pixels[s+2]!,pixels[s+3]!];
   const toleranceValue=Math.max(0,Math.min(100,tolerance))*2.55;
-  const brightnessMin=Math.max(0,Math.min(255,options.brightnessMin));
-  const brightnessMax=Math.max(brightnessMin,Math.min(255,options.brightnessMax));
+  // Scale the exact four-decimal weights to integers. Floating-point sums
+  // can put neutral white below 255 and exclude it from a 255–255 band.
+  const brightnessMin=Math.max(0,Math.min(255,options.brightnessMin))*10000;
+  const brightnessMax=Math.max(brightnessMin,Math.min(255,options.brightnessMax)*10000);
   function match(i:number){
     const offset=i*4,r=pixels[offset]!,g=pixels[offset+1]!,b=pixels[offset+2]!,a=pixels[offset+3]!;
     if(action==='alpha')return a;
     if(action==='brightness'){
       if(a===0)return 0;
-      const v=.2126*r+.7152*g+.0722*b;
+      const v=2126*r+7152*g+722*b;
       return v>=brightnessMin&&v<=brightnessMax?a:0;
     }
     // Alpha is an independent channel: a transparent background is not white.
