@@ -81,6 +81,10 @@ export class ForegroundColor {
  private readonly storageEnabled:boolean;
  /** Increments only when the palette list, swatches, or history change. */
  collectionsVersion=0;
+ // A stroke changes the recent colors, never the editable palette.
+ paletteVersion=0;
+ private savedDocumentPalette=-1;
+ private paletteChanged(){this.paletteVersion++;this.collectionsVersion++;}
  private origin:RGB|null=null;private listeners=new Set<()=>void>();
  constructor(storage=true){this.storageEnabled=storage;if(!storage)return;try{const stored=localStorage.getItem(key);if(!stored)return;const d=JSON.parse(stored) as Record<string,unknown>;
   if(d?.version!==1)return;if(validRGB(d.current))this.current=rgb(d.current.r,d.current.g,d.current.b);
@@ -97,7 +101,7 @@ export class ForegroundColor {
  }catch{/* Corrupt workspace preferences never prevent startup. */}}
  checkpoint(){
    const {current,previous,background,opacity,origin}=this,history=[...this.history],historySources={...this.historySources};
-   return ()=>{Object.assign(this,{current,previous,background,opacity,origin,history,historySources});this.save();this.notify();};
+   return ()=>{Object.assign(this,{current,previous,background,opacity,origin,history,historySources});this.collectionsVersion++;this.save();this.notify();};
  }
  get isEditing(){return this.origin!==null;}
  subscribe(f:()=>void){this.listeners.add(f);return ()=>this.listeners.delete(f);}
@@ -107,8 +111,8 @@ export class ForegroundColor {
   const globalPaletteId=this.palettes.some(p=>p.id===this.paletteId)?this.paletteId:this.palettes[0]!.id;
   try{localStorage.setItem(key,JSON.stringify({version:1,current:this.current,previous:this.previous,background:this.background,opacity:this.opacity,history:this.history,historySources:this.historySources,palettes:this.palettes,paletteId:globalPaletteId}));}
   catch{/* Workspace colors remain usable even when storage is unavailable. */}
-  if(this.documentPalette&&this.boundDocumentId){
-    try{localStorage.setItem(DOCUMENT_PALETTE_KEY+this.boundDocumentId,exportPalette(this.documentPalette));}
+  if(this.documentPalette&&this.boundDocumentId&&this.savedDocumentPalette!==this.paletteVersion){
+    try{localStorage.setItem(DOCUMENT_PALETTE_KEY+this.boundDocumentId,exportPalette(this.documentPalette));this.savedDocumentPalette=this.paletteVersion;}
     catch{/* The native-file save embeds the artwork palette independently. */}
   }
  }
@@ -119,7 +123,7 @@ export class ForegroundColor {
   this.boundDocumentId=documentId;
   this.documentPalette={id:'document:'+documentId,name:'作品のパレット',swatches:[]};
   this.paletteId=this.documentPalette.id;
-  this.collectionsVersion++;
+  this.paletteChanged();
   let payload:string|null=null;
   if(section){
     if(section.id!==DOCUMENT_PALETTE_SECTION||section.type!==DOCUMENT_PALETTE_TYPE||
@@ -175,14 +179,14 @@ export class ForegroundColor {
  }
  clearHistory(){this.chosenSource=null;this.history=[];this.historySources={};this.collectionsVersion++;this.save();this.notify();}
  get palette(){return this.documentPalette?.id===this.paletteId?this.documentPalette:this.palettes.find(p=>p.id===this.paletteId)??this.palettes[0]!;}
- selectPalette(id:string){if(this.paletteId!==id&&this.availablePalettes.some(p=>p.id===id)){this.paletteId=id;this.collectionsVersion++;this.save();this.notify();}}
- createPalette(name:string){if(this.palettes.length>=MAX_PALETTES)throw new Error('パレットは32個までです。');const n=cleanName(name);if(!n)throw new Error('名前を入力してください。');const p={id:ident(),name:n,swatches:[]};this.palettes.push(p);this.paletteId=p.id;this.collectionsVersion++;this.save();this.notify();}
- renamePalette(name:string){const n=cleanName(name);if(!n)throw new Error('名前を入力してください。');this.palette.name=n;this.collectionsVersion++;this.save();this.notify();}
- setPaletteFolder(folder:string){this.palette.folder=cleanName(folder);this.collectionsVersion++;this.save();this.notify();}
+ selectPalette(id:string){if(this.paletteId!==id&&this.availablePalettes.some(p=>p.id===id)){this.paletteId=id;this.paletteChanged();this.save();this.notify();}}
+ createPalette(name:string){if(this.palettes.length>=MAX_PALETTES)throw new Error('パレットは32個までです。');const n=cleanName(name);if(!n)throw new Error('名前を入力してください。');const p={id:ident(),name:n,swatches:[]};this.palettes.push(p);this.paletteId=p.id;this.paletteChanged();this.save();this.notify();}
+ renamePalette(name:string){const n=cleanName(name);if(!n)throw new Error('名前を入力してください。');this.palette.name=n;this.paletteChanged();this.save();this.notify();}
+ setPaletteFolder(folder:string){this.palette.folder=cleanName(folder);this.paletteChanged();this.save();this.notify();}
  setSwatchTags(id:string,tags:readonly string[]){
    const item=this.palette.swatches.find(s=>s.id===id);if(!item)return;
    item.tags=[...new Set(tags.map(t=>t.trim().slice(0,32)).filter(Boolean))].slice(0,12);
-   this.collectionsVersion++;this.save();this.notify();
+   this.paletteChanged();this.save();this.notify();
  }
  addSwatch(){return this.addSwatches([this.current]);}
  addSwatches(colors:readonly RGB[]){
@@ -190,9 +194,9 @@ export class ForegroundColor {
    colors=colors.filter(color=>{const key=hex(color);if(seen.has(key))return false;seen.add(key);return true;});
    if(!colors.length)return false;
    if(this.palette.swatches.length+colors.length>MAX_SWATCHES)throw new Error('1パレットは256色までです。');
-   this.palette.swatches.push(...colors.map(color=>({id:ident(),color})));this.collectionsVersion++;this.save();this.notify();return true;
+   this.palette.swatches.push(...colors.map(color=>({id:ident(),color})));this.paletteChanged();this.save();this.notify();return true;
  }
- removeSwatch(id:string){const count=this.palette.swatches.length;this.palette.swatches=this.palette.swatches.filter(s=>s.id!==id);if(count===this.palette.swatches.length)return;this.collectionsVersion++;this.save();this.notify();}
- moveSwatch(id:string,delta:number){const a=this.palette.swatches,i=a.findIndex(s=>s.id===id),j=i+delta;if(i<0||j<0||j>=a.length)return;a.splice(j,0,a.splice(i,1)[0]!);this.collectionsVersion++;this.save();this.notify();}
- importPalette(text:string){const p=parsePalette(text);if(this.palettes.length>=MAX_PALETTES)throw new Error('パレットは32個までです。');this.palettes.push(p);this.paletteId=p.id;this.collectionsVersion++;this.save();this.notify();}
+ removeSwatch(id:string){const count=this.palette.swatches.length;this.palette.swatches=this.palette.swatches.filter(s=>s.id!==id);if(count===this.palette.swatches.length)return;this.paletteChanged();this.save();this.notify();}
+ moveSwatch(id:string,delta:number){const a=this.palette.swatches,i=a.findIndex(s=>s.id===id),j=i+delta;if(i<0||j<0||j>=a.length)return;a.splice(j,0,a.splice(i,1)[0]!);this.paletteChanged();this.save();this.notify();}
+ importPalette(text:string){const p=parsePalette(text);if(this.palettes.length>=MAX_PALETTES)throw new Error('パレットは32個までです。');this.palettes.push(p);this.paletteId=p.id;this.paletteChanged();this.save();this.notify();}
 }

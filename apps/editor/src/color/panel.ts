@@ -173,8 +173,10 @@ hexField=id<HTMLInputElement>('colorHex'),
   // state actually changes; avoid walking 2×256 palette controls each move.
   const nextHex=hex(c);
   if(nextHex!==selectedChipHex){
-    for(const chip of chipsByHex.get(selectedChipHex)??[])chip.setAttribute('aria-pressed','false');
-    for(const chip of chipsByHex.get(nextHex)??[])chip.setAttribute('aria-pressed','true');
+    for(const chips of [paletteChips,historyChips]){
+      for(const chip of chips.get(selectedChipHex)??[])chip.ariaPressed='false';
+      for(const chip of chips.get(nextHex)??[])chip.ariaPressed='true';
+    }
     selectedChipHex=nextHex;
   }
   options.onBrushColor();
@@ -392,7 +394,8 @@ hexField=id<HTMLInputElement>('colorHex'),
  const heading=paletteScreen.querySelector('.color-history-heading')!;
  history.before(older);older.append(heading,history);heading.querySelector('h3')!.remove();
  const clearHistory=document.querySelector<HTMLButtonElement>('[data-color-action="clear-history"]')!;
- const chipsByHex=new Map<string,HTMLButtonElement[]>();
+ const paletteChips=new Map<string,HTMLButtonElement[]>(),historyChips=new Map<string,HTMLButtonElement[]>();
+ let chipsByHex=paletteChips,renderedPalette=-1,renderedHistory:RGB[]|undefined;
  let selectedChipHex=hex(state.current),renderedCollectionsVersion=-1;
  function makeChip(color:RGB,label:string,onSelect:()=>void):HTMLButtonElement{
   const b=document.createElement('button');b.type='button';b.className='color-swatch';b.style.backgroundColor=hex(color);b.dataset.hex=hex(color);b.title=label+' '+hex(color);b.setAttribute('aria-label',label+' '+hex(color));b.setAttribute('aria-pressed',String(hex(color)===hex(state.current)));b.onclick=onSelect;
@@ -400,8 +403,8 @@ hexField=id<HTMLInputElement>('colorHex'),
   if(registered)registered.push(b);else chipsByHex.set(key,[b]);
   return b;
  }
- function renderCollections(){
-  chipsByHex.clear();
+ function renderPalette(){
+  chipsByHex=paletteChips;paletteChips.clear();
   selector.replaceChildren(...state.availablePalettes.map(p=>{const op=new Option((p.folder?p.folder+' / ':'')+p.name,p.id);op.selected=p.id===state.paletteId;return op;}));
   const folder=id<HTMLInputElement>('c04PaletteFolder');if(document.activeElement!==folder)folder.value=state.palette.folder??'';
   list.replaceChildren();manager.replaceChildren();
@@ -439,8 +442,12 @@ hexField=id<HTMLInputElement>('colorHex'),
   }
   register.textContent=list.childElementCount?'＋':'この色を登録';register.ariaLabel='この色を登録';
   register.style.setProperty('--current',hex(state.current));list.append(register);
-  older.hidden=!state.history.length;
   if(!manager.childElementCount)manager.innerHTML='<span class="color-empty">保存した色はありません。</span>';
+  renderedPalette=state.paletteVersion;
+ }
+ function renderHistory(){
+  chipsByHex=historyChips;historyChips.clear();
+  older.hidden=!state.history.length;
   recent.replaceChildren(...state.history.slice(0,6).map(c=>makeChip(c,'最近の色',()=>state.choose(c,state.sourceFor(c)))));
   history.replaceChildren(...state.history.map((c,i)=>{
    const source=state.sourceFor(c),chip=makeChip(c,'最近の色 '+(i+1)+(source?'・採色元 '+source.name:''),()=>state.choose(c,source));
@@ -460,6 +467,11 @@ hexField=id<HTMLInputElement>('colorHex'),
   }));
   clearHistory.disabled=state.history.length===0;
   if(!history.childElementCount)history.innerHTML='<span class="color-empty">履歴なし</span>';
+  renderedHistory=state.history;
+ }
+ function renderCollections(){
+  if(renderedPalette!==state.paletteVersion)renderPalette();
+  if(renderedHistory!==state.history)renderHistory();
   selectedChipHex=hex(state.current);
   renderedCollectionsVersion=state.collectionsVersion;
  }

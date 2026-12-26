@@ -5246,6 +5246,7 @@ if(perfMode){
  },500);
 }
 
+import {installPaintReturn} from './color/paintReturn';
 import {installActionBar} from './ui/actionBar';
 import {showTrail,trailPoints} from './color/trail';
 import type {RGB,ColorSource} from './color/model';
@@ -5425,6 +5426,7 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
    target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool==='smudge'?(currentWet()?roleOf(currentWet()):'repairInk'):activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
    selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea()||paintedArea.valid(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
+if(!qaMode)installPaintReturn(foreground,byId('save'));
 
 strokePanel=installStrokePanel(artworkAccess,{
   get foreground(){return foreground.current;},

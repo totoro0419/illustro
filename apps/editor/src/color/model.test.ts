@@ -85,3 +85,20 @@ describe('M09 one foreground state and workspace palette',()=>{
   expect(()=>parsePalette(JSON.stringify({...x,swatches:Array.from({length:257},(_,i)=>({id:String(i),color:{space:'srgb',channels:[1,0,0]}}))}))).toThrow();
  });
 });
+
+it('keeps palette controls valid across recent colors and refreshes a restored history',()=>{
+ const c=new ForegroundColor(false);
+ c.bindDocumentPalette('test');
+ c.addSwatches([rgb(1,0,0),rgb(0,0,1)]);
+ const palette=c.paletteVersion;
+ const restore=c.checkpoint(),blue=rgb(0,0,1);
+ c.choose(blue);c.used(blue);
+ expect(c.paletteVersion).toBe(palette);
+ const before=c.collectionsVersion;
+ restore();
+ expect(c.collectionsVersion).toBeGreaterThan(before);
+ expect(c.history).toEqual([]);
+ expect(c.paletteVersion).toBe(palette);
+ c.moveSwatch(c.palette.swatches[0]!.id,1);
+ expect(c.paletteVersion).toBeGreaterThan(palette);
+});
