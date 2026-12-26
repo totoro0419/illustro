@@ -1,6 +1,6 @@
 # 制作版の開発地図
 
-製品調整の判断と検証は [product-refinement](product-refinement/progress.md)。画面の共通規則、操作、再測定方法を先に確認する。
+第3次製品改修の[方式・UI・実測と残件](product-refinement/phase3/progress.md)を参照。製品調整の判断と検証は [product-refinement](product-refinement/progress.md)。画面の共通規則、操作、再測定方法を先に確認する。
 
 2026-12-26、対象は `design/adaptive-workspace`。下表の起点は `apps/editor/src/`。対象の関数を検索し、必要な接続だけ main.ts で確認する。過去の UX 経緯は ux-implementation-progress.md、描画の経緯は progress.md、今回の検証は refactoring-progress.md。main の handover は別ブランチの履歴を含む。
 
