@@ -7,6 +7,10 @@ import {parseSync} from 'rolldown/utils';
 const roots=['apps/editor','packages/core','packages/brush','packages/brush-rt'];
 const files=new Set(roots.flatMap(root=>globSync(root+'/src/**/*.{ts,js,mjs}')).filter(f=>!/(\.test|\.d)\.ts$/.test(f)));
 const aliases=new Map(roots.slice(1).map(root=>['@illustro/'+root.slice(9),root+'/src/index.'+(root.endsWith('-rt')?'mjs':'ts')]));
+for(const file of files){
+  if(file.startsWith('packages/brush-rt/src/')&&file.endsWith('.mjs'))aliases.set('@rt/'+file.split('/').at(-1).slice(0,-4),file);
+  if(file.startsWith('packages/brush/src/')&&file.endsWith('.ts'))aliases.set('@legacy/'+file.split('/').at(-1).slice(0,-3),file);
+}
 const graph=new Map(),stats=[],failures=[];
 for(const file of [...files].sort()){
   const code=readFileSync(file,'utf8');

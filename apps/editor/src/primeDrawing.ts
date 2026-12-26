@@ -4,7 +4,7 @@ import url from '../../../packages/brush-rt/dist/rt/drawing.worker.mjs?worker&ur
 let pending:Worker|null=null;
 let timer:number;
 let claimed=false;
-const query=new URLSearchParams(location.search);
+const query=new URLSearchParams(globalThis.location?.search);
 const requested=query.get('backend');
 const backend=requested==='webgl2'||requested==='webgpu'?requested:'auto';
 function discard(){
@@ -13,7 +13,7 @@ function discard(){
   clearTimeout(timer);
 }
 export function primeDrawing(){
-  if(claimed||pending||document.hidden||query.has('qa')||location.pathname.includes('/qa/')||requested==='canvas2d')return;
+  if(typeof document==='undefined'||claimed||pending||document.hidden||query.has('qa')||location.pathname.includes('/qa/')||requested==='canvas2d')return;
   try{
     pending=new Worker(url,{type:'module'});
     const worker=pending;

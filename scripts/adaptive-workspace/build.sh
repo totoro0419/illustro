@@ -4,8 +4,8 @@ set -euo pipefail
 git diff --quiet HEAD -- apps packages
 export VITE_COMMIT_SHA=$(git rev-parse HEAD)
 npm ci --no-audit --no-fund --ignore-scripts
-bash scripts/adaptive-workspace/check.sh
 node scripts/r2-ui-overhaul/prepare-preview.mjs --action-workspace-editor --adaptive-workspace
+bash scripts/adaptive-workspace/check.sh
 npm --workspace @illustro/editor exec -- vite build --base=/illustro/adaptive-workspace/
 cd apps/editor/dist
 grep -q 'illustro-preview-cache:illustro-adaptive-workspace:' sw.js

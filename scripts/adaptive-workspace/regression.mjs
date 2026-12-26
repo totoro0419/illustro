@@ -143,6 +143,29 @@ try{
   assert.equal((await pixels()).painted,0);
   assert.equal(await attr('can-undo'),'false');
   assert.equal(await attr('layer-count'),'1');
+  if(process.env.ADAPTIVE_EXTENDED==='1'){
+    await edit(()=>drag(x-50,y,100,0));
+    await click('#selection');await drag(x-90,y-65,180,130);
+    await edit(()=>click('[data-command=duplicateSelection]:visible'));
+    await page.waitForSelector('[data-edit-panel=transform] .transform-active-only:visible');
+    assert.equal(await attr('layer-count'),'2');
+    const copy=await pixels();assert(copy.painted>0);
+    await edit(()=>drag(x,y,0,36));
+    assert.notDeepEqual(await pixels(),copy);
+    await edit(()=>click('#undo'));assert.deepEqual(await pixels(),copy);
+    await click(clear);
+    await click('#workspaceHistory');await click('#openArtworkHistory');
+    await page.waitForSelector('.artwork-history-panel:visible');
+    await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
+    await page.context().setOffline(true);
+    const offline=new URL(base);offline.search='?diagnostics=1';offline.hash='home';
+    await page.goto(offline.href);await click('#ihContinue');await ready();
+    const report=await page.evaluate(()=>JSON.parse(window.__illustroDiagnostics.report()));
+    assert(!report.unavailable&&report.history.revisions>0&&report.saving.failed===false);
+    assert.match(report.build,/^[a-f0-9]{40}$/);
+    assert.equal(await page.evaluate(()=>!!window.__illustroPerformance),false);
+    console.log('Duplicate, transform, undo, history panel and offline restore OK',report.backend);
+  }
   assert.deepEqual(errors,[]);
   writeFileSync(out+'/times.json',JSON.stringify(timings,null,2));
   if(reference){
