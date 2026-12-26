@@ -25,11 +25,11 @@ export class DocumentPresentation {
   }
   return true;
  }
- apply(groups){
+ apply(groups,background='transparent'){
   for(const data of groups){let group=this.tiles.get(data.key);if(!group){
     const element=document.createElement('canvas'),context=element.getContext('bitmaprenderer');
     if(!context){data.bitmap.close();throw Error('Document group presentation unavailable');}
-    Object.assign(element.style,{position:'absolute',left:data.x+'px',top:data.y+'px',width:data.w+'px',height:data.h+'px',pointerEvents:'none',background:'transparent',imageRendering:'inherit'});
+    Object.assign(element.style,{position:'absolute',left:data.x+'px',top:data.y+'px',width:data.w+'px',height:data.h+'px',pointerEvents:'none',background,imageRendering:'inherit'});
     element.width=data.w;element.height=data.h;group={element,context};
     this.element.append(element);this.tiles.set(data.key,group);this.bytes+=data.w*data.h*4;this.peakBytes=Math.max(this.peakBytes,this.bytes);
    }

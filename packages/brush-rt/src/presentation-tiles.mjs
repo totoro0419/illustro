@@ -55,25 +55,32 @@ export function stampOpaque(b,{runs,rgb},keys){
  g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,runs.length/5);
  g.bindVertexArray(b.vao);b.presentationPyramid.invalidate(keys);
 }
-export function captureTilePages(b,keys){
+export function captureTilePages(b,keys,mirror=false){
  const pages=[];
- for(const tiles of tilePages(keys,b.width,b.height)){
+ const batches=tilePages(keys,b.width,b.height);
+ // Pending composite updates go straight to bitmaprenderer. Use the
+ // established texture copy shader here too: blitting into an opaque canvas
+ // with a different underlying format can raise INVALID_OPERATION.
+ const groups=mirror?batches.flat().map(t=>[{...t,sx:0,sy:0}]):batches;
+ for(const tiles of groups){
+  const {x,y,w,h}=tiles[0],width=mirror?w:ATLAS_SIZE,height=mirror?h:ATLAS_SIZE;
   // transferToImageBitmap replaces the canvas bitmap. Always acquire and
   // populate a NEW full atlas, including transparent holes and edge padding.
-  if(b.canvas.width!==ATLAS_SIZE)b.canvas.width=ATLAS_SIZE;if(b.canvas.height!==ATLAS_SIZE)b.canvas.height=ATLAS_SIZE;
+  if(b.canvas.width!==width)b.canvas.width=width;if(b.canvas.height!==height)b.canvas.height=height;
   if(b.gl){const g=b.gl;
    b.tileCopy??=b.program(`#version 300 es
    void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}`,
    `#version 300 es
    precision highp float;uniform sampler2D source;uniform ivec4 region;out vec4 color;
    void main(){color=texelFetch(source,ivec2(gl_FragCoord.xy)-region.zw+region.xy,0);}`);
-   g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,ATLAS_SIZE,ATLAS_SIZE);g.disable(g.SCISSOR_TEST);g.disable(g.BLEND);g.disable(g.DEPTH_TEST);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);g.bindVertexArray(b.vao);g.useProgram(b.tileCopy);g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,b.liveTarget.t);g.bindSampler(0,null);g.uniform1i(b.uniformLocation(b.tileCopy,'source'),0);g.enable(g.SCISSOR_TEST);
-   for(const t of tiles){const dy=ATLAS_SIZE-t.sy-t.h;g.scissor(t.sx,dy,t.w,t.h);g.uniform4i(b.uniformLocation(b.tileCopy,'region'),t.x,b.height-t.y-t.h,t.sx,dy);g.drawArrays(g.TRIANGLES,0,3);}g.disable(g.SCISSOR_TEST);
+   g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,width,height);g.disable(g.SCISSOR_TEST);g.disable(g.BLEND);g.disable(g.DEPTH_TEST);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);g.bindVertexArray(b.vao);g.useProgram(b.tileCopy);g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,b.liveTarget.t);g.bindSampler(0,null);g.uniform1i(b.uniformLocation(b.tileCopy,'source'),0);g.enable(g.SCISSOR_TEST);
+   for(const t of tiles){const dy=height-t.sy-t.h;g.scissor(t.sx,dy,t.w,t.h);g.uniform4i(b.uniformLocation(b.tileCopy,'region'),t.x,b.height-t.y-t.h,t.sx,dy);g.drawArrays(g.TRIANGLES,0,3);}g.disable(g.SCISSOR_TEST);
    // transferToImageBitmap submits this page. Check the batch once below.
   }else{const d=b.device,e=d.createCommandEncoder(),target=b.context.getCurrentTexture();e.beginRenderPass({colorAttachments:[{view:target.createView(),loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:0}}]}).end();
    for(const t of tiles)e.copyTextureToTexture({texture:b.liveTarget,origin:[t.x,t.y]},{texture:target,origin:[t.sx,t.sy]},[t.w,t.h]);d.queue.submit([e.finish()]);
   }
-  pages.push({tiles,bitmap:b.canvas.transferToImageBitmap()});
+  const bitmap=b.canvas.transferToImageBitmap();
+  pages.push(mirror?{key:x+','+y,x,y,w,h,bitmap}:{tiles,bitmap});
  }
  if(b.gl&&pages.length){
   const error=b.gl.getError();

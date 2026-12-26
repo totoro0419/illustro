@@ -177,24 +177,9 @@ export class DrawingHost {
      const next=[...this.layers].filter(([id])=>id>m.through).sort(([a],[b])=>a-b)[0]?.[1];
      if(next)next.element.before(mirror.element);
      else ([...this.layers].sort(([a],[b])=>a-b).at(-1)?.[1].element??this.canvas).after(mirror.element);
-     for(const {bitmap,tiles} of m.pages){
-      try{
-       for(const {key,x,y,w,h,sx,sy} of tiles){
-        let tile=mirror.tiles.get(key);
-        if(!tile){
-         const element=document.createElement('canvas');
-         element.width=w;element.height=h;
-         Object.assign(element.style,{position:'absolute',left:x+'px',top:y+'px',width:w+'px',height:h+'px',background:'#fff'});
-         tile={element,context:element.getContext('2d')};
-         mirror.tiles.set(key,tile);mirror.element.append(element);
-        }
-        tile.context.globalCompositeOperation='copy';
-        tile.context.drawImage(bitmap,sx,sy,w,h,0,0,w,h);
-       }
-      }finally{bitmap.close();}
-     }
+     mirror.apply(m.pages,'#fff');
      this.mirror.update(this.viewportScene.baseView??this.backend.viewTransform);
-    }catch(error){this.fault(error.message);}
+    }catch(error){closePicture(m);this.clearMirror();this.fault(error.message);}
     finally{this.send('mirrorAck',m.request);}
     return;
    }

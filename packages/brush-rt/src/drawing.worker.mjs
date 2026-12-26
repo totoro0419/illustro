@@ -161,7 +161,10 @@ function mirrorPreview(){
     !pendingTiles.size||(!b.previews.size&&!b.paintTiles?.size)||
     !latestView||latestView[12]>.5||latestView[14]>.5)return;
  if(pendingTiles.size>8*(ATLAS_SIZE/TILE)**2)return;
- const pages=captureTilePages(b,pendingTiles);
+ // Mirror only changed tiles: larger document groups could hide an independent
+ // stroke in a neighbouring cell. Send ready-to-present bitmaps so the input
+ // thread never has to unpack a GPU atlas with synchronous drawImage calls.
+ const pages=captureTilePages(b,pendingTiles,true);
  if(!pages.length)return;
  mirrorFlight=++mirrorSerial;
  postToHost({type:'mirror',epoch:visibilityEpoch,request:mirrorFlight,
