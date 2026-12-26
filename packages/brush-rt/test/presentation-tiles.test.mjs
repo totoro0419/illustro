@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {workTileRect,fitComposite,opaquePatch,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages} from '../dist/rt/presentation-tiles.mjs';
+import {workTileRect,fitComposite,denseTileRect,opaquePatch,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages} from '../dist/rt/presentation-tiles.mjs';
 import {StrokeOverlay,toDocument} from '../dist/rt/stroke-overlay.mjs';
 
 test('transport covers document corners and partial edge tiles independently of the viewport',()=>{
@@ -104,4 +104,12 @@ test('opaque stamps are bounded even when every line tile is fully opaque',()=>{
  const solid={key:'9,0',solid:0xffffffff};
  assert.equal(opaquePatch([solid,...line.slice(1)],1280,128).details.length,8);
  assert.equal(opaquePatch([solid,...line],1280,128),undefined);
+});
+
+test('rectangular history copies include only changed cells, with clipped GL origins and no holes',()=>{
+ const keys=new Set(['1,1','1,2','2,1','2,2']);
+ assert.deepEqual(denseTileRect(keys,513,513),{x:128,y:129,w:256,h:256});
+ assert.deepEqual(denseTileRect(keys,367,318),{x:128,y:0,w:239,h:190});
+ keys.delete('2,1');
+ assert.equal(denseTileRect(keys,367,318),undefined);
 });

@@ -63,3 +63,16 @@ it('requires the exact checkpoint base for a reversible edge, including erasure'
   expect(firstPixel(image,'0,0')).toBe(0);
   expect(firstPixel(image,'1,0')).toBe(73);
 });
+
+it('preserves independent verified files and erasure when two coordinates share pixels',async()=>{
+ const store=new MemoryStore(),flat=tile('0,0',126);
+ await save(store,oldRevision,[flat,{...flat,key:'1,0'}]);
+ const saved=await load(store);
+ expect(firstPixel(saved,'0,0')).toBe(126);
+ expect(firstPixel(saved,'1,0')).toBe(126);
+ expect(store.files.size).toBe(3);
+ flat.pixels.fill(0);
+ await save(store,newRevision,[flat,{...flat,key:'1,0'}]);
+ expect(firstPixel(await load(store),'1,0')).toBe(0);
+ expect(store.files.size).toBe(1);
+});

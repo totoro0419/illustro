@@ -3,7 +3,7 @@ import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
 import {GpuRenderer,compactWorkerReplay,canComposeFinalInk} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
 import {WorkerStrokeSink} from '@rt/worker-stroke-sink';
-import {workTileRect,captureDocumentGroups,captureTilePages,opaquePatch,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
+import {workTileRect,captureDocumentGroups,captureTilePages,denseTileRect,opaquePatch,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
 import {historyYield,readHistoryImages} from '@rt/history-io';
 import {TILE} from '@rt/model';
 
@@ -663,6 +663,13 @@ function copyComposite(b,edge,atlas,restore){
  g.disable(g.SCISSOR_TEST);
  g.bindFramebuffer(g.READ_FRAMEBUFFER,restore?atlas.f:b.liveTarget.f);
  g.bindTexture(g.TEXTURE_2D,restore?b.liveTarget.t:atlas.t);
+ if(edge.rect){
+  const {x,y,w,h}=edge.rect;
+  if(restore)g.copyTexSubImage2D(g.TEXTURE_2D,0,x,y,0,0,w,h);
+  else g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,x,y,w,h);
+  g.bindFramebuffer(g.FRAMEBUFFER,null);
+  return;
+ }
  let i=0;
  for(const key of edge.keys){
   const [tx,ty]=key.split(',').map(Number),x=tx*TILE,y=b.height-ty*TILE;
@@ -725,7 +732,8 @@ function beginEdge(b,patch,keys){
     b.previews.size||renderer.previewStates.size||renderer.document.jobs.length||renderer.inflight||!coherentForPatch()){
   dropEdge(b);return null;
  }
- const alloc=()=>b.surface(Math.min(8,keys.size)*TILE,Math.ceil(keys.size/8)*TILE,g.RGBA8,g.UNSIGNED_BYTE);
+ const rect=denseTileRect(keys,b.width,b.height);
+ const alloc=()=>b.surface(rect?.w??Math.min(8,keys.size)*TILE,rect?.h??Math.ceil(keys.size/8)*TILE,g.RGBA8,g.UNSIGNED_BYTE);
  if(edge&&edge.current===patch.from&&edge.surface===patch.surfaceId&&edge.styles===b.surfaceStyles&&
     edge.stack===b.surfaceStack&&edge.keys.size===keys.size&&[...keys].every(k=>edge.keys.has(k))&&
     (edge.from===patch.to||edge.to===patch.to)){
@@ -734,7 +742,7 @@ function beginEdge(b,patch,keys){
   return edge.from===patch.to?edge.before:edge.after;
  }
  dropEdge(b);
- metrics.edgeMisses++;edge={parked:new Map,slots:new Map,keys,cols:Math.min(8,keys.size),from:patch.from,to:patch.to,current:patch.to,
+ metrics.edgeMisses++;edge={parked:new Map,slots:new Map,keys,rect,cols:Math.min(8,keys.size),from:patch.from,to:patch.to,current:patch.to,
   styles:b.surfaceStyles,stack:b.surfaceStack,surface:patch.surfaceId,before:alloc()};
  copyComposite(b,edge,edge.before,false);
  return null;

@@ -227,6 +227,27 @@ export class CoreDocument{
     else if(layer.baseColor==='white')out.fill(255);
     return new Uint8ClampedArray(out.buffer);
   }
+  /** An immutable revision can supply just the 128px tiles touched by
+   * a fill, including transparent siblings needed to rebuild a 256px block.
+   * Uniform tiles use one RGBA word. Mixed tiles are owned, zero-padded copies. */
+  resolvedRasterReader(id:LayerId,revisionId:RevisionId=this.head){
+    const root=this.revision(revisionId).root,layer=root.getLayer(id),size=128;
+    if(layer.baseColor||layer.surface.hasMutations()||CANONICAL_TILE_SIZE!==size*2||
+       layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')return;
+    return (u:number,v:number)=>{
+      const x=u*size,y=v*size;
+      if(!Number.isSafeInteger(u)||!Number.isSafeInteger(v)||u<0||v<0||x>=root.width||y>=root.height)
+        throw Error('invalid raster tile');
+      const block=layer.surface.getValue(Math.floor(u/2),Math.floor(v/2))?.baseBlockId;
+      if(!block)return 0;
+      const w=Math.min(size,root.width-x),h=Math.min(size,root.height-y);
+      const fill=this.storeValue.solidRGBA(block);
+      if(fill===0||fill!==undefined&&w===size&&h===size)return fill;
+      const pixels=new Uint8Array(size*size*4);
+      this.storeValue.copyRGBA(block,pixels,0,size,(v%2*CANONICAL_TILE_SIZE+u%2)*size,w,h);
+      return new Uint32Array(pixels.buffer);
+    };
+  }
   /** Lossless sparse renderer tiles for a materialized baseline.
    * Splits 256px Core blocks into 128px display-worker tiles without ever
    * allocating the full canvas-sized RGBA image. */

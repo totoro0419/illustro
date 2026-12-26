@@ -14,3 +14,18 @@ describe('checkpoint transfer ownership and scheduling',()=>{
   let valid=true;const copied=await cloneProjectionTiles(tiles(17),()=>valid,async()=>{valid=false;});expect(copied).toBeNull();
  });
 });
+
+it('copies a repeated immutable swatch once, keeping history attached and distinct subviews separate',async()=>{
+ const source=tiles(1)[0]!.pixels;
+ const a=source.subarray(0,128),b=source.subarray(128,256);
+ const request=[a,a,b,a].map((pixels,i)=>({surfaceId:'layer',key:i+',0',pixels}));
+ const result=(await cloneProjectionTiles(request,()=>true))!;
+ expect(result[0]!.pixels).toBe(result[1]!.pixels);
+ expect(result[0]!.pixels).not.toBe(result[2]!.pixels);
+ const transfer=[...new Set(result.map(tile=>tile.pixels.buffer as ArrayBuffer))];
+ expect(transfer.length).toBe(2);
+ const worker=structuredClone(result,{transfer});
+ expect(worker[0]!.pixels).toBe(worker[3]!.pixels);
+ expect(result[0]!.pixels.byteLength).toBe(0);
+ expect(source.byteLength).toBe(65536);
+});

@@ -2,7 +2,7 @@ import {explainAccess} from '../ui/accessReasons';
 import {combineSelection,type CombineMode as AreaCombine} from '../selection/mask';
 import {toolDetails} from '../ui/toolDetails';
 import {expandMask,packMask} from './coverage';
-import {paintRuns,type Delta} from './paintRuns';
+import {paintRuns,type Delta,type TileReader} from './paintRuns';
 import {interpretFill as classifyFill,type FillIntent as BaseIntent} from '../interaction/route';
 import {appPrompt} from '../ui/appDialogs';
 import {toolConfirmation} from '../ui/toolConfirmation';
@@ -28,7 +28,7 @@ export type FillCapture=Readonly<{
   name:string;targetName:string;key:string;width:number;height:number;source:Uint8Array;target:Uint8Array|null;
   revision:RevisionId;sourceIds:readonly LayerId[];reference:Reference;
   selection:MaskData|null;targetMask:MaskData|null;alphaLocked:boolean;valid:()=>boolean;canAdjust:()=>boolean;referenceValid:()=>boolean;
-  patchable:boolean;ink?:Uint8Array;
+  patchable:boolean;ink?:Uint8Array;targetTiles?:TileReader;
   apply:(pixels:Uint8ClampedArray|null,color:string,hints?:{id:LayerId;recipe:LineRegions},patch?:Delta,lines?:Uint8Array,opaque?:Uint32Array)=>Promise<void>;select:(mask:MaskData)=>void;
 }>;
 type FillIntent=BaseIntent|'lasso';
@@ -53,7 +53,7 @@ export function installFillPanel(host:HTMLElement,api:{
   const output=document.createElement('output');output.setAttribute('role','status');
   const targets=document.createElement('output');targets.className='fill-targets';
   let intent:FillIntent='auto';
-  let painted:{source:FillCapture;mask:()=>MaskData}|null=null;
+  let painted:{source:FillCapture;mask:()=>MaskData;repeat?:{key:string;runs:Uint32Array}}|null=null;
   let context={reference:'',destination:'',pending:false};
   const analysisState=document.createElement('output');analysisState.setAttribute('role','status');
   const preview=document.createElement('canvas');preview.hidden=true;preview.style.cssText='max-width:100%;border:1px solid currentColor;image-rendering:auto';
@@ -69,7 +69,7 @@ export function installFillPanel(host:HTMLElement,api:{
   let endLiveGesture:(()=>void)|null=null;
   let capture:FillCapture|null=null,previousCapture:FillCapture|null=null,graphTolerance=0,graphGap=0,confirmed=false;
   let saved:Entry|undefined,candidate:Candidate|null=null,lastFill:Candidate|null=null,excludedGap=-1,inspectedRegion=0;
-  let pending:(Awaited<ReturnType<typeof runFill>>&{patch?:Delta;opaque?:Uint32Array})|null=null;
+  let pending:(Awaited<ReturnType<typeof runFill>>&{patch?:Delta;opaque?:Uint32Array;repeatKey?:string})|null=null;
   let displayDocument='';
   let candidateGeneration=0,pendingColor='#000000';
   let previewAbort:AbortController|null=null,analysisAbort:AbortController|null=null;
@@ -694,14 +694,26 @@ export function installFillPanel(host:HTMLElement,api:{
       graph=edit.workingGraph??graph;
     }
     const excluded=graph?[...edit.excluded,...excludedAreas.map(point=>regionAt(graph!,point)).filter(Boolean)]:edit.excluded;
-    const input={source:source.source,target:source.target,width:source.width,height:source.height,settings:{...options,excluded},alphaLocked:source.alphaLocked};
+    const sparse=directRunning&&!edit.adjustment&&!asSelection&&!diagnostic.checked&&source.patchable;
+    const tiles=sparse&&!edit.hints&&(!options.condition||options.condition==='all')?source.targetTiles:undefined;
+    const input={source:source.source,target:tiles?null:source.target,width:source.width,height:source.height,settings:{...options,excluded},alphaLocked:source.alphaLocked};
     if(edit.hints&&!graph)throw Error('色指示に使う線画領域が見つかりません。');
-    const result=await (edit.hints&&graph?runFill({...input,type:'hints',graph,hints:edit.hints,selection},abort.signal):
-      runFill({...input,type:'fill',sparse:directRunning&&!edit.adjustment&&!asSelection&&!diagnostic.checked&&source.patchable,graph,selection:asSelection?null:selection,
+    // A second colour on the exact same tap may reuse the last committed
+    // mask. Check the immutable boundary image as well as the revision:
+    // a reference list can change while the document head stays the same.
+    const key=sparse&&resolved==='single'&&options.method==='line'&&options.underpaint&&
+      options.condition==='all'&&!selection&&!graph&&!edit.hints&&!source.alphaLocked&&
+      !edit.excluded.length&&!edit.included.length
+        ?JSON.stringify([source.key,points[0]!.x,points[0]!.y,{...options,color:null}]):null;
+    const reuse=key&&painted?.repeat?.key===key&&painted.source.source===source.source&&painted.source.canAdjust()
+      ?painted.repeat.runs:null;
+    const result:Awaited<ReturnType<typeof runFill>>=reuse?{runs:reuse}:await (edit.hints&&graph?runFill({...input,type:'hints',graph,hints:edit.hints,selection},abort.signal):
+      runFill({...input,type:'fill',sparse,graph,selection:asSelection?null:selection,
         settings:{...input.settings,included:edit.included},points,
         output:asSelection?'selection':'pixels',diagnostics:diagnostic.checked},abort.signal));
     if(candidate!==edit||request!==candidateGeneration||!candidateValid(edit))return;
     pending=result;
+    if(key&&result.runs)pending.repeatKey=key;
     const ink=options.underpaint&&!source.alphaLocked&&!asSelection?source.ink:undefined;
     if(ink&&result.mask&&source.target){
       const patch=paintRuns(source.target,source.width,source.height,packMask(result.mask),options,false,ink);
@@ -715,9 +727,9 @@ export function installFillPanel(host:HTMLElement,api:{
         pending.pixels=pixels;
       }else pending.pixels=null;
     }
-    if(result.runs&&source.target){
+    if(result.runs&&(tiles||input.target)){
       const start=performance.now();
-      const patch=paintRuns(source.target,source.width,source.height,result.runs,options,source.alphaLocked,ink);
+      const patch=paintRuns(tiles??input.target!,source.width,source.height,result.runs,options,source.alphaLocked,ink);
       if(patch){
         pending.patch=patch;
         if(!ink&&options.opacity===1&&!options.erase&&!source.alphaLocked)pending.opaque=result.runs;
@@ -928,9 +940,10 @@ export function installFillPanel(host:HTMLElement,api:{
         saved=api.regionLayers().find(entry=>entry.id===target.id);
         lastFill=null;
       }else{
-        const {mask,runs,patch,opaque}=pending,applied=candidate;
+        const {mask,runs,patch,opaque,repeatKey}=pending,applied=candidate;
         await source.apply(pending.pixels??null,pendingColor,undefined,patch,applied.intent&&method.value==='auto'&&!erase.checked?source.source:undefined,opaque);
-        painted=mask||runs?{source,mask:()=>mask??expandMask(runs!,source.width,source.height)}:null;
+        painted=mask||runs?{source,mask:()=>mask??expandMask(runs!,source.width,source.height),
+          ...(runs&&repeatKey?{repeat:{key:repeatKey,runs}}:{})}:null;
         lastFill={...applied,adjustment:true};
       }
     }else throw Error('変更される画素がありません。');

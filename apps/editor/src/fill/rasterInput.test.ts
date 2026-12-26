@@ -1,5 +1,6 @@
 import {expect,it,vi} from 'vitest';
 import {CoreDocument,type LayerId} from '@illustro/core';
+import {paintRuns} from './paintRuns';
 import {fillRasterReader} from './rasterInput';
 import type {TileReadRequest} from '../gpuReadback';
 
@@ -46,4 +47,44 @@ it('retains the dense layer path above the single batch budget',async()=>{
  const batch=vi.fn(async()=>null);
  const read=fillRasterReader(doc,[id],id,true,async()=>Uint8Array.of(47),batch);
  expect(await read(id)).toEqual(Uint8Array.of(47));expect(batch).not.toHaveBeenCalled();
+});
+
+
+it('matches every byte of flat and mixed tile fills, keeps frozen targets for adjustment and refuses unbaked ink',()=>{
+ const width=531,height=293,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const input=new Uint8Array(width*height*4),lines=new Uint8Array(input.length);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const i=(y*width+x)*4;
+  if(x<256)input.set([18,36,54,255],i);
+  if(x===303){input.set([71,20,13,255],i);lines.set([34,59,16,112],i);}
+  if(x===530)input.set([49,25,18,0],i);
+ }
+ const edit=doc.begin('seed');edit.replaceLayerRaster(id,input);edit.commit();
+ const read=doc.resolvedRasterReader(id)!;
+ expect(typeof read(0,0)).toBe('number');
+ expect(()=>read(-1,0)).toThrow('invalid raster tile');
+ const settings={method:'line' as const,underpaint:true,tolerance:15,gap:0,opacity:1,color:'#123065',erase:false,contiguous:true,closedOnly:false};
+ const raw=doc.readBaseRasterPixels(id);
+ for(const runs of [Uint32Array.of(0,0,width,height,255),Uint32Array.of(288,4,63,80,156),Uint32Array.of(512,256,18,37,255)]){
+  const expected=paintRuns(raw,width,height,runs,settings,false,lines)!;
+  const actual=paintRuns(read,width,height,runs,settings,false,lines)!;
+  expect(actual.changed).toEqual(expected.changed);
+  expect(actual.blocks).toEqual(expected.blocks);
+  for(const side of ['previous','next'] as const){
+   expect(actual[side].length).toBe(expected[side].length);
+   actual[side].forEach((tile,i)=>{
+    const other=expected[side][i]!;
+    expect([tile.key,tile.solid]).toEqual([other.key,other.solid]);
+    expect(tile.pixels.every((v,i)=>v===other.pixels[i])).toBe(true);
+   });
+  }
+  const tx=doc.begin('paint');tx.patchLayerRasterTiles(id,actual.blocks,actual.next);tx.commit();
+  const redo=doc.readBaseRasterPixels(id);
+  doc.undo();expect(doc.readBaseRasterPixels(id).every((v,i)=>v===raw[i])).toBe(true);
+  doc.redo();expect(doc.readBaseRasterPixels(id).every((v,i)=>v===redo[i])).toBe(true);
+  doc.undo();
+ }
+ ink(doc,id,0,0,0,0);
+ expect(doc.resolvedRasterReader(id)).toBeUndefined();
+ expect(typeof read(0,0)).toBe('number');
 });

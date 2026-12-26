@@ -19,10 +19,14 @@ const recent=new WeakMap<LayerNode,WeakRef<Uint8Array>>();
 export function retainInk(layer:LayerNode,ink:Uint8Array){
  recent.set(layer,new WeakRef(ink));
 }
+export function retainedInk(layer:LayerNode,width:number,height:number){
+ const hit=recent.get(layer)?.deref();
+ return hit?.length===width*height*4?hit:undefined;
+}
 export async function linePixels(doc:CoreDocument,layer:LayerNode,pixels:Uint8Array,revision:RevisionId){
  const {width,height,name,colorProfileId}=doc.revision(revision).root;
  const state=layer.fillInk,hasPaint=state&&Object.keys(state.tiles).length>0;
- const hit=recent.get(layer)?.deref();
+ const hit=retainedInk(layer,width,height);
  if(hit&&hit.length===pixels.length)return hit;
  const plan=doc.rasterReplayPlan(revision);
  const commands=plan.operations.filter(op=>op.kind==='brush.stroke'&&op.targetEntityIds[0]===layer.id);

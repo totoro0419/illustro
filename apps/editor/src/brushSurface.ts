@@ -2045,11 +2045,14 @@ export class BrushSurface{
     const pair=this.fillPair;
     const known=pair?.to===revisionId?pair.delta.next:pair?.from===revisionId?pair.delta.previous:[];
     const replacements=new Map(known.map(tile=>[tile.key,tile.pixels]));
+    const copies=new Map<Uint8Array,Uint8Array>();
     const pending=requests.filter(request=>{
       const pixels=request.surfaceId===pair?.surfaceId?replacements.get(request.key):undefined;
       if(!pixels)return true;
       // Checkpoint ownership transfers to another worker. Never detach history.
-      tiles.push({...request,pixels:pixels.slice()});return false;
+      let copy=copies.get(pixels);
+      if(!copy)copies.set(pixels,copy=pixels.slice());
+      tiles.push({...request,pixels:copy});return false;
     });
     for(let offset=0;offset<pending.length;offset+=16){
       tiles.push(...await readGpuTiles(backend,pending.slice(offset,offset+16),valid,true));this.checkpointMetrics.batches++;
@@ -2210,6 +2213,15 @@ export class BrushSurface{
     if(forward?.from===from)return forward;
     const reverse=this.recentChanges.get(from);
     return reverse?.from===to?reverse:undefined;
+  }
+  // A settled, cached tile change goes through restore(), which already
+  // drains the worker before touching the projection. Keep the separate
+  // prepare barrier for live input, cold replay and structural edits.
+  canRestoreRasterChange(change:EditorHistoryChange){
+    return this.preparesInkInWorker&&!this.busy&&!this.hasUncommittedInput&&this.backend==='WebGL2'&&
+      change.changed&&change.operations.some(op=>op.kind==='layer.snapshot'&&op.parameters.partialRaster===true)&&
+      change.operations.every(op=>op.kind==='layer.snapshot'||op.kind==='layer.metadata')&&
+      !!this.changeBetween(change.fromRevision,change.toRevision);
   }
   rememberRasterChange(from:RevisionId,to:RevisionId,surfaceId:string,delta:Delta){
     const buffers=new Set([...delta.previous,...delta.next].map(tile=>tile.pixels.buffer));

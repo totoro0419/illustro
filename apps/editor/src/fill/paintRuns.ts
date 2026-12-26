@@ -2,6 +2,7 @@ import {constantInk,underInk} from './ink';
 import {applyColor,colorChannels,type FillSettings} from './pixels';
 import type {Runs} from './lineIndex';
 
+export type TileReader=(u:number,v:number)=>number|Uint32Array;
 export type Tile={key:string;pixels:Uint8Array;solid?:number};
 export type Delta={blocks:string[];previous:Tile[];next:Tile[];changed?:string[];overlay?:{runs:Runs;rgb:number[]}};
 const size=128;
@@ -16,9 +17,11 @@ function read(target:Uint32Array,width:number,height:number,x:number,y:number){
 }
 // Immutable uniform tiles share one allocation per distinct value, including
 // transparent Undo. The canonical writer still receives all four siblings.
-export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs,s:FillSettings,locked:boolean,lines?:Uint8Array):Delta|undefined{
+export function paintRuns(target:Uint8Array|TileReader,width:number,height:number,runs:Runs,s:FillSettings,locked:boolean,lines?:Uint8Array):Delta|undefined{
  if(!s.opacity||locked&&s.erase)return;
- const base=new Uint32Array(target.buffer,target.byteOffset,width*height),rgb=colorChannels(s.color);
+ const base=typeof target==='function'?null:new Uint32Array(target.buffer,target.byteOffset,width*height);
+ const load=typeof target==='function'?target:(u:number,v:number)=>read(base!,width,height,u*size,v*size);
+ const rgb=colorChannels(s.color);
  const ink=new Uint32Array(new Uint8Array([...rgb,255]).buffer)[0]!;
  const original=lines===target?base:lines&&lines.byteOffset%4===0?new Uint32Array(lines.buffer,lines.byteOffset,width*height):null;
  const cols=Math.ceil(width/size),jobs=new Map<number,number[]>(),blocks=new Set<number>();
@@ -54,15 +57,20 @@ export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs
    // boundary. Check the original ink on this layer before replacing it.
    const line=original?constantInk(original,width,x,y):undefined;
    if(!lines||line===0&&!s.erase){
-    const value=s.erase?0:ink,prior=base===original?line:constantInk(base,width,x,y);
-    if(prior===value)continue;
-    previous.push(prior===undefined?tile(key,read(base,width,height,x,y)):uniform(key,prior));
+    const value=s.erase?0:ink;
+    const solid=base?(base===original?line:constantInk(base,width,x,y)):undefined;
+    const input=solid??load(u,v);
+    if(input===value)continue;
+    const before=typeof input==='number'?uniform(key,input):tile(key,input);
+    if(before.solid===value)continue;
+    previous.push(before);
     next.push(uniform(key,value));
     visited.add(id);changed.push(key);blocks.add((v&~1)*cols+(u&~1));
     continue;
    }
   }
-  const before=read(base,width,height,x,y),after=before.slice(),bytes=new Uint8ClampedArray(after.buffer);
+  const data=load(u,v),before=typeof data==='number'?new Uint32Array(size*size).fill(data):data;
+  const after=before.slice(),bytes=new Uint8ClampedArray(after.buffer);
   for(const i of list){
    const start=Math.max(0,runs[i]!-x),end=Math.min(size,runs[i]!+runs[i+2]!-x),a=runs[i+4]!*s.opacity/255;
    for(let j=Math.max(0,runs[i+1]!-y);j<Math.min(size,runs[i+1]!+runs[i+3]!-y);j++){
@@ -89,7 +97,8 @@ export function paintRuns(target:Uint8Array,width:number,height:number,runs:Runs
   names.push(u/2+','+v/2);
   for(let j=v;j<v+2&&j*size<height;j++)for(let i=u;i<u+2&&i<cols;i++){
    if(visited.has(j*cols+i))continue;
-   const sibling=tile(i+','+j,read(base,width,height,i*size,j*size));
+   const data=load(i,j),key=i+','+j;
+   const sibling=typeof data==='number'?uniform(key,data):tile(key,data);
    previous.push(sibling);next.push(sibling);
   }
  }

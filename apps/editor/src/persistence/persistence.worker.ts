@@ -623,15 +623,31 @@ export async function storeProjectionDelta(store:WorkingStore,session:Session,re
   if(!replace&&previous)for(const item of previous.tiles)if(surfaceIds.includes(item.surfaceId))map.set(item.surfaceId+'\u0000'+item.key,{...item});
   try{
   const order=new Map([...map.keys()].map((key,i)=>[key,i]));
+  // A paint swatch can occur hundreds of times in one immutable batch.
+  // Share only its encoding, keeping per-file verification and atomic replace.
+  const seen=new WeakSet<Uint8Array>(),shared=new WeakSet<Uint8Array>();
+  const prepare=async(pixels:Uint8Array)=>{
+    if(!hasPixelData(pixels))return null;
+    const encoded=await encodeProjectionPixels(pixels);
+    return {encoded,hash:await digestHex(encoded.bytes)};
+  };
+  const swatches=new WeakMap<Uint8Array,ReturnType<typeof prepare>>();
   for(const tile of tiles){
+    if(seen.has(tile.pixels))shared.add(tile.pixels);else seen.add(tile.pixels);
     const id=tile.surfaceId+'\u0000'+tile.key;
     if(!order.has(id))order.set(id,order.size);
   }
   await verifiedBatches(tiles,t=>t.surfaceId+'\u0000'+t.key,async tile=>{
     if(!surfaceIds.includes(tile.surfaceId))return;
     const id=tile.surfaceId+'\u0000'+tile.key;
-    if(!hasPixelData(tile.pixels)){map.delete(id);return;}
-    const encoded=await encodeProjectionPixels(tile.pixels),hash=await digestHex(encoded.bytes),descriptor={surfaceId:tile.surfaceId,key:tile.key,encoding:encoded.encoding,rawLength:tile.pixels.byteLength,digest:hash},target=file(descriptor);
+    let task=swatches.get(tile.pixels);
+    if(!task){
+      task=prepare(tile.pixels);
+      if(shared.has(tile.pixels))swatches.set(tile.pixels,task);
+    }
+    const payload=await task;
+    if(!payload){map.delete(id);return;}
+    const {encoded,hash}=payload,descriptor={surfaceId:tile.surfaceId,key:tile.key,encoding:encoded.encoding,rawLength:tile.pixels.byteLength,digest:hash},target=file(descriptor);
     if(!previousFiles.has(target))staged.add(target);
     // Existing checkpoint files stay immutable until its replacement index is durable.
     const existing=previousFiles.has(target)?await store.get(target):null;

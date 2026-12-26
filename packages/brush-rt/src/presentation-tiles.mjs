@@ -52,6 +52,23 @@ export function tilePages(keys,width,height){
   if(page.length===ATLAS_TILES){pages.push(page);page=[];}
  }if(page.length)pages.push(page);return pages;
 }
+// Complete rectangular sets can be backed up and restored in one copy.
+// A single missing cell must retain the ordinary sparse layout. Coordinates
+// here are relative to the lower left corner of the GL composite.
+export function denseTileRect(keys,width,height){
+ if(keys.size<2)return;
+ let u0=Infinity,v0=Infinity,u1=-1,v1=-1;
+ for(const key of keys){
+  const [u,v]=key.split(',').map(Number);
+  if(!(u>=0&&v>=0&&u*TILE<width&&v*TILE<height))return;
+  u0=Math.min(u0,u);v0=Math.min(v0,v);
+  u1=Math.max(u1,u);v1=Math.max(v1,v);
+ }
+ if((u1-u0+1)*(v1-v0+1)!==keys.size)return;
+ const x=u0*TILE,y=Math.max(0,height-(v1+1)*TILE);
+ return {x,y,w:Math.min(width,(u1+1)*TILE)-x,h:height-v0*TILE-y};
+}
+
 // For a flat fill beneath ink, the final colour on the stroke can differ
 // from the requested colour. Prove opacity from actual RGBA, not the tool
 // name. Keep up to eight mixed tiles (512 KiB) for exact line details.

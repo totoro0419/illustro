@@ -35,7 +35,7 @@ try{
    catch(err){console.error('stuck',n,await $('#status').textContent(),await $('#rightDock').innerText().then(x=>x.slice(0,200)));throw err}
    ++n;
  };
- const show=async id=>{if(!await p.isVisible(id==='Color'?'#colorHex':'#addLayerPage'))await click('#studio'+id);};
+ const show=async id=>{if(!await p.isVisible(id==='Color'?'#colorHex':'#addLayerPage'))await click(id==='Color'?'#colorPage':'#studioLayerTarget');};
  const color=async hex=>{
    const quick=$('#paintReturn [data-hex="#'+hex.toUpperCase()+'"]:visible:enabled').first();
    if(await quick.count()){
@@ -123,7 +123,7 @@ try{
  // Capture the same restored work through the real controls before further edits.
  if(process.env.PORTRAIT_STUDY==='1'){
   await click('#paint');
-  if(!await p.isVisible('.brush-catalog'))await click('#studioBrush');
+  if(!await p.isVisible('.brush-catalog'))await click('#brushPage');
   await shot('brush');
   await click('.brush-detail-open');await shot('detail');
   await show('Color');await shot('color');
@@ -154,7 +154,7 @@ try{
   await p.setViewportSize({width:390,height:844});await wait(280);
   if(await p.isVisible('#rightDock.open #sheetClose'))await click('#sheetClose');
   await shot('phone');
-  await click('#studioBrush');await shot('phonebrush');
+  await click('#studioBrush');await p.waitForSelector('#quickBrush:popover-open [data-preset]');await shot('phonebrush');await p.keyboard.press('Escape');
   if(await p.isVisible('#sheetClose'))await click('#sheetClose');
   await p.setViewportSize({width:844,height:390});await wait(200);await shot('landscape');
   assert.deepEqual(errors,[]);

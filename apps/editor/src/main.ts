@@ -7,7 +7,7 @@ import {workGallery} from './persistence/workGallery';
 import {installArtworkHistory,loadHistoryUndoLimit,historyLabel} from './ui/artworkHistoryPanel';
 import {projectionSchedule} from './persistence/projectionSchedule';
 import {primeDrawing} from './primeDrawing';
-import {centers,snapshotInk,linePixels,retainInk} from './fill/trajectory';
+import {centers,snapshotInk,linePixels,retainInk,retainedInk} from './fill/trajectory';
 import {isBoundary} from './fill/brushBoundary';
 import {fillRasterReader} from './fill/rasterInput';
 import {boundaries,retainBoundary} from './fill/boundaries';
@@ -1369,7 +1369,7 @@ function openCanvasTool(id:string,quiet=false){
  const details=tools.querySelector<HTMLDetailsElement>('[data-tool-panel="'+panel+'"]');
  if(details){
    details.open=true;
-   byId('boxStack').scrollTop=0;
+   if(!quiet)byId('boxStack').scrollTop=0;
  }
  reflectRailTool();
  return Boolean(details);
@@ -2342,7 +2342,8 @@ historyNavigation=new HistoryNavigation({
   // Keep collecting structural commands while their preparation runs.
   // A worker ink batch takes ownership in the navigation call itself.
   prepare:async()=>{
-    historyPrepared=!surface?.preparesInkInWorker||admittedHistoryChanges.some(c=>c.change.operations.some(op=>op.kind!=='brush.stroke'));
+    historyPrepared=!surface?.preparesInkInWorker||admittedHistoryChanges.some(({change})=>
+      change.operations.some(op=>op.kind!=='brush.stroke')&&!surface?.canRestoreRasterChange(change));
     if(historyPrepared)await surface?.prepareHistory();
   },
   apply:async directions=>{
@@ -2395,7 +2396,8 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
     updateQa();
     const operations=changes.flatMap(change=>change.operations);
     const inkOnly=operations.length>0&&operations.every(op=>op.kind==='brush.stroke');
-    if(!historyPrepared&&!inkOnly)await surface?.prepareHistory();
+    const rasterOnly=!inkOnly&&!historyPrepared&&changes.every(c=>surface?.canRestoreRasterChange(c));
+    if(!historyPrepared&&!inkOnly&&!rasterOnly)await surface?.prepareHistory();
     historyPrepared=false;
     if(operations.some(op=>['document.crop','document.canvas-resize','document.image-resize','document.history-restore'].includes(op.kind))){
       await reloadGeometryProjection();
@@ -2403,8 +2405,11 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
       // Same canvas and worker. Rehydrate the changed raster without destroying
       // pointer listeners, navigation, the GPU device or the current tool.
       projections.requireFull();
-      surface!.resumeHistory();
-      await surface!.restoreDocumentProjection(undefined,changes.length===1?changes[0]!.fromRevision:undefined,changes);
+      if(!rasterOnly)surface!.resumeHistory();
+      // Undo followed by Redo in one batch already has the requested image.
+      // Still keep every admitted step, selection restore and journal update.
+      if(!rasterOnly||changes[0]!.fromRevision!==changes.at(-1)!.toRevision)
+        await surface!.restoreDocumentProjection(undefined,changes.length===1?changes[0]!.fromRevision:undefined,changes);
     }else await surface!.syncHistoryBatch(changes);
     for(const change of changes){
       const backwards=change.direction==='undo',id=backwards?change.fromRevision:change.toRevision;
@@ -2545,8 +2550,11 @@ function chooseLibraryBrush(id:string,fromTool=false){
    const group=byId<HTMLSelectElement>('brushGroup');
    if(fromTool)group.value='tool';
    else if(group.value==='tool'&&role==='paint')group.value='all';
-   else if(group.value==='basic'&&role==='paint'&&byId<HTMLSelectElement>('brush').value!==id)group.value='cat:'+wetPresets.find(p=>p.id===id)!.category;
-   shellUi.openBox('brushBox');brushDetailPane.show(false);refreshBrushOptions();reflectRailTool();
+   // Opening the dedicated mixing tool requests its library. Returning to
+   // a paint brush (including after an eraser or eyedropper) does not.
+   if(fromTool)shellUi.openBox('brushBox');
+   if(!brushDetailPane.detail.hidden)brushDetailPane.show(false);
+   refreshBrushOptions();reflectRailTool();
   },true);
  }else selectPreset(id);
 }
@@ -4624,7 +4632,13 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     const fallback=(id:LayerId)=>drawing.fillReference(id);
     const read=automatic?fillRasterReader(artwork,ids,needTarget&&destination==='active'?layer.id:null,
       mode==='active',fallback,requests=>drawing.readFillTiles(requests,head)):fallback;
-    if(needTarget&&destination==='active'){
+    // Underpainting can read the original ink independently of the latest
+    // paint. Keep full target access lazy for previews and later adjustment.
+    const prior=automatic&&!previewOnly&&needTarget&&destination==='active'&&!layer.deformation&&!layer.blend&&
+      !drawing.busy&&!drawing.hasUncommittedInput&&!historyPending?retainedInk(layer,width,height):undefined;
+    const targetTiles=prior?artwork.resolvedRasterReader(layer.id,head):undefined;
+    const pixelsAtCapture=()=>target??(targetTiles?target=artwork.readBaseRasterPixels(layer.id,head):null);
+    if(needTarget&&destination==='active'&&!targetTiles){
       if(previewOnly)target=await read(layer.id);
       else await withClipboardAccess(async()=>{target=await read(layer.id);return 'read';});
     }
@@ -4633,9 +4647,10 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
       layer.opacity===1&&!layer.vectorMask?.enabled&&!layer.clipSourceId&&!layer.blend&&!root.groupsForLayer(layer.id).length;
     const source=automatic?await boundaries(artwork,ids,layer.id,target,read,mode==='active')
       :reuse&&target?target:await readFillReference(artwork,revision,mode,sourceIds);
-    const ink=target&&automatic?await linePixels(artwork,layer,target,head):null;
+    const hasTarget=!!target||!!targetTiles;
+    const ink=targetTiles?prior:target&&automatic?await linePixels(artwork,layer,target,head):null;
     const keepLine=automatic&&layer.fillInk?.image!=='paper'&&layer.fillInk?.image!=='color'&&ids.includes(layer.id)&&!layer.fillInk?.excluded&&(mode==='active'||root.isLayerVisible(layer.id));
-    if(needTarget&&destination==='active'&&!target)throw Error('塗りつぶしに必要な画像を取得できません。');
+    if(needTarget&&destination==='active'&&!hasTarget)throw Error('塗りつぶしに必要な画像を取得できません。');
     const valid=()=>surface===drawing&&controller.document===artwork&&artwork.head===head&&
       controller.selectedLayer.id===layer.id&&(c06Selection?.active()??null)===selection;
     const targetMask=needTarget&&destination==='active'&&layer.vectorMask?.enabled
@@ -4656,9 +4671,9 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
             referenceRoot.getLayer(id)===artwork.root.getLayer(id)&&referenceRoot.isLayerVisible(id)===artwork.root.isLayerVisible(id));
         })():sourceIds.every(id=>artwork.root.hasLayer(id)&&artwork.root.getLayer(id)===referenceRoot.getLayer(id)))&&
         artwork.root.width===width&&artwork.root.height===height,
-      width,height,source,target,selection,targetMask,alphaLocked:destination==='active'&&!!layer.alphaLocked,valid,canAdjust,
+      width,height,source,get target(){return pixelsAtCapture();},...(targetTiles?{targetTiles}:{}),selection,targetMask,alphaLocked:destination==='active'&&!!layer.alphaLocked,valid,canAdjust,
       select:mask=>c06Selection?.replaceActive(mask),
-      patchable:!!target&&!layer.deformation&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1',
+      patchable:hasTarget&&!layer.deformation&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1',
       ...(keepLine&&ink?{ink}:{}),
       apply:async(pixels,color,hints,patch,lines,opaque)=>{
         await withClipboardAccess(async()=>{
@@ -4666,8 +4681,8 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         const tx=applied?artwork.beginAdjustment(applied.revision,'調整した塗りつぶし'):artwork.begin('塗りつぶす');
         const id=destination==='active'?layer.id:tx.addRasterSnapshotAbove(layer.id,pixels!,hints?'色指示の彩色':fillLayerName(destination,color),false,true,destination==='under');
         const measure=performance.now();
-        const delta=patch??(pixels&&target&&!applied&&!hints&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1'
-          ?fillTiles(target,pixels,width,height):undefined);
+        const delta=patch??(pixels&&hasTarget&&!applied&&!hints&&destination==='active'&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1'
+          ?fillTiles(pixelsAtCapture()!,pixels,width,height):undefined);
         // Painting changes the transformed pixels. Snapshot the visible
         // result in this same undo step, without replaying later strokes twice.
         if(destination==='active'&&layer.deformation){
@@ -4677,9 +4692,9 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         else if(destination==='active')tx.replaceLayerRaster(id,pixels!);
         if(lines){
           const base=ink??new Uint8Array(width*height*4);
-          const changes=delta??(pixels?fillTiles(target??base,pixels,width,height,Infinity):undefined);
-          if(changes)tx.setFillInk(id,{...rememberInk(base,width,height,changes,target?layer.fillInk:null),
-            centers:target?centers(artwork,layer,base,head):[]});
+          const changes=delta??(pixels?fillTiles(pixelsAtCapture()??base,pixels,width,height,Infinity):undefined);
+          if(changes)tx.setFillInk(id,{...rememberInk(base,width,height,changes,hasTarget?layer.fillInk:null),
+            centers:hasTarget?centers(artwork,layer,base,head):[]});
         }
         if(hints)tx.setLineRegions(hints.id,hints.recipe);
         const receipt=tx.commit();
@@ -4688,7 +4703,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(performance.getEntriesByName('illustro-profile').length)
           performance.measure('fill-stage-and-commit',{start:measure});
         if(delta)drawing.rememberRasterChange(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
-        if(automatic&&lines&&target&&!applied){
+        if(automatic&&lines&&hasTarget&&!applied){
           const result=artwork.root.getLayer(id);
           retainBoundary(artwork,layer,result);
           if(ink)retainInk(result,ink);
@@ -5353,10 +5368,12 @@ function pickColorTrail(){
  byId('status').textContent='絵をなぞって配色を拾います。タップすると1色を取ります。';
 }
 function beginDirectTool(id:string,start:()=>void){
+ // A fixed color, layers or reference panel is independent of the tool.
+ // On a phone keep the canvas clear. Explicit settings still open on retap.
  selectCanvasTool(id,()=>{
    start();
    if(document.body.classList.contains('workspace-sheet'))shellUi.close();
- });
+ },true);
 }
 function restoreTool(id:string){
  if(wetPresets.some(w=>w.id===id))chooseLibraryBrush(id);else studioCommand(id);
@@ -5485,6 +5502,20 @@ document.addEventListener('illustro:resume-edit',e=>{
 });
 if(!qaMode)studioRefresh=installActionBar(shellUi,{
  run:studioCommand,
+ colors:foreground,hsvPicker:colorPanel.hsvPicker,
+ brushes:{
+   list:()=>brushDisplay?.items??[],favoriteIds:()=>brushUsage.favoriteIds,recentIds:()=>brushUsage.recentIds,
+   isUser:id=>brushPresets.isUser(id),
+   choose:id=>{
+     if(transformPanel?.dirty()||hasDraftPreview()){byId('status').textContent='変更を適用または破棄してからブラシを選んでください。';return;}
+     if(surface?.brushes.some(b=>b.id===id)||wetPresets.some(w=>w.id===id))chooseLibraryBrush(id);
+   },
+   manage:()=>{shellUi.openBox('brushBox');brushDetailPane.show(false);},
+   settings:()=>{
+     if(currentWet())byId('brush').dispatchEvent(new Event('wet-edit'));
+     else{shellUi.openBox('brushBox');brushDetailPane.show(true);}
+   }
+ },
  read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
    parent:documentReady?controller.document.root.groupsForLayer(controller.selectedLayer.id).map(group=>group.name).join(' / '):'',
    target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool==='smudge'?(currentWet()?roleOf(currentWet()):'repairInk'):activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
