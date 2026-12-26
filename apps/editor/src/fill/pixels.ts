@@ -89,14 +89,20 @@ export function lineClassifier(source:Uint8Array,width:number,height:number,tole
   },null);
   // Three corners of an outline (e.g. a frame) can be opaque ink on
   // transparent paper. Check the interior before trusting a corner vote.
-  // A fixed grid keeps sparse 4K transfers sparse; include this choice in
-  // the classifier key to invalidate existing labels if a sample changes.
+  // Equally spaced probes can all land on the rulings of a grid. Take
+  // one deterministic sample inside each cell, varying its offset along
+  // both axes. Small interiors are exact. Large ones cost at most 1024
+  // reads. The classifier key changes if the background decision flips.
   let transparentPaper=false;
-  if(visibleCorners.length>=3){
+  if(visibleCorners.length>=3&&width>2&&height>2){
+    const cols=Math.min(32,width-2),rows=Math.min(32,height-2);
     let blank=0;
-    for(let v=1;v<8;v++)for(let u=1;u<8;u++)
-      if(!source[(Math.floor(v*height/8)*width+Math.floor(u*width/8))*4+3])blank++;
-    transparentPaper=blank>=25;
+    for(let i=0;i<cols*rows;i++){
+      const x=1+Math.floor((i%cols+(i*Math.SQRT2)%1)*(width-2)/cols);
+      const y=1+Math.floor((Math.floor(i/cols)+(i*Math.sqrt(3))%1)*(height-2)/rows);
+      if(!source[(y*width+x)*4+3])blank++;
+    }
+    transparentPaper=blank*2>cols*rows;
   }
   const opaqueBackground=!transparentPaper&&reference&&reference.matches>=3?reference.at:undefined;
   const uncertainOpaqueBackground=!transparentPaper&&visibleCorners.length>=3&&opaqueBackground===undefined;

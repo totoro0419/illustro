@@ -58,3 +58,44 @@ it('drains an earlier large stroke if the last input was cancelled',async()=>{
   expect(a.doc.readPixel(a.id,256,65)[3]).toBeGreaterThan(0);
   expect(a.doc.readPixel(a.id,256,202)[3]).toBe(0);
 });
+
+it('carries the paint supply into the next preview block before the exact worker reply',async()=>{
+  const width=512,height=256;
+  const seed=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    if(x<180||x>=256)seed.set(x<180?[232,58,16,255]:[26,119,209,200],4*(y*width+x));
+  }
+  // Keep the whole first preview in one synchronous flush, independently
+  // of host load. Later worker corrections must not influence this sample.
+  const clock=vi.spyOn(performance,'now').mockReturnValue(0);
+  try{
+    for(const brush of [17,14,4]){
+      const doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+      const setup=doc.begin('underpainting');
+      setup.replaceLayerRaster(id,seed.slice());setup.commit();
+      const early=new Map<number,Uint8ClampedArray>();
+      const drawing={paintSymmetry:{mode:'off'},trackPaint(){},showPaintTiles(){},
+        showPaperBlock:({x}:{x:number},pixels:Uint8ClampedArray)=>{
+          if(!early.has(x))early.set(x,pixels.slice());return true;
+        },async restoreDocumentProjection(){}} as unknown as BrushSurface;
+      const session=new LivePaint(drawing,doc,id,(layer,_,delta)=>{
+        const tx=doc.begin('mix');
+        tx.patchLayerRasterTiles(layer,delta.blocks,delta.next);tx.commit();
+        return {target:layer,shown(){}};
+      });
+      const pen=session.begin({settings:{...wetPresets[brush-1]!.settings,size:80,color:[105,45,180]},
+        points:[],signal:new AbortController().signal,documentId:doc.root.documentId,
+        targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',
+        separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}},null,false);
+      pen.append([{x:45,y:125,pressure:1,t:0},{x:463,y:125,pressure:1,t:300}]);
+      const done=pen.finish();
+      await Promise.resolve();
+      expect(early.size).toBe(2);
+      await done;
+      const actual=doc.readBaseRasterPixels(id);
+      for(const [x,pixels] of early){
+        expect(pixels.findIndex((v,i)=>v!==actual[(Math.floor(i/1024)*width+x)*4+i%1024]),'brush '+brush+' block '+x).toBe(-1);
+      }
+    }
+  }finally{clock.mockRestore();}
+});

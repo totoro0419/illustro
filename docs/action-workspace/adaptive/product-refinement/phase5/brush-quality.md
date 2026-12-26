@@ -53,3 +53,26 @@ node scripts/adaptive-workspace/brush-deposits.mjs /tmp/brush-pair ../original
 - [Krita の混色](https://docs.krita.org/en/reference_manual/brushes/brush_engines/color_smudge_engine.html) と [Procreate の Wet Mix](https://help.procreate.com/procreate/handbook/5.1/brushes/brush-studio-settings) から、下色の移動、足す色、持ちの独立性を評価軸にした。[Rebelle](https://escapemotions.com/products/rebelle/documents/Rebelle_Manual_v.8.2.pdf#page=195) の粒状感と拡散の関係も参照。
 - [Fresco](https://helpx.adobe.com/fresco/desktop/draw-paint-animate-and-share/live-brushes.html) と [Curtis らの水彩モデル](https://grail.cs.washington.edu/wp-content/uploads/2015/08/curtis-1997-cgw.pdf) は描いた後の水分移動を検討する基準。今回は一筆内の近似に限定。時間を追う水の流れ、乾いた層と濡れた層の区別、[顔料ベースの混色](https://scrtwpns.com/mixbox/) の再現には至っていない。
 - [毛の詳細保持](https://research.google/pubs/detail-preserving-paint-modeling-for-3d-brushes/) と [実物の筆跡から作る方式](https://research.google/pubs/realbrush-painting-with-examples-of-physical-media/) を比較。今回の修正箇所は描画順と供給量なので、既存の毛ごとに色を運ぶ構造を残した。外部実装・ブラシ素材は取り込んでいない。
+
+## 独立評価後の再改善
+
+上の表は第1案（7c6f0e7）までの記録。色の下地がある場合の負荷を再検討し、ぼかす範囲の外周まで含めて全画素のRGBAが同じなら、その範囲の加重平均を同じ計算順で1回求め、各行で共有する。1画素でも違えば元の完全な計算を使う。紙目は整数位置での重複した丸めも省いた。6例の比較画像は第1案とバイト単位で一致。
+
+同じスクリプトで dcdcc96 と再比較。各5回の予熱後に交互11回、中央値／最遅、ms。旧版自体の値も前表と変動したため、各行の左右を比較する。2色の下地では当初の課題だった透明水彩で短縮を観測した。油彩とパステルで負荷増、空白での最遅値にも課題がある。
+
+| 640 px 直線 | dcdcc96 | 再改善後 |
+|---|---:|---:|
+| 透明水彩28 px・空白 | 65.8／91.6 | 35.5／212.4 |
+| 透明水彩80 px・空白 | 33.3／154.3 | 35.4／197.6 |
+| 透明水彩28 px・2色の下地 | 22.8／48.1 | 17.9／29.2 |
+| 透明水彩80 px・同上 | 72.3／133.8 | 50.3／79.0 |
+| にじみ水彩80 px・同上 | 96.9／263.1 | 80.4／244.1 |
+| 粒状水彩36 px・同上 | 35.1／57.7 | 21.3／36.3 |
+| 油彩筆28 px・同上 | 11.5／45.4 | 19.6／84.0 |
+| 指先20 px・同上 | 9.5／15.9 | 9.0／16.8 |
+| 境界ぼかし26 px・同上 | 18.2／298.1 | 9.1／94.1 |
+| パステル25 px・同上 | 7.1／14.9 | 10.0／22.2 |
+
+別担当の検査で、描画中に256 pxの区画をまたぐとブラシが保持する色が初期化されることも判明した。赤から透明部を通って半透明の青へ進む幅80 pxの筆で、隣区画の仮表示と確定に混色平筆で最大107、油彩筆で75、にじみ水彩で41段階の差が出た（透明度込みの色値または不透明度の最大差、0〜255）。現在は筆先で拾う色を区画に依存せず計算し、区画に入る時だけ保持している色を渡す。512×256で同じ入力を LivePaint に与え、最初の仮表示を確定前に取得する回帰検査で3種とも全画素一致。読込済みの現行レイヤーで先頭の1筆を対象とし、別の筆の確定待ち・合成参照・未読込の下地では従来どおり仮表示の後で正確な画像を反映する。
+
+追加確認では30種それぞれで、半透明の単色、複雑な下色＋選択マスク、筆圧変化＋透明度ロックの3条件を使用した。直径28または68 px・24入力点の計90筆で、7c6f0e7 と再改善後の一括計算の全画素が一致した。関連10ファイル41検査を通過。

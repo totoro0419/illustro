@@ -7,7 +7,7 @@ import {cropSelectionMask,type MaskData} from '../selection/mask';
 import {symmetryCopies,symmetryPoint} from '../strokeSymmetry';
 import {WetPath,type WetDab} from './dynamics';
 import {wetPatchTiles,wetPreviewTiles} from './edit';
-import {WetRaster} from './raster';
+import {WetLoad,WetRaster} from './raster';
 import type {Area,Patch,Point} from './paint';
 import type {WetStroke} from './panel';
 import {startWetStream} from './run';
@@ -15,10 +15,10 @@ import {startWetStream} from './run';
 const span=TILE*2;
 const keyOf=(a:Area)=>a.x+','+a.y;
 type Path={
-  path:WetPath;count:number;done:number;blocks:Set<Block>;
+  path:WetPath;load?:WetLoad;count:number;done:number;blocks:Set<Block>;
   points:Point[];stream?:ReturnType<typeof startWetStream>;
 };
-type Mark={path:Path;index:number;dab:WetDab;line:Line};
+type Mark={path:Path;index:number;seed?:Float64Array;dab:WetDab;line:Line};
 type Line={
   stroke:WetStroke;paths:Path[];release:()=>void;released:Promise<void>;
   selection:MaskData|null;lock:boolean;separate:boolean;finished:boolean;
@@ -26,7 +26,7 @@ type Line={
 type Block={
   area:Area;baseTiles?:Tile[];original:Promise<Uint8ClampedArray>;base?:Uint8ClampedArray;
   exact?:Uint8ClampedArray;marks:Mark[];quick?:Uint8ClampedArray;
-  preview?:{path:Path;ink:ReturnType<typeof WetRaster.preview>;sent?:boolean};
+  preview?:{path:Path;last?:number;ink:ReturnType<typeof WetRaster.preview>;sent?:boolean};
   visible?:number;applied:number;mask:Map<Line,Uint8Array|null>;
 };
 type Commit=(layer:LayerId,head:RevisionId,delta:Delta,line:WetStroke,separate:boolean)=>{target:LayerId;shown:()=>void};
@@ -143,13 +143,13 @@ export class LivePaint{
       if(b.marks.length){
         pixels=b.quick??=base?.slice()??new Uint8ClampedArray(b.base.length);
         for(;b.applied<b.marks.length;b.applied++){
-          const {line,dab,path}=b.marks[b.applied]!;
+          const {line,dab,path,index,seed}=b.marks[b.applied]!;
           if(line.stroke.signal.aborted)continue;
           if(b.preview?.path!==path){
             b.preview={path,ink:WetRaster.preview(line.stroke.settings,line.lock,b.area,pixels,
               b.base,this.mask(b,line),line.separate,this.neighbour)};
           }
-          b.preview.ink.stamp(dab);
+          b.preview.ink.stamp(dab,seed);b.preview.last=index;
           // Preserve the remaining contact marks for the next frame. The
           // precise worker may have already covered them by then.
           if(b.applied+1<b.marks.length&&(dab.r>40||b.applied%16===15)&&performance.now()-start>5){
@@ -181,10 +181,13 @@ export class LivePaint{
     this.samples.clear();
     if(tiles.length)this.drawing.showPaintTiles(this.surfaceId,tiles,first.separate);
   }
+  private readonly readLoad=WetLoad.reader(this.neighbour);
   private mark(line:Line,path:Path,points:readonly Point[],final=false){
+    this.samples.clear();
     for(const {dabs} of path.path.batches(points,final)){
       for(const dab of dabs){
         const index=++path.count;
+        let seed:Float64Array|undefined;
         const pad=dab.r*1.2+1;
         const left=Math.max(0,Math.floor((dab.x-pad)/span)*span);
         const top=Math.max(0,Math.floor((dab.y-pad)/span)*span);
@@ -192,11 +195,24 @@ export class LivePaint{
           for(let x=left;x<Math.min(this.width,dab.x+pad);x+=span){
             const b=this.block({x,y,width:Math.min(span,this.width-x),height:Math.min(span,this.height-y)});
             if(this.tips.delete(b)&&b.preview?.path!==path)this.discardPreview(b);
-            b.marks.push({path,index,dab,line});path.blocks.add(b);
+            const last=b.marks.at(-1);
+            const previous=last?(last.path===path?last.index:0):b.preview?.path===path?b.preview.last:0;
+            const mark:Mark={path,index,dab,line};
+            // Store one state per entry into a block, never one per dab.
+            // If the immutable base has yet to arrive, keep the existing
+            // local approximation until the worker supplies exact pigment.
+            if(!b.base)delete path.load;
+            if(path.load&&index>1&&previous!==index-1)mark.seed=seed??=path.load.carried.slice();
+            b.marks.push(mark);path.blocks.add(b);
             if(b.base)this.invalidate(b,index===1);
           }
+        if(path.load){
+          path.load.sampleAt(dab,this.readLoad);
+          path.load.advance(dab.take);
+        }
       }
     }
+    this.samples.clear();
   }
   private retire(path:Path,through:number,patches:Patch[],changed?:Set<Block>){
     path.done=through;
@@ -348,6 +364,7 @@ export class LivePaint{
     const symmetry=this.drawing.paintSymmetry,copies=symmetryCopies(symmetry);
     const paths:Path[]=Array.from({length:copies.length+1},()=>({
       path:new WetPath(stroke.settings),blocks:new Set(),count:0,done:0,points:[],
+      ...(stroke.settings.mode!=='blur'&&stroke.reference==='active'&&!this.busy?{load:new WetLoad(stroke.settings)}:{}),
     }));
     let release!:()=>void;
     const released=new Promise<void>(resolve=>{release=resolve;});

@@ -115,3 +115,13 @@ it('keeps high region ids distinct from pending entries across a tile seam',()=>
  // The equidistant pixel in the lower-right tile belongs to the left island.
  expect(index.underpaint(new Set([region]),new Uint32Array())).toEqual(Uint32Array.of(256,256,1,1,255));
 });
+it('keeps transparent cells separate when the frame and rulings align with regular probes',()=>{
+ for(const size of [32,64,128,1024])for(const shift of [0,1]){
+  const a=new Uint8Array(size*size*4),index=new LineIndex(size,size);
+  const ruled=(n:number)=>n===0||n===size-1||n%(size/8)===shift;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(ruled(x)||ruled(y))a[4*(y*size+x)+3]=255;
+  index.update(a,15,0);
+  expect(index.regions).toHaveLength(64);
+  expect(index.at(2,2)).not.toBe(index.at(2+size/8,2));
+ }
+});

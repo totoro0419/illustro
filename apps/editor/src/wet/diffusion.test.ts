@@ -76,3 +76,18 @@ it('respects zero pickup on oil and runs out of pigment at the rim of a water st
   expect(strongest(42)).toBeGreaterThan(40);
   expect(strongest(478)).toBeLessThan(4);
 });
+
+it('reuses only fully uniform surrounds, including alpha, with the exact same rounding',()=>{
+  const src=fixture(136,96,(x,y)=>[41,83,195,x===64&&y===44?113:201]);
+  const fast=new WetDiffusion(()=>src),scan=new WetDiffusion(()=>src);
+  // Traverse the uniform area, enter the halo of one different pixel, then
+  // cross it and reverse. Include different cache offsets and changed radii.
+  for(const [x,r] of [[6,4],[9,4],[12,4],[35,4],[58,4],[80,4],[85,4],[90,5],[75,5],[51,5]] as const){
+    fast.begin(x,x+20,40,59,r,x>=85?-2:2,0,src.area,src.area);
+    scan.begin(x,x+20,40,59,r,2,0,undefined,src.area);
+    for(let y=40;y<59;y++){
+      const cached=fast.line(y),row=scan.line(y);
+      expect(cached.subarray(fast.offset,fast.offset+80).every((v,i)=>v===row[i])).toBe(true);
+    }
+  }
+});

@@ -44,6 +44,7 @@ export class WetDiffusion {
   // page. A neighbouring preview can change its source between frames.
   private cached?:Area;
   private values=new Float64Array(0);
+  private flat=false;
   private top=0;
   private left=0;
   begin(left:number,right:number,top:number,bottom:number,radius:number,dx:number,dy:number,page?:Area,clip?:Area){
@@ -51,7 +52,7 @@ export class WetDiffusion {
     const old=this.cached;
     this.top=top;this.left=left;
     if(page&&old&&this.radius===radius&&left>=old.x&&top>=old.y&&right<=old.x+old.width&&bottom<=old.y+old.height)return;
-    delete this.cached;
+    delete this.cached;this.flat=false;
     if(page&&this.radius===radius&&(dx||dy)){
       const extra=Math.min(48,right-left)/Math.hypot(dx,dy);
       const ax=Math.ceil(Math.abs(dx)*extra),ay=Math.ceil(Math.abs(dy)*extra);
@@ -62,6 +63,8 @@ export class WetDiffusion {
       const height=Math.min(clip&&y1===clip.y+clip.height?y1:y1-radius,bottom+(dy>0?ay:2))-y;
       if(width*height<=16384){
         this.cached={x,y,width,height};
+        this.flat=this.uniform(x,y,width,height,radius,page);
+        if(this.flat)return;
         const size=width*height*4;
         if(this.values.length<size)this.values=new Float64Array(Math.ceil(size/2048)*2048);
         this.prepare(x,x+width,y,radius);
@@ -71,11 +74,36 @@ export class WetDiffusion {
     }
     this.prepare(left,right,top,radius);
   }
+  // A flat patch stays constant under the full kernel. Check the
+  // entire halo too, and retain the exact premultiplied rounding.
+  private uniform(x:number,y:number,width:number,height:number,r:number,page:Area){
+    if(x-r<page.x||y-r<page.y||x+width+r>page.x+page.width||y+height+r>page.y+page.height)return false;
+    const source=this.lookup(x,y);
+    if(!source||source.pixels.byteOffset%4)return false;
+    const pixels=source.pixels;
+    const packed=new Uint32Array(pixels.buffer,pixels.byteOffset,pixels.length/4);
+    const start=(y-r-page.y)*page.width+x-r-page.x;
+    const first=packed[start];
+    for(let j=0;j<height+2*r;j++){
+      const from=start+j*page.width;
+      for(let i=from;i<from+width+2*r;i++)if(packed[i]!==first)return false;
+    }
+    const weight=(r+1)**4,factor=1/(255*weight),a=pixels[start*4+3]!*weight;
+    if(this.row.length<4*width)this.row=new Float64Array(4*width);
+    const v=this.row;
+    v[0]=pixels[start*4]!*a*factor;v[1]=pixels[start*4+1]!*a*factor;
+    v[2]=pixels[start*4+2]!*a*factor;v[3]=a*factor;
+    for(let i=4;i<width*4;i*=2)v.copyWithin(i,0,i);
+    return true;
+  }
   offset=0;
   line(y:number){
     const c=this.cached;
     this.offset=c?((y-c.y)*c.width+this.left-c.x)*4:0;
-    if(c)return this.values;
+    if(c){
+      if(this.flat){this.offset=(this.left-c.x)*4;return this.row;}
+      return this.values;
+    }
     this.scan(y,this.top,this.row,0);
     return this.row;
   }
