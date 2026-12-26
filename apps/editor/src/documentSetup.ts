@@ -1,4 +1,4 @@
-import {validateArtworkGuides,validateDocumentInfo,type ArtworkGuide} from '@illustro/core';
+import {CoreDocument,validateArtworkGuides,validateDocumentInfo,type ArtworkGuide} from '@illustro/core';
 import {parsePalette} from './color/model';
 
 /** Physical size and DPI validation for new documents. */
@@ -71,4 +71,22 @@ export function removeCreationTemplate(storage:TemplateStore|null,name:string):C
  const values=listCreationTemplates(storage).filter(x=>x.name!==name);
  storage.setItem(STORAGE_KEY,JSON.stringify(values));
  return values;
+}
+
+// Keep the original editable raster background and the top drawing layer in the
+// Core document. Only the initial GPU upload differs from normal saved-work replay.
+export function newBlankDocument(width:number,height:number,name:string,background:'transparent'|'white',dpi=72,author='',description='',emptyDrawingLayer=false,content?:TemplateContent){
+  // White is a logical base color, not 4*width*height initial raster bytes.
+  // The upper transparent drawing layer is immediately usable. Native saves
+  // carry the white-base metadata, and image export composites it on demand.
+  const document=new CoreDocument({width,height,name:name.trim()||'新しい作品',dpi,author,description,emptyDrawingLayer,creationBackground:background,...(content?.guides?{artworkGuides:content.guides}:{}),...(background==='white'?{blankBackground:'white' as const}:{})});
+  const first=document.root.rootLayerIds[0]!;
+  if(background!=='white')return {document,selected:first,whiteSurfaceKey:null};
+  const whiteSurfaceKey=document.root.getLayer(first).surface.descriptor.surfaceId;
+  const selected=document.addRasterLayerAbove(first).layerId;
+  // The initial pair of layers is already in the autosave base. Start its
+  // journal in a fresh writer epoch so the first subsequent edit is packet 1.
+  const snapshot=document.capturePersistenceSnapshot();
+  const ready=CoreDocument.restore({snapshot,blockPayloads:document.persistenceBlockPayloads(snapshot)});
+  return {document:ready,selected,whiteSurfaceKey};
 }

@@ -1,7 +1,7 @@
 import {CoreDocument} from '@illustro/core';
 import {exportPalette,rgb} from './color/model';
 import {expect,it} from 'vitest';
-import {resolveDocumentDimensions,pixelToMillimeters,listCreationTemplates,storeCreationTemplate,removeCreationTemplate} from './documentSetup';
+import {newBlankDocument,resolveDocumentDimensions,pixelToMillimeters,listCreationTemplates,storeCreationTemplate,removeCreationTemplate} from './documentSetup';
 it('converts A4 millimeter values to precise pixel dimensions',()=>{
  expect(resolveDocumentDimensions(210,297,'mm',300)).toEqual({width:2480,height:3508,dpi:300});
  expect(pixelToMillimeters(2480,300)).toBeCloseTo(2480*25.4/300,5);
@@ -42,4 +42,13 @@ it('copies only selected document options and retains the original background af
  const reopened=CoreDocument.restore({snapshot,blockPayloads:doc.persistenceBlockPayloads(snapshot)});
  expect(reopened.root.metadata.creationBackground).toBe('white');
  expect(reopened.root.artworkGuides).toEqual(guides);
+});
+
+it.each(['transparent','white'] as const)('keeps the initial %s raster and starts a fresh journal',background=>{
+  const {document,selected,whiteSurfaceKey}=newBlankDocument(480,320,'  ',background);
+  expect(document.root.name).toBe('新しい作品');
+  expect(document.root.rootLayerIds).toHaveLength(background==='white'?2:1);
+  expect(document.root.rootLayerIds.at(-1)).toBe(selected);
+  expect(document.commitSequence).toBe(0n);
+  expect(whiteSurfaceKey!==null).toBe(background==='white');
 });
