@@ -2,6 +2,11 @@ import {englishToolLabels} from './englishToolLabels';
 const key='illustro.ui-language.v1';
 const english:Readonly<Record<string,string>>={
   ...englishToolLabels,
+  '制作を始める':'Start drawing','サイズから選ぶ':'Canvas sizes','最近の作品':'Recent artwork','すべて見る':'View all',
+  '使い方':'Guide','続きを描く':'Continue drawing','復元内容を確認':'Review recovery','正方形':'Square','縦長':'Portrait','フルHD':'Full HD',
+  '条件を解除':'Clear filters','再読み込み':'Retry','まだ作品がありません':'No artwork yet','並べ替え・絞り込み':'Sort and filter',
+  '表示中を全選択':'Select all shown','作品一覧を読み込めませんでした。':'Unable to load artwork.',
+  '画面の見やすさ・通知':'Display and notifications','詳細設定':'Advanced settings','作品情報（任意）':'Artwork information (optional)',
   'ホーム':'Home','マイ作品':'My artwork','マイ作品へ':'My artwork','設定':'Settings','新しい作品':'New artwork',
   'ファイルから開く':'Open file','描画画面へ':'Open editor','作品一覧':'Artworks','作品名':'Artwork name',
   '作品を作成':'Create artwork','白':'White','透明':'Transparent','白背景':'White background',

@@ -138,7 +138,9 @@ export function installAccessibility(host:HTMLElement){
     settings={...defaults};save();
     if(!saveStatus.textContent)saveStatus.textContent='見やすさと通知の設定を標準に戻しました。';
   };
-  panel.append(summary,controls,note,sample,reset,saveStatus);host.append(panel);
+  panel.id='ihColorSettings';panel.setAttribute('name','preferences');
+  panel.append(summary,controls,note,sample,reset,saveStatus);
+  (document.getElementById('ihDisplaySlot')??host).append(panel);
   apply();
   return ()=>{panel.open=true;panel.scrollIntoView({block:'nearest'});};
 }

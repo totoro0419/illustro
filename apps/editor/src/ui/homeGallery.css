@@ -1,0 +1,72 @@
+#ihApp [data-ih-screen=works] .ih-page-top{display:flex;align-items:center;gap:12px}
+.ih-works-count{font-size:13px;color:var(--ih-muted)}
+#ihWorksRecovery{margin-left:auto;color:var(--a-focus);border:0;background:transparent}
+#ihApp #ihAddWork{
+ position:fixed;bottom:calc(20px + env(safe-area-inset-bottom));right:max(16px,calc(50vw - 580px));
+ width:52px;height:52px;padding:0;z-index:4;border-radius:50%;box-shadow:var(--a-elevation)
+}
+#ihApp #ihAddWork svg{width:24px;height:24px}
+#ihApp .ih-works-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+#ihApp .ih-works-tools label{min-width:0;flex:1;margin:0;font-size:0}
+#ihApp .ih-works-tools :is(input,select){
+ width:100%;min-height:44px;margin:0;border:1px solid var(--ih-input);border-radius:var(--ih-radius);color:var(--a-text);background:var(--a-surface);padding:8px 12px;font-size:14px
+}
+#ihApp #ihFilters label{flex:1 1 144px;font-size:13px}
+#ihFilters select{display:block;margin-top:4px}
+.ih-works-tools button,#ihWorkBatch button,#ihWorkTrash button,#ihRetryWorks{min-height:44px;border:0;border-radius:var(--ih-radius);background:var(--a-surface);padding:8px 12px}
+#ihFilter{display:flex;align-items:center;gap:8px}
+#ihFilter svg{width:18px;height:18px}
+#ihFilter[aria-expanded=true],#ihClearFilters{background:var(--a-accent-soft);color:var(--a-focus);font-weight:600}
+#ihWorkTrash{padding:0;border:0;background:transparent;margin:4px 0 12px;color:var(--ih-muted);font-size:13px}
+#ihWorkTrash summary{line-height:40px;width:fit-content}
+#ihWorkTrashGrid>*{padding:12px;background:var(--a-surface);border-radius:var(--ih-radius);overflow-wrap:anywhere}
+#ihWorkTrashGrid button{background:var(--a-surface-soft)}
+#ihWorkGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#ihWorkGrid .ih-work-card{position:relative;min-width:0}
+#ihWorkGrid .ih-work-preview{
+ display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1.16;padding:4%;
+ border:0;border-radius:var(--ih-radius);background:var(--a-surround);color:var(--ih-muted);font-size:12px;touch-action:pan-y
+}
+#ihWorkGrid img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+#ihWorkGrid .ih-work-info{position:relative;padding:0 44px 0 0}
+#ihWorkGrid .ih-work-title{display:block;max-width:100%;text-align:start;padding:0 2px;min-height:44px;
+ border:0;background:none;font-size:14px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ihWorkGrid .ih-work-menu-toggle{position:absolute;inset:0 0 auto auto;width:44px;min-height:44px;display:grid;place-items:center;background:transparent;border:0;color:var(--ih-muted)}
+#ihWorkGrid .ih-work-menu{position:fixed;inset:auto;margin:0;max-height:min(360px,100dvh - 16px);overflow:auto;
+ border:1px solid var(--ih-input);background:var(--a-surface);color:var(--a-text);border-radius:var(--ih-radius);box-shadow:var(--a-elevation);padding:4px}
+#ihWorkGrid .ih-work-menu p{padding:8px;margin:0;overflow-wrap:anywhere;font-size:13px;color:var(--ih-muted)}
+#ihWorkGrid .ih-work-menu button{display:flex;gap:10px;align-items:center;text-align:start;min-height:44px;width:100%;padding:6px 8px;background:transparent;border:0}
+#ihWorkGrid .ih-work-menu button:is(:focus-visible,:hover){background:var(--a-accent-soft)}
+#ihWorkGrid [data-work-action="ゴミ箱へ移動"],#ihWorkBatch #ihWorkTrashSelected{color:#b72b47}
+#ihWorkGrid .ih-work-pick{display:none;padding:0;border:0;margin:0;background:none;box-shadow:none;position:absolute;inset:4px auto auto 4px;width:40px;height:40px;place-items:center;z-index:1}
+#ihWorkGrid .ih-work-pick input{width:22px;height:22px;accent-color:var(--a-focus)}
+#ihWorkGrid.picking .ih-work-pick{display:grid}
+#ihWorkGrid.picking .ih-work-menu-toggle{display:none}
+#ihWorkGrid.picking .ih-work-info{padding-right:0}
+#ihWorkGrid .ih-work-card:has(:checked) .ih-work-preview{box-shadow:inset 0 0 0 3px var(--a-focus);background:var(--a-accent-soft)}
+#ihWorkBatch{position:sticky;top:6px;display:flex;align-items:center;gap:4px;padding:6px;background:var(--a-surface);z-index:5;
+ border-radius:var(--ih-radius);box-shadow:var(--a-elevation);overflow:auto;white-space:nowrap;font-size:13px}
+#ihWorkBatch strong{padding:0 8px;color:var(--a-focus)}
+#ihWorkBatch #ihWorkClearSelected{order:-1;background:var(--a-accent-soft)}
+#ihApp:has(#ihWorkBatch:not([hidden])) #ihAddWork{display:none}
+.ih-empty-works{text-align:center;padding:clamp(20px,12vh,132px) 0}
+.ih-empty-works h2{font-size:18px;color:var(--ih-muted);font-weight:500}
+.ih-empty-works button{margin:4px}
+#ihListFailure{padding-block:12px}
+#ihRetryWorks{color:var(--a-focus)}
+@media(max-width:760px){
+ #ihWorkGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ #ihApp #ihWorkSearch{font-size:16px}
+ #ihWorkBatch{flex-wrap:nowrap}
+ #ihFilter{padding:0;width:44px;justify-content:center}
+ #ihFilter span{display:none}
+ #ihClearFilters{padding-inline:6px;font-size:13px}
+}
+@media(max-width:640px){
+ #ihWorkGrid .ih-work-menu:popover-open{position:fixed;inset:auto 0 var(--phone-keyboard-inset,0px)!important;width:100%!important;
+  max-width:100%;max-height:calc(100dvh - 16px);margin:0;border-radius:12px 12px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ #ihWorkGrid .ih-work-menu p{touch-action:none}
+}
+@media(prefers-color-scheme:dark){
+ #ihWorkGrid [data-work-action="ゴミ箱へ移動"],#ihWorkBatch #ihWorkTrashSelected{color:#ff91a9}
+}

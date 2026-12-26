@@ -1,0 +1,95 @@
+.ih-new-dialog{
+ width:min(520px,100vw - 24px);max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px - var(--phone-keyboard-inset,0px));
+ overflow:auto;border:1px solid var(--a-border);border-radius:12px;padding:0;background:var(--a-surface);color:var(--a-text);
+ box-shadow:0 16px 44px #131f4533
+}
+.ih-new-dialog::backdrop{background:#12203e61}
+.ih-dialog-content{padding:16px 24px}
+.ih-dialog-content h2{margin:0;font-size:20px;font-weight:650}
+.ih-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;touch-action:none}
+.ih-dialog-close{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent}
+.ih-dialog-close svg{width:22px;height:22px}
+.ih-new-dialog .ih-dialog-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
+#ihNewDialog[open]{width:min(760px,100vw - 24px);overflow:hidden}
+#ihNewDialog .ih-dialog-content,#ihBlankForm{display:flex;flex-direction:column;min-height:0}
+#ihNewDialog .ih-dialog-content{max-height:calc(100dvh - 26px - var(--phone-keyboard-inset,0px))}
+#ihNewDialog .ih-dialog-head,#ihBlankForm>.ih-dialog-actions{flex:none}
+.ih-new-body{min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding-block:8px;padding:0 4px}
+#ihBlankForm>.ih-dialog-actions{padding-top:12px;border-top:1px solid var(--a-border);margin-top:0}
+#ihNewDialog #ihNewCreate{min-width:160px;min-height:46px}
+#ihNewDialog .ih-title-field{display:flex;align-items:center;gap:12px;margin:8px 0 16px;font-size:14px}
+#ihNewDialog .ih-title-field input{flex:1}
+.ih-new-dialog :is(input:not([type=checkbox]),textarea,select){
+ width:100%;min-width:0;min-height:42px;border:1px solid var(--ih-input);border-radius:var(--ih-radius);padding:8px 10px;
+ color:var(--a-text);background:var(--a-surface);font-size:15px
+}
+.ih-new-dialog label{display:block;font-size:14px;color:var(--a-text);margin:12px 0}
+.ih-new-dialog .ih-name-field input:not([type=checkbox]){display:block;margin-top:6px}
+#ihNewDialog :is(#ihCanvasSetup,#ihCanvasSetup details){padding:0;margin:0;border:none;border-radius:0;background:transparent}
+#ihNewDialog #ihCanvasSetup details{border-top:1px solid var(--a-border)}
+#ihCanvasSetup summary{padding:12px 0;cursor:pointer;font-size:14px;min-height:44px}
+#ihCanvasSetup details[open]{padding-bottom:10px}
+#ihNewDialog .ih-dimensions{display:flex;align-items:end;gap:12px}
+#ihNewDialog .ih-dimensions label{flex:1;min-width:0;margin:0}
+#ihNewDialog .ih-dimensions input{font-size:16px;min-height:44px}
+#ihSizes small,#ihPixelPreview,.ih-unit{font-size:13px;color:var(--ih-muted)}
+#ihSizes{container-type:inline-size}
+#ihSizes .ih-size-heading{display:flex;justify-content:space-between;align-items:center}
+.ih-size-heading button{display:inline-grid;place-items:center;border:0;background:transparent;width:40px;height:34px;padding:0;color:var(--a-focus)}
+.ih-size-heading button svg{width:16px;height:16px}
+.ih-size-heading button:last-child svg{rotate:180deg}
+#ihSizes .ih-size-presets{
+ --ih-columns:2;display:grid;grid-auto-flow:column;overflow-x:auto;gap:4px;padding:4px;margin:0 -4px 12px;
+ grid-auto-columns:calc((100% + 4px) / var(--ih-columns) - 4px);scrollbar-width:thin;scroll-snap-type:x mandatory;scroll-padding-inline:4px
+}
+@container (min-width:294px){#ihSizes .ih-size-presets{--ih-columns:3}}
+@container (min-width:392px){#ihSizes .ih-size-presets{--ih-columns:4}}
+@container (min-width:490px){#ihSizes .ih-size-presets{--ih-columns:5}}
+@container (min-width:588px){#ihSizes .ih-size-presets{--ih-columns:6}}
+@container (min-width:686px){#ihSizes .ih-size-presets{--ih-columns:7}}
+
+#ihSizes .ih-size-presets button{
+ min-width:0;padding:8px 4px;scroll-snap-align:start;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+ font-size:13px;border:1px solid transparent;border-radius:var(--ih-radius);background:var(--a-surface-soft);color:var(--a-text)
+}
+#ihSizes .ih-size-presets button span{height:36px;display:grid;place-items:center}
+#ihSizes .ih-size-presets button small{display:block;margin-top:2px;font-size:11px;color:var(--ih-muted)}
+#ihSizes i,.ih-background i{display:block;border:1px solid var(--a-subtle);border-radius:2px;background:white}
+#ihSizes [aria-pressed=true] i{background:var(--a-accent);border-color:var(--a-focus)}
+#ihNewDialog :is(#ihSwap,.ih-background button){background:var(--a-surface-soft);border-radius:var(--ih-radius);min-height:44px}
+#ihNewDialog #ihSwap{font-size:20px;line-height:1;min-width:44px;border:0}
+.ih-background{display:flex;gap:8px;align-items:center;margin:12px 0;flex-wrap:wrap}
+.ih-background button{flex:1;display:flex;align-items:center;gap:8px;justify-content:center;padding:6px}
+#ihNewDialog #ihTransparent i{background:repeating-conic-gradient(#c7d1e2 0 25%,white 0 50%) 0 0/10px 10px}
+#ihNewDialog :is(#ihSizes .ih-size-presets,.ih-background) button[aria-pressed=true]{
+ box-shadow:inset 0 0 0 1px var(--a-focus);border-color:var(--a-focus);background:var(--a-accent-soft);color:var(--a-focus);font-weight:650
+}
+#ihPixelPreview{width:100%;text-align:end;overflow-wrap:anywhere}
+#ihNewDialog .ih-name-field:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
+#ihNewDialog #ihNewEmptyLayers{width:20px;height:20px;accent-color:var(--a-focus)}
+#ihNewError:empty{display:none}
+#ihNewError{font-size:13px;line-height:1.6}
+.ih-export[open] section{gap:12px}
+.ih-export[open] h2{font-size:20px;touch-action:none}
+.ih-export[open] :is(input,select,button){min-height:42px;border-radius:6px}
+.ih-export[open] .export-actions{display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:640px){
+ .ih-new-dialog[open],#ihNewDialog[open],.ih-export[open]{position:fixed;inset:auto 0 var(--phone-keyboard-inset,0px);width:100%;max-width:none;margin:0;
+  border-radius:12px 12px 0 0}
+ #ihNewDialog .ih-dialog-content{padding:8px 12px calc(12px + env(safe-area-inset-bottom))}
+ #ihNewDialog .ih-dimensions{gap:8px}
+ #ihNewDialog #ihNewCreate{flex:1}
+ #ihNewDialog :is(input:not([type=checkbox]),textarea,select){font-size:16px}
+}
+@media(max-height:500px) and (min-width:600px){
+ #ihNewDialog .ih-dialog-content{padding:6px 16px}
+ #ihNewDialog .ih-title-field{margin:0 0 8px}
+ #ihNewDialog #ihCanvasSetup::details-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(265px,1fr);column-gap:16px;align-items:start}
+ #ihSizes{min-width:0}
+ #ihSizes .ih-size-presets{margin-bottom:4px}
+ .ih-size-controls{grid-column:2}
+ #ihCanvasSetup details{grid-column:1/-1}
+ #ihNewDialog .ih-background{margin:6px 0;gap:4px}
+ #ihNewDialog .ih-background button{min-height:40px;padding:3px}
+ #ihBlankForm>.ih-dialog-actions{padding-top:6px}
+}
