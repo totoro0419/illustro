@@ -78,7 +78,7 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
    finishing=save().catch(error=>{hint.textContent=error instanceof Error?error.message:'適用できません。';}).finally(()=>{finishing=undefined;});
  };
  document.addEventListener('click',event=>{
-   if(!(event.target instanceof Element)||(!current&&!finishing)||event.target.closest('dialog'))return;
+   if(!(event.target instanceof Element)||(!current&&!finishing)||event.target.closest('dialog,#workspaceFeedback,#feedbackDetails'))return;
    const target=event.target.closest<HTMLElement>('[data-action-id],#paint,#erase,#smartFill,#selection,#selectionClear,#shapes,#rulers,#move,#transform,#smudge,#softBlur,#fingerDrag,#repairInk,#eyedropper,#studioEffects,#exportImage,#saveCopy,#addLayerPage,[data-command],#studioLayerTarget,#studioBrush,#studioExport,#studioDismiss,#studioBack,#undo,#redo,#layerPageList button,#layerBatchActions button,#duplicateLayer,#deleteLayer,#addLayer,#save,#home,#rightDock>.workspace-tabs button,#studioTarget button,.workspace-details-pane>header button,#effectsBoxBody>details:not([open])>summary');
    // Navigating back to the tool must not commit the draft or drop its handles.
    if(!target||target.closest('.workspace-details-pane:has(>.tool-options) .workspace-detail-back'))return;
@@ -104,22 +104,30 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
  document.getElementById('app')!.append(progress);
  const active=new Set<HTMLElement>();
  let delay=0,stall=0;
+ const prune=()=>{
+   for(const item of active)if(!item.isConnected||item.ariaBusy!=='true')active.delete(item);
+   return active.size;
+ };
+ const inspect=()=>{
+   if(!prune()){progress.hidden=true;delay=0;return;}
+   if(active.has(document.getElementById('undo')!))progress.textContent='履歴を反映中';
+   else progress.textContent='処理中';
+   progress.hidden=false;
+   const start=performance.now();
+   const check=()=>{
+     if(!prune()){progress.hidden=true;delay=0;return;}
+     if(performance.now()-start>=12000&&progress.textContent!=='処理に時間がかかっています')progress.textContent='処理に時間がかかっています';
+     stall=window.setTimeout(check,500);
+   };
+   stall=window.setTimeout(check,500);
+ };
  new MutationObserver(records=>{
    for(const record of records){
      const item=record.target as HTMLElement;
      if(item.ariaBusy==='true')active.add(item);else active.delete(item);
    }
-   for(const item of active)if(!item.isConnected)active.delete(item);
-   if(!active.size){
+   if(!prune()){
      clearTimeout(delay);clearTimeout(stall);delay=0;progress.hidden=true;
-   }else if(!delay){
-     delay=window.setTimeout(()=>{
-       for(const item of active)if(!item.isConnected||item.ariaBusy!=='true')active.delete(item);
-       if(!active.size){delay=0;return;}
-       progress.textContent=Array.from(active).some(el=>el.id==='undo')?'履歴を反映中':'処理中';
-       progress.className='studio-busy';progress.hidden=false;
-       stall=window.setTimeout(()=>{progress.textContent='処理に時間がかかっています';},12000);
-     },360);
-   }
+   }else if(!delay)delay=window.setTimeout(inspect,420);
  }).observe(document.getElementById('app')!,{subtree:true,attributes:true,attributeFilter:['aria-busy']});
 }

@@ -12,5 +12,5 @@ node --test packages/brush-rt/test/{handoff-limits,history-navigation,immediate-
     src/{deferredInk,brushSurfaceLifecycle,artwork/canvasRuler,color/canvasSampler,ui/canvasShortcuts,ui/layerThumbnailList,layers/listState,selection/jobs,selection/editor,transform/sources}.test.ts \
     src/color/model.test.ts src/brushCatalog.test.ts src/wet/{preview,previewTiles}.test.ts \
     src/persistence/{protectionBatch,canvasViews,workGallery,projectionSchedule,navigationBarrier,layerStackRoundTrip,projectionDurability,legacyStrokeIntegrity,format}.test.ts \
-    src/transform/{sessionValidity,selectedMove,previewReplacement}.test.ts src/fill/liveExactPreview.test.ts
+    src/transform/{sessionValidity,selectedMove,previewReplacement}.test.ts src/fill/{liveExactPreview,boundaries}.test.ts src/ui/{accessReasons,feedback}.test.ts
 )

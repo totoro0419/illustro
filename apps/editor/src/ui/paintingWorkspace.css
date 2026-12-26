@@ -69,27 +69,6 @@ main#canvasArea {
   background: var(--a-surface);
   pointer-events: auto;
 }
-#canvasArea #status {
-  position: absolute;
-  width: max-content;
-  max-width: min(100%, 460px);
-  min-width: 0;
-  max-height: none;
-  margin: 0;
-  overflow-wrap: anywhere;
-  padding: 7px 11px;
-  top: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--a-surface);
-  border: 1px solid var(--a-border);
-  border-radius: 10px;
-  box-shadow: var(--a-elevation);
-  font-size: 12px;
-  opacity: 0;
-}
-#canvasArea #status.visible-message { opacity: 1 }
-.canvas-top:has(> div:not([hidden])) #status { top: calc(100% + 5px) }
 .drawing-controls {
   position: fixed;
   z-index: 8;
@@ -209,10 +188,6 @@ body.illustro-focus-mode .topbar > button:not(#c04FocusQuick, #c04FocusExit) { d
 #fileActionsOpen[data-storage-error] {
   color: #9d3030;
   border-color: currentColor;
-}
-#fileActionsOpen[data-storage-error]::after {
-  content: "!";
-  font-weight: 800;
 }
 @media (max-width: 760px) {
   .topbar button, .drawing-controls button { flex-direction: column; gap: 1px }

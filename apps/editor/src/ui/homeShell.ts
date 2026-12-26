@@ -67,6 +67,7 @@ const html = [
     '</nav>',
   '</div></header>',
   '<main class="ih-main" id="ihMain">',
+  '<div class="ih-notice" id="ihNotice" role="status" aria-live="polite" hidden></div>',
     homeStart,
     '<section class="ih-screen ih-inner-screen" data-ih-screen="works" hidden aria-labelledby="ihWorksTitle">',
       '<div class="ih-page-top"><h1 id="ihWorksTitle">マイ作品</h1><span class="ih-works-count"></span><button type="button" id="ihWorksRecovery" class="ih-quiet-button">復元</button></div>',
@@ -89,7 +90,6 @@ const html = [
       '<div class="ih-settings-controls"><div id="ihDisplaySlot"></div><details name="preferences"><summary>言語</summary><div id="ihLanguageSettings"></div></details><details name="preferences"><summary>操作</summary><div id="ihCornerSettings"></div></details><details name="preferences"><summary>ショートカット</summary><div id="ihShortcutSettings"></div></details><details id="ihStorage"><summary>作品データ</summary><button id="ihRestore">作業を復元</button><button id="ihWorksReset" type="button" class="ih-debug-reset" hidden>初期化（全作品を削除）</button></details><button type="button" class="ih-quiet-button" id="ihSettingsEditor">描画画面へ</button></div>',
     '</section>',
   '</main>',
-  '<div class="ih-floating-notice" id="ihNotice" role="status" aria-live="polite" hidden></div>',
   '<dialog id="ihNewDialog" class="ih-new-dialog" aria-labelledby="ihNewTitle"><div class="ih-dialog-content">',
     '<div class="ih-dialog-head"><div><h2 id="ihNewTitle">新しい作品</h2></div><button type="button" id="ihNewClose" class="ih-dialog-close" aria-label="閉じる">'+icon('close')+'</button></div>',
     '<form id="ihBlankForm" novalidate><div class="ih-new-body"><label class="ih-title-field">作品名<input id="ihNewName" name="name" maxlength="160" value="新しい作品" autocomplete="off"></label><details id="ihCanvasSetup" class="ih-canvas-setup" open><summary hidden>キャンバス <span id="ihSizeSummary">512 × 384 px</span></summary><div id="ihSizes"></div><div class="ih-size-controls">',
@@ -185,7 +185,12 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     }
   },{rootMargin:'280px'});
   const setButton=(id:string,handler:()=>void)=>{el<HTMLButtonElement>(id).addEventListener('click',handler);};
-  const notify=(message:string)=>{const notice=el('ihNotice');notice.textContent=message;notice.hidden=!message;};
+  const notify=(message:string)=>{
+    const notice=el('ihNotice');
+    if(notice.textContent===message)return;
+    notice.textContent=message;notice.hidden=!message;
+    if(message&&!root.hidden)notice.scrollIntoView({block:'nearest'});
+  };
   const navigate=(next:Screen,writeHistory=true)=>{
     if(next==='editor'&&!actions.hasDocument()){showNew();return;}
     if(screen==='works')worksScroll=root.scrollTop;
@@ -467,7 +472,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       await actions.updateWorkCatalog(work.documentId,{folder},true);
       selectedWorkIds.delete(work.documentId);
     }
-    notify(selected.length+'件のフォルダーを変更しました。');
+    notify('');
   });
   batchAction('ihWorkFavoriteSelected',async()=>{
     const selected=selectedWorks();if(!selected.length)return;
@@ -475,7 +480,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       await actions.updateWorkCatalog(work.documentId,{favorite:true},true);
       selectedWorkIds.delete(work.documentId);
     }
-    notify(selected.length+'件をお気に入りにしました。');
+    notify('');
   });
   batchAction('ihWorkTrashSelected',async()=>{
     const selected=selectedWorks();if(!selected.length)return;
@@ -484,7 +489,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       selectedWorkIds.delete(work.documentId);
     }
     await loadTrash();
-    notify(selected.length+'件をゴミ箱へ移動しました。');
+    notify('');
   });
   // The worker returns fresh objects on every visit. Compare only data
   // consumed by filtering, sorting, commands, tooltips and thumbnails.
@@ -553,7 +558,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         meta.textContent=work.trashedAt?new Date(work.trashedAt).toLocaleString(uiLocale()):'';
         const restore=document.createElement('button');restore.type='button';restore.textContent='復元する';
         restore.onclick=()=>void run(async()=>{
-          await actions.restoreWork(work.documentId);await loadTrash();await loadWorks();notify('作品を元に戻しました。');
+          await actions.restoreWork(work.documentId);await loadTrash();await loadWorks();notify('');
         },restore);
         const purge=document.createElement('button');purge.type='button';purge.textContent='完全に削除';
         const confirmation=document.createElement('div');confirmation.hidden=true;
@@ -565,7 +570,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         cancel.onclick=()=>{confirmation.hidden=true;purge.hidden=false;purge.focus();};
         accept.onclick=()=>void run(async()=>{
           await actions.purgeWork(work.documentId);await loadTrash();await loadWorks();
-          notify('作品を完全に削除しました。');
+          notify('');
         },accept);
         row.append(title,meta,restore,purge,confirmation);grid.append(row);
       }
