@@ -118,7 +118,7 @@ export class BrushSurface{
     catch{return false;}
   }
   lastCommitMs:number|null=null;
-  onPainted?:(id:string,color:readonly number[])=>void;
+  onPainted?:(id:string,color:readonly number[],layer:LayerId)=>void;
   onStrokeComparison:StrokeComparison|null=null;
   private comparisonZoom=1;
   private pointerButtons:readonly PointerButtonBinding[]=[];
@@ -1075,10 +1075,13 @@ export class BrushSurface{
     if(this.paintInput){
       const point=this.sample(event);
       const last=this.lastContact;
-      if(last&&last.x===point.x&&last.y===point.y&&
-        (event.type==='pointerup'||point.pressure===last.pressure&&point.t===last.t))return;
+      if(event.type==='pointerup'){
+        this.editPoints.push(...this.paintInput({...point,phase:'release'}));
+        return;
+      }
+      if(last&&last.x===point.x&&last.y===point.y&&point.pressure===last.pressure&&point.t===last.t)return;
       const contact={...point,t:Math.max(point.t,last?.t??point.t),
-        ...(event.pointerType==='pen'&&event.pressure<=0?{pressure:event.type==='pointerup'?0:last?.pressure??.05}:{})};
+        ...(event.pointerType==='pen'&&event.pressure<=0?{pressure:last?.pressure??.05}:{})};
       this.editPoints.push(...this.paintInput(contact));
       this.lastContact=contact;
       return;
@@ -1240,7 +1243,7 @@ export class BrushSurface{
         ...(this.paintBehind&&preset.blend!=='erase'?{paintBehind:true}:{}),
         ...(this.view!.seamless?{wrapDimensions:[w,h] as const}:{}),
         // Ruler strokes already have a prescribed path. Preserve their existing evaluation.
-        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view!.zoom,strongFreehand:true,distanceCorrection:true,studioInput}:{stabilizationGeometry:'adaptive-v2' as const}),
+        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view!.zoom,strongFreehand:true,distanceCorrection:true,studioInput,stabilizationGeometry:'freehand-v2' as const}:{stabilizationGeometry:'adaptive-v2' as const}),
         ...(layer.alphaLocked?{alphaLocked:true}:{}),
         ...(this.pressureCalibrationMidpoint===0.5?{}:{deviceCurve:[[0,0],[0.5,this.pressureCalibrationMidpoint],[1,1]] as const}),
         ...(preset.stabilization.scope==='common'?{commonStabilization:{constant:this.commonStabilization,fast:preset.stabilization.fast,speedMode:preset.stabilization.speedMode,post:preset.stabilization.post}}:{})
@@ -1751,7 +1754,7 @@ export class BrushSurface{
       // before issuing a partial transition. Otherwise restore as usual.
       const from=patchPlan&&artwork.hasRevision(target.baseRevision)?target.baseRevision:undefined;
       await this.restoreDocumentProjection(undefined,from);
-      if(record.preset.blend!=='erase')this.onPainted?.(record.preset.id,record.version===3?record.foundation.color:record.preset.color);
+      if(record.preset.blend!=='erase')this.onPainted?.(record.preset.id,record.version===3?record.foundation.color:record.preset.color,target.layerId);
       this.status('選択範囲に反映しました。');
       report?.(record);
       if(!seamless&&!symmetry)this.recordCorrectionStroke(record,target.layerId,artwork.head,mask,hold);
@@ -1769,7 +1772,7 @@ export class BrushSurface{
     const session=this.session!,started=performance.now();this.pendingBranch=false;this.pendingStrokeIds.delete(reservation);let ids:number[];try{session.discardRedo();if(undone){session.commitUndoneRecord(record,additional,reservation.target.surfaceId);this.onCommitted();return;}ids=session.commitRecord(record,additional,reservation.target.surfaceId);this.onCommitted();}catch(error){this.handoffFault=error instanceof Error?error.message:String(error);this.status('線の記録後に表示更新で問題が起きました。'+this.handoffFault);throw error;}const trace=this.handoffTraces.find(item=>item.id===ids[0]);if(trace)trace.savePrepareMs=performance.now()-started;
     if(!additional.length&&!this.view?.seamless&&this.symmetry.mode==='off')
       this.recordCorrectionStroke(record,reservation.target.layerId,this.controller.document.head,null,this.heldReservations.get(reservation));
-    if(!undone&&record.preset.blend!=='erase')this.onPainted?.(record.preset.id,record.version===3?record.foundation.color:record.preset.color);
+    if(!undone&&record.preset.blend!=='erase')this.onPainted?.(record.preset.id,record.version===3?record.foundation.color:record.preset.color,reservation.target.layerId);
     this.heldReservations.delete(reservation);
     const promise=session.renderer.waitStroke(ids).catch(async error=>{
       // The document is already committed. A failed notification alone

@@ -13,11 +13,16 @@ export {blendArtworkPixel,gradientMapTable,gradientMapIndex,mapGradientPixel,adj
 import {Stabilizer as InputFilter} from '@rt/model';
 import {FreehandPath} from '@rt/freehand';
 export function createStrokeInput(zoom,strength,midpoint,speed){
- const path=new FreehandPath(zoom,strength,0,'increase',true,true,speed?'speed':true);
+ const path=new FreehandPath(zoom,strength,0,'increase',true,true,speed?'speed':true,true);
  const filter=new InputFilter({pressureCurve:[[0,0],[1,1]],pressureSmoothing:.15,
   __foundation:{preset:{pressure:{deviceCurve:[[0,0],[.5,midpoint],[1,1]],fallback:1}}}},0,false,path);
- let last,previous;
+ let last,previous,contact,before;
  return sample=>{
+  if(sample.phase==='release'&&last){
+   const end=path.endpoint(before,contact,sample);
+   return Math.hypot(end.x-last.x,end.y-last.y)*zoom>.01
+    ? [{...contact,x:end.x,y:end.y,t:end.t,pressure:last.p}] : [];
+  }
   const q=filter.accept(sample),curve=last&&path.segment(previous,last,q);
   const result=[];
   if(curve){
@@ -28,7 +33,7 @@ export function createStrokeInput(zoom,strength,midpoint,speed){
    }
   }
   result.push({...sample,x:q.x,y:q.y,t:q.t,pressure:q.p});
-  previous=last;last=q;
+  previous=last;last=q;before=contact;contact=sample;
   return result;
  };
 }

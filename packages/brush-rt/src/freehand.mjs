@@ -3,7 +3,11 @@ const clamp = (value, minimum = 0, maximum = 1) => Math.max(minimum, Math.min(ma
 // Operate in screen pixels so the same hand movement gets the same correction
 // at different zoom levels. Keep the original timestamps and brush sensors.
 export class FreehandPath {
-  constructor(scale, constant, fast, speedMode, strong = false, distance = false, studio = false) {
+  constructor(scale, constant, fast, speedMode, strong = false, distance = false, studio = false, refined = false) {
+    // Earlier records must keep the exact filter and sample boundaries they
+    // were drawn with, including the old corner reset.
+    this.refined = refined;
+    this.aligned = 0;
     this.distance = distance;
     this.studio = studio;
     this.runLength = 0;
@@ -34,10 +38,16 @@ export class FreehandPath {
     // A large turn on a coherent approach is a corner. Small alternating
     // movements keep passing through the position filter as hand tremor.
     const shorterMove = Math.min(length, last?.length ?? 0);
-    const steadyApproach = last && heading > .045 && heading >= .94 * this.activity &&
+    // A reset produces an apparently perfect direction for a single step.
+    // Require an actual approach before another sub-7px turn can reset us,
+    // or alternating pen noise defeats even maximum stabilization.
+    const coherent = !this.refined || this.aligned >= 2 && this.runLength >= 3;
+    const steadyApproach = last && coherent && heading > (this.refined ? .015 : .045) && heading >= .94 * this.activity &&
       (last.dx * this.vx + last.dy * this.vy) * scale >= .94 * last.length * heading;
-    const corner = shorterMove >= (steadyApproach ? .45 : 7) &&
-      (last.dx * dx + last.dy * dy) * scale * scale < .65 * last.length * length;
+    const dot = last && (last.dx * dx + last.dy * dy) * scale * scale;
+    const corner = shorterMove >= (steadyApproach ? (this.refined ? .15 : .45) : 7) &&
+      dot < .65 * last.length * length;
+    if (this.refined) this.aligned = last && dot > .94 * last.length * length ? this.aligned + 1 : 0;
     this.corner = corner;
     if(this.studio){
       // Stroke-start travel and travel since the last intentional turn are in
@@ -71,17 +81,34 @@ export class FreehandPath {
 
     // Two time-based position averages estimate a trend without amplifying
     // the changes in direction between individual input points.
-    const time = strength * (1 + 72 * (1 - pace) ** 2);
+    const time = strength * (1 + (this.refined ? 54 : 72) * (1 - pace) ** 2);
     // A spatial low pass keeps smoothing active even for sparse, slow input.
     // Fade it out on fast strokes and keep the corner reset above.
     const spatial = this.distance ? 4.5*strength**2*(1-pace)**2 : 0;
-    const weight = -Math.expm1(-Math.min(dt / time, spatial ? length/spatial : Infinity));
-    this.x += (point.x - this.x) * weight;
-    this.y += (point.y - this.y) * weight;
-    this.trendX += (this.x - this.trendX) * weight;
-    this.trendY += (this.y - this.trendY) * weight;
-    let offsetX = (point.x - this.x - (this.x - this.trendX)) * scale;
-    let offsetY = (point.y - this.y - (this.y - this.trendY)) * scale;
+    const duration = Math.min(dt / time, spatial ? length/spatial : Infinity);
+    const weight = -Math.expm1(-duration);
+    if (this.refined) {
+      // Integrate both exponential filters along the straight segment between
+      // observations. A long interval no longer counts as time spent sitting
+      // still on its endpoint. Both axes use the same elapsed time/distance.
+      const decay = 1 - weight, mean = duration ? weight / duration : 1;
+      const moment = decay ? duration * decay : 0;
+      this.trendX = point.x + decay*(this.trendX-previous.x) + moment*(this.x-previous.x) - (2*mean-decay)*dx;
+      this.trendY = point.y + decay*(this.trendY-previous.y) + moment*(this.y-previous.y) - (2*mean-decay)*dy;
+      this.x = point.x + decay*(this.x-previous.x) - mean*dx;
+      this.y = point.y + decay*(this.y-previous.y) - mean*dy;
+    } else {
+      this.x += (point.x - this.x) * weight;
+      this.y += (point.y - this.y) * weight;
+      this.trendX += (this.x - this.trendX) * weight;
+      this.trendY += (this.y - this.trendY) * weight;
+    }
+    // Full trend compensation can amplify a modest tremor at low strength.
+    // Back it off when travel reverses, less so on long smoothing windows.
+    const shake = clamp((this.activity-travelSpeed)*(this.refined ? 26 : 14));
+    const trend = this.refined ? 1 - .6*shake*clamp(1.65-1.35*strength) : 1;
+    let offsetX = (point.x - this.x - trend*(this.x - this.trendX)) * scale;
+    let offsetY = (point.y - this.y - trend*(this.y - this.trendY)) * scale;
     // When the pen stops, keep the estimate from creeping past the contact.
     if (length < .04 && travelSpeed > .025) {
       const ux = this.vx / travelSpeed, uy = this.vy / travelSpeed;
@@ -94,9 +121,10 @@ export class FreehandPath {
       const alignment=travelSpeed/Math.max(.001,this.activity);
       // Permit stronger smoothing across the path than along it. Catch up
       // gently on a clean approach, never extrapolate beyond a contact.
-      if(alignment>.8&&travelSpeed>.035){
+      if(alignment>.8&&travelSpeed>(this.refined ? .005 : .035)){
         const ux=this.vx/travelSpeed,uy=this.vy/travelSpeed;
-        const advance=(offsetX*ux+offsetY*uy)*clamp((alignment-.8)*4)*(.5+.5*pace);
+        const advance=this.refined ? (offsetX*ux+offsetY*uy)*clamp((alignment-.94)*18)
+          : (offsetX*ux+offsetY*uy)*clamp((alignment-.8)*4)*(.5+.5*pace);
         offsetX-=advance*ux;offsetY-=advance*uy;
       }
       bound=Math.min(bound,.42+this.runLength*.47);
@@ -108,17 +136,40 @@ export class FreehandPath {
     if (this.recent) {
       const history = this.recent;
       history.push({x,y,t:point.t});
-      while (history.length > 7 || history[0].t < point.t - 56) history.shift();
-      const amount = clamp((strength-.7)/.3) ** 2 * clamp((this.activity-travelSpeed)*14) * (1-pace);
+      while (history.length > (this.refined ? 24 : 7) || history[0].t < point.t - 56) history.shift();
+      const amount = clamp((strength-.7)/.3) ** 2 * shake * (1-pace);
       if (amount && history.length > 1) {
         let ax = 0, ay = 0;
         for (const p of history) { ax += p.x-x; ay += p.y-y; }
+        if (this.refined) {
+          // Smooth primarily across the path, removing most of the additional
+          // delay in its travel direction. Fade out near a stationary point.
+          const tx = this.x-this.trendX, ty = this.y-this.trendY;
+          const along = .7*(ax*tx+ay*ty) / Math.max(tx*tx+ty*ty, 2/(scale*scale));
+          ax -= along*tx;
+          ay -= along*ty;
+        }
         const gain = Math.min(amount / history.length, 4 / (scale * Math.max(1e-9,Math.hypot(ax,ay))));
         const nx = x+ax*gain, ny = y+ay*gain;
         if (Math.hypot(nx-point.x,ny-point.y)*scale <= (this.studio?bound:9)) return {...point,x:nx,y:ny};
       }
     }
     return {...point,x,y};
+  }
+
+  // Some short marks produce down/up only. Treat a nearby release as a
+  // position, never as pressure. Reject a stale, reversed or jumping lift.
+  // All bounds are in display pixels so zoom cannot change this decision.
+  endpoint(before, contact, release) {
+    if (!release || release.t < contact.t || release.t - contact.t > 80) return contact;
+    const dx = release.x - contact.x, dy = release.y - contact.y;
+    const length = Math.hypot(dx, dy), pixels = length * this.scale;
+    if (pixels < .65 || pixels > 16) return contact;
+    if (!before) return release;
+    const ax = contact.x - before.x, ay = contact.y - before.y;
+    const approach = Math.hypot(ax, ay);
+    if (approach * this.scale < .1 || ax*dx + ay*dy < .5*approach*length) return contact;
+    return release;
   }
 
   // Estimate the local curve from the two latest observed chords. The curve

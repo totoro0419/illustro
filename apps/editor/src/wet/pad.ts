@@ -102,7 +102,8 @@ export function installWetPad(host:HTMLElement,api:{settings:()=>WetSettings|und
     if(!preset)throw Error('試すブラシを選んでください。');
     const builder=new CanonicalBuilder({...preset,size:sizeBrush.valueAsNumber,
       color:settings.color.map(value=>value/255) as [number,number,number]},[731,401],0,
-      {...api.context(),freehandStabilizationScale:1,forceFadeGeometry:'adaptive-v1'});
+      {...api.context(),freehandStabilizationScale:1,forceFadeGeometry:'adaptive-v1',
+      strongFreehand:true,distanceCorrection:true,studioInput:true,stabilizationGeometry:'freehand-v2'});
     for(const point of trace)builder.accept(point);
     builder.finish();
     return cpuReference(builder.record(),canvas.width,canvas.height,source.data);

@@ -3,7 +3,7 @@ import {makeDab,curve} from '@legacy/dynamics';
 import {validatePreset} from '@legacy/record';
 import {coverage} from '@legacy/coverage';
 import {FreehandPath} from '@rt/freehand';
-import {FOUNDATION,compilePreset,foundationDabs,strandProfile,textureFactor,interpolateAngle} from '@rt/foundation';
+import {FOUNDATION,compilePreset,evaluateDynamics,foundationDabs,strandProfile,textureFactor,interpolateAngle} from '@rt/foundation';
 
 export const VERSION='illustro-rt-2.5';
 export const STRIDE=24;
@@ -31,6 +31,10 @@ export class Stabilizer {
   }
   if(this.p.__foundation)q.p=q.valid&1?curve(this.p.__foundation.preset.pressure.deviceCurve,q.p):this.p.__foundation.preset.pressure.fallback;q.p=curve(this.p.pressureCurve,q.p);
   if(this.last&&q.t<this.last.t)throw Error('out-of-order input');
+  // A change of pressure or tilt in place must not advance the position
+  // smoother or make the next real motion lose its incoming direction.
+  if(this.path?.refined&&this.last&&q.x===this.last.x&&q.y===this.last.y&&q.t-this.last.t<=100)
+   return this.applyPressure(q,{...q,x:this.output.x,y:this.output.y});
   if(this.path)return this.applyPressure(q,this.path.position(q,this.last));
   const dx=q.x-(this.last?.x??q.x),dy=q.y-(this.last?.y??q.y),len=Math.hypot(dx,dy);
   const dir=len>0?[dx/len,dy/len]:this.direction;
@@ -191,7 +195,8 @@ function releasePosition(e,c,totalDistance,totalTime){return e.unit==='time'?Mat
 function releaseScale(e,c,totalDistance,totalTime){const v=e.length?releasePosition(e,c,totalDistance,totalTime)/e.length:1;return e.minimum+(1-e.minimum)*curve(e.curve,clamp(v));}
 function releaseReady(e,c,totalDistance,totalTime){if(!e)return true;return releasePosition(e,c,totalDistance,totalTime)>=e.length;}
 function finalizeFoundationCommands(commands,start,p,totalDistance,totalTime){
- const release=commands.length>1?releaseEnvelope(p):null,out=[];
+ const dot=totalDistance===0&&p.__foundation.context.stabilizationGeometry==='freehand-v2'&&p.__foundation.solid;
+ const release=!dot&&commands.length>1?releaseEnvelope(p):null,out=[];
  const e=release?.sampling==='adaptive'?{...release,length:Math.min(release.length,totalDistance*.56)}:release;
  let previous=start>0?commands[start-1][2]:null;for(let i=start;i<commands.length;i++){const c=commands[i].slice();if(e){let desired=c[2]*releaseScale(e,c,totalDistance,totalTime);if(previous!==null){const travel=Math.max(0,c[21]-commands[i-1][21]);desired=limitFoundationDiameter(p,desired,previous/2,travel);c[18]=previous/2;}else c[18]=desired/2;c[2]=desired;previous=desired;}else{c[2]*=taper(p,c[21],totalDistance,true);c[18]*=taper(p,c[22],totalDistance,true);}out.push(c);}return out;}
 export class CanonicalBuilder {
@@ -204,7 +209,7 @@ export class CanonicalBuilder {
   if(!Array.isArray(seed)||seed.length!==2||seed.some(x=>!Number.isInteger(x)||x<0||x>0xffffffff))throw Error('invalid seed');
   this.p=structuredClone(p);this.seed=[...seed];this.fast=fast;
   this.path=this.foundation&&context.freehandStabilizationScale!==undefined
-    ?new FreehandPath(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode,context.strongFreehand,context.distanceCorrection,context.studioInput):null;
+    ?new FreehandPath(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode,context.strongFreehand,context.distanceCorrection,context.studioInput,context.stabilizationGeometry==='freehand-v2'):null;
   this.filter=new Stabilizer(p,fast,!!this.foundation&&context.stabilizationGeometry==='adaptive-v2',this.path);
   this.raw=[];this.geometry=[];this.commands=[];this.distance=0;this.index=0;this.carry=0;this.finished=false;this.published=0;
   this.strands=p.__foundation?.strandSweep?strandProfile(p,this.seed):null;
@@ -261,13 +266,15 @@ export class CanonicalBuilder {
   return;
  }
  if(this.solid||this.sweep){
-  if(this.adaptiveRelease&&len>3){
+  const shortStart=this.path?.refined&&this.solid&&!this.distance&&len>.5&&this.adaptiveRelease;
+  if(this.adaptiveRelease&&(len>3||shortStart)){
    // A sparse move can span both tapers. Keep the body full-width by
    // evaluating only a handful of controls near the two affected ends.
    const {start,end}=this.p.__foundation.preset.taper.size;
    const segmentStart=a,origin=this.distance,entry=start.mode==='ramp'?start.length-origin:0;
    const cuts=[];
    if(entry>0&&entry<len)cuts.push(entry);
+   if(shortStart&&end.length&&len<=end.length*.5)cuts.push(len*.44);
    if(end.length>0&&len>end.length*.5){
     if(end.length<len)cuts.push(len-end.length);
     cuts.push(len-Math.min(len,end.length)*.5);
@@ -349,9 +356,36 @@ export class CanonicalBuilder {
   if(cursorOnly&&!finish){this.published=n;return [];}
   if(this.foundation&&finish&&e){const out=finalizeFoundationCommands(this.commands,this.published,this.p,this.distance,endTime);this.published=n;return wrapCommands(out,this.context.wrapDimensions);}const out=[];for(;this.published<n;this.published++){const c=this.commands[this.published].slice();c[2]*=taper(this.p,c[21],this.distance,finish);c[18]*=taper(this.p,c[22],this.distance,finish);out.push(c);}return wrapCommands(out,this.context.wrapDimensions);}
  release(s){normalize(s);if(s.predicted||s.origin==='predicted')throw Error('prediction cannot be canonical');if(s.t<(this.raw.at(-1)?.t??0))throw Error('out-of-order release');this.releaseInput={...s,phase:'release'};}
+ finishFreehand(){
+  const previous=this.geometry.at(-1);
+  if(!previous)return;
+  const end=this.path.endpoint(this.raw.at(-2),this.raw.at(-1),this.releaseInput);
+  const dx=end.x-previous.x,dy=end.y-previous.y,travel=Math.hypot(dx,dy);
+  if(travel*this.path.scale>.01){
+   // Only the terminal segment is new. Do not modify published samples,
+   // or let pressure=0 on pointerup collapse the tip a second time.
+   const q={...previous,x:end.x,y:end.y,t:end.t,distance:this.distance+travel,elapsed:end.t-this.start,
+    velocity:travel*1000/Math.max(1,end.t-previous.t),direction:Math.atan2(dy,dx)};
+   this.geometry.push(q);
+   this.emitSegment(previous,q);
+  }
+  const taper=this.p.__foundation.preset.taper.size;
+  const tapSpan=Math.min(1.5,taper.start.length,taper.end.length);
+  if(this.distance<tapSpan&&this.solid&&this.adaptiveRelease&&!this.published&&taper.start.mode==='ramp'){
+   // An isolated tap has no length for either ramp. Use the actual calibrated
+   // pressure, including pressure-only samples, as on the brush cursor.
+   for(let i=0;i<this.commands.length&&this.commands[i][21]===0;i++){
+    const c=this.commands[i],q=this.geometry[i];
+    const width=evaluateDynamics(q,this.p,i,this.seed,0,0,0,q.elapsed,false).size;
+    c[2]+=(width-c[2])*(1-this.distance/tapSpan);
+    c[18]=c[23]=c[2]/2;
+   }
+  }
+ }
  finish(){
   if(this.finished)throw Error('closed');
-  if(this.filter.adaptive&&(this.solid||this.sweep||this.strands)&&this.p.stabilization>0&&this.geometry.length>1){
+  if(this.path?.refined)this.finishFreehand();
+  else if(this.filter.adaptive&&(this.solid||this.sweep||this.strands)&&this.p.stabilization>0&&this.geometry.length>1){
    const previous=this.geometry.at(-1),raw=this.raw.at(-1),release=this.releaseInput;
    const end=release&&Math.hypot(release.x-raw.x,release.y-raw.y)<=16?release:raw;
    const travel=Math.hypot(end.x-previous.x,end.y-previous.y);

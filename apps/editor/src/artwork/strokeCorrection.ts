@@ -36,9 +36,12 @@ export function correctionGeometry(points:readonly ArtPoint[],shape:CandidateSha
 }
 
 function fit(record:StrokeRecord,shape:CandidateShape,width:number,angle:number,scale:number):EditablePath{
-  const first=record.raw[0]!;
+  // A very short mark may have a down contact and a release but no move.
+  const contacts=record.version===3&&record.context.stabilizationGeometry==='freehand-v2'&&record.raw.length===1&&record.geometry.length>1
+    ?record.geometry:record.raw;
+  const first=contacts[0]!;
   let minX=first.x,maxX=first.x,minY=first.y,maxY=first.y;
-  for(const {x,y} of record.raw){
+  for(const {x,y} of contacts){
     minX=Math.min(x,minX);maxX=Math.max(x,maxX);minY=Math.min(y,minY);maxY=Math.max(y,maxY);
   }
   const cx=(minX+maxX)/2,cy=(minY+maxY)/2;
@@ -47,7 +50,7 @@ function fit(record:StrokeRecord,shape:CandidateShape,width:number,angle:number,
     const u=(x-cx)*scale,v=(y-cy)*scale,a=angle*Math.PI/180;
     return {x:cx+u*Math.cos(a)-v*Math.sin(a),y:cy+u*Math.sin(a)+v*Math.cos(a)};
   };
-  const points=correctionGeometry(record.raw,shape);
+  const points=correctionGeometry(contacts,shape);
   const result:EditablePath['shape']='polyline';
   return validateEditableArtwork({kind:'path',shape:result,points:points.map(rotate),closed:shape!=='polyline',
     stroke,fill:null,width,opacity:record.preset.opacity}) as EditablePath;

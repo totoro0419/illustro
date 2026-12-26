@@ -16,7 +16,9 @@ export function restyleStroke(record:StrokeRecord,color:RGB|null,opacity:number|
 }
 
 export function lineGuide(record:StrokeRecord):ArtworkGuide{
- const first=record.raw[0]!,end=record.raw.at(-1)!;
+ const first=record.raw[0]!;
+ const end=record.version===3&&record.context.stabilizationGeometry==='freehand-v2'
+   ?record.geometry.at(-1)!:record.raw.at(-1)!;
  const dx=end.x-first.x,dy=end.y-first.y;
  if(Math.hypot(dx,dy)<1)throw Error('始点と終点の離れた線を選んでください。');
  return {id:crypto.randomUUID(),kind:'straight',name:'一筆の定規',origin:{x:first.x,y:first.y},

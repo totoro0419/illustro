@@ -264,7 +264,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       const builder=new CanonicalBuilder({...p,size,color:[.15,.18,.26]},[371,552],0,{
         forceFadeGeometry:'adaptive-v1',studioInput:check.checked&&trial[0]?.pointerType!=='pen'?'speed':true,
         ...(p.stabilization.scope==='common'?{commonStabilization:{...p.stabilization,constant:common()}}:{}),
-        deviceCurve:[[0,0],[.5,midpoint],[1,1]],freehandStabilizationScale:1,strongFreehand:true,distanceCorrection:true});
+        deviceCurve:[[0,0],[.5,midpoint],[1,1]],freehandStabilizationScale:1,strongFreehand:true,distanceCorrection:true,stabilizationGeometry:'freehand-v2'});
       if(trial.length)for(const point of trial){
         if(point.pointerType==='pen')builder.accept(point);
         else{const {pressure,...position}=point;builder.accept(position);}

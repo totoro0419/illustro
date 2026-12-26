@@ -7,7 +7,7 @@ const width=116,height=36;
 function renderPreview(preset:FoundationPreset){
   if(wetPresets.some(w=>w.id===preset.id))return wetPreview(preset.id,width,height);
   const sample={...preset,size:Math.min(23,Math.max(2,preset.size)),color:[.15,.18,.26] as [number,number,number]};
-  const builder=new CanonicalBuilder(sample,[371,552],0,{forceFadeGeometry:'adaptive-v1',studioInput:true,freehandStabilizationScale:1,strongFreehand:true,distanceCorrection:true});
+  const builder=new CanonicalBuilder(sample,[371,552],0,{forceFadeGeometry:'adaptive-v1',studioInput:true,freehandStabilizationScale:1,strongFreehand:true,distanceCorrection:true,stabilizationGeometry:'freehand-v2'});
   for(let i=0;i<=22;i++){
     const k=i/22;
     builder.accept({x:7+102*k,y:18+6*Math.sin(k*Math.PI*2),t:i*9,pressure:.18+Math.sin(k*Math.PI)*.76,pointerType:'pen'});
