@@ -27,3 +27,5 @@
 [Procreateの線幅メモリー](https://help.procreate.com/procreate/handbook/5.3/brushes/paint-smudge-erase) から、同じ値を繰り返し使う場面に注目した。Illustroでは事前登録を省き、細線と太線の往復に絞った。[Adobe Spectrumのアクション群](https://spectrum.adobe.com/web/rsp/components/action-group) のように、整列だけで関係が伝わる箇所では常時ボタンを囲わず、選択状態を面と下線で示す。
 
 `node scripts/adaptive-workspace/studio-instruments.mjs <ビルド済みのURL>` で、パネル移動、選択中の高さ、スライダーの位置と往復、数値パッドの単位、スマホでの選択から再描画、再タップを確認する。実機のペンや指の感覚、通常速度のアニメーション途中の入力タイミングは別途確認が必要。
+
+追試では `ADAPTIVE_MOTION=1` を指定した。画面回転で閉じかけたシートを試験が再度閉じようとしたため、回転時だけレイアウトが安定してから開閉を判定するよう修正。通常アニメーションでも異なるブラシの選択、次の描画、同じブラシの詳細を確認。実機の同時押しや閉じる途中の全タイミングを保証するものではない。

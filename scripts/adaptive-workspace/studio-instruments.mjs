@@ -6,7 +6,7 @@ const base=new URL(process.argv[2]);base.hash='home';
 const browser=await chromium.launch({executablePath:process.env.HANDOFF_CHROMIUM,
   args:['--enable-unsafe-swiftshader','--disable-gpu','--disable-dev-shm-usage']});
 try{
-  const page=await browser.newPage({viewport:{width:1280,height:800},hasTouch:true,locale:'ja-JP',reducedMotion:'reduce'});
+  const page=await browser.newPage({viewport:{width:1280,height:800},hasTouch:true,locale:'ja-JP',reducedMotion:process.env.ADAPTIVE_MOTION==='1'?'no-preference':'reduce'});
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   const find=s=>page.locator(s),click=s=>find(s).click();
@@ -41,6 +41,12 @@ try{
 
   for(const [width,height] of [[1280,800],[820,1180],[390,844],[844,390],[320,690]]){
     await page.setViewportSize({width,height});
+    // A responsive layout may close the previous sheet during rotation.
+    // Let that transition finish before deciding if it needs closing manually.
+    await page.evaluate(async()=>{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      await Promise.allSettled(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a=>a.finished));
+    });
     if(await page.isVisible('#rightDock.open #sheetClose'))await click('#sheetClose');
     for(const [row,slider,field] of [['.drawing-size','#size','#sizeNumber'],['.drawing-opacity','#brushOpacity','#brushOpacityNumber']]){
       const saved=await find(field).inputValue(),before=await find(slider).boundingBox();
