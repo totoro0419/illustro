@@ -32,8 +32,13 @@ try{
  await click('studioLayerTarget');await click('addLayerPage');
  await p.waitForFunction(id=>document.querySelector('#canvas').dataset.selectedLayerId!==id,first);
  await click('sheetClose');const second=await layer();assert(second);
- await click('studioColor');await p.fill('#colorHex','#cb4477');await p.locator('#colorHex').press('Enter');await p.locator('#colorHex').blur();
+ await click('studioColor');
+ await p.fill('#colorHex','#000000');await p.locator('#colorHex').press('Enter');await p.locator('#colorHex').blur();
+ const ramp=()=>p.locator('#colorSlider0').evaluate(el=>el.style.getPropertyValue('--channel-ramp'));
+ const guide=await ramp();assert(guide.includes('#ff0')&&guide.includes('#00f'));
+ await p.fill('#colorHex','#cb4477');await p.locator('#colorHex').press('Enter');await p.locator('#colorHex').blur();
  await click('sheetClose');
+ assert.equal(await ramp(),guide);
  const old=await p.getAttribute('#handSwapColor','data-hex');assert(old);
  await click('handSwapColor');assert.equal((await p.getAttribute('#handSwapColor','data-hex')).toLowerCase(),'#cb4477');
  await click('handSwapColor');assert.equal(await p.getAttribute('#handSwapColor','data-hex'),old);

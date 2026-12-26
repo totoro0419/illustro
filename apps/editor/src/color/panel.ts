@@ -355,6 +355,9 @@ hexField=id<HTMLInputElement>('colorHex'),
    const row=document.createElement('div');row.className='color-value-row';
    row.innerHTML='<label for="colorSlider'+i+'">'+label+'</label><input type="range" id="colorSlider'+i+'" min="0" max="'+max+'" step="0.1" data-unit="'+(model==='RGB'?'':i===0?'°':'%')+'" aria-label="'+label+'のスライダー"><input type="number" id="colorNumber'+i+'" min="0" max="'+max+'" step="0.1" aria-label="'+label+'の数値">';
    channels.append(row);const slider=id<HTMLInputElement>('colorSlider'+i),number=id<HTMLInputElement>('colorNumber'+i);
+   // Hue is a direction on the wheel even when the current color is gray.
+   // Draw the guide once. The actual saturation and value are unchanged.
+   if(i===0&&model!=='RGB')slider.style.setProperty('--channel-ramp','linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)');
    slider.onpointerdown=()=>state.begin();slider.oninput=()=>{state.begin();previewValue(i,Number(slider.value));};
    slider.onchange=()=>state.commit();slider.onpointercancel=()=>state.cancel();
    number.onfocus=()=>{channelEditing=true;state.begin();};
@@ -373,12 +376,14 @@ hexField=id<HTMLInputElement>('colorHex'),
  }
  function updateChannels(){const v=values();v.forEach((n,i)=>{const s=document.getElementById('colorSlider'+i) as HTMLInputElement|null,f=document.getElementById('colorNumber'+i) as HTMLInputElement|null;if(s){
     s.value=String(n);
-    const stops=(i===0&&model!=='RGB')?6:2;
-    const colors=Array.from({length:stops+1},(_,j)=>{
-      const a=[...v];a[i]=j/stops*channelDef()[i]![2];
-      return hex(model==='RGB'?rgb(a[0]!/255,a[1]!/255,a[2]!/255):model==='HSL'?hslToRgb(a[0]!,a[1]!/100,a[2]!/100):hsvToRgb(a[0]!,a[1]!/100,a[2]!/100));
-    });
-    s.style.setProperty('--channel-ramp','linear-gradient(to right,'+colors.join(',')+')');
+    if(i!==0||model==='RGB'){
+      const colors=[0,.5,1].map(fraction=>{
+        const a=[...v];a[i]=fraction*channelDef()[i]![2];
+        return hex(model==='RGB'?rgb(a[0]!/255,a[1]!/255,a[2]!/255):model==='HSL'?hslToRgb(a[0]!,a[1]!/100,a[2]!/100):hsvToRgb(a[0]!,a[1]!/100,a[2]!/100));
+      });
+      const ramp='linear-gradient(to right,'+colors.join(',')+')';
+      if(s.style.getPropertyValue('--channel-ramp')!==ramp)s.style.setProperty('--channel-ramp',ramp);
+    }
   }if(f&&document.activeElement!==f)f.value=String(Math.round(n*10)/10);});}
  // HSB/RGB/HSL values are directly visible below the diamond.
  const list=id<HTMLElement>('colorPaletteList'),manager=id<HTMLElement>('colorPaletteManageList'),history=id<HTMLElement>('colorHistoryList'),selector=id<HTMLSelectElement>('colorPaletteSelect');
