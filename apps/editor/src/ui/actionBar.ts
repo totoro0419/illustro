@@ -108,7 +108,7 @@ export function installActionBar(shell:ShellControl,api:{
  const samples=el('colorEyedropperOptions') as HTMLDialogElement;
  samples.querySelector('.color-detail-inner')!.prepend(button('配色を拾う','eyedropper',()=>{samples.close();api.run('trail');}));
  const pick=button('絵から層を選ぶ','pick',()=>api.run('pick'));pick.id='studioPick';
- const stroke=button('この一筆','brush',()=>api.run('stroke'));stroke.id='studioStroke';
+ const stroke=button('この一筆','editStroke',()=>api.run('stroke'));stroke.id='studioStroke';
  const color=button('色','color',()=>shell.openBox('colorBox'));
  color.querySelector('svg')?.replaceWith(Object.assign(document.createElement('i'),{className:'current-color'}));
  const panels=button('パネル一覧','workspace',()=>el('workspaceToggle').click());panels.id='studioPanels';

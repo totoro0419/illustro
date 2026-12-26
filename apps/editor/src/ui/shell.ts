@@ -90,10 +90,10 @@ export function shellMarkup(qa=false,qaContent=''):string{
     ['workspaceEffects', 'effects', '補正・効果', 'effectsBox'],
     ['workspaceNavigator', 'zoom', '表示', 'navigatorBox'],
     ['workspaceHistory', 'history', '履歴', 'historyBox'],
-    ['workspaceInspector','selection','選んでいる対象','inspectorBox'],
+    ['workspaceInspector','inspect','選んでいる対象','inspectorBox'],
     ['workspaceReference','reference','参考資料','referenceBox'],
-    ['workspaceAssets','all','素材','assetsBox'],
-    ['workspaceAutomation','group','操作セット','automationBox'],
+    ['workspaceAssets','assets','素材','assetsBox'],
+    ['workspaceAutomation','automation','操作セット','automationBox'],
     ['workspaceDocument','document','作品','documentBox'],
     ['workspaceLayout','workspace','作業画面','workspaceBox'],
   ] as const;
@@ -130,9 +130,9 @@ export function shellMarkup(qa=false,qaContent=''):string{
   '<div id="rightDock" class="right-dock"><nav class="workspace-tabs" aria-label="作業パネルへの移動">'+
     '<button id="close" type="button" aria-label="作業パネルを折りたたむ" aria-expanded="true" aria-controls="workspace">'+icon('workspace')+'</button><div class="workspace-tab-scroll">'+tabs+'</div>'+
     '<div class="workspace-paint-tabs">'+
-    '<button id="brushPage" type="button" aria-label="ブラシを選ぶ" title="ブラシを選ぶ" aria-expanded="false" aria-controls="brushBoxBody">'+icon('presets')+'</button>'+
-    '<button id="colorPage" type="button" aria-expanded="false" aria-controls="colorBoxBody" aria-label="色を選ぶ" title="色を選ぶ"><i class="current-color" aria-hidden="true"></i></button>'+
-    '<button id="workspaceLayers" type="button" aria-label="レイヤー" title="レイヤー" aria-controls="layerPage" aria-pressed="false">'+icon('layers')+'</button></div></nav>'+
+    '<button id="brushPage" data-caption="ブラシ" type="button" aria-label="ブラシを選ぶ" title="ブラシを選ぶ" aria-expanded="false" aria-controls="brushBoxBody">'+icon('presets')+'</button>'+
+    '<button id="colorPage" data-caption="色" type="button" aria-expanded="false" aria-controls="colorBoxBody" aria-label="色を選ぶ" title="色を選ぶ"><i class="current-color" aria-hidden="true"></i></button>'+
+    '<button id="workspaceLayers" data-caption="レイヤー" type="button" aria-label="レイヤー" title="レイヤー" aria-controls="layerPage" aria-pressed="false">'+icon('layers')+'</button></div></nav>'+
     '<aside id="workspace" aria-label="作業パネル"><div id="boxStack" class="box-stack">'+boxes()+'</div></aside>'+
   '<section id="layerPage" class="layer-page" role="region" aria-label="レイヤーの一覧と操作" hidden><div class="layer-page-head"><h2>レイヤー</h2><div class="layer-toolbar"><button id="addLayerPage" type="button" aria-label="レイヤーを追加" title="レイヤーを追加" disabled>'+icon('plus')+'</button><button id="layerSettingsTrigger" type="button" aria-label="レイヤーの操作" title="レイヤーの操作" popovertarget="layerActionsMenu">'+icon('more')+'</button><button id="closeLayerPage" type="button" aria-label="レイヤー画面を閉じる" title="レイヤー画面を閉じる">'+icon('close')+'</button></div></div>'+
     '<div id="layerPageList" class="layer-list layer-page-list" role="group" aria-label="レイヤー一覧"></div>'+

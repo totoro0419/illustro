@@ -66,12 +66,12 @@ body.studio #app>.drawing-controls #studioStroke span{display:none}
  #app #toolExtras:not([hidden]){display:contents}
  #app #toolExtras button{font-size:11px}
  body.studio.workspace-sheet:not(.illustro-focus-mode) #app #rightDock.open{
-   inset:auto 0 var(--hand);width:100%!important;max-width:none!important;height:min(59dvh,580px);max-height:calc(100dvh - var(--top) - var(--hand));padding-top:24px;box-sizing:border-box;z-index:16
+   inset:auto 0 var(--hand);width:100%!important;max-width:none!important;height:min(59dvh,580px);max-height:calc(100dvh - var(--top) - var(--hand));padding-top:44px;box-sizing:border-box;z-index:16
  }
  body.studio #app #rightDock.open.tallSheet{height:calc(100dvh - var(--top) - var(--hand))!important}
  body.studio #app #rightDock.open>.workspace-tabs{display:none!important}
 
- #app #rightDock.open #sheetGrip{position:absolute;display:flex;align-items:center;justify-content:center;inset:0 0 auto;height:24px;min-height:0;width:100%;border:0;background:transparent;touch-action:none;padding:0}
+ #app #rightDock.open #sheetGrip{position:absolute;display:flex;align-items:center;justify-content:center;inset:0 56px auto;height:44px;min-height:0;width:auto;border:0;background:transparent;touch-action:none;padding:0}
  #sheetGrip::before{content:"";width:44px;height:4px;border-radius:2px;background:var(--a-subtle);opacity:.6}
 }
 @media(max-height:500px) and (min-width:560px){
@@ -85,9 +85,7 @@ body.studio #app>.drawing-controls #studioStroke span{display:none}
 }
 #sheetClose{display:none}
 @media(max-width:679px),(max-height:500px){
- body.studio.workspace-sheet #app #rightDock.open{padding-top:44px}
  body.studio #app #rightDock.open #closeLayerPage{display:none}
- #app #rightDock.open #sheetGrip{height:44px;inset-inline:56px;width:auto}
  #app #rightDock.open #sheetClose{display:grid;place-items:center;position:absolute;top:0;right:12px;width:44px;height:44px;min-height:0;border:none;background:transparent;box-shadow:none;color:var(--a-text)}
  body.studio #app #toolShelf.revealed :is(#toolExtras button,#allFeatures){background:none;box-shadow:none;border:0;border-radius:0}
  body.studio #app>.drawing-controls :is(.drawing-size,.drawing-opacity){gap:0;align-content:center}
@@ -136,7 +134,8 @@ body.studio #app #colorBoxBody .color-workbench{grid-template-columns:166px minm
 body.studio #app #colorBoxBody .color-current{display:flex;align-items:center;gap:0}
 body.studio #app #colorBoxBody .color-current button{flex:none;min-width:0;width:38px;height:38px;min-height:38px;padding:0;border:1px solid var(--a-border);border-radius:50%;box-shadow:none}
 body.studio #app #colorBoxBody #samplePaint{border:0;background:none;color:var(--a-text);display:grid;place-items:center}
-body.studio #app #colorBoxBody #previousPaint{position:relative;width:32px;height:32px;min-height:32px;margin:0 2px 0 18px}
+body.studio #app #colorBoxBody #previousPaint{position:relative;width:30px;height:30px;min-height:30px;border-radius:5px;margin:0 2px 0 23px}
+body.studio #app #colorBoxBody #previousPaint .paint-swap{width:22px;font-size:16px}
 body.studio #app #colorBoxBody .paint-swap{position:absolute;right:100%;top:50%;transform:translateY(-50%);display:grid;align-items:center;height:44px;color:var(--a-text)}
 body.studio #app #colorBoxBody #colorAdvanced{background:none;border:0;color:var(--a-text);display:grid;place-items:center}
 body.studio #app #colorBoxBody .paint-color-values{display:grid;grid-template-columns:minmax(0,1fr) 86px;align-items:center;gap:2px}
@@ -202,16 +201,16 @@ body.studio #app #rightDock [data-owner-panel="brushBox"] .workspace-details-bod
 body.studio #app #rightDock .workspace-details-body .showSub>:not(#brushEditorAdvanced),
 body.studio #app #rightDock [data-owner-panel="brushBox"] .workspace-details-body [hidden]{display:none!important}
 body.studio #app #brushBoxBody .brush-catalog{
- display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-auto-rows:52px;align-content:start;flex:1;min-height:50px;max-height:none;overflow-y:auto;gap:0;scrollbar-width:thin
+ display:grid;grid-template-columns:minmax(0,1fr) 44px;align-content:start;flex:1;min-height:50px;max-height:none;overflow-y:auto;gap:0;scrollbar-width:thin
 }
 body.studio #app #brushBoxBody .brush-catalog button{
- display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);align-items:center;gap:6px;min-width:0;padding:0 0 0 8px;border:0;background:none;box-shadow:none;border-radius:0;font-size:12px;text-align:left
+ display:grid;grid-template-columns:min(49%,126px) minmax(0,1fr);align-items:center;gap:10px;min-width:0;padding:0 0 0 8px;border:0;background:none;box-shadow:none;border-radius:0;font-size:12px;text-align:left
 }
 body.studio #app #brushBoxBody .brush-catalog [data-brush-id][aria-pressed=true]{box-shadow:inset 2px 0 var(--a-accent);background:var(--a-accent-soft);color:var(--a-focus)}
 body.studio #app #brushBoxBody .brush-catalog .presetStar{display:grid;grid-template-columns:1fr;place-items:center;padding:0;color:var(--a-subtle)}
-#app .presetStar svg{width:19px;height:19px}
+#app .presetStar svg{width:17px;height:17px}
 #app .presetStar[aria-pressed=true] svg{fill:var(--a-focus);color:var(--a-focus)}
-body.studio #app #brushBoxBody .brush-catalog .brush-catalog-sample{width:100%;background:transparent;display:block}
+body.studio #app #brushBoxBody .brush-catalog .brush-catalog-sample{width:100%;background:transparent;display:block;order:-1}
 body.studio #app #brushBoxBody .brush-catalog canvas{width:100%;display:block;height:36px}
 @media(prefers-color-scheme:dark){
  #app :is(#brushBoxBody canvas,.liveStroke){filter:invert(1)}
@@ -225,10 +224,6 @@ body.studio #app #layerPage .workspace-range:has(#layerOpacity) .workspace-range
 body.studio #app #layerPage .workspace-range:has(#layerOpacity) .workspace-range-value{order:2;flex:none;font-variant-numeric:tabular-nums}
 body.studio #app #layerPage #layerOpacity{flex:1;min-width:0;height:40px;margin:0}
 body.studio #app #layerPage #layerOpacityValue{display:none}
-body.studio #app .drawing-opacity input[type=range]{--drawing-track:linear-gradient(90deg,transparent,var(--a-text)),repeating-conic-gradient(#aaa 0 25%,#fff 0 50%) 0 0/6px 6px}
-body.studio #app .drawing-size input[type=range]{--drawing-track:linear-gradient(100deg,var(--a-border-strong),var(--a-text))}
-body.studio #app :is(.drawing-size,.drawing-opacity) input[type=range]::-webkit-slider-runnable-track{background:var(--drawing-track)}
-body.studio #app :is(.drawing-size,.drawing-opacity) input[type=range]::-moz-range-track{background:var(--drawing-track)}
 
 body.studio #app #rightDock:has(>#pageIndex:not([hidden]))>:is(#workspace,#layerPage,.workspace-details-pane){display:none!important}
 #pageIndex:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-content:start;flex:1;min-width:0;overflow:auto;padding:8px;grid-column:2}
@@ -382,7 +377,12 @@ body.studio #app #documentBoxBody [data-tool-panel=shapes] label:has(.workspace-
 body.studio #app #documentBoxBody [data-tool-panel=shapes] .workspace-choice{width:65%;min-width:0}
 body.studio #app #documentBoxBody .shape-basic label:has(input[type=checkbox]){gap:8px;flex-direction:row-reverse;justify-content:flex-end}
 body.studio #app #documentBoxBody .shape-basic input[type=number]{width:55px;min-height:38px}
-body.studio #app #documentBoxBody input[type=color]{width:52px;min-width:0;height:40px;padding:1px}
+body.studio #app #documentBoxBody input[type=color]{
+ width:52px;min-width:0;height:40px;padding:4px 2px;appearance:none;background:transparent;border:0
+}
+body.studio #app #documentBoxBody input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+body.studio #app #documentBoxBody input[type=color]::-webkit-color-swatch{border:1px solid var(--a-border);border-radius:4px}
+body.studio #app #documentBoxBody input[type=color]::-moz-color-swatch{border:1px solid var(--a-border);border-radius:4px}
 body.studio #app #documentBoxBody .stop-colors{display:flex;gap:6px;align-items:center;overflow-x:auto}
 body.studio #app #documentBoxBody .stop-colors>*{flex:none}
 body.studio #app #documentBoxBody .stop-colors button{order:-1}

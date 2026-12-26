@@ -80,3 +80,12 @@
  #ihFeatureMore{font-size:14px}
  #ihFeatureSummary{font-size:13px}
 }
+
+#ihRecentSize{color:var(--a-focus);font-weight:600}
+#ihRecentSize i{background:var(--a-focus);border-radius:1px}
+.ih-quick-sizes button:active{color:var(--a-focus)}
+@media(hover:hover){.ih-quick-sizes button:hover{color:var(--a-focus);background:var(--a-surface)}}
+@media(max-width:679px) and (min-height:501px){
+ #ihContinue{order:-1;gap:6px}
+ #ihContinue #ihCover{height:clamp(114px,24dvh,210px)}
+}

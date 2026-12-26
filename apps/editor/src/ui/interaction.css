@@ -27,7 +27,6 @@ body.studio #app #rightDock.with-workspace-details .workspace-detail-close{displ
 .historyFallback:empty{display:none}
 .historyFallback{display:flex;position:sticky;top:0;z-index:2;background:var(--a-surface)}
 .historyFallback button{min-height:44px;flex:1}
-body.studio #app .workspace-range:not(:focus-within) :is(.workspace-range-minus,.workspace-range-plus){visibility:hidden}
 body.studio #app .workspace-range .startValue{font-size:12px;min-height:32px;grid-column:1/-1}
 @media(max-width:679px),(max-height:500px){
  body.studio #app #rightDock:has(.tuning){background:transparent;box-shadow:none}
@@ -38,8 +37,6 @@ body.studio #app #rightDock .studioCategories:not([hidden]){display:grid;grid-te
 body.studio #app #rightDock .studioCategories:not([hidden])~.brush-catalog{display:none}
 body.studio #app #rightDock .presetFilters button{flex:1;min-width:36px;padding-inline:4px;font-size:12px;white-space:nowrap}
 body.studio #app #rightDock .presetFilters button:nth-child(4){flex:1.8;overflow:hidden;text-overflow:ellipsis}
-body.studio #app #brushBoxBody .brush-catalog.asGrid{grid-template-columns:1fr 34px 1fr 34px;grid-auto-rows:80px}
-body.studio #app #brushBoxBody .brush-catalog.asGrid button[data-brush-id]{height:76px;display:flex;flex-direction:column;gap:4px;padding:4px}
 body.studio #app #brushBoxBody .brush-catalog canvas{object-fit:contain}
 body.studio #app #brushBoxBody .presetStar[aria-pressed=true] svg{fill:currentColor;color:#bc6920}
 body.studio #app #rightDock #previousBrush{width:auto;max-width:46%;overflow:hidden}
@@ -82,7 +79,6 @@ body.studio #app #rightDock #selectionOperations button{font-size:12px;min-heigh
 body.studio #app #rightDock #selectionOperations button svg{flex:none;width:20px}
 body.studio #app #rightDock #selectionOperations button:not([data-mode])::after{content:"選択外を暗く"}
 body.studio #app #layerPage #layerBlendMode{flex:1;width:auto;max-width:none;justify-content:flex-start;font-weight:600;text-align:left}
-body.studio #app #layerPage #layerBlendMode::after{content:" ⌄"}
 body.studio .blendChoices button{min-height:48px}
 body.studio .blendChoices canvas{width:52px;height:30px;object-fit:contain}
 body.studio #app #layerPageList .layer-entry{grid-template-columns:38px 48px minmax(0,1fr) 0 auto 38px}
@@ -91,19 +87,19 @@ body.studio #app #layerPageList .layer-entry .layer-grip{grid-column:6;min-heigh
 body.studio #app #layerPageList .layer-visibility{min-height:44px}
 #clipJump{color:#196acf;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #app .effect-library{max-height:48dvh;overflow:auto;overscroll-behavior:contain}
-#app .effect-library h4{margin:12px 6px 4px;font-size:13px;color:#516582}
+#app .effect-library h4{margin:12px 0 4px;padding:7px 8px;background:var(--a-rail);font-size:12px;color:var(--a-subtle)}
 #app .effect-library button{display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:48px;background:transparent;border:0;border-radius:0;gap:12px;text-align:left}
-#app .effect-library button[aria-pressed=true]{background:#eef2ff;color:#394cca}
+#app .effect-library button[aria-pressed=true]{background:var(--a-accent-soft);color:var(--a-focus);font-weight:600}
 #app .effect-library button[aria-pressed=true]::after{content:'✓';margin-left:auto}
 #app .effect-library canvas{width:64px;height:40px;flex:none}
 #app .raster-effects>.c06-clipboard-grid{display:flex;align-items:center;flex-wrap:wrap}
 #app .raster-effects>.c06-clipboard-grid>button:first-child{flex:1}
 #app #draftChoice button:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;opacity:1;background:none;border:0}
-#app .text-apply,#app #strokePage .stroke-edit-actions{position:sticky;bottom:0;background:white;display:flex;gap:6px;z-index:3}
+#app .text-apply,#app #strokePage .stroke-edit-actions{position:sticky;bottom:0;background:var(--a-surface);display:flex;gap:6px;z-index:3}
 #app .text-apply button,#app #strokePage .stroke-edit-actions button{min-height:44px;flex:1;justify-content:center}
 #app #strokePage button.stroke-color-swatch{width:42px;height:42px;min-height:42px;border-radius:50%;border:1px solid #aab7c9}
 #app #strokePage .stroke-color-controls[hidden],#app #strokePage button[hidden]{display:none!important}
-#app #strokePage .stroke-edit-actions button:last-child{flex:2;background:#4457c7;color:white}
+#app #strokePage .stroke-edit-actions button:last-child{flex:2;background:var(--a-focus);color:var(--a-selected-ink)}
 #app #colorPaletteList .color-add-button:only-child{grid-column:1/-1;min-height:46px;display:flex;align-items:center;gap:12px}
 #app #colorPaletteList .color-add-button:only-child::before{content:'';width:26px;height:26px;background:var(--current);border-radius:50%;border:1px solid #d2daed}
 #app #colorBoxBody #recentPaint .color-swatch{border-radius:50%}

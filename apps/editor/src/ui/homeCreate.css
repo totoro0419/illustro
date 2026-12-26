@@ -93,3 +93,19 @@
  #ihNewDialog .ih-background button{min-height:40px;padding:3px}
  #ihBlankForm>.ih-dialog-actions{padding-top:6px}
 }
+
+/* The proof uses the resolved pixel dimensions and never allocates a canvas. */
+#ihPaperProof{display:none}
+#ihNewDialog{border:0;border-radius:7px;box-shadow:0 12px 34px #18243922}
+#ihSizes .ih-size-presets button{background:transparent;border-radius:3px;border:0;border-bottom:2px solid transparent}
+#ihSizes .ih-size-presets button[aria-pressed=true]{background:var(--a-accent-soft);border-bottom-color:var(--a-focus);color:var(--a-focus);box-shadow:none}
+@media(min-width:1000px) and (min-height:580px){
+ #ihNewDialog[open]{width:980px}
+ #ihBlankForm{display:grid;grid-template-columns:minmax(0,1fr) 202px;grid-template-rows:minmax(0,1fr) auto;column-gap:20px}
+ #ihBlankForm>.ih-new-body{grid-area:1 / 1}
+ #ihBlankForm>.ih-dialog-actions{grid-column:1 / -1}
+ #ihPaperProof{display:grid;grid-area:1 / 2;place-items:center;position:relative;background:var(--a-surround)}
+ #ihPaperProof i{background:white;outline:1px solid #75809b55}
+ #ihPaperProof[data-base=transparent] i{background:repeating-conic-gradient(#e0e4ef 0 25%,white 0 50%) 0 / 16px 16px}
+ #ihPaperProof strong{position:absolute;bottom:20px;font-size:13px;font-weight:550;font-variant-numeric:tabular-nums;color:var(--a-text)}
+}

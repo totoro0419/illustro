@@ -27,7 +27,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   }
   const footer=document.createElement('div');footer.className='presetActions';
   const more=action('その他','more');
-  opener.innerHTML=icon('tune')+'設定';opener.title=opener.ariaLabel='ブラシ設定';
+  opener.innerHTML=icon('tune')+'ブラシ設定';opener.title=opener.ariaLabel='ブラシ設定';
   const back=action('前のブラシ','back');back.id='previousBrush';back.hidden=true;back.onclick=previous;
   footer.append(back,opener,more);
   const manage=get('brushFavorite').closest('details')!;

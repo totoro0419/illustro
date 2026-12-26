@@ -92,7 +92,7 @@ const html = [
   '</main>',
   '<dialog id="ihNewDialog" class="ih-new-dialog" aria-labelledby="ihNewTitle"><div class="ih-dialog-content">',
     '<div class="ih-dialog-head"><div><h2 id="ihNewTitle">新しい作品</h2></div><button type="button" id="ihNewClose" class="ih-dialog-close" aria-label="閉じる">'+icon('close')+'</button></div>',
-    '<form id="ihBlankForm" novalidate><div class="ih-new-body"><label class="ih-title-field">作品名<input id="ihNewName" name="name" maxlength="160" value="新しい作品" autocomplete="off"></label><details id="ihCanvasSetup" class="ih-canvas-setup" open><summary hidden>キャンバス <span id="ihSizeSummary">512 × 384 px</span></summary><div id="ihSizes"></div><div class="ih-size-controls">',
+    '<form id="ihBlankForm" novalidate><div id="ihPaperProof" aria-hidden="true"><i></i><strong></strong></div><div class="ih-new-body"><label class="ih-title-field">作品名<input id="ihNewName" name="name" maxlength="160" value="新しい作品" autocomplete="off"></label><details id="ihCanvasSetup" class="ih-canvas-setup" open><summary hidden>キャンバス <span id="ihSizeSummary">512 × 384 px</span></summary><div id="ihSizes"></div><div class="ih-size-controls">',
       '<div class="ih-custom"><div class="ih-dimensions"><label>幅 <span class="ih-unit"></span><input name="width" id="ihNewWidth" type="number" min="1" max="8192" step="1" required value="512" inputmode="decimal"></label><button type="button" aria-label="縦横を入れ替え" id="ihSwap">⇄</button><label>高さ <span class="ih-unit"></span><input name="height" id="ihNewHeight" type="number" min="1" max="8192" step="1" required value="384" inputmode="decimal"></label></div></div><div class="ih-background"><button type="button" id="ihWhite"><i></i>白</button><button type="button" id="ihTransparent"><i></i>透明</button><select hidden aria-label="背景" id="ihNewBackground"><option value="transparent">透明</option><option value="white">白い背景レイヤー</option></select><span id="ihPixelPreview" aria-live="polite"></span></div></div>',
       '<details id="ihAdvanced"><summary>詳細設定</summary><div class="ih-dimensions"><label>単位<select id="ihNewUnit"><option value="px">px（画素）</option><option value="mm">mm（ミリメートル）</option></select></label><label>解像度（DPI）<input id="ihNewDpi" type="number" min="1" max="2400" step="1" value="72" inputmode="numeric"></label></div><label class="ih-name-field"><input type="checkbox" id="ihNewEmptyLayers"> 空のレイヤー構成で始める</label></details><details><summary>作品情報（任意）</summary><label class="ih-name-field">作者<input id="ihNewAuthor" maxlength="160" autocomplete="off"></label><label class="ih-name-field">説明<textarea id="ihNewDescription" maxlength="2000" rows="2"></textarea></label></details><details><summary>テンプレート</summary><label>保存した設定<select id="ihTemplateSelect"><option value="">選択してください</option></select></label><label>新しいテンプレート名<input id="ihTemplateName" maxlength="80" placeholder="例：A4 300DPI"></label><div class="ih-dialog-actions"><button type="button" id="ihTemplateSave" class="ih-quiet-button">設定を保存</button><button type="button" id="ihTemplateDelete" class="ih-quiet-button">選択した設定を削除</button></div></details></details><p id="ihNewError" class="ih-dialog-error" role="status" aria-live="polite"></p></div>',
       '<div class="ih-dialog-actions"><button type="submit" id="ihNewCreate" class="ih-solid-button">作成</button></div>',
@@ -783,6 +783,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const background=()=>el<HTMLSelectElement>('ihNewBackground').value as 'transparent'|'white';
   const author=()=>el<HTMLInputElement>('ihNewAuthor').value.trim();
   const description=()=>el<HTMLTextAreaElement>('ihNewDescription').value.trim();
+  const proof=el('ihPaperProof');
   const sizePreview=()=>{
     for(const label of dialog.querySelectorAll('.ih-unit'))if(label.textContent!==currentUnit)label.textContent=currentUnit;
     try{
@@ -793,13 +794,17 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       ].some(([mm,px])=>Math.abs(mm!*scale-px!)>.0001);
       for(const swatch of dialog.querySelectorAll<HTMLElement>('.ih-background i'))drawShape(swatch,d.width,d.height,32);
       el('ihSizeSummary').textContent=d.width+' × '+d.height+' px';
+      proof.hidden=false;
+      proof.dataset.base=background();
+      drawShape(proof.querySelector('i')!,d.width,d.height,162);
+      proof.querySelector('strong')!.textContent=el('ihSizeSummary').textContent;
       let divisor=d.width,remainder=d.height;
       while(remainder){[divisor,remainder]=[remainder,divisor%remainder];}
       el('ihPixelPreview').textContent=(currentUnit==='mm'?d.width+' × '+d.height+' px · ':'')+d.dpi+' DPI · '+
         d.width/divisor+' : '+d.height/divisor+(rounded?'（端数は最も近い画素に丸めます）':'');
       return d;
     }
-    catch(error){el('ihSizeSummary').textContent='サイズを確認';el('ihPixelPreview').textContent=error instanceof Error?error.message:String(error);return null;}
+    catch(error){proof.hidden=true;el('ihSizeSummary').textContent='サイズを確認';el('ihPixelPreview').textContent=error instanceof Error?error.message:String(error);return null;}
   };
   const prefetchDraft=()=>{
     if(draftTimer!==null){clearTimeout(draftTimer);draftTimer=null;}
@@ -821,6 +826,22 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       .map((v:{width:number;height:number;dpi:number})=>resolveDocumentDimensions(v.width,v.height,'px',v.dpi));}
     catch{return [];}
   };
+  const recentStart=el<HTMLButtonElement>('ihRecentSize');
+  const syncRecentStart=()=>{
+    const last=recentSizes()[0];
+    recentStart.hidden=!last;
+    if(!last)return;
+    const label=last.width+' × '+last.height+' px';
+    recentStart.querySelector('small')!.textContent=label;
+    drawShape(recentStart.querySelector('i')!,last.width,last.height,24);
+    recentStart.title=label+' · '+last.dpi+' DPI';
+    recentStart.onclick=()=>{
+      showNew();
+      setUnit('px');dpiInput.value=String(lastValidDpi=last.dpi);
+      setFromPixels(last.width,last.height);refreshPresetSelection();
+    };
+  };
+  syncRecentStart();
   const rows=sizeRows(el('ihSizes'),()=>refreshPresetSelection());
   const renderSizes=(saved:ReturnType<typeof listCreationTemplates>)=>{
     rows.clear();
@@ -965,7 +986,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       if(await actions.createDocument(d.width,d.height,name,setup.background,d.dpi,author(),description(),setup.background==='transparent'&&el<HTMLInputElement>('ihNewEmptyLayers').checked,templateContent)){
         try{templateStore?.setItem(lastSetupKey,JSON.stringify(setup));
           const recent=recentSizes().filter(x=>x.width!==d.width||x.height!==d.height||x.dpi!==d.dpi);
-          templateStore?.setItem(recentKey,JSON.stringify([d,...recent].slice(0,4)));}catch{}
+          templateStore?.setItem(recentKey,JSON.stringify([d,...recent].slice(0,4)));syncRecentStart();}catch{}
         navigate('editor');
         // click-to-editable ends inside createDocument. Include the form
         // closing and the editor becoming interactive in this second measure.

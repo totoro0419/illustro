@@ -2,6 +2,13 @@
 body.studio #app {font-family:var(--a-ui-font)}
 body.studio #app>.topbar{box-shadow:none;border-block-end:1px solid var(--a-border)}
 body.studio #app>.topbar #fileActionsOpen{justify-items:start;row-gap:1px}
+body.studio #app>.topbar #save:not(:hover,:active){color:var(--a-text);background:transparent}
+body.studio #app>.topbar #studioTarget #studioZoom span{font-weight:600}
+@media(min-width:1001px) and (min-height:501px){
+ body.studio #app>.topbar #fileActionsOpen{flex-basis:160px}
+ body.studio #app>.topbar .ui-icon{width:20px;height:20px}
+ body.studio #app>.topbar #studioTarget #studioZoom span{font-size:13px}
+}
 body.studio #app>.topbar #fileActionsOpen span{font-size:13px}
 body.studio #app>.topbar #studioSave{color:var(--a-subtle);font-weight:400}
 body.studio #app>.topbar #studioSave.failed,
@@ -49,7 +56,7 @@ body.studio.illustro-focus-mode #app .topbar #paintReturn{display:none}
  body.studio #app #colorBoxBody .paint-color-values .workspace-range{min-height:36px}
 }
 body.studio #app #rightDock #boxStack .box-heading .box-title{margin-left:0;justify-content:flex-start}
-body.studio #app #rightDock #boxStack .box-heading .box-title .box-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.studio #app #rightDock #boxStack .box-heading .box-title .box-name{white-space:nowrap;font-size:15px;color:var(--a-text);overflow:hidden;text-overflow:ellipsis}
 body.studio #app #rightDock #boxStack .box-heading #brushBoxSummary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* Tool destinations and panel destinations flank the paper. */
@@ -80,23 +87,32 @@ body.studio #app #toolShelf .tool-button:enabled:hover:not([aria-pressed=true],[
  body.studio #app #toolShelf .tool-button[aria-pressed=true]:focus-visible{outline-offset:1px}
  body.studio #app .drawing-controls #studioBrush{min-width:82px;font-size:13px;font-weight:600;justify-content:flex-start}
  body.studio #app .drawing-controls :is(.drawing-opacity,.drawing-size){padding-inline:8px}
- body.studio #app>.fixed-workspace-actions{background:var(--a-rail)}
- body.studio #app>.fixed-workspace-actions button{color:var(--a-text)}
- body.studio #app>.fixed-workspace-actions button:disabled{color:var(--a-subtle)}
- body.studio #app>.fixed-workspace-actions :is(#undo,#redo){background:var(--a-surface)}
 }
 
 /* The close button and panel menu share a row. The menu remains draggable. */
 body.studio #app #rightDock #boxStack>.workspace-box>.box-heading{
  position:sticky;top:0;z-index:3;box-sizing:border-box;min-height:44px;
- padding-inline:var(--a-gutter) 4px;background:var(--a-surface);color:var(--a-text)
+ padding-inline:16px 4px;background:var(--a-surface);color:var(--a-text)
 }
 body.studio #app #rightDock #boxStack>.workspace-box>.box-heading .box-glyph{display:none}
+/* Align the daily panels directly with their close button. Only the
+   scroll region loses the inset; the gesture grip keeps its separate row. */
+body.studio #app #rightDock.open:is([data-panel=brushBox],[data-panel=colorBox],[data-panel=effectsBox]) #boxStack{
+ padding:0
+}
+body.studio #app #rightDock.open #boxStack>.workspace-box:is([data-box-id="right.brush"],[data-box-id="right.color"],[data-box-id="right.effects"]){padding:0}
+body.studio #app #rightDock #boxStack #brushBoxBody{padding:0;border:0}
+body.studio #app #rightDock #boxStack #colorBoxBody{padding:4px 14px 10px;border:0}
+body.studio #app #rightDock #colorBoxBody .color-models{border-bottom:1px solid var(--a-border)}
+body.studio #app #rightDock #colorBoxBody button[aria-selected=true]{font-weight:650}
+body.studio #app #rightDock #colorBoxBody #colorHex{font:600 13px/1.4 var(--a-ui-font);font-variant-numeric:tabular-nums;color:var(--a-text)}
+body.studio #app #rightDock #colorBoxBody #recentPaint .color-swatch{border-radius:50%}
+body.studio #app #rightDock #boxStack>.workspace-box:is([data-box-id="right.brush"],[data-box-id="right.color"],[data-box-id="right.effects"])>.box-heading{height:44px;min-height:44px;flex:none}
 body.studio #app #rightDock #boxStack>.workspace-box>.box-heading .box-more{width:40px;min-height:40px}
 #toolPageName{display:none}
 body.studio #app #rightDock.open:not(.with-workspace-details):where(:not(:has(#pageIndex:not([hidden])))) #toolPageName:not(:empty){
  position:absolute;display:block;line-height:44px;inset:0 56px auto 66px;pointer-events:none;
- overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:650
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:650
 }
 @media(min-width:680px) and (min-height:501px){
  body.studio #app #rightDock.open:not(.with-workspace-details) #boxStack>.workspace-box>.box-heading{
@@ -125,7 +141,6 @@ body.studio #app #rightDock.open:not(.with-workspace-details):where(:not(:has(#p
 /* Each line keeps a recognizable preview, tap target and drag grip. */
 body.studio #app #layerPageList .layer-entry{min-height:54px;padding:2px 0}
 body.studio #app #layerPageList .layer-inline-name{font:500 13px/1.35 var(--a-ui-font);min-height:44px}
-body.studio #app #layerPageList .layer-entry:has(.layer-row[aria-pressed=true]) .layer-name{font-weight:650}
 body.studio #app #layerPageList .layer-not-visible :is(.layer-row,.layer-inline-name){opacity:.58}
 body.studio #app #layerPageList .layer-mix{display:block;max-width:100%;font-size:11px;font-weight:400;line-height:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--a-subtle)}
 body.studio #app #layerPageList .layer-edit-shortcuts{grid-column:3/-1;align-items:center}
@@ -135,7 +150,72 @@ body.studio #app #layerPageList .layer-edit-shortcuts:has(>:only-child:is([aria-
 body.studio #app #layerPageList .layer-lock:not([hidden])~.layer-edit-shortcuts:has(>:only-child:is([aria-label])){grid-column:3/-1;grid-row:auto}
 body.studio #app #layerPageList .layer-edit-shortcut{min-width:36px;min-height:36px}
 body.studio #app #layerPage .layer-toolbar{border-top:1px solid var(--a-border)}
+body.studio #app #layerPage .layer-properties{
+ margin-inline:-12px;padding:2px 14px;background:var(--a-rail);gap:0
+}
+body.studio #app #layerPage .blendCaption{font-size:12px;color:var(--a-subtle)}
+body.studio #app #layerPage #layerBlendMode{display:flex;align-items:center;gap:8px;padding-inline-start:9px;font-size:13px}
+body.studio #app #layerPage #layerBlendMode::after{
+ content:"";flex:none;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+ transform:rotate(45deg);margin:0 3px 3px 0
+}
+body.studio #app #layerPageList .layer-grip{color:var(--a-subtle)}
+body.studio #app #layerPageList .layer-entry:has(.layer-row[aria-pressed=true]) .layer-name{color:var(--a-focus);font-weight:650}
+body.studio #app #rightDock :is(.workspace-range-value input[type=number],.workspace-choice){
+ font-variant-numeric:tabular-nums;line-height:1.4
+}
+body.studio #app #rightDock .workspace-range :is(.workspace-range-minus,.workspace-range-plus):enabled{font-size:16px;color:var(--a-subtle)}
+body.studio #app #rightDock .workspace-range :is(.workspace-range-minus,.workspace-range-plus):enabled:is(:active,:hover){
+ color:var(--a-focus);background:var(--a-accent-soft)
+}
 body.studio #app #rightDock .workspace-details-pane header{background:var(--a-rail)}
+body.studio #app #rightDock .workspace-details-pane header strong{font-size:14px}
+body.studio #app #rightDock .strokeSample{padding-block:8px}
+body.studio #app #rightDock .workspace-details-body .workspace-range{margin-block:4px}
+body.studio #app #rightDock .workspace-details-body .workspace-range-header label{font-size:13px}
+body.studio #app #rightDock .workspace-details-body .workspace-range-value{font-weight:600}
+body.studio #app #rightDock #documentBoxBody .selection-shapes{gap:4px;margin-block:6px 10px}
+body.studio #app #rightDock #documentBoxBody .selection-shapes button{
+ border:0;border-radius:0;gap:7px;font-size:12px;min-height:44px;padding-inline:6px;text-wrap:balance
+}
+body.studio #app #rightDock #documentBoxBody .selection-shapes button[aria-pressed=true]{
+ box-shadow:inset 3px 0 var(--a-focus);color:var(--a-focus);font-weight:650
+}
+body.studio #app #rightDock #documentBoxBody .c06-selection-panel>output:empty{display:none}
+body.studio #app #rightDock #documentBoxBody .c06-selection-panel>.fine-controls,
+body.studio #app #rightDock #documentBoxBody #clipboardOptions{
+ margin:0;padding:0;border-top:1px solid var(--a-border);border-radius:0
+}
+body.studio #app #rightDock #documentBoxBody :is(.c06-selection-panel>.fine-controls,#clipboardOptions)>summary{
+ font-size:13px;min-height:44px;padding:12px 2px
+}
+body.studio #app #rightDock #documentBoxBody .tool-primary-actions{gap:4px}
+body.studio #app #rightDock #documentBoxBody [data-tool-panel=transform]>.c06-clipboard-grid>label:has(.workspace-choice){
+ grid-column:1/-1;grid-row:1;display:flex;align-items:center;justify-content:space-between;gap:8px
+}
+body.studio #app #rightDock #documentBoxBody [data-tool-panel=transform]>.c06-clipboard-grid>label .workspace-choice{max-width:65%}
+body.studio #app #rightDock #documentBoxBody [data-tool-panel=transform]>canvas{
+ border-color:var(--a-border-strong)!important;box-sizing:border-box
+}
+body.studio #app #rightDock #effectsBoxBody{padding:0 16px;border:0}
+body.studio #app #rightDock #effectsBoxBody>details{padding:0;margin:0;border:0;border-top:1px solid var(--a-border)}
+body.studio #app #rightDock #effectsBoxBody>details>summary{font-size:13px;padding:13px 0;min-height:46px}
+body.studio #app #rightDock #documentBoxBody [data-tool-panel=transform] .tool-primary-actions button[data-tool-confirm=apply]:enabled{
+ background:var(--a-focus);color:var(--a-selected-ink);font-weight:650
+}
+@media(prefers-reduced-motion:no-preference){
+ body.studio #app #rightDock .workspace-details-pane:not([hidden])>.workspace-details-body{
+   animation:studio-detail-enter 115ms ease-out
+ }
+ body.studio.workspace-left-handed #app #rightDock{--slide-from:-6px}
+ @keyframes studio-detail-enter {from{transform:translateX(var(--slide-from,6px))}to{transform:translateX(0)}}
+}
+@media(hover:hover) and (pointer:fine){
+ body.studio #app #rightDock #brushBoxBody .brush-catalog button:not([aria-pressed=true]):hover,
+ body.studio #app #rightDock #layerPageList .layer-entry:not(:has(.layer-row[aria-pressed=true])):hover{
+   background:var(--a-rail)
+ }
+}
 body.studio #app #colorBoxBody .paint-color-values .workspace-range label{font-size:12px}
 @media(min-width:680px){body.studio #app #colorBoxBody .paint-color-values .workspace-range{min-height:40px}}
 body.studio #app #rightDock :is(.workspace-details-body,.box-body) {font-variant-numeric:tabular-nums}

@@ -50,6 +50,7 @@ export const homeStart=`<section class="ih-screen ih-home" data-ih-screen="home"
       </div>
       <div class="ih-quick-sizes">
         <h2>サイズから選ぶ</h2>
+        <button type="button" id="ihRecentSize" hidden><span aria-hidden="true"><i></i></span>前回と同じ<small></small></button>
         ${standardSizes.slice(1,4).map(([title,width,height])=>`<button type="button" data-ih-size="${width}x${height}">
           <span aria-hidden="true"><i style="aspect-ratio:${width}/${height};${width>height?'width':'height'}:24px"></i></span>
           ${title}<small>${width} × ${height} px</small>
