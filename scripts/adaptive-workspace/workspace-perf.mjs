@@ -41,15 +41,30 @@ try{
     window.events=[];
     window.addEventListener('click',e=>{
       const begin=performance.now(),button=e.target.closest('button')?.id;
-      window.addEventListener('click',()=>window.events.push([button,performance.now()-begin]),{once:true});
+      // A native popover opens AFTER bubbling. Include that default action
+      // and a frame for layout. This is not screen scan-out or thumbnail completion.
+      const sample=[button];
+      window.events.push(sample);
+      window.addEventListener('click',()=>sample[1]=performance.now()-begin,{once:true});
+      window.presented=new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        sample[2]=performance.now()-begin;resolve();
+      })));
     },true);
   });
   for(let i=0;i<3;i++){
-    for(const id of ['studioBrush','studioLayerTarget','studioColor'])await click(id);
+    for(const id of ['studioBrush','studioLayerTarget','studioColor']){
+      await click(id);await page.evaluate(()=>window.presented);
+      if(id!=='studioLayerTarget'){
+        const selector=id==='studioBrush'?'#quickBrush:popover-open,.brush-catalog':'#quickColor:popover-open,#colorHex';
+        assert(await page.locator(selector).evaluateAll(nodes=>nodes.some(n=>n.checkVisibility())),id);
+      }
+    }
   }
   const times=await page.evaluate(()=>window.events);
   assert.equal(times.length,9);
   trial.switchMs=times.map(([,v])=>v).sort((a,b)=>a-b).map(x=>Math.round(x*10)/10);
+  for(const id of ['studioBrush','studioLayerTarget','studioColor'])
+    trial[id+'FrameMs']=times.filter(([key])=>key===id).map(sample=>Math.round(sample[2]));
   console.log(JSON.stringify(trial));trials.push(trial);
   await page.context().close();
  }
