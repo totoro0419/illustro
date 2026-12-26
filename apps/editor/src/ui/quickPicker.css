@@ -14,11 +14,11 @@ body.studio #app>.quick-picker :focus-visible{outline:2px solid var(--a-focus);o
 html[data-ui-input=hover] body.studio #app>.quick-picker button:hover,
 body.studio #app>.quick-picker button:active{background:var(--a-rail);color:var(--a-focus)}
 body.studio #app>.quick-picker button[aria-pressed=true]{
-  background:var(--aurora-selection);color:var(--a-focus);font-weight:650;box-shadow:inset 3px 0 var(--a-accent)
+  background:var(--aurora-mark);color:var(--a-focus);font-weight:650
 }
 body.studio #app .quick-bar{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--a-border);padding-inline:6px}
 body.studio #app .quick-bar button{min-width:42px;flex:1;padding:4px 5px}
-body.studio #app .quick-bar button[aria-pressed=true]{box-shadow:inset 0 -3px var(--a-accent);background:none}
+body.studio #app .quick-bar button[aria-pressed=true]{background:var(--aurora-line)}
 body.studio #app .quick-bar #quickBrushSettings{border-left:1px solid var(--a-border)}
 body.studio #app>#quickBrush:popover-open{display:flex;flex-direction:column;overflow:hidden}
 body.studio #app .quick-brush-list,body.studio #app .quick-shapes{

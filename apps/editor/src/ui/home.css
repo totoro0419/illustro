@@ -37,7 +37,7 @@
 .ih-nav .ih-nav-icon{padding:0;width:44px}
 .ih-nav .ih-nav-icon svg{width:21px;height:21px}
 .ih-nav [aria-current=page]{color:var(--a-focus);font-weight:650}
-.ih-nav [aria-current=page]::after{content:"";position:absolute;bottom:0;inset-inline:14px;height:2px;background:currentColor}
+.ih-nav [aria-current=page]::after{content:"";position:absolute;bottom:0;inset-inline:14px;height:2px;background:var(--aurora-flow)}
 .ih-inner-screen{padding-block:clamp(20px,4vh,40px) 84px}
 .ih-page-top{margin-bottom:20px}
 .ih-page-top p,.ih-detail-copy :is(p,li){margin:8px 0;color:var(--ih-muted);line-height:1.75}
@@ -47,10 +47,10 @@
  color:var(--a-text);background:var(--a-surface)
 }
 :where(.ih-root,.ih-new-dialog) .ih-solid-button svg,.ih-quiet-button svg{width:20px;height:20px}
-:is(#ihApp,#ihNewDialog) .ih-solid-button{background:var(--ih-primary);color:var(--ih-fill);border-color:transparent}
+:is(#ihApp,#ihNewDialog) .ih-solid-button{background:var(--aurora-tool);color:var(--a-focus);border-color:var(--aurora-rim)}
 :is(#ihApp,#ihNewDialog) .ih-solid-button:active{filter:brightness(.91)}
 @media(hover:hover){
- :is(#ihApp,#ihNewDialog) .ih-solid-button:hover{background:color-mix(in srgb,var(--ih-primary),var(--a-text) 18%)}
+ :is(#ihApp,#ihNewDialog) .ih-solid-button:hover{background:var(--aurora-selection);border-color:var(--a-accent)}
  #ihApp :is(.ih-nav button,#ihTips button,.ih-tip-controls button,#ihMyWorks,.ih-quick-sizes button):hover{background:var(--a-accent-soft)}
 }
 .ih-notice{margin:12px 0;padding:5px 10px;border-inline-start:3px solid var(--a-danger);

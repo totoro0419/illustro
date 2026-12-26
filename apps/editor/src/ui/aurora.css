@@ -15,9 +15,9 @@
  --a-border-strong:#CED8E7;
  --a-text:#222C40;
  --a-subtle:#58657b;
- --a-accent:#6176e0;
+ --a-accent:#7988d8;
  --a-accent-soft:#edf1ff;
- --a-focus:#4358c7;
+ --a-focus:#48569a;
  --a-danger:#b6333e;
  --a-rail:#f7f8fc;
  --a-selected-ink:#fff;
@@ -32,6 +32,12 @@
  --aurora-pink:#C681DE;
  --aurora-flow:linear-gradient(112deg,var(--aurora-blue),var(--aurora-periwinkle) 36%,var(--aurora-violet) 76%,var(--aurora-pink));
  --aurora-selection:linear-gradient(125deg,#EDF6FF,#F3F0FF);
+ /* Keep selection colour separate from pigment, paper and focus outlines. */
+ --aurora-mark:var(--aurora-flow) left center/3px 100% no-repeat,var(--aurora-selection);
+ --aurora-tab:var(--aurora-flow) center top/100% 2px no-repeat,var(--aurora-selection);
+ --aurora-line:var(--aurora-flow) center bottom/100% 2px no-repeat;
+ --aurora-tool:linear-gradient(125deg,#dcedff,#e7e7ff 60%,#f5e6fb);
+ --aurora-rim:#bac8f8;
  --aurora-edge:linear-gradient(100deg,#75B8FF,#8996FF 58%,#AB91EF);
  --a-radius:13px;
 }
@@ -291,6 +297,8 @@ body.canvas-viewport main#canvasArea>.surface>.illustro-viewport-scene>#canvas{
     --a-accent:#A8B9FF;
     --a-accent-soft:#394670;
     --a-focus:#B7C3FF;
+    --aurora-tool:linear-gradient(125deg,#344e73,#464672 60%,#58456a);
+    --aurora-rim:#808bbc;
     --a-rail:#1b202a;
     --a-danger:#ff9fa9;
     --a-selected-ink:#14204a;
@@ -307,7 +315,7 @@ body.canvas-viewport main#canvasArea>.surface>.illustro-viewport-scene>#canvas{
   }
   #ihNewDialog :is(.ih-dialog-hint,.ih-dimensions label,.ih-name-field) { color:var(--a-subtle); }
   #ihNewDialog .ih-size-presets button { color:var(--a-text);background:var(--a-surface-soft);border-color:var(--a-border); }
-  #ihNewDialog .ih-size-presets button[aria-pressed=true] { background:var(--a-accent-soft);border-color:var(--a-accent); }
+  #ihNewDialog .ih-size-presets button[aria-pressed=true] { background:var(--aurora-selection);border-color:var(--a-accent); }
   #ihNewDialog .ih-dialog-close { color:var(--a-text);background:var(--a-surface-soft);border-color:var(--a-border); }
   #ihBlankForm > .ih-dialog-actions { border-color:var(--a-border); }
 }

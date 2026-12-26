@@ -63,12 +63,12 @@ body.studio #app #rightDock #boxStack .box-heading #brushBoxSummary{overflow:hid
 body.studio #app #rightDock>.workspace-tabs{background:var(--a-rail);border-inline-end:1px solid var(--a-border)}
 body.studio #app #rightDock .workspace-tabs .workspace-paint-tabs{border-top:1px solid var(--a-border-strong);padding-top:5px}
 body.studio #app #rightDock .workspace-tabs button:not(#close):is([aria-pressed=true],[aria-expanded=true]){
- background:var(--a-accent-soft)!important;color:var(--a-focus);box-shadow:inset 3px 0 var(--a-focus)!important
+ background:var(--aurora-mark)!important;color:var(--a-focus);box-shadow:none!important
 }
 body.studio #app #rightDock .workspace-tabs button:enabled:hover{color:var(--a-focus)}
 body.studio #app #toolShelf .tool-button[aria-pressed=true]::after{display:none}
 body.studio #app #toolShelf .tool-button:is([aria-pressed=true],[aria-expanded=true]){
- border-radius:var(--a-control-radius)!important;background:var(--a-focus)!important;color:var(--a-selected-ink)!important
+ border-radius:var(--a-control-radius)!important;background:var(--aurora-tool)!important;color:var(--a-focus)!important
 }
 body.studio #app #toolShelf #layer.tool-button[aria-expanded=true]{
  background:var(--a-accent-soft)!important;color:var(--a-focus)!important
@@ -92,7 +92,7 @@ body.studio #app #toolShelf .tool-button:enabled:hover:not([aria-pressed=true],[
 /* The close button and panel menu share a row. The menu remains draggable. */
 body.studio #app #rightDock #boxStack>.workspace-box>.box-heading{
  position:sticky;top:0;z-index:3;box-sizing:border-box;min-height:44px;
- padding-inline:16px 4px;background:var(--a-surface);color:var(--a-text)
+ padding-inline:16px 4px;background:var(--aurora-edge) top/100% 2px no-repeat,var(--a-surface);color:var(--a-text)
 }
 body.studio #app #rightDock #boxStack>.workspace-box>.box-heading .box-glyph{display:none}
 /* Align the daily panels directly with their close button. Only the
@@ -179,7 +179,7 @@ body.studio #app #rightDock #documentBoxBody .selection-shapes button{
  border:0;border-radius:0;gap:7px;font-size:12px;min-height:44px;padding-inline:6px;text-wrap:balance
 }
 body.studio #app #rightDock #documentBoxBody .selection-shapes button[aria-pressed=true]{
- box-shadow:inset 3px 0 var(--a-focus);color:var(--a-focus);font-weight:650
+ background:var(--aurora-mark);color:var(--a-focus);font-weight:650
 }
 body.studio #app #rightDock #documentBoxBody .c06-selection-panel>output:empty{display:none}
 body.studio #app #rightDock #documentBoxBody .c06-selection-panel>.fine-controls,

@@ -55,14 +55,14 @@
 #ihSizes .ih-size-presets button span{height:36px;display:grid;place-items:center}
 #ihSizes .ih-size-presets button small{display:block;margin-top:2px;font-size:11px;color:var(--ih-muted)}
 #ihSizes i,.ih-background i{display:block;border:1px solid var(--a-subtle);border-radius:2px;background:white}
-#ihSizes [aria-pressed=true] i{background:var(--a-accent);border-color:var(--a-focus)}
+#ihSizes [aria-pressed=true] i{background:var(--aurora-flow);border-color:var(--a-accent)}
 #ihNewDialog :is(#ihSwap,.ih-background button){background:var(--a-surface-soft);border-radius:var(--ih-radius);min-height:44px}
 #ihNewDialog #ihSwap{font-size:20px;line-height:1;min-width:44px;border:0}
 .ih-background{display:flex;gap:8px;align-items:center;margin:12px 0;flex-wrap:wrap}
 .ih-background button{flex:1;display:flex;align-items:center;gap:8px;justify-content:center;padding:6px}
 #ihNewDialog #ihTransparent i{background:repeating-conic-gradient(#c7d1e2 0 25%,white 0 50%) 0 0/10px 10px}
 #ihNewDialog :is(#ihSizes .ih-size-presets,.ih-background) button[aria-pressed=true]{
- box-shadow:inset 0 0 0 1px var(--a-focus);border-color:var(--a-focus);background:var(--a-accent-soft);color:var(--a-focus);font-weight:650
+ box-shadow:inset 0 0 0 1px var(--a-focus);border-color:var(--a-focus);background:var(--aurora-selection);color:var(--a-focus);font-weight:650
 }
 #ihPixelPreview{width:100%;text-align:end;overflow-wrap:anywhere}
 #ihNewDialog .ih-name-field:has(input[type=checkbox]){display:flex;align-items:center;gap:8px}
@@ -98,7 +98,7 @@
 #ihPaperProof{display:none}
 #ihNewDialog{border:0;border-radius:7px;box-shadow:0 12px 34px #18243922}
 #ihSizes .ih-size-presets button{background:transparent;border-radius:3px;border:0;border-bottom:2px solid transparent}
-#ihSizes .ih-size-presets button[aria-pressed=true]{background:var(--a-accent-soft);border-bottom-color:var(--a-focus);color:var(--a-focus);box-shadow:none}
+#ihSizes .ih-size-presets button[aria-pressed=true]{background:var(--aurora-selection);border-bottom-color:var(--a-focus);color:var(--a-focus);box-shadow:none}
 @media(min-width:1000px) and (min-height:580px){
  #ihNewDialog[open]{width:980px}
  #ihBlankForm{display:grid;grid-template-columns:minmax(0,1fr) 202px;grid-template-rows:minmax(0,1fr) auto;column-gap:20px}

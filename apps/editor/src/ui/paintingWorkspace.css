@@ -466,8 +466,8 @@ body.workspace-sheet.workspace-left-handed .drawing-controls { left: 225px }
   border-radius: 0;
 }
 #layerPageList .layer-entry:has(.layer-row[aria-pressed=true]), #layerList .layer-entry:has(.layer-row[aria-pressed=true]) {
-  background: var(--a-accent-soft);
-  box-shadow: inset 3px 0 var(--a-focus);
+  background: var(--aurora-mark);
+  box-shadow: none;
 }
 .layer-entry .layer-row { padding: 1px; border: 0; background: transparent; }
 .layer-entry :is(.layer-lock,.layer-grip,.layer-visibility) { width:100%; min-width:0; background: transparent; border:0 }
