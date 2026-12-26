@@ -14,10 +14,17 @@
  --a-border:#E2E7F0;
  --a-border-strong:#CED8E7;
  --a-text:#222C40;
- --a-subtle:#5C6C83;
- --a-accent:#718DFA;
- --a-accent-soft:#E9EEFF;
- --a-focus:#5865CC;
+ --a-subtle:#58657b;
+ --a-accent:#6176e0;
+ --a-accent-soft:#edf1ff;
+ --a-focus:#4358c7;
+ --a-danger:#b6333e;
+ --a-rail:#f7f8fc;
+ --a-selected-ink:#fff;
+ --a-control-radius:6px;
+ --a-action-size:42px;
+ --a-gutter:12px;
+ --a-ui-font:system-ui,"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;
  --a-elevation:0 5px 22px #304F8520;
  --aurora-blue:#5EA8FF;
  --aurora-periwinkle:#708FFF;
@@ -284,6 +291,9 @@ body.canvas-viewport main#canvasArea>.surface>.illustro-viewport-scene>#canvas{
     --a-accent:#A8B9FF;
     --a-accent-soft:#394670;
     --a-focus:#B7C3FF;
+    --a-rail:#1b202a;
+    --a-danger:#ff9fa9;
+    --a-selected-ink:#14204a;
     --aurora-selection:linear-gradient(125deg,#34456A,#443963);
   }
   .topbar,.rail { background:var(--a-surface); }

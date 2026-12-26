@@ -127,7 +127,9 @@ body.studio #app #boxStack .box-heading .box-title{flex:1;min-width:0}
 body.studio #app #boxStack .box-heading .box-summary{display:none}
 body.studio #app #boxStack .box-heading .box-more{order:3}
 body.studio #app #boxStack .workspace-box:has(#documentBoxBody[data-active-tool-panel])>.box-heading{display:none}
-body.studio #app #boxStack .workspace-box:is([data-box-id="right.color"],[data-box-id="right.brush"]):has(.box-toggle[aria-expanded=true]) .box-name{display:none}
+body.studio #app #boxStack .box-heading .box-name{display:block}
+body.studio #app #boxStack .box-heading .box-title{font-size:14px;font-weight:650;gap:8px}
+body.studio #app #boxStack .box-heading #brushBoxSummary{display:block;flex:1.3;height:auto;font-size:12px}
 body.studio #app #boxStack .box-heading .box-glyph{display:inline-flex}
 body.studio #app #boxStack :is(#brushBoxBody,#colorBoxBody){padding:0 8px 8px}
 body.studio #app #colorBoxBody .color-workbench{grid-template-columns:166px minmax(0,1fr)}
@@ -332,8 +334,8 @@ body.studio #app #rightDock .box-actions button:not([aria-pressed=true]),body.st
  body.studio.workspace-sheet:not(.illustro-focus-mode) #app #rightDock.open{bottom:var(--bottom);height:calc(100dvh - var(--top) - var(--bottom))!important;max-height:none}
  body.studio #app #rightDock.open #sheetGrip{pointer-events:none;visibility:hidden}
  body.studio.workspace-sheet:not(.illustro-focus-mode) #app #rightDock.open{padding-top:0}
- body.studio #app #rightDock.open #sheetClose{right:52px;z-index:3}
- body.studio #app #rightDock.open .layer-blend-fields{padding-right:46px}
+ body.studio #app #rightDock.open #sheetClose{right:4px;top:3px;z-index:5}
+ body.studio #app #rightDock.open .layer-blend-fields{padding-right:44px}
  body.studio #app #rightDock.open .layer-blend-fields .blendCaption,
 body.studio #app #rightDock.open.with-workspace-details #sheetClose{display:none}
  body.studio #app #rightDock.open.with-workspace-details .workspace-detail-close{display:grid}

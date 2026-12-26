@@ -5,6 +5,7 @@ import type {ShellControl} from './shellBehavior';
 import './actionBar.css';
 import './adaptive.css';
 import './interaction.css';
+import './studio.css';
 import {installCornerActions} from './cornerActions';
 
 const el=(id:string)=>document.getElementById(id)!;
@@ -27,7 +28,9 @@ export function installActionBar(shell:ShellControl,api:{
  const save=el('saveState');
  let timeout=0,lastStep='';
  const mirror=()=>{
-  const step=save.dataset.step??(save.dataset.saving==='true'?'保存中':'');
+  const failed=/保存できません|未保存/.test(save.textContent??'');
+  if(state.classList.contains('failed')!==failed)state.classList.toggle('failed',failed);
+  const step=failed?'':save.dataset.step??(save.dataset.saving==='true'?'保存中':'');
   if(step!==lastStep){
     window.clearTimeout(timeout);lastStep=step;
     if(step)timeout=window.setTimeout(()=>{
@@ -36,7 +39,7 @@ export function installActionBar(shell:ShellControl,api:{
     },12000);
     state.textContent=step;
   }
-  const compact=/保存できません|未保存/.test(save.textContent??'')?'保存失敗':save.textContent?.replace('アプリ内に保存済み','端末内保存済').replace('アプリ内に保存中','保存中');
+  const compact=failed?'未保存・再試行':save.textContent?.replace('アプリ内に保存済み','端末内保存済').replace('アプリ内に保存中','保存中');
   if(!step&&state.textContent!==compact)state.textContent=compact??'';
   if(state.title!==state.textContent)state.title=state.textContent??'';
  };
@@ -145,6 +148,24 @@ export function installActionBar(shell:ShellControl,api:{
  }
  // Match the actual expanded panel width, not an unrelated hard-coded strip.
  const dock=el('rightDock');
+ const sectionName=document.createElement('strong');
+ sectionName.id='toolPageName';dock.append(sectionName);
+ const toolPage=el('documentBoxBody');
+ const namePanel=()=>{
+   const kind=toolPage.dataset.activeToolPanel;
+   const active=dock.dataset.panel==='documentBox'&&kind;
+   const isLayers=dock.dataset.panel==='layers';
+   const page=active?toolPage.querySelector<HTMLElement>('[data-tool-panel="'+kind+'"]'):null;
+   const caption=isLayers?'レイヤー':active?
+     (kind==='stroke'?'この一筆':document.getElementById(kind)?.ariaLabel||
+       page?.querySelector('summary')?.textContent?.trim()||'道具の設定'):'';
+   const onlyTune=Boolean(page?.querySelector(':scope > .tool-primary-actions > .tool-tune:only-child'));
+   dock.classList.toggle('inline-tool-heading',onlyTune);
+   if(sectionName.textContent!==caption)sectionName.textContent=caption;
+ };
+ const sectionWatcher=new MutationObserver(namePanel);
+ sectionWatcher.observe(toolPage,{attributes:true,attributeFilter:['data-active-tool-panel']});
+ sectionWatcher.observe(dock,{attributes:true,attributeFilter:['data-panel']});namePanel();
  const syncDockWidth=()=>{
    if(!dock.classList.contains('open'))return;
    const w=parseFloat(dock.style.getPropertyValue('--detail-dock-width'))||dock.getBoundingClientRect().width;
@@ -219,9 +240,12 @@ export function installActionBar(shell:ShellControl,api:{
    const s=api.read();
    const tool=['move','transform'].includes(s.tool)?'adjust':['text','vector','gradient'].includes(s.tool)?'shapes':s.tool;
    const key=JSON.stringify(s);if(previous===key)return;previous=key;
-   title.textContent=s.name;target.querySelector('span')!.textContent=s.target;
+   if(title.textContent!==s.name)title.textContent=s.name;
+   const layerName=target.querySelector('span')!;
+   if(layerName.textContent!==s.target)layerName.textContent=s.target;
    target.title=target.ariaLabel='描画先を変更　'+(s.parent?s.parent+' / ':'')+s.target;
-   brush.querySelector('span')!.textContent=s.brush;
+   const brushName=brush.querySelector('span')!;
+   if(brushName.textContent!==s.brush)brushName.textContent=s.brush;
    pick.disabled=effects.disabled=!s.ready;stroke.hidden=!s.stroke;
    effects.ariaPressed=String(s.tool==='adjust');
    const transforming=s.tool==='move'||s.tool==='transform';

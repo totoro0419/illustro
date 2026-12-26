@@ -36,7 +36,8 @@ export function installAdaptive(shell:ShellControl){
    b.type='button';b.dataset.link=id;
    const sync=()=>{
      b.disabled=source.disabled;b.title=b.ariaLabel=source.ariaLabel||source.title;
-     b.innerHTML=source.querySelector('svg')?.outerHTML??'';
+     const glyph=source.querySelector('svg')?.outerHTML??'';
+     if(b.innerHTML!==glyph)b.innerHTML=glyph;
    };
    new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['disabled','aria-label','title'],childList:true});
    b.onclick=()=>source.click();sync();return b;
@@ -103,7 +104,8 @@ export function installAdaptive(shell:ShellControl){
    const active=get(tool)??rail.querySelector<HTMLButtonElement>('.tool-button[aria-pressed=true]');
    const label=active?.title||active?.ariaLabel||'道具';
    tools.title=tools.ariaLabel='道具一覧・'+label;
-   tools.innerHTML=(active?.querySelector('svg')?.outerHTML??icon('all'))+'<i></i>';
+   const glyph=(active?.querySelector('svg')?.outerHTML??icon('all'))+'<i></i>';
+   if(tools.innerHTML!==glyph)tools.innerHTML=glyph;
    heading.textContent=label;
 
    const brush=get('studioBrush');

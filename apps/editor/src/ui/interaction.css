@@ -18,8 +18,8 @@ body.studio #app #toolShelf.revealed button[hidden],body.studio #app #toolShelf.
 body.studio #app #rightDock.with-workspace-details #sheetClose{display:none}
 body.studio #app #rightDock.with-workspace-details .workspace-detail-close{display:grid}
 @media(min-width:680px) and (min-height:501px){
- body.studio #app #rightDock.open:not(.with-workspace-details,.dock-collapsed) #sheetClose{display:grid;place-items:center;position:absolute;right:4px;top:0;width:36px;height:36px;z-index:5;background:var(--a-surface)}
- body.studio #app #rightDock.open:not(.with-workspace-details,.dock-collapsed) :is(#workspace,#layerPage){padding-top:36px}
+ body.studio #app #rightDock.open:not(.with-workspace-details,.dock-collapsed) #sheetClose{display:grid;place-items:center;position:absolute;right:4px;top:2px;width:40px;height:40px;min-height:40px;z-index:5;border:0;box-shadow:none;background:var(--a-surface)}
+ body.studio #app #rightDock.open:not(.with-workspace-details,.dock-collapsed) #layerPage{padding-top:44px}
 }
 .settingsIndex{display:grid;grid-template-columns:1fr 1fr;gap:3px}
 .settingsIndex button,.studio-corner-preview button{min-height:42px;border:0;background:transparent}
@@ -76,13 +76,16 @@ body.studio #app #studioContext #fillMode::after{content:'⌄'}
 body.studio .studioChoices button,body.studio .blendChoices button,body.studio #app #rightDock #selectionOperations button{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-height:44px;padding:6px 12px;font-size:14px;background:none;border:0;border-radius:0}
 body.studio .studioChoices button[hidden]{display:none!important}
 body.studio :is(.studioChoices,.blendChoices) button[aria-pressed=true],body.studio #app #rightDock #selectionOperations button[aria-pressed=true]{background:var(--a-accent-soft);color:var(--a-focus)}
-body.studio #app #rightDock .selection-combine:not([hidden]),body.studio #app #rightDock #selectionOperations{display:grid;grid-template-columns:1fr;width:100%;max-width:none}
-body.studio #app #rightDock #selectionOperations button:not([data-mode])::after{content:"選択外を暗く表示"}
+body.studio #app #rightDock .selection-combine:not([hidden]){display:block;width:100%}
+body.studio #app #rightDock #selectionOperations{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;max-width:none;gap:3px}
+body.studio #app #rightDock #selectionOperations button{font-size:12px;min-height:44px;justify-content:flex-start;gap:6px;padding:4px;white-space:normal}
+body.studio #app #rightDock #selectionOperations button svg{flex:none;width:20px}
+body.studio #app #rightDock #selectionOperations button:not([data-mode])::after{content:"選択外を暗く"}
 body.studio #app #layerPage #layerBlendMode{flex:1;width:auto;max-width:none;justify-content:flex-start;font-weight:600;text-align:left}
 body.studio #app #layerPage #layerBlendMode::after{content:" ⌄"}
 body.studio .blendChoices button{min-height:48px}
 body.studio .blendChoices canvas{width:52px;height:30px;object-fit:contain}
-body.studio #app #layerPageList .layer-entry{grid-template-columns:38px 50px minmax(0,1fr) 0 36px 38px}
+body.studio #app #layerPageList .layer-entry{grid-template-columns:38px 48px minmax(0,1fr) 0 auto 38px}
 body.studio #app #layerPageList .layer-entry .layer-lock{grid-column:5}
 body.studio #app #layerPageList .layer-entry .layer-grip{grid-column:6;min-height:44px}
 body.studio #app #layerPageList .layer-visibility{min-height:44px}
@@ -108,19 +111,6 @@ body.studio #app #layerPageList .layer-visibility{min-height:44px}
 #app .palette-tools-bar label{flex:1;min-width:0}
 #app .palette-tools-bar button{width:44px;min-height:44px}
 #app #colorPaletteTools:not([open]){display:none}
-#ihNewDialog .ih-title-field{display:flex;align-items:center;gap:14px;margin:4px 0 12px;font-size:14px}
-#ihNewDialog .ih-title-field input{min-width:0;flex:1;min-height:42px;background:transparent;color:inherit;border:0;border-bottom:1px solid #c8d2e5;border-radius:0;padding:6px 8px}
-#ihNewDialog .ih-custom{display:block}
-#ihNewDialog .ih-background{flex-wrap:wrap}
-#ihNewDialog .ih-background button{flex:1;justify-content:center;min-height:48px}
-#ihNewDialog .ih-background button::before{display:none}
-#ihNewDialog .ih-background i{border:1px solid #adc1df;background:white;box-sizing:border-box}
-#ihNewDialog #ihTransparent i{background:repeating-conic-gradient(#d6deed 0 25%,white 0 50%) 0 0/10px 10px}
-#ihNewDialog #ihPixelPreview{width:100%;font-size:12px;text-align:end}
-#ihResumeTime{display:block;font-size:12px;line-height:1.35;font-weight:400}
-#ihStart .ih-primary-icon{position:relative}
-#ihStart .ih-primary-icon:before{content:'';position:absolute;width:26px;height:32px;border:1.5px solid currentColor;border-radius:3px}
-#ihStart .ih-primary-icon svg{width:18px;height:18px}
 #app #fileActions:popover-open{max-height:calc(100dvh - 78px);overflow:auto;overscroll-behavior:contain;gap:0;grid-template-columns:1fr}
 body #fileActions button{display:flex;align-items:center;justify-content:flex-start;font-size:14px;gap:12px;min-height:44px;border-radius:0;background:white;border:0;box-shadow:none;text-align:left}
 body #fileActions :is(#new,#fileDocumentInfo,#saveWorkFile){border-top:1px solid #dce3ec}

@@ -1,3 +1,4 @@
+import {layerBlendNames} from '../ui/layerBlendDialog';
 import type {DocumentRoot,LayerGroup,LayerId,LayerNode} from '@illustro/core';
 import type {EditorController} from '../controller';
 import {drawMaskPreview} from '../layerMaskEditing';
@@ -218,7 +219,8 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     }
     const rename=document.createElement('button');
     rename.type='button';rename.className='layer-inline-name';rename.append(description);
-    rename.title=layerName+'の名前を変更';
+    rename.title=layerName+(batchRow?'の選択を切り替える':selected?'の名前を変更':'を描画先にする');
+    rename.ariaLabel=rename.title;
     rename.disabled=!documentReady||(selected&&(layer.baseColor==='white'||effectiveLocked));
     rename.onclick=()=>{
       if(batchRow){row.click();return;}
@@ -235,6 +237,12 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     const entry=document.createElement('div');
     entry.className='layer-entry';
     entry.dataset.clipSource=clipSourceId??'';
+    if(!effectiveVisible)entry.classList.add('layer-not-visible');
+    if(layer.opacity!==1||layer.blend?.mode&&layer.blend.mode!=='normal'){
+      const properties=document.createElement('small');properties.className='layer-mix';
+      properties.textContent=(layer.blend&&layer.blend.mode!=='normal'?layerBlendNames[layer.blend.mode]+'  ':'')+Math.round(layer.opacity*100)+'%';
+      description.append(properties);
+    }
     if(id==='layerPageList'&&depth)entry.style.marginInlineStart=Math.min(depth,8)*10+'px';
     entry.dataset.layerDrop=layerId;
     const grip=document.createElement('button');
