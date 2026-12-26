@@ -1,7 +1,6 @@
 import {installFeedback} from './feedback';
 import {icon} from './icons';
 import {FEATURE_CATEGORIES,RIGHT_BOXES} from './shell';
-import './paintingWorkspace.css';
 import {installWorkspaceDetails} from './workspaceDetails';
 
 export type ShellControl={workspace:HTMLElement;drawer:HTMLButtonElement;openBox:(id:string)=>void;close:(focus?:boolean)=>void;setLayerPage:(value:boolean)=>void;layerPageOpen:()=>boolean;refreshWidth:()=>void;checkpoint:()=>()=>void};

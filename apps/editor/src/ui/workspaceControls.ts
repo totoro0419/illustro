@@ -4,7 +4,6 @@ import {blendArtworkPixel} from '@illustro/brush-rt';
 import {LAYER_BLEND_MODES} from '@illustro/core';
 import {icon} from './icons';
 import {installOperationIcons} from './operationIcons';
-import './workspaceControls.css';
 
 let nextList = 0;
 const blendSamples=new Map<string,ImageData>();

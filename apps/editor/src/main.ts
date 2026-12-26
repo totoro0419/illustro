@@ -101,6 +101,10 @@ import {installSelectionEditor,paintedAreaActions} from './selection/editor';
 import {installImageDropRouting} from './selection/dropImport';
 import './ui/c06.css';
 import './ui/c05.css';
+// Keep the range control overrides after the workspace layout, independent
+// of which feature first imports the layer blend sample or shell helpers.
+import './ui/paintingWorkspace.css';
+import './ui/workspaceControls.css';
 import {shellMarkup} from './ui/shell';
 import {icon} from './ui/icons';
 import {sliderSize,syncBrushSize} from './ui/brushSizeControl';
