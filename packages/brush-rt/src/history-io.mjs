@@ -10,6 +10,7 @@ export const historyYield=()=>new Promise(resolve=>setTimeout(resolve,0));
 export async function readHistoryImages(b,images,abandoned=null){
  if(images.length>8)throw Error('History transfer exceeds 512 KiB');
  if(!images.length)return [];
+ if(abandoned?.())throw Error('Projection checkpoint capture is stale');
  const result=images.map(()=>new Uint8Array(HISTORY_BYTES));
  if(b.gl){
   const g=b.gl,pbo=g.createBuffer();let fence;
@@ -29,6 +30,7 @@ export async function readHistoryImages(b,images,abandoned=null){
   try{
    const e=d.createCommandEncoder();images.forEach((texture,i)=>e.copyTextureToBuffer({texture},{buffer,offset:i*HISTORY_BYTES,bytesPerRow:TILE*4},[TILE,TILE]));
    d.queue.submit([e.finish()]);await buffer.mapAsync(GPUMapMode.READ);
+   if(abandoned?.())throw Error('Projection checkpoint capture is stale');
    const mapped=new Uint8Array(buffer.getMappedRange());result.forEach((pixels,i)=>pixels.set(mapped.subarray(i*HISTORY_BYTES,(i+1)*HISTORY_BYTES)));
   }finally{buffer.destroy();}
  }

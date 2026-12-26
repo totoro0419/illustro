@@ -467,15 +467,15 @@ async function init(m){
  renderer.onContentReady=()=>{collectFinished();mirrorPreview();requestPublish();};renderer.setPerformanceEnabled(diagnostics);return stats(true);
 }
 async function readTiles(requests,optional=false){
- const b=renderer.backend,result=[];
+ const b=renderer.backend,result=[],generation=thumbnailGeneration;
+ const obsolete=optional?()=>switching||generation!==thumbnailGeneration||session.active:null;
  // Fill the existing bounded readback groups with real tiles. Allocate a
  // transparent result only when a request has no physical texture.
  const occupied=[],images=[];
  async function flush(){
-  // A discarded port can no longer receive its thumbnail/checkpoint.
-  // Only its speculative readback can retire early. Normal reads, active
-  // history and the durable recovery journal are never cancelled.
-  const pixels=await readHistoryImages(b,images,optional?()=>switching:null);
+  // Cancel only speculative thumbnail/checkpoint reads. A pen down can
+  // supersede a pending transfer even if the pen lifts before its fence.
+  const pixels=await readHistoryImages(b,images,obsolete);
   for(let i=0;i<occupied.length;i++)occupied[i].pixels=pixels[i];
   images.length=occupied.length=0;
  }
@@ -522,7 +522,14 @@ async function layerThumbnail(surfaceKey,white){
    return data;
   });
   const missing=batch.filter((_,i)=>!found[i]);
-  const images=missing.length?await readHistoryImages(b,missing.map(t=>t.layer[t.l])):[];
+  let images=[];
+  if(missing.length){
+   try{images=await readHistoryImages(b,missing.map(t=>t.layer[t.l]),()=>!available());}
+   catch(error){
+    if(error.message==='Projection checkpoint capture is stale')return null;
+    throw error;
+   }
+  }
   let index=0;
   return found.map(data=>data??images[index++]);
  };
@@ -531,7 +538,7 @@ async function layerThumbnail(surfaceKey,white){
  for(let at=0;at<requests.length&&!white;at+=8){
   if(!available())return null;
   const batch=requests.slice(at,at+8),images=await readBatch(batch);
-  if(!available())return null;
+  if(!images||!available())return null;
   for(let i=0;i<batch.length;i++){
    const tile=batch[i],pixels=images[i],[w,h]=size(tile),coverage=mask?layerMaskTile(mask,tile.key):255;
    let x0=w,y0=h,x1=0,y1=0;
@@ -568,7 +575,7 @@ async function layerThumbnail(surfaceKey,white){
    if(!available())return null;
    const batch=occupied.slice(at,at+8);
    const images=retained?batch.map(entry=>entry.pixels):await readBatch(batch.map(entry=>entry.tile));
-   if(!available())return null;
+   if(!images||!available())return null;
    for(let i=0;i<batch.length;i++){
     const {tile,coverage}=batch[i],[w,h]=size(tile),source=images[i];
     if(coverage!==255||loaded!==source){
