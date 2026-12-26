@@ -1,14 +1,16 @@
+import {SelectionJobs} from './jobs';
 import {toolDetails} from '../ui/toolDetails';
 import {disclosure} from '../ui/progressive';
 import {heldEllipse} from './heldEllipse';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {icon} from '../ui/icons';
-import {appConfirm,appPrompt} from '../ui/appDialogs';
+import {installNamedSelections} from './named';
+import {appPrompt} from '../ui/appDialogs';
 /** C06 selection workbench. Paint and geometry are intentionally different modes. */
 import type {BrushSurface} from '../brushSurface';
 import {combineSelection,invertSelection,fullSelection,translateSelection,boundsOfSelection,
   type SelectionShape,type MaskData,type CombineMode,type SelectionBrushPoint} from './mask';
-import {listSavedSelections,saveNamedSelection,loadNamedSelection,deleteNamedSelection,storeCurrentSelection,loadCurrentSelection} from './store';
+import {storeCurrentSelection,loadCurrentSelection} from './store';
 import {MaskRasterWorker} from './maskWorker';
 import {selectionBrushPreviewDabs,selectionBrushPreviewRaster,selectionBrushPreviewRequestKey,type SelectionBrushPreviewRaster} from './brushPreview';
 import {SelectionOverlay} from './overlay';
@@ -115,9 +117,9 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     }
     while(stack.length>30)stack.shift();
   }
-  let raster=new MaskRasterWorker();let job=0,lastSelection:MaskData|null=null;
+  let raster=new MaskRasterWorker();let lastSelection:MaskData|null=null;
   // A pen stroke must not start against a stale mask while a new one is pending.
-  let pendingSelectionJob=0,pendingMagneticJob=0;
+  const jobs=new SelectionJobs();
   let pendingStore:{id:string;mask:MaskData|null}|null=null;
   let storeTimer:number|null=null,storeQueue:Promise<void>=Promise.resolve();
   function flushStoredSelection(){
@@ -176,19 +178,17 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       raster.destroy();raster=new MaskRasterWorker();
       flushStoredSelection();
       currentWork=identity;active=null;lastSelection=null;selectionBounds=null;history.length=0;future.length=0;
-      pendingSelectionJob=0;
       tool=null;points=[];brushPoints=[];magneticPixels=null;drawing=null;visual?.set(null);box.hidden=true;callbacks.onMaskChanged(null);refresh();
-      const request=++job,loadedId=info.id;
+      const request=jobs.start('restore'),loadedId=info.id;
       // A saved selection must finish loading BEFORE the user may draw:
       // otherwise the first stroke could paint outside its restored mask.
-      pendingSelectionJob=request;
       void storeQueue.then(()=>loadCurrentSelection(loadedId)).then(loaded=>{
         const doc=callbacks.getDocument();
-        if(request!==job||!doc||doc.id!==loadedId||!loaded||
+        if(!jobs.owns(request)||!doc||doc.id!==loadedId||!loaded||
           loaded.width!==doc.width||loaded.height!==doc.height)return;
         publish(loaded,false,false);
-      }).catch(error=>{if(callbacks.getDocument()?.id===loadedId)status.textContent='保存された範囲を復元できませんでした。'+String(error);})
-        .finally(()=>{if(pendingSelectionJob===request)pendingSelectionJob=0;});
+      }).catch(error=>{if(jobs.owns(request)&&callbacks.getDocument()?.id===loadedId)status.textContent='保存された範囲を復元できませんでした。'+String(error);})
+        .finally(()=>{jobs.finish(request);});
     }
     return info;
   };
@@ -379,9 +379,10 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       paintBrushOverlay();
     }else if(!brushPreviewFrame)brushPreviewFrame=requestAnimationFrame(paintBrushOverlay);
   }
-  function publish(next:MaskData|null,record=true,persist=true,knownBounds?:ReturnType<typeof boundsOfSelection>){
+  function publish(next:MaskData|null,record=true,persist=true,knownBounds?:ReturnType<typeof boundsOfSelection>,keepQueue=false){
     const doc=source();if(!doc)return;
-    job++;pendingSelectionJob=0;
+    if(!keepQueue)jobs.cancel();
+    automatic=null;
     if(next&&(next.width!==doc.width||next.height!==doc.height))throw Error('作品と選択範囲の大きさが異なります。');
     if(record){history.push(active);boundUndo(history);future.length=0;}
     if(active)lastSelection=active;
@@ -401,35 +402,20 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   }
   // Queue geometry only. Resolve the previous mask at execution time so
   // consecutive add/subtract gestures see all earlier edits in order.
-  let shapeJob=0;
-  const shapes:{shape:SelectionShape;mode:CombineMode}[]=[];
   function applyShape(shape:SelectionShape){
     const selectedMode=mode.value as CombineMode;
     points=[];drawing=null;overlayPath();
     if(tool!=='magnetic')magneticPixels=null;refresh();
-    if(shapeJob&&shapeJob===pendingSelectionJob&&shapeJob===job){shapes.push({shape,mode:selectedMode});return;}
-    shapes.length=0;
-    runShape(shape,selectedMode);
-  }
-  function runShape(shape:SelectionShape,currentMode:CombineMode){
-    const doc=source();if(!doc)return;
-    const current=++job,previous=active;shapeJob=current;
-    pendingSelectionJob=current;
-    status.textContent='選択を反映中です。';
-    void raster.shape(shape,previous,currentMode,doc.width,doc.height)
-      .then(next=>{
-        if(current!==job||callbacks.getDocument()?.id!==doc.id)return;
-        publish(next);
-        if(drawing||points.length)overlayPath();
-        const following=shapes.shift();
-        if(following)runShape(following.shape,following.mode);
-      }).catch(error=>{
-        if(job!==current)return;
-        status.textContent=error instanceof Error?error.message:String(error);
-        const following=shapes.shift();
-        if(following)runShape(following.shape,following.mode);
-      })
-      .finally(()=>{if(pendingSelectionJob===current)pendingSelectionJob=0;});
+    const current=jobs.enqueue(shape,selectedMode);
+    if(!current)return;
+    void jobs.drain(current,{shape,mode:selectedMode},async item=>{
+      const doc=source();if(!doc||!jobs.owns(current))return;
+      status.textContent='選択を反映中です。';
+      const next=await raster.shape(item.shape,active,item.mode,doc.width,doc.height);
+      if(!jobs.owns(current)||callbacks.getDocument()?.id!==doc.id)return;
+      publish(next,true,true,undefined,current.queue.length>0);
+      if(drawing||points.length)overlayPath();
+    },error=>{status.textContent=error instanceof Error?error.message:String(error);});
   }
   function endStroke(){
     if(!drawing||!tool)return;
@@ -447,24 +433,24 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const doc=source();if(!doc)return;
     if(shape==='magnetic'){
       if(tool==='magnetic'){
-        ++job;tool=null;magneticPixels=null;refresh();overlayPath();return;
+        jobs.cancel();tool=null;magneticPixels=null;refresh();overlayPath();return;
       }
-      const request=++job;
+      const request=jobs.start('magnetic');
       tool=null;magneticPixels=null;points=[];drawing=null;
-      pendingSelectionJob=pendingMagneticJob=request;
       callbacks.getSurface()?.setSelectionMode(false);
       refresh();overlayPath();
       status.textContent='磁気選択のため、画像の輪郭を準備しています。';
       void callbacks.capturePixels(autoSource.value==='merged'?'merged':'layer').then(pixels=>{
-        if(request!==job||callbacks.getDocument()?.id!==doc.id)return;
+        if(!jobs.owns(request)||callbacks.getDocument()?.id!==doc.id)return;
         magneticPixels=pixels;
         tool='magnetic';refresh();
         status.textContent='輪郭に沿ってペンを動かしてください。輪郭のない場所では通常の投げ縄になります。';
       }).catch(error=>{
-        if(request===job)status.textContent='磁気選択を開始できませんでした。'+String(error);
-      }).finally(()=>{if(pendingSelectionJob===request)pendingSelectionJob=0;});
+        if(jobs.owns(request))status.textContent='磁気選択を開始できませんでした。'+String(error);
+      }).finally(()=>{jobs.finish(request);});
       return;
     }
+    if(jobs.kind==='magnetic')jobs.cancel();
     tool=tool===shape?null:shape;magneticPixels=null;points=[];brushPoints=[];drawing=null;brushOverlayPath();
     callbacks.getSurface()?.setSelectionMode(false);
     refresh();overlayPath();
@@ -512,36 +498,37 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   autoTools.append(autoSource,toleranceField,contiguous,brightRange,autoColor,autoBrightness,autoInk,alpha);
   const armAuto=(name:'autoColor'|'autoBrightness'|'autoInk')=>{
     if(!source())return;
-    preferredShape=name;tool=tool===name?null:name;points=[];drawing=null;
+    if(jobs.kind==='magnetic')jobs.cancel();
+    preferredShape=name;tool=tool===name?null:name;points=[];drawing=null;magneticPixels=null;
     callbacks.getSurface()?.setSelectionMode(false);refresh();overlayPath();
     if(tool)status.textContent=name==='autoInk'?'参照元を選び、閉じた線の内側をタップしてください。':'作品の中で選びたい色・明るさの場所をタップしてください。';
   };
   let automatic:{pointer:number;result?:MaskData}|null=null;
   async function pickAutomatic(action:AnalyzeOptions['action'],seed:{x:number;y:number}){
     const doc=source();if(!doc)return;
-    const request=++job,previous=active,combine=mode.value as CombineMode;
+    const previous=active,combine=mode.value as CombineMode;
     const target=autoSource.value==='merged'?'merged' as const:'layer' as const;
     const levelMin=Number(low.value),levelMax=Number(high.value);
     if(!Number.isInteger(levelMin)||!Number.isInteger(levelMax)||levelMin<0||levelMax>255||levelMin>levelMax){
       status.textContent='明るさの範囲は0〜255の正しい順序で入力してください。';return;
     }
     points=[];overlayPath();refresh();
-    pendingSelectionJob=request;
+    const request=jobs.start('automatic');
     status.textContent='画像から選択範囲を調べています。';
     try{
       const pixels=await callbacks.capturePixels(target);
-      if(request!==job||callbacks.getDocument()?.id!==doc.id)return;
+      if(!jobs.owns(request)||callbacks.getDocument()?.id!==doc.id)return;
       const result=await raster.analyze(pixels,{
         action,width:doc.width,height:doc.height,
         seedX:seed.x,seedY:seed.y,tolerance:Number(tolerance.value),
         connected:connected.checked,brightnessMin:levelMin,brightnessMax:levelMax
       });
-      if(request!==job||callbacks.getDocument()?.id!==doc.id)return;
+      if(!jobs.owns(request)||callbacks.getDocument()?.id!==doc.id)return;
       const next=combineSelection(previous,result,combine);
       if(automatic){automatic.result=next;visual?.set(next);}else publish(next);
       if(!(automatic?boundsOfSelection(next):selectionBounds))status.textContent='一致する色の範囲がありませんでした。';
-    }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
-    finally{if(pendingSelectionJob===request)pendingSelectionJob=0;}
+    }catch(error){if(jobs.owns(request))status.textContent=error instanceof Error?error.message:String(error);}
+    finally{jobs.finish(request);}
   }
   const addByBrush=asButton('選択を筆で足す',()=>{choose('add');arm('brushAdd');});
   const eraseByBrush=asButton('選択を筆で消す',()=>{choose('subtract');arm('brushSubtract');});
@@ -571,13 +558,13 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const size=Number(brushSize.value),opacity=Number(brushDensity.value)/100,
       hardness=Number(brushHardness.value)/100;
     if(!Number.isFinite(size)||size<1||size>800){status.textContent='ブラシの太さを1〜800pxにしてください。';return;}
-    const current=++job;pendingSelectionJob=current;
+    const current=jobs.start('brush');
     status.textContent='選択ブラシを反映しています。';
     void raster.brush(null,doc.width,doc.height,input,{size,opacity,hardness,mode:'add'})
       .then(next=>{
-        if(current===job&&callbacks.getDocument()?.id===doc.id)publish(combineSelection(initial,next,operation));
-      }).catch(error=>{status.textContent=error instanceof Error?error.message:String(error);})
-      .finally(()=>{if(pendingSelectionJob===current)pendingSelectionJob=0;});
+        if(jobs.owns(current)&&callbacks.getDocument()?.id===doc.id)publish(combineSelection(initial,next,operation));
+      }).catch(error=>{if(jobs.owns(current))status.textContent=error instanceof Error?error.message:String(error);})
+      .finally(()=>{jobs.finish(current);});
   }
   const byCoordinates=asButton('座標と大きさで四角く選ぶ',async()=>{
     const doc=source();
@@ -634,14 +621,14 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(!active)return;
     const value=await appPrompt('ぼかし幅 0〜32px','3');if(value===null)return;
     const amount=Number(value);if(!Number.isInteger(amount)||amount<0||amount>32){status.textContent='0〜32pxで指定してください。';return;}
-    const original=active,doc=source(),current=++job;if(!doc)return;
-    pendingSelectionJob=current;
+    const original=active,doc=source();if(!doc)return;
+    const current=jobs.start('adjust');
     status.textContent='選択の縁を整えています。';
     void raster.feather(original,amount).then(async next=>{
-      if(current!==job||callbacks.getDocument()?.id!==doc.id)return;
+      if(!jobs.owns(current)||callbacks.getDocument()?.id!==doc.id)return;
       publish(next);
-    }).catch(error=>{status.textContent=String(error);})
-      .finally(()=>{if(pendingSelectionJob===current)pendingSelectionJob=0;});
+    }).catch(error=>{if(jobs.owns(current))status.textContent=String(error);})
+      .finally(()=>{jobs.finish(current);});
   });
   const grow=asButton('範囲を広げる',()=>void adjust('grow'));
   const shrink=asButton('範囲を縮める',()=>void adjust('shrink'));
@@ -653,15 +640,15 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(response===null)return;
     const radius=Number(response);
     if(!Number.isInteger(radius)||radius<0||radius>128){status.textContent='0〜128pxで指定してください。';return;}
-    const initial=active,doc=source(),current=++job;if(!doc)return;
-    pendingSelectionJob=current;
+    const initial=active,doc=source();if(!doc)return;
+    const current=jobs.start('adjust');
     status.textContent=question+'を計算しています。';
     try{
       const next=await raster.adjust(initial,radius,operation);
-      if(job!==current||callbacks.getDocument()?.id!==doc.id)return;
+      if(!jobs.owns(current)||callbacks.getDocument()?.id!==doc.id)return;
       publish(next);
-    }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
-    finally{if(pendingSelectionJob===current)pendingSelectionJob=0;}
+    }catch(error){if(jobs.owns(current))status.textContent=error instanceof Error?error.message:String(error);}
+    finally{jobs.finish(current);}
   }
   function undoSelection(){
     if(!history.length)return;
@@ -684,100 +671,15 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     asButton('切り取る',()=>document.getElementById('c06CutSelection')?.click()));
   panel.append(quick);
   function updateQuickPosition(){quick.hidden=!selectionBounds;}
-  const named=document.createElement('select');named.setAttribute('aria-label','保存した選択範囲');
-  const save=asButton('名前を付けて保存',()=>void saveCurrent());
-  const overwrite=asButton('選んだ保存を上書き',()=>void overwriteCurrent());
-  const load=asButton('保存した範囲を使う',()=>void loadCurrent());
-  const remove=asButton('保存した範囲を削除',()=>void deleteCurrent());
-  const savedPreview=document.createElement('canvas');
-  savedPreview.width=112;savedPreview.height=80;
-  savedPreview.hidden=true;savedPreview.setAttribute('role','img');
-  savedPreview.setAttribute('aria-label','保存した選択範囲の形');
-  savedPreview.style.cssText='grid-column:1/-1;width:112px;height:80px;max-width:100%;image-rendering:pixelated;border:1px solid var(--a-border,#aaa);border-radius:6px;';
-  let previewRequest=0;
-  async function updateNamedPreview(){
-    const id=named.value,doc=source(),current=++previewRequest;
-    savedPreview.hidden=true;
-    if(!id||!doc)return;
-    try{
-      const entry=(await listSavedSelections(doc.id)).find(item=>item.id===id);
-      if(!entry)return;
-      const mask=await loadNamedSelection(entry);
-      if(current!==previewRequest||source()?.id!==doc.id||named.value!==id)return;
-      const ctx=savedPreview.getContext('2d');
-      if(!ctx)return;
-      const image=ctx.createImageData(savedPreview.width,savedPreview.height);
-      const pixels=image.data;
-      for(let y=0;y<savedPreview.height;y++)for(let x=0;x<savedPreview.width;x++){
-        const sx=Math.min(mask.width-1,Math.floor((x+.5)*mask.width/savedPreview.width));
-        const sy=Math.min(mask.height-1,Math.floor((y+.5)*mask.height/savedPreview.height));
-        const value=mask.alpha[sy*mask.width+sx]!;
-        const i=(y*savedPreview.width+x)*4;
-        const base=(x+y)%2?242:223;
-        pixels[i]=Math.round(base*(255-value)/255+49*value/255);
-        pixels[i+1]=Math.round(base*(255-value)/255+154*value/255);
-        pixels[i+2]=Math.round(base*(255-value)/255+207*value/255);
-        pixels[i+3]=255;
-      }
-      ctx.putImageData(image,0,0);
-      savedPreview.hidden=false;
-    }catch{
-      savedPreview.hidden=true;
-    }
-  }
-  named.onchange=()=>{refresh();void updateNamedPreview();};
-  saveArea.append(named,savedPreview,save,overwrite,load,remove);
-  async function updateNamed(){
-    const doc=source();if(!doc)return;
-    const previousName=named.value;
-    const list=await listSavedSelections(doc.id);
-    if(source()?.id!==doc.id)return;
-    named.replaceChildren(new Option('保存した範囲を選ぶ',''),...list.map(x=>new Option(x.name,x.id)));
-    if(list.some(item=>item.id===previousName))named.value=previousName;
-    refresh();void updateNamedPreview();
-  }
-  async function saveCurrent(){
-    const doc=source();if(!doc||!active)return;
-    const name=await appPrompt('選択範囲の名前','選択範囲');if(!name)return;
-    try{
-      const saved=await saveNamedSelection(doc.id,name,active);
-      await updateNamed();named.value=saved.id;refresh();void updateNamedPreview();
-      status.textContent='選択範囲を保存しました。';
-    }catch(error){status.textContent=String(error);}
-  }
-  async function overwriteCurrent(){
-    const doc=source(),selectedId=named.value;
-    if(!doc||!active||!selectedId)return;
-    try{
-      const entry=(await listSavedSelections(doc.id)).find(item=>item.id===selectedId);
-      if(!entry)throw Error('上書きする保存済み範囲が見つかりません。');
-      if(!await appConfirm('「'+entry.name+'」の保存内容を現在の選択範囲に置き換えますか？'))return;
-      await saveNamedSelection(doc.id,entry.name,active,entry.id);
-      await updateNamed();named.value=entry.id;refresh();void updateNamedPreview();
-      status.textContent='「'+entry.name+'」を上書きしました。';
-    }catch(error){status.textContent=String(error);}
-  }
-  async function loadCurrent(){
-    const doc=source();if(!doc)return;
-    try{
-      const entry=(await listSavedSelections(doc.id)).find(x=>x.id===named.value);
-      if(!entry)throw Error('保存した範囲が見つかりません。');
-      const mask=await loadNamedSelection(entry);
-      if(mask.width!==doc.width||mask.height!==doc.height)throw Error('キャンバスサイズが違います。移し替えるときは座標を調整してください。');
-      publish(combineSelection(active,mask,mode.value as CombineMode));
-    }catch(error){status.textContent=String(error);}
-  }
-  async function deleteCurrent(){
-    const doc=source();if(!doc||!named.value)return;
-    if(!await appConfirm('保存した選択範囲を削除しますか？ 現在の選択は維持します。'))return;
-    await deleteNamedSelection(named.value);await updateNamed();
-  }
+  const named=installNamedSelections(saveArea,status,{
+    source,jobs,active:()=>active,mode:()=>mode.value as CombineMode,publish
+  });
   panel.append(summary,status,tools,modes,brushTools,autoTools,showSelectionLabel,actions,saveArea);
   disclosure('選択ブラシ',[brushTools]);disclosure('色・明るさから選択',[autoTools]);const saves=disclosure('選択範囲の保存',[saveArea]);
   host.append(panel);
   toolDetails(panel,'選択範囲の詳細',byCoordinates,showSelectionLabel,actions,saves!,quick);
   tools.after(modes);tools.after(status);
-  panel.addEventListener('toggle',()=>{if(panel.open)void updateNamed();});
+  panel.addEventListener('toggle',()=>{if(panel.open)void named.update();});
   function refresh(){
     modes.hidden=!active;
     const method=document.querySelector('#selectionMethod span');
@@ -795,14 +697,14 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const enabled=!!active;
     for(const button of [clear,invert,shift,moveOnCanvas,movePixels,grow,shrink,feather,border])button.disabled=!enabled;
     reselect.disabled=!lastSelection;undo.disabled=!history.length;redo.disabled=!future.length;
-    save.disabled=!enabled;overwrite.disabled=!enabled||!named.value;
+    named.refresh();
   }
   // Intercept only while intentionally entering a selection gesture. In all other
   // cases brush, pen, touch navigation and pointer capture remain untouched.
   document.addEventListener('pointerdown',event=>{
-    const canQueue=shapeJob===job&&tool&&shapeButtons.has(tool)&&event.button===0&&
+    const canQueue=jobs.kind==='shape'&&tool&&shapeButtons.has(tool)&&event.button===0&&
       (event.pointerType!=='touch'||callbacks.getSurface()?.fingerDrawing);
-    if(pendingSelectionJob&&pendingSelectionJob===job&&!canQueue&&
+    if(jobs.pending&&!canQueue&&
       event.target instanceof Element&&event.target.closest('.surface')&&
       !event.target.closest('button,input,select,textarea,[contenteditable],.c05-reference-frame,.c06-selection-quick,.c06-placement-preview')){
       event.preventDefault();event.stopImmediatePropagation();
@@ -879,31 +781,41 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     try{viewport?.releasePointerCapture(event.pointerId);}catch{}
   },true);
   document.addEventListener('pointercancel',event=>{
-    if(automatic?.pointer===event.pointerId){automatic=null;job++;visual?.set(active);return;}
+    if(automatic?.pointer===event.pointerId){automatic=null;if(jobs.kind==='automatic')jobs.cancel();visual?.set(active);return;}
     if(!drawing||event.pointerId!==drawing.pointer)return;
     clearTimeout(holdTimer);fitted=null;drawing=null;points=[];brushPoints=[];overlayPath();brushOverlayPath();
   },true);
+  function releaseGesture(){
+    clearTimeout(holdTimer);fitted=null;
+    if(pathFrame)cancelAnimationFrame(pathFrame);
+    if(previewFrame)cancelAnimationFrame(previewFrame);
+    pathFrame=previewFrame=0;
+    const pointer=drawing?.pointer??automatic?.pointer;
+    if(pointer!==undefined)try{viewport?.releasePointerCapture(pointer);}catch{/* The browser may have released it on cancel. */}
+    if(automatic){
+      automatic=null;
+      if(jobs.kind==='automatic')jobs.cancel();
+      visual?.set(active);
+    }
+    if(jobs.kind==='magnetic')jobs.cancel();
+    tool=null;points=[];drawing=null;magneticPixels=null;brushPoints=[];
+    overlayPath();brushOverlayPath();
+  }
   const documentChanged=()=>{
-    automatic=null;job++;pendingSelectionJob=0;currentWork=null;source();
+    releaseGesture();jobs.cancel();currentWork=null;source();
     callbacks.getSurface()?.setSelectionVisible(showSelection.checked&&!visual);
-    void updateNamed();};
+    void named.update();};
   refresh();documentChanged();
   return {
     active:()=>active,activeBounds:()=>selectionBounds,canRedo:()=>future.length>0,undoSelection,redoSelection,hasArea:()=>!!selectionBounds,
     open:()=>{panel.open=true;if(!tool)arm(preferredShape);},
-    stop:()=>{
-      if(automatic){automatic=null;job++;pendingSelectionJob=0;visual?.set(active);}
-      if(pendingMagneticJob===job&&pendingMagneticJob!==0){
-        job++;pendingSelectionJob=0;pendingMagneticJob=0;
-      }
-      tool=null;points=[];drawing=null;magneticPixels=null;brushPoints=[];overlayPath();brushOverlayPath();refresh();
-    },
-    isPending:()=>pendingSelectionJob!==0&&pendingSelectionJob===job,
+    stop:()=>{releaseGesture();refresh();},
+    isPending:()=>jobs.pending,
     documentChanged,
     updateView:()=>{visual?.updateView();overlayPath();brushOverlayPath();updateQuickPosition();},
     refresh,
-    clear:()=>{job++;publish(null);},
-    replaceActive:(mask,bounds)=>{job++;publish(mask,true,true,bounds);},
+    clear:()=>publish(null),
+    replaceActive:(mask,bounds)=>publish(mask,true,true,bounds),
     shiftActive:(dx,dy)=>{if(active)publish(translateSelection(active,dx,dy));},
     exportNative:async()=>{
       const doc=source();if(!doc)return [];
@@ -911,11 +823,13 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     },
     importNative:async preserved=>{
       const doc=source();if(!doc)return;
-      const request=++job;
-      const imported=await importSelectionSections(preserved,doc.id,doc.width,doc.height);
-      if(request!==job||callbacks.getDocument()?.id!==doc.id||imported===undefined)return;
-      publish(imported,false);
-      await updateNamed();
+      const request=jobs.start('import');
+      try{
+        const imported=await importSelectionSections(preserved,doc.id,doc.width,doc.height);
+        if(!jobs.owns(request)||callbacks.getDocument()?.id!==doc.id||imported===undefined)return;
+        publish(imported,false);
+        await named.update();
+      }finally{jobs.finish(request);}
     },
     applyRectangle:rect=>{if(source())applyShape({type:'rectangle',...rect});}
   };
