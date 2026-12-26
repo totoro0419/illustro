@@ -93,10 +93,11 @@ import {deferredPose,restoreAffinePose} from './transform/history';
 import {originalTransformPixels,releaseTransformSources,transformSources} from './transform/sources';
 import type {ArtworkAccess} from './artworkAccess';
 import {initialTransform} from './transform/geometry';
-import {fullSelection,invertSelection,type CombineMode} from './selection/mask';
+import {fullSelection,invertSelection} from './selection/mask';
 import {ArtworkClipboard} from './selection/clipboard';
-import {installClipboardPanel,type ClipboardUI} from './selection/clipboardPanel';
-import {installSelectionWorkbench,type SelectionWorkbench} from './selection/panel';
+import {installClipboardActions} from './selection/clipboardActions';
+import type {SelectionWorkbench} from './selection/panel';
+import {installSelectionEditor,paintedAreaActions} from './selection/editor';
 import {installImageDropRouting} from './selection/dropImport';
 import './ui/c06.css';
 import './ui/c05.css';
@@ -218,7 +219,6 @@ const byId=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 let controller=EditorController.restored(new CoreDocument({width:512,height:384,name:'新しい作品',dpi:72}));
 const foreground=new ForegroundColor();
 const brushPresets=new BrushPresetLibrary();
-let areaContext:(()=>boolean)|undefined;
 const brushUsage=new BrushUsage();
 let paintedBrushes:string[]=[];
 function previousPaint(){
@@ -279,7 +279,7 @@ let rulerPanel:ReturnType<typeof installRulerPanel>|undefined;
 let strokeCorrection:ReturnType<typeof installStrokeCorrection>|undefined;
 let symmetryPanel:ReturnType<typeof installSymmetryPanel>|undefined;
 let c05ReferenceBoard:ReferenceBoardService|undefined;
-let c06ClipboardUI:ClipboardUI|undefined;
+let c06ClipboardUI:ReturnType<typeof installClipboardActions>|undefined;
 let c06Selection:SelectionWorkbench|undefined;
 let timeline:ReturnType<typeof installTimeline>|undefined;
 let activeMacroService:SimpleMacroService|null=null;
@@ -2049,6 +2049,11 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
   if(replay)surface.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity);
   documentReady=true;c06Selection?.documentChanged();renderLayers();void c05ReferenceBoard?.refreshIfChanged();updateHistoryButtons();
 }
+function releaseGeometryWork(artwork:CoreDocument){
+  releaseTransformSources(artwork);
+  layoutPanel.invalidate();
+  fillPanel?.releaseDocument();
+}
 async function activateOpened(opened:PortableOpenResult,recovered=false,expectedEpoch:string|null=null,freshWhiteSurfaceKey:string|null=null,verifiedLibrary=false){
   if(documentActivationPending)throw new Error('別の作品を開いています。');
   const previous=controller,previousPreserved=persistence.preservedData,previousSymmetry=symmetrySettings,wasReady=documentReady;
@@ -2170,10 +2175,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
       (error instanceof Error?error.message:'');
   }
   projections.schedule();updatePersistenceDisplay();updateQa();
-    if(previous.document!==controller.document){
-      releaseTransformSources(previous.document);
-      layoutPanel.invalidate();
-    }
+    if(previous.document!==controller.document)releaseGeometryWork(previous.document);
   }catch(error){
     // A started storage initialization must finish before rollback restores
     // the previous document, or the late worker reply could replace its state.
@@ -3474,6 +3476,7 @@ if(!qaMode){
       }
       await persistence.deleteWork(id);
       if(documentReady&&controller.document.root.documentId===id){
+        releaseGeometryWork(controller.document);
         releaseSurface();surface=null;documentReady=false;projections.reset();
       }
       if(!defer)await refreshWorks();
@@ -3487,6 +3490,7 @@ if(!qaMode){
       workSwitchBusy=true;
       try{
         gallery.reset();recoveryRequest++;
+        releaseGeometryWork(controller.document);
         releaseSurface();surface=null;documentReady=false;projections.reset();
         await persistence.resetWorks();
         recoveryCandidates=[];
@@ -4265,49 +4269,18 @@ c04Commands.registerProvider(()=>[{
   execute:()=>{shellUi.openBox('workspaceBox');timeline?.open();}
 }]);
 
-c06Selection=installSelectionWorkbench({
-  getSurface:()=>documentReady?surface:null,
-  getDocument:()=>documentReady?{
-    id:controller.document.root.documentId,
-    width:controller.document.root.width,
-    height:controller.document.root.height
-  }:null,
-  onMaskChanged:mask=>{
-    c06Clipboard.setSelectionMask(mask);
+c06Selection=installSelectionEditor(artworkAccess,c06Clipboard,{
+  ready:()=>documentReady,
+  busy:()=>historyPending||geometryBusy,
+  onMaskChanged:()=>{
     if((activeCanvasTool==='transform'||activeCanvasTool==='move')&&!geometryBusy){
       transformPanel?.invalidate();
       selectCanvasTool('selection',()=>c06Selection?.open());
     }
     studioRefresh?.();
     c06ClipboardUI?.refresh();
-    // Free-form selection changes do not necessarily update BrushSurface.selectedRectangle.
-    // Refresh the actual selection-mask action immediately.
+    // Free-form changes don't necessarily update the rectangle on the surface.
     updateVectorMaskControls();
-  },
-  capturePixels:async source=>{
-    const drawing=surface,artwork=controller.document,revision=artwork.head;
-    if(!documentReady||!drawing||drawing.busy||drawing.inputActive||historyPending||geometryBusy)
-      throw Error('描画が終わってから色による選択を実行してください。');
-    const width=artwork.root.width,height=artwork.root.height;
-    let result:Uint8Array|Uint8ClampedArray;
-    if(source==='merged')result=await renderFrozenArtwork(captureExport(artwork));
-    else{
-      const layerId=controller.selectedLayer.id;
-      const captured=await drawing.captureDocumentLayers(new Set([layerId]));
-      const bytes=captured.get(layerId);
-      if(!bytes)throw Error('選んだレイヤーを読み込めませんでした。');
-      result=bytes;
-    }
-    if(drawing!==surface||artwork!==controller.document||artwork.head!==revision)
-      throw Error('計算中に作品が変更されました。もう一度選択してください。');
-    if(result.length!==width*height*4)throw Error('作品の画素が不足しています。');
-    return new Uint8ClampedArray(result);
-  },
-  moveContent:async(dx,dy)=>{
-    await withClipboardAccess(async drawing=>{
-      await c06Clipboard.moveContent(controller,drawing,dx,dy);
-      return 'edit';
-    });
   }
 });
 persistence.setSaveAttachmentProvider(()=>{
@@ -5178,59 +5151,19 @@ symmetryPanel=installSymmetryPanel(byId('documentBoxBody'),artworkActions,settin
   try{localStorage.setItem('illustro.symmetry.'+controller.document.root.documentId,JSON.stringify(settings));}catch{}
 });
 symmetryPanel.restore(symmetrySettings);
-async function pasteArtwork(placement:'auto'|'center'|'original'|{x:number;y:number;confirmed?:true},current=false,duplicate=false){
-  let transform=false;const request=canvasToolRequest,originalMask=c06Selection?.active();
-  await withClipboardAccess(async drawing=>{
-    if(duplicate)await c06Clipboard.copy(controller,drawing,{merged:false,selectionOnly:true});
-    if(duplicate&&originalMask!==c06Selection?.active())throw Error('選択範囲が変わったため複製を中止しました。');
-    const info=c06Clipboard.summary;
-    const {width,height,documentId}=controller.document.root;
-    if(placement==='auto'&&info){
-      const fits=info.originX>=0&&info.originY>=0&&info.originX+info.width<=width&&info.originY+info.height<=height;
-      placement=info.sourceDocumentId===documentId||(fits&&info.sourceDocumentId!=='external-image')
-        ?{x:info.originX,y:info.originY,confirmed:true}:'center';
-    }
-    const result=await c06Clipboard.paste(controller,placement==='auto'?'center':placement,current?drawing:undefined);
-    transformSources(controller.document).pasted(result.revision,result.layerId,result.floating,duplicate?c06Selection?.active()??null:null);
-    transform=!c06Clipboard.summary?.group&&!controller.selectedLayer.editable;
-    return 'edit';
-  });
-  if(transform&&request===canvasToolRequest&&(!duplicate||originalMask===c06Selection?.active())){transformPanel?.invalidate();selectCanvasTool('transform',()=>transformPanel?.open(false,false));}
-}
-c06ClipboardUI=installClipboardPanel({
-  canEdit:()=>documentReady&&!!surface&&!geometryBusy&&!historyPending&&!documentActivationPending,
-  getView:()=>documentReady&&surface?{
-    drawing:surface,width:controller.document.root.width,height:controller.document.root.height
-  }:null,
-  hasSelection:()=>!!surface?.selectedRectangle,
-  copy:(merged,selection,embedFonts=false)=>withClipboardAccess(async drawing=>{
-    await c06Clipboard.copy(controller,drawing,{merged,selectionOnly:selection,embedFonts});return 'read';
-  }),
-  copyGroup:(embedFonts=false)=>withClipboardAccess(async drawing=>{
-    await c06Clipboard.copy(controller,drawing,{merged:false,selectionOnly:false,group:true,embedFonts});return 'read';
-  }),
-  cut:()=>withClipboardAccess(async drawing=>{
-    await c06Clipboard.cut(controller,drawing);return 'edit';
-  }),
-  duplicate:()=>pasteArtwork('auto',false,true),
-  paste:pasteArtwork,
-  exportPng:async()=>c06Download(await c06Clipboard.makePng(),'illustro-copy.png'),
-  importFile:async(file:File)=>{
-    await c06Clipboard.importImage(file,file.name);
-    byId('status').textContent='「'+file.name+'」を貼り付け用に読み込みました。';
-  },
-  readSystem:async()=>{
-    const image=await c06Clipboard.readSystemClipboard();
-    byId('status').textContent='端末から '+image.width+'×'+image.height+' の画像を読み込みました。';
-  },
-  writeSystem:()=>c06Clipboard.writeSystemClipboard()
-},c06Clipboard);
+const paintedArea=paintedAreaActions(artworkAccess,c06Selection,fillPanel,studioCommand,byId('status'));
+c06ClipboardUI=installClipboardActions(artworkAccess,c06Clipboard,c06Selection,{
+  ready:()=>documentReady,canEdit:()=>documentReady&&!!surface&&!geometryBusy&&!historyPending&&!documentActivationPending,
+  download:c06Download,status:byId('status'),
+  get toolRequest(){return canvasToolRequest;},
+  transform:()=>{
+    transformPanel?.invalidate();
+    selectCanvasTool('transform',()=>transformPanel?.open(false,false));
+  }
+});
 installImageDropRouting({
   canEdit:()=>documentReady&&!!surface&&!geometryBusy&&!historyPending,
-  place:async file=>{
-    await c06Clipboard.importImage(file,file.name);
-    await pasteArtwork('center');
-  },
+  place:c06ClipboardUI.place,
   reference:async file=>{
     const asset=await addAsset({kind:'reference',name:file.name,data:file});
     await c05References.add(asset.id);
@@ -5381,7 +5314,7 @@ function studioCommand(id:string){
    case 'commitFill':void fillPanel?.apply();break;
    case 'cancelFill':fillPanel?.cancel();break;
    case 'mask':case 'moveFill':case 'shade':case 'light':case 'pour':
-     void usePaintedArea(id).catch(studioFailure);break;
+     void paintedArea.use(id,activeCanvasTool==='smartFill').catch(studioFailure);break;
    case 'smartFill':beginDirectTool(id,()=>fillPanel?.open());break;
    case 'selectionOptions':case 'selectionDetails':
      selectCanvasTool('selection',()=>{c06Selection?.open();if(id==='selectionDetails')document.querySelector<HTMLButtonElement>('[data-tool-panel=selection] .tool-tune')?.click();});break;
@@ -5479,7 +5412,7 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
  read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
    parent:documentReady?controller.document.root.groupsForLayer(controller.selectedLayer.id).map(group=>group.name).join(' / '):'',
    target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool==='smudge'?(currentWet()?roleOf(currentWet()):'repairInk'):activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
-   selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea()||validArea(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
+   selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea()||paintedArea.valid(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
 
 strokePanel=installStrokePanel(artworkAccess,{
@@ -5494,37 +5427,3 @@ strokePanel=installStrokePanel(artworkAccess,{
   waiting(){byId('status').textContent='線の反映を待っています…';},
 });
 function studioFailure(error:unknown){byId('status').textContent=error instanceof Error?error.message:String(error);}
-
-
-function validArea(){return areaContext?.()??false;}
-async function usePaintedArea(id:string){
- if(!fillPanel||!c06Selection)return;
- if(activeCanvasTool==='smartFill'&&fillPanel.canUseArea()){
-   const prior=c06Selection.active(),doc=controller.document,head=doc.head,layer=controller.selectedLayerId;
-   let mode:CombineMode='replace';
-   if(prior){
-     const value=await appChoose('今の選択範囲と組み合わせる',[
-       {value:'replace',label:'置換'},{value:'add',label:'追加'},{value:'subtract',label:'削る'},
-       {value:'intersect',label:'共通'},{value:'xor',label:'重なり除外'}]);
-     if(!value||prior!==c06Selection.active()||!fillPanel.canUseArea())return;
-     mode=value as CombineMode;
-   }
-   fillPanel.takeArea(mode);
-   const mask=c06Selection.active();
-   areaContext=()=>doc===controller.document&&doc.head===head&&controller.selectedLayerId===layer&&!!mask&&mask===c06Selection?.active();
- }else if(!validArea())return;
- if(id==='moveFill')studioCommand('move');
- else if(id==='pour')studioCommand('gradient');
- else if(id==='mask'){studioCommand('paint');byId('status').textContent='塗った面を選択しました。';}
- else{
-   const light=id==='light',label=light?'光':'影',doc=controller.document,head=doc.head,layer=controller.selectedLayerId;
-   await withClipboardAccess(async()=>{
-     if(doc!==controller.document||head!==doc.head||controller.selectedLayerId!==layer)throw Error('レイヤーが変わりました。');
-     const tx=doc.begin(label+'を塗った面に追加');
-     const added=tx.addRasterLayerAbove(layer);tx.renameLayer(added,label);
-     tx.setLayerBlend(added,{mode:light?'screen':'multiply',space:'encoded',seed:1});
-     controller.lastPersistenceHandoff=tx.commit().persistence;controller.selectLayer(added);return 'edit';
-   });
-   studioCommand('paint');byId('status').textContent=label+'のレイヤーを追加しました。塗った面を選択中です。';
- }
-}

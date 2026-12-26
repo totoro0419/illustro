@@ -1304,7 +1304,14 @@ export function installFillPanel(host:HTMLElement,api:{
       nextGap.scrollIntoView({block:'center'});
     });
   }
-  return {afterStroke,repair,reinterpret,takeArea,
+  // Only called once a different work has been activated (or the old one
+  // removed). Do not drop the user's last fill when merely leaving this tool.
+  function releaseDocument(){
+    clearTimeout(idleTimer);warmEpoch++;
+    analysisAbort?.abort();painted=null;clearRetry();
+    if(capture||previousCapture||candidate||pending||lastFill||saved||currentGraph||previous)forgetAnalysis();
+  }
+  return {afterStroke,repair,reinterpret,takeArea,releaseDocument,
     canUseArea:()=>!!painted&&!candidate&&!directRunning&&!running&&painted.source.canAdjust(),
     opacity:()=>value(opacity)/100,setOpacity:(v:number)=>{opacity.value=String(Math.round(v*100));opacity.dispatchEvent(new Event('change',{bubbles:true}));},intent:()=>method.value==='auto'||method.value==='color'?intent:null,
     apply:()=>work(applyCandidate),cancel:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;
