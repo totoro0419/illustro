@@ -139,10 +139,11 @@ import {layerListSignature} from './ui/layerListSignature';
 import {drawMaskPreview,paintPixelMask,type MaskStrokePoint} from './layerMaskEditing';
 import {restoreHistoryPixels} from './historyBrush';
 import {penEraserInput} from './stylusButtons';
-import {parseSavedCanvasView,seamlessBounds,type Point} from './canvasView';
+import {canvasViews} from './persistence/canvasViews';
+import {seamlessBounds,type Point} from './canvasView';
 import {DEFAULT_GUIDE_SETTINGS,normalizeGuideSettings,type GuideSettings} from './strokeGuide';
 import {BrushPresetLibrary} from './brushPresets';
-import {readWorkBrushSettings,saveWorkBrushSettings,readLocalWorkBrushState,saveLocalWorkBrushState,encodeWorkBrushState,decodeWorkBrushState,WORK_BRUSH_SECTION,WORK_BRUSH_TYPE,type WorkBrushState} from './workBrushSettings';
+import {readWorkBrushSettings,workBrushSession,encodeWorkBrushState,WORK_BRUSH_SECTION,WORK_BRUSH_TYPE,type WorkBrushState} from './workBrushSettings';
 import {standardBrushes} from './brushStarterPresets';
 import {installBrushDynamicsEditor} from './brushDynamicsEditor';
 import {filterBrushCatalog,type BrushCatalogGroup} from './brushCatalog';
@@ -252,18 +253,10 @@ function painted(id:string){
 }
 let builtInBrushes:FoundationPreset[]=[];
 let sharedBrushCatalog:{source:readonly FoundationPreset[];version:number;items:readonly FoundationPreset[]}|undefined;
-const workBrushDrafts=new Map<string,Map<string,FoundationPreset>>();
+const workBrushes=workBrushSession(brushPresets.storage);
 let brushDrafts=new Map<string,FoundationPreset>();
-const latestWorkBrushStates=new Map<string,WorkBrushState>();
 let embeddedWorkBrush:FoundationPreset|null=null;
-let brushStateTimer:number|undefined;
-const pendingBrushStateWrites=new Set<string>();
-function flushBrushStateWrites(){
- if(brushStateTimer!==undefined)window.clearTimeout(brushStateTimer);brushStateTimer=undefined;
- for(const id of pendingBrushStateWrites){const state=latestWorkBrushStates.get(id);if(state)saveLocalWorkBrushState(brushPresets.storage,id,state);}
- pendingBrushStateWrites.clear();
-}
-window.addEventListener('pagehide',flushBrushStateWrites);
+window.addEventListener('pagehide',workBrushes.flush);
 let temporaryEraserReturn:string|null=null;
 let temporaryEraserRestoreRequested=false;
 let advancedBrushEditor:ReturnType<typeof installBrushAdvancedEditor>|null=null;
@@ -2115,33 +2108,12 @@ function updateViewControls(){const state=surface?.viewState;if(!state)return;
   updatePixelGrid();
   c06Selection?.updateView();
 }
-let viewSaveTimer:number|undefined;
-let viewSaveRequest:{documentId:string;view:NonNullable<BrushSurface['viewState']>}|null=null;
-function persistCanvasView(){
- const request=viewSaveRequest;
- if(!request)return;
- viewSaveRequest=null;
- try{
-  const key='illustro.canvas-views.v1';
-  const stored=JSON.parse(localStorage.getItem(key)??'[]') as unknown;
-  const entries=Array.isArray(stored)?stored.filter(item=>item?.documentId!==request.documentId):[];
-  localStorage.setItem(key,JSON.stringify([request,...entries].slice(0,100)));
- }catch{}
-}
+const views=canvasViews();
 function scheduleViewSave(drawing:BrushSurface){
  if(qaMode||!documentReady||documentActivationPending||drawing!==surface||!drawing.viewState)return;
- viewSaveRequest={documentId:controller.document.root.documentId,view:drawing.viewState};
- clearTimeout(viewSaveTimer);
- viewSaveTimer=window.setTimeout(persistCanvasView,450);
+ views.schedule(controller.document.root.documentId,drawing.viewState);
 }
-window.addEventListener('pagehide',persistCanvasView);
-function readCanvasView(documentId:string){
- try{
-  const entries=JSON.parse(localStorage.getItem('illustro.canvas-views.v1')??'[]') as unknown;
-  if(Array.isArray(entries))return parseSavedCanvasView(entries.find(item=>item?.documentId===documentId)?.view);
- }catch{}
- return null;
-}
+window.addEventListener('pagehide',views.flush);
 const gridToggle=byId<HTMLInputElement>('pixelGridToggle');
 const gridThreshold=byId<HTMLInputElement>('pixelGridThreshold'),gridColor=byId<HTMLInputElement>('pixelGridColor');
 const gridOverlay=byId('pixelGrid'),pixelCoordinates=byId('pixelCoordinates'),gridPage=byId('pixelGridPage');
@@ -2461,20 +2433,16 @@ function currentBrushCatalog(){
 function savedBrush(id:string):FoundationPreset|undefined{return currentBrushCatalog().find(p=>p.id===id);}
 function snapshotWorkBrush():WorkBrushState|null{
  if(!surface?.preset)return null;
- const preset=temporaryEraserReturn?(latestWorkBrushStates.get(controller.document.root.documentId)?.preset??brushDrafts.get(temporaryEraserReturn)??savedBrush(temporaryEraserReturn)):surface.preset;
+ const preset=temporaryEraserReturn?(workBrushes.latest(controller.document.root.documentId)?.preset??brushDrafts.get(temporaryEraserReturn)??savedBrush(temporaryEraserReturn)):surface.preset;
  return preset?{version:1,preset:structuredClone(preset),commonStabilization}:null;
 }
 function cacheWorkBrush(id:string,state:WorkBrushState){
- latestWorkBrushStates.set(id,state);
  if(surface&&controller.document.root.documentId===id&&!temporaryEraserReturn)try{
    const pair=[lastBrushPresetId,lastEraserPresetId].map(key=>key===state.preset.id?state.preset:brushDrafts.get(key)??surface?.brushes.find(p=>p.id===key));
    const value=JSON.stringify(pair.flatMap(p=>p?[{id:p.id,size:p.size}]:[])),key='illustro.penPair.'+id;
    if(localStorage.getItem(key)!==value)localStorage.setItem(key,value);
  }catch{}
- saveWorkBrushSettings(brushPresets.storage,id,{presetId:state.preset.id,size:state.preset.size});
- pendingBrushStateWrites.add(id);
- if(brushStateTimer!==undefined)window.clearTimeout(brushStateTimer);
- brushStateTimer=window.setTimeout(flushBrushStateWrites,300);
+ workBrushes.save(id,state);
 }
 function rememberWorkBrush(){
  if(qaMode||!documentReady||documentActivationPending||temporaryEraserReturn||!surface?.preset)return;
@@ -3095,13 +3063,7 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
   if(!builtInBrushes.length)builtInBrushes=standardBrushes(surface.brushes);
   const documentId=controller.document.root.documentId;
   const section=opened?.preserved.optionalSections.find(part=>part.id===WORK_BRUSH_SECTION);
-  let state:WorkBrushState|null=null,brushWarning='';
-  const local=()=>latestWorkBrushStates.get(documentId)??readLocalWorkBrushState(brushPresets.storage,documentId);
-  if(!qaMode){
-    if(opened?.generationId==='library'||!opened)state=local();
-    if(!state&&section){try{state=decodeWorkBrushState(section);}catch(error){brushWarning='作品のブラシ設定を復元できませんでした。'+String(error);}}
-    if(!state&&opened?.generationId!=='new')state=local();
-  }
+  const {state,brushWarning}=qaMode?{state:null,brushWarning:''}:workBrushes.restore(documentId,opened?.generationId,section);
   embeddedWorkBrush=state?.preset??null;
   surface.setBrushes(currentBrushCatalog());
   // selectPreset below rebuilds the options after applying the work draft.
@@ -3112,8 +3074,7 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
   let initialBrushId=lastBrushPresetId;
   if(!qaMode){
     paintedBrushes=[];
-    brushDrafts=workBrushDrafts.get(documentId)??new Map();
-    workBrushDrafts.set(documentId,brushDrafts);
+    brushDrafts=workBrushes.draftsFor(documentId);
     temporaryEraserReturn=null;
     temporaryEraserRestoreRequested=false;
     const settings=opened?.generationId==='new'?null:readWorkBrushSettings(brushPresets.storage,documentId);
@@ -3157,7 +3118,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   if(documentActivationPending)throw new Error('別の作品を開いています。');
   const previous=controller,previousPreserved=persistence.preservedData,previousSymmetry=symmetrySettings,wasReady=documentReady;
   const priorInert=app.inert;app.inert=true;
-  persistCanvasView();documentActivationPending=true;documentReady=false;c06ClipboardUI?.refresh();
+  views.flush();documentActivationPending=true;documentReady=false;c06ClipboardUI?.refresh();
   // A verified library snapshot and a new document can prepare recovery
   // storage alongside projection. Bind the loaded work only after replay.
   let newStorageInit:Promise<{ok:true}|{ok:false;error:unknown}>|null=null;
@@ -3212,7 +3173,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
       surface?.destroy();surface=makeSurface('webgl2');await initializeCurrentSurface(!firstEmptyCanvas,opened.projectionCache,false,freshWhiteSurfaceKey,opened);
     }else throw error;
   }
-  const savedView=qaMode||opened.generationId==='new'?null:readCanvasView(opened.document.root.documentId);
+  const savedView=qaMode||opened.generationId==='new'?null:views.read(opened.document.root.documentId);
   if(savedView)surface?.restoreView(savedView);
   if(newStorageInit){
     const status=await newStorageInit;
@@ -4720,7 +4681,7 @@ async function prepareWorkSwitch(){
   if(persistence.state.saving){homeUi?.notify('作品ファイルの保存が終わってから切り替えてください。描画は続けられます。');return false;}
   if(surface?.busy||historyPending||geometryBusy){homeUi?.notify('描いている線や操作が終わってから切り替えてください。');return false;}
   const wasInert=app.inert;app.inert=true;
-  try{librarySaving=true;flushBrushStateWrites();await persistence.barrier();return true;}
+  try{librarySaving=true;workBrushes.flush();await persistence.barrier();return true;}
   catch(error){showStorageError(error);return false;}finally{app.inert=wasInert;librarySaving=false;updatePersistenceDisplay();}
 }
 async function openWork(id:string):Promise<boolean>{

@@ -60,3 +60,43 @@ export function saveLocalWorkBrushState(storage:BrushSettingsStorage|null,docume
     return true;
   }catch{return false;}
 }
+
+// One draft map per work. Only the small legacy selection is written immediately.
+// Full preset writes coalesce per document, including when multiple works are pending.
+export function workBrushSession(storage:BrushSettingsStorage|null){
+  const drafts=new Map<string,Map<string,FoundationPreset>>();
+  const latest=new Map<string,WorkBrushState>();
+  const pending=new Set<string>();
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  function flush(){
+    clearTimeout(timer);timer=undefined;
+    for(const id of pending){
+      const value=latest.get(id);
+      if(value&&saveLocalWorkBrushState(storage,id,value))pending.delete(id);
+    }
+  }
+  function save(id:string,state:WorkBrushState){
+    latest.set(id,state);
+    saveWorkBrushSettings(storage,id,{presetId:state.preset.id,size:state.preset.size});
+    pending.add(id);clearTimeout(timer);timer=setTimeout(flush,300);
+  }
+  function restore(id:string,origin:string|undefined,section?:Parameters<typeof decodeWorkBrushState>[0]){
+    const local=()=>latest.get(id)??readLocalWorkBrushState(storage,id);
+    let state=origin==='library'||origin===undefined?local():null,brushWarning='';
+    if(!state&&section){
+      try{state=decodeWorkBrushState(section);}
+      catch(error){brushWarning='作品のブラシ設定を復元できませんでした。'+String(error);}
+    }
+    if(!state&&origin!=='new')state=local();
+    return {state,brushWarning};
+  }
+  return {restore,save,flush,
+    latest:(id:string)=>latest.get(id),
+    draftsFor(id:string){
+      let map=drafts.get(id);
+      if(!map){map=new Map();drafts.set(id,map);}
+      return map;
+    },
+    get pendingCount(){return pending.size;},
+  };
+}
