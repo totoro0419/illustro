@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {workTileRect,fitComposite,denseTileRect,opaquePatch,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages} from '../dist/rt/presentation-tiles.mjs';
+import {workTileRect,fitComposite,denseTileRect,opaquePatch,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages,replacedCells} from '../dist/rt/presentation-tiles.mjs';
 import {StrokeOverlay,toDocument} from '../dist/rt/stroke-overlay.mjs';
 
 test('transport covers document corners and partial edge tiles independently of the viewport',()=>{
@@ -122,4 +122,16 @@ test('rectangular history copies include only changed cells, with clipped GL ori
  assert.deepEqual(denseTileRect(keys,367,318),{x:128,y:0,w:239,h:190});
  keys.delete('2,1');
  assert.equal(denseTileRect(keys,367,318),undefined);
+});
+test('skipping old pixels requires a complete cell cover, including document edges',()=>{
+ const tiles=tilePages(Array.from({length:16},(_,i)=>(28+i%4)+','+(28+(i>>2))),4000,4000)[0];
+ const mask=t=>replacedCells(t,4000,4000);
+ const bits=tiles.map(mask);
+ assert.equal(new Set(bits).size,16);
+ assert.equal(bits.reduce((a,b)=>a|b,0),65535);
+ assert.equal(mask({...tiles[0],x:tiles[0].x+1}),0);
+ assert.equal(mask({...tiles.at(-1),w:31}),0);
+ const old=bits[1]|bits[2];
+ assert.ok(old&~bits[1]);assert.equal(old&~(bits[1]|bits[2]|bits[3]),0);
+ assert.ok((-1)&~65535); // An overlay is always conservatively copied.
 });

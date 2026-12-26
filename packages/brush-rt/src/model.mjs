@@ -195,10 +195,29 @@ function releasePosition(e,c,totalDistance,totalTime){return e.unit==='time'?Mat
 function releaseScale(e,c,totalDistance,totalTime){const v=e.length?releasePosition(e,c,totalDistance,totalTime)/e.length:1;return e.minimum+(1-e.minimum)*curve(e.curve,clamp(v));}
 function releaseReady(e,c,totalDistance,totalTime){if(!e)return true;return releasePosition(e,c,totalDistance,totalTime)>=e.length;}
 function finalizeFoundationCommands(commands,start,p,totalDistance,totalTime){
- const dot=totalDistance===0&&p.__foundation.context.stabilizationGeometry==='freehand-v2'&&p.__foundation.solid;
+ const refined=p.__foundation.context.stabilizationGeometry==='freehand-v2';
+ const dot=totalDistance===0&&refined&&p.__foundation.solid;
  const release=!dot&&commands.length>1?releaseEnvelope(p):null,out=[];
  const e=release?.sampling==='adaptive'?{...release,length:Math.min(release.length,totalDistance*.56)}:release;
- let previous=start>0?commands[start-1][2]:null;for(let i=start;i<commands.length;i++){const c=commands[i].slice();if(e){let desired=c[2]*releaseScale(e,c,totalDistance,totalTime);if(previous!==null){const travel=Math.max(0,c[21]-commands[i-1][21]);desired=limitFoundationDiameter(p,desired,previous/2,travel);c[18]=previous/2;}else c[18]=desired/2;c[2]=desired;previous=desired;}else{c[2]*=taper(p,c[21],totalDistance,true);c[18]*=taper(p,c[22],totalDistance,true);}out.push(c);}return out;}
+ let previous=start>0?commands[start-1][2]:null;
+ for(let i=start;i<commands.length;i++){
+  const c=commands[i].slice();
+  // Preserve published radii exactly. Reapplying the size slope with
+  // cumulative distances can round differently from the original chords.
+  if(e&&!(refined&&releaseReady(release,c,totalDistance,totalTime))){
+   let desired=c[2]*releaseScale(e,c,totalDistance,totalTime);
+   if(previous!==null){
+    const travel=Math.max(0,c[21]-commands[i-1][21]);
+    desired=limitFoundationDiameter(p,desired,previous/2,travel);c[18]=previous/2;
+   }else c[18]=desired/2;
+   c[2]=desired;
+  }else if(!e){
+   c[2]*=taper(p,c[21],totalDistance,true);c[18]*=taper(p,c[22],totalDistance,true);
+  }
+  previous=c[2];out.push(c);
+ }
+ return out;
+}
 export class CanonicalBuilder {
  constructor(p,seed=[0x12345678,0x9abcdef0],fast=0,context={}){
   this.foundation=p.format==='illustro-brush-preset'?structuredClone(p):null;

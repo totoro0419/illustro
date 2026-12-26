@@ -36,9 +36,11 @@ export function correctionGeometry(points:readonly ArtPoint[],shape:CandidateSha
 }
 
 function fit(record:StrokeRecord,shape:CandidateShape,width:number,angle:number,scale:number):EditablePath{
-  // A very short mark may have a down contact and a release but no move.
-  const contacts=record.version===3&&record.context.stabilizationGeometry==='freehand-v2'&&record.raw.length===1&&record.geometry.length>1
-    ?record.geometry:record.raw;
+  // Include the accepted release just as the straight ruler does. Keep
+  // intermediate raw contacts for ellipse and rectangle bounds.
+  const end=record.geometry.at(-1);
+  const contacts=record.version===3&&record.context.stabilizationGeometry==='freehand-v2'&&end&&record.geometry.length>record.raw.length
+    ?[...record.raw,end]:record.raw;
   const first=contacts[0]!;
   let minX=first.x,maxX=first.x,minY=first.y,maxY=first.y;
   for(const {x,y} of contacts){

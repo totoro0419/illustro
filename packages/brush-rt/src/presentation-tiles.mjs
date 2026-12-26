@@ -4,6 +4,14 @@ import {TILE} from '@rt/model';
 // is immutable and completely initialized before ownership is transferred.
 // The raster queue never renders into the window's retained display textures.
 export const ATLAS_SIZE=512,ATLAS_TILES=(ATLAS_SIZE/TILE)**2;
+// One bit per 128px cell of a retained 512px group. Only full cell
+// replacement gives permission to discard the previous content. Partial
+// overlays are deliberately conservative, including those spanning groups.
+export function replacedCells(t,width,height){
+ if(ATLAS_TILES>31||t.x%TILE||t.y%TILE||
+   t.w!==Math.min(TILE,width-t.x)||t.h!==Math.min(TILE,height-t.y))return 0;
+ return 1<<((t.y%ATLAS_SIZE)/TILE*(ATLAS_SIZE/TILE)+(t.x%ATLAS_SIZE)/TILE);
+}
 // Large blank GL documents have no composited pixels. Grow a window around
 // changed tiles, preserving document coordinates and RGBA8 blending exactly.
 // A direct read, complex blend or special viewport can request full extent.

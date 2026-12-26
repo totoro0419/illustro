@@ -85,3 +85,11 @@ test('wet input and dry geometry share a closed endpoint and the same pressure t
  assert.equal(points.at(-1).pressure,dry.geometry.at(-1).p);
  for(const brush of referenceBrushes)draw(samples,release,{brush});
 });
+
+test('a reversing tapered pen replays the exact published widths',()=>{
+ const brush=structuredClone(referenceBrushes.find(b=>b.id==='foundation-g-pen'));
+ brush.size=10;brush.forceFade.enabled=false;brush.taper.size.start.length=5;
+ brush.taper.size.end={mode:'release',sampling:'adaptive',unit:'distance',length:12,minimum:.06,curve:[[0,0],[.6,.75],[1,1]]};
+ const samples=Array.from({length:25},(_,i)=>pen(381+114*Math.min(i/24,1-i/24),21+38*i/24,i*4,1));
+ draw(samples,null,{brush,strength:brush.stabilization.constant});
+});

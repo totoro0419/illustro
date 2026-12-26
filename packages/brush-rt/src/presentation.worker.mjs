@@ -1,5 +1,5 @@
 import {GpuRenderer} from '@rt/renderer';
-import {uploadTilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
+import {uploadTilePages,ATLAS_SIZE,replacedCells} from '@rt/presentation-tiles';
 
 // The display worker owns both high-resolution GPU rendering and retained
 // 512px document groups. Never create one DOM canvas or transferable bitmap
@@ -36,7 +36,7 @@ function allocate({key,x,y}){
  const canvas=new OffscreenCanvas(w,h),context=canvas.getContext('2d',{alpha:true});
  if(!context)throw Error('Retained document 2D context unavailable');
  context.imageSmoothingEnabled=false;
- return {key,x,y,w,h,canvas,context};
+ return {key,x,y,w,h,canvas,context,cells:0};
 }
 function groupFor(t){
  const p=position(t);
@@ -44,6 +44,7 @@ function groupFor(t){
  return groups.get(p.key);
 }
 function paint(g,{runs,rgb,details}){
+ g.cells=-1;
  g.context.fillStyle='rgb('+rgb.join(',')+')';
  for(let i=0;i<runs.length;i+=5){
   const x=runs[i]-g.x,y=runs[i+1]-g.y,w=runs[i+2],h=runs[i+3];
@@ -159,17 +160,25 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   if(retainedOnly&&m.retain){
    const affected=new Map();
    for(const page of m.pages)for(const t of page.tiles){
-    const key=Math.floor(t.x/ATLAS_SIZE)*ATLAS_SIZE+','+Math.floor(t.y/ATLAS_SIZE)*ATLAS_SIZE;
-    affected.set(key,t);
+    const {key}=position(t);
+    let update=affected.get(key);
+    if(!update)affected.set(key,update={t,mask:0,overlay:false});
+    if(page.overlay)update.overlay=true;
+    else update.mask|=replacedCells(t,documentWidth,documentHeight);
    }
    if(affected.size<=16){
     prior=new Map();
-    for(const [key,t] of affected){
+    for(const [key,{t,mask,overlay}] of affected){
      const old=groups.get(key);
      prior.set(key,old);
      if(old){
       groups.delete(key);
-      groupFor(t).context.drawImage(old.canvas,0,0);
+      // Keep the entire old object available for a zero-copy Undo.
+      // Avoid drawing it into the new canvas only when nothing can survive.
+      if(overlay||(old.cells&~mask)!==0){
+       const next=groupFor(t);
+       next.context.drawImage(old.canvas,0,0);next.cells=old.cells;
+      }
      }
     }
    }
@@ -184,6 +193,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
    }
    for(const t of page.tiles){
    const g=groupFor(t),dx=t.x-g.x,dy=t.y-g.y;
+   g.cells|=replacedCells(t,documentWidth,documentHeight)||-1;
    g.context.clearRect(dx,dy,t.w,t.h);
    g.context.drawImage(page.bitmap,t.sx,t.sy,t.w,t.h,dx,dy,t.w,t.h);
    changed.set(g.key,g);
