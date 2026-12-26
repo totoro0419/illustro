@@ -52,6 +52,42 @@ export function tilePages(keys,width,height){
   if(page.length===ATLAS_TILES){pages.push(page);page=[];}
  }if(page.length)pages.push(page);return pages;
 }
+// For a flat fill beneath ink, the final colour on the stroke can differ
+// from the requested colour. Prove opacity from actual RGBA, not the tool
+// name. Keep up to eight mixed tiles (512 KiB) for exact line details.
+// Transparent padding outside a partial edge tile is never displayed.
+export function opaquePatch(tiles,width,height){
+ if(!tiles.length||tiles.length>128)return;
+ let color;
+ const runs=[],details=[];
+ for(const {key,solid,pixels} of tiles){
+  const [x,y]=key.split(',').map(n=>Number(n)*TILE),w=Math.min(TILE,width-x),h=Math.min(TILE,height-y);
+  if(w<=0||h<=0)return;
+  let value=solid;
+  if(value===undefined){
+   if(!pixels||pixels.byteLength!==TILE*TILE*4||pixels.byteOffset%4||pixels.buffer.byteLength!==pixels.byteLength)return;
+   const words=new Uint32Array(pixels.buffer);
+   value=words[0];
+   for(let v=0;v<h;v++)for(let i=v*TILE;i<v*TILE+w;i++){
+    if(pixels[i*4+3]!==255)return;
+    if(words[i]!==value)value=null;
+   }
+   if(value===null){
+    if(details.length>=8)return;
+    details.push({key,x,y,w,h,pixels});
+    continue;
+   }
+  }
+  if(color!==undefined&&color!==value)return;
+  color=value;
+  runs.push(x,y,w,h,255);
+ }
+ if(color===undefined)return;
+ const rgba=new Uint8Array(Uint32Array.of(color).buffer);
+ if(rgba[3]!==255)return;
+ return {runs:Uint32Array.from(runs),rgb:[...rgba.subarray(0,3)],details};
+}
+
 // A proven opaque top-layer edit replaces the same document pixels on
 // both GPUs. Rectangles are in document coordinates, with integer edges.
 export function stampOpaque(b,{runs,rgb},keys){

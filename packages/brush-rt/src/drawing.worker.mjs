@@ -3,7 +3,7 @@ import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
 import {GpuRenderer,compactWorkerReplay,canComposeFinalInk} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
 import {WorkerStrokeSink} from '@rt/worker-stroke-sink';
-import {workTileRect,captureDocumentGroups,captureTilePages,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
+import {workTileRect,captureDocumentGroups,captureTilePages,opaquePatch,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
 import {historyYield,readHistoryImages} from '@rt/history-io';
 import {TILE} from '@rt/model';
 
@@ -489,12 +489,18 @@ async function readTiles(requests,optional=false){
  if(occupied.length)await flush();
  return result;
 }
+// A thumbnail is disposable. A command arriving during a read or a yield
+// invalidates it even if the document has already returned to idle.
+let thumbnailGeneration=0;
+const invalidatesThumbnail=new Set(['begin','commit','restore','paintTiles','init','prepareHistory','navigate','styles','stack','destroy']);
 // Read only occupied tiles, in the same bounded batches as history. The first
 // pass finds the real alpha bounds, including tiny marks far from the center.
 async function layerThumbnail(surfaceKey,white){
  const r=renderer,b=r.backend,{width,height}=b,side=96,padding=6;
  const mask=b.surfaceStyles?.get(surfaceKey)?.mask;
- const available=()=>!session.active&&!r.inflight&&!r.document.jobs.length&&!r.historyPreparing&&!b.presentationHeld;
+ const generation=thumbnailGeneration;
+ let started=performance.now();
+ const available=()=>generation===thumbnailGeneration&&!switching&&!session.active&&!r.inflight&&!r.document.jobs.length&&!r.historyPreparing&&!b.presentationHeld;
  if(!available())return null;
  const requests=[...b.tiles.values()].filter(t=>t.surfaceKey===surfaceKey);
  const retained=requests.length<=128,occupied=[];
@@ -542,7 +548,9 @@ async function layerThumbnail(surfaceKey,white){
    right=Math.max(right,tile.x+x1);bottom=Math.max(bottom,tile.y+y1);
    occupied.push({tile,coverage,...(retained?{pixels}:{} )});
   }
-  if(!retained&&at+8<requests.length)await historyYield();
+  if(at+8<requests.length&&performance.now()-started>=4){
+   await historyYield();started=performance.now();
+  }
  }
  if(white){left=top=0;right=width;bottom=height;}
  if(right<=left||bottom<=top)return {data:null,bounds:null};
@@ -551,19 +559,29 @@ async function layerThumbnail(surfaceKey,white){
  const x=(side-(right-left)*scale)/2,y=(side-(bottom-top)*scale)/2;
  if(white){ctx.fillStyle='#fff';ctx.fillRect(x,y,(right-left)*scale,(bottom-top)*scale);}
  else{
-  const tileCanvas=new OffscreenCanvas(TILE,TILE),tileContext=tileCanvas.getContext('2d');
+  // Request matching read-friendly contexts at both ends of the reduction.
+  // A synchronous readback per tile would monopolise the worker that
+  // also accepts Undo.
+  const tileCanvas=new OffscreenCanvas(TILE,TILE),tileContext=tileCanvas.getContext('2d',{willReadFrequently:true});
+  let loaded;
   for(let at=0;at<occupied.length;at+=8){
    if(!available())return null;
    const batch=occupied.slice(at,at+8);
    const images=retained?batch.map(entry=>entry.pixels):await readBatch(batch.map(entry=>entry.tile));
    if(!available())return null;
    for(let i=0;i<batch.length;i++){
-    const {tile,coverage}=batch[i],[w,h]=size(tile),pixels=new Uint8ClampedArray(images[i]);
-    if(coverage!==255)for(let p=0;p<TILE*TILE;p++)pixels[p*4+3]*=(typeof coverage==='number'?coverage:coverage[p])/255;
-    tileContext.putImageData(new ImageData(pixels,TILE,TILE),0,0);
+    const {tile,coverage}=batch[i],[w,h]=size(tile),source=images[i];
+    if(coverage!==255||loaded!==source){
+     const pixels=coverage===255?new Uint8ClampedArray(source.buffer,source.byteOffset,source.byteLength):new Uint8ClampedArray(source);
+     if(coverage!==255)for(let p=0;p<TILE*TILE;p++)pixels[p*4+3]*=(typeof coverage==='number'?coverage:coverage[p])/255;
+     tileContext.putImageData(new ImageData(pixels,TILE,TILE),0,0);
+     loaded=coverage===255?source:undefined;
+    }
     ctx.drawImage(tileCanvas,0,0,w,h,x+(tile.x-left)*scale,y+(tile.y-top)*scale,w*scale,h*scale);
    }
-   if(!retained&&at+8<occupied.length)await historyYield();
+   if(at+8<occupied.length&&performance.now()-started>=4){
+    await historyYield();started=performance.now();
+   }
   }
  }
  return {data:ctx.getImageData(0,0,side,side).data,bounds:[left/width,top/height,right/width,bottom/height]};
@@ -792,10 +810,12 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    if(edge)edge.pixels=null;
    const reusable=new Set();
    const style=b.surfaceStyles?.get(patch.surfaceId);
-   const direct=b.gl&&patch.overlay&&coherentForPatch()&&!b.dirtyConfirmed.size&&!b.previews.size&&!r.previewStates.size&&
+   const canStamp=b.gl&&!b.paintTiles?.size&&coherentForPatch()&&!b.dirtyConfirmed.size&&!b.previews.size&&!r.previewStates.size&&
      b.surfaceStack.at(-1)===patch.surfaceId&&style?.visible&&style.opacity===1&&
      !style.clipKey&&!style.mask&&!style.blend&&!b.hasIsolation&&
      !pendingTiles.size&&!publishing&&lastSent===acknowledged;
+   const overlay=canStamp&&(patch.overlay??(!cached&&unified&&!directGroups&&!patch.resident&&patch.from&&patch.to
+     ?opaquePatch(patch.tiles,b.width,b.height):null));
    displayEdge=null;
    const stableDisplay=!pendingTiles.size&&!publishing&&lastSent===acknowledged;
    stamp=null;
@@ -869,12 +889,21 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
      }
     }
    }
-   if(cached||direct){
+   if(cached||overlay){
     if(stableDisplay)displayEdge=edge;
-    if(direct){
-     if(edge)edge.replay=true;
-     stampOpaque(b,patch.overlay,keys);
-     stamp={keys,overlay:patch.overlay,stage:patch.stage};
+    if(overlay){
+     if(edge&&!overlay.details)edge.replay=true;
+     stampOpaque(b,overlay,keys);
+     // Opaque straight RGBA equals the composited result. GL layer rows
+     // start at document top, while the composited target starts below.
+     for(const t of overlay.details??[]){
+      const source=b.tiles.get(patch.surfaceId+'\0'+t.key);
+      g.bindFramebuffer(g.READ_FRAMEBUFFER,source.layer[source.l].f);
+      g.bindFramebuffer(g.DRAW_FRAMEBUFFER,b.liveTarget.f);
+      g.blitFramebuffer(0,0,t.w,t.h,t.x,b.height-t.y,t.x+t.w,b.height-t.y-t.h,g.COLOR_BUFFER_BIT,g.NEAREST);
+     }
+     stamp={keys,overlay,stage:patch.stage};
+     if(overlay.details)metrics.opaquePatches=(metrics.opaquePatches??0)+1;
     }else copyComposite(b,edge,cached,true);
     for(const key of keys)b.dirtyConfirmed.delete(key);
     b.presentationPyramid.invalidate(keys);
@@ -1177,4 +1206,5 @@ self.onmessage=({data:m})=>{
   return;
  }
  if(m.method==='prime'&&!workNumber){prime??=primeDevice(m.backend).catch(()=>null);return;}
+ if(invalidatesThumbnail.has(m.method))thumbnailGeneration++;
  const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postToHost({type:'reply',request:m.request,result,state:stats(m.method==='restore'||m.method==='drain',m.method==='navigate'?m.args:null)},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};

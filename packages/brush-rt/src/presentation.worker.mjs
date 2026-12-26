@@ -43,11 +43,16 @@ function groupFor(t){
  if(!groups.has(p.key)){groups.set(p.key,allocate(p));metrics.displayGroups=groups.size;}
  return groups.get(p.key);
 }
-function paint(g,{runs,rgb}){
+function paint(g,{runs,rgb,details}){
  g.context.fillStyle='rgb('+rgb.join(',')+')';
  for(let i=0;i<runs.length;i+=5){
   const x=runs[i]-g.x,y=runs[i+1]-g.y,w=runs[i+2],h=runs[i+3];
   if(x<g.w&&y<g.h&&x+w>0&&y+h>0)g.context.fillRect(x,y,w,h);
+ }
+ for(const t of details??[]){
+  const dx=t.x-g.x,dy=t.y-g.y;
+  if(dx<0||dy<0||dx>=g.w||dy>=g.h)continue;
+  g.context.putImageData(new ImageData(new Uint8ClampedArray(t.pixels.buffer),128,128),dx,dy,0,0,t.w,t.h);
  }
 }
 const snapshot=async g=>({key:g.key,x:g.x,y:g.y,w:g.w,h:g.h,bitmap:await createImageBitmap(g.canvas)});

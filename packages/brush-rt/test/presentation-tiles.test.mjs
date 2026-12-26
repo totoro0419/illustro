@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {workTileRect,fitComposite,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages} from '../dist/rt/presentation-tiles.mjs';
+import {workTileRect,fitComposite,opaquePatch,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages} from '../dist/rt/presentation-tiles.mjs';
 import {StrokeOverlay,toDocument} from '../dist/rt/stroke-overlay.mjs';
 
 test('transport covers document corners and partial edge tiles independently of the viewport',()=>{
@@ -81,4 +81,27 @@ test('parking converts cropped and partial tile coordinates to GL space',()=>{
  assert.equal(workTileRect(b,{x:2944,y:3968}),null);
  b.liveTarget={w:4000,h:4000};
  assert.deepEqual(workTileRect(b,{x:0,y:0}),{x:0,y:3872,w:128,h:128});
+});
+
+test('opaque stamps preserve mixed line colours and clip padding on odd-sized documents',()=>{
+ const swatch=Uint8Array.of(39,62,180,255),solid=new Uint32Array(swatch.buffer)[0];
+ const pixels=new Uint8Array(128*128*4);
+ pixels.set(swatch);pixels.set([0,8,13,255],4);
+ const tiles=[{key:'0,0',solid},{key:'1,0',pixels}];
+ const overlay=opaquePatch(tiles,130,1);
+ assert.deepEqual(overlay.rgb,[39,62,180]);
+ assert.deepEqual([...overlay.runs],[0,0,128,1,255]);
+ assert.deepEqual(overlay.details,[{key:'1,0',x:128,y:0,w:2,h:1,pixels}]);
+ pixels[7]=254;
+ assert.equal(opaquePatch(tiles,130,1),undefined);
+ assert.equal(opaquePatch([{key:'0,0',solid:0}],128,1),undefined);
+ assert.equal(opaquePatch([{key:'0,0',solid},{key:'1,0'}],130,1),undefined);
+});
+test('opaque stamps are bounded even when every line tile is fully opaque',()=>{
+ const bytes=new Uint8Array(128*128*4).fill(255);
+ bytes[0]=0;
+ const line=Array.from({length:9},(_,i)=>({key:i+',0',pixels:bytes}));
+ const solid={key:'9,0',solid:0xffffffff};
+ assert.equal(opaquePatch([solid,...line.slice(1)],1280,128).details.length,8);
+ assert.equal(opaquePatch([solid,...line],1280,128),undefined);
 });
