@@ -120,7 +120,7 @@ void main(){
  vec2 margin=max(0.,viewOptions.x-1.)*viewDocument.xy;
  if(viewOptions.x!=1.&&(any(lessThan(doc,-margin))||any(greaterThanEqual(doc,viewDocument.xy+margin)))){
   // The space around the paper never changes color as the document moves.
-  outColor=vec4(.945,.955,.977,1.);return;
+  outColor=vec4(.839216,.839216,.839216,1.);return;
  }
  ${paper}
  vec2 clamped=clamp(doc,vec2(0.),viewDocument.xy);
@@ -166,7 +166,7 @@ fn takePixel(p:vec2i)->vec4f{
  let margin=max(0.,view.options.x-1.)*view.document.xy;
  if(view.options.x!=1.&&(any(doc < -margin)||any(doc >= view.document.xy+margin))){
   // Same fixed surround as CSS and the WebGL2 shader.
-  return vec4f(.945,.955,.977,1.);
+  return vec4f(.839216,.839216,.839216,1.);
  }
  let scale=max(1.,view.options.w);let pixel=doc/scale-vec2f(.5);let at=vec2i(floor(pixel));let w=fract(pixel);
  var color:vec4f;

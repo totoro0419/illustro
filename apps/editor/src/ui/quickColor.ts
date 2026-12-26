@@ -1,4 +1,5 @@
-import {clamp,hex,hsvToRgb,type ForegroundColor} from '../color/model';
+import {uiLocale} from './language';
+import {clamp,hex,hsvToRgb,type ForegroundColor,type RGB} from '../color/model';
 import type {installColorPanel} from '../color/panel';
 import {bindChoices,quickButton,quickPicker} from './quickPicker';
 
@@ -6,7 +7,7 @@ export type Picker=ReturnType<typeof installColorPanel>['hsvPicker'];
 
 // One visit is one foreground change. The hue and SV gestures share the
 // full panel's hue memory (including grayscale), as well as its undo point.
-export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor,hsv:Picker,showPanel:()=>void,onPick:()=>void){
+export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor,hsv:Picker,showPanel:()=>void,onPick:()=>void,layerInks:()=>readonly RGB[]){
   const panel=quickPicker('quickColor','描画色');
   const bar=document.createElement('div');bar.className='quick-bar';
   const compare=document.createElement('i');compare.ariaHidden='true';
@@ -64,10 +65,17 @@ export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor
   bindChoices(button,panel,280,()=>{
     const distinct=new Set([hex(state.current)]);
     colors.replaceChildren();
-    for(const c of [state.previous,...state.history,...state.palette.swatches.map(item=>item.color)]){
+    // Keep the swap slot first. When returning to a layer, expose its
+    // pigments within the same row even after global history has moved on.
+    const local=layerInks(),localCodes=new Set(local.map(hex));
+    for(const c of [state.previous,...local,...state.history,...state.palette.swatches.map(item=>item.color)]){
       const value=hex(c);if(distinct.has(value))continue;
       distinct.add(value);
       const b=quickButton(value,undefined,false);
+      if(localCodes.has(value)){
+        b.dataset.layerInk=value;
+        b.title=b.ariaLabel=(uiLocale()==='en-US'?'Used on this layer ':'このレイヤーで使った色 ')+value;
+      }
       b.style.setProperty('--swatch',value);
       b.onclick=()=>{
         if(editing){hsv.cancel();editing=false;}

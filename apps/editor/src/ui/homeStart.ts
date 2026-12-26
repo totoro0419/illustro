@@ -5,36 +5,44 @@ import {icon} from './icons';
 // Its coordinates also define the erase mask and the tapering path.
 const diagram=`<svg viewBox="0 0 520 310" aria-hidden="true" focusable="false">
   <defs>
+    <linearGradient id="ihDusk" x1="0" y1="0" x2=".22" y2="1">
+      <stop stop-color="#384261"/><stop offset=".49" stop-color="#7673b2"/><stop offset="1" stop-color="#efbda5"/>
+    </linearGradient>
+    <linearGradient id="ihLight" x2=".8" y2="1">
+      <stop stop-color="#71d3ed"/><stop offset=".5" stop-color="#8b8cff"/><stop offset="1" stop-color="#c681de"/>
+    </linearGradient>
     <clipPath id="ihPageClip"><rect x="64" y="34" width="392" height="242"/></clipPath>
     <mask id="ihErase"><rect width="520" height="310" fill="white"/><path d="M210 246 Q262 170 335 152" fill="none" stroke="black" stroke-width="38" stroke-linecap="round"/></mask>
   </defs>
   <g class="ih-page">
-    <path class="ih-layer-base" d="M64 34h392v242H64z" fill="#a5b5df"/>
+    <path class="ih-layer-base" d="M64 34h392v242H64z" fill="#a3a8b2"/>
     <g clip-path="url(#ihPageClip)">
-      <path fill="#d4e1fc" d="M64 34h392v242H64z"/>
-      <circle cx="334" cy="113" r="49" fill="#ff884f"/>
+      <path fill="url(#ihDusk)" d="M64 34h392v242H64z"/>
+      <path fill="url(#ihLight)" opacity=".9" d="M45 145C153 14 192 117 317 49S476 30 492 21V4H41Z"/>
+      <path fill="url(#ihLight)" opacity=".65" d="M52 156C201 4 180 167 451 9Q267 88 230 76T52 156Z"/>
+      <circle cx="334" cy="113" r="49" fill="#ffce9e"/>
       <path fill="#fff6df" d="M51 110h135q15-18 44-13 46-6 58 7h71l55 2-170 4-15 4zm243 29h29q19-10 36-5 12-16 48-11l68 1v10z"/>
-      <path fill="#9aa2e2" d="M42 183 152 120l20 6 44-26 76 42 31 8 29-10 111 58v81H43"/>
+      <path fill="#9391b7" d="M42 183 152 120l20 6 44-26 76 42 31 8 29-10 111 58v81H43"/>
       <path fill="#f6f5ff" d="m171 126 45-26 49 27-44-14 10 12-25-8-23 16 5-8z"/>
-      <path fill="#695ac4" d="m52 140 55-3 52 20 45 4 41 21 37 11 24 19H42z"/>
-      <path fill="#fff4dc" d="M64 193h392v97H64z"/>
-      <path fill="#f9b27b" d="m324 193 49 2-56 5 66 3-77 4 28 3-58 5 87 2-42 7 25 1-26 24z"/>
-      <path fill="#7f9fec" d="m63 196 150 1-80 4 151 4-86 4 64 3-65 9 97 3-143 10H63zm215 68 80-16-92-6 146-32 63 16-8 78H216z"/>
+      <path fill="#565578" d="m52 140 55-3 52 20 45 4 41 21 37 11 24 19H42z"/>
+      <path fill="#f1d3bf" d="M64 193h392v97H64z"/>
+      <path fill="#ffecc4" d="m324 193 49 2-56 5 66 3-77 4 28 3-58 5 87 2-42 7 25 1-26 24z"/>
+      <path fill="#958fa5" d="m63 196 150 1-80 4 151 4-86 4 64 3-65 9 97 3-143 10H63zm215 68 80-16-92-6 146-32 63 16-8 78H216z"/>
       <g class="ih-layer-ink">
-        <path fill="#474eac" d="m246 197 55-15 57-25 32-25 70-15v83z"/>
-        <path fill="#233260" d="m309 206 50-13 51-33 56-6 1 51zm-265-7 73 2 62 31 62 13 25 21 73-13 97-48 42-7v86H51z"/>
-        <g fill="#233260" id="ihPine"><path d="M99 239v-92l-9 33 5-2-15 29 10-3-22 30 26-5v10h11v-13l22 9-18-30 8 3-14-30 5 2-9-33z"/></g>
+        <path fill="#474862" d="m246 197 55-15 57-25 32-25 70-15v83z"/>
+        <path fill="#22283b" d="m309 206 50-13 51-33 56-6 1 51zm-265-7 73 2 62 31 62 13 25 21 73-13 97-48 42-7v86H51z"/>
+        <g fill="#22283b" id="ihPine"><path d="M99 239v-92l-9 33 5-2-15 29 10-3-22 30 26-5v10h11v-13l22 9-18-30 8 3-14-30 5 2-9-33z"/></g>
         <use href="#ihPine" transform="translate(72 65) scale(.74)"/><use href="#ihPine" transform="translate(-56 -50) scale(1.22)"/>
         <use href="#ihPine" transform="translate(345 54) scale(.88)"/><use href="#ihPine" transform="translate(368 -7) scale(.77)"/>
       </g>
       <path class="ih-pen-path" d="M98 215C199 120 163 288 319 138Q376 82 429 96Q399 80 351 96C271 137 230 207 185 186Q129 152 98 215" fill="#223760"/>
     </g>
-    <g class="ih-handles" stroke="#465aca" fill="#fff" stroke-width="2">
+    <g class="ih-handles" stroke="#485369" fill="#fff" stroke-width="2">
       <path d="M64 34h392v242H64zM260 34V14" fill="none"/>
       <circle cx="260" cy="14" r="6"/>
       <path d="M59 29h10v10H59zM451 29h10v10h-10zM451 271h10v10h-10zM59 271h10v10H59z"/>
     </g>
-    <g class="ih-eraser" fill="none" stroke="#233260" stroke-width="2"><circle r="19" cx="335" cy="152"/></g>
+    <g class="ih-eraser" fill="none" stroke="#22283b" stroke-width="2"><circle r="19" cx="335" cy="152"/></g>
   </g>
 </svg>`;
 

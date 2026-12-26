@@ -60,3 +60,8 @@ body.studio #quickColor .quick-swatches:not(:empty){display:grid;grid-template-c
 body.studio #app #quickColor .quick-swatches button::before{
   content:'';width:30px;height:30px;background:var(--swatch);border:1px solid #80808066;border-radius:3px
 }
+/* One understated mark outside the swatch. Pigment values stay untouched. */
+body.studio #app #quickColor .quick-swatches button[data-layer-ink]{position:relative}
+body.studio #app #quickColor .quick-swatches button[data-layer-ink]::after{
+ content:"";position:absolute;bottom:1px;width:16px;height:2px;background:var(--a-text)
+}

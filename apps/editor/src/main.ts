@@ -177,6 +177,7 @@ const app=document.querySelector<HTMLDivElement>('#app')!;
 // for each synchronous setup read. Restore layout before canvas warmup.
 if(!qaMode)app.style.display='none';
 app.innerHTML=shellMarkup(qaMode,qaMode?(m09Mode?qaM09Markup():m08Mode?qaM08Markup():qaMarkup()):'');
+let refreshInks:(()=>void)|undefined;
 let refreshReturnTarget:(()=>void)|undefined;
 let studioRefresh:(()=>void)|undefined;
 const contextBar=document.createElement('div');
@@ -321,6 +322,17 @@ const projections=projectionSchedule({
   },
   changed:()=>updateQa(),
 });
+const layerInks=new LayerInks();
+let inkHistory=foreground.history;
+foreground.subscribe(()=>{
+  if(inkHistory===foreground.history)return;
+  inkHistory=foreground.history;
+  if(!inkHistory.length)layerInks.clear();
+});
+function notePigment(artwork:CoreDocument,layer:LayerId,c:RGB){
+  layerInks.remember(artwork,layer,c);
+  foreground.used(c);
+}
 let persistenceState:PersistenceState|null=null;
 let lastExport:(Omit<ImageExportResult,'blob'>&{downloadBytes:number})|null=null,exportError:string|null=null,exportBusy=false,exportCount=0;
 let lastStorageNotice='';
@@ -968,7 +980,7 @@ function renderLayers(){
   layerPanel.renderLayerComps();
   updateVectorMaskControls();
   layerPanel.render();
-  refreshReturnTarget?.();
+  refreshReturnTarget?.();refreshInks?.();
   if(activeBlend?.dialog.open&&(!documentReady||activeBlend.drawing!==surface||activeBlend.id!==controller.selectedLayerId))activeBlend.dialog.close('cancel');
   scheduleLayerDrawingThumbnail();
   updateContextBar();
@@ -1008,12 +1020,26 @@ function updateHistoryButtons(){
 function publishData(node:HTMLElement,key:string,value:string){
   if(node.dataset[key]!==value)node.dataset[key]=value;
 }
+// A failed worker can also go silent without throwing. Allow a separate
+// export after a sustained wait, without declaring the original write lost.
+let rescueWatch:ReturnType<typeof setTimeout>|undefined,slowSave=false;
 function updatePersistenceDisplay(){
   const state=persistenceState,indicator=byId('saveState'),inputPending=historyPending||(surface?.hasUncommittedInput??false);
   if(!state){indicator.textContent='自動保存準備中';return;}
   let message=state.storageError?'保存できません・再試行してください':inputPending||state.protectionPending||state.queueLength>0?'アプリ内に保存中':qaMode?'自動保存済み':documentReady?'アプリ内に保存済み':'作品はまだ開かれていません';
   const retry=document.getElementById('retryWorkSave');if(retry&&retry.hidden===!!state.storageError)retry.hidden=!state.storageError;
-  const rescue=document.getElementById('rescueWorkSave');if(rescue&&rescue.hidden!==(!state.storageError||!documentReady))rescue.hidden=!state.storageError||!documentReady;
+  const rescue=document.querySelector<HTMLButtonElement>('#rescueWorkSave');
+  if(rescue){
+    if(!documentReady||!(state.protectionPending||state.saving||state.queueLength)){
+      clearTimeout(rescueWatch);rescueWatch=undefined;slowSave=false;
+    }else if(!rescueWatch&&!slowSave){
+      rescueWatch=setTimeout(()=>{rescueWatch=undefined;slowSave=true;updatePersistenceDisplay();},12000);
+    }
+    const hidden=!documentReady||!(state.storageError||slowSave);
+    if(rescue.hidden!==hidden)rescue.hidden=hidden;
+    if(rescue.disabled!==persistence.rescuing)rescue.disabled=persistence.rescuing;
+    if(slowSave&&!state.storageError)message='保存中・作品ファイルに救出できます';
+  }
   if(state.storageError&&state.queueLength)message='未保存 '+state.queueLength+'件。再試行または作品ファイルに救出できます。';
   if(indicator.textContent!==message)indicator.textContent=message;
   publishData(indicator,'autosavePending',String(inputPending||state.protectionPending||state.queueLength>0));
@@ -1182,7 +1208,7 @@ function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentControl
  }
  else{byId('colorSampleLoupe').hidden=true;foreground.begin();foreground.commit(color);byId('status').textContent='キャンバスから '+hex(foreground.current)+' を取得しました。';if(!temporary.holdingColor&&selectedTool==='eyedropper')restoreDrawingTool();}
  });
- drawing.onPainted=(id,c)=>{if(drawing===surface){painted(id);foreground.used(rgb(c[0]!,c[1]!,c[2]!));}};
+ drawing.onPainted=(id,c,layer)=>{if(drawing===surface){painted(id);notePigment(documentController.document,layer,rgb(c[0]!,c[1]!,c[2]!));}};
  drawing.onStrokeComparison=strokeComparisonListener;
  drawing.onInkBlocked=(block,message)=>{
    if(surface!==drawing)return;
@@ -3078,7 +3104,7 @@ function saveComparedCopy(artwork:CoreDocument){
 }
 async function saveWork(asCopy=false,rescue=false){
   if(!documentReady||!surface)return;
-  if(persistence.state.saving){byId('status').textContent='保存中です。';return;}
+  if(rescue?persistence.rescuing:persistence.state.saving){byId('status').textContent='保存中です。';return;}
   const drawing=surface,document=controller.document,layer=controller.selectedLayerId;
   const pending=historyPending
     ? historyNavigation!.barrier().then(()=>drawing.saveBoundary())
@@ -3086,7 +3112,7 @@ async function saveWork(asCopy=false,rescue=false){
   byId('status').textContent='作品ファイルを作成しています。';
   try{
     const result=await persistence.save(document,layer,asCopy,pending,drawing.selectedRectangle,step=>{
-      byId('saveState').dataset.step=step;
+      if(!rescue)byId('saveState').dataset.step=step;
     },rescue);
     byId('status').textContent=explicitSaveStatus(result.output,result.verified,asCopy,formatFileSize(result.byteLength));
     accessibilityFeedback();
@@ -3095,7 +3121,7 @@ async function saveWork(asCopy=false,rescue=false){
     byId('status').textContent=error instanceof DOMException&&error.name==='AbortError'
       ?'保存をキャンセルしました。':(rescue?'救出できませんでした。画像の書き出しで見た目だけを保存できます。':'作品ファイルを保存できませんでした。')+(error instanceof Error?error.message:String(error));
   }
-  finally{delete byId('saveState').dataset.step;}
+  finally{if(!rescue)delete byId('saveState').dataset.step;}
   updateQa();
 }
 byId('save').onclick=()=>{void saveWork();};
@@ -4192,7 +4218,7 @@ wetTools=installWetTools(byId('documentBoxBody'),{
         if(job.recipe){
           painted(job.recipe);
           const c=job.settings.color;
-          if(['mix','water','oil','pastel'].includes(job.settings.mode))foreground.used(rgb(c[0]!/255,c[1]!/255,c[2]!/255));
+          if(depositsColor(job.settings))notePigment(artwork,target,rgb(c[0]!/255,c[1]!/255,c[2]!/255));
         }
         wetResult=job.reference==='merged'&&activeCanvasTool==='smudge'?{doc:artwork,head:artwork.head,layer:target}:null;
         queueLatestCommit();projections.requireFull();
@@ -4699,7 +4725,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(hints)tx.setLineRegions(hints.id,hints.recipe);
         const receipt=tx.commit();
         controller.lastPersistenceHandoff=receipt.persistence;
-        const used=fromHex(color);if(used&&!hints)foreground.used(used);
+        const used=fromHex(color);if(used&&!hints)notePigment(artwork,id,used);
         if(performance.getEntriesByName('illustro-profile').length)
           performance.measure('fill-stage-and-commit',{start:measure});
         if(delta)drawing.rememberRasterChange(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
@@ -5323,6 +5349,7 @@ if(perfMode){
 }
 
 import {installReturnTarget} from './layers/returnTarget';
+import {LayerInks,depositsColor} from './color/layerInks';
 import {installPaintReturn} from './color/paintReturn';
 import "./ui/returnTools.css";
 import {installActionBar} from './ui/actionBar';
@@ -5501,6 +5528,7 @@ document.addEventListener('illustro:resume-edit',e=>{
  owner.open=true;
 });
 if(!qaMode)studioRefresh=installActionBar(shellUi,{
+ layerInks:()=>documentReady?layerInks.read(controller.document,controller.selectedLayerId):[],
  run:studioCommand,
  colors:foreground,hsvPicker:colorPanel.hsvPicker,
  brushes:{
@@ -5522,7 +5550,8 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
    selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea()||paintedArea.valid(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
 if(!qaMode){
-  installPaintReturn(foreground,byId('save'));
+  refreshInks=installPaintReturn(foreground,byId('save'),
+    ()=>documentReady?layerInks.read(controller.document,controller.selectedLayerId):undefined);
   refreshReturnTarget=installReturnTarget(
     ()=>documentReady?{doc:controller.document,id:controller.selectedLayerId,batch:layerPanel.batchMode}:null,
     id=>{

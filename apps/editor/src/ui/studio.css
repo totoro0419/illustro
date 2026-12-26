@@ -1,6 +1,6 @@
 /* Shared working surfaces. Keep the paper surround aligned with the renderer. */
 body.studio #app {font-family:var(--a-ui-font)}
-body.studio #app>.topbar{box-shadow:none;border-block-end:1px solid var(--a-border)}
+body.studio #app>.topbar{background:var(--a-toolbar);box-shadow:none;border-block-end:1px solid var(--a-border)}
 body.studio #app>.topbar #fileActionsOpen{justify-items:start;row-gap:1px}
 body.studio #app>.topbar #save:not(:hover,:active){color:var(--a-text);background:transparent}
 body.studio #app>.topbar #studioTarget #studioZoom span{font-weight:600}
@@ -26,13 +26,10 @@ body.studio #app #paintReturn button{
  border-radius:var(--a-control-radius);transition:background-color .09s linear
 }
 body.studio #app #paintReturn button i{
- width:24px;height:24px;border-radius:50%;background:var(--swatch);box-shadow:inset 0 0 0 1px #60718b55
-}
-body.studio #app #paintReturn button[aria-pressed=true] i{
- outline:2px solid var(--a-focus);outline-offset:2px
+ width:22px;height:22px;border-radius:4px;background:var(--swatch);box-shadow:inset 0 0 0 1px #80808066
 }
 body.studio #app #paintReturn button:first-child{display:flex;width:52px;gap:3px;color:var(--a-subtle);margin-right:4px}
-body.studio #app #paintReturn button:first-child::before{content:'⇄';font:18px/1 system-ui}
+body.studio #app #paintReturn button:first-child svg{width:17px;height:14px;flex:none}
 body.studio #app #paintReturn button:first-child i{border-radius:50%}
 body.studio #app #paintReturn button:active{background:var(--a-accent-soft)}
 @media(max-width:1050px){body.studio #app #paintReturn button:nth-child(n+5){display:none}}
@@ -92,7 +89,7 @@ body.studio #app #toolShelf .tool-button:enabled:hover:not([aria-pressed=true],[
 /* The close button and panel menu share a row. The menu remains draggable. */
 body.studio #app #rightDock #boxStack>.workspace-box>.box-heading{
  position:sticky;top:0;z-index:3;box-sizing:border-box;min-height:44px;
- padding-inline:16px 4px;background:var(--aurora-edge) top/100% 2px no-repeat,var(--a-surface);color:var(--a-text)
+ padding-inline:16px 4px;background:var(--a-toolbar);border-bottom:1px solid var(--a-border);color:var(--a-text)
 }
 body.studio #app #rightDock #boxStack>.workspace-box>.box-heading .box-glyph{display:none}
 /* Align the daily panels directly with their close button. Only the
@@ -255,4 +252,7 @@ body.studio #app #rightDock :is(.brush-dynamics-row,.brush-dynamics-add,.brush-e
 }
 body.studio #app #rightDock .workspace-details-body :is(.brush-curve-actions,.brush-dynamics-row,.brush-dynamics-add) button{
  color:var(--a-text);background:var(--a-rail);border:none;border-radius:var(--a-control-radius)
+}
+body.studio #app #paintReturn button[data-layer-ink] i{
+  box-shadow:inset 0 0 0 1px #80808066,0 2px 0 var(--a-toolbar),0 4px 0 var(--a-subtle);
 }

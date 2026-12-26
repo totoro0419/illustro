@@ -78,7 +78,7 @@ export class ViewportCache{
   const blank=!b.liveTarget&&view[14]<.5&&b.presentBlank;
   const program=blank||(filtered?b.presentLinear:b.present);
   g.bindFramebuffer(g.FRAMEBUFFER,cached?this.image.f:null);g.viewport(0,0,w,h);g.disable(g.BLEND);g.disable(g.DEPTH_TEST);g.disable(g.SCISSOR_TEST);
-  if(clearBackground){g.clearColor(.945,.955,.977,1);g.clear(g.COLOR_BUFFER_BIT);}
+  if(clearBackground){g.clearColor(.839216,.839216,.839216,1);g.clear(g.COLOR_BUFFER_BIT);}
   g.bindVertexArray(b.vao);g.useProgram(program);g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,image.source.t);g.bindSampler(0,filtered?(view[12]>.5||view[14]>.5?b.presentRepeat:b.presentClamp):null);g.uniform1i(b.uniformLocation(program,'source'),0);for(const [i,name]of ['viewScreen','viewDocument','viewMotion','viewOptions'].entries())g.uniform4fv(b.uniformLocation(program,name),values.subarray(i*4,i*4+4));
   if(cached||clearBackground)g.enable(g.SCISSOR_TEST);for(const [x,y,x1,y1]of rects){if(cached||clearBackground)g.scissor(x,h-y1,x1-x,y1-y);g.drawArrays(g.TRIANGLES,0,3);}g.disable(g.SCISSOR_TEST);g.bindSampler(0,null);this.last.navigationLinear=!!filtered;
   if(cached){g.bindFramebuffer(g.READ_FRAMEBUFFER,this.image.f);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,null);for(const [x,y,x1,y1]of rects)g.blitFramebuffer(x,h-y1,x1,h-y,x,h-y1,x1,h-y,g.COLOR_BUFFER_BIT,g.NEAREST);}g.flush();return true;
@@ -88,7 +88,7 @@ export class ViewportCache{
   if(cached&&!rects.length&&!refresh)return false;
   const filtered=direct&&b.navigationPresentation&&b.navigationLinear!==false;this.last.navigationLinear=!!filtered;
   if(rects.length||clearBackground){const values=view.slice();values[15]=image.scale;d.queue.writeBuffer(b.presentUniform,0,values);
-  const pass=e.beginRenderPass({colorAttachments:[{view:(cached?this.image:b.context.getCurrentTexture()).createView(),clearValue:clearBackground?{r:.945,g:.955,b:.977,a:1}:{r:1,g:1,b:1,a:1},loadOp:cached?'load':'clear',storeOp:'store'}]});pass.setPipeline(filtered?b.presentLinear:b.present);pass.setBindGroup(0,d.createBindGroup({layout:b.presentLayout,entries:[{binding:0,resource:image.source.createView()},{binding:1,resource:{buffer:b.presentUniform}},{binding:2,resource:view[12]>.5||view[14]>.5?b.presentRepeat:b.presentClamp}]}));for(const [x,y,x1,y1]of rects){pass.setScissorRect(x,y,x1-x,y1-y);pass.draw(3);}pass.end();
+  const pass=e.beginRenderPass({colorAttachments:[{view:(cached?this.image:b.context.getCurrentTexture()).createView(),clearValue:clearBackground?{r:.839216,g:.839216,b:.839216,a:1}:{r:1,g:1,b:1,a:1},loadOp:cached?'load':'clear',storeOp:'store'}]});pass.setPipeline(filtered?b.presentLinear:b.present);pass.setBindGroup(0,d.createBindGroup({layout:b.presentLayout,entries:[{binding:0,resource:image.source.createView()},{binding:1,resource:{buffer:b.presentUniform}},{binding:2,resource:view[12]>.5||view[14]>.5?b.presentRepeat:b.presentClamp}]}));for(const [x,y,x1,y1]of rects){pass.setScissorRect(x,y,x1-x,y1-y);pass.draw(3);}pass.end();
   }
   // Explicit canvas refreshes copy the retained image even without edits. An
   // unchanged automatic formal batch returns above before acquiring a current

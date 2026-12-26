@@ -1,7 +1,7 @@
 /* Keep the active tool distinct from the open panel. Panel buttons describe
    navigation and keep their quiet background and line. */
 body.studio #app {
- --ink-base:var(--a-surface);
+ --ink-base:var(--a-toolbar);
  --ink-on:var(--a-text);
  --ink-muted:color-mix(in srgb,var(--a-text) 63%,var(--a-subtle));
  --ink-line:var(--a-border);
@@ -74,7 +74,7 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
 }
 @media(min-width:680px) and (min-height:501px){
  body.studio #app #toolShelf{
-   background:var(--ink-base);border:0;gap:2px;padding-inline:4px;box-shadow:inset -1px 0 var(--ink-line)
+   background:var(--a-rail);border:0;gap:2px;padding-inline:4px;box-shadow:inset -1px 0 var(--ink-line)
  }
  body.studio #app #toolShelf :is(.tool-button,.all):not([aria-pressed=true],[aria-expanded=true]){color:var(--ink-muted)!important}
  body.studio #app #toolShelf button.tool-button[aria-pressed=true] .tool-glyph{color:inherit}
@@ -99,7 +99,7 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
  body.studio #app #toolShelf.standardOrder :is(#eyedropper,#selection,#rulers)::before{
    content:'';position:absolute;top:-4px;width:20px;height:1px;background:var(--ink-line)
  }
- body.studio #app #toolShelf #allFeatures{background-color:var(--ink-base)!important;border-top:1px solid var(--ink-line)!important;border-radius:0!important}
+ body.studio #app #toolShelf #allFeatures{background-color:var(--a-rail)!important;border-top:1px solid var(--ink-line)!important;border-radius:0!important}
  body.studio #app #toolShelf #allFeatures>.ui-icon{color:var(--ink-muted);margin:0}
  body.studio #app #splitter::before{background:transparent}
  body.studio #app #splitter .resize-grip{
@@ -128,7 +128,7 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
  body.studio #app #rightDock.open{padding-bottom:48px}
  body.studio #app #rightDock.open>.workspace-tabs{
    position:absolute;inset:auto 0 0;flex-direction:row;width:100%;height:48px;gap:0;padding:2px 0;
-   background:var(--a-surface);border:0;border-top:1px solid var(--a-border)
+   background:var(--a-toolbar);border:0;border-top:1px solid var(--a-border)
  }
  body.studio #app #rightDock.open .workspace-tabs .workspace-paint-tabs{
    order:-1;flex:0 0 50%;margin:0;flex-direction:row;border:0;gap:0;padding:0;box-shadow:inset -1px 0 var(--a-border)

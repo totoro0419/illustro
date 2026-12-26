@@ -17,7 +17,7 @@ const ready=()=>p.waitForFunction(()=>location.hash==='#editor'&&!document.query
 const shot=async name=>{await wait(180);await p.screenshot({path:out+'/'+name+'.png',animations:'disabled',caret:'hide'})};
 try{
  await p.goto(base+'#home');await click('#ihStart');
- await $('#ihNewName').fill('Signal');
+ await $('#ihNewName').fill(process.env.COAST_STUDY?'Dusk':'Signal');
  for(const field of ['#ihNewWidth','#ihNewHeight']){
    await click(field);
    for(const digit of '640')await click('#studioNumberPad [data-key="'+digit+'"]');
@@ -69,6 +69,15 @@ try{
   if(await p.isVisible('#exportCancel'))await click('#exportCancel');
  };
  await wait(250); assert.equal(await attr('document-width'),'640'); console.log('scale',await $('#studioZoom').textContent(),await doc.boundingBox());
+ if(process.env.COAST_STUDY){
+   const {coastStudy}=await import('./coast-study.mjs');
+   await coastStudy({p,$,click,lasso,lines,add,paint,oval,shot,png,ready,opening});
+   assert.equal(await attr('document-id'),original);
+   assert.equal(await attr('layer-count'),'3');
+   assert.deepEqual(errors,[]);
+   assert(fs.readFileSync(out+'/Dusk.png').equals(fs.readFileSync(out+'/reopen.png')));
+   console.log('Dusk, reopened export identical',n,swaps);
+ }else{
  await lines(blue,'M140 370 Q80 180 260 110 C470 40 530 220 454 336 L390 443 Q349 490 275 420','M397 172 Q437 238 421 305 L458 350 L432 358','M285 435 L268 493 Q160 498 118 591','M359 456 L375 485 Q500 500 540 588','M262 309 Q353 276 435 302');
  await shot('rough');await hide();await add();await lasso();
  console.log('fill',await $('#fillMode').innerText());
@@ -160,5 +169,6 @@ try{
   assert.deepEqual(errors,[]);
  }
  console.log('done',n,swaps,await attr('layer-count'),await attr('revision-id'));
+ }
  }catch(error){await shot('error');throw error;}
  finally{await browser.close();}

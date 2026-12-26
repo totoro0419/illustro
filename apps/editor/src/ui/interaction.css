@@ -161,8 +161,8 @@ body.studio #app #rightDock [data-transform-active]>select[aria-label="変形す
 #app input[type=number]{font-variant-numeric:tabular-nums;scroll-margin-block:54px}
 #app #rightDock input[type=number]:not(.workspace-range input){min-height:36px;box-sizing:border-box;font-size:13px;text-align:right}
 #app .workspace-range input[type=range]{min-height:32px}
-#app .workspace-range input[type=range]:not(.paint-color-values *)::-webkit-slider-runnable-track{background:var(--aurora-flow) left center/var(--amount) 100% no-repeat,var(--a-border-strong);border-radius:4px}
-#app .workspace-range input[type=range]:not(.paint-color-values *)::-moz-range-progress{background:var(--aurora-flow);height:4px;border-radius:4px}
+#app .workspace-range input[type=range]:not(.paint-color-values *)::-webkit-slider-runnable-track{background:var(--a-meter) left center/var(--amount) 100% no-repeat,var(--a-border-strong);border-radius:4px}
+#app .workspace-range input[type=range]:not(.paint-color-values *)::-moz-range-progress{background:var(--a-meter);height:4px;border-radius:4px}
 #app #inlineLayerFilters{order:0;flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 48px;gap:4px;align-items:end;margin:2px 0;padding:0}
 #app #inlineLayerFilters label{min-width:0;margin:0;display:grid;gap:2px;font-size:11px}
 #app #inlineLayerFilters label:first-of-type{grid-column:1/3;font-size:0;grid-row:1}
@@ -178,3 +178,6 @@ body.studio #app #rightDock [data-transform-active]>select[aria-label="変形す
 #app #rightDock #draftChoice button{min-height:40px}
 #app #rightDock .text-apply:not(:has(button:not([hidden]))){display:none}
 #app #rightDock #selectedLayerName{min-height:36px;font-size:14px;border:0;border-bottom:1px solid var(--a-border);min-width:0}
+@media(prefers-color-scheme:dark){
+ body.studio #app #rightDock .strokeSample .sampleField .liveStroke{background:#fff;filter:invert(1) grayscale(1) contrast(.75) brightness(1.4)}
+}

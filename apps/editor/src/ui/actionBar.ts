@@ -3,7 +3,7 @@ import {installAdaptive} from './adaptive';
 import {bindChoices,quickButton,quickPicker} from './quickPicker';
 import {installQuickBrush,type QuickBrush} from './quickBrush';
 import {installQuickColor,type Picker} from './quickColor';
-import type {ForegroundColor} from '../color/model';
+import type {ForegroundColor,RGB} from '../color/model';
 import {icon,type IconName} from './icons';
 import type {ShellControl} from './shellBehavior';
 import './actionBar.css';
@@ -22,6 +22,7 @@ function button(label:string,glyph:IconName,run:()=>void){
 }
 export function installActionBar(shell:ShellControl,api:{
  run:(id:string)=>void;
+ layerInks:()=>readonly RGB[];
  brushes:QuickBrush;colors:ForegroundColor;hsvPicker:Picker;
  read:()=>{ready:boolean;name:string;target:string;parent:string;tool:string;brush:string;stroke:boolean;selected:boolean;fill:string|null;pending:boolean;areaReady?:boolean;redoArea?:boolean;straight?:boolean};
 }){
@@ -192,7 +193,7 @@ export function installActionBar(shell:ShellControl,api:{
    if(brush.parentElement?.id==='handBar'&&!dock.inert&&dock.classList.contains('open'))shell.close(false);
  };
  installQuickBrush(brush,{...api.brushes,choose:id=>{returnToInk();api.brushes.choose(id);}});
- installQuickColor(color,api.colors,api.hsvPicker,()=>shell.openBox('colorBox'),returnToInk);
+ installQuickColor(color,api.colors,api.hsvPicker,()=>shell.openBox('colorBox'),returnToInk,api.layerInks);
  const context=document.createElement('div');context.id='studioContext';
  controls.prepend(brush,stroke,context);
  const tabsPanel=el('rightDock').querySelector('.workspace-tabs')!;
