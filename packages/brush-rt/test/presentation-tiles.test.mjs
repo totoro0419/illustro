@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fitComposite,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages} from '../dist/rt/presentation-tiles.mjs';
+import {workTileRect,fitComposite,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages} from '../dist/rt/presentation-tiles.mjs';
 import {StrokeOverlay,toDocument} from '../dist/rt/stroke-overlay.mjs';
 
 test('transport covers document corners and partial edge tiles independently of the viewport',()=>{
@@ -72,4 +72,13 @@ test('small GL composites grow in document space and keep their old pixels on co
  assert.deepEqual(bounds(),[0,0,4000,4000]);
  assert.deepEqual(copies.at(-1),[0,0,2048,1024,1952,0,4000,1024]);
  assert.equal(released.at(-1),grown);
+});
+
+test('parking converts cropped and partial tile coordinates to GL space',()=>{
+ const b={width:4000,height:4000,liveTarget:{x:2976,y:0,w:1024,h:1024}};
+ assert.deepEqual(workTileRect(b,{x:3968,y:3968}),{x:992,y:0,w:32,h:32});
+ assert.deepEqual(workTileRect(b,{x:3840,y:3840}),{x:864,y:32,w:128,h:128});
+ assert.equal(workTileRect(b,{x:2944,y:3968}),null);
+ b.liveTarget={w:4000,h:4000};
+ assert.deepEqual(workTileRect(b,{x:0,y:0}),{x:0,y:3872,w:128,h:128});
 });

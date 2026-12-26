@@ -2,7 +2,7 @@ import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
 import {GpuRenderer,compactWorkerReplay} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
 import {WorkerStrokeSink} from '@rt/worker-stroke-sink';
-import {captureDocumentGroups,captureTilePages,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
+import {workTileRect,captureDocumentGroups,captureTilePages,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
 import {historyYield,readHistoryImages} from '@rt/history-io';
 import {TILE} from '@rt/model';
 
@@ -265,14 +265,14 @@ function layoutKey(b){
  return JSON.stringify([b.width,b.height,b.surfaceStack,layers]);
 }
 function copyCompositeRegions(b,tiles,save){
- b.ensureLiveTarget();
+ // Parking tiny marks must not expand a 4K texture just to discard it.
+ if(!save||!b.liveTarget||b.liveTarget.crop&&[...tiles.values()].some(t=>!workTileRect(b,t)))b.ensureLiveTarget();
  const g=b.gl,seen=new Set();
  g.disable(g.SCISSOR_TEST);
  for(const t of tiles.values()){
   if(seen.has(t.key))continue;
   seen.add(t.key);
-  const scratch=t.layer[1-t.l],w=Math.min(TILE,b.width-t.x),h=Math.min(TILE,b.height-t.y);
-  const x=t.x,y=b.height-t.y-h;
+  const scratch=t.layer[1-t.l],{x,y,w,h}=workTileRect(b,t);
   g.bindFramebuffer(g.READ_FRAMEBUFFER,save?b.liveTarget.f:scratch.f);
   g.bindFramebuffer(g.DRAW_FRAMEBUFFER,save?scratch.f:b.liveTarget.f);
   if(save)g.blitFramebuffer(x,y,x+w,y+h,0,0,w,h,g.COLOR_BUFFER_BIT,g.NEAREST);

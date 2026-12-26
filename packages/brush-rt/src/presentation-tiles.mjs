@@ -177,3 +177,13 @@ export function captureDocumentGroups(b,keys){
   return pages;
  }catch(error){for(const page of pages)page.bitmap.close();throw error;}
 }
+
+// Cached tiles use document top-left coordinates. GL copies use bottom-left
+// coordinates relative to the current composite, including short edge tiles.
+export function workTileRect(b,t){
+ const w=Math.min(TILE,b.width-t.x),h=Math.min(TILE,b.height-t.y);
+ const target=b.liveTarget;
+ if(!target)return null;
+ const x=t.x-(target.x??0),y=b.height-t.y-h-(target.y??0);
+ return x>=0&&y>=0&&x+w<=target.w&&y+h<=target.h?{x,y,w,h}:null;
+}
