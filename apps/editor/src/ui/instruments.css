@@ -191,7 +191,7 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
  body.studio:not(.illustro-focus-mode) #app>#handBar{
    background:var(--ink-base);border:0;box-shadow:inset 0 1px var(--ink-line)
  }
- body.studio #app #handBar #studioLayerThumb{background:var(--a-rail);border-radius:3px}
+ body.studio #app #handBar #studioLayerThumb{background:var(--ink-muted);border-radius:3px}
  body.studio #app #handBar #handTools{
    color:var(--ink-selected);background:radial-gradient(circle closest-side,var(--ink-signal) calc(100% - 1px),transparent 100%) center/40px 40px no-repeat
  }
@@ -230,4 +230,7 @@ body.studio #app #studioBrush .preset-mark{display:none}
 body.studio #app #studioBrush .preset-mark{filter:invert(1) grayscale(1)}
 @media(max-width:679px),(max-height:500px){
  body.studio #studioInks:not(:has(#paintReturn button:not([hidden]))){display:none}
+}
+@media(prefers-color-scheme:dark){
+ body.studio #app .topbar #studioLayerThumb{background:var(--ink-muted)}
 }
