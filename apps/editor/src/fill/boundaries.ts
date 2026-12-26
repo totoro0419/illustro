@@ -1,8 +1,16 @@
 import {PATH_MARK} from './lineIndex';
 import {centers,linePixels} from './trajectory';
 import {layerMaskTile,TILE} from '@illustro/brush-rt';
-import type {CoreDocument,LayerId} from '@illustro/core';
+import {CANONICAL_TILE_SIZE,type CoreDocument,type LayerId,type LayerNode} from '@illustro/core';
 import {lineClassifier} from './pixels';
+
+// A plain raster's manifest contains both persisted blocks and non-baked
+// brush footprints. Separated ink can exist even where erasing left no RGBA,
+// and linked, editable and deformed layers can draw outside that manifest.
+function sparseRaster(layer:LayerNode){
+ return !layer.fillInk&&!layer.deformation&&!layer.imageLink&&!layer.editable&&!layer.blend&&
+    !layer.baseColor&&CANONICAL_TILE_SIZE%TILE===0;
+}
 
 const cache=new WeakMap<CoreDocument,{activeOnly:boolean;layers:object[];source:Uint8Array;width:number;height:number}>();
 export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:LayerId,raw:Uint8Array|null,
@@ -15,6 +23,8 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
   return prior.source;
  let source:Uint8Array|undefined;
  for(const l of layers){
+  const sparse=sparseRaster(l);
+  if(sparse&&!l.surface.tiles.size)continue;
   const pixels=l.id===active&&raw?raw:await read(l.id);
   if(!pixels)continue;
   const ink=await linePixels(doc,l,pixels,revision);
@@ -25,6 +35,7 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
   const mask=!activeOnly&&l.vectorMask?.enabled?l.vectorMask:null;
   const paper=l.fillInk?.image==='paper';
   for(let y=0;y<height;y+=TILE)for(let x=0;x<width;x+=TILE){
+   if(sparse&&!l.surface.getValue(Math.floor(x/CANONICAL_TILE_SIZE),Math.floor(y/CANONICAL_TILE_SIZE)))continue;
    const tile=mask?layerMaskTile(mask,x/TILE+','+y/TILE):255;
    if(!tile)continue;
    for(let v=y;v<Math.min(y+TILE,height);v++)for(let u=x;u<Math.min(x+TILE,width);u++){

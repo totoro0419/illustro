@@ -1,0 +1,81 @@
+// Optional paired measurement. No app data is injected, no thresholds or synthetic delays in timings.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)(process.env.RT_PLAYWRIGHT_PATH??'playwright');
+const base=new URL(process.argv[2]);base.search='?perf=1&diagnostics=1';base.hash='home';
+const size=Number(process.argv[3]||1200),layers=Number(process.argv[4]||13);
+const browser=await chromium.launch({executablePath:process.env.HANDOFF_CHROMIUM,
+ args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
+try{
+ const p=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce',locale:'ja-JP'});
+ const errors=[];
+ p.on('pageerror',err=>errors.push(err.message));p.setDefaultTimeout(60000);
+ await p.goto(base.href);await p.waitForSelector('#ihStart');
+ const click=id=>p.locator('#'+id).evaluate(b=>{if(b.disabled)throw Error(b.id+' is disabled');b.click();});
+ await click('ihStart');
+ for(const k of ['Width','Height'])await p.locator('#ihNew'+k).evaluate((e,size)=>{
+   e.value=String(size);e.dispatchEvent(new Event('input',{bubbles:true}));
+ },size);
+ await click('ihTransparent');await click('ihNewCreate');
+ await p.waitForFunction(()=>location.hash==='#editor'&&!document.querySelector('#app').inert&&document.querySelector('#canvas').dataset.backend==='WebGL2');
+ const canvas=p.locator('#canvas'),box=await canvas.boundingBox(),x=Math.round(box.x+box.width/2),y=Math.round(box.y+box.height/2);
+ await p.evaluate(()=>{
+   performance.mark('illustro-profile');
+   for(const kind of ['click','pointerdown','pointerup'])document.addEventListener(kind,()=>{
+     const m=window.measureEdit;
+     if(m&&m[kind]===undefined)m[kind]=performance.now();
+   },true);
+ });
+ const edit=async(fn,event='click')=>{
+   await p.evaluate(()=>{window.measureEdit={old:document.querySelector('#canvas').dataset.revisionId};});
+   await fn();
+   const dt=await p.evaluate(event=>new Promise((resolve,reject)=>{
+     const m=window.measureEdit,el=document.querySelector('#canvas');
+     if(!m[event])return reject(Error('Missing '+event));
+     const read=()=>{
+       if(performance.now()-m[event]>45000)return reject(Error('Edit timeout '+document.getElementById('status').innerText));
+       if(el.dataset.revisionId!==m.old&&el.dataset.historyBusy==='false'&&!window.__illustroPerformance.isDrawingBusy()){
+         window.measureEdit=null;resolve(Math.round(performance.now()-m[event]));
+       }else requestAnimationFrame(read);
+     };
+     read();
+   }),event);
+   return dt;
+ };
+ const line=async()=>{await p.mouse.move(x-48,y);await p.mouse.down();await p.mouse.move(x+48,y,{steps:6});await p.mouse.up();};
+ const ink=await edit(line,'pointerup');
+ await click('studioLayerTarget');
+ for(let k=1;k<layers;k++)await edit(()=>click('addLayerPage'));
+ const stats=await p.evaluate(async()=>{
+   const list=document.getElementById('layerPageList'),start=[...list.querySelectorAll('.layer-row')];
+   let created=0;
+   const observer=new MutationObserver(records=>{for(const r of records)created+=r.addedNodes.length;});
+   observer.observe(list,{childList:true,subtree:true});
+   const duration=[];
+   for(let i=0;i<10;i++){
+     await new Promise(requestAnimationFrame);
+     const rows=list.querySelectorAll('.layer-row'),row=rows[i%2?0:1];
+     const t=performance.now();row.click();duration.push(+(performance.now()-t).toFixed(1));
+     if(document.getElementById('canvas').dataset.selectedLayerId!==row.dataset.layerId)throw Error('Layer not selected');
+   }
+   observer.disconnect();
+   return {created,retained:start.filter(r=>r.isConnected).length,duration,rows:start.length};
+ });
+ assert.equal(stats.rows,layers);
+ await click('paint');const next=await edit(line,'pointerup');
+ const batch=async(n)=>{
+   const undo=[],redo=[],head=await canvas.getAttribute('data-revision-id');
+   for(let i=0;i<n;i++){
+     undo.push(await edit(()=>click('undo')));redo.push(await edit(()=>click('redo')));
+     assert.equal(await canvas.getAttribute('data-revision-id'),head);
+   }
+   return {undo,redo};
+ };
+ const brush=await batch(3);
+ console.log(JSON.stringify({size,layers,ink,next,stats,brush}));
+ await click('smartFill');
+ const fill=await edit(()=>p.mouse.click(x+100,y+120),'pointerdown');
+ const paint=await batch(2);
+ const measures=await p.evaluate(()=>performance.getEntriesByType('measure').map(e=>[e.name,Math.round(e.duration)]).slice(-14));
+ console.log(JSON.stringify({fill,paint,measures,errors}));assert.deepEqual(errors,[]);
+}finally{await browser.close();}

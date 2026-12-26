@@ -39,6 +39,7 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
   renameLayerSafely:(id:LayerId,name:string)=>Promise<boolean>){
   const {changeLayer}=host;
   let clipFrame=0;
+  let last:{root:WeakRef<DocumentRoot>;key:string;id:LayerId}|undefined;
 
   for(const listId of ['layerList','layerPageList']){
     const list=byId(listId);
@@ -320,7 +321,7 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     const {rows,selectedName,query,tagFilter,kindFilter,filtering,matches}=view;
     const nextLayerListKey=layerListSignature({
       documentId:root.documentId,
-      selectedId:selectedLayer.id,documentReady,
+      selectedId:'',documentReady,
       batchMode:batch.batchMode,batchIds:[...batch.ids].sort(),
       collapsedGroups:[...batch.collapsed].sort(),
       query,tagFilter,kindFilter,
@@ -340,7 +341,13 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     });
     // Ink-only revisions keep the same layer metadata; avoid allocating hundreds
     // of buttons and destroying touch/focus state after every completed brush stroke.
-    if(!batch.needsRows(nextLayerListKey))return;
+    if(!batch.needsRows(selectedLayer.id+':'+nextLayerListKey))return;
+    // On a pure target change, both lists need two new rows, not two new
+    // thumbnails and a complete set of handlers for every single layer.
+    // Keep the full path for document, filtering, grouping and batch edits.
+    const previous=last?.root.deref()===root&&last.key===nextLayerListKey&&!batch.batchMode&&!filtering&&
+      !root.layerGroups.length?last.id:undefined;
+    last={root:new WeakRef(root),key:nextLayerListKey,id:selectedLayer.id};
     const rowIds=rows.map(layer=>layer.id);
     for(const id of ['layerList','layerPageList']){
       const list=byId<HTMLDivElement>(id);
@@ -350,6 +357,18 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       const matchingIds=matching===rows?rowIds:matching.map(layer=>layer.id);
       if(id==='layerPageList'){
         byId('layerPageSelected').textContent=selectedName+(matching.includes(selectedLayer)?'':'（絞り込みで一覧に表示されていません）');
+      }
+      if(previous&&previous!==selectedLayer.id&&list.childElementCount===rows.length){
+        const oldEntry=list.querySelector<HTMLElement>('[data-layer-drop="'+CSS.escape(previous)+'"]');
+        const newEntry=list.querySelector<HTMLElement>('[data-layer-drop="'+CSS.escape(selectedLayer.id)+'"]');
+        if(oldEntry&&newEntry){
+          oldEntry.replaceWith(createEntry(id,list,root.getLayer(previous),0,matchingIds,rowIds,false));
+          newEntry.replaceWith(createEntry(id,list,selectedLayer,0,matchingIds,rowIds,false));
+          for(const row of list.querySelectorAll('.clip-focus'))row.classList.remove('clip-focus');
+          updateClipping(id,list,selectedLayer,root);
+          if(focusedRow&&!focused?.isConnected)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
+          continue;
+        }
       }
       const seenGroups=new Set<LayerId>();
       const entries:HTMLElement[]=[];

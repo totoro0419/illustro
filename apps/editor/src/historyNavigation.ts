@@ -29,7 +29,10 @@ export class HistoryNavigation{
         this.active=this.requests.splice(0);const start=performance.now();await this.ports.apply(this.active.map(r=>r.direction));this.batches++;
         const end=performance.now();for(const r of this.active){this.finished=r.sequence;if(this.measure)this.traces.push({sequence:r.sequence,direction:r.direction,queueMs:start-r.at,completeMs:end-r.at});}
         if(this.traces.length>1200)this.traces.splice(0,this.traces.length-1200);this.active=[];
-        this.waiters=this.waiters.filter(w=>{if(w.through>this.finished)return true;w.resolve();return false;});this.ports.state();
+        this.waiters=this.waiters.filter(w=>{if(w.through>this.finished)return true;w.resolve();return false;});
+        // The final state is published in finally after the input barrier
+        // drops. Publishing it while still busy caused a second UI refresh.
+        if(this.requests.length)this.ports.state();
       }
     }catch(error){
       this.fault=error instanceof Error?error:new Error(String(error));const unprocessed=this.requests.length+this.active.length;this.requests=[];this.active=[];
