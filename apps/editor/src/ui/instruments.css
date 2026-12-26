@@ -78,7 +78,7 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
  }
  body.studio #app #toolShelf :is(.tool-button,.all):not([aria-pressed=true],[aria-expanded=true]){color:var(--ink-muted)!important}
  body.studio #app #toolShelf button.tool-button[aria-pressed=true] .tool-glyph{color:inherit}
- body.studio #app #toolShelf button.tool-button[aria-pressed=true]:focus-visible{outline-color:var(--ink-active);outline-offset:-4px}
+ body.studio #app #toolShelf button.tool-button[aria-pressed=true]:focus-visible{outline-color:var(--aurora-tool-ink);outline-offset:-4px}
  body.studio #app #toolShelf #layer.tool-button[aria-expanded=true],
  body.studio #app #toolShelf #allFeatures[aria-expanded=true]{
    color:var(--ink-active)!important;background:var(--aurora-selection)!important;box-shadow:inset 0 -2px var(--ink-signal)
@@ -94,7 +94,7 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
    display:none
  }
  body.studio #app #toolShelf button.tool-button[aria-pressed=true]{
-   border-radius:var(--a-control-radius)!important;color:var(--ink-active)!important;background:var(--aurora-flow) left center/3px 100% no-repeat,var(--aurora-tool)!important;box-shadow:inset 0 0 0 1px var(--aurora-rim)!important
+   border-radius:var(--a-control-radius)!important;color:var(--aurora-tool-ink)!important;background:var(--aurora-tool)!important;box-shadow:none!important
  }
  body.studio #app #toolShelf.standardOrder :is(#eyedropper,#selection,#rulers)::before{
    content:'';position:absolute;top:-4px;width:20px;height:1px;background:var(--ink-line)
@@ -190,7 +190,7 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
  }
  body.studio #app #handBar #studioLayerThumb{background:var(--a-rail);border-radius:3px}
  body.studio #app #handBar #handTools{
-   color:var(--ink-active);background:var(--aurora-tool);box-shadow:inset 0 0 0 1px var(--aurora-rim);border-radius:var(--a-control-radius)
+   color:var(--aurora-tool-ink);background:var(--aurora-tool);border-radius:var(--a-control-radius)
  }
  body.studio #app #handBar #handTools[aria-expanded=true]{outline:2px solid var(--ink-signal);outline-offset:-3px;color:var(--ink-on);background:var(--ink-hover)}
  body.studio #app #handBar [data-link=redo]{box-shadow:1px 0 0 var(--ink-line)}

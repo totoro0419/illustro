@@ -82,7 +82,7 @@ body.studio #app #rightDock #brushBoxBody .brush-catalog [data-brush-id][aria-pr
   font-weight:650;background:var(--aurora-mark);box-shadow:none;border-radius:0
 }
 body.studio #app #rightDock #brushBoxBody .brush-catalog [data-brush-id][aria-pressed=true]+.presetStar{
-  background:linear-gradient(90deg,transparent,var(--a-surface)),var(--aurora-selection)
+  background:var(--a-surface-soft)
 }
 body.studio #app #rightDock #brushBoxBody .brush-catalog .presetStar:not([aria-pressed=true]){
   color:color-mix(in srgb,var(--a-subtle) 76%,var(--a-surface))

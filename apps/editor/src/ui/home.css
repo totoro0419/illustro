@@ -47,10 +47,10 @@
  color:var(--a-text);background:var(--a-surface)
 }
 :where(.ih-root,.ih-new-dialog) .ih-solid-button svg,.ih-quiet-button svg{width:20px;height:20px}
-:is(#ihApp,#ihNewDialog) .ih-solid-button{background:var(--aurora-tool);color:var(--a-focus);border-color:var(--aurora-rim)}
+:is(#ihApp,#ihNewDialog) .ih-solid-button{background:var(--aurora-tool);color:var(--aurora-tool-ink);border-color:transparent}
 :is(#ihApp,#ihNewDialog) .ih-solid-button:active{filter:brightness(.91)}
 @media(hover:hover){
- :is(#ihApp,#ihNewDialog) .ih-solid-button:hover{background:var(--aurora-selection);border-color:var(--a-accent)}
+ :is(#ihApp,#ihNewDialog) .ih-solid-button:hover{filter:brightness(.94)}
  #ihApp :is(.ih-nav button,#ihTips button,.ih-tip-controls button,#ihMyWorks,.ih-quick-sizes button):hover{background:var(--a-accent-soft)}
 }
 .ih-notice{margin:12px 0;padding:5px 10px;border-inline-start:3px solid var(--a-danger);
