@@ -1214,6 +1214,8 @@ const {updateViewControls,updatePixelGrid,hideBrushCursor,resetViewport}=install
 });
 let strokePanel:ReturnType<typeof installStrokePanel>|undefined;
 function releaseSurface(reuseDevice=false,park=false){
+  if(strokePanelFrame)cancelAnimationFrame(strokePanelFrame);
+  strokePanelFrame=0;strokeListChanged=false;
   temporary.reset();
   resetViewport();
   strokePanel?.reset();
@@ -2049,10 +2051,11 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
   if(replay)surface.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity);
   documentReady=true;c06Selection?.documentChanged();renderLayers();void c05ReferenceBoard?.refreshIfChanged();updateHistoryButtons();
 }
-function releaseGeometryWork(artwork:CoreDocument){
+function releaseWorkPreviews(artwork:CoreDocument){
   releaseTransformSources(artwork);
   layoutPanel.invalidate();
   fillPanel?.releaseDocument();
+  rasterEffectPanel.releaseDocument();
 }
 async function activateOpened(opened:PortableOpenResult,recovered=false,expectedEpoch:string|null=null,freshWhiteSurfaceKey:string|null=null,verifiedLibrary=false){
   if(documentActivationPending)throw new Error('別の作品を開いています。');
@@ -2175,7 +2178,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
       (error instanceof Error?error.message:'');
   }
   projections.schedule();updatePersistenceDisplay();updateQa();
-    if(previous.document!==controller.document)releaseGeometryWork(previous.document);
+    if(previous.document!==controller.document)releaseWorkPreviews(previous.document);
   }catch(error){
     // A started storage initialization must finish before rollback restores
     // the previous document, or the late worker reply could replace its state.
@@ -3476,7 +3479,7 @@ if(!qaMode){
       }
       await persistence.deleteWork(id);
       if(documentReady&&controller.document.root.documentId===id){
-        releaseGeometryWork(controller.document);
+        releaseWorkPreviews(controller.document);
         releaseSurface();surface=null;documentReady=false;projections.reset();
       }
       if(!defer)await refreshWorks();
@@ -3490,7 +3493,7 @@ if(!qaMode){
       workSwitchBusy=true;
       try{
         gallery.reset();recoveryRequest++;
-        releaseGeometryWork(controller.document);
+        releaseWorkPreviews(controller.document);
         releaseSurface();surface=null;documentReady=false;projections.reset();
         await persistence.resetWorks();
         recoveryCandidates=[];

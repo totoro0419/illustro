@@ -235,12 +235,18 @@ export function installRasterEffects(host:HTMLElement,api:{
       renderer.release();prefix=null;cached=null;session=null;clearResult();api.preview(null);cancel.disabled=true;
       status.textContent='レイヤーに反映しました。取り消しや設定の再編集ができます。';
     }finally{applying=false;}
-  },status,()=>{session=null;invalidate(false);},()=>steps[selected]?rasterEffects[steps[selected]!.kind].label:'フィルター',()=>{panel.open=true;details.show(true);});
-  function invalidate(dirty=true){
+  },status,()=>{
+    session=null;invalidate(false);status.textContent='';
+  },()=>steps[selected]?rasterEffects[steps[selected]!.kind].label:'フィルター',()=>{panel.open=true;details.show(true);});
+  let focusFrame=0;
+  function invalidate(dirty=true,detached=false){
+    cancelAnimationFrame(focusFrame);
     running?.abort();running=null;clearResult();clearTimeout(timer);
     const ticket=++revision;
     if(!dirty||!panel.open||applying||!steps.some(step=>step.enabled&&step.strength>0)){
-      stillCurrent=undefined;renderer.release();prefix=null;cached=null;draft.cancel();api.preview(null);cancel.disabled=true;return;
+      stillCurrent=undefined;renderer.release();prefix=null;cached=null;draft.cancel();cancel.disabled=true;
+      if(!detached)api.preview(null);
+      return;
     }
     cancel.disabled=false;stillCurrent??=api.target?.();
     draft.mark();
@@ -389,14 +395,16 @@ export function installRasterEffects(host:HTMLElement,api:{
         steps[index]=settings;invalidate();refresh();
       },status));
       input.onchange=async()=>{
-        const file=input.files?.[0],original=steps[index];
+        const file=input.files?.[0],original=steps[index],ticket=revision;
+        // A slow decode must not reopen a discarded effect or publish into a new work.
+        const valid=()=>ticket===revision&&steps[index]===original&&input.files?.[0]===file;
         if(!file||!original||original.kind!==step.kind)return;
         try{
           if(lut&&file.size>4_194_304)throw Error('LUTファイルは4MBまでです。');
           const resource=lut?parseCube(await file.text(),file.name):await readDisplacementImage(file);
-          if(steps[index]!==original)return;
+          if(!valid())return;
           steps[index]={...original,resource};invalidate();refresh();status.textContent='参照データを読み込みました。';
-        }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
+        }catch(error){if(valid())status.textContent=error instanceof Error?error.message:String(error);}
       };
     }
     const blend=selectField(parameters,'効果の合成',[
@@ -568,13 +576,21 @@ export function installRasterEffects(host:HTMLElement,api:{
 
   panel.addEventListener('toggle',()=>{if(!panel.open&&!applying&&!draft.dirty()){session=null;invalidate(false);}});
   host.append(panel);refresh();
-  return {open:(kind?:RasterEffect)=>{
+  function releaseDocument(){
+    // The old surface is already detached. Never clear an overlay on its successor.
+    stopPlacement();
+    session=null;previous=null;restore.hidden=true;
+    gallery.close();
+    invalidate(false,true);
+    status.textContent='';
+  }
+  return {releaseDocument,open:(kind?:RasterEffect)=>{
     panel.open=true;
     if(draft.dirty()){details.show(true);return;}
     if(!kind)return;
     intent='replace';choose.value=kind;
     choose.dispatchEvent(new Event('change',{bubbles:true}));
-    requestAnimationFrame(()=>{
+    focusFrame=requestAnimationFrame(()=>{
       pick.scrollIntoView({block:'center'});
       pick.focus({preventScroll:true});
       status.textContent='「'+rasterEffects[kind].label+'」を選択中です。現在の効果に追加できます。';
