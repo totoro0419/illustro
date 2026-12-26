@@ -1,3 +1,4 @@
+import {diagnostics} from './diagnostics';
 import {workGallery} from './persistence/workGallery';
 import {installArtworkHistory,loadHistoryUndoLimit,historyLabel} from './ui/artworkHistoryPanel';
 import {projectionSchedule} from './persistence/projectionSchedule';
@@ -135,7 +136,7 @@ import './ui/floatingPanels.css';
 import {EditorController,type EditorHistoryChange} from './controller';
 import {BrushSurface} from './brushSurface';
 import {layerBlendNames,openLayerBlendDialog} from './ui/layerBlendDialog';
-import {createHistoryComparison,historyThumbnail} from './ui/artworkHistoryView';
+import {historyThumbnail} from './ui/artworkHistoryView';
 import {layerListSignature} from './ui/layerListSignature';
 import {drawMaskPreview,paintPixelMask,type MaskStrokePoint} from './layerMaskEditing';
 import {restoreHistoryPixels} from './historyBrush';
@@ -155,11 +156,11 @@ import {sameEditableBrush} from './brushEditorModel';
 import './ui/brushEditor.css';
 import {referenceBrushes,cursorState,compilePreset,layerMaskTile,TILE,type FoundationPreset,type StrokeRecord} from '@illustro/brush-rt';
 import {changeCanvasBounds,cropCanvas,shiftedForAnchor,resizeImagePixels,resizeImageRegion,type ImageResample} from './canvasGeometry';
-import {captureExport,captureExportLayers,compositeLayer,encodePng,exportImage,exportFileName,renderFrozenArtwork,renderFrozenArtworkTiledPreview,type FrozenExport,type ImageFormat,type ImageExportOptions,type ImageExportResult} from './export/basicExport';
+import {captureExport,captureExportLayers,compositeLayer,exportImage,exportFileName,renderFrozenArtwork,renderFrozenArtworkTiledPreview,type FrozenExport,type ImageFormat,type ImageExportOptions,type ImageExportResult} from './export/basicExport';
 import {ExternalFileConflict,PersistenceCoordinator,type Candidate,type PersistenceState} from './persistence/coordinator';
 import {createPortableDocument,openPortableDocument,type PortableOpenResult} from './persistence/portable';
 import {convertLegacyStrokeFile,isLegacyStrokeFile,legacySourcePreview} from './persistence/openLegacy';
-import {fingerprintRenderedPixels,sameRenderedPixels,type VisualFingerprint} from './persistence/visualIntegrity';
+import {showMigrationDetails,showExternalSaveConflict} from './ui/workComparison';
 import {newBlankDocument,storeCreationTemplate,resolveDocumentDimensions,type TemplateContent} from './documentSetup';
 import {CoreDocument,validateLayerMask,LAYER_BLEND_MODES,LAYER_COLOR_TAGS,type LayerBlendMode,parseLayerColorTag,validateEditableArtwork,moveEditableArtwork,transformLayerMask,type LayerColorTag,type LayerComp,type LayerGroup,type RevisionId,type LayerMask,type LayerImageLink,type LayerId} from '@illustro/core';
 
@@ -308,7 +309,9 @@ let imageLinkPanel:ReturnType<typeof installImageLinkPanel>|undefined;
 let surface:BrushSurface|null=null,historyPending=false,undoCount=0,redoCount=0,blockedHistoryGhostClicks=0,selectedTool:'brush'|'eraser'|'eyedropper'='brush',lastDrawingTool:'brush'|'eraser'='brush',lastBrushPresetId='foundation-g-pen',lastEraserPresetId='foundation-hard-eraser',documentReady=false,lastQueuedRevision:string|null=null,recoveryCandidates:readonly Candidate[]=[];
 let qaRefreshTimer:number|null=null;
 function scheduleQaRefresh(){if(qaRefreshTimer!==null)return;qaRefreshTimer=window.setTimeout(()=>{qaRefreshTimer=null;updateQa();},250);}
+let diagnostic:ReturnType<typeof diagnostics>|undefined;
 const projections=projectionSchedule({
+  failed:()=>diagnostic?.note('checkpoint'),
   source:()=>documentReady?surface:null,
   head:()=>controller.document.head,
   blocked:()=>documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog')?.open||persistence.state.saving||historyPending||geometryBusy,
@@ -324,6 +327,7 @@ let persistenceState:PersistenceState|null=null;
 let lastExport:(Omit<ImageExportResult,'blob'>&{downloadBytes:number})|null=null,exportError:string|null=null,exportBusy=false,exportCount=0;
 let lastStorageNotice='';
 const persistence=new PersistenceCoordinator(state=>{
+  if(state.storageError&&state.storageError!==persistenceState?.storageError)diagnostic?.note('storage');
   persistenceState=state;surface?.setProtectionQueueLength(state.queueLength);updatePersistenceDisplay();
   if(state.storageError&&typeof homeUi!=='undefined')showStorageError(new Error(state.storageError));
   else if(lastStorageNotice&&!state.protectionPending&&!state.queueLength){
@@ -3374,6 +3378,7 @@ historyNavigation=new HistoryNavigation({
     updateHistoryButtons();updatePersistenceDisplay();updateQa();
   },
   failed:(message,unprocessed)=>{
+    diagnostic?.note('history');
     byId('status').textContent=message+(unprocessed?'（未反映 '+unprocessed+'件）':'');
   },
 },perfMode);
@@ -4157,106 +4162,15 @@ async function openWorkFile(file:File,batch=false){
       ?'旧形式から移行コピーを開きました。元ファイルは変更していません。新形式を残すには「別名で保存」を押してください。'
       :'作品ファイルを開きました。自動保存を開始しました。';
     homeUi?.showEditor();
-    if(migrationSource&&!batch)showMigrationDetails(migrationSource,opened.document,migrationNotices);
+    if(migrationSource&&!batch)showMigrationDetails(migrationSource,opened.document,migrationNotices,saveComparedCopy);
     if(!qaMode){gallery.schedule();void refreshWorks();}
   }
   catch(error){const message='作品ファイルは正常ですが、表示の復元に失敗しました。'+(error instanceof Error?error.message:String(error));byId('status').textContent=message;homeUi?.notify(message);return false;}
   updateQa();return true;
 }
-function showMigrationDetails(source:()=>Promise<FrozenExport>,converted:CoreDocument,notices:readonly string[]){
-  const dialog=document.createElement('dialog'),section=document.createElement('section');
-  const title=document.createElement('h2'),message=document.createElement('p'),status=document.createElement('output');
-  title.textContent='旧形式から移行した作品';
-  message.textContent='元ファイルは変更されていません。移行コピーを新しい作品ファイルとして保存できます。';
-  const details=document.createElement('ul');
-  for(const notice of notices){const item=document.createElement('li');item.textContent=notice;details.append(item);}
-  const compare=document.createElement('button'),save=document.createElement('button'),close=document.createElement('button');
-  compare.type=save.type=close.type='button';
-  compare.textContent='移行前後の絵を見比べる';
-  save.textContent='新形式で別名保存';
-  close.textContent='閉じる';
-  const previews=document.createElement('div'),urls:string[]=[],views:Array<()=>void>=[];
-  previews.className='artwork-history-previews';
-  status.setAttribute('aria-live','polite');
-  close.onclick=()=>dialog.close();
-  save.onclick=()=>{dialog.close();if(controller.document===converted)void saveWork(true);};
-  compare.onclick=async()=>{
-    compare.disabled=true;
-    status.textContent='移行前後の色・透明度を含む全画素を比較しています。';
-    try{
-      const fingerprints:VisualFingerprint[]=[];
-      for(const [capture,label] of [[source,'移行前'],[async()=>captureExport(converted),'移行コピー']] as const){
-        if(!dialog.open)return;
-        const frozen=await capture();
-        // Render only once for both the visual preview and exact pixel checksum.
-        // Keep the first full-size buffer out of scope before replaying the next.
-        const output=await (async()=>{
-          const pixels=await renderFrozenArtwork(frozen);
-          const fingerprint=await fingerprintRenderedPixels(pixels,frozen.width,frozen.height);
-          const blob=await encodePng(pixels,frozen.width,frozen.height);
-          return {blob,fingerprint,width:frozen.width,height:frozen.height};
-        })();
-        if(!dialog.open)return;
-        fingerprints.push(output.fingerprint);
-        const url=URL.createObjectURL(output.blob);urls.push(url);
-        const view=createHistoryComparison(url,label,output.width,output.height);
-        previews.append(view.figure);views.push(view.dispose);
-      }
-      status.textContent=fingerprints.length===2&&sameRenderedPixels(fingerprints[0]!,fingerprints[1]!)
-        ?'描き出した画像の全画素（色・透明度）が一致しました。元ファイルと移行コピーの比較結果です。'
-        :'移行前後の画像データに差があります。両方の絵を見比べ、元ファイルは残してください。';
-    }catch(error){
-      if(dialog.open)status.textContent='比較を完了できませんでした。'+(error instanceof Error?error.message:'');
-    }
-  };
-  section.append(title,message,details,compare,save,close,status,previews);
-  dialog.className='export-dialog artwork-history-dialog';
-  dialog.setAttribute('aria-label','旧形式の移行結果');
-  dialog.append(section);document.body.append(dialog);
-  dialog.addEventListener('close',()=>{for(const dispose of views)dispose();for(const url of urls)URL.revokeObjectURL(url);dialog.remove();},{once:true});
-  dialog.showModal();
+function saveComparedCopy(artwork:CoreDocument){
+  if(controller.document===artwork)void saveWork(true);
 }
-function showExternalSaveConflict(error:ExternalFileConflict,local:CoreDocument){
-  const dialog=document.createElement('dialog'),section=document.createElement('section'),title=document.createElement('h2');
-  const details=document.createElement('p'),status=document.createElement('output'),previews=document.createElement('div');
-  title.textContent='保存先に別の版があります';
-  details.textContent=error.changedFile.name+' · '+new Date(error.changedFile.lastModified).toLocaleString(uiLocale());
-  status.setAttribute('aria-live','polite');
-  previews.className='artwork-history-previews';
-  dialog.className='export-dialog artwork-history-dialog';dialog.setAttribute('aria-label',title.textContent);
-  const save=document.createElement('button'),compare=document.createElement('button'),close=document.createElement('button');
-  save.type=compare.type=close.type='button';
-  save.textContent='別名で保存';compare.textContent='版を見比べる';close.textContent='閉じる';
-  close.onclick=()=>dialog.close();
-  save.onclick=()=>{dialog.close();if(controller.document===local)void saveWork(true);};
-  const urls:string[]=[],views:Array<()=>void>=[];
-  compare.onclick=async()=>{
-    compare.disabled=true;status.textContent='比較画像を準備しています。';
-    try{
-      const external=await persistence.decodePortable(new Uint8Array(await error.changedFile.arrayBuffer()));
-      for(const [artwork,label] of [[local,'作業中の作品'],[external.document,'保存先の作品']] as const){
-        if(!dialog.open)return;
-        const result=await exportImage(captureExport(artwork),'png');
-        if(!dialog.open)return;
-        const url=URL.createObjectURL(result.blob);urls.push(url);
-        const view=createHistoryComparison(url,label,result.width,result.height);
-        previews.append(view.figure);views.push(view.dispose);
-      }
-      status.textContent='';
-    }catch(cause){
-      if(dialog.open)status.textContent='比較できませんでした。'+(cause instanceof Error?cause.message:'');
-    }
-  };
-  section.append(title,details,save,compare,close,status,previews);
-  dialog.append(section);document.body.append(dialog);
-  dialog.addEventListener('close',()=>{
-    for(const dispose of views)dispose();
-    for(const url of urls)URL.revokeObjectURL(url);
-    dialog.remove();
-  },{once:true});
-  dialog.showModal();
-}
-
 async function saveWork(asCopy=false,rescue=false){
   if(!documentReady||!surface)return;
   if(persistence.state.saving){byId('status').textContent='保存中です。';return;}
@@ -4272,7 +4186,7 @@ async function saveWork(asCopy=false,rescue=false){
     byId('status').textContent=explicitSaveStatus(result.output,result.verified,asCopy,formatFileSize(result.byteLength));
     accessibilityFeedback();
   }catch(error){
-    if(error instanceof ExternalFileConflict)showExternalSaveConflict(error,document);
+    if(error instanceof ExternalFileConflict)showExternalSaveConflict(error,document,persistence,saveComparedCopy);
     byId('status').textContent=error instanceof DOMException&&error.name==='AbortError'
       ?'保存をキャンセルしました。':(rescue?'救出できませんでした。画像の書き出しで見た目だけを保存できます。':'作品ファイルを保存できませんでした。')+(error instanceof Error?error.message:String(error));
   }
@@ -6892,6 +6806,32 @@ installImageDropRouting({
     byId('status').textContent='素材庫に「'+file.name+'」を保存しました。';
   }
 });
+
+if(new URLSearchParams(location.search).get('diagnostics')==='1'){
+  const log=diagnostics(()=>{
+    const stats=surface?.performanceDiagnostics,queue=stats?.handoff,frame=stats?.frameState;
+    const history=historyNavigation?.diagnostics,save=persistence.state;
+    return {
+      build:import.meta.env.VITE_COMMIT_SHA,backend:surface?.backend??'',tool:activeCanvasTool||selectedTool,
+      drawing:{
+        worker:surface?.hasDrawingWorker??false,active:surface?.inputActive??false,
+        input:frame?.pendingRawCount??0,logical:queue?.pendingLogical??0,gpu:queue?.pendingGpu??0,
+        presentation:queue?.pendingPresentation??0,cancelled:stats?.cancelledStrokeCount??0,
+        dirtyTiles:controller.lastCommit?.dirtyTileCount??0,canonicalBytes:controller.document.canonicalRasterBytes,
+        switching:workSwitchBusy||documentActivationPending,
+      },
+      history:{revisions:controller.document.revisionCount,canUndo:controller.canUndo,canRedo:controller.canRedo,
+        undoActions:undoCount,redoActions:redoCount,queued:history?.queued??0,failures:history?.failures??0,blocked:!!history?.fault},
+      saving:{waiting:save.queueLength,protecting:save.protectionPending,saving:save.saving,failed:!!save.storageError,
+        presetWrites:workBrushes.pendingCount,saveMs:save.saveDurationMs,restoreMs:save.reloadDurationMs,
+        checkpointBusy:projections.busy,discarded:projections.diagnostics.cancelled},
+    };
+  });
+  diagnostic=log;
+  window.addEventListener('error',()=>log.note('script'));
+  window.addEventListener('unhandledrejection',()=>log.note('rejection'));
+  Object.assign(window,{__illustroDiagnostics:Object.freeze({report:log.report,copy:log.copy})});
+}
 
 // Review-only performance controls: native disclosure + checkbox, no normal UI changes.
 if(perfMode){

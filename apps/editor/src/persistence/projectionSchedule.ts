@@ -13,6 +13,7 @@ type Ports={
   store:(delta:ProjectionCheckpointDeltaV2)=>Promise<boolean>;
   stored:(id:RevisionId)=>void;
   changed:()=>void;
+  failed?:()=>void;
 };
 const operationInterval=12,idleMs=800;
 
@@ -65,6 +66,7 @@ export function projectionSchedule(ports:Ports){
       if(!active()||message.includes('stale'))cancelled++;
       else{
         if(message==='Projection checkpoint needs a full seed')requireFull(true);
+        ports.failed?.();
         errors.push({at:new Date().toISOString(),message:message.slice(0,240)});
         if(errors.length>12)errors.shift();
       }
