@@ -1,13 +1,13 @@
 import {toolDetails} from '../ui/toolDetails';
 import {toolConfirmation} from '../ui/toolConfirmation';
-import {appPrompt} from '../ui/appDialogs';
+import '../ui/appDialogs';
 import {inverseArtworkAffine,mapArtworkPoint,validateEditableArtwork,type ArtPoint,type EditablePath,type LayerId} from '@illustro/core';
 import type {BrushSurface} from '../brushSurface';
 import {continuousVectorSession} from './continuousVector';
 import {runArtwork} from './run';
 import {vectorPointDrag,type VectorDragHandle} from './vectorPointDrag';
 import {booleanOperandSave} from './linkedBooleans';
-import {appendPathStroke,combineShapes,eraseBetweenIntersections,eraseSegment,eraseWholeStroke,insertPathWidthPoint,joinPaths,simplifyPath,smoothPath,splitPath} from './pathOperations';
+import {combineShapes,eraseBetweenIntersections,eraseSegment,eraseWholeStroke,insertPathWidthPoint,joinPaths,simplifyPath,smoothPath,splitPath} from './pathOperations';
 import {button,labelledField,locate,numberField,paintPreview,selectField,type ArtworkActions} from './tools';
 
 export function installVectorPanel(host:HTMLElement,api:ArtworkActions){

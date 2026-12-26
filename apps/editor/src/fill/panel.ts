@@ -9,7 +9,7 @@ import type {ColorHint,LayerId,LineRegions,RevisionId} from '@illustro/core';
 import type {BrushSurface} from '../brushSurface';
 import type {MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
-import {cropGapNeighborhood,needsLeakingFillReview,intersectFillMasks} from './pixels';
+import {cropGapNeighborhood,intersectFillMasks} from './pixels';
 import type {FillSettings,GapCandidate,RegionGraph,Walls} from './pixels';
 import {releaseLiveFillPreview,runFill} from './run';
 import {visibleFillReferenceIds} from './reference';
@@ -737,7 +737,7 @@ export function installFillPanel(host:HTMLElement,api:{
       ...(usesRegions()&&currentGraph?{savedGraph:currentGraph,manual:manuals.get(source.key)??[]}:{} )};
     await refreshCandidate();
   }
-  const excludeReference=button('表示中の絵から1枚を除外して参照',()=>{
+  button('表示中の絵から1枚を除外して参照',()=>{
     const all=api.references(),ids=visibleFillReferenceIds(all,omittedLayer.value);
     reference.value='layers';refreshReferences();
     for(const input of selectedRefs.querySelectorAll<HTMLInputElement>('input'))input.checked=ids.includes(input.value);
@@ -1003,7 +1003,7 @@ export function installFillPanel(host:HTMLElement,api:{
       output.textContent='指示を追加しました。重なった面は後の指示を使います。';
     },false,color??'#ed51bf');
   });
-  const changeHintColor=button('選んだ色指示の色を変更',()=>{
+  button('選んだ色指示の色を変更',()=>{
     const index=Number(hintList.value);
     if(!Number.isInteger(index)||index<0||index>=hints.length)throw Error('変更する色指示を選んでください。');
     const color=clearHint.checked?null:api.color();
@@ -1011,7 +1011,7 @@ export function installFillPanel(host:HTMLElement,api:{
     candidate=null;pending=null;refreshHintList();hintList.value=String(index);paint();
     output.textContent='色指示を変更しました。「色指示だけを保存」で作品に反映できます。';
   });
-  const moveHint=button('選んだ色指示を移動',()=>{
+  button('選んだ色指示を移動',()=>{
     const index=Number(hintList.value),graph=currentGraph;
     if(!Number.isInteger(index)||index<0||index>=hints.length||!graph)throw Error('移動する色指示と線画領域を選んでください。');
     onCanvas('色指示を置きたい中心をタップしてください。',async points=>{

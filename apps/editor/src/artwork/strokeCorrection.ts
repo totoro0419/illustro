@@ -36,12 +36,12 @@ export function correctionGeometry(points:readonly ArtPoint[],shape:CandidateSha
 }
 
 function fit(record:StrokeRecord,shape:CandidateShape,width:number,angle:number,scale:number):EditablePath{
-  const first=record.raw[0]!,last=record.raw.at(-1)!;
+  const first=record.raw[0]!;
   let minX=first.x,maxX=first.x,minY=first.y,maxY=first.y;
   for(const {x,y} of record.raw){
     minX=Math.min(x,minX);maxX=Math.max(x,maxX);minY=Math.min(y,minY);maxY=Math.max(y,maxY);
   }
-  const cx=(minX+maxX)/2,cy=(minY+maxY)/2,w=Math.max(1,maxX-minX),h=Math.max(1,maxY-minY);
+  const cx=(minX+maxX)/2,cy=(minY+maxY)/2;
   const stroke='#'+record.preset.color.map(value=>Math.round(value*255).toString(16).padStart(2,'0')).join('');
   const rotate=({x,y}:ArtPoint):ArtPoint=>{
     const u=(x-cx)*scale,v=(y-cy)*scale,a=angle*Math.PI/180;

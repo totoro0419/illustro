@@ -1,8 +1,8 @@
-import {appConfirm,appPrompt} from '../ui/appDialogs';
+import {appConfirm} from '../ui/appDialogs';
 /** C05 personal asset library, independent of artwork layers. */
 import {ASSET_KINDS,ASSET_LABELS,type AssetInfo,type AssetEntry,type AssetKind,listAssets,getAsset,addAsset,
   updateAsset,removeAsset,restoreAsset,markAssetUsed,duplicateAsset,createAssetVersion} from './library';
-import {exportAssetPack,readAssetPack,previewAssetPack,importAssetPack,type PackManifest,type PackImportResult} from './packs';
+import {exportAssetPack,readAssetPack,previewAssetPack,importAssetPack} from './packs';
 import {boardsUsingAsset} from './referenceBoardStore';
 import {ensureFont} from '../artwork/fonts';
 import {materialUseRoute,materialUseLabel} from './materialUseRouting';
@@ -23,9 +23,6 @@ type PanelOptions=Readonly<{
 function button(text:string,handler:()=>void,css=''){
   const b=document.createElement('button');b.type='button';b.textContent=text;b.className=css;b.onclick=handler;return b;
 }
-const textInput=(placeholder:string)=>{
-  const e=document.createElement('input');e.type='text';e.placeholder=placeholder;e.maxLength=100;return e;
-};
 const saveBlob=(name:string,file:Blob)=>{
   const url=URL.createObjectURL(file),a=document.createElement('a');
   a.href=url;a.download=name;document.body.append(a);a.click();a.remove();

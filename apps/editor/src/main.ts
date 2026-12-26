@@ -262,7 +262,6 @@ let temporaryEraserReturn:string|null=null;
 let temporaryEraserRestoreRequested=false;
 let advancedBrushEditor:ReturnType<typeof installBrushAdvancedEditor>|null=null;
 let dynamicsEditor:ReturnType<typeof installBrushDynamicsEditor>|null=null;
-let eyedropperOriginal=foreground.current;
 let historyNavigation:HistoryNavigation|undefined;
 type HistoryAdmission={change:EditorHistoryChange;selected:LayerId;previewError?:Error};
 const admittedHistoryChanges:HistoryAdmission[]=[];
@@ -2395,7 +2394,7 @@ function rememberTemporaryTool(){
 }
 function activateEyedropper(){if(!surface||!documentReady||surface.inputActive)return;
  if(selectedTool!=='eyedropper')sampleReturn=rememberTemporaryTool();
- leaveCanvasTool();surface.panTool=false;byId('panView').setAttribute('aria-pressed','false');if(selectedTool!=='eyedropper')lastDrawingTool=selectedTool==='eraser'?'eraser':'brush';eyedropperOriginal=foreground.current;selectedTool='eyedropper';surface.configureSample(eyedropperSettings.options());surface.setEyedropper(true,eyedropperSettings.options().source);reflectRailTool();byId('status').textContent='キャンバスに触れて、取りたい色を選んでください。';updateQa();}
+ leaveCanvasTool();surface.panTool=false;byId('panView').setAttribute('aria-pressed','false');if(selectedTool!=='eyedropper')lastDrawingTool=selectedTool==='eraser'?'eraser':'brush';selectedTool='eyedropper';surface.configureSample(eyedropperSettings.options());surface.setEyedropper(true,eyedropperSettings.options().source);reflectRailTool();byId('status').textContent='キャンバスに触れて、取りたい色を選んでください。';updateQa();}
 let holdingColorKey=false,releasedColorHold=false;
 function restoreDrawingTool(){if(!surface)return;holdingColorKey=releasedColorHold=false;byId('colorSampleLoupe').hidden=true;const back=sampleReturn;sampleReturn='';
  surface.setEyedropper(false);selectedTool=lastDrawingTool;

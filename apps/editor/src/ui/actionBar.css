@@ -54,7 +54,7 @@ body.studio:not(.illustro-focus-mode) #app>.drawing-controls{height:var(--bottom
 .studio #layerPage .layer-properties{gap:5px;padding:3px 0}
 .studio #layerPageList{min-height:48px;overflow:auto}
 .studio #layerPage .layer-toolbar button{min-height:36px;width:36px}
-.studio #studioExpand,.studio #studioBack span,.studio #studioExpand span{display:none}
+.studio #studioExpand,.studio #studioBack span,.studio #studioExpand span,
 .studio #rightDock[data-panel=colorBox] #studioBack{display:none}
 .studio #rightDock :is(button,summary):not(.color-swatch,.color-current,.layer-row,.box-toggle,.brush-catalog-row,.workspace-choice,.layer-visibility,.layer-grip){border-radius:4px}
 .studio .workspace-options{overscroll-behavior:contain}
@@ -139,8 +139,8 @@ body.studio.workspace-sheet:has(.phone-tool-confirmation:not([hidden])) #rightDo
 @media(max-width:820px){
  body.studio #app .topbar #fileActionsOpen :is(span,small){grid-column:1;max-width:100%}
  body.studio #app .topbar>button:not(#fileActionsOpen){min-width:32px;width:34px;flex:none;padding:2px}
- body.studio #app .topbar>button:not(#fileActionsOpen) span{display:none}
- .studio #app .topbar #dockCompactToggle{display:none}
+ body.studio #app .topbar>button:not(#fileActionsOpen) span,
+.studio #app .topbar #dockCompactToggle{display:none}
  body.studio #app>.drawing-controls{justify-content:flex-start;gap:2px;padding-inline:3px}
  body.studio #app>.drawing-controls #studioBrush{flex-direction:column;min-width:44px;max-width:72px}
  body.studio #app>.drawing-controls #studioBrush span{display:block}
@@ -159,7 +159,7 @@ body.studio.workspace-sheet:has(.phone-tool-confirmation:not([hidden])) #rightDo
  color:var(--a-text);border-color:var(--a-border)
 }
 .studio #layerPage{background:var(--a-surface-soft)}
-.studio #rightDock .workspace-box:before{display:none}
+.studio #rightDock .workspace-box:before,
 .studio #studioDismiss{display:none}
 body.studio.workspace-sheet #studioDismiss{display:flex;order:-2;flex:none}
 .studio #studioDismiss span{display:none}
@@ -171,8 +171,8 @@ body.studio.workspace-sheet #studioDismiss{display:flex;order:-2;flex:none}
 }
 @media(prefers-color-scheme:dark){
  .studio #rightDock :is(.layer-page-head small,.box-more,.box-meta,.box-summary){color:var(--a-subtle)}
- .studio .layer-page-list .layer-row:not([aria-pressed=true]){background:var(--a-surface);color:var(--a-text)}
- .studio #layerPage .layer-properties,.studio #workspace .box-heading{background:var(--a-surface);color:var(--a-text)}
+ .studio .layer-page-list .layer-row:not([aria-pressed=true]),
+.studio #layerPage .layer-properties,.studio #workspace .box-heading{background:var(--a-surface);color:var(--a-text)}
  .studio #studioTarget .current-color{outline:1px solid var(--a-subtle)}
 }
 .studio #studioTrail{display:flex;align-items:center;border-inline-end:1px solid var(--a-border);padding-right:6px}
@@ -299,7 +299,7 @@ body.studio.workspace-left-handed:not(.illustro-focus-mode) .fixed-workspace-act
 /* Stage 8 group 1 final composition: a single global header. */
 body.studio:not(.illustro-focus-mode){--top:52px;--studio-history:min(100vw,max(220px,var(--studio-dock-width,var(--workspace-visible,344px))))}
 body.studio:not(.illustro-focus-mode) #app>.topbar{align-items:center;justify-content:flex-start;gap:3px;overflow:visible}
-body.studio #app .topbar .top-spacer{display:none}
+body.studio #app .topbar .top-spacer,
 body.studio #app .topbar #dockCompactToggle{display:none}
 body.studio #app .topbar #fileActionsOpen{flex:0 1 200px;min-width:70px;max-width:200px;width:auto}
 body.studio #app .topbar #studioTarget{flex:1 1 0;align-self:center;min-width:0;display:flex;justify-content:flex-end;border:0;padding:0;overflow:visible;gap:4px;background:transparent}
@@ -553,7 +553,7 @@ body.studio #documentBoxBody[data-active-tool-panel=transform] [data-transform-a
  body.studio.workspace-left-handed #app #rightDock.with-workspace-details>.workspace-details-pane{order:-2}
 }
 
-body.studio #studioSelection [hidden],body.studio #studioContext button[hidden]{display:none!important}
+body.studio #studioSelection [hidden],body.studio #studioContext button[hidden],
 body.studio #documentBoxBody[data-active-tool-panel=batchLayout] > :not([data-tool-panel=batchLayout]){display:none!important}
 body.studio #documentBoxBody[data-active-tool-panel=batchLayout] > [data-tool-panel=batchLayout]{display:block!important}
 

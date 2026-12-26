@@ -6,7 +6,6 @@ export type SelectionShape=
 export type MaskData=Readonly<{width:number;height:number;alpha:Uint8Array}>;
 
 const limit=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
-const coverage=(value:number)=>Math.round(limit(value,0,1)*255);
 export function rasterizeSelection(shape:SelectionShape,width:number,height:number):MaskData{
   if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>64_000_000)
     throw Error('選択範囲の作品の大きさが正しくありません。');

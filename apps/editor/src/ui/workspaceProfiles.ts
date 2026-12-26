@@ -1,5 +1,5 @@
 import {icon as workspaceIcon} from './icons';
-import {appConfirm,appPrompt,showEditorDialog} from './appDialogs';
+import {appConfirm,showEditorDialog} from './appDialogs';
 import type {FloatPlacement,FloatingPanelService} from './floatingPanels';
 import type {ToolLayout,ToolbarSettingsService} from './toolbarSettings';
 import {validateShortcutSettings} from './shortcutSettings';

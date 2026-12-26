@@ -1,5 +1,5 @@
 import type {ArtworkGuide} from './artworkGuides';
-import type {BlockId,LayerId,ResourceId,RevisionId} from './ids';
+import type {BlockId,LayerId,ResourceId} from './ids';
 import {finalizeOperation,type Revision,type SemanticOperation,type SemanticOperationDraft} from './history';
 import type {DocumentRoot,LayerNode} from './model';
 import type {PersistenceHandoff} from './recovery';

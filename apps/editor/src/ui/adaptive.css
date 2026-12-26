@@ -40,8 +40,8 @@ body.studio #app .drawing-controls:not(.studio-alternate) #studioContext button 
  body.studio #app>.fixed-workspace-actions{display:none!important}
  body.studio:not(.illustro-focus-mode) #app>main#canvasArea{margin-inline:0;width:100%;height:calc(100dvh - var(--top) - var(--bottom))}
  body.studio:not(.illustro-focus-mode) #app>.drawing-controls{left:0!important;right:0!important;width:auto;bottom:var(--hand);height:56px;padding:0 18px;gap:8px}
- body.studio #app>.drawing-controls:not(.studio-alternate) #studioContext{display:none}
- body.studio #app>.drawing-controls #studioStroke span{display:none}
+ body.studio #app>.drawing-controls:not(.studio-alternate) #studioContext,
+body.studio #app>.drawing-controls #studioStroke span{display:none}
  body.studio #app>.drawing-controls #studioStroke{width:42px}
  body.studio:not(.illustro-focus-mode) #app>#handBar{
    position:fixed;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));z-index:12;
@@ -313,7 +313,7 @@ body.studio #app .recent-history button[aria-current=true]{color:var(--a-focus);
 #app #navigatorBoxBody:has(#pixelGridToggle:not(:checked)) label:has(#pixelGridColor,#pixelGridThreshold),
 #app .brush-editor-section-body:has(#brushScatterEnabled:not(:checked)) .workspace-range:has(#brushScatterRadius),
 #app .brush-editor-section-body:has(#force:not(:checked)) .workspace-range:has(#brushFadeStart,#brushFadeEnd,#brushFadeMin){display:none!important}
-body.studio #app #documentBoxBody:not([data-active-tool-panel])>.docTools[aria-expanded=false]~details:not([open]){display:none}
+body.studio #app #documentBoxBody:not([data-active-tool-panel])>.docTools[aria-expanded=false]~details:not([open]),
 body.studio #app #documentBoxBody[data-active-tool-panel]>.fine-controls{display:none}
 body.studio #app #rightDock #documentBoxBody:not([data-active-tool-panel]) .fileShortcuts{display:flex;gap:4px}
 body.studio #app #rightDock .fileShortcuts button{flex:1;min-width:44px;min-height:44px;padding:0;box-shadow:none;background:none;border:0}
@@ -334,8 +334,8 @@ body.studio #app #rightDock .box-actions button:not([aria-pressed=true]),body.st
  body.studio.workspace-sheet:not(.illustro-focus-mode) #app #rightDock.open{padding-top:0}
  body.studio #app #rightDock.open #sheetClose{right:52px;z-index:3}
  body.studio #app #rightDock.open .layer-blend-fields{padding-right:46px}
- body.studio #app #rightDock.open .layer-blend-fields .blendCaption{display:none}
- body.studio #app #rightDock.open.with-workspace-details #sheetClose{display:none}
+ body.studio #app #rightDock.open .layer-blend-fields .blendCaption,
+body.studio #app #rightDock.open.with-workspace-details #sheetClose{display:none}
  body.studio #app #rightDock.open.with-workspace-details .workspace-detail-close{display:grid}
 }
 #app #strokePage [data-density-value]{display:none}

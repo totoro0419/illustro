@@ -1,5 +1,5 @@
 import {button,labelledField,numberField,selectField} from '../artwork/tools';
-import {curveFromLegacy,curveTable,MAX_CURVE_POINTS,type CurvePoint} from './toneCurve';
+import {curveFromLegacy,curveTable,MAX_CURVE_POINTS} from './toneCurve';
 import type {EffectStep} from './rasterSettings';
 
 export function installToneCurvePanel(host:HTMLElement,step:EffectStep,change:(step:EffectStep)=>void,status:HTMLOutputElement){

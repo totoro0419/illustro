@@ -66,7 +66,7 @@ describe('C06-015 editable group copy uses sparse painted tiles',()=>{
   expect(full).not.toHaveBeenCalled();
   const preview=clipboard.preview();
   expect(preview?.pixels).toBeNull();
-  const pasted=await clipboard.paste(controller,'original');
+  await clipboard.paste(controller,'original');
   expect(doc.root.rootLayerIds).toHaveLength(5);
   // The new group uses the same source positions, without a 64 MiB buffer.
   const recent=doc.root.rootLayerIds.filter(id=>id!==base&&id!==a&&id!==b);

@@ -492,7 +492,7 @@ export class BrushSurface{
       lines.append(line);
     };
     for(const item of items){
-      const {x,y}=item.origin,angle=item.angle*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+      const {x,y}=item.origin;
       const color=item.color??'#359ace';
       if(item.kind==='circle'||item.kind==='ellipse'){
         const curve=document.createElementNS(ns,'ellipse');

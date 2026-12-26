@@ -1,6 +1,5 @@
 import type {RasterMetadata} from './rasterMetadata';
 import {strFromU8,strToU8,unzipSync,zipSync,type Zippable} from 'fflate';
-import type {LayerBlendMode} from '@illustro/core';
 import {encodePng} from './basicExport';
 import {resizeImagePixels} from '../canvasGeometry';
 import {assertImageSize,MAX_EXCHANGE_BYTES,xmlText,toComposite,fromComposite,type ExchangeArtwork,type ExchangeLayer} from './exchangeTypes';

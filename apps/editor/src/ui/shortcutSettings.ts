@@ -1,4 +1,4 @@
-import {appConfirm,appPrompt} from './appDialogs';
+import {appConfirm} from './appDialogs';
 /** C04 GST-002/005: user shortcuts invoke the same command handlers as the UI. */
 import type {CommandService} from './commandPalette';
 

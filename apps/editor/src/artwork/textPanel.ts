@@ -2,7 +2,7 @@ import {editSession} from '../ui/editSession';
 import {toolDetails} from '../ui/toolDetails';
 import {disclosure} from '../ui/progressive';
 import {toolConfirmation} from '../ui/toolConfirmation';
-import {appConfirm,appPrompt} from '../ui/appDialogs';
+import {appConfirm} from '../ui/appDialogs';
 import {mapArtworkPoint,inverseArtworkAffine,validateEditableArtwork,type EditableText,type LayerId,type TextStyleRange} from '@illustro/core';
 import {fontAssets,fontFamily,fontOutlineCapability,importFont,outlineText} from './fonts';
 import {runArtwork} from './run';

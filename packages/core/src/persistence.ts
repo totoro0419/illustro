@@ -14,7 +14,7 @@ import type {Command,CommitStamp,Revision,RevisionHistoryState,SemanticOperation
 import type {PersistenceHandoff} from './recovery';
 import {DocumentRoot,parseLayerColorTag,validateDocumentInfo,type DocumentInfo,type LayerNode} from './model';
 import {PagedMap} from './pagedMap';
-import {MutationTile,canAppendPage,findTileMutation,MAX_MUTATION_REFS_PER_TILE,MAX_MUTATION_WORK_UNITS_PER_TILE,RasterSurfaceManifest,parseTileKey,type DirtyTileHint,type RasterSampleEncoding,type RasterSurfaceDescriptor,type RasterTileValue,type RasterMutationRef,type TileKey} from './raster/surface';
+import {MutationTile,canAppendPage,findTileMutation,MAX_MUTATION_REFS_PER_TILE,MAX_MUTATION_WORK_UNITS_PER_TILE,RasterSurfaceManifest,parseTileKey,type RasterSampleEncoding,type RasterSurfaceDescriptor,type RasterTileValue,type RasterMutationRef,type TileKey} from './raster/surface';
 import {validateInput,type CanonicalTileStore,type RasterBlockDescriptor} from './raster/store';
 
 export const CORE_PERSISTENCE_SCHEMA_VERSION=1 as const;

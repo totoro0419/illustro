@@ -6,7 +6,7 @@ import {icon} from '../ui/icons';
 import {appConfirm,appPrompt} from '../ui/appDialogs';
 /** C06 selection workbench. Paint and geometry are intentionally different modes. */
 import type {BrushSurface} from '../brushSurface';
-import {combineSelection,invertSelection,fullSelection,translateSelection,featherMask,boundsOfSelection,
+import {combineSelection,invertSelection,fullSelection,translateSelection,boundsOfSelection,
   type SelectionShape,type MaskData,type CombineMode,type SelectionBrushPoint} from './mask';
 import {listSavedSelections,saveNamedSelection,loadNamedSelection,deleteNamedSelection,storeCurrentSelection,loadCurrentSelection} from './store';
 import {MaskRasterWorker} from './maskWorker';
@@ -79,7 +79,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     ['subtract','範囲を引く'],['intersect','重なる部分だけ残す'],['xor','重なる部分だけ除く']
   ] as const)mode.add(new Option(label,key));
   const operations=document.createElement('div');operations.id='selectionOperations';
-  const paths=['M4 4H20V20H4Z','M3 3H15V9H21V21H9V15H3Z','M3 3H15V9H9V15H3Z','M9 9H15V15H9Z','M3 3H15V9H21V21H9V15H3ZM9 9H15V15H9Z'];
   function choose(value:string){
     mode.value=value;
     if(operations.isConnected)updateSelectionLabel();
@@ -776,7 +775,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   panel.append(summary,status,tools,modes,brushTools,autoTools,showSelectionLabel,actions,saveArea);
   disclosure('選択ブラシ',[brushTools]);disclosure('色・明るさから選択',[autoTools]);const saves=disclosure('選択範囲の保存',[saveArea]);
   host.append(panel);
-  const more=toolDetails(panel,'選択範囲の詳細',byCoordinates,showSelectionLabel,actions,saves!,quick);
+  toolDetails(panel,'選択範囲の詳細',byCoordinates,showSelectionLabel,actions,saves!,quick);
   tools.after(modes);tools.after(status);
   panel.addEventListener('toggle',()=>{if(panel.open)void updateNamed();});
   function refresh(){

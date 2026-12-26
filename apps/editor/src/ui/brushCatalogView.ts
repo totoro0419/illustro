@@ -70,7 +70,6 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   for(const [value,title] of [['recent','最近'],['favorites','お気に入り']] as const){
     const b=action(title,value==='favorites'?'star':'history');b.dataset.group=value;
     b.onclick=()=>{
-      const input=document.getElementById('brushSearch') as HTMLInputElement;
       filter.value=value;filter.dispatchEvent(new Event('change',{bubbles:true}));
       catalog.scrollTop=0;
     };

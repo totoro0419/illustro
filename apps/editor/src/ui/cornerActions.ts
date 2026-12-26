@@ -28,7 +28,6 @@ function read():Action[]{
 }
 export function installCornerActions(utility:HTMLElement){
  const source=(id:Action)=>document.getElementById(id) as HTMLButtonElement;
- const view=document.getElementById('viewActions')!;
  let assignments=read();
  utility.setAttribute('aria-label','右下のクイック操作');
  const details=document.createElement('section');details.id='studioCornerSettings';details.className='ih-setting-section';

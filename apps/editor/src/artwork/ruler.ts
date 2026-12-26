@@ -2,7 +2,7 @@ import {toolDetails} from '../ui/toolDetails';
 import {family} from './rulerGeometry';
 import {validateArtworkGuides,type ArtworkGuide} from '@illustro/core';
 import type {BrushSurface} from '../brushSurface';
-import {button,labelledField,numberField,selectField,type ArtworkActions} from './tools';
+import {button,labelledField,numberField,type ArtworkActions} from './tools';
 
 const kinds:readonly [ArtworkGuide['kind'],string][]=[
   ['straight','直線'],['ellipse','円・楕円'],

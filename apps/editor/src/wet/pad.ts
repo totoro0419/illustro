@@ -1,7 +1,7 @@
 import {CanonicalBuilder,cpuReference,type FoundationPreset,type StrokeContext,type Sample} from '@illustro/brush-rt';
 import {nativeBrushSensors} from '../brushInput';
 import {button,labelledField,numberField,selectField} from '../artwork/tools';
-import {defaultWet,needsSource,paintWet,type Point,type WetMode,type WetSettings} from './paint';
+import {defaultWet,needsSource,paintWet,type Point,type WetSettings} from './paint';
 import {wetModes} from './panel';
 const key='illustro.round2.wet-pad.v1';
 export function installWetPad(host:HTMLElement,api:{settings:()=>WetSettings|undefined;sample:(rgb:readonly number[])=>void;brushes:()=>readonly FoundationPreset[];activeBrush:()=>string;context:()=>StrokeContext}){

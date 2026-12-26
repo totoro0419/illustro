@@ -1,5 +1,4 @@
 /** C06 explicit image drop routing. Never turn an unconfirmed file into pixels. */
-type Route='paste'|'reference'|'asset';
 type Destination=Readonly<{
   canEdit:()=>boolean;
   place:(file:File)=>Promise<void>;
