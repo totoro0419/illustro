@@ -1,3 +1,4 @@
+import {workGallery} from './persistence/workGallery';
 import {installArtworkHistory,loadHistoryUndoLimit,historyLabel} from './ui/artworkHistoryPanel';
 import {projectionSchedule} from './persistence/projectionSchedule';
 import {primeDrawing} from './primeDrawing';
@@ -43,7 +44,7 @@ import {readEffectSteps,rasterEffects,type RasterEffect} from './effects/rasterS
 import {installPassiveTouchProbe} from './passiveTouchProbe';
 import {installInputFreezeTrace} from './inputFreezeTrace';
 import {HistoryNavigation,type HistoryDirection} from './historyNavigation';
-import {getWork,namedSnapshot,type WorkEntry,listWorks as listLocalWorks,updateWorkCatalog as updateLocalCatalog} from './persistence/workLibrary';
+import {getWork,namedSnapshot,listWorks as listLocalWorks,updateWorkCatalog as updateLocalCatalog} from './persistence/workLibrary';
 import './style.css';
 import './ui/shell.css';
 import './ui/aurora.css';
@@ -316,8 +317,7 @@ const projections=projectionSchedule({
   store:delta=>persistence.storeProjectionDelta(delta,true),
   stored:revisionId=>{
     if(perfMode)performance.mark('illustro-canvas:checkpoint-ready',{detail:{revisionId}});
-    thumbnailRepairSkipped.delete(controller.document.root.documentId+':'+revisionId);
-    if(app.inert)scheduleThumbnailRepair(100);
+    gallery.checkpoint(controller.document.root.documentId,revisionId);
   },
   changed:()=>updateQa(),
 });
@@ -334,7 +334,7 @@ const persistence=new PersistenceCoordinator(state=>{
   }
   updateQa();
 });
-let homeUi:HomeShell|null=null;let works:WorkEntry[]=[],lastWorkId:string|null=null,workSwitchBusy=false,librarySaving=false;
+let homeUi:HomeShell|null=null;let workSwitchBusy=false,librarySaving=false;
 // A fresh blank document never contains pixels to replay. Existing works
 // still restore their saved contents before drawing is enabled.
 type BlankWarmup={
@@ -426,9 +426,6 @@ function matchedBlankWarmup(width:number,height:number,name:string,background:'t
   return !qaMode&&!documentReady&&ready&&!ready.cancelled&&surface===ready.drawing&&
     root?.width===width&&root.height===height&&root.name===(name.trim()||'新しい作品')&&ready.background===background&&root.metadata.dpi===dpi&&(root.metadata.author??'')===author&&(root.metadata.description??'')===description?ready:null;
 }
-let thumbnailTimer:number|null=null,thumbnailInProgress=false,thumbnailRetryCount=0;
-let thumbnailRepairTimer:number|null=null,thumbnailRepairRunning=false;const thumbnailRepairSkipped=new Set<string>();
-
 document.body.dataset.appMode=qaMode?'qa':'production';if(!qaMode){const retry=document.createElement('button');retry.type='button';retry.hidden=true;retry.textContent='保存を再試行';retry.id='retryWorkSave';retry.onclick=()=>{void persistence.retry().then(()=>{byId('status').textContent='アプリ内に保存しました。';updatePersistenceDisplay();}).catch(showStorageError);};const rescue=document.createElement('button');rescue.type='button';rescue.id='rescueWorkSave';rescue.textContent='作品ファイルに救出';rescue.hidden=true;rescue.onclick=()=>{void saveWork(true,true);};byId('saveState').after(retry,rescue);}
 const historyButtons=()=>[byId<HTMLButtonElement>('undo'),byId<HTMLButtonElement>('redo'),byId<HTMLButtonElement>('compactUndo'),byId<HTMLButtonElement>('compactRedo')];
 
@@ -2791,7 +2788,7 @@ async function openCleanedHistory(artwork:CoreDocument){
     const preserved=persistence.preservedData??{manifestExtras:{},optionalSections:[]};
     await activateOpened({document:prepared,selectedLayerId,preserved,generationId:'history-cleanup',snapshotRevisionId:prepared.head});
     byId('status').textContent='整理した履歴を持つ別の作品を開きました。';
-    if(!qaMode){void refreshWorks();scheduleWorkThumbnail();}
+    if(!qaMode){void refreshWorks();gallery.schedule();}
   }catch(error){
     byId('status').textContent='整理したコピーを開けませんでした。'+(error instanceof Error?error.message:'');
   }
@@ -3311,7 +3308,7 @@ async function createDocument(width:number,height:number,name='新しい作品',
       await activateOpened({document,selectedLayerId:selected,preserved:{manifestExtras:{},optionalSections},
         generationId:'new',snapshotRevisionId:document.head},false,null,whiteSurfaceKey);
     }
-    if(!qaMode){void storeBlankThumbnail(document.root.documentId,document.head,background);void refreshWorks();}
+    if(!qaMode){void gallery.storeBlankThumbnail(document.root.documentId,document.head,background);void refreshWorks();}
     const selection=surface?.backendSelection as {fallbackUsed?:boolean;selected?:string;webgpu?:{stage?:string;error?:string|null}}|null;
     byId('status').textContent=persistence.state.protectionPending?'描画できます。':selection?.fallbackUsed?'描画できます。WebGPUを使えなかったためWebGL2に切り替えました。':'描画できます。作業内容は自動的に保護されます。';
     updateQa();measureCanvasStage('click-to-editable',createStarted);return true;
@@ -4099,7 +4096,7 @@ async function openWorkFile(file:File,batch=false){
       await activateOpened({document:artwork,selectedLayerId:selected,preserved:{manifestExtras:{},optionalSections},
         generationId:'exchange',snapshotRevisionId:artwork.head});
       homeUi?.showEditor();byId('status').textContent='交換用ファイルを新しい作品として開きました。';
-      if(!qaMode){scheduleWorkThumbnail();void refreshWorks();}
+      if(!qaMode){gallery.schedule();void refreshWorks();}
       return true;
     }catch(error){
       const message='交換用ファイルを開けません。'+(error instanceof Error?error.message:String(error));
@@ -4162,7 +4159,7 @@ async function openWorkFile(file:File,batch=false){
       :'作品ファイルを開きました。自動保存を開始しました。';
     homeUi?.showEditor();
     if(migrationSource&&!batch)showMigrationDetails(migrationSource,opened.document,migrationNotices);
-    if(!qaMode){scheduleWorkThumbnail();void refreshWorks();}
+    if(!qaMode){gallery.schedule();void refreshWorks();}
   }
   catch(error){const message='作品ファイルは正常ですが、表示の復元に失敗しました。'+(error instanceof Error?error.message:String(error));byId('status').textContent=message;homeUi?.notify(message);return false;}
   updateQa();return true;
@@ -4593,8 +4590,10 @@ byId<HTMLButtonElement>('recover').onclick=()=>{
   const candidate=recoveryCandidates.find(item=>BigInt(item.protectedThrough)>0n);
   if(candidate)void recoverCandidate(candidate);
 };
+let recoveryRequest=0;
 async function refreshRecoveryCandidates(){
-  try{const values=await persistence.listRecoveryCandidates();recoveryCandidates=values;updatePersistenceDisplay();homeUi?.setRecoveryCandidates(values);if(recoveryCandidates.some(candidate=>BigInt(candidate.protectedThrough)>0n)&&!documentReady)byId('status').textContent='自動保存から戻せる作業があります。';}catch{}
+  const request=++recoveryRequest;
+  try{const values=await persistence.listRecoveryCandidates();if(request!==recoveryRequest)return;recoveryCandidates=values;updatePersistenceDisplay();homeUi?.setRecoveryCandidates(values);if(recoveryCandidates.some(candidate=>BigInt(candidate.protectedThrough)>0n)&&!documentReady)byId('status').textContent='自動保存から戻せる作業があります。';}catch{}
 }
 function showStorageError(error:unknown){
  const detail=error instanceof Error?error.message:String(error);
@@ -4603,78 +4602,18 @@ function showStorageError(error:unknown){
    'アプリ内に保存できませんでした。'+detail;
  if(persistenceState?.storageError===detail)lastStorageNotice=text;
  byId('status').textContent=text;homeUi?.notify(text);}
-async function refreshWorks(){try{const result=await persistence.listWorks();works=result.works;lastWorkId=result.lastWorkId;homeUi?.setWorks(works,lastWorkId);scheduleThumbnailRepair();}catch(error){showStorageError(error);}}
-// Missing previews for closed artworks are rebuilt from verified saved tiles,
-// 16 at a time, while Home is visible. The input/UI path always takes priority.
-function scheduleThumbnailRepair(delay=750){
-  if(qaMode||!app.inert||thumbnailRepairRunning||thumbnailRepairTimer!==null)return;
-  const candidate=works.find(w=>w.thumbnailRevision!==w.revisionId&&
-    !thumbnailRepairSkipped.has(w.documentId+':'+w.revisionId));
-  if(!candidate)return;
-  thumbnailRepairTimer=window.setTimeout(()=>{
-    thumbnailRepairTimer=null;
-    if(!app.inert)return;
-    if(document.hidden||surface?.busy||historyPending||geometryBusy||workSwitchBusy||
-      document.querySelector('dialog[open]')||!works.some(w=>w.documentId===candidate.documentId&&w.revisionId===candidate.revisionId&&w.thumbnailRevision!==w.revisionId)){
-      scheduleThumbnailRepair(800);return;
-    }
-    thumbnailRepairRunning=true;
-    void persistence.repairThumbnail(candidate.documentId).then(result=>{
-      if(result.state==='unavailable')thumbnailRepairSkipped.add(candidate.documentId+':'+candidate.revisionId);
-      if(result.state==='complete'||result.state==='current')void refreshWorks();
-    }).catch(error=>{thumbnailRepairSkipped.add(candidate.documentId+':'+candidate.revisionId);console.warn('Saved preview repair deferred:',error);})
-      .finally(()=>{thumbnailRepairRunning=false;if(app.inert)scheduleThumbnailRepair(60);});
-  },delay);
-}
+const gallery=workGallery(persistence,{
+  home:()=>!qaMode&&app.inert,
+  source:()=>!qaMode&&documentReady&&surface?{drawing:surface,doc:controller.document}:null,
+  deferPreview:()=>documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog').open||projections.busy,
+  deferRepair:()=>document.hidden||!!surface?.busy||historyPending||geometryBusy||workSwitchBusy||!!document.querySelector('dialog[open]'),
+  publish:result=>homeUi?.setWorks(result.works,result.lastWorkId),
+  failed:showStorageError,
+});
+const refreshWorks=gallery.refresh;
 function copyOpened(opened:PortableOpenResult,name:string):PortableOpenResult{
   const snapshot=opened.document.capturePersistenceSnapshot(),document=CoreDocument.restore({snapshot:namedSnapshot(snapshot,name,crypto.randomUUID()),blockPayloads:opened.document.persistenceBlockPayloads(snapshot)});
   return {...opened,document,snapshotRevisionId:document.head,generationId:'copy'};
-}
-// A new blank work needs no expensive full-resolution GPU readback.
-// A pristine canvas is a solid color, so its preview never needs a new
-// OffscreenCanvas/2D graphics context. On software GPUs that allocation was
-// blocking the CREATE button for seconds, after the drawing host was ready.
-// Both PNGs are exact, 1x1 RGBA images (white and transparent respectively).
-const EMPTY_PREVIEW_PNG={
-  white:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4////fwAJ+wP99djxmgAAAABJRU5ErkJggg==',
-  transparent:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGBgAAAABQABeqhXUAAAAABJRU5ErkJggg=='
-} as const;
-async function storeBlankThumbnail(documentId:string,revisionId:string,background:'transparent'|'white'){
-  try{
-    const png=Uint8Array.from(atob(EMPTY_PREVIEW_PNG[background]),character=>character.charCodeAt(0));
-    await persistence.storeThumbnail(documentId,revisionId,new Blob([png],{type:'image/png'}));
-  }catch(error){console.warn('Initial thumbnail deferred:',error);}
-}
-async function createWorkThumbnail(){
-  if(qaMode||!documentReady||!surface||surface.busy)return;
-  const active=surface,doc=controller.document,revision=doc.head,documentId=doc.root.documentId;
-  if(works.some(work=>work.documentId===documentId&&work.thumbnailRevision===revision))return;
-  const blob=await active.captureWorkThumbnail();
-  if(surface===active&&controller.document===doc&&doc.head===revision)await persistence.storeThumbnail(documentId,revision,blob);
-}
-// Never block opening or leaving a work on thumbnail generation. Retry busy GPU
-// reads while Home is active, instead of silently abandoning the only attempt.
-function scheduleWorkThumbnail(delay=120){
-  if(qaMode||!documentReady||!surface)return;
-  if(thumbnailTimer!==null)clearTimeout(thumbnailTimer);
-  thumbnailTimer=window.setTimeout(()=>{
-    thumbnailTimer=null;
-    const retry=()=>{
-      if(!app.inert||thumbnailRetryCount>=12)return;
-      thumbnailRetryCount++;
-      scheduleWorkThumbnail(Math.min(4000,250*2**Math.min(thumbnailRetryCount,4)));
-    };
-    const run=async()=>{
-      if(!app.inert||!documentReady||!surface)return;
-      if(documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog').open||thumbnailInProgress||projections.busy||surface.busy){retry();return;}
-      thumbnailInProgress=true;
-      try{await createWorkThumbnail();thumbnailRetryCount=0;await refreshWorks();}
-      catch(error){console.warn('Thumbnail update deferred:',error);retry();}
-      finally{thumbnailInProgress=false;}
-    };
-    const idle=(window as Window&{requestIdleCallback?:(callback:()=>void,options?:{timeout:number})=>number}).requestIdleCallback;
-    if(idle)idle(()=>{void run();},{timeout:1500});else void run();
-  },delay);
 }
 async function prepareWorkSwitch(){
   if(!documentReady)return true;
@@ -4728,7 +4667,7 @@ if(!qaMode){
       const candidate=recoveryCandidates.find(item=>item.documentId===documentId&&item.writerEpochId===writerEpochId);
       return candidate?recoverCandidate(candidate):false;
     },
-    prepareHome:async()=>{thumbnailRetryCount=0;thumbnails.update(null);scheduleWorkThumbnail();void refreshWorks();
+    prepareHome:async()=>{thumbnails.update(null);gallery.schedule(true);void refreshWorks();
       const priorSurface=surface;
       // Start durable protection after the Home screen has had a chance to paint.
       window.setTimeout(()=>{
@@ -4740,7 +4679,7 @@ if(!qaMode){
         }).catch(showStorageError);
       },40);
       return true;},
-    listWorks:async()=>{const result=await persistence.listWorks();works=result.works;lastWorkId=result.lastWorkId;return {works,lastWorkId};},
+    listWorks:gallery.list,
     openWork,
     exportWorks:entries=>void import('./export/batchExport').then(({openBatchExport})=>openBatchExport(entries,async id=>{
       if(documentReady&&controller.document.root.documentId===id){
@@ -4801,11 +4740,10 @@ if(!qaMode){
       if(workSwitchBusy||!(await prepareWorkSwitch()))throw new Error('現在の操作が終わってから初期化してください。');
       workSwitchBusy=true;
       try{
-        if(thumbnailTimer!==null){clearTimeout(thumbnailTimer);thumbnailTimer=null;}
-        if(thumbnailRepairTimer!==null){clearTimeout(thumbnailRepairTimer);thumbnailRepairTimer=null;}
+        gallery.reset();recoveryRequest++;
         surface?.destroy();surface=null;documentReady=false;projections.reset();
         await persistence.resetWorks();
-        works=[];lastWorkId=null;recoveryCandidates=[];thumbnailRetryCount=0;thumbnailRepairSkipped.clear();
+        recoveryCandidates=[];
         homeUi?.setRecoveryCandidates([]);await refreshWorks();updateHistoryButtons();
       }finally{workSwitchBusy=false;}
     },
