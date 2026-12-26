@@ -15,6 +15,7 @@ it('retires all four replay tiles of a materialized block and preserves neighbou
   const head='revision-one',target='ink';
   const layer={surfaceKey:target,record:{},operation:{},keys:['0,0','1,1','2,1']};
   Object.assign(surface,{
+    ruler:{dragging:false}, // This fixture bypasses the BrushSurface constructor.
     paintIndex:{head,entries:[layer,{...layer,surfaceKey:'other'}]},
     controller:{document:{head:'revision-two',root:{},rasterReplayPlan(){throw Error('unexpected full scan');}}},
     syncLayerStack(){},renderer:{},session:{async restore(records:typeof packets[number]){packets.push(records);}}

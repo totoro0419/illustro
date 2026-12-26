@@ -370,7 +370,12 @@ export class BrushSurface{
     const doc=this.controller.document,blankHead=doc.head;
     let candidate:GpuRenderer|undefined;
     let release:((shown:boolean)=>void)|undefined;
-    const stop=()=>{release?.(false);candidate?.destroy();};
+    const stop=()=>{
+      release?.(false);
+      const abandoned=candidate;
+      candidate=undefined;
+      abandoned?.destroy();
+    };
     try{
       candidate=await opening;
       if(this.disposed)return;
@@ -485,9 +490,6 @@ export class BrushSurface{
       if(document.hidden)this.interruptInput(event);
     },{signal:this.abort.signal});
     window.addEventListener('pagehide',this.ruler.cancel,{signal:this.abort.signal});
-    document.addEventListener('visibilitychange',()=>{
-      if(document.hidden)this.ruler.cancel();
-    },{signal:this.abort.signal});
     this.inputViewport.addEventListener('contextmenu',event=>{if(event instanceof PointerEvent&&(event.pointerType==='pen'&&this.barrelErases||
       this.pointerButtons.some(value=>value.device===event.pointerType&&value.button===2)))event.preventDefault();},{signal:this.abort.signal});
     this.renderer.setSurfaceStack(this.surfaceKeys());this.syncLayerStyles();this.session=(this.renderer as any).session as RealtimeSession;this.handoff=new StrokeHandoff(this.controller,(reservation,record,additional,result,undone)=>this.publishStroke(reservation,record,additional,undone),(record,reservation)=>{this.session?.forgetStaged(record);this.pendingStrokeIds.delete(reservation);});this.brushes=referenceBrushes;this.preset=structuredClone(this.brushes[0]!);(this.renderer as any).proxy?.prepare(this.preset);
@@ -844,7 +846,7 @@ export class BrushSurface{
       else receive([]);
     }catch(error){
       receive([]);
-      this.status('重なっているレイヤーを取得できませんでした。'+(error instanceof Error?error.message:''));
+      if(!this.disposed&&this.controller.document.head===revision)this.status('重なっているレイヤーを取得できませんでした。'+(error instanceof Error?error.message:''));
     }
   }
   get maskBrushOpacity(){return this.preset?.opacity??1;}
@@ -1952,10 +1954,11 @@ export class BrushSurface{
     catch(e){diagnostics.selectedRasterSurfaceError=String(e);}
     try{
       const bitmap=await createImageBitmap(this.canvas);
-      const tmp=document.createElement('canvas');tmp.width=this.canvas.width;tmp.height=this.canvas.height;
-      const ctx=tmp.getContext('2d',{willReadFrequently:true});
-      if(ctx){ctx.drawImage(bitmap,0,0);diagnostics.gpuVisibleCanvas=summarize(ctx.getImageData(0,0,tmp.width,tmp.height).data,tmp.width,tmp.height);}
-      bitmap.close();
+      try{
+        const tmp=document.createElement('canvas');tmp.width=this.canvas.width;tmp.height=this.canvas.height;
+        const ctx=tmp.getContext('2d',{willReadFrequently:true});
+        if(ctx){ctx.drawImage(bitmap,0,0);diagnostics.gpuVisibleCanvas=summarize(ctx.getImageData(0,0,tmp.width,tmp.height).data,tmp.width,tmp.height);}
+      }finally{bitmap.close();}
     }catch(e){diagnostics.gpuVisibleCanvasError=String(e);}
     return diagnostics;
   }
@@ -2582,7 +2585,30 @@ export class BrushSurface{
   get performanceDiagnostics(){const r=this.renderer as any;return {...this.renderer?.performanceSummary(),handoff:{lastLimit:this.lastLimit,pendingPresentation:r?.strokePressure?.pictures??0,sharedSlots:r?.strokePressure?.shared??0,workerPendingRaw:(this.session as any)?.workerPendingRaw,inputAttempts:this.traceHandoff?this.inputAttempts:[],accepted:this.handoffAccepted,rejected:this.handoffRejected,pendingLogical:this.handoff?.pending??0,pendingGpu:this.gpuFinishes.size,pendingEntries:this.handoff?.diagnostics,historyVisibility:this.historyTraces,protectionQueue:this.protectionQueueLength,fault:this.handoffFault,traces:this.traceHandoff?this.handoffTraces:[]},frameState:{lastFrameAt:this.lastFrameAt,disposed:this.disposed,operationMode:this.operationMode,pointer:this.pointer,finishing:this.finishing,historySyncing:this.historySyncing,inputBarrier:this.inputBarrier,pendingRawCount:this.session?.pendingRawCount??0,formalCommands:r?.document.count??0,inflight:r?.inflight,viewPending:r?.viewPending,navigationActive:r?.navigationActive,navigationUntil:r?.navigationUntil,guardPreparing:r?.guardPreparing,overlayViewPending:!!r?.overlayViewPending,overlayPending:r?.proxy?.pending.size,overlayFinalizations:r?.proxy?.finalizations.size,viewFence:!!r?.backend.viewFence,viewSubmission:!!r?.backend.viewSubmission,cancellingStroke:!!r?.cancellingStroke,needsFrame:r?.needsFrame,jobs:r?.document.jobs.length,presentationHeld:r?.backend.presentationHeld,glFence:!!r?.backend.fence,pending:!!r?.backend.pending,errors:r?.errors,sessionErrors:this.session?.errors},checkpoint:{...this.checkpointMetrics},strokeReplayFallbacks:this.historyReplayFallbacks,fullDocumentRebuilds:this.session?.fullDocumentRebuilds??0,fullReplayStrokes:this.session?.fullReplayStrokes??0,cancelledStrokeCount:this.session?.cancelledStrokeCount??0,projectionRestoreMode:this._projectionRestoreMode};}
   get interacting(){return !!this.navigation?.touching||this.busy;}
   get initializationError(){return this._initializationError;}get backendSelection(){return this.renderer?.info.selection??null;}get backend(){return String(this.renderer?.info.backend??'未取得');}get rendererDesynchronized(){return Boolean(this.renderer?.info.desynchronized);}get rendererAlpha(){return Boolean(this.renderer?.info.alpha);}get rendererPremultipliedAlpha(){return Boolean(this.renderer?.info.premultipliedAlpha);}get rendererArtworkAlpha(){return Boolean(this.renderer?.info.artworkAlpha);}get presentationOpaque(){return Boolean(this.renderer?.info.presentationOpaque);}get presentationMode(){return this.backend==='canvas2d'?'canvas2d':'worker-images';}get presentationAlpha(){return this.renderer?.info.alpha??null;}get presentationDesynchronized(){return this.renderer?.info.desynchronized??null;}get presentationFrames(){return this.presentedFrames;}get presentationLastAt(){return this.lastPresentedAt;}get projectionRestoreMs(){return this._projectionRestoreMs;}get projectionRestoreMode(){return this._projectionRestoreMode;}get projectionCacheRevision(){return this._projectionCacheRevision;}get browserPredictionSamples(){return this.session?.browserPredictions??0;}get brushName(){return this.preset?.name??'未選択';}get brushId(){return this.preset?.id??'未選択';}get blendMode(){return this.preset?.blend??'normal';}get eraserType(){return this.preset?.id==='foundation-hard-eraser'?'hard':this.preset?.id==='foundation-soft-eraser'?'soft':this.preset?.blend==='erase'?'erase':null;}get brushSize(){return this.preset?.size??0;}get historyPatchHits(){return this.session?.historyPatchHits??0;}get historyReplayFallbacks(){return this.session?.historyReplayFallbacks??0;}get busy(){return this.inputActive||this.hasPendingStrokes;}
+  private releaseOverlays(){
+    this.deferred.dispose();
+    this.sampler.dispose();
+    this.ruler.dispose();
+    this.clearPaperBlocks();
+    this.retireCommittedFill();
+    this.showStrokeStylePreview(null);
+    this.showMovingFrame(null);
+    this.endCorrectionHold();
+    this.clearSymmetryStrokePreview();
+    cancelAnimationFrame(this.symmetryFrame);
+    this.symmetryOverlay?.remove();
+    this.cancelLayerPickHold();
+    void this.showLayerOutline(null);
+    this.showArtworkPreview(null);
+    this.showFillGesturePreview(null);
+    this.setMaskInspection();
+    this.activeGuide=null;this.selectionRect=null;
+    this.updateSelectionOverlay();this.updateGuideOverlay();
+    this.setCanvasEditGesture(null);
+  }
+
   destroy(reuseDevice=false,park=false){
+    if(this.disposed)return;
     if(reuseDevice&&!this.busy){
       const doc=this.controller.document;
       const key=park&&!this.artworkPreview&&!this.structurePreview&&!this.inspectedLayer&&
@@ -2590,7 +2616,26 @@ export class BrushSurface{
         ?[doc.root.documentId,doc.writerEpochId,doc.head].join('/'):null;
       (this.renderer as unknown as {offerForSwitch?:(key:string|null)=>void}|null)?.offerForSwitch?.(key);
     }
-    this.deferred.dispose();
-    this.sampler.dispose();
-    window.clearTimeout(this.capacityTimer);this.clearPaperBlocks();this.retireCommittedFill();this.showStrokeStylePreview(null);this.showMovingFrame(null);this.endCorrectionHold();this.clearSymmetryStrokePreview();this.showArtworkPreview(null);this.showFillGesturePreview(null);this.ruler.dispose();cancelAnimationFrame(this.symmetryFrame);this.symmetryOverlay?.remove();this.cancelLayerPickHold();void this.showLayerOutline(null);this.setCanvasEditGesture(null);this.setMaskInspection();this.activeGuide=null;this.selectionRect=null;this.updateSelectionOverlay();this.updateGuideOverlay();this.resizeObserver?.disconnect();this.densityMedia?.removeEventListener('change',this.densityChanged);this.navigation?.dispose();this.navigation=null;this.disposed=true;cancelAnimationFrame(this.frameId);this.abort.abort();if(this.renderer)this.renderer.onPresentation=null;this.session?.destroy();}
+    this.disposed=true;
+    try{this.releaseOverlays();}
+    finally{
+      window.clearTimeout(this.capacityTimer);
+      cancelAnimationFrame(this.frameId);
+      this.resizeObserver?.disconnect();
+      this.densityMedia?.removeEventListener('change',this.densityChanged);
+      this.abort.abort();
+      this.navigation?.dispose();this.navigation=null;
+
+      // Drop only this surface's references. History and a parked renderer
+      // may still own the very same tile buffers.
+      delete this.fillRead;
+      this.recentChanges.clear();this.recentBytes=0;
+      this.paintIndex=null;
+      if(this.renderer)this.renderer.onPresentation=null;
+      // initialize() can fail after obtaining a host but before attaching
+      // its session. When attached, session.destroy() owns host teardown.
+      if(this.session)this.session.destroy();
+      else this.renderer?.destroy();
+    }
+  }
 }
