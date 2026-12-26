@@ -44,7 +44,7 @@ export function mountFeedback(status:HTMLElement){
    }
    const label=note.action?.label??'';
    text.textContent=full.textContent=note.message;
-   compact.textContent=compactMessage(note.message)+(label?' ›':'');
+   compact.textContent=compactMessage(note.message);
    action.textContent=more.textContent=label;
    line.dataset.kind=compact.dataset.kind=note.kind;
    title.setAttribute('aria-describedby','feedbackFull');

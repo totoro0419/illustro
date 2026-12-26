@@ -24,9 +24,15 @@ body.studio #app .topbar #fileActionsOpen{position:relative}
 #app #fileActionsOpen:has(#feedbackCompact:not([hidden]))>span,
 #app #fileActionsOpen:has(#feedbackCompact:not([hidden])) #studioSave:not(.failed){visibility:hidden}
 #app #fileActionsOpen #feedbackCompact{
- position:absolute;inset-inline:4px;top:50%;transform:translateY(-50%);text-align:start;min-width:0;max-width:100%;overflow:hidden;white-space:normal;overflow-wrap:anywhere;
+ position:absolute;inset-inline:4px 14px;top:50%;transform:translateY(-50%);text-align:start;min-width:0;max-width:100%;overflow:hidden;white-space:normal;overflow-wrap:anywhere;
  font:550 11px/1.35 var(--a-ui-font);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical
 }
 #app #fileActionsOpen:has(#feedbackCompact:not([hidden]))>svg{visibility:hidden}
 #app #fileActionsOpen[data-storage-error] #feedbackCompact{top:25%;-webkit-line-clamp:1}
 body.studio #app #fileActionsOpen[data-storage-error] #studioSave{grid-column:1/-1;max-width:100%;min-width:0;overflow:hidden}
+
+/* Keep the disclosure visible even when the second line is truncated. */
+#app #fileActionsOpen:has(#feedbackCompact:not([hidden]))::after{
+ content:"";position:absolute;inset-inline-end:6px;top:50%;width:5px;height:5px;
+ border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-75%) rotate(45deg);pointer-events:none
+}

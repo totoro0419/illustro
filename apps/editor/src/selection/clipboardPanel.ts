@@ -1,3 +1,4 @@
+import {isTextEditingTarget as editing} from '../ui/editingTarget';
 import {accessReason,explainAccess,reportAccess} from '../ui/accessReasons';
 /** C06 explicit copy/cut/paste controls; no duplicate drawing renderer. */
 import {ArtworkClipboard} from './clipboard';
@@ -275,9 +276,6 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
     }
   }
   panel.append(summary,intro,description,commands,imageFile,message);host.append(panel);
-  const editing=(target:EventTarget|null)=>target instanceof HTMLElement&&!!target.closest(
-    'input,textarea,select,[contenteditable="true"],dialog[open]'
-  );
   // Native paste events carry OS images without an extra clipboard permission
   // prompt. The editor's own copied pixels remain a fallback when no file
   // is present. Text inputs and dialogs keep their normal browser behavior.

@@ -51,6 +51,8 @@ try{
   await p.setViewportSize({width,height});await frame();
   if(await p.isVisible('#rightDock.open #sheetClose'))await click('#sheetClose');
   await frame();
+  // Let rotation finish independently of the next notification.
+  await p.waitForFunction(()=>document.querySelector('#canvas').getBoundingClientRect().top>=document.querySelector('#app>.topbar').getBoundingClientRect().bottom-1);
   const before=await rects();
   await p.evaluate(()=>{for(let i=0;i<8;i++)document.getElementById('status').textContent='読み込みに失敗しました。'+i;});
   await frame();await check();assert.deepEqual(await rects(),before);
@@ -61,6 +63,11 @@ try{
   await p.mouse.move(b.x+b.width*.61,b.y+b.height/2,{steps:4});await check();
   await p.mouse.up();assert.notEqual(await $('#sizeNumber').inputValue(),old);
   await shot('feedback-'+width+'x'+height);
+  if(width===320){
+   await tap('#fileActionsOpen');await $('#feedbackFull').waitFor();
+   assert.equal(await $('#feedbackFull').innerText(),'画像の読み込みに失敗しました。ファイルを確認してください。');
+   await tap('#fileActionsOpen');await $('#feedbackFull').waitFor({state:'hidden'});
+  }
   await note('前の状態に戻しました。');await frame();assert.equal(await $('#feedbackLine').isVisible(),false);
   if(width===390&&height===844){
    await p.keyboard.press('Control+x');await $('#feedbackCompact').waitFor();await check();

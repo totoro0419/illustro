@@ -1,3 +1,4 @@
+import {isTextEditingTarget} from './editingTarget';
 import type {BrushSurface} from '../brushSurface';
 
 type ShortcutHost={
@@ -85,13 +86,6 @@ export function temporaryTools(host:ShortcutHost){
   };
 }
 
-function isTextEditingTarget(target:EventTarget|null){
-  if(!(target instanceof HTMLElement))return false;
-  if(target.closest('[role=combobox]')||target.isContentEditable||
-     target instanceof HTMLTextAreaElement||target instanceof HTMLSelectElement)return true;
-  return target instanceof HTMLInputElement&&!['button','checkbox','radio','range','submit','reset'].includes(target.type);
-}
-
 // Installed once for the app shell. Key release must work after focus changes.
 export function installCanvasShortcuts(app:HTMLElement,host:ShortcutHost,history:(direction:'undo'|'redo')=>boolean){
   const keys=temporaryTools(host);
@@ -115,7 +109,7 @@ export function installCanvasShortcuts(app:HTMLElement,host:ShortcutHost,history
   window.addEventListener('blur',()=>{keys.releaseColor();keys.releaseEraser();});
   window.addEventListener('keydown',event=>{
     if(event.key.toLowerCase()!=='i'||event.altKey||event.ctrlKey||event.metaKey||event.repeat||
-       (event.target instanceof HTMLElement&&event.target.closest('input,textarea,select,[contenteditable],[role=combobox]')))return;
+       app.inert||document.querySelector('dialog[open]')||isTextEditingTarget(event.target))return;
     event.preventDefault();
     if(host.selected==='eyedropper')host.restoreDrawingTool();
     else host.activateEyedropper();

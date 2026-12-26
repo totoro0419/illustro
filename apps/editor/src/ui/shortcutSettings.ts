@@ -1,3 +1,4 @@
+import {isTextEditingTarget} from './editingTarget';
 import {appConfirm} from './appDialogs';
 /** C04 GST-002/005: user shortcuts invoke the same command handlers as the UI. */
 import type {CommandService} from './commandPalette';
@@ -58,7 +59,9 @@ export function validateShortcutSettings(value:unknown):void{parse(value);}
 const read=()=>{try{return localStorage.getItem(KEY)}catch{return null;}};
 const write=(bindings:readonly Binding[])=>{try{localStorage.setItem(KEY,JSON.stringify({schema:'illustro.user.shortcuts',version:1,bindings} satisfies Settings));return true;}catch{return false;}};
 const normalizedKey=(event:KeyboardEvent)=>event.key===' '?'space':event.key.toLowerCase();
-const isText=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('input,textarea,select,[role=combobox],[contenteditable], [role="textbox"]');
+function isText(target:EventTarget|null){
+  return isTextEditingTarget(target)||(target instanceof HTMLInputElement&&target.type!=='range');
+}
 const isHoldable=(id:string)=>id==='eyedropper'||id==='panView'||id==='erase'||id==='quickControllerOpen';
 /** Releasing Quick must not cancel an unrelated temporarily held drawing tool. */
 export function holdRestoreAllowed(
@@ -246,6 +249,7 @@ export function installShortcutSettings(commands:CommandService,canSwitchTools:(
     else status.textContent=result.reason??'ショートカットを使えませんでした。';
   }
   document.addEventListener('keydown',event=>{
+    if(event.target instanceof HTMLInputElement&&event.target.type==='range'&&/^(Arrow|Home|End|Page)/.test(event.key))return;
     if(capturing||document.getElementById('app')?.inert||event.defaultPrevented||event.repeat||event.isComposing||isText(event.target)||document.querySelector('dialog[open]'))return;
     const binding=bindings.find(b=>!RESERVED.has(signature(b))&&same(event,b));
     if(!binding)return;
