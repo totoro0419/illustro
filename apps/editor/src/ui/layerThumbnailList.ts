@@ -15,7 +15,7 @@ export class LayerThumbnailList{
  // even when every one of those nodes is still reachable from history.
  private prior=new WeakMap<LayerNode,Thumbnail>();
  private priorCount=0;
- private running=false;
+ private reading:symbol|null=null;
  private painted=new WeakMap<HTMLCanvasElement,Thumbnail>();
  constructor(private lists:readonly HTMLElement[]){
   for(const list of lists)list.addEventListener('scroll',()=>this.schedule(45),{passive:true});
@@ -23,7 +23,11 @@ export class LayerThumbnailList{
 
  update(view:CurrentView|null){
   const size=view?view.width+'×'+view.height:'';
-  if(view&&(view.document!==this.cachedDocument||size!==this.cachedSize)){
+  const replaced=view&&(view.document!==this.cachedDocument||size!==this.cachedSize);
+  // A previous surface may never finish its read. Retire only that read,
+  // retaining same-work cached thumbnails when the UI is briefly hidden.
+  if(!view||replaced)this.reading=null;
+  if(replaced){
    this.cache.clear();this.prior=new WeakMap();this.priorCount=0;
    const target=document.getElementById('studioLayerThumb');
    if(target)target.hidden=true;
@@ -32,7 +36,7 @@ export class LayerThumbnailList{
    this.painted=new WeakMap();
   }
   this.view=view;
-  if(!this.running)this.schedule(32);
+  if(!this.reading)this.schedule(32);
  }
  private cachedDocument:object|null=null;
  private cachedSize='';
@@ -85,7 +89,7 @@ export class LayerThumbnailList{
  }
  private async refresh(){
   const view=this.view;
-  if(!view||this.running)return;
+  if(!view||this.reading)return;
   // Don't force layout while the layer stack is being rebuilt. Read once after
   // the updates settle, and wait for painting and file writes to finish.
   if(view.busy()){this.schedule(65);return;}
@@ -102,10 +106,11 @@ export class LayerThumbnailList{
     old.deformation!==layer.deformation||old.imageLink!==layer.imageLink||old.vectorMask!==layer.vectorMask;
   });
   if(!layer)return;
-  this.running=true;
+  const owner=this.reading=Symbol();
   let retry=40;
   try{
    const image=this.prior.get(layer)??await view.read(layer.id);
+   if(this.reading!==owner)return;
    if(!image){retry=180;return;}
    const current=this.view;
    if(current&&current.document===view.document&&current.width===view.width&&current.height===view.height&&
@@ -120,9 +125,11 @@ export class LayerThumbnailList{
    // A surface can close while the worker is reading it.
    retry=500;
   }finally{
-   this.running=false;
-   if(!this.view?.busy())this.paintCached();
-   this.schedule(retry);
+   if(this.reading===owner){
+    this.reading=null;
+    if(this.view&&!this.view.busy())this.paintCached();
+    this.schedule(retry);
+   }
   }
  }
 }
