@@ -1,3 +1,4 @@
+import {projectionSchedule} from './persistence/projectionSchedule';
 import {primeDrawing} from './primeDrawing';
 import {progressiveTransformPreviewSize} from './transform/previewQuality';
 import {centers,snapshotInk,transformInk,linePixels} from './fill/trajectory';
@@ -157,7 +158,7 @@ import {createPortableDocument,openPortableDocument,type PortableOpenResult} fro
 import {convertLegacyStrokeFile,isLegacyStrokeFile,legacySourcePreview} from './persistence/openLegacy';
 import {fingerprintRenderedPixels,sameRenderedPixels,type VisualFingerprint} from './persistence/visualIntegrity';
 import {storeCreationTemplate,resolveDocumentDimensions,type TemplateContent} from './documentSetup';
-import {CoreDocument,validateLayerMask,LAYER_BLEND_MODES,LAYER_COLOR_TAGS,type LayerBlendMode,parseLayerColorTag,validateEditableArtwork,moveEditableArtwork,transformLayerMask,type LayerColorTag,type LayerComp,type LayerGroup,type RevisionId,type SemanticOperation,type LayerMask,type LayerImageLink,type LayerId} from '@illustro/core';
+import {CoreDocument,validateLayerMask,LAYER_BLEND_MODES,LAYER_COLOR_TAGS,type LayerBlendMode,parseLayerColorTag,validateEditableArtwork,moveEditableArtwork,transformLayerMask,type LayerColorTag,type LayerComp,type LayerGroup,type RevisionId,type LayerMask,type LayerImageLink,type LayerId} from '@illustro/core';
 
 const perfMode=new URLSearchParams(location.search).has('perf')||location.pathname.includes('/qa/perf-canvas/')||location.pathname.includes('/qa/perf-stroke-handoff/')||location.pathname.includes('/qa/perf-undo/')||location.pathname.includes('/qa/perf-mobile4000/')||location.pathname.includes('/qa/perf-thin-stroke4000/');
 const qaPath=location.pathname.replace(/\/+$/,'');
@@ -311,11 +312,21 @@ function reuseWet(doc:CoreDocument,layer:LayerId){
 let wetTools:ReturnType<typeof installWetTools>|undefined;
 let imageLinkPanel:ReturnType<typeof installImageLinkPanel>|undefined;
 let surface:BrushSurface|null=null,historyPending=false,undoCount=0,redoCount=0,blockedHistoryGhostClicks=0,selectedTool:'brush'|'eraser'|'eyedropper'='brush',lastDrawingTool:'brush'|'eraser'='brush',lastBrushPresetId='foundation-g-pen',lastEraserPresetId='foundation-hard-eraser',documentReady=false,lastQueuedRevision:string|null=null,recoveryCandidates:readonly Candidate[]=[];
-const CHECKPOINT_OPERATION_INTERVAL=12,CHECKPOINT_IDLE_MS=800;
-let projectionCheckpointTimer:number|null=null,projectionCheckpointBusy=false,checkpointOpsSinceLast=0,checkpointNeedsFullSeed=true,lastCheckpointAt:number|null=null;
-let checkpointRevision:RevisionId|undefined;
-let checkpointOperations:SemanticOperation[]=[];let checkpointCancelled=0;const checkpointErrors:Array<{at:string;message:string}>=[];let qaRefreshTimer:number|null=null;
+let qaRefreshTimer:number|null=null;
 function scheduleQaRefresh(){if(qaRefreshTimer!==null)return;qaRefreshTimer=window.setTimeout(()=>{qaRefreshTimer=null;updateQa();},250);}
+const projections=projectionSchedule({
+  source:()=>documentReady?surface:null,
+  head:()=>controller.document.head,
+  blocked:()=>documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog')?.open||persistence.state.saving||historyPending||geometryBusy,
+  editing:()=>!app.inert,
+  store:delta=>persistence.storeProjectionDelta(delta,true),
+  stored:revisionId=>{
+    if(perfMode)performance.mark('illustro-canvas:checkpoint-ready',{detail:{revisionId}});
+    thumbnailRepairSkipped.delete(controller.document.root.documentId+':'+revisionId);
+    if(app.inert)scheduleThumbnailRepair(100);
+  },
+  changed:()=>updateQa(),
+});
 let persistenceState:PersistenceState|null=null;
 let lastExport:(Omit<ImageExportResult,'blob'>&{downloadBytes:number})|null=null,exportError:string|null=null,exportBusy=false,exportCount=0;
 let lastStorageNotice='';
@@ -608,7 +619,7 @@ async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:Readonl
     controller.selectLayer(id);
     drawing.discardRedoProjection();
     queueLatestCommit();
-    checkpointNeedsFullSeed=true;
+    projections.requireFull();
     await drawing.restoreDocumentProjection();
     byId('status').textContent=label+'しました。';
   }catch(error){
@@ -834,7 +845,7 @@ async function applyVectorMask(){
     controller.lastPersistenceHandoff=tx.commit().persistence;
     controller.selectLayer(id);
     queueLatestCommit();
-    checkpointNeedsFullSeed=true;
+    projections.requireFull();
     await drawing.restoreDocumentProjection();
     byId('status').textContent='マスクをレイヤーに適用しました。';
   }catch(error){
@@ -1728,7 +1739,7 @@ const updateQa=()=>{
     lastInputTarget:canvas.dataset.lastPointerTarget??'まだ入力なし',lastInputType:canvas.dataset.lastPointerType??'—',lastInputPoint:canvas.dataset.lastPointerX&&canvas.dataset.lastPointerY?`${canvas.dataset.lastPointerX},${canvas.dataset.lastPointerY}`:'—',
     activeElement:document.activeElement instanceof HTMLElement?(document.activeElement.id||document.activeElement.tagName.toLowerCase()):'unknown',workspaceOpen:!workspace.inert,workspaceDisplay:getComputedStyle(workspace).display,
     visualViewport:window.visualViewport?{width:Math.round(window.visualViewport.width),height:Math.round(window.visualViewport.height),offsetTop:Math.round(window.visualViewport.offsetTop),offsetLeft:Math.round(window.visualViewport.offsetLeft),scale:window.visualViewport.scale}:null,
-    export:{last:lastExport,error:exportError,busy:exportBusy,count:exportCount},layers:controller.layers.map(layer=>({id:layer.id,surfaceId:layer.surface.descriptor.surfaceId,name:layer.name,committedStrokes:controller.strokeCountForLayer(layer.id)})),documentId:controller.document.root.documentId,documentMetadata:controller.document.root.metadata,writerEpoch:controller.document.writerEpochId,commitSequence:controller.document.commitSequence.toString(),persistence:persistenceState,autosaveCheckpoint:{operationInterval:CHECKPOINT_OPERATION_INTERVAL,idleMs:CHECKPOINT_IDLE_MS,opsSinceLast:checkpointOpsSinceLast,fullSeedPending:checkpointNeedsFullSeed,lastCheckpointAt,cancelled:checkpointCancelled,errors:checkpointErrors},qaStartedAt};
+    export:{last:lastExport,error:exportError,busy:exportBusy,count:exportCount},layers:controller.layers.map(layer=>({id:layer.id,surfaceId:layer.surface.descriptor.surfaceId,name:layer.name,committedStrokes:controller.strokeCountForLayer(layer.id)})),documentId:controller.document.root.documentId,documentMetadata:controller.document.root.metadata,writerEpoch:controller.document.writerEpochId,commitSequence:controller.document.commitSequence.toString(),persistence:persistenceState,autosaveCheckpoint:projections.diagnostics,qaStartedAt};
   byId('qaAuto').textContent=JSON.stringify(data,null,2);
 };
 byId<HTMLInputElement>('layerSearch').oninput=renderLayers;
@@ -2011,49 +2022,9 @@ layerOpacityInput.onpointercancel=renderLayers;
 layerOpacityInput.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();renderLayers();}};
 renderLayers();
 
-function scheduleProjectionCheckpoint(delay=CHECKPOINT_IDLE_MS){
-  if(projectionCheckpointTimer!==null)clearTimeout(projectionCheckpointTimer);
-  projectionCheckpointTimer=window.setTimeout(()=>{projectionCheckpointTimer=null;void createProjectionCheckpoint();},Math.max(0,delay));
-}
-function noteCheckpointOperations(operations:readonly SemanticOperation[]){
-  if(operations.some(operation=>operation.kind==='layer.snapshot'&&operation.parameters.replacesRaster))checkpointNeedsFullSeed=true;
-  checkpointOperations.push(...operations);checkpointOpsSinceLast+=Math.max(1,operations.length);
-  // The verified journal is queued immediately. Only take the optional
-  // projection when the target can actually stay current for the readback.
-  scheduleProjectionCheckpoint(checkpointOpsSinceLast>=CHECKPOINT_OPERATION_INTERVAL?
-    (surface?.hasPendingStrokes?300:0):CHECKPOINT_IDLE_MS);
-}
-async function createProjectionCheckpoint(){
-  if(projectionCheckpointBusy||!surface||!documentReady){if(documentReady)scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
-  if(documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog')?.open||persistence.state.saving||historyPending||geometryBusy||surface.interacting){scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);return;}
-  if(!app.inert&&(surface.hasPendingStrokes||surface.deferBackground&&checkpointOpsSinceLast<CHECKPOINT_OPERATION_INTERVAL)){scheduleProjectionCheckpoint(300);return;}
-  if(checkpointRevision===controller.document.head&&!checkpointNeedsFullSeed&&!checkpointOperations.length)return;
-  const activeSurface=surface,revisionId=controller.document.head,operations=checkpointOperations.slice(),fullSeed=checkpointNeedsFullSeed;projectionCheckpointBusy=true;
-  try{
-    const delta=await activeSurface.captureProjectionDelta(revisionId,fullSeed?undefined:operations,checkpointRevision);
-    if(surface===activeSurface&&controller.document.head===revisionId&&!activeSurface.busy&&await persistence.storeProjectionDelta(delta,true)&&surface===activeSurface){
-      checkpointRevision=revisionId;
-      if(perfMode)performance.mark('illustro-canvas:checkpoint-ready',{detail:{revisionId}});
-      // A second edit may have requested a full seed during the disk write.
-      // Keep that request and its dirty records until the new head is durable.
-      if(controller.document.head!==revisionId){checkpointNeedsFullSeed=true;return;}
-      checkpointOperations.splice(0,operations.length);checkpointOpsSinceLast=checkpointOperations.length;checkpointNeedsFullSeed=false;lastCheckpointAt=Date.now();
-      thumbnailRepairSkipped.delete(controller.document.root.documentId+':'+revisionId);
-      if(app.inert)scheduleThumbnailRepair(100);
-    }
-  }catch(error){const message=error instanceof Error?error.message:String(error);if(surface!==activeSurface||message.includes('stale'))checkpointCancelled++;else{
-    if(message==='Projection checkpoint needs a full seed'){checkpointNeedsFullSeed=true;checkpointRevision=undefined;}
-    checkpointErrors.push({at:new Date().toISOString(),message});if(checkpointErrors.length>12)checkpointErrors.shift();
-  }}finally{
-    projectionCheckpointBusy=false;
-    if(surface===activeSurface&&(controller.document.head!==revisionId||checkpointOperations.length||checkpointNeedsFullSeed))scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);
-    updateQa();
-  }
-}
-function resetCheckpointTracking(){checkpointRevision=undefined;checkpointOperations=[];checkpointOpsSinceLast=0;checkpointNeedsFullSeed=true;lastCheckpointAt=null;if(projectionCheckpointTimer!==null){clearTimeout(projectionCheckpointTimer);projectionCheckpointTimer=null;}}
 function queueLatestCommit(){
   const handoff=controller.lastPersistenceHandoff;if(!handoff||handoff.resultRevisionId===lastQueuedRevision)return;lastQueuedRevision=handoff.resultRevisionId;
-  inputFreezeTrace?.mark('save-prepare:start');persistence.noteCommit(controller.document,handoff);inputFreezeTrace?.mark('save-prepare:end');if(controller.document.head!==handoff.resultRevisionId)persistence.noteNavigation(controller.document);const revision=controller.document.revision(handoff.resultRevisionId),operations=revision.command?.operations??[];noteCheckpointOperations(operations);
+  inputFreezeTrace?.mark('save-prepare:start');persistence.noteCommit(controller.document,handoff);inputFreezeTrace?.mark('save-prepare:end');if(controller.document.head!==handoff.resultRevisionId)persistence.noteNavigation(controller.document);const revision=controller.document.revision(handoff.resultRevisionId),operations=revision.command?.operations??[];projections.note(operations);
   timeline?.record(controller.document,revision.id);
   if(operations.some(operation=>operation.kind==='brush.stroke'))activeMacroService?.recordArtwork(()=>{
     const brushes=operations.filter(operation=>operation.kind==='brush.stroke');
@@ -2692,7 +2663,7 @@ async function restoreArtworkHistory(artwork:CoreDocument,id:RevisionId,branchNa
     controller.restoreEditHistory(oldOrder);
     queueLatestCommit();
     persistence.noteNavigation(artwork);
-    checkpointNeedsFullSeed=true;
+    projections.requireFull();
     await reloadGeometryProjection();
     byId('status').textContent=branchName?'別案を開きました。直前の案も作品の履歴に残っています。':'以前の状態を復元しました。元に戻す操作で直前の状態へ戻れます。';
   }catch(error){
@@ -2769,7 +2740,7 @@ async function copyHistoricalLayer(artwork:CoreDocument,revision:RevisionId,laye
     controller.lastPersistenceHandoff=tx.commit().persistence;
     controller.selectLayer(id);
     queueLatestCommit();
-    checkpointNeedsFullSeed=true;
+    projections.requireFull();
     await drawing.restoreDocumentProjection();
     byId('status').textContent='以前の内容を新しいレイヤーにコピーしました。';
   }catch(error){
@@ -2847,7 +2818,7 @@ async function applyHistoryBrush(session:HistoryBrushSession,points:readonly Mas
     transaction.replaceLayerRaster(target,pixels,session.revision);
     controller.lastPersistenceHandoff=transaction.commit().persistence;
     queueLatestCommit();
-    checkpointNeedsFullSeed=true;
+    projections.requireFull();
     await drawing.restoreDocumentProjection();
     byId('status').textContent='なぞった部分を復元しました。';
   }catch(error){
@@ -3163,7 +3134,7 @@ async function reloadGeometryProjection(recovery?:'fresh'|'cpu'){
  surface.setInputBarrier(historyPending);
  await initializeCurrentSurface(true,undefined,false,null,undefined,undefined,recovery==='cpu');surface?.setInputBarrier(historyPending);
  // The prior checkpoint may describe a different raster size or surface layout.
- checkpointNeedsFullSeed=true;
+ projections.requireFull();
  if(previousView&&previousView.documentWidth===controller.document.root.width&&previousView.documentHeight===controller.document.root.height)surface?.restoreView(previousView);
  if(oldPreset){try{selectPreset(oldPreset,false);}catch{}}
  updateViewControls();renderLayers();updateQa();redrawCrop();
@@ -3252,7 +3223,7 @@ async function applyGeometry(){
   if(drawing!==surface||controller.document!==artwork||artwork.head!==head)throw Error('作品が変わりました。');
   const receipt=tx.commit();controller.lastPersistenceHandoff=receipt.persistence;queueLatestCommit();
   geometryMode=null;geometryDialog.close();cropOverlay.setAttribute('hidden','');
-  await reloadGeometryProjection();scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);
+  await reloadGeometryProjection();projections.schedule();
   byId('status').textContent='作品を'+w+'×'+h+'pxに変更しました。元に戻すこともできます。';
  }catch(error){byId('geometryStatus').textContent=error instanceof Error?error.message:'変更できませんでした。';}
  finally{canvas.style.pointerEvents='';geometryBusy=false;if(surface===drawing)drawing.setInputBarrier(false);byId<HTMLButtonElement>('geometryApply').disabled=false;updateHistoryButtons();updateQa();c06ClipboardUI?.refresh();}
@@ -3322,7 +3293,7 @@ async function restoreCropOutside(){
     },{offsetX:currentX,offsetY:currentY,restoredCrop:source});
     if(controller.document!==artwork||head!==artwork.head||surface!==drawing)throw Error('作品が変わりました。');
     controller.lastPersistenceHandoff=tx.commit().persistence;queueLatestCommit();
-    await reloadGeometryProjection();scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);
+    await reloadGeometryProjection();projections.schedule();
     byId('status').textContent='切り抜き後の編集を保ったまま、外側を復元しました。';
   }catch(error){byId('status').textContent=error instanceof Error?error.message:'外側を復元できませんでした。';}
   finally{geometryBusy=false;if(surface===drawing)drawing.setInputBarrier(false);updateHistoryButtons();}
@@ -3522,7 +3493,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
     }
   }catch{/* The symmetry mode remains off if the work's settings cannot be read. */}
   symmetryPanel?.restore(symmetrySettings);
-  controller=nextController;lastQueuedRevision=null;resetCheckpointTracking();surface=makeSurface();
+  controller=nextController;lastQueuedRevision=null;projections.reset();surface=makeSurface();
   // Only the library loader can supply the old writer's ID, after the
   // durable journal, referenced blocks and exact head have been verified.
   const verifiedEpoch=verifiedLibrary&&opened.generationId==='library'&&expectedEpoch?expectedEpoch:undefined;
@@ -3593,7 +3564,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
     byId('status').textContent='作品の色一覧を復元できませんでした。元の作品は開いています。'+
       (error instanceof Error?error.message:'');
   }
-  scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);updatePersistenceDisplay();updateQa();
+  projections.schedule();updatePersistenceDisplay();updateQa();
   }catch(error){
     // A started storage initialization must finish before rollback restores
     // the previous document, or the late worker reply could replace its state.
@@ -3613,7 +3584,7 @@ async function activateFirstPrewarmedBlank(entry:BlankWarmup){
   controller=entry.controller;
   surface=entry.drawing;
   lastQueuedRevision=null;
-  resetCheckpointTracking();
+  projections.reset();
   persistence.clearFileDestination();
   const storageStarted=performance.now();
   const storagePromise=persistence.initialize(controller,null,{manifestExtras:{},optionalSections:[]},false,null,true)
@@ -3634,7 +3605,7 @@ async function activateFirstPrewarmedBlank(entry:BlankWarmup){
     if(!storage.ok)throw storage.error;
     foreground.bindDocumentPalette(controller.document.root.documentId);
     eyedropperSettings.refreshLayers();eyedropperSettings.apply();
-    scheduleProjectionCheckpoint(CHECKPOINT_IDLE_MS);
+    projections.schedule();
     updatePersistenceDisplay();
     updateQa();
   }catch(error){
@@ -3763,7 +3734,7 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
     }else if(operations.some(op=>op.kind==='layer.delete'||op.kind==='layer.snapshot')){
       // Same canvas and worker. Rehydrate the changed raster without destroying
       // pointer listeners, navigation, the GPU device or the current tool.
-      checkpointNeedsFullSeed=true;
+      projections.requireFull();
       surface!.resumeHistory();
       await surface!.restoreDocumentProjection(undefined,changes.length===1?changes[0]!.fromRevision:undefined,changes);
     }else await surface!.syncHistoryBatch(changes);
@@ -3786,7 +3757,7 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
       syncHistoryBrush();scheduleLayerDrawingThumbnail();updateContextBar();
     }else renderLayers();
     if(activeCanvasTool==='transform'||activeCanvasTool==='move')resumeSelection();
-    persistence.noteNavigation(controller.document);noteCheckpointOperations(operations);
+    persistence.noteNavigation(controller.document);projections.note(operations);
     const last=changes.at(-1)!;byId('status').textContent=last.direction==='undo'?'前の状態に戻しました。':'取り消した操作をやり直しました。';
 
 }
@@ -5026,7 +4997,7 @@ function scheduleWorkThumbnail(delay=120){
     };
     const run=async()=>{
       if(!app.inert||!documentReady||!surface)return;
-      if(documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog').open||thumbnailInProgress||projectionCheckpointBusy||surface.busy){retry();return;}
+      if(documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog').open||thumbnailInProgress||projections.busy||surface.busy){retry();return;}
       thumbnailInProgress=true;
       try{await createWorkThumbnail();thumbnailRetryCount=0;await refreshWorks();}
       catch(error){console.warn('Thumbnail update deferred:',error);retry();}
@@ -5095,7 +5066,7 @@ if(!qaMode){
         if(surface!==priorSurface||documentActivationPending||workSwitchBusy)return;
         void persistence.barrier().then(()=>{
           if(surface!==priorSurface||documentActivationPending||!app.inert)return;
-          if(!byId<HTMLDialogElement>('ihNewDialog').open)void createProjectionCheckpoint();
+          if(!byId<HTMLDialogElement>('ihNewDialog').open)void projections.capture();
           return refreshWorks();
         }).catch(showStorageError);
       },40);
@@ -5149,7 +5120,7 @@ if(!qaMode){
       }
       await persistence.deleteWork(id);
       if(documentReady&&controller.document.root.documentId===id){
-        surface?.destroy();surface=null;documentReady=false;resetCheckpointTracking();
+        surface?.destroy();surface=null;documentReady=false;projections.reset();
       }
       if(!defer)await refreshWorks();
     },
@@ -5163,7 +5134,7 @@ if(!qaMode){
       try{
         if(thumbnailTimer!==null){clearTimeout(thumbnailTimer);thumbnailTimer=null;}
         if(thumbnailRepairTimer!==null){clearTimeout(thumbnailRepairTimer);thumbnailRepairTimer=null;}
-        surface?.destroy();surface=null;documentReady=false;resetCheckpointTracking();
+        surface?.destroy();surface=null;documentReady=false;projections.reset();
         await persistence.resetWorks();
         works=[];lastWorkId=null;recoveryCandidates=[];thumbnailRetryCount=0;thumbnailRepairSkipped.clear();
         homeUi?.setRecoveryCandidates([]);await refreshWorks();updateHistoryButtons();
@@ -5213,9 +5184,8 @@ if(qaMode){
   };
 }
 if(qaMode){const state=byId<HTMLSelectElement>('qaState'),noteLabel=byId<HTMLLabelElement>('qaNoteLabel'),note=byId<HTMLTextAreaElement>('qaNote');const sync=()=>{const problem=state.value==='problem';noteLabel.hidden=!problem;note.disabled=!problem;updateQa();};state.onchange=sync;sync();byId<HTMLButtonElement>('qaCopy').onclick=async()=>{const result={result:state.value,note:state.value==='problem'?note.value:'',automatic:JSON.parse(byId('qaAuto').textContent||'{}')};try{await navigator.clipboard.writeText(JSON.stringify(result,null,2));byId('qaCopy').textContent='コピーしました';}catch{byId('qaCopy').textContent='コピーできませんでした';}};}
-updateHistoryButtons();updatePersistenceDisplay();updateQa();addEventListener('resize',updateQa);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&documentReady){if(projectionCheckpointTimer!==null)clearTimeout(projectionCheckpointTimer);projectionCheckpointTimer=null;void createProjectionCheckpoint();}});addEventListener('pagehide',event=>{
-  if(projectionCheckpointTimer!==null)clearTimeout(projectionCheckpointTimer);
-  projectionCheckpointTimer=null;
+updateHistoryButtons();updatePersistenceDisplay();updateQa();addEventListener('resize',updateQa);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&documentReady){projections.cancel();void projections.capture();}});addEventListener('pagehide',event=>{
+  projections.cancel();
   // A cached page resumes with the same surface and input listeners.
   if(!event.persisted)surface?.destroy();
 });
@@ -5379,7 +5349,7 @@ async function commitMacroRestore(artwork:CoreDocument,tx:ReturnType<CoreDocumen
   const layer=controller.selectedLayerId,order=artwork.root.rootLayerIds,prior=artwork.historyNavigationState();
   const priorHandoff=controller.lastPersistenceHandoff,committed=tx.commit();
   controller.lastPersistenceHandoff=committed.persistence;
-  controller.restoreEditHistory(order);checkpointNeedsFullSeed=true;
+  controller.restoreEditHistory(order);projections.requireFull();
   try{
     await reloadGeometryProjection();
   }catch(error){
@@ -5734,7 +5704,7 @@ async function withClipboardAccess(action:(drawing:BrushSurface)=>Promise<'edit'
     if(drawing!==surface||artwork!==controller.document)throw Error('作品が切り替わったため中止しました。');
     if(result!=='read'){
       if(head===artwork.head)throw Error('編集内容が作品に反映されませんでした。');
-      queueLatestCommit();checkpointNeedsFullSeed=true;
+      queueLatestCommit();projections.requireFull();
       if(result==='guides'){
         // Rulers change the overlay and history only. Replaying every stroke
         // here would block input for the duration of a full document restore.
@@ -5805,7 +5775,7 @@ wetTools=installWetTools(byId('documentBoxBody'),{
           if(['mix','water','oil','pastel'].includes(job.settings.mode))foreground.used(rgb(c[0]!/255,c[1]!/255,c[2]!/255));
         }
         wetResult=job.reference==='merged'&&activeCanvasTool==='smudge'?{doc:artwork,head:artwork.head,layer:target}:null;
-        queueLatestCommit();checkpointNeedsFullSeed=true;
+        queueLatestCommit();projections.requireFull();
         return {target,shown:()=>{
           if(surface!==drawing)return;
           if(addLayer||layer.implicitRaster){renderLayers();wetTools?.refresh();}
@@ -7320,12 +7290,12 @@ installImageDropRouting({
 // Review-only performance controls: native disclosure + checkbox, no normal UI changes.
 if(perfMode){
  (window as unknown as {__illustroPerformance:unknown}).__illustroPerformance={
-  read:()=>({commit:import.meta.env.VITE_COMMIT_SHA,revision:controller.document.head,strokes:controller.committedStrokeCount,historyNavigation:historyNavigation?.diagnostics,historyInputs,...surface?.performanceDiagnostics,checkpointErrors}),
+  read:()=>({commit:import.meta.env.VITE_COMMIT_SHA,revision:controller.document.head,strokes:controller.committedStrokeCount,historyNavigation:historyNavigation?.diagnostics,historyInputs,...surface?.performanceDiagnostics,checkpointErrors:projections.errors}),
   saveExport:()=>({saveMs:persistence.state.saveDurationMs,snapshotMs:persistence.state.snapshotCaptureMs,
                     exportMs:lastExport?.totalMs??null,encodeMs:lastExport?.encodeMs}),
   probe:()=>surface?.handoffProbe(),
   isDrawingBusy:()=>surface?.busy??false,
-  checkpoint:(fullSeed=false)=>{if(fullSeed){checkpointNeedsFullSeed=true;checkpointRevision=undefined;}return createProjectionCheckpoint();},
+  checkpoint:(fullSeed=false)=>{if(fullSeed){projections.requireFull(true);}return projections.capture();},
   capture:async()=>{if(!surface)throw new Error('No document');const before=surface.performanceDiagnostics,delta=await surface.captureProjectionDelta(controller.document.head),after=surface.performanceDiagnostics;return {replace:delta.replace,tiles:delta.tiles.length,bytes:delta.tiles.reduce((n,t)=>n+t.pixels.byteLength,0),before,after};},
   exportCorners:async()=>{
     const doc=controller.document,originalBlocks=doc.canonicalRasterBytes,bitmap=await createImageBitmap((await exportImage(captureExport(doc),'png')).blob);
@@ -7348,7 +7318,7 @@ if(perfMode){
   byId('performanceReadout').textContent+='\n描画方式：'+(selection?.route==='gpu'?'GPUで直接表示':selection?.route==='cpu'?'仮線を併用':'測定前')+'\n選んだ理由：'+String(selection?.reason??'未測定')+'\n仮線の計算：'+value(preview?.rasterPixels)+' 画素'+'\n仮線の密度：'+value(preview?.samplesPerDocumentPixel)+' / 作品の1画素'+'\nCPUの最長処理：'+value(preview?.maxSliceMs)+' ms'+'\n方式変更：'+value(selection?.switches)+' 回';
   const receipt=historyInputs.findLast(x=>x.phase==='accepted'&&x.direction==='undo');
   if(receipt){const up=historyInputs.findLast(x=>x.phase==='up'&&x.button===receipt.button&&x.at<=receipt.at),visibility=data?.handoff.historyVisibility.findLast(x=>x.direction==='undo'&&x.at<=receipt.at);byId('performanceReadout').textContent+='\n取り消しの受付まで：'+value(receipt.at-receipt.eventAt)+' ms';if(up&&visibility)byId('performanceReadout').textContent+='\n線の表示を消す指示まで：'+value(visibility.invalidatedAt-up.at)+' ms';}
-  if(byId<HTMLDetailsElement>('performanceRawDetails').open)byId('performanceRaw').textContent=JSON.stringify({backend:surface?.backend,...data,historyInputs,historyNavigation:historyNavigation?.diagnostics,checkpointErrors},null,2);
+  if(byId<HTMLDetailsElement>('performanceRawDetails').open)byId('performanceRaw').textContent=JSON.stringify({backend:surface?.backend,...data,historyInputs,historyNavigation:historyNavigation?.diagnostics,checkpointErrors:projections.errors},null,2);
  },500);
 }
 

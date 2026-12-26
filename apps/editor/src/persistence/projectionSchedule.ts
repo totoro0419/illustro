@@ -1,0 +1,80 @@
+import type {RevisionId,SemanticOperation} from '@illustro/core';
+import type {ProjectionCheckpointDeltaV2} from './projectionCache';
+
+type Source={
+  interacting:boolean; hasPendingStrokes:boolean; deferBackground:boolean; busy:boolean;
+  captureProjectionDelta:(revision:string,operations?:readonly SemanticOperation[],base?:RevisionId)=>Promise<ProjectionCheckpointDeltaV2>;
+};
+type Ports={
+  source:()=>Source|null;
+  head:()=>RevisionId;
+  blocked:()=>boolean;
+  editing:()=>boolean;
+  store:(delta:ProjectionCheckpointDeltaV2)=>Promise<boolean>;
+  stored:(id:RevisionId)=>void;
+  changed:()=>void;
+};
+const operationInterval=12,idleMs=800;
+
+// Only an optional replay accelerator. The durable journal must never wait for this queue.
+export function projectionSchedule(ports:Ports){
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  let revision:RevisionId|undefined,operations:SemanticOperation[]=[];
+  let busy=false,full=true,count=0,last:number|null=null,cancelled=0;
+  let generation=0,seedRequest=0;
+  const errors:Array<{at:string;message:string}>=[];
+  function cancel(){clearTimeout(timer);timer=undefined;}
+  function schedule(delay=idleMs){
+    cancel();
+    timer=setTimeout(()=>{timer=undefined;void capture();},delay);
+  }
+  function requireFull(dropBase=false){
+    full=true;seedRequest++;
+    if(dropBase)revision=undefined;
+  }
+  function reset(){
+    cancel();generation++;requireFull(true);operations=[];count=0;last=null;
+  }
+  function note(batch:readonly SemanticOperation[]){
+    if(batch.some(op=>op.kind==='layer.snapshot'&&op.parameters.replacesRaster))requireFull();
+    operations.push(...batch);count+=Math.max(1,batch.length);
+    schedule(count>=operationInterval?(ports.source()?.hasPendingStrokes?300:0):idleMs);
+  }
+  async function capture(){
+    const source=ports.source();
+    if(!source)return;
+    if(busy||ports.blocked()||source.interacting){schedule();return;}
+    if(ports.editing()&&(source.hasPendingStrokes||source.deferBackground&&count<operationInterval)){schedule(300);return;}
+    const id=ports.head();
+    if(revision===id&&!full&&!operations.length)return;
+    const epoch=generation,seed=seedRequest,batch=operations.slice();
+    const active=()=>epoch===generation&&ports.source()===source;
+    busy=true;
+    try{
+      const delta=await source.captureProjectionDelta(id,full?undefined:batch,revision);
+      if(!active()||ports.head()!==id||source.busy||!await ports.store(delta)||!active())return;
+      // Undo can return to the same revision during a write. A newer full
+      // capture request must survive even when the two heads compare equal.
+      if(seed!==seedRequest)return;
+      revision=id;
+      if(ports.head()!==id){requireFull();return;}
+      operations.splice(0,batch.length);count=operations.length;full=false;last=Date.now();
+      ports.stored(id);
+    }catch(error){
+      const message=error instanceof Error?error.message:String(error);
+      if(!active()||message.includes('stale'))cancelled++;
+      else{
+        if(message==='Projection checkpoint needs a full seed')requireFull(true);
+        errors.push({at:new Date().toISOString(),message:message.slice(0,240)});
+        if(errors.length>12)errors.shift();
+      }
+    }finally{
+      busy=false;
+      if(active()&&(ports.head()!==id||operations.length||full))schedule();
+      ports.changed();
+    }
+  }
+  return {schedule,capture,note,reset,cancel,requireFull,errors,
+    get busy(){return busy;},
+    get diagnostics(){return {operationInterval,idleMs,opsSinceLast:count,fullSeedPending:full,lastCheckpointAt:last,cancelled,errors};}};
+}
