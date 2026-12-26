@@ -63,6 +63,9 @@ body.studio #app #toolShelf .tool-button[aria-pressed=true]::after{display:none}
 body.studio #app #toolShelf .tool-button:is([aria-pressed=true],[aria-expanded=true]){
  border-radius:var(--a-control-radius)!important;background:var(--a-focus)!important;color:var(--a-selected-ink)!important
 }
+body.studio #app #toolShelf #layer.tool-button[aria-expanded=true]{
+ background:var(--a-accent-soft)!important;color:var(--a-focus)!important
+}
 body.studio #app #toolShelf .tool-button:enabled:hover:not([aria-pressed=true],[aria-expanded=true]){
  border-radius:var(--a-control-radius)!important;background:var(--a-accent-soft)!important
 }
@@ -114,8 +117,9 @@ body.studio #app #rightDock.open:not(.with-workspace-details):where(:not(:has(#p
 
 @media(min-width:680px) and (min-height:501px){
  body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details)[data-panel=documentBox]:has(#documentBoxBody[data-active-tool-panel]) #workspace{padding-top:0}
- body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details) .tool-primary-actions{padding-right:38px}
- body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details) #toolPageName:not(:empty){inset:0 110px auto 66px;line-height:54px;z-index:5}
+ body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details) .tool-primary-actions{padding-right:38px;padding-top:0}
+ body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details) #documentBoxBody{padding-top:0}
+ body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details) #toolPageName:not(:empty){inset:0 110px auto 66px;line-height:58px;z-index:5}
 }
 
 /* Each line keeps a recognizable preview, tap target and drag grip. */

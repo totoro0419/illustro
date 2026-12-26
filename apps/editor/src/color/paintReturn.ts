@@ -24,6 +24,7 @@ export function installPaintReturn(state:ForegroundColor,anchor:HTMLElement){
    if(previous===last&&current===next&&history===state.history)return;
    const english=uiLocale()==='en-US';
    strip.ariaLabel=english?'Working colors':'作業中の色';
+   strip.hidden=next===last&&!state.history.length;
    slots.forEach((b,index)=>{
      const color=index?state.history[index-1]:state.previous;
      b.hidden=!color;
