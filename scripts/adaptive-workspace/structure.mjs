@@ -83,7 +83,10 @@ for(const file of [...files].sort()){
     if(!name)continue;
     const target=[name,name+'.ts',name+'.js',name+'.mjs',name+'/index.ts',name.replace(/\.js$/,'.ts')].find(n=>files.has(n));
     if(!target)continue;
-    if(invalidDependency(file,target)||file.startsWith('apps/')&&target.startsWith('packages/')&&!aliases.has(path)){
+    // The deployment-only boot script is the root that starts the editor.
+    // Its single lazy entry is not an application module importing its caller.
+    const entry=file===editor+'r2-preview-bootstrap.js'&&request==='./main.ts'&&!requests.includes(request);
+    if(!entry&&invalidDependency(file,target)||file.startsWith('apps/')&&target.startsWith('packages/')&&!aliases.has(path)){
       failures.push(file+' -> '+target);
     }
     // URL imports launch separate workers, not same-realm module initialization.
