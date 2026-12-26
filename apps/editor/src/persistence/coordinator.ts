@@ -44,6 +44,26 @@ async function prepareBlocks(doc:CoreDocument,state:Parameters<CoreDocument['blo
   }
   return {blocks,transfer};
 }
+// The normal worker can be dead or stalled behind a storage write. Never give
+// this short-lived encoder ownership of the journal or clear its error state.
+async function encodeRescue(payload:Record<string,unknown>,transfer:Transferable[]){
+  const encoder=new Worker(workerUrl,{type:'module'});
+  try{
+    return await new Promise<{bytes:Uint8Array}>((resolve,reject)=>{
+      encoder.onerror=event=>reject(Error(event.message||'救出用ファイルを作成できません。'));
+      encoder.onmessageerror=()=>reject(Error('救出用ファイルを受信できません。'));
+      encoder.onmessage=({data}:MessageEvent<WorkerReply>)=>{
+        const result=data.result as {bytes?:unknown}|undefined;
+        if(data.id!==1||!data.ok||!(result?.bytes instanceof Uint8Array)||!result.bytes.length){
+          reject(Error(data.error||'救出用ファイルを確認できません。'));return;
+        }
+        resolve({bytes:result.bytes});
+      };
+      encoder.postMessage({id:1,type:'encode-save',...payload},transfer);
+    });
+  }finally{encoder.terminate();}
+}
+
 export class PersistenceCoordinator{
   private destroyed=false;private workerFailure:Error|null=null;private navigationSequence=0;private navigationPending=0;
   private readonly navigationBarrier=new NavigationBarrier();
@@ -297,8 +317,8 @@ export class PersistenceCoordinator{
       };
       const {blocks:blockEntries,transfer}=await prepareBlocks(document,snapshot);
       report?.('作品を変換・検査中');
-      const raw=await this.request('encode-save',{snapshot,blocks:blockEntries,selectedLayerId,generationId,createdAt,preserved,selection,rescue},transfer) as {bytes:Uint8Array};
-      const bytes=raw.bytes;
+      const payload={snapshot,blocks:blockEntries,selectedLayerId,generationId,createdAt,preserved,selection,rescue};
+      const {bytes}=rescue?await encodeRescue(payload,transfer):await this.request('encode-save',payload,transfer) as {bytes:Uint8Array};
       let output:'picker'|'download';
       report?.('書き込み中');
       if(destination?.handle){

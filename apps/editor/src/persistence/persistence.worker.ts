@@ -57,7 +57,81 @@ async function bindLibrary(store:WorkingStore,message:RequestMessage,fresh=false
   return entry;
 }
 
+async function encodeSave(message:RequestMessage,store?:WorkingStore){
+  const snapshot=message.snapshot as CorePersistenceSnapshotV1;if(snapshot?.schema!=='illustro.core.snapshot'||snapshot.schemaVersion!==1)throw new Error('invalid save snapshot');
+  const selectedLayerId=uuid(message.selectedLayerId,'selected layer'),blocks=protectionInputs(message.blocks,true),generationId=uuid(message.generationId,'generation id'),createdAt=integer(message.createdAt,'createdAt',0);
+  const sectionInputs:PortableSectionInput[]=[{id:'document',type:'document.core.v1',required:true,bytes:encoder.encode(JSON.stringify(snapshot))}];
+  appendPortableCapabilitySections(snapshot,sectionInputs);
+  const byId=new Map(blocks.map(x=>[x.id,x.bytes]));for(const descriptor of snapshot.blocks){const bytes=byId.get(descriptor.id);if(!bytes)throw new Error('save block dependency missing');sectionInputs.push({id:'block:'+descriptor.id,type:'raster.block.v1',required:true,bytes});}
+  const target=snapshot.revisions.find(r=>r.id===snapshot.snapshotRevisionId);if(!target)throw new Error('save target missing');
+  sectionInputs.push({id:'editor-state',type:'editor.state.v2',required:false,bytes:encoder.encode(JSON.stringify(
+    makeEditorState(selectedLayerId,requestedSelection(message.selection,target.root.width,target.root.height),target.root.width,target.root.height)
+  ))});
+  const preserved=preservedSections(message.preserved);for(const section of preserved.sections){if(section.required)throw new Error('unknown preserved section cannot be required');if(sectionInputs.some(x=>x.id===section.id))continue;sectionInputs.push(section);}
+  // The core snapshot and all required raster blocks were verified above.
+  // A rescue copy must not depend on optional working-store caches.
+  const saveSession=store&&currentSession?.documentId===target.root.documentId?currentSession:null;
+  const allowedRevisions=new Set(snapshot.revisions.map(r=>r.id));
+  const [preview,encodedTiles]=await Promise.all([
+    // The optional thumbnail can disappear during a library update.
+    // Never suppress errors for the document or projection data.
+    message.rescue?null:getWorkThumbnail(target.root.documentId,snapshot.snapshotRevisionId).then(async thumbnail=>{
+      if(!thumbnail||thumbnail.size>8*1024*1024||thumbnail.type!=='image/png')return null;
+      const image=new Uint8Array(await thumbnail.arrayBuffer());
+      return isPngPreview(image)?image:null;
+    }).catch(()=>null),
+    saveSession&&store?loadProjectionDeltaTiles(store,saveSession,allowedRevisions,async(descriptor,bytes)=>{
+      // Version 3 authenticates the compressed bytes already validated by the
+      // checkpoint writer. Use the validated legacy decoding path otherwise.
+      if(!descriptor.digest||descriptor.encoding==='raw-rgba8'&&bytes.byteLength!==descriptor.rawLength)
+        throw new Error('projection tile requires decoding');
+      return {descriptor,bytes};
+    },true):null,
+  ]);
+  if(preview)sectionInputs.push({id:'render-preview',type:'render.preview.png.v1',required:false,bytes:preview});
+  if(encodedTiles){
+    const {index,layers}=encodedTiles;
+    const sections=index.surfaceIds.map(surfaceId=>({
+      surfaceId,tiles:layers.get(surfaceId)!.map(({descriptor,bytes})=>{
+        const {key,encoding,rawLength}=descriptor,sectionId='render-cache-tile:'+surfaceId+':'+key;
+        sectionInputs.push({id:sectionId,type:'render.cache.tile.v2',required:false,bytes});
+        return {key,sectionId,encoding,rawLength};
+      }),
+    }));
+    sectionInputs.push({id:'render-cache',type:'render.cache.index.v2',required:false,bytes:encoder.encode(JSON.stringify({
+      version:2,revisionId:index.revisionId,width:index.width,height:index.height,tileSize:128,layers:sections,
+    }))});
+  }else if(saveSession&&store){
+    const checkpoint=await loadProjectionCheckpointRaw(store,saveSession,allowedRevisions);
+    if(checkpoint?.version===2){
+      const layers=[] as Array<{surfaceId:string;tiles:Array<{key:string;sectionId:string;encoding:ProjectionEncoding;rawLength:number}>}>;
+      for(const layer of checkpoint.layers){
+        const tiles=[] as Array<{key:string;sectionId:string;encoding:ProjectionEncoding;rawLength:number}>;
+        for(const tile of layer.tiles){
+          const encoded=await encodeProjectionPixels(tile.pixels),sectionId='render-cache-tile:'+layer.surfaceId+':'+tile.key;
+          sectionInputs.push({id:sectionId,type:'render.cache.tile.v2',required:false,bytes:encoded.bytes});
+          tiles.push({key:tile.key,sectionId,encoding:encoded.encoding,rawLength:tile.pixels.byteLength});
+        }
+        layers.push({surfaceId:layer.surfaceId,tiles});
+      }
+      const index={version:2,revisionId:checkpoint.revisionId,width:checkpoint.width,height:checkpoint.height,tileSize:128,layers};
+      sectionInputs.push({id:'render-cache',type:'render.cache.index.v2',required:false,bytes:encoder.encode(JSON.stringify(index))});
+    }else if(checkpoint?.version===1){
+      const encodedLayers=[] as Array<{surfaceId:string;encoding:ProjectionEncoding;rawLength:number;bytes:Uint8Array}>;
+      for(const layer of checkpoint.layers){const encoded=await encodeProjectionPixels(layer.pixels);encodedLayers.push({surfaceId:layer.surfaceId,encoding:encoded.encoding,rawLength:layer.pixels.byteLength,bytes:encoded.bytes});}
+      const index={version:1,revisionId:checkpoint.revisionId,width:checkpoint.width,height:checkpoint.height,layers:encodedLayers.map(layer=>({surfaceId:layer.surfaceId,encoding:layer.encoding,rawLength:layer.rawLength,sectionId:'render-cache-layer:'+layer.surfaceId}))};
+      sectionInputs.push({id:'render-cache',type:'render.cache.index.v1',required:false,bytes:encoder.encode(JSON.stringify(index))});
+      for(const layer of encodedLayers)sectionInputs.push({id:'render-cache-layer:'+layer.surfaceId,type:'render.cache.layer.v1',required:false,bytes:layer.bytes});
+    }
+  }
+  const bytes=await encodeVerifiedPortableFile({generationId,documentId:target.root.documentId,snapshotRevisionId:snapshot.snapshotRevisionId,createdAt,sections:sectionInputs,manifestExtras:preserved.manifestExtras});
+  const transfers=[bytes.buffer as ArrayBuffer];reply(message.id,true,{bytes,durationMs:0},undefined,transfers);
+}
+
 async function handle(message:RequestMessage){
+  // A rescue request is self-contained. It must work with no storage access,
+  // including a rejected or blocked attempt to open the working database.
+  if(message.type==='encode-save'&&message.rescue===true)return encodeSave(message);
   const store=await getStore();
   store.beginRequest();
   switch(message.type){
@@ -234,76 +308,7 @@ async function handle(message:RequestMessage){
       const entry=await getWork(documentId);
       reply(message.id,true,{...loaded,projectionCache,selection:entry?.selection??null},undefined,transfers);break;
     }
-    case 'encode-save':{
-      const snapshot=message.snapshot as CorePersistenceSnapshotV1;if(snapshot?.schema!=='illustro.core.snapshot'||snapshot.schemaVersion!==1)throw new Error('invalid save snapshot');
-      const selectedLayerId=uuid(message.selectedLayerId,'selected layer'),blocks=protectionInputs(message.blocks,true),generationId=uuid(message.generationId,'generation id'),createdAt=integer(message.createdAt,'createdAt',0);
-      const sectionInputs:PortableSectionInput[]=[{id:'document',type:'document.core.v1',required:true,bytes:encoder.encode(JSON.stringify(snapshot))}];
-      appendPortableCapabilitySections(snapshot,sectionInputs);
-      const byId=new Map(blocks.map(x=>[x.id,x.bytes]));for(const descriptor of snapshot.blocks){const bytes=byId.get(descriptor.id);if(!bytes)throw new Error('save block dependency missing');sectionInputs.push({id:'block:'+descriptor.id,type:'raster.block.v1',required:true,bytes});}
-      const target=snapshot.revisions.find(r=>r.id===snapshot.snapshotRevisionId);if(!target)throw new Error('save target missing');
-      sectionInputs.push({id:'editor-state',type:'editor.state.v2',required:false,bytes:encoder.encode(JSON.stringify(
-        makeEditorState(selectedLayerId,requestedSelection(message.selection,target.root.width,target.root.height),target.root.width,target.root.height)
-      ))});
-      const preserved=preservedSections(message.preserved);for(const section of preserved.sections){if(section.required)throw new Error('unknown preserved section cannot be required');if(sectionInputs.some(x=>x.id===section.id))continue;sectionInputs.push(section);}
-      // The core snapshot and all required raster blocks were verified above.
-      // A rescue copy must not depend on optional working-store caches.
-      const saveSession=!message.rescue&&currentSession?.documentId===target.root.documentId?currentSession:null;
-      const allowedRevisions=new Set(snapshot.revisions.map(r=>r.id));
-      const [preview,encodedTiles]=await Promise.all([
-        // The optional thumbnail can disappear during a library update.
-        // Never suppress errors for the document or projection data.
-        message.rescue?null:getWorkThumbnail(target.root.documentId,snapshot.snapshotRevisionId).then(async thumbnail=>{
-          if(!thumbnail||thumbnail.size>8*1024*1024||thumbnail.type!=='image/png')return null;
-          const image=new Uint8Array(await thumbnail.arrayBuffer());
-          return isPngPreview(image)?image:null;
-        }).catch(()=>null),
-        saveSession?loadProjectionDeltaTiles(store,saveSession,allowedRevisions,async(descriptor,bytes)=>{
-          // Version 3 authenticates the compressed bytes already validated by the
-          // checkpoint writer. Use the validated legacy decoding path otherwise.
-          if(!descriptor.digest||descriptor.encoding==='raw-rgba8'&&bytes.byteLength!==descriptor.rawLength)
-            throw new Error('projection tile requires decoding');
-          return {descriptor,bytes};
-        },true):null,
-      ]);
-      if(preview)sectionInputs.push({id:'render-preview',type:'render.preview.png.v1',required:false,bytes:preview});
-      if(encodedTiles){
-        const {index,layers}=encodedTiles;
-        const sections=index.surfaceIds.map(surfaceId=>({
-          surfaceId,tiles:layers.get(surfaceId)!.map(({descriptor,bytes})=>{
-            const {key,encoding,rawLength}=descriptor,sectionId='render-cache-tile:'+surfaceId+':'+key;
-            sectionInputs.push({id:sectionId,type:'render.cache.tile.v2',required:false,bytes});
-            return {key,sectionId,encoding,rawLength};
-          }),
-        }));
-        sectionInputs.push({id:'render-cache',type:'render.cache.index.v2',required:false,bytes:encoder.encode(JSON.stringify({
-          version:2,revisionId:index.revisionId,width:index.width,height:index.height,tileSize:128,layers:sections,
-        }))});
-      }else if(saveSession){
-        const checkpoint=await loadProjectionCheckpointRaw(store,saveSession,allowedRevisions);
-        if(checkpoint?.version===2){
-          const layers=[] as Array<{surfaceId:string;tiles:Array<{key:string;sectionId:string;encoding:ProjectionEncoding;rawLength:number}>}>;
-          for(const layer of checkpoint.layers){
-            const tiles=[] as Array<{key:string;sectionId:string;encoding:ProjectionEncoding;rawLength:number}>;
-            for(const tile of layer.tiles){
-              const encoded=await encodeProjectionPixels(tile.pixels),sectionId='render-cache-tile:'+layer.surfaceId+':'+tile.key;
-              sectionInputs.push({id:sectionId,type:'render.cache.tile.v2',required:false,bytes:encoded.bytes});
-              tiles.push({key:tile.key,sectionId,encoding:encoded.encoding,rawLength:tile.pixels.byteLength});
-            }
-            layers.push({surfaceId:layer.surfaceId,tiles});
-          }
-          const index={version:2,revisionId:checkpoint.revisionId,width:checkpoint.width,height:checkpoint.height,tileSize:128,layers};
-          sectionInputs.push({id:'render-cache',type:'render.cache.index.v2',required:false,bytes:encoder.encode(JSON.stringify(index))});
-        }else if(checkpoint?.version===1){
-          const encodedLayers=[] as Array<{surfaceId:string;encoding:ProjectionEncoding;rawLength:number;bytes:Uint8Array}>;
-          for(const layer of checkpoint.layers){const encoded=await encodeProjectionPixels(layer.pixels);encodedLayers.push({surfaceId:layer.surfaceId,encoding:encoded.encoding,rawLength:layer.pixels.byteLength,bytes:encoded.bytes});}
-          const index={version:1,revisionId:checkpoint.revisionId,width:checkpoint.width,height:checkpoint.height,layers:encodedLayers.map(layer=>({surfaceId:layer.surfaceId,encoding:layer.encoding,rawLength:layer.rawLength,sectionId:'render-cache-layer:'+layer.surfaceId}))};
-          sectionInputs.push({id:'render-cache',type:'render.cache.index.v1',required:false,bytes:encoder.encode(JSON.stringify(index))});
-          for(const layer of encodedLayers)sectionInputs.push({id:'render-cache-layer:'+layer.surfaceId,type:'render.cache.layer.v1',required:false,bytes:layer.bytes});
-        }
-      }
-      const bytes=await encodeVerifiedPortableFile({generationId,documentId:target.root.documentId,snapshotRevisionId:snapshot.snapshotRevisionId,createdAt,sections:sectionInputs,manifestExtras:preserved.manifestExtras});
-      const transfers=[bytes.buffer as ArrayBuffer];reply(message.id,true,{bytes,durationMs:0},undefined,transfers);break;
-    }
+    case 'encode-save':return encodeSave(message,store);
     case 'activate-last-good':{
       const session=requireSession(message),bytes=uint8(message.bytes,'save bytes');
       // These bytes are owned by this worker. Keep all digest and schema
@@ -851,7 +856,9 @@ class WorkingStore{
     }
   }
 }
-function getStore(){return storePromise??=WorkingStore.create();}
+function getStore(){
+  return storePromise??=WorkingStore.create().catch(error=>{storePromise=null;throw error;});
+}
 async function putVerified(store:WorkingStore,path:string,bytes:Uint8Array){
   // Reopen the just-closed file using its handle. Read and check the actual
   // contents; traversing the directory tree again proves nothing extra.
@@ -912,10 +919,10 @@ function uuid(value:unknown,name:string){if(typeof value!=='string'||!isUuid(val
 function reply(id:number,ok:boolean,result?:unknown,error?:unknown,transfer:Transferable[]=[]){out.postMessage(ok?{id,ok:true,result}:{id,ok:false,error:error instanceof Error?error.message:String(error??'persistence failure')},transfer);}
 
 function openDb():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const request=indexedDB.open('illustro-m05-working',1);request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('files'))request.result.createObjectStore('files');};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
-function idbPut(db:IDBDatabase,key:string,value:Uint8Array){return new Promise<void>((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put(value.byteLength===value.buffer.byteLength?value:value.slice(),key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});}
+function idbPut(db:IDBDatabase,key:string,value:Uint8Array){return new Promise<void>((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').put(value.byteLength===value.buffer.byteLength?value:value.slice(),key);tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??new Error('保存処理が中断されました。'));});}
 function idbGet(db:IDBDatabase,key:string){return new Promise<Uint8Array|null>((resolve,reject)=>{const tx=db.transaction('files','readonly'),request=tx.objectStore('files').get(key);request.onsuccess=()=>{const value=request.result;resolve(value instanceof Uint8Array?value:value instanceof ArrayBuffer?new Uint8Array(value):null);};request.onerror=()=>reject(request.error);});}
 function idbHas(db:IDBDatabase,key:string){return new Promise<boolean>((resolve,reject)=>{const tx=db.transaction('files','readonly'),request=tx.objectStore('files').count(key);request.onsuccess=()=>resolve(request.result>0);request.onerror=()=>reject(request.error);});}
-function idbDelete(db:IDBDatabase,key:string){return new Promise<void>((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(key);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});}
+function idbDelete(db:IDBDatabase,key:string){return new Promise<void>((resolve,reject)=>{const tx=db.transaction('files','readwrite');tx.objectStore('files').delete(key);tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??new Error('保存処理が中断されました。'));});}
 // All directory keys start with a slash-terminated prefix. The next
 // exclusive bound replaces the terminal slash with its successor "0".
 function idbEntries(db:IDBDatabase,path:string){return new Promise<Entry[]>((resolve,reject)=>{const prefix=path.replace(/\/+$/,'')+'/',entries=new Map<string,'file'|'directory'>(),tx=db.transaction('files','readonly'),request=tx.objectStore('files').openKeyCursor(IDBKeyRange.bound(prefix,prefix.slice(0,-1)+'0',false,true));request.onsuccess=()=>{const cursor=request.result;if(!cursor){resolve([...entries].map(([name,kind])=>({name,kind})));return;}const key=String(cursor.key);if(key.startsWith(prefix)){const rest=key.slice(prefix.length),slash=rest.indexOf('/'),name=slash<0?rest:rest.slice(0,slash);if(name)entries.set(name,slash<0?'file':'directory');}cursor.continue();};request.onerror=()=>reject(request.error);});}
