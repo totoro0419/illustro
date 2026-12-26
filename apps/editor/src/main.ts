@@ -104,7 +104,6 @@ import './ui/c05.css';
 // Keep the range control overrides after the workspace layout, independent
 // of which feature first imports the layer blend sample or shell helpers.
 import './ui/paintingWorkspace.css';
-import './ui/brushGallery.css';
 import './ui/workspaceControls.css';
 import {shellMarkup} from './ui/shell';
 import {icon} from './ui/icons';
@@ -1434,13 +1433,20 @@ function syncPreset(){
  const original=savedBrush(p.id),dirty=Boolean(original&&!sameEditableBrush(p,original));
  byId('brushModifiedStatus').textContent=dirty?'•':'';
  byId('brushModifiedStatus').ariaLabel=dirty?'未保存':'保存済み';
- previewBrush(p);
+ // Drawing uses the preset itself. Build the curve, dynamics and trial only
+ // while editing, with the latest preset synchronized before first display.
+ if(!brushDetailPane.detail.hidden)syncBrushDetails();
  byId<HTMLButtonElement>('brushReset').disabled=!dirty;
- advancedBrushEditor?.sync(p);
- dynamicsEditor?.sync(p);
  byId<HTMLButtonElement>('brushRename').disabled=!user;
  byId<HTMLButtonElement>('brushDelete').disabled=!user;
  updateQa();
+}
+function syncBrushDetails(){
+ const p=surface?.preset;
+ if(!p)return;
+ advancedBrushEditor?.sync(p);
+ dynamicsEditor?.sync(p);
+ previewBrush(p);
 }
 type GeometryMode='document.crop'|'document.canvas-resize'|'document.image-resize';
 let geometryMode:GeometryMode|null=null;
@@ -2055,7 +2061,7 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
     measureCanvasStage('projection-restore',replayStarted);
   }
   for(const id of ['brush','size','sizeNumber','force','addLayer','addLayerPage','save','saveCopy','exportImage','flipH','flipV','brushDuplicate','brushSave','brushOpacity','brushOpacityNumber','brushFlow','brushFlowNumber','brushSpacing','brushPressure','brushStabilization','brushStabilizationNumber','brushTexture','brushAzimuth','brushTwist'])(byId(id) as HTMLInputElement).disabled=false;
-  // selectPreset already synced both editors and foreground on a fresh host.
+  // selectPreset already synced the drawing controls and foreground on a fresh host.
   if(replay)surface.setForegroundColor([foreground.current.r,foreground.current.g,foreground.current.b],foreground.opacity);
   documentReady=true;c06Selection?.documentChanged();renderLayers();void c05ReferenceBoard?.refreshIfChanged();updateHistoryButtons();
 }
@@ -2489,7 +2495,7 @@ function syncDrawingSliders(){
  if(document.activeElement!==numeric)numeric.value=value;
  byId<HTMLOutputElement>('brushOpacityValue').value=value+'%';
 }
-const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush,wetState}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=previousPaint();if(id)chooseLibraryBrush(id);},()=>commonStabilization);
+const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush,wetState}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=previousPaint();if(id)chooseLibraryBrush(id);},()=>commonStabilization,syncBrushDetails);
 function chooseLibraryBrush(id:string,fromTool=false){
  if(!surface||surface.inputActive)return;
  if(wetPresets.some(w=>w.id===id)){
@@ -2500,45 +2506,37 @@ function chooseLibraryBrush(id:string,fromTool=false){
    const group=byId<HTMLSelectElement>('brushGroup');
    if(fromTool)group.value='tool';
    else if(group.value==='tool'&&role==='paint')group.value='all';
-   else if(group.value==='basic'&&role==='paint')group.value='cat:'+wetPresets.find(p=>p.id===id)!.category;
+   else if(group.value==='basic'&&role==='paint'&&byId<HTMLSelectElement>('brush').value!==id)group.value='cat:'+wetPresets.find(p=>p.id===id)!.category;
    shellUi.openBox('brushBox');brushDetailPane.show(false);refreshBrushOptions();reflectRailTool();
   },true);
  }else selectPreset(id);
 }
-let lastBrushList:{source:readonly FoundationPreset[];signature:string}|undefined;
+let brushDisplay:{source:readonly FoundationPreset[];items:readonly FoundationPreset[]}|undefined;
 function refreshBrushOptions(){
  if(!surface)return;
  showPrevious();
- const group=byId<HTMLSelectElement>('brushGroup').value as BrushCatalogGroup|'tool';
- const search=group==='tool'?'':byId<HTMLInputElement>('brushSearch').value;
- const wetId=currentWet(),selected=wetId||surface.preset?.id||'';
- // Wet tools are display records only. Never persist them as dry brush presets.
- const model=surface.brushes[0];
- const library=model?[...surface.brushes,...wetPresets.map(w=>({...model,id:w.id,name:w.name,category:w.category,purpose:w.category+' '+w.name}))]:surface.brushes;
- const family=roleOf(wetId);
- if(group==='tool'&&family==='paint')byId<HTMLSelectElement>('brushGroup').value='all';
- const toolOnly=group==='tool';
- const pool=family==='paint'||!toolOnly||search?library:library.filter(b=>roleOf(b.id)===family);
- const matches=filterBrushCatalog(pool,{query:search,group:toolOnly?'all':group,isUser:id=>brushPresets.isUser(id),favoriteIds:brushUsage.favoriteIds,recentIds:brushUsage.recentIds});
- const picker=byId<HTMLSelectElement>('brush');
+ const filter=byId<HTMLSelectElement>('brushGroup');
+ const wetId=currentWet(),selected=wetId||surface.preset?.id||'',family=roleOf(wetId);
+ if(filter.value==='tool'&&family==='paint')filter.value='all';
+ const group=filter.value as BrushCatalogGroup|'tool';
+ const query=byId<HTMLInputElement>('brushSearch');
+ if(group==='tool')query.value='';
+ // Wet tools are display records only. Reuse them for this immutable source,
+ // never persist them as dry brush presets.
+ if(brushDisplay?.source!==surface.brushes){
+  const source=surface.brushes,model=source[0];
+  const items=model?[...source,...wetPresets.map(w=>({...model,id:w.id,name:w.name,category:w.category,purpose:w.category+' '+w.name}))]:source;
+  brushDisplay={source,items};
+ }
+ const library=brushDisplay.items;
+ const pool=group==='tool'?library.filter(b=>roleOf(b.id)===family):library;
+ const isUser=(id:string)=>brushPresets.isUser(id);
+ const matches=filterBrushCatalog(pool,{query:query.value,group:group==='tool'?'all':group,isUser,favoriteIds:brushUsage.favoriteIds,recentIds:brushUsage.recentIds});
  const active=library.find(p=>p.id===selected);
- const outside=Boolean(active&&!matches.some(p=>p.id===selected));
- // Preserve all row canvases across documents if filtering, names,
- // selection and favorite marks have not changed.
- const signature=JSON.stringify([group,selected,search,brushUsage.favoriteIds,matches.map(p=>p.id)]);
- if(lastBrushList?.source!==surface.brushes||lastBrushList.signature!==signature||
-    picker.options.length!==matches.length+Number(outside)){
-   const options=matches.map(preset=>new Option((brushUsage.isFavorite(preset.id)?'★ ':'')+preset.name+
-     (brushPresets.isUser(preset.id)?' · 自作':''),preset.id));
-   if(active&&outside)options.unshift(new Option('選択中 · '+active.name,active.id));
-   picker.replaceChildren(...options);
-   if(selected)picker.value=selected;
-   renderBrushCatalog(library);
-   lastBrushList={source:surface.brushes,signature};
- }else if(selected)picker.value=selected;
+ renderBrushCatalog(matches,active,isUser);
  syncDrawingSliders();
  if(wetId)byId('brushBoxSummary').textContent=active?.name??'';
- byId('brushCatalogCount').textContent=matches.length+'本が該当します。'+(outside?'選択中のブラシは引き続き使用できます。':'');
+ byId('brushCatalogCount').textContent=matches.length+'本';
  const favorite=byId<HTMLButtonElement>('brushFavorite');favorite.disabled=!selected;
  favorite.setAttribute('aria-pressed',String(brushUsage.isFavorite(selected)));
  favorite.textContent=brushUsage.isFavorite(selected)?'★ お気に入りを解除':'☆ お気に入り';

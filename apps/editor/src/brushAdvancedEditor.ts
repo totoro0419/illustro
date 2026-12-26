@@ -26,7 +26,7 @@ const el=<T extends Element>(id:string)=>document.getElementById(id) as T|null;
 const readable=(n:number,decimals=0)=>String(Number(n.toFixed(decimals)));
 
 export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:FoundationPreset)=>void}{
- let selectedPoint=1;
+ let selectedPoint=1,pointCount=0,displayedCurve='';
  let importSequence=0;
  let dragging:number|null=null;
  const chart=el<SVGSVGElement>('brushCurveChart');
@@ -209,7 +209,10 @@ export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:Foundation
   const curve=p.pressure.curve;
   selectedPoint=Math.max(0,Math.min(curve.length-1,selectedPoint));
   if(pointPicker){
-   pointPicker.replaceChildren(...curve.map((_,i)=>new Option(i===0?'始点':i===curve.length-1?'終点':'制御点 '+i,String(i))));
+   if(pointCount!==curve.length){
+    pointPicker.replaceChildren(...curve.map((_,i)=>new Option(i===0?'始点':i===curve.length-1?'終点':'制御点 '+i,String(i))));
+    pointCount=curve.length;
+   }
    pointPicker.value=String(selectedPoint);
   }
   if(xInput){xInput.value=readable(curve[selectedPoint]![0]*100,2);xInput.disabled=selectedPoint===0||selectedPoint===curve.length-1;}
@@ -217,6 +220,10 @@ export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:Foundation
   const del=el<HTMLButtonElement>('brushCurveDelete');if(del)del.disabled=selectedPoint===0||selectedPoint===curve.length-1;
   const add=el<HTMLButtonElement>('brushCurveAdd');if(add)add.disabled=curve.length>=12;
   if(chart){
+   // Sliders outside the curve editor also synchronize this pane.
+   const key=JSON.stringify([selectedPoint,curve]);
+   if(key===displayedCurve)return;
+   displayedCurve=key;
    const ns='http://www.w3.org/2000/svg';
    chart.replaceChildren();
    const grid=document.createElementNS(ns,'path');grid.setAttribute('d','M 0 60 H 120 M 60 0 V 120');

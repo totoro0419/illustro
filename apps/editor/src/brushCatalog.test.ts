@@ -14,6 +14,7 @@ describe('M10 brush discovery (presentation only)',()=>{
  it('searches name and purpose with full-width normalization without mutating presets',()=>{
   const before=structuredClone(referenceBrushes);
   expect(filterBrushCatalog(referenceBrushes,{query:'Ｇペン',isUser}).map(p=>p.id)).toEqual(['foundation-g-pen']);
+  for(const query of ['ｇﾍﾟﾝ','Gぺん'])expect(filterBrushCatalog(referenceBrushes,{query,isUser}).map(p=>p.id)).toEqual(['foundation-g-pen']);
   expect(filterBrushCatalog(referenceBrushes,{query:'黒鉛',isUser}).map(p=>p.id)).toEqual(['foundation-pencil']);
   expect(filterBrushCatalog(referenceBrushes,{query:'not-a-brush',isUser})).toEqual([]);
   expect(referenceBrushes).toEqual(before);

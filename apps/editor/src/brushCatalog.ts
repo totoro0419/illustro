@@ -19,11 +19,14 @@ export function brushCatalogGroup(preset:FoundationPreset,isUser:(id:string)=>bo
  if(isUser(preset.id))return 'user';
  return foundationGroups[preset.id]??(['ink','ink','sketch','paint','paint','paint','paint','paint','paint','other','other','other','other','other','eraser'] as const)[groups.indexOf(preset.category)]??'other';
 }
+// Match the same kana in full-width, half-width, hiragana and katakana.
+const searchKey=(text:string)=>text.normalize('NFKC').toLowerCase()
+ .replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
 export function filterBrushCatalog(
  presets:readonly FoundationPreset[],
  {query='',group='all',isUser,favoriteIds=[],recentIds=[]}:{query?:string;group?:BrushCatalogGroup;isUser:(id:string)=>boolean;favoriteIds?:readonly string[];recentIds?:readonly string[]}
 ):FoundationPreset[]{
- const term=query.trim().normalize('NFKC').toLocaleLowerCase('ja');
+ const term=searchKey(query.trim());
  const filtered=presets.filter(p=>{
   if(group==='favorites'&&!favoriteIds.includes(p.id))return false;
   if(group==='recent'&&!recentIds.includes(p.id))return false;
@@ -32,7 +35,7 @@ export function filterBrushCatalog(
   if(!group.startsWith('cat:')&&group!=='basic'&&group!=='all'&&group!=='favorites'&&group!=='recent'&&brushCatalogGroup(p,isUser)!==group)return false;
   if(!term)return true;
   return [p.name,p.category,p.purpose,p.id]
-    .some(value=>value.normalize('NFKC').toLocaleLowerCase('ja').includes(term));
+    .some(value=>searchKey(value).includes(term));
  });
  if(group==='basic')return filtered.sort((a,b)=>coreNames.indexOf(a.name)-coreNames.indexOf(b.name));
  if(group==='favorites')return filtered.sort((a,b)=>favoriteIds.indexOf(a.id)-favoriteIds.indexOf(b.id));

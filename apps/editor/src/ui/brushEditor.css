@@ -35,3 +35,77 @@
 .brush-dynamics-row select,.brush-dynamics-add select{min-width:78px;flex:1;padding:6px;border:1px solid #ccd9e7;border-radius:7px;background:#fff;color:#304461}
 .brush-dynamics-row button,.brush-dynamics-add button{border:1px solid #c5d3e7;background:#f6f9ff;border-radius:7px;min-height:33px;padding:6px 9px;color:#304461;cursor:pointer}
 .brush-dynamics-add button{flex:1}
+
+/* The list, grid and category page occupy the same space. Only their content scrolls. */
+body.studio #app #rightDock #brushBoxBody .presetFilters{gap:0;border-bottom:1px solid var(--a-border)}
+body.studio #app #rightDock #brushBoxBody .presetFilters button{color:var(--a-muted);font-size:13px}
+body.studio #app #rightDock #brushBoxBody .presetFilters button:is([aria-pressed=true],[aria-expanded=true]){
+  color:var(--a-focus);box-shadow:inset 0 -2px currentColor;font-weight:600
+}
+body.studio #app #rightDock #brushCategories:not([hidden]){
+  flex:1 1 0;min-height:0;max-height:none;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));
+  gap:0 4px;align-content:start;overscroll-behavior:contain;overflow-x:hidden;padding-block:4px
+}
+body.studio #app #rightDock #brushCategories button{
+  min-width:0;justify-items:start;padding:0 4px;font-size:13px;white-space:normal;text-align:start;
+  color:var(--a-text);border-radius:6px
+}
+body.studio #app #rightDock #brushCategories button>.ui-icon{display:none}
+body.studio #app #rightDock #brushCategories button[aria-pressed=true]{
+  background:var(--a-accent-soft);color:var(--a-focus);font-weight:600;box-shadow:none
+}
+body.studio #app #rightDock #brushBoxBody #brushSearchPanel[open]{
+  position:relative;display:block;flex:none;max-height:none;padding:4px 0;margin:0;border:0;background:none
+}
+body.studio #app #rightDock #brushSearchPanel>label:not([hidden]){display:block;margin:0;padding:0}
+body.studio #app #rightDock #brushBoxBody #brushSearch{
+  box-sizing:border-box;display:block;width:100%;margin:0;min-height:40px;padding:4px 56px 4px 10px;font-size:16px;
+  color:var(--a-text);border:1px solid var(--a-border);border-radius:6px;background:var(--a-surface)
+}
+body.studio #app #rightDock #brushBoxBody #brushSearch:focus{outline:2px solid var(--a-focus);outline-offset:-2px}
+body.studio #app #rightDock #brushCatalogCount{
+  position:absolute;inset:50% 10px auto auto;transform:translateY(-50%);font-size:12px;color:var(--a-muted);
+  pointer-events:none;font-variant-numeric:tabular-nums
+}
+body.studio #app #rightDock #brushBoxBody .brush-catalog{
+  grid-auto-rows:48px;overflow-anchor:none;overscroll-behavior:contain;touch-action:pan-y
+}
+body.studio #app #rightDock #brushBoxBody .brush-catalog-sample{height:36px;aspect-ratio:auto}
+body.studio #app #rightDock #brushBoxBody .brush-catalog button{
+  font-size:13px;border-radius:0
+}
+body.studio #app #rightDock #brushBoxBody .brush-catalog [data-brush-id]>span:first-child{
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;
+  overflow:hidden;overflow-wrap:anywhere;line-height:1.32
+}
+body.studio #app #rightDock #brushBoxBody .brush-catalog [data-brush-id][aria-pressed=true]{
+  font-weight:600;box-shadow:inset 3px 0 var(--a-focus);border-radius:0 6px 6px 0
+}
+body.studio #app #rightDock #brushBoxBody .brush-catalog.asGrid{
+  grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr) 36px;grid-auto-rows:80px
+}
+body.studio #app #rightDock #brushBoxBody .brush-catalog.asGrid [data-brush-id]{
+  padding:4px;align-items:center;justify-content:center;gap:0
+}
+body.studio #app #rightDock #brushBoxBody .brush-catalog.asGrid [data-brush-id]>span:first-child{
+  font-size:12px;text-align:center;flex-shrink:0
+}
+body.studio #app #rightDock #brushBoxBody .brush-catalog.favoriteList .presetStar{touch-action:none}
+body.studio #app #rightDock #brushBoxBody .catalogEmpty{
+  grid-column:1/-1;text-align:center;align-self:center;color:var(--a-muted);font-size:13px
+}
+body.studio #app #rightDock #brushBoxBody .presetActions{
+  border-top:1px solid var(--a-border);gap:4px;justify-content:flex-end
+}
+body.studio #app #rightDock #brushBoxBody .presetActions button:not([hidden]){
+  display:flex;align-items:center;justify-content:center;gap:6px;flex:none;font-size:13px;
+  width:auto;min-width:44px;padding-inline:6px;color:var(--a-text)
+}
+body.studio #app #rightDock #brushBoxBody #previousBrush:not([hidden]){
+  flex:1;min-width:0;margin-right:auto;justify-content:flex-start
+}
+body.studio #app #rightDock #brushBoxBody #previousBrush span{white-space:nowrap;font-size:12px}
+@media(max-height:500px){
+  body.studio #app #rightDock #brushBoxBody .brush-catalog:not(.asGrid){grid-auto-rows:44px}
+  body.studio #app #rightDock #brushBoxBody:has(#brushSearchPanel[open],#brushCategories:not([hidden])) .presetActions{display:none}
+}

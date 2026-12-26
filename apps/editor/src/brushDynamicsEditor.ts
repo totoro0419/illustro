@@ -21,14 +21,20 @@ export function installBrushDynamicsEditor(hooks:Hooks):{sync:(p:FoundationPrese
   if(!hooks.edit(draft=>{
     const next=change(draft);
     Object.assign(draft,next);
-  })){const p=hooks.getPreset();if(p)sync(p);}
+  })){const p=hooks.getPreset();if(p)sync(p,true);}
  };
  byId<HTMLButtonElement>('brushDynamicsAdd')?.addEventListener('click',()=>{
   const source=addSource?.value as SimpleSource,target=addTarget?.value as SimpleTarget;
   apply(p=>addSimpleMapping(p,source,target));
  });
- function sync(p:FoundationPreset){
+ let displayed='';
+ function sync(p:FoundationPreset,restore=false){
   if(!list)return;
+  // Retain focus and editor nodes during unrelated parameter changes. A rejected
+  // edit must explicitly restore inputs even when the underlying preset is unchanged.
+  const key=JSON.stringify([p.id,p.forceFade?.enabled,p.dynamics]);
+  if(!restore&&displayed===key)return;
+  displayed=key;
   list.replaceChildren();
   const hint=document.createElement('p');
   hint.textContent=p.forceFade?.enabled?'強制入り抜き中は太さの変化が最終形状に反映されない場合があります。':'複数の設定は上から順番に適用されます。';
@@ -57,7 +63,7 @@ export function installBrushDynamicsEditor(hooks:Hooks):{sync:(p:FoundationPrese
     input.value=String(Math.round(m[field]*scale*10)/10);input.setAttribute('aria-label',label+'の反応 '+(index+1));
     input.addEventListener('change',()=>{
      const v=Number(input.value);
-     if(!input.value||!Number.isFinite(v)||v<0||v>maximum){hooks.message('0〜'+maximum+(angular?'°':'%')+'で指定してください');sync(hooks.getPreset()??p);return;}
+     if(!input.value||!Number.isFinite(v)||v<0||v>maximum){hooks.message('0〜'+maximum+(angular?'°':'%')+'で指定してください');sync(hooks.getPreset()??p,true);return;}
      apply(p=>changeSimpleMapping(p,index,{[field]:v/scale}));
     });
     wrapper.append(input,angular?'°':'%');row.append(wrapper);
