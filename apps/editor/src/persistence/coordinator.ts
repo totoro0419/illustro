@@ -103,10 +103,32 @@ export class PersistenceCoordinator{
       storageError:null,queueLength:0,protectionPending:false,saving:false,
       lastProtectionTime:null,lastExplicitSaveTime:null,saveDurationMs:null,snapshotCaptureMs:null,recoveryDurationMs:null,lastGood:Boolean(result.lastGood),previousGood:Boolean(result.previousGood)});
   }
+  // Once a packet cannot be constructed, keep its exact handoff and every
+  // successor. No later packet or head pointer may bypass a missing revision.
+  private captures:{document:CoreDocument;handoff:PersistenceHandoff;selectedLayerId:LayerId}[]=[];
+  private capturePending(){
+    while(this.captures.length){
+      const {document,handoff,selectedLayerId}=this.captures[0]!;
+      try{
+        const packet=document.captureRecoveryPacket(handoff);
+        this.queue.push(Object.freeze({document,packet,selectedLayerId,
+          name:document.revision(handoff.resultRevisionId).root.name,
+          supportedAlgorithms:runtimeSupportedAlgorithms(packet),
+          previewLayers:previewLayersFor(document,handoff.resultRevisionId)}));
+        this.captures.shift();
+      }catch(error){
+        this.patch({storageError:message(error),protectionPending:true,currentRevision:document.head});
+        this.scheduleRetry();return false;
+      }
+    }
+    return true;
+  }
   noteCommit(document:CoreDocument,handoff:PersistenceHandoff){
-    try{const packet=document.captureRecoveryPacket(handoff),algorithms=runtimeSupportedAlgorithms(packet);
-      this.queue.push(Object.freeze({selectedLayerId:this.controller?.selectedLayerId??document.root.rootLayerIds[0]!,name:document.revision(handoff.resultRevisionId).root.name,packet,document,supportedAlgorithms:algorithms,previewLayers:previewLayersFor(document,handoff.resultRevisionId)}));this.patch({currentRevision:document.head,queueLength:this.queue.length,protectionPending:true});this.schedule();}
-    catch(error){this.patch({storageError:message(error)});}
+    const selectedLayerId=this.controller?.selectedLayerId??document.root.rootLayerIds[0]!;
+    this.captures.push({document,handoff,selectedLayerId});
+    if(this.captures.length===1&&!this.capturePending())return;
+    this.patch({currentRevision:document.head,protectionPending:true});
+    this.schedule();
   }
   noteNavigation(document:CoreDocument){
     const sequence=++this.navigationSequence,revisionId=document.head;
@@ -129,7 +151,7 @@ export class PersistenceCoordinator{
   private async flushCommitted(){
     this.cancelIdle();
     await this.drain();
-    if(this.blankBase||this.stateValue.storageError||this.queue.length)
+    if(this.blankBase||this.captures.length||this.stateValue.storageError||this.queue.length)
       throw new Error(this.stateValue.storageError??'自動保存が完了していません。');
   }
   async flushPrepared(){
@@ -138,7 +160,7 @@ export class PersistenceCoordinator{
     do{
       await this.flushCommitted();
       await this.navigationBarrier.waitUntilIdle();
-    }while(this.navigationPending>0||this.queue.length>0||this.activeDrain!==null);
+    }while(this.navigationPending>0||this.captures.length>0||this.queue.length>0||this.activeDrain!==null);
     if(this.stateValue.storageError)throw new Error(this.stateValue.storageError);
   }
   async listWorks():Promise<{works:WorkEntry[];lastWorkId:string|null}>{return this.request('library-list',{});}
@@ -192,14 +214,22 @@ export class PersistenceCoordinator{
     },this.retryDelay);
     this.retryDelay=Math.min(60_000,this.retryDelay*2);
   }
-  async retry(){
+  private retrying:Promise<void>|null=null;
+  retry(){
+    if(this.retrying)return this.retrying;
+    const job=this.retryCurrent().finally(()=>{this.retrying=null;});
+    this.navigationBarrier.track(job);
+    this.retrying=job;
+    return job;
+  }
+  private async retryCurrent(){
     this.cancelIdle();
     const failures=this.storageFailures,owner=this.controller;
     if(this.blankBase)await this.bindBlank();
     if(this.blankBase)throw Error(this.stateValue.storageError??'保存先を準備できません。');
     await this.drain();
-    if(owner!==this.controller||this.destroyed)return;
-    if(this.queue.length||failures!==this.storageFailures)throw new Error(this.stateValue.storageError??'保存に失敗しました。');
+    if(owner!==this.controller||this.destroyed)throw Error('作品が切り替わり、保存を確認できませんでした。');
+    if(this.captures.length||this.queue.length||failures!==this.storageFailures)throw new Error(this.stateValue.storageError??'保存に失敗しました。');
     if(this.controller){
       const d=this.controller.document,revisionId=d.head;
       try{
@@ -208,7 +238,7 @@ export class PersistenceCoordinator{
         if(owner===this.controller&&!this.destroyed){this.patch({storageError:message(error)});this.scheduleRetry();}
         throw error;
       }
-      if(owner!==this.controller||d!==this.controller.document||revisionId!==d.head||this.queue.length||failures!==this.storageFailures)
+      if(owner!==this.controller||d!==this.controller.document||revisionId!==d.head||this.captures.length||this.queue.length||failures!==this.storageFailures)
         throw new Error('作品の状態が変わりました。保存状況を確認してください。');
     }
     this.patch({storageError:null});
@@ -312,6 +342,7 @@ export class PersistenceCoordinator{
     if(this.binding)await this.binding;
     if(this.blankBase)return;
     if(this.activeDrain)return this.activeDrain;
+    if(!this.capturePending())return;
     const run=(async()=>{
       while(this.queue.length){
         const count=protectionBatchSize(this.queue),item=this.queue[count-1]!,failures=this.storageFailures;
@@ -360,8 +391,12 @@ export class PersistenceCoordinator{
   }
   private patch(patch:Partial<PersistenceState>){
     if(patch.storageError)this.storageFailures++;
-    if(patch.storageError===null){this.cancelRetry();this.retryDelay=500;}
-    const next={...this.stateValue,...patch,offline:!navigator.onLine};if(this.navigationPending>0||this.blankBase)next.protectionPending=true;
+    if(patch.storageError===null){
+      if(this.captures.length)patch={...patch,storageError:this.stateValue.storageError};
+      else {this.cancelRetry();this.retryDelay=500;}
+    }
+    const next={...this.stateValue,...patch,offline:!navigator.onLine,queueLength:this.queue.length+this.captures.length};
+    if(this.navigationPending>0||this.blankBase||next.queueLength)next.protectionPending=true;
     next.dirty=next.savedRevision===null?true:next.currentRevision!==next.savedRevision;
     this.stateValue=Object.freeze(next);this.onChange(this.stateValue);
   }
