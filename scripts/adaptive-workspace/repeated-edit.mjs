@@ -40,9 +40,9 @@ try{
  const write=async fn=>{let value=await attr('revision-id');await fn();await idle(value)};
  const drag=async(a,d,dx,dy,n=3)=>{await p.mouse.move(x+a,y+d);await p.mouse.down();await p.mouse.move(x+a+dx,y+d+dy,{steps:n});await p.mouse.up()};
  await write(()=>drag(-50,-14,110,22));await observe(1);
- for(let i=0;i<4;i++){
+ for(let i=0;i<Number(process.env.EDIT_BATCHES??4);i++){
    const revs=(await report()).history.revisions;
-   await write(async()=>{for(let j=0;j<24;j++)await drag(-170+84*(j%4),-180+((j/4)|0)*50+7*i,64,9,2)});
+   await write(async()=>{for(let j=0;j<24;j++)await drag(-170+84*(j%4),-180+((j/4)|0)*50+7*(i%4),64,9,2)});
    await observe(25+24*i);
    assert.equal((await report()).history.revisions-revs,24);
  }

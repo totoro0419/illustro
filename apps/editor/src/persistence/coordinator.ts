@@ -48,8 +48,10 @@ async function prepareBlocks(doc:CoreDocument,state:Parameters<CoreDocument['blo
 // this short-lived encoder ownership of the journal or clear its error state.
 async function encodeRescue(payload:Record<string,unknown>,transfer:Transferable[]){
   const encoder=new Worker(workerUrl,{type:'module'});
+  let timer:ReturnType<typeof setTimeout>|undefined;
   try{
     return await new Promise<{bytes:Uint8Array}>((resolve,reject)=>{
+      timer=setTimeout(()=>reject(Error('救出用ファイルの作成が応答しません。再試行してください。')),180_000);
       encoder.onerror=event=>reject(Error(event.message||'救出用ファイルを作成できません。'));
       encoder.onmessageerror=()=>reject(Error('救出用ファイルを受信できません。'));
       encoder.onmessage=({data}:MessageEvent<WorkerReply>)=>{
@@ -61,7 +63,7 @@ async function encodeRescue(payload:Record<string,unknown>,transfer:Transferable
       };
       encoder.postMessage({id:1,type:'encode-save',...payload},transfer);
     });
-  }finally{encoder.terminate();}
+  }finally{clearTimeout(timer);encoder.terminate();}
 }
 
 export class PersistenceCoordinator{
@@ -277,11 +279,20 @@ export class PersistenceCoordinator{
     const sections=new Map<string,{descriptor:PortableManifestSection;bytes:Uint8Array}>();for(const item of raw.sections as {descriptor:PortableManifestSection;bytes:Uint8Array}[])sections.set(item.descriptor.id,item);
     const decoded:Object={manifest:raw.manifest,sections},opened=openDecodedPortableDocument(decoded as DecodedPortableFile),projectionCache=isProjectionCache(raw.projectionCache)?raw.projectionCache:undefined;this.patch({reloadDurationMs:performance.now()-started});return Object.freeze({...opened,...(projectionCache?{projectionCache}:{})});
   }
+  private fileSaveActive=false;
+  private rescueActive=false;
+  get rescuing(){return this.rescueActive;}
+  private finishSave(rescue:boolean){
+    if(rescue)this.rescueActive=false;
+    else this.fileSaveActive=false;
+    return this.fileSaveActive||this.rescueActive;
+  }
   async save(document:CoreDocument,selectedLayerId:LayerId,forceSaveCopy=false,pending?:Promise<RevisionId>,selection:SelectionRect|null=null,report?:(step:string)=>void,rescue=false){
-    if(this.stateValue.saving)throw new Error('保存中です。');
+    if(rescue?this.rescueActive:this.stateValue.saving)throw new Error('保存中です。');
     const existingHandle=this.fileHandle,previousFingerprint=this.externalFingerprint;
     const requestedRevision=document.head,requestedThrough=document.commitSequence,old=this.preserved??{manifestExtras:{},optionalSections:[]};
     const suggestedName=safeFileName(document.root.name)+(forceSaveCopy?'（コピー）':'')+'.illustro',started=performance.now();
+    if(rescue)this.rescueActive=true;else this.fileSaveActive=true;
     this.patch({saving:true});
     try{
       const w=window as AnyWindow;
@@ -332,9 +343,9 @@ export class PersistenceCoordinator{
       // A browser download click cannot confirm that the file was retained by the OS.
       // Only the file-picker path performs read-back verification.
       this.patch({lastExplicitSaveTime:output==='picker'?Date.now():this.stateValue.lastExplicitSaveTime,
-        saveDurationMs:performance.now()-started,snapshotCaptureMs,saving:false});
+        saveDurationMs:performance.now()-started,snapshotCaptureMs,saving:this.finishSave(rescue)});
       return Object.freeze({revisionId:saveRevision,bytes,byteLength:bytes.byteLength,output,generationId,verified:output==='picker'});
-    }catch(error){this.patch({saving:false,saveDurationMs:performance.now()-started});throw error;}
+    }catch(error){this.patch({saving:this.finishSave(rescue),saveDurationMs:performance.now()-started});throw error;}
   }
   async storeProjectionCheckpoint(cache:ProjectionCacheV1){
     if(!this.controller||this.controller.document.head!==cache.revisionId)return false;

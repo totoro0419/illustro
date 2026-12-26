@@ -46,3 +46,38 @@ it('coalesces deferrals and retries a failed optional capture without blocking i
   await vi.advanceTimersByTimeAsync(800);
   expect(stored).toHaveBeenCalledTimes(1);
 });
+it('avoids rereading the same immutable checkpoint after a history round trip, except on reseed',async()=>{
+  const {queue,source,store}=setup();
+  await queue.capture();
+  const op={kind:'brush.stroke'} as import('@illustro/core').SemanticOperation;
+  queue.note([op]);queue.note([op]);await vi.advanceTimersByTimeAsync(810);
+  expect(source.captureProjectionDelta).toHaveBeenCalledTimes(1);
+  expect(queue.diagnostics.opsSinceLast).toBe(0);
+  queue.requireFull(true);await queue.capture();
+  expect(store).toHaveBeenCalledTimes(2);
+});
+it('backs off even at the interval while frames are slow and captures on recovery',async()=>{
+  const {queue,source,store}=setup();
+  source.deferBackground=true;
+  for(let i=0;i<24;i++)queue.note([]);
+  await vi.advanceTimersByTimeAsync(310);
+  expect(store).not.toHaveBeenCalled();
+  source.deferBackground=false;
+  await vi.advanceTimersByTimeAsync(310);
+  expect(store).toHaveBeenCalledTimes(1);
+  expect(queue.diagnostics.opsSinceLast).toBe(0);
+});
+it('drops the optional delta list and reseeds after an extended burst',async()=>{
+  const {queue,source}=setup();
+  await queue.capture();
+  const op={kind:'brush.stroke'} as import('@illustro/core').SemanticOperation;
+  source.deferBackground=true;
+  for(let i=0;i<120;i++)queue.note([op]);
+  expect(queue.diagnostics.fullSeedPending).toBe(true);
+  await vi.advanceTimersByTimeAsync(320);
+  expect(source.captureProjectionDelta).toHaveBeenCalledTimes(1);
+  source.deferBackground=false;
+  await vi.advanceTimersByTimeAsync(320);
+  expect(source.captureProjectionDelta).toHaveBeenLastCalledWith('r',undefined,'r');
+  expect(queue.diagnostics.opsSinceLast).toBe(0);
+});

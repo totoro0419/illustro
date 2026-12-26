@@ -36,6 +36,16 @@ test('live replacement copies only touched cells, with the GL row origin and cli
  const packed=captureTilePages(backend,keys);
  assert.equal(packed.length,1);
  assert.equal(packed[0].bitmap.width,ATLAS_SIZE);
+ assert.equal(packed[0].bitmap.height,128);
+ for(const count of [1,4,5,8,9,12,13,16,17,31]){
+  const cells=Array.from({length:count},(_,i)=>i+',1');
+  const pages=captureTilePages(backend,cells);
+  assert.equal(pages.length,Math.ceil(count/16));
+  for(const {tiles,bitmap} of pages){
+   assert.equal(bitmap.height,Math.ceil(tiles.length/4)*128);
+   assert.ok(tiles.every(t=>t.sy+t.h<=bitmap.height&&t.sx+t.w<=bitmap.width));
+  }
+ }
  assert.deepEqual(packed[0].tiles.map(({sx,sy})=>[sx,sy]),[[0,0],[128,0],[256,0]]);
  backend.liveTarget={t:{},x:2976,y:0};copies.length=0;
  captureTilePages(backend,['31,31'],true);

@@ -30,7 +30,7 @@ export function projectionSchedule(ports:Ports){
     timer=setTimeout(()=>{timer=undefined;void capture();},delay);
   }
   function requireFull(dropBase=false){
-    full=true;seedRequest++;
+    full=true;operations=[];seedRequest++;
     if(dropBase)revision=undefined;
   }
   function reset(){
@@ -38,17 +38,24 @@ export function projectionSchedule(ports:Ports){
   }
   function note(batch:readonly SemanticOperation[]){
     if(batch.some(op=>op.kind==='layer.snapshot'&&op.parameters.replacesRaster))requireFull();
-    operations.push(...batch);count+=Math.max(1,batch.length);
+    // The optional checkpoint must not retain a growing list of brush
+    // paths while the journal continues normally under sustained load.
+    if(!full&&operations.length+batch.length>operationInterval*4)requireFull();
+    if(!full)operations.push(...batch);
+    count+=Math.max(1,batch.length);
     schedule(count>=operationInterval?(ports.source()?.hasPendingStrokes?300:0):idleMs);
   }
   async function capture(){
     const source=ports.source();
     if(!source)return;
     if(busy||ports.blocked()||source.interacting){schedule();return;}
-    if(ports.editing()&&(source.hasPendingStrokes||source.deferBackground&&count<operationInterval)){schedule(300);return;}
+    if(ports.editing()&&(source.hasPendingStrokes||source.deferBackground)){schedule(300);return;}
     const id=ports.head();
-    if(revision===id&&!full&&!operations.length)return;
-    const epoch=generation,seed=seedRequest,batch=operations.slice();
+    // Revision IDs name immutable content. An Undo/Redo loop can return
+    // exactly to the verified checkpoint. Its intermediate dirty areas no
+    // longer need GPU readback. A full reseed always overrides this shortcut.
+    if(revision===id&&!full){operations=[];count=0;return;}
+    const epoch=generation,seed=seedRequest,batch=operations.slice(),startCount=count;
     const active=()=>epoch===generation&&ports.source()===source;
     busy=true;
     try{
@@ -59,7 +66,7 @@ export function projectionSchedule(ports:Ports){
       if(seed!==seedRequest)return;
       revision=id;
       if(ports.head()!==id){requireFull();return;}
-      operations.splice(0,batch.length);count=operations.length;full=false;last=Date.now();
+      operations.splice(0,batch.length);count-=startCount;full=false;last=Date.now();
       ports.stored(id);
     }catch(error){
       const message=error instanceof Error?error.message:String(error);

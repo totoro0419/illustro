@@ -156,9 +156,12 @@ export function captureTilePages(b,keys,mirror=false){
  // with a different underlying format can raise INVALID_OPERATION.
  const groups=mirror?batches.flat().map(t=>[{...t,sx:0,sy:0}]):batches;
  for(const tiles of groups){
-  const {x,y,w,h}=tiles[0],width=mirror?w:ATLAS_SIZE,height=mirror?h:ATLAS_SIZE;
+  const {x,y,w,h}=tiles[0],width=mirror?w:ATLAS_SIZE;
+  // Every consumer addresses (sx,sy,w,h) from the top. Keep the row pitch
+  // stable but send no unused rows for the common short stroke / small Undo.
+  const height=mirror?h:tiles.at(-1).sy+TILE;
   // transferToImageBitmap replaces the canvas bitmap. Always acquire and
-  // populate a NEW full atlas, including transparent holes and edge padding.
+  // populate a NEW atlas, including transparent holes and edge padding.
   if(b.canvas.width!==width)b.canvas.width=width;if(b.canvas.height!==height)b.canvas.height=height;
   if(b.gl){const g=b.gl;
    b.tileCopy??=b.program(`#version 300 es
