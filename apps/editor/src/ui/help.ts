@@ -3,8 +3,8 @@ const KEY='illustro.c04.help.opened.v1';
 type HelpEntry=Readonly<{title:string;description:string;command:string}>;
 const entries:readonly HelpEntry[]=[
   {title:'作品を作る・開く',description:'新規キャンバスを作るか、作品ファイルを開きます。ホームからも操作できます。',command:'new'},
-  {title:'ブラシと消しゴムを使う',description:'左側の道具を選び、画面下でブラシの種類と太さを変えます。',command:'brushPage'},
-  {title:'色を選ぶ',description:'色相環・数値・色コードで色を選び、必要な色はパレットへ保存します。',command:'colorPage'},
+  {title:'ブラシと消しゴムを使う',description:'筆の見本を押して、近くに開く候補から選びます。太さは画面下で変えます。',command:'brushPage'},
+  {title:'色を選ぶ',description:'今の色を押し、色相を決めてから明るさと鮮やかさを選びます。「色の詳細」で色コードやパレットを使えます。',command:'colorPage'},
   {title:'レイヤーを編集する',description:'レイヤーの選択、順番、表示、合成などを管理します。',command:'layer'},
   {title:'元に戻す・やり直す',description:'戻す・やり直すの矢印で元に戻したり、やり直したりします。',command:'undo'},
   {title:'作品を保存する',description:'レイヤー情報を残す保存と、PNGなど1枚画像への書き出しは別です。',command:'save'},
@@ -39,6 +39,7 @@ export function installEditorHelp(){
       const visible=(item:HTMLElement|null)=>item?.getClientRects().length?item:null;
       const alternate:Record<string,string>={new:'fileActionsOpen',brushPage:'studioBrush',colorPage:'studioColor',layer:'studioLayerTarget',workspaceToggle:'studioSettings'};
       let node=visible(document.querySelector<HTMLElement>('[data-link="'+entry.command+'"]'))||visible(target())||visible(document.getElementById(alternate[entry.command]??''));
+      if(entry.command==='brushPage'||entry.command==='colorPage')node=visible(document.getElementById(alternate[entry.command]!))??node;
       if(entry.command==='new'||entry.command==='c04FocusToggle'){
         const parent=document.getElementById(entry.command==='new'?'fileActions':'viewActions');
         if(parent&&!parent.matches(':popover-open'))parent.showPopover();

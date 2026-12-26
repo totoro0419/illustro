@@ -1,5 +1,9 @@
 import {installSecondaryPages} from './progressive';
 import {installAdaptive} from './adaptive';
+import {bindChoices,quickButton,quickPicker} from './quickPicker';
+import {installQuickBrush,type QuickBrush} from './quickBrush';
+import {installQuickColor,type Picker} from './quickColor';
+import type {ForegroundColor} from '../color/model';
 import {icon,type IconName} from './icons';
 import type {ShellControl} from './shellBehavior';
 import './actionBar.css';
@@ -18,6 +22,7 @@ function button(label:string,glyph:IconName,run:()=>void){
 }
 export function installActionBar(shell:ShellControl,api:{
  run:(id:string)=>void;
+ brushes:QuickBrush;colors:ForegroundColor;hsvPicker:Picker;
  read:()=>{ready:boolean;name:string;target:string;parent:string;tool:string;brush:string;stroke:boolean;selected:boolean;fill:string|null;pending:boolean;areaReady?:boolean;redoArea?:boolean;straight?:boolean};
 }){
  document.body.classList.add('studio');
@@ -109,11 +114,15 @@ export function installActionBar(shell:ShellControl,api:{
  samples.querySelector('.color-detail-inner')!.prepend(button('配色を拾う','eyedropper',()=>{samples.close();api.run('trail');}));
  const pick=button('絵から層を選ぶ','pick',()=>api.run('pick'));pick.id='studioPick';
  const stroke=button('この一筆','editStroke',()=>api.run('stroke'));stroke.id='studioStroke';
- const color=button('色','color',()=>shell.openBox('colorBox'));
+ const color=button('色','color',()=>{});
  color.querySelector('svg')?.replaceWith(Object.assign(document.createElement('i'),{className:'current-color'}));
  const panels=button('パネル一覧','workspace',()=>el('workspaceToggle').click());panels.id='studioPanels';
  color.id='studioColor';
- objects.append(target,color,zoom,panels,search);
+ // Reserve the current colour before the return strip. A new swatch or
+ // a layer name changing length must not move the colour picker.
+ const inks=document.createElement('div');inks.id='studioInks';inks.append(color);
+ el('save').after(inks);
+ objects.append(target,zoom,panels,search);
  settings.before(objects);
  const utility=document.querySelector('.fixed-workspace-actions')!;
 
@@ -176,7 +185,14 @@ export function installActionBar(shell:ShellControl,api:{
  new MutationObserver(syncDockWidth).observe(dock,{attributes:true,attributeFilter:['class']});
  syncDockWidth();
  const controls=document.querySelector<HTMLElement>('.drawing-controls')!;
- const brush=button('ブラシ','brush',()=>shell.openBox('brushBox'));brush.id='studioBrush';
+ const brush=button('ブラシ','brush',()=>{});brush.id='studioBrush';
+ // On phones a floating sheet would intercept the next pen-down after
+ // picking a brush or color. Leave it in place if the choice was cancelled.
+ const returnToInk=()=>{
+   if(brush.parentElement?.id==='handBar'&&!dock.inert&&dock.classList.contains('open'))shell.close(false);
+ };
+ installQuickBrush(brush,{...api.brushes,choose:id=>{returnToInk();api.brushes.choose(id);}});
+ installQuickColor(color,api.colors,api.hsvPicker,()=>shell.openBox('colorBox'),returnToInk);
  const context=document.createElement('div');context.id='studioContext';
  controls.prepend(brush,stroke,context);
  const tabsPanel=el('rightDock').querySelector('.workspace-tabs')!;
@@ -200,10 +216,27 @@ export function installActionBar(shell:ShellControl,api:{
  combine.append(operations);
  const extra=document.createElement('div');extra.id='selectionOther';extra.popover='auto';extra.className='studioChoices';
  const more=button('その他','more',()=>{});
- more.popoverTargetElement=extra;
- extra.ontoggle=()=>{more.ariaExpanded=String(extra.matches(':popover-open'));};
- const methods=button('選択方法','selection',()=>api.run('selectionOptions'));
+ extra.ariaLabel='選択範囲の操作';
+ const methods=button('選択方法','selection',()=>{});
  methods.id='selectionMethod';
+ const shapes=quickPicker('quickSelection','選択方法');
+ const shapeList=document.createElement('div');shapeList.className='quick-shapes';
+ const shapeDetails=quickButton('選択の設定','tune');
+ shapeDetails.onclick=()=>{shapes.hidePopover();api.run('selectionOptions');};
+ shapes.append(shapeList,shapeDetails);
+ bindChoices(methods,shapes,284,()=>{
+   // Keep one owner of selection state and pending magnetic/polygon jobs.
+   const sources=document.querySelectorAll<HTMLButtonElement>('.selection-shapes [data-select-shape]');
+   shapeList.replaceChildren(...[...sources].map(source=>{
+     const item=source.cloneNode(true) as HTMLButtonElement;
+     item.removeAttribute('data-select-shape');
+     item.onclick=()=>{
+       shapes.hidePopover();source.click();
+       if(['polygon','magnetic'].includes(source.dataset.selectShape!))api.run('selectionOptions');
+     };
+     return item;
+   }));
+ });
  const everything=button('すべて選ぶ','selectRectangle',()=>api.run('all'));
  everything.id='quickSelectAll';
  const mainSelection=[['移動・変形','transform','transform'],['複製','duplicate','duplicateSelection'],['反転','invert','invert']] as const;
@@ -217,7 +250,7 @@ export function installActionBar(shell:ShellControl,api:{
    const b=button(name,glyph,()=>{extra.hidePopover();api.run(id);});b.dataset.command=id;extra.append(b);
  }
  const fillChoices=document.createElement('div');fillChoices.id='fillChoices';fillChoices.className='studioChoices';fillChoices.popover='auto';
- const fillMode=button('自動','smartFill',()=>{});fillMode.popoverTargetElement=fillChoices;fillMode.id='fillMode';
+ const fillMode=button('自動','smartFill',()=>{});fillChoices.ariaLabel='塗り方';fillMode.id='fillMode';
  const fillModes=barItems.smartFill!.slice(0,5);
  for(const [i,[name,glyph,id]] of fillModes.entries()){
    const b=button(name,glyph,()=>{fillChoices.hidePopover();api.run(id);});b.dataset.command=id;
@@ -226,14 +259,10 @@ export function installActionBar(shell:ShellControl,api:{
    fillChoices.append(b);
  }
  document.body.append(extra,fillChoices);
- for(const [trigger,menu] of [[more,extra],[fillMode,fillChoices]] as const){
-   menu.addEventListener('beforetoggle',()=>{
-     const r=trigger.getBoundingClientRect();
-     menu.style.left=Math.max(8,Math.min(innerWidth-242,r.right-180))+'px';
-     menu.style.top=r.top<innerHeight/2?r.bottom+'px':'auto';
-     menu.style.bottom=r.top>=innerHeight/2?innerHeight-r.top+'px':'auto';
-   });
- }
+ const fillSettings=button('塗りの設定','tune',()=>{fillChoices.hidePopover();api.run('detail');});
+ fillChoices.append(fillSettings);
+ bindChoices(more,extra,234);
+ bindChoices(fillMode,fillChoices,234);
  const redoArea=button('選択をやり直す','redo',()=>api.run('redoSelection'));
  shelf.append(methods,everything,commands,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
  // A dedicated selection/transform session already owns the parameter strip.
@@ -269,11 +298,12 @@ export function installActionBar(shell:ShellControl,api:{
    const visible=s.ready&&(s.selected||transforming||!!s.redoArea||tool==='selection');
    methods.hidden=everything.hidden=tool!=='selection'||s.selected;
    if(!s.selected)extra.hidePopover();
+   if(methods.hidden)shapes.hidePopover();
    if(tool!=='smartFill')fillChoices.hidePopover();
    for(const b of extra.querySelectorAll<HTMLButtonElement>('[data-command=shade],[data-command=light],[data-command=pour]'))b.hidden=!s.areaReady;
    const mode=fillChoices.querySelector<HTMLButtonElement>('[data-command="'+(s.fill??'auto')+'"]');
    if(mode&&fillMode.innerHTML!==mode.innerHTML){fillMode.innerHTML=mode.innerHTML;fillMode.ariaLabel=fillMode.title='塗り方 '+mode.textContent;}
-   for(const b of fillChoices.querySelectorAll('button'))b.ariaPressed=String(b===mode);
+   for(const b of fillChoices.querySelectorAll<HTMLButtonElement>('[data-command]'))b.ariaPressed=String(b===mode);
 
    commands.hidden=!s.selected;
    clear.hidden=!s.selected&&!transforming&&tool!=='selection';

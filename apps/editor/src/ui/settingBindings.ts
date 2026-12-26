@@ -59,9 +59,13 @@ export function installSettingBindings(){
    const r=field.getBoundingClientRect(),v=window.visualViewport;
    const left=(v?.offsetLeft??0)+6,top=(v?.offsetTop??0)+6,right=left+(v?.width??innerWidth)-12,bottom=top+(v?.height??innerHeight)-12;
    const w=pad.offsetWidth,h=pad.offsetHeight;
-   pad.style.left=Math.max(left,Math.min(right-w,r.right-w))+'px';
    const below=r.bottom+5,above=r.top-h-5;
-   pad.style.top=Math.max(top,Math.min(bottom-h,below+h<=bottom?below:above))+'px';
+   // Beside a value in a short viewport, keep the active field visible.
+   const side=above<top&&below+h>bottom&&(r.left-5-w>=left||r.right+5+w<=right);
+   const x=side?(r.left-5-w>=left?r.left-5-w:r.right+5):r.right-w;
+   const y=side?r.top+(r.height-h)/2:below+h<=bottom?below:above;
+   pad.style.left=Math.max(left,Math.min(right-w,x))+'px';
+   pad.style.top=Math.max(top,Math.min(bottom-h,y))+'px';
  }
  function close(commit:boolean){
    if(!field||closing)return;
@@ -151,8 +155,11 @@ export function installSettingBindings(){
  }
  document.addEventListener('pointerdown',e=>{
    if(field&&e.target instanceof Node&&!pad.contains(e.target)&&e.target!==field){
+     const changed=draft!==field.value;
      close(false);
-     if(e.target instanceof Element&&e.target.closest('#canvasArea')){e.preventDefault();e.stopImmediatePropagation();return;}
+     // Protect an unfinished number. An untouched field need not swallow
+     // the first line or a tap on another action in the canvas strip.
+     if(changed&&e.target instanceof Element&&e.target.closest('.surface')){e.preventDefault();e.stopImmediatePropagation();return;}
    }
    const f=number(e.target);if(!f||drag||!e.isPrimary||e.button)return;
    e.preventDefault();prepare(f);remember(f);

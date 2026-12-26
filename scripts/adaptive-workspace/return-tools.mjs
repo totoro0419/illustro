@@ -33,6 +33,7 @@ try{
  await p.waitForFunction(id=>document.querySelector('#canvas').dataset.selectedLayerId!==id,first);
  await click('sheetClose');const second=await layer();assert(second);
  await click('studioColor');
+ if(await p.isVisible('#quickColorPanel'))await click('quickColorPanel');
  await p.fill('#colorHex','#000000');await p.locator('#colorHex').press('Enter');await p.locator('#colorHex').blur();
  const ramp=()=>p.locator('#colorSlider0').evaluate(el=>el.style.getPropertyValue('--channel-ramp'));
  const guide=await ramp();assert(guide.includes('#ff0')&&guide.includes('#00f'));

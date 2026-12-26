@@ -119,6 +119,7 @@ try{
   await edit(()=>click('#undo'));assert.deepEqual(await pixels(),drawing);
   await click('#paint');
   await click('#studioBrush');
+  if(await page.isVisible('#quickBrushManage'))await click('#quickBrushManage');
   await screen('brush',['.brush-detail-open']);
   await click('[data-brush-id=foundation-round-pen]:visible');
   await click('#studioLayerTarget');

@@ -78,6 +78,7 @@ try{
  const repeat=[];
  if(process.env.REPEAT_FILL==='1')for(const color of ['#C3747E','#306A96']){
    if(!await p.isVisible('#colorHex'))await click('studioColor');
+   if(await p.isVisible('#quickColorPanel'))await click('quickColorPanel');
    await p.fill('#colorHex',color);await p.locator('#colorHex').press('Enter');await p.locator('#colorHex').blur();
    repeat.push(await edit(()=>p.mouse.click(x+100,y+120),'pointerdown'));
  }

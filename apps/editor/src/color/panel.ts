@@ -84,7 +84,7 @@ export function installColorPanel(state:ForegroundColor,options:{fillOpacity?:()
  let model='HSV' as 'HSV'|'HSL'|'RGB',hueMemory=rgbToHsv(state.current).h;
  // Black RGB cannot encode the selected saturation. Preserve the SV marker
  // coordinate separately when Value reaches zero.
- let saturationMemory=rgbToHsv(state.current).s,orbitStartSaturation=saturationMemory;
+ let saturationMemory=rgbToHsv(state.current).s,orbitStartSaturation=saturationMemory,orbitStartHue=hueMemory;
  const current=id<HTMLElement>('colorCurrent'),code=id<HTMLOutputElement>('colorCode'),name=id<HTMLElement>('colorName'),
 hexField=id<HTMLInputElement>('colorHex'),
   notice=id<HTMLElement>('colorActionNotice'),
@@ -110,13 +110,14 @@ hexField=id<HTMLInputElement>('colorHex'),
  showColor.title=showColor.ariaLabel='色相環';showColor.innerHTML='<svg viewBox="0 0 24 24" class="ui-icon" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="4" fill="none"/></svg>';
  showPalette.title=showPalette.ariaLabel='パレット';showPalette.innerHTML=icon('color');
  const orbitPicker=id<HTMLElement>('colorOrbitPicker');
- const orbit=installOrbitPicker(orbitPicker,{
+ const hsvPicker={
   getHue:()=>hueMemory,
   getSv:()=>{const c=rgbToHsv(state.current);return {s:c.v<=1e-7?saturationMemory:c.s,v:c.v};},
-  onPreview:(h,s,v)=>{hueMemory=h;saturationMemory=clamp(s);state.preview(hsvToRgb(h,s,v));},
-  begin:()=>{orbitStartSaturation=saturationMemory;state.begin();},
-   commit:()=>state.commit(),cancel:()=>{saturationMemory=orbitStartSaturation;state.cancel();},
- });
+  onPreview:(h:number,s:number,v:number)=>{hueMemory=h;saturationMemory=clamp(s);state.preview(hsvToRgb(h,s,v));},
+  begin:()=>{orbitStartHue=hueMemory;orbitStartSaturation=saturationMemory;state.begin();},
+  commit:()=>state.commit(),cancel:()=>{hueMemory=orbitStartHue;saturationMemory=orbitStartSaturation;state.cancel();},
+ };
+ const orbit=installOrbitPicker(orbitPicker,hsvPicker);
  let channelEditing=false,editingHex=false;
  const selectScreen=(next:'color'|'palette',focus=false)=>{
   colorScreen.hidden=next!=='color';paletteScreen.hidden=next!=='palette';
@@ -514,5 +515,5 @@ hexField=id<HTMLInputElement>('colorHex'),
  window.addEventListener('illustro:language-change',reflect);
  renderChannels();reflect();renderCollections();
  const abandonGamut=installGamutPicker(advanced.body,state);
- return {reflect,destroy:()=>{window.removeEventListener('illustro:language-change',reflect);unsubscribe();abandonGamut();orbit.destroy();harmony.destroy();},showTab:(n:number)=>{selectScreen(n>=2?'palette':'color');if(n===1)selectModel('RGB');}};
+ return {reflect,hsvPicker,destroy:()=>{window.removeEventListener('illustro:language-change',reflect);unsubscribe();abandonGamut();orbit.destroy();harmony.destroy();},showTab:(n:number)=>{selectScreen(n>=2?'palette':'color');if(n===1)selectModel('RGB');}};
 }

@@ -16,6 +16,7 @@ try{
   await click('#ihStart');await click('#ihNewCreate');
   await page.waitForFunction(()=>!document.querySelector('#app').inert&&!document.querySelector('#save').disabled);
   if(!await list.isVisible())await click('#studioBrush');
+  if(await page.isVisible('#quickBrushManage'))await click('#quickBrushManage');
   await click('.presetFilters button:nth-child(4)');await click('.studioCategories [data-group=all]');
   const total=await rows.count();assert.equal(total,150);
   await page.waitForFunction(()=>!document.querySelector('.brush-catalog [data-brush-id] .brush-catalog-sample').hasAttribute('data-preview-pending'));

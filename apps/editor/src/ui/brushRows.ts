@@ -20,7 +20,7 @@ function renderPreview(preset:FoundationPreset){
 
 // The sheet is already preloaded. Allocate a drawing context only near the viewport.
 // Custom brushes and missing sheet entries are rendered in idle time.
-function previewQueue(catalog:HTMLElement){
+export function previewQueue(catalog:HTMLElement){
   const waiting=new Map<HTMLCanvasElement,FoundationPreset>();
   const presets=new WeakMap<HTMLCanvasElement,FoundationPreset>();
   let idle=0;

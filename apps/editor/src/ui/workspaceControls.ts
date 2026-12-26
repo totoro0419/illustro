@@ -257,6 +257,7 @@ function bindSelect(select: HTMLSelectElement) {
 let nextRange = 0;
 
 function bindRange(range: HTMLInputElement) {
+  if (range.dataset.workspaceNative !== undefined) return;
   const parent = range.parentElement;
   if (!parent || parent.querySelectorAll('input[type=range]').length !== 1) return;
 

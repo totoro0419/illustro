@@ -1,0 +1,62 @@
+body.studio #app>.quick-picker:popover-open{
+  position:fixed;inset:auto;margin:0;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;
+  padding:0;background:var(--a-surface);color:var(--a-text);border:1px solid var(--a-border);
+  border-radius:7px;box-shadow:0 5px 20px #101b3820;
+  font:500 13px/1.3 var(--a-ui-font);touch-action:manipulation
+}
+body.studio #app>.quick-picker button{
+  display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:0;
+  background:none;border:0;box-shadow:none;color:var(--a-text);margin:0;padding:4px 9px;
+  border-radius:0;font:inherit;white-space:normal;touch-action:manipulation
+}
+body.studio #app>.quick-picker svg{width:20px;height:20px;flex:none}
+body.studio #app>.quick-picker :focus-visible{outline:2px solid var(--a-focus);outline-offset:-3px}
+html[data-ui-input=hover] body.studio #app>.quick-picker button:hover,
+body.studio #app>.quick-picker button:active{background:var(--a-rail);color:var(--a-focus)}
+body.studio #app>.quick-picker button[aria-pressed=true]{
+  background:var(--a-accent-soft);color:var(--a-focus);font-weight:650;box-shadow:inset 3px 0 var(--a-accent)
+}
+body.studio #app .quick-bar{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--a-border);padding-inline:6px}
+body.studio #app .quick-bar button{min-width:42px;flex:1;padding:4px 5px}
+body.studio #app .quick-bar button[aria-pressed=true]{box-shadow:inset 0 -3px var(--a-accent);background:none}
+body.studio #app .quick-bar #quickBrushSettings{border-left:1px solid var(--a-border)}
+body.studio #app>#quickBrush:popover-open{display:flex;flex-direction:column;overflow:hidden}
+body.studio #app .quick-brush-list,body.studio #app .quick-shapes{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto;max-height:288px;
+  overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin
+}
+body.studio #app .quick-brush-list>span{grid-column:span 2;text-align:center;padding:24px 6px;color:var(--a-subtle)}
+body.studio #app .quick-brush-list button{justify-content:flex-start;text-align:left;min-height:48px;padding:4px 8px}
+body.studio #app .quick-brush-list button span:first-child{width:43%;flex:none}
+body.studio #app .quick-brush-list button span+span{overflow-wrap:anywhere}
+body.studio #app .quick-brush-list canvas{
+  display:block;width:100%;min-height:0;height:auto;aspect-ratio:116/36;object-fit:contain;
+  background:transparent;touch-action:pan-y
+}
+@media (prefers-color-scheme:dark){
+  body.studio #app .quick-brush-list canvas{filter:invert(1) hue-rotate(180deg)}
+}
+body.studio #app .quick-brush-list [data-preview-pending] canvas{visibility:hidden}
+body.studio #app .quick-shapes button{justify-content:flex-start;text-align:left}
+body.studio #app>#quickColor:popover-open{padding:0 12px 10px}
+body.studio #app>#quickColor .quick-bar{border:none;padding:0;gap:8px}
+body.studio #quickColor .quick-bar i{width:24px;height:24px;outline:1px solid #8886;border-radius:50%}
+body.studio #quickColor .quick-bar output{color:inherit;font:600 14px/1.3 var(--a-ui-font);font-variant-numeric:tabular-nums}
+body.studio #app #quickColor .quick-bar button{flex:none;margin-left:auto}
+body.studio #app #quickColor input[type=range]{width:100%;height:36px;display:block;padding:0;margin:0 0 6px;appearance:none;touch-action:none;background:transparent}
+body.studio #app #quickColor input::-webkit-slider-runnable-track{height:10px;border-radius:5px;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+body.studio #app #quickColor input::-webkit-slider-thumb{width:20px;height:20px;margin-top:-5px}
+body.studio #app #quickColor input::-moz-range-thumb{width:20px;height:20px}
+body.studio #app #quickColor input::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+body.studio #quickColor .quick-sv{
+  height:clamp(98px,100dvh - 168px,166px);cursor:crosshair;touch-action:none;position:relative;
+  background:linear-gradient(transparent,#000),linear-gradient(to right,#fff,var(--pure));outline:1px solid #80808055
+}
+body.studio #quickColor .quick-sv i{
+  display:block;position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:15px;height:15px;
+  border:2px solid white;box-shadow:0 0 0 1px #0009;pointer-events:none
+}
+body.studio #quickColor .quick-swatches:not(:empty){display:grid;grid-template-columns:repeat(6,1fr);margin-top:8px}
+body.studio #app #quickColor .quick-swatches button::before{
+  content:'';width:30px;height:30px;background:var(--swatch);border:1px solid #80808066;border-radius:3px
+}

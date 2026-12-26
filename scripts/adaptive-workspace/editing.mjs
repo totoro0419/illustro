@@ -81,6 +81,7 @@ export async function exerciseEditing({page,click,attr,edit,drag,pixels,x,y}){
   await click('#paint');
   for(const [i,id] of ['wet-01','wet-14','illustro-fine-lock-v1'].entries()){
     if(!await page.isVisible('[data-brush-id]:visible >> nth=0'))await click('#studioBrush');
+    if(await page.isVisible('#quickBrushManage'))await click('#quickBrushManage');
     if(await page.locator('#brushGroup').inputValue()!=='all'){
       await button('分類').click();await click('[data-group=all]:visible');
     }

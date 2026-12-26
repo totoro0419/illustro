@@ -462,7 +462,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   ] as const){
     const button=asButton(label,()=>{if(tool!==name)arm(name);});
     const pictogram=document.createElement('span');pictogram.innerHTML=icon(glyph);
-    button.prepend(pictogram);
+    button.prepend(pictogram);button.dataset.selectShape=name;
     shapeButtons.set(name,button);tools.append(button);
   }
   const undoPoint=asButton('直前の点を戻す',()=>{
@@ -692,7 +692,18 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   function refresh(){
     modes.hidden=!active;
     const method=document.querySelector('#selectionMethod span');
-    if(method)method.textContent=(tool&&shapeButtons.get(tool)?.textContent)||'選択方法';
+    if(method){
+      const activeButton=tool&&shapeButtons.get(tool);
+      const activeLabel=activeButton?.textContent||'選択方法';
+      const trigger=method.parentElement!;
+      if(trigger.dataset.shape!==(tool??'')){
+        trigger.dataset.shape=tool??'';
+        const glyph=(activeButton||shapeButtons.get('autoShape'))?.querySelector('svg');
+        if(glyph)trigger.querySelector('svg')?.replaceWith(glyph.cloneNode(true));
+        method.textContent=tool==='magnetic'?'輪郭吸着':activeLabel;
+        trigger.ariaLabel=trigger.title=activeLabel==='選択方法'?activeLabel:'選択方法 '+activeLabel;
+      }
+    }
     for(const [name,button] of shapeButtons){button.setAttribute('aria-pressed',String(tool===name));}
     autoColor.setAttribute('aria-pressed',String(tool==='autoColor'));
     autoBrightness.setAttribute('aria-pressed',String(tool==='autoBrightness'));

@@ -69,6 +69,7 @@ try{
   }
   await page.setViewportSize({width:390,height:844});
   await click('#studioBrush');
+  if(await page.isVisible('#quickBrushManage'))await click('#quickBrushManage');
   await find('.presetStar').nth(1).tap();
   assert(await page.isVisible('#rightDock.open'));
   const row=find('.brush-catalog [data-brush-id=foundation-round-pen]');
@@ -80,6 +81,7 @@ try{
   await page.mouse.move(180,350);await page.mouse.down();await page.mouse.move(222,410,{steps:6});await page.mouse.up();
   await page.waitForFunction(before=>document.querySelector('#canvas').dataset.revisionId!==before,before);
   await click('#studioBrush');
+  if(await page.isVisible('#quickBrushManage'))await click('#quickBrushManage');
   await row.tap();
   await page.waitForSelector('#rightDock.with-workspace-details');
   assert.deepEqual(errors,[]);

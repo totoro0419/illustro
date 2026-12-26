@@ -80,13 +80,11 @@ export function installAdaptive(shell:ShellControl){
      shell.close(false);e.preventDefault();e.stopImmediatePropagation();
    }
  },true);
- for(const [id,panel] of [['studioLayerTarget','layers'],['studioBrush','brushBox'],['studioColor','colorBox']] as const){
-   get(id).addEventListener('click',e=>{
-     if(dock.classList.contains('open')&&dock.dataset.panel===panel){
-       e.stopImmediatePropagation();shell.close(false);
-     }
-   },true);
- }
+ get('studioLayerTarget').addEventListener('click',e=>{
+   if(!dock.inert&&dock.classList.contains('open')&&dock.dataset.panel==='layers'){
+     e.stopImmediatePropagation();shell.close(false);
+   }
+ },true);
  let start:number|null=null,dragged=false;
  const heights=new Map<string,boolean>();
  const applyHeight=(v:boolean)=>{dock.classList.toggle('tallSheet',v);grip.ariaExpanded=String(v);};
@@ -124,7 +122,7 @@ export function installAdaptive(shell:ShellControl){
    heading.textContent=label;
 
    const brush=get('studioBrush');
-   brush.title=brush.ariaLabel='ブラシ一覧・'+brush.textContent;
+   brush.title=brush.ariaLabel='ブラシを選択・'+brush.textContent;
    app.dataset.activeTool=tool;
    tools.dataset.tool=tool;
  };
