@@ -11,6 +11,29 @@ try{
   const page=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'reduce'}),errors=[];
   page.setDefaultTimeout(90000);
   page.on('pageerror',e=>errors.push(e.message));
+  const trace=process.env.INK_TRACE==='1';
+  if(trace)await page.addInitScript(()=>{
+    const mark=method=>{
+      const m=window.inkTiming;
+      if(!m)return;
+      const timing=m.messages??={};
+      timing[method]??=performance.now();
+    };
+    window.Worker=class extends Worker{
+      constructor(...args){
+        super(...args);
+        const post=this.postMessage.bind(this);
+        this.postMessage=(m,...rest)=>{
+          const method=m?.method??m?.type;
+          if(['begin','commit','protect','paintTiles','readTiles','restore'].includes(method))mark(method);
+          return post(m,...rest);
+        };
+        this.addEventListener('message',({data:m})=>{
+          if(['ink','painted','picture','commitReplies'].includes(m?.type))mark(m.type);
+        });
+      }
+    };
+  });
   await page.goto(url.href);
   const click=id=>page.locator('#'+id).evaluate(el=>el.click());
   const attr=key=>page.locator('#canvas').getAttribute('data-'+key);
@@ -76,12 +99,23 @@ try{
         await page.mouse.move(cx+length/2,cy+y+10+i*10,{steps});await page.mouse.up();
       }
     });
-    const timing=await page.evaluate(()=>{
+    const timing=await page.evaluate(trace=>{
       const m=window.inkTiming;
       delete window.inkTiming;
-      return {count:m.count,dragMs:Math.round(m.up-m.down),afterUpMs:Math.round(performance.now()-m.up),
-        maxFrameGapMs:Math.round(m.maxFrameGap),rejected:window.__illustroPerformance.read().handoff.rejected};
-    });
+      const now=performance.now(),p=window.__illustroPerformance.read();
+      const values={count:m.count,dragMs:Math.round(m.up-m.down),afterUpMs:Math.round(now-m.up),
+        maxFrameGapMs:Math.round(m.maxFrameGap),rejected:p.handoff.rejected};
+      if(trace&&m.count===1){
+        // Convert page marks to the absolute timestamps used in Worker
+        // submissions. Each row includes time relative to pen-up, CPU ms,
+        // jobs, commands, composited tiles and the inline completion flag.
+        const offset=performance.timeOrigin+m.up;
+        values.fromUp=Object.fromEntries(Object.entries(m.messages??{}).map(([k,t])=>[k,Math.round(t-m.up)]));
+        values.batches=p.publication.formal.filter(f=>f.at>=performance.timeOrigin+m.down)
+          .map(f=>[Math.round(f.at-offset),Math.round(f.cpuMs),f.jobs,f.commands,f.compositedTiles,f.composeFinal]);
+      }
+      return values;
+    },trace);
     console.log(await page.locator('#brush').inputValue(),timing);
     assert.equal(timing.count,n);assert.equal(timing.rejected,0);
     assert.equal((await diagnostics()).history.revisions-revs,n);

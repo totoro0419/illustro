@@ -43,7 +43,13 @@ try{
  const old=await p.getAttribute('#handSwapColor','data-hex');assert(old);
  await click('handSwapColor');assert.equal((await p.getAttribute('#handSwapColor','data-hex')).toLowerCase(),'#cb4477');
  await click('handSwapColor');assert.equal(await p.getAttribute('#handSwapColor','data-hex'),old);
- await check(320,568,7);await check(844,390,7);
+ await check(320,568,7);await check(844,390,8);
+ assert(!await p.isVisible('#paintReturn'));
+ await click('handSwapColor');assert.equal((await p.getAttribute('#handSwapColor','data-hex')).toLowerCase(),'#cb4477');
+ await click('handSwapColor');
+ await check(640,320,7);assert(await p.isVisible('#paintReturn'));
+ await p.setViewportSize({width:820,height:1180});await p.waitForTimeout(220);
+ assert(await p.locator('#studioLayerTarget span').evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=12));
  await p.setViewportSize({width:1280,height:800});await p.waitForTimeout(250);
  for(const id of [first,second]){
    await click('previousLayer');

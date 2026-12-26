@@ -889,7 +889,9 @@ class WebGlBackend {
   if(composeFinal){
    // Validate or grow before issuing the draws. A framebuffer query after
    // the last tile would drain the command stream we are trying to keep.
-   fitComposite(this,new Set(jobs.filter(j=>j.commit).map(j=>j.key)));
+   const keys=new Set(this.overlayDirty.get(jobs[0].id));
+   for(const job of jobs)if(job.commit)keys.add(job.key);
+   fitComposite(this,keys);
   }else if(!deferHistoryComposition(this,states,dirty)){if(this.sparsePreview)renderSparseGl(this,states,dirty,diagnostics);else referenceFeedbackGl.call(this,states,dirty,diagnostics,{parameters,pack,publishedCommands,livePrefixCommands,previewDirty,previewBatches,tileViewport,surfaceTileKey,emptyPreset});}
   diagnostics.presentationSubmitted=!this.presentationHeld&&this.presentCurrent();Object.assign(diagnostics,this.viewportCache.last);
   // Solid coverage only reads/writes slot0; only deposited brushes need ping-pong targets.
@@ -1101,8 +1103,12 @@ export function canComposeFinalInk(b,jobs,queue,ended,states){
  if(!jobs.length||jobs.length>16||states.length||!b.gl||!b.unified||!b.windowedComposite||
     b.presentationHeld||b.paintTiles?.size||b.dirtyConfirmed.size||b.pendingHistory?.length||
     b.deferredHistoryDirty||b.previewPressure||b.previewGpuPending||b.previews.size||
-    b.overlayDirty.size||b.overlayHoldIds.size!==1||ended.size!==1)return false;
+    b.overlayHoldIds.size!==1||ended.size!==1)return false;
  const id=jobs[0].id,last=jobs.at(-1),tail=queue.at(-1);
+ // Earlier submissions may already have committed hidden tiles of this
+ // same stroke. Include them in the bounded final unit, never a second ID.
+ if(b.overlayDirty.size&&(b.overlayDirty.size!==1||!b.overlayDirty.has(id)||
+    b.overlayDirty.get(id).size+jobs.length>16))return false;
  return last.commit&&tail?.commit&&tail.id===id&&tail.key===last.key&&ended.has(id)&&
   b.overlayHoldIds.has(id)&&b.independentPreviewIds.has(id)&&jobs.every(j=>j.id===id);
 }

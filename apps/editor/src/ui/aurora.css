@@ -294,7 +294,7 @@ body.canvas-viewport main#canvasArea>.surface>.illustro-viewport-scene>#canvas{
   .topbar,.rail { background:var(--a-surface); }
   .rail .tool-button,.rail #allFeatures { color:var(--a-text); }
   button:disabled,.topbar #save:disabled { background-color:var(--a-surface-soft); }
-  :is(#app,#ihNewDialog) :is(input:not([type=color]),textarea,select,.workspace-choice) {
+  :is(#app,#ihNewDialog) :is(input:not([type=color],[type=range]),textarea,select,.workspace-choice) {
     color:var(--a-text);background-color:var(--a-surface);border-color:var(--a-border-strong);
   }
   #ihNewDialog,.ih-start-choices button,#ihNewDialog .ih-quiet-button {

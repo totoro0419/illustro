@@ -11,7 +11,7 @@ body #app .locationHint{outline:3px solid #c93847!important;outline-offset:-3px}
 }
 .toolHeading,body.studio #app #toolShelf.standardOrder>#move,body.studio #app #studioDismiss,body.studio #app #rightDock.open:not(.dock-collapsed) #close,body.studio #app #rightDock #dockCompactToggle{display:none!important}
 body.studio #app #toolShelf.revealed .toolHeading{display:block!important;grid-column:1/-1;padding:2px 14px;font-size:13px}
-body.studio #app #handTools i{border:5px solid transparent;border-top-color:currentColor;bottom:5%;right:7%}
+body.studio #app #handTools i{border:4px solid transparent;border-top-color:var(--a-subtle);bottom:-2px;right:1px}
 body.studio #app #handBar button[aria-expanded=true]{box-shadow:inset 0 -2px var(--a-accent)}
 body.studio #app #toolShelf.revealed button[aria-pressed=true],.studio-corner-preview button[aria-pressed=true]{background:var(--a-accent-soft);color:var(--a-focus)}
 body.studio #app #toolShelf.revealed button[hidden],body.studio #app #toolShelf.revealed.standardOrder>#move{display:none!important}

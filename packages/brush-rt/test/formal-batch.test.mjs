@@ -35,6 +35,10 @@ test('only the final full tile boundary of one independently covered stroke comp
  const ok=(jobs=queue,changes={},ended=held,states=[])=>canComposeFinalInk({...b,...changes},jobs,queue,ended,states);
  assert.equal(ok(),true);
  assert.equal(ok(queue.slice(-1)),true);
+ const carry={overlayDirty:new Map([[7,new Set(['0,0'])]])};
+ assert.equal(ok(queue.slice(-1),carry),true);
+ assert.equal(ok(queue.slice(0,3),carry),false);
+ assert.equal(ok(queue.slice(-1),{overlayDirty:new Map([[7,new Set(Array.from({length:16},(_,i)=>i+',0'))]])}),false);
  for(let i=0;i<queue.length;i++)assert.equal(ok(queue.slice(0,i)),false);
  assert.equal(ok([{id:5,key:'0,0',commit:true},...queue]),false);
  assert.equal(ok(queue,{},new Set([7,8])),false);
@@ -42,7 +46,7 @@ test('only the final full tile boundary of one independently covered stroke comp
  for(const changes of [{presentationHeld:true},{previewGpuPending:true},{previewPressure:true},{unified:false},
    {overlayHoldIds:new Set([8])},{independentPreviewIds:new Set()},{windowedComposite:false},
    {previews:new Map([[9,{}]])},{paintTiles:new Map([['0,0',{}]])},{dirtyConfirmed:new Set(['1,0'])},
-   {overlayDirty:new Map([[7,new Set(['0,0'])]])},{pendingHistory:[1]},{deferredHistoryDirty:new Set()}])
+   {overlayDirty:new Map([[8,new Set(['0,0'])]])},{pendingHistory:[1]},{deferredHistoryDirty:new Set()}])
    assert.equal(ok(queue,changes),false);
 });
 

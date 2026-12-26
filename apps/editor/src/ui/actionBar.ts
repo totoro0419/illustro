@@ -276,11 +276,41 @@ export function installActionBar(shell:ShellControl,api:{
  fullBar.addEventListener('change',placeSelection);
  installSecondaryPages();
  const adapt=installAdaptive(shell);
- let previous='',drawingSource='';
+ // Undo, Redo and fill completion often change only the availability of
+ // actions. Do not invalidate the whole toolbar or recreate phone icons.
+ const reflectFill=(area:boolean,pending:boolean)=>{
+   let reveal=false;
+   for(const b of context.querySelectorAll<HTMLButtonElement>('[data-command]')){
+     const id=b.dataset.command;
+     const confirm=id==='commitFill'||id==='cancelFill';
+     if(!confirm&&id!=='mask'&&id!=='moveFill')continue;
+     const hidden=confirm?!pending:!area;
+     if(b.hidden===hidden)continue;
+     if(confirm&&pending)reveal=true;
+     b.hidden=hidden;
+   }
+   if(reveal)controls.scrollLeft=0;
+ };
+ const areaLinks=extra.querySelectorAll<HTMLButtonElement>('[data-command=shade],[data-command=light],[data-command=pour]');
+ let previous='',drawingSource='',lastArea:boolean|undefined,lastPending:boolean|undefined;
  const render=()=>{
-   const s=api.read();
+   const {stroke:hasStroke,areaReady,pending,...s}=api.read();
+   if(stroke.hidden !== !hasStroke)stroke.hidden=!hasStroke;
+   const area=!!areaReady;
+   const changedArea=lastArea!==area;
+   if(changedArea){
+     for(const b of areaLinks)if(b.hidden !== !area)b.hidden=!area;
+     lastArea=area;
+   }
+   const changedPending=lastPending!==pending;
+   lastPending=pending;
+   const key=JSON.stringify(s),same=previous===key;
+   if(same){
+     if(s.tool==='smartFill'&&(changedArea||changedPending))reflectFill(area,pending);
+     return;
+   }
+   previous=key;
    const tool=['move','transform'].includes(s.tool)?'adjust':['text','vector','gradient'].includes(s.tool)?'shapes':s.tool;
-   const key=JSON.stringify(s);if(previous===key)return;previous=key;
    if(title.textContent!==s.name)title.textContent=s.name;
    const layerName=target.querySelector('span')!;
    if(layerName.textContent!==s.target)layerName.textContent=s.target;
@@ -292,7 +322,7 @@ export function installActionBar(shell:ShellControl,api:{
    }
    const brushName=brush.querySelector('span')!;
    if(brushName.textContent!==s.brush)brushName.textContent=s.brush;
-   pick.disabled=effects.disabled=!s.ready;stroke.hidden=!s.stroke;
+   pick.disabled=effects.disabled=!s.ready;
    effects.ariaPressed=String(s.tool==='adjust');
    const transforming=s.tool==='move'||s.tool==='transform';
    const visible=s.ready&&(s.selected||transforming||!!s.redoArea||tool==='selection');
@@ -300,7 +330,6 @@ export function installActionBar(shell:ShellControl,api:{
    if(!s.selected)extra.hidePopover();
    if(methods.hidden)shapes.hidePopover();
    if(tool!=='smartFill')fillChoices.hidePopover();
-   for(const b of extra.querySelectorAll<HTMLButtonElement>('[data-command=shade],[data-command=light],[data-command=pour]'))b.hidden=!s.areaReady;
    const mode=fillChoices.querySelector<HTMLButtonElement>('[data-command="'+(s.fill??'auto')+'"]');
    if(mode&&fillMode.innerHTML!==mode.innerHTML){fillMode.innerHTML=mode.innerHTML;fillMode.ariaLabel=fillMode.title='塗り方 '+mode.textContent;}
    for(const b of fillChoices.querySelectorAll<HTMLButtonElement>('[data-command]'))b.ariaPressed=String(b===mode);
@@ -333,17 +362,7 @@ export function installActionBar(shell:ShellControl,api:{
      controls.scrollLeft=0;
    }
    context.querySelector('[data-command=straight]')?.setAttribute('aria-pressed',String(!!s.straight));
-   if(tool==='smartFill'){
-     for(const b of context.querySelectorAll<HTMLButtonElement>('button')){
-       const id=b.dataset.command!;
-       if(['mask','moveFill','shade','light','pour'].includes(id))b.hidden=!s.areaReady;
-       if(['single','loop','cross','auto','lasso'].includes(id))b.ariaPressed=String(id===s.fill);
-       if(id==='commitFill'||id==='cancelFill'){
-         if(b.hidden&&s.pending)controls.scrollLeft=0;
-         b.hidden=!s.pending;
-       }
-     }
-   }
+   if(tool==='smartFill')reflectFill(area,pending);
    adapt(s.tool);
  };
 

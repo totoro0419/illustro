@@ -332,10 +332,10 @@ body.studio.workspace-sheet.workspace-left-handed:not(.illustro-focus-mode) #app
  body.studio:not(.illustro-focus-mode){--top:48px}
  body.studio #app .topbar{padding-inline:3px;gap:1px}
  body.studio #app .topbar #fileActionsOpen{min-width:50px;max-width:108px;flex:1 1 90px}
- body.studio #app .topbar #studioTarget{flex:0 1 auto;gap:1px}
+ body.studio #app .topbar #studioTarget{gap:1px}
  body.studio #app .topbar #studioTarget button{min-width:32px;padding-inline:3px;min-height:40px}
- body.studio #app .topbar #studioTarget #studioLayerTarget{max-width:86px;min-width:30px}
- body.studio #app .topbar #studioTarget #studioLayerTarget span{font-size:10px}
+ body.studio #app .topbar #studioTarget #studioLayerTarget{max-width:160px;min-width:36px}
+ body.studio #app .topbar #studioTarget #studioLayerTarget span{font-size:12px}
  body.studio #app .topbar #studioTarget #studioZoom,body.studio #app .topbar #studioTarget #studioZoom span{font-size:11px}
  body.studio #app .topbar #studioTarget .ui-icon{width:18px;height:18px}
 }

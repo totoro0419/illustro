@@ -712,15 +712,24 @@ function paintTiles(r,{surfaceId,tiles,above=false,clear=false}){
  for(const {key,pixels} of tiles){
   const id=surfaceId+'\0'+key;
   let t=live.get(id);
-  if(!t){
-   const image=g?b.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE):b.texture(TILE,TILE,'rgba8unorm');
+  const fresh=!t;
+  if(fresh){
+   // Live wet pixels are sampled only. Creating and checking a render
+   // target per tile drains queued work, then clears the very pixels
+   // that the full tile upload immediately replaces.
+   const image=g?{t:g.createTexture()}:b.texture(TILE,TILE,'rgba8unorm');
+   if(g&&!image.t)throw Error('Wet preview texture unavailable');
    t={key,surfaceKey:surfaceId,layer:[image],l:0,active:null,committedId:-1};
    live.set(id,t);
   }
   t.contentVersion={};t.above=above;
   if(g){
    g.bindTexture(g.TEXTURE_2D,t.layer[0].t);
-   g.texSubImage2D(g.TEXTURE_2D,0,0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,pixels);
+   if(fresh){
+    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);
+    g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
+    g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,TILE,TILE,0,g.RGBA,g.UNSIGNED_BYTE,pixels);
+   }else g.texSubImage2D(g.TEXTURE_2D,0,0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,pixels);
   }else b.device.queue.writeTexture({texture:t.layer[0]},pixels,{bytesPerRow:TILE*4},[TILE,TILE]);
   b.dirtyConfirmed.add(key);
  }
