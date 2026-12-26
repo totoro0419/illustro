@@ -276,27 +276,44 @@ function openArtworkHistory(initial?:string){
 historyOpen.onclick=()=>openArtworkHistory();historyOpen.textContent='比較・復元・管理';
 const recentHistory=document.createElement('div');recentHistory.className='recent-history';historyOpen.after(recentHistory);
 let historyFrame=0;
+const visibleRows=new Set<HTMLButtonElement>();
+let makingThumbnail=false;
+async function renderVisibleRows(){
+ if(makingThumbnail)return;
+ makingThumbnail=true;
+ try{
+   for(const row of visibleRows){
+     visibleRows.delete(row);
+     historyThumbs.unobserve(row);
+     const doc=current(),id=row.dataset.historyId as RevisionId;
+     if(!doc||!row.isConnected||!id||row.closest('[hidden]'))continue;
+     try{
+       const blob=await historyThumbnail(doc,id);
+       if(doc!==current()||!row.isConnected)continue;
+       const img=new Image(42,32),url=URL.createObjectURL(blob);
+       img.alt='';img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+       img.src=url;row.prepend(img);
+     }catch{/* Labels and restoration remain available without thumbnails. */}
+   }
+ }finally{makingThumbnail=false;}
+}
 const historyThumbs=new IntersectionObserver(entries=>{
  for(const entry of entries){
-   if(!entry.isIntersecting)continue;
    const row=entry.target as HTMLButtonElement;
-   historyThumbs.unobserve(row);
-   const doc=current(),id=row.dataset.historyId as RevisionId;
-   if(!doc||!row.isConnected||!id)continue;
-   void historyThumbnail(doc,id).then(blob=>{
-     if(doc!==current()||!row.isConnected)return;
-     const img=new Image(42,32),url=URL.createObjectURL(blob);
-     img.alt='';img.onload=img.onerror=()=>URL.revokeObjectURL(url);
-     img.src=url;row.prepend(img);
-   }).catch(()=>{ /* Labels and restoration remain available without thumbnails. */ });
+   if(entry.isIntersecting)visibleRows.add(row);
+   else visibleRows.delete(row);
  }
+ void renderVisibleRows();
 });
 function refreshRecentHistory(){
- if(historyFrame||!current()||!historyOpen.checkVisibility())return;
+ // Revision changes arrive before the worker can present its result.
+ // Reading computed visibility in that microtask forces a full layout
+ // even when the history section is closed. Check only DOM state here.
+ if(historyFrame||!current()||historyOpen.closest('[hidden]'))return;
  historyFrame=requestAnimationFrame(()=>{
    historyFrame=0;if(!current()||!historyOpen.checkVisibility())return;
    const doc=current();if(!doc)return;
-   historyThumbs.disconnect();
+   historyThumbs.disconnect();visibleRows.clear();
    recentHistory.replaceChildren(...[...doc.historyEntries()].sort((a,b)=>b.committedAt-a.committedAt).slice(0,80).map(entry=>{
      const row=document.createElement('button');row.type='button';row.ariaCurrent=String(entry.id===doc.head);
      row.textContent=entry.snapshot?.name??historyLabel(entry.label)??null;

@@ -1,7 +1,7 @@
 import type {CoreDocument,RevisionId} from '@illustro/core';
 import {CanvasNavigation} from '../canvasNavigation';
 import {CanvasView,type SavedCanvasView} from '../canvasView';
-import {captureExport,renderFrozenArtwork,renderFrozenArtworkTiledPreview,encodePng} from '../export/basicExport';
+import {type FrozenExport,captureExport,renderFrozenArtwork,renderFrozenArtworkTiledPreview,encodePng} from '../export/basicExport';
 import {HistoryPreviewQueue} from './historyPreviewQueue';
 import {HistoryThumbnailCache} from './historyThumbnailCache';
 
@@ -16,15 +16,50 @@ export function historyPreviewDimensions(width:number,height:number,maxWidth:num
   return {width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))};
 }
 
+// HistoryPreviewQueue admits exactly one render. Keep one worker for
+// successive visible rows and retire it after the last row. A raster getter
+// returns an owned copy. Never transfer stroke data or retained tile buffers.
+let thumbnailWorker:Worker|undefined;
+let releaseTimer:ReturnType<typeof setTimeout>|undefined;
+function releaseThumbnailWorker(){
+  thumbnailWorker?.terminate();thumbnailWorker=undefined;
+}
+async function backgroundThumbnail(frozen:FrozenExport,width:number,height:number){
+  if(typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined'||
+     (frozen.basePixels?.length??0)>1||frozen.basePixels&&frozen.width*frozen.height>4096*4096)return null;
+  clearTimeout(releaseTimer);
+  try{
+    const host=thumbnailWorker??=new Worker(new URL('./historyThumbnail.worker.ts',import.meta.url),{type:'module'});
+    const basePixels=frozen.basePixels?.map(({surfaceId,pixels})=>({surfaceId,pixels}));
+    return await new Promise<Uint8ClampedArray|null>(resolve=>{
+      const finish=(pixels:Uint8ClampedArray|null)=>{
+        clearTimeout(timeout);
+        host.onerror=host.onmessage=host.onmessageerror=null;
+        if(!pixels)releaseThumbnailWorker();
+        else releaseTimer=setTimeout(releaseThumbnailWorker,15000);
+        resolve(pixels);
+      };
+      const timeout=setTimeout(()=>finish(null),30000);
+      host.onmessage=({data})=>finish(data instanceof Uint8ClampedArray&&data.length===width*height*4?data:null);
+      host.onerror=e=>{e.preventDefault();finish(null);};
+      host.onmessageerror=()=>finish(null);
+      try{
+        host.postMessage({frozen:basePixels?{...frozen,basePixels}:frozen,width,height},
+          basePixels?.map(base=>base.pixels.buffer as ArrayBuffer)??[]);
+      }catch{finish(null);}
+    });
+  }catch{releaseThumbnailWorker();return null;}
+}
+
 // Full-resolution pixels are rendered exactly once; only the small on-screen image
 // is encoded to PNG. Full-size comparisons remain available on explicit request.
-async function renderHistoryPreview(artwork:CoreDocument,revision:RevisionId,maxWidth:number,maxHeight:number){
+async function renderHistoryPreview(artwork:CoreDocument,revision:RevisionId,maxWidth:number,maxHeight:number,background=false){
   const frozen=captureExport(artwork,undefined,revision);
   const {width,height}=historyPreviewDimensions(frozen.width,frozen.height,maxWidth,maxHeight);
   // A GPU/backend that cannot read individual tiles still uses the original
   // fully accurate rendering route; thumbnail failure must not lose history.
-  let fastPixels:Uint8ClampedArray|null=null;
-  try{fastPixels=await renderFrozenArtworkTiledPreview(frozen,width,height);}
+  let fastPixels=background?await backgroundThumbnail(frozen,width,height):null;
+  try{fastPixels??=await renderFrozenArtworkTiledPreview(frozen,width,height);}
   catch{fastPixels=null;}
   if(fastPixels)return {blob:await encodePng(fastPixels,width,height),width,height};
   const pixels=await renderFrozenArtwork(frozen);
@@ -54,7 +89,7 @@ export function historyThumbnail(artwork:CoreDocument,revision:RevisionId):Promi
   // Pending renders are tracked separately from the bounded completed cache.
   // Scrolling through many revisions cannot evict and duplicate an in-flight 4K replay.
   return cache.get(revision,()=>historyPreviewQueue.run(
-    ()=>renderHistoryPreview(artwork,revision,160,120).then(result=>result.blob)));
+    ()=>renderHistoryPreview(artwork,revision,160,120,true).then(result=>result.blob)));
 }
 
 export function createHistoryComparison(url:string,caption:string,width:number,height:number,onChange?:(view:SavedCanvasView)=>void){

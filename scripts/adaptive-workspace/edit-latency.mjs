@@ -63,10 +63,35 @@ try{
  });
  assert.equal(stats.rows,layers);
  await click('paint');const next=await edit(line,'pointerup');
- const batch=async(n)=>{
+ // Keep verification readback outside reported timings. These checks suit
+ // the two opaque automatic recolours in this scenario, not general layers.
+ const verify=async color=>{
+   if(process.env.CHECK_PIXELS!=='1'||!color)return;
+   const result=await p.evaluate(async()=>{
+     const {controller,renderer}=window.__illustroPerformance.probe();
+     const id=controller.selectedLayer.id;
+     const stored=controller.document.readBaseRasterPixels(id);
+     const layer=await renderer.read(controller.selectedLayer.surface.descriptor.surfaceId);
+     const display=await renderer.call('readViewport');
+     const rgb=[...stored.subarray(0,3)];
+     let opaque=0,detail=0;
+     for(let i=0;i<stored.length;i+=4){
+       if(stored[i+3]!==255)continue;
+       opaque++;
+       if(stored[i]!==rgb[0]||stored[i+1]!==rgb[1]||stored[i+2]!==rgb[2])detail++;
+       for(let k=i;k<i+4;k++)if(layer[k]!==stored[k]||display[k]!==stored[k])
+         throw Error('GPU colour mismatch at channel '+k);
+     }
+     return {rgb,opaque,detail};
+   });
+   assert.deepEqual(result.rgb,color.slice(1).match(/../g).map(v=>parseInt(v,16)));
+   assert.ok(result.opaque>size*size*0.9&&result.detail>0,'Missing solid region or line detail');
+ };
+ const batch=async(n,colors=[])=>{
    const undo=[],redo=[],head=await canvas.getAttribute('data-revision-id');
    for(let i=0;i<n;i++){
-     undo.push(await edit(()=>click('undo')));redo.push(await edit(()=>click('redo')));
+     undo.push(await edit(()=>click('undo')));await verify(colors[0]);
+     redo.push(await edit(()=>click('redo')));await verify(colors[1]);
      assert.equal(await canvas.getAttribute('data-revision-id'),head);
    }
    return {undo,redo};
@@ -75,14 +100,15 @@ try{
  console.log(JSON.stringify({size,layers,ink,next,stats,brush}));
  await click('smartFill');
  const fill=await edit(()=>p.mouse.click(x+100,y+120),'pointerdown');
- const repeat=[];
- if(process.env.REPEAT_FILL==='1')for(const color of ['#C3747E','#306A96']){
+ const repeat=[],colors=process.env.REPEAT_FILL==='1'?['#C3747E','#306A96']:[];
+ for(const color of colors){
    if(!await p.isVisible('#colorHex'))await click('studioColor');
    if(await p.isVisible('#quickColorPanel'))await click('quickColorPanel');
    await p.fill('#colorHex',color);await p.locator('#colorHex').press('Enter');await p.locator('#colorHex').blur();
    repeat.push(await edit(()=>p.mouse.click(x+100,y+120),'pointerdown'));
+   await verify(color);
  }
- const paint=await batch(2);
+ const paint=await batch(2,colors);
  const measures=await p.evaluate(()=>performance.getEntriesByType('measure').map(e=>[e.name,Math.round(e.duration)]).slice(-14));
  console.log(JSON.stringify({fill,repeat,paint,measures,errors}));assert.deepEqual(errors,[]);
 }finally{await browser.close();}
