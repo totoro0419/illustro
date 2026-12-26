@@ -31,3 +31,7 @@
 ## 追加資料と採用点
 
 [第1次調査](../research.md)・[第3次比較](../phase3/design-research.md)を起点に、[Appleのタブレット設計講義](https://developer.apple.com/videos/play/wwdc2020/10206/)を入力方法と幅の使い分け、[Fluent 2 の図柄](https://fluent2.microsoft.design/iconography/)を外形と選択状態の検討に使った。[Kritaのポップアップパレット](https://docs.krita.org/en/reference_manual/popup-palette.html)、[Sketchbookの色操作](https://help.sketchbook.com/docs/color-puck)、[Procreateの筆一覧](https://help.procreate.com/procreate/handbook/brushes/brush-library)は手元の切替と一覧管理を分ける判断の参考にした。
+
+## Aurora 復元（第4次の操作を維持）
+
+0b8fbfb・ee37326・db99faf・f4dbdd7 の aurora.css は同一。共通色と選択のグラデーション、f4dbdd7 の濃紺の道具バーを再採用した。円は使用中の道具、線は開いたパネルを表す。下部のブラシ見本は両テーマとも濃紺上で反転し、候補は独立した明暗の面に表示する。暗色の入力欄の背景指定からスライダーを除く第4次の修正を維持。

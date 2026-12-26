@@ -111,7 +111,7 @@
 
 @media(prefers-color-scheme:dark){
  :root[data-illustro-contrast]{
-   --a-text:#fff;--a-subtle:#eee;--a-border:#92969e;--a-border-strong:#c9cbd0;--a-focus:#ffb69e
+   --a-text:#fff;--a-subtle:#eee;--a-border:#92969e;--a-border-strong:#c9cbd0;--a-focus:#c6d1ff
  }
  :root[data-illustro-contrast] :is(button,a,input,select,textarea,summary):focus-visible{outline-color:var(--a-focus)}
 }

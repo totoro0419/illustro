@@ -1,18 +1,20 @@
 /* Use a solid disc for the active canvas tool. Panel buttons describe
    navigation and keep their quiet background and line. */
 body.studio #app {
- --ink-base:var(--a-surface);
- --ink-on:var(--a-text);
- --ink-muted:color-mix(in srgb,var(--a-text) 63%,var(--a-subtle));
- --ink-line:var(--a-border);
- --ink-hover:var(--a-accent-soft);
- --ink-active:var(--a-focus);
- --ink-signal:var(--a-accent);
- --ink-selected:var(--a-selected-ink);
- --ink-track:var(--a-border-strong);
- --ink-checker:repeating-conic-gradient(var(--a-border-strong) 0 25%,var(--a-rail) 0 50%) 0/8px 8px;
+ --ink-base:#2c3040;
+ --ink-on:#fafbff;
+ --ink-muted:#dfe3f6;
+ --ink-line:#535968;
+ --ink-hover:#40465a;
+ --ink-active:#4659c6;
+ --ink-signal:#bbc5ff;
+ --ink-selected:#212c59;
 }
 body.studio #app>:is(.drawing-controls,.fixed-workspace-actions,#handBar){
+ --a-surface:var(--ink-base);--a-rail:var(--ink-base);--a-text:var(--ink-on);
+ --a-subtle:var(--ink-muted);--a-focus:var(--ink-signal);--a-accent:var(--ink-signal);
+ --a-accent-soft:var(--ink-hover);--a-surround:var(--ink-hover);--a-border:var(--ink-line);
+ --a-border-strong:#757f96;
  background:var(--ink-base);color:var(--ink-on);border-top:1px solid var(--ink-line);
 }
 body.studio #app>.fixed-workspace-actions button{background:transparent;color:var(--ink-on)}
@@ -20,7 +22,7 @@ body.studio #app>.fixed-workspace-actions button:disabled{opacity:.45}
 body.studio #app>.fixed-workspace-actions{box-shadow:inset 1px 0 var(--ink-line)}
 body.studio.workspace-left-handed #app>.fixed-workspace-actions{box-shadow:inset -1px 0 var(--ink-line)}
 body.studio #app>:is(.fixed-workspace-actions,.drawing-controls,#handBar) button:is(:active,[aria-pressed=true],[aria-expanded=true]){
- color:var(--ink-active);background:var(--ink-hover)
+ color:var(--ink-signal);background:var(--ink-hover)
 }
 body.studio #app>:is(.fixed-workspace-actions,.drawing-controls,#handBar,#toolShelf) button:focus-visible{
  outline:2px solid var(--ink-signal);outline-offset:-3px
@@ -36,7 +38,7 @@ body.studio #app>.drawing-controls .workspace-range-value input[type=number]{
 body.studio #app>.drawing-controls .workspace-range-value input:is(:focus,.studio-number-active,.scrubbing){background:var(--ink-hover)!important}
 body.studio #app>.drawing-controls .drawing-recall{
  min-height:28px;margin-inline-start:4px;padding:0 6px;min-width:0;flex:0 1 auto;
- color:var(--ink-active);font:550 12px/1.2 var(--a-ui-font);font-variant-numeric:tabular-nums
+ color:var(--ink-signal);font:550 12px/1.2 var(--a-ui-font);font-variant-numeric:tabular-nums
 }
 body.studio #app>.drawing-controls .drawing-size,
 body.studio #app>.drawing-controls .drawing-opacity{
@@ -46,10 +48,10 @@ body.studio #app>.drawing-controls .workspace-range>input[type=range]{margin:0;m
 /* Width marks the current setting. Opacity shows a permanent transparency ramp.
    Use one ring with an opaque centre. No track outline may cross the thumb. */
 body.studio #app>.drawing-controls .drawing-size input[type=range]{
- --drawing-track:linear-gradient(90deg,var(--ink-signal) var(--amount),var(--ink-track) var(--amount))
+ --drawing-track:linear-gradient(90deg,var(--ink-signal) var(--amount),#667088 var(--amount))
 }
 body.studio #app>.drawing-controls .drawing-opacity input[type=range]{
- --drawing-track:linear-gradient(to right,transparent,var(--ink-on)),var(--ink-checker)
+ --drawing-track:linear-gradient(to right,transparent,var(--ink-on)),repeating-conic-gradient(#606a82 0 25%,#42495f 0 50%)
 }
 body.studio #app>.drawing-controls .workspace-range input[type=range]{
  --knob-edge:var(--ink-signal);--knob-face:var(--ink-base)
@@ -67,14 +69,14 @@ body.studio #app>.drawing-controls #studioBrush .presetSample{display:block;orde
 body.studio #app>.drawing-controls #studioBrush svg:not(.presetSample){display:none}
 body.studio #app>.drawing-controls #studioStroke{font-weight:600;gap:5px}
 body.studio #app>.drawing-controls #studioContext button{font-size:13px;gap:5px}
-body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{background:var(--ink-active);color:var(--ink-selected)}
+body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{background:var(--ink-active);color:white}
 @container (max-width:192px){
  body.studio #app>.drawing-controls .drawing-recall{font-size:11px;margin:0;padding:0 2px}
  body.studio #app>.drawing-controls .workspace-range-header:has(.drawing-recall:not([hidden])) label{display:none}
 }
 @media(min-width:680px) and (min-height:501px){
  body.studio #app #toolShelf{
-   background:var(--ink-base);border:0;gap:2px;padding-inline:4px;box-shadow:inset -1px 0 var(--ink-line)
+   --a-focus:var(--ink-signal);background:var(--ink-base);border:0;gap:2px;padding-inline:4px;box-shadow:inset -1px 0 var(--ink-line)
  }
  body.studio #app #toolShelf :is(.tool-button,.all):not([aria-pressed=true],[aria-expanded=true]){color:var(--ink-muted)!important}
  body.studio #app #toolShelf button.tool-button[aria-pressed=true] .tool-glyph{color:var(--ink-selected)}
@@ -123,13 +125,13 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
    white-space:nowrap;color:var(--ink-on);flex:0 0 auto;flex-direction:row;gap:5px;font-size:12px;padding-inline:10px
  }
  body.studio #app>.drawing-controls>#studioSelection button:is(:active,:hover,[aria-pressed=true]){
-   color:var(--ink-active);background:var(--ink-hover)
+   color:var(--ink-signal);background:var(--ink-hover)
  }
  body.studio #app>.drawing-controls>#studioSelection [data-command=clear]{margin-inline-start:auto}
  body.studio #app #rightDock.open{padding-bottom:48px}
  body.studio #app #rightDock.open>.workspace-tabs{
    position:absolute;inset:auto 0 0;flex-direction:row;width:100%;height:48px;gap:0;padding:2px 0;
-   background:var(--a-surface);border:0;border-top:1px solid var(--a-border)
+   background:var(--a-rail);border:0;border-top:1px solid var(--a-border)
  }
  body.studio #app #rightDock.open .workspace-tabs .workspace-paint-tabs{
    order:-1;flex:0 0 50%;margin:0;flex-direction:row;border:0;gap:0;padding:0;box-shadow:inset -1px 0 var(--a-border)
@@ -224,9 +226,8 @@ body.studio #app #studioBrush .preset-mark{display:none}
  }
  body.studio #app>.drawing-controls #studioBrush:has(.preset-mark:not([hidden])) .presetSample{display:none}
 }
-@media(prefers-color-scheme:dark){
- body.studio #app #studioBrush .preset-mark{filter:invert(1) grayscale(1)}
-}
+/* The brush sample sits on navy in both colour schemes. */
+body.studio #app #studioBrush .preset-mark{filter:invert(1) grayscale(1)}
 @media(max-width:679px),(max-height:500px){
  body.studio #studioInks:not(:has(#paintReturn button:not([hidden]))){display:none}
 }
