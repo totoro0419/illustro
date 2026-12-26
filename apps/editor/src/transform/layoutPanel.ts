@@ -70,6 +70,24 @@ export function installLayoutPanel(host:HTMLElement,capture:(groupOnly?:boolean)
   groupFields.append(groupControls,groupHelp);
   preview.setAttribute('aria-label','青は移動先、破線は現位置');
   let source:LayoutSource|null=null,moves:readonly LayoutMove[]=[];
+  // Closing, cancelling or switching work also retires in-flight captures.
+  // The source closes over the selected layers' full resolution snapshots.
+  let generation=0;
+  function invalidate(){
+    generation++;
+    source=null;moves=[];preview.hidden=true;groupPreview.hidden=true;apply.disabled=true;
+  }
+  async function readSource(groupOnly:boolean){
+    const request=++generation;
+    try{
+      const result=await capture(groupOnly);
+      if(request!==generation||!panel.open||!result.valid())return;
+      source=result;
+      return result;
+    }catch(error){
+      if(request===generation&&panel.open)throw error;
+    }
+  }
   function render(){
     if(!source?.valid()){moves=[];preview.hidden=true;apply.disabled=true;return;}
     const active=source.items.find(item=>item.id===reference.value as LayerId)??source.reference;
@@ -123,34 +141,38 @@ export function installLayoutPanel(host:HTMLElement,capture:(groupOnly?:boolean)
     if(!options.dx&&!options.dy&&options.sx===1&&options.sy===1&&options.angle%360===0)
       throw Error('移動量・倍率・角度のいずれかを変更してください。');
     groupTransformPlan(source.items,source.width,source.height,options);
-    await source.applyGroup(options);
-    source=null;moves=[];preview.hidden=true;groupPreview.hidden=true;
+    const current=source;
+    await current.applyGroup!(options);
+    if(current!==source)return;
+    invalidate();
     status.textContent='複数レイヤーの変形を反映しました。1回のUndoでまとめて元へ戻せます。';
   },status);
   groupFields.append(groupShow,groupApply,groupPreview);
   const start=button('複数選択したレイヤーを確認',async()=>{
-    source=await capture();
-    const refs=source.items.some(item=>item.id===source!.reference.id)?source.items:[source.reference,...source.items];
+    const current=await readSource(false);if(!current)return;
+    const refs=current.items.some(item=>item.id===current.reference.id)?current.items:[current.reference,...current.items];
     reference.replaceChildren(...refs.map(item=>new Option(item.name,item.id)));
-    reference.value=source.reference.id;groupPreview.hidden=true;render();
+    reference.value=current.reference.id;groupPreview.hidden=true;render();
   },status);
   const apply=button('この位置に適用',async()=>{
     if(!source?.valid())throw Error('作品が変わりました。レイヤーを選び直してください。');
-    await source.apply(moves);source=null;moves=[];preview.hidden=true;status.textContent='整列を反映しました。一回のUndoで元の位置に戻せます。';
+    const current=source;
+    await current.apply(moves);
+    if(current!==source)return;
+    invalidate();status.textContent='整列を反映しました。一回のUndoで元の位置に戻せます。';
   },status);
-  const cancel=button('候補を取り消す',()=>{source=null;moves=[];preview.hidden=true;apply.disabled=true;status.textContent='整列を取り消しました。';},status);
+  const cancel=button('候補を取り消す',()=>{invalidate();status.textContent='整列を取り消しました。';},status);
   controls.onchange=()=>{try{render();}catch(error){moves=[];apply.disabled=true;status.textContent=error instanceof Error?error.message:String(error);}};
   apply.disabled=true;
-  panel.ontoggle=()=>{if(!panel.open){source=null;moves=[];preview.hidden=true;groupPreview.hidden=true;apply.disabled=true;}};
+  panel.ontoggle=()=>{if(!panel.open)invalidate();};
   panel.dataset.toolPanel='batchLayout';
   panel.append(heading,controls,start,toolConfirmation(apply,'apply'),toolConfirmation(cancel,'cancel'),preview,groupFields,status);host.append(panel);
-  return {openGroup:()=>{
-    panel.open=true;source=null;preview.hidden=groupPreview.hidden=true;
+  return {invalidate,openGroup:()=>{
+    panel.open=true;invalidate();
     dx.value=dy.value=angle.value='0';sx.value=sy.value='1';
     status.textContent='対象を確認中…';
-    void capture(true).then(result=>{
-      if(!panel.open||!result.valid())return;
-      source=result;
+    void readSource(true).then(result=>{
+      if(!result||result!==source)return;
       groupLegend.textContent=result.items.length+'枚を移動・変形';
       status.textContent=result.items.map(item=>item.name).join('、');
       reference.replaceChildren(...result.items.map(item=>new Option(item.name,item.id)));

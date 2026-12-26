@@ -4,7 +4,7 @@ import {splitSource,joinSource} from '../fill/sourceBlocks';
 import type {MaskData} from '../selection/mask';
 import type {SelectionWorkbench} from '../selection/panel';
 import type {AffineDetails} from './affineDetails';
-import type {Transform} from './geometry';
+import {initialTransform,type Transform} from './geometry';
 
 type Paste={revision:RevisionId;layer:LayerId;base:Uint8Array;top:Uint8Array;initial?:Transform};
 type Movement={before:WeakRef<MaskData>;after:WeakRef<MaskData>};
@@ -87,4 +87,11 @@ export async function originalTransformPixels(artwork:CoreDocument,original:Retu
   return new Uint8Array(await renderFrozenArtwork({...frozen,layers:[{surfaceId,visible:true,opacity:1}],
     strokes:frozen.strokes.filter(item=>item.surfaceId===surfaceId),
     basePixels:frozen.basePixels?.filter(item=>item.surfaceId===surfaceId)??[]}));
+}
+
+export function savedTransformSettings(saved:NonNullable<ReturnType<CoreDocument['root']['getLayer']>['deformation']>):Transform{
+  return {...initialTransform,mode:saved.mode,interpolation:saved.interpolation,
+    ...('affine' in saved?saved.affine:'strokes' in saved?{liquify:saved.strokes}:
+      'mesh' in saved?{mesh:{bounds:saved.bounds,controls:saved.mesh}}:
+        {quadrilateral:{bounds:saved.bounds,corners:saved.corners}})};
 }

@@ -30,7 +30,7 @@ export type TransformSource={
   compositePreview?:(settings:Transform,original:Uint8Array,signal:AbortSignal)=>Promise<ImageData>;
   apply:(settings:Transform,pixels:Uint8ClampedArray,editedOriginal?:Uint8Array,details?:AffineDetails)=>Promise<void>;
 };
-type Target='layer'|'selected'|'boundary';
+export type Target='layer'|'selected'|'boundary';
 
 export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>Promise<TransformSource>,bake:()=>Promise<void>,addAbove:()=>Promise<void>,changeEnabled:(remove:boolean)=>Promise<string>){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.editPanel='transform';panel.dataset.toolPanel='transform';
