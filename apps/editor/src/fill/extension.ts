@@ -72,15 +72,26 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
      walls[at(x+dx-12*dy,y+dy+12*dx)]===0&&walls[at(x+dx+12*dy,y+dy-12*dx)]===0)return;
   const face=section(x,y,-dy,dx);
   if(!face||face.offset<0||face.offset>.5)return;
-  let offset=0,depth=0,width=0;
+  // A single-pixel staircase often ends an axial run every few pixels.
+  // If ink continues one diagonal step forward this is not a free tip.
+  if(adaptive&&face.width===1&&(walls[at(x+dx-dy,y+dy+dx)]||walls[at(x+dx+dy,y+dy-dx)]))return;
+  let offset=0,depth=0,width=0,body=0;
   for(let d=1;d<=12;d++){
    const n=Math.round(offset),a=x-d*dx-n*dy,b=y-d*dy+n*dx;
    const slice=section(a,b,-dy,dx);
    if(!slice||Math.abs(slice.offset)>1.5||slice.width>face.width+2*d+2)break;
    if(path(at(a-dy*Math.round(slice.offset),b+dx*Math.round(slice.offset))))return;
    offset=n+slice.offset;depth=d;width=slice.width;
+   if(d===4)body=offset;
   }
   if(depth<4||width>depth*2+2||Math.abs(offset)>depth||face.width>width+2)return;
+  // Estimate the axis in the body, beyond the terminal cap. A round
+  // diagonal cap has two cardinal end faces; measuring from either edge
+  // biases the angles toward one another, even on parallel lines.
+  if(adaptive&&depth>=8){
+   const slope=(offset-body)/(depth-4);
+   if(Math.abs(slope)<=1.15)offset=depth*slope;
+  }
   const len=Math.hypot(depth,offset);
   tips.push({p,x,y,dx:(depth*dx+offset*dy)/len,dy:(depth*dy-offset*dx)/len,
    radius:0,tracked:false,taper:face.width+2<width});
@@ -91,7 +102,12 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   if(!walls[p]){p=walls.indexOf(1,p+1);if(p<0)break;}
   if(bridges[p])continue;
   if(tips.length>8192)return;
-  if(path(p)){track(p);continue;}
+  if(path(p)){
+   // Interior points on a straight recorded segment have at least two
+   // neighbours. Never treat them as endpoints.
+   if(!(p%w&&p%w<w-1&&path(p-1)&&path(p+1)||path(p-w)&&path(p+w)))track(p);
+   continue;
+  }
   const x=p%w,y=Math.floor(p/w);
   if(!x||!y||x===w-1||y===h-1)continue;
   if(walls[p-1]&&walls[p+1]&&walls[p-w]&&walls[p+w])continue;
@@ -104,7 +120,7 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   }
   for(const [dx,dy] of directions){
    const d=dx+dy*w;
-   if(!walls[p+d]&&walls[p-d]&&walls[at(x-3*dx,y-3*dy)])cap(p,x,y,dx,dy);
+   if(!walls[p+d]&&walls[p-d]&&(adaptive||walls[at(x-3*dx,y-3*dy)]))cap(p,x,y,dx,dy);
   }
  }
  if(!tips.length)return;
@@ -114,13 +130,20 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
  function propose(a:Tip,b:Tip|undefined,end:number,via:Point[],score:number){
   const cells:number[]=[];
   let prev:Point=a,entered=false;
-  for(const next of [...via,point(end)]){
+  const target=point(end);
+  for(const next of [...via,target]){
    const n=Math.ceil(dist(prev,next)*2);
    for(let j=1;j<=n;j++){
     const x=Math.round(prev.x+(next.x-prev.x)*j/n),y=Math.round(prev.y+(next.y-prev.y)*j/n);
     const q=at(x,y);
     if(q<0||bridges[q])return;
-    if(walls[q]&&cells.length&&Math.hypot(x-end%w,y-Math.floor(end/w))>(b?.radius??0)+1.5)return;
+    if(walls[q]&&cells.length){
+     const d=Math.hypot(x-target.x,y-target.y);
+     // A diagonal contact with the tip completes an eight-connected
+     // contour even if the last subpixel step grazes a transparent corner.
+     if(adaptive&&b&&next===target&&d<1.5)break;
+     if(d>(b?.radius??0)+1.5)return;
+    }
     if(walls[q]){
      if(cells.length)entered=true;
     }else{
@@ -182,6 +205,14 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   // Rays must meet in front of BOTH ends. Only converging pairs may
   // project far past the opening, keeping a pointed lock of hair pointed.
   const det=cross(a.dx,a.dy,b.dx,b.dy);
+  if(adaptive&&Math.abs(dot)<.48&&empty<=r&&Math.max(toward,back)>.94){
+   // A corner in which only one stroke stopped short. The other reaches
+   // the junction already, so an exact forward-ray test would reject it.
+   const side=Math.min(Math.abs(cross(x,y,a.dx,a.dy)),Math.abs(cross(x,y,b.dx,b.dy)));
+   if(side<=1.5+Math.max(a.radius,b.radius)){
+    propose(a,b,b.p,[],score+1+side);return;
+   }
+  }
   if(Math.abs(det)<.12||toward<.025||back<.025)return;
   const t=cross(x,y,b.dx,b.dy)/det,s=cross(x,y,a.dx,a.dy)/det;
   const limit=r*(dot>.25?(a.taper||b.taper?4:3):1.5)+1;
@@ -193,10 +224,10 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
  function nearby(a:Tip){
   const seen=new Set<number>();
   const max=Math.min(4,reach(a));
-  const ray=(dx:number,dy:number,range:number,bias:number)=>{
+  const ray=(dx:number,dy:number,range:number,bias:number,offset=0)=>{
    let first=0;
    for(let i=1;i<=range+a.radius+2;i++){
-    const x=Math.round(a.x+i*dx),y=Math.round(a.y+i*dy),q=at(x,y);
+    const x=Math.round(a.x+i*dx-offset*dy),y=Math.round(a.y+i*dy+offset*dx),q=at(x,y);
     if(q<0)return;
     if(!walls[q]){first||=i;continue;}
     if(!first)continue;
@@ -208,7 +239,19 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
     // Oblique hits need not have support perpendicular to the incoming ray.
     for(const [u,v] of [[3,0],[3,1],[3,2],[3,3],[2,3],[1,3],[0,3],[-1,3],[-2,3],[-3,3],[-3,2],[-3,1]] as const){
      if(Math.abs(u*a.dy-v*a.dx)<.32*Math.hypot(u,v))continue;
-     if(!walls[at(x+u,y+v)]||!walls[at(x-u,y-v)])continue;
+     if(!walls[at(x+u,y+v)])continue;
+     if(!walls[at(x-u,y-v)]){
+      // Rasterizing an oblique stroke can round the two sides of the
+      // same diameter in opposite directions. Trace its second half
+      // through neighbouring ink instead of accepting a detached fleck.
+      const horizontal=Math.abs(u)===3;
+      const connected=(k:number)=>{
+       const tx=horizontal?u/3:k/3,ty=horizontal?k/3:v/3;
+       return Math.abs(tx*a.dy-ty*a.dx)>=.32*Math.hypot(tx,ty)&&
+        [1,2,3].every(j=>walls[at(x-Math.round(j*tx),y-Math.round(j*ty))]);
+      };
+      if(!connected((horizontal?v:u)-1)&&!connected((horizontal?v:u)+1))continue;
+     }
      const sx=Math.round(u/3),sy=Math.round(v/3);
      if(!walls[at(x+sx,y+sy)]&&!walls[at(x-sx,y-sy)])continue;
      seen.add(q);
@@ -219,6 +262,10 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
    }
   };
   ray(a.dx,a.dy,max,0);
+  if(a.dx&&a.dy){
+   ray(a.dx,a.dy,reach(a),1,.75);
+   ray(a.dx,a.dy,reach(a),1,-.75);
+  }
   for(const turn of [.35,-.35,.7,-.7,1,-1]){
    const k=Math.hypot(1,turn);
    ray((a.dx-turn*a.dy)/k,(a.dy+turn*a.dx)/k,max,Math.abs(turn));

@@ -2,7 +2,7 @@ import {joinSource} from './sourceBlocks';
 import {LineIndex} from './lineIndex';
 import {coverage,expandMask,packMask} from './coverage';
 import {RunPreview} from './runPreview';
-import {buildRegions,colorMask,fillBoundaries,fillGuaranteedUnchanged,fillMask,hasFillPixelChanges,paintColorHints,sharedBoundary,inspectLocalGaps,unpaintedFillEdges,type FillSettings,type RegionGraph,type Walls} from './pixels';
+import {NoFillRegion,buildRegions,colorMask,fillBoundaries,fillGuaranteedUnchanged,fillMask,hasFillPixelChanges,paintColorHints,sharedBoundary,inspectLocalGaps,unpaintedFillEdges,type FillSettings,type RegionGraph,type Walls} from './pixels';
 import type {ColorHint} from '@illustro/core';
 import type {MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
@@ -170,5 +170,5 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
     }
     post.postMessage({pixels:changed?pixels:null,mask,diagnostics,
       timings:{classify:classified-started,mask:masked-classified,color:performance.now()-masked}},transfer);
-  }catch(error){self.postMessage({error:error instanceof Error?error.message:String(error)});}
+  }catch(error){self.postMessage({error:error instanceof Error?error.message:String(error),noRegion:error instanceof NoFillRegion});}
 };

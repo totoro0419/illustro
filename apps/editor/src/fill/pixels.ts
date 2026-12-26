@@ -5,6 +5,10 @@ import type {ColorHint,RegionWalls} from '@illustro/core';
 import {combineSelection,growOrShrink,rasterizeSelection,type MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
 
+export class NoFillRegion extends Error{
+  constructor(){super('塗れる領域がありません。線の上や開いた領域を避けてください。');}
+}
+
 export type FillSettings=Readonly<{
   autoGap?:boolean;underpaint?:boolean;colorGesture?:'single'|'cross'|'loop';emptyLoopAsShape?:boolean;method:'color'|'line'|'lasso'|'lasso-closed';tolerance:number;gap:number;opacity:number;color:string;
   erase:boolean;contiguous:boolean;closedOnly:boolean;
@@ -83,10 +87,21 @@ export function lineClassifier(source:Uint8Array,width:number,height:number,tole
     const matches=visibleCorners.filter(other=>matching(at,other)).length;
     return !best||matches>best.matches?{at,matches}:best;
   },null);
-  const opaqueBackground=reference&&reference.matches>=3?reference.at:undefined;
-  const uncertainOpaqueBackground=visibleCorners.length>=3&&opaqueBackground===undefined;
+  // Three corners of an outline (e.g. a frame) can be opaque ink on
+  // transparent paper. Check the interior before trusting a corner vote.
+  // A fixed grid keeps sparse 4K transfers sparse; include this choice in
+  // the classifier key to invalidate existing labels if a sample changes.
+  let transparentPaper=false;
+  if(visibleCorners.length>=3){
+    let blank=0;
+    for(let v=1;v<8;v++)for(let u=1;u<8;u++)
+      if(!source[(Math.floor(v*height/8)*width+Math.floor(u*width/8))*4+3])blank++;
+    transparentPaper=blank>=25;
+  }
+  const opaqueBackground=!transparentPaper&&reference&&reference.matches>=3?reference.at:undefined;
+  const uncertainOpaqueBackground=!transparentPaper&&visibleCorners.length>=3&&opaqueBackground===undefined;
   const key=opaqueBackground===undefined?String(uncertainOpaqueBackground):source.slice(opaqueBackground,opaqueBackground+3).join(',');
-  return {key,ink:(i:number)=>{
+  return {key,alphaThreshold:opaqueBackground===undefined&&!uncertainOpaqueBackground?Math.ceil(threshold):undefined,ink:(i:number)=>{
     const p=i*4,alpha=source[p+3]!;
     if(!alpha)return 0;
     if(opaqueBackground===undefined){
@@ -110,17 +125,24 @@ export function lineClassifier(source:Uint8Array,width:number,height:number,tole
 export function fillBoundaries(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls=[],adaptive=false,
  sparse?:{occupied:ReadonlySet<number>;side:number}){
   const count=width*height,walls=new Uint8Array(count);
-  const {ink}=lineClassifier(source,width,height,tolerance);
+  const {ink,alphaThreshold}=lineClassifier(source,width,height,tolerance);
+  // The ordinary transparent reference needs only alpha. Separate this
+  // loop from the colour classifier, including on sparse transfers.
+  const classify=(from:number,to:number)=>{
+    if(alphaThreshold!==undefined){
+      for(let i=from;i<to;i++)walls[i]=+(source[i*4+3]!>=alphaThreshold);
+    }else for(let i=from;i<to;i++)walls[i]=ink(i);
+  };
   if(sparse){
     const {side,occupied}=sparse,cols=Math.ceil(width/side);
     for(const id of occupied){
       const x=id%cols*side,y=Math.floor(id/cols)*side,w=Math.min(width-x,side);
       for(let v=y;v<Math.min(height,y+side);v++){
         const start=v*width+x;
-        for(let i=start;i<start+w;i++)walls[i]=ink(i);
+        classify(start,start+w);
       }
     }
-  }else for(let i=0;i<count;i++)walls[i]=ink(i);
+  }else classify(0,count);
   // Adaptive closure validates whole contours. Keep legacy pixel scans for
   // explicit gap widths and previously saved analyses only.
   const radius=adaptive?0:Math.round(limit(gap,0,32));
@@ -559,7 +581,7 @@ function singleMask(source:Uint8Array,width:number,height:number,settings:FillSe
         if(id&&!excluded.has(id)&&(!settings.closedOnly||!graph.external[id]))regions.add(id);
       }
     }
-    if(!regions.size)throw Error('塗れる領域がありません。線の上や開いた領域を避けてください。');
+    if(!regions.size)throw new NoFillRegion();
     const selected=new Uint8Array(graph.count+1);
     for(const id of regions)selected[id]=255;
     for(let i=0;i<length;i++)alpha[i]=selected[graph.labels[i]!]!;

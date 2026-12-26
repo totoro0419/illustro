@@ -10,7 +10,7 @@ import type {ColorHint,LayerId,LineRegions,RevisionId} from '@illustro/core';
 import type {BrushSurface} from '../brushSurface';
 import type {MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
-import {cropGapNeighborhood,intersectFillMasks} from './pixels';
+import {NoFillRegion,cropGapNeighborhood,intersectFillMasks} from './pixels';
 import type {FillSettings,GapCandidate,RegionGraph,Walls} from './pixels';
 import {releaseLiveFillPreview,runFill} from './run';
 import {visibleFillReferenceIds} from './reference';
@@ -528,8 +528,11 @@ export function installFillPanel(host:HTMLElement,api:{
     const sourceValid=()=>!!prepared?.valid()&&initialSourceKey===sourceKey()&&previewColor;
     const calculate=async()=>{
       if(!context||!latestPoints.length||inFlight||!sourceValid()||abort.signal.aborted)return;
-      const request=version,points=latestPoints,started=stroke;
-      const resolved=!previewColor?null:interpretFill(points,intent,drawing?.viewState?.zoom??1);
+      const request=version,started=stroke;
+      const resolved=!previewColor?null:interpretFill(latestPoints,intent,drawing?.viewState?.zoom??1);
+      // The commit uses only the down point for a tap. Tiny hand movement
+      // over a boundary must not preview a second island.
+      const points=resolved==='single'?latestPoints.slice(0,1):latestPoints;
       const options=gestureOptions(resolved,intent);
       inFlight=true;
       try{
@@ -704,7 +707,7 @@ export function installFillPanel(host:HTMLElement,api:{
     const key=sparse&&resolved==='single'&&options.method==='line'&&options.underpaint&&
       options.condition==='all'&&!selection&&!graph&&!edit.hints&&!source.alphaLocked&&
       !edit.excluded.length&&!edit.included.length
-        ?JSON.stringify([source.key,points[0]!.x,points[0]!.y,{...options,color:null}]):null;
+        ?JSON.stringify([source.key,Math.floor(points[0]!.x),Math.floor(points[0]!.y),{...options,color:null}]):null;
     const reuse=key&&painted?.repeat?.key===key&&painted.source.source===source.source&&painted.source.canAdjust()
       ?painted.repeat.runs:null;
     const result:Awaited<ReturnType<typeof runFill>>=reuse?{runs:reuse}:await (edit.hints&&graph?runFill({...input,type:'hints',graph,hints:edit.hints,selection},abort.signal):
@@ -744,8 +747,8 @@ export function installFillPanel(host:HTMLElement,api:{
       ?'オレンジは補った隙間、ピンクは縁の未塗り候補です。範囲と角を調整して適用できます。'
       :'塗り候補を表示しました。範囲や濃さを調整してから適用できます。';
   }
-  async function fill(points:readonly Point[],asSelection:boolean,prepared?:FillCapture,current=()=>true,queued?:{intent:FillIntent;options:FillSettings}){
-    const options=settings();
+  async function fill(points:readonly Point[],asSelection:boolean,prepared?:FillCapture,current=()=>true,queued?:{intent:FillIntent;options:FillSettings;zoom:number}){
+    const options=queued?.options??settings();
     if(options.erase&&destination.value!=='active'&&!asSelection)throw Error('透明にする場合は、既存のレイヤーを選んでください。');
     if(usesRegions()&&(!graphUsable()||!currentGraph||!capture||!confirmed||options.tolerance!==graphTolerance||options.gap!==graphGap))
       throw Error('先に「線画を解析・更新」で候補を作り、領域を確定してください。');
@@ -760,7 +763,7 @@ export function installFillPanel(host:HTMLElement,api:{
       throw Error('塗る作品と解析した線画の版が一致しません。');
     lastFill=null;
     candidate={source,points,asSelection,
-      ...(method.value==='auto'||method.value==='color'?{intent:queued?.intent??intent,...(queued?{captured:queued.options}:{}),zoom:api.drawing()?.viewState?.zoom??1}:{}),excluded:[],included:[],
+      ...(method.value==='auto'||method.value==='color'?{intent:queued?.intent??intent,...(queued?{captured:queued.options}:{}),zoom:queued?.zoom??api.drawing()?.viewState?.zoom??1}:{}),excluded:[],included:[],
       ...(usesRegions()&&currentGraph?{savedGraph:currentGraph,manual:manuals.get(source.key)??[]}:{} )};
     await refreshCandidate();
   }
@@ -774,7 +777,7 @@ export function installFillPanel(host:HTMLElement,api:{
   const retryShape=document.createElement('button');
   retryShape.type='button';retryShape.hidden=true;retryShape.textContent='投げ縄で塗る';
   function clearRetry(){retryShape.hidden=true;retryShape.onclick=null;}
-  const directQueue:{selection:MaskData|null;intent:FillIntent;options:FillSettings;points:Point[];prepared:FillCapture|undefined}[]=[];
+  const directQueue:{selection:MaskData|null;intent:FillIntent;options:FillSettings;zoom:number;points:Point[];prepared:FillCapture|undefined}[]=[];
   let directRunning=false,directSession:string|null=null,directGeneration=0,directTargetId:string|null=null;
   // A queued fill belongs to one work, one selected layer and one exact set of options.
   const directIdentity=()=>JSON.stringify([api.documentId(),api.targetId(),method.value,
@@ -786,6 +789,7 @@ export function installFillPanel(host:HTMLElement,api:{
   async function processDirectQueue(){
     if(directRunning)return;
     directRunning=true;const generation=directGeneration;
+    let applied=0,skipped=0,reason='',cleanFinish=false;
     sync();
     try{
       // A tap immediately after closing a contour belongs to the completed
@@ -804,7 +808,14 @@ export function installFillPanel(host:HTMLElement,api:{
           continue;
         }
         output.textContent='塗り処理中・残り'+(directQueue.length+1)+'件';
-        await fill(points,false,prepared,()=>directGeneration===generation&&directIdentity()===expected,queued);
+        const previousFill=lastFill;
+        let miss:NoFillRegion|undefined;
+        try{
+          await fill(points,false,prepared,()=>directGeneration===generation&&directIdentity()===expected,queued);
+        }catch(error){
+          if(!(error instanceof NoFillRegion))throw error;
+          miss=error;
+        }
         if(directGeneration!==generation||directIdentity()!==expected){
           candidate=null;pending=null;paint();
           dropQueuedFills('塗り先または設定が変わったため、古い塗り候補を破棄しました。');break;
@@ -819,14 +830,21 @@ export function installFillPanel(host:HTMLElement,api:{
                 output.textContent='塗り先が変わりました。囲い直してください。';return;
               }
               directSession=expected;directTargetId=api.targetId();
-              directQueue.push({selection:queued.selection,points,prepared:source,intent:'lasso',options:{...queued.options,
+              directQueue.push({selection:queued.selection,zoom:queued.zoom,points,prepared:source,intent:'lasso',options:{...queued.options,
                 method:'lasso',gap:0,autoGap:false,closedOnly:false,condition:'all'}});
               void processDirectQueue();
             };
           }
-          throw Error('塗りつぶせる画素がありませんでした。');
+          // A tap on ink or a repeat in the same colour is a local miss,
+          // not a failure of later taps. Keep the last editable fill.
+          if(!candidate||!candidateValid(candidate))throw Error('塗る対象が変わりました。');
+          reason=miss?.message??'塗りつぶせる画素がありませんでした。';
+          skipped++;
+          candidate=null;pending=null;paint();
+          if(previousFill?.source.canAdjust())lastFill=previousFill;
+          continue;
         }
-        await applyCandidate();
+        await applyCandidate();applied++;
         // A new paint layer becomes selected after each commit. For queued taps,
         // restore the ORIGINAL reference layer before resolving the next source.
         if(destination.value!=='active'&&directQueue.length&&directTargetId){
@@ -834,14 +852,22 @@ export function installFillPanel(host:HTMLElement,api:{
         }
         output.textContent='塗り処理中・残り'+directQueue.length+'件';
       }
-      if(!directQueue.length&&directSession)output.textContent='連続塗りを反映しました。';
+      cleanFinish=!directQueue.length&&!!directSession&&!skipped;
+      if(!directQueue.length&&directSession)output.textContent=!skipped?'連続塗りを反映しました。':
+        applied?applied+'件を塗りました。変更のない'+skipped+'件は見送りました。':reason;
     }catch(error){
       candidate=null;pending=null;paint();directQueue.length=0;
       output.textContent=error instanceof Error?error.message:String(error);
     }finally{
       if(gesture&&!gesture.inputActive)gesture.showFillGesturePreview(null);
-      directRunning=false;directSession=null;directTargetId=null;directQueue.length=0;sync();
-      if(gesture&&panel.open&&!candidate&&(method.value==='color'||method.value==='auto')&&!gesture.inputActive)armFill();
+      previewAbort=null;directRunning=false;directSession=null;directTargetId=null;directQueue.length=0;sync();
+      if(gesture&&panel.open&&!candidate&&(method.value==='color'||method.value==='auto')&&!gesture.inputActive){
+        const message=output.textContent;
+        armFill();
+        // Re-arming clears the preview label. Keep failures and partial
+        // results visible without a modal interruption.
+        if(message&&!cleanFinish)output.textContent=message;
+      }
     }
   }
   function enqueueDirect(points:readonly Point[],prepared?:FillCapture){
@@ -857,8 +883,9 @@ export function installFillPanel(host:HTMLElement,api:{
     }
     directSession??=identity;
     directTargetId??=api.targetId();
-    const options=gestureOptions(interpretFill(points,intent,api.drawing()?.viewState?.zoom??1),intent);
-    directQueue.push({selection:api.selection(),points:[...points],prepared,intent,options});
+    const zoom=api.drawing()?.viewState?.zoom??1;
+    const options=gestureOptions(interpretFill(points,intent,zoom),intent);
+    directQueue.push({selection:api.selection(),points:[...points],prepared,intent,options,zoom});
     output.textContent='塗り処理中・残り'+directQueue.length+'件';
     if(!directRunning)void processDirectQueue();
   }
@@ -941,7 +968,7 @@ export function installFillPanel(host:HTMLElement,api:{
         lastFill=null;
       }else{
         const {mask,runs,patch,opaque,repeatKey}=pending,applied=candidate;
-        await source.apply(pending.pixels??null,pendingColor,undefined,patch,applied.intent&&method.value==='auto'&&!erase.checked?source.source:undefined,opaque);
+        await source.apply(pending.pixels??null,pendingColor,undefined,patch,applied.intent&&method.value==='auto'&&!(applied.captured?.erase??erase.checked)?source.source:undefined,opaque);
         painted=mask||runs?{source,mask:()=>mask??expandMask(runs!,source.width,source.height),
           ...(runs&&repeatKey?{repeat:{key:repeatKey,runs}}:{})}:null;
         lastFill={...applied,adjustment:true};

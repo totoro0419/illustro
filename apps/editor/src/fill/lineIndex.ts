@@ -1,5 +1,6 @@
+import {localUnderpaint} from './localUnderpaint';
 import {PATH_MARK} from './extension';
-import {fillBoundaries,lineClassifier,sampledPath,type FillSettings} from './pixels';
+import {NoFillRegion,fillBoundaries,lineClassifier,sampledPath,type FillSettings} from './pixels';
 import type {Point} from '../transform/geometry';
 import {insideLoop} from './loopRuns';
 
@@ -65,15 +66,18 @@ export class LineIndex{
    for(const p of tile.parts)this.units+=p.rects.length+64;
    if(this.units>8_000_000)throw new RangeError('fragmented line index');
   }
+  const full=changes.length===count&&!dirty;
   for(const k of changes){
    const tile=this.tiles[k]!,{x,y,w,h}=tile;
    for(const dx of [-1,1]){
+    if(full&&dx===1)continue;
     const other=this.tiles[k+dx];
     if(!other||other.y!==y)continue;
     const a=dx<0?x:x+w-1;
     for(let j=y;j<y+h;j++)link(local(tile,a,j),local(other,a+dx,j));
    }
    for(const dy of [-1,1]){
+    if(full&&dy===1)continue;
     const other=this.tiles[k+dy*columns];
     if(!other)continue;
     const b=dy<0?y:y+h-1;
@@ -100,17 +104,30 @@ export class LineIndex{
   this.regions=regions.sort((a,b)=>a.first-b.first);
   regions.forEach((r,i)=>r.id=i+1);
   this.source=source;
-  this.bases=undefined;
+  this.bases.clear();this.complete=false;this.localUnits=0;
   this.key=key;
   return changes.length;
  }
  // Grow all islands simultaneously into the ink. Only the underpaint
  // receives these spans. Hit tests and gap detection keep the original walls.
  private source?:Uint8Array;
- private bases:Map<Region,Runs>|undefined;
+ private bases=new Map<Region,Runs>();
+ private complete=false;
+ private localUnits=0;
  underpaint(selected:Set<Region>,runs:Runs):Runs{
   if(!selected.size)return runs;
-  if(!this.bases)this.bases=this.assignWalls();
+  if(!this.complete)for(const r of selected){
+   if(this.bases.has(r))continue;
+   const exact=selected.size<=4&&this.localUnits<500000&&this.source?localUnderpaint(this,r,this.source):undefined;
+   if(exact){
+    this.localUnits+=exact.length+64;
+    this.bases.set(r,exact);
+   }else{
+    this.bases=this.assignWalls();
+    this.complete=true;
+    break;
+   }
+  }
   let length=runs.length;
   for(const r of selected)length+=this.bases.get(r)?.length??0;
   if(length===runs.length)return runs;
@@ -123,59 +140,74 @@ export class LineIndex{
   return out;
  }
  private assignWalls(){
-  const w=this.width,h=this.height,owners=new Map<number,Uint32Array>(),lists=new Map<Region,number[]>();
-  const side=this.side,columns=this.columns;
-  // Allocate labels only in tiles containing actual boundaries.
-  const key=(x:number,y:number)=>Math.floor(y/side)*columns+Math.floor(x/side);
-  const slot=(x:number,y:number)=>y%side*side+x%side;
-  const get=(x:number,y:number)=>x<0||y<0||x>=w||y>=h?0:owners.get(key(x,y))?.[slot(x,y)]??this.at(x,y)?.id??0;
-  let front:number[]=[];
-  for(const t of this.tiles){
-   if(t.parts.length===1&&t.parts[0]!.area===t.w*t.h)continue;
-   const ids=new Uint32Array(side*side);
-   owners.set(key(t.x,t.y),ids);
-   if(!t.labels)continue; // This whole tile consists of boundary pixels.
-   const labels=Uint32Array.from([0,...t.parts.map(p=>p.region.id)]);
-   for(let v=0;v<t.h;v++)for(let u=0;u<t.w;u++)
-    ids[v*side+u]=labels[t.labels[v*t.w+u]!]!;
-  }
-  const nearest=(x:number,y:number)=>get(x-1,y)||get(x+1,y)||get(x,y-1)||get(x,y+1);
-  for(const [k,ids] of owners){
-   const t=this.tiles[k]!;
+  const {tiles,side,columns}=this,cells=side*side;
+  // Region IDs are dense. Reserve one bit for a queued pixel or a label
+  // assigned in the current wave. Blank tiles allocate no ownership plane.
+  const Plane=this.regions.length<0x8000?Uint16Array:Uint32Array;
+  const flag=Plane.BYTES_PER_ELEMENT===2?0x8000:0x80000000;
+  const planes=tiles.map(t=>{
+   if(t.parts.length===1&&t.parts[0]!.area===t.w*t.h)return;
+   const ids=new Plane(cells);
+   if(t.labels){
+    const labels=Uint32Array.from([0,...t.parts.map(p=>p.region.id)]);
+    for(let v=0;v<t.h;v++)for(let u=0;u<t.w;u++)ids[v*side+u]=labels[t.labels[v*t.w+u]!]!;
+   }
+   return ids;
+  });
+  const prior=(a:number)=>a<flag?a:0;
+  const edge=(k:number,p:number)=>prior(planes[k]?.[p]??tiles[k]?.parts[0]?.region.id??0);
+  // Prefer left, right, above, below exactly as in the global grid. Only
+  // boundary slots need a second plane lookup.
+  const nearest=(k:number,p:number)=>{
+   const ids=planes[k]!,t=tiles[k]!,u=p%side;
+   return (u?prior(ids[p-1]!):t.x&&edge(k-1,p+side-1))||
+    (u+1<t.w?prior(ids[p+1]!):u+1===side&&t.x+side<this.width?edge(k+1,p-side+1):0)||
+    (p>=side?prior(ids[p-side]!):edge(k-columns,p+cells-side))||
+    (p+side<cells?prior(ids[p+side]!):edge(k+columns,p-cells+side));
+  };
+  let front:number[]=[],next:number[]=[],delay=true;
+  const deferred:number[]=[];
+  const queue=(k:number,p:number)=>{
+   const ids=planes[k];
+   if(!ids||ids[p])return;
+   ids[p]=flag;
+   const t=tiles[k]!,q=(t.y+Math.floor(p/side))*this.width+t.x+p%side;
+   const ink=this.source;
+   if(delay&&ink&&ink[q*4]===PATH_MARK&&!ink[q*4+1]&&!ink[q*4+2])deferred.push(k*cells+p);
+   else next.push(k*cells+p);
+  };
+  for(let k=0;k<tiles.length;k++){
+   const ids=planes[k];if(!ids)continue;
+   const t=tiles[k]!;
    for(let v=0;v<t.h;v++)for(let u=0;u<t.w;u++){
-    if(!ids[v*side+u]&&nearest(t.x+u,t.y+v))front.push((t.y+v)*w+t.x+u);
+    const p=v*side+u;
+    if(!ids[p]&&nearest(k,p))queue(k,p);
    }
   }
-  const prior=(x:number,y:number)=>{const id=get(x,y);return id<0x80000000?id:0;};
-  // First grow from either side up to the recorded path. Only then
-  // distribute the path pixels and any unreachable pockets.
-  let delay=true;
-  const deferred=new Set<number>();
-  while(front.length){
-   const next:number[]=[];
-   for(const p of front){
-    const x=p%w,y=Math.floor(p/w),ids=owners.get(key(x,y))!;
-    if(ids[slot(x,y)])continue;
-    if(delay&&this.source?.[p*4]===PATH_MARK&&!this.source[p*4+1]&&!this.source[p*4+2]){deferred.add(p);continue;}
-    // Ignore labels assigned in the current wave, so fill order never
-    // determines which side owns a tie.
-    const id=prior(x-1,y)||prior(x+1,y)||prior(x,y-1)||prior(x,y+1);
-    if(!id)continue;
-    ids[slot(x,y)]=id+0x80000000;
-    if(x&&!get(x-1,y))next.push(p-1);
-    if(x+1<w&&!get(x+1,y))next.push(p+1);
-    if(y&&!get(x,y-1))next.push(p-w);
-    if(y+1<h&&!get(x,y+1))next.push(p+w);
+  // Each pixel is queued once, including pixels reached from several
+  // neighbours. Distribute recorded centre lines only after both sides have
+  // expanded. Never read a new label from the same wave.
+  while(next.length||delay){
+   if(!next.length){delay=false;next=deferred;}
+   front=next;next=[];
+   for(const n of front){
+    const k=Math.floor(n/cells),p=n%cells,u=p%side,t=tiles[k]!;
+    planes[k]![p]=flag+nearest(k,p);
+    if(u)queue(k,p-1);
+    else if(t.x)queue(k-1,p+side-1);
+    if(u+1<t.w)queue(k,p+1);
+    else if(u+1===side&&t.x+side<this.width)queue(k+1,p-side+1);
+    if(p>=side)queue(k,p-side);
+    else queue(k-columns,p+cells-side);
+    if(p+side<t.h*side)queue(k,p+side);
+    else if(t.h===side)queue(k+columns,p-cells+side);
    }
-   for(const p of front){
-    const x=p%w,y=Math.floor(p/w);
-    owners.get(key(x,y))![slot(x,y)]!&=0x7fffffff;
-   }
-   if(!next.length&&delay){delay=false;front=[...deferred];}
-   else front=next;
+   for(const n of front)planes[Math.floor(n/cells)]![n%cells]!-=flag;
   }
-  for(const [k,ids] of owners){
-   const t=this.tiles[k]!;
+  const lists=new Map<Region,number[]>();
+  for(let k=0;k<tiles.length;k++){
+   const ids=planes[k];if(!ids)continue;
+   const t=tiles[k]!;
    for(let v=0;v<t.h;v++)for(let u=0;u<t.w;){
     const id=ids[v*side+u]!;
     if(!id||t.labels?.[v*t.w+u]){u++;continue;}
@@ -199,24 +231,28 @@ export class LineIndex{
    while(parent[n]!==n){parent[n]=parent[parent[n]!]!;n=parent[n]!;}
    return n;
   }
+  let rowStart=0;
   for(let v=0;v<h;v++){
-   const offset=(v+y)*W+x;
+   const offset=(v+y)*W+x,previousEnd=runs.length;
    for(let u=0;u<w;){
     if(ink(offset+u)){u++;continue;}
     const start=u++;
     while(u<w&&!ink(offset+u))u++;
     let id=0;
-    if(v)for(let i=(v-1)*w+start,end=(v-1)*w+u;i<end;i++){
-     const a=labels[i]!;
-     if(!a||a===id)continue;
+    // Merge the two sorted lists of spans. Wide interiors cost one
+    // comparison per run, independent of the number of pixels above it.
+    while(rowStart<previousEnd&&runs[rowStart]!+runs[rowStart+2]!<=start)rowStart+=4;
+    for(let i=rowStart;i<previousEnd&&runs[i]!<u;i+=4){
+     const a=runs[i+3]!;
+     if(a===id)continue;
      const r=root(a);
      if(!id)id=r;
      else if(id!==r)parent[r]=id;
     }
     if(!id){id=parent.length;parent.push(id);}
-    labels.fill(id,v*w+start,v*w+u);
     runs.push(start,v,u-start,id);
    }
+   rowStart=previousEnd;
   }
   const ids=new Map<number,number>(),lists:number[][]=[],parts:Part[]=[];
   for(let i=0;i<runs.length;i+=4){
@@ -230,7 +266,7 @@ export class LineIndex{
    p.area+=len;p.outside||=!((x+u)&&(y+v))||x+u+len===W||y+v+1===H;
    if(last>=0&&list[last]===x+u&&list[last+2]===len&&list[last+1]!+list[last+3]! ===y+v)list[last+3]!++;
    else list.push(x+u,y+v,len,1,255);
-   if(id!==runs[i+3])labels.fill(id,v*w+u,v*w+u+len);
+   labels.fill(id,v*w+u,v*w+u+len);
   }
   parts.forEach((p,i)=>p.rects=Uint32Array.from(lists[i]!));
   return {x,y,w,h,parts,labels:!parts.length||parts[0]?.area===w*h?null:parts.length<256?new Uint8Array(labels):labels};
@@ -247,7 +283,7 @@ export class LineIndex{
   const radius=Math.max(0,Math.min(12,Math.round((s.traceWidth??1)/2-.5)));
   for(const p of sampledPath(points))for(let y=-radius;y<=radius;y++)for(let x=-radius;x<=radius;x++)
    if(x*x+y*y<=radius*radius)add(this.at(Math.floor(p.x+x),Math.floor(p.y+y)));
-  if(!selected.size)throw Error('塗れる領域がありません。線の上や開いた領域を避けてください。');
+  if(!selected.size)throw new NoFillRegion();
   return {selected,partial:undefined};
  }
 }

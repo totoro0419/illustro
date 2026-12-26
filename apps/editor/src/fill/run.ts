@@ -1,11 +1,11 @@
 import {splitSource} from './sourceBlocks';
 import type {Point} from '../transform/geometry';
 import type {FillJob} from './worker';
-import type {GapCandidate,RegionGraph} from './pixels';
+import {NoFillRegion,type GapCandidate,type RegionGraph} from './pixels';
 import type {MaskData} from '../selection/mask';
 import type {FillRangePreview} from './liveExactPreview';
 
-type Response={runs?:Uint32Array;preview?:FillRangePreview;previewMissing?:boolean;graph?:RegionGraph;boundary?:readonly Point[];gaps?:readonly GapCandidate[];mask?:MaskData;diagnostics?:Readonly<{remaining:Uint8Array;bridges:Uint8Array}>;pixels?:Uint8ClampedArray<ArrayBuffer>|null;error?:string};
+type Response={noRegion?:boolean;runs?:Uint32Array;preview?:FillRangePreview;previewMissing?:boolean;graph?:RegionGraph;boundary?:readonly Point[];gaps?:readonly GapCandidate[];mask?:MaskData;diagnostics?:Readonly<{remaining:Uint8Array;bridges:Uint8Array}>;pixels?:Uint8ClampedArray<ArrayBuffer>|null;error?:string};
 type Task={job:FillJob;resolve:(value:Response)=>void;reject:(error:Error)=>void;signal?:AbortSignal|undefined;abort?:()=>void;timeout?:ReturnType<typeof setTimeout>};
 
 // A single reusable worker avoids repeated startup and prevents simultaneous
@@ -53,7 +53,7 @@ function pump(){
       const created=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
       created.onmessage=({data}:MessageEvent<Response>)=>{
         if(worker!==created||!active)return;
-        if(data.error)settle(active,new Error(data.error));else settle(active,undefined,data);
+        if(data.error)settle(active,data.noRegion?new NoFillRegion():new Error(data.error));else settle(active,undefined,data);
       };
       created.onerror=event=>{
         if(worker===created)failActive(new Error(event.message||'塗りつぶしの計算に失敗しました。'));
