@@ -1,3 +1,5 @@
+import {installCanvasShortcuts} from './ui/canvasShortcuts';
+import {installCanvasViewport} from './ui/canvasViewport';
 import {diagnostics} from './diagnostics';
 import {workGallery} from './persistence/workGallery';
 import {installArtworkHistory,loadHistoryUndoLimit,historyLabel} from './ui/artworkHistoryPanel';
@@ -23,7 +25,6 @@ import {installToolConfirmation,toolConfirmation} from './ui/toolConfirmation';
 import {readPointerButtons} from './pointerPanBinding';
 import {cropRestorePlan,mergeRetainedCrop} from './cropRetention';
 import {installStrokeComparison,type StrokeComparison} from './ui/strokeComparison';
-import {nativeBrushSensors} from './brushInput';
 import {deleteExportProfile,readSavedExportProfile,saveExportProfile,readRasterPresets,removeRasterPreset,writeRasterPreset} from './export/rasterPresets';
 import {installDeviceCapabilities} from './ui/deviceCapabilities';
 import {recordInputInterruption} from './persistence/inputInterruption';
@@ -35,7 +36,6 @@ import {installWetTools,wetModes} from './wet/panel';
 import {createWetPatch,wetPatchTiles} from './wet/edit';
 import {LivePaint} from './wet/live';
 
-import {shouldShowPixelGrid} from './pixelGridVisibility';
 import {accessibilityFeedback,installAccessibility} from './ui/accessibility';
 import {applyPixelCell,pixelStroke} from './pixelStroke';
 import {installTimeline} from './recording/timeline';
@@ -140,9 +140,8 @@ import {historyThumbnail} from './ui/artworkHistoryView';
 import {layerListSignature} from './ui/layerListSignature';
 import {drawMaskPreview,paintPixelMask,type MaskStrokePoint} from './layerMaskEditing';
 import {restoreHistoryPixels} from './historyBrush';
-import {penEraserInput} from './stylusButtons';
 import {canvasViews} from './persistence/canvasViews';
-import {seamlessBounds,type Point} from './canvasView';
+import {type Point} from './canvasView';
 import {DEFAULT_GUIDE_SETTINGS,normalizeGuideSettings,type GuideSettings} from './strokeGuide';
 import {BrushPresetLibrary} from './brushPresets';
 import {readWorkBrushSettings,workBrushSession,encodeWorkBrushState,WORK_BRUSH_SECTION,WORK_BRUSH_TYPE,type WorkBrushState} from './workBrushSettings';
@@ -154,7 +153,7 @@ import {BrushUsage} from './brushUsage';
 import {installBrushAdvancedEditor} from './brushAdvancedEditor';
 import {sameEditableBrush} from './brushEditorModel';
 import './ui/brushEditor.css';
-import {referenceBrushes,cursorState,compilePreset,layerMaskTile,TILE,type FoundationPreset,type StrokeRecord} from '@illustro/brush-rt';
+import {referenceBrushes,compilePreset,layerMaskTile,TILE,type FoundationPreset,type StrokeRecord} from '@illustro/brush-rt';
 import {changeCanvasBounds,cropCanvas,shiftedForAnchor,resizeImagePixels,resizeImageRegion,type ImageResample} from './canvasGeometry';
 import {captureExport,captureExportLayers,compositeLayer,exportImage,exportFileName,renderFrozenArtwork,renderFrozenArtworkTiledPreview,type FrozenExport,type ImageFormat,type ImageExportOptions,type ImageExportResult} from './export/basicExport';
 import {ExternalFileConflict,PersistenceCoordinator,type Candidate,type PersistenceState} from './persistence/coordinator';
@@ -259,8 +258,6 @@ const workBrushes=workBrushSession(brushPresets.storage);
 let brushDrafts=new Map<string,FoundationPreset>();
 let embeddedWorkBrush:FoundationPreset|null=null;
 window.addEventListener('pagehide',workBrushes.flush);
-let temporaryEraserReturn:string|null=null;
-let temporaryEraserRestoreRequested=false;
 let advancedBrushEditor:ReturnType<typeof installBrushAdvancedEditor>|null=null;
 let dynamicsEditor:ReturnType<typeof installBrushDynamicsEditor>|null=null;
 let historyNavigation:HistoryNavigation|undefined;
@@ -2027,8 +2024,8 @@ function refreshStrokePanels(drawing:BrushSurface){
   });
 }
 function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentController=controller){const drawing=new BrushSurface(byId('canvas'),documentController,text=>{inputFreezeTrace?.mark('status-write',{value:text});byId('status').textContent=text;},()=>{if(surface!==drawing)return;inputFreezeTrace?.mark('committed-ui:start');queueLatestCommit();refreshStrokePanels(drawing);updateHistoryButtons();if(drawing.hasPendingStrokes)scheduleQaRefresh();else updateQa();inputFreezeTrace?.mark('committed-ui:end');fillPanel?.afterStroke();},reason=>{if(surface!==drawing)return;if(reason==='view'||reason==='view-command'){updateViewControls();redrawCrop();scheduleViewSave(drawing);}else updatePersistenceDisplay();if(reason==='view'){scheduleQaRefresh();return;}updateHistoryButtons();if(drawing.hasPendingStrokes)scheduleQaRefresh();else updateQa();},backendOverride,(rgba,phase,point)=>{
- if(phase==='cancel'){byId('colorSampleLoupe').hidden=true;foreground.cancel();if(releasedColorHold||(!holdingColorKey&&selectedTool==='eyedropper'))restoreDrawingTool();return;}
- if(!rgba||rgba.length<4||rgba[3]===0){if(phase==='commit'){foreground.cancel();byId('status').textContent='透明な場所からは色を取得できません。';if(!holdingColorKey&&selectedTool==='eyedropper')restoreDrawingTool();}return;}
+ if(phase==='cancel'){byId('colorSampleLoupe').hidden=true;foreground.cancel();if(temporary.releasedColor||(!temporary.holdingColor&&selectedTool==='eyedropper'))restoreDrawingTool();return;}
+ if(!rgba||rgba.length<4||rgba[3]===0){if(phase==='commit'){foreground.cancel();byId('status').textContent='透明な場所からは色を取得できません。';if(!temporary.holdingColor&&selectedTool==='eyedropper')restoreDrawingTool();}return;}
  const alpha=(rgba[3]??0)/255,fromComposite=(byId<HTMLSelectElement>('colorSampleSource').value==='composite');
  const channels=rgba.slice(0,3).map(v=>Math.min(1,Math.max(0,v/255)));
  // Composite surfaces store premultiplied alpha; restore the displayed RGB at translucent edges.
@@ -2036,7 +2033,7 @@ function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentControl
  if(phase==='preview'){
   foreground.begin();foreground.preview(color);
  }
- else{byId('colorSampleLoupe').hidden=true;foreground.begin();foreground.commit(color);byId('status').textContent='キャンバスから '+hex(foreground.current)+' を取得しました。';if(!holdingColorKey&&selectedTool==='eyedropper')restoreDrawingTool();}
+ else{byId('colorSampleLoupe').hidden=true;foreground.begin();foreground.commit(color);byId('status').textContent='キャンバスから '+hex(foreground.current)+' を取得しました。';if(!temporary.holdingColor&&selectedTool==='eyedropper')restoreDrawingTool();}
  });
  drawing.onPainted=(id,c)=>{if(drawing===surface){painted(id);foreground.used(rgb(c[0]!,c[1]!,c[2]!));}};
  drawing.onStrokeComparison=strokeComparisonListener;
@@ -2094,19 +2091,19 @@ function applyInputPreferences(drawing:BrushSurface){
  };
 }
 surface=makeSurface();
-function updateViewControls(){const state=surface?.viewState;if(!state)return;
-  const zoom=byId<HTMLInputElement>('zoomPercent'),zoomValue=String(Math.round(state.zoom*1000)/10);if(zoom.value!==zoomValue)zoom.value=zoomValue;
-  const badge=document.getElementById('studioZoom');
-  if(badge&&badge.lastElementChild&&badge.lastElementChild.textContent!==zoomValue+'%'){
-    badge.lastElementChild.textContent=zoomValue+'%';
-    badge.ariaLabel='表示倍率と回転　'+zoomValue+'%';
-  }
-  const angle=byId<HTMLInputElement>('angleDegree'),angleValue=String(Math.round(state.rotation*180/Math.PI*10)/10);if(angle.value!==angleValue)angle.value=angleValue;
-  for(const [id,on] of [['flipH',state.flipX],['flipV',state.flipY]] as const){const button=byId<HTMLButtonElement>(id),value=String(on);if(button.getAttribute('aria-pressed')!==value)button.setAttribute('aria-pressed',value);}
-  const tile=byId<HTMLInputElement>('seamless');if(tile)tile.checked=state.seamless;
-  const count=byId<HTMLSelectElement>('seamlessCount');count.disabled=!state.seamless;count.value=String(state.repeatRadius);
-  updatePixelGrid();
-  c06Selection?.updateView();
+const {updateViewControls,updatePixelGrid,hideBrushCursor,resetViewport}=installCanvasViewport({
+  get drawing(){return surface;},
+  get ready(){return documentReady;},
+  get eyedropper(){return selectedTool==='eyedropper';},
+  get cursorEnabled(){return inputPreferences.brushCursorEnabled;},
+  get wetSize(){return wetPaintControls()?.size;},
+  get documentSize(){return controller.document.root;},
+  message:brushMessage,restoreDrawingTool,syncSelection:()=>c06Selection?.updateView(),
+});
+function releaseSurface(reuseDevice=false,park=false){
+  temporary.reset();
+  resetViewport();
+  surface?.destroy(reuseDevice,park);
 }
 const views=canvasViews();
 function scheduleViewSave(drawing:BrushSurface){
@@ -2114,161 +2111,7 @@ function scheduleViewSave(drawing:BrushSurface){
  views.schedule(controller.document.root.documentId,drawing.viewState);
 }
 window.addEventListener('pagehide',views.flush);
-const gridToggle=byId<HTMLInputElement>('pixelGridToggle');
-const gridThreshold=byId<HTMLInputElement>('pixelGridThreshold'),gridColor=byId<HTMLInputElement>('pixelGridColor');
-const gridOverlay=byId('pixelGrid'),pixelCoordinates=byId('pixelCoordinates'),gridPage=byId('pixelGridPage');
-try{
- const saved=JSON.parse(localStorage.getItem('illustro.pixel-grid.v1')??'null');
- gridToggle.checked=saved?.enabled===true;
- if(Number.isInteger(saved?.threshold)&&saved.threshold>=400&&saved.threshold<=6400)gridThreshold.value=String(saved.threshold);
- if(typeof saved?.color==='string'&&/^#[a-f0-9]{6}$/i.test(saved.color))gridColor.value=saved.color;
-}catch{}
-function updatePixelGrid(){
- const state=surface?.viewState;
- const visible=shouldShowPixelGrid(gridToggle.checked,state?.zoom??0,gridThreshold.valueAsNumber,!!state);
- gridOverlay.toggleAttribute('hidden',!visible);
- if(!visible||!state||!surface){pixelCoordinates.hidden=true;return;}
- const origin=surface.documentToScreen({x:0,y:0}),c=Math.cos(state.rotation),s=Math.sin(state.rotation);
- const scaleX=state.zoom*(state.flipX?-1:1),scaleY=state.zoom*(state.flipY?-1:1);
- gridPage.setAttribute('transform',`matrix(${c*scaleX} ${s*scaleX} ${-s*scaleY} ${c*scaleY} ${origin.x} ${origin.y})`);
- let x=0,y=0,width=state.documentWidth,height=state.documentHeight;
- if(state.seamless){
-  const corners=[{x:0,y:0},{x:state.cssWidth,y:0},{x:0,y:state.cssHeight},{x:state.cssWidth,y:state.cssHeight}]
-   .map(point=>surface!.screenToDocument(point));
-  x=Math.floor(Math.min(...corners.map(point=>point.x)));
-  y=Math.floor(Math.min(...corners.map(point=>point.y)));
-  width=Math.ceil(Math.max(...corners.map(point=>point.x)))-x;
-  height=Math.ceil(Math.max(...corners.map(point=>point.y)))-y;
-  const bounds=seamlessBounds(state.documentWidth,state.documentHeight,state.repeatRadius);
-  if(bounds){
-   const right=Math.min(x+width,bounds.x+bounds.width),bottom=Math.min(y+height,bounds.y+bounds.height);
-   x=Math.max(x,bounds.x);y=Math.max(y,bounds.y);
-   width=Math.max(0,right-x);height=Math.max(0,bottom-y);
-  }
- }
- for(const [name,value] of Object.entries({x,y,width,height}))gridPage.setAttribute(name,String(value));
-}
-for(const input of [gridToggle,gridThreshold,gridColor])input.onchange=()=>{
- if(!gridThreshold.checkValidity()||!gridThreshold.value)gridThreshold.value='800';
- byId('pixelGridLine').setAttribute('stroke',gridColor.value);
- try{localStorage.setItem('illustro.pixel-grid.v1',JSON.stringify({enabled:gridToggle.checked,threshold:gridThreshold.valueAsNumber,color:gridColor.value}));}catch{}
- updatePixelGrid();
-};
-byId('pixelGridLine').setAttribute('stroke',gridColor.value);
-const canvasViewport=byId('canvas').closest('.surface')!;
-canvasViewport.addEventListener('pointermove',event=>{
- if(gridOverlay.hasAttribute('hidden')||!surface||!(event instanceof PointerEvent))return;
- const rect=surface.viewportRect,point=surface.screenToDocument({x:event.clientX-rect.left,y:event.clientY-rect.top}),root=controller.document.root;
- const wrap=(value:number,span:number)=>((value%span)+span)%span;
- const state=surface.viewState,seamless=state?.seamless;
- const bounds=seamless?seamlessBounds(root.width,root.height,state.repeatRadius):null;
- if(bounds&&(point.x<bounds.x||point.y<bounds.y||point.x>=bounds.x+bounds.width||point.y>=bounds.y+bounds.height)){
-  pixelCoordinates.hidden=true;return;
- }
- const x=seamless?wrap(Math.floor(point.x),root.width):Math.floor(point.x);
- const y=seamless?wrap(Math.floor(point.y),root.height):Math.floor(point.y);
- pixelCoordinates.hidden=x<0||y<0||x>=root.width||y>=root.height;
- if(!pixelCoordinates.hidden)pixelCoordinates.textContent='X '+x+' · Y '+y;
-},{passive:true});
-const brushCursor=byId('brushCursor');
-let brushCursorTimer:number|undefined;
-function hideBrushCursor(){clearTimeout(brushCursorTimer);brushCursor.hidden=true;}
-function displayBrushCursor(x:number,y:number,size:number,zoom:number){
- const diameter=Math.max(8,Math.min(4096,size*zoom));
- brushCursor.style.width=brushCursor.style.height=diameter+'px';
- brushCursor.style.transform='translate('+x+'px,'+y+'px) translate(-50%,-50%)';
- brushCursor.style.borderRadius='';
- brushCursor.removeAttribute('data-tip-mask');
- brushCursor.hidden=false;
-}
-const brushCursorMasks=new WeakMap<FoundationPreset['resources'][string],string>();
-let hoverCursorFrame=0,lastHoverEvent:PointerEvent|null=null;
-function updateHoverBrushCursor(){
- hoverCursorFrame=0;
- const event=lastHoverEvent,drawing=surface,view=drawing?.viewState;
- if(!event||!drawing||!view||!inputPreferences.brushCursorEnabled)return;
- if(drawing.panTool||event.buttons&1||selectedTool==='eyedropper'){hideBrushCursor();return;}
- const wet=wetPaintControls();
- if(wet){
-   const bounds=drawing.viewportRect;
-   displayBrushCursor(event.clientX-bounds.left,event.clientY-bounds.top,wet.size,view.zoom);
-   return;
- }
- const preset=(penEraserInput(event,drawing.barrelErases)?drawing.eraserPreset():null)??drawing.preset;
- if(!preset)return;
- const bounds=drawing.viewportRect;
- const state=cursorState(preset,{x:0,y:0,t:event.timeStamp,...nativeBrushSensors(event),
-   ...(event.pointerType==='pen'&&event.pressure<=0?{pressure:preset.pressure.fallback}:{})});
- displayBrushCursor(event.clientX-bounds.left,event.clientY-bounds.top,state.size,view.zoom);
- brushCursor.style.height=Math.max(4,Math.min(4096,state.size*state.aspect*view.zoom))+'px';
- brushCursor.style.transform+=' rotate('+view.rotation+'rad) scale('+(view.flipX?-1:1)+','+(view.flipY?-1:1)+') rotate('+state.rotation+'rad)';
- if(state.shape==='rect')brushCursor.style.borderRadius='2px';
- const resource=state.resource?preset.resources[state.resource]:null;
- if(state.shape==='mask'&&resource?.kind==='mask'){
-   let image=brushCursorMasks.get(resource);
-   if(!image){
-     const canvas=document.createElement('canvas');canvas.width=resource.width;canvas.height=resource.height;
-     const context=canvas.getContext('2d');
-     if(context){
-       const mask=new ImageData(resource.width,resource.height);
-       for(let i=0;i<resource.alpha.length;i++)mask.data[i*4+3]=resource.alpha[i]!;
-       context.putImageData(mask,0,0);
-       image=canvas.toDataURL();brushCursorMasks.set(resource,image);
-     }
-   }
-   if(image){
-     brushCursor.dataset.tipMask='';
-     brushCursor.style.setProperty('--brush-cursor-mask','url('+image+')');
-   }
- }
-}
-canvasViewport.addEventListener('pointermove',event=>{
- if(!inputPreferences.brushCursorEnabled||!(event instanceof PointerEvent)||event.pointerType==='touch')return;
- lastHoverEvent=event;
- if(!hoverCursorFrame)hoverCursorFrame=requestAnimationFrame(updateHoverBrushCursor);
-},{passive:true});
-canvasViewport.addEventListener('pointerleave',()=>{lastHoverEvent=null;pixelCoordinates.hidden=true;hideBrushCursor();});
-canvasViewport.addEventListener('pointerdown',()=>{lastHoverEvent=null;hideBrushCursor();},{passive:true});
-byId('showBrushSize').onclick=()=>{
- const view=surface?.viewState;
- if(!view||!surface||!documentReady)return;
- hideBrushCursor();
- const size=wetPaintControls()?.size??surface.brushSize;
- displayBrushCursor(view.cssWidth/2,view.cssHeight/2,size,view.zoom);
- brushMessage('基準の太さ '+Math.round(size*10)/10+' px。筆圧や先端形状で描画範囲が変わります。');
- brushCursorTimer=window.setTimeout(hideBrushCursor,1800);
-};
-byId('panView').onclick=()=>{
- if(!surface||!documentReady)return;
- if(selectedTool==='eyedropper')restoreDrawingTool();
- surface.panTool=!surface.panTool;
- byId('panView').setAttribute('aria-pressed',String(surface.panTool));
- byId('status').textContent=surface.panTool?'キャンバスをドラッグして移動できます。':'描画に戻りました。';
-};
 const shellUi=installShellUi(scheduleLayerDrawingThumbnail),workspace=shellUi.workspace;
-const keyboardCanvas=byId('canvas').parentElement!;
-const keyboardCanvasHelp=document.createElement('span');keyboardCanvasHelp.id='keyboardCanvasHelp';
-keyboardCanvasHelp.className='visually-hidden';
-keyboardCanvasHelp.textContent='矢印キーで表示を移動、プラスとマイナスで拡大縮小、Homeで全体表示。';
-keyboardCanvas.prepend(keyboardCanvasHelp);
-keyboardCanvas.tabIndex=0;keyboardCanvas.setAttribute('role','region');
-keyboardCanvas.setAttribute('aria-label','作品キャンバス');keyboardCanvas.setAttribute('aria-describedby',keyboardCanvasHelp.id);
-keyboardCanvas.addEventListener('keydown',event=>{
-  if(event.target!==keyboardCanvas||!surface||!documentReady||surface.inputActive||
-     event.altKey||event.ctrlKey||event.metaKey)return;
-  const step=event.shiftKey?100:24;
-  switch(event.key){
-    case 'ArrowLeft':surface.panViewBy(step,0);break;
-    case 'ArrowRight':surface.panViewBy(-step,0);break;
-    case 'ArrowUp':surface.panViewBy(0,step);break;
-    case 'ArrowDown':surface.panViewBy(0,-step);break;
-    case '+':case '=':surface.zoomView(1.2);break;
-    case '-':surface.zoomView(1/1.2);break;
-    case 'Home':surface.fitView();break;
-    default:return;
-  }
-  event.preventDefault();event.stopPropagation();
-});
 for(const listId of ['layerList','layerPageList']){
   const list=byId(listId);
   list.setAttribute('role','group');list.setAttribute('aria-label','レイヤー一覧');
@@ -2373,7 +2216,7 @@ function leaveCanvasTool(){
 }
 function openCanvasTool(id:string,quiet=false){
  if(!surface||!documentReady||surface.inputActive)return false;
- if(selectedTool==='eyedropper'){selectedTool=lastDrawingTool;sampleReturn='';holdingColorKey=releasedColorHold=false;}
+ if(selectedTool==='eyedropper'){selectedTool=lastDrawingTool;temporary.takeSampleReturn();}
  if(activeCanvasTool!==id)leaveCanvasTool();
  surface.setEyedropper(false);
  surface.setSelectionMode(false);
@@ -2391,34 +2234,33 @@ function openCanvasTool(id:string,quiet=false){
  reflectRailTool();
  return Boolean(details);
 }
-let sampleReturn='',eraseReturn='';
-function rememberTemporaryTool(){
- if(currentWet())return currentWet();
- return ['smartFill','selection','smudge','rulers','shapes'].includes(activeCanvasTool)?activeCanvasTool:'';
-}
+const temporary=installCanvasShortcuts(app,{
+  get drawing(){return surface;},
+  get ready(){return documentReady;},
+  get selected(){return selectedTool;},
+  get activeTool(){return activeCanvasTool;},
+  get wetTool(){return currentWet();},
+  activateEyedropper,restoreDrawingTool,
+  startEraser(size){
+    selectPreset(lastEraserPresetId,false);
+    if(inputPreferences.eraserSizeLink&&surface?.preset){surface.applyPreset({...surface.preset,size});syncPreset();}
+  },
+  restoreBrush(id,tool){selectPreset(id);if(tool)restoreTool(tool);},
+},direction=>{
+  const available=direction==='undo'?surface?.canUndo:surface?.canRedo;
+  if(!documentReady||!surface||(surface.inputActive&&!historyPending)||geometryBusy||(!available&&!historyPending))return false;
+  performHistory(direction);
+  return true;
+});
 function activateEyedropper(){if(!surface||!documentReady||surface.inputActive)return;
- if(selectedTool!=='eyedropper')sampleReturn=rememberTemporaryTool();
+ if(selectedTool!=='eyedropper')temporary.rememberSample();
  leaveCanvasTool();surface.panTool=false;byId('panView').setAttribute('aria-pressed','false');if(selectedTool!=='eyedropper')lastDrawingTool=selectedTool==='eraser'?'eraser':'brush';selectedTool='eyedropper';surface.configureSample(eyedropperSettings.options());surface.setEyedropper(true,eyedropperSettings.options().source);reflectRailTool();byId('status').textContent='キャンバスに触れて、取りたい色を選んでください。';updateQa();}
-let holdingColorKey=false,releasedColorHold=false;
-function restoreDrawingTool(){if(!surface)return;holdingColorKey=releasedColorHold=false;byId('colorSampleLoupe').hidden=true;const back=sampleReturn;sampleReturn='';
+function restoreDrawingTool(){if(!surface)return;byId('colorSampleLoupe').hidden=true;const back=temporary.takeSampleReturn();
  surface.setEyedropper(false);selectedTool=lastDrawingTool;
  if(back)restoreTool(back);else selectPreset(lastDrawingTool==='eraser'?lastEraserPresetId:lastBrushPresetId);
  updateQa();}
-document.addEventListener('keydown',event=>{
- if(event.key!=='Alt'||event.repeat||event.ctrlKey||event.metaKey||isTextEditingTarget(event.target)||
-    app.inert||document.querySelector('dialog[open]')||!surface||surface.inputActive||selectedTool==='eyedropper'||!documentReady)return;
- event.preventDefault();holdingColorKey=true;releasedColorHold=false;activateEyedropper();
-});
-function releaseColorHold(){
- if(!holdingColorKey)return;
- holdingColorKey=false;releasedColorHold=true;
- if(!surface?.samplingColor)restoreDrawingTool();
-}
-document.addEventListener('keyup',event=>{if(event.key==='Alt')releaseColorHold();});
-window.addEventListener('blur',releaseColorHold);
 byId('eyedropper').onclick=activateEyedropper;
 byId<HTMLSelectElement>('colorSampleSource').onchange=()=>{eyedropperSettings.apply();if(selectedTool==='eyedropper'){surface?.setEyedropper(true,eyedropperSettings.options().source);}updateContextBar();};
-addEventListener('keydown',e=>{if(e.key.toLowerCase()!=='i'||e.altKey||e.ctrlKey||e.metaKey||e.repeat||(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable],[role=combobox]')))return;e.preventDefault();if(selectedTool==='eyedropper')restoreDrawingTool();else activateEyedropper();});
 
 function currentBrushCatalog(){
  const version=brushPresets.catalogVersion;
@@ -2433,11 +2275,11 @@ function currentBrushCatalog(){
 function savedBrush(id:string):FoundationPreset|undefined{return currentBrushCatalog().find(p=>p.id===id);}
 function snapshotWorkBrush():WorkBrushState|null{
  if(!surface?.preset)return null;
- const preset=temporaryEraserReturn?(workBrushes.latest(controller.document.root.documentId)?.preset??brushDrafts.get(temporaryEraserReturn)??savedBrush(temporaryEraserReturn)):surface.preset;
+ const preset=temporary.originalBrush?(workBrushes.latest(controller.document.root.documentId)?.preset??brushDrafts.get(temporary.originalBrush)??savedBrush(temporary.originalBrush)):surface.preset;
  return preset?{version:1,preset:structuredClone(preset),commonStabilization}:null;
 }
 function cacheWorkBrush(id:string,state:WorkBrushState){
- if(surface&&controller.document.root.documentId===id&&!temporaryEraserReturn)try{
+ if(surface&&controller.document.root.documentId===id&&!temporary.originalBrush)try{
    const pair=[lastBrushPresetId,lastEraserPresetId].map(key=>key===state.preset.id?state.preset:brushDrafts.get(key)??surface?.brushes.find(p=>p.id===key));
    const value=JSON.stringify(pair.flatMap(p=>p?[{id:p.id,size:p.size}]:[])),key='illustro.penPair.'+id;
    if(localStorage.getItem(key)!==value)localStorage.setItem(key,value);
@@ -2445,7 +2287,7 @@ function cacheWorkBrush(id:string,state:WorkBrushState){
  workBrushes.save(id,state);
 }
 function rememberWorkBrush(){
- if(qaMode||!documentReady||documentActivationPending||temporaryEraserReturn||!surface?.preset)return;
+ if(qaMode||!documentReady||documentActivationPending||temporary.originalBrush||!surface?.preset)return;
  const state=snapshotWorkBrush();if(state)cacheWorkBrush(controller.document.root.documentId,state);
 }
 function applyBrushChange(change:(draft:FoundationPreset)=>void):boolean{
@@ -2806,7 +2648,7 @@ installArtworkHistory(byId<HTMLButtonElement>('openArtworkHistory'),{
 });
 
 async function reloadGeometryProjection(recovery?:'fresh'|'cpu'){
- const oldPreset=surface?.brushId,previousView=surface?.viewState;surface?.destroy(!recovery);surface=makeSurface();
+ const oldPreset=surface?.brushId,previousView=surface?.viewState;releaseSurface(!recovery);surface=makeSurface();
  surface.setInputBarrier(historyPending);
  await initializeCurrentSurface(true,undefined,false,null,undefined,undefined,recovery==='cpu');surface?.setInputBarrier(historyPending);
  // The prior checkpoint may describe a different raster size or surface layout.
@@ -3075,8 +2917,7 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
   if(!qaMode){
     paintedBrushes=[];
     brushDrafts=workBrushes.draftsFor(documentId);
-    temporaryEraserReturn=null;
-    temporaryEraserRestoreRequested=false;
+    temporary.reset();
     const settings=opened?.generationId==='new'?null:readWorkBrushSettings(brushPresets.storage,documentId);
     const saved=settings&&surface.brushes.find(p=>p.id===settings.presetId);
     lastBrushPresetId=defaultBrush.id;
@@ -3142,7 +2983,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   const draft=initialBlankWarmup;
   if(draft&&!draft.completed)await draft.ready;
   discardBlankWarmup(true);
-  surface?.destroy(true,wasReady&&!qaMode);
+  releaseSurface(true,wasReady&&!qaMode);
   // Clearing an existing displayed bitmap is a constant-size browser reset.
   // Without it, a second pristine canvas can briefly show pixels from the
   // previous work while its brand-new display Worker prepares the first frame.
@@ -3170,7 +3011,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   catch(error){
     const requested=new URLSearchParams(location.search).get('backend'),selection=surface?.backendSelection as {selected?:string}|null;
     if(requested!=='webgpu'&&requested!=='webgl2'&&selection?.selected==='webgpu'){
-      surface?.destroy();surface=makeSurface('webgl2');await initializeCurrentSurface(!firstEmptyCanvas,opened.projectionCache,false,freshWhiteSurfaceKey,opened);
+      releaseSurface();surface=makeSurface('webgl2');await initializeCurrentSurface(!firstEmptyCanvas,opened.projectionCache,false,freshWhiteSurfaceKey,opened);
     }else throw error;
   }
   const savedView=qaMode||opened.generationId==='new'?null:views.read(opened.document.root.documentId);
@@ -3239,7 +3080,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
     // the previous document, or the late worker reply could replace its state.
     if(newStorageInit)await newStorageInit;
     symmetrySettings=previousSymmetry;symmetryPanel?.restore(previousSymmetry);
-    surface?.destroy();const snapshot=previous.document.capturePersistenceSnapshot();controller=EditorController.restored(CoreDocument.restore({snapshot,blockPayloads:previous.document.persistenceBlockPayloads(snapshot)}),previous.selectedLayerId);surface=makeSurface();documentReady=false;
+    releaseSurface();const snapshot=previous.document.capturePersistenceSnapshot();controller=EditorController.restored(CoreDocument.restore({snapshot,blockPayloads:previous.document.persistenceBlockPayloads(snapshot)}),previous.selectedLayerId);surface=makeSurface();documentReady=false;
     if(wasReady){try{await initializeCurrentSurface(true);await persistence.initialize(controller,null,previousPreserved,false);const current=(await persistence.listWorks()).works.find(x=>x.documentId===controller.document.root.documentId);if(!qaMode)await persistence.bindWork(current?.writerEpochId??null);}catch{}}
     throw error;
   }finally{documentActivationPending=false;app.inert=priorInert;c06ClipboardUI?.refresh();if(!priorInert)scheduleLayerDrawingThumbnail();}
@@ -3553,16 +3394,6 @@ function bindHistoryButton(id:string,direction:'undo'|'redo'){
 }
 bindHistoryButton('undo','undo');bindHistoryButton('compactUndo','undo');bindHistoryButton('redo','redo');bindHistoryButton('compactRedo','redo');
 
-function isTextEditingTarget(target:EventTarget|null){if(!(target instanceof HTMLElement))return false;if(target.closest('[role=combobox]')||target.isContentEditable||target instanceof HTMLTextAreaElement||target instanceof HTMLSelectElement)return true;if(target instanceof HTMLInputElement){return !['button','checkbox','radio','range','submit','reset'].includes(target.type);}return false;}
-document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&e.defaultPrevented)return;
-  if(isTextEditingTarget(e.target)||e.altKey)return;
-  const primary=e.ctrlKey||e.metaKey;if(!primary)return;const key=e.key.toLowerCase();
-  const undo=key==='z'&&!e.shiftKey,redo=(key==='z'&&e.shiftKey)||(key==='y'&&e.ctrlKey&&!e.metaKey);
-  if(!undo&&!redo)return;const direction=undo?'undo':'redo',available=direction==='undo'?surface?.canUndo:surface?.canRedo;
-  if(!documentReady||!surface||(surface.inputActive&&!historyPending)||geometryBusy||(!available&&!historyPending))return;e.preventDefault();performHistory(direction);
-});
-
 const recentWet=new Map<string,string>();
 let penWet='';
 function roleOf(id:string){
@@ -3660,7 +3491,7 @@ function refreshBrushCatalog(selectId?:string){
  if(selectId)selectPreset(selectId);else if(surface.preset)selectPreset(surface.preset.id,false);
 }
 function selectPreset(id:string,remember=true){
- if(remember){sampleReturn='';holdingColorKey=releasedColorHold=false;temporaryEraserReturn=null;eraseReturn='';}
+ if(remember)temporary.reset();
  canvasToolRequest++;
  if(!surface||surface.inputActive)return;
  if(activeCanvasTool||byId('documentBoxBody').dataset.activeToolPanel==='stroke')leaveCanvasTool();
@@ -3862,50 +3693,6 @@ sizeSlider.addEventListener('input',()=>{
  showSizePreview();
 });
 bindBrushNumber(sizeNumber,()=>wetPaintControls()?.size??surface?.preset?.size??sizeSlider.valueAsNumber,changeBrushSize);
-for(const [id,handler] of Object.entries({fitView:()=>surface?.fitView(),zoomOut:()=>surface?.zoomView(1/1.25),zoomIn:()=>surface?.zoomView(1.25),view100:()=>surface?.viewAt100(),actualPixels:()=>surface?.actualPixels(),resetRotation:()=>surface?.resetRotation(),flipH:()=>surface?.flipView('x'),flipV:()=>surface?.flipView('y')}))byId<HTMLButtonElement>(id).onclick=handler;
-byId<HTMLInputElement>('zoomPercent').onchange=e=>{const n=Number((e.target as HTMLInputElement).value);surface?.setViewZoom(n/100);};
-byId<HTMLInputElement>('angleDegree').onchange=e=>{const n=Number((e.target as HTMLInputElement).value);surface?.setViewRotation(n*Math.PI/180);};
-// C02 BRU-012 / GST-004: hold E to temporarily use the eraser on PC.
-// Preserve the active preset and drawing target, and never switch an in-progress stroke.
-function restoreTemporaryEraser(){
- if(!temporaryEraserRestoreRequested)return;
- if(surface?.inputActive){window.setTimeout(restoreTemporaryEraser,32);return;}
- temporaryEraserRestoreRequested=false;
- const previous=temporaryEraserReturn;
- temporaryEraserReturn=null;
- const back=eraseReturn;eraseReturn='';
- if(previous&&!activeCanvasTool&&surface&&documentReady&&selectedTool==='eraser'&&surface.brushes.some(brush=>brush.id===previous)){
-  selectPreset(previous);
-  if(back)restoreTool(back);
- }
-}
-document.addEventListener('keydown',event=>{
- if(event.key.toLowerCase()!=='e'||event.repeat||event.altKey||event.ctrlKey||event.metaKey||app.inert||document.querySelector('dialog[open]')
-   ||isTextEditingTarget(event.target)||temporaryEraserReturn||!documentReady||!surface
-   ||surface.inputActive||(!activeCanvasTool&&selectedTool!=='brush')||(activeCanvasTool&&!rememberTemporaryTool()))return;
- const active=surface.brushId;
- if(!surface.brushes.some(brush=>brush.id===active))return;
- event.preventDefault();
- eraseReturn=rememberTemporaryTool();temporaryEraserReturn=active;
- const brushSize=surface.brushSize;
- try{
-  selectPreset(lastEraserPresetId,false);
-  if(inputPreferences.eraserSizeLink&&surface.preset){surface.applyPreset({...surface.preset,size:brushSize});syncPreset();}
- }catch{temporaryEraserReturn=null;}
-});
-const releaseTemporaryEraser=()=>{
- if(!temporaryEraserReturn||temporaryEraserRestoreRequested)return;
- temporaryEraserRestoreRequested=true;restoreTemporaryEraser();
-};
-document.addEventListener('keyup',event=>{
- if(event.key.toLowerCase()==='e')releaseTemporaryEraser();
-});
-window.addEventListener('blur',releaseTemporaryEraser);
-function updateSeamlessSettings(){
- surface?.setSeamless(byId<HTMLInputElement>('seamless').checked,Number(byId<HTMLSelectElement>('seamlessCount').value));
-}
-byId<HTMLInputElement>('seamless').onchange=updateSeamlessSettings;
-byId<HTMLSelectElement>('seamlessCount').onchange=updateSeamlessSettings;
 // C02 BRU-010: ruler changes affect the next stroke, not strokes already in progress.
 const directionMode=document.createElement('select');directionMode.id='guideDirectionMode';
 for(const [id,label] of [['free','自由な方向'],['snap','水平・垂直・斜めに吸着'],['fixed','指定した角度']])directionMode.add(new Option(label,id));
@@ -4641,7 +4428,7 @@ if(!qaMode){
       }
       await persistence.deleteWork(id);
       if(documentReady&&controller.document.root.documentId===id){
-        surface?.destroy();surface=null;documentReady=false;projections.reset();
+        releaseSurface();surface=null;documentReady=false;projections.reset();
       }
       if(!defer)await refreshWorks();
     },
@@ -4654,7 +4441,7 @@ if(!qaMode){
       workSwitchBusy=true;
       try{
         gallery.reset();recoveryRequest++;
-        surface?.destroy();surface=null;documentReady=false;projections.reset();
+        releaseSurface();surface=null;documentReady=false;projections.reset();
         await persistence.resetWorks();
         recoveryCandidates=[];
         homeUi?.setRecoveryCandidates([]);await refreshWorks();updateHistoryButtons();
@@ -4707,7 +4494,7 @@ if(qaMode){const state=byId<HTMLSelectElement>('qaState'),noteLabel=byId<HTMLLab
 updateHistoryButtons();updatePersistenceDisplay();updateQa();addEventListener('resize',updateQa);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&documentReady){projections.cancel();void projections.capture();}});addEventListener('pagehide',event=>{
   projections.cancel();
   // A cached page resumes with the same surface and input listeners.
-  if(!event.persisted)surface?.destroy();
+  if(!event.persisted){releaseSurface();}
 });
 
 function formatFileSize(bytes:number){if(!Number.isFinite(bytes)||bytes<0)return 'サイズ不明';if(bytes<1024)return Math.round(bytes)+' B';if(bytes<1024*1024)return (bytes/1024).toFixed(bytes<10*1024?1:0)+' KB';return (bytes/(1024*1024)).toFixed(bytes<10*1024*1024?1:0)+' MB';}
