@@ -23,6 +23,15 @@ def check(browser, url, width, height, device, interruption):
         page.click("[data-ruler-preset=straight]")
         handle = page.locator("[data-ruler-handles] circle").first
         expect(handle).to_be_visible()
+        # On phones the preset sheet closes over the handles. Visibility alone
+        # does not guarantee a settled, hittable target or a committed guide.
+        page.wait_for_function("""() => {
+          const h=document.querySelector('[data-ruler-handles] circle');
+          if(!h||document.querySelector('#undo').disabled)return false;
+          const r=h.getBoundingClientRect();
+          return !!document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.surface');
+        }""")
+        handle.element_handle().wait_for_element_state("stable")
         box = handle.bounding_box()
         x, y = box["x"] + box["width"]/2, box["y"] + box["height"]/2
         cdp = page.context.new_cdp_session(page)
