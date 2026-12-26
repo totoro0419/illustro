@@ -1,0 +1,90 @@
+import type {CoreDocument,LayerId,RevisionId} from '@illustro/core';
+import {captureExport,renderFrozenArtwork} from '../export/basicExport';
+import {splitSource,joinSource} from '../fill/sourceBlocks';
+import type {MaskData} from '../selection/mask';
+import type {SelectionWorkbench} from '../selection/panel';
+import type {AffineDetails} from './affineDetails';
+import type {Transform} from './geometry';
+
+type Paste={revision:RevisionId;layer:LayerId;base:Uint8Array;top:Uint8Array;initial?:Transform};
+type Movement={before:WeakRef<MaskData>;after:WeakRef<MaskData>};
+type Source={revision:RevisionId;layer:LayerId;data:Uint8Array|NonNullable<ReturnType<typeof splitSource>>};
+
+/** Transient pixels never go into history. The clipboard itself spans documents,
+ * its floating placement and the outline that follows a duplicate do not. */
+class TransformSources {
+  private original:Source|undefined;
+  private floating:Paste|undefined;
+  private duplicate:{head:RevisionId;layer:LayerId;selection:WeakRef<MaskData>}|undefined;
+  private readonly moves=new Map<RevisionId,Movement>();
+
+  rememberOriginal(revision:RevisionId,layer:LayerId,pixels:Uint8Array,width:number,height:number){
+    // Preserve the existing 16 MiB ceiling. Dense larger sources use frozen export.
+    const data=pixels.byteLength<=16*1024*1024?pixels.slice():splitSource(pixels,width,height);
+    this.original=data?{revision,layer,data}:undefined;
+  }
+  readOriginal(artwork:CoreDocument,revision:RevisionId,layer:LayerId){
+    const source=this.original;
+    if(source?.revision!==revision||source.layer!==layer)return;
+    if(source.data instanceof Uint8Array)return source.data.slice();
+    const {width,height}=artwork.revision(revision).root;
+    return joinSource(source.data,width,height);
+  }
+
+  pasted(head:RevisionId,layer:LayerId,pixels:Pick<Paste,'base'|'top'>|undefined,duplicate:MaskData|null){
+    this.floating=pixels?{...pixels,revision:head,layer}:undefined;
+    this.duplicate=duplicate?{head,layer,selection:new WeakRef(duplicate)}:undefined;
+  }
+  clearPaste(){this.floating=undefined;this.duplicate=undefined;}
+  placement(head:RevisionId,layer:LayerId,active:MaskData|null){
+    if(this.floating?.revision!==head)this.floating=undefined;
+    const copy=this.duplicate;
+    const copied=copy?.head===head&&copy.layer===layer&&copy.selection.deref()===active?active:null;
+    return {copied,floating:this.floating?.layer===layer?this.floating:undefined};
+  }
+  movedPaste(source:Paste,revision:RevisionId,initial:Transform){
+    if(this.floating===source)this.floating={...source,revision,initial};
+  }
+
+  followsMove(head:RevisionId,mask:MaskData){return this.moves.get(head)?.after.deref()===mask;}
+  private store(id:RevisionId,pair:Movement){
+    this.moves.set(id,pair);
+    if(this.moves.size>128)this.moves.delete(this.moves.keys().next().value!);
+  }
+  moved(id:RevisionId,before:MaskData,after:MaskData){
+    this.store(id,{before:new WeakRef(before),after:new WeakRef(after)});
+  }
+  restore(id:RevisionId,backwards:boolean,selection:SelectionWorkbench|undefined){
+    const move=this.moves.get(id);
+    if(!move)return;
+    const expected=(backwards?move.after:move.before).deref(),next=(backwards?move.before:move.after).deref();
+    if(expected&&next&&selection?.active()===expected)selection.replaceActive(next);
+  }
+  // The new sibling revision cuts one previously coalesced move in two.
+  splitMove(id:RevisionId,mid:RevisionId,details:AffineDetails,selection:SelectionWorkbench|undefined){
+    const pair=this.moves.get(id),moved=details.selection;
+    if(!pair||!moved)return;
+    const ref=new WeakRef(moved);
+    this.moves.delete(id);
+    this.store(mid,{before:pair.before,after:ref});
+    this.store(id,{before:ref,after:pair.after});
+    if(selection&&selection.active()===pair.after.deref())selection.replaceActive(moved,details.bounds);
+  }
+}
+
+const sources=new WeakMap<CoreDocument,TransformSources>();
+export function transformSources(artwork:CoreDocument){
+  let state=sources.get(artwork);
+  if(!state){state=new TransformSources();sources.set(artwork,state);}
+  return state;
+}
+export function releaseTransformSources(artwork:CoreDocument){sources.delete(artwork);}
+
+export async function originalTransformPixels(artwork:CoreDocument,original:ReturnType<CoreDocument['root']['getLayer']>,revision:RevisionId){
+  const cached=sources.get(artwork)?.readOriginal(artwork,revision,original.id);
+  if(cached)return cached;
+  const frozen=captureExport(artwork,original.id,revision),surfaceId=original.surface.descriptor.surfaceId;
+  return new Uint8Array(await renderFrozenArtwork({...frozen,layers:[{surfaceId,visible:true,opacity:1}],
+    strokes:frozen.strokes.filter(item=>item.surfaceId===surfaceId),
+    basePixels:frozen.basePixels?.filter(item=>item.surfaceId===surfaceId)??[]}));
+}
