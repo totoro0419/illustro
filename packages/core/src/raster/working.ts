@@ -3,11 +3,17 @@ import {CanonicalTileStore} from './store';
 import {hasMutations,CANONICAL_TILE_SIZE,RasterSurfaceManifest,tileByteLength,tileKey,type TileKey} from './surface';
 
 export class RasterWorkingSet{
-  readonly changed=new Map<TileKey,Uint8Array|BlockId>();
+  // A number is a verified, constant native RGBA8 word. Mutating any
+  // pixel expands just that block and never aliases a caller's storage.
+  readonly changed=new Map<TileKey,Uint8Array|BlockId|number>();
   constructor(readonly base:RasterSurfaceManifest,readonly store:CanonicalTileStore){}
   get changedTileCount(){return this.changed.size;}
   editTile(x:number,y:number,edit:(bytes:Uint8Array)=>void){
     const key=tileKey(x,y);let bytes=this.changed.get(key);
+    if(typeof bytes==='number'){
+      bytes=new Uint8Array(new Uint32Array(CANONICAL_TILE_SIZE**2).fill(bytes).buffer);
+      this.changed.set(key,bytes);
+    }
     if(typeof bytes==='string'){
       bytes=this.store.readCopy(bytes);this.changed.set(key,bytes);
     }

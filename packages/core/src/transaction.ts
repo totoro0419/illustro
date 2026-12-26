@@ -351,20 +351,41 @@ export class DocumentTransaction{
       for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)
         if((x*2+dx)*size<width&&(y*2+dy)*size<height)expected.add(`${x*2+dx},${y*2+dy}`);
     }
-    const seen=new Set<string>();
+    const seen=new Set<string>(),shared=new Map<string,Uint8Array|null>();
     for(const tile of tiles){
-      validKey(tile.key,Math.ceil(width/size),Math.ceil(height/size));
+      const [u,v]=validKey(tile.key,Math.ceil(width/size),Math.ceil(height/size));
       if(!expected.has(tile.key)||seen.has(tile.key)||!(tile.pixels instanceof Uint8Array)||tile.pixels.length!==size*size*4)
         throw Error('変更区画の画素が不足または重複しています。');
       seen.add(tile.key);
+      const x=Math.floor(u/2),y=Math.floor(v/2),parent=x+','+y;
+      if((x+1)*T<=width&&(y+1)*T<=height){
+        const first=shared.get(parent);
+        shared.set(parent,first===undefined||first===tile.pixels?tile.pixels:null);
+      }
     }
     if(seen.size!==expected.size)throw Error('隣り合う区画の画素が不足しています。');
-    // Every in-bounds child is supplied. Start from owned zeroed storage,
-    // with no temporary manifest or read of the overwritten parent block.
+    // Shared children are an opportunity, never proof of a flat colour.
+    // Verify the actual bytes once per allocation. Padded edges and mixed
+    // children keep the full path. No caller-owned buffer survives the call.
     const working=new RasterWorkingSet(layer.surface,this.doc._internal(CORE_INTERNAL).store);
-    for(const key of blocks)working.changed.set(key,new Uint8Array(T*T*4));
+    const colors=new Map<Uint8Array,number|null>();
+    for(const key of blocks){
+      const common=shared.get(key);
+      if(common&&common.byteOffset%4===0){
+        let color=colors.get(common);
+        if(color===undefined){
+          const words=new Uint32Array(common.buffer,common.byteOffset,size*size);
+          color=words[0]!;
+          for(let i=1;i<words.length;i++)if(words[i]!==color){color=null;break;}
+          colors.set(common,color);
+        }
+        if(color!==null){working.changed.set(key,color);continue;}
+      }
+      working.changed.set(key,new Uint8Array(T*T*4));
+    }
     for(const {key,pixels} of tiles){
       const [x,y]=key.split(',').map(Number),cx=Math.floor(x!/2),cy=Math.floor(y!/2);
+      if(typeof working.changed.get(cx+','+cy)==='number')continue;
       const localX=x!%2*size,localY=y!%2*size,w=Math.min(size,width-x!*size),h=Math.min(size,height-y!*size);
       working.editTile(cx,cy,bytes=>{
         for(let row=0;row<h;row++)bytes.set(pixels.subarray(row*size*4,row*size*4+w*4),((localY+row)*T+localX)*4);

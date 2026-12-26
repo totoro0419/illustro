@@ -485,12 +485,25 @@ async function layerThumbnail(surfaceKey,white){
  const retained=requests.length<=128,occupied=[];
  const sourceEdge=edge?.surface===surfaceKey?edge:null;
  const tiles=sourceEdge?.pixels;
+ // Exact flat colors follow the immutable content version. Painting,
+ // navigating, or replacing a slot supplies a new version without this tag.
+ const swatches=new Map();
  const readBatch=async batch=>{
-  if(!tiles||edge!==sourceEdge||sourceEdge.pixels!==tiles)return readHistoryImages(b,batch.map(t=>t.layer[t.l]));
-  const missing=batch.filter(t=>!tiles.has(t.key));
-  const images=await readHistoryImages(b,missing.map(t=>t.layer[t.l]));
+  const valid=tiles&&edge===sourceEdge&&sourceEdge.pixels===tiles;
+  const found=batch.map(t=>{
+   const solid=t.contentVersion?.flatRGBA;
+   if(solid===undefined)return valid?tiles.get(t.key):undefined;
+   let data=swatches.get(solid);
+   if(!data){
+    data=new Uint8Array(new Uint32Array(TILE*TILE).fill(solid).buffer);
+    if(swatches.size<8)swatches.set(solid,data);
+   }
+   return data;
+  });
+  const missing=batch.filter((_,i)=>!found[i]);
+  const images=missing.length?await readHistoryImages(b,missing.map(t=>t.layer[t.l])):[];
   let index=0;
-  return batch.map(t=>tiles.get(t.key)??images[index++]);
+  return found.map(data=>data??images[index++]);
  };
  let left=width,top=height,right=0,bottom=0;
  const size=t=>[Math.min(TILE,width-t.x),Math.min(TILE,height-t.y)];
@@ -501,7 +514,10 @@ async function layerThumbnail(surfaceKey,white){
   for(let i=0;i<batch.length;i++){
    const tile=batch[i],pixels=images[i],[w,h]=size(tile),coverage=mask?layerMaskTile(mask,tile.key):255;
    let x0=w,y0=h,x1=0,y1=0;
-   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   if(coverage===255&&tile.contentVersion?.flatRGBA!==undefined){
+    if(!pixels[3])continue;
+    x0=0;y0=0;x1=w;y1=h;
+   }else for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const at=y*TILE+x;
     if(!pixels[at*4+3]||!(typeof coverage==='number'?coverage:coverage[at]))continue;
     x0=Math.min(x0,x);y0=Math.min(y0,y);x1=Math.max(x1,x+1);y1=Math.max(y1,y+1);
@@ -524,7 +540,7 @@ async function layerThumbnail(surfaceKey,white){
   for(let at=0;at<occupied.length;at+=8){
    if(!available())return null;
    const batch=occupied.slice(at,at+8);
-   const images=retained?batch.map(entry=>entry.pixels):await readHistoryImages(b,batch.map(({tile})=>tile.layer[tile.l]));
+   const images=retained?batch.map(entry=>entry.pixels):await readBatch(batch.map(entry=>entry.tile));
    if(!available())return null;
    for(let i=0;i<batch.length;i++){
     const {tile,coverage}=batch[i],[w,h]=size(tile),pixels=new Uint8ClampedArray(images[i]);
@@ -811,7 +827,7 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
     const t=b.tile(tile.key,patch.surfaceId),rgba=new Uint8Array(Uint32Array.of(tile.solid).buffer);
     g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);g.disable(g.SCISSOR_TEST);
     g.clearColor(rgba[0]/255,rgba[1]/255,rgba[2]/255,rgba[3]/255);g.clear(g.COLOR_BUFFER_BIT);
-    t.contentVersion={};t.opaque=rgba[3]===255;
+    t.contentVersion={flatRGBA:tile.solid};t.opaque=rgba[3]===255;
     t.committedId=-1;b.dirtyConfirmed.add(tile.key);
     // No blend pass for a proved opaque, normal, topmost layer.
     const style=b.surfaceStyles?.get(patch.surfaceId);
@@ -823,6 +839,21 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    if(mixed.length)await seed({version:2,layers:[{surfaceId:patch.surfaceId,tiles:mixed}]});
    b.bulkTiles=null;
    for(const key of reusable)b.dirtyConfirmed.add(key);
+   // Keep borrowed edge data even when a complex layer must be composed.
+   // No extra copies. Bound retained storage, including array subviews.
+   if(edge){
+    edge.pixels=new Map();
+    let bytes=0;
+    for(const t of patch.tiles){
+     if(t.resident||removed.has(t.key))continue;
+     if(t.solid!==undefined){
+      const layer=b.tiles.get(patch.surfaceId+'\0'+t.key);
+      if(layer&&reusable.has(t.key))layer.contentVersion={flatRGBA:t.solid};
+     }else if((bytes+=t.pixels.buffer.byteLength)<=4*1024*1024){
+      edge.pixels.set(t.key,t.pixels);
+     }
+    }
+   }
    if(cached||direct){
     if(stableDisplay)displayEdge=edge;
     if(direct){
@@ -830,20 +861,6 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
      stampOpaque(b,patch.overlay,keys);
      stamp={keys,overlay:patch.overlay,stage:patch.stage};
     }else copyComposite(b,edge,cached,true);
-    if(edge){
-     // Reuse the transferred nonuniform pixels, capped to 4 MiB.
-     edge.pixels=new Map();
-     const uniform=new Map();
-     for(const tile of patch.tiles){
-      if(tile.resident)continue;
-      if(tile.solid===undefined){
-       if(edge.pixels.size<64)edge.pixels.set(tile.key,tile.pixels);
-      }else if(tile.solid&&uniform.size<8){
-       if(!uniform.has(tile.solid))uniform.set(tile.solid,new Uint8Array(new Uint32Array(TILE*TILE).fill(tile.solid).buffer));
-       edge.pixels.set(tile.key,uniform.get(tile.solid));
-      }
-     }
-    }
     for(const key of keys)b.dirtyConfirmed.delete(key);
     b.presentationPyramid.invalidate(keys);
    }

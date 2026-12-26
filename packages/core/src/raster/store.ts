@@ -74,11 +74,24 @@ export class CanonicalTileStore{
   get blockCount(){return this.blocks.size;}
   get allocatedBytes(){let n=0;for(const b of this.blocks.values())n+=typeof b.data==="number"?(b.data?4:0):b.data instanceof Uint8Array?b.length:12;return n;}
   has(id:BlockId){return this.blocks.has(id);}
-  prepareBatch(inputs:readonly BlockInput[]):PreparedBlockBatch{
-    for(const input of inputs)validateInput(input);
-    const owned=this.transfer.transferBatch(inputs.map(x=>x.bytes));if(owned.length!==inputs.length)throw new Error('transfer batch mismatch');
-    const entries=owned.map((bytes,i)=>{const input=inputs[i];if(!input)throw new Error('block mismatch');
-      return Object.freeze({id:this.ids.block(),block:pack(input.descriptor,bytes)});});
+  prepareBatch(inputs:readonly Readonly<{bytes:Uint8Array|number;descriptor:RasterBlockDescriptor}>[]):PreparedBlockBatch{
+    // A scalar only exists in the working set. Keep the external snapshot
+    // validator byte-only and give every logical block its own durable ID.
+    const buffers:Uint8Array[]=[];
+    for(const {descriptor,bytes} of inputs){
+      if(typeof bytes==='number'){
+        const b=descriptor.bounds;
+        if(descriptor.sampleEncoding!=='rgba.unorm8.v1'||b.x0!==0||b.y0!==0||b.x1!==256||b.y1!==256||
+           !Number.isInteger(bytes)||bytes<0||bytes>0xffffffff)throw new Error('invalid solid block');
+      }else{validateInput({descriptor,bytes});buffers.push(bytes);}
+    }
+    const owned=this.transfer.transferBatch(buffers);
+    if(owned.length!==buffers.length)throw new Error('transfer batch mismatch');
+    let index=0;
+    const entries=inputs.map(({descriptor,bytes})=>{
+      const block=typeof bytes==='number'?Object.freeze({descriptor,length:256*256*4,data:bytes}):pack(descriptor,owned[index++]!);
+      return Object.freeze({id:this.ids.block(),block});
+    });
     return Object.freeze({entries:Object.freeze(entries)});
   }
   publishPrepared(batch:PreparedBlockBatch){for(const entry of batch.entries){if(this.blocks.has(entry.id))throw new Error('duplicate block id');}

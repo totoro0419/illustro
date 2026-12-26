@@ -12,7 +12,7 @@ export function commitTransaction(tx:DocumentTransaction):CommitReceipt{
   const v=tx._internal(CORE_INTERNAL),s=v.doc._internal(CORE_INTERNAL);s.history.assertHead(v.expectedHead);if(!v.hasChanges())throw new Error('empty transaction');
   if(v.slots.length>1&&v.slots.some(slot=>slot.type==='document-info'))throw new Error('Document info requires its own transaction');
   // Keep footprint and record order, transferring only fresh payloads.
-  const all:Array<{layerId:LayerId;key:TileKey;bytes:Uint8Array|BlockId}>=[];
+  const all:Array<{layerId:LayerId;key:TileKey;bytes:Uint8Array|BlockId|number}>=[];
   for(const [layerId,w] of v.working)for(const [key,bytes] of w.changed)all.push({layerId,key,bytes});
   const prepared=s.store.prepareBatch(all.flatMap(({bytes,layerId})=>{
     if(typeof bytes==='string')return [];

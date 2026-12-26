@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TileHistory} from '../dist/rt/tile-history.mjs';
+import {TileHistory,publicationLayer,spareLayer,strokeLayers} from '../dist/rt/tile-history.mjs';
 
 function publish(h,plan){h.publish(plan);h.complete(plan);}
 function harness(){
@@ -72,4 +72,53 @@ test('resident Undo and Redo flip exact layer slots without a GPU copy',async()=
  h.drop([2]);stroke(3,130);stroke(4,145);
  publish(h,await h.prepare([{id:4,direction:'undo'},{id:3,direction:'undo'}]));
  assert.equal(tile.layer[tile.l].pixels[0],20);assert.equal(copies,3);
+});
+
+test('a first stroke reads transparent pixels and only allocates a second slot on overwrite',async()=>{
+ const {b,h,tile}=harness();
+ tile.layer[1]=null;
+ b.overlayHoldIds=new Set([1]);
+ const commit=(id,value)=>{
+  h.before(id,tile.key,tile,tile.preset);
+  const {source,target,next}=strokeLayers(b,tile,id);
+  assert.notEqual(target,source);
+  assert.notEqual(target,b.zeroLayer);
+  target.pixels.fill(value);
+  tile.l=next;tile.committedId=id;
+  h.after(id,tile.key,tile);
+  delete tile.uncommittedOwner;
+  return source;
+ };
+ assert.equal(commit(1,44),b.zeroLayer);
+ assert.equal(tile.layer[1],null);
+ assert.equal(publicationLayer(b,tile),b.zeroLayer);
+ b.overlayHoldIds.delete(1);
+ const first=publicationLayer(b,tile);
+ assert.equal(first.pixels[0],44);
+ b.overlayHoldIds.add(2);
+ assert.equal(commit(2,99),first);
+ assert.equal(publicationLayer(b,tile),first);
+ assert.equal(first.pixels[0],44);
+ b.overlayHoldIds.delete(2);
+ assert.equal(publicationLayer(b,tile).pixels[0],99);
+ assert.equal(spareLayer(b,tile),first);
+ publish(h,await h.prepare([{id:2,direction:'undo'}]));
+ assert.equal(publicationLayer(b,tile).pixels[0],44);
+ assert.equal(b.zeroLayer.pixels.some(Boolean),false);
+});
+
+test('a restored nonempty layer without a spare preserves its pixels across overwrite and undo',async()=>{
+ const {b,h,tile}=harness();
+ tile.layer[1]=null;delete tile.uncommittedOwner;
+ tile.layer[0].pixels.fill(21);
+ h.before(1,tile.key,tile,tile.preset);
+ const {source,target,next}=strokeLayers(b,tile,1);
+ assert.equal(source,tile.layer[0]);assert.equal(source.pixels[0],21);
+ assert.equal(target,tile.layer[1]);assert.notEqual(target,source);
+ target.pixels.fill(200);tile.l=next;tile.committedId=1;
+ h.after(1,tile.key,tile);
+ publish(h,await h.prepare([{id:1,direction:'undo'}]));
+ assert.equal(publicationLayer(b,tile).pixels[0],21);
+ publish(h,await h.prepare([{id:1,direction:'redo'}]));
+ assert.equal(publicationLayer(b,tile).pixels[0],200);
 });
