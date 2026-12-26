@@ -68,16 +68,16 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const showPage=(next:string)=>{
     const changed=next!==currentPage;
     if(changed){
-      if(currentPage&&currentPage!=='layers'&&boxStack.clientHeight)positions.set(currentPage,boxStack.scrollTop);
       currentPage=next;
       cancelAnimationFrame(restoreFrame);
     }
     for(const section of boxStack.querySelectorAll<HTMLElement>(':scope > .workspace-box, :scope > .c04-panel-placeholder')){
-      section.hidden=!next||next==='layers'||section.dataset.boxId!==boxId(next);
+      const hidden=!next||next==='layers'||section.dataset.boxId!==boxId(next);
+      if(section.hidden!==hidden)section.hidden=hidden;
     }
     if(changed&&next&&next!=='layers'){
       const top=positions.get(next)??0;
-      boxStack.scrollTop=top;
+      if(top||positions.size)boxStack.scrollTop=top;
       if(top&&boxStack.scrollTop!==top)restoreFrame=requestAnimationFrame(()=>{boxStack.scrollTop=top;});
     }
   };
@@ -86,15 +86,17 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   rightDock.append(index);
   const syncPresentation=()=>{
     const isCompact=compact.matches;
+    const destination=layerOpen?'layers':panel;
+    if(currentPage&&currentPage!=='layers'&&(!dockOpen||destination!==currentPage)&&boxStack.clientHeight)
+      positions.set(currentPage,boxStack.scrollTop);
     if(!dockOpen)index.hidden=true;
-    if(!dockOpen&&currentPage&&currentPage!=='layers'&&boxStack.clientHeight)positions.set(currentPage,boxStack.scrollTop);
     document.body.classList.toggle('workspace-sheet',isCompact);
     document.body.classList.toggle('workspace-sheet-open',isCompact&&dockOpen);
     rightDock.inert=!!closeMotion||isCompact&&!dockOpen;
     rightDock.classList.toggle('open',dockOpen);
-    rightDock.dataset.panel=layerOpen?'layers':panel;
-    rightDock.dataset.box=boxId(panel);
-    showPage(dockOpen?rightDock.dataset.panel:'');
+    if(rightDock.dataset.panel!==destination)rightDock.dataset.panel=destination;
+    if(rightDock.dataset.box!==boxId(panel))rightDock.dataset.box=boxId(panel);
+    showPage(dockOpen?destination:'');
     rightDock.classList.toggle('dock-collapsed',!dockOpen);
     document.body.classList.toggle('right-collapsed',!isCompact&&!dockOpen);
     // Layer management is an explicit destination, not a companion to every tool.
@@ -238,7 +240,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(open)dockTrigger=layer;
     syncPresentation();
     onLayerPageChange?.(open);
-    if(keyboardNavigation)(open?byId('closeLayerPage'):layer).focus({preventScroll:true});
+    if(keyboardNavigation)(open?byId('addLayerPage'):layer)?.focus({preventScroll:true});
   };
   layer.onclick=event=>layerOpen&&dockOpen?close():setLayerPage(true,event.detail===0);
   byId<HTMLButtonElement>('workspaceLayers').onclick=event=>index.hidden&&layerOpen&&dockOpen?close():setLayerPage(true,event.detail===0);
@@ -291,7 +293,9 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       if(panel!=='documentBox'||layerOpen||!dockOpen)closeOnToolExit=true;
       delete toolBody.dataset.activeToolPanel;
     }else closeOnToolExit=false;
-    setLayerPage(false);
+    // Jump straight to the destination. Restoring the old page here first
+    // measured a hidden scroller and fired the layer-change callback twice.
+    if(layerOpen){layerSettings.show(false);layerOpen=false;}
     dockOpen=true;
     panel=id;
     dockTrigger=trigger??(panel==='colorBox'?colorButton:panel==='brushBox'?brushButton:byId('allFeatures'));
@@ -305,7 +309,10 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
         const macros=section.querySelector<HTMLDetailsElement>('.c04-simple-macros');if(macros)macros.open=true;
       }
 
-      if(keyboard)(id==='brushBox'?section.querySelector<HTMLElement>('.brush-catalog button')??section.querySelector<HTMLElement>('.box-toggle'):section.querySelector<HTMLElement>('.box-toggle'))?.focus({preventScroll:true});
+      if(keyboard){
+        const entry=id==='brushBox'?section.querySelector<HTMLElement>('.brush-catalog [aria-pressed=true]'):null;
+        (entry??section.querySelector<HTMLElement>('.box-toggle:not([hidden]),.box-more'))?.focus();
+      }
     }
   }
 
@@ -377,23 +384,26 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
   };
   const persistBoxes=()=>safeWrite(BOX_KEY,JSON.stringify(expanded));
-  const setBoxExpansion=(section:HTMLElement,open:boolean)=>{
+  const boxAnimations=new WeakMap<HTMLElement,Animation>();
+  const setBoxExpansion=(section:HTMLElement,open:boolean,interactive=true)=>{
     const id=section.dataset.boxId;if(!id)return;
     const control=section.querySelector<HTMLButtonElement>('.box-toggle');
     const body=section.querySelector<HTMLElement>('.box-body');
     if(!control||!body)return;
     control.setAttribute('aria-expanded',String(open));
     control.setAttribute('aria-label',section.querySelector('.box-name')?.textContent+'を'+(open?'折りたたむ':'開く'));
-    body.getAnimations().forEach(a=>a.cancel());
+    boxAnimations.get(body)?.cancel();
+    const animate=interactive&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
     if(open){
       body.hidden=false;
-      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)body.animate([{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],{duration:130,easing:'ease-out'});
-    }else if(!body.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if(animate)boxAnimations.set(body,body.animate([{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],{duration:130,easing:'ease-out'}));
+    }else if(!body.hidden&&animate){
       const height=body.getBoundingClientRect().height;
       const motion=body.animate([{height:height+'px',opacity:1,overflow:'hidden'},{height:'0px',opacity:0,overflow:'hidden',paddingBlock:'0px'}],{duration:150,easing:'ease-in-out'});
+      boxAnimations.set(body,motion);
       motion.onfinish=()=>{if(control.getAttribute('aria-expanded')==='false')body.hidden=true;};
     }else body.hidden=true;
-    expanded[id]=open;persistBoxes();
+    if(interactive){expanded[id]=open;persistBoxes();}
   };
   for(const [id,,domId,defaultOpen] of RIGHT_BOXES){
     const section=byId(domId+'Body')?.closest<HTMLElement>('.workspace-box');if(!section)continue;
@@ -404,7 +414,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       const single=!section.closest('.c04-panel-float')&&document.body.classList.contains('studio');
       control.hidden=single;
       for(const entry of section.querySelectorAll<HTMLElement>('[data-collapse-box],[data-expand-box]'))entry.hidden=single;
-      if(single&&control.ariaExpanded==='false')setBoxExpansion(section,true);
+      if(single&&control.ariaExpanded==='false')setBoxExpansion(section,true,false);
     };
     new MutationObserver(syncHeading).observe(section,{attributes:true,attributeFilter:['class']});
     requestAnimationFrame(syncHeading);
@@ -425,7 +435,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     };
     menu.querySelector<HTMLButtonElement>('[data-collapse-box]')!.onclick=()=>{setBoxExpansion(section,false);menu.hidden=true;more.setAttribute('aria-expanded','false');if(document.documentElement.dataset.uiInput==='hover')control.focus({preventScroll:true});};
     menu.querySelector<HTMLButtonElement>('[data-expand-box]')!.onclick=()=>{setBoxExpansion(section,true);menu.hidden=true;more.setAttribute('aria-expanded','false');if(document.documentElement.dataset.uiInput==='hover')control.focus({preventScroll:true});};
-    setBoxExpansion(section,id==='right.color'||(typeof expanded[id]==='boolean'?expanded[id]:defaultOpen));
+    setBoxExpansion(section,id==='right.color'||(typeof expanded[id]==='boolean'?expanded[id]:defaultOpen),false);
   }
   const splitter=byId<HTMLElement>('splitter');
   splitter.addEventListener('pointerdown',e=>{

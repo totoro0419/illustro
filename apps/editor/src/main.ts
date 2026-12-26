@@ -172,6 +172,9 @@ function measureCanvasStage(stage:string,started:number){
  if(perfMode)performance.measure('illustro-canvas:'+stage,{start:started,end:performance.now()});
 }
 const app=document.querySelector<HTMLDivElement>('#app')!;
+// Home owns the initial view. Do not lay out thousands of editor controls
+// for each synchronous setup read. Restore layout before canvas warmup.
+if(!qaMode)app.style.display='none';
 app.innerHTML=shellMarkup(qaMode,qaMode?(m09Mode?qaM09Markup():m08Mode?qaM08Markup():qaMarkup()):'');
 let studioRefresh:(()=>void)|undefined;
 const contextBar=document.createElement('div');
@@ -5434,4 +5437,5 @@ strokePanel=installStrokePanel(artworkAccess,{
   openGuide(){rulerPanel?.refresh();studioCommand('rulers');},
   waiting(){byId('status').textContent='線の反映を待っています…';},
 });
+if(!qaMode)app.style.removeProperty('display');
 function studioFailure(error:unknown){byId('status').textContent=error instanceof Error?error.message:String(error);}
