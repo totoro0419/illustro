@@ -1,7 +1,6 @@
 import type {FoundationPreset} from '@illustro/brush-rt';
 import {groups,studioCategory} from '../brushCatalog';
 import {icon} from './icons';
-import './brushGallery.css';
 
 declare const __BRUSH_INDEX__:string[],__BRUSH_SHEET__:string;
 const slots=new Map((typeof __BRUSH_INDEX__==='undefined'?[]:__BRUSH_INDEX__).map((id,i)=>[id,i]));

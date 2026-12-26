@@ -104,6 +104,7 @@ import './ui/c05.css';
 // Keep the range control overrides after the workspace layout, independent
 // of which feature first imports the layer blend sample or shell helpers.
 import './ui/paintingWorkspace.css';
+import './ui/brushGallery.css';
 import './ui/workspaceControls.css';
 import {shellMarkup} from './ui/shell';
 import {icon} from './ui/icons';
