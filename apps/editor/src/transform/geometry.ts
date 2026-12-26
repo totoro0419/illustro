@@ -314,6 +314,43 @@ function resampleFull(source:Uint8Array,out:Uint8ClampedArray,width:number,heigh
   return out;
 }
 
+/** An integer move has exactly one source per destination. Cut and
+ * composite each row directly. Only visible selected pixels move. Reading both
+ * from the original keeps overlaps and feathered edges independent of order. */
+function translateMasked(source:Uint8Array,out:Uint8ClampedArray,width:number,height:number,
+  dx:number,dy:number,mask:Uint8Array){
+  const packed=new Uint32Array(source.buffer,source.byteOffset,width*height);
+  const dst=new Uint32Array(out.buffer);
+  const left=Math.max(0,-dx),right=Math.min(width,width-dx),delta=dy*width+dx;
+  for(let y=0;y<height;y++){
+    const row=y*width;
+    for(let p=row;p<row+width;p++){
+      const i=p*4,a=source[i+3]!,amount=mask[p]!;
+      if(!a||amount===255)continue;
+      dst[p]=packed[p]!;
+      if(amount)out[i+3]=a/255*(1-amount/255)*255;
+    }
+    const sy=y-dy;
+    if(sy<0||sy>=height)continue;
+    for(let q=sy*width+left,end=sy*width+right;q<end;q++){
+      const amount=mask[q]!;
+      if(!amount)continue;
+      const j=q*4,a=source[j+3]!;
+      if(!a)continue;
+      const p=q+delta,i=p*4;
+      if(amount===255&&(a===255||!source[i+3]||mask[p]===255)){
+        dst[p]=packed[q]!;
+        continue;
+      }
+      const moved=a/255*(amount/255),base=source[i+3]!/255;
+      const uncovered=Math.min(1-moved,1-mask[p]!/255),alpha=moved+base*uncovered;
+      out[i+3]=alpha*255;
+      for(let k=0;k<3;k++)out[i+k]=(source[j+k]!*moved+source[i+k]!*base*uncovered)/alpha;
+    }
+  }
+  return out;
+}
+
 export function transformRaster(source:Uint8Array,width:number,height:number,t:Transform,selection:MaskData|null=null,
   previewWidth=width,previewHeight=height,showProtection=false,warpBase?:Uint8ClampedArray){
   if(source.length!==width*height*4)throw Error('変形する画像の大きさが一致しません。');
@@ -327,8 +364,9 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
   // An integer translation maps pixel centers and pixel edges exactly for
   // all three samplers. Copy only the intersection. The reference sampler
   // emits transparent black at zero alpha, including hidden source RGB.
-  if(!selection&&t.mode==='affine'&&sx===1&&sy===1&&t.sx===1&&t.sy===1&&
+  if((!selection||source.byteOffset%4===0)&&t.mode==='affine'&&sx===1&&sy===1&&t.sx===1&&t.sy===1&&
      !t.angle&&!t.shear&&[t.dx,t.dy,t.cx*2,t.cy*2].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<2**30)){
+    if(selection)return translateMasked(source,out,width,height,t.dx,t.dy,selection.alpha);
     const x0=Math.max(0,-t.dx),x1=Math.min(width,width-t.dx);
     if(x1<=x0)return out;
     for(let y=Math.max(0,-t.dy);y<Math.min(height,height-t.dy);y++){

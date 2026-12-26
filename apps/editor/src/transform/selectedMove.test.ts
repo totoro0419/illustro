@@ -21,3 +21,24 @@ it('matches the general inverse sampler for subpixel movement',()=>{
       transformRaster(source,width,height,{...pose,mode:'perspective',perspective:0},mask));
   }
 });
+
+it('translates partially selected semitransparent pixels exactly for every sampler, without touching the source',()=>{
+  const width=21,height=14;
+  const source=Uint8Array.from({length:width*height*4},(_,i)=>i*83%256);
+  const alpha=Uint8Array.from({length:width*height},(_,p)=>[0,255,0,255,p*71%256,1][p%6]!);
+  for(let i=0;i<alpha.length;i++){
+    if(i%5===0)source[i*4+3]=0;
+    if(i%7===0)source[i*4+3]=255;
+  }
+  const saved=source.slice(),mask={width,height,alpha};
+  const unaligned=new Uint8Array(source.length+1).subarray(1);unaligned.set(source);
+  for(const [dx,dy] of [[0,0],[1,0],[0,-1],[-6,5],[20,-13],[70,0],[0,20],[-100,-100]] as const){
+    for(const interpolation of ['nearest','bilinear','area'] as const){
+      const pose={...initialTransform,dx,dy,cx:5.5,cy:7,interpolation};
+      const actual=transformRaster(source,width,height,pose,mask);
+      // An unaligned byte view always uses the general inverse sampler.
+      expect(actual).toEqual(transformRaster(unaligned,width,height,pose,mask));
+    }
+  }
+  expect(source).toEqual(saved);
+});

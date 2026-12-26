@@ -35,6 +35,8 @@ export function selectFromPixels(pixels:Uint8ClampedArray|Uint8Array,options:Ana
       return v>=brightnessMin&&v<=brightnessMax?a:0;
     }
     // Alpha is an independent channel: a transparent background is not white.
+    // Fully transparent pixels can retain unrelated RGB after an import.
+    if(!a&&!target[3])return 255;
     const colorDistance=Math.sqrt(((r-target[0]!)**2+(g-target[1]!)**2+(b-target[2]!)**2)/3);
     const channelDistance=Math.max(colorDistance,Math.abs(a-target[3]!));
     if(channelDistance>toleranceValue)return 0;

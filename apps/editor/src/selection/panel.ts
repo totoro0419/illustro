@@ -2,6 +2,7 @@ import {explainAccess,reportAccess} from '../ui/accessReasons';
 import {SelectionJobs} from './jobs';
 import {toolDetails} from '../ui/toolDetails';
 import {disclosure} from '../ui/progressive';
+import {selectionSamples,selectionDraft,selectionGuide} from './gesture';
 import {heldEllipse} from './heldEllipse';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {icon} from '../ui/icons';
@@ -144,6 +145,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   const preview=document.createElementNS('http://www.w3.org/2000/svg','svg');
   preview.classList.add('c06-selection-preview');preview.setAttribute('aria-hidden','true');
   const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('fill-rule','evenodd');
   const svgNs='http://www.w3.org/2000/svg';
   const brushTrace=document.createElementNS(svgNs,'g');
   const brushGuide=document.createElementNS(svgNs,'path');
@@ -230,15 +232,13 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     if(previewFrame)return;
     previewFrame=requestAnimationFrame(()=>{
       previewFrame=0;
-      const doc=callbacks.getDocument(),kind=shapeFromPath(),a=points[0],b=points.at(-1);
+      const doc=callbacks.getDocument();
       if(!doc||!visual||!tool)return;
       const combine=mode.value as CombineMode;
       if(brushPoints.length){
         visual.preview(doc.width,doc.height,combine,null,{points:brushPoints,size:+brushSize.value,opacity:+brushDensity.value/100,hardness:+brushHardness.value/100});
-      }else if(a&&b&&points.length>=2){
-        visual.preview(doc.width,doc.height,combine,kind==='rectangle'||kind==='ellipse'?
-          {type:kind,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(a.x-b.x),height:Math.abs(a.y-b.y)}:
-          {type:'lasso',points});
+      }else if(points.length>=2){
+        visual.preview(doc.width,doc.height,combine,selectionDraft(shapeFromPath(),points,fitted));
       }
     });
   }
@@ -250,16 +250,10 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       path.setAttribute('d','');
       preview.setAttribute('data-empty',brushPoints.length?'false':'true');return;
     }
-    const viewPoints=(fitted??points).map(p=>drawingSurface.documentToScreen(p));
-    const shape=shapeFromPath();
-    const d=(shape==='rectangle'||shape==='ellipse')&&viewPoints.length>=2?
-      (()=>{const a=viewPoints[0]!,b=viewPoints.at(-1)!;
-        if(shape==='rectangle')return [
-          'M',a.x,a.y,'L',b.x,a.y,'L',b.x,b.y,'L',a.x,b.y,'Z'].join(' ');
-        const x=(a.x+b.x)/2,y=(a.y+b.y)/2,rx=Math.abs(b.x-a.x)/2,ry=Math.abs(b.y-a.y)/2;
-        return 'M '+(x-rx)+' '+y+' a '+rx+' '+ry+' 0 1 0 '+2*rx+' 0 a '+rx+' '+ry+' 0 1 0 '+(-2*rx)+' 0';
-      })():viewPoints.map((p,i)=>(i?'L ':'M ')+p.x+' '+p.y).join(' ');
-    path.setAttribute('d',d+(shape==='lasso'||shape==='magnetic'?' Z':''));preview.setAttribute('data-empty','false');
+    const shape=selectionDraft(shapeFromPath(),points,fitted);
+    const {d,transform}=selectionGuide(shape,p=>drawingSurface.documentToScreen(p));
+    path.setAttribute('transform',transform);
+    path.setAttribute('d',d);preview.setAttribute('data-empty','false');
   }
   let brushPreviewFrame=0;
   let liveBrushKey='',liveBrushRequest='',liveBrushImageRequest='',liveBrushSettings='',liveBrushDocument='';
@@ -421,11 +415,8 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   function endStroke(){
     if(!drawing||!tool)return;
     if(points.length<2||points.every(p=>p.x===points[0]!.x&&p.y===points[0]!.y)){points=[];drawing=null;overlayPath();return;}
-    const shape=shapeFromPath();
-    if(shape==='rectangle'||shape==='ellipse'){
-      const a=fitted?.[0]??points[0]!,b=fitted?.[1]??points.at(-1)!;
-      applyShape({type:shape,x:Math.min(a.x,b.x),y:Math.min(a.y,b.y),width:Math.abs(b.x-a.x),height:Math.abs(b.y-a.y)});
-    }else if((tool==='autoShape'||tool==='lasso'||tool==='magnetic')&&points.length>=3)applyShape({type:'lasso',points});
+    const shape=selectionDraft(shapeFromPath(),points,fitted);
+    if(!('points' in shape)||points.length>=3)applyShape(shape);
     else{points=[];drawing=null;overlayPath();}
   }
   let preferredShape:Tool='autoShape';
@@ -546,7 +537,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   function addBrushPoint(event:PointerEvent){
     const point=toDoc(event),last=brushPoints.at(-1);
     const size=Number(brushSize.value);
-    if(brushPoints.length>=10000)return;
     if(last&&Math.hypot(last.x-point.x,last.y-point.y)<Math.max(.8,size*.075))return;
     brushPoints.push({...point,pressure:event.pressure>0?event.pressure:.5});
     previewResult();brushOverlayPath();
@@ -755,7 +745,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       return;
     }
     if(tool==='polygon'){
-      if(points.length<4096)points.push(point);
+      points.push(point);
       overlayPath();refresh();return;
     }
     if(drawing)return;
@@ -765,20 +755,31 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       snapMagneticPoint(magneticPixels,source()!.width,source()!.height,point,null):point;
     fitted=null;points=[first,first];overlayPath();
   },true);
+  function appendLasso(event:PointerEvent,release=false){
+    const surface=callbacks.getSurface(),doc=tool==='magnetic'?source():null;
+    if(!surface||!drawing)return false;
+    const rect=surface.viewportRect,zoom=surface.viewState?.zoom??1;
+    let changed=false;
+    for(const sample of release?[event]:selectionSamples(event)){
+      const point=surface.screenToDocument({x:sample.clientX-rect.left,y:sample.clientY-rect.top});
+      const last=points.at(-1)!;
+      const current=doc&&magneticPixels?snapMagneticPoint(magneticPixels,doc.width,doc.height,point,last):point;
+      if(!release&&Math.hypot(current.x-last.x,current.y-last.y)*zoom<1.5)continue;
+      points.push(current);changed=true;
+    }
+    return changed;
+  }
   document.addEventListener('pointermove',event=>{
     if(!drawing||event.pointerId!==drawing.pointer||!tool)return;
     event.preventDefault();event.stopImmediatePropagation();
     if(tool==='brushAdd'||tool==='brushSubtract'){
-      addBrushPoint(event);return;
+      for(const sample of selectionSamples(event))addBrushPoint(sample);
+      return;
     }
-    const point=toDoc(event);
     if(tool==='autoShape'||tool==='lasso'||tool==='magnetic'){
-      const last=points.at(-1)!;
-      const current=tool==='magnetic'&&magneticPixels&&source()?
-        snapMagneticPoint(magneticPixels,source()!.width,source()!.height,point,last):point;
-      if(Math.hypot(current.x-last.x,current.y-last.y)*(callbacks.getSurface()?.viewState?.zoom??1)<1.5||points.length>=4096)return;
-      points.push(current);scheduleFit();
-    }else points[1]=point;
+      if(!appendLasso(event))return;
+      scheduleFit();
+    }else points[1]=toDoc(event);
     if(!pathFrame)pathFrame=requestAnimationFrame(()=>{pathFrame=0;overlayPath();});
   },true);
   document.addEventListener('pointerup',event=>{
@@ -790,13 +791,8 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       try{viewport?.releasePointerCapture(event.pointerId);}catch{}
       return;
     }
-    const point=toDoc(event);
-    if(tool==='autoShape'||tool==='lasso'||tool==='magnetic'){
-      const last=points.at(-1)??point;
-      const current=tool==='magnetic'&&magneticPixels&&source()?
-        snapMagneticPoint(magneticPixels,source()!.width,source()!.height,point,last):point;
-      if(points.length<4096)points.push(current);
-    }else points[1]=point;
+    if(tool==='autoShape'||tool==='lasso'||tool==='magnetic')appendLasso(event,true);
+    else points[1]=toDoc(event);
     clearTimeout(holdTimer);endStroke();fitted=null;
     try{viewport?.releasePointerCapture(event.pointerId);}catch{}
   },true);

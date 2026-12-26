@@ -164,6 +164,9 @@ export function installLayerProperties(host:LayerHost){
     }).catch(error=>{byId('status').textContent='レイヤー名を変更できませんでした。'+String(error);});
   };
   layerNameField.onkeydown=event=>{
+    if(event.key!=='Enter'&&event.key!=='Escape')return;
+    event.stopPropagation();
+    if(event.isComposing||event.keyCode===229)return;
     if(event.key==='Enter'){event.preventDefault();layerNameField.blur();}
     if(event.key==='Escape'){
       event.preventDefault();layerRenameGeneration++;

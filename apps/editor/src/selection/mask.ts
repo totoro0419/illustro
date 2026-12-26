@@ -6,15 +6,66 @@ export type SelectionShape=
 export type MaskData=Readonly<{width:number;height:number;alpha:Uint8Array}>;
 
 const limit=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value));
+type Vertex=Readonly<{x:number;y:number}>;
+
+function polygonMask(points:readonly Vertex[],width:number,height:number,output:Uint8Array){
+  if(points.length<3)return;
+  // Bin edges by their first covered half-row. The lower endpoint belongs
+  // to the edge, the upper one does not. Retain the original orientation
+  // when evaluating each intersection so ties at .25/.75 remain exact.
+  const starts=new Map<number,number[]>();
+  let top=height*2,bottom=0;
+  for(let i=0;i<points.length;i++){
+    const a=points[i]!,b=points[i?i-1:points.length-1]!;
+    if(!Number.isFinite(a.x)||!Number.isFinite(a.y))return;
+    const first=Math.max(0,Math.ceil(Math.min(a.y,b.y)*2-.5));
+    const end=Math.min(height*2,Math.ceil(Math.max(a.y,b.y)*2-.5));
+    if(first>=end)continue;
+    const bucket=starts.get(first);
+    if(bucket)bucket.push(i);else starts.set(first,[i]);
+    top=Math.min(top,first);bottom=Math.max(bottom,end);
+  }
+  const active:number[]=[],hits:number[]=[],events:number[]=[];
+  for(let y=Math.floor(top/2);y*2<bottom;y++){
+    events.length=0;
+    for(let row=2*y;row<2*y+2;row++){
+      const sy=row*.5+.25,added=starts.get(row);
+      if(added)for(const index of added)active.push(index);
+      hits.length=0;
+      let live=0;
+      for(const index of active){
+        const a=points[index]!,b=points[index?index-1:points.length-1]!;
+        if(a.y<=sy&&b.y<=sy)continue;
+        active[live++]=index;
+        hits.push((b.x-a.x)*(sy-a.y)/(b.y-a.y)+a.x);
+      }
+      active.length=live;
+      hits.sort((a,b)=>a-b);
+      for(let i=0;i+1<hits.length;i+=2)for(const ox of [.25,.75]){
+        const left=Math.max(0,Math.ceil(hits[i]!-ox)),right=Math.min(width,Math.ceil(hits[i+1]!-ox));
+        // Even events start a covered interval and odd events end it.
+        if(left<right)events.push(left*2,right*2+1);
+      }
+    }
+    events.sort((a,b)=>a-b);
+    let count=0,start=0;
+    for(const event of events){
+      const x=event>>1;
+      if(count&&x>start)output.fill(count*255/4,y*width+start,y*width+x);
+      start=x;count+=(event&1)?-1:1;
+    }
+  }
+}
+
 export function rasterizeSelection(shape:SelectionShape,width:number,height:number):MaskData{
   if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>64_000_000)
     throw Error('選択範囲の作品の大きさが正しくありません。');
   const output=new Uint8Array(width*height);
-  const points='points' in shape?shape.points:[];
-  const bounds=points.length?
-    {x:Math.min(...points.map(p=>p.x)),y:Math.min(...points.map(p=>p.y)),
-      width:Math.max(...points.map(p=>p.x))-Math.min(...points.map(p=>p.x)),
-      height:Math.max(...points.map(p=>p.y))-Math.min(...points.map(p=>p.y))}:shape as Extract<SelectionShape,{x:number}>;
+  if('points' in shape){
+    polygonMask(shape.points,width,height,output);
+    return {width,height,alpha:output};
+  }
+  const bounds=shape;
   const x0=limit(Math.floor(bounds.x)-1,0,width),y0=limit(Math.floor(bounds.y)-1,0,height);
   const x1=limit(Math.ceil(bounds.x+bounds.width)+1,0,width);
   const y1=limit(Math.ceil(bounds.y+bounds.height)+1,0,height);
@@ -37,33 +88,17 @@ export function rasterizeSelection(shape:SelectionShape,width:number,height:numb
     }
     return {width,height,alpha:output};
   }
-  // Four subpixel samples as before. Intersect edges once per half-row.
-  const hits:number[]=[],counts=new Uint8Array(width);
+  const rx=shape.width/2,ry=shape.height/2;
+  if(rx<=0||ry<=0)return {width,height,alpha:output};
+  const counts=new Uint8Array(width);
   for(let y=y0;y<y1;y++){
     counts.fill(0,x0,x1);
     for(const oy of [.25,.75]){
-      const sy=y+oy;
-      hits.length=0;
-      if(shape.type==='ellipse'){
-        const rx=shape.width/2,ry=shape.height/2;
-        if(rx<=0||ry<=0)continue;
-        const v=((sy-shape.y-ry)/ry)**2;
-        if(v>1)continue;
-        const span=rx*Math.sqrt(1-v),cx=shape.x+rx;
-        for(let x=Math.max(x0,Math.floor(cx-span)-1);x<Math.min(x1,Math.ceil(cx+span)+1);x++)
-          counts[x]=counts[x]!+ +(((x+.25-shape.x-rx)/rx)**2+v<=1)+ +(((x+.75-shape.x-rx)/rx)**2+v<=1);
-        continue;
-      }else if(points.length>=3){
-        for(let i=0,j=points.length-1;i<points.length;j=i++){
-          const a=points[i]!,b=points[j]!;
-          if((a.y>sy)!==(b.y>sy))hits.push((b.x-a.x)*(sy-a.y)/(b.y-a.y)+a.x);
-        }
-        hits.sort((a,b)=>a-b);
-      }
-      for(let i=0;i+1<hits.length;i+=2)for(const ox of [.25,.75]){
-        const end=Math.min(x1,Math.ceil(hits[i+1]!-ox));
-        for(let x=Math.max(x0,Math.ceil(hits[i]!-ox));x<end;x++)counts[x]=counts[x]!+1;
-      }
+      const v=((y+oy-shape.y-ry)/ry)**2;
+      if(v>1)continue;
+      const span=rx*Math.sqrt(1-v),cx=shape.x+rx;
+      for(let x=Math.max(x0,Math.floor(cx-span)-1);x<Math.min(x1,Math.ceil(cx+span)+1);x++)
+        counts[x]=counts[x]!+ +(((x+.25-shape.x-rx)/rx)**2+v<=1)+ +(((x+.75-shape.x-rx)/rx)**2+v<=1);
     }
     for(let x=x0;x<x1;x++)output[y*width+x]=counts[x]!*255/4;
   }
@@ -239,7 +274,7 @@ export function paintSelectionBrush(
   mask:MaskData,points:readonly SelectionBrushPoint[],settings:SelectionBrushSettings,from=0
 ):void{
   const {width,height}=mask;
-  if(mask.alpha.length!==width*height||points.length>10000||
+  if(mask.alpha.length!==width*height||
     !Number.isInteger(from)||from<0||from>points.length||
     !Number.isFinite(settings.size)||settings.size<1||settings.size>800||
     !Number.isFinite(settings.opacity)||settings.opacity<0||settings.opacity>1||

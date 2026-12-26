@@ -80,6 +80,7 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     const liveList=byId(id),liveRow=liveList.querySelector<HTMLButtonElement>(`[data-layer-id="${layerId}"]`);
     const liveButton=liveRow?.parentElement?.querySelector<HTMLButtonElement>('.layer-inline-name');
     if(!liveButton||liveButton.disabled)return;
+    const artwork=host.controller.document;
     const field=document.createElement('input');
     field.type='text';field.className='layer-inline-name';field.value=name;field.maxLength=4096;
     field.setAttribute('aria-label','レイヤー名');
@@ -88,12 +89,14 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       if(done)return;done=true;
       const value=field.value.trim();
       field.replaceWith(liveButton);
-      if(save&&value&&value!==name)
+      if(save&&value&&value!==name&&host.controller.document===artwork)
         void renameLayerSafely(layerId,value);
     };
     field.onkeydown=event=>{
       if(event.key!=='Enter'&&event.key!=='Escape')return;
-      event.preventDefault();event.stopPropagation();finish(event.key==='Enter');
+      event.stopPropagation();
+      if(event.isComposing||event.keyCode===229)return;
+      event.preventDefault();finish(event.key==='Enter');
       liveList.querySelector(`[data-layer-id="${layerId}"]`)?.parentElement?.querySelector<HTMLButtonElement>('.layer-inline-name')?.focus();
     };
     field.onblur=()=>finish(true);
@@ -131,7 +134,7 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
   }
 
   function layerShortcuts(layer:LayerNode,row:HTMLButtonElement,description:HTMLElement,selected:boolean,batchRow:boolean,id:string){
-    const {controller}=host,{root,head}=controller.document,layerId=layer.id;
+    const {controller}=host,{root}=controller.document,layerId=layer.id;
     const stateIcons=document.createElement('span');stateIcons.className='layer-state-icons';
     const targets=layerEditingTargets(layer);
     for(const item of targets){
@@ -173,10 +176,16 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
         const reopen=document.createElement('button'),tool=editable.kind==='text'?'text':'shapes';
         reopen.type='button';reopen.className='layer-edit-shortcut';
         reopen.textContent=tool==='text'?'文字を編集':editable.kind==='gradient'?'グラデーションを編集':'図形を編集';
-        reopen.onclick=()=>host.selectCanvasTool(tool,()=>{
-          if(host.controller!==controller||controller.document.head!==head||controller.selectedLayerId!==layerId)return;
-          byId('documentBoxBody').querySelector('[data-tool-panel="'+tool+'"]')?.dispatchEvent(new Event('studio:edit-layer'));
-        });
+        reopen.onclick=()=>{
+          // An unrelated revision can reuse these rows. Guard the time
+          // spent waiting for the tool, not the age of the button.
+          if(host.controller!==controller||controller.selectedLayerId!==layerId)return;
+          const doc=controller.document,head=doc.head;
+          host.selectCanvasTool(tool,()=>{
+            if(host.controller!==controller||controller.document!==doc||doc.head!==head||controller.selectedLayerId!==layerId)return;
+            byId('documentBoxBody').querySelector('[data-tool-panel="'+tool+'"]')?.dispatchEvent(new Event('studio:edit-layer'));
+          });
+        };
         buttons.unshift(reopen);
       }
       shortcuts.append(...buttons);
@@ -223,9 +232,9 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     rename.title=layerName+(batchRow?'の選択を切り替える':selected?'の名前を変更':'を描画先にする');
     rename.ariaLabel=rename.title;
     rename.disabled=!documentReady||(selected&&(layer.baseColor==='white'||effectiveLocked));
-    rename.onclick=()=>{
-      if(batchRow){row.click();return;}
-      if(!selected){row.click();return;}
+    const choose=(event:MouseEvent)=>selectRow(layerId,batchRow?matching:null,event.shiftKey);
+    rename.onclick=event=>{
+      if(batchRow||!selected)return choose(event);
       startRename(id,layerId,layerName);
     };
     if(batchRow)rename.disabled=false;
@@ -234,7 +243,7 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       row.title=state.textContent;
       row.setAttribute('aria-label',(row.getAttribute('aria-label')??layerName)+'、'+state.textContent.replaceAll('・','、'));
     }
-    row.onclick=event=>selectRow(layerId,batchRow?matching:null,event.shiftKey);
+    row.onclick=choose;
     const entry=document.createElement('div');
     entry.className='layer-entry';
     entry.dataset.clipSource=clipSourceId??'';
@@ -354,7 +363,9 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       const focused=document.activeElement;
       const focusedRow=focused instanceof HTMLButtonElement&&list.contains(focused)?focused.dataset.layerId:null;
       const matching=id==='layerPageList'?rows.filter(matches):rows;
-      const matchingIds=matching===rows?rowIds:matching.map(layer=>layer.id);
+      // Only rows that reach the screen participate in Shift ranges.
+      // Collapsed children still match the text/tag predicate.
+      const visibleIds:LayerId[]=[];
       if(id==='layerPageList'){
         byId('layerPageSelected').textContent=selectedName+(matching.includes(selectedLayer)?'':'（絞り込みで一覧に表示されていません）');
       }
@@ -362,8 +373,8 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
         const oldEntry=list.querySelector<HTMLElement>('[data-layer-drop="'+CSS.escape(previous)+'"]');
         const newEntry=list.querySelector<HTMLElement>('[data-layer-drop="'+CSS.escape(selectedLayer.id)+'"]');
         if(oldEntry&&newEntry){
-          oldEntry.replaceWith(createEntry(id,list,root.getLayer(previous),0,matchingIds,rowIds,false));
-          newEntry.replaceWith(createEntry(id,list,selectedLayer,0,matchingIds,rowIds,false));
+          oldEntry.replaceWith(createEntry(id,list,root.getLayer(previous),0,visibleIds,rowIds,false));
+          newEntry.replaceWith(createEntry(id,list,selectedLayer,0,visibleIds,rowIds,false));
           for(const row of list.querySelectorAll('.clip-focus'))row.classList.remove('clip-focus');
           updateClipping(id,list,selectedLayer,root);
           if(focusedRow&&!focused?.isConnected)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
@@ -393,7 +404,8 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
           }
           if(!filtering&&groups.some(group=>batch.collapsed.has(group.id)))continue;
         }
-        entries.push(createEntry(id,list,layer,groups.length,matchingIds,rowIds,filtering));
+        if(batch.batchMode)visibleIds.push(layer.id);
+        entries.push(createEntry(id,list,layer,groups.length,visibleIds,rowIds,filtering));
       }
       const scrollTop=(!documentReady||host.app.inert)?null:list.scrollTop;
       list.replaceChildren(...entries);

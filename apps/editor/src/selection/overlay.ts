@@ -1,6 +1,7 @@
 /** C06 screen-space selection preview. Samples the real mask at visible zoom. */
 import type {BrushSurface} from '../brushSurface';
-import {brushSelection,type SelectionBrushPoint,type SelectionShape,type CombineMode,type MaskData} from './mask';
+import {SelectionBrushDraft} from './gesture';
+import {type SelectionBrushPoint,type SelectionShape,type CombineMode,type MaskData} from './mask';
 
 export class SelectionOverlay{
   private readonly canvas:HTMLCanvasElement;
@@ -11,17 +12,18 @@ export class SelectionOverlay{
   private draft:MaskData|null=null;
   private factor=1;
   private operation:CombineMode='replace';
+  private readonly brushDraft=new SelectionBrushDraft();
   private scratch=document.createElement('canvas');
   preview(width:number,height:number,mode:CombineMode,shape:SelectionShape|null,
     brush?:{points:SelectionBrushPoint[];size:number;opacity:number;hardness:number}){
     const k=this.factor=Math.min(1,960/Math.max(width,height));
     const w=Math.ceil(width*k),h=Math.ceil(height*k);
     this.operation=mode;
-    const alpha=new Uint8Array(w*h);
     if(brush){
-      this.draft=brushSelection({width:w,height:h,alpha},brush.points.map(p=>({...p,x:p.x*k,y:p.y*k})),
-        {...brush,size:Math.max(1,brush.size*k),mode:'add'});
+      this.draft=this.brushDraft.render(w,h,k,brush);
     }else if(shape){
+      this.brushDraft.clear();
+      const alpha=new Uint8Array(w*h);
       const c=this.scratch;
       if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
       const ctx=c.getContext('2d',{willReadFrequently:true})!;
@@ -57,7 +59,7 @@ export class SelectionOverlay{
     if(visible)this.updateView();
   }
   set(mask:MaskData|null){
-    this.mask=mask;this.draft=null;
+    this.brushDraft.clear();this.mask=mask;this.draft=null;
     this.canvas.hidden=!this.visible||!mask;
     this.updateView();
   }
@@ -118,6 +120,6 @@ export class SelectionOverlay{
   destroy(){
     if(this.frame)cancelAnimationFrame(this.frame);
     window.removeEventListener('resize',this.resize);
-    this.canvas.remove();this.image=null;this.mask=null;this.coverage=new Uint8Array(0);
+    this.brushDraft.clear();this.canvas.remove();this.image=null;this.mask=null;this.coverage=new Uint8Array(0);
   }
 }
