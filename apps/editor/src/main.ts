@@ -1,3 +1,4 @@
+import {installStrokePanel} from './ui/strokePanel';
 import {installCanvasShortcuts} from './ui/canvasShortcuts';
 import {installCanvasViewport} from './ui/canvasViewport';
 import {diagnostics} from './diagnostics';
@@ -53,7 +54,7 @@ import {installHomeShell,type HomeShell} from './ui/homeShell';
 import {appChoose,appConfirm,appPrompt,showEditorDialog} from './ui/appDialogs';
 import './color/color.css';
 import './color/harmony.css';
-import {ForegroundColor,rgb,hex,fromHex,rgbToHsv,hsvToRgb,DOCUMENT_PALETTE_SECTION,DOCUMENT_PALETTE_TYPE} from './color/model';
+import {ForegroundColor,rgb,hex,fromHex,DOCUMENT_PALETTE_SECTION,DOCUMENT_PALETTE_TYPE} from './color/model';
 import {installColorPanel} from './color/panel';
 import {installEyedropperSettings,sampleSourceLabel} from './color/eyedropperSettings';
 import {getAsset,addAsset} from './assets/library';
@@ -2101,9 +2102,11 @@ const {updateViewControls,updatePixelGrid,hideBrushCursor,resetViewport}=install
   get documentSize(){return controller.document.root;},
   message:brushMessage,restoreDrawingTool,syncSelection:()=>c06Selection?.updateView(),
 });
+let strokePanel:ReturnType<typeof installStrokePanel>|undefined;
 function releaseSurface(reuseDevice=false,park=false){
   temporary.reset();
   resetViewport();
+  strokePanel?.reset();
   surface?.destroy(reuseDevice,park);
 }
 const views=canvasViews();
@@ -6655,7 +6658,7 @@ function studioCommand(id:string){
    case 'detail':if(currentWet())shellUi.openBox('brushBox');else if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
     else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else {shellUi.openBox('brushBox');brushDetailPane.show(true);}break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
-   case 'stroke':showStrokePage();break;
+   case 'stroke':strokePanel?.show();break;
    case 'export':showStudioExport();break;
    case 'eyedropper':activateEyedropper();break;
    case 'auto':case 'single':case 'cross':case 'loop':case 'lasso':
@@ -6764,192 +6767,17 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
    selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea()||validArea(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
 
-import {lineGuide,restyleStroke} from './interaction/lastResult';
-const strokePage=document.createElement('section');
-strokePage.id='strokePage';strokePage.dataset.toolPanel='stroke';
-strokePage.innerHTML='<h3>この一筆</h3><output role="status"></output><button type="button" data-edit="color" class="stroke-color-swatch" aria-label="この線の色" aria-expanded="false"></button><div class="stroke-color-controls" hidden><div class="stroke-sv-plane" role="group" aria-label="色を選ぶ"><span></span></div><label>色相<input type="range" min="0" max="359" data-stroke-hue aria-label="色相"></label><label>線の色<input type="text" data-stroke-hex maxlength="7" aria-label="一筆の色（16進数）"></label><label>赤<input type="range" min="0" max="255" data-color-channel="r"></label><label>緑<input type="range" min="0" max="255" data-color-channel="g"></label><label>青<input type="range" min="0" max="255" data-color-channel="b"></label><button type="button" data-edit="use-foreground">現在の描画色を使う</button></div><label>不透明度<input type="range" min="0" max="100" step="1" data-unit="%" data-stroke-density aria-label="この一筆の濃さ"><span data-density-value></span></label><div class="stroke-edit-actions"><button type="button" data-edit="close">閉じる</button><button type="button" data-edit="style" hidden>この線に反映</button></div>';
-const strokeSize=document.createElement('input');strokeSize.id="strokeWidth";strokeSize.type='number';strokeSize.step='any';strokeSize.inputMode='decimal';
-const strokeSizeLabel=document.createElement('label');strokeSizeLabel.append('太さ',strokeSize,'px');
-strokePage.querySelector('.stroke-color-controls')!.after(strokeSizeLabel);
-strokeSize.oninput=()=>{if(strokeSize.validity.valid&&Number.isFinite(strokeSize.valueAsNumber))queueStrokeDraft();};
-const channelsDetail=document.createElement('details');
-channelsDetail.innerHTML='<summary>RGB・HEX</summary>';
-strokePage.querySelector('.stroke-color-controls')!.append(channelsDetail);
-for(const input of strokePage.querySelectorAll('[data-stroke-hex],[data-color-channel]'))channelsDetail.append(input.closest('label')!);
-const strokeDensity=strokePage.querySelector<HTMLInputElement>('[data-stroke-density]')!,strokeMessage=strokePage.querySelector('output')!;
-const strokeHex=strokePage.querySelector<HTMLInputElement>('[data-stroke-hex]')!,strokeChannels=[...strokePage.querySelectorAll<HTMLInputElement>('[data-color-channel]')];
-let strokeColor:RGB=rgb(0,0,0),strokeHue=0;
-const strokePlane=strokePage.querySelector<HTMLElement>('.stroke-sv-plane')!,strokeHueInput=strokePage.querySelector<HTMLInputElement>('[data-stroke-hue]')!;
-function syncStrokePicker(){const hsv=rgbToHsv(strokeColor);if(hsv.s>0&&hsv.v>0)strokeHue=hsv.h;strokeHueInput.value=String(Math.round(strokeHue));strokePlane.style.setProperty('--stroke-hue',hex(hsvToRgb(strokeHue,1,1)));const marker=strokePlane.querySelector('span')!;marker.style.left=hsv.s*100+'%';marker.style.top=(1-hsv.v)*100+'%';}
-function pickStrokePoint(e:PointerEvent){if(strokeBusy||!displayedStroke)return;const bounds=strokePlane.getBoundingClientRect(),s=Math.max(0,Math.min(1,(e.clientX-bounds.left)/bounds.width)),v=1-Math.max(0,Math.min(1,(e.clientY-bounds.top)/bounds.height));setStrokeColor(hsvToRgb(strokeHue,s,v));}
-strokePlane.addEventListener('pointerdown',e=>{strokePlane.setPointerCapture(e.pointerId);pickStrokePoint(e);});
-strokePlane.addEventListener('pointermove',e=>{if(strokePlane.hasPointerCapture(e.pointerId))pickStrokePoint(e);});
-strokeHueInput.addEventListener('input',()=>{strokeHue=Number(strokeHueInput.value);const hsv=rgbToHsv(strokeColor);setStrokeColor(hsvToRgb(strokeHue,hsv.s,hsv.v));});
-function setStrokeColor(value:RGB){strokeColor=value;strokeHex.value=hex(value);strokeChannels.forEach((input,i)=>input.value=String(Math.round([value.r,value.g,value.b][i]!*255)));strokePage.querySelector<HTMLElement>('.stroke-color-swatch')!.style.backgroundColor=hex(value);syncStrokePicker();queueStrokeDraft();}
-function updateStrokeDensity(){strokePage.querySelector('[data-density-value]')!.textContent=strokeDensity.value+'%';queueStrokeDraft();}
-strokeChannels.forEach(input=>input.addEventListener('input',()=>setStrokeColor(rgb(...strokeChannels.map(field=>Number(field.value)/255) as [number,number,number]))));
-strokeHex.addEventListener('change',()=>{const color=fromHex(strokeHex.value);if(color)setStrokeColor(color);else{strokeHex.value=hex(strokeColor);strokeMessage.textContent='色は #RRGGBB の形式で入力してください。';}});
-strokeDensity.addEventListener('input',updateStrokeDensity);
-const strokeMore=document.createElement('details'),strokeFooter=strokePage.querySelector('.stroke-edit-actions')!;
-strokeMore.innerHTML='<summary>その他</summary><button type="button" data-edit="reset">元の線に戻す</button>';
-strokeFooter.before(strokeMore);
-const strokeSwatch=strokePage.querySelector<HTMLButtonElement>('.stroke-color-swatch')!;
-const strokeControls=strokePage.querySelector<HTMLElement>('.stroke-color-controls')!;
-strokeMore.before(strokeSwatch,strokeControls);
-const strokeExample=document.createElement('canvas');strokeExample.width=320;strokeExample.height=56;
-strokeExample.style.cssText='width:100%;height:48px;background:#f1f4f8';strokeSizeLabel.before(strokeExample);
-const resets=[strokeSize,strokeDensity].map(input=>{
- const reset=document.createElement('button');reset.type='button';reset.textContent='開始時';
- reset.onclick=()=>{input.value=input.dataset.start!;input.dispatchEvent(new Event('input',{bubbles:true}));};
- input.parentElement!.append(reset);return reset;
+strokePanel=installStrokePanel(artworkAccess,{
+  get foreground(){return foreground.current;},
+  open:()=>shellUi.openBox('documentBox'),
+  close:()=>shellUi.close(),
+  takeBrush(preset){
+    const pen=brushPresets.duplicate(structuredClone(preset),preset.name+'（一筆から）');
+    refreshBrushCatalog(pen.id);shellUi.openBox('brushBox');
+  },
+  openGuide(){rulerPanel?.refresh();studioCommand('rulers');},
+  waiting(){byId('status').textContent='線の反映を待っています…';},
 });
-let initialLineColor='',strokeChanged=false;
-const restoreStrokeColor=document.createElement('button');
-restoreStrokeColor.type='button';restoreStrokeColor.textContent='色を開始時に戻す';
-restoreStrokeColor.onclick=()=>{const value=fromHex(initialLineColor);if(value)setStrokeColor(value);};
-strokeControls.append(restoreStrokeColor);
-function reflectLine(){
- const changes=[strokeSize,strokeDensity].map((input,i)=>{
-   const changed=input.value!==input.dataset.start;
-   resets[i]!.hidden=!changed;return changed;
- });
- restoreStrokeColor.hidden=initialLineColor===hex(strokeColor);
- strokeChanged=!!displayedStroke&&(changes.some(Boolean)||initialLineColor!==hex(strokeColor));
- strokeMore.querySelector<HTMLElement>('[data-edit=reset]')!.hidden=!strokeChanged;
- strokeFooter.querySelector<HTMLElement>('[data-edit=close]')!.textContent=strokeChanged?'破棄':'閉じる';
- strokeFooter.querySelector<HTMLElement>('[data-edit=style]')!.hidden=!strokeChanged;
- const ctx=strokeExample.getContext('2d')!;
- ctx.clearRect(0,0,320,56);ctx.strokeStyle=hex(strokeColor);ctx.globalAlpha=+strokeDensity.value/100;
- ctx.lineWidth=Math.min(28,Math.max(1,+strokeSize.value));ctx.lineCap='round';
- ctx.beginPath();ctx.moveTo(22,38);ctx.bezierCurveTo(123,-28,155,86,298,19);ctx.stroke();
-}
-for(const [action,name,glyph] of [['separate','別レイヤーに分離','layers'],['guide','線から定規を作成','guide'],['brush','この筆を取り出す','brush']] as const){
- const b=document.createElement('button');b.type='button';b.dataset.edit=action;b.innerHTML=icon(glyph)+name;strokeMore.append(b);
-}
-byId('documentBoxBody').append(strokePage);
-let strokeBusy=false,displayedStroke:ReturnType<typeof readCurrentStroke>;
-function readCurrentStroke(){return surface?.correctionStroke;}
-let strokeDraftTimer=0,strokeDraftEpoch=0,strokeDraftAbort:AbortController|null=null,strokeDraftDrawing:BrushSurface|null=null,strokeDraftRunning=false,strokeDraftQueued=false;
-function strokePageActive(){return byId('documentBoxBody').dataset.activeToolPanel==='stroke'&&byId('rightDock').classList.contains('open')&&strokePage.checkVisibility();}
-function clearStrokeDraft(){strokeDraftEpoch++;clearTimeout(strokeDraftTimer);strokeDraftAbort?.abort();strokeDraftQueued=false;strokeDraftDrawing?.showStrokeStylePreview(null);strokeDraftDrawing=null;}
-function queueStrokeDraft(){if(!strokePageActive()||strokeBusy)return;reflectLine();if(!strokeChanged){clearStrokeDraft();return;}strokeDraftEpoch++;strokeDraftAbort?.abort();clearTimeout(strokeDraftTimer);strokeDraftTimer=window.setTimeout(()=>{if(strokeDraftRunning){strokeDraftQueued=true;return;}void renderStrokeDraft();},140);}
-async function renderStrokeDraft(){
- const drawing=surface,source=readCurrentStroke(),doc=controller.document,epoch=strokeDraftEpoch;
- if(!drawing||!source||source!==displayedStroke||!strokePageActive()||drawing.busy||strokeBusy||!doc.root.hasLayer(source.layer))return;
- const {record,layer,revision}=source,head=doc.head,prior=doc.revision(revision).parentIds[0],target=doc.root.getLayer(layer);
- if(!prior||record.version!==3||record.preset.blend!=='normal'||record.context.paintBehind||record.context.alphaLocked||target.locked||target.alphaLocked||target.editable||target.deformation||target.imageLink||target.lineRegions)return;
- const opacity=Number(strokeDensity.value)/100,color=strokeColor;
- if(strokeSize.valueAsNumber===record.foundation.size&&record.foundation.color.every((v,i)=>Math.abs(v-[color.r,color.g,color.b][i]!)<1/510)&&opacity===record.foundation.opacity){clearStrokeDraft();return;}
- const previous=doc.revision(prior).root;if(!previous.hasLayer(layer))return;
- const abort=new AbortController();strokeDraftAbort=abort;strokeDraftRunning=true;
- const valid=()=>!abort.signal.aborted&&epoch===strokeDraftEpoch&&strokePageActive()&&!strokeBusy&&surface===drawing&&controller.document===doc&&doc.head===head&&readCurrentStroke()===source&&!drawing.busy;
- try{
-   const base=await originalTransformPixels(doc,previous.getLayer(layer),prior);if(!valid())return;
-   const {width,height}=previous,edited=restyleStroke(record,color,opacity,strokeSize.valueAsNumber),selection=source.selection?selectionAsLayerMask(source.selection):null;
-   const pixels=await replayBrushPasses([{selection,records:[edited]}],width,height,base);if(!valid())return;
-   const ratio=Math.min(1,768/Math.max(width,height)),w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));
-   const result=await renderFrozenArtworkTiledPreview(captureExport(doc),w,h,{replacement:{surfaceId:target.surface.descriptor.surfaceId,pixels:new Uint8ClampedArray(pixels)},signal:abort.signal});
-   if(!valid())return;
-   if(result){drawing.showStrokeStylePreview(new ImageData(new Uint8ClampedArray(result),w,h));strokeDraftDrawing=drawing;strokeMessage.textContent='仮表示中・確定すると保存されます';}
- }catch(error){if(valid())strokeMessage.textContent='仮表示できませんでした。確定で反映できます。';}
- finally{strokeDraftRunning=false;if(strokeDraftQueued){strokeDraftQueued=false;queueStrokeDraft();}}
-}
-function syncStrokePage(){
- if(!strokePageActive()){clearStrokeDraft();return;}if(strokeBusy)return;
- const line=readCurrentStroke();
- if(displayedStroke!==line||!line){
-   clearStrokeDraft();displayedStroke=line;strokeMessage.textContent=line?controller.document.root.getLayer(line.layer).name:'編集できる一筆がありません';
-   const preset=line?.record.version===3?line.record.foundation:line?.record.preset;
-   if(line?.record.version===3){
-     const brush=line.record.foundation;strokeSize.value=String(brush.size);
-     strokeSize.min=String(brush.limits.size[0]);strokeSize.max=String(brush.limits.size[1]);
-   }
-   strokeSizeLabel.hidden=line?.record.version!==3;
-   strokeDensity.value=String(Math.round((preset?.opacity??1)*100));
-   strokeSize.dataset.start=strokeSize.value;strokeDensity.dataset.start=strokeDensity.value;
-   const color=preset?.color;initialLineColor=color?hex(rgb(color[0]!,color[1]!,color[2]!)):'#000000';setStrokeColor(color?rgb(color[0]!,color[1]!,color[2]!):rgb(0,0,0));
-   strokeDensity.dispatchEvent(new Event('input',{bubbles:true}));
- }
- for(const b of strokePage.querySelectorAll('button,input'))(b as HTMLButtonElement).disabled=!line;
-}
-function showStrokePage(){
- if(!surface?.correctionStroke)return;
- shellUi.openBox('documentBox');byId('documentBoxBody').dataset.activeToolPanel='stroke';
- syncStrokePage();byId('boxStack').scrollTop=0;
-}
-async function applyStrokeEdit(action:string){
- if(strokeBusy||!displayedStroke||displayedStroke!==readCurrentStroke()){syncStrokePage();return;}
- clearStrokeDraft();strokeBusy=true;for(const b of strokePage.querySelectorAll('button,input'))(b as HTMLButtonElement).disabled=true;strokeMessage.textContent='反映中…';
- try{
-   await editStudioStroke(action,Number(strokeDensity.value),strokeColor);strokeMessage.textContent=action==='separate'?'分離しました':'反映しました';
- }catch(error){strokeMessage.textContent=error instanceof Error?error.message:String(error);}
- finally{strokeBusy=false;syncStrokePage();}
-}
-strokePage.onclick=e=>{const action=(e.target as Element).closest('button')?.dataset.edit;
- if(action==='color'){strokeControls.hidden=!strokeControls.hidden;strokeSwatch.ariaExpanded=String(!strokeControls.hidden);return;}
- if(action==='close'){clearStrokeDraft();displayedStroke=undefined;strokeControls.hidden=true;strokeSwatch.ariaExpanded='false';shellUi.close();return;}
- if(action==='use-foreground'){setStrokeColor(foreground.current);return;}
- if(action==='reset'){displayedStroke=undefined;syncStrokePage();return;}
- if(action)void applyStrokeEdit(action);
-};
-let strokePageFrame=0;
-new MutationObserver(()=>{
-  if(!strokePageFrame)strokePageFrame=requestAnimationFrame(()=>{strokePageFrame=0;syncStrokePage();});
-}).observe(byId('canvas'),{attributes:true,attributeFilter:['data-revision-id']});
-new MutationObserver(()=>{if(!strokePageActive())clearStrokeDraft();}).observe(byId('rightDock'),{attributes:true,attributeFilter:['class','data-panel']});
-new MutationObserver(()=>{if(!strokePageActive())clearStrokeDraft();}).observe(byId('documentBoxBody'),{attributes:true,attributeFilter:['data-active-tool-panel']});
-byId('canvas').closest('.surface')?.addEventListener('pointerdown',clearStrokeDraft,{capture:true});
-async function editStudioStroke(choice:string,density:number,chosenColor:RGB){
- const size=strokeSize.valueAsNumber;
- if(choice==='style'&&(!strokeSize.validity.valid||!Number.isFinite(size)))throw Error('太さを設定範囲内で入力してください。');
- const drawing=surface,source=drawing?.correctionStroke,doc=controller.document;
- if(!drawing||!source)throw Error('描いた直後の線で操作してください。');
- const {record,layer,revision}=source;
- const openedAt=doc.head;
- const current=()=>surface===drawing&&controller.document===doc&&drawing.correctionStroke===source&&doc.head===openedAt;
- if(!current())throw Error('対象の線が変わりました。');
- if(choice==='brush'){
-   if(record.version!==3)throw Error('この形式の筆は取り出せません。');
-   const pen=brushPresets.duplicate(structuredClone(record.foundation),record.foundation.name+'（一筆から）');
-   refreshBrushCatalog(pen.id);shellUi.openBox('brushBox');return;
- }
- const opacity=choice==='style'?density:null;
- if(drawing.hasPendingStrokes){
-   byId('status').textContent='線の反映を待っています…';
-   await drawing.settleStrokes();
- }
- await withClipboardAccess(async()=>{
-   if(!current())throw Error('直前の一筆が変わりました。');
-   if(choice==='guide'){
-     const tx=doc.begin('線から直線定規を作成');
-     tx.setArtworkGuides([...doc.root.artworkGuides.map(g=>({...g,enabled:false})),lineGuide(record)]);
-     controller.lastPersistenceHandoff=tx.commit().persistence;return 'guides';
-   }
-   const separate=choice==='separate',prior=doc.revision(revision).parentIds[0],target=doc.root.getLayer(layer);
-   if(!prior||target.locked||target.alphaLocked||target.editable||target.deformation||target.imageLink||target.lineRegions||
-      record.preset.blend!=='normal'||record.version!==3||record.context.paintBehind||record.context.alphaLocked)
-      throw Error('この線は元の画素を保ったまま編集できません。筆を取り出して描き直せます。');
-   if(separate&&(target.vectorMask||target.blend||target.opacity!==1||target.clipSourceId))
-     throw Error('マスクや合成・不透明度の影響を受ける線はそのまま分離できません。');
-   const previous=doc.revision(prior).root;
-   if(!previous.hasLayer(layer))throw Error('一筆前のレイヤーが見つかりません。');
-   const {width,height}=previous;
-   const color=choice==='style'?chosenColor:null;
-   if(choice==='style'&&size===record.foundation.size&&color&&record.foundation.color.every((v,i)=>Math.abs(v-[color.r,color.g,color.b][i]!)<1/510)&&Number(opacity)/100===record.foundation.opacity)return 'read';
-   const edited=separate?record:restyleStroke(record,color,opacity===null?null:+opacity/100,size);
-   const base=await originalTransformPixels(doc,previous.getLayer(layer),prior);
-   const selection=source.selection?selectionAsLayerMask(source.selection):null;
-   const pixels=await replayBrushPasses([{selection,records:[edited]}],width,height,separate?new Uint8Array(width*height*4):base);
-   if(!current())throw Error('対象が変わったため編集を中止しました。');
-   const tx=separate?doc.begin('一筆を別レイヤーへ'):doc.begin('一筆を再編集');
-   tx.replaceLayerRaster(layer,separate?base:pixels);
-   const selected=separate?tx.addRasterSnapshotAbove(layer,pixels,'取り出した一筆'):layer;
-   controller.lastPersistenceHandoff=tx.commit().persistence;
-   if(!separate)drawing.rememberStroke({...source,record:edited});
-   else controller.selectLayer(selected);return 'edit';
- });
- if(choice==='guide'){rulerPanel?.refresh();studioCommand('rulers');}
-}
 function studioFailure(error:unknown){byId('status').textContent=error instanceof Error?error.message:String(error);}
 
 
