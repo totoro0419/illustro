@@ -151,7 +151,7 @@ void main(){
  vec2 margin=max(0.,viewOptions.x-1.)*viewDocument.xy;
  if(viewOptions.x!=1.&&(any(lessThan(doc,-margin))||any(greaterThanEqual(doc,viewDocument.xy+margin)))){
   // The space around the paper never changes color as the document moves.
-  outColor=vec4(.945,.955,.977,1.);return;
+  outColor=vec4(.839216,.839216,.839216,1.);return;
  }
  ${e}
  vec2 clamped=clamp(doc,vec2(0.),viewDocument.xy);
