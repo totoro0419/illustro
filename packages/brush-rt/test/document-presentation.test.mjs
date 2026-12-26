@@ -6,7 +6,7 @@ import {DrawingHost} from '../dist/rt/drawing-host.mjs';
 function fixture(){
  const kinds=[],elements=[],previous=globalThis.document;
  globalThis.document={createElement:tag=>{
-  const e={tag,style:{},children:[],setAttribute(){},append(child){child.parent=this;this.children.push(child);},
+  const e={tag,style:{setProperty(name,value){this[name]=value;}},children:[],setAttribute(){},append(child){child.parent=this;this.children.push(child);},
    replaceWith(child){this.parent.children[this.parent.children.indexOf(this)]=child;child.parent=this.parent;this.parent=null;},
    remove(){if(this.parent)this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;this.removed=true;},
    getContext(kind){kinds.push(kind);
@@ -24,7 +24,7 @@ test('many updates replace one retained 512px display group without new DOM elem
   for(let i=0;i<100;i++)p.apply([group(0,0,512,512,i)]);
   assert.equal(p.tiles.size,1);
   assert.equal(p.bytes,512*512*4);
-  assert.equal(f.elements.length,2);
+  assert.equal(f.elements.length,3);
   assert.equal(p.tiles.get('0,0').element.image,99);
   assert.deepEqual(f.kinds,['bitmaprenderer']);
   p.destroy();assert.equal(p.bytes,0);assert.ok(f.source.scene.removed);
@@ -37,7 +37,7 @@ test('4000px retained paper has at most 64 display canvases, not 1024 tile canva
   for(let y=0;y<4000;y+=512)for(let x=0;x<4000;x+=512)
    updates.push(group(x,y,Math.min(512,4000-x),Math.min(512,4000-y),x+y));
   p.apply(updates);
-  assert.equal(p.tiles.size,64);assert.equal(f.elements.length,65);
+  assert.equal(p.tiles.size,64);assert.equal(f.elements.length,66);
   assert.equal(p.bytes,4000*4000*4);
   assert.deepEqual(new Set(f.kinds),new Set(['bitmaprenderer']));
   p.destroy();
@@ -88,15 +88,42 @@ test('history swaps exactly the previous display groups including absent edge gr
    assert.ok(p.swap());
    assert.equal(p.tiles.get('0,0').element,original);
    assert.equal(p.tiles.size,1);
-   assert.equal(p.element.children.length,1);
+   assert.equal(p.groupRoot.children.length,1);
    assert.equal(p.bytes,512*256*4);
    assert.ok(p.swap());
    assert.equal(p.tiles.get('0,0').element,painted);
-   assert.equal(p.element.children.length,2);
+   assert.equal(p.groupRoot.children.length,2);
   }
   await p.applyCooperatively([group(0,0,512,256,'new')],()=>true,false);
   assert.equal(p.prior,null);
   assert.throws(()=>p.swap(),/Missing display revision/);
   p.destroy();
+ }finally{f.restore();}
+});
+
+test('only unrotated retained groups combine edge coverage in isolation from paper and live strokes',async()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,640,640);
+  const view=[1300,870,1300,870,640,640,1.1133125,0,0,0,1,1,0,0,0,0];
+  p.apply([group(0,0)]);
+  p.update(view);assert.equal(p.joined,false);
+  await p.applyCooperatively([group(0,0),group(512,0,128)],()=>true,true);
+  p.update(view);
+  assert.equal(p.groupRoot.parent,p.element);
+  assert.equal(p.groupRoot.style.isolation,'isolate');
+  assert.equal(p.groupRoot.style['--illustro-tile-blend'],'plus-lighter');
+  assert.equal(p.groupRoot.children.length,2);
+  for(const child of p.groupRoot.children)assert.match(child.style.mixBlendMode,/--illustro-tile-blend/);
+  p.update(view,true);assert.equal(p.joined,false);
+  for(const i of [7,12,13,14]){
+   const changed=view.slice();changed[i]=.7;
+   p.update(view);assert.equal(p.joined,true);
+   p.update(changed);assert.equal(p.joined,false);
+   assert.equal(p.groupRoot.style['--illustro-tile-blend'],'normal');
+  }
+  const m=new DocumentPresentation(f.source,640,640,{mirror:true});
+  m.apply([group(0,0,128,128),group(128,0,128,128)]);
+  m.update(view);assert.equal(m.joined,false);assert.equal(m.groupRoot,m.element);
+  m.destroy();p.destroy();
  }finally{f.restore();}
 });

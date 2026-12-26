@@ -85,7 +85,7 @@ export class DrawingHost {
       const coverage=this.pendingCoverage.get(m.version);
       if(!coverage?.covered)this.uncoveredVersion=Math.max(this.uncoveredVersion,m.version);
       this.pendingCoverage.delete(m.version);
-      this.documentPresentation.update(this.viewportScene.baseView??this.backend.viewTransform);
+      this.documentPresentation.update(this.viewportScene.baseView??this.backend.viewTransform,this.viewportScene.active);
       if((coverage?.covered||this.inputFirstProbe&&!this.viewportScene.active)&&this.backend.viewTransform?.[12]<.5&&this.backend.viewTransform?.[14]<.5){
        // Exact retained tiles and their translucent CPU strokes swap together.
        // During incremental installation the preview would double-paint.
@@ -167,7 +167,7 @@ export class DrawingHost {
      if(m.epoch!==this.epoch||m.after<this.documentVersion){closePicture(m);return;}
      if(!this.mirror){
       const base=this.documentPresentation;
-      this.mirror=new DocumentPresentation(this.canvas,base.view[0],base.view[1]);
+      this.mirror=new DocumentPresentation(this.canvas,base.view[0],base.view[1],{mirror:true});
       this.mirror.element.style.background='transparent';
       this.mirror.element.classList.add('illustro-live-composite');
 
@@ -334,7 +334,7 @@ export class DrawingHost {
   this.canvas.style.opacity=this.preferRetainedDocument&&ordinary||modeChanged||ordinary&&this.presentationVersion<this.uncoveredVersion?'0':'1';
  }
  clearMirror(){this.mirror?.destroy();this.mirror=null;}
- reproject(){const to=this.viewportScene.baseView??this.backend.viewTransform;if(!to)return;this.documentPresentation?.update(to);this.mirror?.update(to);
+ reproject(){const to=this.viewportScene.baseView??this.backend.viewTransform;if(!to)return;this.documentPresentation?.update(to,this.viewportScene.active);this.mirror?.update(to);
   if(this.presentationView?.length){const from=this.presentationView,[a,b,c,d,e,f]=viewAffine(from,to),x=from[2]/to[2],y=from[3]/to[3];Object.assign(this.canvas.style,{transformOrigin:'0 0',imageRendering:to[13]>.5?'pixelated':'auto',transform:`matrix(${[a*x,b*x,c*y,d*y,e,f].join(',')})`});}
   for(const layer of this.layers.values())this.projectInk(layer,to);
  }
@@ -355,7 +355,10 @@ export class DrawingHost {
   this.onPresentation?.({kind:'view-transform',at:performance.now()});
  }
  beginViewportNavigation(){
-  if(!this.viewportScene.active)this.viewportScene.begin(this.backend.viewTransform);
+  if(!this.viewportScene.active){
+   this.viewportScene.begin(this.backend.viewTransform);
+   this.documentPresentation?.setJoined(false);
+  }
  }
  endViewportNavigation(){
   if(!this.viewportScene.active)return;

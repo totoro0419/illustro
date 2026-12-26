@@ -3,7 +3,7 @@
 set -euo pipefail
 node scripts/adaptive-workspace/structure.mjs
 npm run brush:build >/dev/null
-node --test packages/brush-rt/test/{handoff-limits,history-navigation,immediate-history-visibility,pending-history,presentation-tiles}.test.mjs
+node --test packages/brush-rt/test/{handoff-limits,history-navigation,immediate-history-visibility,pending-history,presentation-tiles,document-presentation}.test.mjs
 (
   cd apps/editor
   ../../node_modules/.bin/tsc --noEmit --noUnusedLocals

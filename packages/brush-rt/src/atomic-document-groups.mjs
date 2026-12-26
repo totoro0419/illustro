@@ -44,7 +44,7 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
       Object.assign(element.style,{
         position:'absolute',left:data.x+'px',top:data.y+'px',
         width:data.w+'px',height:data.h+'px',pointerEvents:'none',
-        background:'transparent',imageRendering:'inherit'
+        background:'transparent',imageRendering:'inherit',mixBlendMode:'var(--illustro-tile-blend, normal)'
       });
       element.width=data.w;element.height=data.h;
       context.transferFromImageBitmap(data.bitmap);
@@ -78,7 +78,7 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
       const old=presentation.tiles.get(item.key);
       if(prior)prior.set(item.key,old);
       if(old){old.element.replaceWith(item.element);if(!prior)oldCanvases.push(old.element);}
-      else{presentation.element.append(item.element);presentation.bytes+=item.w*item.h*4;}
+      else{(presentation.groupRoot??presentation.element).append(item.element);presentation.bytes+=item.w*item.h*4;}
       presentation.tiles.set(item.key,{element:item.element,context:item.context});
     }
     if(retain)presentation.prior=prior;

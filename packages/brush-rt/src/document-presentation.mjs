@@ -5,11 +5,19 @@ import {publishDocumentGroupsAtomically} from '@rt/atomic-document-groups';
 // works in exact 128px tiles; only the *display* groups tiles together.
 // All bitmap painting happens in the display worker, never in this input thread.
 export class DocumentPresentation {
- constructor(source,width,height){
+ constructor(source,width,height,{mirror=false}={}){
   this.source=source;this.tiles=new Map;this.bytes=0;this.peakBytes=0;
   this.view=[width,height,width,height,width,height,1,0,0,0,1,1,0,0,0,0];
   this.element=document.createElement('div');this.element.className='illustro-document-presentation';this.element.setAttribute('aria-hidden','true');
   Object.assign(this.element.style,{position:'absolute',left:source.offsetLeft+'px',top:source.offsetTop+'px',width:width+'px',height:height+'px',transformOrigin:'0 0',pointerEvents:'none',overflow:'hidden',background:'#fff'});source.before(this.element);
+  // The paper and temporary stroke mirrors must stay outside the compositing
+  // group. Only disjoint, retained document tiles share pixel coverage.
+  this.groupRoot=this.element;this.joined=false;
+  if(!mirror&&(width>512||height>512)){
+   this.groupRoot=document.createElement('div');
+   Object.assign(this.groupRoot.style,{position:'absolute',inset:'0'});
+   this.element.append(this.groupRoot);
+  }
  }
  // Only the worker which proved the GPU history edge may request a swap.
  // The previous set is bounded to 16 groups and never used as source artwork.
@@ -20,7 +28,7 @@ export class DocumentPresentation {
    this.prior.set(key,here);
    if(here&&other)here.element.replaceWith(other.element);
    else if(here){here.element.remove();this.bytes-=here.element.width*here.element.height*4;}
-   else if(other){this.element.append(other.element);this.bytes+=other.element.width*other.element.height*4;}
+   else if(other){this.groupRoot.append(other.element);this.bytes+=other.element.width*other.element.height*4;}
    if(other)this.tiles.set(key,other);else this.tiles.delete(key);
   }
   return true;
@@ -29,9 +37,9 @@ export class DocumentPresentation {
   for(const data of groups){let group=this.tiles.get(data.key);if(!group){
     const element=document.createElement('canvas'),context=element.getContext('bitmaprenderer');
     if(!context){data.bitmap.close();throw Error('Document group presentation unavailable');}
-    Object.assign(element.style,{position:'absolute',left:data.x+'px',top:data.y+'px',width:data.w+'px',height:data.h+'px',pointerEvents:'none',background,imageRendering:'inherit'});
+    Object.assign(element.style,{position:'absolute',left:data.x+'px',top:data.y+'px',width:data.w+'px',height:data.h+'px',pointerEvents:'none',background,imageRendering:'inherit',mixBlendMode:'var(--illustro-tile-blend, normal)'});
     element.width=data.w;element.height=data.h;group={element,context};
-    this.element.append(element);this.tiles.set(data.key,group);this.bytes+=data.w*data.h*4;this.peakBytes=Math.max(this.peakBytes,this.bytes);
+    this.groupRoot.append(element);this.tiles.set(data.key,group);this.bytes+=data.w*data.h*4;this.peakBytes=Math.max(this.peakBytes,this.bytes);
    }
    if(group.element.width!==data.bitmap.width||group.element.height!==data.bitmap.height){data.bitmap.close();throw Error('Document group size changed');}
    group.context.transferFromImageBitmap(data.bitmap);
@@ -69,6 +77,26 @@ export class DocumentPresentation {
   // replacement is prepared offscreen and the full set is swapped at once.
   return publishDocumentGroupsAtomically(this,groups,isCurrent);
  }
- update(view){if(!view)return;this.element.style.display=view[12]>.5||view[14]>.5?'none':'block';this.element.style.imageRendering=view[13]>.5?'pixelated':'auto';this.element.style.transform='matrix('+viewAffine(this.view,view).join(',')+')';}
+ // At fractional zoom two edge samples cover complementary fractions of a
+ // screen pixel. Source-over would reveal white between them. Add only these
+ // coverages in a transparent group, then composite once over the paper.
+ setJoined(joined){
+  if(this.groupRoot===this.element||joined===this.joined)return;
+  this.joined=joined;
+  this.groupRoot.style.isolation=joined?'isolate':'auto';
+  this.groupRoot.style.setProperty('--illustro-tile-blend',joined?'plus-lighter':'normal');
+ }
+ update(view,navigating=false){
+  if(!view)return;
+  const hidden=view[12]>.5||view[14]>.5,pixelated=view[13]>.5;
+  const matrix=viewAffine(this.view,view);
+  this.element.style.display=hidden?'none':'block';
+  this.element.style.imageRendering=pixelated?'pixelated':'auto';
+  this.element.style.transform='matrix('+matrix.join(',')+')';
+  // A rotated edge does not reliably have complementary coverage. Gestures
+  // also rotate the outer scene independently of this local transform.
+  this.setJoined(!navigating&&!hidden&&!pixelated&&this.tiles.size>1&&
+   Math.abs(matrix[1])+Math.abs(matrix[2])<1e-8);
+ }
  destroy(){this.prior=null;for(const group of this.tiles.values())group.element.width=group.element.height=1;this.tiles.clear();this.element.remove();this.bytes=0;}
 }
