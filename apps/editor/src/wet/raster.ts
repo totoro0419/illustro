@@ -32,6 +32,15 @@ export function touchedBlocks(dabs:readonly WetDab[],width:number,height:number,
   return result;
 }
 
+function damage(page:Page):Area{
+  return {x:page.left,y:page.top,width:page.right-page.left,height:page.bottom-page.top};
+}
+function clearDamage(page:Page){
+  const {area}=page;
+  page.left=area.x+area.width;page.top=area.y+area.height;
+  page.right=area.x;page.bottom=area.y;
+}
+
 function expand(page:Page,x:number,y:number){
   if(x<page.left)page.left=x;
   if(y<page.top)page.top=y;
@@ -79,13 +88,16 @@ export class WetRaster {
     const page:Page={area,source,out,selection,separate,pool:null,
       left:area.x+area.width,top:area.y+area.height,right:area.x,bottom:area.y};
     r.pages.set(0,page);
+    // This is a borrowed display buffer. The receiver copies its tiles or
+    // calls putImageData synchronously. Worker replies still own their crops.
+    let display:Uint8ClampedArray|undefined;
     return {
       stamp:(dab:WetDab)=>r.stamp(dab),
+      damage:()=>page.left<page.right?damage(page):null,
       pixels:()=>{
-        if(!page.pool)return out;
-        // Return the complete display block even after incremental changes.
-        page.sent=false;
-        return r.snapshot(page).pixels;
+        if(!page.pool){clearDamage(page);return out;}
+        if(!display||page.left<page.right)display=r.snapshot(page,display).pixels;
+        return display;
       }
     };
   }
@@ -288,16 +300,19 @@ export class WetRaster {
 
   // Wet edges are a display pass over maximum coverage, never input for
   // subsequent dabs. A loop crossing its own contour leaves no interior ring.
-  private snapshot(page:Page):Patch{
+  private snapshot(page:Page,display?:Uint8ClampedArray):Patch{
     this.includeDamage(page);
     // A newly loaded page seeds the receiver (including restored contours).
     // Subsequent packets own only the rectangle whose output may differ.
     const {area,pool,selection,saved}=page;
-    const crop=page.sent?{x:page.left,y:page.top,width:page.right-page.left,height:page.bottom-page.top}:area;
-    const pixels=crop===area?page.out.slice():new Uint8ClampedArray(crop.width*crop.height*4);
+    const crop=page.sent?damage(page):area;
+    const frame=display?area:crop;
+    const pixels=display??(crop===area?page.out.slice():new Uint8ClampedArray(crop.width*crop.height*4));
+    // Restore the raw pigment under a moved contour before drawing its new
+    // edge. Reuse all other display pixels without feeding them into paint.
     if(crop!==area)for(let row=0;row<crop.height;row++){
       const start=((row+crop.y-area.y)*area.width+crop.x-area.x)*4;
-      pixels.set(page.out.subarray(start,start+crop.width*4),row*crop.width*4);
+      pixels.set(page.out.subarray(start,start+crop.width*4),display?start:row*crop.width*4);
     }
     if(pool&&saved){
       const {edge,strength,pigment,grain,paperScale}=this.settings;
@@ -307,7 +322,7 @@ export class WetRaster {
         for(let x=target.x;x<target.x+target.width;x++,i++){
           const depth=pool[i]!;
           if(!depth||depth>=92)continue;
-          const at=((y-crop.y)*crop.width+x-crop.x)*4,alpha=pixels[at+3]!/255;
+          const at=((y-frame.y)*frame.width+x-frame.x)*4,alpha=pixels[at+3]!/255;
           if(this.lock&&!alpha)continue;
           const amount=(1-Math.abs(depth-46)/46)*edge*strength*pigment*(selection?.[i]??255)/255*(1-grain*.5*paper(x,y,paperScale));
           const rest=alpha*(1-amount),sum=rest+amount;
@@ -318,9 +333,8 @@ export class WetRaster {
       }
     }
     page.sent=true;
-    page.left=area.x+area.width;page.top=area.y+area.height;
-    page.right=area.x;page.bottom=area.y;
-    return {area:crop,pixels};
+    clearDamage(page);
+    return {area:frame,pixels};
   }
   patches(){
     const result=Array.from(this.dirty,key=>this.snapshot(this.pages.get(key)!));

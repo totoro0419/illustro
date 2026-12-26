@@ -104,12 +104,27 @@ export function wetPatchTiles(area:Area,pixels:Uint8ClampedArray,previous?:reado
       }
       if(same){tiles.push(before);continue;}
     }
-    const tile=new Uint8Array(TILE*TILE*4);
-    for(let row=0;row<h;row++){
-      const from=((y+row)*area.width+x)*4;
-      tile.set(pixels.subarray(from,from+w*4),row*TILE*4);
-    }
-    tiles.push({key:((area.x+x)/TILE)+','+((area.y+y)/TILE),pixels:tile});
+    tiles.push(copyTile(area,pixels,x,y,w,h));
   }
   return {blocks,tiles};
+}
+
+function copyTile(area:Area,pixels:Uint8ClampedArray,x:number,y:number,w:number,h:number):WetTile{
+  const tile=new Uint8Array(TILE*TILE*4);
+  for(let row=0;row<h;row++){
+    const from=((y+row)*area.width+x)*4;
+    tile.set(pixels.subarray(from,from+w*4),row*TILE*4);
+  }
+  return {key:((area.x+x)/TILE)+','+((area.y+y)/TILE),pixels:tile};
+}
+
+// The compositor retains previous preview tiles. Only its damaged siblings
+// need uploading. The full four-tile format above remains mandatory for Core.
+export function wetPreviewTiles(area:Area,pixels:Uint8ClampedArray,damage:Area=area){
+  const tiles:WetTile[]=[];
+  const left=Math.floor((damage.x-area.x)/TILE)*TILE,top=Math.floor((damage.y-area.y)/TILE)*TILE;
+  for(let y=top;y<damage.y-area.y+damage.height;y+=TILE)
+    for(let x=left;x<damage.x-area.x+damage.width;x+=TILE)
+      tiles.push(copyTile(area,pixels,x,y,Math.min(TILE,area.width-x),Math.min(TILE,area.height-y)));
+  return tiles;
 }

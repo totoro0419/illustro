@@ -23,3 +23,27 @@ it('keeps thick live marks and the final raster identical across intermediate fr
   expect(shown.every((v,i)=>v===exact[i]),id).toBe(true);
  }
 });
+
+it('reuses the display contour without baking it into the next contact or repainting the old path',()=>{
+  const area={x:256,y:512,width:226,height:196};
+  const settings={...wetPresets[0]!.settings,size:32,color:[42,75,132]};
+  const source=new Uint8ClampedArray(area.width*area.height*4);
+  const ink=WetRaster.preview(settings,false,area,source.slice(),source,null,false);
+  const exact=new WetRaster(settings,false,area,256);
+  exact.add({key:0,input:{destination:{area,pixels:source},reference:null,selection:null}});
+  const points=[{x:296,y:555},{x:438,y:582},{x:311,y:560},{x:461,y:699}];
+  let first:Uint8ClampedArray|undefined,count=0;
+  for(const batch of new WetPath(settings).batches(points,true))for(const dab of batch.dabs){
+    ink.stamp(dab);exact.stamp(dab);
+    const update=ink.damage()!;
+    expect(update.width).toBeLessThan(42);
+    const shown=ink.pixels();
+    first??=shown;
+    expect(shown===first).toBe(true);
+    expect(ink.damage()).toBeNull();
+    count++;
+  }
+  expect(count).toBeGreaterThan(40);
+  const final=exact.patches()[0]!.pixels;
+  expect(ink.pixels().every((v,i)=>v===final[i])).toBe(true);
+});

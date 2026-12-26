@@ -6,7 +6,7 @@ import {captureExportLayers,compositeArtworkRegion} from '../export/basicExport'
 import {cropSelectionMask,type MaskData} from '../selection/mask';
 import {symmetryCopies,symmetryPoint} from '../strokeSymmetry';
 import {WetPath,type WetDab} from './dynamics';
-import {wetPatchTiles} from './edit';
+import {wetPatchTiles,wetPreviewTiles} from './edit';
 import {WetRaster} from './raster';
 import type {Area,Patch,Point} from './paint';
 import type {WetStroke} from './panel';
@@ -26,7 +26,7 @@ type Line={
 type Block={
   area:Area;baseTiles?:Tile[];original:Promise<Uint8ClampedArray>;base?:Uint8ClampedArray;
   exact?:Uint8ClampedArray;marks:Mark[];quick?:Uint8ClampedArray;
-  preview?:{path:Path;ink:ReturnType<typeof WetRaster.preview>};
+  preview?:{path:Path;ink:ReturnType<typeof WetRaster.preview>;sent?:boolean};
   visible?:number;applied:number;mask:Map<Line,Uint8Array|null>;
 };
 type Commit=(layer:LayerId,head:RevisionId,delta:Delta,line:WetStroke,separate:boolean)=>{target:LayerId;shown:()=>void};
@@ -139,7 +139,7 @@ export class LivePaint{
       if(!b.base)continue;
       this.samples.clear();
       const base=b.exact??(first.separate?undefined:b.base);
-      let pixels=base;
+      let pixels=base,damage:Area|undefined;
       if(b.marks.length){
         pixels=b.quick??=base?.slice()??new Uint8ClampedArray(b.base.length);
         for(;b.applied<b.marks.length;b.applied++){
@@ -159,11 +159,21 @@ export class LivePaint{
         // Never replace a later visible tip with a partially replayed prefix.
         if(b.applied<(b.visible??0))break;
         b.visible=b.applied;
-        if(b.preview)pixels=b.preview.ink.pixels();
-      }
+        if(b.preview){
+          // A different path, cancelled input or precision replacement must
+          // seed a full block again before we can send isolated tile updates.
+          if(b.preview.sent){
+            const changed=b.preview.ink.damage();
+            if(!changed)continue;
+            damage=changed;
+          }
+          pixels=b.preview.ink.pixels();
+          b.preview.sent=true;
+        }
+      }else if(b.preview)b.preview.sent=false;
       pixels??=new Uint8ClampedArray(b.base.length);
-      if(!this.paper||first.separate||!this.drawing.showPaperBlock(b.area,pixels))
-        tiles.push(...wetPatchTiles(b.area,pixels).tiles);
+      if(!this.paper||first.separate||!this.drawing.showPaperBlock(b.area,pixels,damage))
+        tiles.push(...wetPreviewTiles(b.area,pixels,damage));
       if(performance.now()-start>5&&this.dirty.size){
         this.invalidate(this.dirty.values().next().value!);break;
       }

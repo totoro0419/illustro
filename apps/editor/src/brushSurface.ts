@@ -2300,7 +2300,7 @@ export class BrushSurface{
   // More complex scenes always use the real layer compositor.
   private readonly paintCanvases=new Map<string,HTMLCanvasElement>();
   private gpuPaint=false;
-  showPaperBlock(area:TileCaptureArea,pixels:Uint8ClampedArray){
+  showPaperBlock(area:TileCaptureArea,pixels:Uint8ClampedArray,damage?:TileCaptureArea){
     if(this.disposed||this.view?.seamless||!this.view||this.backend==='canvas2d'||
       (this.renderer as any)?.backend.viewTransform?.[14]>.5)return false;
     const key=area.x+','+area.y;
@@ -2316,12 +2316,15 @@ export class BrushSurface{
       this.positionDocumentOverlay(canvas);
       this.inputViewport.append(canvas);
       this.paintCanvases.set(key,canvas);
+      damage=undefined; // The backing store is empty after creation.
     }
     // This replacement receives CPU pixels only. Keep its backing store
     // independent of the document GPU queue during first-use compilation.
     const ctx=canvas.getContext('2d',{willReadFrequently:true});
     if(!ctx)return false;
-    ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer,pixels.byteOffset,pixels.length),area.width,area.height),0,0);
+    const image=new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer,pixels.byteOffset,pixels.length),area.width,area.height);
+    if(damage)ctx.putImageData(image,0,0,damage.x-area.x,damage.y-area.y,damage.width,damage.height);
+    else ctx.putImageData(image,0,0);
     return true;
   }
   private clearPaperBlocks(){
