@@ -47,7 +47,8 @@
  color:var(--a-text);background:var(--a-surface)
 }
 :where(.ih-root,.ih-new-dialog) .ih-solid-button svg,.ih-quiet-button svg{width:20px;height:20px}
-:is(#ihApp,#ihNewDialog) .ih-solid-button{background:var(--aurora-tool);color:var(--aurora-tool-ink);border-color:transparent}
+:is(#ihApp,#ihNewDialog) .ih-solid-button{background:linear-gradient(116deg,#718FF1,#8D86F2);color:var(--aurora-tool-ink);border-color:transparent}
+#ihApp #ihStart{background:linear-gradient(108deg,#6C9EF4 0%,#828FFF 55%,#9A88EF 100%)}
 :is(#ihApp,#ihNewDialog) .ih-solid-button:active{filter:brightness(.91)}
 @media(hover:hover){
  :is(#ihApp,#ihNewDialog) .ih-solid-button:hover{filter:brightness(.94)}
