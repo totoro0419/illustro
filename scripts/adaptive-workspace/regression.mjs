@@ -47,24 +47,31 @@ try{
           const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
           return ctx.getImageData(0,0,c.width,c.height);
         }));
-        if(a.width!==b.width||a.height!==b.height)return 1;
-        let n=0;
+        if(a.width!==b.width||a.height!==b.height)return {ratio:1};
+        let n=0,left=a.width,right=0,top=a.height,bottom=0;
         for(let i=0;i<a.data.length;i+=4)for(let k=i;k<i+4;k++){
-          if(Math.abs(a.data[k]-b.data[k])>16){n++;break;}
+          if(Math.abs(a.data[k]-b.data[k])>16){
+            n++;
+            const x=(i/4)%a.width,y=Math.floor(i/4/a.width);
+            left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+            break;
+          }
         }
-        return n/(a.width*a.height);
+        return {ratio:n/(a.width*a.height),n,left,top,right,bottom};
       },[before,png].map(v=>v.toString('base64')));
-      visual[name]=diff;
+      // Even a whole control can move without reaching 0.5% of a desktop viewport.
+      if(diff.ratio)console.warn('Review changed region',name,diff);
+      visual[name]=diff.ratio;
     }
   }
-  async function create(){
+  async function create(size='480'){
     await click('#ihStart');
-    for(const k of ['Width','Height'])await page.locator('#ihNew'+k).evaluate(e=>{
-      e.value='480';e.dispatchEvent(new Event('input',{bubbles:true}));
-    });
+    for(const k of ['Width','Height'])await page.locator('#ihNew'+k).evaluate((e,size)=>{
+      e.value=size;e.dispatchEvent(new Event('input',{bubbles:true}));
+    },size);
     await click('#ihTransparent');
     await measure('create',async()=>{await click('#ihNewCreate');await ready();});
-    assert.equal(await attr('document-width'),'480');
+    assert.equal(await attr('document-width'),size);
   }
   async function drag(x,y,dx,dy){
     await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+dx,y+dy,{steps:5});await page.mouse.up();
@@ -154,6 +161,13 @@ try{
     assert.notDeepEqual(await pixels(),copy);
     await edit(()=>click('#undo'));assert.deepEqual(await pixels(),copy);
     await click(clear);
+    // Re-enter the same tool on the same document after undoing a copied selection.
+    await click('#paint');await click('#selection');await drag(x-90,y-65,180,130);
+    await click('[data-command=transform]:visible');
+    await page.waitForSelector('[data-edit-panel=transform] .transform-active-only:visible');
+    await edit(()=>drag(x,y,24,0));assert.notDeepEqual(await pixels(),copy);
+    await click(clear);await click('#paint');
+    await edit(()=>click('#undo'));assert.deepEqual(await pixels(),copy);
     await click('#workspaceHistory');await click('#openArtworkHistory');
     await page.waitForSelector('.artwork-history-panel:visible');
     await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
@@ -165,6 +179,17 @@ try{
     assert.match(report.build,/^[a-f0-9]{40}$/);
     assert.equal(await page.evaluate(()=>!!window.__illustroPerformance),false);
     console.log('Duplicate, transform, undo, history panel and offline restore OK',report.backend);
+  }
+  if(process.env.ADAPTIVE_EDITING==='1'){
+    const {exerciseEditing}=await import('./editing.mjs');
+    await page.context().setOffline(false);
+    await page.goto('about:blank');
+    await page.goto(url.href);
+    const first=timings.create;
+    // 320 square exercises the small-target branch of the tiled stroke preview.
+    await create('320');timings.create=first;
+    const area=await canvas.boundingBox();
+    await exerciseEditing({page,click,attr,edit,drag,pixels,x:area.x+area.width/2,y:area.y+area.height/2});
   }
   assert.deepEqual(errors,[]);
   writeFileSync(out+'/times.json',JSON.stringify(timings,null,2));
