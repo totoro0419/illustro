@@ -120,6 +120,45 @@ try{
  assert(swaps>0);
  assert.deepEqual(errors,[]);
  assert(fs.readFileSync(out+'/Illustro-Signal.png').equals(fs.readFileSync(out+'/restored-export.png')),'Export changed after restart');
+ // Capture the same restored work through the real controls before further edits.
+ if(process.env.PORTRAIT_STUDY==='1'){
+  await click('#paint');
+  if(!await p.isVisible('.brush-catalog'))await click('#studioBrush');
+  await shot('brush');
+  await click('.brush-detail-open');await shot('detail');
+  await show('Color');await shot('color');
+  await show('LayerTarget');await shot('layers');
+  await click('#selection');
+  const r=await doc.boundingBox(),x=r.x+r.width/2,y=r.y+r.height/2;
+  await p.mouse.move(x-110,y-75);await p.mouse.down();await p.mouse.move(x+90,y+100,{steps:8});await p.mouse.up();
+  const clear='[aria-label="選択を解除"]:visible';
+  await p.waitForSelector(clear);await shot('selection');
+  await click('[data-command=transform]:visible');
+  await p.waitForSelector('[data-edit-panel=transform] .transform-active-only:visible');await shot('transform');
+  await edit(async()=>{await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x+14,y+12,{steps:4});await p.mouse.up()});
+  await click(clear);await click('#paint');
+  await edit(()=>click('#undo'));
+  await png('after-move-undo');
+  assert(fs.readFileSync(out+'/Illustro-Signal.png').equals(fs.readFileSync(out+'/after-move-undo.png')),'Move Undo content mismatch');
+  console.log('Move and Undo match');
+  await click('#studioEffects');
+  await click('[data-command=filters]:visible');
+  const choose=p.locator('button:visible').filter({hasText:/^(種類を選ぶ|ガウスぼかし ▾)$/}).first();
+  await choose.click();await shot('effects');
+  const count=await $('.surface canvas').count();
+  await click('.effect-library button:has([data-kind=gaussian]):visible >> nth=0');
+  await $('.surface canvas').nth(count).waitFor({state:'attached'});await shot('blur');
+  await click('#draftChoice button:text-is("破棄")');
+  await $('.surface canvas').nth(count).waitFor({state:'detached'});
+  await click('#paint');
+  await p.setViewportSize({width:390,height:844});await wait(280);
+  if(await p.isVisible('#rightDock.open #sheetClose'))await click('#sheetClose');
+  await shot('phone');
+  await click('#studioBrush');await shot('phonebrush');
+  if(await p.isVisible('#sheetClose'))await click('#sheetClose');
+  await p.setViewportSize({width:844,height:390});await wait(200);await shot('landscape');
+  assert.deepEqual(errors,[]);
+ }
  console.log('done',n,swaps,await attr('layer-count'),await attr('revision-id'));
  }catch(error){await shot('error');throw error;}
  finally{await browser.close();}

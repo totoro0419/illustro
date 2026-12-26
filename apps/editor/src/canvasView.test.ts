@@ -50,3 +50,16 @@ it('refits paper across phone rotation but keeps the working detail under the vi
  expect(view.zoom).toBe(scale);
  expect(view.rotation).toBe(.41);
 });
+
+it('ignores desk offsets on the next screen change until a user actually pans',()=>{
+ const view=new CanvasView(512,384,.94);
+ view.resize(390,672);view.reflow(1222,688);
+ view.resizeForDock(968,688,127,0);
+ expect(view.panX).toBe(127);
+ view.reflow(390,672);
+ expect(view.zoom).toBeCloseTo(.94*390/512);
+ expect(view.panX).toBe(0);
+ view.reflow(1222,688);view.resizeForDock(968,688,127,0);
+ view.pan(-27,0);
+ view.reflow(390,672);expect(view.panX).toBe(100);
+});

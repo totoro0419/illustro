@@ -526,10 +526,9 @@ export class BrushSurface{
       const at=this.viewAnchor??{x:prev.left+prev.width/2,y:prev.top+prev.height/2};
       const shift=(p:number,start:number,size:number)=>Math.max(start+12,Math.min(start+size-12,p))-p;
       const dx=shift(at.x,r.left,r.width),dy=shift(at.y,r.top,r.height);
-      this.view.pan(prev.left-r.left+(prev.width-r.width)/2+dx,prev.top-r.top+(prev.height-r.height)/2+dy);
+      this.view.resizeForDock(r.width,r.height,prev.left-r.left+(prev.width-r.width)/2+dx,prev.top-r.top+(prev.height-r.height)/2+dy);
       this.viewAnchor={x:at.x+dx,y:at.y+dy};
-    }
-    if(!reflow)this.view.resize(r.width,r.height);
+    }else this.view.resize(r.width,r.height);
     const dpr=lowLoadDisplay()?1:window.devicePixelRatio||1,estimatedW=Math.max(1,Math.round(r.width*dpr)),estimatedH=Math.max(1,Math.round(r.height*dpr));
     // Some emulated DPR browsers report CSS-sized devicePixelContentBox. If it disagrees
     // substantially with DPR scaling, preserve rendering fidelity by using the larger

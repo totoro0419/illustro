@@ -26,10 +26,26 @@ export class CanvasView {
  constructor(width:number,height:number,private readonly fitRatio=1){if(!(width>0&&height>0)||!(fitRatio>0&&fitRatio<=1))throw new Error('Invalid canvas size');this.documentWidth=width;this.documentHeight=height;}
  get state():ViewState{return {documentWidth:this.documentWidth,documentHeight:this.documentHeight,cssWidth:this.cssWidth,cssHeight:this.cssHeight,zoom:this.zoom,rotation:this.rotation,panX:this.panX,panY:this.panY,flipX:this.flipX,flipY:this.flipY,seamless:this.seamless,repeatRadius:this.repeatRadius,reference:this.reference};}
  restore(state:SavedCanvasView){
+  delete this.dockFit;
   this.zoom=state.zoom;this.rotation=state.rotation;this.panX=state.panX;this.panY=state.panY;
   this.flipX=state.flipX;this.flipY=state.flipY;this.seamless=state.seamless;this.repeatRadius=state.repeatRadius??0;this.fitted=true;
  }
  resize(width:number,height:number){if(!(width>0&&height>0))return;this.cssWidth=width;this.cssHeight=height;if(!this.fitted){this.fit();this.fitted=true;}}
+ private dockFit?:{x:number;y:number;zoom:number;rotation:number};
+ private showsWholePage(){
+   const dock=this.dockFit;
+   return !this.seamless&&(
+     Math.abs(this.zoom-this.fitScale())<1e-6&&Math.hypot(this.panX,this.panY)<1||
+     !!dock&&dock.x===this.panX&&dock.y===this.panY&&dock.zoom===this.zoom&&dock.rotation===this.rotation);
+ }
+ // A dock slides the viewport under the page. This offset is not a user
+ // zoom or pan. Remember it only until the view is explicitly changed.
+ resizeForDock(width:number,height:number,dx:number,dy:number){
+   const fitted=this.showsWholePage();
+   this.pan(dx,dy);this.resize(width,height);
+   if(fitted)this.dockFit={x:this.panX,y:this.panY,zoom:this.zoom,rotation:this.rotation};
+   else delete this.dockFit;
+ }
  private fitScale(){
    const c=Math.abs(Math.cos(this.rotation)),s=Math.abs(Math.sin(this.rotation));
    const w=this.documentWidth*c+this.documentHeight*s,h=this.documentWidth*s+this.documentHeight*c;
@@ -41,7 +57,8 @@ export class CanvasView {
  // point at the middle of the viewport, including rotation and flips.
  reflow(width:number,height:number){
    if(!(width>0&&height>0))return;
-   const fit=!this.seamless&&Math.abs(this.zoom-this.fitScale())<1e-6&&Math.hypot(this.panX,this.panY)<1;
+   const fit=this.showsWholePage();
+   delete this.dockFit;
    this.resize(width,height);
    if(fit)this.fit();
  }

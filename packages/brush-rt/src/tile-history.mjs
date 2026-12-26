@@ -44,8 +44,8 @@ export class TileHistory {
    const v=t.uncommittedOwner===id?null:this.snapshot(t.layer[t.l],encoder);
    previous=this.state(t,this.retain(v));this.current.set(q,previous);
   }else this.metrics.sharedBefore++;
-  // A formal stroke writes the opposite layer slot exactly once. Remember
-  // the immutable version already in this one, without pinning any image.
+  // An overwrite leaves the current slot intact. Remember its version
+  // without pinning it. A newly created tile has no previous version.
   this.slots.set(t.layer[t.l],previous.version?.id);
   this.slots.delete(t.layer[1-t.l]);
   patch.tiles.set(q,{surfaceKey:t.surfaceKey,key,before:{...previous,version:this.retain(previous.version)},after:null,afterPreset:preset});
