@@ -1,3 +1,4 @@
+import {explainAccess} from '../ui/accessReasons';
 import {combineSelection,type CombineMode as AreaCombine} from '../selection/mask';
 import {toolDetails} from '../ui/toolDetails';
 import {expandMask,packMask} from './coverage';
@@ -294,7 +295,7 @@ export function installFillPanel(host:HTMLElement,api:{
     dropPaint.disabled=!candidate&&!pending;
     stopCalculation.hidden=stopCalculation.disabled=!running&&!analysisAbort&&!previewAbort;
     applyPaint.textContent=candidate?.asSelection||outputLayer==='active'?'候補を適用':'レイヤーを作成して塗る';
-    dropPaint.disabled=!candidate;
+
     adjustPaint.hidden=!lastFill;adjustPaint.disabled=running||!lastFill?.source.canAdjust();
     finishAdjustment.disabled=!lastFill;
     rejectGap.disabled=running||manualDraft||!capture||excludedGap<0;
@@ -1244,6 +1245,23 @@ export function installFillPanel(host:HTMLElement,api:{
   }
   const advancedActions=document.createElement('div');advancedActions.className='c06-clipboard-grid';
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
+  for(const control of [applyPaint,confirmGraph,excludeIssue,adjustPaint,previousGap,nextGap,acceptGap,rejectGap,vectorCompare,
+    addHint,previewHints,removeHint,persistHints,mergeRegions,cancelGraph,compare]){
+    explainAccess(control,()=>{
+      if(running||directRunning)return {message:'塗りを計算しています'};
+      if(control===applyPaint)return {message:'塗り候補を確認してから適用してください'};
+      if(control===compare)return {message:'比較する前回の解析がありません'};
+      if(control===adjustPaint)return {message:'塗りの後に編集されています。直前の塗りだけ調整できます'};
+      if(control===vectorCompare)return {message:'参照元にベクター線を選んでください'};
+      if(control===confirmGraph&&confirmed)return {message:'線画領域は確定済みです'};
+      if(control===removeHint||control===previewHints&&!hints.length)return {message:'先に色指示を描いてください'};
+      if(control===persistHints||control===addHint&&graphUsable())return {message:'線画領域を確定して保存してください'};
+      if(control===mergeRegions)return {message:'比較を終了し、つなぐ2つの領域を選んでください'};
+      if(control===excludeIssue)return {message:'外側につながる領域を選んでください'};
+      if(control===acceptGap||control===rejectGap||control===previousGap||control===nextGap)return {message:'線画の解析後に補完候補を選んでください'};
+      return {message:'線画を解析して塗る領域を確認してください'};
+    });
+  }
   confirmation.append(dropPaint,applyPaint);
   const basic=new Set<HTMLButtonElement>([startFill,continuousFill,selectRegion,adjustPaint,stopCalculation,stopCanvasAction]);
   for(const control of Array.from(actions.querySelectorAll('button'))){

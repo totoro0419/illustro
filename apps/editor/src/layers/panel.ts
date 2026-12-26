@@ -1,3 +1,4 @@
+import {explainFiltering,explainAccess} from '../ui/accessReasons';
 import {LAYER_COLOR_TAGS,parseLayerColorTag,type CoreDocument,type LayerId} from '@illustro/core';
 import {appChoose} from '../ui/appDialogs';
 import {installLayerGroups} from './groups';
@@ -147,7 +148,7 @@ function updateControls(host:PanelHost,state:LayerListState,view:Listing,visible
   alphaLock.textContent=selectedLayer.alphaLocked?'不透明度ロックを解除':'不透明度をロック';
   alphaLock.setAttribute('aria-pressed',String(!!selectedLayer.alphaLocked));
   const fullLock=byId<HTMLButtonElement>('layerFullLock');
-  fullLock.disabled=!hasLayer;
+  fullLock.disabled=!hasLayer||selectedLayer.baseColor==='white'&&!selectedLayer.locked||state.batchMode;
   fullLock.textContent=selectedLayer.locked?'レイヤー全体のロックを解除':'レイヤー全体をロック';
   fullLock.setAttribute('aria-pressed',String(selectedLayer.locked));
   const contentLock=byId<HTMLButtonElement>('layerContentLock');
@@ -178,6 +179,7 @@ function updateControls(host:PanelHost,state:LayerListState,view:Listing,visible
     if(hidden){
       byId<HTMLButtonElement>('deleteLayer').disabled=true;
       byId<HTMLButtonElement>('duplicateLayer').disabled=true;
+      fullLock.disabled=true;
     }
     if(hidden||(!clip&&root.availableClippingSource(selectedLayer.id)&&!matches(root.availableClippingSource(selectedLayer.id)!)))clipControl.disabled=true;
   }
@@ -190,7 +192,9 @@ function updateMovement(host:PanelHost,state:LayerListState,view:Listing){
   const selected=rows.filter(layer=>layerBatchIds.has(layer.id));
   const movable=selected.length>0&&selected.every(layer=>!root.isLayerPositionLocked(layer.id)&&layer.baseColor!=='white');
   const selectedIndex=rows.findIndex(layer=>layer.id===selectedLayer.id);
-  const canMove=hasLayer&&!state.batchMode&&!filtering&&!root.isLayerPositionLocked(selectedLayer.id)&&selectedLayer.baseColor!=='white';
+  // Only the source and the true adjacent layer can be swapped. Filtering
+  // unrelated rows does not change either participant in this operation.
+  const canMove=hasLayer&&!state.batchMode&&(!filtering||view.matches(selectedLayer))&&!root.isLayerPositionLocked(selectedLayer.id)&&selectedLayer.baseColor!=='white';
   for(const direction of [-1,1] as const){
     const id=direction===1?'layerBatchUp':'layerBatchDown';
     const hasRoom=rows.some((layer,index)=>{
@@ -200,8 +204,8 @@ function updateMovement(host:PanelHost,state:LayerListState,view:Listing){
     byId<HTMLButtonElement>(id).disabled=!documentReady||filtering||!movable||!hasRoom;
   }
   const previous=rows[selectedIndex-1],next=rows[selectedIndex+1];
-  byId<HTMLButtonElement>('moveLayerUp').disabled=!canMove||!previous||previous.baseColor==='white'||!sameParent(selectedLayer.id,previous.id);
-  byId<HTMLButtonElement>('moveLayerDown').disabled=!canMove||!next||next.baseColor==='white'||!sameParent(selectedLayer.id,next.id);
+  byId<HTMLButtonElement>('moveLayerUp').disabled=!canMove||!previous||(filtering&&!view.matches(previous))||previous.baseColor==='white'||!sameParent(selectedLayer.id,previous.id);
+  byId<HTMLButtonElement>('moveLayerDown').disabled=!canMove||!next||(filtering&&!view.matches(next))||next.baseColor==='white'||!sameParent(selectedLayer.id,next.id);
 }
 
 export function installLayerPanel(host:PanelHost){
@@ -210,6 +214,29 @@ export function installLayerPanel(host:PanelHost){
   const groups=installLayerGroups(host,state);
   const rows=installLayerRows(host,state,groups.groupLayerRow,properties.renameLayerSafely);
   const {visibleLayerIds,listedBatch}=bindCommands(host,state);
+  for(const id of ['moveLayerUp','moveLayerDown','layerBatchUp','layerBatchDown','deleteLayer','duplicateLayer','layerClipping','layerFullLock']){
+    explainFiltering(byId(id),()=>{
+      const view=layerListing(host.controller),layer=host.controller.selectedLayer;
+      if(!view.filtering)return false;
+      if(id==='layerClipping'){
+        const base=host.controller.document.root.availableClippingSource(layer.id);
+        return !view.matches(layer)||(!layer.clipSourceId&&!!base&&!view.matches(base));
+      }
+      if(id.startsWith('move')){
+        const adjacent=view.rows[view.rows.findIndex(row=>row.id===layer.id)+(id==='moveLayerUp'?-1:1)];
+        return !view.matches(layer)||!!adjacent&&!view.matches(adjacent);
+      }
+      return id.startsWith('layerBatch')||!view.matches(layer);
+    });
+  }
+  for(const id of ['layerBatchShow','layerBatchHide','layerBatchLock','layerBatchUnlock','layerBatchGroup','layerBatchDelete']){
+    explainAccess(byId(id),()=>{
+      if(!layerBatchIds.size)return {message:'一覧で対象のレイヤーを選んでください'};
+      if(id!=='layerBatchDelete')return null;
+      return {message:[...layerBatchIds].some(layer=>host.controller.document.root.isLayerLocked(layer))
+        ?'ロックされたレイヤーを選択から外してください':'描画レイヤーを1枚残してください'};
+    });
+  }
 
   function render(){
     const {controller}=host;

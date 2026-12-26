@@ -1,3 +1,5 @@
+import {forwardAccess} from './accessReasons';
+import {bindDrawingRecall} from './drawingRecall';
 import {numericUnit} from './numericEditing';
 import {installSettingBindings} from './settingBindings';
 import {blendArtworkPixel} from '@illustro/brush-rt';
@@ -76,6 +78,7 @@ function bindSelect(select: HTMLSelectElement) {
   list.setAttribute('role', 'listbox');
   list.setAttribute('popover', 'auto');
   select.after(trigger, list);
+  forwardAccess(trigger,select);
   select.classList.add('workspace-choice-source');
   // Existing commands focus the model control. Forward to the visible editor.
   select.focus = options => trigger.focus(options);
@@ -137,6 +140,7 @@ function bindSelect(select: HTMLSelectElement) {
       item.setAttribute('role', 'option');
       item.setAttribute('aria-selected', String(option.selected));
       item.setAttribute('aria-disabled', String(!usable(option)));
+      if(!usable(option))forwardAccess(item,option);
       item.textContent = option.label;
       if (select.id==='layerBlendChoice'||select.dataset.layerBlendPreview==='true') {
         const mode=LAYER_BLEND_MODES.find(m=>m===option.value);
@@ -331,6 +335,7 @@ function bindRange(range: HTMLInputElement) {
     range.insertAdjacentElement(direction < 0 ? 'beforebegin' : 'afterend', button);
     return button;
   });
+  for(const proxy of [number,...steps])forwardAccess(proxy,range);
   const sync = () => {
     const min=Number(range.min||0),max=Number(range.max||100);
     range.style.setProperty('--amount',100*(range.valueAsNumber-min)/(max-min||1)+'%');
@@ -375,6 +380,13 @@ function bindRange(range: HTMLInputElement) {
     if (event.key === 'Escape' && range.id !== 'size') number.value = range.value;
     number.blur();
   });
+  if((range.id==='size'||range.id==='brushOpacity')&&document.body.dataset.appMode==='production'){
+    bindDrawingRecall(range,number,caption);
+    range.addEventListener('input',sync);
+    new MutationObserver(sync).observe(range,{attributes:true,attributeFilter:['min','max','step','disabled','value']});
+    sync();
+    return;
+  }
   let initial='',dragStart='';
   const reset=document.createElement('button');reset.type='button';reset.className='startValue';reset.hidden=true;row.append(reset);
   const reflectStart=()=>{

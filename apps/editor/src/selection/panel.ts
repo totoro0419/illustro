@@ -1,3 +1,4 @@
+import {explainAccess,reportAccess} from '../ui/accessReasons';
 import {SelectionJobs} from './jobs';
 import {toolDetails} from '../ui/toolDetails';
 import {disclosure} from '../ui/progressive';
@@ -162,7 +163,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   brushGradient.append(brushCenter,brushEdge);brushDefs.append(brushGradient);
   brushTrace.append(brushGuide);
   preview.append(path,brushDefs,brushTrace);
-  viewport?.append(preview,box);
+  viewport?.append(preview);
   const brushRaster=document.createElement('canvas');
   brushRaster.className='c06-selection-brush-raster';
   brushRaster.hidden=true;
@@ -589,7 +590,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   const clear=asButton('選択を解除',()=>publish(null));
   const reselect=asButton('直前を選び直す',()=>{if(lastSelection)publish(lastSelection);});
   const invert=asButton('選択を反転',()=>{
-    const d=source();if(d)publish(invertSelection(active??fullSelection(d.width,d.height)));
+    const d=source();if(d)publish(active?invertSelection(active):fullSelection(d.width,d.height));
   });
   const shift=asButton('境界だけ移動',async()=>{
     if(!active)return;
@@ -650,18 +651,26 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     }catch(error){if(jobs.owns(current))status.textContent=error instanceof Error?error.message:String(error);}
     finally{jobs.finish(current);}
   }
+  const noUndo={message:'戻せる選択操作がありません'},noRedo={message:'やり直せる選択操作がありません'};
   function undoSelection(){
-    if(!history.length)return;
+    if(!history.length){reportAccess(noUndo);return;}
     const prior=history.pop()??null;future.push(active);boundUndo(future);
     publish(prior,false);
   }
   function redoSelection(){
-    if(!future.length)return;
+    if(!future.length){reportAccess(noRedo);return;}
     history.push(active);boundUndo(history);
     publish(future.pop()??null,false);
   }
   const undo=asButton('選択だけ元に戻す',undoSelection);
   const redo=asButton('選択だけやり直す',redoSelection);
+  explainAccess(undo,()=>noUndo);explainAccess(redo,()=>noRedo);
+  explainAccess(reselect,()=>({message:'選び直せる範囲がありません'}));
+  explainAccess(undoPoint,()=>({message:'キャンバスをタップして点を置いてください'}));
+  explainAccess(finishPolygon,()=>({message:'多角形には3点以上必要です'}));
+  for(const control of [clear,shift,moveOnCanvas,movePixels,grow,shrink,feather,border]){
+    explainAccess(control,()=>({message:'キャンバス上で範囲を選んでください'}));
+  }
   actions.append(all,clear,reselect,invert,shift,moveOnCanvas,movePixels,grow,shrink,feather,border,undo,redo);
   // Collapsed, position-aware edit tools save a round-trip to the side panel.
   // The user can ignore or close these without losing the active selection.
@@ -674,7 +683,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   const named=installNamedSelections(saveArea,status,{
     source,jobs,active:()=>active,mode:()=>mode.value as CombineMode,publish
   });
-  panel.append(summary,status,tools,modes,brushTools,autoTools,showSelectionLabel,actions,saveArea);
+  panel.append(summary,box,status,tools,modes,brushTools,autoTools,showSelectionLabel,actions,saveArea);
   disclosure('選択ブラシ',[brushTools]);disclosure('色・明るさから選択',[autoTools]);const saves=disclosure('選択範囲の保存',[saveArea]);
   host.append(panel);
   toolDetails(panel,'選択範囲の詳細',byCoordinates,showSelectionLabel,actions,saves!,quick);
@@ -695,7 +704,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     finishPolygon.disabled=tool!=='polygon'||points.length<3;
     cancelPolygon.hidden=tool!=='polygon'||!points.length;
     const enabled=!!active;
-    for(const button of [clear,invert,shift,moveOnCanvas,movePixels,grow,shrink,feather,border])button.disabled=!enabled;
+    for(const button of [clear,shift,moveOnCanvas,movePixels,grow,shrink,feather,border])button.disabled=!enabled;
     reselect.disabled=!lastSelection;undo.disabled=!history.length;redo.disabled=!future.length;
     named.refresh();
   }

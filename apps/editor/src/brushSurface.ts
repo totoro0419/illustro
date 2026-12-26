@@ -1,3 +1,4 @@
+import type {InkBlock} from './ui/accessReasons';
 import {DeferredInk} from './deferredInk';
 import {takePrimed} from './primeDrawing';
 import {copyCatalogPreset} from './studioResources';
@@ -163,6 +164,15 @@ export class BrushSurface{
   // A tool may own the canvas without an active gesture (analysis or preview).
   brushBlockedReason:()=>string|null=()=>null;
   onDrawingLayerNeeded:()=>void=()=>{};
+  hasEmptySelection:()=>boolean=()=>false;
+  onInkBlocked:(reason:InkBlock,fallback:string)=>void=(_,message)=>this.status(message);
+  private previewBlocksInput(){
+    if(this.layerBlendPreview?.layerId===this.controller.selectedLayer.id)this.onInkBlocked('blend','合成モードを確定または取り消してから描いてください。');
+    else if(this.layerCompPreview)this.onInkBlocked('comparison','表示案の比較を終了してから描いてください。');
+    else if(this.inspectedLayer)this.onInkBlocked('solo','レイヤーの単独表示を解除してから描いてください。');
+    else return false;
+    return true;
+  }
   onInputInterrupted:(reason:string)=>void=()=>{};
 
   private editTraceVisible=true;
@@ -1401,7 +1411,8 @@ export class BrushSurface{
       const queuedFillInput=this.editGesture.paintInput
         ?this.paintPending&&!this.inputBarrier&&!this.historySyncing
         :this.editGesture.queueInputWhileBusy?.()??false;
-      if(e.button!==0||this.editPointer!==null||(this.busy&&!queuedFillInput)||(this.inputBarrier&&!queuedFillInput)||this.inspectedLayer||this.layerCompPreview||this.layerBlendPreview?.layerId===this.controller.selectedLayer.id)return;
+      if(e.button!==0||this.editPointer!==null||this.previewBlocksInput())return;
+      if((this.busy||this.inputBarrier)&&!queuedFillInput){this.onInkBlocked('busy','前の編集を反映しています。');return;}
       e.preventDefault();
       this.editPointer=e.pointerId;
       this.editPointerType=e.pointerType;
@@ -1420,27 +1431,26 @@ export class BrushSurface{
     const eraser=penEraserInput(e,this.barrelErases)?this.eraserPreset():null,preset=eraser??this.preset;
     if(this.selectionPending()){this.status('選択を反映中です。完了後に描画してください。');return;}
     const mask=this.selectionMask();
+    if(mask&&this.hasEmptySelection()){this.onInkBlocked('empty','選択範囲は空です。');return;}
     if(!this.deferred.replaying&&e.button===0&&this.pointer===null&&
        (this.deferred.count||this.maskedCommit||mask&&this.hasPendingStrokes)){
       this.deferBrushInput(e,true);return;
     }
     if(mask&&this.busy){this.status('前の描画を反映しています。');return;}
-    if(this.layerBlendPreview?.layerId===this.controller.selectedLayer.id){this.status('合成モードを確定または取り消してから描いてください。');return;}
-    if(this.layerCompPreview){this.status('表示案の比較を終了してから描いてください。');return;}
-    if(this.inspectedLayer){this.status('レイヤーの単独表示を解除してから描いてください。');return;}
+    if(this.previewBlocksInput())return;
     const layer=this.controller.selectedLayer;
     const root=this.controller.document.root,locked=root.isLayerContentLocked(layer.id);
     if(locked||!root.isLayerVisible(layer.id)){
-      this.status(locked?'このレイヤーはロック中です。解除するか、別のレイヤーを選んでください。':'このレイヤーは非表示です。表示するか、別のレイヤーを選んでください。');
+      this.onInkBlocked('layer',locked?'このレイヤーはロック中です。解除するか、別のレイヤーを選んでください。':'このレイヤーは非表示です。表示するか、別のレイヤーを選んでください。');
       return;
     }
     if(layer.imageLink){this.status('参照画像に描くには、リンク・埋め込みの管理で独立した描画レイヤーにしてください。');if(e.button===0&&!this.busy&&!this.inputBarrier)this.onDrawingLayerNeeded();return;}
     if(layer.editable||layer.blend?.gradientMap||layer.blend?.adjustment){this.status('このレイヤーは専用の操作画面で編集できます。筆で描くには描画用レイヤーを選んでください。');if(e.button===0&&!this.busy&&!this.inputBarrier)this.onDrawingLayerNeeded();return;}
     if(layer.alphaLocked&&preset.blend==='erase'){
-      this.status('不透明度をロックしているため消しゴムは使えません。');
+      this.onInkBlocked('erase','不透明度をロックしているため消しゴムは使えません。');
       return;
     }
-    if(this.controller.selectedLayer.baseColor==='white'){this.status('背景レイヤーをもう一度選ぶと、背景にも直接描けます。');return;}
+    if(this.controller.selectedLayer.baseColor==='white'){this.onInkBlocked('layer','背景レイヤーをもう一度選ぶと、背景にも直接描けます。');return;}
     const inputReason=e.button!==0&&!eraser?'button':this.pointer!==null?'pointer-active':this.finishing?'cancelling':this.historySyncing?'history':this.inputBarrier?'document-barrier':this.operationMode!=='idle'?this.operationMode:null;const attempt=this.traceHandoff?{at:performance.now(),eventAt:e.timeStamp,reason:inputReason,state:{finishing:this.finishing,historySyncing:this.historySyncing,inputBarrier:this.inputBarrier,pendingLogical:this.handoff?.pending??0,pendingGpu:this.gpuFinishes.size,formalCommands:(this.renderer as any)?.document.count??0,pendingRaw:this.session.pendingRawCount,protectionQueue:this.protectionQueueLength}} as (typeof this.inputAttempts)[number]:null;if(attempt){this.inputAttempts.push(attempt);if(this.inputAttempts.length>1200)this.inputAttempts.shift();}if(inputReason)return;if(this.handoffFault){if(attempt)attempt.reason='fault';this.handoffRejected++;this.status('描画処理が停止しています。'+this.handoffFault);return;}
     const limit=this.strokeLimit();
     if(limit){

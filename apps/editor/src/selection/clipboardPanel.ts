@@ -1,3 +1,4 @@
+import {accessReason,explainAccess,reportAccess} from '../ui/accessReasons';
 /** C06 explicit copy/cut/paste controls; no duplicate drawing renderer. */
 import {ArtworkClipboard} from './clipboard';
 import type {BrushSurface} from '../brushSurface';
@@ -241,6 +242,15 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
       .catch(error=>{message.textContent=error instanceof Error?error.message:String(error);})
       .finally(()=>{busy=false;refresh();});
   };
+  const noClipboard={message:'先にコピーするか、画像を読み込んでください',action:{id:'c06ImportImage',label:'画像を選ぶ'}};
+  const noSelection={message:'選択範囲がありません',action:{id:'selection',label:'範囲を選ぶ'}};
+  const processing={message:'前の操作を反映しています'};
+  for(const [id,button] of buttons)explainAccess(button,()=>{
+    if(busy||!actions.canEdit())return processing;
+    if((id==='c06CopyPng'||id==='c06SystemCopy')&&clipboard.summary?.group)return {message:'画像にするには「見えている絵をコピー」を選んでください'};
+    if(id.startsWith('c06Paste')||id==='c06CopyPng'||id==='c06SystemCopy')return noClipboard;
+    return noSelection;
+  });
   function refresh(){
     const ready=actions.canEdit(),selected=actions.hasSelection(),has=clipboard.hasContent;
     if(placementOverlay&&(!has||(!ready&&!placementWorking)))closePlacement();
@@ -251,6 +261,8 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
     for(const [command,id] of [['duplicateSelection','c06Duplicate'],['pasteSelection','c06Paste'],['copySelection','c06CopySelection'],['cutSelection','c06CutSelection']] as const){
       const b=document.querySelector<HTMLButtonElement>('#studioSelection [data-command="'+command+'"]');
       if(b)b.disabled=!!buttons.get(id)?.disabled;
+      const extra=document.querySelector<HTMLButtonElement>('#selectionOther [data-command="'+command+'"]');
+      if(extra)extra.disabled=!!buttons.get(id)?.disabled;
     }
     const current=clipboard.summary;
     if(current?.group){buttons.get('c06CopyPng')!.disabled=true;buttons.get('c06SystemCopy')!.disabled=true;}
@@ -284,8 +296,9 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
         .catch(error=>{message.textContent=error instanceof Error?error.message:String(error);})
         .finally(()=>{busy=false;refresh();});
     }else if(clipboard.hasContent){
-      event.preventDefault();buttons.get('c06Paste')?.click();
-    }
+      event.preventDefault();
+      if(busy)reportAccess(processing);else buttons.get('c06Paste')?.click();
+    }else reportAccess(noClipboard);
   },{capture:true});
   // Keep standard text editing intact, including on Home and in dialogs.
   document.addEventListener('keydown',event=>{
@@ -297,7 +310,8 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
     if(code==='c'||code==='x'){
       event.preventDefault();
       const target=code==='c'?(actions.hasSelection()?'c06CopySelection':'c06CopyLayer'):'c06CutSelection';
-      buttons.get(target)?.click();
+      const button=buttons.get(target);
+      if(button?.disabled)reportAccess(accessReason(button));else button?.click();
     }
   },{capture:true});
   refresh();

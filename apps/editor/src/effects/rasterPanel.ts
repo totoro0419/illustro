@@ -1,3 +1,4 @@
+import {explainAccess} from '../ui/accessReasons';
 import {effectLibrary} from './effectLibrary';
 import {installWorkspaceDetails} from '../ui/workspaceDetails';
 import {icon} from '../ui/icons';
@@ -296,6 +297,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       const move=(offset:number)=>moveStep(index,index+offset);
       const up=button('↑',()=>move(-1),status),down=button('↓',()=>move(1),status);
       up.disabled=index===0;down.disabled=index===steps.length-1;
+      explainAccess(up,()=>({message:'先頭の効果です'}));explainAccess(down,()=>({message:'最後の効果です'}));
       up.ariaLabel='効果を前へ';down.ariaLabel='効果を後ろへ';
       const remove=button('削除',()=>{steps.splice(index,1);selected=Math.max(0,Math.min(selected,steps.length-1));invalidate();refresh();},status);
       li.append(enabled,select,up,down,remove);return li;
@@ -423,6 +425,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       const {mask,...plain}=steps[selected]!;steps[selected]=plain;invalidate();refresh();
     },status);
     removeMask.disabled=!step.mask;
+    explainAccess(removeMask,()=>({message:'この効果にマスクはありません'}));
     parameters.append(maskInfo,setMask,removeMask);
     const strength=numberField(parameters,'効果の強さ（%）',step.strength,0,100,1);
     strength.oninput=()=>{
@@ -549,6 +552,8 @@ export function installRasterEffects(host:HTMLElement,api:{
     invalidate(false);session=null;details.show(false);
     await api.asAdjustment(value);
   },status);
+  explainAccess(preserve,()=>({message:'先に効果を選んでください'}));
+  explainAccess(cancel,()=>({message:'取り消すプレビューがありません'}));
   function syncChoices(){
     const value=steps[0];
     preserve.disabled=!draft.dirty();

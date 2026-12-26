@@ -1,3 +1,4 @@
+import {explainAccess} from '../ui/accessReasons';
 import {toolDetails} from '../ui/toolDetails';
 import type {AffineDetails} from './affineDetails';
 import {dragPreview} from './dragPreview';
@@ -1052,6 +1053,21 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   original.append(originalTitle,originalActions,originalCanvas);
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
   const apply=toolConfirmation(button('確定',async()=>{if(!busy)await draft.finish();}),'apply');
+  for(const control of [start,target,cancel,apply,back,forward,flipX,flipY,newAbove,bakeButton,openOriginal,
+    toggleEffect,removeEffect,undoOriginal,redoOriginal,addPoint,positionX,positionY,lockPoint,...inputs.values()]){
+    explainAccess(control,()=>{
+      if(busy)return {message:'変形を反映しています'};
+      if(!source)return {message:'変形する対象を選んで「変形を始める」を押してください'};
+      if(control===back||control===undoOriginal)return {message:'戻せる調整がありません'};
+      if(control===forward||control===redoOriginal)return {message:'やり直せる調整がありません'};
+      if(control===apply)return {message:'位置や形を変えると確定できます'};
+      if(control===addPoint)return {message:'制御点は36個までです'};
+      if(control===positionX||control===positionY)return {message:'点の固定と配置モードを解除してください'};
+      if(control===lockPoint)return {message:'「点の配置・固定」を選んでください'};
+      if(control===openOriginal)return {message:'適用済みの変形があるレイヤーを選んでください'};
+      return {message:draft.dirty()?'変形を適用または破棄してください':'変形を終了して対象を選び直してください'};
+    });
+  }
   confirmation.append(cancel,apply);
   tools.append(direct,vanishing,flipX,flipY,back,forward);
   for(const section of [controls,tools,confirmation])section.classList.add('transform-active-only');

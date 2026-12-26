@@ -54,11 +54,14 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const panelButtons=[...rightDock.querySelectorAll<HTMLButtonElement>('[data-workspace-panel]')];
   let dockOpen=!compact.matches,panel='colorBox',dockTrigger:HTMLElement=layer;
   const boxId=(domId:string)=>RIGHT_BOXES.find(box=>box[2]===domId)?.[0]??'';
-  let width=touch()?340:332,resizing:{pointerId:number;original:number}|null=null,layerOpen=false,expanded:Record<string,boolean>={};
+  // The production dock has a horizontal footer. The older QA shell still
+  // budgets for the vertical tab column. Preserve explicit width choices.
+  const horizontalTabs=document.body.dataset.appMode==='production';
+  const defaultWidth=()=>horizontalTabs?300:touch()?340:332;
+  let width=defaultWidth(),resizing:{pointerId:number;original:number}|null=null,layerOpen=false,expanded:Record<string,boolean>={};
   const savedWidth=Number(safeRead(WIDTH_KEY));if(Number.isFinite(savedWidth)&&savedWidth>0)width=savedWidth;
   try{expanded=JSON.parse(safeRead(BOX_KEY)||'{}') as Record<string,boolean>;}catch{expanded={};}
-  const minimum=()=>touch()?320:288;
-  const defaultWidth=()=>touch()?340:332;
+  const minimum=()=>!horizontalTabs&&touch()?320:288;
   const clamp=(value:number)=>Math.min(440,Math.max(minimum(),Math.round(value)));
   let closeMotion:Animation|null=null;
   const cancelClose=()=>{if(closeMotion){const motion=closeMotion;closeMotion=null;motion.cancel();rightDock.inert=compact.matches&&!dockOpen;}};
@@ -216,14 +219,24 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     filters.hidden=true;refreshFilter();query.dispatchEvent(new Event('input',{bubbles:true}));
     layerList.scrollTop=position;search.focus({preventScroll:true});
   };
+  clear.id='clearLayerFilters';
   clear.onclick=reset;
   hint.onclick=()=>{layerSettings.show(false);openFilter();};
   search.onclick=()=>filters.hidden?openFilter():reset();
   filters.addEventListener('input',refreshFilter);filters.addEventListener('change',refreshFilter);
   filters.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.querySelector(':popover-open')){e.preventDefault();reset();}});
   const lock=document.createElement('button');lock.type='button';lock.innerHTML=icon('lock');
-  lock.title=lock.ariaLabel='レイヤーのロック';
-  lock.onclick=()=>page.querySelector<HTMLButtonElement>('.layer-entry:has(.layer-row[aria-pressed=true]) .layer-lock,.layer-entry:has(.layer-row[aria-selected=true]) .layer-lock')?.click();
+  // A filtered list can omit the active layer, or have several pressed rows
+  // in batch mode. Never choose the first visible row as the lock target.
+  const fullLock=byId<HTMLButtonElement>('layerFullLock');
+  lock.id='layerQuickLock';lock.dataset.layerCommand=fullLock.id;
+  lock.onclick=()=>fullLock.click();
+  const syncLock=()=>{
+    lock.disabled=fullLock.disabled;
+    lock.title=lock.ariaLabel=fullLock.textContent||'レイヤーのロック';
+    lock.ariaPressed=fullLock.ariaPressed;
+  };
+  new MutationObserver(syncLock).observe(fullLock,{attributes:true,attributeFilter:['aria-pressed','disabled']});syncLock();
   controls.querySelector('.layer-blend-fields')!.append(lock,search);
   const batch=byId('layerBatchActions'),done=document.createElement('button');
   done.type='button';done.innerHTML=icon('check');done.ariaLabel=done.title='複数選択を終了';
@@ -242,6 +255,19 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     onLayerPageChange?.(open);
     if(keyboardNavigation)(open?byId('addLayerPage'):layer)?.focus({preventScroll:true});
   };
+  for(const id of ['accessLayers','accessLocks']){
+    const jump=document.createElement('button');jump.type='button';jump.hidden=true;jump.id=id;
+    jump.onclick=()=>{
+      cancelClose();setLayerPage(true);
+      layerSettings.show(id==='accessLocks');
+      if(id==='accessLocks'){
+        showLayerDetail(null);
+        const control=layerMenu.querySelector<HTMLButtonElement>('button[aria-pressed=true][id$=Lock]')??fullLock;
+        control.scrollIntoView({block:'nearest'});
+      }
+    };
+    page.append(jump);
+  }
   layer.onclick=event=>layerOpen&&dockOpen?close():setLayerPage(true,event.detail===0);
   byId<HTMLButtonElement>('workspaceLayers').onclick=event=>index.hidden&&layerOpen&&dockOpen?close():setLayerPage(true,event.detail===0);
   byId('closeLayerPage').onclick=event=>setLayerPage(false,event.detail===0);
@@ -261,7 +287,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(matchMedia('(prefers-reduced-motion: reduce)').matches||!rightDock.checkVisibility()){finish();return;}
     const direction=document.body.classList.contains('workspace-left-handed')?-1:1;
     const rect=rightDock.getBoundingClientRect(),tabs=rightDock.querySelector('.workspace-tabs')?.getBoundingClientRect();
-    const distance=compact.matches?rect.width:Math.max(0,rect.width-(tabs?.width??0));
+    const distance=compact.matches?rect.width:Math.max(0,rect.width-(horizontalTabs?46:tabs?.width??0));
     const sheet=compact.matches&&matchMedia('(max-width:679px) and (min-height:501px), (max-width:559px)').matches;
     const motion=rightDock.animate([{transform:'translate(0,0)',opacity:1},{transform:sheet?'translateY(100%)':'translateX('+direction*distance+'px)',opacity:compact.matches?0:1}],{duration:175,easing:'cubic-bezier(.22,.7,.24,1)',fill:'forwards'});
     // A departing sheet must not swallow a stroke or accept a second click.

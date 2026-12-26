@@ -1,3 +1,4 @@
+import {installAccessState,drawingReason,reportAccess,accessReason} from './ui/accessReasons';
 import {installStrokePanel} from './ui/strokePanel';
 import {installCanvasShortcuts} from './ui/canvasShortcuts';
 import {installCanvasViewport} from './ui/canvasViewport';
@@ -454,10 +455,24 @@ function changeLayer(label:string, change:(tx:ReturnType<CoreDocument['begin']>)
 }
 
 async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:ReadonlySet<LayerId>){
-  const drawing=surface,document=controller.document,root=document.root;
-  if(!drawing?.canChangeGeometry||!documentReady||geometryBusy||historyPending||!ids.size)return;
+  const drawing=surface,document=controller.document;
+  if(!drawing||!documentReady||!ids.size)return;
+  // A duplicate may wait for an already submitted stroke on its own layer.
+  // Never hold publication during this wait. A merge is destructive and
+  // must be retried if its inputs are not ready.
+  if(mode==='duplicate'&&drawing.hasPendingStrokes&&!drawing.inputActive&&!geometryBusy&&!historyPending){
+    const selected=controller.selectedLayerId;
+    try{await drawing.settleStrokes();}
+    catch{reportAccess({message:'描画を確定できなかったため複製を中止しました'});return;}
+    if(document!==controller.document||surface!==drawing||!documentReady)return;
+    if(selected!==controller.selectedLayerId){reportAccess({message:'描画先が変わったため複製を中止しました'});return;}
+  }
+  if(!drawing.canChangeGeometry||drawing.hasUncommittedInput||geometryBusy||historyPending){
+    reportAccess({message:'前の操作が終わるとレイヤーを編集できます'});return;
+  }
+  const root=document.root;
   const sourceOrder=root.rootLayerIds.filter(id=>ids.has(id));
-  if(sourceOrder.length!==ids.size)return;
+  if(sourceOrder.length!==ids.size){reportAccess({message:'対象のレイヤーを選び直してください'});return;}
   if(mode==='merge'){
     if(ids.size<2)return;
     if(sourceOrder.some(id=>root.isLayerLocked(id))){
@@ -474,7 +489,7 @@ async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:Readonl
     // reverses this atomic merge rather than consuming an older reservation.
     await drawing.settleStrokes();
     await historyNavigation?.barrier();
-    if(surface!==drawing||controller.document!==document)throw Error('結合する作品が変わりました。');
+    if(surface!==drawing||controller.document!==document||root!==document.root)throw Error('対象の作品を確認し、もう一度お試しください。');
     const head=document.head;
     const captureIds=new Set(ids);
     if(mode!=='duplicate')for(const id of ids){
@@ -963,6 +978,13 @@ function cancelLayerPreviews(){
   thumbnails.update(null);
 }
 
+installAccessState(()=>({
+  ready:documentReady,root:controller.document.root,layer:controller.selectedLayer,
+  selection:!c06Selection?.active()?'none':c06Selection.hasArea()?'area':'empty',
+  preview:hasDraftPreview(),input:!!surface?.inputActive,geometry:geometryBusy,
+  historyFault:!!historyNavigation?.diagnostics.fault,historyPending,
+  brush:surface?.brushId??'',mask:c06Selection?.active()??null
+}));
 function updateHistoryButtons(){
   const ready=!!surface&&documentReady,blocked=!ready||geometryBusy||(surface?.inputActive===true&&!historyPending)||!!historyNavigation?.diagnostics.fault;
   const preview=hasDraftPreview(),undo=blocked||(!preview&&!(surface?.canUndo||historyPending)),
@@ -1156,8 +1178,15 @@ function makeSurface(backendOverride:'webgl2'|'webgpu'|null=null,documentControl
  });
  drawing.onPainted=(id,c)=>{if(drawing===surface){painted(id);foreground.used(rgb(c[0]!,c[1]!,c[2]!));}};
  drawing.onStrokeComparison=strokeComparisonListener;
+ drawing.onInkBlocked=(block,message)=>{
+   if(surface!==drawing)return;
+   const reason=drawingReason(block);
+   if(reason&&!qaMode)reportAccess(reason);
+   else byId('status').textContent=message;
+ };
  drawing.brushBlockedReason=()=>activeCanvasTool==='smartFill'
    ?'塗りの操作中です。塗り方を選ぶか、線を描くには「描く」に戻ってください。':null;
+ drawing.hasEmptySelection=()=>surface===drawing&&!!c06Selection?.active()&&!c06Selection.hasArea();
  drawing.onDrawingLayerNeeded=()=>{
    if(surface!==drawing||!documentReady||activeCanvasTool||document.querySelector('dialog[open]'))return;
    const doc=controller.document,head=doc.head,layer=controller.selectedLayerId;
@@ -1285,10 +1314,12 @@ function refreshSelectionControls(){
  const rectangle=surface?.selectedRectangle;
  byId<HTMLButtonElement>('selection').setAttribute('aria-pressed',String(selecting||activeCanvasTool==='selection'));
  byId<HTMLButtonElement>('selectionStart').textContent=selecting?'選択範囲を描いてください':'四角く範囲を選ぶ';
- byId<HTMLButtonElement>('selectionClear').disabled=!rectangle;
+ const active=!!c06Selection?.active();
+ byId<HTMLButtonElement>('selectionClear').disabled=!rectangle&&!active;
  byId<HTMLElement>('selectionStatus').textContent=selecting
    ?'キャンバス上をドラッグして範囲を作成してください。'
    :rectangle?'範囲を設定しました。ブラシまたは消しゴムで内側に描けます。'
+   :active?'選択範囲は空です。範囲を選び直すか解除してください。'
    :'選択範囲なし。キャンバス全体に描けます。';
  updateContextBar();c06ClipboardUI?.refresh();
  if(c06Selection&&surface&&!surface.selectingRectangle&&!c06Selection.active()){
@@ -1350,9 +1381,11 @@ const temporary=installCanvasShortcuts(app,{
   },
   restoreBrush(id,tool){selectPreset(id);if(tool)restoreTool(tool);},
 },direction=>{
-  const available=direction==='undo'?surface?.canUndo:surface?.canRedo;
-  if(!documentReady||!surface||(surface.inputActive&&!historyPending)||geometryBusy||(!available&&!historyPending))return false;
-  performHistory(direction);
+  if(!documentReady||!surface||app.inert||document.querySelector('dialog[open]'))return false;
+  // Use the same gate as the toolbar. In particular, a preview can be
+  // cancelled with Undo even when no artwork edit has been committed yet.
+  const button=byId<HTMLButtonElement>(direction);
+  if(button.disabled||performHistory(direction)!=='accepted')reportAccess(accessReason(button));
   return true;
 });
 function activateEyedropper(){if(!surface||!documentReady||surface.inputActive)return;
@@ -2497,7 +2530,7 @@ function syncDrawingSliders(){
 }
 const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush,wetState}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=previousPaint();if(id)chooseLibraryBrush(id);},()=>commonStabilization,syncBrushDetails);
 function chooseLibraryBrush(id:string,fromTool=false){
- if(!surface||surface.inputActive)return;
+ if(!surface)return;
  if(wetPresets.some(w=>w.id===id)){
   const role=roleOf(id);
   selectCanvasTool('smudge',()=>{
@@ -2548,6 +2581,16 @@ function refreshBrushCatalog(selectId?:string){
  if(selectId)selectPreset(selectId);else if(surface.preset)selectPreset(surface.preset.id,false);
 }
 function selectPreset(id:string,remember=true){
+ // A toolbar choice made before the last pen-up must not disappear. Temporary
+ // shortcuts and document restore still use their original synchronous path.
+ if(remember&&surface&&documentReady&&(surface.inputActive||historyPending||geometryBusy)){
+   temporary.reset();
+   whenToolAvailable('brush',drawing=>{
+     if(drawing.brushes.some(item=>item.id===id))selectPreset(id);
+     else refreshBrushOptions();
+   });
+   return;
+ }
  if(remember)temporary.reset();
  canvasToolRequest++;
  if(!surface||surface.inputActive)return;
@@ -2805,18 +2848,21 @@ function toggleSelectionMode(){
  surface.panTool=false;byId<HTMLButtonElement>('panView').setAttribute('aria-pressed','false');
  surface.setSelectionMode(!surface.selectingRectangle);
 }
-function selectCanvasTool(id:string,start?:()=>void,quiet=false){
- const request=++canvasToolRequest,drawing=surface,deadline=performance.now()+15000;
+function whenToolAvailable(id:string,activate:(drawing:BrushSurface)=>void){
+ const request=++canvasToolRequest,drawing=surface,work=controller.document,deadline=performance.now()+15000;
  const open=()=>{
-   if(request!==canvasToolRequest||!drawing||surface!==drawing||!documentReady)return;
+   if(request!==canvasToolRequest||!drawing||surface!==drawing||!documentReady||controller.document!==work)return;
    if(drawing.inputActive||historyPending||geometryBusy||((id==='move'||id==='transform')&&(transformPanel?.isBusy()||c06Selection?.isPending()))){
      if(performance.now()<deadline)window.setTimeout(open,25);
      else byId('status').textContent='描画が終わってから道具を選び直してください。';
      return;
    }
-   if(openCanvasTool(id,quiet))start?.();
+   activate(drawing);
  };
  open();
+}
+function selectCanvasTool(id:string,start?:()=>void,quiet=false){
+ whenToolAvailable(id,()=>{if(openCanvasTool(id,quiet))start?.();});
 }
 byId<HTMLButtonElement>('selection').onclick=()=>selectCanvasTool('selection',()=>c06Selection?.open());
 for(const id of ['smudge','softBlur','fingerDrag'])byId(id).onclick=()=>chooseLibraryBrush(recentWet.get(id)??wetPresets.find(w=>roleOf(w.id)===id)!.id,true);
@@ -2840,6 +2886,7 @@ byId('rulers').onclick=()=>selectCanvasTool('rulers');
 byId('shapes').onclick=()=>studioCommand('shapes');
 byId<HTMLButtonElement>('selectionStart').onclick=toggleSelectionMode;
 byId<HTMLButtonElement>('selectionClear').onclick=()=>{
+ if(!c06Selection?.active()&&!surface?.selectedRectangle){reportAccess(accessReason(byId('selectionClear')));return;}
  if(c06Selection)c06Selection.clear();
  else surface?.clearRectangleSelection();
  if(surface)byId<HTMLElement>('status').textContent='選択範囲を解除しました。';
@@ -4552,8 +4599,11 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     const artwork=controller.document,head=artwork.head,root=artwork.root,layer=controller.selectedLayer;
     const drawing=surface,selection=c06Selection?.active()??null;
     if(!drawing)throw Error('作品を開いてください。');
-    if(needTarget&&destination==='active'&&(layer.baseColor==='white'||layer.editable||layer.lineRegions||layer.imageLink||layer.blend?.gradientMap||layer.blend?.adjustment||root.isLayerContentLocked(layer.id)))
-      throw Error('塗れるレイヤーを選ぶか、新しいレイヤーに塗ってください。');
+    if(needTarget&&destination==='active'&&(layer.baseColor==='white'||layer.editable||layer.lineRegions||layer.imageLink||layer.blend?.gradientMap||layer.blend?.adjustment||root.isLayerContentLocked(layer.id))){
+      const reason=drawingReason()??{message:'描画レイヤーを選ぶか、新しいレイヤーに塗ってください'};
+      if(!previewOnly)reportAccess(reason);
+      throw Error(reason.message);
+    }
     if(needTarget&&destination==='under'&&layer.baseColor==='white')throw Error('白い背景より上に塗りレイヤーを作ってください。');
     if(needTarget&&destination!=='active'&&root.groupsForLayer(layer.id).some(group=>group.locked))
       throw Error('新しい彩色レイヤーを置くグループのロックを解除してください。');
@@ -5375,7 +5425,8 @@ function studioCommand(id:string){
    case 'history':shellUi.openBox('historyBox');break;
    case 'all':case 'invert':{
      const {width,height}=controller.document.root;
-     c06Selection?.replaceActive(id==='all'?fullSelection(width,height):invertSelection(c06Selection.active()??fullSelection(width,height)));
+     const area=c06Selection?.active();
+     c06Selection?.replaceActive(id==='all'||!area?fullSelection(width,height):invertSelection(area));
      break;
    }
    case 'duplicateSelection':byId('c06Duplicate').click();break;
