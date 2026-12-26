@@ -17,7 +17,7 @@ const ready=()=>p.waitForFunction(()=>location.hash==='#editor'&&!document.query
 const shot=async name=>{await wait(180);await p.screenshot({path:out+'/'+name+'.png',animations:'disabled',caret:'hide'})};
 try{
  await p.goto(base+'#home');await click('#ihStart');
- await $('#ihNewName').fill(process.env.COAST_STUDY?'Dusk':'Signal');
+ await $('#ihNewName').fill(process.env.COMPASS_STUDY?'Meridian':process.env.COAST_STUDY?'Dusk':'Signal');
  for(const field of ['#ihNewWidth','#ihNewHeight']){
    await click(field);
    for(const digit of '640')await click('#studioNumberPad [data-key="'+digit+'"]');
@@ -69,7 +69,12 @@ try{
   if(await p.isVisible('#exportCancel'))await click('#exportCancel');
  };
  await wait(250); assert.equal(await attr('document-width'),'640'); console.log('scale',await $('#studioZoom').textContent(),await doc.boundingBox());
- if(process.env.COAST_STUDY){
+ if(process.env.COMPASS_STUDY){
+   const {compassStudy}=await import('./compass-study.mjs');
+   await compassStudy({p,$,click,lasso,lines,add,paint,oval,shot,png,ready,opening,color,doc,edit,out});
+   assert.equal(await attr('document-id'),original);assert.deepEqual(errors,[]);
+   console.log('Meridian, corrected and reopened',n,swaps);
+ }else if(process.env.COAST_STUDY){
    const {coastStudy}=await import('./coast-study.mjs');
    await coastStudy({p,$,click,lasso,lines,add,paint,oval,shot,png,ready,opening});
    assert.equal(await attr('document-id'),original);
