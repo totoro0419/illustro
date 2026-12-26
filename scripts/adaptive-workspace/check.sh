@@ -9,6 +9,7 @@ node --test packages/brush-rt/test/{handoff-limits,history-navigation,immediate-
   ../../node_modules/.bin/tsc --noEmit --noUnusedLocals
   ../../node_modules/.bin/vitest run --maxWorkers=2 \
     src/{catalogCompatibility,diagnostics,documentSetup,brushDefaults,workBrushSettings,strokeCommit,strokeHandoff,brushSurfaceHistory,partialHistoryRestore,historyNavigation,historyController,layerSelection,strokeGuide}.test.ts \
+    src/{deferredInk,brushSurfaceLifecycle,artwork/canvasRuler,color/canvasSampler,ui/canvasShortcuts,ui/layerThumbnailList,layers/listState,selection/jobs,selection/editor,transform/sources}.test.ts \
     src/persistence/{canvasViews,workGallery,projectionSchedule,navigationBarrier,layerStackRoundTrip,projectionDurability,legacyStrokeIntegrity,format}.test.ts \
     src/transform/{sessionValidity,selectedMove,previewReplacement}.test.ts src/fill/liveExactPreview.test.ts
 )
