@@ -20,7 +20,8 @@ function varied(size=.3,rotation=.35,position=.12,value=.08):P['random']{
  return [{target:'size',amount:size},{target:'rotation',amount:rotation},{target:'position',amount:position},{target:'value',amount:value}]
 }
 function recipe(category:string,slug:string,name:string,[size,sliderMax]:Size,purpose:string,o:Recipe):P{
- const p=createPreset('illustro-'+(o.paper?'surface-':'')+slug+'-v1',name,{category,size,purpose,uiSizeRange:[.5,sliderMax],
+ // Grit acquired a texture after release. Keep its original saved ID.
+ const p=createPreset('illustro-'+(o.paper&&slug!=='grit'?'surface-':'')+slug+'-v1',name,{category,size,purpose,uiSizeRange:[.5,sliderMax],
    blend:category==='消しゴム'?'erase':'normal',opacity:o.opacity??1,flow:o.flow??1,
    paint:o.build?'build-up':'saturated',tip:{shape:o.shape??'round',aspect:o.aspect??1,
     angle:o.angle??0,direction:o.follow??false,hardness:o.edge??1},
@@ -71,7 +72,7 @@ function recipe(category:string,slug:string,name:string,[size,sliderMax]:Size,pu
     r.variant1=motif(o.mask,1,resolution);r.variant2=motif(o.mask,2,resolution);
    }
   }
-  if(o.paper)r.surface={...motif(o.paper),kind:'texture'};
+  if(o.paper)r.surface={...motif(o.paper,0,o.paper==='grit'?128:64),kind:'texture'};
   return r;
  });
 }
@@ -205,7 +206,7 @@ export function studioBrushes(){
  surface('weave','キャンバス地',[90,1035],84,.83);
  surface('linen','布',[98,1035],140,.94);
  surface('dots','ハーフトーン',[96,1035],101,1);
- add('grit','砂目',[84,1008],'粒の大きな紙目',{grain:.97,scale:6,edge:.54});
+ add('grit','砂目',[84,1008],'粒の大きな紙目',{grain:.97,paper:'grit',scale:132,edge:.54});
  add('noise','ノイズ',[85,1089],'細かなざらつき',{grain:1,scale:1,edge:.89});
  stamp('crack','ひび割れ',[70,720],.74,{studio:{mode:'random'}});
  stamp('inkdrop','インク飛沫',[67,792],.79,{studio:{mode:'random'},jitter:varied(.55,3,.45)});

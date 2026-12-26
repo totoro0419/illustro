@@ -1,0 +1,128 @@
+import type {Area,Patch} from './paint';
+
+type Lookup=(x:number,y:number)=>Patch|undefined;
+
+// Separable tent kernel on immutable, premultiplied pigment. Store the sum
+// and its first difference, then move a window in constant time per pixel:
+// the second difference of the tent is +1 at both ends and -2 at the centre.
+// An absent neighbour is outside the image, a clear sample still has weight.
+export class WetDiffusion {
+  private columns=new Int32Array(0);
+  private delta=new Int32Array(0);
+  private row=new Float64Array(0);
+  private first=0;
+  private end=0;
+  private radius=0;
+  private clip:Area|undefined;
+  constructor(private readonly lookup:Lookup){}
+
+  private update(y:number,weight:number,change:number){
+    const {columns,delta,first,end}=this;
+    const clip=this.clip;
+    if(clip&&(y<clip.y||y>=clip.y+clip.height))return;
+    const right=clip?Math.min(end,clip.x+clip.width):end;
+    for(let x=clip?Math.max(clip.x,first):first;x<right;){
+      const source=this.lookup(x,y);
+      if(!source){x++;continue;}
+      const {area,pixels}=source;
+      const limit=Math.min(right,area.x+area.width);
+      let i=4*((y-area.y)*area.width+x-area.x),k=5*(x-first);
+      for(;x<limit;x++,i+=4,k+=5){
+        const a=pixels[i+3]!,r=pixels[i]!*a,g=pixels[i+1]!*a,b=pixels[i+2]!*a;
+        if(weight){
+          columns[k]!+=r*weight;columns[k+1]!+=g*weight;
+          columns[k+2]!+=b*weight;columns[k+3]!+=a*weight;
+          columns[k+4]!+=weight;
+        }
+        delta[k]!+=r*change;delta[k+1]!+=g*change;
+        delta[k+2]!+=b*change;delta[k+3]!+=a*change;
+        delta[k+4]!+=change;
+      }
+    }
+  }
+  // Reuse computed pigment only when all samples are inside one immutable
+  // page. A neighbouring preview can change its source between frames.
+  private cached?:Area;
+  private values=new Float64Array(0);
+  private top=0;
+  private left=0;
+  begin(left:number,right:number,top:number,bottom:number,radius:number,dx:number,dy:number,page?:Area,clip?:Area){
+    this.clip=clip;
+    const old=this.cached;
+    this.top=top;this.left=left;
+    if(page&&old&&this.radius===radius&&left>=old.x&&top>=old.y&&right<=old.x+old.width&&bottom<=old.y+old.height)return;
+    delete this.cached;
+    if(page&&this.radius===radius&&(dx||dy)){
+      const extra=Math.min(48,right-left)/Math.hypot(dx,dy);
+      const ax=Math.ceil(Math.abs(dx)*extra),ay=Math.ceil(Math.abs(dy)*extra);
+      const x=Math.max(page.x+(clip?.x===page.x?0:radius),left-(dx<0?ax:2));
+      const y=Math.max(page.y+(clip?.y===page.y?0:radius),top-(dy<0?ay:2));
+      const x1=page.x+page.width,y1=page.y+page.height;
+      const width=Math.min(clip&&x1===clip.x+clip.width?x1:x1-radius,right+(dx>0?ax:2))-x;
+      const height=Math.min(clip&&y1===clip.y+clip.height?y1:y1-radius,bottom+(dy>0?ay:2))-y;
+      if(width*height<=16384){
+        this.cached={x,y,width,height};
+        const size=width*height*4;
+        if(this.values.length<size)this.values=new Float64Array(Math.ceil(size/2048)*2048);
+        this.prepare(x,x+width,y,radius);
+        for(let i=0;i<height;i++)this.scan(i+y,y,this.values,i*width*4);
+        return;
+      }
+    }
+    this.prepare(left,right,top,radius);
+  }
+  offset=0;
+  line(y:number){
+    const c=this.cached;
+    this.offset=c?((y-c.y)*c.width+this.left-c.x)*4:0;
+    if(c)return this.values;
+    this.scan(y,this.top,this.row,0);
+    return this.row;
+  }
+  private prepare(left:number,right:number,top:number,radius:number){
+    this.radius=radius;
+    this.first=left-radius;
+    this.end=right+radius;
+    const width=this.end-this.first;
+    if(this.columns.length<width*5){
+      this.columns=new Int32Array(width*5);
+      this.delta=new Int32Array(width*5);
+      this.row=new Float64Array(width*4);
+    }else{
+      this.columns.fill(0,0,width*5);
+      this.delta.fill(0,0,width*5);
+    }
+    // The row above top-radius cancels on the first step. Never fetch it.
+    for(let d=-radius;d<=radius;d++)this.update(top+d,radius+1-Math.abs(d),d<0?-1:1);
+  }
+  private scan(y:number,top:number,row:Float64Array,at:number){
+    const {columns,delta,end,first,radius}=this;
+    const n=(end-first)*5,reach=(radius+1)*5;
+    if(y>top){
+      if(y>top+1)this.update(y-2-radius,0,1);
+      this.update(y-1,0,-2);
+      this.update(y+radius,0,1);
+      for(let i=0;i<n;i++)columns[i]!+=delta[i]!;
+    }
+    // Feed the leading half through the same recurrence with zero padding.
+    let r=0,g=0,b=0,a=0,count=0,dr=0,dg=0,db=0,da=0,dc=0;
+    for(let i=0;i<n;i+=5){
+      dr+=columns[i]!;dg+=columns[i+1]!;db+=columns[i+2]!;
+      da+=columns[i+3]!;dc+=columns[i+4]!;
+      if(i>=reach){
+        const j=i-reach;
+        dr-=2*columns[j]!;dg-=2*columns[j+1]!;db-=2*columns[j+2]!;
+        da-=2*columns[j+3]!;dc-=2*columns[j+4]!;
+      }
+      if(i>=2*reach){
+        const k=i-2*reach;
+        dr+=columns[k]!;dg+=columns[k+1]!;db+=columns[k+2]!;
+        da+=columns[k+3]!;dc+=columns[k+4]!;
+      }
+      r+=dr;g+=dg;b+=db;a+=da;count+=dc;
+      if(i<radius*10)continue;
+      const f=count?1/(255*count):0;
+      row[at++]=r*f;row[at++]=g*f;row[at++]=b*f;row[at++]=a*f;
+    }
+  }
+}

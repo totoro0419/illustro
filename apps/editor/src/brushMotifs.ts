@@ -117,7 +117,8 @@ export function motif(id:string, variant=0, width:64|128=64):Resource {
     if(x%8===4)ellipse(x,45+curve*12,2.6)
    }
   }break;
-  case 'stitch':line(9,32,55,32,4.5);break;
+  // A ribbon starts at phase zero. Put the middle of one stitch there.
+  case 'stitch':line(0,32,23,32,4.5);line(41,32,64,32,4.5);break;
   case 'zipper':field((x,y)=>abs(abs(y)-20)<3||abs(y)<19&&abs((x+36+(y>0?8:0))%16-8)<5?1:0);break;
   case 'chain':field((x,y)=>{
    const d=(a:number,b:number)=>abs(hypot(a/20,y/b)-1)<.165;
@@ -145,6 +146,16 @@ export function motif(id:string, variant=0, width:64|128=64):Resource {
     const a=i*PI/3+(rand()-.5)*1.4,X=x+4*cos(a),Y=y+4*sin(a);line(x,y,X,Y,1.2-j*.1);x=X;y=Y
    }
   }break;
+  case 'grit':{
+   // Tile the individual grains too, so a large fill has no box seams.
+   field(()=>.08+.18*rand());
+   for(let i=0;i<580;i++){
+    const x=64*rand(),y=64*rand(),a=rand()*PI,r=.3+1.35*rand(),v=r*(.55+.4*rand()),amount=.32+.68*rand();
+    for(let u=-64;u<=64;u+=64)for(let w=-64;w<=64;w+=64){
+     if(x+u>=-2&&x+u<=66&&y+w>=-2&&y+w<=66)ellipse(x+u,y+w,r,v,a,amount);
+    }
+   }break;
+  }
   case 'dots':case 'weave':case 'linen':case 'cross':case 'rough':case 'wash':
    field((x,y)=>{
     const a=PI*x/4,b=PI*y/4;

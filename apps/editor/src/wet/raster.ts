@@ -1,12 +1,13 @@
 import type {Area,Patch,WetSettings} from './paint';
 import type {WetDab} from './dynamics';
+import {WetDiffusion} from './diffusion';
 
 export type WetInput={destination:Patch;reference:Patch|null;selection:Uint8Array|null};
-export type WetResume={area:Area;pixels:Uint8ClampedArray;pool:Uint8Array|null};
+export type WetResume={area:Area;pixels:Uint8ClampedArray;pool:Uint16Array|null};
 export type WetBlock={key:number;input:WetInput;resume?:WetResume};
 type Page={
   area:Area;out:Uint8ClampedArray;source:Uint8ClampedArray;selection:Uint8Array|null;
-  empty?:boolean;pool:Uint8Array|null;separate:boolean;left:number;top:number;right:number;bottom:number;
+  empty?:boolean;pool:Uint16Array|null;separate:boolean;left:number;top:number;right:number;bottom:number;
   // Full painted extent for eviction, separate from this packet's damage.
   saved?:Area;sent?:boolean;
 };
@@ -17,6 +18,16 @@ function paper(x:number,y:number,scale:number){
   let code=Math.imul(Math.floor(x/scale)+731,0x753d0bf9)^Math.imul(Math.floor(y/scale)-417,0x37d3937b);
   code=Math.imul(code^(code>>>16),0x45d9f3b);
   return ((code^(code>>>16))>>>0)/4294967295;
+}
+
+// Coarse deposits broken up by finer fibres. Anchor both in document
+// space so a pressure change or a page boundary never shifts the paper.
+function tooth(x:number,y:number,scale:number){
+  const fine=paper(x,y,1);
+  if(scale<=1)return fine;
+  const jitter=(fine-.5)*scale;
+  const coarse=paper(x+.375*y+.45*jitter,y-.375*x-.35*jitter,scale);
+  return clamp(.76*fine+.62*coarse-.19);
 }
 
 // Include immutable neighbours for diffusion and the mutable neighbourhood
@@ -113,7 +124,7 @@ export class WetRaster {
       left:area.x+area.width,top:area.y+area.height,right:area.x,bottom:area.y};
     if(resume){
       const {x,y,width,height}=resume.area;
-      if(resume.pool)page.pool=new Uint8Array(pixels.length/4);
+      if(resume.pool)page.pool=new Uint16Array(pixels.length/4);
       for(let row=0;row<height;row++){
         const i=row*width,j=(row+y-area.y)*area.width+x-area.x;
         page.out.set(resume.pixels.subarray(4*i,4*(i+width)),4*j);
@@ -132,7 +143,7 @@ export class WetRaster {
     this.includeDamage(page);
     if(!page.saved)return null;
     const {area,saved:{x,y,width,height}}=page;
-    const pixels=new Uint8ClampedArray(width*height*4),pool=page.pool?new Uint8Array(width*height):null;
+    const pixels=new Uint8ClampedArray(width*height*4),pool=page.pool?new Uint16Array(width*height):null;
     for(let row=0;row<height;row++){
       const i=row*width,j=(row+y-area.y)*area.width+x-area.x;
       pixels.set(page.out.subarray(4*j,4*(j+width)),4*i);
@@ -154,22 +165,12 @@ export class WetRaster {
     const page=this.pages.get(this.key(x,y))!,{area:a}=page;
     accumulate(current&&!page.separate?page.out:page.source,4*((y-a.y)*a.width+x-a.x),this.sample);
   }
-  private mean(page:Page,x:number,y:number,at:number,s:number){
-    const {area:a,source}=page;
-    this.sample.fill(0);
-    // An empty immutable page needs no five-tap colour lookup. Keep
-    // cross-page taps at the boundary, where neighbours can contain paint.
-    if(page.empty&&x-s>=a.x&&x+s<a.x+a.width&&y-s>=a.y&&y+s<a.y+a.height)return;
-    accumulate(source,at,this.sample);
-    // Bypass spatial lookup for the common case, including most large dabs.
-    if(x-s>=a.x&&x+s<a.x+a.width&&y-s>=a.y&&y+s<a.y+a.height){
-      const dx=s*4,dy=dx*a.width;
-      accumulate(source,at-dx,this.sample);accumulate(source,at+dx,this.sample);
-      accumulate(source,at-dy,this.sample);accumulate(source,at+dy,this.sample);
-    }else{
-      this.collect(x-s,y);this.collect(x+s,y);this.collect(x,y-s);this.collect(x,y+s);
-    }
-  }
+  private readonly diffusion=new WetDiffusion((x,y)=>{
+    const {bounds:b}=this;
+    if(x<b.x||y<b.y||x>=b.x+b.width||y>=b.y+b.height)return this.neighbour?.(x,y,false);
+    const page=this.pages.get(this.key(x,y))!;
+    return {area:page.area,pixels:page.source};
+  });
 
   stamp(dab:WetDab){
     const {x:cx,y:cy,r,tx,ty,dx,dy,take,pigment,water,sampleStep}=dab;
@@ -182,30 +183,56 @@ export class WetRaster {
       sample.fill(0);this.collect(Math.floor(cx-ay*side),Math.floor(cy+ax*side));
       picked.set(sample,4*k);
     }
-    if(!this.initialized){carried.set(picked);this.initialized=true;}
+    if(!this.initialized){
+      carried.set(picked);
+      if(mode!=='water'&&mode!=='smudge'&&pickup<.25){
+        for(let k=0;k<carried.length;k++)carried[k]!*=pickup*4;
+      }
+      this.initialized=true;
+    }
+    if(mode==='smudge'&&!dx&&!dy)return;
     // A rotated superellipse can extend beyond r along the canvas axes.
     const extent=flat>.45?r*1.2:r;
     const left=Math.max(b.x,Math.floor(cx-extent)),right=Math.min(b.x+b.width,Math.ceil(cx+extent));
     const top=Math.max(b.y,Math.floor(cy-extent)),bottom=Math.min(b.y+b.height,Math.ceil(cy+extent));
-    const ir=1/r,iu=1/Math.max(.8,r*(1-flat*.78)),dragX=Math.floor(-dx*(.6+retention)),dragY=Math.floor(-dy*(.6+retention));
+    const ir=1/r,iu=1/Math.max(.8,r*(1-flat*.78)),dragX=-Math.sign(dx)*Math.round(Math.abs(dx)*(.6+retention)),dragY=-Math.sign(dy)*Math.round(Math.abs(dy)*(.6+retention));
     const inkR=this.pigment[0]!,inkG=this.pigment[1]!,inkB=this.pigment[2]!;
-    const wetWeight=water*(.12+.4*pickup),smudgeWeight=.15+.68*retention;
-    const pool=mode==='water'&&edge>0&&this.settings.pigment>0;
-    for(let y=top;y<bottom;y++){
-      const py=y+.5-cy;
-      // Visit pixels in scanline order even at block boundaries. Finger drag
-      // reads earlier deposits, so painting one whole tile first is incorrect.
-      for(let start=left;start<right;){
-        const key=this.key(start,y),page=this.pages.get(key)!;
-        const {area,out,selection}=page,end=Math.min(right,area.x+area.width);
-        if(page.empty===undefined&&r>=32&&(mode==='water'||mode==='blur')){
-          let empty=true;
-          for(let i=3;i<page.source.length;i+=4)if(page.source[i]){empty=false;break;}
-          page.empty=empty;
+    const wetWeight=water*pickup*(.8-.28*pickup);
+    const smudgeWeight=Math.min(1,4*pickup)*(.15+.68*retention);
+    // The rim follows the actual brush charge, including pressure and speed.
+    // Store [maximum coverage, pigment at that contact] together. A tie
+    // retains the more saturated contact without accumulating overlapping dabs.
+    const rim=mode==='water'&&edge>0?channel(255*pigment):0;
+    if(left>=right||top>=bottom)return;
+    let diffuse=sampleStep>0,cache:Area|undefined;
+    if(diffuse){
+      const x0=left-sampleStep,y0=top-sampleStep,x1=right+sampleStep,y1=bottom+sampleStep;
+      const key=this.key(Math.max(b.x,x0),Math.max(b.y,y0));
+      const inside=x0>=b.x&&x1<=b.x+b.width&&y0>=b.y&&y1<=b.y+b.height;
+      if((!this.neighbour||inside)&&key===this.key(Math.min(b.x+b.width,x1)-1,Math.min(b.y+b.height,y1)-1)){
+        const page=this.pages.get(key)!;
+        cache=page.area;
+        if(page.empty===undefined&&r>=8){
+          page.empty=true;
+          for(let i=3;i<page.source.length;i+=4)if(page.source[i]){page.empty=false;break;}
         }
+        diffuse=!page.empty;
+      }
+    }
+    if(diffuse)this.diffusion.begin(left,right,top,bottom,sampleStep,dx,dy,cache,this.neighbour?undefined:b);
+    // In-place drag must visit the destination before its donor. This is
+    // equivalent to reading the previous dab, without copying the document.
+    const sy=mode==='smudge'&&dragY<0?-1:1;
+    const sx=mode==='smudge'&&dragY===0&&dragX<0?-1:1;
+    for(let y=sy===1?top:bottom-1;y>=top&&y<bottom;y+=sy){
+      const py=y+.5-cy;
+      const row=diffuse?this.diffusion.line(y):null,rowBase=this.diffusion.offset-4*left;
+      for(let start=sx===1?left:right-1;start>=left&&start<right;){
+        const key=this.key(start,y),page=this.pages.get(key)!;
+        const {area,out,selection}=page,end=sx===1?Math.min(right,area.x+area.width):Math.max(left,area.x)-1;
         let index=(y-area.y)*area.width+start-area.x;
         let changed=false;
-        for(let x=start;x<end;x++,index++){
+        for(let x=start;x!==end;x+=sx,index+=sx){
           const px=x+.5-cx,u=(px*ax+py*ay)*iu,v=(py*ax-px*ay)*ir;
           const norm=flat>.45?u*u*u*u+v*v*v*v:u*u+v*v;
           if(norm>=1)continue;
@@ -224,38 +251,41 @@ export class WetRaster {
           let red=carried[slot]!,green=carried[slot+1]!,blue=carried[slot+2]!,a=carried[slot+3]!;
           let amount=weight,rest=1-weight;
           if(mode==='blur'){
-            this.mean(page,x,y,at,sampleStep);
-            red=sample[0]!*.2;green=sample[1]!*.2;blue=sample[2]!*.2;a=sample[3]!*.2;
+            if(!row)continue;
+            const i=rowBase+x*4;
+            red=row[i]!;green=row[i+1]!;blue=row[i+2]!;a=row[i+3]!;
           }else if(mode==='smudge'){
-            sample.fill(0);this.collect(x+dragX,y+dragY,true);
+            const xx=x+dragX-area.x,yy=y+dragY-area.y;
+            sample.fill(0);
+            if(xx>=0&&yy>=0&&xx<area.width&&yy<area.height)
+              accumulate(page.separate?page.source:out,4*(yy*area.width+xx),sample);
+            else this.collect(x+dragX,y+dragY,true);
             red=sample[0]!*(1-smudgeWeight)+red*smudgeWeight;
             green=sample[1]!*(1-smudgeWeight)+green*smudgeWeight;
             blue=sample[2]!*(1-smudgeWeight)+blue*smudgeWeight;
             a=sample[3]!*(1-smudgeWeight)+a*smudgeWeight;
           }else{
-            const noise=mode==='mix'?.5:paper(x,y,paperScale);
+            const noise=mode==='mix'||!grain&&mode!=='pastel'?.5:tooth(x,y,paperScale);
             const dry=mode==='pastel'?clamp((noise-absorb*.78)*2):1;
             const texture=mode==='mix'?1:(1-grain+grain*noise)*dry;
             let dye=pigment*texture,light=0;
             if(mode==='water'){
-              if(page.empty&&x-sampleStep>=area.x&&x+sampleStep<area.x+area.width&&
-                y-sampleStep>=area.y&&y+sampleStep<area.y+area.height){
-                red*=wetWeight;green*=wetWeight;blue*=wetWeight;a*=wetWeight;
+              if(row){
+                const i=rowBase+x*4,factor=1-wetWeight;
+                red=row[i]!*factor+red*wetWeight;
+                green=row[i+1]!*factor+green*wetWeight;
+                blue=row[i+2]!*factor+blue*wetWeight;
+                a=row[i+3]!*factor+a*wetWeight;
               }else{
-                this.mean(page,x,y,at,sampleStep);
-                const factor=(1-wetWeight)*.2;
-                red=sample[0]!*factor+red*wetWeight;
-                green=sample[1]!*factor+green*wetWeight;
-                blue=sample[2]!*factor+blue*wetWeight;
-                a=sample[3]!*factor+a*wetWeight;
+                red*=wetWeight;green*=wetWeight;blue*=wetWeight;a*=wetWeight;
               }
               dye*=clamp((1-distance)*(1+2*diffusion+water*.8))*(1-water*.45);
               amount*=.62-.25*absorb;
-              if(pool){
-                page.pool??=new Uint8Array(out.length/4);
-                const depth=Math.round(255*(1-distance));
-                if(depth>page.pool[index]!){
-                  page.pool[index]=depth;expand(page,x,y);changed=true;
+              if(rim||page.pool){
+                page.pool??=new Uint16Array(out.length/4);
+                const value=(Math.round(255*(1-distance))<<8)|rim;
+                if(value>page.pool[index]!){
+                  page.pool[index]=value;expand(page,x,y);changed=true;
                 }
               }
             }else{
@@ -315,16 +345,16 @@ export class WetRaster {
       pixels.set(page.out.subarray(start,start+crop.width*4),display?start:row*crop.width*4);
     }
     if(pool&&saved){
-      const {edge,strength,pigment,grain,paperScale}=this.settings;
+      const {edge,strength,grain,paperScale}=this.settings;
       const target=page.sent?crop:saved;
       for(let y=target.y;y<target.y+target.height;y++){
         let i=(y-area.y)*area.width+target.x-area.x;
         for(let x=target.x;x<target.x+target.width;x++,i++){
-          const depth=pool[i]!;
-          if(!depth||depth>=92)continue;
+          const depth=pool[i]!>>>8,pigment=(pool[i]!&255)/255;
+          if(!depth||depth>=92||!pigment)continue;
           const at=((y-frame.y)*frame.width+x-frame.x)*4,alpha=pixels[at+3]!/255;
           if(this.lock&&!alpha)continue;
-          const amount=(1-Math.abs(depth-46)/46)*edge*strength*pigment*(selection?.[i]??255)/255*(1-grain*.5*paper(x,y,paperScale));
+          const amount=(1-Math.abs(depth-46)/46)*edge*strength*pigment*(selection?.[i]??255)/255*(1-grain*.5*tooth(x,y,paperScale));
           const rest=alpha*(1-amount),sum=rest+amount;
           if(!sum)continue;
           if(!this.lock)pixels[at+3]=channel(sum*255);
