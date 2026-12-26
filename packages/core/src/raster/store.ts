@@ -13,7 +13,37 @@ export const defaultOwnershipTransfer:OwnershipTransfer={transferBatch(bytes){
 
 export type RasterBlockDescriptor=Readonly<{sampleEncoding:RasterSampleEncoding;bounds:LocalDirtyRect}>;
 export type BlockInput=Readonly<{bytes:Uint8Array;descriptor:RasterBlockDescriptor}>;
-type StoredBlock=Readonly<{descriptor:RasterBlockDescriptor;length:number;data:Uint8Array|number}>;
+// A flat area at the right/bottom of a page still has transparent padding.
+type Padded=Readonly<{rgba:number;width:number;height:number}>;
+type StoredBlock=Readonly<{descriptor:RasterBlockDescriptor;length:number;data:Uint8Array|number|Padded}>;
+function padded(words:Uint32Array,first:number,count:number):Padded|undefined{
+  // count is the length of the initial run, including any complete rows.
+  const width=Math.min(count,256);
+  if((count>=256&&count%256!==0)||words[count]!==0)return;
+  let height=width===256?count/256:0;
+  if(width<256){
+    while(height<256&&words[height*256]===first){
+      const start=height*256;
+      for(let i=start;i<start+width;i++)if(words[i]!==first)return;
+      for(let i=start+width;i<start+256;i++)if(words[i]!==0)return;
+      height++;
+    }
+  }
+  for(let i=height*256;i<words.length;i++)if(words[i]!==0)return;
+  return Object.freeze({rgba:first,width,height});
+}
+function copyFlat(data:number|Padded,words:Uint32Array,dest:number,stride:number,src:number,pitch:number,width:number,height:number){
+  const x=src%pitch,y=Math.floor(src/pitch);
+  const span=typeof data==='number'?width:Math.max(0,Math.min(width,data.width-x));
+  for(let row=0;row<height;row++,dest+=stride){
+    if(typeof data==='number')words.fill(data,dest,dest+width);
+    else{
+      const end=dest+(row+y<data.height?span:0);
+      words.fill(data.rgba,dest,end);
+      if(end<dest+width)words.fill(0,end,dest+width);
+    }
+  }
+}
 function pack(descriptor:RasterBlockDescriptor,bytes:Uint8Array):StoredBlock{
   const length=bytes.length;
   if(descriptor.sampleEncoding==='rgba.unorm8.v1'&&bytes.byteOffset%4===0){
@@ -22,11 +52,19 @@ function pack(descriptor:RasterBlockDescriptor,bytes:Uint8Array):StoredBlock{
     const words=new Uint32Array(bytes.buffer,bytes.byteOffset,length/4),first=words[0]!;
     let i=1;while(i<words.length&&words[i]===first)i++;
     if(i===words.length)return Object.freeze({descriptor,length,data:first});
+    if(first&&words.length===256*256){
+      const data=padded(words,first,i);
+      if(data)return Object.freeze({descriptor,length,data});
+    }
   }
   return Object.freeze({descriptor,length,data:bytes});
 }
 function unpack(b:StoredBlock){
-  return typeof b.data==='number'?new Uint8Array(new Uint32Array(b.length/4).fill(b.data).buffer):b.data.slice();
+  if(b.data instanceof Uint8Array)return b.data.slice();
+  if(typeof b.data==='number')return new Uint8Array(new Uint32Array(b.length/4).fill(b.data).buffer);
+  const words=new Uint32Array(b.length/4);
+  copyFlat(b.data,words,0,256,0,256,256,256);
+  return new Uint8Array(words.buffer);
 }
 export type PreparedBlockBatch=Readonly<{entries:readonly Readonly<{id:BlockId;block:StoredBlock}>[]}>;
 
@@ -34,7 +72,7 @@ export class CanonicalTileStore{
   private readonly blocks=new Map<BlockId,StoredBlock>();
   constructor(private readonly ids:IdFactory,readonly transfer:OwnershipTransfer=defaultOwnershipTransfer){}
   get blockCount(){return this.blocks.size;}
-  get allocatedBytes(){let n=0;for(const b of this.blocks.values())n+=typeof b.data==="number"?(b.data?4:0):b.length;return n;}
+  get allocatedBytes(){let n=0;for(const b of this.blocks.values())n+=typeof b.data==="number"?(b.data?4:0):b.data instanceof Uint8Array?b.length:12;return n;}
   has(id:BlockId){return this.blocks.has(id);}
   prepareBatch(inputs:readonly BlockInput[]):PreparedBlockBatch{
     for(const input of inputs)validateInput(input);
@@ -59,11 +97,18 @@ export class CanonicalTileStore{
   }
   // Compare in place before allocating a tile. Partial edges must match
   // the zero padding produced by a full raster replacement as well.
-  classifyRGBA(id:BlockId|undefined,source:Uint32Array,start:number,stride:number,w:number,h:number){
+  classifyRGBA(id:BlockId|undefined,source:Uint32Array,start:number,stride:number,w:number,h:number):'shared'|'empty'|'changed'{
     const b=id&&this.blocks.get(id);
     const eligible=b&&b.descriptor.sampleEncoding==='rgba.unorm8.v1'&&b.length===256*256*4;
     const solid=eligible&&typeof b.data==='number'?b.data:undefined;
-    const mixed=eligible&&typeof b.data!=='number'&&b.data.byteOffset%4===0
+    if(eligible&&typeof b.data!=='number'&&!(b.data instanceof Uint8Array)&&b.data.width===w&&b.data.height===h){
+      for(let row=0;row<h;row++){
+        const offset=start+row*stride;
+        for(let x=0;x<w;x++)if(source[offset+x]!==b.data.rgba)return this.classifyRGBA(undefined,source,start,stride,w,h);
+      }
+      return 'shared';
+    }
+    const mixed=eligible&&b.data instanceof Uint8Array&&b.data.byteOffset%4===0
       ?new Uint32Array(b.data.buffer,b.data.byteOffset,b.length/4):null;
     let same=!!mixed||solid!==undefined;
     if(mixed){
@@ -104,11 +149,14 @@ export class CanonicalTileStore{
     const pitch=b.descriptor.bounds.x1-b.descriptor.bounds.x0;
     if(src<0||dest<0||width<0||height<0||src%pitch+width>pitch||
       src+(height-1)*pitch+width>b.length/4||dest+(height-1)*stride+width>out.length/4)throw Error('invalid block copy');
-    if(typeof b.data==='number'){
-      const words=new Uint32Array(out.buffer,out.byteOffset,out.length/4);
-      for(let row=0;row<height;row++,dest+=stride)words.fill(b.data,dest,dest+width);
+    if(!(b.data instanceof Uint8Array)){
+      copyFlat(b.data,new Uint32Array(out.buffer,out.byteOffset,out.length/4),dest,stride,src,pitch,width,height);
     }else for(let row=0;row<height;row++,src+=pitch,dest+=stride)
       out.set(b.data.subarray(src*4,(src+width)*4),dest*4);
+  }
+  solidRGBA(id:BlockId){
+    const block=this.blocks.get(id);
+    return block?.descriptor.sampleEncoding==='rgba.unorm8.v1'&&block.length===256*256*4&&typeof block.data==='number'?block.data:undefined;
   }
   descriptor(id:BlockId){const b=this.blocks.get(id);if(!b)throw new Error('missing block');return b.descriptor;}
 }

@@ -131,3 +131,43 @@ it('keeps aligned, unaligned, transparent RGB and trimmed snapshot edges exact',
  expect(erase.changedBlockIds).toHaveLength(0);
  d.undo();expect(d.readPixel(id,256,256)).toEqual([64,0,0,0]);
 });
+
+describe('packed edges and bounded navigation',()=>{
+ it('round trips padded strips, including transparent RGB and nonuniform corners',()=>{
+  const d=new CoreDocument({width:517,height:300}),id=d.defaultRasterLayerId;
+  const pixels=new Uint8Array(517*300*4);
+  new Uint32Array(pixels.buffer).fill(27);
+  const tx=d.begin('flat');tx.replaceLayerRaster(id,pixels);tx.commit();
+  expect(d.canonicalRasterBytes).toBe(2*4+4*12);
+  const snapshot=d.capturePersistenceSnapshot();
+  const reopened=CoreDocument.restore({snapshot,blockPayloads:d.persistenceBlockPayloads(snapshot)});
+  expect(reopened.readBaseRasterPixels(id).every((b,i)=>b===pixels[i])).toBe(true);
+  expect(reopened.readPixel(id,516,299)).toEqual([27,0,0,0]);
+  const diff=reopened.begin('corner');pixels[pixels.length-2]=67;
+  diff.replaceLayerRaster(id,pixels);
+  expect(diff.commit().changedBlockIds).toHaveLength(1);
+  expect(reopened.readPixel(id,516,299)).toEqual([27,0,67,0]);
+ });
+ it('coalesces a verified chain after cache eviction with one uniform payload',()=>{
+  const d=new CoreDocument({width:2304,height:2048}),id=d.defaultRasterLayerId,from=d.head;
+  const replace=(v:number)=>{const tx=d.begin('fill');tx.replaceLayerRaster(id,new Uint8Array(2304*2048*4).fill(v));return tx.commit().revision.id;};
+  const mid=replace(47),to=replace(65);
+  expect(d.rasterTransition(from,to)).toBeUndefined();
+  const forward=d.rasterTransition(from,to,[mid])!;
+  expect(forward.tiles.length).toBe(288);
+  expect(new Set(forward.tiles.map(t=>t.pixels.buffer)).size).toBe(1);
+  expect(forward.tiles.every(t=>t.solid===0x41414141)).toBe(true);
+  expect(d.rasterTransition(to,from,[mid])?.tiles.every(t=>t.solid===0)).toBe(true);
+  const other=d.addRasterLayerAbove(id).receipt.revision.id;
+  expect(d.rasterTransition(mid,other,[to])).toBeUndefined();
+ });
+ it('protects the replay index from callers and separates branches',()=>{
+   const d=new CoreDocument({width:256,height:256}),id=d.defaultRasterLayerId;
+   ink(d,id,[0]);const a=d.head,cached=d.rasterReplayPlan();
+   cached.operations.length=0;cached.seededLayers.add(id);
+   d.undo();ink(d,id,[0]);
+   expect(d.rasterReplayPlan().operations[0]?.key).not.toEqual(d.rasterReplayPlan(a).operations[0]?.key);
+   expect(d.rasterReplayPlan(a).seededLayers.size).toBe(0);
+   expect(d.rasterReplayPlan(a).operations.length).toBe(1);
+ });
+});
