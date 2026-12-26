@@ -127,3 +127,39 @@ test('only unrotated retained groups combine edge coverage in isolation from pap
   m.destroy();p.destroy();
  }finally{f.restore();}
 });
+
+test('settled detail keeps tiles available and rejects late work, revision and gesture replies',()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,4000,4000);
+  const view=[1280,800,1280,800,4000,4000,12.6,.6,0,0,1,1,0,0,0,0];
+  const state={workNumber:3,version:7,epoch:2,send(){}};
+  p.detailSource=()=>state;
+  p.apply([group(1536,1536),group(2048,1536)]);
+  p.update(view);
+  const {request,w,h}=p.detail;
+  assert(w*h<512*512);
+  let discarded=0;
+  const bitmap={id:6,width:w,height:h,close(){discarded++;}};
+  const reply={...state,request,bitmap};
+  for(const key of ['version','epoch','workNumber','request'])p.acceptDetail({...reply,[key]:0});
+  assert.equal(discarded,4);
+  assert.notEqual(p.groupRoot.style.visibility,'hidden');
+  p.acceptDetail(reply);
+  assert.equal(p.groupRoot.style.visibility,'hidden');
+  const previous=p.detail.canvas;
+  assert.equal(previous.image,6);
+  state.version++;
+  p.update(view);
+  assert(previous.removed);
+  assert.equal(p.groupRoot.style.visibility,'');
+  assert.equal(p.tiles.size,2);
+  const next={...state,request:p.detail.request,bitmap};
+  p.update(view,true);
+  p.acceptDetail(next);
+  assert.equal(discarded,5);
+  assert.equal(p.detail,null);
+  // The entire large document is visible. Keep the retained path.
+  view[6]=.1;p.update(view);assert.equal(p.detail,null);
+  p.destroy();
+ }finally{f.restore();}
+});

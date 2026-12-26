@@ -30,6 +30,9 @@ export class DrawingHost {
    const prepareDisplay=(worker,retainedOnly)=>{
     const start=performance.now();
     host.presentation=worker;
+    if(retainedOnly)host.documentPresentation.detailSource=()=>({
+     epoch:host.epoch,version:host.documentVersion,workNumber:host.workNumber,send:m=>worker.postMessage(m)
+    });
     worker.onmessage=host.receiveDisplay;
     worker.onerror=e=>{host.presentationReject(Error(e.message));host.fault(e.message);};
     worker.postMessage({method:'init',width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,retainedOnly});
@@ -75,6 +78,7 @@ export class DrawingHost {
    if(this.disposed){m.bitmap?.close();for(const t of m.tiles??[])t.bitmap.close();return;}
    if(m.type==='ready'){this.stampSupported=!!m.stampSupported;this.presentationResolve();return;}
    if(m.type==='fault'){this.presentationReject(Error(m.error));this.fault(m.error);return;}
+   if(m.type==='detail'){this.documentPresentation.acceptDetail(m);return;}
    if(m.type==='document'){
     const accepted=m.epoch===this.epoch&&m.version>=this.documentVersion;
     const complete=(applied=accepted)=>{
@@ -357,6 +361,7 @@ export class DrawingHost {
  beginViewportNavigation(){
   if(!this.viewportScene.active){
    this.viewportScene.begin(this.backend.viewTransform);
+   this.documentPresentation?.clearDetail?.();
    this.documentPresentation?.setJoined(false);
   }
  }

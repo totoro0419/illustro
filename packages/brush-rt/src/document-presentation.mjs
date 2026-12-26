@@ -1,4 +1,4 @@
-import {viewAffine} from '@rt/stroke-overlay';
+import {viewAffine,toDocument} from '@rt/stroke-overlay';
 import {publishDocumentGroupsAtomically} from '@rt/atomic-document-groups';
 
 // One document-space group per 512px region. The drawing/history system still
@@ -90,6 +90,7 @@ export class DocumentPresentation {
   if(!view)return;
   const hidden=view[12]>.5||view[14]>.5,pixelated=view[13]>.5;
   const matrix=viewAffine(this.view,view);
+  if(this.detailSource)this.scheduleDetail(hidden||navigating?null:view);
   this.element.style.display=hidden?'none':'block';
   this.element.style.imageRendering=pixelated?'pixelated':'auto';
   this.element.style.transform='matrix('+matrix.join(',')+')';
@@ -98,5 +99,61 @@ export class DocumentPresentation {
   this.setJoined(!navigating&&!hidden&&!pixelated&&this.tiles.size>1&&
    Math.abs(matrix[1])+Math.abs(matrix[2])<1e-8);
  }
- destroy(){this.prior=null;for(const group of this.tiles.values())group.element.width=group.element.height=1;this.tiles.clear();this.element.remove();this.bytes=0;}
+ // Keep independent groups throughout gestures. When the view settles,
+ // ask the display worker for one bounded, 1:1 crop before CSS rotation.
+ // Different groups no longer anti-alias against the paper at internal edges.
+ clearDetail(){
+  if(!this.detail)return;
+  clearTimeout(this.detail.timer);
+  if(this.detail.canvas){
+   this.groupRoot.style.visibility='';
+   this.detail.canvas.remove();
+   this.detail.canvas.width=this.detail.canvas.height=1;
+  }
+  this.detail=null;
+ }
+ scheduleDetail(view){
+  const rect=view&&this.tiles.size>1&&detailBounds(view);
+  if(!rect){this.clearDetail();return;}
+  const {epoch,version,workNumber,send}=this.detailSource();
+  const {x,y,w,h}=rect;
+  const key=[epoch,version,x,y,w,h].join(':');
+  if(this.detail?.key===key)return;
+  this.clearDetail();
+  const request=this.detailRequest=(this.detailRequest??0)+1;
+  const timer=setTimeout(()=>send({method:'detail',...rect,workNumber,request,epoch,version}),85);
+  this.detail={key,request,timer,x,y,w,h};
+ }
+ acceptDetail(message){
+  const {bitmap,request,epoch,version,workNumber}=message;
+  const d=this.detail,source=this.detailSource?.();
+  if(!d||!source||d.request!==request||source.epoch!==epoch||source.version!==version||
+     source.workNumber!==workNumber||bitmap.width!==d.w||bitmap.height!==d.h||d.canvas){
+   bitmap.close();return;
+  }
+  const canvas=document.createElement('canvas');
+  canvas.width=d.w;canvas.height=d.h;
+  Object.assign(canvas.style,{position:'absolute',left:d.x+'px',top:d.y+'px',
+    width:d.w+'px',height:d.h+'px',imageRendering:'inherit',pointerEvents:'none'});
+  const context=canvas.getContext('bitmaprenderer');
+  if(!context){bitmap.close();return;}
+  try{context.transferFromImageBitmap(bitmap);}catch{bitmap.close();return;}
+  this.element.append(canvas);d.canvas=canvas;
+  this.groupRoot.style.visibility='hidden';
+ }
+ destroy(){this.clearDetail();this.prior=null;for(const group of this.tiles.values())group.element.width=group.element.height=1;this.tiles.clear();this.element.remove();this.bytes=0;}
+}
+
+// Document pixels, independent of device pixel ratio. Include filter taps
+// outside the visible area. Never allocate a whole large document to zoom it.
+export function detailBounds(view){
+ if(view[6]<2&&Math.abs(Math.sin(view[7]))<1e-6)return null;
+ const points=[[0,0],[view[2],0],[0,view[3]],[view[2],view[3]]].map(([x,y])=>toDocument(view,x,y));
+ const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+ const x=Math.max(0,Math.floor(Math.min(...xs))-2),y=Math.max(0,Math.floor(Math.min(...ys))-2);
+ const right=Math.min(view[4],Math.ceil(Math.max(...xs))+2),bottom=Math.min(view[5],Math.ceil(Math.max(...ys))+2);
+ const w=right-x,h=bottom-y;
+ if(!(w>0&&h>0&&w*h<=1024*1024&&w<=2048&&h<=2048))return null;
+ if((x>>9)===((right-1)>>9)&&(y>>9)===((bottom-1)>>9))return null;
+ return {x,y,w,h};
 }

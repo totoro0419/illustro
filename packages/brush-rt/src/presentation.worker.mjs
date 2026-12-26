@@ -100,6 +100,25 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   renderer=await GpuRenderer.create(new OffscreenCanvas(m.width,m.height),documentWidth,documentHeight,m.backend,{strokeHandoff:true,tileHistory:false});
   postMessage({type:'ready',info:renderer.info,stampSupported:!!renderer.backend.gl});
  }else if(m.method==='view'){view=m.view;again=true;if(refreshTimer!==null){clearTimeout(refreshTimer);refreshTimer=null;}void draw();}
+ else if(m.method==='detail'){
+  // A disposable view, never an input to history, save or brush computation.
+  // Read only the currently published groups, never a staged brush candidate.
+  if(!retainedOnly||m.epoch!==epoch||m.version!==version)return;
+  const {x,y,w,h,request,workNumber}=m;
+  let bitmap;
+  try{
+   const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d',{alpha:true});
+   if(!ctx)return;
+   ctx.imageSmoothingEnabled=false;
+   for(const g of groups.values()){
+    if(g.x+g.w<=x||g.y+g.h<=y||g.x>=x+w||g.y>=y+h)continue;
+    ctx.drawImage(g.canvas,g.x-x,g.y-y);
+   }
+   if(ctx.isContextLost?.())return;
+   bitmap=canvas.transferToImageBitmap();
+   postMessage({type:'detail',bitmap,epoch,version,request,workNumber},[bitmap]);
+  }catch{bitmap?.close();} // The original retained picture stays visible.
+ }
  else if(m.method==='prepareStamp'){
   try{prepareStamp(m);}catch{discard();}
  }
