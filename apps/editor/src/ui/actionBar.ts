@@ -6,6 +6,7 @@ import './actionBar.css';
 import './adaptive.css';
 import './interaction.css';
 import './studio.css';
+import './instruments.css';
 import {installCornerActions} from './cornerActions';
 
 const el=(id:string)=>document.getElementById(id)!;
@@ -203,6 +204,8 @@ export function installActionBar(shell:ShellControl,api:{
  extra.ontoggle=()=>{more.ariaExpanded=String(extra.matches(':popover-open'));};
  const methods=button('選択方法','selection',()=>api.run('selectionOptions'));
  methods.id='selectionMethod';
+ const everything=button('すべて選ぶ','selectRectangle',()=>api.run('all'));
+ everything.id='quickSelectAll';
  const mainSelection=[['移動・変形','transform','transform'],['複製','duplicate','duplicateSelection'],['反転','invert','invert']] as const;
  for(const [name,glyph,id] of mainSelection){
    const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;commands.append(b);
@@ -232,10 +235,19 @@ export function installActionBar(shell:ShellControl,api:{
    });
  }
  const redoArea=button('選択をやり直す','redo',()=>api.run('redoSelection'));
- shelf.append(methods,commands,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
+ shelf.append(methods,everything,commands,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
+ // A dedicated selection/transform session already owns the parameter strip.
+ // While painting inside a selection both rows are needed, as on short screens.
+ const fullBar=matchMedia('(min-width:680px) and (min-height:501px)');
+ const placeSelection=()=>{
+   const footer=fullBar.matches&&context.hidden;
+   if(footer&&shelf.parentNode!==controls)controls.append(shelf);
+   if(!footer&&shelf.parentNode!==canvas)canvas.prepend(shelf);
+ };
+ fullBar.addEventListener('change',placeSelection);
  installSecondaryPages();
  const adapt=installAdaptive(shell);
- let previous='';
+ let previous='',drawingSource='';
  const render=()=>{
    const s=api.read();
    const tool=['move','transform'].includes(s.tool)?'adjust':['text','vector','gradient'].includes(s.tool)?'shapes':s.tool;
@@ -244,13 +256,18 @@ export function installActionBar(shell:ShellControl,api:{
    const layerName=target.querySelector('span')!;
    if(layerName.textContent!==s.target)layerName.textContent=s.target;
    target.title=target.ariaLabel='描画先を変更　'+(s.parent?s.parent+' / ':'')+s.target;
+   const source=[s.ready,s.tool,s.brush].join('/');
+   if(source!==drawingSource){
+     drawingSource=source;
+     for(const id of ['size','brushOpacity'])el(id).dispatchEvent(new Event('studio-reset-values'));
+   }
    const brushName=brush.querySelector('span')!;
    if(brushName.textContent!==s.brush)brushName.textContent=s.brush;
    pick.disabled=effects.disabled=!s.ready;stroke.hidden=!s.stroke;
    effects.ariaPressed=String(s.tool==='adjust');
    const transforming=s.tool==='move'||s.tool==='transform';
    const visible=s.ready&&(s.selected||transforming||!!s.redoArea||tool==='selection');
-   methods.hidden=tool!=='selection'||s.selected;
+   methods.hidden=everything.hidden=tool!=='selection'||s.selected;
    if(!s.selected)extra.hidePopover();
    if(tool!=='smartFill')fillChoices.hidePopover();
    for(const b of extra.querySelectorAll<HTMLButtonElement>('[data-command=shade],[data-command=light],[data-command=pour]'))b.hidden=!s.areaReady;
@@ -259,20 +276,21 @@ export function installActionBar(shell:ShellControl,api:{
    for(const b of fillChoices.querySelectorAll('button'))b.ariaPressed=String(b===mode);
 
    commands.hidden=!s.selected;
-   clear.hidden=!s.selected&&!transforming;
+   clear.hidden=!s.selected&&!transforming&&tool!=='selection';
    redoArea.hidden=s.selected||transforming||!s.redoArea;
    if(!visible){commands.classList.remove('expanded');more.ariaExpanded='false';}
    if(visible&&shelf.hidden)commands.scrollLeft=0;
    shelf.hidden=!visible;
-   clear.disabled=!s.selected&&!transforming;
+   clear.disabled=clear.hidden;
    for(const b of commands.querySelectorAll<HTMLButtonElement>('[data-command=move],[data-command=transform]'))
      b.ariaPressed=String(transforming);
    const endLabel=clear.querySelector('span')!;
    endLabel.textContent=s.selected?'解除':'終了';
-   clear.title=clear.ariaLabel=s.selected?'選択を解除':'変形を終了';
+   clear.title=clear.ariaLabel=s.selected?'選択を解除':transforming?'変形を終了':'選択を終了';
    for(const [name,id] of [['duplicateSelection','c06Duplicate'],['pasteSelection','c06Paste'],['copySelection','c06CopySelection'],['cutSelection','c06CutSelection']] as const)
      (name==='duplicateSelection'?commands:extra).querySelector<HTMLButtonElement>('[data-command="'+name+'"]')!.disabled=(el(id) as HTMLButtonElement).disabled;
    context.hidden=tool==='selection'||transforming;
+   placeSelection();
    if(controls.dataset.action!==tool){
      controls.dataset.action=tool;
      const items=tool==='selection'?[]:barItems[tool]??[];

@@ -221,7 +221,6 @@ body.studio.workspace-sheet:not(.illustro-focus-mode) #app>.drawing-controls{rig
  content:"";display:inline-block;vertical-align:middle;margin-inline-end:6px;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:studio-spin .8s linear infinite
 }
 @media(prefers-reduced-motion:reduce){.studio :is(#ihNewCreate,.studio-busy)::before{animation:none!important}}
-#studioProgress:not([hidden]){position:fixed;pointer-events:none;z-index:100;top:calc(var(--top) + 48px);left:12px;padding:7px 12px;background:var(--a-surface);color:var(--a-text);border:1px solid var(--a-border);font-size:13px}
 .studio .gradient-map-track{position:relative;margin:8px 12px 24px;touch-action:none;cursor:crosshair}
 .studio .gradient-map-track canvas{display:block;width:100%;height:48px}
 .studio .gradient-map-track button{position:absolute;bottom:-14px;padding:0;min-width:22px!important;min-height:24px!important;transform:translateX(-50%);border:2px solid var(--a-surface);outline:1px solid var(--a-border-strong);cursor:grab;touch-action:none}
@@ -545,7 +544,7 @@ body.studio #documentBoxBody[data-active-tool-panel=transform] [data-transform-a
 @media(min-width:1000px) and (min-height:501px){
  body.studio #app #rightDock.open.with-workspace-details{
    --extra:clamp(300px,26vw,360px);
-   width:calc(clamp(312px,var(--detail-dock-width,340px),440px) + var(--extra))!important;max-width:none!important;
+   width:calc(clamp(288px,var(--detail-dock-width,300px),440px) + var(--extra))!important;max-width:none!important;
  }
  body.studio #app #rightDock.with-workspace-details>.workspace-details-pane:not([hidden]){
    flex:0 0 var(--extra);box-sizing:border-box;border-inline-start:1px solid var(--a-border)

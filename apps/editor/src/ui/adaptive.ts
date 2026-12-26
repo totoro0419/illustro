@@ -6,6 +6,21 @@ export function installAdaptive(shell:ShellControl){
  const phone=matchMedia('(max-width: 679px), (max-height: 500px)');
  const rail=document.querySelector<HTMLElement>('.rail')!;
  const dock=get('rightDock'), app=get('app');
+ const shortcuts=dock.querySelector<HTMLElement>('.workspace-tab-scroll')!;
+ shortcuts.prepend(get('workspaceHistory'),get('workspaceReference'));
+ // On a phone, a confirmed preset change should be ready for the next stroke.
+ // A second tap on the active row remains the entry to brush editing.
+ const catalog=get('brushBoxBody').querySelector<HTMLElement>('.brush-catalog')!;
+ catalog.addEventListener('click',e=>{
+   if(!phone.matches||!e.isTrusted)return;
+   const row=(e.target as Element).closest<HTMLButtonElement>('button[data-brush-id]');
+   if(!row||row.ariaPressed==='true')return;
+   const id=row.dataset.brushId;
+   requestAnimationFrame(()=>{
+     if(phone.matches&&dock.dataset.panel==='brushBox'&&!dock.classList.contains('with-workspace-details')&&
+        catalog.querySelector<HTMLElement>('[data-brush-id][aria-pressed=true]')?.dataset.brushId===id)shell.close(false);
+   });
+ },true);
  const bar=document.createElement('nav');
  bar.id='handBar';bar.ariaLabel='描画の基本操作';
  const tools=document.createElement('button');
@@ -45,11 +60,9 @@ export function installAdaptive(shell:ShellControl){
  bar.append(link('undo'),link('redo'),link('switchDrawingTool'),tools);
  app.append(bar);
  // A stroke sample distinguishes the preset list from the active tool.
- const sample=document.createElementNS('http://www.w3.org/2000/svg','svg');
- sample.setAttribute('viewBox','0 0 24 24');sample.setAttribute('aria-hidden','true');
- sample.classList.add('presetSample');
- sample.innerHTML=icon('presets').replace(/^<svg[^>]*>|<\/svg>$/g,'');
- get('studioBrush').append(sample);
+ const brushButton=get('studioBrush');
+ brushButton.insertAdjacentHTML('beforeend',icon('presets'));
+ brushButton.lastElementChild!.classList.add('presetSample');
  const slots=['studioBrush','studioColor','studioLayerTarget'].map(id=>{
    const item=get(id),mark=document.createComment(id);
    item.before(mark);return {item,mark};
@@ -61,7 +74,9 @@ export function installAdaptive(shell:ShellControl){
  close.onclick=()=>shell.close(false);
  dock.prepend(grip,close);
  get('canvasArea').addEventListener('pointerdown',e=>{
-   if(phone.matches&&dock.classList.contains('open')&&(e.target as Element).closest('.surface')){
+   // A sheet leaving after a preset choice is already inert. Do not consume
+   // the first stroke while the close animation is still finishing.
+   if(phone.matches&&!dock.inert&&dock.classList.contains('open')&&(e.target as Element).closest('.surface')){
      shell.close(false);e.preventDefault();e.stopImmediatePropagation();
    }
  },true);
