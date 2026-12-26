@@ -89,7 +89,6 @@ import {installTransformPanel} from './transform/panel';
 import {transformPreviewReplacementOpacity} from './transform/previewReplacement';
 import {installLayoutPanel} from './transform/layoutPanel';
 import {groupTransformPlan,composeGroupAffine,editableGroupTransform} from './transform/groupTransform';
-import {layerEditingStates,layerEditingTargets} from './transform/layerEditingStates';
 import {installImageLinkPanel} from './transform/imageLinkPanel';
 import {chooseLinkedImage,decodeLinkedImage,placedImage,readLinkedFile,rememberImageHandle,forgetImageHandle,nextLinkedImageFileKey} from './assets/linkedImages';
 import type {SnapMark} from './transform/layout';
@@ -114,7 +113,7 @@ import {shellMarkup} from './ui/shell';
 import {icon} from './ui/icons';
 import {sliderSize,syncBrushSize} from './ui/brushSizeControl';
 import {LayerThumbnailList} from './ui/layerThumbnailList';
-import {bindLayerReorder} from './ui/layerReorder';
+import {installLayerPanel} from './layers/panel';
 import {installShellUi} from './ui/shellBehavior';
 import {wetPresets} from './wet/presets';
 import {installBrushCatalogView} from './ui/brushCatalogView';
@@ -139,7 +138,6 @@ import {EditorController,type EditorHistoryChange} from './controller';
 import {BrushSurface} from './brushSurface';
 import {layerBlendNames,openLayerBlendDialog} from './ui/layerBlendDialog';
 import {historyThumbnail} from './ui/artworkHistoryView';
-import {layerListSignature} from './ui/layerListSignature';
 import {drawMaskPreview,paintPixelMask,type MaskStrokePoint} from './layerMaskEditing';
 import {restoreHistoryPixels} from './historyBrush';
 import {canvasViews} from './persistence/canvasViews';
@@ -163,7 +161,7 @@ import {createPortableDocument,openPortableDocument,type PortableOpenResult} fro
 import {convertLegacyStrokeFile,isLegacyStrokeFile,legacySourcePreview} from './persistence/openLegacy';
 import {showMigrationDetails,showExternalSaveConflict} from './ui/workComparison';
 import {newBlankDocument,storeCreationTemplate,resolveDocumentDimensions,type TemplateContent} from './documentSetup';
-import {CoreDocument,validateLayerMask,LAYER_BLEND_MODES,LAYER_COLOR_TAGS,type LayerBlendMode,parseLayerColorTag,validateEditableArtwork,moveEditableArtwork,transformLayerMask,type LayerColorTag,type LayerComp,type LayerGroup,type RevisionId,type LayerMask,type LayerImageLink,type LayerId} from '@illustro/core';
+import {CoreDocument,validateLayerMask,LAYER_BLEND_MODES,validateEditableArtwork,moveEditableArtwork,transformLayerMask,type RevisionId,type LayerMask,type LayerImageLink,type LayerId} from '@illustro/core';
 
 const perfMode=new URLSearchParams(location.search).has('perf')||location.pathname.includes('/qa/perf-canvas/')||location.pathname.includes('/qa/perf-stroke-handoff/')||location.pathname.includes('/qa/perf-undo/')||location.pathname.includes('/qa/perf-mobile4000/')||location.pathname.includes('/qa/perf-thin-stroke4000/');
 const qaPath=location.pathname.replace(/\/+$/,'');
@@ -431,14 +429,6 @@ function matchedBlankWarmup(width:number,height:number,name:string,background:'t
 document.body.dataset.appMode=qaMode?'qa':'production';if(!qaMode){const retry=document.createElement('button');retry.type='button';retry.hidden=true;retry.textContent='保存を再試行';retry.id='retryWorkSave';retry.onclick=()=>{void persistence.retry().then(()=>{byId('status').textContent='アプリ内に保存しました。';updatePersistenceDisplay();}).catch(showStorageError);};const rescue=document.createElement('button');rescue.type='button';rescue.id='rescueWorkSave';rescue.textContent='作品ファイルに救出';rescue.hidden=true;rescue.onclick=()=>{void saveWork(true,true);};byId('saveState').after(retry,rescue);}
 const historyButtons=()=>[byId<HTMLButtonElement>('undo'),byId<HTMLButtonElement>('redo'),byId<HTMLButtonElement>('compactUndo'),byId<HTMLButtonElement>('compactRedo')];
 
-const layerTagNames:Record<LayerColorTag,string>={
-  red:'赤',orange:'オレンジ',yellow:'黄',green:'緑',blue:'青',purple:'紫',
-};
-for(const selectId of ['layerTagFilter','selectedLayerTag']){
-  const field=byId<HTMLSelectElement>(selectId);
-  for(const tag of LAYER_COLOR_TAGS)field.add(new Option(layerTagNames[tag],tag));
-}
-
 function changeLayer(label:string, change:(tx:ReturnType<CoreDocument['begin']>)=>boolean){
   if(!documentReady||!surface)return;
   if(surface.busy||historyPending||geometryBusy){
@@ -463,72 +453,6 @@ function changeLayer(label:string, change:(tx:ReturnType<CoreDocument['begin']>)
   renderLayers();
   updateHistoryButtons();
   updateQa();
-}
-
-// Both the inline list editor and the detailed field use one safe commit path.
-let layerRenameGeneration=0;
-async function renameLayerSafely(id:LayerId,name:string):Promise<boolean>{
-  const artwork=controller.document,request=++layerRenameGeneration;
-  if(!name.trim()||!artwork.root.hasLayer(id)){
-    byId('status').textContent='名前を変更するレイヤーが見つからないか、名前が空です。';
-    return false;
-  }
-  const startAt=performance.now();
-  while(artwork===controller.document&&artwork.root.hasLayer(id)&&
-    (surface?.busy||historyPending||geometryBusy)){
-    if(request!==layerRenameGeneration)return false;
-    if(performance.now()-startAt>8000){
-      byId('status').textContent='レイヤー名をまだ保存できません。描画処理が終わってから再度確定してください。';
-      return false;
-    }
-    byId('status').textContent='描画処理が終わるとレイヤー名を変更します。';
-    await new Promise<void>(resolve=>setTimeout(resolve,50));
-  }
-  if(request!==layerRenameGeneration||artwork!==controller.document||!artwork.root.hasLayer(id))return false;
-  changeLayer('レイヤー名を変更しました。',tx=>tx.renameLayer(id,name));
-  return artwork.root.getLayer(id).name===name;
-}
-
-let layerBatchDocument:CoreDocument|null=null;
-let layerBatchMode=false;
-let layerBatchAnchor:LayerId|null=null;
-const layerBatchIds=new Set<LayerId>();
-const collapsedLayerGroups=new Set<LayerId>();
-
-function selectLayerForBatch(id:LayerId,visibleRows:readonly {id:LayerId}[],extend:boolean){
-  const anchor=visibleRows.findIndex(layer=>layer.id===layerBatchAnchor);
-  const current=visibleRows.findIndex(layer=>layer.id===id);
-  if(extend&&anchor>=0&&current>=0){
-    for(const layer of visibleRows.slice(Math.min(anchor,current),Math.max(anchor,current)+1))layerBatchIds.add(layer.id);
-  }else{
-    if(layerBatchIds.has(id))layerBatchIds.delete(id);
-    else layerBatchIds.add(id);
-    layerBatchAnchor=id;
-  }
-  renderLayers();
-  byId('layerPageList').querySelector<HTMLButtonElement>(`[data-layer-id="${id}"]`)?.focus();
-}
-
-function changeLayerBatch(label:string,apply:(tx:ReturnType<CoreDocument['begin']>,id:LayerId)=>boolean){
-  if(layerBatchDocument!==controller.document)return;
-  changeLayer(label,tx=>{
-    let changed=false;
-    for(const id of layerBatchIds){
-      if(controller.document.root.hasLayer(id))changed=apply(tx,id)||changed;
-    }
-    return changed;
-  });
-}
-
-
-let opacityPreview:{document:CoreDocument;layerId:LayerId;surface:BrushSurface}|null=null;
-let opacityPreviewFrame=0;
-
-function clearLayerOpacityPreview(){
-  cancelAnimationFrame(opacityPreviewFrame);
-  opacityPreviewFrame=0;
-  opacityPreview?.surface.setLayerOpacityPreview();
-  opacityPreview=null;
 }
 
 async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:ReadonlySet<LayerId>){
@@ -607,10 +531,6 @@ async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:Readonl
   }
 }
 
-function visibleLayerIds(){
-  const root=controller.document.root;
-  return new Set(root.rootLayerIds.filter(id=>root.isLayerVisible(id)&&!root.getLayer(id).implicitRaster&&root.getLayer(id).opacity>0));
-}
 
 type MaskEditMode='pixels'|'path'|'points';
 let historyBrush:HistoryBrushSession|null=null;
@@ -833,38 +753,6 @@ async function applyVectorMask(){
   }
 }
 
-async function deleteLayers(ids:ReadonlySet<LayerId>){
-  if(!ids.size)return;
-  changeLayer('レイヤーを削除しました。',tx=>tx.deleteRasterLayers(ids));
-}
-
-function chooseLayerGroupDestination(action:(id:LayerId|null)=>void){
-  const dialog=document.createElement('dialog'),form=document.createElement('form');
-  const label=document.createElement('label'),select=document.createElement('select');
-  const cancel=document.createElement('button'),apply=document.createElement('button');
-  form.method='dialog';
-  label.textContent='移動先 ';
-  select.add(new Option('グループの外（一番上）',''));
-  for(const group of controller.document.root.layerGroups){
-    const depth=controller.document.root.groupsForLayer(group.members[0]!).findIndex(parent=>parent.id===group.id);
-    select.add(new Option('　'.repeat(Math.max(0,depth))+group.name,group.id));
-  }
-  label.append(select);
-  cancel.type='submit';cancel.value='cancel';cancel.textContent='取消';
-  apply.type='submit';apply.value='apply';apply.textContent='移動';
-  form.append(label,cancel,apply);
-  dialog.className='export-dialog';
-  dialog.setAttribute('aria-label','レイヤーの移動先');
-  dialog.append(form);
-  document.body.append(dialog);
-  const artwork=controller.document;
-  dialog.addEventListener('close',()=>{
-    dialog.remove();
-    if(dialog.returnValue==='apply'&&artwork===controller.document)action((select.value||null) as LayerId|null);
-  },{once:true});
-  showEditorDialog(dialog);
-}
-
 let cancelLayerPick:(()=>void)|null=null;
 
 function pickLayerOnCanvas(point?:Point){
@@ -947,134 +835,6 @@ function pickLayerOnCanvas(point?:Point){
   if(point)drawing.pickLayerAt(point);
 }
 
-function groupLayerRow(group:LayerGroup,depth:number){
-  const row=document.createElement('div');
-  row.className='layer-group-row';
-  row.style.marginInlineStart=Math.min(depth,8)*10+'px';
-  let actions:HTMLElement=row;
-  const button=(text:string,label:string,action:()=>void)=>{
-    const control=document.createElement('button');
-    control.type='button';
-    control.textContent=text;
-    control.setAttribute('aria-label',label);
-    control.onclick=action;
-    actions.append(control);
-    return control;
-  };
-  const expanded=!collapsedLayerGroups.has(group.id);
-  row.dataset.groupDrop=group.id;
-  const summary=button(group.name,group.name,()=>{
-    if(expanded)collapsedLayerGroups.add(group.id);
-    else collapsedLayerGroups.delete(group.id);
-    renderLayers();
-    byId('layerPageList').querySelector<HTMLButtonElement>(`[data-group-id="${group.id}"]`)?.focus();
-  });
-  summary.className='layer-folder-toggle';
-  const folderGlyph=document.createElement('span');
-  folderGlyph.innerHTML=icon('open')+icon('down');
-  folderGlyph.className='layer-folder-icons';
-  summary.prepend(folderGlyph);
-  summary.dataset.groupId=group.id;
-  summary.setAttribute('aria-expanded',String(expanded));
-  const visibility=button('',group.name+'の表示を切り替える',()=>{
-    changeLayer('グループの表示を切り替えました。',tx=>tx.updateLayerGroup(group.id,{visible:!group.visible}));
-  });
-  visibility.innerHTML=icon(group.visible?'eye':'eyeOff');
-  visibility.className='layer-visibility';
-  visibility.title=group.visible?'グループを非表示':'グループを表示';
-  const menu=document.createElement('details'),trigger=document.createElement('summary');
-  menu.className='layer-folder-actions';trigger.innerHTML=icon('more');
-  trigger.setAttribute('aria-label',group.name+'の操作');trigger.title=group.name+'の操作';
-  actions=document.createElement('div');menu.append(trigger,actions);row.append(menu);
-  button(group.locked?'ロックを解除':'ロック',group.name+'のロックを切り替える',()=>{
-    changeLayer('グループのロックを切り替えました。',tx=>tx.updateLayerGroup(group.id,{locked:!group.locked}));
-  });
-  button('改名',group.name+'の名前を変更する',async()=>{
-    const name=(await appPrompt('グループ名',group.name))?.trim();
-    if(name&&name!==group.name)changeLayer('グループ名を変更しました。',tx=>tx.updateLayerGroup(group.id,{name}));
-  });
-  button('合成範囲',group.name+'の合成範囲を見比べる',()=>editGroupStructure(group));
-  button('上へ',group.name+'を一段上へ移動する',()=>{
-    changeLayer('グループを上へ移動しました。',tx=>tx.moveLayerGroup(group.id,1));
-  });
-  button('下へ',group.name+'を一段下へ移動する',()=>{
-    changeLayer('グループを下へ移動しました。',tx=>tx.moveLayerGroup(group.id,-1));
-  });
-  button('移動先',group.name+'の移動先を指定する',()=>{
-    chooseLayerGroupDestination(destination=>changeLayer('グループを移動しました。',tx=>tx.moveGroupIntoGroup(group.id,destination)));
-  });
-  button('解除',group.name+'をグループ解除する',()=>{
-    changeLayer('グループを解除しました。',tx=>tx.dissolveLayerGroup(group.id));
-  });
-  return row;
-}
-
-let groupStructurePreview:HTMLDialogElement|null=null;
-
-function editGroupStructure(group:LayerGroup){
-  const drawing=surface,artwork=controller.document,head=artwork.head;
-  if(!drawing||drawing.busy||geometryBusy||historyPending)return;
-  groupStructurePreview?.close('cancel');
-  const dialog=document.createElement('dialog'),body=document.createElement('form');
-  dialog.className='layer-blend-dialog';dialog.setAttribute('aria-label','グループ構造を見比べる');
-  const title=document.createElement('strong');title.textContent=group.name+'の合成範囲';
-  body.method='dialog';
-  const mode=document.createElement('select');
-  mode.add(new Option('下のレイヤーまで合成する','pass-through'));mode.add(new Option('グループの中で合成する','isolated'));
-  mode.value=group.compositing??'pass-through';
-  const choose=document.createElement('label');choose.append('合成する範囲',mode);
-  const detail=document.createElement('output');detail.setAttribute('role','status');
-  const stages=document.createElement('details'),stageName=document.createElement('summary');
-  stageName.textContent='変化が出るレイヤーと処理の順番';stages.append(stageName);
-  const rows=document.createElement('ul');
-  for(const id of group.members){
-    const layer=artwork.root.getLayer(id),clip=artwork.root.clippingSource(id);
-    const sequence=[
-      layer.deformation?'保持した変形を適用':'元の絵',
-      ...(layer.blend?.effect?.enabled?['効果用マスクで色を調整']:[]),
-      ...(layer.vectorMask?.enabled?['レイヤーマスク']:[]),
-      ...(clip?['「'+clip.name+'」でクリップ']:[]),
-      layer.blend?.tone?'色の範囲に応じて合成':'合成'
-    ];
-    const row=document.createElement('li');
-    row.textContent=layer.name+'  '+sequence.join(' → ');
-    rows.append(row);
-  }
-  stages.append(rows);
-  const compare=document.createElement('button');compare.type='button';
-  const cancel=document.createElement('button');cancel.type='submit';cancel.value='cancel';cancel.textContent='取り消す';
-  const apply=document.createElement('button');apply.type='submit';apply.value='apply';apply.textContent='構造を確定';
-  let before=false;
-  const reflect=()=>{
-    drawing.setIsolationPreview(before?null:{id:group.id,isolated:mode.value==='isolated'});
-    compare.textContent=before?'変更後を見る':'変更前を見る';
-    compare.setAttribute('aria-pressed',String(before));
-    const count=group.members.filter(id=>{
-      const blend=artwork.root.getLayer(id).blend;
-      return blend&&(blend.mode!=='normal'||blend.tone?.source==='backdrop');
-    }).length;
-    detail.textContent=(before?'変更前。':'変更後の仮表示。')+
-      (count?count+'枚で下の色との混ざり方が変わる可能性があります。':'現在の処理順で、元のレイヤーと関連を保持します。');
-    apply.disabled=mode.value===(group.compositing??'pass-through');
-  };
-  compare.onclick=()=>{before=!before;reflect();};
-  mode.onchange=()=>{before=false;reflect();};
-  const actions=document.createElement('menu');actions.append(compare,cancel,apply);
-  body.append(title,choose,detail,stages,actions);dialog.append(body);document.body.append(dialog);
-  groupStructurePreview=dialog;
-  dialog.addEventListener('close',()=>{
-    if(groupStructurePreview===dialog)groupStructurePreview=null;
-    if(surface===drawing)drawing.setIsolationPreview(null);dialog.remove();
-    if(dialog.returnValue!=='apply')return;
-    if(controller.document!==artwork||artwork.head!==head||surface!==drawing){
-      byId('status').textContent='作品が変更されたため構造を確定できませんでした。開き直してください。';return;
-    }
-    changeLayer('グループの合成範囲を変更しました。',tx=>tx.updateLayerGroup(group.id,{
-      compositing:mode.value==='isolated'?'isolated':'pass-through'
-    }));
-  },{once:true});
-  shellUi.setLayerPage(false);showEditorDialog(dialog,false);reflect();mode.focus();
-}
 let activeBlend:{dialog:HTMLDialogElement;drawing:BrushSurface;id:LayerId}|null=null;
 function editLayerBlend(){
   const drawing=surface,artwork=controller.document,layer=controller.selectedLayer;
@@ -1143,55 +903,6 @@ function editLayerBlend(){
   activeBlend={dialog,drawing,id:layer.id};
 }
 
-let layerCompComparison:{surface:BrushSurface;id:LayerId}|null=null;
-
-function selectedLayerComp(){
-  const id=byId<HTMLSelectElement>('layerCompList').value;
-  return controller.document.root.layerComps.find(comp=>comp.id===id);
-}
-function stopLayerCompComparison(){
-  layerCompComparison?.surface.setLayerCompPreview(null);
-  layerCompComparison=null;
-}
-function renderLayerComps(){
-  const list=byId<HTMLSelectElement>('layerCompList'),previous=list.value,root=controller.document.root;
-  const comps=root.layerComps;
-  list.replaceChildren(...comps.map(comp=>new Option(comp.name,comp.id)));
-  if(comps.some(comp=>comp.id===previous))list.value=previous;
-  const comp=selectedLayerComp();
-  if(layerCompComparison&&(layerCompComparison.surface!==surface||layerCompComparison.id!==comp?.id))stopLayerCompComparison();
-  for(const id of ['layerCompCompare','layerCompApply','layerCompUpdate','layerCompDelete']){
-    byId<HTMLButtonElement>(id).disabled=!documentReady||!comp;
-  }
-  byId<HTMLButtonElement>('layerCompSave').disabled=!documentReady;
-  const compare=byId<HTMLButtonElement>('layerCompCompare');
-  compare.setAttribute('aria-pressed',String(!!layerCompComparison));
-  compare.textContent=layerCompComparison?'比較を終了':'比較';
-  const saved=new Set(comp?.layers.map(layer=>layer.id));
-  const deleted=comp?.layers.filter(layer=>!root.hasLayer(layer.id)).length??0;
-  const added=comp?root.rootLayerIds.filter(id=>!saved.has(id)).length:0;
-  const attributes=comp?[comp.saveVisibility?'表示':'',comp.saveOpacity?'不透明度':'',comp.saveBlend?'合成モード':''].filter(Boolean).join('・'):'';
-  byId('layerCompStatus').textContent=comp
-    ?attributes+(deleted||added?'。削除済み '+deleted+'枚、追加 '+added+'枚は適用対象外。':'')
-    :'保存した表示案はありません。';
-}
-function saveLayerComp(comp?:LayerComp){
-  const name=byId<HTMLInputElement>('layerCompName').value.trim();
-  const visibility=byId<HTMLInputElement>('layerCompVisibility').checked;
-  const opacity=byId<HTMLInputElement>('layerCompOpacity').checked;
-  const blend=byId<HTMLInputElement>('layerCompBlend').checked;
-  stopLayerCompComparison();
-  changeLayer(comp?'表示案を更新しました。':'表示案を保存しました。',tx=>tx.saveLayerComp(name||comp?.name||'',visibility,opacity,comp?.id,blend));
-}
-function loadLayerCompFields(){
-  const comp=selectedLayerComp();
-  const name=byId<HTMLInputElement>('layerCompName');
-  name.value=comp?.name??'';
-  byId<HTMLInputElement>('layerCompVisibility').checked=comp?.saveVisibility??true;
-  byId<HTMLInputElement>('layerCompOpacity').checked=comp?.saveOpacity??true;
-  byId<HTMLInputElement>('layerCompBlend').checked=comp?!!comp.saveBlend:true;
-}
-
 const thumbnails=new LayerThumbnailList([byId('layerPageList'),byId('layerList')]);
 function scheduleLayerDrawingThumbnail(){
   const drawing=surface,artwork=controller.document;
@@ -1210,429 +921,49 @@ function scheduleLayerDrawingThumbnail(){
   }:null);
 }
 
-let previousLayerListKey:string|null=null;
-let previousLayerListDocument:CoreDocument|null=null;
-const renderLayers=()=>{
+const layerPanel=installLayerPanel({
+  app,get controller(){return controller;},get surface(){return surface;},
+  get documentReady(){return documentReady;},get busy(){return historyPending||geometryBusy;},
+  get shellUi(){return shellUi;},changeLayer,renderLayers,selectCanvasTool,showStorageError,
+  createLayerFromPixels,openBatchTransform,
+  selectLayer(id){
+    const root=controller.document.root,layer=root.getLayer(id);
+    if(layer.baseColor==='white'&&layer.visible&&!layer.locked){
+      void materializeAndSelectWhiteLayer(id).catch(showStorageError);
+      return;
+    }
+    try{
+      controller.selectLayer(id);
+      if(!qaMode)void persistence.selectWorkLayer(id).catch(showStorageError);
+      renderLayers();
+      byId('status').textContent=layer.name+(root.isLayerContentLocked(id)?'を選びました。内容はロック中です。':
+        root.isLayerVisible(id)?'を選びました。':'を選びました。描くにはレイヤーを表示してください。');
+      updateHistoryButtons();updateQa();
+    }catch{byId('status').textContent='そのレイヤーを選択できませんでした。';}
+  },
+});
+const {layerBatchIds,stopLayerCompComparison,applyLayerBlend}=layerPanel;
+
+function renderLayers(){
   if((activeCanvasTool==='transform'||activeCanvasTool==='move')&&transformPanel?.checkTarget())resumeSelection();
   if(wetResult&&!reuseWet(controller.document,controller.selectedLayer.id))wetResult=null;
   fillPanel?.refresh();imageLinkPanel?.refresh();rulerPanel?.refresh();
   if(surface)surface.setArtworkGuides(controller.document.root.artworkGuides);
   syncHistoryBrush();
-  renderLayerComps();
+  layerPanel.renderLayerComps();
   updateVectorMaskControls();
-  const root=controller.document.root;
-  const rows=[...controller.layers].reverse().filter(layer=>!layer.implicitRaster);
-  const selectedLayer=controller.selectedLayer,selectedName=selectedLayer.implicitRaster?'最初の一筆で描画レイヤーを作成':selectedLayer.name;
-  const hasLayer=documentReady&&!selectedLayer.implicitRaster;
-  if(layerBatchDocument!==controller.document){
-    layerBatchDocument=controller.document;
-    layerBatchMode=false;
-    layerBatchAnchor=null;
-    layerBatchIds.clear();
-    collapsedLayerGroups.clear();
-  }
-  for(const id of layerBatchIds){
-    if(!controller.document.root.hasLayer(id))layerBatchIds.delete(id);
-  }
-  const soloButton=byId<HTMLButtonElement>('layerSoloToggle'),inspected=surface?.inspectedLayer;
-  soloButton.disabled=!hasLayer;
-  soloButton.setAttribute('aria-pressed',String(!!inspected));
-  soloButton.textContent=inspected?'単独表示を解除':'選択レイヤーだけ表示';
-  byId('layerSoloStatus').textContent=inspected?inspected.name+'を単独表示中':'';
-  const batchButton=byId<HTMLButtonElement>('layerBatchToggle');
-  batchButton.disabled=!hasLayer;
-  batchButton.setAttribute('aria-pressed',String(layerBatchMode));
-  byId('layerBatchActions').hidden=!layerBatchMode;
-  byId('layerBatchCount').textContent=layerBatchIds.size+'枚を選択';
-  const moveBatchButton=document.getElementById('batchTransform') as HTMLButtonElement|null;
-  if(moveBatchButton){
-    moveBatchButton.disabled=layerBatchIds.size<2;
-    moveBatchButton.textContent=layerBatchIds.size+'枚を移動・変形';
-  }
-  byId('layerBatchCount').hidden=!layerBatchMode;
-  const clipControl=byId<HTMLButtonElement>('layerClipping'),clip=root.clippingSource(selectedLayer.id);
-  clipControl.textContent=selectedLayer.clipSourceId?'クリッピングを解除':'下の絵でクリップ';
-  clipControl.setAttribute('aria-pressed',String(!!selectedLayer.clipSourceId));
-  clipControl.disabled=!documentReady||root.isLayerLocked(selectedLayer.id)||(!selectedLayer.clipSourceId&&!root.availableClippingSource(selectedLayer.id));
-  byId('layerClippingStatus').textContent=clip?'クリップ元 '+clip.name:selectedLayer.clipSourceId?'クリッピング元が見つかりません。':'';
-  const alphaLock=byId<HTMLButtonElement>('layerAlphaLock');
-  alphaLock.disabled=!hasLayer||selectedLayer.baseColor==='white';
-  alphaLock.textContent=selectedLayer.alphaLocked?'不透明度ロックを解除':'不透明度をロック';
-  alphaLock.setAttribute('aria-pressed',String(!!selectedLayer.alphaLocked));
-  const fullLock=byId<HTMLButtonElement>('layerFullLock');
-  fullLock.disabled=!hasLayer;
-  fullLock.textContent=selectedLayer.locked?'レイヤー全体のロックを解除':'レイヤー全体をロック';
-  fullLock.setAttribute('aria-pressed',String(selectedLayer.locked));
-  const contentLock=byId<HTMLButtonElement>('layerContentLock');
-  contentLock.disabled=!hasLayer||root.isLayerLocked(selectedLayer.id);
-  contentLock.textContent=selectedLayer.contentLocked?'内容のロックを解除':'内容をロック';
-  contentLock.setAttribute('aria-pressed',String(!!selectedLayer.contentLocked));
-  const positionLock=byId<HTMLButtonElement>('layerPositionLock');
-  positionLock.disabled=!hasLayer;
-  positionLock.textContent=selectedLayer.positionLocked?'位置ロックを解除':'位置をロック';
-  positionLock.setAttribute('aria-pressed',String(!!selectedLayer.positionLocked));
-  byId<HTMLButtonElement>('pickLayerOnCanvas').disabled=!rows.length||!documentReady;
-  byId<HTMLButtonElement>('duplicateLayer').disabled=!hasLayer;
-  byId<HTMLButtonElement>('flattenLayerCopy').disabled=!documentReady||!visibleLayerIds().size;
-  byId<HTMLButtonElement>('mergeVisibleLayers').disabled=!documentReady||visibleLayerIds().size<2;
-  byId<HTMLButtonElement>('mergeLayerDown').disabled=!documentReady||!rows[rows.indexOf(selectedLayer)+1];
-  byId<HTMLButtonElement>('layerBatchMerge').disabled=!documentReady||layerBatchIds.size<2;
-  byId<HTMLButtonElement>('deleteLayer').disabled=!documentReady||root.isLayerLocked(selectedLayer.id)||!rows.some(layer=>layer.id!==selectedLayer.id&&layer.baseColor!=='white');
-  byId<HTMLButtonElement>('layerBatchDelete').disabled=!documentReady||!layerBatchIds.size||[...layerBatchIds].some(id=>root.isLayerLocked(id))||!rows.some(layer=>!layerBatchIds.has(layer.id)&&layer.baseColor!=='white');
-  byId<HTMLButtonElement>('layerGroupSelected').disabled=!hasLayer||selectedLayer.baseColor==='white';
-  byId<HTMLButtonElement>('layerBatchGroup').disabled=!documentReady||!layerBatchIds.size;
-  byId<HTMLButtonElement>('layerBatchDestination').disabled=!documentReady||!layerBatchIds.size||!root.layerGroups.length;
-  byId<HTMLButtonElement>('layerDestination').disabled=!documentReady||!root.layerGroups.length||root.isLayerPositionLocked(selectedLayer.id)||selectedLayer.baseColor==='white';
-  for(const id of ['layerBatchShow','layerBatchHide','layerBatchLock','layerBatchUnlock']){
-    byId<HTMLButtonElement>(id).disabled=!documentReady||!layerBatchIds.size;
-  }
-  const query=byId<HTMLInputElement>('layerSearch').value.trim().toLocaleLowerCase();
-  const tagFilter=byId<HTMLSelectElement>('layerTagFilter').value;
-  const kindFilter=byId<HTMLSelectElement>('layerKindFilter').value;
-  const filtering=!!(query||tagFilter||kindFilter);
-  const matches=(layer:typeof selectedLayer)=>
-    (!tagFilter||(layer.colorTag??'none')===tagFilter)&&
-    (!kindFilter||kindFilter===(layer.baseColor==='white'?'background':layer.kind))&&layer.name.toLocaleLowerCase().includes(query);
-  if(filtering){
-    const hidden=!matches(selectedLayer);
-    if(hidden){
-      byId<HTMLButtonElement>('deleteLayer').disabled=true;
-      byId<HTMLButtonElement>('duplicateLayer').disabled=true;
-    }
-    if(hidden||(!clip&&root.availableClippingSource(selectedLayer.id)&&!matches(root.availableClippingSource(selectedLayer.id)!)))clipControl.disabled=true;
-  }
-  const tagField=byId<HTMLSelectElement>('selectedLayerTag');
-  byId<HTMLInputElement>('excludeInk').checked=!!selectedLayer.fillInk?.excluded;
-  byId<HTMLInputElement>('excludeInk').disabled=!hasLayer;
-  tagField.value=selectedLayer.colorTag??'';
-  tagField.disabled=!hasLayer;
-  clearLayerOpacityPreview();
-  const opacity=byId<HTMLInputElement>('layerOpacity');
-  opacity.value=String(Math.round(selectedLayer.opacity*100));
-  opacity.disabled=!hasLayer;
-  byId('layerOpacityValue').textContent=opacity.value+'%';
-  const nameField=byId<HTMLInputElement>('selectedLayerName');
-  // Keep the original edit target while focus remains in the input.
-  // Switching selected layers must not silently redirect a pending rename.
-  if(document.activeElement!==nameField){
-    nameField.value=selectedName;
-    nameField.dataset.layerId=selectedLayer.id;
-  }
-  nameField.disabled=!hasLayer;
-  const selectedIndex=rows.findIndex(layer=>layer.id===selectedLayer.id);
-  const sameParent=(a:LayerId,b:LayerId)=>root.groupsForLayer(a).at(-1)?.id===root.groupsForLayer(b).at(-1)?.id;
-  const blendChoice=byId<HTMLSelectElement>('layerBlendChoice');
-  const blendButton=byId<HTMLButtonElement>('layerBlendMode');
-  blendButton.disabled=!hasLayer||selectedLayer.baseColor==='white';
-  const blendName=layerBlendNames[selectedLayer.blend?.mode??'normal'];
-  blendChoice.disabled=blendButton.disabled||root.isLayerLocked(selectedLayer.id);
-  blendChoice.value=selectedLayer.blend?.mode??'normal';
-  blendButton.setAttribute('aria-label','合成モード '+blendName);
-  blendButton.textContent=blendName;blendButton.disabled=blendChoice.disabled;
-  if(activeBlend?.dialog.open&&(!documentReady||activeBlend.drawing!==surface||activeBlend.id!==selectedLayer.id))activeBlend.dialog.close('cancel');
-  const canMove=hasLayer&&!layerBatchMode&&!filtering&&!root.isLayerPositionLocked(selectedLayer.id)&&selectedLayer.baseColor!=='white';
-  for(const direction of [-1,1] as const){
-    const id=direction===1?'layerBatchUp':'layerBatchDown';
-    const selected=rows.filter(layer=>layerBatchIds.has(layer.id));
-    const movable=selected.length>0&&selected.every(layer=>!root.isLayerPositionLocked(layer.id)&&layer.baseColor!=='white');
-    const hasRoom=rows.some((layer,index)=>{
-      const adjacent=rows[index-direction];
-      return layerBatchIds.has(layer.id)&&adjacent&&!layerBatchIds.has(adjacent.id)&&adjacent.baseColor!=='white'&&sameParent(layer.id,adjacent.id);
-    });
-    byId<HTMLButtonElement>(id).disabled=!documentReady||filtering||!movable||!hasRoom;
-  }
-  const previous=rows[selectedIndex-1],next=rows[selectedIndex+1];
-  byId<HTMLButtonElement>('moveLayerUp').disabled=!canMove||!previous||previous.baseColor==='white'||!sameParent(selectedLayer.id,previous.id);
-  byId<HTMLButtonElement>('moveLayerDown').disabled=!canMove||!next||next.baseColor==='white'||!sameParent(selectedLayer.id,next.id);
-  const nextLayerListKey=layerListSignature({
-    documentId:root.documentId,
-    selectedId:selectedLayer.id,documentReady,
-    batchMode:layerBatchMode,batchIds:[...layerBatchIds].sort(),
-    collapsedGroups:[...collapsedLayerGroups].sort(),
-    query,tagFilter,kindFilter,
-    groups:root.layerGroups.map(group=>[group.id,group.name,group.members,group.visible,group.locked,group.compositing]),
-    rows:rows.map(layer=>[
-      layer.id,layer.name,layer.kind,layer.baseColor,layer.visible,layer.locked,
-      layer.contentLocked,layer.positionLocked,layer.alphaLocked,layer.colorTag,
-      layer.opacity,layer.vectorMask?.enabled,layer.vectorMask?.shape,layer.vectorMask?.linked,
-      layer.deformation?.enabled,layer.deformation?.mode,!!layer.blend?.effect,
-      layer.imageLink?.kind,layer.imageLink?.kind==='linked'?layer.imageLink.fileKey:undefined,
-      layer.imageLink?.kind==='instance'?layer.imageLink.sourceId:undefined,layer.imageLink?.digest,
-      layer.blend?.mode,layer.clipSourceId,
-      root.isLayerVisible(layer.id),root.isLayerLocked(layer.id),
-      root.isLayerContentLocked(layer.id),root.isLayerPositionLocked(layer.id),
-      root.groupsForLayer(layer.id).map(group=>group.id),
-    ]),
-  });
-  // Ink-only revisions keep the same layer metadata; avoid allocating hundreds
-  // of buttons and destroying touch/focus state after every completed brush stroke.
-  if(previousLayerListDocument!==controller.document||previousLayerListKey!==nextLayerListKey){
-    previousLayerListDocument=controller.document;previousLayerListKey=nextLayerListKey;
-  for(const id of ['layerList','layerPageList']){
-    const list=byId<HTMLDivElement>(id);
-    const focused=document.activeElement;
-    const focusedRow=focused instanceof HTMLButtonElement&&list.contains(focused)?focused.dataset.layerId:null;
-    const matching=id==='layerPageList'?rows.filter(matches):rows;
-    if(id==='layerPageList'){
-      byId('layerPageSelected').textContent=selectedName+(matching.includes(selectedLayer)?'':'（絞り込みで一覧に表示されていません）');
-    }
-    const seenGroups=new Set<LayerId>();
-    const entries:HTMLElement[]=[];
-    if(id==='layerPageList'&&kindFilter==='group'){
-      for(const layer of rows){
-        if(tagFilter&&(layer.colorTag??'none')!==tagFilter)continue;
-        for(const [depth,group] of root.groupsForLayer(layer.id).entries()){
-          if(seenGroups.has(group.id)||!group.name.toLocaleLowerCase().includes(query))continue;
-          seenGroups.add(group.id);entries.push(groupLayerRow(group,depth));
-        }
-      }
-    }
-    for(const layer of matching){
-      const groups=root.groupsForLayer(layer.id);
-      if(id==='layerPageList'){
-        for(const [depth,group] of groups.entries()){
-          if(!seenGroups.has(group.id)){
-            entries.push(groupLayerRow(group,depth));
-            seenGroups.add(group.id);
-          }
-          if(!filtering&&collapsedLayerGroups.has(group.id))break;
-        }
-        if(!filtering&&groups.some(group=>collapsedLayerGroups.has(group.id)))continue;
-      }
-      const selected=layer.id===controller.selectedLayerId,row=document.createElement('button'),name=document.createElement('span'),state=document.createElement('span');
-      const batchRow=id==='layerPageList'&&layerBatchMode;
-      const batchSelected=batchRow&&layerBatchIds.has(layer.id);
-      const effectiveLocked=root.isLayerLocked(layer.id),effectiveVisible=root.isLayerVisible(layer.id);
-      row.type='button';row.className='layer-row';row.dataset.layerId=layer.id;
-      row.setAttribute('aria-pressed',String(batchRow?batchSelected:selected));row.setAttribute('aria-label',layer.name+(batchRow?(batchSelected?'、まとめて操作する対象':''):(selected?'、選択中':'')));
-      name.className='layer-name';name.textContent=layer.name;
-      if(layer.colorTag){
-        row.dataset.colorTag=layer.colorTag;
-        row.setAttribute('aria-label',(row.getAttribute('aria-label')??layer.name)+'、'+layerTagNames[layer.colorTag]+'タグ');
-      }
-      state.className='layer-state';state.textContent=[batchSelected?'操作対象':'',selected?'描画先':'',effectiveLocked?'全体ロック中':'',layer.contentLocked?'内容ロック中':'',layer.positionLocked?'位置ロック中':'',layer.alphaLocked?'不透明度ロック中':'',...layerEditingStates(layer),layer.blend?.effect?'色の効果':'',layer.clipSourceId?(root.clippingSource(layer.id)?'クリップ中':'クリップ元なし'):'',effectiveVisible?'':'非表示'].filter(Boolean).join('・');
-      const thumb=document.createElement('span'),preview=document.createElement('canvas');
-      thumb.className='layer-preview';
-      preview.width=preview.height=96;
-      preview.dataset.thumbnailLayer=layer.id;
-      const location=document.createElement('span');location.className='layer-preview-position';location.hidden=true;
-      location.append(document.createElement('i'));thumb.append(preview,location);
-      if(layer.vectorMask){
-        const mask=document.createElement('canvas');mask.width=mask.height=48;mask.className='layer-mask-mini';
-        drawMaskPreview(mask,layer.vectorMask,root.width,root.height,'grayscale');
-        thumb.append(mask);
-        state.textContent+=(state.textContent?'・':'')+(layer.vectorMask.enabled?'マスク有効':'マスク停止');
-      }
-      thumb.setAttribute('aria-hidden','true');
-      const description=document.createElement('span');description.className='layer-description';description.append(name);
-      if(effectiveLocked||layer.contentLocked||layer.positionLocked||layer.alphaLocked){
-        const locked=document.createElement('span');locked.className='layer-lock-indicator';locked.innerHTML=icon('lock');description.append(locked);
-      }
-      const rename=document.createElement('button');
-      rename.type='button';rename.className='layer-inline-name';rename.append(description);
-      rename.title=layer.name+'の名前を変更';
-      rename.disabled=!documentReady||(selected&&(layer.baseColor==='white'||effectiveLocked));
-      rename.onclick=()=>{
-        if(batchRow){row.click();return;}
-        if(!selected){row.click();return;}
-        const liveList=byId(id),liveRow=liveList.querySelector<HTMLButtonElement>(`[data-layer-id="${layer.id}"]`);
-        const liveButton=liveRow?.parentElement?.querySelector<HTMLButtonElement>('.layer-inline-name');
-        if(!liveButton||liveButton.disabled)return;
-        const field=document.createElement('input');
-        field.type='text';field.className='layer-inline-name';field.value=layer.name;field.maxLength=4096;
-        field.setAttribute('aria-label','レイヤー名');
-        let done=false;
-        const finish=(save:boolean)=>{
-          if(done)return;done=true;
-          const value=field.value.trim();
-          field.replaceWith(liveButton);
-          if(save&&value&&value!==layer.name)
-            void renameLayerSafely(layer.id,value);
-        };
-        field.onkeydown=event=>{
-          if(event.key!=='Enter'&&event.key!=='Escape')return;
-          event.preventDefault();event.stopPropagation();finish(event.key==='Enter');
-          liveList.querySelector(`[data-layer-id="${layer.id}"]`)?.parentElement?.querySelector<HTMLButtonElement>('.layer-inline-name')?.focus();
-        };
-        field.onblur=()=>finish(true);
-        liveButton.replaceWith(field);field.focus();field.select();
-      };
-      if(batchRow)rename.disabled=false;
-      row.append(thumb);
-      if(state.textContent){
-        row.title=state.textContent;
-        row.setAttribute('aria-label',(row.getAttribute('aria-label')??layer.name)+'、'+state.textContent.replaceAll('・','、'));
-      }
-      row.onclick=async event=>{
-        if(surface?.paintPending){
-          const drawing=surface;
-          try{await drawing.settlePaint();}catch(error){showStorageError(error);return;}
-          if(surface!==drawing||!controller.document.root.hasLayer(layer.id))return;
-        }
-        if(batchRow){
-          selectLayerForBatch(layer.id,matching,event.shiftKey);
-          return;
-        }
-        if(layer.baseColor==='white'&&layer.visible&&!layer.locked){
-          void materializeAndSelectWhiteLayer(layer.id).catch(showStorageError);
-          return;
-        }
-        try{controller.selectLayer(layer.id);if(!qaMode)void persistence.selectWorkLayer(layer.id).catch(showStorageError);renderLayers();byId('status').textContent=layer.name+(root.isLayerContentLocked(layer.id)?'を選びました。内容はロック中です。':effectiveVisible?'を選びました。':'を選びました。描くにはレイヤーを表示してください。');updateHistoryButtons();updateQa();}
-        catch{byId('status').textContent='そのレイヤーを選択できませんでした。';}
-      };
-      const entry=document.createElement('div');
-      entry.className='layer-entry';
-      entry.dataset.clipSource=layer.clipSourceId??'';
-      if(id==='layerPageList'&&groups.length)entry.style.marginInlineStart=Math.min(groups.length,8)*10+'px';
-      entry.dataset.layerDrop=layer.id;
-      const grip=document.createElement('button');
-      grip.type='button';grip.className='layer-grip';grip.innerHTML=icon('grip');
-      grip.setAttribute('aria-label',layer.name+'の順番を変更');grip.title='ドラッグ、または上下の矢印キーで移動';
-      grip.disabled=!documentReady||layerBatchMode||filtering||layer.baseColor==='white'||root.isLayerPositionLocked(layer.id);
-      if(!grip.disabled)bindLayerReorder(grip,list,entry,target=>{
-        if(target.dataset.groupDrop){
-          const group=root.layerGroups.find(group=>group.id===target.dataset.groupDrop);
-          return !!group&&!group.members.includes(layer.id)&&!group.locked;
-        }
-        const id=target.dataset.layerDrop as LayerId;
-        return root.hasLayer(id)&&root.getLayer(id).baseColor!=='white'&&sameParent(layer.id,id);
-      },target=>{
-        if(target.dataset.groupDrop){
-          const groupId=target.dataset.groupDrop as LayerId;
-          changeLayer('レイヤーをグループに移動しました。',tx=>tx.moveLayersIntoGroup(new Set([layer.id]),groupId));
-        }else{
-          const index=root.rootLayerIds.indexOf(target.dataset.layerDrop as LayerId);
-          changeLayer('レイヤーの順番を変更しました。',tx=>tx.moveRasterLayerTo(layer.id,index));
-        }
-      },direction=>{
-        const neighbor=rows[rows.indexOf(layer)-direction];
-        if(!neighbor||neighbor.baseColor==='white'||!sameParent(layer.id,neighbor.id))return;
-        changeLayer('レイヤーの順番を変更しました。',tx=>tx.moveRasterLayer(layer.id,direction));
-        list.querySelector<HTMLButtonElement>(`[data-layer-drop="${layer.id}"] .layer-grip`)?.focus();
-      });
-      const visibility=document.createElement('button'),lock=document.createElement('button');
-      visibility.type=lock.type='button';
-      visibility.innerHTML=icon(effectiveVisible?'eye':'eyeOff');
-      visibility.title=layer.visible?'非表示にする':'表示する';
-      lock.innerHTML=icon('lock');lock.setAttribute('aria-pressed',String(Boolean(layer.locked)));
-      lock.title=layer.locked?'ロックを解除':'ロック';
-      lock.disabled=!documentReady||layer.baseColor==='white';
-      visibility.setAttribute('aria-label',layer.name+(layer.visible?'を非表示にする':'を表示する'));
-      lock.setAttribute('aria-label',layer.name+(layer.locked?'のロックを解除する':'をロックする'));
-      visibility.onclick=()=>{
-        changeLayer(layer.visible?'レイヤーを非表示にしました。':'レイヤーを表示しました。',tx=>tx.setLayerVisibility(layer.id,!layer.visible));
-        list.querySelector<HTMLButtonElement>(`[data-layer-id="${layer.id}"]`)?.parentElement?.querySelector<HTMLButtonElement>('.layer-visibility')?.focus();
-      };
-      lock.onclick=()=>{
-        changeLayer(layer.locked?'レイヤーのロックを解除しました。':'レイヤーをロックしました。',tx=>tx.setLayerLocked(layer.id,!layer.locked));
-        list.querySelector<HTMLButtonElement>(`[data-layer-id="${layer.id}"]`)?.parentElement?.querySelector<HTMLButtonElement>('.layer-lock')?.focus();
-      };
-      visibility.className='layer-visibility';
-      lock.className='layer-lock';lock.hidden=!layer.locked;
-      const clipButton=document.createElement('button');clipButton.type='button';clipButton.className='layer-row-clip';
-      const clipSource=root.clippingSource(layer.id),potential=root.availableClippingSource(layer.id);
-      clipButton.hidden=true;clipButton.innerHTML=icon('clip');clipButton.setAttribute('aria-pressed',String(!!layer.clipSourceId));
-      clipButton.disabled=!documentReady||batchRow||effectiveLocked||layer.baseColor==='white'||(!layer.clipSourceId&&!potential);
-      clipButton.title=layer.clipSourceId?(clipSource?'クリップ元：'+clipSource.name+'（解除）':'クリップ元なし（解除）'):'下の絵にクリップ';
-      clipButton.ariaLabel=layer.name+'：'+clipButton.title;
-      clipButton.onclick=()=>changeLayer(layer.clipSourceId?'クリッピングを解除しました。':'クリッピングを設定しました。',tx=>tx.setLayerClipping(layer.id,!layer.clipSourceId));
-      if(layer.clipSourceId){entry.classList.add('layer-clipped');if(!clipSource)entry.classList.add('layer-clip-missing');}
-      const stateIcons=document.createElement('span');stateIcons.className='layer-state-icons';
-      for(const item of layerEditingTargets(layer)){
-        const mark=document.createElement('span');mark.innerHTML=icon(item.kind==='transform'?'transform':item.kind==='mask'?'mask':'reference');mark.title=item.label;stateIcons.append(mark);
-      }
-      if(layer.blend?.effect){const mark=document.createElement('span');mark.innerHTML=icon('effects');mark.title='色の効果';stateIcons.append(mark);}
-      if(stateIcons.childElementCount&&(!selected||batchRow))description.append(stateIcons);
-      const editingTargets=id==='layerPageList'&&selected&&!layerBatchMode?layerEditingTargets(layer):[];
-      const editable=id==='layerPageList'&&selected&&!layerBatchMode&&!root.isLayerContentLocked(layer.id)?layer.editable:null;
-      if(editingTargets.length||editable){
-        const shortcuts=document.createElement('div');shortcuts.className='layer-edit-shortcuts';
-        const buttons=editingTargets.map(item=>{
-          const edit=document.createElement('button');
-          edit.type='button';edit.className='layer-edit-shortcut';edit.innerHTML=icon(item.kind==='transform'?'transform':item.kind==='mask'?'mask':'reference');edit.title=item.label;
-          edit.setAttribute('aria-label',layer.name+'の'+item.label+'設定を開く');
-          edit.onclick=()=>{
-            // Reuse the normal layer selection first. In batch mode these
-            // buttons do not exist, so a shortcut never mutates a batch.
-            row.click();
-            if(controller.selectedLayerId!==layer.id)return;
-            const box=item.kind==='mask'?'layersBox':'documentBox';
-            if(item.kind==='mask')shellUi.setLayerPage(true);else shellUi.openBox(box);
-            const destination=item.kind==='mask'
-              ?byId<HTMLDetailsElement>('layerVectorMask')
-              :byId(box+'Body').querySelector<HTMLDetailsElement>(
-                '[data-edit-panel="'+item.kind+'"]');
-            if(!destination){
-              byId('status').textContent='この設定を開けませんでした。レイヤーを選んで設定画面から開いてください。';
-              return;
-            }
-            destination.dispatchEvent(new Event('illustro:open-layer-settings'));
-            destination.open=true;
-            destination.scrollIntoView({block:'nearest'});
-            destination.querySelector<HTMLElement>('summary')?.focus({preventScroll:true});
-          };
-          return edit;
-        });
-        if(editable){
-          const reopen=document.createElement('button'),tool=editable.kind==='text'?'text':'shapes';
-          reopen.type='button';reopen.className='layer-edit-shortcut';
-          reopen.textContent=tool==='text'?'文字を編集':editable.kind==='gradient'?'グラデーションを編集':'図形を編集';
-          reopen.onclick=()=>selectCanvasTool(tool,()=>{
-            if(controller.document.root!==root||controller.selectedLayerId!==layer.id)return;
-            byId('documentBoxBody').querySelector('[data-tool-panel="'+tool+'"]')?.dispatchEvent(new Event('studio:edit-layer'));
-          });
-          buttons.unshift(reopen);
-        }
-        shortcuts.append(...buttons);entry.append(visibility,row,rename,clipButton,lock,grip,shortcuts);
-      }else entry.append(visibility,row,rename,clipButton,lock,grip);
-      entries.push(entry);
-    }
-    const scrollTop=(!documentReady||app.inert)?null:list.scrollTop;
-    list.replaceChildren(...entries);
-    const clipRows=Array.from(list.querySelectorAll<HTMLElement>(':scope > .layer-entry[data-layer-drop]'));
-    const byLayer=new Map(clipRows.map(row=>[row.dataset.layerDrop,row]));
-    const focus=byLayer.get(selectedLayer.id)?.dataset.clipSource||selectedLayer.id;
-    for(const child of clipRows){
-      const key=child.dataset.clipSource,base=key&&byLayer.get(key);
-      if(!base||child.classList.contains('layer-clip-missing'))continue;
-      base.classList.add('clip-base');
-      if(key===focus){child.classList.add('clip-focus');base.classList.add('clip-focus');}
-      const next=child.nextElementSibling as HTMLElement|null;
-      if(next===base)base.classList.add('clip-end');
-      if(next===base||next?.dataset.clipSource===key)child.classList.add('clip-link');
-      if((child.previousElementSibling as HTMLElement|null)?.dataset.clipSource!==key)child.classList.add('clip-start');
-    }
-    if(id==='layerPageList'){
-      const link=document.getElementById('clipJump')??document.createElement('button');link.id='clipJump';
-      if(!link.isConnected)list.before(link);
-      const source=root.clippingSource(selectedLayer.id),base=source&&byLayer.get(source.id);
-      link.textContent=source?'↓ '+source.name:'';
-      link.onclick=()=>base?.scrollIntoView({block:'nearest'});
-      const syncLink=()=>{
-        const item=base?.getBoundingClientRect(),view=list.getBoundingClientRect();
-        link.hidden=!item||!view.height||item.bottom<=view.bottom&&item.top>=view.top;
-        const label=source&&item?(item.top<view.top?'↑ ':'↓ ')+source.name:'';
-        if(link.textContent!==label)link.textContent=label;
-      };
-      list.onscroll=syncLink;requestAnimationFrame(syncLink);
-    }
-    if(focusedRow)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
-    if(scrollTop!==null)list.scrollTop=scrollTop;
-    if(!entries.length)list.textContent=filtering&&id==='layerPageList'?'条件に合うレイヤーはありません。絞り込みを解除すると全件表示します。':selectedLayer.implicitRaster?'ひと筆描くとレイヤーができます。':'一致するレイヤーがありません。';
-  }
-  }
-  const limitBatch=document.getElementById('limitBatch');
-  if(limitBatch)limitBatch.hidden=true;
-  if(layerBatchIds.size){
-    const outside=layerBatchIds.size-listedBatch().size;
-    if(limitBatch)limitBatch.hidden=!outside;
-    if(outside)byId('layerBatchCount').textContent=layerBatchIds.size+'枚を選択（一覧外 '+outside+'枚）';
-  }
+  layerPanel.render();
+  if(activeBlend?.dialog.open&&(!documentReady||activeBlend.drawing!==surface||activeBlend.id!==controller.selectedLayerId))activeBlend.dialog.close('cancel');
   scheduleLayerDrawingThumbnail();
   updateContextBar();
-  byId('layersBoxSummary').textContent=selectedName;
-  byId('documentBoxSummary').textContent=controller.document.root.width+'×'+controller.document.root.height;
-};
+}
+
+function cancelLayerPreviews(){
+  cancelLayerPick?.();
+  layerPanel.cancel();
+  activeBlend?.dialog.close('cancel');
+  thumbnails.update(null);
+}
 
 function updateHistoryButtons(){
   const ready=!!surface&&documentReady,blocked=!ready||geometryBusy||(surface?.inputActive===true&&!historyPending)||!!historyNavigation?.diagnostics.fault;
@@ -1717,77 +1048,7 @@ const updateQa=()=>{
     export:{last:lastExport,error:exportError,busy:exportBusy,count:exportCount},layers:controller.layers.map(layer=>({id:layer.id,surfaceId:layer.surface.descriptor.surfaceId,name:layer.name,committedStrokes:controller.strokeCountForLayer(layer.id)})),documentId:controller.document.root.documentId,documentMetadata:controller.document.root.metadata,writerEpoch:controller.document.writerEpochId,commitSequence:controller.document.commitSequence.toString(),persistence:persistenceState,autosaveCheckpoint:projections.diagnostics,qaStartedAt};
   byId('qaAuto').textContent=JSON.stringify(data,null,2);
 };
-byId<HTMLInputElement>('layerSearch').oninput=renderLayers;
-byId<HTMLSelectElement>('layerCompList').onchange=()=>{
-  stopLayerCompComparison();
-  loadLayerCompFields();
-  renderLayerComps();
-};
-byId<HTMLButtonElement>('layerCompCompare').onclick=()=>{
-  const comp=selectedLayerComp(),drawing=surface;
-  if(!comp||!drawing||drawing.busy||geometryBusy||historyPending)return;
-  if(layerCompComparison)stopLayerCompComparison();
-  else{
-    drawing.setSoloLayer(null);
-    drawing.setLayerCompPreview(comp);
-    layerCompComparison={surface:drawing,id:comp.id};
-  }
-  renderLayers();
-};
-byId<HTMLButtonElement>('layerCompSave').onclick=()=>saveLayerComp();
-byId<HTMLButtonElement>('layerCompUpdate').onclick=()=>{
-  const comp=selectedLayerComp();
-  if(comp)saveLayerComp(comp);
-};
-byId<HTMLButtonElement>('layerCompApply').onclick=()=>{
-  const comp=selectedLayerComp();
-  if(!comp)return;
-  stopLayerCompComparison();
-  changeLayer('表示案を適用しました。',tx=>tx.applyLayerComp(comp.id));
-};
-byId<HTMLButtonElement>('layerCompDelete').onclick=async()=>{
-  const comp=selectedLayerComp();
-  if(!comp)return;
-  stopLayerCompComparison();
-  changeLayer('表示案を削除しました。',tx=>tx.deleteLayerComp(comp.id));
-};
-byId<HTMLButtonElement>('layerSoloToggle').onclick=()=>{
-  if(!surface||!documentReady||geometryBusy||historyPending)return;
-  if(surface.busy){
-    byId('status').textContent='描画が終わってから単独表示を切り替えてください。';
-    return;
-  }
-  stopLayerCompComparison();
-  surface.setSoloLayer(surface.inspectedLayer?null:controller.selectedLayerId);
-  renderLayers();
-};
-
-function listedBatch(){
-  const shown=new Set(Array.from(byId('layerPageList').querySelectorAll<HTMLElement>('[data-layer-id]'),el=>el.dataset.layerId));
-  return new Set([...layerBatchIds].filter(id=>shown.has(id)));
-}
-async function batchTargets(){
-  const ids=new Set(layerBatchIds),shown=listedBatch(),doc=controller.document,head=doc.head;
-  if(shown.size===ids.size)return ids;
-  const choice=await appChoose('選択した'+ids.size+'枚のうち、一覧外に'+(ids.size-shown.size)+'枚あります。',[
-    ...(shown.size?[{value:'shown',label:'一覧の'+shown.size+'枚だけ'}]:[]),
-    {value:'all',label:'選択した全'+ids.size+'枚'}
-  ]);
-  if(!choice||controller.document!==doc||doc.head!==head)return new Set<LayerId>();
-  return choice==='all'?ids:shown;
-}
-const batchTransform=document.createElement('button');
-batchTransform.id='batchTransform';batchTransform.type='button';batchTransform.textContent='まとめて移動';
-const limitBatch=document.createElement('button');
-limitBatch.type='button';limitBatch.id='limitBatch';limitBatch.hidden=true;
-limitBatch.textContent='一覧内だけに絞る';
-limitBatch.onclick=()=>{
-  const shown=listedBatch();
-  for(const id of layerBatchIds)if(!shown.has(id))layerBatchIds.delete(id);
-  layerBatchAnchor=null;renderLayers();
-};
-byId('layerBatchActions').prepend(limitBatch,batchTransform);
-batchTransform.onclick=async()=>{
+async function openBatchTransform(){
   if(layerBatchIds.size<2)return;
   if(c06Selection?.active()){
     const doc=controller.document,head=doc.head;
@@ -1803,25 +1064,8 @@ batchTransform.onclick=async()=>{
   const host=byId('documentBoxBody');
   host.dataset.activeToolPanel='batchLayout';
   layoutPanel.openGroup();
-};
-byId<HTMLButtonElement>('layerBatchToggle').onclick=()=>{
-  layerBatchMode=!layerBatchMode;
-  if(layerBatchMode)byId('layerActionsMenu').dispatchEvent(new Event('illustro:close-layer-settings'));
-  layerBatchIds.clear();
-  layerBatchAnchor=null;
-  renderLayers();
-};
+}
 byId<HTMLButtonElement>('layerBlendMode').onclick=editLayerBlend;
-const blendChoice=byId<HTMLSelectElement>('layerBlendChoice');
-blendChoice.replaceChildren(...LAYER_BLEND_MODES.map(mode=>new Option(layerBlendNames[mode],mode)));
-blendChoice.onchange=()=>applyLayerBlend(blendChoice.value as LayerBlendMode);
-function applyLayerBlend(mode:LayerBlendMode){
-  const layer=controller.selectedLayer;
-  if(!LAYER_BLEND_MODES.includes(mode)||blendChoice.disabled)return;
-  changeLayer('合成モードを'+layerBlendNames[mode]+'に変更しました。',tx=>tx.setLayerBlend(layer.id,{
-    ...(layer.blend??{space:'encoded',seed:parseInt(layer.id.slice(-8),16)>>>0}),mode,
-  }));
-};
 byId<HTMLButtonElement>('pickLayerOnCanvas').onclick=()=>pickLayerOnCanvas();
 byId<HTMLSelectElement>('vectorMaskShape').onchange=updateVectorMaskControls;
 byId<HTMLButtonElement>('vectorMaskFromSelection').onclick=async()=>{
@@ -1867,134 +1111,9 @@ byId<HTMLButtonElement>('vectorMaskRemove').onclick=()=>{
   stopMaskEditing();
   changeLayer('マスクを外しました。',tx=>tx.setVectorLayerMask(controller.selectedLayerId,null));
 };
-byId<HTMLButtonElement>('layerClipping').onclick=()=>{
-  const layer=controller.selectedLayer;
-  changeLayer(layer.clipSourceId?'クリッピングを解除しました。':'クリッピングを設定しました。',tx=>tx.setLayerClipping(layer.id,!layer.clipSourceId));
-};
-byId<HTMLButtonElement>('layerAlphaLock').onclick=()=>{
-  const layer=controller.selectedLayer;
-  changeLayer(layer.alphaLocked?'不透明度のロックを解除しました。':'不透明度をロックしました。',tx=>tx.setLayerAlphaLocked(layer.id,!layer.alphaLocked));
-};
-byId<HTMLButtonElement>('layerFullLock').onclick=()=>{
-  const layer=controller.selectedLayer;
-  changeLayer(layer.locked?'レイヤーのロックを解除しました。':'レイヤーをロックしました。',tx=>tx.setLayerLocked(layer.id,!layer.locked));
-};
-byId<HTMLButtonElement>('layerContentLock').onclick=()=>{
-  const layer=controller.selectedLayer;
-  changeLayer(layer.contentLocked?'内容のロックを解除しました。':'レイヤーの内容をロックしました。',tx=>tx.setLayerContentLocked(layer.id,!layer.contentLocked));
-};
-byId<HTMLButtonElement>('layerPositionLock').onclick=()=>{
-  const layer=controller.selectedLayer;
-  changeLayer(layer.positionLocked?'位置ロックを解除しました。':'レイヤーの位置をロックしました。',tx=>tx.setLayerPositionLocked(layer.id,!layer.positionLocked));
-};
-byId<HTMLButtonElement>('duplicateLayer').onclick=()=>{void createLayerFromPixels('duplicate',new Set([controller.selectedLayerId]));};
-byId<HTMLButtonElement>('flattenLayerCopy').onclick=()=>{void createLayerFromPixels('copy',visibleLayerIds());};
-byId<HTMLButtonElement>('mergeVisibleLayers').onclick=()=>{void createLayerFromPixels('merge',visibleLayerIds());};
-byId<HTMLButtonElement>('layerBatchMerge').onclick=async()=>{const ids=await batchTargets();if(ids.size>=2)void createLayerFromPixels('merge',ids);else if(ids.size)byId('status').textContent='結合には2枚以上必要です。';};
-byId<HTMLButtonElement>('mergeLayerDown').onclick=()=>{
-  const root=controller.document.root,id=controller.selectedLayerId,lower=root.rootLayerIds[root.rootLayerIds.indexOf(id)-1];
-  if(lower)void createLayerFromPixels('merge',new Set([id,lower]));
-};
-byId<HTMLButtonElement>('deleteLayer').onclick=()=>deleteLayers(new Set([controller.selectedLayerId]));
-byId<HTMLButtonElement>('layerBatchDelete').onclick=async()=>deleteLayers(await batchTargets());
-byId<HTMLButtonElement>('layerDestination').onclick=()=>{
-  const ids=new Set([controller.selectedLayerId]);
-  chooseLayerGroupDestination(destination=>changeLayer('レイヤーを移動しました。',tx=>tx.moveLayersIntoGroup(ids,destination)));
-};
-byId<HTMLButtonElement>('layerBatchDestination').onclick=()=>{
-  const ids=new Set(layerBatchIds);
-  chooseLayerGroupDestination(destination=>changeLayer('選んだレイヤーを移動しました。',tx=>tx.moveLayersIntoGroup(ids,destination)));
-};
-async function createLayerGroup(ids:ReadonlySet<LayerId>){
-  const artwork=controller.document,root=artwork.root;
-  const positions=root.rootLayerIds.flatMap((id,index)=>ids.has(id)?[index]:[]);
-  if(!positions.length)return;
-  const separated=positions.at(-1)!-positions[0]!+1!==positions.length;
-  let count=1;while(root.layerGroups.some(group=>group.name==='グループ '+count))count++;
-  const name='グループ '+count;
-  changeLayer(separated?'レイヤーを移動してグループにまとめました。':'レイヤーをグループにまとめました。',
-    tx=>tx.createLayerGroup(ids,name,separated));
-}
-byId<HTMLButtonElement>('layerBatchGroup').onclick=()=>void createLayerGroup(new Set(layerBatchIds));
-byId<HTMLButtonElement>('layerGroupSelected').onclick=()=>void createLayerGroup(new Set([controller.selectedLayerId]));
-byId<HTMLButtonElement>('layerBatchUp').onclick=()=>changeLayer('選んだレイヤーを上に移動しました。',tx=>tx.moveRasterLayers(layerBatchIds,1));
-byId<HTMLButtonElement>('layerBatchDown').onclick=()=>changeLayer('選んだレイヤーを下に移動しました。',tx=>tx.moveRasterLayers(layerBatchIds,-1));
-byId<HTMLButtonElement>('layerBatchShow').onclick=()=>changeLayerBatch('選んだレイヤーを表示しました。',(tx,id)=>tx.setLayerVisibility(id,true));
-byId<HTMLButtonElement>('layerBatchHide').onclick=()=>changeLayerBatch('選んだレイヤーを非表示にしました。',(tx,id)=>tx.setLayerVisibility(id,false));
-byId<HTMLButtonElement>('layerBatchLock').onclick=()=>changeLayerBatch('選んだレイヤーをロックしました。',(tx,id)=>tx.setLayerLocked(id,true));
-byId<HTMLButtonElement>('layerBatchUnlock').onclick=()=>changeLayerBatch('選んだレイヤーのロックを解除しました。',(tx,id)=>tx.setLayerLocked(id,false));
-byId<HTMLSelectElement>('layerKindFilter').onchange=()=>renderLayers();
-byId<HTMLSelectElement>('layerTagFilter').onchange=renderLayers;
-const layerTagField=byId<HTMLSelectElement>('selectedLayerTag');
-byId<HTMLInputElement>('excludeInk').onchange=()=>changeLayer('塗りの境界を変更しました。',tx=>{
- const {width,height}=controller.document.root,layer=controller.selectedLayer;
- return tx.setFillInk(layer.id,{...(layer.fillInk??{width,height,tiles:{}}),excluded:byId<HTMLInputElement>('excludeInk').checked});
-});
 byId<HTMLInputElement>('brushBoundary').onchange=()=>{
  if(surface?.preset)try{localStorage.setItem('illustro.boundary.'+surface.preset.id,String(byId<HTMLInputElement>('brushBoundary').checked));}catch{}
 };
-layerTagField.onchange=()=>changeLayer('レイヤーの色タグを変更しました。',tx=>tx.setLayerColorTag(controller.selectedLayerId,parseLayerColorTag(layerTagField.value||null)));
-byId<HTMLButtonElement>('moveLayerUp').onclick=()=>changeLayer('レイヤーを一つ上に移動しました。',tx=>tx.moveRasterLayer(controller.selectedLayerId,1));
-byId<HTMLButtonElement>('moveLayerDown').onclick=()=>changeLayer('レイヤーを一つ下に移動しました。',tx=>tx.moveRasterLayer(controller.selectedLayerId,-1));
-const layerNameField=byId<HTMLInputElement>('selectedLayerName');
-layerNameField.onchange=()=>{
-  // Preserve the original ID across list redraws and slow stroke commits.
-  const id=layerNameField.dataset.layerId as LayerId|undefined;
-  if(!id||!controller.document.root.hasLayer(id)){
-    byId('status').textContent='名前を変更するレイヤーが見つかりません。';return;
-  }
-  const name=layerNameField.value.trim(),artwork=controller.document;
-  if(!name){
-    layerNameField.value=artwork.root.getLayer(id).name;
-    byId('status').textContent='レイヤー名を入力してください。';return;
-  }
-  void renameLayerSafely(id,name).then(saved=>{
-    if(artwork!==controller.document||!artwork.root.hasLayer(id))return;
-    layerNameField.value=controller.selectedLayerId===id?artwork.root.getLayer(id).name:controller.selectedLayer.name;
-    if(controller.selectedLayerId!==id)layerNameField.dataset.layerId=controller.selectedLayerId;
-    if(!saved&&artwork.root.getLayer(id).name!==name&&!(byId('status').textContent??'').includes('できません'))
-      byId('status').textContent='変更を反映できませんでした。前の操作が終わってからもう一度確定してください。';
-  }).catch(error=>{byId('status').textContent='レイヤー名を変更できませんでした。'+String(error);});
-};
-layerNameField.onkeydown=event=>{
-  if(event.key==='Enter'){event.preventDefault();layerNameField.blur();}
-  if(event.key==='Escape'){
-    event.preventDefault();layerRenameGeneration++;
-    const id=layerNameField.dataset.layerId as LayerId|undefined;
-    if(id&&controller.document.root.hasLayer(id))
-      layerNameField.value=controller.document.root.getLayer(id).name;
-    layerNameField.blur();
-  }
-};
-const layerOpacityInput=byId<HTMLInputElement>('layerOpacity');
-layerOpacityInput.oninput=()=>{
-  byId('layerOpacityValue').textContent=layerOpacityInput.value+'%';
-  if(!surface||surface.busy||historyPending||geometryBusy)return;
-  opacityPreview={document:controller.document,layerId:controller.selectedLayerId,surface};
-  if(opacityPreviewFrame)return;
-  opacityPreviewFrame=requestAnimationFrame(()=>{
-    opacityPreviewFrame=0;
-    const preview=opacityPreview;
-    if(!preview||preview.document!==controller.document||preview.surface!==surface||preview.layerId!==controller.selectedLayerId||surface.busy||historyPending||geometryBusy)return;
-    surface.setLayerOpacityPreview({layerId:preview.layerId,opacity:Number(layerOpacityInput.value)/100});
-  });
-};
-layerOpacityInput.onchange=()=>{
-  const next=Number(layerOpacityInput.value)/100;
-  cancelAnimationFrame(opacityPreviewFrame);
-  opacityPreviewFrame=0;
-  const preview=opacityPreview;
-  opacityPreview=null;
-  if(preview&&(preview.document!==controller.document||preview.layerId!==controller.selectedLayerId)){
-    preview.surface.setLayerOpacityPreview();
-    return;
-  }
-  const current=controller.selectedLayer.opacity;
-  changeLayer('レイヤーの不透明度を変更しました。',tx=>tx.setLayerOpacity(controller.selectedLayerId,next));
-  if(controller.selectedLayer.opacity===current)preview?.surface.setLayerOpacityPreview();
-};
-layerOpacityInput.onpointercancel=renderLayers;
-layerOpacityInput.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();renderLayers();}};
 renderLayers();
 
 function queueLatestCommit(){
@@ -2018,7 +1137,7 @@ function refreshStrokePanels(drawing:BrushSurface){
     const command=controller.document.currentRevision.command;
     // A pure paint commit cannot change layer properties. Layer creation,
     // including the first implicit layer, still takes the full update path.
-    if(!changed&&previousLayerListDocument===controller.document&&command?.label==='Brush stroke'&&
+    if(!changed&&layerPanel.hasCurrentList&&command?.label==='Brush stroke'&&
        command.operations.length&&command.operations.every(op=>op.kind==='brush.stroke')){
       if(wetResult&&!reuseWet(controller.document,controller.selectedLayer.id))wetResult=null;
       scheduleLayerDrawingThumbnail();
@@ -2116,26 +1235,6 @@ function scheduleViewSave(drawing:BrushSurface){
 }
 window.addEventListener('pagehide',views.flush);
 const shellUi=installShellUi(scheduleLayerDrawingThumbnail),workspace=shellUi.workspace;
-for(const listId of ['layerList','layerPageList']){
-  const list=byId(listId);
-  list.setAttribute('role','group');list.setAttribute('aria-label','レイヤー一覧');
-  list.addEventListener('keydown',event=>{
-    if(event.ctrlKey||event.altKey||event.metaKey||event.shiftKey||
-      !(event.target instanceof HTMLButtonElement)||!event.target.dataset.layerId)return;
-    const rows=[...list.querySelectorAll<HTMLButtonElement>('.layer-row[data-layer-id]')];
-    if(!rows.length)return;
-    const index=rows.indexOf(event.target);
-    let next:number;
-    switch(event.key){
-      case 'ArrowUp':next=Math.max(0,index-1);break;
-      case 'ArrowDown':next=Math.min(rows.length-1,index+1);break;
-      case 'Home':next=0;break;
-      case 'End':next=rows.length-1;break;
-      default:return;
-    }
-    event.preventDefault();event.stopPropagation();rows[next]?.focus();
-  });
-}
 function updateContextBar(){
   refreshPhoneConfirmation();
   const active=documentReady&&!!surface;
@@ -2987,6 +2086,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   const draft=initialBlankWarmup;
   if(draft&&!draft.completed)await draft.ready;
   discardBlankWarmup(true);
+  cancelLayerPreviews();
   releaseSurface(true,wasReady&&!qaMode);
   // Clearing an existing displayed bitmap is a constant-size browser reset.
   // Without it, a second pristine canvas can briefly show pixels from the
@@ -3264,7 +2364,7 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[]){
       }
     }
     undoCount+=changes.filter(c=>c.direction==='undo').length;redoCount+=changes.filter(c=>c.direction==='redo').length;
-    if(inkOnly&&previousLayerListDocument===controller.document&&!macroViews?.size){
+    if(inkOnly&&layerPanel.hasCurrentList&&!macroViews?.size){
       if(wetResult&&!reuseWet(controller.document,controller.selectedLayer.id))wetResult=null;
       syncHistoryBrush();scheduleLayerDrawingThumbnail();updateContextBar();
     }else renderLayers();
@@ -4319,7 +3419,7 @@ if(!qaMode){
       const candidate=recoveryCandidates.find(item=>item.documentId===documentId&&item.writerEpochId===writerEpochId);
       return candidate?recoverCandidate(candidate):false;
     },
-    prepareHome:async()=>{thumbnails.update(null);gallery.schedule(true);void refreshWorks();
+    prepareHome:async()=>{cancelLayerPreviews();gallery.schedule(true);void refreshWorks();
       const priorSurface=surface;
       // Start durable protection after the Home screen has had a chance to paint.
       window.setTimeout(()=>{
@@ -6215,7 +5315,7 @@ const studioCatalog=[
  ...LAYER_BLEND_MODES.map(mode=>({
    id:'blend:'+mode,label:'合成を「'+layerBlendNames[mode]+'」に変更',category:'レイヤー',
    aliases:'合成モード '+mode,
-   availability:()=>studioReady()??(blendChoice.disabled?'変更できるレイヤーを選んでください。':null),
+   availability:()=>studioReady()??(layerPanel.blendDisabled?'変更できるレイヤーを選んでください。':null),
    execute:()=>applyLayerBlend(mode)
  })),
  ...Object.entries({
