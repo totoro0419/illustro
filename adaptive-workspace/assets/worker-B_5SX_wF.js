@@ -135,4 +135,37 @@ void main()`),St.replace(`d=texelFetch(layer,q,0)`,`d=texelFetch(layer,ivec2(q.x
  if(kind<1.5){return p.v[7].z;}
  return textureLoad(archiveImage,q,0).a*p.v[7].z;
 }`+`
-@fragment fn fragment(`).replaceAll(`preview(i,vec2i(v.position.xy))`,`preview(i,q)`).replaceAll(`preview(i+1,vec2i(v.position.xy))`,`preview(i+1,q)`);function Ct(e,t,n,r,i,a){if(e.length!==r*i*4||r<1||i<1||t<1||n<1)throw Error(`仮表示の画像の大きさが正しくありません。`);let o=r/t,s=i/n,c=Math.sqrt(o*s),l=e;for(let e of a){let t=null;if(e.selection){t=new Uint8Array(r*i);for(let n=0;n<i;n++)for(let i=0;i<r;i++)t[n*r+i]=_t(e.selection,(i+.5)/o,(n+.5)/s)}for(let n of e.records){let e=ft(n),a=e.commands.map(e=>{let t=[...e];return t[0]=e[0]*o,t[1]=e[1]*s,t[2]=e[2]*c,t[16]=e[16]*o,t[17]=e[17]*s,t[18]=e[18]*c,t[23]=e[23]*c,t});l=ct({...e,commands:a},r,i,l,t??void 0)}}return l}function wt(e,t,n,r,i,a){if(!a.samples.length)return e;let o=new rt(a.preset,a.seed,0,a.alphaLocked?{alphaLocked:!0}:{});for(let e of a.samples)o.accept(e);return o.release({...a.samples.at(-1),phase:`release`}),o.finish(),Ct(e,t,n,r,i,[{selection:null,records:[o.record()]}])}function Tt(e){let{width:t,height:n,alpha:r}=e,i=t,a=n,o=-1,s=-1,c=r.byteOffset%4==0?new Uint32Array(r.buffer,r.byteOffset,r.length>>>2):null;for(let e=0;e<n;e++){let n=e*t,l=0;if(c){for(;l<t&&n+l&3&&!r[n+l];)l++;if(!(n+l&3))for(;l+4<=t&&!c[n+l>>>2];)l+=4}for(;l<t&&!r[n+l];)l++;if(l===t)continue;a=Math.min(a,e),s=e,i=Math.min(i,l);let u=t-1;for(;u>o&&!r[n+u];)u--;o=u}return s<0?null:{x:i,y:a,width:o-i+1,height:s-a+1}}let Et,Dt=null,Ot=null,kt=[],At=null;self.onmessage=async({data:e})=>{try{let t=`kind`in e&&e.kind===`cached`;t&&(e.pixels&&(Dt=e.pixels,Et=void 0),`selection`in e&&(Ot=e.selection??null),`postPaint`in e&&(kt=e.postPaint??[]));let n=t?Dt:e.pixels;if(!n)throw Error(`変形する元画像がありません。`);let{width:r,height:i,settings:a,outputWidth:o,outputHeight:s}=e,c=t?Ot:e.selection??null,l=r===o&&i===s&&(!c||a.mode===`affine`&&a.interpolation===`bilinear`&&r*i>=3e6&&a.angle%90!=0&&E(c))?te(n,r,i,a):null,u=e.moveBounds&&c?k(c,a,e.moveBounds):void 0,d=e.path?ee(e.path,c,r,i,a):void 0,f;if(t&&!c&&a.mode===`liquify`&&(o<r||s<i)&&o*s<=6e5){let e=[r,i,o,s,a.interpolation].join(`/`);Et?.key!==e&&(Et={key:e,pixels:O(n,r,i,{...a,liquify:[]},null,o,s)}),f=Et.pixels}let p=await l??O(n,r,i,a,c,o,s,e.showProtection,f),m=t?kt:e.postPaint??[],h=m.length?Ct(p,r,i,o,s,m):p;if(e.originalStroke){let n=e.originalStroke.preset??(t?At:null);if(!n)throw Error(`元画像編集のブラシ設定がありません。`);At=n,h=wt(h,r,i,o,s,{...e.originalStroke,preset:n})}let g=[h.buffer];u&&g.push(u.alpha.buffer),d&&g.push(d.buffer),self.postMessage({pixels:h,selection:u,bounds:u?Tt(u):void 0,centers:d},g)}catch(e){self.postMessage({error:e instanceof Error?e.message:String(e)})}}})();
+@fragment fn fragment(`).replaceAll(`preview(i,vec2i(v.position.xy))`,`preview(i,q)`).replaceAll(`preview(i+1,vec2i(v.position.xy))`,`preview(i+1,q)`);let Ct=e=>`#version 300 es
+precision highp float;
+uniform sampler2D source;uniform vec4 viewScreen,viewDocument,viewMotion,viewOptions;
+in vec2 documentPosition;out vec4 outColor;
+vec4 takePixel(ivec2 p){
+ ivec2 size=textureSize(source,0);
+ if(viewOptions.x>0.5||viewOptions.z>0.5)p=ivec2((p.x%size.x+size.x)%size.x,(p.y%size.y+size.y)%size.y);
+ else p=clamp(p,ivec2(0),size-1);
+ return texelFetch(source,p,0);
+}
+void main(){
+ vec2 doc=documentPosition;
+ vec2 margin=max(0.,viewOptions.x-1.)*viewDocument.xy;
+ if(viewOptions.x!=1.&&(any(lessThan(doc,-margin))||any(greaterThanEqual(doc,viewDocument.xy+margin)))){
+  // The space around the paper never changes color as the document moves.
+  outColor=vec4(.945,.955,.977,1.);return;
+ }
+ ${e}
+ vec2 clamped=clamp(doc,vec2(0.),viewDocument.xy);
+ float edge=all(equal(doc,clamped))?min(min(doc.x,doc.y),min(viewDocument.x-doc.x,viewDocument.y-doc.y)):distance(doc,clamped);
+ float distanceToEdge=edge*viewDocument.z;
+ float outline=(1.-smoothstep(0.,1.25,distanceToEdge))*.6;
+ outColor=vec4(mix(paperColor,vec3(.60,.68,.81),outline),1.);
+}`;Ct(`vec3 paperColor=vec3(1.);`),Ct(` float scale=max(1.,viewOptions.w);vec2 pixel=vec2(doc.x,viewOptions.z>.5?doc.y:viewDocument.y-doc.y)/scale-.5;
+ ivec2 at=ivec2(floor(pixel));vec2 w=fract(pixel);
+ vec4 color;float footprint=max(viewScreen.z/viewScreen.x,viewScreen.w/viewScreen.y)/viewDocument.z/scale;
+ if(viewOptions.y<.5&&footprint>1.5){
+ int taps=int(clamp(ceil(footprint),2.,8.));vec4 accum=vec4(0.);
+ for(int yy=0;yy<8;yy++){if(yy>=taps)break;for(int xx=0;xx<8;xx++){if(xx>=taps)break;
+ vec2 location=pixel+(vec2(float(xx)+.5,float(yy)+.5)/float(taps)-.5)*footprint;accum+=takePixel(ivec2(floor(location+.5)));}}
+ color=accum/float(taps*taps);
+ }else color=viewOptions.y>.5?takePixel(ivec2(floor(pixel+.5))):mix(mix(takePixel(at),takePixel(at+ivec2(1,0)),w.x),mix(takePixel(at+ivec2(0,1)),takePixel(at+ivec2(1,1)),w.x),w.y);
+ vec3 paperColor=color.rgb+vec3(1.-color.a);
+`).replace(`mix(mix(takePixel(at),takePixel(at+ivec2(1,0)),w.x),mix(takePixel(at+ivec2(0,1)),takePixel(at+ivec2(1,1)),w.x),w.y)`,`textureLod(source,(pixel+.5)/vec2(textureSize(source,0)),0.)`);function wt(e,t,n,r,i,a){if(e.length!==r*i*4||r<1||i<1||t<1||n<1)throw Error(`仮表示の画像の大きさが正しくありません。`);let o=r/t,s=i/n,c=Math.sqrt(o*s),l=e;for(let e of a){let t=null;if(e.selection){t=new Uint8Array(r*i);for(let n=0;n<i;n++)for(let i=0;i<r;i++)t[n*r+i]=_t(e.selection,(i+.5)/o,(n+.5)/s)}for(let n of e.records){let e=ft(n),a=e.commands.map(e=>{let t=[...e];return t[0]=e[0]*o,t[1]=e[1]*s,t[2]=e[2]*c,t[16]=e[16]*o,t[17]=e[17]*s,t[18]=e[18]*c,t[23]=e[23]*c,t});l=ct({...e,commands:a},r,i,l,t??void 0)}}return l}function Tt(e,t,n,r,i,a){if(!a.samples.length)return e;let o=new rt(a.preset,a.seed,0,a.alphaLocked?{alphaLocked:!0}:{});for(let e of a.samples)o.accept(e);return o.release({...a.samples.at(-1),phase:`release`}),o.finish(),wt(e,t,n,r,i,[{selection:null,records:[o.record()]}])}function Et(e){let{width:t,height:n,alpha:r}=e,i=t,a=n,o=-1,s=-1,c=r.byteOffset%4==0?new Uint32Array(r.buffer,r.byteOffset,r.length>>>2):null;for(let e=0;e<n;e++){let n=e*t,l=0;if(c){for(;l<t&&n+l&3&&!r[n+l];)l++;if(!(n+l&3))for(;l+4<=t&&!c[n+l>>>2];)l+=4}for(;l<t&&!r[n+l];)l++;if(l===t)continue;a=Math.min(a,e),s=e,i=Math.min(i,l);let u=t-1;for(;u>o&&!r[n+u];)u--;o=u}return s<0?null:{x:i,y:a,width:o-i+1,height:s-a+1}}let Dt,Ot=null,kt=null,At=[],jt=null;self.onmessage=async({data:e})=>{try{let t=`kind`in e&&e.kind===`cached`;t&&(e.pixels&&(Ot=e.pixels,Dt=void 0),`selection`in e&&(kt=e.selection??null),`postPaint`in e&&(At=e.postPaint??[]));let n=t?Ot:e.pixels;if(!n)throw Error(`変形する元画像がありません。`);let{width:r,height:i,settings:a,outputWidth:o,outputHeight:s}=e,c=t?kt:e.selection??null,l=r===o&&i===s&&(!c||a.mode===`affine`&&a.interpolation===`bilinear`&&r*i>=3e6&&a.angle%90!=0&&E(c))?te(n,r,i,a):null,u=e.moveBounds&&c?k(c,a,e.moveBounds):void 0,d=e.path?ee(e.path,c,r,i,a):void 0,f;if(t&&!c&&a.mode===`liquify`&&(o<r||s<i)&&o*s<=6e5){let e=[r,i,o,s,a.interpolation].join(`/`);Dt?.key!==e&&(Dt={key:e,pixels:O(n,r,i,{...a,liquify:[]},null,o,s)}),f=Dt.pixels}let p=await l??O(n,r,i,a,c,o,s,e.showProtection,f),m=t?At:e.postPaint??[],h=m.length?wt(p,r,i,o,s,m):p;if(e.originalStroke){let n=e.originalStroke.preset??(t?jt:null);if(!n)throw Error(`元画像編集のブラシ設定がありません。`);jt=n,h=Tt(h,r,i,o,s,{...e.originalStroke,preset:n})}let g=[h.buffer];u&&g.push(u.alpha.buffer),d&&g.push(d.buffer),self.postMessage({pixels:h,selection:u,bounds:u?Et(u):void 0,centers:d},g)}catch(e){self.postMessage({error:e instanceof Error?e.message:String(e)})}}})();

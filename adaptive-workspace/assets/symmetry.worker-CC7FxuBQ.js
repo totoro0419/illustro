@@ -133,4 +133,37 @@ void main()`),Le.replace(`d=texelFetch(layer,q,0)`,`d=texelFetch(layer,ivec2(q.x
  if(kind<1.5){return p.v[7].z;}
  return textureLoad(archiveImage,q,0).a*p.v[7].z;
 }`+`
-@fragment fn fragment(`).replaceAll(`preview(i,vec2i(v.position.xy))`,`preview(i,q)`).replaceAll(`preview(i+1,vec2i(v.position.xy))`,`preview(i+1,q)`);function Re(e){if(e.mode===`off`)return[];let t=e.angle*Math.PI/180;if(e.mode===`mirror`)return[{angle:2*t,mirror:!0}];let n=[];for(let r=0;r<e.count;r++){let i=r*2*Math.PI/e.count;r&&n.push({angle:i,mirror:!1}),e.mode===`kaleidoscope`&&n.push({angle:i+2*t,mirror:!0})}return n}function ze(e,t,n){let r=e.x-t.x,i=(e.y-t.y)*(n.mirror?-1:1),a=Math.cos(n.angle),o=Math.sin(n.angle);return{x:t.x+a*r-o*i,y:t.y+o*r+a*i}}function $(e,t,n){let r=n.mirror?-1:1;return{...e,...ze(e,t,n),...e.azimuth===void 0?{}:{azimuth:e.azimuth*r+n.angle},...e.twist===void 0?{}:{twist:e.twist*r}}}self.onmessage=({data:e})=>{try{let{record:t,settings:n}=e,r=[],i=[t.raw];for(let e of Re(n)){let a=t.raw.map(t=>$(t,n,e));if(i.some(e=>e.every((e,t)=>{let n=a[t];return Math.hypot(e.x-n.x,e.y-n.y)<1e-4})))continue;i.push(a);let o=new Ee(t.version===3?t.foundation:t.preset,[t.seed[0],t.seed[1]],t.fast,t.version===3?t.context:void 0);for(let e of a)o.accept(e);t.version===3&&t.releaseInput&&o.release($(t.releaseInput,n,e)),o.finish(),r.push(o.record())}self.postMessage({copies:r})}catch(e){self.postMessage({error:e instanceof Error?e.message:String(e)})}}})();
+@fragment fn fragment(`).replaceAll(`preview(i,vec2i(v.position.xy))`,`preview(i,q)`).replaceAll(`preview(i+1,vec2i(v.position.xy))`,`preview(i+1,q)`);let Re=e=>`#version 300 es
+precision highp float;
+uniform sampler2D source;uniform vec4 viewScreen,viewDocument,viewMotion,viewOptions;
+in vec2 documentPosition;out vec4 outColor;
+vec4 takePixel(ivec2 p){
+ ivec2 size=textureSize(source,0);
+ if(viewOptions.x>0.5||viewOptions.z>0.5)p=ivec2((p.x%size.x+size.x)%size.x,(p.y%size.y+size.y)%size.y);
+ else p=clamp(p,ivec2(0),size-1);
+ return texelFetch(source,p,0);
+}
+void main(){
+ vec2 doc=documentPosition;
+ vec2 margin=max(0.,viewOptions.x-1.)*viewDocument.xy;
+ if(viewOptions.x!=1.&&(any(lessThan(doc,-margin))||any(greaterThanEqual(doc,viewDocument.xy+margin)))){
+  // The space around the paper never changes color as the document moves.
+  outColor=vec4(.945,.955,.977,1.);return;
+ }
+ ${e}
+ vec2 clamped=clamp(doc,vec2(0.),viewDocument.xy);
+ float edge=all(equal(doc,clamped))?min(min(doc.x,doc.y),min(viewDocument.x-doc.x,viewDocument.y-doc.y)):distance(doc,clamped);
+ float distanceToEdge=edge*viewDocument.z;
+ float outline=(1.-smoothstep(0.,1.25,distanceToEdge))*.6;
+ outColor=vec4(mix(paperColor,vec3(.60,.68,.81),outline),1.);
+}`;Re(`vec3 paperColor=vec3(1.);`),Re(` float scale=max(1.,viewOptions.w);vec2 pixel=vec2(doc.x,viewOptions.z>.5?doc.y:viewDocument.y-doc.y)/scale-.5;
+ ivec2 at=ivec2(floor(pixel));vec2 w=fract(pixel);
+ vec4 color;float footprint=max(viewScreen.z/viewScreen.x,viewScreen.w/viewScreen.y)/viewDocument.z/scale;
+ if(viewOptions.y<.5&&footprint>1.5){
+ int taps=int(clamp(ceil(footprint),2.,8.));vec4 accum=vec4(0.);
+ for(int yy=0;yy<8;yy++){if(yy>=taps)break;for(int xx=0;xx<8;xx++){if(xx>=taps)break;
+ vec2 location=pixel+(vec2(float(xx)+.5,float(yy)+.5)/float(taps)-.5)*footprint;accum+=takePixel(ivec2(floor(location+.5)));}}
+ color=accum/float(taps*taps);
+ }else color=viewOptions.y>.5?takePixel(ivec2(floor(pixel+.5))):mix(mix(takePixel(at),takePixel(at+ivec2(1,0)),w.x),mix(takePixel(at+ivec2(0,1)),takePixel(at+ivec2(1,1)),w.x),w.y);
+ vec3 paperColor=color.rgb+vec3(1.-color.a);
+`).replace(`mix(mix(takePixel(at),takePixel(at+ivec2(1,0)),w.x),mix(takePixel(at+ivec2(0,1)),takePixel(at+ivec2(1,1)),w.x),w.y)`,`textureLod(source,(pixel+.5)/vec2(textureSize(source,0)),0.)`);function ze(e){if(e.mode===`off`)return[];let t=e.angle*Math.PI/180;if(e.mode===`mirror`)return[{angle:2*t,mirror:!0}];let n=[];for(let r=0;r<e.count;r++){let i=r*2*Math.PI/e.count;r&&n.push({angle:i,mirror:!1}),e.mode===`kaleidoscope`&&n.push({angle:i+2*t,mirror:!0})}return n}function Be(e,t,n){let r=e.x-t.x,i=(e.y-t.y)*(n.mirror?-1:1),a=Math.cos(n.angle),o=Math.sin(n.angle);return{x:t.x+a*r-o*i,y:t.y+o*r+a*i}}function $(e,t,n){let r=n.mirror?-1:1;return{...e,...Be(e,t,n),...e.azimuth===void 0?{}:{azimuth:e.azimuth*r+n.angle},...e.twist===void 0?{}:{twist:e.twist*r}}}self.onmessage=({data:e})=>{try{let{record:t,settings:n}=e,r=[],i=[t.raw];for(let e of ze(n)){let a=t.raw.map(t=>$(t,n,e));if(i.some(e=>e.every((e,t)=>{let n=a[t];return Math.hypot(e.x-n.x,e.y-n.y)<1e-4})))continue;i.push(a);let o=new Ee(t.version===3?t.foundation:t.preset,[t.seed[0],t.seed[1]],t.fast,t.version===3?t.context:void 0);for(let e of a)o.accept(e);t.version===3&&t.releaseInput&&o.release($(t.releaseInput,n,e)),o.finish(),r.push(o.record())}self.postMessage({copies:r})}catch(e){self.postMessage({error:e instanceof Error?e.message:String(e)})}}})();
