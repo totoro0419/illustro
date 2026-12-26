@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# From repo root, after npm ci. No source substitutions in the working copy.
+set -euo pipefail
+node scripts/adaptive-workspace/structure.mjs
+npm run brush:build >/dev/null
+node --test packages/brush-rt/test/{handoff-limits,history-navigation,immediate-history-visibility,pending-history,presentation-tiles}.test.mjs
+(
+  cd apps/editor
+  ../../node_modules/.bin/tsc --noEmit --noUnusedLocals
+  ../../node_modules/.bin/vitest run --maxWorkers=2 \
+    src/{catalogCompatibility,diagnostics,documentSetup,brushDefaults,workBrushSettings,strokeCommit,strokeHandoff,historyNavigation,historyController,layerSelection,strokeGuide}.test.ts \
+    src/persistence/{canvasViews,workGallery,projectionSchedule,navigationBarrier,layerStackRoundTrip,projectionDurability,legacyStrokeIntegrity,format}.test.ts \
+    src/transform/{sessionValidity,selectedMove,previewReplacement}.test.ts src/fill/liveExactPreview.test.ts
+)

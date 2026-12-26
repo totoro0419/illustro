@@ -16,6 +16,9 @@
     "brush:regression": "node --test packages/brush-rt/test/*.test.mjs",
     "editor:dev": "npm --workspace @illustro/editor run dev",
     "editor:build": "npm --workspace @illustro/editor run build",
+    "adaptive:check": "bash scripts/adaptive-workspace/check.sh",
+    "adaptive:map": "node scripts/adaptive-workspace/structure.mjs --json",
+    "adaptive:browser": "node scripts/adaptive-workspace/regression.mjs",
     "prep:check": "node scripts/check-baseline.mjs"
   }
 }
