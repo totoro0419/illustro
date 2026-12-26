@@ -24,9 +24,8 @@ import {captureSelectedLayerTiles,captureLayerRegion,type TileCaptureArea} from 
 import {selectedStrokeMayAffectMask,selectedStrokeProbeBounds} from './selection/maskStrokeBounds';
 import {selectedStrokeReadbackPlan} from './selection/tileStroke';
 import {rasterReplayKeys} from './rasterReplayKeys';
-import {compositeWhiteBackdrop} from './logicalWhitePixel';
 import {originalVisibleWithTransformPreview} from './transform/previewReplacement';
-import {averageSampledPixels} from './color/sampleAverage';
+import {CanvasSampler,readCanvasSample,type EyedropperOptions,type SampleRenderer,type SampleSource} from './color/canvasSampler';
 import {CanonicalBuilder,createStrokeInput,TILE,validateRecord,validateFoundation,referenceBrushes,type FoundationPreset,type GpuRenderer,type RealtimeSession,type Sample,type StrokeRecord} from '@illustro/brush-rt';
 import {CANONICAL_TILE_SIZE,type RasterPixelTiles,type LayerBlend,type LayerMask,type MaskPoint,type LayerComp,type LayerId,type RevisionId,type SemanticOperation} from '@illustro/core';
 import workerUrl from '../../../packages/brush-rt/dist/rt/canonical.worker.mjs?worker&url';
@@ -155,7 +154,7 @@ export class BrushSurface{
       this.navigation?.mouseDown(event.pointerId,this.pointerLocation(event));
       if(event.type==='pointerdown')this.inputViewport.setPointerCapture(event.pointerId);
       this.status('登録したボタンを離すと元の道具に戻ります。');
-    }else if(binding.action==='sample')this.queueSample(this.screenToDocument(this.pointerLocation(event)),'commit');
+    }else if(binding.action==='sample')this.sampler.request(this.screenToDocument(this.pointerLocation(event)),'commit');
     else this.onPointerButton(binding.action);
     event.preventDefault();
     return true;
@@ -281,7 +280,11 @@ export class BrushSurface{
   private lastFrameAt=0;private reportedFrameErrors={renderer:0,session:0};private viewNotificationPending=false;private checkpointMetrics={edgeCaptures:0,captures:0,tiles:0,batches:0,bytes:0,lastMs:0};private view:CanvasView|null=null;private resizeObserver:ResizeObserver|null=null;private navigation:CanvasNavigation|null=null;
   private pointerRoles:PointerRoleSettings={pen:'draw',mouse:'draw'};
   setPointerRoles(roles:PointerRoleSettings){this.pointerRoles={...roles};}
-  private eyedropper=false;private eyedropperPointer:number|null=null;private sampleSource:'composite'|'layer'|'specific'='composite';private sampleLayerId:LayerId|null=null;private sampleDiameter:1|3|5=1;private sampleTransparency:'skip'|'keep'|'white'='skip';private pendingSample:{point:Point;phase:'preview'|'commit'}|null=null;private sampleRunning=false;private sampleEpoch=0;private colorOpacity=1;private foreground:readonly [number,number,number]=[.12,.15,.2];
+  private eyedropper=false;private eyedropperPointer:number|null=null;
+  private sampleSettings:EyedropperOptions={source:'composite',layerId:null,diameter:1,transparency:'skip'};
+  private readonly sampler=new CanvasSampler(point=>this.readSampleArea(point),
+    (rgba,phase,point)=>this.onSample(rgba,phase,point),message=>this.status(message));
+  private colorOpacity=1;private foreground:readonly [number,number,number]=[.12,.15,.2];
   private densityMedia:MediaQueryList|null=null;private spacePressed=false;private wrapOrigin:Point|null=null;private activeStrokeId:number|null=null;private strokePointerType='';
   // Navigation transforms the published canvas, not its fixed input viewport.
   private get inputViewport(){return this.canvas.closest<HTMLElement>('.surface')??this.canvas;}
@@ -1353,12 +1356,7 @@ export class BrushSurface{
         e.preventDefault();this.navigation?.mouseDown(e.pointerId,this.pointerLocation(e));
         this.inputViewport.setPointerCapture(e.pointerId);return;
       }
-      if(chosen==='sample'){
-        if(this.eyedropperPointer!==null)return;
-        e.preventDefault();this.eyedropperPointer=e.pointerId;
-        this.inputViewport.setPointerCapture(e.pointerId);
-        this.queueSample(this.screenToDocument(this.pointerLocation(e)),'preview');return;
-      }
+      if(chosen==='sample'){this.startSampling(e);return;}
     }
     if(this.selectionMode&&(e.pointerType!=='touch'||this.fingerDrawing)){
       if(this.selectionPointer!==null||e.button!==0)return;
@@ -1368,7 +1366,7 @@ export class BrushSurface{
       this.inputViewport.setPointerCapture(e.pointerId);
       this.updateSelectionOverlay();this.onSelectionChanged();return;
     }
-    if(this.eyedropper){if(e.button!==0||this.eyedropperPointer!==null)return;e.preventDefault();this.eyedropperPointer=e.pointerId;this.inputViewport.setPointerCapture(e.pointerId);this.queueSample(this.screenToDocument(this.pointerLocation(e)),'preview');return;}
+    if(this.eyedropper){this.startSampling(e);return;}
     if(e.pointerType==='touch'){
       e.preventDefault();
       if(penActive){
@@ -1539,7 +1537,7 @@ export class BrushSurface{
       this.selectionRect=clampSelectionRect(rectangleFromPoints(this.selectionAnchor,end),this.controller.document.root.width,this.controller.document.root.height);
       this.updateSelectionOverlay();e.preventDefault();return;
     }
-    if(e.pointerId===this.eyedropperPointer){e.preventDefault();this.queueSample(this.screenToDocument(this.pointerLocation(e)),'preview');return;}
+    if(e.pointerId===this.eyedropperPointer){e.preventDefault();this.sampler.request(this.screenToDocument(this.pointerLocation(e)),'preview');return;}
     if(e.pointerType==='touch'&&this.navigation?.touchMove(e.pointerId,this.pointerLocation(e))){e.preventDefault();return;}
      if(this.navigation?.mouseMove(e.pointerId,this.pointerLocation(e))){e.preventDefault();return;}
      if(e.pointerId!==this.pointer||!this.session)return;e.preventDefault();const inputRect=this.layoutRect();if(this.holdStroke)this.trackCorrectionHold(this.pointerLocation(e,inputRect));const coalesced=e.getCoalescedEvents?.()??[],events=coalesced.length?coalesced:[e],actual:Sample[]=[];
@@ -1587,7 +1585,7 @@ export class BrushSurface{
       if(!this.selectionRect||this.selectionRect.width<2||this.selectionRect.height<2)this.selectionRect=null;
       this.selectionMode=false;this.updateSelectionOverlay();this.onSelectionChanged();return;
     }
-    if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){e.preventDefault();this.eyedropperPointer=null;this.queueSample(this.screenToDocument(this.pointerLocation(e)),'commit');return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId!==this.pointer||!this.session||!this.target)return;
+    if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){e.preventDefault();this.eyedropperPointer=null;this.sampler.request(this.screenToDocument(this.pointerLocation(e)),'commit');return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId!==this.pointer||!this.session||!this.target)return;
     this.finishStroke(this.sample(e));};
   // End input synchronously. Submitted records, GPU finishes and history
   // reservations have longer lifetimes and are never cancelled here.
@@ -1868,7 +1866,7 @@ export class BrushSurface{
     if(e.pointerId===this.selectionPointer){
       this.selectionPointer=null;this.selectionAnchor=null;this.selectionMode=false;this.updateSelectionOverlay();this.onSelectionChanged();return;
     }
-    if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){this.eyedropperPointer=null;this.pendingSample=null;this.sampleEpoch++;this.onSample(null,'cancel',null);return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId===this.pointer)this.recoverInterruptedStroke(e.type);};
+    if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){this.cancelSampling();return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId===this.pointer)this.recoverInterruptedStroke(e.type);};
   private interruptInput=(event:Event)=>{
     this.deferred.interrupt(event.type);
     this.ruler.cancel();
@@ -1879,9 +1877,7 @@ export class BrushSurface{
     if(this.selectionPointer!==null){this.selectionPointer=null;this.selectionAnchor=null;this.selectionMode=false;this.updateSelectionOverlay();this.onSelectionChanged();}
     this.suppressedTouches.clear();
     this.navigation?.dispose();
-    if(this.eyedropperPointer!==null){
-      this.eyedropperPointer=null;this.pendingSample=null;this.sampleEpoch++;this.onSample(null,'cancel',null);
-    }
+    this.cancelSampling();
     if(this.pointer!==null)this.recoverInterruptedStroke(event.type);
   };
   private recoverInterruptedStroke(reason:string){
@@ -2522,85 +2518,32 @@ export class BrushSurface{
     this.foreground=[...color] as [number,number,number];this.colorOpacity=opacity;
     if(this.preset?.blend!=='erase'&&this.preset)this.preset.color=[...this.foreground];
   }
-  get samplingColor(){return this.eyedropperPointer!==null||this.commitSamplePending;}
-  setEyedropper(enabled:boolean,source:'composite'|'layer'|'specific'='composite'){
+  get samplingColor(){return this.eyedropperPointer!==null||this.sampler.pendingCommit;}
+  private startSampling(event:PointerEvent){
+    if(this.eyedropperPointer!==null||event.button!==0)return;
+    event.preventDefault();
+    try{this.inputViewport.setPointerCapture(event.pointerId);}
+    catch(error){
+      if(error instanceof DOMException&&error.name==='NotFoundError')return;
+      throw error;
+    }
+    this.eyedropperPointer=event.pointerId;
+    this.sampler.request(this.screenToDocument(this.pointerLocation(event)),'preview');
+  }
+  private cancelSampling(){
+    if(this.eyedropperPointer===null)return;
+    this.eyedropperPointer=null;
+    this.sampler.cancel();
+  }
+  setEyedropper(enabled:boolean,source:SampleSource='composite'){
     if(enabled&&this.editGesture?.continuous)this.setCanvasEditGesture(null);
-    if(!enabled&&this.eyedropperPointer!==null){
-      this.eyedropperPointer=null;this.pendingSample=null;this.sampleEpoch++;this.onSample(null,'cancel',null);
-    }
-    this.eyedropper=enabled;this.sampleSource=source;
+    if(!enabled)this.cancelSampling();
+    this.eyedropper=enabled;this.sampleSettings={...this.sampleSettings,source};
   }
-  configureSample(settings:{source:'composite'|'layer'|'specific';layerId:LayerId|null;diameter:1|3|5;transparency:'skip'|'keep'|'white'}){
-    this.sampleSource=settings.source;this.sampleLayerId=settings.layerId;this.sampleDiameter=settings.diameter;
-    this.sampleTransparency=settings.transparency;
-  }
-  private commitSamplePending=false;
-  private queueSample(point:Point,phase:'preview'|'commit'){if(phase==='commit')this.commitSamplePending=true;this.pendingSample={point,phase};if(!this.sampleRunning)void this.flushSamples();}
-  private async flushSamples(){this.sampleRunning=true;const epoch=this.sampleEpoch;try{while(this.pendingSample&&epoch===this.sampleEpoch&&!this.disposed){const requested=this.pendingSample;this.pendingSample=null;let rgba:readonly number[]|null=null;try{rgba=await this.readSampleArea(requested.point);}catch(error){this.status('色を取得できませんでした。'+(error instanceof Error?error.message:String(error)));}
-    if(epoch!==this.sampleEpoch||this.disposed)return;if(this.pendingSample&&requested.phase!=='commit')continue;if(requested.phase==='commit')this.commitSamplePending=false;this.onSample(rgba,requested.phase,requested.point);
-   }}finally{this.sampleRunning=false;if(this.pendingSample&&!this.disposed)void this.flushSamples();}}
-  /** Read 3x3 or 5x5 with one Worker request rather than 9-25 GPU RPCs. */
-  async readSampleArea(point:Point):Promise<readonly number[]|null>{
-    const diameter=this.sampleDiameter,mode=this.sampleTransparency;
-    if(diameter===1){
-      const rgba=await this.readOnePixel(point);
-      if(!rgba||rgba.length<4)return null;
-      if(mode==='skip'&&(rgba[3]??0)===0)return null;
-      return mode==='white'?compositeWhiteBackdrop(rgba,1):rgba;
-    }
-    const x=Math.floor(point.x),y=Math.floor(point.y);
-    const {width:canvasWidth,height:canvasHeight}=this.controller.document.root;
-    if(x<0||y<0||x>=canvasWidth||y>=canvasHeight)return null;
-    const half=Math.floor(diameter/2),left=Math.max(0,x-half),top=Math.max(0,y-half);
-    const width=Math.min(canvasWidth-1,x+half)-left+1;
-    const height=Math.min(canvasHeight-1,y+half)-top+1;
-    const selected=this.sampleSource==='specific'
-      ?this.controller.layers.find(layer=>layer.id===this.sampleLayerId):this.controller.selectedLayer;
-    if(this.sampleSource==='specific'&&!selected)return null;
-    if(this.sampleSource!=='composite'&&selected?.baseColor==='white')return [255,255,255,255];
-    const surfaceKey=this.sampleSource==='composite'?null:selected?.surface.descriptor.surfaceId??null;
-    const host=this.renderer as unknown as {
-      readPixelArea?:(x:number,y:number,w:number,h:number,key:string|null)=>Promise<Uint8Array>;
-    }|null;
-    if(host?.readPixelArea){
-      const bytes=await host.readPixelArea(left,top,width,height,surfaceKey);
-      if(bytes.byteLength!==width*height*4)throw Error('採色用の画素が不足しています。');
-      const solo=this.inspectedLayer;
-      const white=this.sampleSource==='composite'
-        ?this.controller.layers.find(layer=>layer.baseColor==='white'&&(solo?solo.id===layer.id:layer.visible)&&layer.opacity>0):null;
-      return averageSampledPixels(bytes,mode,white?.opacity??null);
-    }
-    // Older embedded drawing hosts may not support the new request yet.
-    const sum=[0,0,0,0];let count=0;
-    for(let row=top;row<top+height;row++)for(let col=left;col<left+width;col++){
-      const pixel=await this.readOnePixel({x:col,y:row});
-      if(!pixel)continue;
-      if(mode==='skip'&&(pixel[3]??0)===0)continue;
-      const rgba=mode==='white'?compositeWhiteBackdrop(pixel,1):pixel;
-      for(let i=0;i<4;i++)sum[i]=(sum[i]??0)+(rgba[i]??0);
-      count++;
-    }
-    return count?sum.map(value=>Math.min(255,Math.max(0,Math.round(value/count)))):null;
-  }
-  /** Read only a 1x1 GPU region. Neither a canvas readback nor a layer recomposition is allowed here. */
-  private async readOnePixel(point:Point):Promise<readonly number[]|null>{
-   const x=Math.floor(point.x),y=Math.floor(point.y),w=this.controller.document.root.width,h=this.controller.document.root.height;
-   if(x<0||y<0||x>=w||y>=h)return null;
-   const backend=(this.renderer as unknown as {backend?:any}|null)?.backend;if(!backend)return null;
-   const selected=this.sampleSource==='specific'
-     ?this.controller.layers.find(layer=>layer.id===this.sampleLayerId):this.controller.selectedLayer;
-   if(this.sampleSource==='specific'&&!selected)return null;
-   if(this.sampleSource!=='composite'&&selected?.baseColor==='white')return [255,255,255,255];
-   const key=this.sampleSource==='composite'?null:selected?.surface.descriptor.surfaceId??null;
-   const rgba=await (this.renderer as any).readPixel(x,y,key) as number[];
-   // The logical white layer is not uploaded to the GPU. The composite
-   // eyedropper must still return the actual appearance of white paper.
-   const solo=this.inspectedLayer;
-   const white=this.sampleSource==='composite'?this.controller.layers.find(layer=>layer.baseColor==='white'&&(solo?solo.id===layer.id:layer.visible)&&layer.opacity>0):null;
-   if(white&&rgba&&rgba.length>=4){
-     return compositeWhiteBackdrop(rgba,white.opacity);
-   }
-   return rgba;
+  configureSample(settings:EyedropperOptions){this.sampleSettings={...settings};}
+  readSampleArea(point:Point){
+    return readCanvasSample(point,this.sampleSettings,this.controller,
+      this.renderer as unknown as SampleRenderer|null,this.inspectedLayer?.id??null);
   }
   private static readonly verifiedLibraries=new WeakMap<readonly FoundationPreset[],readonly FoundationPreset[]>();
   /** Refresh preset catalog without mutating an in-flight stroke or the artwork. */
@@ -2648,5 +2591,6 @@ export class BrushSurface{
       (this.renderer as unknown as {offerForSwitch?:(key:string|null)=>void}|null)?.offerForSwitch?.(key);
     }
     this.deferred.dispose();
+    this.sampler.dispose();
     window.clearTimeout(this.capacityTimer);this.clearPaperBlocks();this.retireCommittedFill();this.showStrokeStylePreview(null);this.showMovingFrame(null);this.endCorrectionHold();this.clearSymmetryStrokePreview();this.showArtworkPreview(null);this.showFillGesturePreview(null);this.ruler.dispose();cancelAnimationFrame(this.symmetryFrame);this.symmetryOverlay?.remove();this.cancelLayerPickHold();void this.showLayerOutline(null);this.setCanvasEditGesture(null);this.setMaskInspection();this.activeGuide=null;this.selectionRect=null;this.updateSelectionOverlay();this.updateGuideOverlay();this.resizeObserver?.disconnect();this.densityMedia?.removeEventListener('change',this.densityChanged);this.navigation?.dispose();this.navigation=null;this.disposed=true;cancelAnimationFrame(this.frameId);this.abort.abort();if(this.renderer)this.renderer.onPresentation=null;this.session?.destroy();}
 }

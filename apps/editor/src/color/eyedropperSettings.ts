@@ -1,19 +1,14 @@
 /**
  * C04 COL-003: eyedropper options are workspace preferences. Artwork data and
- * renderer readback paths remain owned by BrushSurface.
+ * renderer readback paths remain separate from these workspace controls.
  */
 import type {LayerId} from '@illustro/core';
 import type {BrushSurface} from '../brushSurface';
 import type {ForegroundColor} from './model';
 import {installReferenceColorPicker} from './referenceSampler';
 
-export type SampleSource='composite'|'layer'|'specific';
-export type EyedropperOptions=Readonly<{
-  source:SampleSource;
-  layerId:LayerId|null;
-  diameter:1|3|5;
-  transparency:'skip'|'keep'|'white';
-}>;
+import type {EyedropperOptions,SampleSource} from './canvasSampler';
+export type {EyedropperOptions,SampleSource} from './canvasSampler';
 /** Keep the status text consistent with the actual sampling mode. */
 export function sampleSourceLabel(
   selected:Pick<EyedropperOptions,'source'|'layerId'>,
