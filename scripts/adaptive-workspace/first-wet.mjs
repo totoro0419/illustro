@@ -73,9 +73,10 @@ try{
   await page.waitForFunction(()=>['WebGL2','WebGPU'].includes(document.querySelector('#canvas').dataset.backend));
   assert.equal(await canvas.getAttribute('data-revision-id'),revision);
   await verifyPixels(true);
-  // Fail both preparation and application. Neither may silently advance
-  // the document, clear its pixels or prevent the next history command.
-  for(const stage of ['prepare','restore']){
+  // A cached raster Undo can skip prepareHistory. Fail restore first so
+  // recovery rebuilds the projection and the next Undo needs preparation.
+  // Neither failure may advance the document or change its pixels.
+  for(const [index,stage] of ['restore','prepare'].entries()){
     await page.evaluate(stage=>{
       const {renderer,session}=window.__illustroPerformance.probe();
       window.failedStage=null;
@@ -84,13 +85,16 @@ try{
       else session.restore=fail;
     },stage);
     await click('undo');
-    await page.waitForFunction(stage=>window.failedStage===stage&&
-      !window.__illustroPerformance.read().historyNavigation.pending,stage);
+    await page.waitForFunction(()=>!window.__illustroPerformance.read().historyNavigation.pending);
+    assert.equal(await page.evaluate(()=>window.failedStage),stage,'injected failure must run');
+    const history=await page.evaluate(()=>window.__illustroPerformance.read().historyNavigation);
+    assert.equal(history.failures,index+1);
+    assert.equal(history.lastFailure,'Injected '+stage+' failure');
+    assert.equal(history.fault,null,'history recovery');
     assert.equal(await canvas.getAttribute('data-revision-id'),revision);
     assert.equal(await page.locator('#undo').isDisabled(),false);
     await verifyPixels(true);
   }
-  assert.equal(await page.evaluate(()=>window.__illustroPerformance.read().historyNavigation.failures),2);
   await click('undo');await waitRevision(before);await verifyPixels(false);
   await click('redo');await waitRevision(revision);await verifyPixels(true);
   assert.deepEqual(errors,[]);

@@ -129,10 +129,49 @@ export class LivePaint{
     this.samples.set(key,result);
     return result??undefined;
   };
+  private dab(b:Block,mark:Mark){
+    const {line,dab,path,index,seed}=mark;
+    if(line.stroke.signal.aborted)return;
+    if(b.preview?.path!==path){
+      b.preview={path,ink:WetRaster.preview(line.stroke.settings,line.lock,b.area,b.quick!,
+        b.base!,this.mask(b,line),line.separate,this.neighbour)};
+    }
+    b.preview.ink.stamp(dab,seed);b.preview.last=index;
+  }
+  // A smudge reads the mutable result of the previous contact. Visit its
+  // receiving blocks before their donors, in path order, as the worker does.
+  // Other brushes read an immutable base and can finish one block at a time.
+  private advanceSmudge(line:Line,start:number){
+    if(line.stroke.settings.mode!=='smudge'||this.lines.size!==1||line.paths.length!==1||line.separate)return false;
+    const path=line.paths[0]!;
+    if(!path.load||path.blocks.size<2)return false;
+    const active=[...path.blocks].filter(b=>b.applied<b.marks.length);
+    const group:Block[]=[];
+    for(let i=0;active.length;i++){
+      let index=Infinity;
+      group.length=0;
+      for(const b of active){
+        const n=b.marks[b.applied]!.index;
+        if(n<index){index=n;group.length=0;}
+        if(n===index)group.push(b);
+      }
+      const {dx,dy,r}=group[0]!.marks[group[0]!.applied]!.dab;
+      if(group.length>1)group.sort((a,b)=>(b.area.y-a.area.y)*dy||(b.area.x-a.area.x)*dx);
+      this.samples.clear();
+      for(const b of group){
+        b.quick??=(b.exact??b.base!).slice();
+        this.dab(b,b.marks[b.applied++]!);
+        if(b.applied===b.marks.length)active.splice(active.indexOf(b),1);
+      }
+      if((r>40||i%16===15)&&performance.now()-start>5)break;
+    }
+    return true;
+  }
   private flush(){
     if(!this.busy||this.failed||!this.dirty.size||(this.presenting&&this.lines.size===1))return;
     const first=this.lines.values().next().value!;
     const start=performance.now(),tiles:Delta['next']=[];
+    const ordered=this.advanceSmudge(first,start);
     // Only outstanding dabs are ever replayed after a precision update.
     for(const b of this.dirty){
       this.dirty.delete(b);
@@ -141,15 +180,11 @@ export class LivePaint{
       const base=b.exact??(first.separate?undefined:b.base);
       let pixels=base,damage:Area|undefined;
       if(b.marks.length){
+        if(ordered&&!b.applied)continue;
         pixels=b.quick??=base?.slice()??new Uint8ClampedArray(b.base.length);
-        for(;b.applied<b.marks.length;b.applied++){
-          const {line,dab,path,index,seed}=b.marks[b.applied]!;
-          if(line.stroke.signal.aborted)continue;
-          if(b.preview?.path!==path){
-            b.preview={path,ink:WetRaster.preview(line.stroke.settings,line.lock,b.area,pixels,
-              b.base,this.mask(b,line),line.separate,this.neighbour)};
-          }
-          b.preview.ink.stamp(dab,seed);b.preview.last=index;
+        if(!ordered)for(;b.applied<b.marks.length;b.applied++){
+          const mark=b.marks[b.applied]!,{dab}=mark;
+          this.dab(b,mark);
           // Preserve the remaining contact marks for the next frame. The
           // precise worker may have already covered them by then.
           if(b.applied+1<b.marks.length&&(dab.r>40||b.applied%16===15)&&performance.now()-start>5){
@@ -179,6 +214,7 @@ export class LivePaint{
       }
     }
     this.samples.clear();
+    if(ordered)for(const b of first.paths[0]!.blocks)if(b.applied<b.marks.length)this.invalidate(b);
     if(tiles.length)this.drawing.showPaintTiles(this.surfaceId,tiles,first.separate);
   }
   private readonly readLoad=WetLoad.reader(this.neighbour);

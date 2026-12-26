@@ -65,18 +65,23 @@ it('carries the paint supply into the next preview block before the exact worker
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     if(x<180||x>=256)seed.set(x<180?[232,58,16,255]:[26,119,209,200],4*(y*width+x));
   }
-  // Keep the whole first preview in one synchronous flush, independently
-  // of host load. Later worker corrections must not influence this sample.
-  const clock=vi.spyOn(performance,'now').mockReturnValue(0);
+  // Pause the worker at its first await. Exercise both a single flush
+  // and incremental frame budgets without relying on host speed.
+  const frames:FrameRequestCallback[]=[];
+  vi.stubGlobal('requestAnimationFrame',(cb:FrameRequestCallback)=>frames.push(cb));
+  const clock=vi.spyOn(performance,'now');
   try{
-    for(const brush of [17,14,4]){
+    for(const brush of [17,14,4,21,22,23]){
+      let time=0;
+      clock.mockImplementation(()=>brush===22?time+=6:0);
+      frames.length=0;
       const doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
       const setup=doc.begin('underpainting');
       setup.replaceLayerRaster(id,seed.slice());setup.commit();
       const early=new Map<number,Uint8ClampedArray>();
       const drawing={paintSymmetry:{mode:'off'},trackPaint(){},showPaintTiles(){},
         showPaperBlock:({x}:{x:number},pixels:Uint8ClampedArray)=>{
-          if(!early.has(x))early.set(x,pixels.slice());return true;
+          early.set(x,pixels.slice());return true;
         },async restoreDocumentProjection(){}} as unknown as BrushSurface;
       const session=new LivePaint(drawing,doc,id,(layer,_,delta)=>{
         const tx=doc.begin('mix');
@@ -87,13 +92,20 @@ it('carries the paint supply into the next preview block before the exact worker
         points:[],signal:new AbortController().signal,documentId:doc.root.documentId,
         targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',
         separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}},null,false);
-      pen.append([{x:45,y:125,pressure:1,t:0},{x:463,y:125,pressure:1,t:300}]);
+      const points=[{x:45,y:125,pressure:1,t:0},{x:463,y:125,pressure:1,t:300}];
+      if(brush===22)points.push({x:45,y:125,pressure:1,t:600});
+      pen.append(points);
       const done=pen.finish();
       await Promise.resolve();
+      let count=0;
+      while(frames.length&&count++<100)frames.shift()!(time);
+      if(brush===22)expect(count).toBeGreaterThan(1);
+      expect(frames).toHaveLength(0);
       expect(early.size).toBe(2);
+      const first=new Map(early);
       await done;
       const actual=doc.readBaseRasterPixels(id);
-      for(const [x,pixels] of early){
+      for(const [x,pixels] of first){
         expect(pixels.findIndex((v,i)=>v!==actual[(Math.floor(i/1024)*width+x)*4+i%1024]),'brush '+brush+' block '+x).toBe(-1);
       }
     }
