@@ -382,7 +382,13 @@ function bindRange(range: HTMLInputElement) {
     if(!initial)initial=range.value;
     number.dataset.rangeStart=initial;
     number.title=(range.min||'0')+unit+' 〜 '+(range.max||'100')+unit;
-    reset.textContent='開始時 '+initial+unit;
+    const label='開始時 '+initial+unit;
+    if(reset.textContent!==label||reset.dataset.field!==caption.textContent){
+      reset.textContent=label;
+      reset.dataset.field=caption.textContent??name;
+      reset.dataset.original=initial+unit;
+      reset.title=reset.ariaLabel=reset.dataset.field+'を'+label+'に戻す';
+    }
     reset.hidden=range.value===initial||!row.matches(':focus-within');
   };
   reset.onclick=()=>{range.value=initial;commitRange();range.focus();reflectStart();};

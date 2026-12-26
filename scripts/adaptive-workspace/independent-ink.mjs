@@ -57,5 +57,30 @@ try{
       !document.querySelector('.illustro-stroke-overlay'),count);
     console.log(kind,'both strokes visible during hold, released and saved',count);
   }
+  // A held handoff must not freeze the next eraser stroke. It needs the
+  // real layers under the tip, so the ordinary overlay is insufficient.
+  await gate('picture');
+  try{
+    await page.mouse.move(x-86,y);await page.mouse.down();
+    await page.mouse.move(x+86,y,{steps:4});await page.mouse.up();
+    await page.waitForFunction(async()=>(await window.__illustroPerformance.probe().renderer.call('inspect')).gates.held==='picture');
+    await page.locator('#erase').evaluate(button=>button.click());
+    await page.mouse.move(x-60,y);await page.mouse.down();
+    await page.mouse.move(x+60,y,{steps:8});
+    await page.waitForFunction(()=>document.querySelector('.illustro-live-composite canvas'),null,{timeout:8000});
+    const mirror=await page.evaluate(()=>{
+      const visible=document.querySelector('.illustro-live-composite');
+      const tiles=[...visible.querySelectorAll('canvas')];
+      return {shown:getComputedStyle(visible).display!=='none',tiles:tiles.length,
+        valid:tiles.every(tile=>tile.width>0&&tile.width<=128&&tile.height>0&&tile.height<=128)};
+    });
+    assert(mirror.shown&&mirror.valid);
+    await page.mouse.up();
+    console.log('Eraser visible during hold',mirror);
+  }finally{await gate(false);}
+  await page.waitForFunction(n=>!window.__illustroPerformance.isDrawingBusy()&&
+    document.querySelector('#canvas').dataset.committedStrokes===String(n)&&
+    document.querySelector('#saveState').dataset.autosavePending==='false'&&
+    !document.querySelector('.illustro-live-composite'),count+2);
   assert.deepEqual(errors,[]);
 }finally{await browser.close();}

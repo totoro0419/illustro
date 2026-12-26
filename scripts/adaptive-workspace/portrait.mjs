@@ -18,7 +18,12 @@ const shot=async name=>{await wait(180);await p.screenshot({path:out+'/'+name+'.
 try{
  await p.goto(base+'#home');await click('#ihStart');
  await $('#ihNewName').fill('Signal');
- await $('#ihNewWidth').fill('640');await $('#ihNewHeight').fill('640');
+ for(const field of ['#ihNewWidth','#ihNewHeight']){
+   await click(field);
+   for(const digit of '640')await click('#studioNumberPad [data-key="'+digit+'"]');
+   await click('#studioNumberPad [data-key=ok]');
+   assert.equal(await $(field).inputValue(),'640');
+ }
  await click('#ihTransparent');await click('#ihNewCreate');await ready();
  const doc=$('#canvas'), attr=k=>doc.getAttribute('data-'+k);
  const opening=()=>p.waitForFunction(()=>document.querySelector('#canvas').dataset.historyBusy==='false');

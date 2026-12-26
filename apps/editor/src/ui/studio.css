@@ -143,3 +143,23 @@ body.studio #app #rightDock .workspace-range-value{font-size:13px}
 body.studio #app #rightDock :is(.box-body,.workspace-details-body) button:focus-visible,
 body.studio #app #paintReturn button:focus-visible{outline:2px solid var(--a-focus);outline-offset:-2px}
 @media(prefers-reduced-motion:reduce){body.studio #app #paintReturn button{transition:none}}
+
+/* The undo affordance shares the caption's slot in single-line controls.
+   It must never change the track length while the pointer is down. */
+body.studio #app :is(#layerPage .layer-properties,#colorBoxBody .paint-color-values) .workspace-range{
+ position:relative
+}
+body.studio #app :is(#layerPage .layer-properties,#colorBoxBody .paint-color-values) .workspace-range label{
+ flex:0 0 52px;min-width:0
+}
+body.studio #app :is(#layerPage .layer-properties,#colorBoxBody .paint-color-values) .workspace-range .startValue:not([hidden]){
+ position:absolute;left:0;top:50%;transform:translateY(-50%);height:36px;width:52px;
+ display:grid;place-content:center;gap:0;padding:0;border:0;border-radius:5px;
+ color:var(--a-focus);background:var(--a-accent-soft);font-size:0;line-height:0
+}
+body.studio #app :is(#layerPage .layer-properties,#colorBoxBody .paint-color-values) .startValue::before{
+ content:attr(data-field);font:500 11px/15px var(--a-ui-font)
+}
+body.studio #app :is(#layerPage .layer-properties,#colorBoxBody .paint-color-values) .startValue::after{
+ content:"↶ " attr(data-original);font:600 11px/15px var(--a-ui-font);font-variant-numeric:tabular-nums
+}
