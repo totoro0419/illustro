@@ -3,7 +3,8 @@ import {takePrimed} from './primeDrawing';
 import {copyCatalogPreset} from './studioResources';
 import {registerFillUpdate} from './fill/run';
 import type {Delta} from './fill/paintRuns';
-import {axes,dragRuler,family,handles} from './artwork/rulerGeometry';
+import {family} from './artwork/rulerGeometry';
+import {CanvasRuler} from './artwork/canvasRuler';
 import {lowLoadDisplay} from './ui/displayPerformance';
 import {CpuDrawingHost} from './cpuDrawingHost';
 import {matchPointerButton,type PointerButtonAction,type PointerButtonBinding} from './pointerPanBinding';
@@ -89,17 +90,25 @@ export class BrushSurface{
     void work.then(release,release);
   }
   async settlePaint(){while(this.paintWork.size)await Promise.all([...this.paintWork]);}
-  private beginPaintInput(e:PointerEvent){
-    const origin=this.view!.document(this.pointerLocation(e));
+  private lockStrokeGuide(e:PointerEvent,guideOrigin:Point,eraser:boolean,notify:boolean){
     const bypass=e.shiftKey||this.skipNextArtworkGuide;
     this.skipNextArtworkGuide=false;
-    const picked=!bypass&&this.artworkGuides.length?lockArtworkGuide(origin,this.artworkGuides,false,this.preferredGuide):null;
-    this.activeGuide=picked?.guide??(this.artworkGuides.length?null:lockStraightGuide(origin,this.guideSettings,false,bypass));
-    this.straightOrigin=!picked&&this.activeGuide&&this.guideSettings.kind==='straight'?origin:null;
+    // Wait for the first meaningful pen movement before picking the
+    // vanishing-point axis. Freeze that choice for the rest of this stroke.
+    this.pendingPerspectiveHeading=!bypass&&this.ruler.guides.some(item=>
+      item.enabled&&item.strength>0&&(item.kind==='perspective2'||item.kind==='perspective3'||family(item.kind)==='grid')&&
+      (!eraser||item.applyEraser))
+      ?{origin:guideOrigin,eraser}:null;
+    const picked=!bypass&&this.ruler.guides.length?lockArtworkGuide(guideOrigin,this.ruler.guides,eraser,this.preferredGuide):null;
+    this.activeGuide=picked?.guide??(this.ruler.guides.length?null:lockStraightGuide(guideOrigin,this.guideSettings,eraser,bypass));
+    this.straightOrigin=!picked&&this.activeGuide&&this.guideSettings.kind==='straight'?guideOrigin:null;
     this.straightDirection=this.guideSettings.directionMode??'snap';
-    if(this.straightOrigin&&this.activeGuide)this.activeGuide={...this.activeGuide,origin};
-    this.pendingPerspectiveHeading=!bypass&&this.artworkGuides.some(g=>g.enabled&&g.strength>0&&
-      (g.kind==='perspective2'||g.kind==='perspective3'||family(g.kind)==='grid'))?{origin,eraser:false}:null;
+    if(this.straightOrigin&&this.activeGuide)this.activeGuide={...this.activeGuide,origin:guideOrigin};
+    if(notify&&(this.ruler.guides.length||bypass))this.onArtworkGuideTarget(picked?picked.name+'へ吸着（'+picked.distance.toFixed(1)+' px）':bypass?'この一筆は吸着を解除':'作品の定規への吸着なし');
+  }
+  private beginPaintInput(e:PointerEvent){
+    const origin=this.view!.document(this.pointerLocation(e));
+    this.lockStrokeGuide(e,origin,false,false);
     this.paintInput=createStrokeInput(this.view!.zoom,this.activeGuide||this.pendingPerspectiveHeading?0:this.commonStabilization,
       this.pressureCalibrationMidpoint,this.speedPressure(e));
     this.updateGuideOverlay();
@@ -314,212 +323,21 @@ export class BrushSurface{
   onSelectionChanged:()=>void=()=>{};
   private guideSettings:GuideSettings=DEFAULT_GUIDE_SETTINGS;
   onRulerChange:(g:ArtworkGuide)=>void=()=>{};
-  private rulerDrag:{id:number;index:number;update:ReturnType<typeof dragRuler>;snapped:boolean}|null=null;
-  private rulerStop(g:ArtworkGuide){
-    const origin=this.view!.screen(g.origin),{width,height}=this.viewportRect;
-    const points=handles(g,this.view!.zoom).map(p=>this.view!.screen(p));
-    return [[1,-1],[-1,-1],[1,1],[-1,1]].map(([dx,dy])=>({x:origin.x+dx!*36,y:origin.y+dy!*36}))
-      .find(q=>q.x>20&&q.y>20&&q.x<width-20&&q.y<height-20&&points.every(p=>Math.hypot(p.x-q.x,p.y-q.y)>42));
-  }
-  private beginRuler(e:PointerEvent){
-    const g=this.artworkGuides[0],v=this.view;
-    // A new press with the same pointer cannot belong to the previous drag.
-    if(this.rulerDrag?.id===e.pointerId)this.cancelRulerDrag();
-    if(this.rulerDrag)return true;
-    if(!v||!g||e.button!==0||this.pointer!==null||this.editGesture||this.panTool||this.eyedropper||this.selectionMode||
-       this.navigation?.touchCount||this.selectionPointer!==null||!this.showArtworkGuides)return false;
-    const p=this.pointerLocation(e);
-    let index=-1,distance=e.pointerType==='touch'?23:16;
-    handles(g,v.zoom).forEach((h,i)=>{
-      const q=v.screen(h),d=Math.hypot(p.x-q.x,p.y-q.y);
-      if(d<distance){distance=d;index=i;}
-    });
-    if(index<0){
-      const stop=this.rulerStop(g);
-      if(!stop||Math.hypot(p.x-stop.x,p.y-stop.y)>(e.pointerType==='touch'?21:15))return false;
-      e.preventDefault();if(!this.busy&&!this.inputBarrier)this.onRulerChange({...g,enabled:false});
-      return true;
-    }
-    e.preventDefault();
-    if(this.busy||this.inputBarrier)return true;
-    const update=dragRuler(g,index,v.document(p),v.zoom);
-    try{
-      this.inputViewport.setPointerCapture(e.pointerId);
-      if(!this.inputViewport.hasPointerCapture(e.pointerId))return true;
-    }catch(error){
-      // The OS may already have cancelled the contact.
-      if(error instanceof DOMException&&error.name==='NotFoundError')return true;
-      throw error;
-    }
-    this.rulerDrag={id:e.pointerId,index,update,snapped:false};
-    return true;
-  }
-  private cancelRulerDrag=()=>{
-    const drag=this.rulerDrag;
-    if(!drag)return;
-    this.rulerDrag=null;
-    if(this.inputViewport.hasPointerCapture(drag.id))this.inputViewport.releasePointerCapture(drag.id);
-    this.previewArtworkGuides(null);
-    this.onStateChanged();
-  };
-  private moveRuler(e:PointerEvent,finish=false){
-    const drag=this.rulerDrag;
-    if(!drag||drag.id!==e.pointerId)return false;
-    e.preventDefault();
-    if(!this.view||(!finish&&!e.buttons)){
-      this.cancelRulerDrag();
-      return true;
-    }
-    try{
-      const {next,snapped}=drag.update(this.view.document(this.pointerLocation(e)));
-      drag.snapped=snapped;
-      if(finish){this.rulerDrag=null;this.onRulerChange(next);}
-      else this.previewArtworkGuides([next]);
-    }catch(error){
-      this.cancelRulerDrag();
-      throw error;
-    }
-    return true;
-  }
-  private paintRulerControls(svg:SVGSVGElement,g:ArtworkGuide){
-    const v=this.view!;
-    const ns='http://www.w3.org/2000/svg';
-    const group=svg.querySelector('g[data-ruler-handles]')??document.createElementNS(ns,'g');
-    group.setAttribute('data-ruler-handles','true');
-    group.replaceChildren();
-    if(!group.parentNode)svg.append(group);
-    group.setAttribute('display',this.pointer===null?'inline':'none');
-    const stop=this.rulerStop(g);
-    if(stop){
-      const mark=document.createElementNS(ns,'path');
-      mark.setAttribute('transform','translate('+stop.x+' '+stop.y+')');
-      mark.setAttribute('d','M-13 -10H13V10H-13Z M-8 -10V-5 M-3 -10V-7 M2 -10V-5 M7 -10V-7 M-3 -2V6 M3 -2V6');
-      mark.setAttribute('fill','#fff');mark.setAttribute('stroke','#157ba7');mark.setAttribute('stroke-width','2');
-      mark.setAttribute('aria-label','定規を休止');group.append(mark);
-    }
-    handles(g,v.zoom).forEach((p,i)=>{
-      const {x,y}=v.screen(p),selected=this.rulerDrag?.index===i;
-      const grid=family(g.kind)==='grid',spread=grid&&i===2;
-      const resize=family(g.kind)==='ellipse'&&(i===1||i===2);
-      const move=i===0||g.kind.startsWith('perspective');
-      const dot=document.createElementNS(ns,'circle'),icon=document.createElementNS(ns,'path');
-      if(grid&&i>0){
-        dot.dataset.rulerAction=spread?'spread':'rotate';
-        const title=document.createElementNS(ns,'title');
-        title.textContent=spread?'軸の開きを変更':'格子全体を回転';dot.append(title);
-      }
-      const snapped=selected&&this.rulerDrag?.snapped;
-      const rim=grid?(snapped?'#075fb5':'#359ace'):(snapped?'#ffb239':g.color??'#359ace');
-      const weight=selected?'3':'1.8';
-      if(spread){
-        const diamond=document.createElementNS(ns,'rect');
-        const r=selected?10:9;
-        diamond.setAttribute('x',String(x-r));diamond.setAttribute('y',String(y-r));
-        diamond.setAttribute('width',String(2*r));diamond.setAttribute('height',String(2*r));
-        diamond.setAttribute('rx','3');diamond.setAttribute('fill','#fff');
-        diamond.setAttribute('stroke',rim);
-        diamond.setAttribute('stroke-width',weight);
-        diamond.setAttribute('transform','rotate(45 '+x+' '+y+')');group.append(diamond);
-        dot.setAttribute('opacity','0');
-      }
-      dot.setAttribute('cx',String(x));dot.setAttribute('cy',String(y));
-      dot.setAttribute('r',selected?'12':'10');
-      dot.setAttribute('stroke',rim);
-      dot.setAttribute('stroke-width',weight);dot.setAttribute('fill','#fff');
-      icon.setAttribute('transform','translate('+x+' '+y+')'+(resize?' rotate('+(g.angle+(i===2?90:0)+Math.atan2(v.screen({x:p.x+1,y:p.y}).y-y,v.screen({x:p.x+1,y:p.y}).x-x)*180/Math.PI)+')':''));
-      icon.setAttribute('d',move?'M-6 0H6M0 -6V6M-4 -2L-6 0L-4 2M4 -2L6 0L4 2M-2 -4L0 -6L2 -4M-2 4L0 6L2 4':
-        spread?'M-5 4L3 -5M-5 4H6M1 4A6 6 0 0 0 -1 0':
-        grid?'M5 -1A5 5 0 1 0 4 3M5 -6V-1H0M-1 -1H1V1H-1Z':
-        resize?'M-6 0H6M-3 -3L-6 0L-3 3M3 -3L6 0L3 3':'M5 0A5 5 0 1 0 3 4M5 -5V0H0');
-      icon.setAttribute('stroke',grid?'#096aaf':'#16384b');icon.setAttribute('stroke-width','1.5');icon.setAttribute('fill','none');
-      group.append(dot,icon);
-    });
-  }
-  private rulerSource:readonly ArtworkGuide[]=[];
-  private artworkGuides:readonly ArtworkGuide[]=[];
-  private guidePreview:readonly ArtworkGuide[]|null=null;
-  private artworkGuideOverlay:SVGSVGElement|null=null;
-  private showArtworkGuides=true;
+  private readonly ruler=new CanvasRuler({
+    viewport:()=>this.inputViewport,view:()=>this.view,dimensions:()=>this.controller.document.root,
+    drawing:()=>this.pointer!==null,ellipse:()=>this.activeGuide?.ellipse,
+    blocked:()=>this.busy||this.inputBarrier,
+    commit:next=>this.onRulerChange(next),cancelled:()=>this.onStateChanged()
+  });
   private skipNextArtworkGuide=false;
   private preferredGuide:string|null=null;
   onArtworkGuideTarget:(label:string)=>void=()=>{};
-  setArtworkGuides(guides:readonly ArtworkGuide[]){
-    if(this.rulerSource===guides)return;
-    this.rulerSource=guides;
-    const active=guides.findLast(g=>g.enabled);this.artworkGuides=active?[active]:[];this.paintArtworkGuides();
-  }
-  previewArtworkGuides(guides:readonly ArtworkGuide[]|null){this.guidePreview=guides;this.paintArtworkGuides();}
-  showArtworkGuideLines(visible:boolean){this.showArtworkGuides=visible;this.paintArtworkGuides();}
+  setArtworkGuides(guides:readonly ArtworkGuide[]){this.ruler.setArtworkGuides(guides);}
+  previewArtworkGuides(guides:readonly ArtworkGuide[]|null){this.ruler.previewArtworkGuides(guides);}
+  showArtworkGuideLines(visible:boolean){this.ruler.showArtworkGuideLines(visible);}
   setPreferredGuide(id:string|null){this.preferredGuide=id;}
   get preferredArtworkGuideId(){return this.preferredGuide;}
   bypassNextGuide(){this.skipNextArtworkGuide=true;}
-  private guideGeometry:Readonly<{items:readonly ArtworkGuide[];width:number;height:number;preview:boolean}>|null=null;
-  private paintArtworkGuides(){
-    const view=this.view,root=this.controller.document.root,items=this.guidePreview??this.artworkGuides;
-    if(!view||!items.length||!this.showArtworkGuides){
-      this.artworkGuideOverlay?.remove();this.artworkGuideOverlay=null;this.guideGeometry=null;return;
-    }
-    const ns='http://www.w3.org/2000/svg';
-    if(!this.artworkGuideOverlay){
-      const svg=document.createElementNS(ns,'svg');svg.setAttribute('aria-hidden','true');
-      svg.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';
-      this.inputViewport.append(svg);this.artworkGuideOverlay=svg;
-    }
-    const origin=view.screen({x:0,y:0}),xUnit=view.screen({x:1,y:0}),yUnit=view.screen({x:0,y:1});
-    const transform=`matrix(${xUnit.x-origin.x} ${xUnit.y-origin.y} ${yUnit.x-origin.x} ${yUnit.y-origin.y} ${origin.x} ${origin.y})`;
-    const preview=!!this.guidePreview,geometry=this.guideGeometry;
-    const radii=this.pointer!==null?this.activeGuide?.ellipse:null;
-    const item=items[0]!;
-    const syncEllipse=()=>{
-      const curve=this.artworkGuideOverlay?.querySelector('ellipse');
-      if(!curve)return;
-      curve.setAttribute('rx',String(radii?.rx??item.rx));
-      curve.setAttribute('ry',String(radii?.ry??(item.kind==='circle'?item.rx:item.ry)));
-    };
-    this.artworkGuideOverlay.dataset.artworkGuides=preview?'preview':'saved';
-    if(geometry?.items===items&&geometry.width===root.width&&geometry.height===root.height&&geometry.preview===preview){
-      this.artworkGuideOverlay.firstElementChild?.setAttribute('transform',transform);
-      syncEllipse();this.paintRulerControls(this.artworkGuideOverlay,items[0]!);
-      return;
-    }
-    this.guideGeometry={items,width:root.width,height:root.height,preview};
-    const lines=document.createElementNS(ns,'g');lines.setAttribute('transform',transform);
-    const appendLine=(a:Point,b:Point,color:string)=>{
-      const start=a,end=b,line=document.createElementNS(ns,'line');
-      line.setAttribute('vector-effect','non-scaling-stroke');
-      line.setAttribute('x1',String(start.x));line.setAttribute('y1',String(start.y));
-      line.setAttribute('x2',String(end.x));line.setAttribute('y2',String(end.y));
-      line.setAttribute('stroke',color);line.setAttribute('stroke-width','1');
-      lines.append(line);
-    };
-    for(const item of items){
-      const {x,y}=item.origin;
-      const color=item.color??'#359ace';
-      if(item.kind==='circle'||item.kind==='ellipse'){
-        const curve=document.createElementNS(ns,'ellipse');
-        curve.setAttribute('transform','translate('+x+' '+y+') rotate('+item.angle+')');
-        curve.setAttribute('rx',String(item.rx));
-        curve.setAttribute('ry',String(item.kind==='circle'?item.rx:item.ry));
-        curve.setAttribute('vector-effect','non-scaling-stroke');curve.setAttribute('fill','none');curve.setAttribute('stroke',color);lines.append(curve);continue;
-      }
-      if(item.kind.startsWith('perspective')){
-        const count=item.kind==='perspective3'?3:item.kind==='perspective2'?2:1;
-        for(const point of [item.origin,...item.vanishing].slice(0,count))
-          for(const end of [{x:0,y:0},{x:root.width,y:0},{x:root.width,y:root.height},{x:0,y:root.height}])appendLine(point,end,color);
-        continue;
-      }
-      const angles=axes(item);
-      const length=Math.hypot(root.width,root.height)+Math.hypot(x,y);
-      const offsets=item.kind==='straight'?[0]:Array.from({length:9},(_,index)=>(index-4)*item.spacing);
-      for(const axis of angles)for(const offset of offsets){
-        const cx=x-Math.sin(axis)*offset,cy=y+Math.cos(axis)*offset,dx=Math.cos(axis)*length,dy=Math.sin(axis)*length;
-        appendLine({x:cx-dx,y:cy-dy},{x:cx+dx,y:cy+dy},color);
-      }
-    }
-    lines.setAttribute('opacity',String(items[0]!.opacity??.45));
-    this.artworkGuideOverlay.replaceChildren(lines);syncEllipse();
-    this.paintRulerControls(this.artworkGuideOverlay,items[0]!);
-  }
   private symmetry:SymmetrySettings=DEFAULT_SYMMETRY;
   private strokeSymmetry:SymmetrySettings|null=null;
   private symmetryOverlay:SVGSVGElement|null=null;
@@ -663,9 +481,9 @@ export class BrushSurface{
     document.addEventListener('visibilitychange',event=>{
       if(document.hidden)this.interruptInput(event);
     },{signal:this.abort.signal});
-    window.addEventListener('pagehide',this.cancelRulerDrag,{signal:this.abort.signal});
+    window.addEventListener('pagehide',this.ruler.cancel,{signal:this.abort.signal});
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden)this.cancelRulerDrag();
+      if(document.hidden)this.ruler.cancel();
     },{signal:this.abort.signal});
     this.inputViewport.addEventListener('contextmenu',event=>{if(event instanceof PointerEvent&&(event.pointerType==='pen'&&this.barrelErases||
       this.pointerButtons.some(value=>value.device===event.pointerType&&value.button===2)))event.preventDefault();},{signal:this.abort.signal});
@@ -758,7 +576,7 @@ export class BrushSurface{
   }
   private updateViewOverlays(){
     if(this.activeGuide)this.updateGuideOverlay();
-    if(this.artworkGuideOverlay||this.artworkGuides.length||this.guidePreview)this.paintArtworkGuides();
+    this.ruler.refresh();
     if(this.symmetry.mode!=='off'||this.symmetryOverlay)this.updateSymmetryOverlay();
     if(this.selectionRect)this.updateSelectionOverlay();
     if(!this.editOutlineFrame&&(this.editPointer!==null||this.editGesture?.pointEdit||this.editGesture?.referencePoint))this.updateEditStrokeOutline();
@@ -961,8 +779,8 @@ export class BrushSurface{
       overlay.append(line);this.inputViewport.append(overlay);
     }
     overlay.style.display='block';
-    overlay.style.opacity=String(this.artworkGuides[0]?.opacity??.55);
-    overlay.firstElementChild?.setAttribute('stroke',this.artworkGuides[0]?.color??'#359ace');
+    overlay.style.opacity=String(this.ruler.guides[0]?.opacity??.55);
+    overlay.firstElementChild?.setAttribute('stroke',this.ruler.guides[0]?.color??'#359ace');
     const length=Math.max(v.cssWidth,v.cssHeight)*2/Math.max(v.zoom,0.001);
     const dx=Math.cos(guide.angle)*length,dy=Math.sin(guide.angle)*length;
     const x=guide.origin.x+(this.wrapOrigin?.x??0),y=guide.origin.y+(this.wrapOrigin?.y??0);
@@ -1420,7 +1238,7 @@ export class BrushSurface{
       this.paintBehind||this.view.seamless||this.view.reference||layer.alphaLocked||layer.opacity!==1||
       layer.blend||layer.vectorMask?.enabled||root.clippingSource(layer.id)||root.groupsForLayer(layer.id).length||
       root.rootLayerIds.at(-1)!==layer.id||!root.isLayerVisible(layer.id)||root.isLayerContentLocked(layer.id)||
-      this.artworkGuides.length||this.activeGuide||this.symmetry.mode!=='off')return;
+      this.ruler.guides.length||this.activeGuide||this.symmetry.mode!=='off')return;
     const {width,height}=root,mask=this.selectionMask(),{context,strokePreset}=this.strokeOptions(e,preset,width,height);
     const sequence=(this.session as unknown as {seedSequence?:number}).seedSequence;
     if(sequence===undefined)return;
@@ -1482,7 +1300,8 @@ export class BrushSurface{
     if(e.pointerType==='touch'&&this.palmGuard&&(this.penInViewport||penActive)&&Math.max(e.width,e.height)>=45){
       this.suppressedTouches.add(e.pointerId);e.preventDefault();return;
     }
-    if(this.beginRuler(e)){
+    if(this.ruler.begin(e,this.pointer===null&&!this.editGesture&&!this.panTool&&!this.eyedropper&&
+       !this.selectionMode&&!this.navigation?.touchCount&&this.selectionPointer===null)){
       if(e.pointerType==='pen')this.inputViewport.dispatchEvent(
         new CustomEvent('illustro:ruler-pointer',{bubbles:true,detail:e.pointerId}));
       return;
@@ -1643,26 +1462,12 @@ export class BrushSurface{
       const {width:w,height:h}=this.target;
       this.wrapOrigin=this.view.seamless?{x:Math.floor(origin.x/w)*w,y:Math.floor(origin.y/h)*h}:null;
       const guideOrigin={x:origin.x-(this.wrapOrigin?.x??0),y:origin.y-(this.wrapOrigin?.y??0)};
-      const bypass=e.shiftKey||this.skipNextArtworkGuide;
-      this.skipNextArtworkGuide=false;
-      // Wait for the first meaningful pen movement before picking the
-      // vanishing-point axis. Freeze that choice for the rest of this stroke.
-      this.pendingPerspectiveHeading=!bypass&&this.artworkGuides.some(item=>
-        item.enabled&&item.strength>0&&(item.kind==='perspective2'||item.kind==='perspective3'||family(item.kind)==='grid')&&
-        (preset.blend!=='erase'||item.applyEraser))
-        ?{origin:guideOrigin,eraser:preset.blend==='erase'}:null;
-      const picked=!bypass&&this.artworkGuides.length?lockArtworkGuide(guideOrigin,this.artworkGuides,preset.blend==='erase',this.preferredGuide):null;
-      this.activeGuide=picked?.guide??(this.artworkGuides.length?null:lockStraightGuide(guideOrigin,this.guideSettings,preset.blend==='erase',bypass));
-      this.straightOrigin=!picked&&this.activeGuide&&this.guideSettings.kind==='straight'?guideOrigin:null;
-      this.straightDirection=this.guideSettings.directionMode??'snap';
-      if(this.straightOrigin&&this.activeGuide)this.activeGuide={...this.activeGuide,origin:guideOrigin};
-      if(this.artworkGuides.length||bypass)this.onArtworkGuideTarget(picked?picked.name+'へ吸着（'+picked.distance.toFixed(1)+' px）':bypass?'この一筆は吸着を解除':'作品の定規への吸着なし');
+      this.lockStrokeGuide(e,guideOrigin,preset.blend==='erase',true);
       this.updateGuideOverlay();
       this.renderer?.setSeamlessPreview(false);
       const {context,strokePreset}=this.strokeOptions(e,preset,w,h);
       this.activeStrokeId=this.session.begin(strokePreset,0,context,this.target.surfaceId,true,mask);if(this.reservation)this.pendingStrokeIds.set(this.reservation,this.activeStrokeId);if(attempt){attempt.acceptedAt=performance.now();attempt.id=this.activeStrokeId;}this.handoffAccepted++;const s=this.sample(e);this.session.accept(s);this.session.predictions([]);this.pointer=e.pointerId;
-      this.artworkGuideOverlay?.querySelector('[data-ruler-handles]')?.setAttribute('display','none');
-      if(this.artworkGuideOverlay){this.artworkGuideOverlay.style.opacity='.45';if(this.activeGuide?.ellipse)this.paintArtworkGuides();}
+      this.ruler.startStroke();
       this.strokeSymmetry=!e.shiftKey&&this.symmetry.mode!=='off'&&(preset.blend!=='erase'||this.symmetry.erase)?this.symmetry:null;
       this.symmetryStrokePoints=this.strokeSymmetry?[{x:s.x,y:s.y}]:[];
       if(this.symmetry.mode!=='off'){this.updateSymmetryOverlay();this.trackSymmetryCursor(e);}
@@ -1689,7 +1494,7 @@ export class BrushSurface{
        if(Math.hypot(heading.x,heading.y)*this.view.zoom<3)return false;
        {
          this.pendingPerspectiveHeading=null;
-         const selected=lockArtworkGuide(pending.origin,this.artworkGuides,pending.eraser,this.preferredGuide,{x:heading.x*this.view.zoom,y:heading.y*this.view.zoom});
+         const selected=lockArtworkGuide(pending.origin,this.ruler.guides,pending.eraser,this.preferredGuide,{x:heading.x*this.view.zoom,y:heading.y*this.view.zoom});
          if(selected){
            this.activeGuide=selected.guide;
            this.onArtworkGuideTarget(selected.name+'へ吸着（方向を自動選択）');
@@ -1708,7 +1513,7 @@ export class BrushSurface{
       this.touchOutline=touch.move(e.pointerId,this.screenToDocument(this.pointerLocation(e)))??this.touchOutline;
       this.updateEditStrokeOutline();return;
     }
-    if(this.moveRuler(e))return;
+    if(this.ruler.move(e))return;
     if(e.pointerId===this.heldPanPointer&&!(e.buttons&this.heldPanMask)){
       this.endHeldPan();
       return;
@@ -1770,7 +1575,7 @@ export class BrushSurface{
       if(!touch.active()){this.touchOutline=undefined;this.updateEditStrokeOutline();}
       return;
     }
-    if(this.moveRuler(e,true))return;
+    if(this.ruler.move(e,true))return;
     if(e.pointerId===this.heldPanPointer){this.endHeldPan();return;}
     if(this.layerPickHold?.pointer===e.pointerId)this.cancelLayerPickHold();
     if(e.pointerId===this.editPointer){
@@ -1784,9 +1589,28 @@ export class BrushSurface{
     }
     if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){e.preventDefault();this.eyedropperPointer=null;this.queueSample(this.screenToDocument(this.pointerLocation(e)),'commit');return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId!==this.pointer||!this.session||!this.target)return;
     this.finishStroke(this.sample(e));};
-  private finishStroke(release:Sample|null=null){if(!this.session||!this.target||this.pointer===null)return;const session=this.session,target=this.target,seamless=this.view?.seamless??false,strokeId=this.activeStrokeId,reservation=this.reservation,mask=this.strokeMask,symmetry=this.strokeSymmetry;session.predictions([]);const upAt=performance.now();this.pointer=null;
-    if(this.artworkGuideOverlay){this.artworkGuideOverlay.style.opacity='1';this.paintArtworkGuides();}
-    this.strokeSymmetry=null;this.clearSymmetryStrokePreview();if(this.symmetryOverlay||this.symmetry.mode!=='off'){this.clearSymmetryCursor();this.updateSymmetryOverlay();}this.target=null;this.wrapOrigin=null;this.activeGuide=null;this.pendingPerspectiveHeading=null;this.updateGuideOverlay();this.strokeMask=null;this.activeStrokeId=null;this.reservation=null;
+  // End input synchronously. Submitted records, GPU finishes and history
+  // reservations have longer lifetimes and are never cancelled here.
+  private releaseStrokeInput(){
+    this.pointer=null;
+    this.ruler.endStroke();
+    this.strokeSymmetry=null;
+    this.clearSymmetryStrokePreview();
+    if(this.symmetryOverlay||this.symmetry.mode!=='off'){
+      this.clearSymmetryCursor();this.updateSymmetryOverlay();
+    }
+    this.target=null;
+    this.wrapOrigin=null;
+    this.activeGuide=null;
+    this.straightOrigin=null;
+    this.pendingPerspectiveHeading=null;
+    this.updateGuideOverlay();
+    this.strokeMask=null;
+    this.activeStrokeId=null;
+    this.reservation=null;
+  }
+  private finishStroke(release:Sample|null=null){if(!this.session||!this.target||this.pointer===null)return;const session=this.session,target=this.target,seamless=this.view?.seamless??false,strokeId=this.activeStrokeId,reservation=this.reservation,mask=this.strokeMask,symmetry=this.strokeSymmetry;session.predictions([]);const upAt=performance.now();
+    this.releaseStrokeInput();
     const hold=this.endCorrectionHold();
     const comparison=this.onStrokeComparison;
     const fromZoom=this.comparisonZoom,toZoom=this.view?.zoom??1;
@@ -2024,9 +1848,9 @@ export class BrushSurface{
   async prepareHistory(){await this.renderer?.prepareHistory();}
   resumeHistory(){this.renderer?.resumeHistory();}
   async settleStrokes(){await this.settleLogicalStrokes();await Promise.all(this.gpuFinishes.values());if(this.handoffFault)throw new Error(this.handoffFault);}
-  get hasUncommittedInput(){return !!this.deferred.count||!!this.maskedCommit||this.paintPending||!!this.rulerDrag||this.editPointer!==null||this.pointer!==null||(this.handoff?.pending??0)>0;}
+  get hasUncommittedInput(){return !!this.deferred.count||!!this.maskedCommit||this.paintPending||this.ruler.dragging||this.editPointer!==null||this.pointer!==null||(this.handoff?.pending??0)>0;}
   get hasPendingStrokes(){return this.paintPending||(this.handoff?.pending??0)>0||this.gpuFinishes.size>0;}
-  get inputActive(){return !!this.editGesture?.pointEdit?.touch?.active()||!!this.rulerDrag||this.editPointer!==null||this.pointer!==null||this.finishing||this.historySyncing;}
+  get inputActive(){return !!this.editGesture?.pointEdit?.touch?.active()||this.ruler.dragging||this.editPointer!==null||this.pointer!==null||this.finishing||this.historySyncing;}
   private cancel=(e:PointerEvent)=>{
     if(e.type==='lostpointercapture'&&this.inputViewport.hasPointerCapture(e.pointerId))return;
     if(this.deferred.interrupt(e.type,e.pointerId))return;
@@ -2037,7 +1861,7 @@ export class BrushSurface{
       if(!touch.active()){this.touchOutline=undefined;this.updateEditStrokeOutline();}
       return;
     }
-    if(this.rulerDrag?.id===e.pointerId){this.cancelRulerDrag();return;}
+    if(this.ruler.owns(e.pointerId)){this.ruler.cancel();return;}
     if(e.pointerId===this.heldPanPointer)this.endHeldPan();
     if(this.layerPickHold?.pointer===e.pointerId)this.cancelLayerPickHold();
     if(e.pointerId===this.editPointer){this.clearCanvasEditGestureStroke();if(this.editGesture?.pointEdit)this.updateEditStrokeOutline();}
@@ -2047,7 +1871,7 @@ export class BrushSurface{
     if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){this.eyedropperPointer=null;this.pendingSample=null;this.sampleEpoch++;this.onSample(null,'cancel',null);return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId===this.pointer)this.recoverInterruptedStroke(e.type);};
   private interruptInput=(event:Event)=>{
     this.deferred.interrupt(event.type);
-    this.cancelRulerDrag();
+    this.ruler.cancel();
     this.endHeldPan();
     this.spacePressed=false;
     this.cancelLayerPickHold();
@@ -2067,9 +1891,9 @@ export class BrushSurface{
     this.finishStroke(null);
     this.onInputInterrupted(reason);
   }
-  private async cancelStroke(){this.endCorrectionHold();const id=this.activeStrokeId;if(this.reservation){this.handoff?.cancel(this.reservation);this.pendingStrokeIds.delete(this.reservation);if(!this.handoff?.pending)this.pendingBranch=false;this.reservation=null;}this.pointer=null;
-    if(this.artworkGuideOverlay){this.artworkGuideOverlay.style.opacity='1';this.paintArtworkGuides();}
-    this.strokeSymmetry=null;this.clearSymmetryStrokePreview();if(this.symmetryOverlay||this.symmetry.mode!=='off'){this.clearSymmetryCursor();this.updateSymmetryOverlay();}this.target=null;this.wrapOrigin=null;this.activeGuide=null;this.pendingPerspectiveHeading=null;this.updateGuideOverlay();this.strokeMask=null;this.activeStrokeId=null;this.finishing=true;this.onStateChanged();try{this.session?.predictions([]);await this.session?.cancel();}catch{this.status('描画を取り消せませんでした。');}finally{if(id!==null)this.renderer?.clearSeamlessPreviews(id);this.renderer?.setSeamlessPreview(false);this.finishing=false;this.onStateChanged();}}
+  private async cancelStroke(){this.endCorrectionHold();const id=this.activeStrokeId;if(this.reservation){this.handoff?.cancel(this.reservation);this.pendingStrokeIds.delete(this.reservation);if(!this.handoff?.pending)this.pendingBranch=false;}
+    this.releaseStrokeInput();
+    this.finishing=true;this.onStateChanged();try{this.session?.predictions([]);await this.session?.cancel();}catch{this.status('描画を取り消せませんでした。');}finally{if(id!==null)this.renderer?.clearSeamlessPreviews(id);this.renderer?.setSeamlessPreview(false);this.finishing=false;this.onStateChanged();}}
   private quietAfter=0;
   private slowFrames=0;
   // Cosmetic and speculative work only. Never gate input, durable writes or history.
@@ -2824,5 +2648,5 @@ export class BrushSurface{
       (this.renderer as unknown as {offerForSwitch?:(key:string|null)=>void}|null)?.offerForSwitch?.(key);
     }
     this.deferred.dispose();
-    window.clearTimeout(this.capacityTimer);this.clearPaperBlocks();this.retireCommittedFill();this.showStrokeStylePreview(null);this.showMovingFrame(null);this.endCorrectionHold();this.clearSymmetryStrokePreview();this.showArtworkPreview(null);this.showFillGesturePreview(null);this.artworkGuideOverlay?.remove();cancelAnimationFrame(this.symmetryFrame);this.symmetryOverlay?.remove();this.cancelLayerPickHold();void this.showLayerOutline(null);this.setCanvasEditGesture(null);this.setMaskInspection();this.activeGuide=null;this.selectionRect=null;this.updateSelectionOverlay();this.updateGuideOverlay();this.resizeObserver?.disconnect();this.densityMedia?.removeEventListener('change',this.densityChanged);this.navigation?.dispose();this.navigation=null;this.disposed=true;cancelAnimationFrame(this.frameId);this.abort.abort();if(this.renderer)this.renderer.onPresentation=null;this.session?.destroy();}
+    window.clearTimeout(this.capacityTimer);this.clearPaperBlocks();this.retireCommittedFill();this.showStrokeStylePreview(null);this.showMovingFrame(null);this.endCorrectionHold();this.clearSymmetryStrokePreview();this.showArtworkPreview(null);this.showFillGesturePreview(null);this.ruler.dispose();cancelAnimationFrame(this.symmetryFrame);this.symmetryOverlay?.remove();this.cancelLayerPickHold();void this.showLayerOutline(null);this.setCanvasEditGesture(null);this.setMaskInspection();this.activeGuide=null;this.selectionRect=null;this.updateSelectionOverlay();this.updateGuideOverlay();this.resizeObserver?.disconnect();this.densityMedia?.removeEventListener('change',this.densityChanged);this.navigation?.dispose();this.navigation=null;this.disposed=true;cancelAnimationFrame(this.frameId);this.abort.abort();if(this.renderer)this.renderer.onPresentation=null;this.session?.destroy();}
 }
