@@ -1,6 +1,23 @@
 import {HistoryArchive,HISTORY_BYTES,historyYield,newHistoryImage,copyHistoryImage,releaseHistoryImage,readHistoryImages,uploadHistoryImage} from '@rt/history-io';
 
 const qualified=(surface,key)=>surface+'\u0000'+key;
+// The current slot is always materialized. The alternate only needs
+// storage when a previous image must remain readable during a new write.
+// Never store the shared transparent texture as a writable slot.
+export function spareLayer(b,t){
+ return t.layer[1-t.l]??=newHistoryImage(b);
+}
+export function strokeLayers(b,t,id){
+ const current=t.layer[t.l];
+ if(t.uncommittedOwner===id&&!t.layer[1-t.l]){
+  return {source:b.zeroLayer,target:current,next:t.l};
+ }
+ return {source:current,target:spareLayer(b,t),next:1-t.l};
+}
+export function publicationLayer(b,t){
+ if(!t)return b.zeroLayer;
+ return b.overlayHoldIds?.has(t.committedId)?t.layer[1-t.l]??b.zeroLayer:t.layer[t.l];
+}
 /** Immutable, shared tile versions. A patch owns only changed tiles; its before
  * version is the previous patch's after version. GPU eviction never deletes a
  * patch. Only an explicit archive failure may use the canonical recovery path. */
@@ -103,7 +120,7 @@ export class TileHistory {
     for(let i=0;i<missing.length;i++){const [q,p]=missing[i],result=loaded[i];if(result.missing){p.target.version.archived=false;this.metrics.recoveryFallbacks++;return null;}cold.set(q,result.pixels);}
     if(missing.length)slice=performance.now(); // Worker I/O already admitted UI tasks.
     const b=this.backend,start=performance.now();let encoder;
-    for(const [q,p]of batch){const t=b.tiles.get(q)??b.tile(p.key,p.surfaceKey),target=t.layer[1-t.l],v=p.target.version;
+    for(const [q,p]of batch){const t=b.tiles.get(q)??b.tile(p.key,p.surfaceKey),target=spareLayer(b,t),v=p.target.version;
      // Only trust a resident version. Evicted data still goes through
      // archive validation. Invalidate before a write, even on failure.
      if(v.gpu&&this.slots.get(target)===v.id){this.metrics.slotHits++;}
@@ -118,7 +135,7 @@ export class TileHistory {
  }
  publish(plan){
   for(const {q,t,state}of plan.staged){
-   if(!state.version){if(t){for(const image of t.layer)releaseHistoryImage(this.backend,image);if(t.stroke)for(const image of t.stroke)releaseHistoryImage(this.backend,image);this.backend.tiles.delete(q);}}
+   if(!state.version){if(t){for(const image of t.layer)if(image)releaseHistoryImage(this.backend,image);if(t.stroke)for(const image of t.stroke)releaseHistoryImage(this.backend,image);this.backend.tiles.delete(q);}}
    else{
     const current=this.current.get(q);
     const previous=current?.committedId===(t.committedId??-1)?current?.version:null;

@@ -300,6 +300,15 @@ const wgClipCoverage=`fn clipCoverage(q:vec2i)->f32{
  if(kind<1.5){return p.v[7].z;}
  return textureLoad(archiveImage,q,0).a*p.v[7].z;
 }`;
+// Committed layer only: identical premultiplication to glFeedbackDirect.
+// The layer's row zero is document top (unlike the intermediate feedback tile).
+export const glCommittedLayer=`#version 300 es
+precision highp float;precision highp int;
+uniform vec4 params[16];uniform sampler2D layer;in vec2 doc;out vec4 result;
+void main(){
+ vec4 d=texelFetch(layer,ivec2(doc-params[0].xy),0);
+ result=vec4(d.rgb*d.a,d.a)*params[7].w;
+}`;
 export const glFeedbackDirect=glDisplay.replace('pos=ivec2(gl_FragCoord.xy)', 'pos=ivec2(q.x,127-q.y)').replace('void main()',glShapeCoverage+glClipCoverage+'\nvoid main()');
 export const glFeedbackContinue=glFeedbackCompose.replace('d=texelFetch(layer,q,0)', 'd=texelFetch(layer,ivec2(q.x,127-q.y),0)');
 export const glFeedbackTile=`#version 300 es

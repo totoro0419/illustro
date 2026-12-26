@@ -74,7 +74,9 @@ export class ViewportCache{
  }
  presentGl(view,direct=false){
   const b=this.backend,g=b.gl,{image,rects,cached,clearBackground}=this.plan(view,null,direct);if(!rects.length&&!clearBackground)return false;const w=b.canvas.width,h=b.canvas.height,values=view.slice();values[15]=image.scale;
-  const filtered=direct&&b.navigationPresentation&&b.navigationLinear!==false,program=filtered?b.presentLinear:b.present;
+  const filtered=direct&&b.navigationPresentation&&b.navigationLinear!==false;
+  const blank=!b.liveTarget&&view[14]<.5&&b.presentBlank;
+  const program=blank||(filtered?b.presentLinear:b.present);
   g.bindFramebuffer(g.FRAMEBUFFER,cached?this.image.f:null);g.viewport(0,0,w,h);g.disable(g.BLEND);g.disable(g.DEPTH_TEST);g.disable(g.SCISSOR_TEST);
   if(clearBackground){g.clearColor(.945,.955,.977,1);g.clear(g.COLOR_BUFFER_BIT);}
   g.bindVertexArray(b.vao);g.useProgram(program);g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,image.source.t);g.bindSampler(0,filtered?(view[12]>.5||view[14]>.5?b.presentRepeat:b.presentClamp):null);g.uniform1i(b.uniformLocation(program,'source'),0);for(const [i,name]of ['viewScreen','viewDocument','viewMotion','viewOptions'].entries())g.uniform4fv(b.uniformLocation(program,name),values.subarray(i*4,i*4+4));

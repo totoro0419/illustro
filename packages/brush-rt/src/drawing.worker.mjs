@@ -1,3 +1,4 @@
+import {spareLayer} from '@rt/tile-history';
 import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
 import {GpuRenderer,compactWorkerReplay} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
@@ -18,6 +19,11 @@ const tokenFor=record=>recordTokens.get(record);
 function remember(token,record){records.set(token,record);recordTokens.set(record,token);return record;}
 function record(token){const value=records.get(token);if(!value)throw Error('Unknown stroke token');return value;}
 function stats(includeTiles=false,moves=null){if(!renderer)return null;const r=renderer,b=r.backend,p=r.performanceSummary();
+ if(includeTiles&&diagnostics){
+  let images=0;
+  for(const t of b.tiles.values())images+=1+Number(!!t.layer[1-t.l]);
+  p.layerImageBytes=images*TILE*TILE*4;
+ }
  if(p.instantPreview)p.instantPreview.samples=p.instantPreview.samples?.slice(-16);
  return {info:{...r.info,unified,directGroups,alpha:false,presentationOpaque:true},errors:r.errors,completions:r.completions.slice(-4),performance:{...p,execution:'document-tile-worker',publication:{...metrics,compositePixels:r.backend.gl&&r.backend.liveTarget?r.backend.liveTarget.w*r.backend.liveTarget.h:0,gpuWaiters:waiting.size,pictureWaiters:readyTickets.size+(sentPacket?.tickets.length??0),pendingTiles:pendingTiles.size,publishing,publishRequested,lastSent,acknowledged,changed:sink.changed.size,retired:sink.retired.size,formal:includeTiles?metrics.formal:[]}},
   document:{width:r.document.width,height:r.document.height,count:r.document.count,jobs:r.document.jobs.length},inflight:r.inflight,needsFrame:r.needsFrame,viewPending:r.viewPending,historyPreparing:r.historyPreparing,guardPreparing:r.guardPreparing,
@@ -272,7 +278,7 @@ function copyCompositeRegions(b,tiles,save){
  for(const t of tiles.values()){
   if(seen.has(t.key))continue;
   seen.add(t.key);
-  const scratch=t.layer[1-t.l],{x,y,w,h}=workTileRect(b,t);
+  const scratch=save?spareLayer(b,t):t.layer[1-t.l],{x,y,w,h}=workTileRect(b,t);
   g.bindFramebuffer(g.READ_FRAMEBUFFER,save?b.liveTarget.f:scratch.f);
   g.bindFramebuffer(g.DRAW_FRAMEBUFFER,save?scratch.f:b.liveTarget.f);
   if(save)g.blitFramebuffer(x,y,x+w,y+h,0,0,w,h,g.COLOR_BUFFER_BIT,g.NEAREST);
@@ -334,7 +340,8 @@ async function primeDevice(backend){
   {webglDesynchronized:false,strokeHandoff:true,tiledPresentation:true});
  try{
   GpuRenderer.warmLayer(b);
-  if(b.gl)b.drawViewport(true);
+  // Only the transport atlas is reused. The actual initial viewport
+  // is drawn with its own document dimensions when the host attaches.
   for(const page of captureTilePages(b,['0,0']))page.bitmap.close();
   return b;
  }catch(error){b.destroy();throw error;}
@@ -409,7 +416,11 @@ async function init(m){
  b.render=(...args)=>{
   // Empty tiled documents have no viewport pass: paper lives in the
   // presentation layer. Do not create a fence for a no-op style change.
-  if(!args[0]&&!args[1].length&&!args[2]?.length&&!b.tiles.size&&!b.previews.size&&
+  // The separate ink surface owns pen-up while the canonical result
+  // is still in flight. Nothing has been issued to GL for this preview.
+  const onlyInk=b.gl&&args[0]?.finished&&b.independentPreviewIds.has(args[0].id)&&
+     !b.presentationHeld&&!b.previewPressure&&!b.overlayDirty.size&&!b.deferredHistoryDirty;
+  if((onlyInk||!args[0]&&!b.tiles.size)&&!args[1].length&&!args[2]?.length&&!b.previews.size&&
      !b.dirtyConfirmed.size&&!b.pendingHistory?.length&&!b.previewGpuPending&&
      (!b.presentationHeld||freshHost)&&!b.error&&!b.lost&&!b.gl?.isContextLost()){
    b.lastSubmission={compositedTiles:0,compositedLayerPasses:0,presentationSubmitted:true};
@@ -760,8 +771,9 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    // Reuse existing textures on writes. Fully erased tiles must disappear
    // from the inventory as well as the composite.
    const removed=new Set(patch.tiles.filter(t=>!t.resident&&(t.solid===undefined?!occupiedTile(t.pixels):!t.solid)).map(t=>t.key));
-   // On a direct fill the rasterizer already owns two tile textures.
-   // Preserve the old contents in one slot and write into the other.
+   // Only overwriting existing pixels requires a second texture.
+   // Keep the previous image in its slot for an exact reverse edge.
+   if(b.gl)b.bulkTiles=true;
    // Reversing this exact edge then requires no upload or allocation.
    if(edge){
     for(const key of keys){
@@ -769,6 +781,7 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
      const t=b.tiles.get(id);
      if(!reverse){
       if(t&&!t.stroke&&t.active==null&&!removed.has(key)){
+       spareLayer(b,t);
        edge.slots.set(id,t);
        t.l=1-t.l;
       }else if(!t&&!removed.has(key))edge.slots.set(id,null);
@@ -787,7 +800,6 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    if(removed.size)b.invalidateTiles(removed,patch.surfaceId);
    for(const key of keys)pendingTiles.add(key);
    const mixed=[],g=b.gl;
-   if(g)b.bulkTiles={checked:false};
    for(const tile of patch.tiles){
     if(removed.has(tile.key)||reusable.has(tile.key))continue;
     if(tile.resident)throw Error('History slot changed during synchronous publication');

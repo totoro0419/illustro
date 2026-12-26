@@ -1,6 +1,6 @@
 import {layerBlendIndex,layerToneChannel,makeLayerBlendShader,gradientMapTable,adjustmentCube} from '@rt/layer-blending';
 import {layerMaskTile} from '@rt/layer-mask-coverage';
-import {TileHistory} from '@rt/tile-history';
+import {TileHistory,strokeLayers,publicationLayer} from '@rt/tile-history';
 import {historyYield,releaseHistoryImage} from '@rt/history-io';
 import * as B from '@rt/baseline-shaders';
 import {referenceFeedbackGl,referenceFeedbackGpu} from '@rt/reference-feedback';
@@ -50,9 +50,6 @@ export function needsFormalFeedback(backend,job){
  const feedback=backend.sparsePreview&&backend.previews.get(job.id);
  return job.commit||!feedback?.lastState?.finished||feedback.surfaceKey!==job.surfaceKey||!feedback.tiles?.has(job.key);
 }
-// Strict double buffers already retain the preceding layer image. During a
-// partial commit, expose that predecessor until the whole stroke is ready.
-function publicationLayer(b,t){return t?t.layer[b.overlayHoldIds?.has(t.committedId)?1-t.l:t.l]:b.zeroLayer;}
 function noteFormalPublication(b,job,diagnostics){
  if(b.overlayHoldIds?.has(job.id)){if(job.commit){let keys=b.overlayDirty.get(job.id);if(!keys)b.overlayDirty.set(job.id,keys=new Set);keys.add(job.key);}diagnostics.formalFeedbackElisions=(diagnostics.formalFeedbackElisions??0)+1;return;}
  if(needsFormalFeedback(b,job))b.dirtyConfirmed.add(job.key);else diagnostics.formalFeedbackElisions=(diagnostics.formalFeedbackElisions??0)+1;
@@ -108,7 +105,7 @@ void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Posit
  float c=cos(viewDocument.w),s=sin(viewDocument.w);
  documentPosition=vec2(pos.x*c+pos.y*s,-pos.x*s+pos.y*c)*viewMotion.zw+viewDocument.xy*.5;
 }`;
-const PRESENT_GL_FRAGMENT=`#version 300 es
+const presentGlFragment=paper=>`#version 300 es
 precision highp float;
 uniform sampler2D source;uniform vec4 viewScreen,viewDocument,viewMotion,viewOptions;
 in vec2 documentPosition;out vec4 outColor;
@@ -125,7 +122,17 @@ void main(){
   // The space around the paper never changes color as the document moves.
   outColor=vec4(.945,.955,.977,1.);return;
  }
- float scale=max(1.,viewOptions.w);vec2 pixel=vec2(doc.x,viewOptions.z>.5?doc.y:viewDocument.y-doc.y)/scale-.5;
+ ${paper}
+ vec2 clamped=clamp(doc,vec2(0.),viewDocument.xy);
+ float edge=all(equal(doc,clamped))?min(min(doc.x,doc.y),min(viewDocument.x-doc.x,viewDocument.y-doc.y)):distance(doc,clamped);
+ float distanceToEdge=edge*viewDocument.z;
+ float outline=(1.-smoothstep(0.,1.25,distanceToEdge))*.6;
+ outColor=vec4(mix(paperColor,vec3(.60,.68,.81),outline),1.);
+}`;
+// The initial viewport still draws the exact paper, boundary and surround.
+// With no composited image there are no texture samples to filter.
+const PRESENT_GL_BLANK=presentGlFragment('vec3 paperColor=vec3(1.);');
+const PRESENT_GL_FRAGMENT=presentGlFragment(` float scale=max(1.,viewOptions.w);vec2 pixel=vec2(doc.x,viewOptions.z>.5?doc.y:viewDocument.y-doc.y)/scale-.5;
  ivec2 at=ivec2(floor(pixel));vec2 w=fract(pixel);
  vec4 color;float footprint=max(viewScreen.z/viewScreen.x,viewScreen.w/viewScreen.y)/viewDocument.z/scale;
  if(viewOptions.y<.5&&footprint>1.5){
@@ -135,12 +142,7 @@ void main(){
  color=accum/float(taps*taps);
  }else color=viewOptions.y>.5?takePixel(ivec2(floor(pixel+.5))):mix(mix(takePixel(at),takePixel(at+ivec2(1,0)),w.x),mix(takePixel(at+ivec2(0,1)),takePixel(at+ivec2(1,1)),w.x),w.y);
  vec3 paperColor=color.rgb+vec3(1.-color.a);
- vec2 clamped=clamp(doc,vec2(0.),viewDocument.xy);
- float edge=all(equal(doc,clamped))?min(min(doc.x,doc.y),min(viewDocument.x-doc.x,viewDocument.y-doc.y)):distance(doc,clamped);
- float distanceToEdge=edge*viewDocument.z;
- float outline=(1.-smoothstep(0.,1.25,distanceToEdge))*.6;
- outColor=vec4(mix(paperColor,vec3(.60,.68,.81),outline),1.);
-}`;
+`);
 const PRESENT_WGSL=`struct VertexOut{@builtin(position) position:vec4f,@location(0) doc:vec2f}
 struct PresentView{screen:vec4f,document:vec4f,motion:vec4f,options:vec4f}
 @vertex fn vertex(@builtin(vertex_index) i:u32)->VertexOut{
@@ -401,7 +403,7 @@ export class GpuRenderer {
   g.viewport(0,0,TILE,TILE);
   g.disable(g.SCISSOR_TEST);g.disable(g.DEPTH_TEST);
   g.enable(g.BLEND);g.blendEquation(g.FUNC_ADD);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);
-  b.use(b.feedbackDirect,compositionParams(b,'0,0',null,[]),{...glTextures(b,null,[],null),layerMaskImage:b.zeroLayer});
+  b.use(b.committedLayer,compositionParams(b,'0,0',null,[]),{layer:b.zeroLayer});
   g.drawArrays(g.TRIANGLES,0,6);
   g.disable(g.BLEND);g.bindFramebuffer(g.FRAMEBUFFER,null);
  }
@@ -600,6 +602,16 @@ export class GpuRenderer {
  const checkpoint=this.tiledPresentation&&!catchup&&this.strokeFrames.size>0&&this.document.jobs[0]?.commit===false&&
   !this.backend.overlayDirty.size&&this.document.jobs[0].offset===0&&this.ended.size>=3;
  let jobs=historyPressure||firstGpuPreview?[]:instant?boundedFormalJobs(this.document,Math.min(formalWorkBudget,active?1000000:2000000),Math.min(this.instantJobLimit,releaseLimit)):this.strokeHandoff?boundedFormalJobs(this.document,Math.min(formalWorkBudget,this.snapshot&&!this.snapshot.finished&&!catchup?1_000_000:2_000_000),Math.min(fallbackLimit,releaseLimit)):(this.confirmDelay<=0||now-this.lastConfirmed>=this.confirmDelay)?this.document.peekMany(this.snapshot&&!this.snapshot.finished?(this.lastGpuWork>32||this.snapshot.preset?.__foundation?.coverageUnion||(this.backend.immediatePreview&&foundationUnion(this.snapshot.preset))?0:1):this.formalQuantum):[];
+ // A solid mark has two cheap jobs per tile (MAX coverage, commit).
+ // Fit a small finished mark in a single submission within the same
+ // pixel budget. Never borrow capacity across marks or during gestures.
+ if(jobs.length&&this.backend.gl&&this.tiledPresentation&&instant&&!active&&!this.gestureActive&&
+    !catchup&&queued===1&&this.document.jobs.length>jobs.length&&this.document.jobs.length<=16&&
+    this.document.jobs.at(-1).id===jobs[0].id&&continuous(jobs[0].preset)&&this.document.count<=128){
+  const complete=boundedFormalJobs(this.document,formalWorkBudget,16);
+  if(complete.at(-1)?.commit&&complete.at(-1).key===this.document.jobs.at(-1).key&&
+     complete.every(j=>j.id===jobs[0].id))jobs=complete;
+ }
  jobs=boundHistoryCopies(this.backend,jobs);
  if(checkpoint&&jobs.length){
   const id=jobs[0].id,last=jobs.findLast(j=>j.id===id);
@@ -746,7 +758,14 @@ export class GpuRenderer {
  get info(){return this.backend.info;}
 }
 class WebGlBackend {
- constructor(canvas,width,height,desynchronized=true,sparse=false,tiled=false){this.tiledPresentation=tiled;this.sparsePreview=sparse;this.immediatePreview=true;this.canvas=canvas;this.width=width;this.height=height;this.presentationHeld=false;this.viewTransform=null;this.historyPatches=new Map;this.historyOrder=[];this.historyReservedBytes=0;this.historyRejectedId=-1;const gl=canvas.getContext('webgl2',{alpha:!!tiled,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:true,desynchronized});if(!gl||!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL2 float render targets unavailable');this.gl=gl;this.tiles=new Map;this.surfaceStack=['default'];this.layered=false;this.previews=new Map;this.dirtyConfirmed=new Set;this.archiveIds=new Map;this.archivedThrough=-1;this.obsoleteFinished=0;this.images=new Map;this.maskKeys=new WeakMap;this.resources=[];this.uniforms=new Map;this.fence=null;this.pending=null;this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;this.pending?.reject(Error('GPU context lost; raw strokes remain exportable'));});this.deposit=this.program(B.glQuad,B.glDeposit);this.foundationDeposit=this.makeFoundationDeposit();this.foundationCommit=this.program(S.glQuad,S.glCommit);this.live=this.program(B.glLiveVertex,B.glLive);this.foundationLive=this.program(S.glLiveVertex,S.glLive);this.foundationSweepPlain=this.program(S.glLiveVertex,S.glSweepPlain);this.solidLive=this.program(B.glLiveVertex,B.glSolidLive);this.display=this.program(S.glDisplayVertex,S.glDisplay);this.sweepDisplay=this.program(S.glDisplayVertex,S.glSweepDisplay);this.present=this.program(PRESENT_GL_VERTEX,PRESENT_GL_FRAGMENT);this.presentLinear=this.program(PRESENT_GL_VERTEX,PRESENT_GL_LINEAR);this.presentClamp=gl.createSampler();this.presentRepeat=gl.createSampler();for(const [sampler,wrap]of [[this.presentClamp,gl.CLAMP_TO_EDGE],[this.presentRepeat,gl.REPEAT]]){gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_S,wrap);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_T,wrap);}this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);this.buffer=gl.createBuffer();this.liveTarget=this.surface(this.width,this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.archiveTarget=this.surface(sparse?1:this.width,sparse?1:this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.referenceImage=this.surface(512,512,gl.RGBA8,gl.UNSIGNED_BYTE);gl.bindTexture(gl.TEXTURE_2D,this.referenceImage.t);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,512,gl.RGBA,gl.UNSIGNED_BYTE,makeReferencePattern());this.zeroStroke=this.surface(TILE,TILE,gl.RGBA32F,gl.FLOAT);this.zeroLayer=this.surface(TILE,TILE,gl.RGBA8,gl.UNSIGNED_BYTE);this.defaultImage=this.image(null);this.zeroLive=this.surface(1,1,this.gl.RGBA16F,this.gl.HALF_FLOAT);const attrs=gl.getContextAttributes();this.info={backend:'WebGL2',desynchronized:!!attrs.desynchronized,alpha:!!attrs.alpha,premultipliedAlpha:!!attrs.premultipliedAlpha,artworkAlpha:true,presentationOpaque:true,renderer:gl.getParameter(gl.RENDERER),hardwareVerified:false};this.presentationPyramid=new PresentationPyramid(this,PRESENT_GL_VERTEX);this.presentationPyramid.initialize();this.viewportCache=new ViewportCache(this);this.presentCurrent();}
+ constructor(canvas,width,height,desynchronized=true,sparse=false,tiled=false){this.tiledPresentation=tiled;this.sparsePreview=sparse;this.immediatePreview=true;this.canvas=canvas;this.width=width;this.height=height;this.presentationHeld=false;this.viewTransform=null;this.historyPatches=new Map;this.historyOrder=[];this.historyReservedBytes=0;this.historyRejectedId=-1;const gl=canvas.getContext('webgl2',{alpha:!!tiled,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:true,desynchronized});if(!gl||!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL2 float render targets unavailable');this.gl=gl;this.tiles=new Map;this.surfaceStack=['default'];this.layered=false;this.previews=new Map;this.dirtyConfirmed=new Set;this.archiveIds=new Map;this.archivedThrough=-1;this.obsoleteFinished=0;this.images=new Map;this.maskKeys=new WeakMap;this.resources=[];this.validatedTileFormats=new Set;this.uniforms=new Map;this.fence=null;this.pending=null;this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;this.pending?.reject(Error('GPU context lost; raw strokes remain exportable'));});this.startPrograms=[];
+  this.deposit=this.program(B.glQuad,B.glDeposit);
+  this.foundationDeposit=this.makeFoundationDeposit();this.foundationCommit=this.program(S.glQuad,S.glCommit);this.live=this.program(B.glLiveVertex,B.glLive);this.foundationLive=this.program(S.glLiveVertex,S.glLive);this.foundationSweepPlain=this.program(S.glLiveVertex,S.glSweepPlain);this.solidLive=this.program(B.glLiveVertex,B.glSolidLive);if(!sparse){
+   this.display=this.program(S.glDisplayVertex,S.glDisplay);
+   this.sweepDisplay=this.program(S.glDisplayVertex,S.glSweepDisplay);
+  }this.present=this.program(PRESENT_GL_VERTEX,PRESENT_GL_FRAGMENT);this.presentLinear=this.program(PRESENT_GL_VERTEX,PRESENT_GL_LINEAR);
+  if(tiled)this.presentBlank=this.program(PRESENT_GL_VERTEX,PRESENT_GL_BLANK);
+  this.checkStartPrograms();this.presentClamp=gl.createSampler();this.presentRepeat=gl.createSampler();for(const [sampler,wrap]of [[this.presentClamp,gl.CLAMP_TO_EDGE],[this.presentRepeat,gl.REPEAT]]){gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_S,wrap);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_T,wrap);}this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);this.buffer=gl.createBuffer();this.liveTarget=this.surface(this.width,this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.archiveTarget=this.surface(sparse?1:this.width,sparse?1:this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.referenceImage=this.surface(512,512,gl.RGBA8,gl.UNSIGNED_BYTE);gl.bindTexture(gl.TEXTURE_2D,this.referenceImage.t);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,512,gl.RGBA,gl.UNSIGNED_BYTE,makeReferencePattern());this.zeroStroke=this.surface(TILE,TILE,gl.RGBA32F,gl.FLOAT);this.zeroLayer=this.surface(TILE,TILE,gl.RGBA8,gl.UNSIGNED_BYTE);this.defaultImage=this.image(null);this.zeroLive=this.surface(1,1,this.gl.RGBA16F,this.gl.HALF_FLOAT);const attrs=gl.getContextAttributes();this.info={backend:'WebGL2',desynchronized:!!attrs.desynchronized,alpha:!!attrs.alpha,premultipliedAlpha:!!attrs.premultipliedAlpha,artworkAlpha:true,presentationOpaque:true,renderer:gl.getParameter(gl.RENDERER),hardwareVerified:false};this.presentationPyramid=new PresentationPyramid(this,PRESENT_GL_VERTEX);this.presentationPyramid.initialize();this.viewportCache=new ViewportCache(this);this.presentCurrent();}
  ensureLiveTarget(){fitComposite(this);}
  makeFoundationDeposit(){
   // Each canonical command uses six vec4 slots. Reserve 32 slots for
@@ -757,7 +776,7 @@ class WebGlBackend {
    for(const count of [64,32]){
     if(!(slots>=6*count+32))continue;
     try{
-     const program=this.program(S.glQuad,S.glDepositBatch(count));
+     const program=this.program(S.glQuad,S.glDepositBatch(count),true);
      this.strandBatch=count;
      return program;
     }catch(error){
@@ -767,7 +786,21 @@ class WebGlBackend {
   }
   return this.program(S.glQuad,S.glDeposit);
  }
- program(v,f){
+ // Submit startup programs together. Querying LINK_STATUS inside that
+ // loop would stall the next compile. Optional shader variants still
+ // validate synchronously so that a rejected variant can fall back safely.
+ checkStartPrograms(){
+  const batch=this.startPrograms;this.startPrograms=null;
+  for(const p of batch)this.checkProgram(p);
+ }
+ checkProgram(p){
+  const g=this.gl;
+  if(!g.getProgramParameter(p,g.LINK_STATUS)){
+   const logs=g.getAttachedShaders(p)?.map(shader=>g.getShaderInfoLog(shader))??[];
+   throw Error([g.getProgramInfoLog(p),...logs].filter(Boolean).join('\n')||'WebGL link failed');
+  }
+ }
+ program(v,f,optional=false){
   const g=this.gl,p=g.createProgram();
   try{
    for(const [kind,src] of [[g.VERTEX_SHADER,v],[g.FRAGMENT_SHADER,f]]){
@@ -778,12 +811,8 @@ class WebGlBackend {
     }finally{g.deleteShader(shader);}
    }
    g.linkProgram(p);
-   // LINK_STATUS covers both shader compiles. Only synchronize for
-   // individual logs when linking failed.
-   if(!g.getProgramParameter(p,g.LINK_STATUS)){
-    const logs=g.getAttachedShaders(p)?.map(shader=>g.getShaderInfoLog(shader))??[];
-    throw Error([g.getProgramInfoLog(p),...logs].filter(Boolean).join('\n')||'WebGL link failed');
-   }
+   if(this.startPrograms&&!optional)this.startPrograms.push(p);
+   else this.checkProgram(p);
    this.resources.push(['program',p]);return p;
   }catch(error){g.deleteProgram(p);throw error;}
  }
@@ -801,13 +830,18 @@ class WebGlBackend {
   const a=this.surface(TILE,TILE,solid?g.RGBA16F:g.RGBA32F,solid?g.HALF_FLOAT:g.FLOAT);
   a.solid=solid;return a;
  }
- surface(w,h,format,type,withDepth=false){const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texImage2D(g.TEXTURE_2D,0,format,w,h,0,g.RGBA,type,null);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);let depth=null;if(withDepth){depth=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,depth);}// RGBA8 tile pairs have identical dimensions and attachments. During
-  // bulk seeding, validate the first pair and check GL errors after the batch.
-  if((!this.bulkTiles||w!==TILE||h!==TILE||format!==g.RGBA8||withDepth||!this.bulkTiles.checked)&&
-     g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('incomplete framebuffer');
-  if(this.bulkTiles&&w===TILE&&h===TILE&&format===g.RGBA8&&!withDepth)this.bulkTiles.checked=true;
+ surface(w,h,format,type,withDepth=false){const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texImage2D(g.TEXTURE_2D,0,format,w,h,0,g.RGBA,type,null);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);let depth=null;if(withDepth){depth=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,depth);}
+  // WebGL's completeness query can drain all queued work. Validate each
+  // fixed 128px attachment type once on this context, *only* in batches
+  // that check GL errors before publication. Variable surfaces always check.
+  const checkedBatch=this.renderBatch||this.bulkTiles&&format===g.RGBA8;
+  const fixed=checkedBatch&&w===TILE&&h===TILE&&!withDepth;
+  if(!fixed||!this.validatedTileFormats.has(format)){
+   if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('incomplete framebuffer');
+   if(fixed)this.validatedTileFormats.add(format);
+  }
   g.clearColor(0,0,0,0);g.depthMask(true);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|(depth?g.DEPTH_BUFFER_BIT:0));return {t,f,w,h,depth};}
- release(a){const g=this.gl;g.deleteTexture(a.t);if(a.f)g.deleteFramebuffer(a.f);if(a.depth)g.deleteRenderbuffer(a.depth);}
+ release(a){if(!a)return;const g=this.gl;g.deleteTexture(a.t);if(a.f)g.deleteFramebuffer(a.f);if(a.depth)g.deleteRenderbuffer(a.depth);}
  copySurface(src,dst){const g=this.gl;g.bindFramebuffer(g.READ_FRAMEBUFFER,src.f);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,dst.f);g.blitFramebuffer(0,0,TILE,TILE,0,0,TILE,TILE,g.COLOR_BUFFER_BIT,g.NEAREST);}
  historyTouch(id){const i=this.historyOrder.indexOf(id);if(i>=0)this.historyOrder.splice(i,1);this.historyOrder.push(id);}
  historyRelease(id){const patch=this.historyPatches.get(id);if(!patch)return;for(const p of patch.tiles.values()){this.release(p.before);if(p.after)this.release(p.after);}this.historyReservedBytes=Math.max(0,this.historyReservedBytes-patch.tiles.size*HISTORY_TILE_RESERVATION);this.historyPatches.delete(id);const i=this.historyOrder.indexOf(id);if(i>=0)this.historyOrder.splice(i,1);}
@@ -830,19 +864,26 @@ class WebGlBackend {
  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
  g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,w,h,0,g.RGBA,g.UNSIGNED_BYTE,a);
  const image={t,w,h};this.images.set(key,image);return image;}
- tile(key,surfaceKey='default'){const qualified=surfaceTileKey(surfaceKey,key);let t=this.tiles.get(qualified);if(!t){if(this.tiles.size>=4096)throw Error('document tile limit');const [x,y]=key.split(',').map(Number);t={key,surfaceKey,x:x*TILE,y:y*TILE,layer:[this.surface(TILE,TILE,this.gl.RGBA8,this.gl.UNSIGNED_BYTE),this.surface(TILE,TILE,this.gl.RGBA8,this.gl.UNSIGNED_BYTE)],l:0,stroke:null,s:0,active:null,preset:emptyPreset};this.tiles.set(qualified,t);}return t;}
+ tile(key,surfaceKey='default'){const qualified=surfaceTileKey(surfaceKey,key);let t=this.tiles.get(qualified);if(!t){if(this.tiles.size>=4096)throw Error('document tile limit');const [x,y]=key.split(',').map(Number);t={key,surfaceKey,x:x*TILE,y:y*TILE,layer:[this.surface(TILE,TILE,this.gl.RGBA8,this.gl.UNSIGNED_BYTE),null],l:0,stroke:null,s:0,active:null,preset:emptyPreset};this.tiles.set(qualified,t);}return t;}
  setSurfaceStack(surfaceKeys){this.surfaceStack=[...surfaceKeys];this.layered=!!this.sparsePreview||!(surfaceKeys.length===1&&surfaceKeys[0]==='default');this.archiveIds.clear();this.archivedThrough=-1;for(const t of this.tiles.values())this.dirtyConfirmed.add(t.key);for(const v of this.previews.values())for(const key of v.keys??[])this.dirtyConfirmed.add(key);}
  uniformLocation(program,name){let locations=this.uniforms.get(program);if(!locations)this.uniforms.set(program,locations=new Map);if(!locations.has(name))locations.set(name,this.gl.getUniformLocation(program,name));return locations.get(name);}
  use(program,params,textures={}){const g=this.gl;g.useProgram(program);g.uniform4fv(this.uniformLocation(program,'params'),params);let i=0;for(const [name,s]of Object.entries(textures)){g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,s.t);g.uniform1i(this.uniformLocation(program,name),i++);}}
- render(snapshot,jobs,states=[]){const submissionStart=performance.now(),diagnostics={publishedCommands:0,liveCommands:0,dirtyTiles:0,tailClearPixels:0,previewPasses:0,compositedTiles:0,compositedLayerPasses:0};const dirty=new Set(this.dirtyConfirmed);this.dirtyConfirmed.clear();const g=this.gl;if(this.lost)throw Error('GPU context lost');g.bindVertexArray(this.vao);applyQueuedHistory(this,null,dirty);
+ render(snapshot,jobs,states=[]){
+  this.renderBatch=true;
+  try{return this.renderBatchGl(snapshot,jobs,states);}
+  finally{this.renderBatch=false;}
+ }
+ renderBatchGl(snapshot,jobs,states){const submissionStart=performance.now(),diagnostics={publishedCommands:0,liveCommands:0,dirtyTiles:0,tailClearPixels:0,previewPasses:0,compositedTiles:0,compositedLayerPasses:0};const dirty=new Set(this.dirtyConfirmed);this.dirtyConfirmed.clear();const g=this.gl;if(this.lost)throw Error('GPU context lost');g.bindVertexArray(this.vao);applyQueuedHistory(this,null,dirty);
   if(!deferHistoryComposition(this,states,dirty)){if(this.sparsePreview)renderSparseGl(this,states,dirty,diagnostics);else referenceFeedbackGl.call(this,states,dirty,diagnostics,{parameters,pack,publishedCommands,livePrefixCommands,previewDirty,previewBatches,tileViewport,surfaceTileKey,emptyPreset});}
   diagnostics.presentationSubmitted=!this.presentationHeld&&this.presentCurrent();Object.assign(diagnostics,this.viewportCache.last);
   // Solid coverage only reads/writes slot0; only deposited brushes need ping-pong targets.
   const batch=jobs.length?packFormalBatch(jobs):null,solidWork=jobs.some(j=>!j.skip&&!j.commit&&(continuous(j.preset)||j.strandPass==='instances'));if(solidWork){g.bindBuffer(g.ARRAY_BUFFER,this.buffer);g.bufferData(g.ARRAY_BUFFER,batch.commands,g.DYNAMIC_DRAW);diagnostics.formalBufferUploads=1;}for(const [index,job]of jobs.entries()){if(job.skip)continue;noteFormalPublication(this,job,diagnostics);const existed=this.tiles.has(surfaceTileKey(job.surfaceKey,job.key)),t=this.tile(job.key,job.surfaceKey),instances=job.strandPass==='instances',solid=continuous(job.preset),direct=solid||instances;
-  if(!existed)t.uncommittedOwner=job.id;if(!job.commit)this.captureBefore(job.id,job.key,t,job.preset);if(t.active!==job.id&&!job.commit){if(t.stroke)for(const s of t.stroke)this.release(s);t.stroke=[this.strokeTarget(solid,diagnostics)];if(!direct)t.stroke.push(this.strokeTarget(false,diagnostics));t.s=0;t.active=job.id;t.previousPreset=t.preset;t.preset=job.preset;}if(!t.stroke)throw Error('commit has no stroke');const target=job.commit?t.layer[1-t.l]:t.stroke[direct?t.s:1-t.s];g.bindFramebuffer(g.FRAMEBUFFER,target.f);g.viewport(0,0,TILE,TILE);if(direct&&!job.commit){g.enable(g.BLEND);g.blendEquation(g.MAX);g.blendFunc(g.ONE,g.ONE);this.use(instances?this.foundationLive:this.solidLive,batch.params.subarray(index*64,(index+1)*64),{maskImage:this.image(job.preset.mask),grainImage:this.image(job.preset.texture)});g.bindBuffer(g.ARRAY_BUFFER,this.buffer);for(let i=0;i<6;i++){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,4,g.FLOAT,false,96,batch.offsets[index]+i*16);g.vertexAttribDivisor(i,1);}g.drawArraysInstanced(g.TRIANGLES,0,6,job.commands.length);for(let i=0;i<6;i++){g.disableVertexAttribArray(i);g.vertexAttribDivisor(i,0);}g.disable(g.BLEND);}else{const params=batch.params.subarray(index*64,(index+1)*64);const program=job.preset.__foundation?(job.commit?this.foundationCommit:this.foundationDeposit):this.deposit;
-  if(program===this.foundationCommit)this.use(program,params,{src:t.stroke[t.s],layer:t.layer[t.l]});
-  else this.use(program,params,{src:t.stroke[t.s],layer:t.layer[t.l],maskImage:this.image(job.preset.mask),grainImage:this.image(job.preset.texture)});
-  if(!job.commit){g.uniform4fv(this.uniformLocation(program,'commands'),batch.commands,batch.offsets[index]/4,job.commands.length*STRIDE);diagnostics.formalCommandFloats=(diagnostics.formalCommandFloats??0)+job.commands.length*STRIDE;}g.drawArrays(g.TRIANGLES,0,3);}if(job.commit){t.contentVersion={};t.opaque=false;t.l=1-t.l;t.committedId=job.id;this.imageHistory?.after(job.id,job.key,t);t.active=null;delete t.uncommittedOwner;delete t.previousPreset;if(!this.layered&&(this.archiveIds.get(job.key)??Infinity)<=job.id)this.archiveIds.delete(job.key);for(const s of t.stroke){if(this.strokeScratch.length<8)this.strokeScratch.push(s);else this.release(s);}t.stroke=null;}else if(!direct)t.s=1-t.s;}
+  if(!existed)t.uncommittedOwner=job.id;if(!job.commit)this.captureBefore(job.id,job.key,t,job.preset);if(t.active!==job.id&&!job.commit){if(t.stroke)for(const s of t.stroke)this.release(s);t.stroke=[this.strokeTarget(solid,diagnostics)];if(!direct)t.stroke.push(this.strokeTarget(false,diagnostics));t.s=0;t.active=job.id;t.previousPreset=t.preset;t.preset=job.preset;}if(!t.stroke)throw Error('commit has no stroke');
+  const write=job.commit?strokeLayers(this,t,job.id):null;
+  const target=write?write.target:t.stroke[direct?t.s:1-t.s];g.bindFramebuffer(g.FRAMEBUFFER,target.f);g.viewport(0,0,TILE,TILE);if(direct&&!job.commit){g.enable(g.BLEND);g.blendEquation(g.MAX);g.blendFunc(g.ONE,g.ONE);this.use(instances?this.foundationLive:this.solidLive,batch.params.subarray(index*64,(index+1)*64),{maskImage:this.image(job.preset.mask),grainImage:this.image(job.preset.texture)});g.bindBuffer(g.ARRAY_BUFFER,this.buffer);for(let i=0;i<6;i++){g.enableVertexAttribArray(i);g.vertexAttribPointer(i,4,g.FLOAT,false,96,batch.offsets[index]+i*16);g.vertexAttribDivisor(i,1);}g.drawArraysInstanced(g.TRIANGLES,0,6,job.commands.length);for(let i=0;i<6;i++){g.disableVertexAttribArray(i);g.vertexAttribDivisor(i,0);}g.disable(g.BLEND);}else{const params=batch.params.subarray(index*64,(index+1)*64);const program=job.preset.__foundation?(job.commit?this.foundationCommit:this.foundationDeposit):this.deposit;
+  if(program===this.foundationCommit)this.use(program,params,{src:t.stroke[t.s],layer:write.source});
+  else this.use(program,params,{src:t.stroke[t.s],layer:write?write.source:t.layer[t.l],maskImage:this.image(job.preset.mask),grainImage:this.image(job.preset.texture)});
+  if(!job.commit){g.uniform4fv(this.uniformLocation(program,'commands'),batch.commands,batch.offsets[index]/4,job.commands.length*STRIDE);diagnostics.formalCommandFloats=(diagnostics.formalCommandFloats??0)+job.commands.length*STRIDE;}g.drawArrays(g.TRIANGLES,0,3);}if(job.commit){t.contentVersion={};t.opaque=false;t.l=write.next;t.committedId=job.id;this.imageHistory?.after(job.id,job.key,t);t.active=null;delete t.uncommittedOwner;delete t.previousPreset;if(!this.layered&&(this.archiveIds.get(job.key)??Infinity)<=job.id)this.archiveIds.delete(job.key);for(const s of t.stroke){if(this.strokeScratch.length<8)this.strokeScratch.push(s);else this.release(s);}t.stroke=null;}else if(!direct)t.s=1-t.s;}
   this.lastSubmission={...diagnostics,cpuSubmitMs:performance.now()-submissionStart};const err=g.getError();if(err!==g.NO_ERROR)throw Error('WebGL error '+err);this.fence=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);g.flush();return new Promise((resolve,reject)=>{this.pending={resolve,reject};});
  }
  poll(){if(!this.fence)return;const g=this.gl,s=g.clientWaitSync(this.fence,0,0);if(s===g.ALREADY_SIGNALED||s===g.CONDITION_SATISFIED){g.deleteSync(this.fence);this.fence=null;const p=this.pending;this.pending=null;p.resolve();return true;}else if(s===g.WAIT_FAILED){g.deleteSync(this.fence);this.fence=null;this.pending.reject(Error('GPU fence failed'));this.pending=null;}}
@@ -1060,7 +1101,12 @@ export function boundedFormalJobs(document,budget=2_000_000,limit=128){
 }
 async function initializeSparseBackend(b){
  b.sparsePreview=true;b.layered=true;b.previewBytes=0;b.previewPoolBytes=0;b.peakPreviewBytes=0;b.previewPool=[];b.previewLimitBytes=PREVIEW_LIMIT;b.previewPressure=false;b.previewDeferredFrames=0;
- if(b.gl){const g=b.gl;b.feedbackCompose=b.program(S.glFeedbackComposeVertex,S.glFeedbackCompose);b.feedbackContinue=b.program(S.glFeedbackComposeVertex,S.glFeedbackContinue);b.feedbackTile=b.program(S.glDisplayVertex,S.glFeedbackTile.replace('result=vec4(color.rgb*color.a,color.a);','result=vec4(color.rgb*color.a,color.a)*params[7].w*clipCoverage(q)*shapeCoverage(q);'));b.feedbackDirect=b.program(S.glDisplayVertex,S.glFeedbackDirect.replace('result=vec4(d.rgb*d.a,d.a);','result=vec4(d.rgb*d.a,d.a)*params[7].w*clipCoverage(q)*shapeCoverage(q);'));b.feedbackScratch=[b.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE),b.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE)];}
+ if(b.gl){const g=b.gl;
+  b.startPrograms=[];
+  b.committedLayer=b.program(S.glDisplayVertex,S.glCommittedLayer);
+  b.feedbackCompose=b.program(S.glFeedbackComposeVertex,S.glFeedbackCompose);b.feedbackContinue=b.program(S.glFeedbackComposeVertex,S.glFeedbackContinue);b.feedbackTile=b.program(S.glDisplayVertex,S.glFeedbackTile.replace('result=vec4(color.rgb*color.a,color.a);','result=vec4(color.rgb*color.a,color.a)*params[7].w*clipCoverage(q)*shapeCoverage(q);'));b.feedbackDirect=b.program(S.glDisplayVertex,S.glFeedbackDirect.replace('result=vec4(d.rgb*d.a,d.a);','result=vec4(d.rgb*d.a,d.a)*params[7].w*clipCoverage(q)*shapeCoverage(q);'));
+  b.checkStartPrograms();
+  b.feedbackScratch=[b.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE),b.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE)];}
  else{const d=b.device;const make=async(code,entry,format,blend)=>{const module=d.createShaderModule({code});return d.createRenderPipelineAsync({layout:d.createPipelineLayout({bindGroupLayouts:[b.feedbackLayout]}),vertex:{module,entryPoint:'vertex'},fragment:{module,entryPoint:entry,targets:[{format,...(blend?{blend}:{})}]},primitive:{topology:'triangle-list'}});};b.feedbackCompose=await make(S.wgFeedbackCompose,'fragment','rgba8unorm');b.feedbackDirect=await make(S.wgFeedbackDirect.replace('return vec4f(d.rgb*d.a,d.a);','return vec4f(d.rgb*d.a,d.a)*p.v[7].w*clipCoverage(q)*shapeCoverage(q);'),'fragment',b.format,{color:{operation:'add',srcFactor:'one',dstFactor:'one-minus-src-alpha'},alpha:{operation:'add',srcFactor:'one',dstFactor:'one-minus-src-alpha'}});b.feedbackTile=await make(S.wgFeedbackTile.replace('return vec4f(color.rgb*color.a,color.a);','return vec4f(color.rgb*color.a,color.a)*p.v[7].w*clipCoverage(q)*shapeCoverage(q);'),'fragment',b.format,{color:{operation:'add',srcFactor:'one',dstFactor:'one-minus-src-alpha'},alpha:{operation:'add',srcFactor:'one',dstFactor:'one-minus-src-alpha'}});b.feedbackScratch=[b.texture(TILE,TILE,'rgba8unorm'),b.texture(TILE,TILE,'rgba8unorm')];}
 }
 function clearPreviewPool(b){for(const t of b.previewPool)dropPreviewTile(b,t);b.previewPool=[];b.previewPoolBytes=0;}
@@ -1487,6 +1533,13 @@ function renderSparseGl(b,states,dirty,diag){
     writeIsolationGl(b,key,entry.group,entry.depth);continue;
    }
    const {t,overlays,opacity,clipKey,mask,blend}=entry;
+   if(t&&!t.stroke&&!overlays.length&&!mask&&!clipKey&&!blend){
+    g.enable(g.BLEND);g.blendEquation(g.FUNC_ADD);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);
+    b.use(b.committedLayer,compositionParams(b,key,t,overlays,false,opacity),{layer:publicationLayer(b,t)});
+    g.drawArrays(g.TRIANGLES,0,6);g.disable(g.BLEND);
+    diag.compositedLayerPasses++;diag.committedLayerPasses=(diag.committedLayerPasses??0)+1;
+    continue;
+   }
    const input=getClipInput(b,key,clipKey);
    if(input?.factor===0)continue;
    const clip=input?clipTextureGl(b,key,input):null;
