@@ -149,8 +149,11 @@ export function installActionBar(shell:ShellControl,api:{
        event.stopImmediatePropagation();
        const owner=id==='eyedropper'?'colorBox':id==='paint'||id==='erase'?'brushBox':'documentBox';
        const host=el('rightDock');
-       if(host.classList.contains('open')&&host.dataset.panel===owner&&
-          (owner!=='documentBox'||el('documentBoxBody').dataset.activeToolPanel===id))shell.close();
+       const wet=['smudge','softBlur','fingerDrag','repairInk'].includes(id)||
+         id==='paint'&&(el('brush') as HTMLSelectElement).value.startsWith('wet-');
+       const atSettings=host.dataset.panel==='documentBox'&&
+         el('documentBoxBody').dataset.activeToolPanel===(wet?'smudge':id);
+       if(host.classList.contains('open')&&(atSettings||owner!=='documentBox'&&host.dataset.panel===owner))shell.close();
        else if(id==='eyedropper')shell.openBox('colorBox');else api.run('detail');
      }else if(['paint','erase','smartFill','selection','shapes'].includes(id)){
        event.stopImmediatePropagation();api.run(id);

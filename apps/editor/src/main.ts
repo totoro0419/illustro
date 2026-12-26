@@ -2909,8 +2909,14 @@ for(const id of ['smudge','softBlur','fingerDrag'])byId(id).onclick=()=>chooseLi
 byId('repairInk').onclick=()=>openRepairTool('heal');
 byId('brush').addEventListener('wet-edit',()=>{
  if(!currentWet())return;
- shellUi.openBox('documentBox');byId('documentBoxBody').dataset.activeToolPanel='smudge';
- wetTools?.open();
+ // This recipe is already active. Opening its panel must not re-arm a
+ // gesture, discard a pending stroke, or reset the color picked by the tip.
+ shellUi.openBox('documentBox');
+ const tools=byId('documentBoxBody');
+ tools.dataset.activeToolPanel='smudge';
+ const detail=tools.querySelector<HTMLDetailsElement>('[data-tool-panel=smudge]');
+ if(detail)detail.open=true;
+ byId('boxStack').scrollTop=0;
 });
 function openRepairTool(kind:'clone'|'heal'|'patch'){
   selectCanvasTool('smudge',()=>{wetTools?.openRepair(kind);refreshBrushOptions();reflectRailTool();});
@@ -5006,7 +5012,15 @@ c04Commands.registerProvider(()=>[{
 }]);
 // Search and quick slots resolve the same catalog and document as the panels.
 const studioReady=()=>documentReady?null:'先に作品を開いてください。';
+function openBrushSettings(){
+ if(currentWet())byId('brush').dispatchEvent(new Event('wet-edit'));
+ else{shellUi.openBox('brushBox');brushDetailPane.show(true);}
+}
 const studioCatalog=[
+ {id:'studio:brushSettings',label:'ブラシ設定と見本',category:'描画',
+  aliases:'筆 太さ 筆圧 手ぶれ 試し書き 試し描き 入り抜き 水彩 油彩 混色',
+  availability:()=>studioReady()??(transformPanel?.dirty()?'変形を適用または破棄してください。':null),
+  execute:openBrushSettings},
  ...Object.entries(rasterEffects).map(([kind,effect])=>({
    id:'filter:'+kind,label:effect.label+' を選ぶ',category:'画像効果',
    aliases:['フィルター',effect.id,...effect.parameters.map(p=>p.label)].join(' '),
@@ -5422,7 +5436,7 @@ function studioCommand(id:string){
      break;
    case 'assets':case 'automation':case 'reference':shellUi.openBox(id+'Box');break;
 
-   case 'detail':if(currentWet())shellUi.openBox('brushBox');else if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
+   case 'detail':if(currentWet())openBrushSettings();else if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
     else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else {shellUi.openBox('brushBox');brushDetailPane.show(true);}break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
    case 'stroke':strokePanel?.show();break;
@@ -5539,10 +5553,7 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
      if(surface?.brushes.some(b=>b.id===id)||wetPresets.some(w=>w.id===id))chooseLibraryBrush(id);
    },
    manage:()=>{shellUi.openBox('brushBox');brushDetailPane.show(false);},
-   settings:()=>{
-     if(currentWet())byId('brush').dispatchEvent(new Event('wet-edit'));
-     else{shellUi.openBox('brushBox');brushDetailPane.show(true);}
-   }
+   settings:openBrushSettings
  },
  read:()=>({ready:documentReady&&!!surface,name:documentReady?controller.document.root.name:'作品',
    parent:documentReady?controller.document.root.groupsForLayer(controller.selectedLayer.id).map(group=>group.name).join(' / '):'',
