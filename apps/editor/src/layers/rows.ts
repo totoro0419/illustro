@@ -404,5 +404,5 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     }
   }
 
-  return {renderRows,cancel:()=>cancelAnimationFrame(clipFrame)};
+  return {renderRows,selectSingle:(id:LayerId)=>selectRow(id,null,false),cancel:()=>cancelAnimationFrame(clipFrame)};
 }

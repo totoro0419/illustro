@@ -22,12 +22,33 @@ export function originalInk(image:Uint8Array,width:number,height:number,state?:F
  return ink;
 }
 
+// Straight RGBA, including RGB under zero alpha. A single word is enough
+// for the entire block only when every in-bounds pixel really is identical.
+export function constantInk(words:Uint32Array,width:number,x:number,y:number){
+ const value=words[y*width+x]!;
+ for(let j=0;j<side;j++){
+  const p=(y+j)*width+x;
+  for(let k=p;k<p+side;k++)if(words[k]!==value)return;
+ }
+ return value;
+}
+
 export function rememberInk(ink:Uint8Array,width:number,height:number,delta:Delta,state?:FillInk|null):FillInk{
  const tiles={...((state?.width===width&&state.height===height)?state.tiles:{})};
  const src=words(ink);
  for(const [index,tile] of delta.next.entries()){
   if(tile===delta.previous[index])continue;
   const [x,y]=origin(tile.key),shown=words(tile.pixels),runs:number[]=[];
+  // Uniform interiors are one reversible interval, including recolouring
+  // an earlier fill. Never infer the original line from the displayed paint.
+  if(tile.solid!==undefined&&x+side<=width&&y+side<=height){
+   const a=constantInk(src,width,x,y);
+   if(a!==undefined){
+    if(a===tile.solid)delete tiles[tile.key];
+    else tiles[tile.key]=Object.freeze([0,side*side,a,tile.solid]);
+    continue;
+   }
+  }
   for(let v=0;v<side&&y+v<height;v++)for(let u=0;u<side&&x+u<width;u++){
    const j=v*side+u,a=src[(y+v)*width+x+u]!,b=shown[j]!;
    if(a===b)continue;

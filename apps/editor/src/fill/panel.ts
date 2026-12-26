@@ -310,8 +310,22 @@ export function installFillPanel(host:HTMLElement,api:{
     mergeRegions.disabled=running||manualDraft||!currentGraph||!inspectedRegion||!mergeTarget.value||compare.checked;
     cancelGraph.disabled=running||!currentGraph||confirmed;
   }
-  const read=(needTarget:boolean,stored?:LineRegions,previewOnly=false)=>
-    api.capture(reference.value as Reference,destination.value as Destination,activeIds(),needTarget,stored,previewOnly,method.value==='auto');
+  // A tap can arrive before the tool's preview read finishes. Reuse that
+  // exact capture once, only for the same source, target and selection.
+  let warming:{key:string;read:Promise<FillCapture>}|undefined;
+  const read=async(needTarget:boolean,stored?:LineRegions,previewOnly=false)=>{
+    const ids=activeIds(),ref=reference.value as Reference,dest=destination.value as Destination,auto=method.value==='auto';
+    const capture=()=>api.capture(ref,dest,ids,needTarget,stored,previewOnly,auto);
+    if(!auto||stored)return capture();
+    const key=JSON.stringify([api.documentId(),api.targetId(),ref,dest,ids,needTarget]);
+    if(warming?.key===key){
+      const prepared=await warming.read.catch(()=>null);
+      if(prepared?.valid())return prepared;
+    }
+    if(!previewOnly)return capture();
+    const task=warming={key,read:capture()};
+    try{return await task.read;}finally{if(warming===task)warming=undefined;}
+  };
   function paintDetail(){
     const frozen=candidate?.source??(compare.checked&&previousCapture?previousCapture:capture);
     if(!detailPosition||!frozen){detailPreview.hidden=true;return;}

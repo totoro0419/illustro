@@ -30,7 +30,21 @@ export class CanvasView {
   this.flipX=state.flipX;this.flipY=state.flipY;this.seamless=state.seamless;this.repeatRadius=state.repeatRadius??0;this.fitted=true;
  }
  resize(width:number,height:number){if(!(width>0&&height>0))return;this.cssWidth=width;this.cssHeight=height;if(!this.fitted){this.fit();this.fitted=true;}}
- fit(){const c=Math.abs(Math.cos(this.rotation)),s=Math.abs(Math.sin(this.rotation));const w=this.documentWidth*c+this.documentHeight*s,h=this.documentWidth*s+this.documentHeight*c;this.zoom=Math.max(0.001,Math.min(this.cssWidth/w,this.cssHeight/h)*this.fitRatio);this.panX=0;this.panY=0;}
+ private fitScale(){
+   const c=Math.abs(Math.cos(this.rotation)),s=Math.abs(Math.sin(this.rotation));
+   const w=this.documentWidth*c+this.documentHeight*s,h=this.documentWidth*s+this.documentHeight*c;
+   return Math.max(0.001,Math.min(this.cssWidth/w,this.cssHeight/h)*this.fitRatio);
+ }
+ fit(){this.zoom=this.fitScale();this.panX=0;this.panY=0;}
+ // A screen resize can move the old finger anchor completely off screen.
+ // Keep fitted paper fitted. When editing a detail, preserve the document
+ // point at the middle of the viewport, including rotation and flips.
+ reflow(width:number,height:number){
+   if(!(width>0&&height>0))return;
+   const fit=!this.seamless&&Math.abs(this.zoom-this.fitScale())<1e-6&&Math.hypot(this.panX,this.panY)<1;
+   this.resize(width,height);
+   if(fit)this.fit();
+ }
  screen(point:Point):Point{let x=(point.x-this.documentWidth/2)*(this.flipX?-1:1),y=(point.y-this.documentHeight/2)*(this.flipY?-1:1);const c=Math.cos(this.rotation),s=Math.sin(this.rotation);return {x:this.cssWidth/2+this.panX+(x*c-y*s)*this.zoom,y:this.cssHeight/2+this.panY+(x*s+y*c)*this.zoom};}
  document(point:Point):Point{const x=(point.x-this.cssWidth/2-this.panX)/this.zoom,y=(point.y-this.cssHeight/2-this.panY)/this.zoom,c=Math.cos(this.rotation),s=Math.sin(this.rotation);return {x:this.documentWidth/2+(x*c+y*s)*(this.flipX?-1:1),y:this.documentHeight/2+(-x*s+y*c)*(this.flipY?-1:1)};}
  pan(dx:number,dy:number){if(!Number.isFinite(dx+dy))return;this.panX+=dx;this.panY+=dy;}

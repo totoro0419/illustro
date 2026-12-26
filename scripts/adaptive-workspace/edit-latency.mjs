@@ -75,7 +75,13 @@ try{
  console.log(JSON.stringify({size,layers,ink,next,stats,brush}));
  await click('smartFill');
  const fill=await edit(()=>p.mouse.click(x+100,y+120),'pointerdown');
+ const repeat=[];
+ if(process.env.REPEAT_FILL==='1')for(const color of ['#C3747E','#306A96']){
+   if(!await p.isVisible('#colorHex'))await click('studioColor');
+   await p.fill('#colorHex',color);await p.locator('#colorHex').press('Enter');await p.locator('#colorHex').blur();
+   repeat.push(await edit(()=>p.mouse.click(x+100,y+120),'pointerdown'));
+ }
  const paint=await batch(2);
  const measures=await p.evaluate(()=>performance.getEntriesByType('measure').map(e=>[e.name,Math.round(e.duration)]).slice(-14));
- console.log(JSON.stringify({fill,paint,measures,errors}));assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({fill,repeat,paint,measures,errors}));assert.deepEqual(errors,[]);
 }finally{await browser.close();}

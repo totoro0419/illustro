@@ -128,3 +128,18 @@ for(const tracked of [true,false])it('closes the outer loop with a second nearby
  expect(g.labels[98*w+40]).not.toBe(1);
  expect(g.labels[112*w+90]).toBe(1);
 });
+
+it('includes new bridges in originally empty tiles after adaptive gap ranking',()=>{
+ const {line,src}=image();
+ line(20,20,55,20);line(64,20,110,20);line(110,20,110,85);line(110,85,20,85);line(20,85,20,20);
+ const occupied=new Set<number>();
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(src[(y*w+x)*4+3])occupied.add((y>>3)*16+(x>>3));
+ expect(occupied.has(2*16+7)).toBe(false);
+ const full=new LineIndex(w,h,8),sparse=new LineIndex(w,h,8);
+ full.update(src,15,8,undefined,undefined,true);
+ sparse.update(src,15,8,undefined,occupied,true);
+ expect(full.at(58,20)).toBeUndefined();
+ expect(sparse.at(58,50)?.outside).toBe(false);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)
+  if(full.at(x,y)?.id!==sparse.at(x,y)?.id)throw Error('mismatch at '+x+','+y);
+});

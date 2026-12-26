@@ -107,10 +107,20 @@ export function lineClassifier(source:Uint8Array,width:number,height:number,tole
   }};
 }
 
-export function fillBoundaries(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls=[],adaptive=false){
+export function fillBoundaries(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls=[],adaptive=false,
+ sparse?:{occupied:ReadonlySet<number>;side:number}){
   const count=width*height,walls=new Uint8Array(count);
   const {ink}=lineClassifier(source,width,height,tolerance);
-  for(let i=0;i<count;i++)walls[i]=ink(i);
+  if(sparse){
+    const {side,occupied}=sparse,cols=Math.ceil(width/side);
+    for(const id of occupied){
+      const x=id%cols*side,y=Math.floor(id/cols)*side,w=Math.min(width-x,side);
+      for(let v=y;v<Math.min(height,y+side);v++){
+        const start=v*width+x;
+        for(let i=start;i<start+w;i++)walls[i]=ink(i);
+      }
+    }
+  }else for(let i=0;i<count;i++)walls[i]=ink(i);
   // Adaptive closure validates whole contours. Keep legacy pixel scans for
   // explicit gap widths and previously saved analyses only.
   const radius=adaptive?0:Math.round(limit(gap,0,32));

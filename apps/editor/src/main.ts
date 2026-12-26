@@ -7,8 +7,9 @@ import {workGallery} from './persistence/workGallery';
 import {installArtworkHistory,loadHistoryUndoLimit,historyLabel} from './ui/artworkHistoryPanel';
 import {projectionSchedule} from './persistence/projectionSchedule';
 import {primeDrawing} from './primeDrawing';
-import {centers,snapshotInk,linePixels} from './fill/trajectory';
+import {centers,snapshotInk,linePixels,retainInk} from './fill/trajectory';
 import {isBoundary} from './fill/brushBoundary';
+import {fillRasterReader} from './fill/rasterInput';
 import {boundaries,retainBoundary} from './fill/boundaries';
 import {rememberInk} from './fill/ink';
 import {removePaper} from './fill/imageInk';
@@ -176,6 +177,7 @@ const app=document.querySelector<HTMLDivElement>('#app')!;
 // for each synchronous setup read. Restore layout before canvas warmup.
 if(!qaMode)app.style.display='none';
 app.innerHTML=shellMarkup(qaMode,qaMode?(m09Mode?qaM09Markup():m08Mode?qaM08Markup():qaMarkup()):'');
+let refreshReturnTarget:(()=>void)|undefined;
 let studioRefresh:(()=>void)|undefined;
 const contextBar=document.createElement('div');
 contextBar.id='c04ContextBar';contextBar.setAttribute('role','group');contextBar.setAttribute('aria-label','今の操作対象');
@@ -966,6 +968,7 @@ function renderLayers(){
   layerPanel.renderLayerComps();
   updateVectorMaskControls();
   layerPanel.render();
+  refreshReturnTarget?.();
   if(activeBlend?.dialog.open&&(!documentReady||activeBlend.drawing!==surface||activeBlend.id!==controller.selectedLayerId))activeBlend.dialog.close('cancel');
   scheduleLayerDrawingThumbnail();
   updateContextBar();
@@ -1009,23 +1012,26 @@ function updatePersistenceDisplay(){
   const state=persistenceState,indicator=byId('saveState'),inputPending=historyPending||(surface?.hasUncommittedInput??false);
   if(!state){indicator.textContent='自動保存準備中';return;}
   let message=state.storageError?'保存できません・再試行してください':inputPending||state.protectionPending||state.queueLength>0?'アプリ内に保存中':qaMode?'自動保存済み':documentReady?'アプリ内に保存済み':'作品はまだ開かれていません';
-  const retry=document.getElementById('retryWorkSave');if(retry)retry.hidden=!state.storageError;
-  const rescue=document.getElementById('rescueWorkSave');if(rescue)rescue.hidden=!state.storageError||!documentReady;
+  const retry=document.getElementById('retryWorkSave');if(retry&&retry.hidden===!!state.storageError)retry.hidden=!state.storageError;
+  const rescue=document.getElementById('rescueWorkSave');if(rescue&&rescue.hidden!==(!state.storageError||!documentReady))rescue.hidden=!state.storageError||!documentReady;
   if(state.storageError&&state.queueLength)message='未保存 '+state.queueLength+'件。再試行または作品ファイルに救出できます。';
   if(indicator.textContent!==message)indicator.textContent=message;
   publishData(indicator,'autosavePending',String(inputPending||state.protectionPending||state.queueLength>0));
   publishData(indicator,'saving',String(state.saving||librarySaving));
   publishData(indicator,'protectedThrough',state.protectedThrough);
   const fileButton=byId('save');
-  if(state.saving)fileButton.setAttribute('aria-busy','true');
-  else fileButton.removeAttribute('aria-busy');
+  if(state.saving){if(fileButton.ariaBusy!=='true')fileButton.ariaBusy='true';}
+  else if(fileButton.hasAttribute('aria-busy'))fileButton.removeAttribute('aria-busy');
   const homeSaveState=document.getElementById('ihHomeSaveState');
   if(homeSaveState){
     const pending=inputPending||state.protectionPending||state.queueLength>0;
-    homeSaveState.hidden=!documentReady||(!pending&&!state.storageError);
-    homeSaveState.textContent=state.storageError?'保存できませんでした。開いているキャンバスに戻り、保存を再試行してください。':'作品を安全に保存しています。完了するまではこのページを閉じないでください。';
+    const hide=!documentReady||(!pending&&!state.storageError);
+    if(homeSaveState.hidden!==hide)homeSaveState.hidden=hide;
+    const text=state.storageError?'保存できませんでした。開いているキャンバスに戻り、保存を再試行してください。':'作品を安全に保存しています。完了するまではこのページを閉じないでください。';
+    if(!hide&&homeSaveState.textContent!==text)homeSaveState.textContent=text;
   }
-  byId<HTMLButtonElement>('recover').disabled=!recoveryCandidates.some(candidate=>BigInt(candidate.protectedThrough)>0n);
+  const recover=byId<HTMLButtonElement>('recover'),off=!recoveryCandidates.some(candidate=>BigInt(candidate.protectedThrough)>0n);
+  if(recover.disabled!==off)recover.disabled=off;
 }
 
 
@@ -4613,16 +4619,19 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     let target:Uint8Array|null=null;
     const {width,height}=root;
     if(referenceRoot.width!==width||referenceRoot.height!==height)throw Error('保存した領域と現在の作品の大きさが違います。解析を更新してください。');
+    const automatic=regionMode&&!stored&&mode!=='vector'&&mode!=='vector-visible';
+    const ids=mode==='merged'?root.rootLayerIds:sourceIds;
+    const fallback=(id:LayerId)=>drawing.fillReference(id);
+    const read=automatic?fillRasterReader(artwork,ids,needTarget&&destination==='active'?layer.id:null,
+      mode==='active',fallback,requests=>drawing.readFillTiles(requests,head)):fallback;
     if(needTarget&&destination==='active'){
-      if(previewOnly)target=await drawing.fillReference(layer.id);
-      else await withClipboardAccess(async()=>{target=await drawing.fillReference(layer.id);return 'read';});
+      if(previewOnly)target=await read(layer.id);
+      else await withClipboardAccess(async()=>{target=await read(layer.id);return 'read';});
     }
     // The raw target is already the exact reference on a plain active layer.
     const reuse=target&&mode==='active'&&revision===head&&sourceIds.length===1&&sourceIds[0]===layer.id&&
       layer.opacity===1&&!layer.vectorMask?.enabled&&!layer.clipSourceId&&!layer.blend&&!root.groupsForLayer(layer.id).length;
-    const automatic=regionMode&&!stored&&mode!=='vector'&&mode!=='vector-visible';
-    const ids=mode==='merged'?root.rootLayerIds:sourceIds;
-    const source=automatic?await boundaries(artwork,ids,layer.id,target,id=>drawing.fillReference(id),mode==='active')
+    const source=automatic?await boundaries(artwork,ids,layer.id,target,read,mode==='active')
       :reuse&&target?target:await readFillReference(artwork,revision,mode,sourceIds);
     const ink=target&&automatic?await linePixels(artwork,layer,target,head):null;
     const keepLine=automatic&&layer.fillInk?.image!=='paper'&&layer.fillInk?.image!=='color'&&ids.includes(layer.id)&&!layer.fillInk?.excluded&&(mode==='active'||root.isLayerVisible(layer.id));
@@ -4679,7 +4688,11 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(performance.getEntriesByName('illustro-profile').length)
           performance.measure('fill-stage-and-commit',{start:measure});
         if(delta)drawing.rememberRasterChange(head,receipt.revision.id,layer.surface.descriptor.surfaceId,delta);
-        if(automatic&&lines&&target&&!applied)retainBoundary(artwork,layer,artwork.root.getLayer(id));
+        if(automatic&&lines&&target&&!applied){
+          const result=artwork.root.getLayer(id);
+          retainBoundary(artwork,layer,result);
+          if(ink)retainInk(result,ink);
+        }
         controller.selectLayer(id);applied={revision:receipt.revision.id,id};
         if(opaque)drawing.presentCommittedFill(opaque,color);
         return 'edit';
@@ -5294,7 +5307,9 @@ if(perfMode){
  },500);
 }
 
+import {installReturnTarget} from './layers/returnTarget';
 import {installPaintReturn} from './color/paintReturn';
+import "./ui/returnTools.css";
 import {installActionBar} from './ui/actionBar';
 import {showTrail,trailPoints} from './color/trail';
 import type {RGB,ColorSource} from './color/model';
@@ -5475,7 +5490,18 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
    target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool==='smudge'?(currentWet()?roleOf(currentWet()):'repairInk'):activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
    selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea()||paintedArea.valid(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
 });
-if(!qaMode)installPaintReturn(foreground,byId('save'));
+if(!qaMode){
+  installPaintReturn(foreground,byId('save'));
+  refreshReturnTarget=installReturnTarget(
+    ()=>documentReady?{doc:controller.document,id:controller.selectedLayerId,batch:layerPanel.batchMode}:null,
+    id=>{
+      if(historyPending||geometryBusy||surface?.inputActive){
+        byId('status').textContent='今の操作が終わってから描画先を切り替えてください。';return;
+      }
+      if(hasDraftPreview()){byId('status').textContent='プレビューを適用または破棄してから描画先を切り替えてください。';return;}
+      void layerPanel.selectSingle(id);
+    });
+}
 
 strokePanel=installStrokePanel(artworkAccess,{
   get foreground(){return foreground.current;},

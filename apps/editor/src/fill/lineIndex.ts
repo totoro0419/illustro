@@ -32,7 +32,19 @@ export class LineIndex{
   const rule=lineClassifier(source,width,height,tolerance);
   const key=[rule.key,tolerance,gap].join('/');
   // Gap ranking has a global 4096-candidate limit. Preserve its exact ordering.
-  const repairs=gap?fillBoundaries(source,width,height,tolerance,gap,[],adaptive):null;
+  // The first sparse transfer is an exact map of nonzero source tiles.
+  // The adaptive closer can add ink in a previously empty tile, so include
+  // all accepted bridge paths *after* the global ranking, before splitting.
+  const sparse=occupied&&adaptive?{occupied,side}:undefined;
+  const repairs=gap?fillBoundaries(source,width,height,tolerance,gap,[],adaptive,sparse):null;
+  let nonempty=gap&&!adaptive?undefined:occupied;
+  if(nonempty&&repairs?.candidates.length){
+   nonempty=new Set(nonempty);
+   for(const candidate of repairs.candidates){
+    if(!candidate.path){nonempty=undefined;break;}
+    for(const {x,y} of candidate.path)nonempty.add(Math.floor(y/side)*columns+Math.floor(x/side));
+   }
+  }
   const ink=repairs?(i:number)=>repairs.walls[i]!:rule.ink;
   const count=columns*Math.ceil(height/side);
   const changes=dirty&&key===this.key&&!gap?dirty:Array.from({length:count},(_,i)=>i);
@@ -45,7 +57,7 @@ export class LineIndex{
    }
    const x=k%columns*side,y=Math.floor(k/columns)*side;
    const w=Math.min(side,width-x),h=Math.min(side,height-y);
-   const empty=!gap&&occupied&&!occupied.has(k);
+   const empty=nonempty&&!nonempty.has(k);
    const tile:Tile=empty?{x,y,w,h,labels:null,parts:[{region:null!,edges:new Set(),area:w*h,
     first:y*width+x,outside:!x||!y||x+w===width||y+h===height,rects:Uint32Array.of(x,y,w,h,255)}]}:
     this.split(x,y,w,h,ink);
@@ -122,13 +134,16 @@ export class LineIndex{
    if(t.parts.length===1&&t.parts[0]!.area===t.w*t.h)continue;
    const ids=new Uint32Array(side*side);
    owners.set(key(t.x,t.y),ids);
-   for(let y=t.y;y<t.y+t.h;y++)for(let x=t.x;x<t.x+t.w;x++)ids[slot(x,y)]=local(t,x,y)?.region.id??0;
+   if(!t.labels)continue; // This whole tile consists of boundary pixels.
+   const labels=Uint32Array.from([0,...t.parts.map(p=>p.region.id)]);
+   for(let v=0;v<t.h;v++)for(let u=0;u<t.w;u++)
+    ids[v*side+u]=labels[t.labels[v*t.w+u]!]!;
   }
   const nearest=(x:number,y:number)=>get(x-1,y)||get(x+1,y)||get(x,y-1)||get(x,y+1);
   for(const [k,ids] of owners){
    const t=this.tiles[k]!;
-   for(let y=t.y;y<t.y+t.h;y++)for(let x=t.x;x<t.x+t.w;x++){
-    if(!ids[slot(x,y)]&&nearest(x,y))front.push(y*w+x);
+   for(let v=0;v<t.h;v++)for(let u=0;u<t.w;u++){
+    if(!ids[v*side+u]&&nearest(t.x+u,t.y+v))front.push((t.y+v)*w+t.x+u);
    }
   }
   const prior=(x:number,y:number)=>{const id=get(x,y);return id<0x80000000?id:0;};
@@ -161,14 +176,14 @@ export class LineIndex{
   }
   for(const [k,ids] of owners){
    const t=this.tiles[k]!;
-   for(let y=t.y;y<t.y+t.h;y++)for(let x=t.x;x<t.x+t.w;){
-    const id=ids[slot(x,y)]!;
-    if(!id||local(t,x,y)){x++;continue;}
-    const start=x++;
-    while(x<t.x+t.w&&ids[slot(x,y)]===id&&!local(t,x,y))x++;
+   for(let v=0;v<t.h;v++)for(let u=0;u<t.w;){
+    const id=ids[v*side+u]!;
+    if(!id||t.labels?.[v*t.w+u]){u++;continue;}
+    const start=u++;
+    while(u<t.w&&ids[v*side+u]===id&&!t.labels?.[v*t.w+u])u++;
     const r=this.regions[id-1]!;
     let list=lists.get(r);if(!list)lists.set(r,list=[]);
-    list.push(start,y,x-start,1,255);
+    list.push(t.x+start,t.y+v,u-start,1,255);
    }
   }
   const result=new Map<Region,Runs>();

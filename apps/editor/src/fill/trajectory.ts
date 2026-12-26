@@ -14,6 +14,11 @@ const view=(a:Bytes)=>new Uint8Array(a.buffer,a.byteOffset,a.byteLength);
 // When a brush or eraser has edited the displayed paint, replay those
 // commands over the separated ink instead of treating paint as a new stroke.
 const recent=new WeakMap<LayerNode,WeakRef<Uint8Array>>();
+// The committed fill changes only the display under the separated ink.
+// Reuse that exact image on the next colour, without extending its lifetime.
+export function retainInk(layer:LayerNode,ink:Uint8Array){
+ recent.set(layer,new WeakRef(ink));
+}
 export async function linePixels(doc:CoreDocument,layer:LayerNode,pixels:Uint8Array,revision:RevisionId){
  const {width,height,name,colorProfileId}=doc.revision(revision).root;
  const state=layer.fillInk,hasPaint=state&&Object.keys(state.tiles).length>0;
@@ -21,8 +26,12 @@ export async function linePixels(doc:CoreDocument,layer:LayerNode,pixels:Uint8Ar
  if(hit&&hit.length===pixels.length)return hit;
  const plan=doc.rasterReplayPlan(revision);
  const commands=plan.operations.filter(op=>op.kind==='brush.stroke'&&op.targetEntityIds[0]===layer.id);
- if(!commands.length||!hasPaint&&!commands.some(op=>op.parameters.fillBoundary===false))
-  return hasPaint?originalInk(pixels,width,height,state):pixels;
+ if(!commands.length||!hasPaint&&!commands.some(op=>op.parameters.fillBoundary===false)){
+  if(!hasPaint)return pixels;
+  const ink=originalInk(pixels,width,height,state);
+  retainInk(layer,ink);
+  return ink;
+ }
  const surfaceId=layer.surface.descriptor.surfaceId;
  const base=originalInk(doc.readBaseRasterPixels(layer.id,revision),width,height,state);
  const strokes=commands.filter(op=>op.parameters.fillBoundary!==false).map(op=>({
@@ -31,7 +40,7 @@ export async function linePixels(doc:CoreDocument,layer:LayerNode,pixels:Uint8Ar
  }));
  const result=strokes.length?view(await renderFrozenArtwork({width,height,name,colorProfileId,revision,
   layers:[{surfaceId,visible:true,opacity:1}],basePixels:[{surfaceId,pixels:base}],strokes})):base;
- recent.set(layer,new WeakRef(result));
+ retainInk(layer,result);
  return result;
 }
 

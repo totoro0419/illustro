@@ -36,3 +36,17 @@ it('restores a bounded repeat view without changing the tile dimensions',()=>{
  reopened.seamless=false;
  expect(reopened.uniform(800,600)[12]).toBe(0);
 });
+
+it('refits paper across phone rotation but keeps the working detail under the viewport center',()=>{
+ const view=new CanvasView(640,640,.94);
+ view.resize(922,688);view.reflow(390,672);
+ expect(view.zoom).toBeCloseTo(390/640*.94);
+ expect(view.screen({x:320,y:320})).toEqual({x:195,y:336});
+ view.toggleFlip('x');view.setRotation(.41);
+ view.zoomAt(3,{x:269,y:290});view.pan(11,7);
+ const center=view.document({x:195,y:336}),scale=view.zoom;
+ view.reflow(784,298);
+ expect(view.document({x:392,y:149})).toEqual(center);
+ expect(view.zoom).toBe(scale);
+ expect(view.rotation).toBe(.41);
+});

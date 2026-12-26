@@ -256,7 +256,7 @@ export function installLayerPanel(host:PanelHost){
     byId('layersBoxSummary').textContent=view.selectedName;
     byId('documentBoxSummary').textContent=controller.document.root.width+'×'+controller.document.root.height;
   }
-  return {render,layerBatchIds,
+  return {render,layerBatchIds,selectSingle:rows.selectSingle,get batchMode(){return state.batchMode;},
     renderLayerComps:properties.renderLayerComps,stopLayerCompComparison:properties.stopLayerCompComparison,
     applyLayerBlend:properties.applyLayerBlend,get blendDisabled(){return properties.blendDisabled;},
     get hasCurrentList(){return state.isCurrent(host.controller.document);},

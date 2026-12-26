@@ -27,3 +27,16 @@ it('skips empty layers but keeps partial edge blocks, non-baked strokes and Undo
  expect((await run())[4*257+3]).toBe(0);
  expect(calls).not.toContain(blank);
 });
+
+it('invalidates the reference when an unselected clipping base changes',async()=>{
+ const doc=new CoreDocument({width:16,height:16}),id=doc.defaultRasterLayerId;
+ const add=doc.begin('add'),upper=add.addRasterLayerAbove(id);add.commit();
+ const draw=doc.begin('ink');draw.setPixel(upper,8,8,[0,0,0,190]);draw.commit();
+ const clip=doc.begin('clip');clip.setLayerClipping(upper,true);clip.commit();
+ const read=async(key:LayerId)=>doc.readBaseRasterPixels(key);
+ const run=async()=>boundaries(doc,[upper],id,await read(id),read,false);
+ const pixel=(8*16+8)*4+3;
+ expect((await run())[pixel]).toBe(0);
+ const paint=doc.begin('base');paint.setPixel(id,8,8,[50,10,0,255]);paint.commit();
+ expect((await run())[pixel]).toBe(255);
+});

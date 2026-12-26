@@ -17,6 +17,15 @@ export function installPaintReturn(state:ForegroundColor,anchor:HTMLElement){
    return b;
  });
  anchor.after(strip);
+ // A stable thumb target beside the current color, independent of an open
+ // sheet. Reuse the same foreground transaction as the wide-screen strip.
+ const swap=document.createElement('button');
+ swap.id='handSwapColor';swap.type='button';
+ swap.innerHTML='<i aria-hidden="true"></i><svg aria-hidden="true" viewBox="0 0 20 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1 4h16l-3-3M19 8H3l3 3"/></svg>';
+ const align=()=>{const current=document.getElementById('studioColor');if(current?.parentElement?.id==='handBar')current.before(swap);else swap.remove();};
+ const mobile=matchMedia('(max-width:679px),(max-height:500px)');
+ mobile.addEventListener('change',align);align();
+ swap.onclick=()=>slots[0]!.click();
  let previous='',current='',history:typeof state.history|undefined;
  const update=()=>{
    if(state.isEditing)return;
@@ -37,7 +46,12 @@ export function installPaintReturn(state:ForegroundColor,anchor:HTMLElement){
      }
      b.title=b.ariaLabel=label+code;
      if(index)b.ariaPressed=String(next===code);
-     else b.disabled=next===last;
+     else{
+       b.disabled=swap.disabled=next===last;
+       swap.style.setProperty('--swatch',code);
+       swap.ariaLabel=swap.title=b.title;
+       swap.dataset.hex=code;
+     }
    });
    previous=last;current=next;history=state.history;
  };

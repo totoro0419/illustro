@@ -1,6 +1,7 @@
 // Compare adjacent builds in alternating order. Each case has a fresh browser.
 // No elapsed delay between creation, WebGL attachment and the first stroke.
 // Example: ROUNDS=3 LAYERS=13 node first-ink.mjs http://before/ http://after/
+// MORE_STROKES=1 adds 12 neighboring strokes. Each waits for idle.
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 const {chromium}=createRequire(import.meta.url)(process.env.RT_PLAYWRIGHT_PATH??'playwright');
@@ -91,6 +92,14 @@ async function measure(browser,url){
   return {afterUp:t.idle-t.pointerup,drag:t.pointerup-t.pointerdown,compositePixels,t};
  }
  const first=await stroke(-145),second=await stroke(-127);
+ const next=process.env.MORE_STROKES==='1'?[]:undefined;
+ if(next){
+  for(let i=0;i<12;i++){
+   const {t}=await stroke(-109+i*18);
+   next.push({inputToInk:t.ink-t.pointerdown,commitToPainted:t.painted-t.commit,
+    upToIdle:t.idle-t.pointerup,downToIdle:t.idle-t.pointerdown});
+  }
+ }
  if(process.env.CHECK_PIXELS==='1'){
   // Span two separated areas. Read the composite independently of the layer.
   // First sample the cropped image in place, then force dense promotion.
@@ -129,5 +138,5 @@ async function measure(browser,url){
   await verify();
  }
  assert.deepEqual(errors,[]);
- return {first,second};
+ return {first,second,next};
 }

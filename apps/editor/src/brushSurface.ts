@@ -20,7 +20,7 @@ import {drawMaskPreview,type MaskStrokePoint} from './layerMaskEditing';
 import {penEraserInput} from './stylusButtons';
 import {EmptyStrokeError} from './strokeCommit';
 import {canExtendProjection} from './persistence/projectionLineage';
-import {readGpuTiles} from './gpuReadback';
+import {readGpuTiles,type TileReadRequest} from './gpuReadback';
 import {captureSelectedLayerTiles,captureLayerRegion,type TileCaptureArea} from './selection/tileCapture';
 import {selectedStrokeMayAffectMask,selectedStrokeProbeBounds} from './selection/maskStrokeBounds';
 import {selectedStrokeReadbackPlan} from './selection/tileStroke';
@@ -513,19 +513,24 @@ export class BrushSurface{
     input.addEventListener('pointerdown',this.down,options);input.addEventListener('pointermove',this.move,options);input.addEventListener('pointerup',this.up,options);input.addEventListener('pointerleave',this.clearSymmetryCursor,options);input.addEventListener('pointercancel',this.cancel,options);input.addEventListener('lostpointercapture',this.cancel,options);this.requestFrame();this.onStateChanged();}
   private pointerLocation(e:PointerEvent|WheelEvent,r=this.layoutRect()):Point{return {x:e.clientX-r.left,y:e.clientY-r.top};}
   private viewAnchor?:Point;
-  private lastViewport?:{left:number;top:number;width:number;height:number;portrait:boolean};
+  private lastViewport?:{left:number;top:number;width:number;height:number;screenWidth:number;screenHeight:number};
   private setBackingSize(exact?:{width:number;height:number}){if(!this.view)return;const r=this.layoutRect();if(r.width<=0||r.height<=0)return;
-    const prev=this.lastViewport,portrait=innerHeight>innerWidth;
-    this.lastViewport={left:r.left,top:r.top,width:r.width,height:r.height,portrait};
+    const prev=this.lastViewport;
+    const reflow=prev&&(prev.screenWidth!==innerWidth||prev.screenHeight!==innerHeight)&&this.operationMode==='idle';
+    this.lastViewport={left:r.left,top:r.top,width:r.width,height:r.height,screenWidth:innerWidth,screenHeight:innerHeight};
     // Keep the document under the same screen pixels during dock transitions.
-    if(prev&&portrait===prev.portrait&&document.body.classList.contains('studio')){
+    if(reflow){
+      delete this.viewAnchor;
+      this.view.reflow(r.width,r.height);
+    }else if(prev&&document.body.classList.contains('studio')){
       const at=this.viewAnchor??{x:prev.left+prev.width/2,y:prev.top+prev.height/2};
       const shift=(p:number,start:number,size:number)=>Math.max(start+12,Math.min(start+size-12,p))-p;
       const dx=shift(at.x,r.left,r.width),dy=shift(at.y,r.top,r.height);
       this.view.pan(prev.left-r.left+(prev.width-r.width)/2+dx,prev.top-r.top+(prev.height-r.height)/2+dy);
       this.viewAnchor={x:at.x+dx,y:at.y+dy};
     }
-    this.view.resize(r.width,r.height);const dpr=lowLoadDisplay()?1:window.devicePixelRatio||1,estimatedW=Math.max(1,Math.round(r.width*dpr)),estimatedH=Math.max(1,Math.round(r.height*dpr));
+    if(!reflow)this.view.resize(r.width,r.height);
+    const dpr=lowLoadDisplay()?1:window.devicePixelRatio||1,estimatedW=Math.max(1,Math.round(r.width*dpr)),estimatedH=Math.max(1,Math.round(r.height*dpr));
     // Some emulated DPR browsers report CSS-sized devicePixelContentBox. If it disagrees
     // substantially with DPR scaling, preserve rendering fidelity by using the larger
     // DPR-aware backing rather than silently downgrading device output resolution.
@@ -1004,6 +1009,10 @@ export class BrushSurface{
     }|null>}|null;
     if(!host||!root.hasLayer(id))return null;
     const layer=root.getLayer(id);
+    // A new empty raster has no worker pixels to sample. Never infer this for
+    // generated, linked, white, masked, styled or deformed content.
+    if(!layer.surface.tiles.size&&!layer.baseColor&&!layer.editable&&!layer.imageLink&&
+      !layer.vectorMask&&!layer.deformation&&!layer.blend&&!layer.fillInk)return {data:null,bounds:null};
     return host.call('layerThumbnail',{surfaceKey:layer.surface.descriptor.surfaceId,white:layer.baseColor==='white'});
   }
   async showLayerOutline(id:LayerId|null){
@@ -2119,6 +2128,20 @@ export class BrushSurface{
     if(!valid())throw Error('コピー中に作品が変更されました。');
     return result;
   }
+  // Use the same nonblocking, size-checked tile port as projection checkpoints.
+  // No speculative read while a stroke is settling or a history change is active.
+  async readFillTiles(requests:readonly TileReadRequest[],head:RevisionId){
+    const renderer=this.renderer;
+    const valid=()=>!this.disposed&&renderer===this.renderer&&this.controller.document.head===head&&
+      !this.hasPendingStrokes&&!this.historySyncing&&this.pointer===null&&!this.finishing;
+    const backend=(renderer as unknown as {backend?:{readTiles?:unknown}}|null)?.backend;
+    if(!valid()||this.backend!=='WebGL2'||typeof backend?.readTiles!=='function')return null;
+    try{return await readGpuTiles(backend,requests,valid);}
+    catch{
+      if(!valid())throw Error('参照する絵が変わりました。塗り直してください。');
+      return null; // Retry through the renderer's ordinary layer read.
+    }
+  }
   // The edit pointer draws a guide only. Never start another renderer for it.
   private fillRead?:{head:RevisionId;id:LayerId;pixels:Promise<Uint8Array|null>};
   fillReference(id:LayerId):Promise<Uint8Array|null>{
@@ -2275,12 +2298,18 @@ export class BrushSurface{
   private historyPatch(changes:readonly EditorHistoryChange[],to:RevisionId){
     if(changes.length<2)return;
     const from=changes[0]!.fromRevision;
+    if(from===to||changes.at(-1)!.toRevision!==to||
+      changes.some((c,i)=>i>0&&c.fromRevision!==changes[i-1]!.toRevision))return;
+    // The fast ring is disposable. For a longer or reopened run, prove that
+    // each step belongs to the same surface before resolving just the endpoints.
+    const cold=()=>this.controller.document.rasterTransition(from,to,changes.slice(1).map(c=>c.fromRevision));
     let revision=from,surfaceId:string|undefined;
     const tiles=new Map<string,Delta['next'][number]>();
     for(const change of changes){
       if(change.fromRevision!==revision)return;
       const pair=this.changeBetween(revision,change.toRevision);
-      if(!pair||surfaceId!==undefined&&surfaceId!==pair.surfaceId)return;
+      if(!pair)return cold();
+      if(surfaceId!==undefined&&surfaceId!==pair.surfaceId)return;
       surfaceId=pair.surfaceId;
       const changed=pair.delta.changed?new Set(pair.delta.changed):null;
       for(const tile of revision===pair.from?pair.delta.next:pair.delta.previous)

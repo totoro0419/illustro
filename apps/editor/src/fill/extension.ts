@@ -86,7 +86,10 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
    radius:0,tracked:false,taper:face.width+2<width});
  }
  for(let p=0;p<walls.length;p++){
-  if(!walls[p]||bridges[p])continue;
+  // The binary wall mask is already in row order. Skip transparent spans
+  // without changing tip order, including when a gap crosses a tile seam.
+  if(!walls[p]){p=walls.indexOf(1,p+1);if(p<0)break;}
+  if(bridges[p])continue;
   if(tips.length>8192)return;
   if(path(p)){track(p);continue;}
   const x=p%w,y=Math.floor(p/w);

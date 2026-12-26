@@ -12,14 +12,19 @@ function sparseRaster(layer:LayerNode){
     !layer.baseColor&&CANONICAL_TILE_SIZE%TILE===0;
 }
 
-const cache=new WeakMap<CoreDocument,{activeOnly:boolean;layers:object[];source:Uint8Array;width:number;height:number}>();
+const cache=new WeakMap<CoreDocument,{activeOnly:boolean;layers:object[];clips:LayerNode[];source:Uint8Array;width:number;height:number}>();
 export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:LayerId,raw:Uint8Array|null,
  read:(id:LayerId)=>Promise<Uint8Array|null>,activeOnly:boolean){
  const revision=doc.head,root=doc.root,{width,height}=root;
  const layers=ids.map(id=>root.getLayer(id)).filter(l=>!l.baseColor&&!l.lineRegions&&!l.fillInk?.excluded&&
   (activeOnly||root.isLayerVisible(l.id)&&l.opacity>0));
+ // The base of a clipped layer can be outside the requested reference
+ // list. Its displayed alpha still determines which lines are visible.
+ const clips=activeOnly?[]:layers.flatMap(l=>l.clipSourceId?[root.getLayer(l.clipSourceId)]:[]);
  const prior=cache.get(doc);
- if(prior&&prior.activeOnly===activeOnly&&prior.width===width&&prior.height===height&&layers.length===prior.layers.length&&layers.every((l,i)=>l===prior.layers[i]))
+ if(prior&&prior.activeOnly===activeOnly&&prior.width===width&&prior.height===height&&
+    clips.length===prior.clips.length&&clips.every((l,i)=>l===prior.clips[i])&&
+    layers.length===prior.layers.length&&layers.every((l,i)=>l===prior.layers[i]))
   return prior.source;
  let source:Uint8Array|undefined;
  for(const l of layers){
@@ -31,7 +36,7 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
   const rule=lineClassifier(ink,width,height,0);
   source??=new Uint8Array(width*height*4);
   const path=centers(doc,l,ink,revision);
-  const clip=!activeOnly&&l.clipSourceId?await read(l.clipSourceId):null;
+  const clip=!activeOnly&&l.clipSourceId?l.clipSourceId===active&&raw?raw:await read(l.clipSourceId):null;
   const mask=!activeOnly&&l.vectorMask?.enabled?l.vectorMask:null;
   const paper=l.fillInk?.image==='paper';
   for(let y=0;y<height;y+=TILE)for(let x=0;x<width;x+=TILE){
@@ -49,7 +54,7 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
  }
  source??=new Uint8Array(width*height*4);
  if(doc.head!==revision)throw Error('参照する絵が変わりました。');
- cache.set(doc,{activeOnly,layers,source,width,height});
+ cache.set(doc,{activeOnly,layers,clips,source,width,height});
  return source;
 }
 export function retainBoundary(doc:CoreDocument,before:object,after:object){
