@@ -1,39 +1,34 @@
-/*
- * Illustro Aurora — approved narrow-hue visual direction.
- * Blue -> periwinkle -> violet with a small violet-pink edge.
- * Source: docs/ui/UI_THEME_CANDIDATES_2026-09-30.md §10–11.
- * Keep paper, Boxes and control bodies neutral; display aurora light only
- * near brand, selection, active indicator, focus and primary Box edges.
- */
+/* Shared paper, graphite and vermilion. Keep the legacy token names used
+   by existing tools and the neutral GPU surround. */
 :root{
- --a-background:#F7F9FC;
- --a-surround:#E9EEF5;
+ --a-background:#f8f8f7;
+ --a-surround:#eff0f2;
  --a-canvas-surround:#F1F4F9; /* Matches GPU viewport outside the document. */
  --a-surface:#FFFFFF;
- --a-surface-soft:#F9FBFF;
- --a-border:#E2E7F0;
- --a-border-strong:#CED8E7;
- --a-text:#222C40;
- --a-subtle:#58657b;
- --a-accent:#6176e0;
- --a-accent-soft:#edf1ff;
- --a-focus:#4358c7;
- --a-danger:#b6333e;
- --a-rail:#f7f8fc;
+ --a-surface-soft:#fafafa;
+ --a-border:#e3e4e6;
+ --a-border-strong:#ced0d4;
+ --a-text:#22252d;
+ --a-subtle:#60636c;
+ --a-accent:#cd442c;
+ --a-accent-soft:#ffede7;
+ --a-focus:#b13720;
+ --a-danger:#ae153c;
+ --a-rail:#f7f7f7;
  --a-selected-ink:#fff;
- --a-control-radius:6px;
+ --a-control-radius:4px;
  --a-action-size:42px;
  --a-gutter:12px;
  --a-ui-font:system-ui,"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;
- --a-elevation:0 5px 22px #304F8520;
+ --a-elevation:0 4px 16px #191d251a;
  --aurora-blue:#5EA8FF;
  --aurora-periwinkle:#708FFF;
  --aurora-violet:#8B7CFF;
  --aurora-pink:#C681DE;
  --aurora-flow:linear-gradient(112deg,var(--aurora-blue),var(--aurora-periwinkle) 36%,var(--aurora-violet) 76%,var(--aurora-pink));
- --aurora-selection:linear-gradient(125deg,#EDF6FF,#F3F0FF);
+ --aurora-selection:var(--a-accent-soft);
  --aurora-edge:linear-gradient(100deg,#75B8FF,#8996FF 58%,#AB91EF);
- --a-radius:13px;
+ --a-radius:8px;
 }
 body{color:var(--a-text);background:var(--a-surround)}
 .topbar{background:#FFFFFFF7;border-color:var(--a-border);box-shadow:0 2px 8px #4C62810D}
@@ -87,12 +82,12 @@ html[data-ui-input="hover"] .box-toggle:hover:not(:disabled){background:#EDF2FF;
 .box-summary{color:#65758E}
 .box-more{color:#677896}
 .box-body{border-top-color:#EFF2FA}
-.box-more-menu{background:#F9FBFF;border-color:var(--a-border)}
+.box-more-menu{background:#fafafa;border-color:var(--a-border)}
 .scalar-row input[type=number],.box-body #brush{border-color:#D2DBEA;color:var(--a-text);background:#fff}
 input[type=range]{accent-color:#748BEE}
 input[type=checkbox]{accent-color:#748BEE}
 .unavailable{border-color:#D8DFEF;color:#64738D;background:#FBFCFF}
-.layer-row{border-color:#E2E7F0;color:#40506A}
+.layer-row{border-color:#e3e4e6;color:#40506A}
 .layer-row[aria-pressed=true]{background:var(--aurora-selection);border-color:#B5C7F6;border-left-color:#6F89F3}
 .layer-state{color:#435BBC}
 .commands{border-color:#DEE5F0;background:#FFFFFF}
@@ -279,22 +274,22 @@ body.canvas-viewport main#canvasArea>.surface>.illustro-viewport-scene>#canvas{
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --a-background:#171B26;
-    --a-surround:#11151F;
+    --a-background:#17191c;
+    --a-surround:#131519;
     --a-canvas-surround:#202735;
-    --a-surface:#202632;
-    --a-surface-soft:#272F3E;
-    --a-border:#3B465B;
-    --a-border-strong:#53617B;
-    --a-text:#EEF2FB;
-    --a-subtle:#B3BED1;
-    --a-accent:#A8B9FF;
-    --a-accent-soft:#394670;
-    --a-focus:#B7C3FF;
-    --a-rail:#1b202a;
+    --a-surface:#25282d;
+    --a-surface-soft:#2b2e33;
+    --a-border:#404349;
+    --a-border-strong:#5e646b;
+    --a-text:#f6f7fa;
+    --a-subtle:#bec2c9;
+    --a-accent:#ff9d84;
+    --a-accent-soft:#512e29;
+    --a-focus:#ffab93;
+    --a-rail:#1e2024;
     --a-danger:#ff9fa9;
-    --a-selected-ink:#14204a;
-    --aurora-selection:linear-gradient(125deg,#34456A,#443963);
+    --a-selected-ink:#321913;
+    --aurora-selection:var(--a-accent-soft);
   }
   .topbar,.rail { background:var(--a-surface); }
   .rail .tool-button,.rail #allFeatures { color:var(--a-text); }

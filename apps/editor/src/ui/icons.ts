@@ -4,7 +4,7 @@
  * All shapes are ORIGINAL vector drawings with a 24×24 viewBox and a shared
  * optical family. No glyph/emoji font, CDN, cloned icon package or assets.
  * Icons have no text semantics: the parent button carries the accessible name.
- * Geometry: 24 units, 1.8 stroke, rounded joins/caps. Diagonals and circles
+ * Geometry: 24 units, 1.75 stroke, rounded joins/caps. Diagonals and circles
  * extend slightly farther than square objects. Fill denotes material or ink.
  */
 const gear=Array.from({length:8},(_,i)=>[[-22.5,7.4],[-13,7.4],[-9,9.8],[9,9.8],[13,7.4]].map(([angle,r])=>{
@@ -13,18 +13,18 @@ const gear=Array.from({length:8},(_,i)=>[[-22.5,7.4],[-13,7.4],[-9,9.8],[9,9.8],
 }).join(' ')).join(' ');
 const motifs={
   pick:'<path d="m11.5 3 9 4.6-9 4.6-9-4.6Z" fill="currentColor" fill-opacity=".25"/><path d="M2.8 12.1 9 15.3M2.8 16.5 9 19.7"/><path d="m13 13 9.1 3-4.3 1.4-1.5 4.4Z" fill="currentColor" stroke-width="1.5"/>',
-  ruler:'<path d="M2.5 15.5 15.5 2.5l6 6-13 13zM6 12l2.4 2.4M9.2 8.8l1.5 1.5m1.7-4.7 2.4 2.4"/>',
-  presets:'<path d="M3 9c7-9 11 2 18-5"/><path fill="currentColor" stroke="none" d="M1.5 21C7 3.5 13 19 22.5 10 17.5 26 10 11 1.5 21Z"/>',
-  star:'<path d="m12 2 3 6.4 7 1-5 5 1.2 7L12 18l-6.2 3.4L7 14.4l-5-5 7-1Z"/>',
+  ruler:'<path d="M2 15.6 15.6 2 22 8.4 8.4 22z" fill="currentColor" fill-opacity=".09"/><path d="m5.4 12.2 2.9 2.9M8.8 8.8l1.6 1.6m1.8-5 2.9 2.9"/>',
+  presets:'<path d="M2 9C8 0 15 10 22 3"/><path fill="currentColor" stroke="none" d="M1.1 21.8C7.5 4 13.5 19.7 22.9 9.1 18.2 26.1 10.5 11.1 1.1 21.8Z"/>',
+  star:'<path d="m12 2.3 3.1 6.2 6.9 1-5 4.9 1.2 6.9-6.2-3.2-6.2 3.2L7 14.4 2 9.5l6.9-1Z"/>',
   tune:'<path d="M3 5h4m4 0h10M3 12h11m4 0h3M3 19h6m4 0h8"/><circle cx="9" cy="5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="11" cy="19" r="2"/>',
   expand:'<path d="M9 5l7 7-7 7"/>',
-  brush:'<path d="M9.3 12.4 17.9 3a2.2 2.2 0 0 1 3.1 3.1l-9.4 8.6M12 9.5l2.5 2.5"/><path fill="currentColor" stroke="none" d="M1.6 21.5c2.8-2 1.9-5.5 4.3-7.9a3.55 3.55 0 0 1 5.1 5c-2.5 2.4-6.2 3.1-9.4 2.9Z"/>',
+  brush:'<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M1.8 22.2 5 10l9-4 4 4-4 9zM4.4 20.6l6.2-6.2a2.1 2.1 0 1 0-1-1l-6.2 6.2zM15 4.8 18 1.8q1.1-1.1 2.2 0l2 2q1 1 0 2L19 9z"/>',
   editStroke:'<path d="M3 14Q8 2 12 11t9-1"/><path d="M3 20h18" stroke-dasharray="2 3"/><circle cx="12" cy="11" r="2.3" fill="currentColor"/>',
-  eraser:'<path d="M4 16.3a2 2 0 0 1 0-2.8l9-9a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8l-8.5 8.5H7.5zM8.3 9.2l6.8 6.8M11 19.8h10"/><path d="m8.3 9.2 5.2-5.1 2-.2 5 5-.5 2.2-4.9 4.9z" fill="currentColor" fill-opacity=".36" stroke="none"/>',
-  softBlur:'<path d="M12 2.6C10 6 5 10.1 5 14.1a7 7 0 1 0 14 0C19 10.1 14 6 12 2.6Z" fill="currentColor" fill-opacity=".15"/><path d="M15.7 14a3.7 3.7 0 0 1-3.7 3.7"/>',
+  eraser:'<path d="m3.2 13.8 10-10a1.6 1.6 0 0 1 2.2 0l5 5a1.6 1.6 0 0 1 0 2.2l-9 9H7.2l-4-4a1.6 1.6 0 0 1 0-2.2ZM7 10l7.2 7.2M11 20h10"/><path d="m7 10 6-6 1.6-.6L21 10l-6.9 7.2Z" fill="currentColor" fill-opacity=".22" stroke="none"/>',
+  softBlur:'<path d="M12 2.2c-1.8 3.4-7.3 8.1-7.3 12a7.3 7.3 0 0 0 14.6 0c0-3.9-5.5-8.6-7.3-12Z"/><path d="M5 14c4 2.8 10-2.8 14 0a7 7 0 0 1-14 0" fill="currentColor" fill-opacity=".28" stroke="none"/><path d="M15.9 14.6q-.5 2.8-3.9 3.5"/>',
   fingerDrag:'<path d="M2 5.5h3.5M1.5 9h3M8.3 14V5a2 2 0 0 1 4 0v5l6.1 1.3q2.9.8 2 4.6L19 21H9.5L4 14.8q-1.8-2.6 1.1-3.2Z"/>',
   repairInk:'<path d="M4.5 13.2 13.2 4.5a4.45 4.45 0 0 1 6.3 6.3l-8.7 8.7a4.45 4.45 0 0 1-6.3-6.3Z"/><path d="m8.7 12 3.3-3.3 3.3 3.3-3.3 3.3Z" fill="currentColor" stroke="none"/><path d="M7.5 16.5h.1M16.5 7.5h.1"/>',
-  smudge:'<path d="M12 7a6.2 6.2 0 1 0 0 10 6.2 6.2 0 1 0 0-10Z"/><path d="M12 7a6.2 6.2 0 0 0 0 10 6.2 6.2 0 0 0 0-10Z" fill="currentColor" stroke-width="1.25"/>',
+  smudge:'<circle cx="8.7" cy="12" r="6.4"/><circle cx="15.3" cy="12" r="6.4" fill="currentColor" fill-opacity=".16"/><path d="M12 6.5q6 5.5 0 11-6-5.5 0-11" fill="currentColor"/>',
   inspect:'<path d="M3 9V3h6M15 3h6v6M3 15v6h6M12 12l9 4-4 1-1 4z"/>',
   automation:'<path d="M3 6h13M3 12h8M3 18h8M15 10v10l7-5z"/>',
   assets:'<path d="M3 10l9 4 9-4v9l-9 3-9-3zM3 10l4-6 5 3 5-3 4 6M12 14v8"/>',
@@ -32,22 +32,22 @@ const motifs={
   duplicate:'<path d="M5 16H3V3h13v2M8 8h13v13H8zM11 14.5h7M14.5 11v7"/>',
   alphaLock:'<path d="M3 4h17v16H3zM3 4h5v5H3zm5 5h5v5H8zm-5 5h5v5H3z" fill="currentColor" fill-rule="evenodd" fill-opacity=".3"/><path d="M13 14v-3a3 3 0 0 1 6 0v3m-8 0h10v7H11z"/>',
   eyedropper:'<path d="m12.6 7.5 3.6-3.6a2.8 2.8 0 0 1 4 4l-3.6 3.6z" fill="currentColor"/><path d="m10.8 5.7 7.5 7.5M12.9 8 4.4 16.5l-1.1 4.2 4.2-1.1 8.5-8.5"/>',
-  smartFill:'<path d="m3.3 12 8.3-8.3 7.6 7.6-8.3 8.3a2 2 0 0 1-2.8 0L3.3 14.8a2 2 0 0 1 0-2.8ZM6.9 2.5 12.4 8"/><path d="m3 12.9 14.6.1-7.5 7h-1L3 14z" fill="currentColor" stroke="none" opacity=".6"/><path d="M20 14.6c.6 1.2 2.2 3 2.2 4.6a2.2 2.2 0 1 1-4.4 0c0-1.6 1.6-3.4 2.2-4.6Z" fill="currentColor" stroke="none"/>',
-  selection:'<path d="M3 7V4h3m4 0h4m4 0h3v3M3 11v2m0 4v3h3m4 0h1m10-9v1"/><path d="m13.1 12.1 8.4 3.1-4.1 1.4-1.1 4.5Z" fill="currentColor" stroke-width="1.5"/>',
+  smartFill:'<path d="M2.2 12 11 3.2l8 8-8.1 8.1a1.3 1.3 0 0 1-1.8 0zM6 2l6 7"/><path d="M2 12h16l-8 8zM20.2 13.5c-.5 1.5-2.6 4.2-2.6 5.6a2.6 2.6 0 1 0 5.2 0c0-1.4-2-4.1-2.6-5.6Z" fill="currentColor" stroke="none"/>',
+  selection:'<path d="M3 7V3.5h3.5m3.5 0h4m3.5 0H21V7M3 10.5V14m0 3.5V21h3.5m3.5 0h1M21 10.5v1"/><path d="m11.5 11.5 11 3.9-5.1 1.7-1.9 5.2Z" stroke="none" fill="currentColor"/>',
   selectRectangle:'<path d="M3 8V5h3m4 0h4m4 0h3v3m0 4v.1M21 16v3h-3m-4 0h-4m-4 0H3v-3m0-4v-.1"/>',
   selectEllipse:'<ellipse cx="12" cy="12" rx="8.2" ry="7" stroke-dasharray="3 2"/>',
   selectLasso:'<path d="M8 17c-6-1.2-6.6-7.8-.8-10.3 4.6-2 12.7-.2 13.1 3.8.3 3.7-3.2 5.8-7.6 5.8-2.7 0-5.4-1-5 1.7.3 2 2.8 2.5 4.7 1.4"/>',
   selectMagnetic:'<path d="M5 6v7a7 7 0 0 0 14 0V6h-4v7a3 3 0 0 1-6 0V6zM5 9h4m6 0h4"/>',
   selectPolygon:'<path d="m4 8 9-5 7 6-3 11H6z" stroke-dasharray="3 2"/>',
-  transform:'<path d="M5 7v10m14-10v10M7 5h10M7 19h10"/><path d="M3 3h4v4H3zM17 3h4v4h-4zM3 17h4v4H3zM17 17h4v4h-4z" fill="currentColor" fill-opacity=".25"/>',
+  transform:'<path d="M5 7v10m2 2h10M9 5h10v10M19 5 10 14M13 5h6v6"/><g fill="currentColor" stroke="none"><rect x="2.7" y="2.7" width="4.6" height="4.6" rx=".7"/><rect x="2.7" y="16.7" width="4.6" height="4.6" rx=".7"/><rect x="16.7" y="16.7" width="4.6" height="4.6" rx=".7"/></g>',
   move:'<path d="M12 2.5v19M2.5 12h19"/><path d="m8.8 5.7 3.2-3.2 3.2 3.2M8.8 18.3l3.2 3.2 3.2-3.2M5.7 8.8 2.5 12l3.2 3.2m12.6-6.4 3.2 3.2-3.2 3.2"/>',
   all:'<rect x="3.5" y="3.5" width="7.2" height="7.2" rx="1.4"/><rect x="13.3" y="3.5" width="7.2" height="7.2" rx="1.4"/><rect x="3.5" y="13.3" width="7.2" height="7.2" rx="1.4"/><rect x="13.3" y="13.3" width="7.2" height="7.2" rx="1.4"/>',
-  home:'<path d="M3.4 10.6 12 3.5l8.6 7.1"/><path d="M5.7 9.9v9.7a1 1 0 0 0 1 1h10.6a1 1 0 0 0 1-1V9.9"/><path d="M9.5 20.6v-7h5v7"/>',
-  save:'<path d="M14 3H5v18h14V8l-5-5v5h5M12 10v7m-3-3 3 3 3-3"/>',
-  workspace:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M13.5 4v16M13.5 10h7.3"/><path d="M14 10h6v9h-6Z" fill="currentColor" opacity=".28" stroke="none"/>',
-  layers:'<path d="m12 3 9.5 5-9.5 5L2.5 8Z" fill="currentColor" fill-opacity=".25"/><path d="m3 12.5 9 4.8 9-4.8M3 16.8l9 4.8 9-4.8"/>',
-  undo:'<path d="m9 5-6 5.5L9 16M3 10.5h11.4c4.2 0 6.6 2.3 6.6 5.3 0 2.7-2.2 4.2-5.7 4.2h-2.1"/>',
-  redo:'<path d="m15 5 6 5.5-6 5.5M21 10.5H9.6C5.4 10.5 3 12.8 3 15.8c0 2.7 2.2 4.2 5.7 4.2h2.1"/>',
+  home:'<path d="M2.6 11.1 12 3l9.4 8.1M5 10v10h5v-6h4v6h5V10"/>',
+  save:'<path d="M3 15v4q0 2 2 2h14q2 0 2-2v-4M12 2v13M6.5 9.5 12 15l5.5-5.5"/>',
+  workspace:'<rect x="2.8" y="4" width="18.4" height="16" rx="2"/><path d="M14 4v16h5q2 0 2-2V6q0-2-2-2Z" fill="currentColor" fill-opacity=".26"/>',
+  layers:'<path d="m12 2.6 10 5.1-10 5.1L2 7.7Z" fill="currentColor" fill-opacity=".26"/><path d="m2.5 12.2 9.5 4.9 9.5-4.9M2.5 16.6l9.5 4.9 9.5-4.9"/>',
+  undo:'<path d="M9 4.8 2.8 11 9 17.2M3 11h11q6.9 0 6.9 5.9 0 1.6-1 3.1"/>',
+  redo:'<path d="m15 4.8 6.2 6.2-6.2 6.2M21 11H10q-6.9 0-6.9 5.9 0 1.6 1 3.1"/>',
   flipH:'<path d="M12 3v18" stroke-dasharray="2.4 2.8"/><path d="M8.6 5.5 2.4 18.5h6.2Z"/><path d="m15.4 5.5 6.2 13h-6.2Z" fill="currentColor" fill-opacity=".6"/>',
   flipV:'<path d="M3 12h18" stroke-dasharray="2.4 2.8"/><path d="M5.5 8.6 18.5 2.4v6.2Z"/><path d="m5.5 15.4 13 6.2v-6.2Z" fill="currentColor" fill-opacity=".6"/>',
   eye:'<path d="M2.1 12C5.5 4.5 17 2.3 21.9 12 17 21.7 5.5 19.5 2.1 12Z"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/>',
@@ -94,7 +94,7 @@ const motifs={
 export type IconName=keyof typeof motifs;
 /** One semantic motif for each command. Never parse remote inputs as SVG. */
 export function icon(name:IconName):string{
-  return '<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">'+motifs[name]+'</svg>';
+  return '<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false" aria-hidden="true">'+motifs[name]+'</svg>';
 }
 /** Fail deliberately when an identifier lacks iconography; no silent Unicode fallback. */
 export const ICON_NAMES=Object.freeze(Object.keys(motifs)) as readonly IconName[];

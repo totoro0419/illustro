@@ -1,3 +1,4 @@
+import {installPresetMark} from './brushGallery';
 import {strokeSample} from './strokeSample';
 import {installBrushRows} from './brushRows';
 import {CanonicalBuilder,cpuReference,type FoundationPreset} from '@illustro/brush-rt';
@@ -324,6 +325,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       footer.replaceChildren(back,opener,more);
     }
   }
+  const updateMark=installPresetMark();
   const rows=installBrushRows(catalog,picker,{
     toggle,move,isFavorite,
     edit(id){
@@ -359,6 +361,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     }
     const name=active?.name??'ブラシ';
     if(details.label.textContent!==name)details.label.textContent=name;
+    updateMark(active?.id);
     rows(matches,active,group,query.value,isUser);
     if(top!==undefined)catalog.scrollTop=top;
   }

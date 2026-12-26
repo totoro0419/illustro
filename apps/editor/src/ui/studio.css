@@ -20,7 +20,7 @@ body.studio #app .topbar #home{width:40px;color:var(--a-text)}
 body.studio #app .topbar #studioLayerThumb{border-radius:3px;outline:1px solid var(--a-border-strong)}
 body.studio #app .topbar #studioTarget #commandSearchOpen{color:var(--a-text)}
 body.studio #app :is(#studioLayerTarget,#studioColor,#studioBrush,#studioSettings)[aria-expanded=true]{color:var(--a-focus);background:var(--a-accent-soft)}
-body.studio #app .topbar #paintReturn{display:flex;gap:1px;align-items:center;flex:none;margin-left:12px}
+body.studio #app .topbar #paintReturn{display:flex;gap:1px;align-items:center;flex:none;margin-left:0}
 body.studio #app #paintReturn button{
  width:38px;min-width:0;height:42px;padding:0;display:grid;place-items:center;
  border-radius:var(--a-control-radius);transition:background-color .09s linear
@@ -33,7 +33,7 @@ body.studio #app #paintReturn button[aria-pressed=true] i{
 }
 body.studio #app #paintReturn button:first-child{display:flex;width:52px;gap:3px;color:var(--a-subtle);margin-right:4px}
 body.studio #app #paintReturn button:first-child::before{content:'⇄';font:18px/1 system-ui}
-body.studio #app #paintReturn button:first-child i{border-radius:5px}
+body.studio #app #paintReturn button:first-child i{border-radius:50%}
 body.studio #app #paintReturn button:active{background:var(--a-accent-soft)}
 @media(max-width:1050px){body.studio #app #paintReturn button:nth-child(n+5){display:none}}
 @media(max-width:920px){body.studio #app #paintReturn button:nth-child(n+2){display:none}}
@@ -56,7 +56,7 @@ body.studio.illustro-focus-mode #app .topbar #paintReturn{display:none}
  body.studio #app #colorBoxBody .paint-color-values .workspace-range{min-height:36px}
 }
 body.studio #app #rightDock #boxStack .box-heading .box-title{margin-left:0;justify-content:flex-start}
-body.studio #app #rightDock #boxStack .box-heading .box-title .box-name{white-space:nowrap;font-size:15px;color:var(--a-text);overflow:hidden;text-overflow:ellipsis}
+body.studio #app #rightDock #boxStack .box-heading .box-title .box-name{white-space:nowrap;font-size:16px;letter-spacing:.02em;color:var(--a-text);overflow:hidden;text-overflow:ellipsis}
 body.studio #app #rightDock #boxStack .box-heading #brushBoxSummary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* Tool destinations and panel destinations flank the paper. */
@@ -242,4 +242,17 @@ body.studio #app :is(#layerPage .layer-properties,#colorBoxBody .paint-color-val
 }
 body.studio #app :is(#layerPage .layer-properties,#colorBoxBody .paint-color-values) .startValue::after{
  content:"↶ " attr(data-original);font:600 11px/15px var(--a-ui-font);font-variant-numeric:tabular-nums
+}
+
+body.studio #app #rightDock #boxStack .box-heading :is(.box-summary,.box-more){color:var(--a-subtle)}
+body.studio #app #rightDock .brush-curve-chart{border-color:var(--a-border);background:var(--a-surface);border-radius:2px}
+body.studio #app #rightDock .brush-curve-line{stroke:var(--a-focus)}
+body.studio #app #rightDock .brush-curve-grid{stroke:var(--a-border)}
+body.studio #app #rightDock .brush-curve-point{fill:var(--a-surface);stroke:var(--a-focus)}
+body.studio #app #rightDock .brush-curve-point.selected{fill:var(--a-focus);stroke:var(--a-surface)}
+body.studio #app #rightDock :is(.brush-dynamics-row,.brush-dynamics-add,.brush-editor-section){
+ border-radius:0;border-inline:none;background:var(--a-surface);color:var(--a-text)
+}
+body.studio #app #rightDock .workspace-details-body :is(.brush-curve-actions,.brush-dynamics-row,.brush-dynamics-add) button{
+ color:var(--a-text);background:var(--a-rail);border:none;border-radius:var(--a-control-radius)
 }

@@ -16,7 +16,8 @@ export function installPaintReturn(state:ForegroundColor,anchor:HTMLElement){
    strip.append(b);
    return b;
  });
- anchor.after(strip);
+ const inks=anchor.parentElement?.querySelector('#studioInks');
+ if(inks)inks.append(strip);else anchor.after(strip);
  // A stable thumb target beside the current color, independent of an open
  // sheet. Reuse the same foreground transaction as the wide-screen strip.
  const swap=document.createElement('button');

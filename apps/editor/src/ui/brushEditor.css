@@ -37,7 +37,7 @@
 .brush-dynamics-add button{flex:1}
 
 /* The list, grid and category page occupy the same space. Only their content scrolls. */
-body.studio #app #rightDock #brushBoxBody .presetFilters{gap:0;padding-inline:8px;background:var(--a-rail);border-block:0}
+body.studio #app #rightDock #brushBoxBody .presetFilters{gap:0;padding-inline:8px;background:var(--a-surface);border-block:0;border-bottom:1px solid var(--a-border)}
 body.studio #app #rightDock #brushBoxBody .presetFilters button{color:var(--a-subtle);font-size:13px;font-weight:500}
 body.studio #app #rightDock #brushBoxBody .presetFilters button:is([aria-pressed=true],[aria-expanded=true]){
   color:var(--a-focus);box-shadow:inset 0 -2px currentColor;font-weight:600
@@ -68,7 +68,7 @@ body.studio #app #rightDock #brushCatalogCount{
   pointer-events:none;font-variant-numeric:tabular-nums
 }
 body.studio #app #rightDock #brushBoxBody .brush-catalog{
-  grid-auto-rows:48px;padding-block:4px;overflow-anchor:none;overscroll-behavior:contain;touch-action:pan-y
+  grid-auto-rows:50px;padding-block:0;overflow-anchor:none;overscroll-behavior:contain;touch-action:pan-y
 }
 body.studio #app #rightDock #brushBoxBody .brush-catalog-sample{height:36px;aspect-ratio:auto}
 body.studio #app #rightDock #brushBoxBody .brush-catalog button{
@@ -79,13 +79,13 @@ body.studio #app #rightDock #brushBoxBody .brush-catalog [data-brush-id]>span:fi
   overflow:hidden;overflow-wrap:anywhere;line-height:1.32
 }
 body.studio #app #rightDock #brushBoxBody .brush-catalog [data-brush-id][aria-pressed=true]{
-  font-weight:600;box-shadow:inset 3px 0 var(--a-focus);border-radius:0
+  font-weight:650;box-shadow:inset 3px 0 var(--a-accent);border-radius:0
 }
 body.studio #app #rightDock #brushBoxBody .brush-catalog [data-brush-id][aria-pressed=true]+.presetStar{
   background:var(--a-accent-soft)
 }
 body.studio #app #rightDock #brushBoxBody .brush-catalog .presetStar:not([aria-pressed=true]){
-  color:color-mix(in srgb,var(--a-subtle) 82%,var(--a-surface))
+  color:color-mix(in srgb,var(--a-subtle) 76%,var(--a-surface))
 }
 body.studio #app #rightDock #brushBoxBody .brush-catalog.asGrid{
   grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr) 36px;grid-auto-rows:80px
