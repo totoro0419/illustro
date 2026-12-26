@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages} from '../dist/rt/presentation-tiles.mjs';
+import {fitComposite,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages} from '../dist/rt/presentation-tiles.mjs';
 import {StrokeOverlay,toDocument} from '../dist/rt/stroke-overlay.mjs';
 
 test('transport covers document corners and partial edge tiles independently of the viewport',()=>{
@@ -37,7 +37,39 @@ test('live replacement copies only touched cells, with the GL row origin and cli
  assert.equal(packed.length,1);
  assert.equal(packed[0].bitmap.width,ATLAS_SIZE);
  assert.deepEqual(packed[0].tiles.map(({sx,sy})=>[sx,sy]),[[0,0],[128,0],[256,0]]);
+ backend.liveTarget={t:{},x:2976,y:0};copies.length=0;
+ captureTilePages(backend,['31,31'],true);
+ assert.deepEqual(copies,[[992,0,0,0]]);
  backend.gl.getError=()=>1285;
  assert.throws(()=>captureTilePages(backend,keys,true));
  assert.equal(released.length,3);
+});
+
+test('small GL composites grow in document space and keep their old pixels on copy failure',()=>{
+ const copies=[],released=[],b={
+  width:4000,height:4000,surfaceStyles:new Map(),windowedComposite:true,
+  surface:(w,h)=>({w,h,f:{}}),release:t=>released.push(t),presentationPyramid:{clear(){}},
+  gl:{disable(){},bindFramebuffer(){},NO_ERROR:0,getError:()=>0,
+   blitFramebuffer(...args){copies.push(args.slice(0,8));}}
+ };
+ const bounds=()=>['x','y','w','h'].map(k=>b.liveTarget[k]);
+ fitComposite(b,new Set(['31,31']));
+ const small=b.liveTarget;
+ assert.deepEqual(bounds(),[2976,0,1024,1024]);
+ fitComposite(b,new Set(['30,30']));assert.equal(b.liveTarget,small);
+ fitComposite(b,new Set(['20,31']));
+ assert.deepEqual(bounds(),[1952,0,2048,1024]);
+ assert.deepEqual(copies[0],[0,0,1024,1024,1024,0,2048,1024]);
+ assert.deepEqual(released,[small]);
+ const grown=b.liveTarget;
+ b.gl.getError=()=>1285;
+ assert.throws(()=>fitComposite(b),/Cannot expand/);
+ assert.equal(b.liveTarget,grown);
+ assert.ok(!released.includes(grown));
+ b.gl.getError=()=>0;
+ b.surfaceStyles.set('layer',{blend:{mode:'multiply'}});
+ fitComposite(b,new Set(['31,30']));
+ assert.deepEqual(bounds(),[0,0,4000,4000]);
+ assert.deepEqual(copies.at(-1),[0,0,2048,1024,1952,0,4000,1024]);
+ assert.equal(released.at(-1),grown);
 });

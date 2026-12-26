@@ -5,6 +5,7 @@ import {historyYield,releaseHistoryImage} from '@rt/history-io';
 import * as B from '@rt/baseline-shaders';
 import {referenceFeedbackGl,referenceFeedbackGpu} from '@rt/reference-feedback';
 import {StrokeOverlay,viewAffine} from '@rt/stroke-overlay';
+import {fitComposite} from '@rt/presentation-tiles';
 import {PresentationPyramid,ViewportCache} from '@rt/minification';
 import {TILE,STRIDE,keysFor,commandBounds,LatestMailbox,continuous,solidTileCovered,liveAccumulation} from '@rt/model';
 import * as S from '@rt/shaders';
@@ -746,12 +747,7 @@ export class GpuRenderer {
 }
 class WebGlBackend {
  constructor(canvas,width,height,desynchronized=true,sparse=false,tiled=false){this.tiledPresentation=tiled;this.sparsePreview=sparse;this.immediatePreview=true;this.canvas=canvas;this.width=width;this.height=height;this.presentationHeld=false;this.viewTransform=null;this.historyPatches=new Map;this.historyOrder=[];this.historyReservedBytes=0;this.historyRejectedId=-1;const gl=canvas.getContext('webgl2',{alpha:!!tiled,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:true,desynchronized});if(!gl||!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL2 float render targets unavailable');this.gl=gl;this.tiles=new Map;this.surfaceStack=['default'];this.layered=false;this.previews=new Map;this.dirtyConfirmed=new Set;this.archiveIds=new Map;this.archivedThrough=-1;this.obsoleteFinished=0;this.images=new Map;this.maskKeys=new WeakMap;this.resources=[];this.uniforms=new Map;this.fence=null;this.pending=null;this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;this.pending?.reject(Error('GPU context lost; raw strokes remain exportable'));});this.deposit=this.program(B.glQuad,B.glDeposit);this.foundationDeposit=this.makeFoundationDeposit();this.foundationCommit=this.program(S.glQuad,S.glCommit);this.live=this.program(B.glLiveVertex,B.glLive);this.foundationLive=this.program(S.glLiveVertex,S.glLive);this.foundationSweepPlain=this.program(S.glLiveVertex,S.glSweepPlain);this.solidLive=this.program(B.glLiveVertex,B.glSolidLive);this.display=this.program(S.glDisplayVertex,S.glDisplay);this.sweepDisplay=this.program(S.glDisplayVertex,S.glSweepDisplay);this.present=this.program(PRESENT_GL_VERTEX,PRESENT_GL_FRAGMENT);this.presentLinear=this.program(PRESENT_GL_VERTEX,PRESENT_GL_LINEAR);this.presentClamp=gl.createSampler();this.presentRepeat=gl.createSampler();for(const [sampler,wrap]of [[this.presentClamp,gl.CLAMP_TO_EDGE],[this.presentRepeat,gl.REPEAT]]){gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_S,wrap);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_T,wrap);}this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);this.buffer=gl.createBuffer();this.liveTarget=this.surface(this.width,this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.archiveTarget=this.surface(sparse?1:this.width,sparse?1:this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.referenceImage=this.surface(512,512,gl.RGBA8,gl.UNSIGNED_BYTE);gl.bindTexture(gl.TEXTURE_2D,this.referenceImage.t);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,512,512,gl.RGBA,gl.UNSIGNED_BYTE,makeReferencePattern());this.zeroStroke=this.surface(TILE,TILE,gl.RGBA32F,gl.FLOAT);this.zeroLayer=this.surface(TILE,TILE,gl.RGBA8,gl.UNSIGNED_BYTE);this.defaultImage=this.image(null);this.zeroLive=this.surface(1,1,this.gl.RGBA16F,this.gl.HALF_FLOAT);const attrs=gl.getContextAttributes();this.info={backend:'WebGL2',desynchronized:!!attrs.desynchronized,alpha:!!attrs.alpha,premultipliedAlpha:!!attrs.premultipliedAlpha,artworkAlpha:true,presentationOpaque:true,renderer:gl.getParameter(gl.RENDERER),hardwareVerified:false};this.presentationPyramid=new PresentationPyramid(this,PRESENT_GL_VERTEX);this.presentationPyramid.initialize();this.viewportCache=new ViewportCache(this);this.presentCurrent();}
- ensureLiveTarget(){
-  if(this.liveTarget)return;
-  const g=this.gl;
-  this.liveTarget=this.surface(this.width,this.height,g.RGBA8,g.UNSIGNED_BYTE);
-  this.presentationPyramid.clear();
- }
+ ensureLiveTarget(){fitComposite(this);}
  makeFoundationDeposit(){
   // Each canonical command uses six vec4 slots. Reserve 32 slots for
   // parameters and samplers, and keep the 16-command portability path.
@@ -1413,7 +1409,8 @@ function lowerStack(b,key,layers,diag){
  const end=Math.min(layers.length-1,firstUnsafe<0?layers.length:firstUnsafe);
  if(end<3)return {layers};
  const cache=b.lowerCache??=new Map(),g=b.gl;
- const [x,top,w,h]=tileViewport(key,b.width,b.height,b.width,b.height),y=b.height-top-h;
+ const [left,top,w,h]=tileViewport(key,b.width,b.height,b.width,b.height);
+ const x=left-(b.liveTarget.x??0),y=b.height-top-h-(b.liveTarget.y??0);
  if(!w||!h)return {layers};
  const depths=[end];
  for(let d=4;d<=end-3;d*=2)depths.splice(1,0,d);
@@ -1460,16 +1457,22 @@ function renderSparseGl(b,states,dirty,diag){
    glLiveDraw(b,tile.prefix,item.stable,p,tx*TILE,ty*TILE,false,vertexCount,sectors);glLiveDraw(b,tile.tail,item.live,p,tx*TILE,ty*TILE,item.clear,6,sectors);diag.previewPasses+=+(item.stable.length>0)+ +(item.clear||item.live.length>0);if(item.clear)diag.tailClearPixels+=TILE*TILE;
  }}
  publishSparseReplacements(b,dirty);
+ if(!dirty.size)return;
+ fitComposite(b,dirty);
+ const {x:ox=0,y:oy=0}=b.liveTarget;
+ const bindScene=()=>{
+  g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.viewport(-ox,-oy,b.width,b.height);
+ };
  // Clear all changed regions together, then keep the large scene target bound.
  // compose() already produces quantized RGBA8 values, so the intermediate
  // straight-alpha scratch image is redundant for up to eight overlays.
- g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.viewport(0,0,b.width,b.height);g.enable(g.SCISSOR_TEST);g.clearColor(0,0,0,0);
+ bindScene();g.enable(g.SCISSOR_TEST);g.clearColor(0,0,0,0);
  const solids=b.patchSolids;
  for(const key of dirty){
   const [x,y,w,h]=tileViewport(key,b.width,b.height,b.width,b.height);if(!w||!h)continue;
   const rgba=solids?.get(key);
   if(rgba)g.clearColor(rgba[0]/255,rgba[1]/255,rgba[2]/255,1);
-  g.scissor(x,b.height-y-h,w,h);g.clear(g.COLOR_BUFFER_BIT);diag.compositedTiles++;
+  g.scissor(x-ox,b.height-y-h-oy,w,h);g.clear(g.COLOR_BUFFER_BIT);diag.compositedTiles++;
   if(rgba)g.clearColor(0,0,0,0);
  }
  g.disable(g.SCISSOR_TEST);
@@ -1487,7 +1490,7 @@ function renderSparseGl(b,states,dirty,diag){
    const input=getClipInput(b,key,clipKey);
    if(input?.factor===0)continue;
    const clip=input?clipTextureGl(b,key,input):null;
-   if(clip){g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.viewport(0,0,b.width,b.height);}
+   if(clip)bindScene();
    const direct=b.feedbackDirect&&overlays.length<=8;
    const params=clipParameters(compositionParams(b,key,direct?t:null,direct?overlays:[],false,opacity),input,b.clipScratch?.includes(clip));
    const layerMaskImage=maskTexture(b,key,mask,params),advanced=needsBackdrop(blend);
@@ -1506,7 +1509,7 @@ function renderSparseGl(b,states,dirty,diag){
     b.use(at?b.feedbackContinue:b.feedbackCompose,scratchParams,{...glTextures(b,t,group,base),layerMaskImage:b.zeroLayer});
     g.drawArrays(g.TRIANGLES,0,6);base=target;
    }
-   g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.viewport(0,0,b.width,b.height);
+   bindScene();
    if(!advanced)g.enable(g.BLEND);
    g.blendEquation(g.FUNC_ADD);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);
    const program=advanced?backdropGl(b,key,false):b.feedbackTile;

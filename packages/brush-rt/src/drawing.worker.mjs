@@ -19,7 +19,7 @@ function remember(token,record){records.set(token,record);recordTokens.set(recor
 function record(token){const value=records.get(token);if(!value)throw Error('Unknown stroke token');return value;}
 function stats(includeTiles=false,moves=null){if(!renderer)return null;const r=renderer,b=r.backend,p=r.performanceSummary();
  if(p.instantPreview)p.instantPreview.samples=p.instantPreview.samples?.slice(-16);
- return {info:{...r.info,unified,directGroups,alpha:false,presentationOpaque:true},errors:r.errors,completions:r.completions.slice(-4),performance:{...p,execution:'document-tile-worker',publication:{...metrics,gpuWaiters:waiting.size,pictureWaiters:readyTickets.size+(sentPacket?.tickets.length??0),pendingTiles:pendingTiles.size,publishing,publishRequested,lastSent,acknowledged,changed:sink.changed.size,retired:sink.retired.size,formal:includeTiles?metrics.formal:[]}},
+ return {info:{...r.info,unified,directGroups,alpha:false,presentationOpaque:true},errors:r.errors,completions:r.completions.slice(-4),performance:{...p,execution:'document-tile-worker',publication:{...metrics,compositePixels:r.backend.gl&&r.backend.liveTarget?r.backend.liveTarget.w*r.backend.liveTarget.h:0,gpuWaiters:waiting.size,pictureWaiters:readyTickets.size+(sentPacket?.tickets.length??0),pendingTiles:pendingTiles.size,publishing,publishRequested,lastSent,acknowledged,changed:sink.changed.size,retired:sink.retired.size,formal:includeTiles?metrics.formal:[]}},
   document:{width:r.document.width,height:r.document.height,count:r.document.count,jobs:r.document.jobs.length},inflight:r.inflight,needsFrame:r.needsFrame,viewPending:r.viewPending,historyPreparing:r.historyPreparing,guardPreparing:r.guardPreparing,
   gates:{formal:!!formalGate,held:formalGate?.held??null,record:recordGate,heldRecords:heldRecords.length},proxy:{pending:r.proxy?.pending.size??0,finalizations:r.proxy?.finalizations.size??0,footprints:r.proxy?.footprints.size??0,error:r.proxy?.error},
   session:{seedSequence:session?.seedSequence??0,id:session?.id??0,errors:session?.errors??[],pendingRawCount:session?.pendingRawCount??0,rawAccepted:session?.rawAccepted??0,browserPredictions:session?.browserPredictions??0,historyPatchHits:session?.historyPatchHits??0,historyReplayFallbacks:session?.historyReplayFallbacks??0,fullDocumentRebuilds:session?.fullDocumentRebuilds??0,fullReplayStrokes:session?.fullReplayStrokes??0,cancelledStrokeCount:session?.cancelledStrokeCount??0},
@@ -193,6 +193,7 @@ function presentView(){
  // Ordinary navigation uses the retained paper. Special modes need an exact
  // viewport sampled from this same target, never a partially committed one.
  if(documentVersion&&view[12]<.5&&view[14]<.5)return;
+ if(b.liveTarget?.crop)b.ensureLiveTarget();
  b.setViewTransform(view);
  b.drawViewport(true);
  const bitmap=b.canvas.transferToImageBitmap();
@@ -264,6 +265,7 @@ function layoutKey(b){
  return JSON.stringify([b.width,b.height,b.surfaceStack,layers]);
 }
 function copyCompositeRegions(b,tiles,save){
+ b.ensureLiveTarget();
  const g=b.gl,seen=new Set();
  g.disable(g.SCISSOR_TEST);
  for(const t of tiles.values()){
@@ -399,6 +401,7 @@ async function init(m){
  }
  mirrorFlight=inkInFlight=0;sink=nextSink;freshHost=true;
  unified=!!(m.unified&&renderer.backend.gl);directGroups=unified&&m.directGroups;renderer.backend.unified=unified;
+ renderer.backend.windowedComposite=unified&&!directGroups;
  session=new RealtimeSession(renderer,m.canonicalUrl);const receive=session.worker.onmessage;session.worker.onmessage=event=>{if(recordGate&&event.data.type==='record')heldRecords.push(event);else receive(event);};
  if(!m.reuse){
  const b=renderer.backend,render=b.render.bind(b),poll=b.poll?.bind(b);if(poll)b.poll=()=>{poll();return false;};
@@ -414,7 +417,6 @@ async function init(m){
    return Promise.resolve();
   }
   if(edge&&(args[1].length||args[2]?.length||!b.presentationHeld&&b.dirtyConfirmed.size))dropEdge(b);
-  b.ensureLiveTarget?.();
   const at=performance.now(),pending=render(...args);
   if(b.gl&&b.fence){polls=0;scheduleFrame();}
   if(b.lastSubmission?.lowerHits)metrics.lowerHits=(metrics.lowerHits??0)+b.lastSubmission.lowerHits;
@@ -872,7 +874,14 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
 }
 async function pixel({x,y,surfaceKey}){const b=renderer.backend,layer=surfaceKey!==null,t=layer?b.tiles.get(surfaceKey+'\u0000'+Math.floor(x/TILE)+','+Math.floor(y/TILE)):null;if(layer&&!t)return [0,0,0,0];
  const sx=layer?x%TILE:x,sy=layer?y%TILE:y;
- if(b.gl){const g=b.gl,a=new Uint8Array(4);g.bindFramebuffer(g.FRAMEBUFFER,layer?t.layer[t.l].f:b.liveTarget.f);g.readPixels(sx,layer?sy:b.height-1-sy,1,1,g.RGBA,g.UNSIGNED_BYTE,a);return [...a];}
+ if(b.gl){
+  const g=b.gl,a=new Uint8Array(4),src=layer?t.layer[t.l]:b.liveTarget;
+  if(src){
+   g.bindFramebuffer(g.FRAMEBUFFER,src.f);
+   g.readPixels(sx-(src.x??0),layer?sy:b.height-1-sy-(src.y??0),1,1,g.RGBA,g.UNSIGNED_BYTE,a);
+  }
+  return [...a];
+ }
  const d=b.device,buffer=d.createBuffer({size:256,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});try{const e=d.createCommandEncoder();e.copyTextureToBuffer({texture:layer?t.layer[t.l]:b.liveTarget,origin:{x:sx,y:sy}},{buffer,bytesPerRow:256},[1,1]);d.queue.submit([e.finish()]);await buffer.mapAsync(GPUMapMode.READ);const a=new Uint8Array(buffer.getMappedRange()),bgra=!layer&&b.format.startsWith('bgra');return [a[bgra?2:0],a[1],a[bgra?0:2],a[3]];}finally{buffer.destroy();}
 }
 /** Read a 1/3/5 px sample area in one worker request and at most 4 GPU
@@ -883,6 +892,7 @@ async function pixelArea({x,y,width,height,surfaceKey}){
    width>5||height>5||x<0||y<0||x+width>b.width||y+height>b.height)
   throw Error('invalid eyedropper sample area');
  const output=new Uint8Array(width*height*4);
+ if(!layer&&!b.liveTarget)return output;
  for(let row=0;row<height;){
   const sampleY=y+row,blockHeight=layer?Math.min(height-row,TILE-sampleY%TILE):height-row;
   for(let col=0;col<width;){
@@ -894,7 +904,9 @@ async function pixelArea({x,y,width,height,surfaceKey}){
     if(b.gl){
      const g=b.gl,src=new Uint8Array(blockWidth*blockHeight*4);
      g.bindFramebuffer(g.FRAMEBUFFER,layer?tile.layer[tile.l].f:b.liveTarget.f);
-     g.readPixels(originX,layer?originY:b.height-originY-blockHeight,
+     // WebGL clips out-of-bounds reads. The zeroed remainder is untouched paper.
+     g.readPixels(layer?originX:originX-(b.liveTarget.x??0),
+       layer?originY:b.height-originY-blockHeight-(b.liveTarget.y??0),
        blockWidth,blockHeight,g.RGBA,g.UNSIGNED_BYTE,src);
      if(g.getError()!==g.NO_ERROR)throw Error('Eyedropper GPU read failed');
      values=src;stride=blockWidth*4;flipped=!layer;
@@ -938,7 +950,7 @@ const visibilityReads=new Set(['progress','view','styles','stack','pictureAck','
 // Empty views, brush input and layer metadata need no composited pixels.
 // All composition goes through render above. Direct reads, stamps and
 // restores must have a real target before touching the framebuffer.
-const needsTarget=new Set(['restore','navigate','readViewport','paintTiles','pixel','pixelArea']);
+const needsTarget=new Set(['restore','readViewport','paintTiles']);
 async function command(method,a,request){const r=renderer,s=session;
  if(needsTarget.has(method))r.backend.ensureLiveTarget?.();
  if(visibilityEdge&&!visibilityReads.has(method))visibilityEdge=null;

@@ -4,6 +4,46 @@ import {TILE} from '@rt/model';
 // is immutable and completely initialized before ownership is transferred.
 // The raster queue never renders into the window's retained display textures.
 export const ATLAS_SIZE=512,ATLAS_TILES=(ATLAS_SIZE/TILE)**2;
+// Large blank GL documents have no composited pixels. Grow a window around
+// changed tiles, preserving document coordinates and RGBA8 blending exactly.
+// A direct read, complex blend or special viewport can request full extent.
+// x and y are GL bottom-left offsets, including partial document edge tiles.
+function span(size,lo,hi,origin=0,length=0){
+ const from=length?Math.min(lo,origin):lo,to=length?Math.max(hi,origin+length):hi;
+ if(length&&from===origin&&to===origin+length)return [origin,length];
+ const extent=Math.min(size,Math.max(TILE*8,length*2,to-from));
+ return [Math.max(0,Math.min(size-extent,Math.floor((from+to-extent)/2))),extent];
+}
+export function fitComposite(b,dirty){
+ const g=b.gl,old=b.liveTarget;
+ if(old&&!old.crop)return;
+ let x=0,y=0,w=b.width,h=b.height;
+ if(dirty&&b.windowedComposite&&!b.hasIsolation&&!b.paintTiles?.size&&
+    ![...b.surfaceStyles.values()].some(s=>s.blend||s.clipKey)){
+  let left=w,right=0,bottom=h,top=0;
+  for(const key of dirty){
+   const [tx,ty]=key.split(',').map(Number),px=tx*TILE,py=h-ty*TILE;
+   left=Math.min(left,px);right=Math.max(right,Math.min(w,px+TILE));
+   bottom=Math.min(bottom,Math.max(0,py-TILE));top=Math.max(top,py);
+  }
+  [x,w]=span(w,left,right,old?.x,old?.w);
+  [y,h]=span(h,bottom,top,old?.y,old?.h);
+  if(old&&old.w===w&&old.h===h)return;
+ }
+ g.disable(g.SCISSOR_TEST);
+ const next=b.surface(w,h,g.RGBA8,g.UNSIGNED_BYTE);
+ if(old){
+  const dx=old.x-x,dy=old.y-y;
+  g.bindFramebuffer(g.READ_FRAMEBUFFER,old.f);
+  g.blitFramebuffer(0,0,old.w,old.h,dx,dy,dx+old.w,dy+old.h,g.COLOR_BUFFER_BIT,g.NEAREST);
+  g.bindFramebuffer(g.FRAMEBUFFER,next.f);
+  if(g.getError()!==g.NO_ERROR){b.release(next);throw Error('Cannot expand composited image');}
+  b.release(old);
+ }
+ b.liveTarget=Object.assign(next,{x,y,crop:w!==b.width||h!==b.height});
+ b.presentationPyramid.clear();
+}
+
 export function tilePages(keys,width,height){
  const pages=[];let page=[];
  for(const key of keys){const [tx,ty]=key.split(',').map(Number),x=tx*TILE,y=ty*TILE,w=Math.min(TILE,width-x),h=Math.min(TILE,height-y);
@@ -74,7 +114,7 @@ export function captureTilePages(b,keys,mirror=false){
    precision highp float;uniform sampler2D source;uniform ivec4 region;out vec4 color;
    void main(){color=texelFetch(source,ivec2(gl_FragCoord.xy)-region.zw+region.xy,0);}`);
    g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,width,height);g.disable(g.SCISSOR_TEST);g.disable(g.BLEND);g.disable(g.DEPTH_TEST);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);g.bindVertexArray(b.vao);g.useProgram(b.tileCopy);g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,b.liveTarget.t);g.bindSampler(0,null);g.uniform1i(b.uniformLocation(b.tileCopy,'source'),0);g.enable(g.SCISSOR_TEST);
-   for(const t of tiles){const dy=height-t.sy-t.h;g.scissor(t.sx,dy,t.w,t.h);g.uniform4i(b.uniformLocation(b.tileCopy,'region'),t.x,b.height-t.y-t.h,t.sx,dy);g.drawArrays(g.TRIANGLES,0,3);}g.disable(g.SCISSOR_TEST);
+   for(const t of tiles){const dy=height-t.sy-t.h;g.scissor(t.sx,dy,t.w,t.h);g.uniform4i(b.uniformLocation(b.tileCopy,'region'),t.x-(b.liveTarget.x??0),b.height-t.y-t.h-(b.liveTarget.y??0),t.sx,dy);g.drawArrays(g.TRIANGLES,0,3);}g.disable(g.SCISSOR_TEST);
    // transferToImageBitmap submits this page. Check the batch once below.
   }else{const d=b.device,e=d.createCommandEncoder(),target=b.context.getCurrentTexture();e.beginRenderPass({colorAttachments:[{view:target.createView(),loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:0}}]}).end();
    for(const t of tiles)e.copyTextureToTexture({texture:b.liveTarget,origin:[t.x,t.y]},{texture:target,origin:[t.sx,t.sy]},[t.w,t.h]);d.queue.submit([e.finish()]);
