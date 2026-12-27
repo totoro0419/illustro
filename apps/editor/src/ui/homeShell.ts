@@ -1,4 +1,4 @@
-import {tipPlayer,videoTips} from './homeVideos';
+import {showTipEntry,tipPlayer,videoTips} from './homeVideos';
 import {drawShape,sizeRows} from './homeSizes';
 import {homeStart,newestOthers,recentStrip,standardSizes} from './homeStart';
 import {installLanguageSettings,uiLocale} from './language';
@@ -273,9 +273,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       return b;
     }));
     const active=el('ihTips').querySelector<HTMLElement>('[aria-current=page]');
-    if(active)el('ihTips').scrollLeft=active.offsetLeft;
     el('ihDetailTitle').textContent=card.title;el('ihDetailSummary').textContent=card.summary;el('ihDetailCategory').textContent=card.kicker;
-    el('ihDetailDescription').textContent=card.details;const steps=el<HTMLOListElement>('ihDetailSteps');steps.replaceChildren(...card.steps.map(step=>{const li=document.createElement('li');li.textContent=step;return li;}));navigate('feature');
+    showTipEntry(el('ihDetailDescription'),card);const steps=el<HTMLOListElement>('ihDetailSteps');steps.replaceChildren(...card.steps.map(step=>{const li=document.createElement('li');li.textContent=step;return li;}));navigate('feature');
+    if(active)el('ihTips').scrollLeft=active.offsetLeft-(el('ihTips').clientWidth-active.offsetWidth)/2;
   };
   const run=async(action:()=>Promise<unknown>,button?:HTMLButtonElement)=>{if(button){button.disabled=true;button.setAttribute('aria-busy','true');}try{await action();}catch(error){notify(error instanceof Error?error.message:String(error));}finally{if(button){button.disabled=false;button.removeAttribute('aria-busy');}}};
   const updateBatch=()=>{

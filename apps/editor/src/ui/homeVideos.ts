@@ -1,11 +1,92 @@
+import {icon} from './icons';
+
+// The compact toolbar shows the current tool. A new drawing starts on the nib.
+const tools='下の '+icon('brush')+' 道具';
+const effect=icon('effects')+' 効果';
+const filters='「レイヤーのフィルター」を開き、「種類を選ぶ」を押します。';
+const effectEntry={compact:tools+' → '+effect,wide:'左の '+effect};
 export const videoTips = [
-  {id:'TIP-002',kicker:'絵からレイヤーを選ぶ',title:'絵から直接レイヤーを選ぶ',summary:'描きたい部分を長押しすると、そこに重なるレイヤーを探せます。',details:'葉っぱと顔が重なる場所では、両方が候補に出ます。',steps:['指での描画をオフにします。','たぬきの頭の葉っぱを長押しし、「葉っぱ」を選んで「描画先に選ぶ」を押します。','顔も同じように長押しすると、描画先を切り替えられます。']},
-  {id:'TIP-003',kicker:'この一筆',title:'直前の一筆を直す',summary:'線の形を残したまま、色や濃さを調整できます。',details:'マフラーに引いた白い線を黄色に変え、不透明度を50%にしてみましょう。',steps:['線を引いた直後に「この一筆」を開きます。','色と不透明度を変え、「この線に反映」を押します。','線だけを別に動かしたいときは、「その他」から「別レイヤーに分離」を選びます。']},
-  {id:'TIP-006',kicker:'塗りつぶし',title:'花びらをまとめて塗る',summary:'タップ、横切り、囲いを使い分けて、塗る場所を指定できます。',details:'並んだ花びらには横切り、ひとまとまりの花には囲いが便利です。',steps:['塗りつぶしを選び、花びらを1枚タップします。','複数の花びらを横切るか、まとめて囲みます。']},
-  {id:'TIP-059',kicker:'合成モード',title:'同じ色で影と光を描き分ける',summary:'乗算、加算（発光）、オーバーレイの違いを見比べられます。',details:'丸・四角・三角の上に、同じオレンジの帯を不透明度72%で重ねています。',steps:['絵の上にレイヤーを追加し、色を塗ります。','不透明度を固定したまま、上のレイヤーの合成モードを切り替えます。']},
-  {id:'TIP-110',kicker:'効果の順序',title:'縁取りとぼかしの順序を変える',summary:'どちらを先にかけるかで、輪郭のくっきり感が変わります。',details:'縁まで柔らかくしたいときは、縁取りの後にぼかします。',steps:['縁取りとぼかしを追加し、順序を入れ替えて比べます。','ぼかしの強さを調整し、マスクで効果をかける範囲を絞ります。']},
-  {id:'TIP-123',kicker:'レンズぼかし',title:'手前と奥でピントを変える',summary:'焦点の位置をずらして、絵の中で視線を集める場所を変えられます。',details:'この例では奥行き画像を使わず、上下の位置でピントを調整しています。',steps:['レンズぼかしを選び、焦点を上下に動かします。','絞りの形を変えて、明るい点のぼけ方を見比べます。']},
+  {
+    id:'TIP-002',kicker:'絵からレイヤーを選ぶ',title:'絵を長押しして描く場所を選ぶ',
+    summary:'葉っぱと顔が重なっていても、触れた場所から描きたいレイヤーを探せます。',
+    entry:{wide:'右上の '+icon('settings')+' 設定 → ペン・指の設定'},
+    details:'指で長押しするために、先に指の設定を変えます。',
+    steps:[
+      '描画画面の右上の歯車を押し、「ペン・指の設定」を開きます。',
+      '「指で描く」のチェックを外し、設定を閉じます。',
+      '絵の上を指で長押しします。候補から「葉っぱ」など描きたいレイヤーを選び、「描画先に選ぶ」を押します。',
+      '再び指で線を描くときは「指で描く」をオンに戻します。',
+    ],
+  },
+  {
+    id:'TIP-003',kicker:'この一筆',title:'描いた線の色と濃さを変える',
+    summary:'線を引き直さずに、マフラーの白い模様を薄い黄色に変えられます。',
+    entry:{wide:'ブラシで１本描く → 下の '+icon('editStroke')+' この一筆'},
+    details:'「この一筆」は線を引いた直後に現れます。',
+    steps:[
+      'ブラシで線を１本引き、画面下の不透明度の横に現れる「この一筆」を押します。',
+      '色の丸を押して黄色を選びます。もう一度丸を押し、不透明度を50%にして「この線に反映」を押します。',
+      '線だけを別に動かしたいときは、「その他」から「別レイヤーに分離」を選びます。',
+    ],
+  },
+  {
+    id:'TIP-006',kicker:'塗りつぶし',title:'バケツで花びらをまとめて塗る',
+    summary:'１枚ならタップ、何枚かなら横切る、花全体なら囲む。どれも同じバケツで塗れます。',
+    entry:{compact:tools+' → '+icon('smartFill')+' 塗り → 自動',wide:'左の '+icon('smartFill')+' バケツ → 下の「自動」'},
+    details:'下の道具ボタンは、使う道具に合わせてマークが変わります。',
+    steps:[
+      '下の道具ボタン（最初はペン先）から「塗り」を選びます。左に道具が並ぶ画面ではバケツを直接押します。',
+      '色の丸を押して塗りたい色を選び、画面下の塗り方を「自動」にします。',
+      '線で囲まれた花びらの内側を１回押すと、その１枚だけが塗れます。',
+      '数枚を塗るなら、押したまま塗りたい花びらを横切って離します。花全体を塗るなら、外側をぐるっと囲んで離します。',
+    ],
+  },
+  {
+    id:'TIP-059',kicker:'合成モード',title:'同じ色で影と光を描き分ける',
+    summary:'上に重ねる色が同じでも、「乗算」なら影に、「加算（発光）」なら光になります。',
+    entry:{compact:'右下のレイヤー → '+icon('plus')+' 追加 → 通常',wide:'左の '+icon('layers')+' レイヤー → '+icon('plus')+' 追加 → 通常'},
+    details:'作例では、図形の上にオレンジの帯を不透明度72%で重ねています。',
+    steps:[
+      'レイヤーを開き、元の絵を選んで下の「＋」を押します。',
+      '追加した上のレイヤーに色を塗り、もう一度レイヤーを開きます。',
+      '上のレイヤーを選んで、合成モードの「通常」を押します。「乗算」を選び「適用」を押します。',
+      '同じ場所で「加算（発光）」や「オーバーレイ」に変え、下の絵の見え方を比べます。',
+    ],
+  },
+  {
+    id:'TIP-110',kicker:'効果の順序',title:'縁をくっきり残すか、ぼかすか',
+    summary:'先にぼかすと縁がくっきり残り、先に縁取ると縁まで柔らかくなります。',
+    entry:effectEntry,details:'絵があるレイヤーを選びます。道具が下にあるときは、ペン先などの道具ボタンから一覧を開きます。',
+    steps:[
+      '半分が黒い丸の「効果」を押します。'+filters,
+      '「ぼかし・画質」の「ガウスぼかし」を選びます。縁の外までぼかすには「精密設定」で「元の透明度を保つ」をオフにします。',
+      '調整画面に左矢印があれば押して戻り、「＋ 効果を追加」から「縁取り」を選びます。',
+      '一覧の上下の矢印で順番を入れ替えます。一部分だけぼかすには、先に範囲を選び、ぼかしの設定で「現在の選択範囲をこの効果に固定」を押します。',
+    ],
+  },
+  {
+    id:'TIP-123',kicker:'レンズぼかし',title:'手前と奥でピントを変える',
+    summary:'手前の花、船、奥の灯台のうち、見せたい場所だけをくっきり残せます。',
+    entry:effectEntry,details:'風景のレイヤーを選びます。道具が下にあるときは、ペン先などの道具ボタンから一覧を開きます。',
+    steps:[
+      '半分が黒い丸の「効果」を押します。'+filters,
+      '「ぼかし・画質」の「レンズぼかし」を選びます。',
+      '深度画像を指定せず「焦点の位置・深度」を動かします。作例では84%で手前の花、60%で船、18%で灯台にピントが合います。',
+      '「精密設定」で絞りの辺数を６から３に変えると、光のぼけ方を比べられます。',
+    ],
+  },
 ].map(tip=>({...tip,art:'video'} as const));
+
+export function showTipEntry(node:HTMLElement,tip:{details:string;entry?:{wide:string;compact?:string}}){
+  node.textContent=tip.details;
+  if(!tip.entry)return;
+  const {wide,compact}=tip.entry;
+  const route=document.createElement('strong');
+  route.className='ih-tip-entry';
+  // The markup is local, static copy and the editor's own pictograms.
+  route.innerHTML=compact?'<span>'+wide+'</span><span>'+compact+'</span>':wide;
+  node.prepend(route);
+}
 
 export function tipPlayer(home:HTMLElement,detail:HTMLElement){
   const video=document.createElement('video');
@@ -30,10 +111,11 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement){
     if(video.dataset.tip!==tip.id||!video.hasAttribute('src')){
       video.dataset.tip=tip.id;
       const base='./tips/'+tip.id;
-      const version=['TIP-002','TIP-003','TIP-006'].includes(tip.id)?'?v=3':tip.id==='TIP-059'?'?v=2':'';
+      const version='?v=4';
       video.poster=base+'.webp'+version;
       video.src=base+'.mp4'+version;
     }
+    if(target===detail&&video.parentElement===home&&video.currentTime>0)video.currentTime=0;
     target.prepend(video);
     if(!reduced.matches)void video.play().catch(()=>{/* Native controls remain available in details. */});
   };
