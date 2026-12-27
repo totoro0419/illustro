@@ -215,7 +215,14 @@ export function installActionBar(shell:ShellControl,api:{
  };
  const shelf=document.createElement('div');shelf.id='studioSelection';shelf.role='group';shelf.ariaLabel='選択範囲の操作';
  const commands=document.createElement('div');commands.className='selection-track';
- const clear=button('解除','close',()=>api.run('clear'));clear.dataset.command='clear';
+ // A confirmed deselection removes the target for the next tap. Do not
+ // leave a stale command above the artwork until an unrelated animation
+ // frame. If the transform is still publishing, retain its actual state.
+ const clear=button('解除','close',()=>{
+   api.run('clear');
+   if(frame){cancelAnimationFrame(frame);frame=0;}
+   render();
+ });clear.dataset.command='clear';
  const operations=el('selectionOperations');
  const combine=document.querySelector('.selection-combine')!;
  combine.append(operations);
