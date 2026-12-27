@@ -1,3 +1,4 @@
+import './cornerActions.css';
 import {icon,type IconName} from './icons';
 
 // Five independent, persistent assignments. Use the actual existing command
@@ -37,16 +38,28 @@ export function installCornerActions(utility:HTMLElement){
  const history=document.createElement('div');history.className='historyFallback';
  document.getElementById('historyBoxBody')!.prepend(history);
  const parked=document.createElement('div');parked.hidden=true;utility.after(parked);
- const fields=document.createElement('div');fields.className='studio-corner-fields';
+ const fields=document.createElement('div');fields.className='studio-corner-fields';fields.hidden=true;
  const selects=defaults.map((_,i)=>{
    const row=document.createElement('label');row.textContent=(i+1)+'番目';
    const select=document.createElement('select');select.id='studioCornerSlot'+(i+1);select.ariaLabel=(i+1)+'番目のボタン';
    for(const [id,label] of options)select.add(new Option(label,id));
    row.append(select);fields.append(row);return select;
  });
+ const choices=document.createElement('div');choices.className='studio-corner-options';
+ choices.setAttribute('role','group');choices.ariaLabel='割り当てる機能';
+ const buttons=options.map(([id,label,glyph])=>{
+   const b=document.createElement('button');b.type='button';b.value=id;
+   b.innerHTML=icon(glyph);b.append(label);
+   const position=document.createElement('small');position.ariaHidden='true';b.append(position);
+   b.onclick=()=>{
+     const selection=selects[selected]!;
+     selection.value=id;selection.dispatchEvent(new Event('change',{bubbles:true}));
+   };
+   choices.append(b);return {b,position,id,label};
+ });
  const reset=document.createElement('button');reset.type='button';reset.id='studioCornerReset';reset.textContent='初期配置に戻す';
  const status=document.createElement('output');status.role='status';
- details.append(summary,intro,preview,fields,reset,status);
+ details.append(summary,intro,preview,choices,fields,reset,status);
  (document.getElementById('ihCornerSettings')??document.getElementById('workspaceBoxBody')!).append(details);
 
  const proxy=(id:Action)=>{
@@ -88,10 +101,19 @@ export function installCornerActions(utility:HTMLElement){
      delete source(id).dataset.cornerSlot;delete source(id).dataset.cornerAction;
    }
    selects.forEach((s,i)=>{s.value=assignments[i]!;s.parentElement!.hidden=i!==selected;});
+   for(const {b,position,id,label} of buttons){
+     const index=assignments.indexOf(id);
+     position.textContent=index<0?'':String(index+1);
+     b.ariaPressed=String(index===selected);
+     b.ariaLabel=b.title=label+(index<0?'':'（'+(index+1)+'番目）');
+   }
    preview.replaceChildren(...assignments.map((id,i)=>{
      const item=document.createElement('button');item.type='button';item.ariaPressed=String(i===selected);
      item.title=item.ariaLabel=(i+1)+'番目 '+options.find(o=>o[0]===id)![1];
-     item.onclick=()=>{selected=i;render();selects[i]?.focus();};
+     item.onclick=()=>{
+       selected=i;render();(preview.children[i] as HTMLButtonElement).focus({preventScroll:true});
+       choices.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+     };
      item.innerHTML=icon(options.find(o=>o[0]===id)![2]);return item;
    }));
  }

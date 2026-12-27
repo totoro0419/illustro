@@ -1,3 +1,4 @@
+import './layerChoices.css';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import type {LayerId} from '@illustro/core';
 import {button,selectField} from '../artwork/tools';
@@ -20,6 +21,31 @@ export function installLayoutPanel(host:HTMLElement,capture:(groupOnly?:boolean)
     ['spread-x','横に等間隔'],['spread-y','縦に等間隔']
   ] as const);
   const reference=selectField(controls,'動かさない基準',[]);
+  const choices=document.createElement('div');choices.className='layout-choices';choices.role='group';choices.ariaLabel='並べ方';
+  mode.dataset.workspaceNative='';mode.closest('label')!.hidden=true;
+  for(const [index,option] of [...mode.options].entries()){
+    const choice=document.createElement('button');choice.type='button';choice.title=choice.ariaLabel=option.label;
+    choice.dataset.arrangement=option.value;
+    const vertical=(index>=3&&index<6)||index===7,spread=index>=6;
+    const axis=4+12*(index%3);
+    const marks=spread?
+      '<path d="M3 5h5v22H3zM13 9h6v14h-6zM24 5h5v22h-5z" fill="currentColor"/>':
+      '<path d="M'+axis+' 2v28" stroke="currentColor" stroke-dasharray="2 1"/>'+
+      [17,10].map((width,i)=>'<rect x="'+(axis-width*(index%3)/2)+'" y="'+(6+i*12)+'" width="'+width+'" height="8" rx="1" fill="currentColor"/>').join('');
+    choice.innerHTML='<svg viewBox="0 0 32 32" aria-hidden="true"><g transform="'+(vertical?'matrix(0 1 1 0 0 0)':'translate(0 0)')+'">'+marks+'</g></svg>';
+    choice.append(['左','左右中央','右','上','上下中央','下','横に等間隔','縦に等間隔'][index]!);
+    choice.onclick=()=>{mode.value=option.value;mode.dispatchEvent(new Event('change',{bubbles:true}));};
+    choices.append(choice);
+  }
+  controls.prepend(choices);
+  const syncChoices=()=>{
+    for(const choice of choices.querySelectorAll('button')){
+      const value=choice.dataset.arrangement!;
+      choice.hidden=value.startsWith('spread')&&(source?.items.length??0)<3;
+      choice.ariaPressed=String(value===mode.value);
+    }
+    reference.closest('label')!.hidden=mode.value.startsWith('spread');
+  };
   const status=document.createElement('output');status.setAttribute('role','status');
   const preview=document.createElement('canvas');preview.hidden=true;preview.style.maxWidth='100%';
   const groupFields=document.createElement('fieldset'),groupLegend=document.createElement('legend');
@@ -76,6 +102,8 @@ export function installLayoutPanel(host:HTMLElement,capture:(groupOnly?:boolean)
   function invalidate(){
     generation++;
     source=null;moves=[];preview.hidden=true;groupPreview.hidden=true;apply.disabled=true;
+    footer.hidden=true;start.hidden=false;
+    syncChoices();
   }
   async function readSource(groupOnly:boolean){
     const request=++generation;
@@ -89,7 +117,8 @@ export function installLayoutPanel(host:HTMLElement,capture:(groupOnly?:boolean)
     }
   }
   function render(){
-    if(!source?.valid()){moves=[];preview.hidden=true;apply.disabled=true;return;}
+    syncChoices();
+    if(!source?.valid()){invalidate();return;}
     const active=source.items.find(item=>item.id===reference.value as LayerId)??source.reference;
     moves=alignLayers(source.items,active,mode.value as Arrangement);
     const ratio=Math.min(1,380/Math.max(source.width,source.height));
@@ -148,27 +177,46 @@ export function installLayoutPanel(host:HTMLElement,capture:(groupOnly?:boolean)
     status.textContent='複数レイヤーの変形を反映しました。1回のUndoでまとめて元へ戻せます。';
   },status);
   groupFields.append(groupShow,groupApply,groupPreview);
-  const start=button('複数選択したレイヤーを確認',async()=>{
+  async function readAlignment(){
+    invalidate();status.textContent='対象を確認中…';
     const current=await readSource(false);if(!current)return;
+    if(current.items.length<3&&mode.value.startsWith('spread'))mode.value='left';
     const refs=current.items.some(item=>item.id===current.reference.id)?current.items:[current.reference,...current.items];
     reference.replaceChildren(...refs.map(item=>new Option(item.name,item.id)));
-    reference.value=current.reference.id;groupPreview.hidden=true;render();
-  },status);
+    reference.value=current.reference.id;groupPreview.hidden=true;footer.hidden=false;
+    start.hidden=host.dataset.activeToolPanel==='batchLayout';
+    controls.dispatchEvent(new Event('change'));
+  }
+  const start=button('複数選択したレイヤーを確認',readAlignment,status);
   const apply=button('この位置に適用',async()=>{
-    if(!source?.valid())throw Error('作品が変わりました。レイヤーを選び直してください。');
+    if(!source?.valid()||!moves.length)throw Error('作品が変わりました。レイヤーを選び直してください。');
     const current=source;
     await current.apply(moves);
     if(current!==source)return;
     invalidate();status.textContent='整列を反映しました。一回のUndoで元の位置に戻せます。';
   },status);
   const cancel=button('候補を取り消す',()=>{invalidate();status.textContent='整列を取り消しました。';},status);
-  controls.onchange=()=>{try{render();}catch(error){moves=[];apply.disabled=true;status.textContent=error instanceof Error?error.message:String(error);}};
+  controls.onchange=()=>{try{render();}catch(error){moves=[];preview.hidden=true;apply.disabled=true;status.textContent=error instanceof Error?error.message:String(error);}};
   apply.disabled=true;
   panel.ontoggle=()=>{if(!panel.open)invalidate();};
+  syncChoices();
   panel.dataset.toolPanel='batchLayout';
-  panel.append(heading,controls,start,toolConfirmation(apply,'apply'),toolConfirmation(cancel,'cancel'),preview,groupFields,status);host.append(panel);
-  return {invalidate,openGroup:()=>{
+  const alignment=document.createElement('div');alignment.className='alignment-editor';
+  const footer=document.createElement('div');footer.className='layout-confirm';footer.hidden=true;
+  footer.append(toolConfirmation(cancel,'cancel'),toolConfirmation(apply,'apply'));
+  alignment.append(controls,preview,footer,start);
+  panel.append(heading,alignment,groupFields,status);host.append(panel);
+  function show(group:boolean){
     panel.open=true;invalidate();
+    alignment.hidden=group;groupFields.hidden=!group;
+    heading.textContent=group?'まとめて移動・変形':'レイヤーの整列・均等配置';
+    panel.scrollIntoView({block:'start'});
+  }
+  return {invalidate,openAlign:(spread:boolean)=>{
+    show(false);mode.value=spread?'spread-x':'left';
+    void readAlignment().catch(error=>{status.textContent=error instanceof Error?error.message:String(error);});
+  },openGroup:()=>{
+    show(true);
     dx.value=dy.value=angle.value='0';sx.value=sy.value='1';
     status.textContent='対象を確認中…';
     void readSource(true).then(result=>{

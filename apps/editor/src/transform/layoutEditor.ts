@@ -35,7 +35,11 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
     const fixed=root.isLayerContentLocked(id)||root.isLayerPositionLocked(id)||!!(layer.baseColor||layer.deformation||layer.lineRegions||layer.imageLink);
     return {id,name:layer.name,bounds,fixed};
   };
-  const items=ids.map(item),reference=groupOnly?items[0]!:item(referenceId);
+  const items=ids.map(item);
+  // An empty drawing layer is not an anchor. The selected layers are still valid.
+  const reference=groupOnly?items[0]!:
+    items.find(entry=>entry.id===referenceId)??
+    (pixels.get(referenceId)&&alphaBounds(pixels.get(referenceId)!,width,height)?item(referenceId):items[0]!);
   const valid=()=>access.drawing===drawing&&access.controller.document===artwork&&artwork.head===head&&access.controller.selectedLayer.id===referenceId&&
     ids.length===layerBatchIds.size&&ids.every(id=>layerBatchIds.has(id));
   return {items,reference,width,height,valid,applyGroup:async options=>{

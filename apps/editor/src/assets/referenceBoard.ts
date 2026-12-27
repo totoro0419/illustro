@@ -1,3 +1,5 @@
+import {icon} from '../ui/icons';
+import {chooseImage,thumbnail,thumbnailObserver} from './imageChoices';
 import {appConfirm,appPrompt} from '../ui/appDialogs';
 /**
  * C05 floating reference windows. No reference content enters the artwork
@@ -74,7 +76,7 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
   const redoButton=input('資料をやり直す',()=>void redo());
   const exportButton=input('配置を書き出す',()=>void exportLayout().then(blob=>download('illustro-reference-layout.json',blob)).catch(error));
   const refreshButton=input('表示を更新',()=>void refresh());
-  buttons.append(show,undoButton,redoButton,exportButton,refreshButton);
+  buttons.append(show,undoButton,redoButton);
   const groupRow=document.createElement('div');groupRow.className='c05-reference-groups';
   const groupSelect=document.createElement('select');groupSelect.setAttribute('aria-label','資料のグループ');
   const groupToggle=input('グループを隠す',()=>void toggleGroup());
@@ -87,7 +89,34 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
   modeLabel.append('作品ファイルの参考画像',nativeMode);
   const modeHelp=document.createElement('p');modeHelp.className='c05-reference-mode-help';
   modeHelp.textContent='画像を含めない場合、別端末や素材庫を削除した後は元画像を選び直す必要があります。';
-  root.append(title,intro,buttons,modeLabel,modeHelp,navigator,groupRow,list,status);panel.append(root);
+  const sources=document.createElement('div');sources.className='reference-sources';
+  const library=input('',()=>{
+    const work=options.getDocumentId();
+    chooseImage('reference',async asset=>{
+      if(!work||options.getDocumentId()!==work)throw Error('作品を開き直してください。');
+      await add(asset.id);
+    });
+  });
+  library.innerHTML=icon('assets');library.append('素材から');sources.append(library);
+  const settings=document.createElement('details'),heading=document.createElement('summary');
+  settings.className='fine-controls';heading.textContent='配置・保存方法';
+  const fileNote=document.createElement('button');fileNote.type='button';fileNote.className='reference-saving';fileNote.hidden=true;
+  fileNote.onclick=()=>{
+    document.getElementById('fileActions')?.hidePopover();
+    const tab=document.getElementById('workspaceReference');
+    if(tab?.ariaPressed!=='true')tab?.click();
+    settings.open=true;requestAnimationFrame(()=>settings.scrollIntoView({block:'nearest'}));
+  };
+  document.getElementById('saveState')?.after(fileNote);
+  const syncStorage=()=>{
+    const linked=nativeMode.value==='linked';
+    modeHelp.hidden=!linked;
+    fileNote.hidden=!board?.items.length;
+    fileNote.textContent=linked?'参考画像はこの端末のみ・設定を変更':'参考画像を作品に含める・設定を変更';
+    heading.textContent=linked?'配置・保存方法（参考画像は端末のみ）':'配置・保存方法';
+  };
+  settings.append(heading,modeLabel,modeHelp,exportButton,refreshButton);
+  root.append(title,intro,sources,list,buttons,groupRow,navigator,settings,status);panel.append(root);
   const canvasLayer=document.createElement('div');canvasLayer.id='c05ReferenceLayer';canvasLayer.className='c05-reference-layer';
   document.body.append(canvasLayer);
   let currentDoc:string|null=null,board:BoardSnapshot|null=null;
@@ -101,6 +130,7 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
     const id=options.getDocumentId();
     if(!id)return;
     try{localStorage.setItem(nativeModeKey(id),nativeMode.value);}catch{}
+    syncStorage();
     status.textContent=nativeMode.value==='linked'
       ?'作品ファイルには画像を入れず、端末の素材庫を参照します。別端末では画像の再選択が必要です。'
       :'作品ファイルに参考画像を含めます。';
@@ -108,6 +138,8 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
   let back:BoardSnapshot[]=[],forward:BoardSnapshot[]=[];
   const urls=new Map<string,string>();
   const assetCache=new Map<string,AssetEntry|null>();
+  const readReference=async(id:string)=>assetCache.has(id)?assetCache.get(id)??null:getAsset(id);
+  const thumbs=thumbnailObserver(readReference);
   let directSampleId:string|null=null,readingSample=false;
   let sampledBitmap:{assetId:string;bitmap:ImageBitmap}|null=null;
   const releaseSamplingBitmap=()=>{
@@ -172,6 +204,7 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
     let remembered='embedded';
     if(id)try{remembered=localStorage.getItem(nativeModeKey(id))??'embedded';}catch{}
     nativeMode.value=remembered==='linked'?'linked':'embedded';
+    settings.open=false;drawList();
     for(const url of urls.values())URL.revokeObjectURL(url);
     urls.clear();assetCache.clear();canvasLayer.replaceChildren();list.replaceChildren();
     if(!id){status.textContent='作品を開くと、資料を並べられます。';return;}
@@ -501,7 +534,12 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
   navigator.addEventListener('toggle',()=>{if(navigator.open)void drawNavigator().catch(error);});
   navSelect.onchange=()=>void drawNavigator().catch(error);
   function drawList(){
-    list.replaceChildren();const current=board;
+    thumbs.disconnect();list.replaceChildren();const current=board;
+    const empty=!current?.items.length;
+    library.disabled=!current;
+    navigator.hidden=groupRow.hidden=list.hidden=settings.hidden=show.hidden=empty;
+    buttons.hidden=empty&&!back.length&&!forward.length;
+    syncStorage();
     undoButton.disabled=!back.length;redoButton.disabled=!forward.length;
     if(!current){list.textContent='作品を開いてください。';return;}
     const currentNav=navSelect.value;
@@ -513,16 +551,16 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
     const groups=[...new Set(current.items.map(i=>i.group).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ja-JP'));
     groupSelect.replaceChildren(new Option('グループを選ぶ',''),...groups.map(value=>new Option(value,value)));
     if(groups.includes(group))groupSelect.value=group;
-    groupToggle.disabled=!groupSelect.value;
+    groupRow.hidden=!groups.length;groupToggle.disabled=!groupSelect.value;
     const members=current.items.filter(i=>i.group===groupSelect.value);
     groupToggle.textContent=members.length&&members.every(i=>i.hidden)?'グループを再表示':'グループを隠す';
     show.textContent=temporaryHidden?'資料をすべて再表示':'資料を一時的に隠す';
     for(const item of current.items){
       const row=document.createElement('div');row.className='c05-reference-row';
-      const name=document.createElement('span');name.textContent='資料 '+item.assetId.slice(0,8);
+      const name=document.createElement('span');name.dataset.userContent='';
       const groupName=item.group?'（'+item.group+'）':'';
       name.textContent='資料 '+item.assetId.slice(0,8)+groupName;
-      void getAsset(item.assetId).then(asset=>{
+      void readReference(item.assetId).then(asset=>{
         if(row.isConnected)name.textContent=(asset?.name??'不足している資料')+groupName;
       }).catch(()=>{});
       const groupButton=input('グループ',async()=>{
@@ -536,7 +574,17 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
         ()=>reselectReferenceImage(item.id));
       const remove=input('外す',()=>removeItem(item.id));
       const notes=input(item.notes?'出典・メモを編集':'出典・メモを追加',()=>editNotes(item));
-      row.append(name,groupButton,pin,visible,sample,notes,reselect,remove);list.append(row);
+      const actions=document.createElement('details'),summary=document.createElement('summary');
+      summary.textContent='整理・入れ替え';
+      for(const [b,glyph] of [[visible,item.hidden?'eyeOff':'eye'],[pin,item.pinned?'lock':'unlock'],[sample,'eyedropper']] as const){
+        b.title=b.ariaLabel=b.textContent!;b.innerHTML=icon(glyph);
+      }
+      pin.ariaPressed=String(item.pinned);
+      row.append(thumbnail(thumbs,item.assetId),name,visible,pin,sample);
+      const missing=item.assetId.startsWith('missing:');
+      if(missing){row.append(reselect);reselect.style.gridColumn='1/-1';reselect.className='missing-reference';sample.disabled=true;}
+      actions.append(summary,groupButton,notes);if(!missing)actions.append(reselect);
+      actions.append(remove);row.append(actions);list.append(row);
     }
   }
   async function sampleReferenceAt(
@@ -630,6 +678,11 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
       if(image.src)imageArea.append(image);
       const footer=document.createElement('footer');footer.className='c05-reference-tools';
       const tool=(title:string,fn:()=>void)=>footer.append(input(title,fn));
+      const directSample=input(directSampleId===item.id?'採色を終了':'画像上で直接採色',
+        ()=>toggleSampleMode(item.id));
+      directSample.dataset.referenceSampleToggle='true';
+      directSample.disabled=!image.src;
+      footer.append(directSample);
       tool('拡大',()=>changeItem(item.id,{zoom:Math.min(16,item.zoom*1.2)}));
       tool('縮小',()=>changeItem(item.id,{zoom:Math.max(.1,item.zoom/1.2)}));
       tool('回転',()=>changeItem(item.id,{rotation:(item.rotation+90)%360}));
@@ -637,10 +690,6 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
       tool('上下反転',()=>changeItem(item.id,{flipY:!item.flipY}));
       tool('グレー',()=>changeItem(item.id,{grayscale:!item.grayscale}));
       tool('採色',()=>void options.onPickColor(item.assetId,item).catch(error));
-      const directSample=input(directSampleId===item.id?'採色を終了':'画像上で直接採色',
-        ()=>toggleSampleMode(item.id));
-      directSample.dataset.referenceSampleToggle='true';
-      footer.append(directSample);
       if(directSampleId===item.id)frame.classList.add('c05-reference-picking');
       const resize=document.createElement('button');resize.className='c05-reference-resize';resize.type='button';resize.title='右下を動かして大きさを変更';resize.textContent='↘';
       const attachDrag=(handle:HTMLElement,mode:'frame'|'size'|'image')=>{

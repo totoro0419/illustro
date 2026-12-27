@@ -1,0 +1,34 @@
+body.studio #app #rightDock :is(.alignment-editor,[data-edit-panel="image-link"]) [hidden]{display:none!important}
+body.studio #app #documentBoxBody[data-active-tool-panel=links]>:not([data-tool-panel=links]){display:none!important}
+body.studio #app #documentBoxBody[data-active-tool-panel=links]>[data-tool-panel=links]{display:block!important}
+body.studio #app #documentBoxBody[data-active-tool-panel=links]>[data-tool-panel=links][open]>summary,
+body.studio #app #documentBoxBody[data-active-tool-panel=batchLayout]>[data-tool-panel=batchLayout][open]>summary{display:none}
+body.studio #app #rightDock .layout-choices{
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-column:1/-1;gap:1px;
+  background:var(--a-border);border-bottom:1px solid var(--a-border)
+}
+body.studio #app #rightDock .layout-choices button{
+ display:grid;place-items:center;grid-column:span 2;min-width:0;min-height:55px;
+ font-size:12px;padding:4px;border:0;border-radius:0;box-shadow:none;background:var(--a-surface)
+}
+body.studio #app #rightDock .layout-choices button[data-arrangement^=spread]{grid-column:span 3}
+body.studio #app #rightDock .layout-choices button[aria-pressed=true]{color:var(--a-focus);box-shadow:inset 0 -2px var(--a-focus)}
+body.studio #app #rightDock .layout-choices svg{width:26px;height:26px}
+body.studio #app #rightDock .alignment-editor canvas{display:block;margin:8px auto;max-height:22dvh;object-fit:contain}
+body.studio #app #rightDock .alignment-editor label{grid-column:1/-1;min-width:0}
+body.studio #app #rightDock .layout-confirm{display:flex;gap:5px}
+body.studio #app #rightDock .layout-confirm button{flex:1;min-width:0;min-height:44px;padding:4px}
+body.studio #app #rightDock .layout-confirm [data-tool-confirm=apply]:enabled{background:var(--a-focus);color:var(--a-selected-ink)}
+body.studio #app #rightDock .alignment-editor>button{margin-top:6px;font-size:12px}
+body.studio #app #rightDock [data-edit-panel="image-link"] :is(label,button,output){min-width:0;overflow-wrap:anywhere}
+body.studio #app #rightDock [data-edit-panel="image-link"] label{grid-column:1/-1}
+body.studio #app #rightDock [data-edit-panel="image-link"] figure{margin:0;min-width:0}
+body.studio #app #rightDock [data-edit-panel="image-link"] figure[hidden]+figure{grid-column:1/-1}
+body.studio #app #rightDock [data-edit-panel="image-link"] figure canvas{width:100%;height:auto;max-height:26dvh;object-fit:contain}
+body.studio #app #rightDock [data-edit-panel="image-link"] figcaption{font-size:12px;text-align:center}
+body.studio #app #rightDock [data-edit-panel="image-link"] .image-link-files{
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:8px 0
+}
+body.studio #app #rightDock [data-edit-panel="image-link"] .image-link-files button{
+  display:grid;place-items:center;min-height:64px;font-size:13px;white-space:normal;padding:6px;min-width:0;border-radius:2px
+}

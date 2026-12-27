@@ -22,7 +22,7 @@ export async function compassStudy({p,$,click,lasso,lines,add,paint,oval,shot,pn
    return [b.x+b.width/2+(x-320)*z,b.y+b.height/2+(y-320)*z];
  };
  const tap=async(x,y)=>{const q=await pos(x,y);await edit(()=>p.mouse.click(...q));};
- await click('#smartFill');await click('#fillMode');await click('#fillChoices [data-command=single]');
+ await click('#smartFill');await click('#fillChoices [data-command=single]');
  const checks=[];
  for(const [i,c] of [coral,gold,aqua,navy,aqua,gold,aqua,navy].entries()){
    const [x,y]=point(80,i+.5);await color(c);await tap(x,y);checks.push([x,y,c]);

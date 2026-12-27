@@ -66,7 +66,7 @@ type CanvasEditGesture=Readonly<{
   queueInputWhileBusy?:()=>boolean;
   /** At most once per animation frame while tracing a canvas interaction. */
   update?:(points:readonly MaskStrokePoint[])=>void;
-  pointEdit?:Readonly<{links?:readonly MaskPoint[];points:readonly MaskPoint[];edges?:readonly (readonly [number,number])[];fixed?:readonly boolean[];closed?:boolean;drawOutside?:boolean;
+  pointEdit?:Readonly<{accent?:'corners'|'edges';links?:readonly MaskPoint[];points:readonly MaskPoint[];edges?:readonly (readonly [number,number])[];fixed?:readonly boolean[];closed?:boolean;drawOutside?:boolean;
     touch?:ReturnType<typeof import("./transform/directTouch").directTouch>;
     segment?:(start:MaskPoint,end:MaskPoint,finish:boolean)=>void;
     translate?:(dx:number,dy:number,finish:boolean)=>void;
@@ -1215,10 +1215,12 @@ export class BrushSurface{
         dot.setAttribute('cx',String(points[i]!.x));
         dot.setAttribute('cy',String(points[i]!.y));
         const rotate=!!links&&i===4;
-        dot.setAttribute('r',i===this.editPointIndex?'9':rotate?'8':'6');
+        const accent=gesture.pointEdit.accent;
+        const primary=accent==='edges'?i>=5:accent==='corners'&&i<4;
+        dot.setAttribute('r',i===this.editPointIndex?'9':rotate?'8':primary?'7':'6');
         dot.setAttribute('stroke',rotate?'#c26222':'#137e9b');
         if(rotate)dot.setAttribute('stroke-dasharray','40 10');else dot.removeAttribute('stroke-dasharray');
-        dot.setAttribute('fill',gesture.pointEdit.fixed?.[i]?'#303640':'#fff');
+        dot.setAttribute('fill',gesture.pointEdit.fixed?.[i]?'#303640':primary?'#9fe8ff':'#fff');
       }
       // Geometry is rendered separately from the guide, so dragging never
       // modifies the committed artwork or creates history transactions.

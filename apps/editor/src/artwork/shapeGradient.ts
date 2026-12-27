@@ -1,3 +1,5 @@
+import {renderArtwork} from './render';
+import {visualChoices} from './visualChoices';
 import {toolDetails} from '../ui/toolDetails';
 import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
@@ -416,6 +418,19 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   const mode=selectField(gradientFields,'広がり方',[
     ['linear','直線'],['radial','放射'],['reflected','反射'],['angular','角度']
   ] as const);
+  const modes=visualChoices(mode,'広がり方',(_,control)=>{
+    const sample=document.createElement('canvas');sample.ariaHidden='true';control.append(sample);
+  });
+  function repaintModes(ordered:readonly GradientStop[]){
+    const width=64,height=32;
+    for(const item of modes.items){
+      const kind=item.dataset.artValue as EditableGradient['mode'];
+      const sample=item.querySelector('canvas')!;
+      const gradient:EditableGradient={kind:'gradient',mode:kind,stops:ordered,
+        start:{x:kind==='linear'?0:32,y:16},end:{x:kind==='radial'?51:64,y:16}};
+      paintPreview(sample,renderArtwork(gradient,{width,height,outputWidth:width,outputHeight:height},sample),width,height);
+    }
+  }
   const spread=selectField(gradientFields,'色の繰り返し',[
     ['pad','端の色を延ばす'],['repeat','同じ並びを繰り返す'],['reflect','往復して繰り返す']
   ] as const);
@@ -446,7 +461,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   type LiveCandidate={content:EditablePath|EditableGradient;mask:LayerMask|null|undefined;
     context:NonNullable<ReturnType<ArtworkActions['context']>>;version:number;replacement:LayerId|undefined};
   let livePending:LiveCandidate|null=null;
-  let editedOpacity:number|undefined,originalStrokeLayer:string|undefined;
+  let editedOpacity:number|undefined,originalStrokeLayer:string|undefined,presetName:string|undefined;
   let draftDrawing:NonNullable<ReturnType<ArtworkActions['context']>>['drawing']|undefined;
   let draftMask:LayerMask|null=null,editingMask:LayerMask|null=null,savedBoundary:EditablePath|undefined;
   const getMask=()=>shapeGradientPreviewMask(editing,api.context()?.selected,editingMask,draftMask);
@@ -521,7 +536,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       // snapshot, a newly created path would use whichever selection happened
       // to be active when Save ran, even though the preview used draftMask.
       // Existing editable layers keep their own stored vector mask.
-      await api.save(content,content.kind==='gradient'?'グラデーション':'図形',editing,
+      await api.save(content,content.kind==='gradient'?'グラデーション':presetName??'図形',editing,
         shapeGradientInitialMask(editing,draftMask),undefined,
         content.kind==='path'?output.value as 'vector'|'raster':'vector');
       if(output.value!=='raster'||content.kind!=='path'){
@@ -530,7 +545,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       reflectTarget();
       status.textContent=content.kind==='path'&&output.value==='raster'
         ?'画像として反映しました。ブラシや消しゴムで編集できます。':'作品に反映しました。';
-  },status,()=>discardShape(),()=>editing?'図形の更新':'図形の追加',()=>{panel.open=true;controls.scrollIntoView({block:'nearest'});});
+  },status,()=>discardShape(),()=> (type.value==='gradient'?'グラデーション':'図形')+(editing?'の更新':'の追加'),()=>{panel.open=true;controls.scrollIntoView({block:'nearest'});});
   function discardShape(){
       draft.cancel();stopHandles();
       ++previewId;editing=undefined;editingMask=null;points=[];draftDrawing=undefined;draftMask=null;
@@ -694,6 +709,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     bar.setAttribute('aria-label','グラデーションの色帯');
     const updateBar=()=>{
       const sorted=[...stops].sort((a,b)=>a.at-b.at);
+      repaintModes(sorted);
       bar.style.background='linear-gradient(to right,'+sorted.map(s=>gradientStopCssColor(s)+' '+(s.at*100)+'%').join(',')+'),repeating-conic-gradient(#d5d5d5 0% 25%,#fff 0% 50%) 50% / 12px 12px';
     };
     updateBar();
@@ -821,7 +837,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     stopHandles();
     const current=api.context();
     if(!current)throw Error('作品を開いてください。');
-    editing=undefined;editedTransform=undefined;editingMask=null;editedOpacity=undefined;originalStrokeLayer=undefined;stroke.value=current.color;lineStyle='solid';
+    editing=undefined;presetName=undefined;editedTransform=undefined;editingMask=null;editedOpacity=undefined;originalStrokeLayer=undefined;stroke.value=current.color;lineStyle='solid';
     draftDrawing=current.drawing;draftMask=current.selectionMask();savedBoundary=undefined;loadBoundaries();
     applied.checked=false;view.value='normal';
     setPoints([{x:current.width*.22,y:current.height*.25},{x:current.width*.78,y:current.height*.75}]);
@@ -857,7 +873,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     shapeOptions.hidden=shapeFields.hidden=type.value!=='shape';
     gradientOptions.hidden=gradientFields.hidden=type.value!=='gradient';
     shape.onchange?.(new Event('change'));
-    mode.onchange?.(new Event('change'));
+    mode.onchange?.(new Event('change'));modes.sync();
     redrawStops();
   }
   shape.onchange=()=>{
@@ -872,6 +888,13 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   type.onchange=()=>{if(draft.dirty()){type.value=type.value==='gradient'?'shape':'gradient';return;}reset();updateFields();editOnCanvas();reflectTarget();};
   boundary.onchange=()=>{applied.checked=false;view.value='follow';};
   applied.onchange=()=>{view.value=applied.checked?'follow':'normal';};
+  function loadPath(selected:EditablePath){
+    type.value='shape';shape.value=selected.shape==='freehand'?'polyline':selected.shape;
+    stroke.value=selected.stroke;filled.checked=!!selected.fill;lineStyle=selected.lineStyle??'solid';
+    if(selected.fill)fill.value=selected.fill;
+    closed.checked=selected.closed;outlined.checked=selected.width>0;width.value=String(selected.width||8);square.checked=false;
+    setPoints(selected.points);
+  }
   const changeFields=()=>{
     draft.mark();if(editingHandles){try{editOnCanvas();}catch(error){status.textContent=String(error);stopHandles();}}
     void refresh();
@@ -902,7 +925,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       const current=api.context(),selected=current?.selected.content;
       if(!current||!selected||selected.kind==='text')throw Error('図形かグラデーションのレイヤーを選んでください。');
       if(selected.kind==='path'&&selected.fillRuns)throw Error('複数色の文字輪郭は「ベクター線・点の編集」で点や色を調整してください。');
-      editing=current.selected.id;editingMask=current.selected.mask;draftDrawing=current.drawing;output.value='vector';
+      presetName=undefined;editing=current.selected.id;editingMask=current.selected.mask;draftDrawing=current.drawing;output.value='vector';
       editedOpacity=selected.kind==='path'?selected.opacity:undefined;
       editedTransform=selected.kind==='path'?selected.transform:undefined;
       originalStrokeLayer=selected.kind==='path'?selected.originalStrokeLayer:undefined;
@@ -913,11 +936,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
         boundary.value=savedBoundary?'saved':'mask';applied.checked=!!selected.follow;
         view.value=applied.checked?'follow':'normal';
       }else{
-        type.value='shape';shape.value=selected.shape==='freehand'?'polyline':selected.shape;
-        stroke.value=selected.stroke;filled.checked=!!selected.fill;lineStyle=selected.lineStyle??'solid';
-        if(selected.fill)fill.value=selected.fill;
-        closed.checked=selected.closed;outlined.checked=selected.width>0;width.value=String(selected.width||8);square.checked=false;
-        setPoints(selected.points);
+        loadPath(selected);
       }
       updateFields();editOnCanvas();void refresh();
     },status),
@@ -947,6 +966,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     edit!.disabled=create!.disabled=draft.dirty();
     edit!.ariaPressed=String(!!editing);create!.ariaPressed=String(!editing);
     create!.hidden=edit!.hidden&&!editing;
+    panel.dispatchEvent(new Event('preset-target'));
   };
   panel.addEventListener('toggle',reflectTarget);
   panel.addEventListener('studio:edit-layer',()=>{
@@ -963,4 +983,18 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   shapeFields.classList.add('shape-basic');
   shapeFields.prepend(choices,outlined.parentElement!,stroke.parentElement!,filled.parentElement!,fill.parentElement!,width.parentElement!);
   for(const kind of ['shape','gradient'])panel.addEventListener('studio:'+kind,page.close);
+  // A reusable shape always starts a new layer. Keep the existing editor's
+  // gesture, selection, preview and cancel behavior. Complex vectors use the
+  // placement manager, which preserves all original paths and fill runs.
+  return function placeShape(path:EditablePath,name:string){
+    const current=api.context();
+    if(!current||!panel.open||draft.dirty()||type.value!=='shape'||path.shape==='freehand'||
+      path.fillRuns||path.booleanOperands||path.empty||path.points.length>128||
+      path.points.reduce((n,p)=>n+1+Number(p.inX!==undefined)+Number(p.outX!==undefined),0)>256)return false;
+    stopHandles();editing=undefined;editingMask=null;draftDrawing=current.drawing;
+    draftMask=current.selectionMask();output.value='vector';presetName=name;
+    editedOpacity=path.opacity;editedTransform=path.transform;originalStrokeLayer=undefined;
+    loadPath(path);updateFields();editOnCanvas();draft.mark();void refresh();
+    return true;
+  };
 }

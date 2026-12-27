@@ -1,3 +1,4 @@
+import {visualChoices} from './visualChoices';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {validateEditableArtwork,type ArtPoint,type EditablePath,type LayerId,type RevisionId} from '@illustro/core';
 import type {StrokeRecord} from '@illustro/brush-rt';
@@ -73,6 +74,12 @@ export function installStrokeCorrection(host:HTMLElement,api:{
   const delay=numberField(fields,'候補が出るまで（ミリ秒）',650,250,2000,50);
   const editor=document.createElement('div');editor.className='c06-clipboard-grid';editor.hidden=true;
   const shape=selectField(editor,'候補の形',shapes);
+  const examples=visualChoices(shape,'候補の形',(kind,item)=>{
+    const figure=kind==='ellipse'?'<ellipse cx="30" cy="15" rx="20" ry="11"/>':
+      kind==='rectangle'?'<rect x="10" y="5" width="40" height="20"/>':'<path d="M9 23L51 7"/>';
+    item.innerHTML='<svg aria-hidden="true" viewBox="0 0 60 30" fill="none" stroke="currentColor" stroke-width="2">'+figure+'</svg>';
+  });
+  examples.row.style.gridTemplateColumns='repeat(3,1fr)';
   const width=numberField(editor,'線幅（px）',5,0.1,4096,.1);
   const angle=numberField(editor,'回転（度）',0,-360,360);
   const scale=numberField(editor,'大きさ（%）',100,1,400);
@@ -93,7 +100,7 @@ export function installStrokeCorrection(host:HTMLElement,api:{
   const open=(latest:CorrectionStroke)=>{
     source=latest;panel.open=true;editor.hidden=false;
     const {raw,preset}=latest.record;
-    shape.value=correctionSuggestedShape(raw);
+    shape.value=correctionSuggestedShape(raw);examples.sync();
     width.value=String(Math.min(4096,preset.size));angle.value='0';scale.value='100';
     status.textContent='候補を選び、適用すると直前の一筆が置き換わります。';refresh();
   };
@@ -111,7 +118,15 @@ export function installStrokeCorrection(host:HTMLElement,api:{
     if(!source)throw Error('補正する線を選び直してください。');
     await api.apply(source,data());close();status.textContent='形状補正を反映しました。';
   },status),'apply'),toolConfirmation(button('取り消す',()=>{close();status.textContent='手描き線を残しました。';},status),'cancel'));
-  panel.append(heading,fields,newCandidate,restore,editor,preview,status);host.append(panel);
+  const settings=document.createElement('details');
+  settings.innerHTML='<summary>形状補正の設定</summary>';
+  settings.append(fields,restore);
+  const reflectHold=()=>{
+    hold.parentElement!.hidden=!enabled.checked;
+    delay.parentElement!.hidden=!enabled.checked||!hold.checked;
+  };
+  enabled.addEventListener('change',reflectHold);hold.onchange=reflectHold;reflectHold();
+  panel.append(heading,editor,preview,newCandidate,status,settings);host.append(panel);
   return {
     panel,show,
     hold:():CorrectionHold|null=>enabled.checked&&hold.checked&&delay.checkValidity()&&Number.isFinite(delay.valueAsNumber)?{

@@ -28,7 +28,12 @@ export function installNamedSelections(saveArea:HTMLElement,status:HTMLElement,s
   savedPreview.style.cssText='grid-column:1/-1;width:112px;height:80px;max-width:100%;image-rendering:pixelated;border:1px solid var(--a-border,#aaa);border-radius:6px;';
   let previewRequest=0,listRequest=0;
   function refresh(){
-    save.disabled=!state.active();overwrite.disabled=save.disabled||!named.value;
+    const hasSaved=named.options.length>1, chosen=!!named.value;
+    save.disabled=!state.active();overwrite.disabled=save.disabled||!chosen;
+    load.hidden=remove.hidden=overwrite.hidden=!chosen;
+    picker.hidden=!hasSaved;
+    const fold=saveArea.closest('details');
+    if(fold)fold.hidden=!hasSaved&&save.disabled;
   }
   async function updateNamedPreview(){
     const id=named.value,doc=source(),current=++previewRequest;
@@ -61,7 +66,9 @@ export function installNamedSelections(saveArea:HTMLElement,status:HTMLElement,s
     }
   }
   named.onchange=()=>{refresh();void updateNamedPreview();};
-  saveArea.append(named,savedPreview,save,overwrite,load,remove);
+  const picker=document.createElement('div');picker.style.gridColumn='1/-1';
+  picker.append(named);
+  saveArea.append(save,picker,savedPreview,load,overwrite,remove);
   async function update(preferred?:string){
     const doc=source();if(!doc)return;
     const request=++listRequest;
@@ -118,5 +125,5 @@ export function installNamedSelections(saveArea:HTMLElement,status:HTMLElement,s
       if(source()?.id===doc.id)await update();
     }catch(error){if(source()?.id===doc.id)status.textContent=String(error);}
   }
-  return {refresh,update};
+  return {refresh,update,saveCurrent};
 }

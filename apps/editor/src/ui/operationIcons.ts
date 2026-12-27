@@ -39,7 +39,7 @@ const labels:Record<string,IconName>={
 };
 export function installOperationIcons(){
  const add=(b:HTMLButtonElement)=>{
-   if(b.querySelector('svg,canvas,img,.ui-icon')||b.dataset.cornerSlot||b.dataset.brushId)return;
+   if(b.querySelector('svg,canvas,img,.ui-icon')||b.dataset.cornerSlot||b.dataset.brushId||b.closest('[data-user-content]'))return;
    const label=b.textContent?.trim()??'';
    const name=ids[b.id]??ids[b.dataset.action??'']??labels[label];
    if(!name)return;

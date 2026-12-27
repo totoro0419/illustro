@@ -11,6 +11,7 @@ import './adaptive.css';
 import './interaction.css';
 import './studio.css';
 import './instruments.css';
+import './contextTools.css';
 import {installCornerActions} from './cornerActions';
 
 const el=(id:string)=>document.getElementById(id)!;
@@ -205,12 +206,12 @@ export function installActionBar(shell:ShellControl,api:{
  const barItems:Record<string,[string,IconName,string][]>={
    smartFill:[['自動','smartFill','auto'],['一面','color','single'],['横切り','brush','cross'],['囲い','selectLasso','loop'],['投げ縄','selectLasso','lasso'],['境界を直す','guide','repair'],['範囲にする','selection','mask'],['移動','move','moveFill'],['影','layers','shade'],['光','layers','light'],['色を流す','color','pour']],
    selection:[['複製','copy','duplicateSelection'],['貼り付け','paste','pasteSelection'],['貼り付け先・コピーの詳細','more','clipboard'],['反転','invert','invert'],['移動','move','move'],['変形','transform','transform'],['コピー','copy','copySelection'],['切り取り','cut','cutSelection'],['すべて選ぶ','selectRectangle','all'],['選択を戻す','undo','undoSelection'],['やり直す','redo','redoSelection']],
-   shapes:[['図形','shape','shapes'],['文字','document','text'],['グラデ','gradient','gradient'],['線編集','brush','vector'],['登録済み','all','presets']],
+   shapes:[['図形','shape','shapes'],['文字','document','text'],['グラデ','gradient','gradient'],['線編集','brush','vector']],
    smudge:[['設定','tune','detail']],
    softBlur:[['設定','tune','detail']],
    fingerDrag:[['設定','tune','detail']],
    repairInk:[['設定','tune','detail']],
-   adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap'],['移動・変形','transform','transform'],['履歴','history','history']],
+   adjust:[['フィルター','effects','filters'],['調整レイヤー','layers','colorAdjustment'],['階調配色','color','gradientMap']],
  };
  const shelf=document.createElement('div');shelf.id='studioSelection';shelf.role='group';shelf.ariaLabel='選択範囲の操作';
  const commands=document.createElement('div');commands.className='selection-track';
@@ -221,7 +222,7 @@ export function installActionBar(shell:ShellControl,api:{
  const extra=document.createElement('div');extra.id='selectionOther';extra.popover='auto';extra.className='studioChoices';
  const more=button('その他','more',()=>{});
  extra.ariaLabel='選択範囲の操作';
- const methods=button('選択方法','selection',()=>{});
+ const methods=button('その他','more',()=>{});
  methods.id='selectionMethod';
  const shapes=quickPicker('quickSelection','選択方法');
  const shapeList=document.createElement('div');shapeList.className='quick-shapes';
@@ -241,6 +242,16 @@ export function installActionBar(shell:ShellControl,api:{
      return item;
    }));
  });
+ const shortcuts=document.createElement('div');
+ shortcuts.className='selection-shortcuts';shortcuts.role='group';shortcuts.ariaLabel='選択方法';
+ for(const [id,label,glyph] of [['autoShape','自動','selection'],['rectangle','四角','selectRectangle'],['ellipse','楕円','selectEllipse'],['lasso','投げ縄','selectLasso']] as const){
+   const source=document.querySelector<HTMLButtonElement>('[data-select-shape="'+id+'"]')!;
+   const choice=button(label,glyph,()=>source.click());
+   choice.dataset.quickShape=id;
+   const sync=()=>{choice.ariaPressed=source.ariaPressed;choice.disabled=source.disabled;};
+   new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['aria-pressed','disabled']});
+   shortcuts.append(choice);sync();
+ }
  const everything=button('すべて選ぶ','selectRectangle',()=>api.run('all'));
  everything.id='quickSelectAll';
  const mainSelection=[['移動・変形','transform','transform'],['複製','duplicate','duplicateSelection'],['反転','invert','invert']] as const;
@@ -249,26 +260,46 @@ export function installActionBar(shell:ShellControl,api:{
  }
  commands.append(more);
  const extras:[string,IconName,string][]=[['影','layers','shade'],['光','layers','light'],['色を流す','gradient','pour'],['選択方法と演算','selection','selectionOptions'],
-   ...barItems.selection!.filter(([, ,id])=>!['transform','move','duplicateSelection','invert'].includes(id)),['境界・保存範囲','tune','selectionDetails']];
+   ...barItems.selection!.filter(([, ,id])=>!['transform','move','duplicateSelection','invert'].includes(id)),['この範囲を保存','save','saveArea'],['境界・保存範囲','tune','selectionDetails']];
  for(const [name,glyph,id] of extras){
    const b=button(name,glyph,()=>{extra.hidePopover();api.run(id);});b.dataset.command=id;extra.append(b);
  }
- const fillChoices=document.createElement('div');fillChoices.id='fillChoices';fillChoices.className='studioChoices';fillChoices.popover='auto';
- const fillMode=button('自動','smartFill',()=>{});fillChoices.ariaLabel='塗り方';fillMode.id='fillMode';
+ const compactModes=document.createElement('div');compactModes.className='compact-modes';
+ compactModes.role='group';compactModes.ariaLabel='選択範囲の組み合わせ';extra.prepend(compactModes);
+ const combineQuick=document.createElement('div');combineQuick.className='combine-shortcuts';
+ for(const source of operations.querySelectorAll<HTMLButtonElement>('button[data-mode]')){
+   const b=source.cloneNode(true) as HTMLButtonElement;delete b.dataset.mode;
+   b.onclick=()=>source.click();
+   const refresh=()=>{b.ariaPressed=source.ariaPressed;};
+   const compact=b.cloneNode(true) as HTMLButtonElement;
+   compact.onclick=()=>{extra.hidePopover();source.click();};
+   const reflectMode=()=>{refresh();compact.ariaPressed=source.ariaPressed;};
+   new MutationObserver(reflectMode).observe(source,{attributes:true,attributeFilter:['aria-pressed']});
+   compactModes.append(compact);combineQuick.append(b);reflectMode();
+ }
+ const fillChoices=document.createElement('div');fillChoices.id='fillChoices';fillChoices.role='group';
+ fillChoices.ariaLabel='塗り方';
  const fillModes=barItems.smartFill!.slice(0,5);
  for(const [i,[name,glyph,id]] of fillModes.entries()){
-   const b=button(name,glyph,()=>{fillChoices.hidePopover();api.run(id);});b.dataset.command=id;
-   const swatches=['M3 4H11V12H3ZM13 12H21V20H13Z','M3 4H11V20H3Z','M3 4H11V20H3ZM13 4H21V20H13Z','M3 5H10V18H3ZM13 6H20V18H13Z','M3 8Q12 -1 21 9L17 20H7Z'];
-   b.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24"><path d="'+swatches[i]+'" fill="currentColor" opacity=".55"/><path fill="none" stroke="currentColor" d="'+(i===2?'M1 12H23':i>2?'M2 6Q12 -2 22 6V19Q12 24 2 19Z':'M2 3H22V21H2ZM12 3V21')+'"/></svg><span>'+name+'</span>';
+   const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;
+   const region='M5 6H12V18H5Z',both=region+'M12 6H19V18H12Z',outline='M5 6H19V18H5ZM12 6V18';
+   const loop='M2 10C0 2 16 1 21 6S20 22 12 21Q1 21 2 10Z';
+   const gesture=['M16 1V7M13 4H19M21 6V10M19 8H23','M7 12H10M8.5 10.5V13.5','M1 14L23 10',loop,loop][i];
+   b.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+[region,region,both,both,loop][i]+'" fill="currentColor" opacity=".46"/><path fill="none" stroke="currentColor" d="'+outline+'"/><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" d="'+gesture+'"/></svg><span>'+name+'</span>';
    fillChoices.append(b);
  }
- document.body.append(extra,fillChoices);
- const fillSettings=button('塗りの設定','tune',()=>{fillChoices.hidePopover();api.run('detail');});
- fillChoices.append(fillSettings);
+ document.body.append(extra);
+ const fillSettings=button('塗りの設定','tune',()=>api.run('detail'));
+ fillSettings.id='fillSettings';
  bindChoices(more,extra,234);
- bindChoices(fillMode,fillChoices,234);
+ const toolSettings=button('変形の設定','tune',()=>{
+   const dock=el('rightDock');
+   if(dock.classList.contains('open')&&dock.dataset.panel==='documentBox'&&el('documentBoxBody').dataset.activeToolPanel==='transform')shell.close();
+   else api.run('detail');
+ });
+ toolSettings.id='transformSettings';
  const redoArea=button('選択をやり直す','redo',()=>api.run('redoSelection'));
- shelf.append(methods,everything,commands,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
+ shelf.append(shortcuts,methods,everything,commands,combineQuick,toolSettings,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
  // A dedicated selection/transform session already owns the parameter strip.
  // While painting inside a selection both rows are needed, as on short screens.
  const fullBar=matchMedia('(min-width:680px) and (min-height:501px)');
@@ -293,7 +324,7 @@ export function installActionBar(shell:ShellControl,api:{
      if(confirm&&pending)reveal=true;
      b.hidden=hidden;
    }
-   if(reveal)controls.scrollLeft=0;
+   if(reveal){controls.scrollLeft=0;context.scrollLeft=0;}
  };
  const areaLinks=extra.querySelectorAll<HTMLButtonElement>('[data-command=shade],[data-command=light],[data-command=pour]');
  let previous='',drawingSource='',lastArea:boolean|undefined,lastPending:boolean|undefined;
@@ -330,15 +361,16 @@ export function installActionBar(shell:ShellControl,api:{
    effects.ariaPressed=String(s.tool==='adjust');
    const transforming=s.tool==='move'||s.tool==='transform';
    const visible=s.ready&&(s.selected||transforming||!!s.redoArea||tool==='selection');
-   methods.hidden=everything.hidden=tool!=='selection'||s.selected;
+   shortcuts.hidden=methods.hidden=everything.hidden=tool!=='selection'||s.selected;
+   combineQuick.hidden=!s.selected||tool!=='selection';
    if(!s.selected)extra.hidePopover();
    if(methods.hidden)shapes.hidePopover();
-   if(tool!=='smartFill')fillChoices.hidePopover();
+
    const mode=fillChoices.querySelector<HTMLButtonElement>('[data-command="'+(s.fill??'auto')+'"]');
-   if(mode&&fillMode.innerHTML!==mode.innerHTML){fillMode.innerHTML=mode.innerHTML;fillMode.ariaLabel=fillMode.title='塗り方 '+mode.textContent;}
+
    for(const b of fillChoices.querySelectorAll<HTMLButtonElement>('[data-command]'))b.ariaPressed=String(b===mode);
 
-   commands.hidden=!s.selected;
+   commands.hidden=!s.selected||transforming;toolSettings.hidden=!transforming;
    clear.hidden=!s.selected&&!transforming&&tool!=='selection';
    redoArea.hidden=s.selected||transforming||!s.redoArea;
    if(!visible){commands.classList.remove('expanded');more.ariaExpanded='false';}
@@ -361,7 +393,10 @@ export function installActionBar(shell:ShellControl,api:{
      context.replaceChildren(...choices.map(([name,glyph,id])=>{
        const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;if(['clipboard','duplicateSelection','pasteSelection','clear','invert','move','transform','copySelection','cutSelection','all','undoSelection','redoSelection'].includes(id))b.dataset.iconOnly='';if(id==='straight')b.ariaPressed=String(!!s.straight);return b;
      }));
-     if(tool==='smartFill')context.prepend(fillMode);
+     if(tool==='smartFill'){
+       context.querySelector('[data-command=cancelFill]')!.after(fillChoices);
+       context.append(fillSettings);
+     }
      controls.classList.toggle('studio-alternate',!!barItems[tool]&&!['smudge','softBlur','fingerDrag'].includes(tool));
      controls.scrollLeft=0;
    }

@@ -148,7 +148,7 @@ export function installRasterEffects(host:HTMLElement,api:{
   point?:(event:PointerEvent)=>{x:number;y:number}|null;
   asAdjustment:(step:EffectStep)=>Promise<void>;
   preview:(image:ImageData|null)=>void;
-  capture:(edit:boolean,explicitMasks?:boolean)=>Promise<EffectCapture>;selectionMask:()=>PixelLayerMask|null;bake:(copy:boolean,composite?:boolean)=>Promise<boolean>;
+  hasSelection:()=>boolean;hasSaved:()=>boolean;capture:(edit:boolean,explicitMasks?:boolean)=>Promise<EffectCapture>;selectionMask:()=>PixelLayerMask|null;bake:(copy:boolean,composite?:boolean)=>Promise<boolean>;
 }){
   const panel=document.createElement('details');
   panel.className='c06-clipboard-panel raster-effects';
@@ -156,6 +156,7 @@ export function installRasterEffects(host:HTMLElement,api:{
   const controls=document.createElement('div');controls.className='c06-clipboard-grid';
   const adjust=document.createElement('button');adjust.type='button';adjust.title=adjust.ariaLabel='効果を調整';adjust.innerHTML=icon('tune');
   const details=installWorkspaceDetails('効果の調整','effectsBox',adjust,{onVisibility:visible=>{if(!visible)stopPlacement();}});
+  details.detail.classList.add('fx-editor');
   const recipe=document.createElement('ol');recipe.className='raster-effect-recipe';
   const parameters=document.createElement('div');parameters.className='c06-clipboard-grid';
   const status=document.createElement('output');status.setAttribute('role','status');
@@ -177,7 +178,7 @@ export function installRasterEffects(host:HTMLElement,api:{
   const gallery=effectLibrary(choose,id=>{choose.value=id;choose.dispatchEvent(new Event('change'));});
   const pick=button('種類を選ぶ',()=>showList('replace'),status);
   function showList(mode:typeof intent){
-    if(!gallery.list.hidden&&intent===mode){gallery.close();return;}
+    if(steps.length&&!gallery.list.hidden&&intent===mode){gallery.close();return;}
     intent=mode;gallery.open(mode==='replace'?steps[selected]?.kind:undefined);
     gallery.list.scrollIntoView({block:'nearest'});
   }
@@ -235,9 +236,10 @@ export function installRasterEffects(host:HTMLElement,api:{
       stillCurrent=undefined;previous=null;restore.hidden=true;
       renderer.release();prefix=null;cached=null;session=null;clearResult();api.preview(null);cancel.disabled=true;
       status.textContent='レイヤーに反映しました。取り消しや設定の再編集ができます。';
+      steps=[];selected=0;more.open=false;refresh();
     }finally{applying=false;}
   },status,()=>{
-    session=null;invalidate(false);status.textContent='';
+    session=null;invalidate(false);status.textContent='';steps=[];selected=0;more.open=false;refresh();
   },()=>steps[selected]?rasterEffects[steps[selected]!.kind].label:'フィルター',()=>{panel.open=true;details.show(true);});
   let focusFrame=0;
   function invalidate(dirty=true,detached=false){
@@ -305,12 +307,17 @@ export function installRasterEffects(host:HTMLElement,api:{
     parameters.replaceChildren();
     const step=steps[selected];
     pick.textContent=step?rasterEffects[step.kind].label+' ▾':'種類を選ぶ';
+    pick.hidden=tail.hidden=note.hidden=!step;
+    // A single effect can still be muted or removed from its overflow menu.
+    if(steps.length===1)more.append(recipe);else tail.before(recipe);
+    recipe.hidden=!steps.length;
     restore.hidden=!previous;adjust.hidden=adjust.disabled=!step;
     add.hidden=!steps.length||steps.length>=8;
     count.textContent=steps.length===8?'8/8 上限':steps.length?steps.length+'/8':'';
     fresh.hidden=!steps.length;
     gallery.close();
-    if(!step){details.show(false);return;}
+    syncMenu();
+    if(!step){details.show(false);if(panel.open)browse(false);return;}
     choose.value=step.kind;
     const definition=rasterEffects[step.kind];details.label.textContent=definition.label;
     const fine=document.createElement('details');fine.className='fx-fine';
@@ -362,7 +369,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       rows[index]=host.lastElementChild as HTMLElement;
     });
     reveal();
-    if(fineGrid.childElementCount)parameters.append(fine);
+
     const center=step.kind==='rays'?3:step.kind==='vignette'||step.kind==='fringe'?2:-1;
     if(api.point&&(center>=0||step.kind==='rimLight'||step.kind==='aerial')){
       const place=button(center>=0?'絵の上で中心を指定':'絵の上で方向を指定',()=>{
@@ -409,7 +416,7 @@ export function installRasterEffects(host:HTMLElement,api:{
         }catch(error){if(valid())status.textContent=error instanceof Error?error.message:String(error);}
       };
     }
-    const blend=selectField(parameters,'効果の合成',[
+    const blend=selectField(fineGrid,'効果の合成',[
       ['normal','通常'],['multiply','乗算'],['screen','スクリーン'],['difference','差の絶対値'],
     ]);
     blend.value=step.blend??'normal';
@@ -426,8 +433,10 @@ export function installRasterEffects(host:HTMLElement,api:{
     },status);
     removeMask.disabled=!step.mask;
     explainAccess(removeMask,()=>({message:'この効果にマスクはありません'}));
-    parameters.append(maskInfo,setMask,removeMask);
+    setMask.hidden=!api.hasSelection();removeMask.hidden=maskInfo.hidden=!step.mask;
+    fineGrid.append(maskInfo,setMask,removeMask);
     const strength=numberField(parameters,'効果の強さ（%）',step.strength,0,100,1);
+    parameters.append(fine);
     strength.oninput=()=>{
       if(strength.validity.valid&&Number.isFinite(strength.valueAsNumber))steps[selected]={...steps[selected]!,strength:strength.valueAsNumber};
       invalidate();
@@ -483,7 +492,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       }
       selected=steps.push(next)-1;
     }else steps[selected]=next;
-    intent='replace';more.open=false;invalidate();refresh();details.show(true);
+    intent='replace';more.open=permanent.open=false;invalidate();refresh();details.show(true);details.body.scrollTop=0;
   };
   const add=button('＋ 効果を追加',()=>showList('append'),status);
   const count=document.createElement('span');
@@ -493,7 +502,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     const ticket=revision,capture=await api.capture(true);
     if(ticket!==revision||!panel.open||!capture.valid())return;
     remember();more.open=false;session=capture;steps=[...capture.steps];selected=0;invalidate(false);refresh();
-    status.textContent=capture.name+'の効果設定を開きました。';
+    details.show(true);status.textContent=capture.name+'の効果設定を開きました。';
   },status);
   const compare=button('前後を比較',async()=>{
     if(applying)return;
@@ -560,13 +569,15 @@ export function installRasterEffects(host:HTMLElement,api:{
     asLayer.hidden=!draft.dirty()||!!session||steps.length!==1||!value||!!value.mask||
       !!value.resource||!!(value.blend&&value.blend!=='normal')||!ADJUSTMENT_KINDS.some(k=>k===value.kind);
   }
-  document.addEventListener('illustro-draft-change',syncChoices);
+  document.addEventListener('illustro-draft-change',()=>{syncChoices();permanent.hidden=draft.dirty()||applying;});
   const more=document.createElement('details'),menu=document.createElement('summary');
   menu.textContent='…';menu.ariaLabel='フィルターの設定';more.append(menu,fresh,edit,restore);
   controls.append(pick,adjust,more);
   const tail=document.createElement('div');tail.className='box-actions';tail.append(add,count);
   const actions=document.createElement('div');actions.className='box-actions';
-  actions.append(compare,bakeCopy,bake,bakeComposite);
+  const permanent=document.createElement('details');permanent.className='fx-fine';
+  permanent.innerHTML='<summary>効果の固定・統合</summary>';permanent.append(bakeCopy,bake,bakeComposite);
+  actions.append(compare);more.append(permanent);
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
   confirmation.append(preserve,asLayer);
   const results=document.createElement('section');results.className='tool-comparison-results';
@@ -575,16 +586,47 @@ export function installRasterEffects(host:HTMLElement,api:{
   results.append(resultsTitle,comparison);
   const note=document.createElement('small');
   note.textContent='適用後に同じ層へ描くと再編集できません。「元を複製して適用」で適用前の画像を残せます。';
-  panel.append(title,controls,recipe,tail,gallery.list,note);
+  function syncMenu(){
+    controls.classList.toggle('fx-idle',!steps.length);
+    const owner=steps.length?details.body:panel;
+    if(status.parentElement!==owner){if(steps.length)confirmation.before(status);else panel.append(status);}
+    if(!panel.open)return;
+    if(more.open)edit.hidden=!api.hasSaved();
+    bakeCopy.hidden=bake.hidden=edit.hidden;
+    permanent.hidden=draft.dirty();
+  }
+  function browse(update=true){
+    if(update)syncMenu();intent='replace';
+    if(gallery.list.hidden)gallery.open(steps[selected]?.kind);
+  }
+  more.addEventListener('toggle',()=>{if(more.open)syncMenu();});
+  panel.append(title,controls,recipe,tail,gallery.jump,gallery.list,note);
   details.body.append(hold,results,parameters,actions,status,confirmation);
-  panel.addEventListener('toggle',()=>{if(!panel.open){stopPlacement();details.show(false);};});
+  panel.addEventListener('toggle',()=>{
+    if(!panel.open){stopPlacement();details.show(false);gallery.close();}
+    else if(!steps.length)browse();
+  });
+  // Keep one group in view, including when entered from the command menu.
+  host.addEventListener('toggle',event=>{
+    const group=event.target;
+    if(!(group instanceof HTMLDetailsElement)||group.parentElement!==host||!group.open)return;
+    for(const other of host.querySelectorAll<HTMLDetailsElement>(':scope > details[open]')){
+      if(other!==group)other.open=false;
+    }
+    if(host.checkVisibility())group.scrollIntoView({block:'start'});
+  },true);
+  document.addEventListener('illustro:panel-jump',e=>{
+    if((e as CustomEvent<string>).detail==='effectsBox'&&!host.querySelector(':scope > details[open]')){
+      panel.open=true;browse();
+    }
+  });
 
   panel.addEventListener('toggle',()=>{if(!panel.open&&!applying&&!draft.dirty()){session=null;invalidate(false);}});
   host.append(panel);refresh();
   function releaseDocument(){
     // The old surface is already detached. Never clear an overlay on its successor.
     stopPlacement();
-    session=null;previous=null;restore.hidden=true;
+    session=null;previous=null;restore.hidden=true;steps=[];selected=0;panel.open=false;refresh();
     gallery.close();
     invalidate(false,true);
     status.textContent='';
@@ -592,12 +634,11 @@ export function installRasterEffects(host:HTMLElement,api:{
   return {releaseDocument,open:(kind?:RasterEffect)=>{
     panel.open=true;
     if(draft.dirty()){details.show(true);return;}
-    if(!kind)return;
+    if(!kind){details.show(false);browse();return;}
     intent='replace';choose.value=kind;
     choose.dispatchEvent(new Event('change',{bubbles:true}));
     focusFrame=requestAnimationFrame(()=>{
-      pick.scrollIntoView({block:'center'});
-      pick.focus({preventScroll:true});
+      if(pick.checkVisibility()){pick.scrollIntoView({block:'nearest'});pick.focus({preventScroll:true});}
       status.textContent='「'+rasterEffects[kind].label+'」を選択中です。現在の効果に追加できます。';
     });
   }};

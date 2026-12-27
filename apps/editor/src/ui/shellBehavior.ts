@@ -1,3 +1,4 @@
+import {partialLocks,tagChoices} from '../layers/visualControls';
 import {installFeedback} from './feedback';
 import {icon} from './icons';
 import {FEATURE_CATEGORIES,RIGHT_BOXES} from './shell';
@@ -200,6 +201,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   query.placeholder='レイヤー名';query.ariaLabel='名前で検索';
   const clear=document.createElement('button');clear.type='button';clear.textContent='解除';
   const tagFilter=byId<HTMLSelectElement>('layerTagFilter'),kindFilter=byId<HTMLSelectElement>('layerKindFilter');
+  const refreshTagFilter=tagChoices(tagFilter);
+  tagChoices(byId<HTMLSelectElement>('selectedLayerTag'));
   const hint=document.createElement('button');hint.type='button';hint.className='filterHint';name.after(hint);hint.hidden=true;
   filters.append(clear);
   let position=0;
@@ -215,7 +218,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     filters.hidden=false;refreshFilter();query.focus({preventScroll:true});
   }
   const reset=()=>{
-    query.value=tagFilter.value=kindFilter.value='';
+    query.value=tagFilter.value=kindFilter.value='';refreshTagFilter();
     filters.hidden=true;refreshFilter();query.dispatchEvent(new Event('input',{bubbles:true}));
     layerList.scrollTop=position;search.focus({preventScroll:true});
   };
@@ -237,7 +240,18 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     lock.ariaPressed=fullLock.ariaPressed;
   };
   new MutationObserver(syncLock).observe(fullLock,{attributes:true,attributeFilter:['aria-pressed','disabled']});syncLock();
-  controls.querySelector('.layer-blend-fields')!.append(lock,search);
+  const locks=partialLocks(byId('layerAlphaLock'),fullLock,byId('layerContentLock'),byId('layerPositionLock'));
+  controls.querySelector('.layer-blend-fields')!.append(locks.quick,lock,search);
+  const layerStart=document.createElement('div');layerStart.className='layer-start-actions';
+  const links=document.createElement('button');links.type='button';links.id='layerPlaceImage';
+  links.innerHTML=icon('reference')+'画像を配置';
+  links.onclick=()=>{
+    openBox('documentBox');
+    const target=byId('documentBoxBody').querySelector<HTMLDetailsElement>('[data-edit-panel="image-link"]');
+    if(target){target.open=true;target.dispatchEvent(new Event('illustro:open-layer-settings'));}
+  };
+  layerStart.append(byId('layerBatchToggle'),links);
+  layerMenu.querySelector('.layer-page-meta')!.after(layerStart);
   const batch=byId('layerBatchActions'),done=document.createElement('button');
   done.type='button';done.innerHTML=icon('check');done.ariaLabel=done.title='複数選択を終了';
   done.onclick=()=>byId('layerBatchToggle').click();batch.append(done);
@@ -262,6 +276,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       layerSettings.show(id==='accessLocks');
       if(id==='accessLocks'){
         showLayerDetail(null);
+        locks.more.open=true;
         const control=layerMenu.querySelector<HTMLButtonElement>('button[aria-pressed=true][id$=Lock]')??fullLock;
         control.scrollIntoView({block:'nearest'});
       }
@@ -298,12 +313,13 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   rightDock.addEventListener('illustro:open-dialog-page',()=>{cancelClose();dockOpen=true;syncPresentation();});
   let closeOnToolExit=false;
   const toolBody=byId('documentBoxBody');
-  new MutationObserver(()=>{
+  const toolExit=new MutationObserver(()=>{
     if(toolBody.dataset.activeToolPanel||!closeOnToolExit)return;
     closeOnToolExit=false;
     if(!dockOpen||layerOpen||panel!=='documentBox')return;
     close();
-  }).observe(toolBody,{attributes:true,attributeFilter:['data-active-tool-panel']});
+  });
+  toolExit.observe(toolBody,{attributes:true,attributeFilter:['data-active-tool-panel']});
   function openBox(id:string,trigger?:HTMLElement,keyboard=false){
     cancelClose();
     if(id==='layersBox'||id==='layers'){setLayerPage(true,keyboard);return;}
@@ -318,6 +334,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(id==='documentBox'){
       if(panel!=='documentBox'||layerOpen||!dockOpen)closeOnToolExit=true;
       delete toolBody.dataset.activeToolPanel;
+      // An explicit navigation owns the next page. Don't close it for the previous tool.
+      toolExit.takeRecords();
     }else closeOnToolExit=false;
     // Jump straight to the destination. Restoring the old page here first
     // measured a hidden scroller and fired the layer-change callback twice.
@@ -537,7 +555,9 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       button.type='button';button.textContent=label;
       const source=id==='layers'?'workspaceLayers':id==='colorBox'?'colorPage':id==='brushBox'?'brushPage':'';
       const glyph=source?byId(source):panelButtons.find(b=>b.dataset.workspacePanel===id);
-      if(glyph?.firstElementChild)button.prepend(glyph.firstElementChild.cloneNode(true));
+      const symbol=glyph?.querySelector('svg');
+      if(symbol)button.prepend(symbol.cloneNode(true));
+      else button.insertAdjacentHTML('afterbegin',icon(id==='colorBox'?'color':id==='brushBox'?'presets':'workspace'));
       if(dockOpen&&(layerOpen?id==='layers':id===panel))button.setAttribute('aria-current','true');
       button.onclick=event=>{
         const keyboardSelection=event.detail===0;

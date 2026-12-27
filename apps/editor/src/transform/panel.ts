@@ -83,6 +83,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   let quickBase:Transform|null=null;
   const quick=document.createElement('div');
   quick.id='transformQuick';quick.role='group';quick.ariaLabel='変形方法';
+  const outlines={normal:'M4 5H22V19H4Z',stretch:'M1 7H25V17H1Z',trapezoid:'M7 5H19L25 19H1Z'};
   for(const [mode,label] of [['normal','移動・拡縮'],['stretch','引き伸ばし'],['trapezoid','台形変形']] as const){
     const item=button(label,()=>{
       if(!source||busy||editingOriginal||item.ariaPressed==='true')return;
@@ -100,6 +101,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       }
       editingHandles=true;sync();refreshHandles();
     });
+    item.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 26 24" aria-hidden="true"><path d="M7 5H19V19H7Z" fill="none" stroke="currentColor" stroke-dasharray="2 2" opacity=".4"/><path d="'+outlines[mode]+'" stroke="currentColor" stroke-width="1.6" fill="none"/></svg>');
     item.dataset.transformMode=mode;quick.append(item);
   }
   keepRatio.onchange=()=>{sync();refreshHandles();};
@@ -183,6 +185,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     ['skew','傾斜・辺をずらす'],['perspective','遠近・強さで指定'],['mesh-grid','網で曲げる'],['cage','囲いで曲げる'],['mesh','中央を曲げる'],
     ['liquify','ゆがみブラシ']
   ]);
+  inputs.get('mode')!.dataset.transformModes='';
   options('interpolation','変形後の画素',[['bilinear','なめらか'],['nearest','ドット絵向け'],['area','縮小向け']]);
   const artworkKind=document.createElement('select');
   for(const [value,title] of [
@@ -484,7 +487,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       });
       releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
         cancel:()=>{void refreshPreview();},
-        queueInputWhileBusy:()=>streaming,pointEdit:{points,touch,get links(){return links;},edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
+        queueInputWhileBusy:()=>streaming,pointEdit:{points,touch,accent:keepRatio.checked?'corners':'edges',get links(){return links;},edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
           translate:(dx,dy,finish)=>{
             if(!dx&&!dy)return;
             const raw={x:base.dx+dx,y:base.dy+dy};
@@ -510,7 +513,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
           void refreshPreview({...settings,mesh:{...settings.mesh,controls}});
         },commit:(index,point)=>moveMeshPoint(index,snapPoint(point,null))}
       :pairedCorners&&settings.mode==='projective'&&settings.quadrilateral?
-      {points,geometry:(index,p)=>trapezoidCorners(settings.quadrilateral!.corners,index,p),
+      {points,accent:'corners',geometry:(index,p)=>trapezoidCorners(settings.quadrilateral!.corners,index,p),
         preview:(index,p)=>{
           const q=settings.quadrilateral!;
           void refreshPreview({...settings,quadrilateral:{...q,corners:trapezoidCorners(q.corners,index,p)}});
@@ -1191,6 +1194,11 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       target.value=selected?'selected':'layer';
       void Promise.resolve(start.onclick?.(new PointerEvent('click'))).then(()=>{
         if(move&&source?.valid()&&!editingHandles)direct.click();
+        const dock=document.getElementById('rightDock');
+        if(!findWarp&&source?.valid()&&editingHandles&&panel.open&&document.body.classList.contains('workspace-sheet')
+          &&dock?.dataset.panel==='documentBox'&&host.dataset.activeToolPanel==='transform'){
+          dock.dispatchEvent(new Event('illustro:close-dock'));
+        }
         reveal();
       });
     },

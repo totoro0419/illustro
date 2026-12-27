@@ -62,7 +62,7 @@ try{
  const lines=async(c,...paths)=>{await color(c);for(const path of paths)await stroke(path)};
  const oval=(x,y,a,b=a)=>'M'+(x-a)+' '+y+'a'+a+' '+b+' 0 1 0 '+(a*2)+' 0a'+a+' '+b+' 0 1 0 -'+(a*2)+' 0';
  const navy='192742',orange='F46143',sky='B8DADB',blue='325872',light='FFF5DA',skin='FFC594',peach='E1886F';
- const lasso=async()=>{await click('#smartFill');await click('#fillMode');await click('#fillChoices [data-command=lasso]')};
+ const lasso=async()=>{await click('#smartFill');await click('#fillChoices [data-command=lasso]')};
  const png=async name=>{
   await click('#fileActionsOpen');await click('#exportImage');await click('#exportKinds [data-format=png]');
   let [d]=await Promise.all([p.waitForEvent('download'),click('#exportRun')]);await d.saveAs(out+'/'+name+'.png');
@@ -85,7 +85,7 @@ try{
  }else{
  await lines(blue,'M140 370 Q80 180 260 110 C470 40 530 220 454 336 L390 443 Q349 490 275 420','M397 172 Q437 238 421 305 L458 350 L432 358','M285 435 L268 493 Q160 498 118 591','M359 456 L375 485 Q500 500 540 588','M262 309 Q353 276 435 302');
  await shot('rough');await hide();await add();await lasso();
- console.log('fill',await $('#fillMode').innerText());
+ console.log('fill',await $('#fillChoices [aria-pressed=true]').innerText());
  await paint(sky,'M0 0 H640 V640 H0');
  await paint(light,oval(365,285,257));
  await shot('background');console.log('background',n,await attr('layer-count'));
@@ -157,8 +157,7 @@ try{
   console.log('Move and Undo match');
   await click('#studioEffects');
   await click('[data-command=filters]:visible');
-  const choose=p.locator('button:visible').filter({hasText:/^(種類を選ぶ|ガウスぼかし ▾)$/}).first();
-  await choose.click();await shot('effects');
+  await p.locator('.raster-effects .effect-library:visible').waitFor();await shot('effects');
   const count=await $('.surface canvas').count();
   await click('.effect-library button:has([data-kind=gaussian]):visible >> nth=0');
   await $('.surface canvas').nth(count).waitFor({state:'attached'});await shot('blur');

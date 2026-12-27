@@ -1,0 +1,26 @@
+#exportDialog #exportScopeChoices{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:4px
+}
+#exportDialog #exportScopeChoices:has(>button:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}
+#exportDialog #exportScopeChoices button{
+ display:flex;align-items:center;justify-content:center;min-width:0;gap:8px;padding:5px 7px;min-height:54px;
+ font-size:13px;line-height:1.3;color:var(--a-text);border:0;border-radius:0;background:transparent
+}
+#exportDialog #exportScopeChoices button[aria-pressed=true]{background:var(--a-surface-soft);box-shadow:inset 0 -2px var(--a-focus)}
+#exportDialog #exportScopeChoices button>span:first-child{width:34px;min-width:34px;display:grid;place-items:center}
+#exportDialog #exportScopeChoices span:last-child{min-width:0;text-align:start}
+#exportDialog #exportScopeChoices small{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:105px;color:var(--a-subtle)}
+#exportDialog #exportScopeChoices :is(i,canvas){display:block;border:1px solid var(--a-border-strong);box-sizing:border-box}
+#exportDialog #exportScopeChoices i{background:var(--a-surface)}
+#exportDialog #exportScopeChoices i>canvas{width:100%;height:100%;border:0}
+#exportDialog #exportScopeChoices canvas[data-thumbnail-layer]{
+ width:34px;height:34px;background:repeating-conic-gradient(#fafafa 0% 25%,#ddd 0% 50%) 50% /10px 10px
+}
+#exportDialog #exportForm details{border-top:1px solid var(--a-border);padding:0}
+#exportDialog #exportForm summary{font-size:14px;line-height:22px;padding:11px 0;cursor:pointer}
+#exportDialog #exportDetails>summary span{float:right;font-size:13px;color:var(--a-subtle);font-variant-numeric:tabular-nums}
+#exportDialog #exportDetails label{display:flex;gap:8px;align-items:center;min-height:44px;flex-wrap:wrap}
+#exportDialog #exportDetails label input{min-width:0;max-width:100%}
+#exportDialog #exportDetails #exportCompareRaster{min-height:44px;width:100%}
+#exportDialog #exportDetails #exportRasterComparison{max-width:100%;overflow:auto}
+@media(max-width:420px){#exportDialog #exportForm .export-actions button{padding-inline:8px;font-size:13px}}

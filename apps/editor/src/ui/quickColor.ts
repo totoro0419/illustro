@@ -1,3 +1,4 @@
+import {currentSwatch} from '../color/palettePreview';
 import {uiLocale} from './language';
 import {clamp,hex,hsvToRgb,type ForegroundColor,type RGB} from '../color/model';
 import type {installColorPanel} from '../color/panel';
@@ -14,17 +15,21 @@ export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor
   const code=document.createElement('output');
   const details=quickButton('色の詳細','tune');details.id='quickColorPanel';
   details.onclick=()=>{panel.hidePopover();showPanel();};
-  bar.append(compare,code,details);
+  const feedback=document.createElement('output');feedback.className='quick-save-message';
+  const saved=currentSwatch(state,feedback);
+  bar.append(compare,code,saved.button,details);
+  saved.button.addEventListener('click',saved.sync);
   const hue=document.createElement('input');hue.type='range';hue.min='0';hue.max='360';hue.ariaLabel='色相';hue.dataset.workspaceNative='';
   const plane=document.createElement('div');plane.className='quick-sv';plane.tabIndex=0;
   plane.role='group';plane.ariaLabel='彩度と明度';plane.ariaKeyShortcuts='ArrowLeft ArrowRight ArrowUp ArrowDown';
   const marker=document.createElement('i');plane.append(marker);
   const colors=document.createElement('div');colors.className='quick-swatches';
-  panel.append(bar,hue,plane,colors);
+  panel.append(bar,feedback,hue,plane,colors);
   let editing=false,pointer:number|null=null;
   const reflect=()=>{
     const {s,v}=hsv.getSv(),h=hsv.getHue();
     const color=hex(state.current);
+    saved.button.hidden=editing;if(!editing)saved.sync();
     code.value=color;compare.style.backgroundColor=color;
     hue.value=String(Math.round(h));hue.ariaValueText=hue.value+'°';
     plane.style.setProperty('--pure',hex(hsvToRgb(h,1,1)));
@@ -63,6 +68,7 @@ export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor
       clamp(v+(e.key==='ArrowUp'?step:e.key==='ArrowDown'?-step:0)));
   };
   bindChoices(button,panel,280,()=>{
+    feedback.textContent='';
     const distinct=new Set([hex(state.current)]);
     colors.replaceChildren();
     // Keep the swap slot first. When returning to a layer, expose its

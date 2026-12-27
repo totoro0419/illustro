@@ -130,17 +130,25 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
   // (rename, custom preset update, another work's version) must invalidate the row.
   const rows=new WeakMap<FoundationPreset,ReturnType<typeof createRow>>();
   let visible:readonly FoundationPreset[]=[],outside:FoundationPreset|undefined;
-  let group='';
+  let group='',headings=false;
   const empty=document.createElement('span');empty.className='catalogEmpty';
-  return (matches:readonly FoundationPreset[],active:FoundationPreset|undefined,section:string,query:string,isUser:(id:string)=>boolean)=>{
-    const reordered=group!==section||visible.length!==matches.length||matches.some((p,i)=>p!==visible[i]);
+  return (matches:readonly FoundationPreset[],active:FoundationPreset|undefined,section:string,query:string,isUser:(id:string)=>boolean,categoryOf?:(p:FoundationPreset)=>string)=>{
+    const reordered=headings!==!!categoryOf||group!==section||visible.length!==matches.length||matches.some((p,i)=>p!==visible[i]);
     const extra=active&&!matches.includes(active)?active:undefined;
     const nodes:HTMLElement[]=[],options:HTMLOptionElement[]=[];
     const updateOptions=reordered||outside!==extra;
     if(updateOptions&&extra)options.push(new Option('選択中 · '+extra.name,extra.id));
     favorites=section==='favorites';
     if(reordered)previews.clear();
+    let previous='';
     for(const preset of matches){
+      if(reordered&&categoryOf){
+        const name=categoryOf(preset);
+        if(name!==previous){
+          const title=document.createElement('strong');title.className='brush-heading';title.textContent=title.dataset.category=name;
+          nodes.push(title);previous=name;
+        }
+      }
       let row=rows.get(preset);
       if(!row){row=createRow(preset,isUser(preset.id));rows.set(preset,row);}
       const {button,star,canvas,option,text}=row;
@@ -171,6 +179,6 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
         target?.focus({preventScroll:true});
       }
     }
-    group=section;visible=matches;outside=extra;
+    headings=!!categoryOf;group=section;visible=matches;outside=extra;
   };
 }

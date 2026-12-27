@@ -21,6 +21,14 @@ export class LayerThumbnailList{
   for(const list of lists)list.addEventListener('scroll',()=>this.schedule(45),{passive:true});
  }
 
+ // Search reuses the same artwork cache. Only visible rows enter the queue.
+ attachList(list:HTMLElement){
+  const refresh=()=>this.schedule(45);
+  this.lists=[...this.lists,list];
+  list.addEventListener('scroll',refresh,{passive:true});
+  return refresh;
+ }
+
  update(view:CurrentView|null){
   const size=view?view.width+'×'+view.height:'';
   const replaced=view&&(view.document!==this.cachedDocument||size!==this.cachedSize);
@@ -67,12 +75,13 @@ export class LayerThumbnailList{
      const rgba=data.buffer instanceof ArrayBuffer?new Uint8ClampedArray(data.buffer,data.byteOffset,data.byteLength):new Uint8ClampedArray(data);
      ctx.putImageData(new ImageData(rgba,canvas.width,canvas.height),0,0);
    }
+   this.painted.set(canvas,cached.image);
    if(canvas.id==='studioLayerThumb'){
     canvas.hidden=!data;
-    this.painted.set(canvas,cached.image);
     continue;
    }
-   const location=canvas.nextElementSibling as HTMLElement;
+   const location=canvas.nextElementSibling as HTMLElement|null;
+   if(!location)continue;
    location.hidden=!bounds||bounds[2]-bounds[0]>.92&&bounds[3]-bounds[1]>.92;
    if(bounds&&!location.hidden){
     const [x0,y0,x1,y1]=bounds;
@@ -80,7 +89,6 @@ export class LayerThumbnailList{
     dot.style.left=(x0+x1)*50+'%';
     dot.style.top=(y0+y1)*50+'%';
    }
-   this.painted.set(canvas,cached.image);
   }
  }
  private schedule(delay:number){

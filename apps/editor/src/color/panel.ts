@@ -1,3 +1,4 @@
+import {currentSwatch,palettePreview} from './palettePreview';
 import {installWorkspaceDetails} from '../ui/workspaceDetails';
 import {icon} from '../ui/icons';
 import {uiLocale} from '../ui/language';
@@ -389,12 +390,16 @@ hexField=id<HTMLInputElement>('colorHex'),
  // HSB/RGB/HSL values are directly visible below the diamond.
  const list=id<HTMLElement>('colorPaletteList'),manager=id<HTMLElement>('colorPaletteManageList'),history=id<HTMLElement>('colorHistoryList'),selector=id<HTMLSelectElement>('colorPaletteSelect');
  const register=paletteScreen.querySelector<HTMLButtonElement>('[data-color-action="add-current"]')!;
- register.parentElement!.remove();
+ // Keep the relocated button connected when the action handlers are bound below.
+ register.parentElement!.remove();list.append(register);
  const paletteTools=id<HTMLDetailsElement>('colorPaletteTools');
  const manage=document.createElement('button');manage.type='button';manage.textContent='…';manage.ariaLabel='パレット管理';
  const choice=selector.parentElement!;
  const bar=document.createElement('div');bar.className='palette-tools-bar';choice.before(bar);
- bar.append(choice,manage);bar.after(paletteTools);paletteTools.querySelector('summary')!.hidden=true;
+ bar.append(choice,manage);bar.after(paletteTools);
+ const previews=palettePreview(state,selector);
+ const direct=currentSwatch(state,notice);numbers.after(direct.button);
+ paletteTools.querySelector('summary')!.hidden=true;
  manage.ariaExpanded='false';manage.onclick=()=>{paletteTools.open=!paletteTools.open;manage.ariaExpanded=String(paletteTools.open);};
  const older=document.createElement('details');older.innerHTML='<summary>色の履歴</summary>';
  const heading=paletteScreen.querySelector('.color-history-heading')!;
@@ -410,6 +415,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   return b;
  }
  function renderPalette(){
+  previews();
   chipsByHex=paletteChips;paletteChips.clear();
   selector.replaceChildren(...state.availablePalettes.map(p=>{const op=new Option((p.folder?p.folder+' / ':'')+p.name,p.id);op.selected=p.id===state.paletteId;return op;}));
   const folder=id<HTMLInputElement>('c04PaletteFolder');if(document.activeElement!==folder)folder.value=state.palette.folder??'';
@@ -509,7 +515,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   try{state.importPalette(await file.text());selectScreen('palette');notice.textContent='パレットを読み込みました。';}catch(ex){error.textContent=ex instanceof Error?ex.message:String(ex);}
  };
  const unsubscribe=state.subscribe(()=>{
-  reflect();register.style.setProperty('--current',hex(state.current));
+  reflect();direct.sync();register.style.setProperty('--current',hex(state.current));
   if(!state.isEditing&&state.collectionsVersion!==renderedCollectionsVersion)renderCollections();
  });
  window.addEventListener('illustro:language-change',reflect);

@@ -144,11 +144,15 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     if(stateIcons.childElementCount&&(!selected||batchRow))description.append(stateIcons);
     const editingTargets=id==='layerPageList'&&selected&&!batch.batchMode?targets:[];
     const editable=id==='layerPageList'&&selected&&!batch.batchMode&&!root.isLayerContentLocked(layerId)?layer.editable:null;
-    if(editingTargets.length||editable){
+    const partial=id==='layerPageList'&&selected&&!batch.batchMode&&(layer.positionLocked||layer.contentLocked);
+    if(editingTargets.length||editable||partial){
       const shortcuts=document.createElement('div');shortcuts.className='layer-edit-shortcuts';
       const buttons=editingTargets.map(item=>{
         const edit=document.createElement('button');
         edit.type='button';edit.className='layer-edit-shortcut';edit.innerHTML=icon(item.kind==='transform'?'transform':item.kind==='mask'?'mask':'reference');edit.title=item.label;
+        if(item.kind==='image-link'){
+          edit.classList.add('linked-image-edit');edit.append('画像を編集');
+        }
         edit.setAttribute('aria-label',layer.name+'の'+item.label+'設定を開く');
         edit.onclick=()=>{
           // Reuse the normal layer selection first. In batch mode these
@@ -187,6 +191,17 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
           });
         };
         buttons.unshift(reopen);
+      }
+      if(partial)for(const [enabled,key,name] of [
+        [layer.contentLocked,'layerContentLock','内容'],[layer.positionLocked,'layerPositionLock','位置']
+      ] as const){
+        if(!enabled)continue;
+        const unlock=document.createElement('button');unlock.type='button';unlock.className='layer-edit-shortcut';
+        unlock.innerHTML=icon('unlock')+name+'を解除';
+        const origin=byId<HTMLButtonElement>(key);
+        unlock.disabled=origin.disabled;
+        unlock.onclick=()=>{if(controller.selectedLayerId===layerId&&origin.ariaPressed==='true')origin.click();};
+        buttons.push(unlock);
       }
       shortcuts.append(...buttons);
       return shortcuts;

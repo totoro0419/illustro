@@ -33,8 +33,6 @@ export function installSecondaryPages(){
  extras[0]?.before(expand);
  const nav=find('#navigatorBoxBody')!;
  disclosure('グリッド・繰り返し',Array.from(nav.children).filter(node=>!node.matches('.box-actions,output,#selectionStatus')));
- disclosure('読み込み・管理',[find('.c05-asset-actions')]);
- disclosure('表示・配置',[find('.c05-reference-actions'),find('.c05-reference-native-mode'),find('.c05-reference-mode-help')]);
  disclosure('記録・編集',all('.c04-simple-macros > :is(input[type=text],input:not([type]),.c04-macro-steps,.c04-macro-add)'));
  disclosure('作業画面の幅',all('#workspaceBoxBody > :is(.width-control,.box-actions,#hideWorkspace)'));
  const inspector=find('#inspectorBoxBody .unavailable');

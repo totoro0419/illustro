@@ -5,7 +5,7 @@ import {drawShape,sizeRows} from './homeSizes';
 import {homeStart,newestOthers,recentStrip,standardSizes} from './homeStart';
 import {installLanguageSettings,uiLocale} from './language';
 import {readInputInterruptions} from '../persistence/inputInterruption';
-import {appPrompt} from './appDialogs';
+import {organizeWorks,installWorkFilters,installTipFilters} from './homeChoices';
 import type {WorkEntry} from '../persistence/workLibrary';
 import {icon} from './icons';
 import {resolveDocumentDimensions,pixelToMillimeters,listCreationTemplates,storeCreationTemplate,removeCreationTemplate,type DocumentUnit,type TemplateContent} from '../documentSetup';
@@ -70,7 +70,7 @@ const html = [
     '<section class="ih-screen ih-inner-screen" data-ih-screen="works" hidden aria-labelledby="ihWorksTitle">',
       '<div class="ih-page-top"><h1 id="ihWorksTitle">マイ作品</h1><span class="ih-works-count"></span><button type="button" id="ihWorksRecovery" class="ih-quiet-button">復元</button></div>',
       '<button id="ihAddWork" class="ih-solid-button" aria-label="新しい作品">'+icon('plus')+'</button>',
-      '<div class="ih-works-tools" id="ihSearchTools"><label>作品を検索<input id="ihWorkSearch" type="search" placeholder="作品名・タグを検索"></label><button id="ihScale" aria-label="一覧の表示サイズを変更"></button><button id="ihFilter" aria-expanded="false" aria-controls="ihFilters" aria-label="並べ替え・絞り込み">'+icon('tune')+'<span>並べ替え・絞り込み</span></button><button type="button" id="ihClearFilters" hidden>条件を解除</button></div><div class="ih-works-tools" id="ihFilters" hidden><label>並べ替え<select id="ihWorkSort"><option value="updated">更新が新しい順</option><option value="name">名前順</option><option value="created">作成が新しい順</option><option value="favorite">お気に入り優先</option></select></label><label>フォルダー<select id="ihWorkFolder"><option value="">すべてのフォルダー</option></select></label><label>表示<select id="ihWorkFavorites"><option value="all">すべて</option><option value="only">お気に入りだけ</option></select></label></div><div id="ihWorkBatch" class="ih-work-batch" hidden><strong id="ihWorkSelectionCount">0件選択</strong><button type="button" id="ihWorkSelectAll">表示中を全選択</button><button type="button" id="ihWorkExportSelected">書き出し</button><button type="button" id="ihWorkMoveSelected">フォルダーへ</button><button type="button" id="ihWorkFavoriteSelected">お気に入り</button><button id="ihDuplicateSelected" type="button">複製</button><button type="button" id="ihWorkTrashSelected">ゴミ箱へ移動</button><button type="button" id="ihWorkClearSelected">選択解除</button></div><details id="ihWorkTrash" class="ih-work-trash"><summary>ゴミ箱</summary><div id="ihWorkTrashGrid" class="ih-work-trash-list"></div></details><div id="ihWorksLoading" role="status" hidden>作品を読み込んでいます。</div><div id="ihListFailure" role="alert" hidden>作品一覧を読み込めませんでした。<button type="button" id="ihRetryWorks">再読み込み</button></div><div id="ihWorkGrid" class="ih-work-grid"></div><p id="ihWorkNoResults" hidden>条件に合う作品がありません。</p>',
+      '<div class="ih-works-tools" id="ihSearchTools"><label>作品を検索<input id="ihWorkSearch" type="search" placeholder="作品名・タグを検索"></label><button id="ihScale" aria-label="一覧の表示サイズを変更"></button><button id="ihFilter" aria-expanded="false" aria-controls="ihFilters" aria-label="並べ替え">'+icon('tune')+'<span>並べ替え</span></button><button type="button" id="ihClearFilters" hidden>条件を解除</button></div><div class="ih-works-tools" id="ihFilters" hidden><label>並べ替え<select id="ihWorkSort"><option value="updated">更新が新しい順</option><option value="name">名前順</option><option value="created">作成が新しい順</option><option value="favorite">お気に入り優先</option></select></label><label>フォルダー<select id="ihWorkFolder"><option value="">すべてのフォルダー</option></select></label><label>表示<select id="ihWorkFavorites"><option value="all">すべて</option><option value="only">お気に入りだけ</option></select></label></div><div id="ihWorkBatch" class="ih-work-batch" hidden><strong id="ihWorkSelectionCount">0件選択</strong><button type="button" id="ihWorkSelectAll">表示中を全選択</button><button type="button" id="ihWorkExportSelected">書き出し</button><button type="button" id="ihWorkMoveSelected">フォルダーへ</button><button type="button" id="ihWorkFavoriteSelected">お気に入り</button><button id="ihDuplicateSelected" type="button">複製</button><button type="button" id="ihWorkTrashSelected">ゴミ箱へ移動</button><button type="button" id="ihWorkClearSelected">選択解除</button></div><details id="ihWorkTrash" class="ih-work-trash"><summary>ゴミ箱</summary><div id="ihWorkTrashGrid" class="ih-work-trash-list"></div></details><div id="ihWorksLoading" role="status" hidden>作品を読み込んでいます。</div><div id="ihListFailure" role="alert" hidden>作品一覧を読み込めませんでした。<button type="button" id="ihRetryWorks">再読み込み</button></div><div id="ihWorkGrid" class="ih-work-grid"></div><p id="ihWorkNoResults" hidden>条件に合う作品がありません。</p>',
       '<div class="ih-empty-works" hidden><h2>まだ作品がありません</h2>',
         '<button id="ihWorksStart" type="button" class="ih-solid-button">'+icon('plus')+'新しい作品</button>',
         '<button id="ihWorksFile" type="button" class="ih-quiet-button">'+icon('open')+'ファイルから開く</button>',
@@ -299,9 +299,13 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     return b;
   });
   el('ihTips').replaceChildren(...tipButtons);
+  const tipFilter=installTipFilters(findTip,()=>{
+    filterTips();
+    if(tipButtons[featureIndex]?.hidden)tipButtons.find(b=>!b.hidden)?.click();
+  });
   const filterTips=()=>{
     const terms=foldTip(findTip.value).trim().split(/\s+/);
-    tipButtons.forEach((b,i)=>{b.hidden=!terms.every(q=>keywords[i]!.includes(q));});
+    tipButtons.forEach((b,i)=>{b.hidden=!tipFilter.matches(HOME_TRIVIA[i]!.category)||!terms.every(q=>keywords[i]!.includes(q));});
     el('ihNoTip').hidden=tipButtons.some(b=>!b.hidden);
     const list=el('ihTips');list.scrollTop=list.scrollLeft=0;
     if(!findTip.value)centerTip();
@@ -311,7 +315,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     if(event.key==='Enter'&&!event.isComposing)tipButtons.find(b=>!b.hidden)?.click();
   };
   const showFeature=()=>{const card=HOME_TRIVIA[featureIndex]!;
-    if(screen!=='feature'&&findTip.value){findTip.value='';filterTips();}
+    if(screen!=='feature'){tipFilter.reset();findTip.value='';filterTips();}
     el('ihTips').querySelector('[aria-current=page]')?.removeAttribute('aria-current');
     tipButtons[featureIndex]!.setAttribute('aria-current','page');
     const animated=card.art==='animation';
@@ -353,6 +357,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     }
     return text;
   };
+  const syncFilters=installWorkFilters(root);
   let folderSource:readonly WorkEntry[]|undefined;
   const renderWorks=()=>{
     const query=el<HTMLInputElement>('ihWorkSearch').value.trim().toLocaleLowerCase('ja-JP'),sort=el<HTMLSelectElement>('ihWorkSort').value;
@@ -367,6 +372,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       folderList=folders;
     }
     if(folders.includes(folder))folderSelector.value=folder;else folder='';
+    syncFilters(folderList);
     const filtered=works.filter(work=>
       (!query||searchable(work).includes(query))&&
       (!folder||work.catalogFolder===folder)&&(!favoriteOnly||work.favorite)
@@ -446,9 +452,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
             await actions.updateWorkCatalog(work.documentId,{favorite:!work.favorite});await loadWorks();
           }],
           ['open','整理する',async()=>{
-            const folder=await appPrompt('フォルダー名（空欄なら未分類）',work.catalogFolder??'');if(folder===null)return;
-            const tags=await appPrompt('タグ（カンマで区切ってください）',(work.catalogTags??[]).join(', '));if(tags===null)return;
-            await actions.updateWorkCatalog(work.documentId,{folder,tags:tags.split(/[,、，]+/)});await loadWorks();
+            const changes=await organizeWorks(works,folderList,work);
+            if(!changes)return;
+            await actions.updateWorkCatalog(work.documentId,changes);await loadWorks();
           }],
           ['copy','複製',async()=>{await actions.duplicateWork(work.documentId);await loadWorks();}],
           ['trash','ゴミ箱へ移動',async()=>{await actions.deleteWork(work.documentId);await loadWorks();await loadTrash();}]
@@ -527,10 +533,10 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   });
   batchAction('ihWorkMoveSelected',async()=>{
     const selected=selectedWorks();if(!selected.length)return;
-    const folder=await appPrompt(selected.length+'件の作品を移動するフォルダー名（空欄なら未分類）');
-    if(folder===null)return;
+    const changes=await organizeWorks(works,folderList,selected.length);
+    if(!changes)return;
     for(const work of selected){
-      await actions.updateWorkCatalog(work.documentId,{folder},true);
+      await actions.updateWorkCatalog(work.documentId,changes,true);
       selectedWorkIds.delete(work.documentId);
     }
     notify('');

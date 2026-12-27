@@ -85,10 +85,10 @@ export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:Foundation
    label.append(extra);(originalFile.closest('label')??originalFile).after(label);
  }
  for(const [id,kind] of [['brushExtraTip','mask'],['brushTipFile','mask'],['brushTextureFile','texture']] as const){
-  el<HTMLInputElement>(id)?.addEventListener('change',async event=>{
-   const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';
-   const original=hooks.getPreset();if(!file||!original)return;
-   const request=++importSequence;
+  const input=el<HTMLInputElement>(id);
+  if(!input)continue;
+  const read=async(file:File,original:FoundationPreset,request:number)=>{
+   if(request!==importSequence||hooks.getPreset()?.id!==original.id||input.disabled)return;
    try{
     if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>8*1024*1024)
      throw new Error('8 MB以下のPNG・JPEG・WebP画像を選んでください。');
@@ -125,7 +125,30 @@ export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:Foundation
      else{p.texture.paper.kind='image';p.texture.paper.resource=key;if(!p.texture.paper.strength)p.texture.paper.strength=.4;}
     }))hooks.message(kind==='mask'?'先端画像を設定しました。':'紙の質感に画像を設定しました。');
    }catch(error){if(request===importSequence)hooks.message(error instanceof Error?error.message:String(error));}
+  };
+  input.addEventListener('change',()=>{
+    const file=input.files?.[0],original=hooks.getPreset();input.value='';
+    if(file&&original)void read(file,original,++importSequence);
   });
+  if(id==='brushExtraTip')continue;
+  const choose=document.createElement('button');choose.type='button';choose.className='brush-material';
+  choose.textContent=kind==='mask'?'素材から先端を選ぶ':'素材から質感を選ぶ';
+  choose.onclick=()=>{
+    const original=hooks.getPreset();if(!original||input.disabled)return;
+    const request=++importSequence;
+    document.dispatchEvent(new CustomEvent('studio:choose-brush-asset',{detail:{
+      kind:kind==='mask'?'tip':'texture',onChoose:(file:File)=>read(file,original,request)
+    }}));
+  };
+  const label=input.closest('label')!;
+  if(kind==='mask'){
+    choose.id='brushTipMaterial';
+    const editor=el<HTMLSelectElement>('brushTipShape')?.closest('.brush-editor-section-body')?.querySelector('.tip-editor');
+    if(editor)editor.after(choose);else label.before(choose);
+  }else{
+    // A disabled texture hides its fine controls. Choosing a material enables it.
+    (label.closest('.brush-editor-section-body')??label).before(choose);
+  }
  }
  el<HTMLSelectElement>('brushStabilizationMode')?.addEventListener('change',e=>apply(p=>{p.stabilization.speedMode=(e.target as HTMLSelectElement).value as 'increase'|'reduce';}));
  el<HTMLInputElement>('brushPrediction')?.addEventListener('change',e=>apply(p=>{p.prediction.enabled=(e.target as HTMLInputElement).checked;}));
@@ -199,6 +222,7 @@ export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:Foundation
   set('brushTextureKind',p.texture.paper.kind);
   set('brushTextureSpace',p.texture.paper.space);
   const tipFile=el<HTMLInputElement>('brushTipFile');if(tipFile)tipFile.disabled=p.renderer==='sweep';
+  const material=el<HTMLButtonElement>('brushTipMaterial');if(material)material.hidden=p.renderer==='sweep';
   set('brushStabilizationMode',p.stabilization.speedMode);
   const prediction=el<HTMLInputElement>('brushPrediction');if(prediction)prediction.checked=p.prediction.enabled;
   const follow=el<HTMLInputElement>('brushTipFollow');if(follow)follow.checked=p.tip.direction;

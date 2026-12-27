@@ -1,3 +1,4 @@
+import type {commandSamples} from './commandSamples';
 import {translateUi} from './language';
 import {appConfirm,appPrompt} from './appDialogs';
 /**
@@ -89,6 +90,7 @@ const parseRecents=():string[]=>{
 };
 
 export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLayerPage'>,colorState:ForegroundColor,layerSource:LayerCommandSource,execution?:Readonly<{
+  samples?:(host:HTMLElement)=>ReturnType<typeof commandSamples>;
   resolve:(id:string)=>(()=>void|Promise<void>)|null;contextKey:()=>unknown;
 }>):CommandService{
   const actions:Array<readonly [string,string,string,string]>= [
@@ -263,6 +265,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
   const hint=document.createElement('p');hint.textContent='操作やブラシを検索できます。'+(QUICK_MENU_ENABLED?'★で'+FAVORITE_ACTIONS_LABEL+'に追加できます。':'');
   const field=document.createElement('input');field.type='search';field.placeholder='機能・ブラシ・設定を検索';field.autocomplete='off';field.setAttribute('aria-label','機能検索');
   const results=document.createElement('div');results.className='c04-command-results';results.setAttribute('role','listbox');
+  const samples=execution?.samples?.(results);
   const footer=document.createElement('div');footer.className='c04-command-footer';
   const status=document.createElement('output');status.setAttribute('role','status');
   const close=document.createElement('button');close.type='button';close.textContent='閉じる';close.onclick=()=>dialog.close();
@@ -515,15 +518,23 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     const commands=dynamicCommands();
     const q=fold(field.value.trim());
     const tokens=q.split(/\s+/).filter(Boolean);
+    const scores=new Map<CommandDefinition,number>();
     const sorted=commands.filter(command=>{
-      const haystack=fold([terms[command.id]??'',command.label,translateUi(command.label),command.category,translateUi(command.category),command.aliases,command.id].join(' '));
-      const related=fold(vocabularyByCommand.get(command.id)??'');
-      return tokens.every(token=>haystack.includes(token)||related.includes(token));
-    }).sort((a,b)=>{
-      const score=(c:CommandDefinition)=>((q&&fold(c.aliases+' '+(terms[c.id]??'')+' '+c.label).split(' ').includes(q))?15:0)+(slots.includes(c.id)?2:0)+(recents.includes(c.id)?1:0)+((q&&c.label.toLocaleLowerCase('ja-JP').startsWith(q))?5:0);
-      return score(b)-score(a);
-    });
-    results.replaceChildren();
+      let score=(slots.includes(command.id)?2:0)+(recents.includes(command.id)?1:0);
+      if(q){
+        const names=[fold(command.label),fold(translateUi(command.label))];
+        const group=fold(command.category+' '+translateUi(command.category));
+        const aliases=fold(command.aliases+' '+(terms[command.id]??''));
+        const haystack=[...names,group,aliases,fold(command.id),fold(vocabularyByCommand.get(command.id)??'')].join(' ');
+        if(!tokens.every(token=>haystack.includes(token)))return false;
+        // A matching tool name or category outranks a passing mention in help text.
+        if(names.includes(q)||aliases.split(' ').includes(q))score+=15;
+        else if(names.some(name=>name.startsWith(q)))score+=12;
+        else if(names.some(name=>name.includes(q))||group.includes(q))score+=8;
+      }
+      scores.set(command,score);return true;
+    }).sort((a,b)=>scores.get(b)!-scores.get(a)!);
+    samples?.reset();results.replaceChildren();
     const shortcuts=(()=>{
       try{
         const data=JSON.parse(read('illustro.c04.shortcut-settings.v1')||'null') as {bindings?:unknown[]}|null;
@@ -545,6 +556,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
       const displayKey=key?[key.ctrl?'Ctrl':null,key.meta?'Meta':null,key.alt?'Alt':null,key.shift?'Shift':null,
         key.physical?key.code:key.key].filter(Boolean).join('+'):'';
       desc.textContent=translateUi(reason??command.category)+(displayKey?' · '+displayKey:'');
+      if(samples)run.append(samples.sample(command.id,command.category));
       run.append(name,desc);run.disabled=!!reason;
       run.onclick=()=>execute(command);
       const pin=document.createElement('button');pin.type='button';pin.className='c04-command-pin';
@@ -565,7 +577,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
       };
       row.append(run);if(QUICK_MENU_ENABLED)row.append(pin);row.append(reveal);results.append(row);
     }
-    requestAnimationFrame(checkNames);
+    samples?.refreshLayers();requestAnimationFrame(checkNames);
     };more();
     status.textContent=sorted.length?sorted.length+'件見つかりました。':'一致する機能はありません。';
   }
@@ -606,6 +618,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     field.focus();
   }
   dialog.addEventListener('close',()=>{
+    if(!dialog.open)samples?.reset();
     if(editingSlot!==null){editingSlot=null;quick.hidden=false;quickButton.setAttribute('aria-expanded','true');renderQuick();}
     else if(lastFocus?.isConnected&&lastFocus.checkVisibility())lastFocus.focus({preventScroll:true});
     else el('allFeatures')?.focus({preventScroll:true});

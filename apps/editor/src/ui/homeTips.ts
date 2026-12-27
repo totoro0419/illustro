@@ -4,7 +4,7 @@ import {icon} from './icons';
 // The compact toolbar shows the current tool. A new drawing starts on the nib.
 const tools='下の '+icon('brush')+' 道具';
 const effect=icon('effects')+' 効果';
-const filters='「レイヤーのフィルター」を開き、「種類を選ぶ」を押します。';
+const filters='フィルターの見本が並びます。';
 const effectEntry={compact:tools+' → '+effect,wide:'左の '+effect};
 const pilots = [
   {
@@ -67,7 +67,7 @@ const pilots = [
       '半分が黒い丸の「効果」を押します。'+filters,
       '「ぼかし・画質」の「ガウスぼかし」を選びます。縁の外までぼかすには「精密設定」で「元の透明度を保つ」をオフにします。',
       '調整画面に左矢印があれば押して戻り、「＋ 効果を追加」から「縁取り」を選びます。',
-      '一覧の上下の矢印で順番を入れ替えます。一部分だけぼかすには、先に範囲を選び、ぼかしの設定で「現在の選択範囲をこの効果に固定」を押します。',
+      '一覧の上下の矢印で順番を入れ替えます。一部分だけぼかすには、先に範囲を選び、ぼかしの「精密設定」で「現在の選択範囲をこの効果に固定」を押します。',
     ],
   },
   {

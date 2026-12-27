@@ -1,0 +1,25 @@
+body.studio #app #rightDock #colorBoxBody .color-workbench{grid-template-columns:minmax(0,1fr) minmax(66px,30%);max-width:100%;min-width:0}
+body.studio #app #rightDock #colorBoxBody .color-current{min-width:0;width:100%;justify-content:space-between}
+body.studio #app #rightDock #colorBoxBody .color-current button{flex:1 1 36px;max-width:38px;min-width:0;aspect-ratio:1;height:auto;min-height:0}
+body.studio #app #rightDock #colorBoxBody #previousPaint{max-width:30px;margin-inline:18px 0}
+body.studio #app #rightDock #colorBoxBody .color-current .paint-swap{width:18px}
+body.studio #app #rightDock #colorBoxBody .color-current .save-current-color{display:grid;place-items:center;color:var(--a-focus);background:none;border:none;min-height:38px}
+body.studio #app #rightDock #colorBoxBody .color-mode-switch{min-width:0;gap:0}
+body.studio #app #rightDock #colorBoxBody .color-mode-switch button{min-width:0;padding:0}
+body.studio #app #rightDock #colorBoxBody :is(.palette-tools-bar,.color-manage-grid,.color-swipe-stage,.paint-color-values,.color-palette-screen,.color-current,.color-detail-inner,.color-workbench input){min-width:0;max-width:100%}
+body.studio #app #rightDock #colorBoxBody .color-palette-choice[hidden]{display:none}
+body.studio #app #rightDock #colorBoxBody .palette-tools-bar{align-items:flex-start}
+body.studio #app #rightDock #colorBoxBody .palette-tools-bar>button{flex:0 0 36px;min-width:0;padding:0}
+body.studio #app #rightDock #colorBoxBody .palette-preview{min-width:0;flex:1;max-height:132px;overflow:auto;overscroll-behavior:contain}
+body.studio #app #rightDock #colorBoxBody .palette-preview>div{display:flex;min-width:0;align-items:center;border-bottom:1px solid var(--a-border)}
+body.studio #app #rightDock #colorBoxBody .palette-preview button{min-width:0;flex:0 1 36px;display:block;background:none;border:none;box-shadow:none;min-height:42px;padding:4px;border-radius:0;font-size:12px}
+body.studio #app #rightDock #colorBoxBody .palette-preview button:first-child{flex:1 1 66px;text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.studio #app #rightDock #colorBoxBody .palette-preview button[aria-pressed=true]{box-shadow:inset 0 -2px var(--a-focus);color:var(--a-focus);font-weight:650}
+body.studio #app #rightDock #colorBoxBody .palette-preview button:not(:first-child)::before{content:'';display:block;aspect-ratio:1;background:var(--ink);outline:1px solid #8886;border-radius:3px}
+body.studio #app #rightDock #colorBoxBody .color-manage-grid{grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr))}
+body.studio #app #rightDock #colorBoxBody .color-swatch-cell{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+body.studio #app #rightDock #colorBoxBody .color-swatch-cell .color-swatch-move{min-width:0;padding:0}
+body.studio #app #rightDock #colorBoxBody .color-swatch-cell .c04-color-tags{grid-column:1/-1;width:100%;min-width:0}
+body.studio #app #rightDock #colorBoxBody #colorPaletteList .color-add-button:not(:only-child){padding:0;min-width:0;font-size:18px}
+body.studio #app #quickColor .quick-bar .save-current-color+button{margin-left:0}
+body.studio #app #quickColor .quick-save-message{font-size:12px;display:block;text-wrap:pretty;overflow-wrap:anywhere}

@@ -7,7 +7,7 @@ import {installLayerRows,layerListing,type RowHost} from './rows';
 import {byId,layerTagNames,LayerListState} from './listState';
 
 type PanelHost=RowHost&{
-  openBatchTransform:()=>void;
+  openBatchTransform:(mode?:'group'|'align'|'spread')=>void;
   createLayerFromPixels:(mode:'duplicate'|'copy'|'merge',ids:ReadonlySet<LayerId>)=>Promise<void>;
 };
 type Listing=ReturnType<typeof layerListing>;
@@ -56,10 +56,16 @@ function bindCommands(host:PanelHost,state:LayerListState){
     state.limitTo(listedBatch());
     renderLayers();
   };
-  byId('layerBatchActions').prepend(limitBatch,batchTransform);
-  batchTransform.onclick=host.openBatchTransform;
+  const batchAlign=document.createElement('button'),batchSpread=document.createElement('button');
+  batchAlign.type=batchSpread.type='button';batchAlign.id='batchAlign';batchSpread.id='batchSpread';
+  batchAlign.textContent='整列';batchSpread.textContent='均等配置';
+  byId('layerBatchActions').prepend(limitBatch,batchAlign,batchSpread,batchTransform);
+  batchTransform.onclick=()=>host.openBatchTransform();
+  batchAlign.onclick=()=>host.openBatchTransform('align');
+  batchSpread.onclick=()=>host.openBatchTransform('spread');
   byId<HTMLButtonElement>('layerBatchToggle').onclick=()=>{
     state.toggleBatch();
+    byId('layerBatchActions').scrollLeft=0;
     if(state.batchMode)byId('layerActionsMenu').dispatchEvent(new Event('illustro:close-layer-settings'));
     renderLayers();
   };
@@ -133,7 +139,10 @@ function updateControls(host:PanelHost,state:LayerListState,view:Listing,visible
   byId('layerBatchActions').hidden=!state.batchMode;
   byId('layerBatchCount').textContent=layerBatchIds.size+'枚を選択';
   const moveBatchButton=document.getElementById('batchTransform') as HTMLButtonElement|null;
+  byId('batchAlign').hidden=layerBatchIds.size<2;
+  byId('batchSpread').hidden=layerBatchIds.size<3;
   if(moveBatchButton){
+    moveBatchButton.hidden=layerBatchIds.size<2;
     moveBatchButton.disabled=layerBatchIds.size<2;
     moveBatchButton.textContent=layerBatchIds.size+'枚を移動・変形';
   }
@@ -144,7 +153,7 @@ function updateControls(host:PanelHost,state:LayerListState,view:Listing,visible
   clipControl.disabled=!documentReady||root.isLayerLocked(selectedLayer.id)||(!selectedLayer.clipSourceId&&!root.availableClippingSource(selectedLayer.id));
   byId('layerClippingStatus').textContent=clip?'クリップ元 '+clip.name:selectedLayer.clipSourceId?'クリッピング元が見つかりません。':'';
   const alphaLock=byId<HTMLButtonElement>('layerAlphaLock');
-  alphaLock.disabled=!hasLayer||selectedLayer.baseColor==='white';
+  alphaLock.disabled=!hasLayer||selectedLayer.baseColor==='white'||state.batchMode;
   alphaLock.textContent=selectedLayer.alphaLocked?'不透明度ロックを解除':'不透明度をロック';
   alphaLock.setAttribute('aria-pressed',String(!!selectedLayer.alphaLocked));
   const fullLock=byId<HTMLButtonElement>('layerFullLock');

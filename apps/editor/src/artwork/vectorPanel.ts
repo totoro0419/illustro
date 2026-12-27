@@ -1,3 +1,4 @@
+import {visualChoices} from './visualChoices';
 import {toolDetails} from '../ui/toolDetails';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import '../ui/appDialogs';
@@ -28,6 +29,12 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
     ['solid','実線'],['dashed','破線'],['dotted','点線'],['pressure','筆圧で太さを変える']
   ] as const);
   lineStyle.value='pressure';
+  const styles=visualChoices(lineStyle,'線の見た目',(style,control)=>{
+    const dash=style==='dashed'?'8 6':style==='dotted'?'0.2 7':'none';
+    control.innerHTML='<svg aria-hidden="true" viewBox="0 0 56 24">'+(style==='pressure'
+      ?'<path fill="currentColor" d="M2 12Q28 4 54 12Q28 20 2 12"/>'
+      :'<path d="M3 12H53" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="'+dash+'"/>')+'</svg>';
+  },{pressure:'筆圧'});
   const pointIndex=numberField(coordinates,'編集する点の番号',1,1,4096);
   const pointWidth=numberField(coordinates,'この点の線幅（全体の線幅に対する%）',100,0,100,1);
   const pointX=numberField(coordinates,'点の X',0,-8192,16384,.1),pointY=numberField(coordinates,'点の Y',0,-8192,16384,.1);
@@ -44,6 +51,13 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
   const combination=selectField(coordinates,'形の組み合わせ方',[
     ['union','重ね合わせる'],['intersection','重なる部分だけ'],['difference','重なる部分を引く'],['xor','重ならない部分だけ']
   ] as const);
+  const outcomes=visualChoices(combination,'形の組み合わせ方',(mode,item)=>{
+    const a='M24 4a13 13 0 1 0 0 20A13 13 0 0 1 24 4Z';
+    const b='M24 4a13 13 0 1 1 0 20A13 13 0 0 0 24 4Z';
+    const overlap='M24 4a13 13 0 0 0 0 20A13 13 0 0 0 24 4Z';
+    const face=mode==='difference'?a:mode==='intersection'?overlap:mode==='xor'?a+b:a+b+overlap;
+    item.innerHTML='<svg aria-hidden="true" viewBox="0 0 48 28"><path d="'+face+'" fill="currentColor"/><g fill="none" stroke="currentColor"><circle cx="15.69" cy="14" r="13"/><circle cx="32.31" cy="14" r="13"/></g></svg>';
+  },{union:'合体',intersection:'共通',difference:'引く',xor:'重なり除外'});
   let path:EditablePath|null=null,editing:LayerId|undefined,previewId=0,pointDrawing:BrushSurface|null=null;
   let sourceEdit:{operands:NonNullable<EditablePath['booleanOperands']>;side:'a'|'b'}|null=null;
   let combinedSourceIds:readonly LayerId[]|null=null;
@@ -71,7 +85,7 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
     clearErasePreview();
     path=next;editing=id;combinedSourceIds=null;hideOperands.parentElement!.hidden=true;
     color.value=next.stroke;filled.checked=!!next.fill;fill.parentElement!.hidden=!filled.checked&&!next.fillRuns;if(next.fill)fill.value=next.fill;
-    closed.checked=next.closed;thickness.value=String(next.width);lineStyle.value=next.lineStyle??'solid';
+    closed.checked=next.closed;thickness.value=String(next.width);lineStyle.value=next.lineStyle??'solid';styles.sync();
     const options=api.context()?.paths.filter(p=>p.id!==editing)??[];
     secondary.replaceChildren(...options.map(p=>new Option(p.name,p.id)));
     syncPoint();void refresh();
@@ -309,7 +323,7 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
       const current=draft(),index=pointNumber(),point=current.points[index];
       if(!point||current.shape==='rectangle'||current.shape==='ellipse'||!pointWidth.validity.valid)
         throw Error('線の点を選び、線幅を0〜100%で指定してください。');
-      lineStyle.value='pressure';
+      lineStyle.value='pressure';styles.sync();
       changePoint(index,{...point,pressure:pointWidth.valueAsNumber/100});
     },status),
     button('選んだ点の幅を絵の上で調整',()=>{
@@ -407,6 +421,7 @@ export function installVectorPanel(host:HTMLElement,api:ArtworkActions){
     button('交点まで消す',()=>startErasePreview('intersection'),status),
   );
   const shapeTools=toolGroup('形を組み合わせる');
+  shapeTools.append(outcomes.row);
   shapeTools.append(
     button('演算前の形を直す',()=>{
       const current=draft(),operands=current.booleanOperands;

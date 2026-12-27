@@ -2,7 +2,8 @@ import {installPresetMark} from './brushGallery';
 import {strokeSample} from './strokeSample';
 import {installBrushRows} from './brushRows';
 import {CanonicalBuilder,cpuReference,type FoundationPreset} from '@illustro/brush-rt';
-import {groups} from '../brushCatalog';
+import {groups,studioCategory} from '../brushCatalog';
+import {taperChoices,tipEditor} from './brushVisuals';
 import {wetPresets} from '../wet/presets';
 import {icon} from './icons';
 import {installWorkspaceDetails} from './workspaceDetails';
@@ -81,33 +82,51 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     const key=title==='基本'?'basic':title==='一覧'?'all':title==='自作'?'user':'cat:'+title;
     if(key!=='user'&&key!=='all')filter.add(new Option(title,key));
     const tab=document.createElement('button');tab.type='button';tab.dataset.group=key;tab.textContent=title;
-    tab.onclick=()=>chooseGroup(key);
-    if(key==='basic')filters.prepend(tab);else bar.append(tab);
+    if(key==='basic'||key==='all'){
+      tab.onclick=()=>chooseGroup(key);
+      filters.insertBefore(tab,filters.querySelector('[data-group="recent"]'));
+    }else{
+      tab.dataset.category=title;
+      tab.onclick=()=>{
+        if(filter.value!=='all'||query.value)chooseGroup('all');
+        const node=[...catalog.querySelectorAll<HTMLElement>('.brush-heading')].find(h=>h.dataset.category===title);
+        if(node){
+          catalog.scrollTop+=node.getBoundingClientRect().top-catalog.getBoundingClientRect().top;
+          for(const b of bar.querySelectorAll('button'))b.ariaPressed=String(b===tab);
+        }else if(key==='user')chooseGroup('user');
+      };
+      bar.append(tab);
+    }
   }
   try{filter.value=localStorage.getItem(groupKey)??'basic';}catch{filter.value='basic';}
   if(!filter.value)filter.value='basic';
   const toolOnly=new Option('使用中の道具','tool');toolOnly.hidden=true;filter.add(toolOnly);
   let last=filter.value,storedGroup=last;
+  bar.role='group';bar.ariaLabel='ブラシ一覧の分類へ移動';
   const category=document.createElement('button');category.type='button';category.textContent='分類';
   bar.id='brushCategories';category.setAttribute('aria-controls',bar.id);category.ariaExpanded='false';
+  bar.addEventListener('wheel',event=>{
+    if(event.ctrlKey||event.shiftKey||Math.abs(event.deltaX)>=Math.abs(event.deltaY))return;
+    const before=bar.scrollLeft;
+    bar.scrollLeft+=event.deltaY*(event.deltaMode===WheelEvent.DOM_DELTA_LINE?16:1);
+    if(before!==bar.scrollLeft)event.preventDefault();
+  },{passive:false});
   function categories(open:boolean){
-    bar.hidden=!open;category.ariaExpanded=String(open);
-    if(open)bar.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+    bar.hidden=!open;category.ariaExpanded=String(open);category.ariaPressed=String(open);
+    if(open)bar.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   category.onclick=()=>{if(search?.open)closeSearch();categories(!!bar.hidden);};
   filters.append(category);catalog.before(bar);bar.hidden=true;
   const query=get('brushSearch') as HTMLInputElement;
   let prior='',lastQuery='';
   function chooseGroup(value:string){
-    const fromCategories=!bar.hidden;
     const previous=prior;
-    categories(false);
+    categories(value==='all');
     if(search)search.open=false;
     query.value='';prior='';
     const repeat=filter.value===value;
     filter.value=value;filter.dispatchEvent(new Event('change',{bubbles:true}));
     if(!previous&&repeat)catalog.scrollTop=0;
-    if(fromCategories)category.focus({preventScroll:true});
   }
   function closeSearch(){
     if(search)search.open=false;
@@ -164,13 +183,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     b.onclick=()=>{strands.stepUp(sign);setStrands();};bundle.append(b);}
   const studio=document.createElement('div');studio.className='studioModes';
   const choices=document.createElement('select');choices.ariaLabel='先端の切り替え';
-  const taper=document.createElement('select');taper.ariaLabel='入り抜きの形';
-  for(const name of ['カスタム','自然','鋭い','丸い','長い','筆風'])taper.add(new Option(name));
-  taper.onchange=()=>{
-    const i=taper.selectedIndex;
-    if(!i)return;
-    apply(p=>{p.forceFade={enabled:true,scope:'brush',start:i===4?.46:i===5?.28:.15,end:i===4?.46:.22,minimum:i===3?.22:.025,curve:[[0,0],[.5,[.5,.5,.19,.84,.44,.7][i]!],[1,1]]};});
-  };
+  const taper=taperChoices(apply);
   const velocity=document.createElement('label');velocity.textContent='指・マウスの速度で強弱';
   const check=document.createElement('input');check.type='checkbox';velocity.prepend(check);
   try{check.checked=localStorage.getItem('illustro.speed-pressure')==='1';}catch{}
@@ -223,21 +236,11 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       title.textContent=name;d.append(title,...nodes);return d;
     };
     const body=(d:HTMLDetailsElement)=>d.querySelector<HTMLElement>('.brush-editor-section-body')!;
-    body(fade).prepend(taper);body(tip).append(studio);
+    body(fade).prepend(taper.bar);body(tip).append(studio);
     const spacing=get('brushSpacing').closest('label')!;
     const fine=wrap('精密設定',spacing);
-    const axis=document.createElement('canvas');axis.width=168;axis.height=104;
-    axis.style.cssText='display:block;width:84px;height:52px;margin:auto;pointer-events:none';
-    axis.ariaLabel='先端の角度と縦横比';body(tip).prepend(axis);
-    const drawAxis=()=>{
-      if(!current||details.detail.hidden||!axis.clientWidth)return;
-      const ctx=axis.getContext('2d')!,{angle,aspect}=current.tip;
-      ctx.clearRect(0,0,168,104);ctx.save();ctx.translate(84,52);ctx.rotate(angle);
-      ctx.fillStyle='#d9dfeb';ctx.beginPath();ctx.ellipse(0,0,40,Math.max(1,40*aspect),0,0,2*Math.PI);ctx.fill();
-      ctx.strokeStyle='#355aca';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-47,0);ctx.lineTo(47,0);ctx.stroke();
-      ctx.beginPath();ctx.arc(43,0,5,0,2*Math.PI);ctx.fillStyle='#355aca';ctx.fill();ctx.restore();
-    };
-    new ResizeObserver(drawAxis).observe(axis);
+    const axis=tipEditor(get('brushTipShape') as HTMLSelectElement,apply);
+    body(tip).prepend(axis.editor);
     body(tip).append(fine);
     const files=wrap('先端素材',get('brushTipFile').closest('label')!);
     body(tip).append(files,studio);
@@ -245,7 +248,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     first.querySelector('summary')!.textContent='基本';
     first.append(stabilize);
     advanced.replaceChildren();advanced.hidden=true;
-    const groups=[first,wrap('筆圧と入り抜き',body(curve),body(fade),jump),wrap('先端',body(tip)),wrap('質感と散布',body(paper),body(scatter)),wrap('動き',body(dynamics)),mode];
+    const groups=[first,wrap('筆圧と入り抜き',body(fade),wrap('筆圧を細かく調整',body(curve)),jump),wrap('先端',body(tip)),wrap('質感と散布',body(paper),body(scatter)),wrap('動き',body(dynamics)),mode];
     settings.replaceChildren(...groups);
     const positions=new Map<string,number>();
     for(const [i,d] of groups.entries()){
@@ -285,7 +288,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     new MutationObserver(()=>{if(details.detail.hidden)sample.reset();else reset();}).observe(details.detail,{attributes:true,attributeFilter:['hidden']});
     onPreview=p=>{
       const switched=current?.id!==p.id;current=p;
-      if(switched){reset();taper.selectedIndex=0;groups[positions.get(p.id)??0]!.open=true;}
+      if(switched){reset();groups[positions.get(p.id)??0]!.open=true;}
       reflectMode(p);
       const precise=p.renderer==='sweep'||p.studio?.mode==='ribbon';
       const row=get('brushSpacing').closest('.workspace-range')??spacing;
@@ -293,7 +296,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
         if(precise)fine.append(row);else fine.before(row);
       }
       fine.hidden=!precise;files.hidden=p.renderer==='sweep';
-      if(groups[2]!.open)drawAxis();
+      taper.reflect(p.forceFade);axis.reflect(p);
       texture.classList.toggle('textureOff',p.texture.paper.strength===0);
       sample.update();
     };
@@ -303,7 +306,6 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   browse.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">'+[3,13].flatMap(x=>[3,13].map(y=>'<rect x="'+x+'" y="'+y+'" width="8" height="8" rx="1.6"/>')).join('')+'</svg>';
   const gridIcon=browse.innerHTML;
   browse.onclick=()=>{
-    if(!bar.hidden)categories(false);
     const y=catalog.getBoundingClientRect().top;
     const top=[...catalog.querySelectorAll<HTMLElement>('[data-brush-id]')].find(node=>node.getBoundingClientRect().bottom>y);
     const grid=catalog.classList.toggle('asGrid');browse.ariaPressed=String(grid);
@@ -349,9 +351,9 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     const top=searchChanged||changed?(query.value?0:positions.get(group)??0):undefined;
     lastQuery=query.value;
     if(changed||!category.title){
-      category.textContent=group==='all'?'全体':group.startsWith('cat:')?group.slice(4):group==='user'?'自作':'分類';
+      category.textContent='分類';
+      if(!query.value)categories(group==='all');
       category.title=category.textContent;
-      category.ariaPressed=String(group==='all'||group==='user'||group.startsWith('cat:'));
       for(const b of bar.querySelectorAll<HTMLButtonElement>('button'))b.ariaPressed=String(b.dataset.group===group);
       for(const b of filters.querySelectorAll<HTMLButtonElement>('[data-group]'))b.ariaPressed=String(b.dataset.group===group);
       last=group;
@@ -362,7 +364,20 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     const name=active?.name??'ブラシ';
     if(details.label.textContent!==name)details.label.textContent=name;
     updateMark(active?.id);
-    rows(matches,active,group,query.value,isUser);
+    if(group==='all'&&!query.value){
+      const categoryOf=(p:FoundationPreset)=>isUser(p.id)?'自作':studioCategory(p);
+      const ordered=new Map([...groups,'自作'].map(name=>[name,[] as FoundationPreset[]]));
+      for(const p of matches){
+        const name=categoryOf(p);
+        if(!ordered.has(name))ordered.set(name,[]);
+        ordered.get(name)!.push(p);
+      }
+      for(const b of bar.querySelectorAll('button'))b.hidden=b.dataset.group!=='user'&&!ordered.get(b.dataset.category!)?.length;
+      rows([...ordered.values()].flat(),active,group,query.value,isUser,categoryOf);
+    }else{
+      for(const b of bar.querySelectorAll('button'))b.hidden=false;
+      rows(matches,active,group,query.value,isUser);
+    }
     if(top!==undefined)catalog.scrollTop=top;
   }
   function preview(p:FoundationPreset){onPreview(p);}

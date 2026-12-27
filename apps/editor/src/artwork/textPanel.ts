@@ -4,7 +4,7 @@ import {disclosure} from '../ui/progressive';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {appConfirm} from '../ui/appDialogs';
 import {mapArtworkPoint,inverseArtworkAffine,validateEditableArtwork,type EditableText,type LayerId,type TextStyleRange} from '@illustro/core';
-import {fontAssets,fontFamily,fontOutlineCapability,importFont,outlineText} from './fonts';
+import {ensureFont,fontAssets,fontFamily,fontOutlineCapability,importFont,outlineText} from './fonts';
 import {runArtwork} from './run';
 import {layoutEditableText} from './textLayout';
 import {applyTextSelectionStyle,layoutStyledText,rebaseTextStyles,textCanvasFont,type TextStylePatch} from './textStyles';
@@ -62,8 +62,62 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
   let styleRanges:TextStyleRange[]=[],previousText='';
   const compatibility=document.createElement('output');compatibility.setAttribute('role','status');
 
+  // The text itself is the specimen. Only fetch imported faces as their rows come into view.
+  const fonts=document.createElement('div');fonts.className='art-fonts';fonts.role='group';fonts.ariaLabel='書体';
+  const visibleFaces=new IntersectionObserver(entries=>{
+    for(const entry of entries)if(entry.isIntersecting&&fonts.contains(entry.target)){
+      const row=entry.target as HTMLButtonElement;
+      visibleFaces.unobserve(row);
+      const id=row.dataset.fontAsset!;
+      void ensureFont(id).then(()=>{
+        if(fonts.contains(row))row.querySelector('span')!.style.fontFamily='"'+fontFamily(id)+'"';
+      },()=>{row.querySelector('span')!.textContent='読み込み不可';row.disabled=true;});
+    }
+  });
+  let lastSample='';
+  function syncSpecimens(){
+    const sample=Array.from(text.value.trim().slice(0,128)).slice(0,32).join('')||'あいう Aa 12';
+    for(const row of fonts.querySelectorAll('button')){
+      row.ariaPressed=String(fontId?row.dataset.fontAsset===fontId:row.dataset.systemFont===systemFont.value);
+      if(lastSample!==sample&&!row.disabled)row.querySelector('span')!.textContent=sample;
+    }
+    lastSample=sample;
+  }
+  function populateFonts(){
+    visibleFaces.disconnect();fonts.replaceChildren();lastSample='';
+    for(const source of [systemFont,family])for(const option of source.options){
+      if(!option.value)continue;
+      const row=document.createElement('button');row.type='button';
+      row.title=row.ariaLabel=option.label;
+      const sample=document.createElement('span'),caption=document.createElement('small');
+      caption.textContent=option.label;row.append(sample,caption);
+      if(source===systemFont){
+        row.dataset.systemFont=option.value;sample.style.fontFamily=option.value;
+      }else{row.dataset.fontAsset=option.value;visibleFaces.observe(row);}
+      row.onclick=()=>{
+        if(row.ariaPressed==='true')return;
+        if(source===systemFont)systemFont.value=option.value;
+        family.value=source===family?option.value:'';
+        family.dispatchEvent(new Event('change',{bubbles:true}));syncSpecimens();
+      };
+      fonts.append(row);
+    }
+    syncSpecimens();
+  }
+  function syncPartial(){
+    const selected=text.selectionStart!==text.selectionEnd&&!composing;
+    partial.hidden=!selected;
+    if(!selected)partial.open=false;
+  }
+  text.addEventListener('select',syncPartial);
+  text.addEventListener('selectionchange',syncPartial);
+  text.addEventListener('pointerup',syncPartial);
+  text.addEventListener('keyup',syncPartial);
+  partial.hidden=true;
+  let fontRequest=0;
   async function refreshFonts(){
-    const assets=await fontAssets();
+    const request=++fontRequest;
+    const assets=await fontAssets();if(request!==fontRequest)return;
     const partialChoice=partialFamily.value;
     partialFamily.replaceChildren(new Option('ゴシック','sans-serif'),new Option('明朝','serif'),new Option('等幅','monospace'),
       ...assets.map(asset=>new Option(asset.name,'asset:'+asset.id)));
@@ -73,7 +127,7 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
       family.add(new Option('不足しているフォント',fontId));
       status.textContent='元のフォントがこの端末にありません。保存済みの外観を保持しています。編集を適用する前にフォントを選び直してください。';
     }
-    family.value=fontId;
+    family.value=fontId;populateFonts();
     systemFont.disabled=!!fontId;embed.disabled=!fontId&&!styleRanges.some(range=>range.fontAsset);
     const ids=new Set(assets.map(asset=>asset.id));
     const layers=api.context()?.missingFontCandidates.filter(layer=>!ids.has(layer.assetId))??[];
@@ -128,11 +182,13 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
   }
   // Group rapid keystrokes into one preview per animation frame.
   function schedulePreview(){
+    syncPartial();
     previewRequest++;
     if(previewScheduled)return;
     previewScheduled=true;
     requestAnimationFrame(()=>{
       previewScheduled=false;
+      if(!composing)syncSpecimens();
       void refresh();
     });
   }
@@ -152,7 +208,7 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
     color.value=context.color;direction.value='horizontal';align.value='left';
     size.value='48';spacing.value='0';lineHeight.value='1.25';boxWidth.value='0';boxHeight.value='0';systemFont.value='sans-serif';
     compatibility.textContent='';previewRequest++;preview.hidden=true;originalPreview.hidden=true;previewCaption.textContent='';
-    status.textContent='';
+    status.textContent='';syncPartial();syncSpecimens();
   }
   function selectedText(){
     const layer=api.context()?.selected;
@@ -170,13 +226,14 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
     combineDigits.checked=content.combineDigits===true;
     color.value=content.color;fontId=content.fontAsset??'';embed.checked=content.embedFont===true;
     if(!fontId)systemFont.value=content.family;
+    syncPartial();syncSpecimens();
   }
   family.onchange=()=>{
     fontId=family.value;systemFont.disabled=!!fontId;embed.disabled=!fontId&&!styleRanges.some(range=>range.fontAsset);embed.checked=false;
     schedulePreview();void inspectFont().catch(error=>{compatibility.textContent=error instanceof Error?error.message:String(error);});
   };
   controls.addEventListener('change',schedulePreview);
-  text.addEventListener('compositionstart',()=>{composing=true;previewRequest++;});
+  text.addEventListener('compositionstart',()=>{composing=true;syncPartial();previewRequest++;});
   text.addEventListener('compositionend',()=>{composing=false;schedulePreview();});
   text.oninput=()=>{
     const next=text.value.replace(/\r\n?/g,'\n');
@@ -297,7 +354,7 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
   };
   panel.append(title,controls,compatibility,actions,file,overflowWarning,originalPreview,preview,previewCaption,missing,status);host.append(panel);
   const [create,edit,place,load,apply,cancel]=Array.from(actions.children) as HTMLElement[];
-  const more=toolDetails(panel,'文字の詳細',layout!,partial,load!,embed.parentElement!,actions);
+  const more=toolDetails(panel,'文字の詳細',layout!,load!,embed.parentElement!,actions);
   more.body.addEventListener('change',schedulePreview);
   create!.textContent='新規';edit!.textContent='再編集';place!.textContent='配置';
   cancel!.textContent='破棄';
@@ -326,6 +383,9 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
   panel.append(footer);
   more.bar.prepend(create!,edit!);
   controls.classList.add('text-basic');
-  controls.prepend(text.parentElement!,family.parentElement!,systemFont.parentElement!,size.parentElement!,color.parentElement!);
+  family.parentElement!.hidden=systemFont.parentElement!.hidden=true;
+  family.dataset.workspaceNative=systemFont.dataset.workspaceNative='';
+  controls.prepend(text.parentElement!,partial,fonts,size.parentElement!,color.parentElement!);
+  populateFonts();
   controls.append(place!);
 }

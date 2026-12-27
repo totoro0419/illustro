@@ -123,6 +123,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     document.querySelector('[data-command=straight]')?.setAttribute('aria-pressed',String(active==='straight'));
     for(const el of presets.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.rulerPreset===active));
     center.disabled=!g;more.opener.disabled=!g;attraction.hidden=details.hidden=fields.hidden=palette.hidden=!g;
+    panel.dispatchEvent(new Event('preset-target'));
     if(!g)return;
     if(active)presets.after(attraction);else advanced.prepend(attraction);
     for(const el of palette.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.color===(g.color??'#359ace')));
@@ -161,5 +162,11 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
   const attraction=strength.parentElement!;
   presets.after(attraction);strength.onchange=()=>!advanced.contains(strength)&&advanced.dispatchEvent(new Event('change'));
   refresh();
-  return {refresh,straightActive:()=>{const g=current();return !!g?.enabled&&family(g.kind)==='straight';},toggleStraight:()=>current()?.enabled&&family(current()!.kind)==='straight'?power.click():void activate('straight',false).catch(e=>output.textContent=String(e))};
+  async function useGuide(guide:ArtworkGuide){
+    // Reusing the same saved ruler should not exhaust the document's guide slots.
+    const locked=store.read().some(g=>g.id===guide.id&&g.locked);
+    await save({...guide,id:locked?crypto.randomUUID():guide.id,enabled:true});
+    document.dispatchEvent(new Event('illustro:ruler-canvas'));
+  }
+  return {refresh,useGuide,straightActive:()=>{const g=current();return !!g?.enabled&&family(g.kind)==='straight';},toggleStraight:()=>current()?.enabled&&family(current()!.kind)==='straight'?power.click():void activate('straight',false).catch(e=>output.textContent=String(e))};
 }

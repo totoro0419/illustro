@@ -1,0 +1,112 @@
+/* Choices share one row. The canvas and the phone's seven fixed buttons keep their space. */
+body.studio #app #studioSelection .selection-shortcuts,
+body.studio #app #studioSelection .combine-shortcuts,
+body.studio #app #studioContext #fillChoices { display:flex;align-items:center;flex:none;gap:1px }
+body.studio #app #studioSelection .combine-shortcuts {border-inline-start:1px solid var(--a-border)}
+body.studio #app #studioSelection .combine-shortcuts button,
+body.studio #app #studioSelection .selection-shortcuts button,
+body.studio #app #studioSelection #selectionMethod,
+body.studio #app #studioContext #fillChoices button,
+body.studio #app #studioContext :is(#fillSettings,[data-command=repair]){
+ display:flex;flex:0 0 auto;min-width:44px;width:auto;gap:5px;white-space:nowrap;align-items:center;
+ justify-content:center;min-height:44px;padding:3px 9px;line-height:1.15;font-size:12px;border:0;
+}
+body.studio #app #studioSelection #transformSettings{flex:0 0 44px}
+body.studio #app #studioSelection #transformSettings span{display:none!important}
+body.studio #app #studioSelection #transformQuick button{display:flex;align-items:center;gap:5px}
+body.studio #app #studioSelection #transformQuick svg{width:24px;height:22px}
+body.studio #app #studioSelection .selection-shortcuts button[aria-pressed=true],
+body.studio #app #studioSelection .combine-shortcuts button[aria-pressed=true],
+body.studio #app #studioContext #fillChoices button[aria-pressed=true]{
+ color:var(--a-text);font-weight:650;background:var(--aurora-tab);border-radius:0
+}
+body.studio #app #studioSelection:not([hidden]){overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none}
+body.studio #app #studioSelection [data-command=clear]{position:sticky;right:0;background:var(--a-surface);z-index:2}
+body.studio #app #studioSelection .selection-track:not([hidden]){flex-shrink:0}
+body.studio #app #studioContext #fillChoices svg{width:23px;height:23px}
+body.studio #app #studioContext #fillChoices{margin-inline-end:4px;border-inline-end:1px solid var(--a-border)}
+body.studio #app #studioContext #fillSettings span{display:none}
+body.studio #app #studioContext:has(#fillChoices){max-width:100%;flex:0 1 auto;overflow-x:auto;scrollbar-width:none}
+body.studio #app #studioContext:has(#fillChoices) [data-command=commitFill]{order:-2}
+body.studio #app #studioContext:has(#fillChoices) [data-command=cancelFill]{order:-1}
+@media(max-width:1100px),(max-height:500px){
+ body.studio #app #studioSelection .selection-shortcuts button,body.studio #app #studioSelection #selectionMethod,
+ body.studio #app #studioSelection .combine-shortcuts button,body.studio #app #studioContext #fillChoices button,
+ body.studio #app #studioContext [data-command=repair],body.studio #app #studioSelection #transformQuick button{
+   flex-direction:column;min-width:44px;min-height:46px;gap:2px;padding:2px 5px;font-size:10px;
+ }
+ body.studio #app #studioContext #fillChoices button span,body.studio #app #studioContext [data-command=repair] span{font-size:10px}
+ body.studio #app #studioSelection #transformQuick button{min-width:65px;font-size:11px}
+ body.studio #app #studioSelection:not([hidden]){justify-content:flex-start}
+ body.studio #app #studioSelection [data-command=clear]{margin-left:auto}
+ body.studio #app #studioSelection .combine-shortcuts {display:none}
+}
+@media(max-width:679px),(max-height:500px){
+ body.studio #app #studioSelection:not([hidden]){justify-content:safe center;padding-inline:0}
+ body.studio #app #studioSelection [data-command=clear]{margin-left:0}
+ body.studio #app #studioSelection #quickSelectAll{flex-basis:53px}
+ body.studio #app #studioSelection [data-command=clear]{flex-basis:44px}
+ body.studio #app #studioContext:has(#fillChoices){padding-inline:0;gap:0}
+ body.studio #app #studioContext #fillSettings{padding:0 5px}
+}
+
+/* Keep the filter gallery inside the dock. Opening a sample uses the same
+   column on tablet, leaving the picture available for comparison. */
+body.studio #app #rightDock #effectsBoxBody .effect-sections:not([hidden]){
+ display:flex;align-items:center;margin-bottom:4px;gap:2px;border-bottom:1px solid var(--a-border)
+}
+body.studio #app #rightDock #effectsBoxBody .effect-sections button{
+ flex:1 1 auto;min-height:44px;padding:0 3px;background:none;border:0;font-size:12px;white-space:nowrap
+}
+body.studio #app #rightDock #effectsBoxBody .effect-library:not([hidden]){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 6px;max-height:min(47dvh,530px);
+ overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;align-content:start;
+}
+body.studio #app #rightDock #effectsBoxBody .effect-library h4{grid-column:1/-1;margin:0;padding:5px 7px;font-weight:500}
+body.studio #app #rightDock #effectsBoxBody .effect-library button{
+ flex-direction:column;gap:3px;min-width:0;min-height:74px;padding:4px 2px;font-size:12px;line-height:1.3;text-align:center;
+}
+body.studio #app #rightDock #effectsBoxBody .effect-library button[aria-pressed=true]::after{display:none}
+body.studio #app #rightDock #effectsBoxBody .effect-library button[aria-pressed=true]{background:var(--aurora-tab)}
+body.studio #app #rightDock #effectsBoxBody .effect-library canvas{width:80px;height:50px;border-radius:2px}
+body.studio #app #rightDock #effectsBoxBody .effect-library.adjustment-samples{max-height:min(28dvh,220px)}
+body.studio #app #rightDock .fx-editor details.fx-fine{width:100%;min-width:0;border-top:1px solid var(--a-border);margin-top:6px}
+body.studio #app #rightDock .fx-editor details.fx-fine summary{padding:12px 0;min-height:44px;font-size:13px}
+body.studio #app #rightDock .raster-effects .c06-clipboard-grid>details[open]{flex:1 0 100%}
+body.studio #app #rightDock .raster-effects .c06-clipboard-grid>details .raster-effect-recipe :is(button[aria-label="効果を前へ"],button[aria-label="効果を後ろへ"]){display:none}
+body.studio #app #rightDock :is(#effectsBoxBody,.fx-editor) [hidden]{display:none!important}
+@media(min-width:1000px) and (min-height:501px) and (max-width:1240px){
+ body.studio #app #rightDock.open.with-workspace-details:has(>.fx-editor:not([hidden])){
+   width:clamp(288px,var(--detail-dock-width,300px),440px)!important;--extra:100%;
+ }
+ body.studio #app #rightDock.open.with-workspace-details:has(>.fx-editor:not([hidden]))>:is(#workspace,.workspace-tabs){display:none!important}
+ body.studio #app #rightDock.open.with-workspace-details>.fx-editor:not([hidden]){width:100%;flex:1 1 100%;border-inline-start:0}
+}
+@media(max-width:679px),(max-height:500px){
+ body.studio #app #rightDock #effectsBoxBody .effect-library:not([hidden]){
+  max-height:clamp(132px,30dvh,320px);grid-template-columns:repeat(auto-fit,minmax(94px,1fr))
+ }
+}
+body.studio #app #rightDock #effectsBoxBody .adjustment-controls> :is(.c06-clipboard-grid,.assist-previews,.box-actions,label:has(input[type=checkbox])),
+body.studio #app #rightDock #effectsBoxBody .adjustment-controls .c06-clipboard-grid label:has(input[type=checkbox]),
+body.studio #app #rightDock .fx-editor .fx-fine{grid-column:1/-1}
+body.studio #app #rightDock #effectsBoxBody .adjustment-controls>.c06-clipboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.studio #app #rightDock #effectsBoxBody .adjustment-controls .assist-previews canvas{max-height:90px;object-fit:contain}
+body.studio #app #rightDock .region-analysis{grid-template-columns:1fr}
+body.studio #app #rightDock :is(.fill-field-group,.tool-options:has(.region-analysis)) [hidden]{display:none!important}
+body.studio #selectionOther .compact-modes{display:none;grid-column:1/-1}
+@media(max-width:1100px),(max-height:500px){
+ body.studio #selectionOther .compact-modes{display:grid;grid-template-columns:repeat(5,1fr);border-bottom:1px solid var(--a-border)}
+ body.studio #selectionOther .compact-modes button{display:flex;align-items:center;justify-content:center;min-width:41px;min-height:44px;padding:2px;font-size:0}
+ body.studio #selectionOther .compact-modes button span{display:none}
+ body.studio #selectionOther .compact-modes button[aria-pressed=true]{background:var(--aurora-tab)}
+}
+body.studio #app #rightDock #effectsBoxBody .raster-effects{position:relative}
+body.studio #app #rightDock #effectsBoxBody .raster-effects>.fx-idle:not(:has(>details[open])){
+ float:inline-end;min-width:0;width:44px;max-width:44px;height:44px;margin:0;padding:0
+}
+body.studio #app #rightDock #effectsBoxBody .raster-effects>.fx-idle>details:not([open])>summary{
+ width:44px;min-height:44px;display:grid;place-items:center;list-style:none
+}
+body.studio #app #rightDock .raster-effects summary[aria-label="フィルターの設定"]{cursor:pointer}
+body.studio #app #rightDock .raster-effects .fx-fine button{min-height:44px;width:100%;text-align:left}

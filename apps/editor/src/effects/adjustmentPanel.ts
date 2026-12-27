@@ -2,6 +2,7 @@ import {editSession} from '../ui/editSession';
 
 import {ADJUSTMENT_KINDS,type LayerAdjustment,type LayerBlend} from '@illustro/core';
 import {button,labelledField,numberField,paintPreview,selectField} from '../artwork/tools';
+import {observeSamples} from './effectLibrary';
 import {applyRasterEffects} from './rasterFilters';
 import {newEffect,readEffectSteps,toneEffects,type EffectStep} from './rasterSettings';
 import {installToneCurvePanel} from './toneCurvePanel';
@@ -23,11 +24,14 @@ export function buildAdjustment(step:EffectStep):LayerAdjustment{
     ...(step.curve?{curve:step.curve}:{})};
 }
 
-export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Promise<Session>){
+export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Promise<Session>,canEdit:()=>boolean){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';
   const title=document.createElement('summary');title.textContent='色の調整レイヤー';
-  const fields=document.createElement('div');fields.className='c06-clipboard-grid';fields.hidden=true;
+  const fields=document.createElement('div');fields.className='c06-clipboard-grid adjustment-controls';fields.hidden=true;
   const kind=selectField(fields,'調整の種類',ADJUSTMENT_KINDS.map(id=>[id,toneEffects[id].label] as const));
+  kind.parentElement!.hidden=true;
+  const choices=document.createElement('div');choices.className='effect-library adjustment-samples';
+  const samples=observeSamples(choices);
   const target=selectField(fields,'作用先',[['below','この層より下の全体'],['clip','直下のクリッピング元の範囲']]);
   const mask=document.createElement('input');mask.type='checkbox';labelledField(fields,'現在の選択に範囲を限定する',mask);
   const strength=numberField(fields,'強さ（%）',100,0,100);
@@ -39,6 +43,19 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     canvas.setAttribute('aria-label',label);caption.textContent=label;figure.append(canvas,caption);comparison.append(figure);
   }
   const status=document.createElement('output');status.setAttribute('role','status');
+  const pickers=ADJUSTMENT_KINDS.map(id=>{
+    const choice=button(toneEffects[id].label,async()=>{
+      if(!session)await start(false,id);
+      else if(step.kind!==id){kind.value=id;kind.dispatchEvent(new Event('change'));}
+    },status);
+    const tile=document.createElement('canvas');tile.ariaHidden='true';tile.width=64;tile.height=40;tile.dataset.kind=id;
+    choice.prepend(tile);choices.append(choice);samples.observe(tile);
+    return choice;
+  });
+  function markChoice(){
+    pickers.forEach((choice,i)=>choice.ariaPressed=String(!!session&&ADJUSTMENT_KINDS[i]===step.kind));
+    actions.hidden=!session;syncEdit();
+  }
   let session:Session|null=null,step=newEffect('brightness'),version=0;
   let timer=0,opening=false;
   const draft=editSession(panel,async()=>{
@@ -48,25 +65,37 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     current.display(null);session=null;fields.hidden=true;invalidate();
     status.textContent='調整を作品に保存しました。';
   },status,()=>discard(),()=>kind.selectedOptions[0]!.text+'の調整',()=>{
-    panel.open=true;fields.scrollIntoView({block:'nearest'});kind.focus();
+    panel.open=true;fields.scrollIntoView({block:'nearest'});strength.focus({preventScroll:true});
   });
-  function discard(){opening=false;session?.display(null);draft.cancel();session=null;fields.hidden=true;invalidate();}
+  function discard(){opening=false;status.textContent='';session?.display(null);draft.cancel();session=null;fields.hidden=true;invalidate();}
   function invalidate(changed=true){
-    version++;comparison.hidden=true;clearTimeout(timer);
+    version++;comparison.hidden=true;clearTimeout(timer);if(!session)markChoice();
     if(session){
       if(changed)draft.mark();initial.hidden=draft.dirty();
       timer=window.setTimeout(()=>{if(session)void compare().catch(error=>{status.textContent=String(error);});},90);
     }
   }
   function render(){
-    parameters.replaceChildren();
+    markChoice();parameters.replaceChildren();
     if(step.kind==='curves'){
       installToneCurvePanel(parameters,step,edited=>{step=edited;invalidate();},status);
       return;
     }
     toneEffects[step.kind as LayerAdjustment['kind']].parameters.forEach((param,index)=>{
-      const field=numberField(parameters,param.label,step.values[index]!,param.min,param.max,param.step);
-      field.oninput=()=>{const values=[...step.values];values[index]=field.valueAsNumber;step={...step,values};invalidate();};
+      function write(n:number){
+        const values=[...step.values];values[index]=n;step={...step,values};invalidate();
+      }
+      if(param.min===0&&param.max===1&&param.step===1){
+        const toggle=document.createElement('input');toggle.type='checkbox';toggle.checked=!!step.values[index];
+        labelledField(parameters,param.label,toggle);toggle.onchange=()=>write(Number(toggle.checked));
+      }else if((step.kind==='levels'&&index===5)||(step.kind==='balance'&&index===0)){
+        const options=step.kind==='levels'?['RGB','赤','緑','青']:['暗部','中間','明部'];
+        const menu=selectField(parameters,step.kind==='levels'?'成分':'調整する部分',options.map((name,i)=>[String(i+param.min),name]));
+        menu.value=String(step.values[index]);menu.onchange=()=>write(Number(menu.value));
+      }else{
+        const field=numberField(parameters,param.label,step.values[index]!,param.min,param.max,param.step);
+        field.oninput=()=>write(field.valueAsNumber);
+      }
     });
   }
   async function start(edit:boolean,initialKind?:LayerAdjustment['kind']){
@@ -80,7 +109,7 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     step=saved?{...newEffect(saved.kind),values:saved.values,...(saved.curve?{curve:saved.curve}:{})}:newEffect(initialKind??'brightness');
     kind.value=step.kind;target.value=opened.clipped?'clip':'below';
     mask.checked=!edit&&opened.selected;mask.disabled=!opened.selected;strength.value=String(opened.strength);
-    fields.hidden=false;render();initial.hidden=!!saved;if(!saved)invalidate(false);
+    mask.parentElement!.hidden=!opened.selected;fields.hidden=false;render();initial.hidden=!!saved;if(!saved)invalidate(false);
     status.textContent=saved?'保存した調整を開きました。':'元の絵を保ったまま、現在のレイヤーの上に調整を追加します。';
   }
   kind.onchange=()=>{step=newEffect(kind.value as LayerAdjustment['kind']);invalidate();render();};
@@ -103,14 +132,17 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   }
   const initial=button('この設定で追加',()=>{draft.mark();return draft.finish();},status);
   actions.append(button('前後を比較',compare,status),initial);
-  panel.addEventListener('toggle',()=>{if(!panel.open&&!draft.dirty())discard();});
+  const editLayer=button('選んだ調整レイヤーを編集',()=>start(true),status);
+  const syncEdit=()=>{editLayer.hidden=!canEdit()||!!session;};
+  panel.addEventListener('toggle',()=>{if(!panel.open&&!draft.dirty())discard();if(panel.open)syncEdit();});
+  document.addEventListener('illustro:panel-jump',()=>{if(panel.open)syncEdit();});
   document.addEventListener('click',event=>{
     if((session||opening)&&!draft.dirty()&&event.target instanceof Element&&!panel.contains(event.target)
        &&event.target.closest('#paint,#erase,#smartFill,#selection,#shapes,#rulers,#transform,#layerPageList button,#home,[data-command],[data-action-id],#handTools button,#sheetClose,#studioDismiss,#effectsBoxBody summary'))discard();
   },true);
   fields.append(actions);
-  panel.append(title,button('調整レイヤーを追加',()=>start(false),status),
-    button('選んだ調整レイヤーを編集',()=>start(true),status),fields,status);host.append(panel);
+  panel.append(title,choices,
+    fields,editLayer,status);host.append(panel);
   strength.oninput=()=>invalidate();
   return {fromEffect:async(value:EffectStep)=>{
     panel.open=true;

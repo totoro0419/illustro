@@ -14,14 +14,14 @@ function sample(){
   return data;
 }
 
-export function effectLibrary(select:HTMLSelectElement,choose:(id:RasterEffect)=>void){
-  let recent:RasterEffect[]=[];
-  try{
-    const ids:unknown=JSON.parse(localStorage.getItem(key)??'[]');
-    if(Array.isArray(ids))recent=ids.filter(id=>typeof id==='string'&&Object.hasOwn(rasterEffects,id)).slice(0,3);
-  }catch{/* Storage may be disabled. */}
-  const list=document.createElement('div'),cache=new Map<string,ImageData>();
-  list.className='effect-library';list.hidden=true;
+// Show visible differences even for controls whose neutral value preserves the picture.
+// These samples never touch the selected layer or a saved recipe.
+const examples:Partial<Record<RasterEffect,number[]>>={
+  brightness:[28,24,0],levels:[55,208,.86,0,255,0],curves:[0,64,24,128,130,192,230],
+  exposure:[1.2,0,1],hue:[95,12,0,0],vibrance:[50,42],balance:[2,-45,24,40,1],temperature:[76,-10]
+};
+const cache=new Map<string,ImageData>();
+export function observeSamples(list:HTMLElement){
   const observer=new IntersectionObserver(entries=>{
     for(const entry of entries){
       if(!entry.isIntersecting||list.hidden||!list.contains(entry.target))continue;
@@ -30,7 +30,8 @@ export function effectLibrary(select:HTMLSelectElement,choose:(id:RasterEffect)=
       try{
         let pixels=cache.get(id);
         if(!pixels){
-          const step=newEffect(id);
+          const original=newEffect(id),values=examples[id];
+          const step=values?{...original,values}:original;
           const data=applyRasterEffects(sample(),w,h,[step],null);
           pixels=new ImageData(new Uint8ClampedArray(data),w,h);cache.set(id,pixels);
         }
@@ -38,12 +39,33 @@ export function effectLibrary(select:HTMLSelectElement,choose:(id:RasterEffect)=
       }catch{canvas.hidden=true;} // Some effects require a user-provided image or LUT.
     }
   });
-  function close(){observer.disconnect();list.hidden=true;}
+  return observer;
+}
+
+export function effectLibrary(select:HTMLSelectElement,choose:(id:RasterEffect)=>void){
+  let recent:RasterEffect[]=[];
+  try{
+    const ids:unknown=JSON.parse(localStorage.getItem(key)??'[]');
+    if(Array.isArray(ids))recent=ids.filter(id=>typeof id==='string'&&Object.hasOwn(rasterEffects,id)).slice(0,3);
+  }catch{/* Storage may be disabled. */}
+  const list=document.createElement('div');
+  list.className='effect-library';list.hidden=true;
+  const observer=observeSamples(list);
+  const jump=document.createElement('div');jump.className='effect-sections';jump.hidden=true;
+  function close(){observer.disconnect();list.hidden=jump.hidden=true;}
   function open(current?:RasterEffect){
-    close();list.replaceChildren();list.hidden=false;
+    close();list.replaceChildren();jump.replaceChildren();list.hidden=jump.hidden=false;
     function section(title:string,ids:RasterEffect[]){
       if(!ids.length)return;
       const label=document.createElement('h4');label.textContent=title;list.append(label);
+      const anchor=document.createElement('button');
+      anchor.type='button';anchor.textContent=title.split('・')[0]!.replace('最近使った効果','最近').replace('色','色・特殊');
+      anchor.ariaLabel=title;
+      anchor.onclick=()=>{
+        list.scrollTop+=label.getBoundingClientRect().top-list.getBoundingClientRect().top;
+        (label.nextElementSibling as HTMLElement)?.focus({preventScroll:true});
+      };
+      jump.append(anchor);
       for(const id of ids){
         const b=document.createElement('button'),canvas=document.createElement('canvas');
         b.type='button';b.ariaPressed=String(current===id);b.onclick=()=>{close();choose(id);};
@@ -60,5 +82,5 @@ export function effectLibrary(select:HTMLSelectElement,choose:(id:RasterEffect)=
     recent=[...new Set([...ids.reverse(),...recent])].slice(0,3);
     try{localStorage.setItem(key,JSON.stringify(recent));}catch{/* Session only. */}
   }
-  return {list,open,close,remember};
+  return {list,jump,open,close,remember};
 }

@@ -2,14 +2,15 @@ import {validateArtworkGuides,validateEditableArtwork,type ArtworkGuide,type Art
 import {addAsset,getAsset,listAssets} from '../assets/library';
 import type {BrushSurface} from '../brushSurface';
 import {normalizeGuideSettings,type GuideSettings} from '../strokeGuide';
+import {appPrompt} from '../ui/appDialogs';
+import {hasDraftPreview} from '../ui/editSession';
+import {icon} from '../ui/icons';
+import {presetSample,type Preset} from './presetSample';
 import {runArtwork} from './run';
 import {button,labelledField,numberField,selectField,type ArtworkActions} from './tools';
 
 const guideMime='application/x-illustro-guide-set+json',shapeMime='application/x-illustro-shape+json';
 const legacyKey='illustro.ruler-presets.v1';
-type Dimensions={width:number;height:number};
-type Preset=Dimensions&({kind:'guides';guides:readonly ArtworkGuide[]}|{kind:'shape';path:EditablePath});
-
 function parsePreset(input:unknown):Preset{
   const value=input as Partial<Preset>|null;
   if(!value||!Number.isFinite(value.width)||!Number.isFinite(value.height)||value.width!<=0||value.height!<=0)
@@ -45,9 +46,18 @@ function place(preset:Preset,sx:number,sy:number,x:number,y:number):Preset{
   return {...preset,path};
 }
 
+async function readPreset(id:string){
+  const asset=await getAsset(id);
+  if(!asset||asset.deleted)throw Error('指定したプリセットが素材庫にありません。');
+  return parsePreset(JSON.parse(await asset.data.text()));
+}
+function savePreset(name:string,data:Preset){
+  return addAsset({kind:'shape',name,data:new Blob([JSON.stringify(data)],{type:data.kind==='guides'?guideMime:shapeMime})});
+}
+
 export function installArtworkPresets(host:HTMLElement,api:ArtworkActions,store:{
   read:()=>readonly ArtworkGuide[];save:(values:readonly ArtworkGuide[],label:string)=>Promise<void>;
-}){
+},useGuide:(guide:ArtworkGuide)=>Promise<void>,placeShape:(path:EditablePath,name:string)=>boolean,openManager:()=>void){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.studioPanel='presets';
   const title=document.createElement('summary');title.textContent='定規・図形のプリセット';
   const controls=document.createElement('div');controls.className='c06-clipboard-grid';
@@ -69,8 +79,8 @@ export function installArtworkPresets(host:HTMLElement,api:ArtworkActions,store:
     preview=null;
   }
   async function refresh(){
-    const before=saved.value;
     const assets=(await listAssets()).filter(asset=>!asset.hidden&&(asset.mime===guideMime||asset.mime===shapeMime));
+    const before=saved.value;
     saved.replaceChildren(...assets.map(asset=>new Option(asset.name,asset.id)),...Object.keys(old).map(item=>new Option(item+'（旧定規）','old:'+item)));
     if([...saved.options].some(option=>option.value===before))saved.value=before;
     guides.replaceChildren(legend);
@@ -88,8 +98,7 @@ export function installArtworkPresets(host:HTMLElement,api:ArtworkActions,store:
     const values=store.read().filter(guide=>use.has(guide.id));
     if(kind==='guides'&&!values.length)throw Error('登録する定規を選んでください。');
     if(kind==='shape'&&selected?.kind!=='path')throw Error('登録する図形レイヤーを選んでください。');
-    const data=kind==='guides'?{...size,kind,guides:values}:{...size,kind,path:selected};
-    const asset=await addAsset({kind:'shape',name:label,data:new Blob([JSON.stringify(data)],{type:kind==='guides'?guideMime:shapeMime})});
+    const asset=await savePreset(label,kind==='guides'?{...size,kind,guides:values}:{...size,kind,path:selected as EditablePath});
     await refresh();saved.value=asset.id;output.textContent='素材庫に登録しました。';
   }
   async function show(){
@@ -105,11 +114,7 @@ export function installArtworkPresets(host:HTMLElement,api:ArtworkActions,store:
         angle:legacy.angle,rx:legacy.rx??120,ry:legacy.ry??72,spacing:legacy.step??32,strength:legacy.strength,
         range:0,enabled:legacy.enabled,locked:false,applyEraser:legacy.applyEraser
       }]};
-    }else{
-      const asset=await getAsset(saved.value);
-      if(!asset||asset.deleted)throw Error('指定したプリセットが素材庫にありません。');
-      value=parsePreset(JSON.parse(await asset.data.text()));
-    }
+    }else value=await readPreset(saved.value);
     const relative=placement.value==='relative';
     const candidate=place(value,relative?ctx.width/value.width:1,relative?ctx.height/value.height:1,x.valueAsNumber,y.valueAsNumber);
     const base=store.read();
@@ -143,4 +148,99 @@ export function installArtworkPresets(host:HTMLElement,api:ArtworkActions,store:
     button('取消',stop,output),output
   );
   host.append(panel);
+  // Keep precise placement and multi-ruler sets in the existing manager. A single
+  // ruler can use exactly the same transaction as a built-in ruler.
+  function mount(kind:Preset['kind']){
+    const ruler=kind==='guides',noun=ruler?'定規':'図形';
+    const tool=host.querySelector<HTMLDetailsElement>(ruler?'[data-tool-panel=rulers]':'[data-tool-panel=shapes]')!;
+    const parent=ruler?tool:tool.querySelector<HTMLElement>('.shape-basic')!;
+    const status=document.createElement('output');status.setAttribute('role','status');
+    const strip=document.createElement('div');strip.className='art-stamps';strip.hidden=true;
+    strip.role='group';strip.ariaLabel='保存した'+noun;
+    const row=document.createElement('div');row.className='art-preset-tools';
+    const save=button('この'+noun+'を保存',async()=>{
+      const ctx=api.context(),base=store.read(),active=base.findLast(g=>g.enabled),path=ctx?.selected.content;
+      if(!ctx||hasDraftPreview())throw Error('変更を適用してから保存してください。');
+      const label=(await appPrompt(noun+'の名前',ruler?active?.name:ctx.selected.name,{required:true,maxLength:ruler?80:100}))?.trim();
+      if(!label)return;
+      const current=api.context();
+      if(current?.drawing!==ctx.drawing||current.documentKey!==ctx.documentKey||
+        (ruler?base!==store.read():ctx.selected.id!==current.selected.id||current.selected.content!==path))
+        throw Error('保存する'+noun+'を選び直してください。');
+      const size={width:ctx.width,height:ctx.height};
+      if(ruler&&active)await savePreset(label,{...size,kind:'guides',guides:[{...active,name:label}]});
+      else if(!ruler&&path?.kind==='path')await savePreset(label,{...size,kind:'shape',path});
+      else throw Error('保存する'+noun+'を選んでください。');
+      await populate();strip.scrollTop=0;status.textContent='「'+label+'」を保存しました。';
+    },status);
+    function open(){
+      if(hasDraftPreview())throw Error('変更を適用または破棄してください。');
+      openManager();
+    }
+    const more=button('',open,status);
+    more.title=more.ariaLabel='定規セットの登録・図形や定規の配置';more.innerHTML=icon('more');
+    row.append(save,more,status);parent.append(strip,row);
+    function sync(){
+      if(!tool.open)return;
+      const available=ruler?store.read().some(g=>g.enabled):api.context()?.selected.content?.kind==='path';
+      save.hidden=!available||hasDraftPreview();
+      row.hidden=save.hidden&&strip.hidden&&!Object.keys(old).length;
+    }
+    let request=0;
+    async function use(id:string,label:string){
+      const ctx=api.context(),base=store.read(),ticket=++request;
+      if(!ctx)return;
+      const value=await readPreset(id);
+      if(!tool.open||ticket!==request||api.context()?.drawing!==ctx.drawing||store.read()!==base)return;
+      if(hasDraftPreview())throw Error('変更を適用または破棄してください。');
+      if(value.kind==='shape'&&!ruler){
+        const placed=place(value,ctx.width/value.width,ctx.height/value.height,0,0);
+        if(placed.kind==='shape'&&placeShape(placed.path,label)){status.textContent='';return;}
+      }
+      if(value.kind==='guides'&&value.guides.length===1){
+        const placed=place(value,ctx.width/value.width,ctx.height/value.height,0,0);
+        if(placed.kind==='guides')await useGuide({...placed.guides[0]!,id:value.guides[0]!.id});
+        status.textContent='';return;
+      }
+      open();
+      if(!panel.open)return;
+      try{
+        await refresh();
+        if(!panel.open||api.context()?.drawing!==ctx.drawing)return;
+        saved.value=id;placement.value='relative';x.value=y.value='0';
+        await show();
+      }catch(error){output.textContent=error instanceof Error?error.message:String(error);}
+    }
+    const visible=new IntersectionObserver(entries=>{
+      for(const entry of entries)if(entry.isIntersecting&&strip.contains(entry.target)){
+        const thumb=entry.target as HTMLCanvasElement;
+        visible.unobserve(thumb);
+        void readPreset(thumb.dataset.asset!).then(value=>{
+          if(strip.contains(thumb))presetSample(thumb,value);
+        }).catch(()=>{thumb.hidden=true;});
+      }
+    });
+    let revision=0;
+    async function populate(){
+      const version=++revision;
+      const assets=(await listAssets()).filter(a=>!a.hidden&&a.mime===(ruler?guideMime:shapeMime));
+      if(revision!==version||!tool.open)return;
+      visible.disconnect();strip.replaceChildren();
+      for(const asset of assets.sort((a,b)=>b.createdAt-a.createdAt)){
+        const item=button('',()=>use(asset.id,asset.name),status);
+        item.title=item.ariaLabel=asset.name;
+        const thumb=document.createElement('canvas'),caption=document.createElement('span');
+        thumb.dataset.asset=asset.id;thumb.ariaHidden='true';caption.textContent=asset.name;
+        item.append(thumb,caption);strip.append(item);visible.observe(thumb);
+      }
+      strip.hidden=!assets.length;sync();
+    }
+    tool.addEventListener('preset-target',sync);
+    tool.addEventListener('toggle',()=>{
+      if(!tool.open){visible.disconnect();status.textContent='';return;}
+      sync();void populate().catch(error=>{status.textContent=String(error);});
+    });
+    row.hidden=save.hidden=true;
+  }
+  mount('guides');mount('shape');
 }

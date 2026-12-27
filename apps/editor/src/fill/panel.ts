@@ -309,6 +309,30 @@ export function installFillPanel(host:HTMLElement,api:{
     persistHints.disabled=!saved||running;
     mergeRegions.disabled=running||manualDraft||!currentGraph||!inspectedRegion||!mergeTarget.value||compare.checked;
     cancelGraph.disabled=running||!currentGraph||confirmed;
+    const hasGraph=!!currentGraph;
+    // Each group is reached through an action in the preceding state.
+    // Keep the analysis and saved-region entry points independent.
+    omittedLayer.parentElement!.hidden=reference.value!=='merged'||omittedLayer.options.length<3;
+    omitOne.hidden=omittedLayer.parentElement!.hidden||!omittedLayer.value;
+    useSaved.hidden=regionLayers.parentElement!.hidden=regionLayers.options.length<2;
+    finishAdjustment.hidden=!lastFill;
+    view.parentElement!.hidden=inspectId.parentElement!.hidden=!hasGraph;
+    compare.parentElement!.hidden=!previous;
+    showBefore.parentElement!.hidden=!pending;
+    issue.parentElement!.hidden=!hasGraph||issue.options.length<2;
+    excludeIssue.hidden=!usable||!issue.value.startsWith('area:')||manualDraft;
+    extendWall.hidden=cutWall.hidden=!hasGraph;
+    mergeRegions.hidden=mergeTarget.parentElement!.hidden=!inspectedRegion||mergeTarget.options.length<2||compare.checked;
+    cancelGraph.hidden=!hasGraph||confirmed;
+    confirmGraph.hidden=!usable||!capture||confirmed;
+    locateGap.hidden=!hasGraph||manualDraft;
+    nextGap.hidden=previousGap.hidden=!gapCandidates().length;
+    rejectGap.hidden=acceptGap.hidden=!capture||manualDraft||excludedGap<0;
+    vectorCompare.hidden=capture?.reference!=='vector'&&capture?.reference!=='vector-visible';
+    hintTools.hidden=!confirmed||!saved;
+    for(const item of [hintList.parentElement!,changeHint,moveHint,dragHint,removeHint,previewHints,showHints.parentElement!])item.hidden=!hints.length;
+    edgeShape.parentElement!.hidden=value(edge)===0;
+    analysisState.hidden=!hasGraph&&!analysisError&&!analyzing&&!usesRegions();
   }
   // A tap can arrive before the tool's preview read finishes. Reuse that
   // exact capture once, only for the same source, target and selection.
@@ -767,7 +791,7 @@ export function installFillPanel(host:HTMLElement,api:{
       ...(usesRegions()&&currentGraph?{savedGraph:currentGraph,manual:manuals.get(source.key)??[]}:{} )};
     await refreshCandidate();
   }
-  button('表示中の絵から1枚を除外して参照',()=>{
+  const omitOne=button('表示中の絵から1枚を除外して参照',()=>{
     const all=api.references(),ids=visibleFillReferenceIds(all,omittedLayer.value);
     reference.value='layers';refreshReferences();
     for(const input of selectedRefs.querySelectorAll<HTMLInputElement>('input'))input.checked=ids.includes(input.value);
@@ -1032,7 +1056,7 @@ export function installFillPanel(host:HTMLElement,api:{
     saved=api.regionLayers().find(entry=>entry.id===id);confirmed=true;manualDraft=false;refreshRegionList();regionLayers.value=id;
     output.textContent='線画領域を作品に保存しました。';
   });
-  button('保存した領域を使う',async()=>{
+  const useSaved=button('保存した領域を使う',async()=>{
     const entry=api.regionLayers().find(item=>item.id===regionLayers.value);
     if(!entry)throw Error('保存した線画領域を選んでください。');
     saved=entry;reference.value=entry.data.reference==='active'?'layer':entry.data.reference;refreshReferences();
@@ -1058,7 +1082,7 @@ export function installFillPanel(host:HTMLElement,api:{
       output.textContent='指示を追加しました。重なった面は後の指示を使います。';
     },false,color??'#ed51bf');
   });
-  button('選んだ色指示の色を変更',()=>{
+  const changeHint=button('選んだ色指示の色を変更',()=>{
     const index=Number(hintList.value);
     if(!Number.isInteger(index)||index<0||index>=hints.length)throw Error('変更する色指示を選んでください。');
     const color=clearHint.checked?null:api.color();
@@ -1066,7 +1090,7 @@ export function installFillPanel(host:HTMLElement,api:{
     candidate=null;pending=null;refreshHintList();hintList.value=String(index);paint();
     output.textContent='色指示を変更しました。「色指示だけを保存」で作品に反映できます。';
   });
-  button('選んだ色指示を移動',()=>{
+  const moveHint=button('選んだ色指示を移動',()=>{
     const index=Number(hintList.value),graph=currentGraph;
     if(!Number.isInteger(index)||index<0||index>=hints.length||!graph)throw Error('移動する色指示と線画領域を選んでください。');
     onCanvas('色指示を置きたい中心をタップしてください。',async points=>{
@@ -1078,7 +1102,7 @@ export function installFillPanel(host:HTMLElement,api:{
       output.textContent='色指示を移動しました。「色指示だけを保存」で作品に反映できます。';
     });
   });
-  button('選んだ色指示をキャンバスで直接ドラッグ',()=>{
+  const dragHint=button('選んだ色指示をキャンバスで直接ドラッグ',()=>{
     const index=Number(hintList.value),graph=currentGraph,drawing=api.drawing();
     if(!graph||!drawing||!Number.isInteger(index)||index<0||index>=hints.length)
       throw Error('動かす色指示を選び、線画領域を解析してください。');
@@ -1136,8 +1160,8 @@ export function installFillPanel(host:HTMLElement,api:{
     await analyze(points,remove,frozen,false,preserveInk,recordDecision);
     output.textContent='境界を手直ししました。前の状態と比較して、確定するか取り消してください。';
   };
-  button('境界線を足す',()=>onCanvas('接続や分割したい場所をなぞってください。',points=>makeManualCandidate(points,false)));
-  button('境界線を切る',()=>onCanvas('消したい境界線をなぞってください。',points=>makeManualCandidate(points,true)));
+  const extendWall=button('境界線を足す',()=>onCanvas('接続や分割したい場所をなぞってください。',points=>makeManualCandidate(points,false)));
+  const cutWall=button('境界線を切る',()=>onCanvas('消したい境界線をなぞってください。',points=>makeManualCandidate(points,true)));
   const mergeRegions=button('選んだ二つの領域をつなぐ候補',async()=>{
     if(!currentGraph)throw Error('線画を解析してください。');
     const result=await runFill({type:'boundary',graph:currentGraph,first:inspectedRegion,second:Number(mergeTarget.value),
@@ -1202,7 +1226,7 @@ export function installFillPanel(host:HTMLElement,api:{
     if(localGaps.length)focusGap(1);
     else{paint();output.textContent='周囲に候補がありません。必要なら境界線を手で足せます。';}
   });
-  button('キャンバスで隙間を調べる',inspectGap);
+  const locateGap=button('キャンバスで隙間を調べる',inspectGap);
   const acceptGap=button('この接続を採用',async()=>{
     const item=gapCandidates()[excludedGap];
     if(item)await makeManualCandidate([item.from,...(item.path??[]),item.to],false,false,true);
@@ -1218,6 +1242,9 @@ export function installFillPanel(host:HTMLElement,api:{
     }
   });
   const stopCanvasAction=button('キャンバス操作をやめる',()=>{stopGesture();output.textContent='操作を取り消しました。';});
+  omittedLayer.onchange=sync;
+  edge.addEventListener('change',sync);
+  condition.addEventListener('change',sync);
   reference.onchange=()=>{forgetAnalysis();refreshReferences();rememberRefs();sync();};
   referenceLayer.onchange=()=>{forgetAnalysis();rememberRefs();sync();};
   method.onchange=()=>{
@@ -1290,7 +1317,7 @@ export function installFillPanel(host:HTMLElement,api:{
   // Keep common fill actions visible, with advanced line-art tools in one panel.
   const advanced=document.createElement('details');
   const advancedTitle=document.createElement('summary');
-  advancedTitle.textContent='隙間・参照・線画の解析';
+  advancedTitle.textContent='線画の解析・修正';
   const advancedOptions=document.createElement('div');advancedOptions.className='c06-clipboard-grid';
   for(const input of [regionLayers,view,inspectId,mergeTarget,issue,edgeShape,diagnostic,trace,showHints,
     clearHint,hintList,closedOnly,compare,showBefore]){
@@ -1323,14 +1350,24 @@ export function installFillPanel(host:HTMLElement,api:{
   }
   const sources=document.createElement('fieldset');sources.className='fill-field-group';
   const sourcesTitle=document.createElement('legend');sourcesTitle.textContent='参照と塗り先';
-  sources.append(sourcesTitle,reference.parentElement!,referenceLayer.parentElement!,omittedLayer.parentElement!,selectedRefs,destination.parentElement!);
+  sources.append(sourcesTitle,reference.parentElement!,referenceLayer.parentElement!,selectedRefs,destination.parentElement!);
   const behavior=document.createElement('fieldset');behavior.className='fill-field-group';
   const behaviorTitle=document.createElement('legend');behaviorTitle.textContent='境界の基準';
-  behavior.append(behaviorTitle,switcher,extract,tolerance.parentElement!,alphaTolerance.parentElement!,contiguous.parentElement!,edge.parentElement!);
+  behavior.append(behaviorTitle,switcher,extract,closure.parentElement!,gap.parentElement!,tolerance.parentElement!,alphaTolerance.parentElement!,contiguous.parentElement!,edge.parentElement!);
   advancedOptions.prepend(...Array.from(options.children));
   options.prepend(behavior,sources);
-  advanced.append(advancedTitle,closure.parentElement!,gap.parentElement!,advancedOptions,advancedActions);
-  panel.ontoggle=()=>{if(panel.open){sync();refreshReferences();refreshRegionList();}else stopGesture();};
+  const hintTools=document.createElement('details');
+  hintTools.innerHTML='<summary>色指示で塗る</summary>';
+  hintTools.append(clearHint.parentElement!,addHint,showHints.parentElement!,hintList.parentElement!,changeHint,moveHint,dragHint,removeHint,previewHints,persistHints);
+  const lineTools=document.createElement('div');lineTools.className='c06-clipboard-grid region-analysis';
+  lineTools.append(analyzeButton,regionLayers.parentElement!,useSaved,view.parentElement!,compare.parentElement!,vectorCompare,
+    locateGap,previousGap,nextGap,acceptGap,rejectGap,issue.parentElement!,excludeIssue,extendWall,cutWall,
+    inspectId.parentElement!,mergeTarget.parentElement!,mergeRegions,cancelGraph,confirmGraph);
+  const extra=document.createElement('details');extra.innerHTML='<summary>塗りの細かい設定</summary>';
+  extra.append(advancedOptions,advancedActions);
+  sources.append(omittedLayer.parentElement!,omitOne);
+  advanced.append(advancedTitle,lineTools,hintTools,extra);
+  panel.ontoggle=()=>{if(panel.open){refreshReferences();refreshRegionList();sync();}else stopGesture();};
   const results=document.createElement('section');results.className='tool-comparison-results';
   const resultsTitle=document.createElement('h4');resultsTitle.textContent='塗る前と候補を見比べる';
   results.setAttribute('aria-label',resultsTitle.textContent);
@@ -1338,9 +1375,9 @@ export function installFillPanel(host:HTMLElement,api:{
   panel.append(summary,options,actions,confirmation,targets,analysisState,results,output);host.append(panel);
   const swatch=document.createElement('button');
   swatch.type='button';swatch.title=swatch.ariaLabel='塗る色を変更';
-  swatch.style.cssText='min-width:34px;min-height:32px;border:1px solid #8888;border-radius:50%;background:var(--current-paint-color,#333)';
+  swatch.style.cssText='flex:0 0 40px;max-width:40px;min-width:40px;width:40px;height:40px;min-height:40px;border:1px solid #8888;border-radius:50%;background:var(--current-paint-color,#333)';
   swatch.onclick=()=>(document.getElementById('studioColor')??document.getElementById('colorPage'))?.click();
-  const more=toolDetails(panel,'隙間・参照・線画の解析',advanced);
+  const more=toolDetails(panel,'線画の解析・塗りの詳細',advanced);
   advanced.open=true;advancedTitle.hidden=true;
   startFill.textContent='塗る';stopCanvasAction.textContent='終了';
   more.bar.prepend(swatch,retryShape,startFill,stopCanvasAction);
@@ -1373,7 +1410,7 @@ export function installFillPanel(host:HTMLElement,api:{
       if(!currentGraph||!panel.open)return;
       if(manualDraft){output.textContent='境界の候補を確定するか取り消してください。';return;}
       inspectGap();
-      nextGap.scrollIntoView({block:'center'});
+      sync();(nextGap.hidden?locateGap:nextGap).scrollIntoView({block:'center'});
     });
   }
   // Only called once a different work has been activated (or the old one
@@ -1388,7 +1425,7 @@ export function installFillPanel(host:HTMLElement,api:{
     opacity:()=>value(opacity)/100,setOpacity:(v:number)=>{opacity.value=String(Math.round(v*100));opacity.dispatchEvent(new Event('change',{bubbles:true}));},intent:()=>method.value==='auto'||method.value==='color'?intent:null,
     apply:()=>work(applyCandidate),cancel:()=>{stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;
       if(directRunning)dropQueuedFills('塗りを中止しました。');paint();sync();armFill();},
-    context:()=>context,focusReference:()=>{panel.open=true;more.show(true);reference.focus();},refresh:()=>{if(panel.open)sync();},open:()=>{
+    context:()=>context,focusReference:()=>{panel.open=true;more.show(false);reference.focus();},refresh:()=>{if(panel.open)sync();},open:()=>{
       try{if(!localStorage.getItem(preference)&&!candidate&&!usesRegions())method.value=api.imageKind()==='color'?'color':'auto';}catch{}
       panel.open=true;sync();void work(armFill);
     },stop:()=>{clearRetry();stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};

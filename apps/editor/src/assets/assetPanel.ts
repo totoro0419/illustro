@@ -1,3 +1,5 @@
+import {icon,type IconName} from '../ui/icons';
+import {installBrushAssetPicker,thumbnailObserver,thumbnail} from './imageChoices';
 import {appConfirm} from '../ui/appDialogs';
 /** C05 personal asset library, independent of artwork layers. */
 import {ASSET_KINDS,ASSET_LABELS,type AssetInfo,type AssetEntry,type AssetKind,listAssets,getAsset,addAsset,
@@ -55,7 +57,23 @@ export function installAssetPanel(opts:PanelOptions){
   const packFile=document.createElement('input');packFile.type='file';packFile.accept='application/json,.json';packFile.hidden=true;
   const importKind=document.createElement('select');importKind.setAttribute('aria-label','取り込む素材の種類');
   for(const type of ASSET_KINDS)importKind.add(new Option(ASSET_LABELS[type],type));
-  const add=button('素材を追加',()=>importFile.click());
+  const kinds:Record<AssetKind,IconName>={brush:'brush',tip:'presets',paper:'document',texture:'gradient',pattern:'shape',
+    gradient:'gradient',palette:'color',macro:'automation',workspace:'workspace',reference:'reference',shape:'shape',font:'rename'};
+  const addChoices=document.createElement('div');addChoices.className='asset-add-choices';addChoices.hidden=true;
+  const add=button('',()=>{
+    addChoices.hidden=!addChoices.hidden;add.ariaExpanded=String(!addChoices.hidden);
+  },'asset-add');
+  add.innerHTML=icon('plus');add.append('素材を追加');add.ariaExpanded='false';
+  importKind.hidden=true;
+  for(const type of ASSET_KINDS){
+    const option=button('',()=>{
+      if(busy)return;
+      importKind.value=type;syncImportAccept();importFile.click();
+    });
+    option.innerHTML=icon(kinds[type]);option.append(ASSET_LABELS[type]);
+    option.dataset.importKind=type;addChoices.append(option);
+  }
+  installBrushAssetPicker();
   const importPack=button('素材セットを読み込む',()=>packFile.click());
   const exportPack=button('表示中をまとめて書き出す',()=>void doExport());
   const retryButton=button('保存した続きから再開',()=>void run(resumePendingImport));
@@ -69,7 +87,10 @@ export function installAssetPanel(opts:PanelOptions){
   }));
   discardButton.hidden=true;
   const actions=document.createElement('div');actions.className='c05-asset-actions';
-  actions.append(labelled('追加する素材の種類',importKind),add,importPack,exportPack,retryButton,discardButton);
+  const packs=document.createElement('details'),packTitle=document.createElement('summary');
+  packTitle.textContent='素材セットの読み込み・書き出し';packs.className='fine-controls';
+  actions.append(importPack,exportPack);packs.append(packTitle,actions);
+  const resume=document.createElement('div');resume.className='c05-asset-actions';resume.append(retryButton,discardButton);
   const results=document.createElement('div');results.className='c05-asset-results';
   const count=document.createElement('small'),status=document.createElement('output');status.setAttribute('role','status');
   const failedBox=document.createElement('details'),failedTitle=document.createElement('summary'),failedList=document.createElement('pre');
@@ -81,7 +102,7 @@ export function installAssetPanel(opts:PanelOptions){
   const restoreFilters=button('元の絞り込みに戻す',()=>{showAdded=false;restoreFilters.hidden=true;render();});
   viewAdded.hidden=restoreFilters.hidden=true;
   const importNotice=document.createElement('div');importNotice.className='c05-asset-actions';importNotice.append(viewAdded,restoreFilters);
-  root.append(title,lead,search,actions,status,importNotice,count,results,info,failedBox,importFile,packFile);host.append(root);
+  root.append(title,lead,search,add,addChoices,resume,status,importNotice,count,results,packs,info,failedBox,importFile,importKind,packFile);host.append(root);
   function importedAssets(ids:readonly string[]){
     if(!ids.length)return;
     addedIds=new Set(ids);viewAdded.hidden=false;showAdded=false;restoreFilters.hidden=true;
@@ -96,35 +117,26 @@ export function installAssetPanel(opts:PanelOptions){
     try{await action();}catch(e){error(e);}
     finally{busy=false;add.disabled=importPack.disabled=exportPack.disabled=retryButton.disabled=discardButton.disabled=false;}
   };
+  let readVersion=0;
   async function refresh(){
-    try{all=await listAssets(true);render();}
-    catch(e){error(e);}
+    const version=++readVersion;
+    try{
+      const entries=await listAssets(true);
+      if(version===readVersion){all=entries;render();}
+    }catch(e){if(version===readVersion)error(e);}
+  }
+  // The reference board also adds materials. Reopen with an up-to-date index.
+  const tab=document.getElementById('workspaceAssets');
+  if(tab){
+    let open=tab.ariaPressed==='true';
+    new MutationObserver(()=>{
+      const active=tab.ariaPressed==='true';
+      if(active&&!open)void refresh();
+      open=active;
+    }).observe(tab,{attributes:true,attributeFilter:['aria-pressed']});
   }
   const sort=(a:AssetInfo,b:AssetInfo)=>b.updatedAt-a.updatedAt;
-  const thumbnails=new IntersectionObserver(entries=>{
-    for(const entry of entries){
-      if(!entry.isIntersecting||!(entry.target instanceof HTMLCanvasElement))continue;
-      const canvas=entry.target,assetId=canvas.dataset.assetThumbnail;
-      thumbnails.unobserve(canvas);
-      if(assetId)void drawAssetThumbnail(canvas,assetId);
-    }
-  });
-  async function drawAssetThumbnail(canvas:HTMLCanvasElement,assetId:string){
-    try{
-      const entry=await getAsset(assetId);
-      if(!entry||!canvas.isConnected)return;
-      const bitmap=await createImageBitmap(entry.data);
-      try{
-        const context=canvas.getContext('2d');
-        if(!context||!canvas.isConnected)return;
-        const scale=Math.min(canvas.width/bitmap.width,canvas.height/bitmap.height);
-        const width=bitmap.width*scale,height=bitmap.height*scale;
-        context.drawImage(bitmap,(canvas.width-width)/2,(canvas.height-height)/2,width,height);
-      }finally{bitmap.close();}
-    }catch{
-      canvas.hidden=true;
-    }
-  }
+  const thumbnails=thumbnailObserver();
   function render(){
     const q=query.value.trim().toLocaleLowerCase('ja-JP');
     visible=all.filter(a=>{
@@ -159,19 +171,14 @@ export function installAssetPanel(opts:PanelOptions){
         [...results.querySelectorAll<HTMLButtonElement>('[data-asset-card]')]
           .find(control=>control.dataset.assetCard===item.id)?.focus({preventScroll:true});
       },'c05-asset-name');
-      h.dataset.assetCard=item.id;
+      h.dataset.assetCard=item.id;h.dataset.userContent='';
       h.setAttribute('aria-pressed',String(selectedAsset===item.id));
       if(addedIds.has(item.id)){card.dataset.round3New='true';h.textContent+='（新しく追加）';}
       const meta=document.createElement('small');
       meta.textContent=[ASSET_LABELS[item.kind],item.folder,item.tags.join(' / '),
         '第'+item.version+'版',item.parentId?'旧版あり':'',
         Math.round(item.bytes/1024)+'KB',item.license?'利用条件あり':''].filter(Boolean).join(' · ');
-      if(item.mime.startsWith('image/')){
-        const thumbnail=document.createElement('canvas');
-        thumbnail.className='asset-card-thumbnail';thumbnail.width=112;thumbnail.height=80;
-        thumbnail.dataset.assetThumbnail=item.id;thumbnail.setAttribute('aria-hidden','true');
-        head.append(thumbnail);thumbnails.observe(thumbnail);
-      }
+      if(item.mime.startsWith('image/'))head.append(thumbnail(thumbnails,item.id));
       const row=document.createElement('div');row.className='c05-asset-title';
       row.append(h);
       if(!item.deleted){
@@ -389,6 +396,7 @@ export function installAssetPanel(opts:PanelOptions){
   syncImportAccept();
   importFile.onchange=()=>{
     const files=[...(importFile.files??[])];importFile.value='';
+    addChoices.hidden=true;add.ariaExpanded='false';
     void run(async()=>{
       const ids:string[]=[];
       for(const file of files){

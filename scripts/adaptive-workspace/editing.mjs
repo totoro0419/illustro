@@ -57,15 +57,14 @@ export async function exerciseEditing({page,click,attr,edit,drag,pixels,x,y}){
   const painted=await pixels(),head=await revision();
   const resources=[];
   for(let i=0;i<2;i++){
-    const choose=page.locator('button:visible').filter({hasText:/^(種類を選ぶ|ガウスぼかし ▾)$/}).first();
-    if(!await choose.isVisible()){
-      if(!await page.isVisible('[data-command=filters]'))await click('#studioEffects');
-      await click('[data-command=filters]:visible');
-    }
+    if(!i)await click('#studioEffects');
+    const gallery=page.locator('.raster-effects .effect-library');
+    await gallery.waitFor({state:'visible'});
+    assert(await gallery.evaluate(list=>list.scrollHeight>list.clientHeight&&list.clientHeight>100));
+    assert.equal(await revision(),head);
     const canvases=page.locator('.surface canvas');
     const count=await canvases.count();
-    await choose.click();
-    await click('.effect-library button:has([data-kind=gaussian]):visible >> nth=0');
+    await gallery.locator('button:has([data-kind=gaussian])').first().click();
     await canvases.nth(count).waitFor({state:'attached'});
     await click('#draftChoice button:text-is("破棄")');
     await canvases.nth(count).waitFor({state:'detached'});

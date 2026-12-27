@@ -1,0 +1,64 @@
+/* Sample strips stay within the existing dock column, with one persistent value. */
+body.studio #app #rightDock .art-choices {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;
+  grid-column:1/-1;min-width:0;margin-block:3px;
+}
+body.studio #app #rightDock .art-choices > button,
+body.studio #app #rightDock .art-fonts > button,
+body.studio #app #rightDock .art-stamps > button {
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:0;min-height:46px;gap:3px;padding:5px 3px;background:transparent;color:inherit;
+  font-size:11px;border:0;border-radius:3px;box-shadow:none;white-space:nowrap;
+}
+body.studio #app #rightDock :is(.art-choices,.art-stamps,.art-fonts) > button:is(:hover,:focus-visible,[aria-pressed=true]){
+  background:var(--a-accent-soft);color:var(--a-focus);
+}
+body.studio #app #rightDock :is(.art-choices,.art-fonts) > button[aria-pressed=true]::after{
+  content:"";position:absolute;inset:auto 8px 0;height:2px;background:currentColor;
+}
+body.studio #app #rightDock :is(.art-choices,.art-stamps) > button > span,
+body.studio #app #rightDock .art-fonts > button > * {
+  max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+body.studio #app #rightDock .art-choices :is(svg,canvas){width:100%;height:30px;max-width:78px;pointer-events:none}
+body.studio #app #rightDock .art-choices canvas{
+  background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/10px 10px;
+}
+body.studio #app #rightDock .art-fonts{
+  grid-column:1/-1;max-height:174px;overflow:auto;overscroll-behavior:contain;
+}
+body.studio #app #rightDock .art-fonts > button{
+  flex-direction:row;width:100%;justify-content:space-between;gap:12px;padding:5px 8px;
+  text-align:left;border-bottom:1px solid var(--a-border);
+}
+body.studio #app #rightDock .art-fonts > button > span{font-size:20px;line-height:1.5;}
+body.studio #app #rightDock .art-fonts > button > small{font-size:11px;max-width:46%;flex:none}
+body.studio #app #rightDock .art-fonts > button[aria-pressed=true]::after{inset:7px auto 7px 0;width:2px;height:auto}
+body.studio #app #rightDock .text-basic > details{grid-column:1/-1}
+body.studio #app #rightDock .art-stamps{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;
+  max-height:160px;overflow:auto;overscroll-behavior:contain;grid-column:1/-1;
+}
+body.studio #app #rightDock .art-stamps canvas{width:100%;height:46px;object-fit:contain;background:#f1f2f4}
+body.studio #app #rightDock .art-preset-tools{
+  display:flex;flex-wrap:wrap;gap:4px;align-items:center;grid-column:1/-1;
+  padding-block:5px;border-top:1px solid var(--a-border);
+}
+body.studio #app #rightDock .art-preset-tools > button{
+  display:flex;align-items:center;gap:5px;min-height:40px;padding:5px 6px;
+  background:transparent;color:var(--a-subtle);font-size:12px;border:0;box-shadow:none;
+}
+body.studio #app #rightDock .art-preset-tools > button:hover{color:var(--a-text);background:var(--a-accent-soft)}
+body.studio #app #rightDock .art-preset-tools > button svg{width:18px;height:18px}
+body.studio #app #rightDock .art-preset-tools > output{flex-basis:100%}
+body.studio #app #rightDock .art-preset-tools > output:empty{display:none}
+body.studio #app #rightDock .art-symmetry {border-top:1px solid var(--a-border);margin-top:5px}
+body.studio #app #rightDock .art-symmetry summary{display:flex;align-items:center;gap:6px;min-height:42px;font-size:13px;cursor:pointer}
+body.studio #app #rightDock .art-symmetry summary::before{content:'▸';font-size:11px}
+body.studio #app #rightDock .art-symmetry[open] > summary::before,
+body.studio #app #rightDock .art-symmetry details[open] > summary::before{content:'▾'}
+body.studio #app #rightDock .art-symmetry .art-axis{width:100%;margin-block:5px}
+body.studio #app #rightDock :is(.art-stamps,.art-preset-tools,.art-symmetry,.art-fonts,.art-choices)[hidden]{display:none!important}
+body.studio #app #rightDock .art-preset-tools > button[hidden]{display:none!important}
+body.studio #app #rightDock .art-preset-tools > button:nth-of-type(2){margin-inline-start:auto}
+body.studio #app #rightDock .art-symmetry :is(.art-axis,details){grid-column:1/-1}

@@ -24,6 +24,7 @@ import {installToolConfirmation,toolConfirmation} from './ui/toolConfirmation';
 import {readPointerButtons} from './pointerPanBinding';
 import {cropRestorePlan,mergeRetainedCrop} from './cropRetention';
 import {installStrokeComparison,type StrokeComparison} from './ui/strokeComparison';
+import {installExportScopes} from './export/scopeChoices';
 import {deleteExportProfile,readSavedExportProfile,saveExportProfile,readRasterPresets,removeRasterPreset,writeRasterPreset} from './export/rasterPresets';
 import {installDeviceCapabilities} from './ui/deviceCapabilities';
 import {recordInputInterruption} from './persistence/inputInterruption';
@@ -118,6 +119,7 @@ import {wetPresets} from './wet/presets';
 import {installBrushCatalogView} from './ui/brushCatalogView';
 import {installEditSessions,hasDraftPreview,cancelDraftPreview} from './ui/editSession';
 import {installWorkspaceControls} from './ui/workspaceControls';
+import {commandSamples} from './ui/commandSamples';
 import {installCommandPalette} from './ui/commandPalette';
 import {installSimpleMacros,type SimpleMacroService} from './ui/simpleMacros';
 import {moveRecordedBrush} from './ui/macroArtwork';
@@ -1102,9 +1104,9 @@ const updateQa=()=>{
     export:{last:lastExport,error:exportError,busy:exportBusy,count:exportCount},layers:controller.layers.map(layer=>({id:layer.id,surfaceId:layer.surface.descriptor.surfaceId,name:layer.name,committedStrokes:controller.strokeCountForLayer(layer.id)})),documentId:controller.document.root.documentId,documentMetadata:controller.document.root.metadata,writerEpoch:controller.document.writerEpochId,commitSequence:controller.document.commitSequence.toString(),persistence:persistenceState,autosaveCheckpoint:projections.diagnostics,qaStartedAt};
   byId('qaAuto').textContent=JSON.stringify(data,null,2);
 };
-async function openBatchTransform(){
-  if(layerBatchIds.size<2)return;
-  if(c06Selection?.active()){
+async function openBatchTransform(mode:'group'|'align'|'spread'='group'){
+  if(layerBatchIds.size<(mode==='spread'?3:2))return;
+  if(mode==='group'&&c06Selection?.active()){
     const doc=controller.document,head=doc.head;
     const target=await appChoose('移動する対象を選んでください。',[
       {value:'layers',label:'選択した'+layerBatchIds.size+'枚全体'},
@@ -1117,7 +1119,8 @@ async function openBatchTransform(){
   shellUi.openBox('documentBox');
   const host=byId('documentBoxBody');
   host.dataset.activeToolPanel='batchLayout';
-  layoutPanel.openGroup();
+  if(mode==='group')layoutPanel.openGroup();
+  else layoutPanel.openAlign(mode==='spread');
 }
 byId<HTMLButtonElement>('layerBlendMode').onclick=editLayerBlend;
 byId<HTMLButtonElement>('pickLayerOnCanvas').onclick=()=>pickLayerOnCanvas();
@@ -3315,11 +3318,13 @@ function showStudioExport(){
   const soloOption=byId<HTMLOptionElement>('exportSoloOption');
   soloOption.disabled=!inspected;
   soloOption.textContent=inspected?inspected.name+'だけ':'単独表示レイヤーだけ';
-  byId<HTMLOptionElement>('exportSelectionOption').disabled=!c06Selection?.active();
+  const mask=c06Selection?.active()??null,bounds=c06Selection?.activeBounds?.()??null;
+  byId<HTMLOptionElement>('exportSelectionOption').disabled=!mask||!bounds;
   byId<HTMLOptionElement>('exportActiveLayer').textContent=controller.selectedLayer.name+'だけ';
   updateExportOptions();
+  refreshExportScopes({active:controller.selectedLayerId,solo:inspected?.id,size:controller.document.root,mask,bounds});
   syncPositionLabel(true);
-  exportDialog.showModal();
+  exportDialog.showModal();exportDialog.scrollTop=0;
 };
 byId<HTMLButtonElement>('exportImage').onclick=showStudioExport;
 const exportSeparateLayers=document.createElement('button');exportSeparateLayers.type='button';
@@ -3328,7 +3333,7 @@ byId('exchangeExport').textContent='PSDなど';
 byId('exportPurpose').append(exportSeparateLayers,byId('exchangeExport'));
 byId('exportSingle').onclick=()=>byId('exportKinds').querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus();
 byId('exportLayerScopeRow').before(byId('exportTransparencyInfo'));
-byId('exportDpiRow').after(byId('exportWebpMode'),byId('exportQualityRow'));
+const refreshExportScopes=installExportScopes(exportDialog,thumbnails);
 exportSeparateLayers.onclick=async()=>{
   if(!documentReady||exportBusy||!exportDialog.open)return;
   const artwork=controller.document;
@@ -3798,7 +3803,7 @@ const c04Commands=installCommandPalette(shellUi,foreground,{
       ?'を選びました。':'を選びました。描くにはレイヤーを表示してください。');
     if(!qaMode)await persistence.selectWorkLayer(selectedId);
   },
-},{resolve:macroExecutor,contextKey:()=>documentReady&&!documentActivationPending?controller.document:null});
+},{samples:list=>commandSamples(list,savedBrush,thumbnails),resolve:macroExecutor,contextKey:()=>documentReady&&!documentActivationPending?controller.document:null});
 type MacroPresentation=Readonly<{signature:string;restore:()=>void}>;
 const macroPresentations=new WeakMap<CoreDocument,Map<RevisionId,Readonly<{before:MacroPresentation;after:MacroPresentation}>>>();
 let lastViewMacro:Readonly<{artwork:CoreDocument;before:MacroPresentation;after:MacroPresentation}>|null=null;
@@ -4132,7 +4137,8 @@ pickReference.onchange=async()=>{
    if(controller.document===doc)await c05References.add(asset.id);
  }catch(error){byId('status').textContent='資料を追加できません。'+String(error);}
 };
-byId('referenceBoxBody').prepend(addReference,pickReference);
+addReference.append('資料を追加');
+byId('referenceBoxBody').querySelector('.reference-sources')!.prepend(addReference,pickReference);
 installAssetPanel({
   openReference:assetId=>c05References.add(assetId),
   flushReferences:()=>c05References.flush(),
@@ -4922,7 +4928,7 @@ c04Commands.registerProvider(()=>[{
   availability:()=>surface?.correctionStroke?null:'補正できる手描き線を描いてください。',
   execute:()=>{shellUi.openBox('documentBox');strokeCorrection?.show();}
 }]);
-installShapeGradientPanel(byId('documentBoxBody'),artworkActions);
+const placeShape=installShapeGradientPanel(byId('documentBoxBody'),artworkActions);
 function lastRasterFilter(artwork:CoreDocument,id:LayerId){
   const operation=artwork.operationsTo().findLast(op=>
     ['document.crop','document.canvas-resize','document.image-resize'].includes(op.kind)||
@@ -4944,6 +4950,8 @@ const rasterEffectPanel=installRasterEffects(byId('effectsBoxBody'),{
   },
  point:e=>{if(!surface)return null;const rect=surface.viewportRect,p=surface.screenToDocument({x:e.clientX-rect.left,y:e.clientY-rect.top}),r=controller.document.root;return {x:p.x/r.width,y:p.y/r.height};},
   asAdjustment:step=>adjustmentPanel.fromEffect(step),
+  hasSelection:()=>!!c06Selection?.active(),
+  hasSaved:()=>!!surface&&documentReady&&!!lastRasterFilter(controller.document,controller.selectedLayer.id),
   preview:image=>surface?.showArtworkPreview(image,false,controller.selectedLayerId,controller.selectedLayer.opacity),
   selectionMask:()=>{
     const selection=c06Selection?.active();
@@ -5149,7 +5157,7 @@ const adjustmentPanel=installAdjustmentPanel(byId('effectsBoxBody'),async edit=>
       controller.selectLayer(id);return 'style';
     }),
   };
-});
+},()=>!!surface&&documentReady&&!!controller.selectedLayer.blend?.adjustment);
 c04Commands.registerProvider(()=>[{
   id:'colorAdjustment',label:'色の調整レイヤーを開く',category:'色',aliases:'明るさ コントラスト レベル カーブ 露出 彩度',
   availability:()=>documentReady?null:'作品を開いてください。',
@@ -5314,7 +5322,7 @@ const artworkGuideStore:Parameters<typeof installRulerPanel>[2]={
 };
 rulerPanel=installRulerPanel(byId('documentBoxBody'),artworkActions,artworkGuideStore);
 document.addEventListener('illustro:ruler-canvas',()=>{if(document.body.classList.contains('workspace-sheet'))shellUi.close();});
-installArtworkPresets(byId('documentBoxBody'),artworkActions,artworkGuideStore);
+installArtworkPresets(byId('documentBoxBody'),artworkActions,artworkGuideStore,rulerPanel.useGuide,placeShape,()=>studioCommand('presets'));
 symmetryPanel=installSymmetryPanel(byId('documentBoxBody'),artworkActions,settings=>{
   if(!documentReady)return;
   symmetrySettings=settings;
@@ -5475,13 +5483,13 @@ function studioCommand(id:string){
     break;
    case 'adjust':case 'filters':case 'colorAdjustment':case 'gradientMap':
      leaveCanvasTool();activeCanvasTool='adjust';reflectRailTool();shellUi.openBox('effectsBox');
-     if(id==='filters')rasterEffectPanel.open();
-     else if(id!=='adjust')void c04Commands.invokeAsync(id).then(r=>{if(!r.ok)studioFailure(r.reason);});
+     if(id==='filters'||id==='adjust')rasterEffectPanel.open();
+     else void c04Commands.invokeAsync(id).then(r=>{if(!r.ok)studioFailure(r.reason);});
      break;
    case 'assets':case 'automation':case 'reference':shellUi.openBox(id+'Box');break;
 
-   case 'detail':if(currentWet())openBrushSettings();else if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
-    else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else {shellUi.openBox('brushBox');brushDetailPane.show(true);}break;
+   case 'detail':if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
+    else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else if(currentWet())openBrushSettings();else {shellUi.openBox('brushBox');brushDetailPane.show(true);}break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
    case 'stroke':strokePanel?.show();break;
    case 'export':showStudioExport();break;
@@ -5493,6 +5501,7 @@ function studioCommand(id:string){
    case 'mask':case 'moveFill':case 'shade':case 'light':case 'pour':
      void paintedArea.use(id,activeCanvasTool==='smartFill').catch(studioFailure);break;
    case 'smartFill':beginDirectTool(id,()=>fillPanel?.open());break;
+   case 'saveArea':c06Selection?.saveCurrent?.();break;
    case 'selectionOptions':case 'selectionDetails':
      selectCanvasTool('selection',()=>{c06Selection?.open();if(id==='selectionDetails')document.querySelector<HTMLButtonElement>('[data-tool-panel=selection] .tool-tune')?.click();});break;
    case 'selection':beginDirectTool(id,()=>c06Selection?.open());break;
@@ -5525,7 +5534,8 @@ function studioCommand(id:string){
      break;
    case 'text':case 'vector':selectCanvasTool(id);break;
    case 'links':case 'presets':{
-     shellUi.openBox('documentBox');
+     if(hasDraftPreview()){byId('status').textContent='変更を適用または破棄してください。';break;}
+     leaveCanvasTool();reflectRailTool();shellUi.openBox('documentBox');
      const panel=byId('documentBoxBody').querySelector<HTMLDetailsElement>('[data-studio-panel='+id+']');
      if(panel){panel.open=true;requestAnimationFrame(()=>panel.scrollIntoView({block:'nearest'}));}
      break;
@@ -5621,6 +5631,14 @@ if(!qaMode){
 strokePanel=installStrokePanel(artworkAccess,{
   get foreground(){return foreground.current;},
   open:()=>shellUi.openBox('documentBox'),
+  correct(){
+    if(!strokeCorrection)return;
+    try{
+      strokeCorrection.show();
+      shellUi.openBox('documentBox');
+      requestAnimationFrame(()=>strokeCorrection?.panel.scrollIntoView({block:'start'}));
+    }catch(error){studioFailure(error);}
+  },
   close:()=>shellUi.close(),
   takeBrush(preset){
     const pen=brushPresets.duplicate(structuredClone(preset),preset.name+'（一筆から）');

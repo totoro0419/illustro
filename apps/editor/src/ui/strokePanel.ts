@@ -6,6 +6,7 @@ import {rgb,hex,fromHex,rgbToHsv,hsvToRgb,type RGB} from '../color/model';
 type StrokeHost=Parameters<typeof editStudioStroke>[3]&{
   readonly foreground:RGB;
   open():void;
+  correct():void;
   close():void;
 };
 
@@ -72,6 +73,14 @@ export function installStrokePanel(access:ArtworkAccess,host:StrokeHost){
   for(const [action,name,glyph] of [['separate','別レイヤーに分離','layers'],['guide','線から定規を作成','guide'],['brush','この筆を取り出す','brush']] as const){
    const b=document.createElement('button');b.type='button';b.dataset.edit=action;b.innerHTML=icon(glyph)+name;strokeMore.append(b);
   }
+  const correct=document.createElement('button');
+  correct.type='button';correct.innerHTML=icon('shape')+'図形に整える';
+  correct.onclick=()=>{
+    if(displayedStroke!==readCurrentStroke())return;
+    if(strokeChanged){strokeMessage.textContent='太さや色の変更を反映するか、元の線に戻してください。';return;}
+    clearStrokeDraft();host.correct();
+  };
+  strokeMore.querySelector('summary')!.after(correct);
   byId('documentBoxBody').append(strokePage);
   let strokeBusy=false,displayedStroke:ReturnType<typeof readCurrentStroke>;
   function readCurrentStroke(){return access.drawing?.correctionStroke;}

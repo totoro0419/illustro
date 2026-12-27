@@ -142,6 +142,18 @@ function bindSelect(select: HTMLSelectElement) {
       item.setAttribute('aria-disabled', String(!usable(option)));
       if(!usable(option))forwardAccess(item,option);
       item.textContent = option.label;
+      if(select.hasAttribute('data-transform-modes')){
+        const paths:Record<string,string>={
+          affine:'M8 3L28 7 24 21 4 17Z',free:'M4 6L25 2 29 20 8 17Z',projective:'M9 3H23L30 21H2Z M6 11H26',
+          skew:'M11 4H30L21 20H2Z',perspective:'M3 3L29 8V16L3 21Z M16 6V18',
+          'mesh-grid':'M3 4Q16 11 29 4V20Q16 13 3 20Z M3 12H29 M16 8V16',
+          cage:'M3 11L12 2 28 6 30 17 17 22 6 19Z M3 11L17 22 28 6Z',
+          mesh:'M3 4H29V20H3Z M3 12Q22 0 29 12 M16 4Q28 9 16 20',
+          liquify:'M3 6C31 24 3 0 29 8 M3 11C31 29 3 5 29 13 M3 16C31 34 3 10 29 18'
+        };
+        const shape=paths[option.value];
+        if(shape)item.insertAdjacentHTML('afterbegin','<svg width="32" height="24" viewBox="0 0 32 24" style="vertical-align:middle;margin-right:8px" aria-hidden="true"><path d="'+shape+'" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>');
+      }
       if (select.id==='layerBlendChoice'||select.dataset.layerBlendPreview==='true') {
         const mode=LAYER_BLEND_MODES.find(m=>m===option.value);
         if(mode)item.append(blendSample(mode));

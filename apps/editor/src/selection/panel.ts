@@ -27,6 +27,7 @@ export type SelectionWorkbench=Readonly<{
   activeBounds?:()=>ReturnType<typeof boundsOfSelection>;hasArea:()=>boolean;canRedo?:()=>boolean;
   undoSelection:()=>void;redoSelection:()=>void;
   open:()=>void;
+  saveCurrent?:()=>Promise<void>;
   stop:()=>void;
   isPending:()=>boolean;
   documentChanged:()=>void;
@@ -684,15 +685,17 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     modes.hidden=!active;
     const method=document.querySelector('#selectionMethod span');
     if(method){
-      const activeButton=tool&&shapeButtons.get(tool);
-      const activeLabel=activeButton?.textContent||'選択方法';
+      const special=tool==='magnetic'||tool==='polygon';
+      const activeButton=special&&tool?shapeButtons.get(tool):undefined;
+      const activeLabel=activeButton?.textContent||'その他の選択方法';
       const trigger=method.parentElement!;
       if(trigger.dataset.shape!==(tool??'')){
         trigger.dataset.shape=tool??'';
-        const glyph=(activeButton||shapeButtons.get('autoShape'))?.querySelector('svg');
-        if(glyph)trigger.querySelector('svg')?.replaceWith(glyph.cloneNode(true));
-        method.textContent=tool==='magnetic'?'輪郭吸着':activeLabel;
-        trigger.ariaLabel=trigger.title=activeLabel==='選択方法'?activeLabel:'選択方法 '+activeLabel;
+        trigger.innerHTML=icon(tool==='magnetic'?'selectMagnetic':tool==='polygon'?'selectPolygon':'more');
+        trigger.ariaPressed=String(special);
+        trigger.append(method);
+        method.textContent=special?(tool==='magnetic'?'吸着':'多角形'):'その他';
+        trigger.ariaLabel=trigger.title=activeLabel;
       }
     }
     for(const [name,button] of shapeButtons){button.setAttribute('aria-pressed',String(tool===name));}
@@ -824,6 +827,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     void named.update();};
   refresh();documentChanged();
   return {
+    saveCurrent:()=>named.saveCurrent(),
     active:()=>active,activeBounds:()=>selectionBounds,canRedo:()=>future.length>0,undoSelection,redoSelection,hasArea:()=>!!selectionBounds,
     open:()=>{panel.open=true;if(!tool)arm(preferredShape);},
     stop:()=>{releaseGesture();refresh();},

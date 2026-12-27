@@ -211,8 +211,10 @@ export function installLayerProperties(host:LayerHost){
     const tagField=byId<HTMLSelectElement>('selectedLayerTag');
     byId<HTMLInputElement>('excludeInk').checked=!!selectedLayer.fillInk?.excluded;
     byId<HTMLInputElement>('excludeInk').disabled=!hasLayer;
+    const changed=tagField.value!==(selectedLayer.colorTag??'')||tagField.disabled===hasLayer;
     tagField.value=selectedLayer.colorTag??'';
     tagField.disabled=!hasLayer;
+    if(changed)tagField.dispatchEvent(new Event('layer-tag-sync'));
     clearLayerOpacityPreview();
     const opacity=byId<HTMLInputElement>('layerOpacity');
     opacity.value=String(Math.round(selectedLayer.opacity*100));
