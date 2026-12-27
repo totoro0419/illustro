@@ -34,12 +34,16 @@ export async function restoreAffinePose(request:NonNullable<ReturnType<typeof de
     const {width,height}=doc.root;
     const original=doc.revision(saved.sourceRevision).root.getLayer(saved.sourceLayerId??id);
     const selection=saved.selection?readSelectionMask(saved.selection,width,height):null;
+    const sources=transformSources(doc);
+    // Steps are absolute. A previous release may already be translated or
+    // clipped, and must never be used as the source of the next outline.
+    const outline=selection?undefined:sources.copyOutline(revision.id);
     const input=await originalTransformPixels(doc,original,saved.sourceRevision);
     const details:import('./affineDetails').AffineDetails={};
     const path=interpolation==='area'?undefined:Uint32Array.from(centers(doc,original,
       await linePixels(doc,original,input,saved.sourceRevision),saved.sourceRevision));
     const pixels=await runTransform({pixels:input,width,height,settings,selection,outputWidth:width,outputHeight:height,
-      ...(selection?{moveBounds:saved.bounds}:{}),...(path?.length?{path}:{})},undefined,details);
+      ...(selection?{moveBounds:saved.bounds}:outline?{outline}:{}),...(path?.length?{path}:{})},undefined,details);
     const ink=await transformInk(doc,original,saved.sourceRevision,input,pixels,settings,selection,[],details.centers);
     if(doc!==access.controller.document||access.drawing!==drawing||doc.head!==revision.id)throw Error('履歴の位置が変わりました。');
     const tx=doc.beginAdjustment(revision.id,revision.command!.label);
@@ -49,7 +53,7 @@ export async function restoreAffinePose(request:NonNullable<ReturnType<typeof de
     tx.setAffineRun(Object.freeze({final,next:revision.id,index}));
     if(ink)tx.setFillInk(id,ink);
     access.controller.lastPersistenceHandoff=tx.commit().persistence;
-    transformSources(doc).splitMove(revision.id,doc.head,details,selectionPanel);
+    sources.splitMove(revision.id,doc.head,details,selectionPanel,index>0?outline:undefined);
     onRestored();
     return 'edit';
   });

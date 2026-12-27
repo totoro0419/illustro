@@ -1,3 +1,4 @@
+import {CANONICAL_TILE_SIZE} from '@illustro/core';
 import type {CoreDocument,LayerId,LayerNode} from '@illustro/core';
 import {TILE} from '@illustro/brush-rt';
 import {captureExportLayers,compositeArtworkRegion,type FrozenExport} from '../export/basicExport';
@@ -8,7 +9,7 @@ type Layers=FrozenExport['layers'];
 type Reader=NonNullable<ReturnType<CoreDocument['resolvedRasterReader']>>;
 const sheetStyle='position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;aspect-ratio:auto;background:transparent;pointer-events:none';
 
-// Keep at most one detached pair per renderer. No active frame, transformed
+// Keep at most one detached set of planes per renderer. No active frame, transformed
 // pixels or document history are retained. Layer order and inherited group
 // settings matter even when all the layer objects are unchanged.
 type Plane={signature:string;layers:WeakRef<LayerNode>[];canvas:HTMLCanvasElement};
@@ -17,21 +18,59 @@ const lost=new WeakSet<HTMLCanvasElement>();
 
 // Use the same sampling origin across neighbouring tiles. Bound each
 // static plane to 16 MiB even on very large works.
-async function staticPlane(layers:Layers,host:InspectableDrawingRenderer,width:number,height:number,
-  valid:()=>boolean,readers:Map<string,Reader>){
+async function staticPlane(layers:Layers,host:InspectableDrawingRenderer,width:number,height:number,step:number,
+  valid:()=>boolean,readers:Map<string,Reader>,nodes:Map<string,LayerNode>,crop=false){
   const ids=new Set(layers.filter(l=>l.visible&&l.opacity>0&&!l.baseColor).map(l=>l.surfaceId));
   if(!ids.size)return;
   const groups=new Map<string,TileReadRequest[]>();
-  for(const {surfaceKey,key} of host.backend.tiles.values()){
-    if(!ids.has(surfaceKey))continue;
+  const insert=(surfaceId:string,key:string)=>{
     const group=groups.get(key)??[];
-    group.push({surfaceId:surfaceKey,key});groups.set(key,group);
+    group.push({surfaceId,key});groups.set(key,group);
+  };
+  // A resolved layer has a complete immutable inventory in Core. Waiting for
+  // a GPU fence to discover these same tiles can stall a new gesture.
+  for(const surfaceId of readers.keys()){
+    for(const [key,value] of nodes.get(surfaceId)!.surface.tiles.entries()){
+      if(!value.baseBlockId)continue;
+      const [u=0,v=0]=key.split(',').map(Number),n=CANONICAL_TILE_SIZE/TILE;
+      for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+        const x=u*n+i,y=v*n+j;
+        if(x>=0&&y>=0&&x*TILE<width&&y*TILE<height)insert(surfaceId,x+','+y);
+      }
+    }
+  }
+  if(readers.size<ids.size)for(const {surfaceKey,key} of host.backend.tiles.values()){
+    if(ids.has(surfaceKey)&&!readers.has(surfaceKey))insert(surfaceKey,key);
+  }
+  // A stationary clipping source may sit below the moving layer. Its
+  // pixels are inputs to the upper plane, never an extra painted layer.
+  // Avoid fetching a whole background where no upper content exists.
+  const references=new Set(layers.filter(l=>l.referenceOnly).map(l=>l.surfaceId));
+  if(references.size)for(const [key,group] of groups){
+    if(group.every(r=>references.has(r.surfaceId)))groups.delete(key);
   }
   if(!groups.size)return;
-  const step=width*height>16_777_216?4:width*height>4_194_304?2:1;
+  // A stationary plane need only cover occupied tiles. Keep one transparent
+  // sample around the edges for subpixel CSS filtering. Mask and follower
+  // textures retain their documented full-image coordinate systems.
+  let left=0,top=0,right=width,bottom=height;
+  if(crop){
+    left=width;top=height;right=bottom=0;
+    for(const key of groups.keys()){
+      const [u=0,v=0]=key.split(',').map(Number);
+      left=Math.min(left,u*TILE);right=Math.max(right,(u+1)*TILE);
+      top=Math.min(top,v*TILE);bottom=Math.max(bottom,(v+1)*TILE);
+    }
+    left=Math.max(0,left-step);top=Math.max(0,top-step);
+    right=Math.min(width,right+step);bottom=Math.min(height,bottom+step);
+    // Spend spare capacity on the original sample grid for sparse art.
+    while(step>1&&(right-left)*(bottom-top)<=4_194_304*(step/2)**2)step/=2;
+  }
   const plane=document.createElement('canvas');
-  plane.width=Math.ceil(width/step);plane.height=Math.ceil(height/step);
+  plane.width=Math.ceil((right-left)/step);plane.height=Math.ceil((bottom-top)/step);
   plane.style.cssText=sheetStyle;
+  if(left)plane.style.left=left+'px';
+  if(top)plane.style.top=top+'px';
   plane.style.width=plane.width*step+'px';plane.style.height=plane.height*step+'px';
   plane.addEventListener('contextlost',()=>lost.add(plane),{once:true});
   const ctx=plane.getContext('2d')!;
@@ -69,10 +108,10 @@ async function staticPlane(layers:Layers,host:InspectableDrawingRenderer,width:n
         await compositeArtworkRegion(stack,{x,y,width:TILE,height:TILE},async id=>inputs.get(id)??empty,undefined,tables);
       if(!rgba)throw Error('変形中の背景を準備できませんでした。');
       const image=new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>,TILE,TILE);
-      if(step===1)ctx.putImageData(image,x,y);
+      if(step===1)ctx.putImageData(image,x-left,y-top);
       else{
         temp.putImageData(image,0,0);
-        ctx.drawImage(tile,x/step,y/step,TILE/step,TILE/step);
+        ctx.drawImage(tile,(x-left)/step,(y-top)/step,TILE/step,TILE/step);
       }
     }
     batch=[];
@@ -104,9 +143,10 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
   const prior=recent.get(host)??[],planes:Plane[]=[];
   recent.delete(host);
   let inspected=false;
-  async function prepare(stack:Layers){
-    if(!stack.some(l=>l.visible&&l.opacity>0&&!l.baseColor))return;
-    const signature=JSON.stringify([width,height,solo,stack.map(l=>[l.visible,l.clipSurfaceId,l.isolation])]);
+  const step=width*height>16_777_216?4:width*height>4_194_304?2:1;
+  async function prepare(stack:Layers,role='static',sample=step){
+    if(!stack.some(l=>!l.referenceOnly&&l.visible&&l.opacity>0&&!l.baseColor))return;
+    const signature=JSON.stringify([width,height,solo,role,sample,stack.map(l=>[l.visible,l.clipSurfaceId,l.isolation,l.referenceOnly])]);
     const cached=prior.find(p=>p.signature===signature&&!lost.has(p.canvas)&&
       stack.every((l,i)=>p.layers[i]?.deref()===nodes.get(l.surfaceId)));
     if(cached){
@@ -114,22 +154,21 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
       planes.push(cached);
       return cached.canvas;
     }
-    if(!inspected){
+    const readers=new Map<string,Reader>();
+    let needGpu=false;
+    for(const l of stack)if(l.visible&&l.opacity>0&&!l.baseColor){
+      const reader=doc.resolvedRasterReader(nodes.get(l.surfaceId)!.id,head);
+      if(reader)readers.set(l.surfaceId,reader);
+      else needGpu=true;
+    }
+    if(needGpu&&!inspected){
       await host.drain(false);
       // The remote drain already publishes the exact inventory via stats(true).
       if(!('remote' in host&&host.remote))await host.inspect();
       if(!valid())throw Error('変形する対象が変わりました。');
       inspected=true;
     }
-    // The renderer inventory determines which tiles are present. Materialized
-    // layers can supply exactly those bytes without a GPU transfer. Layers
-    // with pending stroke mutations must still come from the renderer.
-    const readers=new Map<string,Reader>();
-    for(const l of stack)if(l.visible&&l.opacity>0&&!l.baseColor){
-      const reader=doc.resolvedRasterReader(nodes.get(l.surfaceId)!.id,head);
-      if(reader)readers.set(l.surfaceId,reader);
-    }
-    const canvas=await staticPlane(stack,host,width,height,valid,readers);
+    const canvas=await staticPlane(stack,host,width,height,sample,valid,readers,nodes,role==='static');
     if(canvas)planes.push({signature,layers:stack.map(l=>new WeakRef(nodes.get(l.surfaceId)!)),canvas});
     return canvas;
   }
@@ -137,37 +176,138 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
   frame.dataset.transformStage='';
   frame.style.cssText=sheetStyle+';overflow:hidden;transform-origin:0 0;z-index:3;background:#fff';
   frame.style.width=width+'px';frame.style.height=height+'px';
-  active.style.cssText=sheetStyle+';isolation:isolate';
-  active.style.opacity=String(edited.opacity);
+  const stack=document.createElement('div');
+  // Keep transparent pixels transparent when evaluating CSS blend modes.
+  // The white UI paper is outside this isolated compositing group.
+  stack.style.cssText=sheetStyle;
+  if(below.some(l=>l.visible&&l.baseColor==='white'&&l.opacity===1&&!l.mask&&!l.clipSurfaceId&&!l.isolation))
+    stack.style.background='#fff';
+  const blend=edited.blend;
+  const nativeBlend=blend&&!edited.isolation&&blend.space==='encoded'&&!blend.effect?.enabled&&
+    !blend.tone&&!blend.gradientMap&&!blend.adjustment&&
+    ['multiply','screen','lighten','darken','difference','exclusion','overlay','color-burn','color-dodge','hard-light','soft-light','hue','saturation','color','luminosity'].includes(blend.mode)
+    ?blend.mode:'normal';
+  active.style.cssText=sheetStyle;
+  // Normal source-over is associative. Do not ask the compositor to
+  // isolate two extra full-page groups unless CSS needs a blend backdrop.
+  if(nativeBlend!=='normal')stack.style.isolation=active.style.isolation='isolate';
   const bottom=await prepare(below);
-  // A clip must never turn into an unmasked sheet when the source is
-  // temporarily in the moving plane. Resolve dependent clips at rest.
-  const topIds=new Set(above.map(l=>l.surfaceId));
-  const top=await prepare(above.filter(l=>!l.clipSurfaceId||topIds.has(l.clipSurfaceId)));
+  // A moving clipped layer uses the stationary source alpha. Conversely the
+  // ordinary layers clipped to the moving image follow its live alpha.
+  const base=below.find(l=>l.surfaceId===edited.clipSurfaceId);
+  const following:Layers[number][]=[];
+  if(nativeBlend==='normal')for(const child of above){
+    if(!child.visible||!child.opacity)continue;
+    if(child.clipSurfaceId!==edited.surfaceId||child.isolation||child.blend&&(
+      child.blend.mode!=='normal'||child.blend.tone?.source==='backdrop'||
+      child.blend.adjustment||child.blend.gradientMap))break;
+    following.push(child);
+  }
+  // Source-only effects and tone ranges on a follower are stationary.
+  // Bake those once. A clip source itself contributes only its masked alpha.
+  const single=(l:Layers[number],paint=false)=>[{surfaceId:l.surfaceId,visible:l.visible,opacity:l.opacity,
+    ...(l.mask?{mask:l.mask}:{}),...(paint&&l.blend?{blend:l.blend}:{})}];
+  const clip=base&&!base.baseColor?await prepare(single(base),'clip'):undefined;
+  const coverage=base?(base.baseColor?(base.visible?base.opacity:0):clip?1:0):1;
+  const followers:HTMLCanvasElement[]=[];
+  // Keep the first sheet at the usual static resolution. Cap the total
+  // backing stores for additional followers within the live 32 MiB budget.
+  // Idle refinement and commit always composite the original full layers.
+  const texels=(sample:number)=>Math.ceil(width/sample)*Math.ceil(height/sample);
+  let extra=step;
+  const available=Math.max(1,8*1024*1024-texels(step));
+  while(texels(extra)*(following.length-1)>available&&extra<Math.max(width,height))extra*=2;
+  // The last document column/row may occupy a fraction of a texel. Keep
+  // the same origin and scale across CSS, GL and 2D fallback pictures.
+  const steps=[step];
+  for(const child of following){
+    const sample=followers.length?extra:step;
+    const sheet=await prepare(single(child,true),'follower',sample);
+    if(sheet){followers.push(sheet);steps.push(sample);}
+  }
+  const opacity=edited.opacity*coverage;
+  active.style.opacity=String(opacity);
+  active.style.mixBlendMode=nativeBlend;
+  // Only clips that track the edited source leave the static plane.
+  // For a fixed sibling above the edit, supply the lower source's alpha,
+  // mask and opacity without painting its colour over the moving layer.
+  const stationary=above.filter(l=>l.clipSurfaceId!==edited.surfaceId);
+  const needed=new Set(stationary.filter(l=>l.visible&&l.opacity>0).map(l=>l.clipSurfaceId));
+  const references=below.filter(l=>needed.has(l.surfaceId)).map(l=>({...l,referenceOnly:true}));
+  const top=await prepare([...references,...stationary]);
   prior.length=0;
   if(!valid())throw Error('変形する対象が変わりました。');
-  if(bottom)frame.append(bottom);
-  frame.append(active);
-  if(top)frame.append(top);
-  let raster:HTMLCanvasElement|undefined;
+  if(bottom)stack.append(bottom);
+  stack.append(active);
+  if(top)stack.append(top);
+  frame.append(stack);
+  let raster:HTMLCanvasElement|undefined,lower:HTMLCanvasElement|undefined,upper:HTMLCanvasElement|undefined;
   let merged=false;
   function show(node:HTMLElement,composite=false){
     if(composite!==merged){
       merged=composite;
       if(bottom)bottom.style.display=merged?'none':'';
       if(top)top.style.display=merged?'none':'';
-      active.style.opacity=merged?'1':String(edited.opacity);
+      active.style.mixBlendMode=merged?'normal':nativeBlend;
     }
+    const alpha=merged||node.hasAttribute('data-with-clip')?'1':String(opacity);
+    if(active.style.opacity!==alpha)active.style.opacity=alpha;
     if(active.firstChild!==node)active.replaceChildren(node);
     return frame;
   }
   function showPixels(image:ImageData,composite=false){
     // A resize clears a canvas. Populate a different one before the swap.
-    if(!raster||raster.width!==image.width||raster.height!==image.height){
+    if(!raster||lost.has(raster)||raster.width!==image.width||raster.height!==image.height){
       raster=document.createElement('canvas');
       raster.width=image.width;raster.height=image.height;raster.style.cssText=sheetStyle;
+      raster.addEventListener('contextlost',e=>lost.add(e.target as HTMLCanvasElement),{once:true});
     }
-    raster.getContext('2d')!.putImageData(image,0,0);
+    const ctx=raster.getContext('2d')!;
+    ctx.putImageData(image,0,0);
+    // Preserve the mask and both directions of clipping even on frames
+    // rendered before the GL device is ready or after a lost context.
+    if(!composite&&(clip||followers.length)){
+      function draw(context:CanvasRenderingContext2D,sheet:HTMLCanvasElement,index:number){
+        const sample=steps[index]!;
+        context.drawImage(sheet,0,0,width/sample,height/sample,0,0,image.width,image.height);
+      }
+      ctx.save();
+      if(clip){
+        ctx.globalCompositeOperation='destination-in';
+        draw(ctx,clip,0);
+      }
+      if(followers.length){
+        lower??=document.createElement('canvas');
+        if(lower.width!==image.width)lower.width=image.width;
+        if(lower.height!==image.height)lower.height=image.height;
+        const base=lower.getContext('2d')!;
+        base.globalCompositeOperation='copy';base.globalAlpha=opacity;
+        base.drawImage(raster,0,0);
+        if(followers.length===1){
+          ctx.globalCompositeOperation='source-in';ctx.globalAlpha=opacity;
+          draw(ctx,followers[0]!,1);
+          ctx.globalCompositeOperation='destination-over';ctx.globalAlpha=1;
+          ctx.drawImage(lower,0,0);
+        }else{
+          // Each clip references the original moving alpha. The accumulated
+          // composite grows more opaque and cannot be used as the next mask.
+          upper??=document.createElement('canvas');
+          if(upper.width!==image.width)upper.width=image.width;
+          if(upper.height!==image.height)upper.height=image.height;
+          const paint=upper.getContext('2d')!;
+          ctx.globalCompositeOperation='copy';ctx.drawImage(lower,0,0);
+          ctx.globalCompositeOperation='source-over';
+          for(const [i,follower] of followers.entries()){
+            paint.globalCompositeOperation='copy';
+            draw(paint,follower,i+1);
+            paint.globalCompositeOperation='destination-in';paint.drawImage(lower,0,0);
+            ctx.drawImage(upper,0,0);
+          }
+        }
+        raster.dataset.withClip='';
+      }
+      ctx.restore();
+    }
     return show(raster,composite);
   }
   function release(){
@@ -175,13 +315,13 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
     // Two 3000×3000 half-scale neighbours fit, but not two dense 4K sheets.
     let budget=18*1024*1024;
     const detached=planes.filter(({canvas})=>{
-      if(canvas.parentElement!==frame||lost.has(canvas))return false;
+      if((canvas.parentElement!==stack&&canvas!==clip&&!followers.includes(canvas))||lost.has(canvas))return false;
       const bytes=canvas.width*canvas.height*4;
       if(bytes>budget)return false;
       budget-=bytes;canvas.remove();return true;
     });
     if(detached.length)recent.set(host,detached);
   }
-  return {show,showPixels,visible:()=>frame.isConnected,release};
+  return {show,showPixels,visible:()=>frame.isConnected,release,motion:{clip,followers,opacity,steps}};
 }
 export type TransformStage=Awaited<ReturnType<typeof prepareTransformStage>>;

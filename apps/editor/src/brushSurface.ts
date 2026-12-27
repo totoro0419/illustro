@@ -952,6 +952,7 @@ export class BrushSurface{
     const canvas=previous&&previous.width===image.width&&previous.height===image.height?previous:document.createElement('canvas');
     if(canvas.width!==image.width)canvas.width=image.width;
     if(canvas.height!==image.height)canvas.height=image.height;
+    if(canvas!==previous)canvas.className='illustro-artwork-preview';
     canvas.setAttribute('aria-hidden','true');
     canvas.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3;transform-origin:0 0;'+
       (isolated?'opacity:1;background:repeating-conic-gradient(#e5e5e5 0% 25%,#fff 0% 50%) 50% / 16px 16px':replacement?'opacity:'+replacementOpacity:'opacity:.78');

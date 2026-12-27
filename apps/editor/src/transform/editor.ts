@@ -126,6 +126,7 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
     ...(floating?{...(!fromVisible&&floating.initial?{initial:floating.initial}:{}),underlay:(image:Uint8ClampedArray,w:number,h:number)=>pasteOver(image,floating.base,width,height,w,h)}:{}),
     pixels,selection:target==='boundary'?null:selection,drawing,valid,objectSnap:marks,originalAlphaLocked:!!original.alphaLocked,...(layer.vectorMask?{maskLink:linkedMask}:{}),
     ...(stage?{stage}:{}),
+    motionMask:(linkedMask&&saved?original.vectorMask:layer.vectorMask)??null,
     ...(needsTransformComposite(artwork.root,layer.id,target)?{compositePreview:async(settings:Transform,originalPixels:Uint8Array,signal:AbortSignal)=>{
       signal.throwIfAborted();
       if(!valid())throw Error('作品が変わったため変形の確認表示を終了しました。');
@@ -212,7 +213,7 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
         if(moved&&previousSelection){
           stamp.selection=moved;
           selectionPanel.replaceActive(moved,details?.bounds);
-          sources.moved(artwork.head,previousSelection,moved);
+          sources.moved(artwork.head,previousSelection,moved,details?.steps?.length?copied:null);
         }
         tools.macros?.recordArtwork(()=>target==='layer'&&deformation?.mode==='affine'&&!deformation.postPaint?.length
           ?{kind:'affine',affine:deformation.affine}:null);

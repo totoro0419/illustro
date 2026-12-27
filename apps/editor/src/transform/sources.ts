@@ -17,6 +17,9 @@ class TransformSources {
   private floating:Paste|undefined;
   private duplicate:{head:RevisionId;layer:LayerId;selection:WeakRef<MaskData>}|undefined;
   private readonly moves=new Map<RevisionId,Movement>();
+  // A duplicate's pixels already contain the feathering. Keep its original
+  // outline only while a live selection still has skipped poses to replay.
+  private readonly copyOutlines=new WeakMap<MaskData,MaskData>();
 
   rememberOriginal(revision:RevisionId,layer:LayerId,pixels:Uint8Array,width:number,height:number){
     // Preserve the existing 16 MiB ceiling. Dense larger sources use frozen export.
@@ -51,8 +54,15 @@ class TransformSources {
     this.moves.set(id,pair);
     if(this.moves.size>128)this.moves.delete(this.moves.keys().next().value!);
   }
-  moved(id:RevisionId,before:MaskData,after:MaskData){
+  moved(id:RevisionId,before:MaskData,after:MaskData,copyOutline?:MaskData|null){
+    // Borrow the immutable alpha bytes. Holding the mask object itself
+    // would chain WeakMap keys when the same selection is copied repeatedly.
+    if(copyOutline)this.copyOutlines.set(after,{...copyOutline});
     this.store(id,{before:new WeakRef(before),after:new WeakRef(after)});
+  }
+  copyOutline(id:RevisionId){
+    const after=this.moves.get(id)?.after.deref();
+    return after&&this.copyOutlines.get(after);
   }
   restore(id:RevisionId,backwards:boolean,selection:SelectionWorkbench|undefined){
     const move=this.moves.get(id);
@@ -61,14 +71,17 @@ class TransformSources {
     if(expected&&next&&selection?.active()===expected)selection.replaceActive(next);
   }
   // The new sibling revision cuts one previously coalesced move in two.
-  splitMove(id:RevisionId,mid:RevisionId,details:AffineDetails,selection:SelectionWorkbench|undefined){
+  splitMove(id:RevisionId,mid:RevisionId,details:AffineDetails,selection:SelectionWorkbench|undefined,remainingOutline?:MaskData){
     const pair=this.moves.get(id),moved=details.selection;
     if(!pair||!moved)return;
+    const after=pair.after.deref();
+    if(after)this.copyOutlines.delete(after);
+    if(remainingOutline)this.copyOutlines.set(moved,remainingOutline);
     const ref=new WeakRef(moved);
     this.moves.delete(id);
     this.store(mid,{before:pair.before,after:ref});
     this.store(id,{before:ref,after:pair.after});
-    if(selection&&selection.active()===pair.after.deref())selection.replaceActive(moved,details.bounds);
+    if(selection&&selection.active()===after)selection.replaceActive(moved,details.bounds);
   }
 }
 

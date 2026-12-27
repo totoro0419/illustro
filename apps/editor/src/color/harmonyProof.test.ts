@@ -15,6 +15,8 @@ describe('C04-013 display-only proofing',()=>{
       expect(group).toContain('.surface > #canvas');
       expect(group).toContain('.surface > .illustro-document-presentation');
       expect(group).toContain('.surface > .illustro-stroke-overlay');
+      expect(group).toContain('.surface > [data-transform-stage]');
+      expect(group).toContain('.surface > .illustro-artwork-preview');
       expect(group).not.toContain('.topbar');
       expect(group).not.toContain('.color-screen');
     }
@@ -26,7 +28,8 @@ describe('C04-015 approved Aurora core palette',()=>{
       ['--aurora-blue','#5EA8FF'],['--aurora-periwinkle','#708FFF'],
       ['--aurora-violet','#8B7CFF'],['--aurora-pink','#C681DE']
     ] as const)expect(auroraCss).toContain(token+':'+color+';');
-    expect(auroraCss).toContain('--a-background:#F7F9FC;');
+    // Preserve the neutral workspace shipped with the adaptive branch.
+    expect(auroraCss).toContain('--a-background:#f5f5f6;');
     expect(auroraCss).toContain('--a-surface:#FFFFFF;');
   });
 });

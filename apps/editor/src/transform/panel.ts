@@ -2,6 +2,7 @@ import {explainAccess} from '../ui/accessReasons';
 import {toolDetails} from '../ui/toolDetails';
 import type {AffineDetails} from './affineDetails';
 import type {TransformStage} from './previewStage';
+import {warmMotion} from './motionMesh';
 import {dragPreview} from './dragPreview';
 import {stretchEdge,trapezoidCorners} from './quickGeometry';
 import {directTouch} from './directTouch';
@@ -30,6 +31,7 @@ export type TransformSource={
   objectSnap:SnapTargets;guides:SnapTargets|null;originalAlphaLocked?:boolean;
   postPaint?:readonly DeformationBrushPass[];
   stage?:TransformStage;
+  motionMask?:import('@illustro/core').LayerMask|null;
   compositePreview?:(settings:Transform,original:Uint8Array,signal:AbortSignal)=>Promise<ImageData>;
   apply:(settings:Transform,pixels:Uint8ClampedArray,editedOriginal?:Uint8Array,details?:AffineDetails)=>Promise<void>;
 };
@@ -392,16 +394,25 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
   function endMotion(){
     cancelAnimationFrame(prepareFrame);
     source?.drawing.showMovingFrame(null);
+    moving?.release();prepared?.release();
     moving=prepared=null;
   }
   function showGeometry(current:TransformSource,next:Transform){
     if(!moving){
-      moving=prepared??dragPreview(current,originalDraft??current.pixels);
+      moving=prepared??dragPreview(current,originalDraft??current.pixels,()=>protectionVisible.checked);
       prepared=null;
     }
-    moving.move(next);
-    const frame=current.stage?.show(moving.frame)??moving.frame;
-    current.drawing.showMovingFrame(frame,moving.refresh);
+    const instance=moving,ticket=previewId;
+    const valid=()=>ticket===previewId&&moving===instance&&source===current&&!compare.checked&&
+      !editingOriginal&&current.valid();
+    const show=(ok:boolean)=>{
+      if(!ok||!valid())return false;
+      const frame=current.stage?.show(instance.frame)??instance.frame;
+      current.drawing.showMovingFrame(frame,instance.refresh);
+      return true;
+    };
+    const result=instance.move(next,false,valid);
+    return typeof result==='boolean'?show(result):result.then(show);
   }
   function showRaster(current:TransformSource,image:ImageData){
     if(current.stage){
@@ -414,10 +425,11 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
   function dragTransform(next:Transform,finish:boolean){
     if((busy&&!streaming)||!source?.valid())return;
     if(streaming)interrupt();
-    if(next.mode==='affine'&&!compare.checked&&!source.postPaint?.length){
+    const layered=source.motionMask?.enabled||source.stage?.motion.clip||source.stage?.motion.followers.length;
+    if(next.mode==='affine'&&!compare.checked&&!source.postPaint?.length&&(!layered||finish)){
       latestPose=null;++previewId;previewAbort?.abort();
       if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
-      showGeometry(source,next);
+      void showGeometry(source,next);
       if(!finish){
         status.textContent='X '+Math.round(next.dx)+'　Y '+Math.round(next.dy)+'　'+Math.round(next.sx*100)+'% × '+Math.round(next.sy*100)+'%　'+Math.round(next.angle*10)/10+'°';
         return;
@@ -732,8 +744,9 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
     busy=true;sync();status.textContent='変形する絵を準備しています。';
     try{
       const request=++session;
+      warmMotion();
       const captured=await capture(target.value as Target,fromVisible);
-      if(request!==session||!panel.open)return;
+      if(request!==session||!panel.open){captured.stage?.release();return;}
       rotationSide=-1;source=captured;previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
       settings=source.initial??{...initialTransform,cx:source.bounds.x+source.bounds.width/2,cy:source.bounds.y+source.bounds.height/2};
       quickPerspective=settings.mode==='projective';
@@ -749,7 +762,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
     if(settings.mode==='affine'&&!captured.postPaint?.length){
       const warm=()=>{
         if(source!==captured||busy||moving||originalDraft||editingOriginal||!captured.valid()||settings.mode!=='affine')return;
-        prepared??=dragPreview(captured,captured.pixels);
+        prepared??=dragPreview(captured,captured.pixels,()=>protectionVisible.checked);
         if(!prepared.move(settings,true))prepareFrame=requestAnimationFrame(warm);
       };
       prepareFrame=requestAnimationFrame(warm);
@@ -940,6 +953,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
   document.addEventListener('illustro-draft-change',()=>{if(source&&draft.dirty()&&!busy)sync();});
   function reset(message:string){
     draft.cancel();quickPerspective=false;quickBase=null;
+    cancelAnimationFrame(motionFrame);motionFrame=0;
     latestPose=null;source?.drawing.showArtworkPreview(null);stopGesture();source?.stage?.release();source=null;originalPointer=null;originalInput=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;originalCanvas.hidden=true;marks=null;skipSnap=false;snapStatus.textContent='';previewId++;previewAbort?.abort();previewRunner?.dispose();previewRunner=null;
     if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
     highQualityPreviewTimer=null;
@@ -1037,18 +1051,25 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
   }
   // Keep one in-flight drag and the latest pose. Canceling every frame
   // starves presentation when a worker needs longer than the input interval.
-  let draggingPreview=false,latestPose:Transform|null=null;
-  async function refreshPreview(settingsOverride:Transform=settings){
-    if(settingsOverride===settings){latestPose=null;return renderPreview(settingsOverride,false);}
+  let draggingPreview=false,latestPose:Transform|null=null,motionFrame=0;
+  function refreshPreview(settingsOverride:Transform=settings){
+    if(settingsOverride===settings){
+      moving?.cancel();
+      cancelAnimationFrame(motionFrame);motionFrame=0;latestPose=null;
+      return renderPreview(settingsOverride,false);
+    }
     latestPose=settingsOverride;
-    if(draggingPreview)return;
-    draggingPreview=true;
-    try{
-      while(latestPose){
-        const pose:Transform=latestPose;latestPose=null;
-        await renderPreview(pose,true);
-      }
-    }finally{draggingPreview=false;}
+    return submitMotion();
+  }
+  // Keep only the most recent complete pose while awaiting the next frame
+  // or bitmap. Pointer samples are accumulated separately by the stroke.
+  async function submitMotion(){
+    if(!latestPose||motionFrame||draggingPreview)return;
+    const pose=latestPose;
+    latestPose=null;draggingPreview=true;
+    motionFrame=requestAnimationFrame(()=>{motionFrame=0;void submitMotion();});
+    try{await renderPreview(pose,true);}
+    finally{draggingPreview=false;if(latestPose&&!motionFrame)void submitMotion();}
   }
   async function renderPreview(settingsOverride:Transform,interactive:boolean){
     const settings=settingsOverride;
@@ -1067,15 +1088,17 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
     if(compare.checked){current.drawing.showArtworkPreview(null);endMotion();}
     const controller=new AbortController();previewAbort=controller;
     try{
-      const native=(settings.mode==='affine'||settings.mode==='projective'&&!!settings.quadrilateral&&!originalDraft)&&
+      const warp=meshMode(settings.mode)||settings.mode==='free'||settings.mode==='liquify';
+      let native=(settings.mode==='affine'||(warp||cornerMode(settings.mode))&&!originalDraft)&&
         !compare.checked&&!current.postPaint?.length;
       const initial=!undo.length&&!originalDraft&&!current.underlay&&!!current.stage&&!interactive;
       if(initial){current.drawing.showArtworkPreview(null);if(moving||current.stage?.visible())endMotion();}
       else if(native){
-        showGeometry(current,settings);
+        native=await showGeometry(current,settings);
+        if(id!==previewId||source!==current||controller.signal.aborted)return;
         // The canvas follows the pointer directly. Only refresh the small
         // inspector image and optional exact composite when the drag stops.
-        if(interactive)return;
+        if(interactive&&native)return;
       }
       const rect=current.drawing.viewportRect;
       const size=(fast:boolean)=>progressiveTransformPreviewSize(current.width,current.height,
@@ -1207,7 +1230,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
     publishing:()=>{computing=undefined;},
     prepareInk:(ready:Promise<void>)=>{
       if(!streaming||!source?.valid()||!editingHandles||afterCommit.length)return false;
-      const current=source,mask=current.selection;
+      const current=source,mask=current.outline??current.selection;
       const inverse=inverseTransform(settings,current.width,current.height);
       let applied=false;
       afterCommit.push(()=>{applied=true;});

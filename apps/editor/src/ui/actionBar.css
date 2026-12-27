@@ -533,6 +533,9 @@ body.studio #strokePage button[data-edit]{display:flex;align-items:center;justif
 #strokePage input[data-stroke-hex]{width:100%;font:inherit}
 
 .surface:has([data-drag-preview]) .c06-mask-preview{visibility:hidden}
+/* The transform stage already has a complete opaque paper backdrop.
+   Keep the live plane installed for atomic cancellation and commit. */
+.surface:has(>[data-transform-stage]) .illustro-document-presentation{opacity:0}
 body.studio #documentBoxBody[data-active-tool-panel=selection]>.c06-selection-panel,
 body.studio #documentBoxBody[data-active-tool-panel=transform]>[data-edit-panel=transform]{margin-top:0;border-top:0}
 body.studio #documentBoxBody[data-active-tool-panel=transform] [data-transform-active] > output[role=status]{font-variant-numeric:tabular-nums}
