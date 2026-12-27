@@ -42,9 +42,12 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     detail.hidden=!visible;
     if(changed&&visible&&position)body.scrollTop=position;
     opener.setAttribute('aria-expanded',String(!detail.hidden));
-    const hasDetails=Boolean(dock.querySelector('.workspace-details-pane:not([hidden])'));
+    const shown=dock.querySelector('.workspace-details-pane:not([hidden])');
+    const hasDetails=!!shown;
+    dock.toggleAttribute('data-effect-editor',!!shown?.classList.contains('fx-editor'));
     if(hasDetails&&visible&&width>0)dock.style.setProperty('--detail-dock-width',width+'px');
     dock.classList.toggle('with-workspace-details',hasDetails);
+    document.getElementById('splitter')?.toggleAttribute('data-detail-open',hasDetails);
     if(!hasDetails)dock.style.removeProperty('--detail-dock-width');
     if(changed)options.onVisibility?.(visible);
   };

@@ -99,7 +99,9 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
    const container=detail??footer??document.getElementById('canvasArea')!;
    if(bar.parentElement!==container)container.append(bar);
    bar.dataset.owner=tool??'';
-   bar.hidden=tool==='transform'||!hasDraftPreview();
+   const hidden=tool==='transform'||!hasDraftPreview();
+   if(bar.hidden!==hidden)bar.hidden=hidden;
+   dock.toggleAttribute('data-draft-actions',!hidden);
    hint.disabled=!(current&&revisit.has(current));
    hint.textContent=label;
  };

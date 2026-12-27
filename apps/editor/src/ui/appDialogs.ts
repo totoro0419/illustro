@@ -21,12 +21,17 @@ export function showEditorDialog(dialog:HTMLDialogElement,modal=true){
       for(const sibling of Array.from(node.parentElement?.children??[]))if(sibling instanceof HTMLElement&&sibling!==node&&!sibling.inert){sibling.inert=true;muted.push(sibling);}
     }
   }
+  const syncDialog=()=>dock.toggleAttribute('data-dialog-open',
+    !!dock.querySelector(':scope > .illustro-dock-dialog[open]'));
+  const state=new MutationObserver(syncDialog);
+  state.observe(dialog,{attributes:true,attributeFilter:['open']});
   const closeWithEscape=(event:KeyboardEvent)=>{
     if(event.key!=='Escape'||event.defaultPrevented||document.querySelector(':popover-open'))return;
     event.preventDefault();event.stopPropagation();
     if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
   };
   const restore=()=>{
+    state.disconnect();
     dialog.removeEventListener('keydown',closeWithEscape);
     for(const node of muted)node.inert=false;
     dialog.classList.remove('illustro-dock-dialog');delete dialog.dataset.dockCurrent;
@@ -34,11 +39,12 @@ export function showEditorDialog(dialog:HTMLDialogElement,modal=true){
     else dialog.remove();
     if(earlier?.isConnected&&earlier.matches('dialog[open]'))earlier.dataset.dockCurrent='true';
     else if(!wasOpen&&!dock.querySelector(':scope > .illustro-dock-dialog[open]'))dock.dispatchEvent(new Event('illustro:close-dock'));
+    syncDialog();
     if(previous?.isConnected&&previous.checkVisibility())previous.focus({preventScroll:true});
   };
   dialog.addEventListener('keydown',closeWithEscape);
   dialog.addEventListener('close',restore,{once:true,capture:true});
-  try{dialog.show();}catch(error){dialog.removeEventListener('close',restore,true);restore();throw error;}
+  try{dialog.show();syncDialog();}catch(error){dialog.removeEventListener('close',restore,true);restore();throw error;}
 }
 
 /** Nonblocking, accessible Illustro dialogs. No browser prompt/confirm/alert calls. */

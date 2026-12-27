@@ -201,6 +201,25 @@ try{
      await clickId('studioLayerTarget');
    }
   }
+  if(process.env.MOTION_COMPOSITE){
+   const style=process.env.MOTION_COMPOSITE;
+   assert.ok(painted&&layers===2&&!gate&&!early&&['clip','blend','both'].includes(style));
+   const editLayer=async action=>{
+     const before=await $('#canvas').getAttribute('data-revision-id');
+     await action();
+     await page.waitForFunction(id=>document.querySelector('#canvas').dataset.revisionId!==id&&
+       !window.__illustroPerformance.isDrawingBusy(),before);
+   };
+   if(style!=='blend')await editLayer(()=>clickId('layerClipping'));
+   if(style!=='clip')await editLayer(()=>$('#layerBlendChoice').evaluate(choice=>{
+     if(choice.disabled)throw Error('Layer blend disabled');
+     choice.value='multiply';choice.dispatchEvent(new Event('change',{bubbles:true}));
+   }));
+   assert.deepEqual(await page.evaluate(()=>{
+     const c=window.__illustroPerformance.probe().controller;
+     return [!!c.selectedLayer.clipSourceId,c.selectedLayer.blend?.mode??'normal'];
+   }),[style!=='blend',style!=='clip'?'multiply':'normal']);
+ }
   await $('#layerPageList .layer-row[data-layer-id="'+layer+'"]').evaluate(r=>r.click());
   await clickId('paint');
  }
@@ -215,6 +234,15 @@ try{
    });
    assert.equal(count,layers,'one painted layer required per row');
  }
+ if(process.env.MOTION_COMPOSITE)await page.evaluate(async()=>{
+   window.readComposition=async()=>{
+     const {renderer:r}=window.__illustroPerformance.probe();
+     await r.drain(false);
+     const bytes=await r.call('readViewport');
+     return new Uint8Array(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+   };
+   window.priorComposition=await window.readComposition();
+ });
  console.log('prepared',url,size,layers,operation,painted?'all painted':'one populated');
  if(early){
    await verifyEarlyInput();
@@ -560,6 +588,27 @@ try{
    if(maxDelta>1)throw Error('Unexpected premultiplied colour difference: '+maxDelta);
    return {visible,checked,overlaid,translucent,premulDifferences,maxDelta,uploads:m.directUploads,captures:m.gpuCaptures,bytes:m.bitmapBytes};
  },painted));
+ if(process.env.MOTION_COMPOSITE){
+   await clickId('paint');
+   await page.waitForFunction(()=>!window.__illustroPerformance.isDrawingBusy());
+   await page.evaluate(async()=>{
+     window.matches=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+     window.nextComposition=await window.readComposition();
+     if(window.matches(window.priorComposition,window.nextComposition))throw Error('Transform did not move any ink');
+   });
+   for(const id of ['undo','redo']){
+     const before=await $('#canvas').getAttribute('data-revision-id');
+     await clickId(id);
+     await page.waitForFunction(old=>{
+       const el=document.querySelector('#canvas');
+       return el.dataset.revisionId!==old&&el.dataset.historyBusy==='false'&&!window.__illustroPerformance.isDrawingBusy();
+     },before);
+     const correct=await page.evaluate(async backwards=>window.matches(
+       await window.readComposition(),backwards?window.priorComposition:window.nextComposition),id==='undo');
+     assert.ok(correct,id+' composite mismatch');
+   }
+   console.log(process.env.MOTION_COMPOSITE,'composite restored in both directions');
+ }
  }
  }
  assert.deepEqual(errors,[]);

@@ -94,12 +94,18 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const index=document.createElement('div');
   index.id='pageIndex';index.hidden=true;index.ariaLabel='パネル一覧';
   rightDock.append(index);
+  // A text change anywhere in the editor could invalidate the whole dock
+  // via its ancestor :has() rules. Track the few layout inputs directly.
+  const syncIndex=()=>rightDock.toggleAttribute('data-page-index',!index.hidden);
+  // Adaptive layout can also hide the index during a screen rotation.
+  new MutationObserver(syncIndex).observe(index,{attributes:true,attributeFilter:['hidden']});
   const syncPresentation=(fromTool=false)=>{
     const isCompact=compact.matches;
     const destination=layerOpen?'layers':panel;
     if(currentPage&&currentPage!=='layers'&&(!dockOpen||destination!==currentPage)&&boxStack.clientHeight)
       positions.set(currentPage,boxStack.scrollTop);
     if(!dockOpen)index.hidden=true;
+    syncIndex();
     document.body.classList.toggle('workspace-sheet',isCompact);
     document.body.classList.toggle('workspace-sheet-open',isCompact&&dockOpen);
     rightDock.inert=!!closeMotion||isCompact&&!dockOpen;
@@ -323,6 +329,20 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   rightDock.addEventListener('illustro:open-dialog-page',()=>{cancelClose();dockOpen=true;syncPresentation();});
   let closeOnToolExit=false;
   const toolBody=byId('documentBoxBody');
+  const toolSection=toolBody.closest<HTMLElement>('.workspace-box');
+  const syncDockTool=()=>{
+    const action=toolBody.dataset.activeToolPanel;
+    toolSection?.toggleAttribute('data-tool-active',action!==undefined);
+    // Floating a panel moves its whole section out of the box stack.
+    const active=rightDock.contains(toolBody)?action:undefined;
+    if(rightDock.dataset.dockTool===active)return;
+    if(active===undefined)delete rightDock.dataset.dockTool;
+    else rightDock.dataset.dockTool=active;
+  };
+  const dockTool=new MutationObserver(syncDockTool);
+  dockTool.observe(toolBody,{attributes:true,attributeFilter:['data-active-tool-panel']});
+  dockTool.observe(boxStack,{childList:true});
+  syncDockTool();
   const toolExit=new MutationObserver(()=>{
     if(toolBody.dataset.activeToolPanel||!closeOnToolExit)return;
     closeOnToolExit=false;
@@ -334,7 +354,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     cancelClose();
     if(id==='layersBox'||id==='layers'){setLayerPage(true,keyboard);return;}
     if(!boxId(id))return;
-    index.hidden=true;
+    index.hidden=true;syncIndex();
     const section=byId(id+'Body')?.closest<HTMLElement>('.workspace-box');
     if(section?.classList.contains('c04-panel-float')){
       section.parentElement?.append(section);
@@ -386,7 +406,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(!index.hidden){index.hidden=true;return;}
     if(!dockOpen){dockOpen=true;syncPresentation();}
     populate(index);
-    index.hidden=false;
+    index.hidden=false;syncIndex();
     if(event.detail===0)index.querySelector('button')?.focus({preventScroll:true});
   };
   rightDock.querySelector('.workspace-tab-scroll')!.before(morePages);
@@ -752,6 +772,10 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(fileButton.getAttribute('aria-label')!==label)fileButton.setAttribute('aria-label',label);
   }).observe(saveState,{childList:true,characterData:true,subtree:true});
   const view=byId<HTMLElement>('viewActions'),viewTrigger=byId('viewActionsOpen');
+  const panButton=byId('panView');
+  const reflectPan=()=>viewTrigger.toggleAttribute('data-panning',panButton.getAttribute('aria-pressed')==='true');
+  new MutationObserver(reflectPan).observe(panButton,{attributes:true,attributeFilter:['aria-pressed']});
+  reflectPan();
   const positionView=()=>{
     if(!view.matches(':popover-open'))return;
     const anchor=viewTrigger.getBoundingClientRect();

@@ -110,7 +110,7 @@ body.studio #app #rightDock #colorBoxBody #recentPaint .color-swatch{border-radi
 body.studio #app #rightDock #boxStack>.workspace-box:is([data-box-id="right.brush"],[data-box-id="right.color"],[data-box-id="right.effects"])>.box-heading{height:44px;min-height:44px;flex:none}
 body.studio #app #rightDock #boxStack>.workspace-box>.box-heading .box-more{width:40px;min-height:40px}
 #toolPageName{display:none}
-body.studio #app #rightDock.open:not(.with-workspace-details):where(:not(:has(#pageIndex:not([hidden])))) #toolPageName:not(:empty){
+body.studio #app #rightDock.open:not(.with-workspace-details):where(:not([data-page-index])) #toolPageName:not(:empty){
  position:absolute;display:block;line-height:44px;inset:0 56px auto 66px;pointer-events:none;
  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px;font-weight:650
 }
@@ -118,7 +118,7 @@ body.studio #app #rightDock.open:not(.with-workspace-details):where(:not(:has(#p
  body.studio #app #rightDock.open:not(.with-workspace-details) #boxStack>.workspace-box>.box-heading{
    padding-inline-end:40px
  }
- body.studio #app #rightDock.open:not(.with-workspace-details):has(#documentBoxBody[data-active-tool-panel])[data-panel=documentBox] #workspace{padding-top:44px}
+ body.studio #app #rightDock.open:not(.with-workspace-details)[data-dock-tool][data-panel=documentBox] #workspace{padding-top:44px}
  body.studio #app #rightDock.open #boxStack>.workspace-box{padding-block-start:0}
 }
 @media(max-width:679px),(max-height:500px){
@@ -132,7 +132,7 @@ body.studio #app #rightDock.open:not(.with-workspace-details):where(:not(:has(#p
 }
 
 @media(min-width:680px) and (min-height:501px){
- body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details)[data-panel=documentBox]:has(#documentBoxBody[data-active-tool-panel]) #workspace{padding-top:0}
+ body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details)[data-panel=documentBox][data-dock-tool] #workspace{padding-top:0}
  body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details) .tool-primary-actions{padding-right:38px;padding-top:0}
  body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details) #documentBoxBody{padding-top:0}
  body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details) #toolPageName:not(:empty){inset:0 110px auto 66px;line-height:58px;z-index:5}

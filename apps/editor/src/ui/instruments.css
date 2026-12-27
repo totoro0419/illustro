@@ -160,8 +160,8 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
  body.studio #app #rightDock.open.with-workspace-details>.workspace-tabs{max-width:var(--detail-dock-width,100%);left:0;right:auto}
  body.studio.workspace-left-handed #app #rightDock.open.with-workspace-details>.workspace-tabs{left:auto;right:0}
  body.studio #app #rightDock.open.with-workspace-details>.workspace-details-pane:not([hidden]){margin-bottom:-48px}
- body.studio #app #rightDock.open.with-workspace-details:has(#pageIndex:not([hidden]))>.workspace-tabs{max-width:none}
- body.studio #app #rightDock.open:has(#pageIndex:not([hidden])) #morePages{background:var(--a-accent-soft);color:var(--a-focus)}
+ body.studio #app #rightDock.open.with-workspace-details[data-page-index]>.workspace-tabs{max-width:none}
+ body.studio #app #rightDock.open[data-page-index] #morePages{background:var(--a-accent-soft);color:var(--a-focus)}
  body.studio #app #rightDock.open #pageIndex:not([hidden]){gap:0;padding:0 8px}
  body.studio #app #rightDock.open #pageIndex::before{
    content:attr(aria-label);grid-column:1/-1;font:650 14px/44px var(--a-ui-font);padding-inline:8px

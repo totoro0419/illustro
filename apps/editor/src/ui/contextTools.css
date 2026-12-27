@@ -88,10 +88,10 @@ body.studio #app #rightDock .raster-effects .c06-clipboard-grid>details[open]{fl
 body.studio #app #rightDock .raster-effects .c06-clipboard-grid>details .raster-effect-recipe :is(button[aria-label="効果を前へ"],button[aria-label="効果を後ろへ"]){display:none}
 body.studio #app #rightDock :is(#effectsBoxBody,.fx-editor) [hidden]{display:none!important}
 @media(min-width:1000px) and (min-height:501px) and (max-width:1240px){
- body.studio #app #rightDock.open.with-workspace-details:has(>.fx-editor:not([hidden])){
+ body.studio #app #rightDock.open.with-workspace-details[data-effect-editor]{
    width:clamp(288px,var(--detail-dock-width,300px),440px)!important;--extra:100%;
  }
- body.studio #app #rightDock.open.with-workspace-details:has(>.fx-editor:not([hidden]))>:is(#workspace,.workspace-tabs){display:none!important}
+ body.studio #app #rightDock.open.with-workspace-details[data-effect-editor]>:is(#workspace,.workspace-tabs){display:none!important}
  body.studio #app #rightDock.open.with-workspace-details>.fx-editor:not([hidden]){width:100%;flex:1 1 100%;border-inline-start:0}
 }
 @media(max-width:679px),(max-height:500px){

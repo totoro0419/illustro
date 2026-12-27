@@ -156,7 +156,7 @@ body.illustro-focus-mode .topbar #saveState{display:inline;max-width:65vw;overfl
 .quick-ring .c04-quick-heading button { pointer-events: auto; min-height: 34px; background: var(--a-surface,#fff) }
 
 @media (max-width: 570px) {
- :root:has(#c04ContextBar.phone-tool-context){
+ :root[data-phone-context]{
    --bottom:calc(156px + env(safe-area-inset-bottom, 0px));
  }
  #c04ContextBar.phone-tool-context{

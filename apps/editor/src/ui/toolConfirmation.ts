@@ -38,7 +38,10 @@ export function installToolConfirmation(context:HTMLElement,app:HTMLElement,acti
       }
       hasAction||=!!entry.target;
     }
-    if(footer.hidden !== !hasAction)footer.hidden=!hasAction;
+    if(footer.hidden !== !hasAction){
+      footer.hidden=!hasAction;
+      app.querySelector('#rightDock')?.toggleAttribute('data-confirm-actions',hasAction);
+    }
   }
   for(const entry of actions)entry.button.onclick=()=>{if(entry.target?.isConnected&&!entry.target.disabled)entry.target.click();};
   let frame=0;

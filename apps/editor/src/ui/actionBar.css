@@ -135,7 +135,7 @@ body.studio #app>.drawing-controls #studioContext{flex:none}
 .studio.workspace-sheet #rightDock.open{inset-inline:auto 0;z-index:9}
 .studio.workspace-sheet #rightDock.open>.workspace-tabs{overflow:auto;scrollbar-width:none}
 .studio.workspace-sheet #rightDock.open #studioExpand{display:flex;order:-1;flex-shrink:0}
-body.studio.workspace-sheet:has(.phone-tool-confirmation:not([hidden])) #rightDock{bottom:calc(var(--bottom) + 40px)}
+body.studio.workspace-sheet #app #rightDock[data-confirm-actions]{bottom:calc(var(--bottom) + 40px)}
 @media(max-width:820px){
  body.studio #app .topbar #fileActionsOpen :is(span,small){grid-column:1;max-width:100%}
  body.studio #app .topbar>button:not(#fileActionsOpen){min-width:32px;width:34px;flex:none;padding:2px}
@@ -513,8 +513,8 @@ body.studio #studioSelection button[aria-pressed=true],body.studio #studioSelect
 body.studio #studioSelection>button{border-inline-start:1px solid var(--a-border);border-radius:0}
 #studioSelection svg{width:21px;height:21px}
 #documentBoxBody:not([data-active-tool-panel=stroke])>#strokePage{display:none}
-body.studio #rightDock[data-panel=documentBox]:has(#documentBoxBody:is([data-active-tool-panel=selection],[data-active-tool-panel=transform],[data-active-tool-panel=stroke])) #boxStack{
-  & > :not(:has(#documentBoxBody)),& > .workspace-box:has(#documentBoxBody) > .box-heading{display:none!important}
+body.studio #app #rightDock[data-panel=documentBox]:is([data-dock-tool=selection],[data-dock-tool=transform],[data-dock-tool=stroke]) #boxStack{
+  & > :not([data-tool-active]),& > .workspace-box[data-tool-active] > .box-heading{display:none!important}
   & #documentBoxBody{padding-block:4px}
   & #documentBoxBody[data-active-tool-panel=stroke]>:not(#strokePage){display:none!important}
 }

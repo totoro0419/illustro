@@ -21,7 +21,7 @@
 }
 .topbar button[aria-expanded="true"],
 .drawing-controls button[aria-expanded="true"],
-body:has(#panView[aria-pressed="true"]) #viewActionsOpen {
+body #app #viewActionsOpen[data-panning] {
   background: var(--a-accent-soft);
   border-color: var(--a-border-strong);
 }
@@ -488,7 +488,7 @@ body.workspace-sheet.workspace-left-handed .drawing-controls { left: 225px }
 .layer-blend-fields .workspace-choice { width:100%; min-width:0 }
 .layer-blend-fields #layerBlendMode { min-width:37px; padding-inline:2px; background:transparent; border:0 }
 
-#workspace .workspace-box:has(#documentBoxBody[data-active-tool-panel]) > .box-heading { display: none }
+#workspace .workspace-box[data-tool-active] > .box-heading { display: none }
 #workspace #documentBoxBody > details { border: 0; border-top: 1px solid var(--a-border); border-radius: 0; margin: 3px 0 }
 
 .drawing-opacity {

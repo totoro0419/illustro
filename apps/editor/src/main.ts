@@ -196,6 +196,7 @@ const phoneContext=matchMedia('(max-width: 570px)');
 function placeContextBar(){
   const mobile=!qaMode&&phoneContext.matches;
   contextBar.classList.toggle('phone-tool-context',mobile);
+  document.documentElement.toggleAttribute('data-phone-context',mobile);
   (mobile?app:contextStrip)?.append(contextBar);
 }
 const refreshPhoneConfirmation=installToolConfirmation(contextBar,app,()=>{

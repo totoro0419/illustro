@@ -403,7 +403,8 @@ export function installActionBar(shell:ShellControl,api:{
    clear.title=clear.ariaLabel=s.selected?'選択を解除':transforming?'変形を終了':'選択を終了';
    for(const [name,id] of [['duplicateSelection','c06Duplicate'],['pasteSelection','c06Paste'],['copySelection','c06CopySelection'],['cutSelection','c06CutSelection']] as const)
      (name==='duplicateSelection'?commands:extra).querySelector<HTMLButtonElement>('[data-command="'+name+'"]')!.disabled=(el(id) as HTMLButtonElement).disabled;
-   context.hidden=editingSelection;
+   if(context.hidden!==editingSelection)context.hidden=editingSelection;
+   document.body.toggleAttribute('data-slim-controls',tool==='selection'||tool==='adjust'&&context.hidden);
    placeSelection();
    if(controls.dataset.action!==tool){
      controls.dataset.action=tool;
@@ -416,7 +417,9 @@ export function installActionBar(shell:ShellControl,api:{
        context.querySelector('[data-command=cancelFill]')!.after(fillChoices);
        context.append(fillSettings);
      }
-     controls.classList.toggle('studio-alternate',!!barItems[tool]&&!['smudge','softBlur','fingerDrag'].includes(tool));
+     const alternate=!!barItems[tool]&&!['smudge','softBlur','fingerDrag'].includes(tool);
+     controls.classList.toggle('studio-alternate',alternate);
+     el('rightDock').toggleAttribute('data-extra-controls',alternate);
      controls.scrollLeft=0;
    }
    context.querySelector('[data-command=straight]')?.setAttribute('aria-pressed',String(!!s.straight));
