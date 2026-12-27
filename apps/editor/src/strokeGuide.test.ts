@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {DEFAULT_GUIDE_SETTINGS,lockStraightGuide,normalizeGuideSettings,snapToStraightGuide,straightHeading} from './strokeGuide';
+import {DEFAULT_GUIDE_SETTINGS,followRulerAxis,reflowRulerSamples,lockStraightGuide,normalizeGuideSettings,snapToStraightGuide,straightHeading} from './strokeGuide';
 
 describe('BRU-010 straight ruler',()=>{
  it('snaps to a horizontal document-space line through the pen-down point',()=>{
@@ -38,5 +38,24 @@ describe('straight direction mode',()=>{
  it('preserves saved direction preference',()=>{
   expect(normalizeGuideSettings({kind:'straight',directionMode:'free'}).directionMode).toBe('free');
   expect(normalizeGuideSettings({kind:'straight',directionMode:'snap'}).directionMode).toBe('snap');
+ });
+});
+
+describe('live ruler direction',()=>{
+ const origin={x:10,y:20},h={origin,strength:1,angle:0},v={...h,angle:Math.PI/2};
+ it('holds the axis near a boundary but resolves the actual tip on release',()=>{
+   const near={x:30,y:31};
+   expect(followRulerAxis(h,v,near)).toBe(h);
+   expect(followRulerAxis(h,v,near,true)).toBe(v);
+   expect(followRulerAxis(v,h,{x:34,y:30})).toBe(h);
+ });
+ it('keeps old samples between the anchor and new endpoint with pressure intact',()=>{
+   const raw=[{...origin,pressure:.2},{x:100,y:-40,pressure:.8}];
+   const result=reflowRulerSamples(raw,origin,{x:15,y:80},v);
+   expect(result[0]).toEqual(raw[0]);
+   expect(result[1]!.pressure).toBe(.8);
+   expect(result[1]!.x).toBeCloseTo(10);
+   expect(result[1]!.y).toBeGreaterThan(20);
+   expect(result[1]!.y).toBeLessThan(80);
  });
 });

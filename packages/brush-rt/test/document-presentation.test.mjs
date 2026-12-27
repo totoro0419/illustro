@@ -148,6 +148,18 @@ test('settled detail keeps tiles available and rejects late work, revision and g
   assert.equal(p.groupRoot.style.visibility,'hidden');
   const previous=p.detail.canvas;
   assert.equal(previous.image,6);
+  const crop=p.currentCrop();
+  assert.equal(crop.request,request);
+  for(let i=0;i<12;i++){
+   state.version++;
+   p.refreshCrop({...bitmap,id:i},request,state.epoch,state.version);
+   p.update(view);
+   assert.equal(p.detail.canvas,previous);
+   assert.equal(previous.image,i);
+   assert.equal(p.groupRoot.style.visibility,'hidden');
+  }
+  p.refreshCrop({...bitmap,close(){}},request-1,state.epoch,state.version);
+  assert.equal(previous.image,11);
   state.version++;
   p.update(view);
   assert(previous.removed);

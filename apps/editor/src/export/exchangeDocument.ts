@@ -33,5 +33,8 @@ export function createExchangeDocument(source:ExchangeArtwork,flatten=false){
     applyStyle(layer,id,tx);
   }
   tx.commit();
-  return {artwork,selected:id};
+  // Import is already in the persisted base, just like a new white sheet.
+  // Start a fresh writer so the first user edit is packet 1, not packet 2.
+  const snapshot=artwork.capturePersistenceSnapshot();
+  return {artwork:CoreDocument.restore({snapshot,blockPayloads:artwork.persistenceBlockPayloads(snapshot)}),selected:id};
 }

@@ -2,6 +2,7 @@ import {explainAccess} from '../ui/accessReasons';
 import {toolDetails} from '../ui/toolDetails';
 import type {AffineDetails} from './affineDetails';
 import {dragPreview} from './dragPreview';
+import {stretchEdge,trapezoidCorners} from './quickGeometry';
 import {directTouch} from './directTouch';
 import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
@@ -78,6 +79,30 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   const inputs=new Map<keyof Omit<Transform,'quadrilateral'|'mesh'|'liquify'>,HTMLSelectElement|HTMLInputElement>();
   const keepRatio=document.createElement('input');keepRatio.type='checkbox';keepRatio.checked=true;
   const ratioLabel=document.createElement('label');ratioLabel.append(keepRatio,' 縦横比を保つ');controls.append(ratioLabel);
+  let pairedCorners=false;
+  let quickBase:Transform|null=null;
+  const quick=document.createElement('div');
+  quick.id='transformQuick';quick.role='group';quick.ariaLabel='変形方法';
+  for(const [mode,label] of [['normal','移動・拡縮'],['stretch','引き伸ばし'],['trapezoid','台形変形']] as const){
+    const item=button(label,()=>{
+      if(!source||busy||editingOriginal||item.ariaPressed==='true')return;
+      pairedCorners=mode==='trapezoid';
+      if(!pairedCorners)keepRatio.checked=mode==='normal';
+      if(quickBase){settings=quickBase;quickBase=null;}
+      const method=pairedCorners?'projective':'affine';
+      if(settings.mode!==method){
+        if(settings.mode==='affine'&&method==='projective'){
+          // A mode choice alone must neither alter the image nor create Undo.
+          quickBase=settings;
+          const corners=affineHandles(settings,source.bounds).corners;
+          settings={...settings,mode:method,quadrilateral:{bounds:source.bounds,corners}};
+        }else change({...settings,mode:method});
+      }
+      editingHandles=true;sync();refreshHandles();
+    });
+    item.dataset.transformMode=mode;quick.append(item);
+  }
+  keepRatio.onchange=()=>{sync();refreshHandles();};
   const snapFields=document.createElement('fieldset'),snapLegend=document.createElement('legend');
   snapLegend.textContent='吸着';snapFields.append(snapLegend);
   const checkbox=(text:string,checked:boolean)=>{
@@ -134,6 +159,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     };
     control.onchange=()=>{
       const value=control instanceof HTMLInputElement?control.valueAsNumber:control.value;
+      if(key==='mode'){pairedCorners=false;quickBase=null;}
       if(typeof value==='number'&&!Number.isFinite(value)){sync();return;}
       if(keepRatio.checked&&key==='sx'&&typeof value==='number'&&settings.sx!==0)
         change({...settings,sx:value,sy:settings.sy*value/settings.sx});
@@ -224,7 +250,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     const corners=rectCorners(bounds).map(p=>{
       const x=p.x-t.cx,y=p.y-t.cy,u=t.sx*x+t.shear*y,v=t.sy*y;
       return {x:t.cx+t.dx+u*cos-v*sin,y:t.cy+t.dy+u*sin+v*cos};
-    });
+    }) as [TransformPoint,TransformPoint,TransformPoint,TransformPoint];
     const zoom=source?.drawing.viewState?.zoom??1;
     const gapX=Math.max(0,44/zoom-Math.abs(bounds.width*t.sx))/2;
     const gapY=Math.max(0,44/zoom-Math.abs(bounds.height*t.sy))/2;
@@ -253,7 +279,14 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       const q=drawing.documentToScreen(rotation),r=drawing.viewportRect;
       rotation=drawing.screenToDocument({x:Math.min(r.width-14,Math.max(14,q.x)),y:Math.min(r.height-14,Math.max(14,q.y))});
     }
-    return {center,corners,side:candidates.indexOf(rotation),points:[...padded,rotation]};
+    const points=[...padded,rotation];
+    if(!keepRatio.checked){
+      for(const [i,p] of padded.entries()){
+        const other=padded[(i+1)%4]!;
+        points.push({x:(p.x+other.x)/2,y:(p.y+other.y)/2});
+      }
+    }
+    return {center,corners,side:candidates.indexOf(rotation),points};
   }
   const pointSelect=document.createElement('select');
   const pointLabel=document.createElement('label');pointLabel.append('制御点',pointSelect);
@@ -393,6 +426,10 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       rotationSide=handles.side;ownedGesture=source.drawing;
       const bounds=source.bounds,base=settings;
       const resize=(index:number,point:TransformPoint):Transform=>{
+        if(index>=5){
+          const initial=points[index]!;
+          return stretchEdge(base,index,{x:point.x-initial.x,y:point.y-initial.y},bounds.width,bounds.height);
+        }
         const old=handles.corners[index]??points[index]!,ox=old.x-center.x,oy=old.y-center.y;
         const dx=point.x-center.x+old.x-points[index]!.x,dy=point.y-center.y+old.y-points[index]!.y;
         if(index===4){
@@ -414,13 +451,10 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         let {angle,sx,sy}=input;
         const labels:string[]=[];
         if(skipSnap){if(finish)skipSnap=false;return input;}
-        if(snapShape.checked&&kind!=='move'){
+        if(snapShape.checked&&kind!=='move'&&(kind!=='resize'||keepRatio.checked)){
           const near=Math.round(angle/45)*45;
           if(kind!=='resize'&&Math.abs(near-angle)<3){angle=near;labels.push(near+'°');}
           if(kind!=='rotate'){
-            if(Math.abs(Math.abs(sx)-Math.abs(sy))<Math.abs(sx)*.025&&kind==='resize'&&!keepRatio.checked){
-              sy=Math.sign(sy)*Math.abs(sx);labels.push('縦横比');
-            }
             if(Math.abs(Math.abs(sx)-1)<.035&&Math.abs(Math.abs(sy)-1)<.035){
               sx=Math.sign(sx);sy=Math.sign(sy);labels.push('100%');
             }
@@ -475,6 +509,13 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
           const controls={...mesh,points:mesh.points.map((point,i)=>i===index?{x:p.x,y:p.y,fixed:false}:point)};
           void refreshPreview({...settings,mesh:{...settings.mesh,controls}});
         },commit:(index,point)=>moveMeshPoint(index,snapPoint(point,null))}
+      :pairedCorners&&settings.mode==='projective'&&settings.quadrilateral?
+      {points,geometry:(index,p)=>trapezoidCorners(settings.quadrilateral!.corners,index,p),
+        preview:(index,p)=>{
+          const q=settings.quadrilateral!;
+          void refreshPreview({...settings,quadrilateral:{...q,corners:trapezoidCorners(q.corners,index,p)}});
+        },
+        commit:(index,p)=>setCorners(trapezoidCorners(settings.quadrilateral!.corners,index,p))}
       :{points,preview:(index,point)=>{
         const quad=settings.quadrilateral;if(!quad)return;
         const corners=[...quad.corners] as [TransformPoint,TransformPoint,TransformPoint,TransformPoint];
@@ -845,7 +886,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     }finally{endMotion();busy=false;sync();}
   },status,finishEditing);
   function reset(message:string){
-    draft.cancel();
+    draft.cancel();pairedCorners=false;quickBase=null;
     latestPose=null;source?.drawing.showArtworkPreview(null);stopGesture();source=null;originalPointer=null;originalInput=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;originalCanvas.hidden=true;marks=null;skipSnap=false;snapStatus.textContent='';previewId++;previewAbort?.abort();previewRunner?.dispose();previewRunner=null;
     if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
     highQualityPreviewTimer=null;
@@ -853,7 +894,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   }
   function change(next:Transform){
     if(!source||busy)return;
-    const prior=settings;
+    const prior=quickBase??settings;quickBase=null;
     if(next.mode!==prior.mode){
       stopGesture();
       if(cornerMode(next.mode)){
@@ -875,6 +916,15 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(!directCommit)void refreshPreview();
   }
   function sync(){
+    const bar=document.getElementById('studioSelection');
+    if(source&&bar&&quick.parentElement!==bar)bar.prepend(quick);
+    quick.hidden=!source||editingOriginal;
+    const active=settings.mode==='affine'?(keepRatio.checked?'normal':'stretch'):
+      settings.mode==='projective'&&pairedCorners?'trapezoid':'';
+    for(const item of quick.querySelectorAll('button')){
+      item.ariaPressed=String(item.dataset.transformMode===active);
+      item.disabled=busy||!source;
+    }
     const usingCorners=!!source&&cornerMode(settings.mode),liquify=!!source&&settings.mode==='liquify';
     liquifyFields.hidden=!liquify;liquifyFields.disabled=busy;
     const mesh=source&&meshMode(settings.mode)?settings.mesh?.controls:undefined;
@@ -927,7 +977,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     openOriginal.disabled=!source?.initial||busy;
     openOriginal.textContent=editingOriginal?'変形後の確認':'元の絵に描く';
     undoOriginal.hidden=redoOriginal.hidden=!editingOriginal;undoOriginal.disabled=busy||!originalUndo.length;redoOriginal.disabled=busy||!originalRedo.length;
-    ratioLabel.hidden=!source||usingCorners||!!mesh||liquify;keepRatio.disabled=busy;
+    ratioLabel.hidden=!source||usingCorners||!!mesh||liquify||!!bar&&settings.mode==='affine';keepRatio.disabled=busy;
     comparison.hidden=!source||editingOriginal;snapFields.hidden=!source||editingOriginal;
     artworkKind.disabled=!source||busy;acceptAdvice.disabled=!source||busy;
     showInterpolationAdvice();

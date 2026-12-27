@@ -15,7 +15,7 @@ type RulerHost={
 };
 
 /** Owns the handle capture and its SVG preview. Only commit mutates a saved ruler.
- * A stroke's actual constraint is locked separately at pen-down. */
+ * The stroke captures the ruler at pen-down and can change its active axis. */
 export class CanvasRuler{
   private disposed=false;
   constructor(private host:RulerHost){}

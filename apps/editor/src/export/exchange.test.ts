@@ -29,6 +29,7 @@ describe('exchange formats',()=>{
     expect(read.layers[1]?.opacity).toBeCloseTo(.6);
     expect(Array.from(read.layers[1]!.pixels)).toEqual([16,32,48,128]);
     const {artwork,selected}=createExchangeDocument(read);
+    expect(artwork.commitSequence).toBe(0n);
     expect(captureExport(artwork).basePixels).toHaveLength(2);
     expect(artwork.readPixel(selected,0,1)).toEqual([16,32,48,128]);
     const saved=artwork.capturePersistenceSnapshot();

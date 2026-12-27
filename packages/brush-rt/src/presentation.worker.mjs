@@ -89,6 +89,27 @@ function prepareStamp(m){
  const scheduled=++stageNumber;
  setTimeout(()=>{if(stageNumber===scheduled)discard();},1500);
 }
+// Deliver the settled crop with its exact document revision. The UI must
+// not alternate between independently filtered tiles and the crop per stroke.
+function cropDetail({x,y,w,h}){
+ try{
+  const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d',{alpha:true});
+  if(!ctx)return;
+  ctx.imageSmoothingEnabled=false;
+  for(const g of groups.values()){
+   if(g.x+g.w<=x||g.y+g.h<=y||g.x>=x+w||g.y>=y+h)continue;
+   ctx.drawImage(g.canvas,g.x-x,g.y-y);
+  }
+  if(!ctx.isContextLost?.())return canvas.transferToImageBitmap();
+ }catch{} // The exact retained groups are still available.
+}
+function publish(m,tiles,flags){
+ const detail=retainedOnly&&m.detail&&cropDetail(m.detail);
+ const transfers=tiles.map(t=>t.bitmap);
+ if(detail)transfers.push(detail);
+ postMessage({type:'document',...flags,tiles,epoch,version,request:m.request,
+  ...(detail?{detail,detailRequest:m.detail.request}:{})},transfers);
+}
 self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
  if(m.method==='init'){
   if(retainedOnly){
@@ -111,19 +132,8 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   // Read only the currently published groups, never a staged brush candidate.
   if(!retainedOnly||m.epoch!==epoch||m.version!==version)return;
   const {x,y,w,h,request,workNumber}=m;
-  let bitmap;
-  try{
-   const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d',{alpha:true});
-   if(!ctx)return;
-   ctx.imageSmoothingEnabled=false;
-   for(const g of groups.values()){
-    if(g.x+g.w<=x||g.y+g.h<=y||g.x>=x+w||g.y>=y+h)continue;
-    ctx.drawImage(g.canvas,g.x-x,g.y-y);
-   }
-   if(ctx.isContextLost?.())return;
-   bitmap=canvas.transferToImageBitmap();
-   postMessage({type:'detail',bitmap,epoch,version,request,workNumber},[bitmap]);
-  }catch{bitmap?.close();} // The original retained picture stays visible.
+  const bitmap=cropDetail(m);
+  if(bitmap)postMessage({type:'detail',bitmap,epoch,version,request,workNumber},[bitmap]);
  }
  else if(m.method==='prepareStamp'){
   try{prepareStamp(m);}catch{discard();}
@@ -139,7 +149,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
     prior=new Map();
     for(const [key,g] of staged){prior.set(key,groups.get(key));groups.set(key,g);}
     version=m.version;metrics.displayGroups=groups.size;
-    postMessage({type:'document',prepared:true,retain:true,tiles,epoch,version,request:m.request},tiles.map(t=>t.bitmap));
+    publish(m,tiles,{prepared:true,retain:true});
     return;
    }
   }else discard();
@@ -153,7 +163,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
     if(previous)groups.set(key,previous);else groups.delete(key);
    }
    epoch=m.epoch;version=m.version;
-   postMessage({type:'document',swap:true,tiles:[],epoch,version,request:m.request});
+   publish(m,[],{swap:true});
    return;
   }
   prior=null;
@@ -206,7 +216,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   }else{uploadTilePages(renderer.backend,m.pages);metrics.uploads+=m.pages.length;}
   const tiles=await Promise.all([...changed.values()].map(snapshot));
   metrics.uploadCpuMaxMs=Math.max(metrics.uploadCpuMaxMs,performance.now()-started);epoch=m.epoch;version=m.version;
-  postMessage({type:'document',retain:!!prior,tiles,epoch,version,request:m.request},tiles.map(t=>t.bitmap));
+  publish(m,tiles,{retain:!!prior});
   // Ordinary paper already displays the exact retained groups. A view
   // change or special mode still requests the high-resolution viewport.
   if(retainedOnly)return;

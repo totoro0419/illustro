@@ -2,7 +2,7 @@ import {axes,family} from './artwork/rulerGeometry';
 import type {ArtworkGuide} from '@illustro/core';
 import type {Point} from './canvasView';
 
-/** BRU-010: guide locking is captured at pen-down, never changed mid-stroke. */
+/** BRU-010: capture the ruler at pen-down. Multi-axis rulers follow the tip. */
 export type RulerKind='straight'|'parallel'|'circle'|'ellipse'|'grid'|'isometric'|'perspective';
 export type GuideSettings=Readonly<{enabled:boolean;angle:number;strength:number;applyEraser:boolean;
  kind?:RulerKind;directionMode?:'free'|'snap';x?:number;y?:number;rx?:number;ry?:number;step?:number;
@@ -116,4 +116,30 @@ export function lockArtworkGuide(origin:Point,guides:readonly ArtworkGuide[],era
      best={guide:{...guide,strength:item.strength},name:item.name,distance,priority};
  }
  return best&&{guide:best.guide,name:best.name,distance:best.distance};
+}
+
+// Distances are in CSS pixels, independent of the canvas zoom. Keep the
+// current line near the bisector so subpixel noise cannot flip a long stroke.
+export function followRulerAxis(previous:LockedGuide,next:LockedGuide,heading:Point,release=false){
+ const distance=(a:number)=>Math.abs(heading.y*Math.cos(a)-heading.x*Math.sin(a));
+ if(Math.abs(Math.sin(previous.angle-next.angle))<1e-7)return previous;
+ return distance(previous.angle)-distance(next.angle)>(release?1e-6:2)?next:previous;
+}
+
+// On an axis switch the old trace can be entirely behind the new ray.
+// Carry pressure and time along the new segment using travelled distance.
+export function reflowRulerSamples<T extends Point>(raw:readonly T[],origin:Point,tip:Point,guide:LockedGuide):T[]{
+ const end=snapToStraightGuide(tip,{...guide,strength:1});
+ let total=0,previous=origin;
+ const lengths=raw.map(p=>{
+   total+=Math.hypot(p.x-previous.x,p.y-previous.y);
+   previous=p;
+   return total;
+ });
+ total+=Math.hypot(tip.x-previous.x,tip.y-previous.y);
+ return raw.map((p,i)=>{
+   const fraction=total?lengths[i]!/total:0;
+   return {...p,x:p.x+(origin.x+(end.x-origin.x)*fraction-p.x)*guide.strength,
+     y:p.y+(origin.y+(end.y-origin.y)*fraction-p.y)*guide.strength};
+ });
 }

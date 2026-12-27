@@ -181,3 +181,25 @@ body.studio #app #rightDock [data-transform-active]>select[aria-label="変形す
 @media(prefers-color-scheme:dark){
  body.studio #app #rightDock .strokeSample .sampleField .liveStroke{background:#fff;filter:invert(1) grayscale(1) contrast(.75) brightness(1.4)}
 }
+
+/* Stay reachable with the dock closed, including phone portrait. */
+body.studio #app #studioSelection #transformQuick:not([hidden]){
+ display:flex;align-items:stretch;flex:0 0 auto;gap:2px;padding-inline:2px;
+}
+body.studio #app #studioSelection #transformQuick button{
+ flex:0 0 auto;display:grid;place-items:center;padding:0 12px;height:44px;
+ font:550 13px var(--a-ui-font);color:var(--a-subtle);background:transparent;border:0;white-space:nowrap
+}
+body.studio #app #studioSelection #transformQuick button[aria-pressed=true]{
+ color:var(--a-text);font-weight:700;background:var(--aurora-tab)
+}
+body.studio #app #studioSelection #transformQuick button:active{background-color:var(--a-tool-face)}
+body.studio #app #studioSelection:has(#transformQuick:not([hidden])) .selection-track{
+ display:flex;flex:0 1 auto;overflow-x:auto;scrollbar-width:none;min-width:0
+}
+@media(max-width:960px),(max-height:500px){
+ body.studio #app #studioSelection #transformQuick button{font-size:12px;padding-inline:7px}
+ body.studio #app #studioSelection:has(#transformQuick:not([hidden])){justify-content:flex-start;overflow-x:auto;scrollbar-width:none}
+ body.studio #app #studioSelection:has(#transformQuick:not([hidden])) .selection-track{flex-shrink:0}
+ body.studio #app #studioSelection:has(#transformQuick:not([hidden])) [data-command=clear]{position:sticky;right:0;background:var(--a-surface);margin-left:auto}
+}

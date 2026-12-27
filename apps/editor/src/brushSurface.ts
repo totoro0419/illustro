@@ -43,7 +43,7 @@ import {wrappedCopies} from './seamlessStroke';
 import {DEFAULT_SYMMETRY,symmetryCopies,symmetryPoint,type SymmetrySettings} from './strokeSymmetry';
 import {buildSymmetricStrokes} from './runSymmetry';
 import {symmetryStrokePreview} from './symmetryStrokePreview';
-import {DEFAULT_GUIDE_SETTINGS,normalizeGuideSettings,straightHeading,lockStraightGuide,lockArtworkGuide,snapToStraightGuide,type GuideSettings,type LockedGuide} from './strokeGuide';
+import {DEFAULT_GUIDE_SETTINGS,normalizeGuideSettings,straightHeading,followRulerAxis,reflowRulerSamples,lockStraightGuide,lockArtworkGuide,snapToStraightGuide,type GuideSettings,type LockedGuide} from './strokeGuide';
 import {rectangleFromPoints,clampSelectionRect,type SelectionRect} from './strokeSelection';
 import {selectionAsLayerMask} from './artwork/selectionMask';
 import {applySelectedStroke,applySelectedStrokeTiles,writableRasterView} from './selection/brush';
@@ -93,12 +93,10 @@ export class BrushSurface{
   private lockStrokeGuide(e:PointerEvent,guideOrigin:Point,eraser:boolean,notify:boolean){
     const bypass=e.shiftKey||this.skipNextArtworkGuide;
     this.skipNextArtworkGuide=false;
-    // Wait for the first meaningful pen movement before picking the
-    // vanishing-point axis. Freeze that choice for the rest of this stroke.
-    this.pendingPerspectiveHeading=!bypass&&this.ruler.guides.some(item=>
-      item.enabled&&item.strength>0&&(item.kind==='perspective2'||item.kind==='perspective3'||family(item.kind)==='grid')&&
-      (!eraser||item.applyEraser))
-      ?{origin:guideOrigin,eraser}:null;
+    const item=this.ruler.guides[0];
+    this.multiAxis=!bypass&&item?.enabled&&item.strength>0&&(!eraser||item.applyEraser)&&
+      (item.kind==='perspective2'||item.kind==='perspective3'||family(item.kind)==='grid')
+      ?{origin:guideOrigin,eraser,item,raw:[],started:false}:null;
     const picked=!bypass&&this.ruler.guides.length?lockArtworkGuide(guideOrigin,this.ruler.guides,eraser,this.preferredGuide):null;
     this.activeGuide=picked?.guide??(this.ruler.guides.length?null:lockStraightGuide(guideOrigin,this.guideSettings,eraser,bypass));
     this.straightOrigin=!picked&&this.activeGuide&&this.guideSettings.kind==='straight'?guideOrigin:null;
@@ -109,7 +107,7 @@ export class BrushSurface{
   private beginPaintInput(e:PointerEvent){
     const origin=this.view!.document(this.pointerLocation(e));
     this.lockStrokeGuide(e,origin,false,false);
-    this.paintInput=createStrokeInput(this.view!.zoom,this.activeGuide||this.pendingPerspectiveHeading?0:this.commonStabilization,
+    this.paintInput=createStrokeInput(this.view!.zoom,this.activeGuide||this.multiAxis?0:this.commonStabilization,
       this.pressureCalibrationMidpoint,this.speedPressure(e));
     this.updateGuideOverlay();
   }
@@ -362,7 +360,8 @@ export class BrushSurface{
   private activeGuide:LockedGuide|null=null;
   private straightOrigin:Point|null=null;
   private straightDirection:'free'|'snap'='snap';
-  private pendingPerspectiveHeading:{origin:Point;eraser:boolean}|null=null;
+  private multiAxis:{origin:Point;eraser:boolean;item:ArtworkGuide;raw:Sample[];started:boolean;
+    restart?:()=>number}|null=null;
   constructor(private canvas:HTMLCanvasElement,private controller:EditorController,private status:(text:string)=>void,private onCommitted:()=>void=()=>{},private onStateChanged:(reason?:'view'|'view-command'|'state')=>void=()=>{},private backendOverride:'auto'|'webgl2'|'webgpu'|null=null,private onSample:(rgba:readonly number[]|null,phase:'preview'|'commit'|'cancel',point:Point|null)=>void=()=>{}){}
   // The 2D host displays paper and remains a fully usable fallback.
   // No queued pen points or synthetic strokes cross the preparation boundary.
@@ -863,10 +862,21 @@ export class BrushSurface{
     this.updateView(true);
   }
   setReferencePattern(enabled:boolean){if(this.view){this.view.reference=enabled;this.updateView(true);}}
-  private sample(e:PointerEvent,rect=this.layoutRect()):Sample{const v=this.view,d=v?v.document(this.pointerLocation(e,rect)):this.pointerLocation(e,rect),p=snapToStraightGuide({x:d.x-(this.wrapOrigin?.x??0),y:d.y-(this.wrapOrigin?.y??0)},this.activeGuide);const sensors=nativeBrushSensors(e),range=this.pressureRange;
+  private sample(e:PointerEvent,rect=this.layoutRect(),remember=false):Sample{
+    const v=this.view,d=v?v.document(this.pointerLocation(e,rect)):this.pointerLocation(e,rect);
+    const raw={x:d.x-(this.wrapOrigin?.x??0),y:d.y-(this.wrapOrigin?.y??0)};
+    const p=snapToStraightGuide(raw,this.activeGuide);
+    const sensors=nativeBrushSensors(e),range=this.pressureRange;
     const pressure=sensors.pressure;
     const mapped=pressure!==undefined&&pressure>0?range.fixed??Math.max(0,Math.min(1,(pressure-range.minimum)/(range.maximum-range.minimum))):pressure;
-    return {x:p.x,y:p.y,t:e.timeStamp,...sensors,...(mapped===undefined?{}:{pressure:mapped})};}
+    const sample={x:p.x,y:p.y,t:e.timeStamp,...sensors,...(mapped===undefined?{}:{pressure:mapped})};
+    if(remember&&this.multiAxis){
+      const trace=this.multiAxis.raw;
+      if(trace.length>=8192)this.multiAxis.raw=trace.filter((_,i)=>i%2===0||i===trace.length-1);
+      this.multiAxis.raw.push({...sample,...raw});
+    }
+    return sample;
+  }
   private layerPick:((ids:readonly LayerId[])=>void)|null=null;
   onLayerPickShortcut:(point:Point)=>void=()=>{};
   private layerPickHold:{pointer:number;position:Point;timer:number}|null=null;
@@ -1101,7 +1111,7 @@ export class BrushSurface{
     this.editTraceVisible=true;
     if(this.paintInput){
       this.paintInput=null;this.lastContact=null;
-      this.activeGuide=null;this.straightOrigin=null;this.pendingPerspectiveHeading=null;
+      this.activeGuide=null;this.straightOrigin=null;this.multiAxis=null;
       this.updateGuideOverlay();
     }
     if(notify&&interrupted){this.showFillGesturePreview(null);this.editGesture?.cancel?.();}
@@ -1109,7 +1119,7 @@ export class BrushSurface{
   private appendEditPoint(event:PointerEvent){
     if(!this.view)return;
     if(this.paintInput){
-      const point=this.sample(event);
+      const point=this.sample(event,undefined,event.type!=='pointerup');
       const last=this.lastContact;
       if(event.type==='pointerup'){
         this.editPoints.push(...this.paintInput({...point,phase:'release'}));
@@ -1256,6 +1266,7 @@ export class BrushSurface{
     gesture.updateSamples?.(this.editSamples);
   }
   private finishCanvasEditGesture(event:PointerEvent){
+    if(this.paintInput&&this.multiAxis)this.updateGuideHeading(event,this.layoutRect(),true);
     this.appendEditPoint(event);
     if(!this.editGesture?.holdFill)this.showFillGesturePreview(null);
     const gesture=this.editGesture,points=this.editPoints,index=this.editPointIndex,samples=this.editSamples;
@@ -1279,7 +1290,7 @@ export class BrushSurface{
         ...(this.paintBehind&&preset.blend!=='erase'?{paintBehind:true}:{}),
         ...(this.view!.seamless?{wrapDimensions:[w,h] as const}:{}),
         // Ruler strokes already have a prescribed path. Preserve their existing evaluation.
-        ...(!this.activeGuide&&!this.pendingPerspectiveHeading?{freehandStabilizationScale:this.view!.zoom,strongFreehand:true,distanceCorrection:true,studioInput,stabilizationGeometry:'freehand-v2' as const}:{stabilizationGeometry:'adaptive-v2' as const}),
+        ...(!this.activeGuide&&!this.multiAxis?{freehandStabilizationScale:this.view!.zoom,strongFreehand:true,distanceCorrection:true,studioInput,stabilizationGeometry:'freehand-v2' as const}:{stabilizationGeometry:'adaptive-v2' as const}),
         ...(layer.alphaLocked?{alphaLocked:true}:{}),
         ...(this.pressureCalibrationMidpoint===0.5?{}:{deviceCurve:[[0,0],[0.5,this.pressureCalibrationMidpoint],[1,1]] as const}),
         ...(preset.stabilization.scope==='common'?{commonStabilization:{constant:this.commonStabilization,fast:preset.stabilization.fast,speedMode:preset.stabilization.speedMode,post:preset.stabilization.post}}:{})
@@ -1523,7 +1534,11 @@ export class BrushSurface{
       this.updateGuideOverlay();
       this.renderer?.setSeamlessPreview(false);
       const {context,strokePreset}=this.strokeOptions(e,preset,w,h);
-      this.activeStrokeId=this.session.begin(strokePreset,0,context,this.target.surfaceId,true,mask);if(this.reservation)this.pendingStrokeIds.set(this.reservation,this.activeStrokeId);if(attempt){attempt.acceptedAt=performance.now();attempt.id=this.activeStrokeId;}this.handoffAccepted++;const s=this.sample(e);this.session.accept(s);this.session.predictions([]);this.pointer=e.pointerId;
+      if(this.multiAxis){
+        const session=this.session,key=this.target.surfaceId,presetCopy=structuredClone(strokePreset);
+        this.multiAxis.restart=()=>session.begin(presetCopy,0,context,key,true,mask);
+      }
+      this.activeStrokeId=this.session.begin(strokePreset,0,context,this.target.surfaceId,true,mask);if(this.reservation)this.pendingStrokeIds.set(this.reservation,this.activeStrokeId);if(attempt){attempt.acceptedAt=performance.now();attempt.id=this.activeStrokeId;}this.handoffAccepted++;const s=this.sample(e,undefined,true);this.session.accept(s);this.session.predictions([]);this.pointer=e.pointerId;
       this.ruler.startStroke();
       this.strokeSymmetry=!e.shiftKey&&this.symmetry.mode!=='off'&&(preset.blend!=='erase'||this.symmetry.erase)?this.symmetry:null;
       this.symmetryStrokePoints=this.strokeSymmetry?[{x:s.x,y:s.y}]:[];
@@ -1535,7 +1550,7 @@ export class BrushSurface{
           samples:[{x:s.x,y:s.y}]};
       }
       this.strokePointerType=e.pointerType;if(!this.deferred.replaying)this.inputViewport.setPointerCapture(e.pointerId);this.onStateChanged();}catch{this.target=null;this.status('このレイヤーには描画できません。');void this.cancelStroke();}};
-  private updateGuideHeading(e:PointerEvent,inputRect:DOMRect){
+  private updateGuideHeading(e:PointerEvent,inputRect:DOMRect,release=false){
      if(this.straightOrigin&&this.activeGuide&&this.view){
        const p=this.view.document(this.pointerLocation(e,inputRect)),a=this.straightOrigin;
        const dx=p.x-(this.wrapOrigin?.x??0)-a.x,dy=p.y-(this.wrapOrigin?.y??0)-a.y;
@@ -1543,23 +1558,50 @@ export class BrushSurface{
        this.activeGuide={...this.activeGuide,angle:straightHeading(dx,dy,this.straightDirection)};
        this.straightOrigin=null;this.updateGuideOverlay();
      }
-     if(this.pendingPerspectiveHeading&&this.view){
-       const pending=this.pendingPerspectiveHeading;
-       const documentPoint=this.view.document(this.pointerLocation(e,inputRect));
-       const heading={x:documentPoint.x-(this.wrapOrigin?.x??0)-pending.origin.x,
-         y:documentPoint.y-(this.wrapOrigin?.y??0)-pending.origin.y};
-       if(Math.hypot(heading.x,heading.y)*this.view.zoom<3)return false;
-       {
-         this.pendingPerspectiveHeading=null;
-         const selected=lockArtworkGuide(pending.origin,this.ruler.guides,pending.eraser,this.preferredGuide,{x:heading.x*this.view.zoom,y:heading.y*this.view.zoom});
-         if(selected){
-           this.activeGuide=selected.guide;
-           this.onArtworkGuideTarget(selected.name+'へ吸着（方向を自動選択）');
+     const axis=this.multiAxis;
+     if(axis&&this.view&&this.activeGuide){
+       const point=this.view.document(this.pointerLocation(e,inputRect)),zoom=this.view.zoom;
+       const heading={x:(point.x-(this.wrapOrigin?.x??0)-axis.origin.x)*zoom,
+         y:(point.y-(this.wrapOrigin?.y??0)-axis.origin.y)*zoom};
+       if(Math.hypot(heading.x,heading.y)<3)return axis.started;
+       const pick=lockArtworkGuide(axis.origin,[axis.item],axis.eraser,axis.item.id,heading);
+       if(pick){
+         const next=axis.started?followRulerAxis(this.activeGuide,pick.guide,heading,release):pick.guide;
+         axis.started=true;
+         if(next!==this.activeGuide){
+           this.activeGuide=next;
            this.updateGuideOverlay();
+           // The contact is shared by every axis. Rebuild only when an
+           // already-visible segment changes direction, never on each move.
+           if(axis.raw.length>1)this.realignStroke(axis,next,e,{x:axis.origin.x+heading.x/zoom,y:axis.origin.y+heading.y/zoom});
          }
        }
      }
     return true;
+  }
+  private realignStroke(axis:NonNullable<BrushSurface['multiAxis']>,guide:LockedGuide,e:PointerEvent,tip:Point){
+    const projected=reflowRulerSamples(axis.raw,axis.origin,tip,guide);
+    if(this.paintInput&&this.view){
+      this.editGesture?.cancel?.();
+      this.editPoints=[];this.lastContact=null;
+      this.paintInput=createStrokeInput(this.view.zoom,0,this.pressureCalibrationMidpoint,this.speedPressure(e));
+      for(const sample of projected){
+        const contact:Sample={...sample,t:Math.max(sample.t,this.lastContact?.t??sample.t),
+          ...(e.pointerType==='pen'&&(sample.pressure??0)<=0?{pressure:this.lastContact?.pressure??.05}:{})};
+        this.editPoints.push(...this.paintInput(contact));this.lastContact=contact;
+      }
+    }else if(axis.restart&&this.session&&this.pointer!==null){
+      // Only replace the uncommitted preview. The original history slot,
+      // layer, mask, brush and pressure samples belong to this same gesture.
+      const session=this.session;
+      void session.cancel().catch(()=>{if(!this.disposed&&this.session===session)this.status('定規の仮描画を更新できませんでした。');});
+      const id=axis.restart();this.activeStrokeId=id;
+      if(this.reservation)this.pendingStrokeIds.set(this.reservation,id);
+      for(const sample of projected)session.accept(sample,false);
+      session.predictions([]);
+      if(this.strokeSymmetry)this.symmetryStrokePoints=projected.map(({x,y})=>({x,y}));
+      if(this.holdStroke)this.holdStroke.samples=projected.map(({x,y})=>({x,y}));
+    }
   }
   private move=(e:PointerEvent)=>{
     if(this.pointer!==null)this.requestFrame();
@@ -1602,7 +1644,7 @@ export class BrushSurface{
      if(e.pointerId!==this.pointer||!this.session)return;e.preventDefault();const inputRect=this.layoutRect();if(this.holdStroke)this.trackCorrectionHold(this.pointerLocation(e,inputRect));const coalesced=e.getCoalescedEvents?.()??[],events=coalesced.length?coalesced:[e],actual:Sample[]=[];
      if(!this.updateGuideHeading(e,inputRect))return;
      for(let i=0;i<events.length;i++){
-      const sample=this.sample(events[i]!,inputRect);
+      const sample=this.sample(events[i]!,inputRect,true);
       actual.push(sample);this.session.accept(sample,i===events.length-1);
     }
     if(this.holdStroke&&actual.length){
@@ -1621,7 +1663,7 @@ export class BrushSurface{
         this.symmetryStrokePoints=this.symmetryStrokePoints.filter((_,index)=>index%2===0);
       this.queueSymmetryStrokePreview();
     }
-    const predictedEvents=this.strokeMask?[]:e.getPredictedEvents?.()??[];
+    const predictedEvents=this.strokeMask||this.multiAxis?[]:e.getPredictedEvents?.()??[];
     const predicted=this.clampPredicted(actual.at(-1)??this.sample(e,inputRect),predictedEvents.slice(0,2).map(event=>({...this.sample(event,inputRect),origin:'predicted'})),inputRect);
     this.session.predictions(predicted);};
   private up=(e:PointerEvent)=>{
@@ -1645,6 +1687,7 @@ export class BrushSurface{
       this.selectionMode=false;this.updateSelectionOverlay();this.onSelectionChanged();return;
     }
     if(this.suppressedTouches.delete(e.pointerId))return;if(e.pointerId===this.eyedropperPointer){e.preventDefault();this.eyedropperPointer=null;this.sampler.request(this.screenToDocument(this.pointerLocation(e)),'commit');return;}if(e.pointerType==='touch')this.navigation?.touchUp(e.pointerId);else this.navigation?.mouseUp(e.pointerId);if(e.pointerId!==this.pointer||!this.session||!this.target)return;
+    if(this.multiAxis)this.updateGuideHeading(e,this.layoutRect(),true);
     this.finishStroke(this.sample(e));};
   // End input synchronously. Submitted records, GPU finishes and history
   // reservations have longer lifetimes and are never cancelled here.
@@ -1660,7 +1703,7 @@ export class BrushSurface{
     this.wrapOrigin=null;
     this.activeGuide=null;
     this.straightOrigin=null;
-    this.pendingPerspectiveHeading=null;
+    this.multiAxis=null;
     this.updateGuideOverlay();
     this.strokeMask=null;
     this.activeStrokeId=null;

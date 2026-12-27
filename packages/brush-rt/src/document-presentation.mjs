@@ -112,6 +112,24 @@ export class DocumentPresentation {
   }
   this.detail=null;
  }
+ currentCrop(){
+  const d=this.detail;
+  if(!d?.canvas)return;
+  const {x,y,w,h,request}=d;
+  return {x,y,w,h,request};
+ }
+ // Called in the same task as the group swap, before overlay retirement.
+ // A pan, rotation or work switch invalidates the old request.
+ refreshCrop(bitmap,request,epoch,version){
+  const d=this.detail;
+  if(!d?.canvas||d.request!==request||bitmap.width!==d.w||bitmap.height!==d.h){
+   bitmap.close();return;
+  }
+  try{
+   d.context.transferFromImageBitmap(bitmap);
+   d.key=[epoch,version,d.x,d.y,d.w,d.h].join(':');
+  }catch{bitmap.close();}
+ }
  scheduleDetail(view){
   const rect=view&&this.tiles.size>1&&detailBounds(view);
   if(!rect){this.clearDetail();return;}
@@ -138,7 +156,7 @@ export class DocumentPresentation {
   const context=canvas.getContext('bitmaprenderer');
   if(!context){bitmap.close();return;}
   try{context.transferFromImageBitmap(bitmap);}catch{bitmap.close();return;}
-  this.element.append(canvas);d.canvas=canvas;
+  this.element.append(canvas);d.canvas=canvas;d.context=context;
   this.groupRoot.style.visibility='hidden';
  }
  destroy(){this.clearDetail();this.prior=null;for(const group of this.tiles.values())group.element.width=group.element.height=1;this.tiles.clear();this.element.remove();this.bytes=0;}
