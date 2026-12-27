@@ -17,3 +17,18 @@ it('preserves native RGBA words and partial reads without keeping uniform byte b
  }
  expect(store.allocatedBytes).toBe(12);
 });
+
+it('rejects invalid compact edge dimensions and preserves ownership of a valid colour record',()=>{
+ const store=new CanonicalTileStore(createDeterministicIdFactory());
+ const descriptor={sampleEncoding:'rgba.unorm8.v1' as const,bounds:{x0:0,y0:0,x1:256,y1:256}};
+ const edge={width:19,height:47,rgba:0xffffffff};
+ for(const override of [{width:257},{width:0},{height:-1},{width:256,height:256},{height:.5},{rgba:2**32},{rgba:NaN}]){
+  expect(()=>store.prepareBatch([{descriptor,bytes:{...edge,...override}}])).toThrow();
+ }
+ expect(()=>store.prepareBatch([{descriptor:{...descriptor,bounds:{...descriptor.bounds,y1:200}},bytes:edge}])).toThrow();
+ const result=store.prepareBatch([{descriptor,bytes:edge}]);
+ edge.width=200;edge.rgba=7;
+ const [id]=store.publishPrepared(result);
+ const out=store.readCopy(id!);
+ expect(out.every((v,i)=>v===(Math.floor(i/1024)<47&&(i%1024)<19*4?255:0))).toBe(true);
+});

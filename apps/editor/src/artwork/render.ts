@@ -3,12 +3,14 @@ import {layoutEditableText} from './textLayout';
 import {layoutStyledText,textCanvasFont} from './textStyles';
 import {alignedTextLineStart,textRowTop,textVerticalCell} from './textPlacement';
 import {gradientBoundaryField} from './gradientDistance';
+import {projectPixelMask} from './pixelMask';
 import {readCanvasAlphaBands} from './alphaBands';
 import {verticalGlyphAdjustment,verticalTextUnits,isCombinedVerticalDigits} from './verticalGlyph';
 import {layerMaskCoverage} from '@illustro/brush-rt';
 import {sampledPath} from './pathOperations';
 
 type Context=CanvasRenderingContext2D|OffscreenCanvasRenderingContext2D;
+export type MaskProjection={alpha:Uint8Array;field?:ReturnType<typeof gradientBoundaryField>};
 type RenderSize={width:number;height:number;outputWidth:number;outputHeight:number;mask?:LayerMask|null;previewMask?:boolean};
 
 export function tracePath(ctx:Context,path:EditablePath){
@@ -79,7 +81,7 @@ export function gradientStopUpperIndex(stops:readonly {at:number}[],t:number):nu
   }
   return low;
 }
-function gradientPixels(gradient:EditableGradient,size:RenderSize,canvas:HTMLCanvasElement|OffscreenCanvas){
+function gradientPixels(gradient:EditableGradient,size:RenderSize,canvas:HTMLCanvasElement|OffscreenCanvas,projection?:MaskProjection){
   const {width,height,outputWidth,outputHeight}=size;
   const output=new Uint8ClampedArray(outputWidth*outputHeight*4);
   const stops=gradient.stops.map(stop=>({...stop,channels:rgba(stop.color)}));
@@ -87,11 +89,15 @@ function gradientPixels(gradient:EditableGradient,size:RenderSize,canvas:HTMLCan
   const {follow}=gradient;
   let alpha:Uint8Array|undefined;
   if(follow){
-    alpha=new Uint8Array(outputWidth*outputHeight);
     if(follow==='mask'){
-      if(!size.mask?.enabled)throw Error('形状に沿わせるには、有効なレイヤーマスクが必要です。');
-      for(let y=0;y<outputHeight;y++)for(let x=0;x<outputWidth;x++)
-        alpha[y*outputWidth+x]=layerMaskCoverage(size.mask,(x+.5)*factorX,(y+.5)*factorY)*255;
+      if(projection)alpha=projection.alpha;
+      else if(!size.mask?.enabled)throw Error('形状に沿わせるには、有効なレイヤーマスクが必要です。');
+      else if(size.mask.shape==='pixels')alpha=projectPixelMask(size.mask,width,height,outputWidth,outputHeight);
+      else{
+        alpha=new Uint8Array(outputWidth*outputHeight);
+        for(let y=0;y<outputHeight;y++)for(let x=0;x<outputWidth;x++)
+          alpha[y*outputWidth+x]=layerMaskCoverage(size.mask,(x+.5)*factorX,(y+.5)*factorY)*255;
+      }
     }else{
       canvas.width=outputWidth;canvas.height=outputHeight;
       const ctx=canvas.getContext('2d') as Context|null;
@@ -106,7 +112,10 @@ function gradientPixels(gradient:EditableGradient,size:RenderSize,canvas:HTMLCan
     }
   }
   const shapeCoverage=alpha;
-  const distance=alpha?gradientBoundaryField(alpha,outputWidth,outputHeight,factorX,factorY):null;
+  const sample=follow==='mask'?projection:undefined;
+  const distance=alpha?sample?.field??gradientBoundaryField(alpha,outputWidth,outputHeight,factorX,factorY):null;
+  if(sample&&distance)sample.field=distance;
+  const maskSamples=projection?.alpha??(follow==='mask'?alpha:undefined);
   const spread=Math.max(1,Math.hypot(gradient.end.x-gradient.start.x,gradient.end.y-gradient.start.y));
   const position=distance?null:gradientPositionSampler(gradient);
   const fieldLeft=distance?.left??0,top=distance?.top??0;
@@ -128,7 +137,7 @@ function gradientPixels(gradient:EditableGradient,size:RenderSize,canvas:HTMLCan
     if(alpha===0)continue;
     for(let i=0;i<3;i++)output[p+i]=(left*a.channels[i]!+right*b.channels[i]!)/alpha;
     const shapeAlpha=follow&&follow!=='mask'?shapeCoverage![index]!/255:1;
-    const maskAlpha=size.previewMask?layerMaskCoverage(size.mask,sx,sy):1;
+    const maskAlpha=size.previewMask?(maskSamples?maskSamples[index]!/255:layerMaskCoverage(size.mask,sx,sy)):1;
     output[p+3]=alpha*shapeAlpha*maskAlpha*255;
   }
   return output;
@@ -144,17 +153,20 @@ function drawText(ctx:Context,text:EditableText){
       ctx.font=textCanvasFont(family,size,bold,italic);
       return ctx.measureText(character).width;
     });
-    ctx.textAlign='left';
+    ctx.textAlign=text.vertical?'center':'left';
+    let previous:typeof laidOut.lines[number]['glyphs'][number]|undefined;
     for(const line of laidOut.lines){
       const left=alignedTextLineStart(text,line.width);
       for(const glyph of line.glyphs){
-        ctx.save();
-        ctx.font=textCanvasFont(glyph.family,glyph.size,glyph.bold,glyph.italic);
-        ctx.fillStyle=glyph.color;
+        if(!previous||previous.family!==glyph.family||previous.size!==glyph.size||
+          previous.bold!==glyph.bold||previous.italic!==glyph.italic)
+          ctx.font=textCanvasFont(glyph.family,glyph.size,glyph.bold,glyph.italic);
+        if(previous?.color!==glyph.color)ctx.fillStyle=glyph.color;
+        previous=glyph;
         if(text.vertical){
+          ctx.save();
           const cell={x:text.origin.x-line.offset,y:text.origin.y+glyph.position};
           const combined=isCombinedVerticalDigits(glyph.character),placement=combined?{dx:0,dy:0,rotate:false}:verticalGlyphAdjustment(glyph.character,glyph.size);
-          ctx.textAlign='center';
           ctx.translate(cell.x+placement.dx,cell.y+placement.dy+glyph.size/2);
           if(placement.rotate)ctx.rotate(Math.PI/2);
           if(combined){
@@ -163,14 +175,23 @@ function drawText(ctx:Context,text:EditableText){
             ctx.scale(Math.min(1,glyph.size/Math.max(1,metrics.width)),1);
             ctx.fillText(glyph.character,0,((metrics.actualBoundingBoxAscent??glyph.size*.8)-(metrics.actualBoundingBoxDescent??0))/2);
           }else ctx.fillText(glyph.character,0,-glyph.size/2);
+          ctx.restore();
         }else ctx.fillText(glyph.character,left+glyph.position,text.origin.y+line.offset);
-        ctx.restore();
       }
     }
     return;
   }
+  const widthsByText=new Map<string,number>();
+  const measure=(characters:string)=>{
+    let width=widthsByText.get(characters);
+    if(width===undefined){
+      width=ctx.measureText(characters).width;
+      if(widthsByText.size<512)widthsByText.set(characters,width);
+    }
+    return width;
+  };
   const lines=layoutEditableText(text,characters=>{
-    const width=ctx.measureText(characters).width;
+    const width=measure(characters);
     return text.spacing?width+Math.max(0,Array.from(characters).length-1)*text.spacing:width;
   }).lines;
   if(text.vertical){
@@ -198,8 +219,8 @@ function drawText(ctx:Context,text:EditableText){
   }
   for(let row=0;row<lines.length;row++){
     const line=lines[row]!,y=textRowTop(text,row);
-    if(!text.spacing){ctx.textAlign='left';ctx.fillText(line,alignedTextLineStart(text,ctx.measureText(line).width),y);continue;}
-    const characters=Array.from(line),widths=characters.map(character=>ctx.measureText(character).width+text.spacing);
+    if(!text.spacing){ctx.textAlign='left';ctx.fillText(line,alignedTextLineStart(text,measure(line)),y);continue;}
+    const characters=Array.from(line),widths=characters.map(character=>measure(character)+text.spacing);
     const total=widths.reduce((sum,w)=>sum+w,0)-text.spacing;
     let x=alignedTextLineStart(text,total);
     ctx.textAlign='left';
@@ -211,8 +232,15 @@ function drawText(ctx:Context,text:EditableText){
  * Large path previews must not do a second full-image pass on the UI thread. */
 export function applyRenderedPathMask(
   pixels:Uint8ClampedArray,mask:LayerMask|null|undefined,
-  width:number,height:number,outputWidth:number,outputHeight:number
+  width:number,height:number,outputWidth:number,outputHeight:number,samples?:Uint8Array
 ):void{
+  if(samples){
+    for(let p=0;p<samples.length;p++){
+      const i=p*4+3;
+      pixels[i]=Math.round(pixels[i]!*(samples[p]!/255));
+    }
+    return;
+  }
   if(!mask?.enabled||mask.density===0)return;
   const factorX=width/outputWidth,factorY=height/outputHeight;
   for(let y=0;y<outputHeight;y++)for(let x=0;x<outputWidth;x++){
@@ -223,9 +251,9 @@ export function applyRenderedPathMask(
   }
 }
 
-export function renderArtwork(content:EditableArtwork,size:RenderSize,canvas:HTMLCanvasElement|OffscreenCanvas){
+export function renderArtwork(content:EditableArtwork,size:RenderSize,canvas:HTMLCanvasElement|OffscreenCanvas,projection?:MaskProjection){
   if(content.kind==='path'&&content.empty)return new Uint8ClampedArray(size.outputWidth*size.outputHeight*4);
-  if(content.kind==='gradient')return gradientPixels(content,size,canvas);
+  if(content.kind==='gradient')return gradientPixels(content,size,canvas,projection);
   canvas.width=size.outputWidth;canvas.height=size.outputHeight;
   const ctx=canvas.getContext('2d') as Context|null;
   if(!ctx)throw Error('表示用画像を作れません。');
@@ -270,7 +298,7 @@ export function renderArtwork(content:EditableArtwork,size:RenderSize,canvas:HTM
   // A new typed-array view shares the ImageData buffer without copying its bytes.
   const result=new Uint8ClampedArray(pixels.buffer as ArrayBuffer,pixels.byteOffset,pixels.byteLength);
   if(size.previewMask&&content.kind==='path')
-    applyRenderedPathMask(result,size.mask,size.width,size.height,size.outputWidth,size.outputHeight);
+    applyRenderedPathMask(result,size.mask,size.width,size.height,size.outputWidth,size.outputHeight,projection?.alpha);
   return result;
 }
 

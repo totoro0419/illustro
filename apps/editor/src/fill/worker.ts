@@ -11,7 +11,7 @@ import {updateChangedRegions} from './changedRegions';
 import {ExactColorFillPreview,type LiveFillContext} from './liveExactPreview';
 
 export type FillImage={source:Uint8Array;width:number;height:number;settings:FillSettings};
-export type FillJob=(FillImage&{type:'prepare-lines'})|{type:'live-fill';id:string;context?:LiveFillContext;settings:FillSettings;points:readonly Point[]}|
+export type FillJob=(FillImage&{type:'prepare-lines'})|{type:'live-fill';id:string;context?:LiveFillContext;refresh?:boolean;settings:FillSettings;points:readonly Point[]}|
 {type:'graph-edit';graph:RegionGraph;points:readonly Point[];remove:boolean}|{type:'local-gaps';graph:Parameters<typeof inspectLocalGaps>[0];point:Point;reach:number;manual:Walls}|{type:'boundary';graph:RegionGraph;first:number;second:number;near?:Point}|(FillImage&(
   |{type:'graph';manual:Walls}
   |{type:'hints';target:Uint8Array|null;selection:MaskData|null;graph:RegionGraph;hints:readonly ColorHint[];alphaLocked:boolean}
@@ -29,7 +29,7 @@ function regions(source:Uint8Array,width:number,height:number,settings:FillSetti
   if(sourceId)recent={key,graph};
   return graph;
 }
-type Wire={omitted?:boolean;occupied?:number[];pieces?:Parameters<typeof joinSource>[0];shared?:boolean;sourceId?:number;base?:number;dirty?:number[]};
+type Wire={extents?:Uint32Array;omitted?:boolean;occupied?:number[];pieces?:Parameters<typeof joinSource>[0];shared?:boolean;sourceId?:number;base?:number;dirty?:number[]};
 let atlas:{index:LineIndex;id:number;settings:string}|undefined;
 function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
   const {source,width,height}=image,id=wire.sourceId??0,settings=s.tolerance+'/'+s.gap+'/'+!!s.autoGap;
@@ -38,7 +38,7 @@ function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
   const index=reuse?atlas!.index:new LineIndex(width,height);
   atlas=undefined;recent=null;
   try{
-    index.update(source,s.tolerance,s.gap,reuse?wire.dirty:undefined,wire.occupied?new Set(wire.occupied):!wire.base&&wire.pieces?new Set(wire.pieces.map(p=>p.id)):undefined,s.autoGap);
+    index.update(source,s.tolerance,s.gap,reuse?wire.dirty:undefined,wire.occupied?new Set(wire.occupied):!wire.base&&wire.pieces?new Set(wire.pieces.map(p=>p.id)):undefined,s.autoGap,wire.extents);
     if(id)atlas={index,id,settings};
     return index;
   }catch(e){
@@ -46,7 +46,7 @@ function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
     throw e;
   }
 }
-let live:{id:string;color:ColorTrace;fill:ExactColorFillPreview;image:LiveFillContext;wire:Wire;projection:RunPreview;shown?:Set<unknown>;opacity?:number}|null=null;
+let live:{id:string;color:ColorTrace;fill:ExactColorFillPreview;image:LiveFillContext;wire:Wire;projection:RunPreview;shown?:Set<unknown>;opacity?:number;shownColor?:string}|null=null;
 self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
   try{
     if(data.type==='live-end'){
@@ -73,7 +73,7 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
     }
     if(data.type==='live-fill'){
       if(data.context)live={id:data.id,image:data.context,color:{},
-        wire:{sourceId:wire.sourceId??0,omitted:!!wire.omitted,...(wire.occupied?{occupied:wire.occupied}:{}),...(wire.dirty?{base:wire.base!,dirty:wire.dirty}:{})},
+        wire:{sourceId:wire.sourceId??0,omitted:!!wire.omitted,...(wire.occupied?{occupied:wire.occupied}:{}),...(wire.extents?{extents:wire.extents}:{}),...(wire.dirty?{base:wire.base!,dirty:wire.dirty}:{})},
         projection:new RunPreview(data.context),fill:new ExactColorFillPreview(data.context,regions,wire.sourceId)};
       if(live?.id!==data.id){self.postMessage({previewMissing:true});return;}
       const s=data.settings,ctx=live.image;
@@ -87,12 +87,12 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
         const simple=!choice.partial&&!s.edge&&!s.antialias&&!s.erase&&!ctx.alphaLocked&&!ctx.selection&&(!s.condition||s.condition==='all');
         // A complete island selection has no dependence on pointer position.
         // Do not build and transfer another 1 MiB image for the same islands.
-        if(simple&&live.opacity===s.opacity&&live.shown?.size===choice.selected.size&&
+        if(simple&&!data.refresh&&live.shownColor===s.color&&live.opacity===s.opacity&&live.shown?.size===choice.selected.size&&
            [...choice.selected].every(region=>live!.shown!.has(region))){
           self.postMessage({unchanged:true});return;
         }
         live.shown=simple?new Set(choice.selected):new Set();
-        live.opacity=simple?s.opacity:-1;
+        live.opacity=simple?s.opacity:-1;live.shownColor=s.color;
         preview=live.projection.render(s,choice.selected,simple?undefined:coverage(index,choice,s,ctx.asSelection?null:ctx.selection,ctx.target));
       }else{
         delete live.shown;

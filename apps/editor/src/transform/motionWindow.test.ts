@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {initialTransform,type Transform} from './geometry';
 import {gridMesh,cageMesh} from './mesh';
-import {projectiveMip,mapMip,useHalfPlane,minifiedMesh,motionWindow} from './motionWindow';
+import {minifiedMesh,motionWindow,useHalfPlane,projectiveMip,mapMip} from './motionWindow';
 
 const bounds={x:137,y:73,width:392,height:276};
 const view={left:13,top:7,w:735,d:503,rw:991,rh:705};
@@ -37,12 +37,14 @@ it('reuses the installed extent between edits and clears it for a new camera or 
   expect(motionWindow(view,{...pose,mode:'liquify'},expanded)).toBe(view);
 });
 
-it('only drops level zero when all faces remain minified in both screen directions',()=>{
+it('allows dropping only the unused mip for minified mesh and cage faces',()=>{
   const small={...view,rw:210,rh:144};
   expect(minifiedMesh(small,pose)).toBe(true);
   expect(minifiedMesh(small,{...pose,mode:'cage',mesh:{bounds,controls:cageMesh(bounds)}})).toBe(true);
   expect(minifiedMesh(view,pose)).toBe(false);
   expect(minifiedMesh(small,{...pose,interpolation:'nearest'})).toBe(false);
+  expect(minifiedMesh(small,{...pose,mode:'free'})).toBe(false);
+  // The off-diagonal stretch is invisible to a check of the axes alone.
   const shear={...grid,points:grid.points.map(p=>({...p,x:p.x+p.y}))};
   expect(minifiedMesh(small,{...pose,mesh:{bounds,controls:shear}})).toBe(false);
   const fold={...grid,points:grid.points.map((p,i)=>i===8?{...p,x:-200}:p)};

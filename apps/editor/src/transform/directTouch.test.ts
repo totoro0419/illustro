@@ -21,6 +21,20 @@ it('keeps a 4px target under the original finger while rotating and scaling arou
   expect(commits[0]).toMatchObject({sx:2,sy:2,angle:90,dy:6});
   expect(commits[0]!.dx).toBeCloseTo(27,10);
 });
+it('keeps the newest point for each contact and flushes before a rebase or release',()=>{
+  const {touch,commits}=start();
+  touch.begin(1,{x:2,y:2});
+  for(let x=3;x<=30;x++)touch.track(1,{x,y:2});
+  touch.begin(2,{x:70,y:2});
+  touch.track(2,{x:90,y:2});touch.track(1,{x:10,y:2});
+  expect(touch.flush()).toBe(corners);
+  expect(touch.flush()).toBeUndefined();
+  touch.end(2,false);
+  touch.track(1,{x:12,y:10});
+  touch.end(1,false);
+  expect(commits).toHaveLength(1);
+  expect(commits[0]).toMatchObject({sx:2,sy:2,angle:0,dx:10,dy:8});
+});
 it('rejects outside starts and leaves short taps and cancellations uncommitted',()=>{
   const {touch,commits}=start();
   expect(touch.begin(1,{x:75,y:44})).toBe(false);
@@ -28,6 +42,18 @@ it('rejects outside starts and leaves short taps and cancellations uncommitted',
   touch.end(2,false);touch.end(1,false);
   touch.begin(1,{x:2,y:2});touch.move(1,{x:62,y:62});touch.end(1,true);
   expect(commits).toHaveLength(0);
+});
+it('releases all contacts and the pending pose on window blur',()=>{
+  const {touch,commits}=start();
+  touch.begin(1,{x:2,y:2});touch.begin(2,{x:30,y:80});
+  touch.track(2,{x:130,y:80});
+  touch.cancelAll();
+  expect(touch.active()).toBe(false);
+  expect(touch.flush()).toBeUndefined();
+  touch.end(2,false);touch.end(1,false);
+  touch.begin(3,{x:2,y:2});touch.track(3,{x:27,y:2});touch.end(3,false);
+  expect(commits).toHaveLength(1);
+  expect(commits[0]).toMatchObject({sx:1,sy:1,angle:0,dx:25,dy:0});
 });
 it('preserves background pixels when the pasted image moves',()=>{
   const base=new Uint8Array([0,0,255,255,1,2,3,255]);

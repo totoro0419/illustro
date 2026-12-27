@@ -5,22 +5,26 @@ import {publishDocumentGroupsAtomically} from '@rt/atomic-document-groups';
 // works in exact 128px tiles; only the *display* groups tiles together.
 // The worker owns composition. The final display copies only changed regions.
 export class DocumentPresentation {
- constructor(source,width,height,{mirror=false}={}){
+ constructor(source,width,height,{mirror=false,compact=false}={}){
   this.source=source;this.tiles=new Map;this.bytes=0;this.peakBytes=0;
   this.view=[width,height,width,height,width,height,1,0,0,0,1,1,0,0,0,0];
   this.element=document.createElement('div');this.element.className='illustro-document-presentation';this.element.setAttribute('aria-hidden','true');
   Object.assign(this.element.style,{position:'absolute',left:source.offsetLeft+'px',top:source.offsetTop+'px',width:width+'px',height:height+'px',transformOrigin:'0 0',pointerEvents:'none',overflow:'hidden',background:'#fff'});source.before(this.element);
   this.mirror=mirror;this.dirty=new Map;
+  this.compact=compact&&!mirror&&width*height>2*1024*1024&&width*height<=MAX_PIXELS;
   // These bitmaps are retained for Undo, context restore and view changes.
   // Never filter them independently, including during a two-finger gesture.
   this.groupRoot=document.createElement('div');
   Object.assign(this.groupRoot.style,{position:'absolute',inset:'0',display:'none'});
-  this.element.append(this.groupRoot);
+  // Plane rendering only needs the canvases as bitmap sources. Keeping
+  // their owner detached avoids invalidating :has() on the whole editor
+  // on every tile exchange, even when a hidden group is swapped on undo.
  }
  // Only the worker which proved the GPU history edge may request a swap.
- // The previous set is bounded by bitmap count and never used as source artwork.
+ // The previous set has at most 16 bitmap groups. It is display-only.
  swap(){
   if(!this.prior)throw Error('Missing display revision');
+  const ready=this.compact&&this.plane&&!this.dirty.size;
   for(const [key,other] of this.prior){
    const here=this.tiles.get(key);
    this.prior.set(key,here);
@@ -30,9 +34,32 @@ export class DocumentPresentation {
    else if(other){this.groupRoot.append(other.element);this.bytes+=other.element.width*other.element.height*4;}
    if(other)this.tiles.set(key,other);else this.tiles.delete(key);
   }
+  if(ready&&this.alternate&&this.plane.canvas.width*this.plane.canvas.height<=1024*1024&&
+     !this.alternate.context.isContextLost?.()){
+   const shown=this.plane,next=this.alternate;
+   this.alternate=shown;this.plane=next;
+   this.element.style.background=next.color;
+   shown.canvas.style.opacity='0';next.canvas.style.opacity='1';
+   this.dirty.clear();
+  }else if(!ready)this.releaseAlternate();
+  else this.keepForSwap();
   return true;
  }
+ keepForSwap(){
+  const old=this.plane;
+  this.releaseAlternate();
+  // Only retain a tight crop. Never allocate a second large paper.
+  if(!this.compact||!old||old.canvas.width*old.canvas.height>1024*1024)return;
+  old.canvas.style.opacity='0';
+  this.alternate=old;this.plane=null;
+ }
+ releaseAlternate(){
+  const spare=this.alternate;if(!spare)return;
+  this.alternate=null;
+  spare.canvas.oncontextlost=null;spare.canvas.remove();spare.canvas.width=spare.canvas.height=1;
+ }
  apply(groups,background='transparent'){
+  this.releaseAlternate();
   for(const data of groups){let group=this.tiles.get(data.key);if(!group){
     const element=document.createElement('canvas'),context=element.getContext('bitmaprenderer');
     if(!context){data.bitmap.close();throw Error('Document group presentation unavailable');}
@@ -58,7 +85,9 @@ export class DocumentPresentation {
    if(isCurrent&&!isCurrent()){for(const group of groups)group.bitmap?.close?.();return false;}
    this.apply(groups);return true;
   }
-  return publishDocumentGroupsAtomically(this,groups,isCurrent,retain);
+  const applied=await publishDocumentGroupsAtomically(this,groups,isCurrent,retain);
+  if(applied)this.releaseAlternate();
+  return applied;
  }
  update(view,navigating=false){
   if(!view)return;
@@ -78,9 +107,14 @@ export class DocumentPresentation {
  }
  present(view){
   if(!this.tiles.size){
-   this.releasePlane();this.bounds=null;this.windowed=false;this.dirty.clear();return;
+   this.releasePlane();this.releaseAlternate();this.element.style.background='#fff';
+   this.bounds=null;this.windowed=false;this.dirty.clear();return;
   }
-  if(!this.dirty.size&&this.plane&&!this.windowed)return;
+  // A cropped texture can shift nearest-neighbour rounding by one pixel
+  // at a fractional, rotated origin. Match the full paper in pixel mode.
+  const nearest=this.compact&&view[13]>.5;
+  if(this.plane&&this.plane.nearest!==nearest)this.releaseAlternate();
+  if(!this.dirty.size&&this.plane&&!this.windowed&&this.plane.nearest===nearest)return;
   // Keep the paper's sampling origin and texture dimensions independent of
   // the stroke bounds. Resizing when a distant group arrives changes the
   // browser's minification of pre-existing lines. Allocate only after ink.
@@ -94,11 +128,13 @@ export class DocumentPresentation {
    b.b=Math.max(b.b,Math.min(height,y+element.height+32));
   }
   this.windowed=(b.r-b.x)*(b.b-b.y)>MAX_PIXELS;
-  const rect=this.windowed?paperWindow(view,this.plane):{...b,step:1};
+  const rect=this.windowed?paperWindow(view,this.plane):this.compact&&!nearest?
+   compactPaper(width,height,this.tiles,this.plane):{...b,step:1};
   if(!rect)return;
   const {x,y,r,b:bottom,step}=rect;
   const old=this.plane;
-  const rebuild=!old||old.x!==x||old.y!==y||old.r!==r||old.b!==bottom||old.step!==step;
+  const color=rect.color??'#fff';
+  const rebuild=!old||old.nearest!==nearest||old.x!==x||old.y!==y||old.r!==r||old.b!==bottom||old.step!==step;
   if(!rebuild&&!this.dirty.size)return;
   try{
    const canvas=rebuild?document.createElement('canvas'):old.canvas;
@@ -107,6 +143,7 @@ export class DocumentPresentation {
     Object.assign(canvas.style,{position:'absolute',left:x+'px',top:y+'px',
      width:canvas.width*step+'px',height:canvas.height*step+'px',imageRendering:'inherit',
      background:'transparent',pointerEvents:'none'});
+    if(this.compact&&canvas.width*canvas.height<=1024*1024)canvas.style.willChange='opacity';
    }
    const context=rebuild?canvas.getContext('2d',{alpha:true}):old.context;
    if(!context||context.isContextLost?.())throw Error('Paper surface unavailable');
@@ -129,10 +166,20 @@ export class DocumentPresentation {
    }
    if(rebuild){
     this.releasePlane();
-    this.plane={...rect,canvas,context};
-    canvas.oncontextlost=()=>{if(this.plane?.canvas===canvas)this.fallback();};
+    this.plane={...rect,canvas,context,color,nearest};
+    canvas.oncontextlost=()=>{
+     if(this.plane?.canvas===canvas)this.fallback();
+     else if(this.alternate?.canvas===canvas)this.releaseAlternate();
+    };
     this.element.append(canvas);
-    this.groupRoot.style.display='none';
+    if(this.groupRoot.style.display!=='none'){
+     this.groupRoot.style.display='none';this.groupRoot.remove();
+    }
+   }
+   if(this.compact){
+    this.plane.color=color;
+    this.element.style.background=color;
+    canvas.style.background=color==='#fff'?'transparent':'#fff';
    }
    this.dirty.clear();
   }catch{
@@ -147,9 +194,14 @@ export class DocumentPresentation {
   canvas.oncontextlost=null;canvas.remove();canvas.width=canvas.height=1;
   this.plane=null;
  }
- fallback(){this.releasePlane();this.groupRoot.style.display='block';}
+ fallback(){
+  this.releasePlane();this.releaseAlternate();this.element.style.background='#fff';
+  if(this.groupRoot.style.display!=='block'){
+   this.groupRoot.style.display='block';this.element.append(this.groupRoot);
+  }
+ }
  destroy(){
-  this.releasePlane();this.prior=null;this.dirty.clear();
+  this.releasePlane();this.releaseAlternate();this.prior=null;this.dirty.clear();
   for(const group of this.tiles.values())group.element.width=group.element.height=1;
   this.tiles.clear();this.element.remove();this.bytes=0;
  }
@@ -160,6 +212,40 @@ export class DocumentPresentation {
 // A distant overview uses integer-aligned 2:1 filter blocks, never rounded
 // CSS tile rectangles. Source tiles, saved artwork and history stay exact.
 const MAX_PIXELS=4096*4096;
+// Trim only a proven constant exterior. The entire non-flat interior is
+// filtered as ONE native-resolution texture with a guard band. Origins and
+// guard widths are integral multiples of 64, including fractional zoom.
+// This changes no artwork pixels and never uses the crop as an input tile.
+export function compactPaper(width,height,tiles,old){
+ const full={x:0,y:0,r:width,b:height,step:1,color:'#fff'};
+ if(tiles.size>128)return full;
+ const colors=new Map();
+ let area=0,dominant=0,color='#fff';
+ for(const t of tiles.values()){
+  const w=t.element.width,h=t.element.height;
+  if(t.x%512||t.y%512||w!==Math.min(512,width-t.x)||h!==Math.min(512,height-t.y))return full;
+  area+=w*h;
+  if(t.flat){
+   const count=(colors.get(t.flat)??0)+w*h;colors.set(t.flat,count);
+   if(count>dominant){dominant=count;color=t.flat;}
+  }
+ }
+ if(area!==width*height||dominant<width*height/2)color='#fff';
+ let x=width,y=height,r=0,b=0;
+ for(const t of tiles.values()){
+  if(t.flat===color)continue;
+  x=Math.min(x,t.x);y=Math.min(y,t.y);
+  r=Math.max(r,t.x+t.element.width);b=Math.max(b,t.y+t.element.height);
+ }
+ if(!r)return {x:0,y:0,r:1,b:1,step:1,color};
+ const pad=64;
+ x=Math.max(0,x-pad);y=Math.max(0,y-pad);
+ r=Math.min(width,r+pad);b=Math.min(height,b+pad);
+ if((r-x)*(b-y)>width*height*.65)return full;
+ if(old&&old.x<=x&&old.y<=y&&old.r>=r&&old.b>=b&&(old.r-old.x)*(old.b-old.y)<=2*(r-x)*(b-y))
+  return {x:old.x,y:old.y,r:old.r,b:old.b,step:1,color};
+ return {x,y,r,b,step:1,color};
+}
 export function paperWindow(view,old){
  const corners=[[0,0],[view[2],0],[0,view[3]],[view[2],view[3]]].map(([x,y])=>toDocument(view,x,y));
  const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);

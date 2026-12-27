@@ -34,12 +34,14 @@ export function motionWindow(view:MotionView,pose:Transform,previous?:MotionView
   return {...view,crop:{x:x0,y:y0,width:x1-x0,height:y1-y0}};
 }
 
-// Bound the maximum screen stretch of every source triangle. Below half
-// a pixel, a bilinear mip sampler never needs level zero. Leave a margin.
+// A mipmapped mesh never looks at level zero when every source direction
+// maps to less than half a screen pixel. Bound the largest singular value
+// of each triangle's source -> framebuffer matrix. Keep a safety margin
+// for derivative precision, the device scale and trilinear transitions.
 export function minifiedMesh(view:MotionView|undefined,pose:Transform){
   if(view&&pose.mode==='affine')return useHalfPlane(pose,Math.max(view.rw/view.w,view.rh/view.d));
   if(!view||pose.interpolation==='nearest'||!pose.mesh||
-     (pose.mode!=='mesh-grid'&&pose.mode!=='cage'))return false;
+    (pose.mode!=='mesh-grid'&&pose.mode!=='cage'))return false;
   const {w,d,rw,rh}=view,limit=.43**2;
   let faces:ReturnType<typeof triangles>;
   try{faces=triangles(pose.mesh.bounds,pose.mesh.controls);}catch{return false;}

@@ -10,16 +10,24 @@ import {installToneCurvePanel} from './toneCurvePanel';
 type Session=Readonly<{
   display:(image:ImageData|null)=>void;
   initial:LayerAdjustment|null;strength:number;clipped:boolean;selected:boolean;
-  preview:(blend:LayerBlend,strength:number,clipped:boolean,useSelection:boolean)=>Promise<readonly [ImageData,ImageData]>;
+  preview:(blend:LayerBlend,strength:number,clipped:boolean,useSelection:boolean,signal:AbortSignal)=>Promise<readonly [ImageData,ImageData]>;
   apply:(blend:LayerBlend,strength:number,clipped:boolean,useSelection:boolean,label:string)=>Promise<void>;
 }>;
 
+let identity:Uint8Array|undefined;
 export function buildAdjustment(step:EffectStep):LayerAdjustment{
   if(!ADJUSTMENT_KINDS.some(kind=>kind===step.kind))throw Error('調整の種類が対応していません。');
-  const grid=new Uint8Array(16**3*4);
-  for(let i=0;i<16**3;i++)grid.set([(i%16)*17,(Math.floor(i/16)%16)*17,Math.floor(i/256)*17,255],i*4);
-  const colors=applyRasterEffects(grid,256,16,[step],null),packed=new Uint8Array(16**3*3);
-  for(let i=0;i<16**3;i++)packed.set(colors.subarray(i*4,i*4+3),i*3);
+  if(!identity){
+    identity=new Uint8Array(16**3*4);
+    for(let i=0;i<16**3;i++){
+      identity[i*4]=(i&15)*17;identity[i*4+1]=((i>>4)&15)*17;
+      identity[i*4+2]=(i>>8)*17;identity[i*4+3]=255;
+    }
+  }
+  const colors=applyRasterEffects(identity,256,16,[step],null),packed=new Uint8Array(16**3*3);
+  for(let i=0,j=0;i<colors.length;i+=4){
+    packed[j++]=colors[i]!;packed[j++]=colors[i+1]!;packed[j++]=colors[i+2]!;
+  }
   return {kind:step.kind as LayerAdjustment['kind'],values:step.values,cube:btoa(String.fromCharCode(...packed)),
     ...(step.curve?{curve:step.curve}:{})};
 }
@@ -57,7 +65,9 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     actions.hidden=!session;syncEdit();
   }
   let session:Session|null=null,step=newEffect('brightness'),version=0;
-  let timer=0,opening=false;
+  let frame=0,opening=false,busy=false,queued=false;
+  let preview:AbortController|undefined;
+  let built:{step:EffectStep;blend:LayerBlend}|undefined;
   const draft=editSession(panel,async()=>{
     if(!session)return;
     const current=session;
@@ -69,11 +79,22 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   });
   function discard(){opening=false;status.textContent='';session?.display(null);draft.cancel();session=null;fields.hidden=true;invalidate();}
   function invalidate(changed=true){
-    version++;comparison.hidden=true;clearTimeout(timer);if(!session)markChoice();
-    if(session){
-      if(changed)draft.mark();initial.hidden=draft.dirty();
-      timer=window.setTimeout(()=>{if(session)void compare().catch(error=>{status.textContent=String(error);});},90);
+    version++;comparison.hidden=true;
+    if(!session){
+      preview?.abort();
+      cancelAnimationFrame(frame);frame=0;queued=false;built=undefined;markChoice();
+      return;
     }
+    if(changed)draft.mark();initial.hidden=draft.dirty();
+    schedule();
+  }
+  function schedule(){
+    if(busy){queued=true;return;}
+    if(frame)return;
+    frame=requestAnimationFrame(()=>{
+      frame=0;
+      if(session)void compare().catch(error=>{status.textContent=String(error);});
+    });
   }
   function render(){
     markChoice();parameters.replaceChildren();
@@ -116,19 +137,27 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   for(const control of [target,mask,strength])control.onchange=()=>invalidate();
   function options(){
     if(!session||!readEffectSteps([step])||!strength.validity.valid||!strength.value)throw Error('調整の設定を確認してください。');
-    const blend:LayerBlend={mode:'normal',space:'encoded',seed:0,adjustment:buildAdjustment(step)};
-    return [blend,strength.valueAsNumber/100,target.value==='clip',mask.checked] as const;
+    // Strength and scope do not change the colour cube. Parameter
+    // edits always replace the immutable step.
+    if(built?.step!==step)built={step,blend:{mode:'normal',space:'encoded',seed:0,adjustment:buildAdjustment(step)}};
+    return [built.blend,strength.valueAsNumber/100,target.value==='clip',mask.checked] as const;
   }
   const actions=document.createElement('div');actions.className='box-actions';
   async function compare(){
-    const ticket=++version,values=options();
+    if(!session||busy)return;
+    cancelAnimationFrame(frame);frame=0;
+    const ticket=version,values=options(),current=session,effect=step.kind;
+    busy=true;queued=false;preview=new AbortController();
     status.textContent='比較画像を作っています。';
-    const result=await session!.preview(...values).catch(error=>{if(ticket===version)throw error;return null;});
-    if(!result)return;
-    const [a,b]=result;
-    if(ticket!==version)return;
-    session?.display(b);paintPreview(before,a.data,a.width,a.height);paintPreview(after,b.data,b.width,b.height);comparison.hidden=false;
-    status.textContent='選んだ範囲と強さを反映した比較です。';
+    try{
+      const [a,b]=await current.preview(...values,preview.signal);
+      if(session!==current||step.kind!==effect||values[2]!==(target.value==='clip')||values[3]!==mask.checked)return;
+      current.display(b);
+      if(ticket!==version)return;
+      paintPreview(before,a.data,a.width,a.height);paintPreview(after,b.data,b.width,b.height);comparison.hidden=false;
+      status.textContent='選んだ範囲と強さを反映した比較です。';
+    }catch(error){if(ticket===version)throw error;}
+    finally{busy=false;preview=undefined;if(queued&&session)schedule();}
   }
   const initial=button('この設定で追加',()=>{draft.mark();return draft.finish();},status);
   actions.append(button('前後を比較',compare,status),initial);
@@ -144,7 +173,10 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   panel.append(title,choices,
     fields,editLayer,status);host.append(panel);
   strength.oninput=()=>invalidate();
-  return {fromEffect:async(value:EffectStep)=>{
+  return {releaseDocument(){
+    // The previous drawing is detached. Never clear the new overlay.
+    session=null;discard();panel.open=false;
+  },fromEffect:async(value:EffectStep)=>{
     panel.open=true;
     await start(false,value.kind as LayerAdjustment['kind']);
     if(!session)return;

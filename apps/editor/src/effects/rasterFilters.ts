@@ -327,6 +327,51 @@ function emboss(source:Bytes,width:number,height:number,step:EffectStep){
   }
   return out;
 }
+// These operations map each channel independently and preserve alpha.
+// Fold strength and blend into the same 256-entry ramps, retaining both
+// Uint8Clamped rounding stages. With partial alpha the mathematically
+// identical strength can round differently, so share only exact amounts.
+function independent(step:EffectStep){
+  const [a,b,c]=step.values;
+  return step.kind==='levels'||step.kind==='curves'||step.kind==='exposure'||
+    step.kind==='brightness'&&!c||step.kind==='invert'&&!a&&!b||step.kind==='temperature'||
+    step.kind==='posterize'&&!b&&!c||step.kind==='recolor'&&!b;
+}
+function toneRamp(source:Bytes,step:EffectStep,locked:boolean){
+  const ramp=new Uint8Array(1024);
+  for(let i=0;i<256;i++){ramp.fill(i,i*4,i*4+3);ramp[i*4+3]=255;}
+  const map=toneFilter(ramp,256,step),out=new Uint8ClampedArray(source);
+  const strength=step.strength/100,mode=step.blend;
+  const amounts=new Map<number,Uint8ClampedArray>(),alphaMaps:Uint8ClampedArray[]=[];
+  if(strength===1&&(!mode||mode==='normal')){
+    for(let i=0;i<source.length;i+=4)if(source[i+3]){
+      out[i]=map[source[i]!*4]!;out[i+1]=map[source[i+1]!*4+1]!;out[i+2]=map[source[i+2]!*4+2]!;
+    }
+    return out;
+  }
+  function table(alpha:number){
+    const w=locked?strength:strength*alpha/((1-strength)*alpha+strength*alpha);
+    let values=amounts.get(w);
+    if(!values){
+      values=new Uint8ClampedArray(1024);
+      for(let value=0;value<256;value++)for(let c=0;c<3;c++){
+        const i=value*4+c,added=map[i]!;
+        const color=mode==='multiply'?value*added/255:mode==='screen'?255-(255-value)*(255-added)/255:
+          mode==='difference'?Math.abs(value-added):added;
+        values[i]=value*(1-w)+color*w;
+      }
+      amounts.set(w,values);
+    }
+    return values;
+  }
+  for(let i=0;i<source.length;i+=4){
+    const a=source[i+3]!;
+    if(!a)continue;
+    const values=alphaMaps[a]??=table(a);
+    out[i]=values[source[i]!*4]!;out[i+1]=values[source[i+1]!*4+1]!;out[i+2]=values[source[i+2]!*4+2]!;
+  }
+  return out;
+}
 function toneFilter(source:Bytes,width:number,step:EffectStep):Uint8ClampedArray{
   const [a=0,b=0,c=0,d=0,e=0,f=0]=step.values;
   if(step.kind==='levels'&&b<=a)throw Error('入力レベルの白は黒より大きくしてください。');
@@ -335,19 +380,6 @@ function toneFilter(source:Bytes,width:number,step:EffectStep):Uint8ClampedArray
   const table=curve?curveTable(curve):null;
   const dark=rgb24(c),light=rgb24(d);
   const out=new Uint8ClampedArray(source),slope=(a:number)=>a<0?1+a/100:1/(1-Math.min(99,a)/100);
-  // Build the table with the same arithmetic and Uint8Clamped rounding
-  // used by the scalar path. Do not remap hidden RGB or alpha.
-  if(source.length>=4096&&(step.kind==='levels'||step.kind==='curves'||step.kind==='exposure'||
-    step.kind==='brightness'&&!c||step.kind==='invert'&&!a&&!b||step.kind==='temperature'||
-    step.kind==='posterize'&&!b&&!c||step.kind==='recolor'&&!b)){
-    const ramp=new Uint8Array(1024);
-    for(let i=0;i<256;i++){ramp.fill(i,i*4,i*4+3);ramp[i*4+3]=255;}
-    const map=toneFilter(ramp,256,step);
-    for(let i=0;i<source.length;i+=4)if(source[i+3]){
-      out[i]=map[source[i]!*4]!;out[i+1]=map[source[i+1]!*4+1]!;out[i+2]=map[source[i+2]!*4+2]!;
-    }
-    return out;
-  }
   // Avoid allocating input/output arrays and callbacks per pixel.
   if(step.kind==='hue'||step.kind==='vibrance'){
     const hue=step.kind==='hue';
@@ -655,6 +687,10 @@ function executeSteps(source:Bytes,width:number,height:number,steps:EffectStep[]
   for(const step of steps){
     if(!step.enabled||!step.strength)continue;
     const [a=0,b=0,c=0,d=0]=step.values;
+    if(result.length>=4096&&!mask&&!step.mask&&independent(step)){
+      result=toneRamp(result,step,alphaLocked);
+      continue;
+    }
     let filtered:Bytes;
     switch(step.kind){
       case 'gaussian':filtered=blur(result,width,height,a,a,true);if(b)filtered=keepAlpha(filtered,result);break;
@@ -673,7 +709,8 @@ function executeSteps(source:Bytes,width:number,height:number,steps:EffectStep[]
       case 'lut':filtered=step.resource?.kind==='colorTable'?applyColorTable(result,step.resource):result;break;
       case 'displace':filtered=step.resource?.kind==='displacement'?applyDisplacement(result,width,height,step.resource,a,b,c,!!d):result;break;
       case 'mosaic':case 'offset':filtered=geometryFilter(result,width,height,step);break;
-      default:filtered=toneFilter(result,width,step);
+      default:filtered=result.length>=4096&&independent(step)
+        ?toneRamp(result,{...step,strength:100,blend:'normal'},false):toneFilter(result,width,step);
     }
     if(filtered===result)continue;
     if(step.strength===100&&!mask&&!step.mask&&!alphaLocked&&(!step.blend||step.blend==='normal')){result=filtered;continue;}

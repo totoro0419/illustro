@@ -1,6 +1,6 @@
 import {layerBlendIndex,layerToneChannel,makeLayerBlendShader,gradientMapTable,adjustmentCube} from '@rt/layer-blending';
 import {layerMaskTile} from '@rt/layer-mask-coverage';
-import {TileHistory,strokeLayers,publicationLayer,solidSlot,retainSolidResource} from '@rt/tile-history';
+import {TileHistory,strokeLayers,publicationLayer} from '@rt/tile-history';
 import {historyYield,releaseHistoryImage} from '@rt/history-io';
 import * as B from '@rt/baseline-shaders';
 import {referenceFeedbackGl,referenceFeedbackGpu} from '@rt/reference-feedback';
@@ -336,6 +336,7 @@ export class TileDocument {
  reset(){this.jobs=[];this.open.clear();this.touched.clear();this.count=0;this.knownTime=0;this.full.clear();this.solidSeen.clear();}
 }
 export class GpuRenderer {
+ retiredStrokeId=-1;
  static async create(canvas,width,height,backend='auto',options={}){
   const device=await this.prepareBackend(canvas,width,height,backend,options);
   return new GpuRenderer(device,width,height,options);
@@ -427,22 +428,56 @@ export class GpuRenderer {
  setSurfaceStyles(styles){
   const b=this.backend;
   if(!b.sparsePreview)throw Error('Surface styles require the layered renderer');
-  const next=new Map(),previous=b.surfaceStyles??new Map();
+  const previous=b.surfaceStyles??new Map(),partial=!Array.isArray(styles);
+  if(partial&&(!Array.isArray(styles.patches)||styles.length!==previous.size))throw Error('Missing surface style snapshot');
+  // Keep old maps immutable. History and retained display edges compare
+  // the exact composite's map by identity, including during a live drag.
+  const next=new Map(),seen=partial?new Set():next;
+  if(partial){
+   // Reorders can arrive before the first subsequent edit. Preserve map
+   // iteration order too (paper lookup and retained composite keys).
+   for(const id of styles.order??b.surfaceStack??previous.keys()){
+    if(!previous.has(id)||next.has(id))throw Error('Invalid surface style order');
+    next.set(id,previous.get(id));
+   }
+   if(next.size!==previous.size)throw Error('Incomplete surface style order');
+  }
   const dirtySurfaces=new Set();
   let changed=previous.size!==styles.length,globalChange=changed;
-  for(const {surfaceKey,visible,opacity,clipKey,mask,blend,white,isolation} of styles){
-   if(typeof surfaceKey!=='string'||next.has(surfaceKey)||typeof visible!=='boolean'||!Number.isFinite(opacity)||opacity<0||opacity>1)throw Error('Invalid surface style');
+  for(const style of partial?styles.patches:styles){
+   const {surfaceKey,visible,opacity,clipKey,white,isolation}=style;
+   if(typeof surfaceKey!=='string'||seen.has(surfaceKey)||typeof visible!=='boolean'||!Number.isFinite(opacity)||opacity<0||opacity>1)throw Error('Invalid surface style');
    if(clipKey!==undefined&&typeof clipKey!=='string')throw Error('Invalid clipping source');
-   const before=previous.get(surfaceKey),blendTone=blend?.tone||blend?.effect||blend?.gradientMap||blend?.adjustment?JSON.stringify([blend.tone,!!blend.tonePreview,blend.effect,blend.gradientMap,blend.adjustment]):null,maskSignature=mask?.enabled?JSON.stringify(mask):null;
+   const before=previous.get(surfaceKey);
+   if(partial){
+    if(!before)throw Error('Unknown surface style patch');
+    seen.add(surfaceKey);
+   }
+   const keepMask=partial&&!Object.hasOwn(style,'mask'),keepBlend=partial&&!Object.hasOwn(style,'blend');
+   const mask=keepMask?before.mask:style.mask;
+   let blend=keepBlend?before.blend:style.blend;
+   if(partial&&style.reuseEffectMask){
+    if(!blend?.effect||!before.blend?.effect?.mask)throw Error('Missing effect mask');
+    blend={...blend,effect:{...blend.effect,mask:before.blend.effect.mask}};
+   }
+   // Separate potentially megabyte-sized mask data from small slider
+   // settings. Unchanged masks retain the worker's validated signature.
+   const maskSignature=keepMask?before.maskSignature:mask?.enabled?JSON.stringify(mask):null;
+   const effectMaskSignature=keepBlend||partial&&style.reuseEffectMask?before.effectMaskSignature:
+    blend?.effect?.mask?JSON.stringify(blend.effect.mask):null;
+   const blendTone=keepBlend?before.blendTone:blend?.tone||blend?.effect||blend?.gradientMap||blend?.adjustment?
+    JSON.stringify([blend.tone,!!blend.tonePreview,blend.effect&&{...blend.effect,mask:null},blend.gradientMap,blend.adjustment]):null;
    const activeMask=maskSignature===before?.maskSignature?before.mask:maskSignature?mask:null;
+   const isolationKey=isolation?.join(',')??'';
    const modified=!before||before.visible!==visible||before.opacity!==opacity||before.clipKey!==clipKey||before.mask!==activeMask||
-    before.blend?.mode!==blend?.mode||before.blend?.space!==blend?.space||before.blend?.seed!==blend?.seed||before.blendTone!==blendTone||before.white!==white||before.isolationKey!==(isolation?.join(',')??'');
+    before.blend?.mode!==blend?.mode||before.blend?.space!==blend?.space||before.blend?.seed!==blend?.seed||before.blendTone!==blendTone||
+    before.effectMaskSignature!==effectMaskSignature||before.white!==white||before.isolationKey!==isolationKey;
    if(modified){
     changed=true;dirtySurfaces.add(surfaceKey);
     if(!before||white||before.white||blend?.gradientMap||blend?.adjustment||before.blend?.gradientMap||before.blend?.adjustment||
-       before.isolationKey!==(isolation?.join(',')??''))globalChange=true;
+       before.isolationKey!==isolationKey)globalChange=true;
    }
-   next.set(surfaceKey,{visible,opacity,clipKey,mask:activeMask,maskSignature,blend,blendTone,white,isolation,isolationKey:isolation?.join(',')??''});
+   next.set(surfaceKey,{visible,opacity,clipKey,mask:activeMask,maskSignature,blend,blendTone,effectMaskSignature,white,isolation,isolationKey});
   }
   if(!changed)return;
   b.surfaceStyles=next;
@@ -471,9 +506,27 @@ export class GpuRenderer {
   for(const key of this.wrapPreviews.get(id)??[]){this.previewStates.delete(key);this.backend.retirePreview(key);}
   this.wrapPreviews.delete(id);this.wrapCaches.delete(id);this.needsFrame=true;
  }
+ // A lost WebGL context reports CONTEXT_LOST_WEBGL only once. A later
+ // getError() returning NO_ERROR cannot validate a restored projection.
+ assertDeviceReady(){
+  const b=this.backend;
+  if(this.disposed||this.errors.length)throw Error(this.errors.join(';')||'Renderer stopped');
+  if(b.error)throw b.error;
+  if(b.lost||b.gl?.isContextLost())throw Error('GPU context lost');
+ }
+ // The worker has drained the old projection. Late preview callbacks may
+ // still refer to an old input ID after its hidden state has been discarded.
+ retireProjection(through){
+  this.retiredStrokeId=through;
+  for(const id of this.hiddenStrokeIds)if(id<=through){
+   this.hiddenStrokeIds.delete(id);this.hiddenPreviewStates.delete(id);
+   this.wrapPreviews.delete(id);this.wrapCaches.delete(id);
+  }
+ }
  // Visibility is revoked synchronously by stable stroke ID. Resource retirement
  // waits only for the already submitted batch, never for a canonical record.
  hideStrokePreview(id){
+  if(id<=this.retiredStrokeId)return;
   const ids=[id,...(this.wrapPreviews.get(id)??[])];
   for(const key of ids){this.hiddenStrokeIds.add(key);const state=this.previewStates.get(key);if(state)this.hiddenPreviewStates.set(key,state);this.previewStates.delete(key);this.proxy?.cancel?.(key);this.previewCleanup.add(key);}
   this.proxy?.closeGuards?.();if(ids.includes(this.snapshot?.id))this.snapshot=null;if(ids.includes(this.mailbox.value?.id))this.mailbox.value=null;
@@ -491,7 +544,7 @@ export class GpuRenderer {
  }
  forgetStrokePreview(id){for(const key of [id,...(this.wrapPreviews.get(id)??[])]){this.hiddenPreviewStates.delete(key);this.hiddenStrokeIds.delete(key);releaseOverlayPublication(this.backend,key);}this.wrapPreviews.delete(id);this.wrapCaches.delete(id);}
  setLive(state){
-  if(this.hiddenStrokeIds.has(state.id))return;
+  if(state.id<=this.retiredStrokeId||this.hiddenStrokeIds.has(state.id))return;
   if(this.strokeHandoff&&!this.inputStarts.has(state.id))this.inputStarts.set(state.id,{at:performance.now(),submitted:false});
   this.previewStates.set(state.id,{...state});
   if(this.seamlessPreview){
@@ -781,8 +834,15 @@ class WebGlBackend {
   }this.present=this.program(PRESENT_GL_VERTEX,PRESENT_GL_FRAGMENT);this.presentLinear=this.program(PRESENT_GL_VERTEX,PRESENT_GL_LINEAR);
   if(tiled)this.presentBlank=this.program(PRESENT_GL_VERTEX,PRESENT_GL_BLANK);
   if(sparse)linkLayerPrograms(this);
-  this.checkStartPrograms();this.presentClamp=gl.createSampler();this.presentRepeat=gl.createSampler();for(const [sampler,wrap]of [[this.presentClamp,gl.CLAMP_TO_EDGE],[this.presentRepeat,gl.REPEAT]]){gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_S,wrap);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_T,wrap);}this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);this.buffer=gl.createBuffer();this.liveTarget=this.surface(this.width,this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.archiveTarget=this.surface(sparse?1:this.width,sparse?1:this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.zeroStroke=this.surface(TILE,TILE,gl.RGBA32F,gl.FLOAT);this.zeroLayer=this.surface(TILE,TILE,gl.RGBA8,gl.UNSIGNED_BYTE);this.defaultImage=this.image(null);this.zeroLive=this.surface(1,1,this.gl.RGBA16F,this.gl.HALF_FLOAT);const attrs=gl.getContextAttributes();this.info={backend:'WebGL2',desynchronized:!!attrs.desynchronized,alpha:!!attrs.alpha,premultipliedAlpha:!!attrs.premultipliedAlpha,artworkAlpha:true,presentationOpaque:true,renderer:gl.getParameter(gl.RENDERER),hardwareVerified:false};this.presentationPyramid=new PresentationPyramid(this,PRESENT_GL_VERTEX);this.presentationPyramid.initialize();this.viewportCache=new ViewportCache(this);this.presentCurrent();}
- ensureLiveTarget(){fitComposite(this);}
+  this.checkStartPrograms();this.presentClamp=gl.createSampler();this.presentRepeat=gl.createSampler();for(const [sampler,wrap]of [[this.presentClamp,gl.CLAMP_TO_EDGE],[this.presentRepeat,gl.REPEAT]]){gl.samplerParameteri(sampler,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_S,wrap);gl.samplerParameteri(sampler,gl.TEXTURE_WRAP_T,wrap);}this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);this.buffer=gl.createBuffer();this.liveTarget=this.surface(this.width,this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.archiveTarget=this.surface(sparse?1:this.width,sparse?1:this.height,gl.RGBA8,gl.UNSIGNED_BYTE);this.zeroStroke=this.surface(TILE,TILE,gl.RGBA32F,gl.FLOAT);this.zeroLayer=this.surface(TILE,TILE,gl.RGBA8,gl.UNSIGNED_BYTE);this.defaultImage=this.image(null);this.zeroLive=this.surface(1,1,this.gl.RGBA16F,this.gl.HALF_FLOAT);const attrs=gl.getContextAttributes();this.info={backend:'WebGL2',desynchronized:!!attrs.desynchronized,alpha:!!attrs.alpha,premultipliedAlpha:!!attrs.premultipliedAlpha,artworkAlpha:true,presentationOpaque:true,renderer:gl.getParameter(gl.RENDERER),hardwareVerified:false};
+  // Do not create a second GPU pipeline for tiny brush updates if WebGL
+  // itself runs in software. Keep no device name, only this capability.
+  try{
+   const ext=gl.getExtension('WEBGL_debug_renderer_info');
+   this.info.softwareRaster=!!ext&&/SwiftShader|llvmpipe|softpipe|software rasterizer/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL));
+  }catch{this.info.softwareRaster=false;}
+  this.presentationPyramid=new PresentationPyramid(this,PRESENT_GL_VERTEX);this.presentationPyramid.initialize();this.viewportCache=new ViewportCache(this);this.presentCurrent();}
+ ensureLiveTarget(keys){fitComposite(this,keys);}
  makeFoundationDeposit(){
   // Each canonical command uses six vec4 slots. Reserve 32 slots for
   // parameters and samplers, and keep the 16-command portability path.
@@ -846,13 +906,22 @@ class WebGlBackend {
   const a=this.surface(TILE,TILE,solid?g.RGBA16F:g.RGBA32F,solid?g.HALF_FLOAT:g.FLOAT);
   a.solid=solid;return a;
  }
- surface(w,h,format,type,withDepth=false,pixels=null){const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texImage2D(g.TEXTURE_2D,0,format,w,h,0,g.RGBA,type,pixels?.length===4?null:pixels);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);let depth=null;if(withDepth){depth=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,depth);}
+ surface(w,h,format,type,withDepth=false,pixels=null){this.coverCheck=null;const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texImage2D(g.TEXTURE_2D,0,format,w,h,0,g.RGBA,type,pixels?.length===4?null:pixels);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);let depth=null;if(withDepth){depth=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,depth);}
   // WebGL's completeness query can drain all queued work. Validate each
-  // fixed 128px attachment type once on this context, *only* in batches
-  // that check GL errors before publication. Variable surfaces always check.
+  // fixed 128px attachment type once on this context. The four-byte
+  // initializer in a bulk patch always clears this attachment immediately.
+  // A missing attachment fails that clear (INVALID_FRAMEBUFFER_OPERATION)
+  // and fails the batch's getError before any new image becomes visible.
   const checkedBatch=this.renderBatch||this.bulkTiles&&format===g.RGBA8;
   const fixed=checkedBatch&&w===TILE&&h===TILE&&!withDepth;
-  if(!fixed||!this.validatedTileFormats.has(format)){
+  const checkedClear=this.bulkTiles&&format===g.RGBA8&&!withDepth&&pixels?.length===4;
+  if(checkedClear){
+   if(!t||!f){
+    if(t)g.deleteTexture(t);
+    if(f)g.deleteFramebuffer(f);
+    throw Error('solid patch allocation failed');
+   }
+  }else if(!fixed||!this.validatedTileFormats.has(format)){
    if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('incomplete framebuffer');
    if(w===TILE&&h===TILE&&!withDepth)this.validatedTileFormats.add(format);
   }
@@ -861,7 +930,237 @@ class WebGlBackend {
   }
   return {t,f,w,h,depth};
  }
- release(a){if(!a||retainSolidResource(this,a))return;const g=this.gl;g.deleteTexture(a.t);if(a.f)g.deleteFramebuffer(a.f);if(a.depth)g.deleteRenderbuffer(a.depth);}
+ release(a){
+  if(!a)return;
+  if(a.swatch){
+   if(a.released)return;
+   a.released=true;
+   if(--a.swatch.refs)return;
+   this.swatches.delete(a.swatch.color);
+  }
+  this.coverCheck=null;
+  const g=this.gl;g.deleteTexture(a.t);if(a.f)g.deleteFramebuffer(a.f);if(a.depth)g.deleteRenderbuffer(a.depth);
+ }
+ // A uniform tile is read-only, including when parked in the inverse
+ // history slot. Each logical image gets its own identity for TileHistory,
+ // while equal RGBA values share a single framebuffer until the last release.
+ solidImage(pixels,w=TILE,h=TILE){
+  const cache=this.swatches??=new Map(),g=this.gl;
+  const [red,green,blue,alpha]=pixels,color=red|(green<<8)|(blue<<16)|(alpha<<24);
+  const padded=w!==TILE||h!==TILE;
+  const key=padded?color+':'+w+':'+h:color;
+  let entry=cache.get(key);
+  if(!entry){
+   const image=this.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,pixels);
+   g.bindFramebuffer(g.FRAMEBUFFER,image.f);g.disable(g.SCISSOR_TEST);
+   if(padded){
+    g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);
+    g.enable(g.SCISSOR_TEST);g.scissor(0,0,w,h);
+   }
+   g.clearColor(red/255,green/255,blue/255,alpha/255);g.clear(g.COLOR_BUFFER_BIT);
+   if(padded)g.disable(g.SCISSOR_TEST);
+   const word=new Uint32Array(Uint8Array.of(red,green,blue,alpha).buffer)[0];
+   entry={color:key,refs:0,image,word,width:w,height:h};
+   cache.set(key,entry);
+  }
+  return this.swatchHandle(entry);
+ }
+ swatchHandle(entry){
+  entry.refs++;
+  // Keep handles monomorphic even after release. A broad repaint can
+  // replace hundreds of references to a single swatch in one task.
+  const {t,f}=entry.image;
+  return {t,f,w:TILE,h:TILE,depth:null,swatch:entry,released:false};
+ }
+ // Opaque, unobscured cells can blit straight to the GL composite.
+ // A sole normal layer over transparency can also reuse the straight
+ // RGBA input on the display side: putImageData supplies premultiplication.
+ // GL still runs the regular committedLayer shader on translucent tiles.
+ opaqueUploads(patch,tiles){
+  if(!patch.storage||this.hasIsolation||tiles.length<64||!this.liveTarget||this.liveTarget.crop)return;
+  const offsets=new Map,images=[];
+  for(const {key,pixels} of tiles){
+   if(pixels.buffer!==patch.storage||pixels.byteLength!==TILE*TILE*4||pixels.byteOffset%4)continue;
+   const stack=sparseLayers(this,key),last=stack.at(-1);
+   const t=last?.t;
+   if(!t||t.surfaceKey!==patch.surfaceId||t.stroke||t.active!=null||
+     last.opacity!==1||last.overlays.length||last.clipKey||last.mask||last.blend)continue;
+   let i=0;
+   while(i<pixels.length&&(pixels[i+3]&pixels[i+7]&pixels[i+11]&pixels[i+15])===255)i+=16;
+   if(i===pixels.length)images.push(t);
+   else if(stack.length!==1)continue;
+   offsets.set(key,pixels.byteOffset);
+  }
+  if(offsets.size<64)return;
+  if(!images.length)return {offsets,storage:patch.storage};
+  const g=this.gl;
+  g.disable(g.SCISSOR_TEST);
+  g.bindFramebuffer(g.DRAW_FRAMEBUFFER,this.liveTarget.f);
+  for(const t of images){
+   const {x,y,key}=t;
+   g.bindFramebuffer(g.READ_FRAMEBUFFER,t.layer[t.l].f);
+   g.blitFramebuffer(0,0,TILE,TILE,x,this.height-y,x+TILE,this.height-y-TILE,g.COLOR_BUFFER_BIT,g.NEAREST);
+   this.dirtyConfirmed.delete(key);
+  }
+  g.bindFramebuffer(g.FRAMEBUFFER,this.liveTarget.f);
+  this.presentationPyramid.invalidate(new Set(images.map(t=>t.key)));
+  return {offsets,storage:patch.storage};
+ }
+ // A complete opaque repaint has only four possible tile shapes, even
+ // when the canvas dimensions are not multiples of the tile size. Prove
+ // coverage before touching GL and keep the old slots until GL validation.
+ prepareSolidCover(patch,keys,prior,confirmed=false){
+  const n=patch.tiles.length,{width,height,liveTarget}=this;
+  if(!this.imageHistory||n<=128||keys.size!==n||n!==Math.ceil(width/TILE)*Math.ceil(height/TILE))return;
+  const color=patch.tiles.find(t=>t.solid!==undefined)?.solid;
+  if(color===undefined)return;
+  const rgba=new Uint8Array(Uint32Array.of(color).buffer);
+  if(rgba[3]!==255)return;
+  const cells=[],prefix=patch.surfaceId+'\0',details=[];
+  let add=0;
+  for(const {key,solid,clipped,pixels} of patch.tiles){
+   const old=this.tiles.get(prefix+key),t=old??this.tileFromHistory(key,patch.surfaceId);
+   if(!old)add++;
+   const {x,y}=t,w=Math.min(TILE,width-x),h=Math.min(TILE,height-y);
+   if(t.stroke||t.active!=null||t.layer[t.l]?.released||this.imageHistory.attached?.has(t.layer[t.l])||
+      x<0||y<0||w<=0||h<=0||x%TILE||y%TILE||key!==x/TILE+','+y/TILE)return;
+   if(solid===undefined){
+    // Small islands of ink can be uploaded directly on top of a proved
+    // full clear. Verify every alpha channel before using the shortcut.
+    if(details.length===8||pixels?.byteLength!==TILE*TILE*4||pixels.buffer.byteLength!==pixels.byteLength)return;
+    for(let row=0;row<h;row++)for(let i=row*TILE;i<row*TILE+w;i++)if(pixels[4*i+3]!==255)return;
+    details.push({key,x,y,w,h,pixels});
+   }else if(solid!==color||!!clipped!==(w!==TILE||h!==TILE))return;
+   cells.push(t);
+  }
+  if(this.tiles.size+add>4096)return;
+  const shapes=[],handles=[],g=this.gl;
+  // A recolour has at most eight exceptional tiles. Reuse their parked
+  // textures on the way back only after matching the complete RGBA data,
+  // including off-canvas padding. A reused texture changes ownership here,
+  // so cancellation and the previous slot cannot release it twice.
+  const sameDetail=(saved,tile)=>{
+   if(!saved||saved.pixels.byteLength!==tile.pixels.byteLength)return false;
+   const a=new Uint32Array(saved.pixels.buffer),b=new Uint32Array(tile.pixels.buffer);
+   let i=0;while(i<a.length&&a[i]===b[i])i++;
+   return i===a.length;
+  };
+  const detailImage=tile=>{
+   const saved=prior?.reverse?.get(tile.key);
+   if(sameDetail(saved,tile)&&prior.swatches.delete(saved.image))return saved.image;
+   return this.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,tile.pixels);
+  };
+  // A proved opaque background needs no document-sized GL image.
+  // Keep only the window around the exceptions. Store the outside colour
+  // separately, just as a blank composite stores transparent paper.
+  let targetWidth=width,targetHeight=height,left=0,bottom=0;
+  if(this.windowedComposite&&width*height>2*1024*1024){
+   const span=(n,min,max)=>{
+    const count=Math.min(n,Math.max(8*TILE,max-min));
+    return [Math.max(0,Math.min(n-count,Math.floor((min+max-count)/2))),count];
+   };
+   const xs=details.flatMap(t=>[t.x,t.x+t.w]),ys=details.flatMap(t=>[height-t.y-t.h,height-t.y]);
+   const centerX=liveTarget?(liveTarget.x??0)+liveTarget.w/2:width/2;
+   const centerY=liveTarget?(liveTarget.y??0)+liveTarget.h/2:height/2;
+   if(!xs.length){xs.push(centerX);ys.push(centerY);}
+   [left,targetWidth]=span(width,Math.min(...xs),Math.max(...xs));
+   [bottom,targetHeight]=span(height,Math.min(...ys),Math.max(...ys));
+  }
+  // Keep one preceding GL window only while every texture still refers
+  // to the acknowledged, unchanged opaque image. At most 4 MiB in addition
+  // to the four swatches and eight detail tiles. An old window is never
+  // used as a source or a backdrop for a different layer.
+  const park=confirmed&&prior?.target===liveTarget&&liveTarget?.w*liveTarget.h<=1024*1024&&
+    targetWidth*targetHeight<=1024*1024&&n<=1024&&prior.versions?.size===n&&
+    cells.every(t=>prior.versions.get(t.key)===t.contentVersion);
+  const back=park&&prior.back;
+  const resident=!!back&&back.color===color&&prior.reverse.size===details.length&&
+    details.every(t=>sameDetail(prior.reverse.get(t.key),t))&&
+    prior.swatches.has(back.target)&&cells.every(t=>prior.swatches.has(back.images.get(t.key)));
+  let replacement;
+  const cancel=()=>{
+   for(const image of handles)this.release(image);
+   if(replacement)this.release(replacement);
+   // A failing clear may already have touched the composite. Recompose
+   // from the unchanged layer slots before publishing another picture.
+   for(const key of keys)this.dirtyConfirmed.add(key);
+  };
+  try{
+   if(resident){
+    replacement=back.target;
+    prior.swatches.delete(replacement);
+    for(const t of cells){
+     const image=back.images.get(t.key);
+     prior.swatches.delete(image);handles.push(image);
+    }
+   }else{
+    // The first full fill supersedes the entire sparse window. There is no
+    // reason to blit that window and synchronously check it before clearing.
+    if(back&&back.target.w===targetWidth&&back.target.h===targetHeight&&prior.swatches.delete(back.target)){
+     replacement=back.target;
+    }else if(park||!liveTarget||liveTarget.w!==targetWidth||liveTarget.h!==targetHeight){
+     replacement=this.surface(targetWidth,targetHeight,g.RGBA8,g.UNSIGNED_BYTE,false,rgba);
+    }
+    for(let i=0;i<n;i++){
+     const t=cells[i],tile=patch.tiles[i];
+     if(tile.solid===undefined){
+      handles.push(detailImage(tile));
+      continue;
+     }
+     const shape=Number(t.x+TILE>width)+2*Number(t.y+TILE>height);
+     const image=shapes[shape]?this.swatchHandle(shapes[shape]):
+      this.solidImage(rgba,Math.min(TILE,width-t.x),Math.min(TILE,height-t.y));
+     shapes[shape]=image.swatch;handles.push(image);
+    }
+    const target=replacement??liveTarget;
+    g.bindFramebuffer(g.FRAMEBUFFER,target.f);g.disable(g.SCISSOR_TEST);
+    g.clearColor(rgba[0]/255,rgba[1]/255,rgba[2]/255,1);g.clear(g.COLOR_BUFFER_BIT);
+    g.clearColor(0,0,0,0);
+    if(details.length)for(let i=0;i<n;i++)if(patch.tiles[i].solid===undefined){
+     const {x,y}=cells[i],w=Math.min(TILE,width-x),h=Math.min(TILE,height-y);
+     g.bindFramebuffer(g.READ_FRAMEBUFFER,handles[i].f);
+     g.blitFramebuffer(0,0,w,h,x-left,height-y-bottom,x+w-left,height-y-h-bottom,g.COLOR_BUFFER_BIT,g.NEAREST);
+    }
+   }
+  }catch(error){cancel();throw error;}
+  return {cancel,resident,overlay:{rgb:[rgba[0],rgba[1],rgba[2]],runs:Uint32Array.of(0,0,width,height,255),details},
+   commit:retain=>{
+    const crop=targetWidth!==width||targetHeight!==height;
+    const held=retain&&park?{target:liveTarget,color:prior.color,images:new Map()}:null;
+    if(!resident)Object.assign(replacement??liveTarget,{x:left,y:bottom,crop,exterior:crop?rgba:undefined});
+    if(replacement){
+     this.liveTarget=replacement;
+     if(liveTarget&&!held)this.release(liveTarget);
+     if(this.blankTarget){this.release(this.blankTarget);this.blankTarget=null;}
+     this.presentationPyramid.clear();
+    }else this.presentationPyramid.invalidate(keys);
+    const swatches=new Set(),reverse=new Map(),detailPixels=new Map();
+    if(held)swatches.add(liveTarget);
+    const versions=retain&&n<=1024&&this.liveTarget.w*this.liveTarget.h<=1024*1024?new Map():null;
+    for(let i=0;i<n;i++){
+     const t=cells[i],clipped=t.x+TILE>width||t.y+TILE>height;
+     const before=t.layer[t.l];
+     const priorPixels=retain&&prior?.detailPixels?.get(t.contentVersion);
+     // One swatch per shape, plus at most 512 KiB of exceptional tiles.
+     if(!before)this.tiles.set(prefix+t.key,t);
+     else if(held){
+      held.images.set(t.key,before);swatches.add(before);
+      if(priorPixels&&!before.swatch)reverse.set(t.key,{image:before,pixels:priorPixels});
+     }
+     else if(priorPixels&&!before.swatch){
+      reverse.set(t.key,{image:before,pixels:priorPixels});
+      swatches.add(before);
+     }
+     else if(retain&&before.swatch&&(!t.x||t.x+TILE>width)&&(!t.y||t.y+TILE>height))swatches.add(before);
+     else this.release(before);
+     t.layer[t.l]=handles[i];
+     t.committedId=-1;t.contentVersion=handles[i].swatch?{flatRGBA:color,clipped}:{};t.opaque=!clipped;
+     if(versions)versions.set(t.key,t.contentVersion);
+     if(retain&&!handles[i].swatch)detailPixels.set(t.contentVersion,patch.tiles[i].pixels);
+    }
+    return {swatches,reverse,detailPixels,versions,color,back:held,target:this.liveTarget};
+   }};
+ }
  copySurface(src,dst){const g=this.gl;g.bindFramebuffer(g.READ_FRAMEBUFFER,src.f);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,dst.f);g.blitFramebuffer(0,0,TILE,TILE,0,0,TILE,TILE,g.COLOR_BUFFER_BIT,g.NEAREST);}
  historyTouch(id){const i=this.historyOrder.indexOf(id);if(i>=0)this.historyOrder.splice(i,1);this.historyOrder.push(id);}
  historyRelease(id){const patch=this.historyPatches.get(id);if(!patch)return;for(const p of patch.tiles.values()){this.release(p.before);if(p.after)this.release(p.after);}this.historyReservedBytes=Math.max(0,this.historyReservedBytes-patch.tiles.size*HISTORY_TILE_RESERVATION);this.historyPatches.delete(id);const i=this.historyOrder.indexOf(id);if(i>=0)this.historyOrder.splice(i,1);}
@@ -899,41 +1198,42 @@ class WebGlBackend {
  }
  // Full overwrites need no initial transparent clear. Upload exact
  // bytes on allocation, or clear directly to a four-byte swatch.
- tile(key,surfaceKey='default',pixels=null){
+ tile(key,surfaceKey='default',pixels=null,clipped=false){
   const g=this.gl,qualified=surfaceTileKey(surfaceKey,key);
   let t=this.tiles.get(qualified);
+  const flat=pixels?.length===4&&this.imageHistory;
+  const swatch=()=>clipped?this.solidImage(pixels,Math.min(TILE,this.width-t.x),Math.min(TILE,this.height-t.y)):this.solidImage(pixels);
   if(!t){
    if(this.tiles.size>=4096)throw Error('document tile limit');
    t=this.tileFromHistory(key,surfaceKey);
-  }else if(!pixels)return t;
-  const shared=solidSlot(this,t,pixels);
-  if(pixels)this.imageHistory?.detachSlot?.(t,t.l);
-  const previous=t.layer[t.l];
-  if(shared){
-   if(previous)this.release(previous);
-   t.layer[t.l]=shared;
-  }else{
-   if(!previous||previous.solidOwner){
-    const image=this.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,pixels);
-    if(previous)this.release(previous);
-    t.layer[t.l]=image;
-   }else if(pixels&&pixels.length!==4){
-    g.bindTexture(g.TEXTURE_2D,previous.t);
-    g.texSubImage2D(g.TEXTURE_2D,0,0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,pixels);
+   t.layer[0]=flat?swatch():this.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,pixels);
+   this.tiles.set(qualified,t);
+  }else if(pixels&&(flat||t.layer[t.l]?.swatch||!t.layer[t.l])){
+   const next=flat?swatch():this.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,pixels);
+   this.imageHistory?.detachSlot(t,t.l);
+   this.release(t.layer[t.l]);
+   t.layer[t.l]=next;
+  }else if(pixels&&pixels.length!==4){
+   this.imageHistory?.detachSlot?.(t,t.l);
+   if(!t.layer[t.l]){
+    t.layer[t.l]=this.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,pixels);
+    return t;
    }
-   if(pixels?.length===4){
-    g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);g.disable(g.SCISSOR_TEST);
-    g.clearColor(pixels[0]/255,pixels[1]/255,pixels[2]/255,pixels[3]/255);
-    g.clear(g.COLOR_BUFFER_BIT);
-   }
+   g.bindTexture(g.TEXTURE_2D,t.layer[t.l].t);
+   g.texSubImage2D(g.TEXTURE_2D,0,0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,pixels);
   }
-  this.tiles.set(qualified,t);
+  if(!flat&&pixels?.length===4){
+   g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);g.disable(g.SCISSOR_TEST);
+   g.clearColor(pixels[0]/255,pixels[1]/255,pixels[2]/255,pixels[3]/255);
+   g.clear(g.COLOR_BUFFER_BIT);
+  }
   return t;
  }
  setSurfaceStack(surfaceKeys){this.surfaceStack=[...surfaceKeys];this.layered=!!this.sparsePreview||!(surfaceKeys.length===1&&surfaceKeys[0]==='default');this.archiveIds.clear();this.archivedThrough=-1;for(const t of this.tiles.values())this.dirtyConfirmed.add(t.key);for(const v of this.previews.values())for(const key of v.keys??[])this.dirtyConfirmed.add(key);}
  uniformLocation(program,name){let locations=this.uniforms.get(program);if(!locations)this.uniforms.set(program,locations=new Map);if(!locations.has(name))locations.set(name,this.gl.getUniformLocation(program,name));return locations.get(name);}
  use(program,params,textures={}){const g=this.gl;g.useProgram(program);g.uniform4fv(this.uniformLocation(program,'params'),params);let i=0;for(const [name,s]of Object.entries(textures)){g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,s.t);g.uniform1i(this.uniformLocation(program,name),i++);}}
  render(snapshot,jobs,states=[],composeFinal=false){
+  this.coverCheck=null;
   this.renderBatch=true;
   try{return this.renderBatchGl(snapshot,jobs,states,composeFinal);}
   finally{this.renderBatch=false;}
@@ -966,7 +1266,16 @@ class WebGlBackend {
   this.lastSubmission={...diagnostics,cpuSubmitMs:performance.now()-submissionStart};const err=g.getError();if(err!==g.NO_ERROR)throw Error('WebGL error '+err);this.fence=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);g.flush();return new Promise((resolve,reject)=>{this.pending={resolve,reject};});
  }
  poll(){if(!this.fence)return;const g=this.gl,s=g.clientWaitSync(this.fence,0,0);if(s===g.ALREADY_SIGNALED||s===g.CONDITION_SATISFIED){g.deleteSync(this.fence);this.fence=null;const p=this.pending;this.pending=null;p.resolve();return true;}else if(s===g.WAIT_FAILED){g.deleteSync(this.fence);this.fence=null;this.pending.reject(Error('GPU fence failed'));this.pending=null;}}
- readViewport(){const g=this.gl,w=this.width,h=this.height,a=new Uint8Array(w*h*4),out=new Uint8ClampedArray(a.length);g.bindFramebuffer(g.FRAMEBUFFER,this.liveTarget.f);g.readPixels(0,0,w,h,g.RGBA,g.UNSIGNED_BYTE,a);for(let y=0;y<h;y++)out.set(a.subarray((h-1-y)*w*4,(h-y)*w*4),y*w*4);return out;}
+ readViewport(){
+  const g=this.gl,src=this.liveTarget,out=new Uint8ClampedArray(this.width*this.height*4);
+  if(!src)return out;
+  const {x=0,y=0,w,h,exterior}=src;
+  const bytes=new Uint8Array(w*h*4);
+  if(exterior)new Uint32Array(out.buffer).fill(new Uint32Array(exterior.buffer)[0]);
+  g.bindFramebuffer(g.FRAMEBUFFER,src.f);g.readPixels(0,0,w,h,g.RGBA,g.UNSIGNED_BYTE,bytes);
+  for(let j=0;j<h;j++)out.set(bytes.subarray(j*w*4,(j+1)*w*4),((this.height-y-j-1)*this.width+x)*4);
+  return out;
+ }
  read(surfaceKey='default'){
   const g=this.gl,out=new Uint8ClampedArray(this.width*this.height*4);
   const tiles=[...this.tiles.values()].filter(t=>t.surfaceKey===surfaceKey);
@@ -1003,6 +1312,23 @@ class WebGlBackend {
   }finally{if(scissor)g.enable(g.SCISSOR_TEST);if(staging)this.release(staging);}
   return out;
  }
+ // Read 3–8 exact RGBA8 tiles through one pixel-pack command. A
+ // vertical strip keeps native row order and requires no CPU swizzle.
+ // The next submission can reuse it: readPixels is already enqueued.
+ readImageStrip(images){
+  const g=this.gl,scissor=g.isEnabled(g.SCISSOR_TEST);
+  if(scissor)g.disable(g.SCISSOR_TEST);
+  try{
+   this.readStrip??=this.surface(TILE,TILE*8,g.RGBA8,g.UNSIGNED_BYTE);
+   g.bindFramebuffer(g.DRAW_FRAMEBUFFER,this.readStrip.f);
+   for(let i=0;i<images.length;i++){
+    g.bindFramebuffer(g.READ_FRAMEBUFFER,images[i].f);
+    g.blitFramebuffer(0,0,TILE,TILE,0,i*TILE,TILE,(i+1)*TILE,g.COLOR_BUFFER_BIT,g.NEAREST);
+   }
+   g.bindFramebuffer(g.READ_FRAMEBUFFER,this.readStrip.f);
+   g.readPixels(0,0,TILE,TILE*images.length,g.RGBA,g.UNSIGNED_BYTE,0);
+  }finally{if(scissor)g.enable(g.SCISSOR_TEST);}
+ }
  readTile(surfaceKey='default',key='0,0'){
   const tile=this.tiles.get(surfaceTileKey(surfaceKey,key));if(!tile)return null;
   const g=this.gl,bytes=new Uint8Array(TILE*TILE*4);
@@ -1016,8 +1342,9 @@ class WebGlBackend {
  invalidateTiles(keys,surfaceKey='default'){this.imageHistory?.invalidate(surfaceKey,keys);for(const key of keys){const qualified=surfaceTileKey(surfaceKey,key),t=this.tiles.get(qualified);if(t){for(const s of t.layer)this.release(s);if(t.stroke)for(const s of t.stroke)this.release(s);this.tiles.delete(qualified);}if(!this.layered)this.archiveIds.delete(key);this.dirtyConfirmed.add(key);}}
  clear(){for(const item of this.lowerCache?.values()??[])this.release(item.image);this.lowerCache?.clear();this.imageHistory?.clear();this.presentationPyramid.clear();for(const id of this.previews.keys())this.retirePreview(id);for(const id of [...this.historyPatches.keys()])this.historyRelease(id);for(const t of this.tiles.values()){for(const s of t.layer)this.release(s);if(t.stroke)for(const s of t.stroke)this.release(s);}this.tiles.clear();this.dirtyConfirmed.clear();this.archiveIds.clear();this.archivedThrough=-1;for(const a of this.strokeScratch??[])this.release(a);this.strokeScratch=[];
  if(!this.liveTarget)return;
+ this.liveTarget.exterior=undefined;
  this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,this.liveTarget.f);this.gl.clearColor(0,0,0,0);this.gl.clear(this.gl.COLOR_BUFFER_BIT);}
- destroy(){this.imageHistory?.destroy();if(this.viewFence)this.gl.deleteSync(this.viewFence);if(this.fence)this.gl.deleteSync(this.fence);this.pending?.reject(Error('renderer destroyed'));this.pending=null;this.fence=null;this.viewportCache.destroy();this.presentationPyramid.destroy();this.clear();for(const s of this.images.values())this.release(s);if(this.liveTarget)this.release(this.liveTarget);this.release(this.blankTarget);this.release(this.archiveTarget);this.release(this.referenceImage);this.release(this.zeroLive);this.release(this.zeroStroke);this.release(this.zeroLayer);this.gl.deleteSampler(this.presentClamp);this.gl.deleteSampler(this.presentRepeat);for(const [_,p]of this.resources)this.gl.deleteProgram(p);this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.uniforms.clear();}
+ destroy(){this.imageHistory?.destroy();if(this.viewFence)this.gl.deleteSync(this.viewFence);if(this.fence)this.gl.deleteSync(this.fence);this.pending?.reject(Error('renderer destroyed'));this.pending=null;this.fence=null;this.viewportCache.destroy();this.presentationPyramid.destroy();this.clear();this.release(this.readStrip);for(const s of this.images.values())this.release(s);if(this.liveTarget)this.release(this.liveTarget);this.release(this.blankTarget);this.release(this.archiveTarget);this.release(this.referenceImage);this.release(this.zeroLive);this.release(this.zeroStroke);this.release(this.zeroLayer);this.gl.deleteSampler(this.presentClamp);this.gl.deleteSampler(this.presentRepeat);for(const [_,p]of this.resources)this.gl.deleteProgram(p);this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.uniforms.clear();}
 }
 // One bounded staging buffer and one queue submission per group, including
 // clipped right/bottom tiles. The returned layer owns its bytes before unmap.

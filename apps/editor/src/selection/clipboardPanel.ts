@@ -255,25 +255,29 @@ export function installClipboardPanel(actions:Actions,clipboard:ArtworkClipboard
   function refresh(){
     const ready=actions.canEdit(),selected=actions.hasSelection(),has=clipboard.hasContent;
     if(placementOverlay&&(!has||(!ready&&!placementWorking)))closePlacement();
-    embedFonts.disabled=busy||!ready;
-    for(const [id,button] of buttons)button.disabled=busy||!ready||(
+    const current=clipboard.summary;
+    const disable=(node:HTMLButtonElement|HTMLInputElement|null,value:boolean)=>{
+      if(node&&node.disabled!==value)node.disabled=value;
+    };
+    disable(embedFonts,busy||!ready);
+    for(const [id,button] of buttons)disable(button,busy||!ready||
+      (!!current?.group&&(id==='c06CopyPng'||id==='c06SystemCopy'))||(
       (id==='c06Duplicate'||id==='c06CopySelection'||id==='c06CopyMergedSelection'||id==='c06CutSelection')&&!selected
-    )||((id==='c06PasteCenter'||id==='c06Paste'||id==='c06PasteInPlace'||id==='c06PastePreview'||id==='c06CopyPng'||id==='c06SystemCopy')&&!has);
+    )||((id==='c06PasteCenter'||id==='c06Paste'||id==='c06PasteInPlace'||id==='c06PastePreview'||id==='c06CopyPng'||id==='c06SystemCopy')&&!has));
     for(const [command,id] of [['duplicateSelection','c06Duplicate'],['pasteSelection','c06Paste'],['copySelection','c06CopySelection'],['cutSelection','c06CutSelection']] as const){
       const b=document.querySelector<HTMLButtonElement>('#studioSelection [data-command="'+command+'"]');
-      if(b)b.disabled=!!buttons.get(id)?.disabled;
+      disable(b,!!buttons.get(id)?.disabled);
       const extra=document.querySelector<HTMLButtonElement>('#selectionOther [data-command="'+command+'"]');
-      if(extra)extra.disabled=!!buttons.get(id)?.disabled;
+      disable(extra,!!buttons.get(id)?.disabled);
     }
-    const current=clipboard.summary;
-    if(current?.group){buttons.get('c06CopyPng')!.disabled=true;buttons.get('c06SystemCopy')!.disabled=true;}
-    description.textContent=current?
+    let summaryText=current?
       'コピー済み：'+current.name+' · '+current.width+'×'+current.height+'px'+(current.selected?' · 選択範囲':current.editable?` · 編集できるレイヤー ${current.editable} 枚`:''):
       'まだコピーした画像はありません。';
     const view=ready?actions.getView():null;
     if(current&&view&&(current.width>view.width||current.height>view.height)){
-      description.textContent+=current.editable?' · 編集できる内容を保つにはコピー元以上の大きさの作品が必要です。':' · はみ出す部分は貼り付け時に確認します。';
+      summaryText+=current.editable?' · 編集できる内容を保つにはコピー元以上の大きさの作品が必要です。':' · はみ出す部分は貼り付け時に確認します。';
     }
+    if(description.textContent!==summaryText)description.textContent=summaryText;
   }
   panel.append(summary,intro,description,commands,imageFile,message);host.append(panel);
   // Native paste events carry OS images without an extra clipboard permission

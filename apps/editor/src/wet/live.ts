@@ -6,16 +6,16 @@ import {captureExportLayers,compositeArtworkRegion} from '../export/basicExport'
 import {cropSelectionMask,type MaskData} from '../selection/mask';
 import {symmetryCopies,symmetryPoint} from '../strokeSymmetry';
 import {WetPath,type WetDab,type DabBatch} from './dynamics';
-import {wetPatchTiles,wetPreviewTiles} from './edit';
+import {wetClearTiles,wetPatchTiles,wetPreviewTiles} from './edit';
 import {WetLoad,WetRaster} from './raster';
 import type {Area,Patch,Point} from './paint';
 import type {WetStroke} from './panel';
-import {startWetStream} from './run';
+import {initialWetBudget,startWetStream} from './run';
 
 const span=TILE*2;
 const keyOf=(a:Area)=>a.x+','+a.y;
 type Path={
-  path:WetPath;load?:WetLoad;count:number;done:number;blocks:Set<Block>;
+  path:WetPath;direct:boolean;load?:WetLoad;count:number;done:number;blocks:Set<Block>;
   pending:DabBatch[];stream?:ReturnType<typeof startWetStream>;
 };
 type Mark={path:Path;index:number;seed?:Float64Array;dab:WetDab;line:Line};
@@ -25,8 +25,11 @@ type Line={
 };
 type Block={
   area:Area;baseTiles?:Tile[];original:Promise<Uint8ClampedArray>;base?:Uint8ClampedArray;
-  exact?:Uint8ClampedArray;marks:Mark[];quick?:Uint8ClampedArray;
-  preview?:{path:Path;last?:number;ink:ReturnType<typeof WetRaster.preview>;sent?:boolean};
+  // Only for pages which started with known transparent black pixels.
+  // Never infer these bounds from a preview, mask or user-visible alpha.
+  rows?:{top:number;bottom:number};
+  exact?:Uint8ClampedArray;exactShown?:boolean;damage?:Area;marks:Mark[];quick?:Uint8ClampedArray;
+  preview?:{path:Path;single:boolean;last?:number;ink:ReturnType<typeof WetRaster.preview>;sent?:boolean};
   visible?:number;applied:number;mask:Map<Line,Uint8Array|null>;
 };
 type Commit=(layer:LayerId,head:RevisionId,delta:Delta,line:WetStroke,separate:boolean)=>{target:LayerId;shown:()=>void};
@@ -39,6 +42,21 @@ export class LivePaint{
   private head:RevisionId;
   private projected:RevisionId;
   private readonly blocks=new Map<string,Block>();
+  // A replacement must also erase an earlier preview outside the exact
+  // footprint. Keep their union even when keepLive outlives a paint block.
+  private readonly coverage=new Map<string,Area>();
+  private cover(block:Block,area:Area){
+    const key=keyOf(block.area),old=this.coverage.get(key);
+    if(old){
+      const x=Math.min(old.x,area.x),y=Math.min(old.y,area.y);
+      const width=Math.max(old.x+old.width,area.x+area.width)-x;
+      const height=Math.max(old.y+old.height,area.y+area.height)-y;
+      if(x===old.x&&y===old.y&&width===old.width&&height===old.height)return old;
+      area={x,y,width,height};
+    }
+    this.coverage.set(key,area);
+    return area;
+  }
   private readonly dirty=new Set<Block>();
   // At most four caught-up blocks retain raw pigment near the tip. A
   // precision patch includes the wet outline and cannot seed the next dab
@@ -49,6 +67,7 @@ export class LivePaint{
   }
   private tail=Promise.resolve();
   private readonly lines=new Set<Line>();
+  private contact?:Block;
   private frame=0;
   private flushing=false;
   private readonly width:number;
@@ -76,13 +95,42 @@ export class LivePaint{
     if(this.failed||this.doc.head!==this.head||!this.doc.root.hasLayer(this.layer))
       throw Error('描画先が変わったため処理を中止しました。');
   }
+  private clear?:Uint8ClampedArray;
+  private empty(area:Area){
+    const pixels=this.clear??=new Uint8ClampedArray(span*span*4);
+    const length=area.width*area.height*4;
+    return length===pixels.length?pixels:pixels.subarray(0,length);
+  }
+  private resolved(area:Area){
+    const layer=this.doc.root.getLayer(this.layer),u=area.x/span,v=area.y/span;
+    // This manifest entry covers both materialized pixels and pending
+    // semantic strokes. Only an absent entry on a clear layer is blank.
+    if(!layer.baseColor&&layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1'&&
+      !layer.surface.getValue(u,v))return this.empty(area);
+    return this.doc.readResolvedBlock(this.layer,u,v);
+  }
+  private transferCopy(pixels:Uint8ClampedArray|null){
+    return !pixels||pixels.buffer===this.clear?.buffer?null:pixels.slice();
+  }
+  private destination(area:Area,base:Uint8ClampedArray|null,b:Block|undefined){
+    // Consecutive contacts on a fresh layer need just the rows painted
+    // so far. Keep the complete immutable page here for previews and Undo.
+    const rows=b?.rows;
+    if(base&&base.buffer!==this.clear?.buffer&&rows&&rows.bottom>rows.top&&
+      (rows.bottom-rows.top)*2<=area.height){
+      const stride=area.width*4;
+      return {area,pixels:base.slice(rows.top*stride,rows.bottom*stride),firstRow:rows.top};
+    }
+    return {area,pixels:this.transferCopy(base)};
+  }
   private block(area:Area){
     const key=keyOf(area);
     const b=this.blocks.get(key);
     if(b)return b;
-    const resolved=this.doc.readResolvedBlock(this.layer,area.x/span,area.y/span);
+    const resolved=this.resolved(area);
     const original=resolved?Promise.resolve(resolved):this.drawing.readPaintBlock(this.surfaceId,area);
     const block:Block={area,original,marks:[],applied:0,mask:new Map()};
+    if(resolved&&resolved.buffer===this.clear?.buffer)block.rows={top:area.height,bottom:0};
     this.blocks.set(key,block);
     if(resolved)block.base=resolved;
     else void original.then(pixels=>{
@@ -133,7 +181,7 @@ export class LivePaint{
     const {line,dab,path,index,seed}=mark;
     if(line.stroke.signal.aborted)return;
     if(b.preview?.path!==path){
-      b.preview={path,ink:WetRaster.preview(line.stroke.settings,line.lock,b.area,b.quick!,
+      b.preview={path,single:!b.preview,ink:WetRaster.preview(line.stroke.settings,line.lock,b.area,b.quick!,
         b.base!,this.mask(b,line),line.separate,this.neighbour)};
     }
     b.preview.ink.stamp(dab,seed);b.preview.last=index;
@@ -163,23 +211,39 @@ export class LivePaint{
         this.dab(b,b.marks[b.applied++]!);
         if(b.applied===b.marks.length)active.splice(active.indexOf(b),1);
       }
-      if((r>40||i%16===15)&&performance.now()-start>5)break;
+      if((r>12||i%16===15)&&performance.now()-start>5)break;
     }
     return true;
   }
-  private flush(){
+  private flush(queued=false){
     if(!this.busy||this.failed||!this.dirty.size||(this.presenting&&this.lines.size===1))return;
     const first=this.lines.values().next().value!;
     const start=performance.now(),tiles:Delta['next']=[];
     const ordered=this.advanceSmudge(first,start);
-    // Only outstanding dabs are ever replayed after a precision update.
+    // Check before visiting another block, including when a transparent
+    // or masked preview changed no pixels but used its time slice.
+    let visited=false;
     for(const b of this.dirty){
-      this.dirty.delete(b);
+      // A queued commit immediately rebases these later contacts and
+      // flushes them below. Do not replay them on the obsolete base too.
+      if(queued&&b.exact&&b.marks.length)continue;
+      if(visited&&performance.now()-start>5){this.invalidate(b);break;}
+      visited=true;
+      // Let an unfinished queued tip keep its place for one more
+      // frame at most. Other blocks still rotate on the usual budget.
+      const resume=this.contact===b&&!!b.base&&!!b.marks.length&&!ordered;
+      if(this.contact===b)delete this.contact;
+      if(!resume)this.dirty.delete(b);
       if(!b.base)continue;
+      // A complete later contact is already visible. Do not replay it on
+      // each intermediate base. New marks or the final exact page wake it.
+      if(!resume&&this.paper&&(this.lines.size>1||this.pending.size)&&!b.preview&&b.marks.length&&b.visible===b.marks.length&&
+        b.marks.at(-1)!.line.finished&&b.marks.at(-1)!.line.stroke.settings.mode==='oil')continue;
       this.samples.clear();
       const base=b.exact??(first.separate?undefined:b.base);
       let pixels=base,damage:Area|undefined;
       if(b.marks.length){
+        b.exactShown=false;delete b.damage;
         if(ordered&&!b.applied)continue;
         pixels=b.quick??=base?.slice()??new Uint8ClampedArray(b.base.length);
         if(!ordered)for(;b.applied<b.marks.length;b.applied++){
@@ -187,31 +251,38 @@ export class LivePaint{
           this.dab(b,mark);
           // Preserve the remaining contact marks for the next frame. The
           // precise worker may have already covered them by then.
-          if(b.applied+1<b.marks.length&&(dab.r>40||b.applied%16===15)&&performance.now()-start>5){
+          if(b.applied+1<b.marks.length&&(dab.r>12||b.applied%16===15)&&performance.now()-start>5){
             b.applied++;this.invalidate(b);break;
           }
         }
         // Never replace a later visible tip with a partially replayed prefix.
         if(b.applied<(b.visible??0))break;
+        if(resume&&b.applied===b.marks.length)this.dirty.delete(b);
         b.visible=b.applied;
         if(b.preview){
-          // A different path, cancelled input or precision replacement must
-          // seed a full block again before we can send isolated tile updates.
-          if(b.preview.sent){
-            const changed=b.preview.ink.damage();
-            if(!changed)continue;
-            damage=changed;
+          // Include prior coverage on a replacement. A mixed preview's
+          // current ink only tracks its last path, so seed that block in full.
+          const changed=b.preview.ink.damage();
+          // A padded contact on an untouched block has nothing to show.
+          // Keep the first real change responsible for seeding the display.
+          if(!changed&&(b.preview.sent||b.preview.single&&!this.coverage.has(keyOf(b.area))))continue;
+          if(changed&&(b.preview.sent||b.preview.single)){
+            const covered=this.cover(b,changed);
+            damage=b.preview.sent?changed:covered;
           }
           pixels=b.preview.ink.pixels();
           b.preview.sent=true;
         }
-      }else if(b.preview)b.preview.sent=false;
+      }else{
+        if(b.preview)b.preview.sent=false;
+        damage=b.damage??this.coverage.get(keyOf(b.area));
+        if(!damage&&!b.exact)continue;
+        if(b.exact){b.exactShown=true;delete b.damage;}
+      }
       pixels??=new Uint8ClampedArray(b.base.length);
+      if(!damage)this.cover(b,b.area);
       if(!this.paper||first.separate||!this.drawing.showPaperBlock(b.area,pixels,damage))
         tiles.push(...wetPreviewTiles(b.area,pixels,damage));
-      if(performance.now()-start>5&&this.dirty.size){
-        this.invalidate(this.dirty.values().next().value!);break;
-      }
     }
     this.samples.clear();
     if(ordered)for(const b of first.paths[0]!.blocks)if(b.applied<b.marks.length)this.invalidate(b);
@@ -222,14 +293,20 @@ export class LivePaint{
     this.samples.clear();
     for(const batch of path.path.batches(points,final)){
       if(!batch.dabs.length)continue;
+      // A burst already too large for one initial work packet goes
+      // directly into the usual frame-budgeted preview/worker path.
+      if(path.direct&&!path.count&&batch.dabs.reduce((n,d)=>n+4*d.r*d.r,0)>initialWetBudget)path.direct=false;
       for(const dab of batch.dabs){
         const index=++path.count;
         let seed:Float64Array|undefined;
-        const pad=dab.r*1.2+1;
-        const left=Math.max(0,Math.floor((dab.x-pad)/span)*span);
-        const top=Math.max(0,Math.floor((dab.y-pad)/span)*span);
-        for(let y=top;y<Math.min(this.height,dab.y+pad);y+=span)
-          for(let x=left;x<Math.min(this.width,dab.x+pad);x+=span){
+        // The carried oil load already seeds each page on re-entry.
+        // Its sideways samples are also inside the projected tip.
+        const narrow=path.load&&line.stroke.settings.mode==='oil';
+        const px=(narrow?dab.extentX:dab.r*1.2)+1,py=(narrow?dab.extentY:dab.r*1.2)+1;
+        const left=Math.max(0,Math.floor((dab.x-px)/span)*span);
+        const top=Math.max(0,Math.floor((dab.y-py)/span)*span);
+        for(let y=top;y<Math.min(this.height,dab.y+py);y+=span)
+          for(let x=left;x<Math.min(this.width,dab.x+px);x+=span){
             const b=this.block({x,y,width:Math.min(span,this.width-x),height:Math.min(span,this.height-y)});
             if(this.tips.delete(b)&&b.preview?.path!==path)this.discardPreview(b);
             const last=b.marks.at(-1);
@@ -241,7 +318,7 @@ export class LivePaint{
             if(!b.base)delete path.load;
             if(path.load&&index>1&&previous!==index-1)mark.seed=seed??=path.load.carried.slice();
             b.marks.push(mark);path.blocks.add(b);
-            if(b.base)this.invalidate(b,index===1);
+            if(b.base&&!path.direct)this.invalidate(b,index===1);
           }
         if(path.load){
           path.load.sampleAt(dab,this.readLoad);
@@ -253,29 +330,24 @@ export class LivePaint{
     }
     this.samples.clear();
   }
-  // Only accept the same layer, same selection and the entire initial
-  // packet. A missing neighbour, symmetry pass, or incomplete preview
-  // continues down the normal worker path.
-  private firstContact(line:Line,path:Path,dabs:readonly WetDab[]){
-    if(this.lines.size!==1||line.paths.length!==1||line.separate||line.stroke.reference!=='active'||
-      path.blocks.size!==1||path.done||path.count!==dabs.length)return null;
-    const block=path.blocks.values().next().value!;
-    const {preview,area}=block;
-    if(!block.base||block.exact||!preview?.sent||preview.path!==path||
-      preview.last!==dabs.length||block.applied!==dabs.length)return null;
-    for(const dab of dabs){
-      const pad=dab.r*1.2+dab.halo+1;
-      if(dab.x-pad<area.x||dab.y-pad<area.y||dab.x+pad>area.x+area.width||dab.y+pad>area.y+area.height)return null;
-    }
-    return preview.ink.checkpoint(line.finished);
-  }
-  private retire(line:Line,path:Path,through:number,patches:Patch[],changed?:Set<Block>){
+  private retire(line:Line,path:Path,through:number,patches:(Patch&{damage?:Area})[],changed?:Set<Block>){
     path.done=through;
     const affected=new Set<Block>();
     for(const patch of patches){
       const {area,pixels}=patch;
       const x=Math.floor(area.x/span)*span,y=Math.floor(area.y/span)*span;
       const b=this.block({x,y,width:Math.min(span,this.width-x),height:Math.min(span,this.height-y)});
+      if(b.rows){
+        const extent=patch.damage??area,top=extent.y-y;
+        b.rows.top=Math.min(b.rows.top,top);
+        b.rows.bottom=Math.max(b.rows.bottom,top+extent.height);
+      }
+      // A receiver that already shows the preceding exact block needs
+      // just this rectangle. A missed frame or any preview reseeds it.
+      this.cover(b,patch.damage??area);
+      if(!b.preview&&b.exact&&b.exactShown)b.damage=patch.damage??area;
+      else delete b.damage;
+      b.exactShown=false;
       // Each symmetry pass starts with its own complete seed. Later packets
       // can update that private buffer without mutating the prior pass.
       if(area.width===b.area.width&&area.height===b.area.height)b.exact=pixels;
@@ -351,38 +423,66 @@ export class LivePaint{
         // Read-only neighbours stay in the worker's bounded page cache.
         // Never retain a second main-thread copy of the entire halo.
         const b=this.blocks.get(keyOf(area));
+        const halo=b?null:this.resolved(area);
         const original=b?(b.base??await b.original):
-          this.doc.readResolvedBlock(this.layer,area.x/span,area.y/span)??await this.drawing.readPaintBlock(this.surfaceId,area);
+          halo??await this.drawing.readPaintBlock(this.surfaceId,area);
         this.check(signal);
         const base=(b&&prior.get(b))??(line.separate?null:original);
         const source=merged?await compositeArtworkRegion(layers,area,async id=>
-          id===this.surfaceId?original:this.drawing.readPaintBlock(id,area),signal,tables):line.separate?original.slice():null;
+          id===this.surfaceId?original:this.drawing.readPaintBlock(id,area),signal,tables):null;
         this.check(signal);
         if(merged&&!source)throw Error('混色する画像を取得できません。');
-        // We already hold this page on the UI thread. Only the first pass
-        // can borrow it. Further symmetry passes must preserve their prior.
-        return {seeded:!!b?.base&&line.paths.length===1,
-          destination:{area,pixels:base?.slice()??new Uint8ClampedArray(original.length)},reference:source?{area,pixels:source}:null,
+        // A synchronous halo is an owned copy of the pinned Core page
+        // (or known clear). It can move directly into the worker. A later
+        // tip entering that page has the identical seed, so the worker
+        // need not send the entire page back on first contact either.
+        const owned=halo&&halo.buffer!==this.clear?.buffer?halo:null;
+        return {seeded:!!(b?.base||halo)&&line.paths.length===1,
+          destination:owned&&base===owned?{area,pixels:owned}:this.destination(area,base,b),
+          reference:source?{area,pixels:source}:line.separate?{area,pixels:owned??this.transferCopy(original)}:null,
           selection:b?this.mask(b,line)?.slice()??null:line.selection?cropSelectionMask(line.selection,area).alpha:null};
       },(patches,_points,dabs)=>{
         this.check(signal);
         this.retire(line,path,dabs,patches,changed);
-      },dabs=>this.firstContact(line,path,dabs));
+      },path.direct?{
+        accepts:through=>{
+          if(!path.direct||this.lines.size!==1||path.count!==through)return false;
+          // Retiring a crop also needs a UI-side seed if the raster
+          // already cached this page as an untouched neighbour.
+          for(const block of path.blocks)if(!block.base)return false;
+          return true;
+        },
+        read:area=>{
+          const b=this.blocks.get(keyOf(area));
+          const pixels=b?b.base:this.resolved(area);
+          if(!pixels)return;
+          return {seeded:true,destination:{area,pixels},reference:null,
+            selection:b?this.mask(b,line):line.selection?cropSelectionMask(line.selection,area).alpha:null};
+        },
+        borrow:area=>this.blocks.get(keyOf(area))?.exact,
+        show:()=>this.flush(),
+        handOff:()=>{
+          path.direct=false;
+          for(const b of path.blocks)if(b.base&&b.marks.length)this.invalidate(b,!path.done);
+        }
+      }:undefined);
       for(const batch of path.pending)stream.appendBatch(batch);
       path.pending=[];
-      await line.released;
+      if(!line.finished)await line.released;
       await stream.finish();
       this.check(signal);
       this.retire(line,path,Infinity,[]);
     }
     if(!changed.size)return;
     const delta:Delta={previous:[],next:[],blocks:[],changed:[]};
+    let blank:Uint8Array|undefined;
     for(const b of changed){
       // Consecutive strokes on this block can use the exact immutable
       // tiles just handed to Core as their before image.
       const previous=!line.separate&&b.baseTiles;
       const before=previous&&previous.every(t=>t.pixels.byteLength===TILE*TILE*4)
-        ?previous:wetPatchTiles(b.area,line.separate?new Uint8ClampedArray(b.base!.length):b.base!).tiles;
+        ?previous:line.separate||b.base!.buffer===this.clear?.buffer
+          ?wetClearTiles(b.area,blank??=new Uint8Array(TILE*TILE*4)):wetPatchTiles(b.area,b.base!).tiles;
       const {blocks,tiles}=wetPatchTiles(b.area,b.exact!,before);
       if(b.marks.length)b.baseTiles=tiles;
       else delete b.baseTiles;
@@ -393,7 +493,9 @@ export class LivePaint{
     }
     if(!delta.changed!.length)return;
     this.check(signal);
-    this.flush();
+    const next=[...this.lines][1];
+    const batch=this.paper&&!line.separate&&!!next?.finished&&!next.separate&&next.stroke.reference==='active';
+    this.flush(batch&&this.pending.size+delta.changed!.length<96);
     this.presenting=true;
     try{
       const {target,shown}=this.commit(this.layer,this.head,delta,line.stroke,line.separate);
@@ -403,20 +505,19 @@ export class LivePaint{
       this.afterDisplay=shown;
       const keys=new Set(delta.changed);
       for(const tile of delta.next)if(keys.has(tile.key))this.pending.set(tile.key,tile);
-      const next=[...this.lines][1];
       if(line.separate)this.paper=false;
-      if(!this.paper||!next?.finished||next.separate||next.stroke.reference!=='active'||this.pending.size>=96)
+      if(!batch||this.pending.size>=96)
         await this.deliver(!!next&&!line.separate);
       for(const b of changed){
         // Keep the final precision image on paper during a queued transfer.
         if(this.pending.size&&!b.marks.length)this.drawing.showPaperBlock(b.area,b.exact!);
-        b.base=b.exact!;b.original=Promise.resolve(b.base);delete b.exact;
+        b.base=b.exact!;b.original=Promise.resolve(b.base);
       }
       if(line.separate){
         // The new layer is transparent outside the stroke, not a copy of
         // the layer sampled underneath it.
         for(const b of this.blocks.values())if(!changed.has(b)){
-          delete b.baseTiles;b.base=new Uint8ClampedArray(b.area.width*b.area.height*4);b.original=Promise.resolve(b.base);
+          delete b.baseTiles;b.base=this.empty(b.area);b.original=Promise.resolve(b.base);
         }
       }
     }finally{this.presenting=false;}
@@ -425,6 +526,7 @@ export class LivePaint{
     if(this.lines.size>=64)throw Error('筆跡の処理が混み合っています。少し待ってください。');
     const symmetry=this.drawing.paintSymmetry,copies=symmetryCopies(symmetry);
     const paths:Path[]=Array.from({length:copies.length+1},()=>({
+      direct:!this.busy&&!separate&&!copies.length&&stroke.reference==='active',
       path:new WetPath(stroke.settings),blocks:new Set(),count:0,done:0,pending:[],
       ...(stroke.settings.mode!=='blur'&&stroke.reference==='active'&&!this.busy?{load:new WetLoad(stroke.settings)}:{}),
     }));
@@ -435,6 +537,7 @@ export class LivePaint{
     this.lines.add(line);
     const abort=()=>{
       release();
+      delete this.contact;
       // Even a queued line can already have visible contact marks.
       for(const path of paths)for(const b of path.blocks){
         b.marks=b.marks.filter(m=>m.line!==line);b.visible=0;this.discardPreview(b);
@@ -460,16 +563,29 @@ export class LivePaint{
       if(!this.busy){
         cancelAnimationFrame(this.frame);this.frame=0;
         this.drawing.showPaintTiles(this.surfaceId,[],false,true);
-        this.tips.clear();this.dirty.clear();this.blocks.clear();
+        delete this.contact;this.tips.clear();this.dirty.clear();this.blocks.clear();this.coverage.clear();
       }else{
+        const next=this.lines.values().next().value!;
+        const sameLayer=!this.failed&&!stroke.signal.aborted&&!line.separate&&!next.separate;
         for(const [key,b] of this.blocks){
-          delete b.exact;this.discardPreview(b);b.visible=0;b.mask.delete(line);
+          b.mask.delete(line);
+          // A queued contact in an untouched block can remain on screen.
+          // A mixed preview or one that looked outside the block may have
+          // sampled the previous stroke, so it must be rebuilt from Core.
+          if(sameLayer&&!b.exact&&b.marks.length&&b.preview?.single&&b.preview.ink.local()&&
+            b.marks[0]!.line!==line)continue;
+          delete b.exact;this.discardPreview(b);
+          // Retire already subtracted the committed marks. The remaining
+          // prefix stays visible even while its raw pigment is rebuilt.
+          if(!sameLayer||!this.paper)b.visible=0;
           b.marks=b.marks.filter(m=>m.line!==line);
           if(!b.marks.length){this.dirty.delete(b);this.blocks.delete(key);}
-          else this.invalidate(b,true);
+          else this.invalidate(b,!sameLayer||!next.finished);
         }
         if(stroke.signal.aborted)this.drawing.showPaintTiles(this.surfaceId,[],false,true);
-        this.flush();
+        // An urgent microtask or the next frame already owns the redraw.
+        // Running it here too could consume two time slices before paint.
+        if(!this.flushing&&!this.frame)this.flush();
       }
     });
     this.tail=work.catch(()=>{});
@@ -486,7 +602,23 @@ export class LivePaint{
       finish:()=>{
         if(!closed){
           closed=true;line.finished=true;
-          for(const path of paths)this.mark(line,path,[],true);
+          // A cancelled stroke has already released its marks. A late
+          // pointer-up must not queue an end cap on the next stroke.
+          if(!stroke.signal.aborted)for(const path of paths)this.mark(line,path,[],true);
+          // Several completed oils can overlap while the first is being
+          // committed. Prioritize the last pen position, never a newer dab
+          // ahead of an earlier one within its block.
+          if(!stroke.signal.aborted&&this.paper&&this.lines.size>1&&[...this.lines].every(l=>
+            l.finished&&!l.separate&&l.paths.length===1&&l.stroke.reference==='active'&&l.stroke.settings.mode==='oil')){
+            const dab=paths[0]!.pending.at(-1)?.dabs.at(-1);
+            if(dab){
+              const tip=this.blocks.get(Math.floor(dab.x/span)*span+','+Math.floor(dab.y/span)*span);
+              if(tip?.base&&this.dirty.delete(tip)){
+                this.contact=tip;
+                this.invalidate(tip,true);
+              }
+            }
+          }
           release();
         }
         return work;

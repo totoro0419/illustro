@@ -3,8 +3,8 @@ import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
 import {GpuRenderer,compactWorkerReplay,canComposeFinalInk} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
 import {WorkerStrokeSink} from '@rt/worker-stroke-sink';
-import {reserveComposite,workTileRect,captureDocumentGroups,captureTilePages,denseTileRect,opaquePatch,fullReplacement,flatTransition,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
-import {historyYield,readHistoryImages} from '@rt/history-io';
+import {reserveComposite,workTileRect,captureDocumentGroups,captureTilePages,denseTileRect,opaquePatch,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
+import {historyYield,readLayerImages,readLayerGroup} from '@rt/history-io';
 import {TILE} from '@rt/model';
 
 globalThis.requestAnimationFrame=fn=>setTimeout(()=>fn(performance.now()),0);
@@ -75,6 +75,8 @@ function checkReceipt(){
  receiptTimer=setTimeout(checkReceipt,2000);
 }
 function fail(error){
+ for(const waiter of settlements)waiter.reject(error);
+ settlements.clear();
  for(const t of waiting)t.reject(error);
  for(const t of readyTickets)t.reject(error);
  for(const t of sentPacket?.tickets??[])t.reject(error);
@@ -95,7 +97,7 @@ function scheduleFrame(){
  frameTimer=setTimeout(()=>{
   frameScheduled=false;if(switching||!renderer)return;
   if(renderer.disposed){
-   if(waiting.size||readyTickets.size)fail(Error(renderer.errors.join(';')||'Renderer stopped'));
+   if(waiting.size||readyTickets.size||settlements.size)fail(Error(renderer.errors.join(';')||'Renderer stopped'));
    return;
   }
   try{
@@ -154,7 +156,7 @@ function requestInk(){
    for(const buffer of buffers)metrics.inkBytes+=buffer.byteLength;
    inkInFlight=++inkSequence;
    postToHost({type:'ink',sequence:inkInFlight,epoch:visibilityEpoch,layers},buffers);
-  }catch(error){fail(error);}
+  }catch(error){fail(error);}finally{notifySettled();}
  });
 }
 // Erasers, live paint and non-normal layer stacks need the actual pixels
@@ -214,7 +216,7 @@ function presentView(){
  const bitmap=b.canvas.transferToImageBitmap();
  postToHost({type:'image',view,version:documentVersion,epoch:visibilityEpoch,bitmap,performance:{uploads:0}},[bitmap]);
 }
-async function publish(){
+async function publish(upload){
  if(publishing||!publishRequested||lastSent>acknowledged||!renderer||renderer.backend.presentationHeld)return;
  publishing=true;publishRequested=false;const epoch=visibilityEpoch,ready=coherent(),keys=ready?[...pendingTiles]:[];if(ready)pendingTiles.clear();
  let pages=[];
@@ -231,20 +233,28 @@ async function publish(){
     inkEdge=displayEdge={...c,keys:new Set(keys),token:String(c.id),undo:false};
    }
   }
-  const flat=direct?stamp.flat:null;
-  const pair=flatTransition(flat,displayedFlat,acknowledged,epoch);
-  if(pair)displayEdge=pair;
-  const hold=pair??(inkEdge&&displayEdge===inkEdge?inkEdge:visibilityEdge&&displayEdge===visibilityEdge?visibilityEdge:edge);
+  const hold=inkEdge&&displayEdge===inkEdge?inkEdge:visibilityEdge&&displayEdge===visibilityEdge?visibilityEdge:
+   flatEdge&&displayEdge===flatEdge?flatEdge:edge;
   const retain=!!(ready&&unified&&!directGroups&&hold&&displayEdge===hold&&keys.length&&
    keys.length===hold.keys.size&&keys.every(k=>hold.keys.has(k)));
   const saved=retain&&hold.displaySequence===acknowledged&&hold.displayEpoch===epoch;
   if(ready)displayEdge=null;
   const stage=direct&&!saved&&!directGroups?stamp.stage:undefined;
-  if(saved&&pair)metrics.flatSwaps=(metrics.flatSwaps??0)+1;
   if(saved)pages=[{swap:true}];
   else if(directGroups)pages=captureDocumentGroups(renderer.backend,keys);
   else if(direct)pages=[{tiles:tilePages(keys,renderer.backend.width,renderer.backend.height).flat(),overlay:stamp.overlay}];
-  else pages=captureTilePages(renderer.backend,keys);
+  else if(ready&&upload){
+   const {offsets,storage}=upload;
+   const raw=keys.filter(k=>offsets.has(k));
+   const rest=keys.filter(k=>!offsets.has(k));
+   const b=renderer.backend;
+   const tiles=tilePages(raw,b.width,b.height).flat().map(t=>({...t,offset:offsets.get(t.key)}));
+   pages=captureTilePages(b,rest);
+   if(tiles.length){
+    pages.push({tiles,storage});
+    metrics.directUploads=(metrics.directUploads??0)+tiles.length;
+   }
+  }else pages=captureTilePages(renderer.backend,keys);
   if(ready)stamp=null;
   const retired=ready?sink.takeRetired():[];
   if(!pages.length&&!retired.length){
@@ -256,10 +266,10 @@ async function publish(){
   if(formalGate?.stage==='picture'&&pages.length){formalGate.held='picture';await formalGate.promise;}
   for(const t of tickets)readyTickets.delete(t);
   receiptTimer=setTimeout(checkReceipt,2000);
-  lastSent=sequence;sentPacket={tickets,keys,retired,flat,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0);
+  lastSent=sequence;sentPacket={tickets,keys,retired,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0);
   if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
-  postToHost({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,retired,state:stats()},pages.filter(p=>p.bitmap).map(p=>p.bitmap));
- }finally{publishing=false;presentView();if(publishRequested)requestPublish();}
+  postToHost({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,retired,state:stats()},pages.flatMap(p=>p.storage?[p.storage]:p.bitmap?[p.bitmap]:[]));
+ }finally{publishing=false;presentView();if(publishRequested)requestPublish();notifySettled();}
 }
 // A recent, verified work can reclaim its GPU tiles. Each completed tile
 // owns two RGBA8 textures. Its unused paint destination can hold the
@@ -422,7 +432,7 @@ async function init(m){
   clearTimeout(receiptTimer);dropEdge(renderer.backend);session.worker.terminate();
   parkWork(renderer.backend,m.parkKey);
   renderer=renderer.restartDocument(m.documentWidth,m.documentHeight,options);
-  records.clear();pendingTiles.clear();sentPacket=previewMask=previewMaskId=stamp=displayEdge=displayedFlat=latestView=null;
+  records.clear();pendingTiles.clear();sentPacket=previewMask=previewMaskId=stamp=displayEdge=latestView=null;
   visibilityEpoch=serial=lastSent=acknowledged=documentVersion=0;
   switching=publishRequested=viewRequested=initialView=false;
   for(const key of Object.keys(metrics))metrics[key]=key==='formal'?[]:0;
@@ -449,6 +459,10 @@ async function init(m){
  if(!m.reuse){
  const b=renderer.backend,render=b.render.bind(b),poll=b.poll?.bind(b);if(poll)b.poll=()=>{poll();return false;};
  b.historyComposite=historyComposite;
+ // The device can disappear after the last fence, while only the display
+ // receipt is outstanding. No further render is guaranteed to wake it.
+ if(b.gl)b.canvas.addEventListener('webglcontextlost',notifySettled);
+ else b.device.lost.then(notifySettled);
  b.render=(...args)=>{
   // Empty tiled documents have no viewport pass: paper lives in the
   // presentation layer. Do not create a fence for a no-op style change.
@@ -498,36 +512,35 @@ async function readTiles(requests,optional=false){
  const obsolete=optional?()=>switching||generation!==thumbnailGeneration||session.active:null;
  // Fill the existing bounded readback groups with real tiles. Allocate a
  // transparent result only when a request has no physical texture.
- let occupied=[],images=[];
- const reads=[];
- function flush(){
+ const occupied=[],images=[];
+ async function flush(){
   // Cancel only speculative thumbnail/checkpoint reads. A pen down can
   // supersede a pending transfer even if the pen lifts before its fence.
-  const batch=occupied;
-  const read=readHistoryImages(b,images,obsolete);
-  occupied=[];images=[];
-  reads.push(read.then(pixels=>{
-   for(let i=0;i<batch.length;i++)batch[i].pixels=pixels[i];
-  }));
- }
- async function drain(){
-  const outcomes=await Promise.allSettled(reads);reads.length=0;
-  for(const r of outcomes)if(r.status==='rejected')throw r.reason;
+  const pixels=await readLayerGroup(b,images,obsolete);
+  for(let i=0;i<occupied.length;i++)occupied[i].pixels=pixels[i];
+  images.length=occupied.length=0;
  }
  for(const request of requests){
   const tile=b.tiles.get(request.surfaceId+'\u0000'+request.key);
   const entry={...request};result.push(entry);
   if(!tile){entry.pixels=new Uint8Array(TILE*TILE*4);continue;}
-  occupied.push(entry);images.push(tile.layer[tile.l]);
-  if(occupied.length===8){
-   flush();
-   // The two 512 KiB transfers share the same 1 MiB source budget.
-   // Submit both before waiting on a fence. Keep optional work serial.
-   if(optional||reads.length===2)await drain();
+  const solid=tile.contentVersion?.flatRGBA;
+  if(solid!==undefined){
+   if(tile.contentVersion.clipped){
+    const dst=new Uint32Array(TILE*TILE),w=Math.min(TILE,b.width-tile.x),h=Math.min(TILE,b.height-tile.y);
+    for(let y=0;y<h*TILE;y+=TILE)dst.fill(solid,y,y+w);
+    entry.pixels=new Uint8Array(dst.buffer);
+   }else entry.pixels=new Uint8Array(new Uint32Array(TILE*TILE).fill(solid).buffer);
+   continue;
   }
+  // Returned buffers can be transferred to the host. Keep the immutable
+  // copy associated with the current tile version in the drawing worker.
+  const detail=flatEdge?.detailPixels?.get(tile.contentVersion);
+  if(detail){entry.pixels=detail.slice();continue;}
+  occupied.push(entry);images.push(tile.layer[tile.l]);
+  if(occupied.length===(optional?8:16))await flush();
  }
- if(occupied.length)flush();
- if(reads.length)await drain();
+ if(occupied.length)await flush();
  return result;
 }
 // A thumbnail is disposable. A command arriving during a read or a yield
@@ -554,7 +567,7 @@ async function layerThumbnail(surfaceKey,white){
   const valid=tiles&&edge===sourceEdge&&sourceEdge.pixels===tiles;
   const found=batch.map(t=>{
    const solid=t.contentVersion?.flatRGBA;
-   if(solid===undefined)return valid?tiles.get(t.key):undefined;
+   if(solid===undefined)return flatEdge?.detailPixels?.get(t.contentVersion)??(valid?tiles.get(t.key):undefined);
    let data=swatches.get(solid);
    if(!data){
     data=new Uint8Array(new Uint32Array(TILE*TILE).fill(solid).buffer);
@@ -565,7 +578,7 @@ async function layerThumbnail(surfaceKey,white){
   const missing=batch.filter((_,i)=>!found[i]);
   let images=[];
   if(missing.length){
-   try{images=await readHistoryImages(b,missing.map(t=>t.layer[t.l]),()=>!available());}
+   try{images=await readLayerImages(b,missing.map(t=>t.layer[t.l]),()=>!available());}
    catch(error){
     if(error.message==='Projection checkpoint capture is stale')return null;
     throw error;
@@ -671,7 +684,7 @@ function seedFreshWhite(surfaceKey){
 }
 // One reversible revision edge. The two packed RGBA8 targets together cost
 // at most 16 MiB. Neither replaces the authoritative layer or its journal.
-let displayedFlat=null,edge=null,stamp=null,displayEdge=null,visibilityEdge=null,inkEdge=null,inkCandidate=null;
+let edge=null,stamp=null,displayEdge=null,visibilityEdge=null,inkEdge=null,inkCandidate=null,flatEdge=null;
 // Reuse only the existing reversible display slot. Actual GPU composition
 // still runs in its original order, so all readers see the current image.
 function applyStyles(r,styles){
@@ -702,7 +715,8 @@ function applyStyles(r,styles){
   displaySequence:reverse?old.displaySequence:undefined,displayEpoch:reverse?old.displayEpoch:undefined};
 }
 function dropEdge(b){
- inkEdge=inkCandidate=visibilityEdge=null;
+ if(flatEdge?.swatches)for(const image of flatEdge.swatches)b.release(image);
+ inkEdge=inkCandidate=visibilityEdge=flatEdge=null;
  if(b.inkBack){b.release(b.inkBack);b.inkBack=null;}
  if(b.inkImages){
   for(const image of b.inkImages)if(image)b.release(image);
@@ -717,12 +731,12 @@ function dropEdge(b){
  edge=null;
 }
 function copyComposite(b,edge,atlas,restore){
- const g=b.gl;
+ const g=b.gl,{x:ox=0,y:oy=0}=b.liveTarget;
  g.disable(g.SCISSOR_TEST);
  g.bindFramebuffer(g.READ_FRAMEBUFFER,restore?atlas.f:b.liveTarget.f);
  g.bindTexture(g.TEXTURE_2D,restore?b.liveTarget.t:atlas.t);
  if(edge.rect){
-  const {x,y,w,h}=edge.rect;
+  const {w,h}=edge.rect,x=edge.rect.x-ox,y=edge.rect.y-oy;
   if(restore)g.copyTexSubImage2D(g.TEXTURE_2D,0,x,y,0,0,w,h);
   else g.copyTexSubImage2D(g.TEXTURE_2D,0,0,0,x,y,w,h);
   g.bindFramebuffer(g.FRAMEBUFFER,null);
@@ -732,11 +746,31 @@ function copyComposite(b,edge,atlas,restore){
  for(const key of edge.keys){
   const [tx,ty]=key.split(',').map(Number),x=tx*TILE,y=b.height-ty*TILE;
   const w=Math.min(TILE,b.width-x),h=Math.min(TILE,y),u=i%edge.cols*TILE,v=Math.floor(i/edge.cols)*TILE;
-  if(restore)g.copyTexSubImage2D(g.TEXTURE_2D,0,x,y-h,u,v,w,h);
-  else g.copyTexSubImage2D(g.TEXTURE_2D,0,u,v,x,y-h,w,h);
+  if(restore)g.copyTexSubImage2D(g.TEXTURE_2D,0,x-ox,y-h-oy,u,v,w,h);
+  else g.copyTexSubImage2D(g.TEXTURE_2D,0,u,v,x-ox,y-h-oy,w,h);
   i++;
  }
  g.bindFramebuffer(g.FRAMEBUFFER,null);
+}
+// Projection inventory is complete here: the caller has drained the
+// renderer and excluded overlays. Empty/hidden layers above an edit have
+// no dependency on it. Adjustment layers can contribute without a tile.
+function unobscured(b,surface,keys){
+ const order=b.surfaceStack;
+ if(order.at(-1)===surface)return true;
+ const index=order.indexOf(surface);
+ if(index<0)return false;
+ const above=new Set();
+ for(let i=index+1;i<order.length;i++){
+  const key=order[i],style=b.surfaceStyles.get(key);
+  if(style?.visible===false||style?.opacity===0)continue;
+  if(!style||style.white||style.blend||style.isolation?.length)return false;
+  above.add(key);
+ }
+ if(above.size)for(const t of b.tiles.values()){
+  if(above.has(t.surfaceKey)&&keys.has(t.key))return false;
+ }
+ return true;
 }
 function coherentForPatch(){
  return !renderer.strokeFrames.size&&!renderer.mailbox.value&&!renderer.backend.overlayHoldIds.size;
@@ -846,7 +880,7 @@ function inkComposite(b,prior,held){
    b.release(b.inkBack);b.inkBack=null;
   }
   const back=b.inkBack??=b.surface(target.w,target.h,g.RGBA8,g.UNSIGNED_BYTE);
-  Object.assign(back,{x:target.x,y:target.y,crop:target.crop});
+  Object.assign(back,{x:target.x,y:target.y,crop:target.crop,exterior:target.exterior});
   g.disable(g.SCISSOR_TEST);
   g.bindFramebuffer(g.READ_FRAMEBUFFER,target.f);
   g.bindTexture(g.TEXTURE_2D,back.t);
@@ -957,7 +991,7 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
  };
  stage('start');
  if(solidWhiteSurfaceKey&&(typeof solidWhiteSurfaceKey!=='string'||!geometry||cache||entries.length))throw Error('Invalid fresh white seed');
- let resumed=false;
+ let resumed=false,cover,oldSwatches,upload,checked;
  const r=renderer,s=session,b=r.backend;r.proxy?.setEnabled(!geometry);b.setPresentationHeld(true);
  try{
   // Reset replaces a projection in the SAME display host. Clear every old
@@ -975,40 +1009,57 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    b.imageHistory?.clear();
    for(const id of [...b.historyPatches.keys()])b.historyRelease(id);
    const keys=new Set(patch.tiles.map(t=>t.key));
-   const prior=edge;
+   const prior=edge,lastFlat=flatEdge;
+   oldSwatches=lastFlat?.swatches;
+   flatEdge=null;
+   // Expand the window only as far as this history edge. The backing
+   // store outside the window is still transparent or a proved swatch.
+   if(keys.size<=128)b.ensureLiveTarget?.(keys.size?keys:undefined);
    const cached=beginEdge(b,patch,keys);
    const reverse=edge&&edge===prior;
    if(edge)edge.pixels=null;
    const reusable=new Set();
    const style=b.surfaceStyles?.get(patch.surfaceId);
    const canStamp=b.gl&&!b.paintTiles?.size&&coherentForPatch()&&!b.dirtyConfirmed.size&&!b.previews.size&&!r.previewStates.size&&
-     b.surfaceStack.at(-1)===patch.surfaceId&&style?.visible&&style.opacity===1&&
+     style?.visible&&style.opacity===1&&
      !style.clipKey&&!style.mask&&!style.blend&&!b.hasIsolation&&
-     !pendingTiles.size&&!publishing&&lastSent===acknowledged;
-   const canProve=canStamp&&!cached&&unified&&!directGroups&&!patch.resident&&patch.from&&patch.to;
-   const proved=canProve&&(!patch.overlay||keys.size>128)?opaquePatch(patch.tiles,b.width,b.height):null;
-   // This path uses the normal document target. The lazy work window
-   // follows the original patch path until it spans the full document.
-   const full=proved&&keys.size===patch.tiles.length&&b.liveTarget?.w===b.width&&b.liveTarget.h===b.height&&
-     fullReplacement(keys,b.width,b.height,proved);
-   const overlay=canStamp&&(full||patch.overlay||proved);
+     !pendingTiles.size&&!publishing&&lastSent===acknowledged&&unobscured(b,patch.surfaceId,keys);
+   if(canStamp&&keys.size>128&&unified&&!directGroups&&!edge&&!patch.resident&&patch.from&&patch.to&&
+      !cache&&!r.guardPreparing&&!r.document.jobs.length&&!r.inflight&&entries.every(e=>e.cached)){
+    b.bulkTiles=true;
+    const paired=lastFlat?.surface===patch.surfaceId?lastFlat:undefined;
+    const confirmed=paired&&paired.to===patch.from&&paired.displaySequence===acknowledged&&
+      paired.displayEpoch===visibilityEpoch&&paired.styles===b.surfaceStyles&&paired.stack===b.surfaceStack;
+    cover=b.prepareSolidCover(patch,keys,paired,!!confirmed);
+    // Only a strict reversal of the acknowledged, two-window pair.
+    // Each side passed its own GL check before its handles were parked.
+    if(cover?.resident&&confirmed&&paired.from===patch.to&&keepIndex&&!entries.length&&
+       b.tiledPresentation&&!b.pendingHistory?.length&&!b.previewGpuPending)
+     checked=paired.check;
+   }
+   if(!cover&&keys.size>128)b.ensureLiveTarget?.();
+   const overlay=canStamp&&(cover?.overlay??patch.overlay??(!cached&&unified&&!directGroups&&!patch.resident&&patch.from&&patch.to
+     ?opaquePatch(patch.tiles,b.width,b.height):null));
    displayEdge=null;
    const stableDisplay=!pendingTiles.size&&!publishing&&lastSent===acknowledged;
    stamp=null;
    // Reuse existing textures on writes. Fully erased tiles must disappear
    // from the inventory as well as the composite.
-   const removed=new Set(patch.tiles.filter(t=>!t.resident&&(t.solid===undefined?!occupiedTile(t.pixels):!t.solid)).map(t=>t.key));
+   const removed=cover?null:new Set(patch.tiles.filter(t=>!t.resident&&(t.solid===undefined?!occupiedTile(t.pixels):!t.solid)).map(t=>t.key));
    // Only overwriting existing pixels requires a second texture.
    // Keep the previous image in its slot for an exact reverse edge.
    if(b.gl)b.bulkTiles=true;
    // Reversing this exact edge then requires no upload or allocation.
    if(edge){
+    const solidKeys=b.gl&&b.imageHistory&&!reverse?
+     new Set(patch.tiles.filter(t=>t.solid!==undefined).map(t=>t.key)):null;
     for(const key of keys){
      const id=patch.surfaceId+'\u0000'+key;
      const t=b.tiles.get(id);
      if(!reverse){
       if(t&&!t.stroke&&t.active==null&&!removed.has(key)){
-       spareLayer(b,t);
+       // A full swatch replacement installs its own immutable handle.
+       if(!solidKeys?.has(key))spareLayer(b,t);
        edge.slots.set(id,t);
        t.l=1-t.l;
       }else if(!t&&!removed.has(key))edge.slots.set(id,null);
@@ -1024,21 +1075,27 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
      }
     }
    }
-   if(removed.size)b.invalidateTiles(removed,patch.surfaceId);
-   for(const key of keys)pendingTiles.add(key);
+   if(removed?.size)b.invalidateTiles(removed,patch.surfaceId);
+   if(!cover)for(const key of keys)pendingTiles.add(key);
    const mixed=[],g=b.gl;
    let color,rgba;
-   for(const tile of patch.tiles){
+   if(!cover)for(const tile of patch.tiles){
     if(removed.has(tile.key)||reusable.has(tile.key))continue;
     if(tile.resident)throw Error('History slot changed during synchronous publication');
     if(tile.solid===undefined){mixed.push(tile);continue;}
-    if(!g){
-     mixed.push({key:tile.key,pixels:new Uint8Array(new Uint32Array(TILE*TILE).fill(tile.solid).buffer)});
+    if(!g||tile.clipped&&!b.imageHistory){
+     const words=new Uint32Array(TILE*TILE);
+     if(tile.clipped){
+      const [x,y]=tile.key.split(',').map(n=>Number(n)*TILE);
+      const w=Math.min(TILE,b.width-x),h=Math.min(TILE,b.height-y);
+      for(let j=0;j<h*TILE;j+=TILE)words.fill(tile.solid,j,j+w);
+     }else words.fill(tile.solid);
+     mixed.push({key:tile.key,pixels:new Uint8Array(words.buffer)});
      continue;
     }
     if(tile.solid!==color){color=tile.solid;rgba=new Uint8Array(Uint32Array.of(color).buffer);}
-    const t=b.tile(tile.key,patch.surfaceId,rgba);
-    t.contentVersion={flatRGBA:tile.solid};t.opaque=rgba[3]===255;
+    const t=b.tile(tile.key,patch.surfaceId,rgba,tile.clipped);
+    t.contentVersion={flatRGBA:tile.solid,clipped:tile.clipped};t.opaque=!tile.clipped&&rgba[3]===255;
     t.committedId=-1;b.dirtyConfirmed.add(tile.key);
     // No blend pass for a proved opaque, normal, topmost layer.
     const style=b.surfaceStyles?.get(patch.surfaceId);
@@ -1048,6 +1105,12 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
     }
    }
    if(mixed.length)await seed({version:2,layers:[{surfaceId:patch.surfaceId,tiles:mixed}]},true);
+   if(unified&&!directGroups&&patch.storage&&stableDisplay&&!cached&&!overlay&&!edge&&
+      !b.paintTiles?.size&&!b.previews.size&&!r.previewStates.size&&coherentForPatch()&&
+      !r.guardPreparing&&!r.document.jobs.length&&!r.inflight&&entries.every(e=>e.cached)){
+    upload=b.opaqueUploads(patch,mixed);
+    if(upload){upload.styles=b.surfaceStyles;upload.stack=b.surfaceStack;}
+   }
    b.bulkTiles=null;
    for(const key of reusable)b.dirtyConfirmed.add(key);
    // Keep borrowed edge data even when a complex layer must be composed.
@@ -1059,7 +1122,7 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
      if(t.resident||removed.has(t.key))continue;
      if(t.solid!==undefined){
       const layer=b.tiles.get(patch.surfaceId+'\0'+t.key);
-      if(layer&&reusable.has(t.key))layer.contentVersion={flatRGBA:t.solid};
+      if(layer&&reusable.has(t.key))layer.contentVersion={flatRGBA:t.solid,clipped:t.clipped};
      }else if((bytes+=t.pixels.buffer.byteLength)<=4*1024*1024){
       edge.pixels.set(t.key,t.pixels);
      }
@@ -1067,24 +1130,35 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    }
    if(cached||overlay){
     if(stableDisplay)displayEdge=edge;
+    // A broad uniform repaint can be stamped in either direction. Retain
+    // its display edge without allocating two full-resolution GL atlases.
+    // A changed head, stack, epoch, or intervening picture invalidates reuse.
+    if(overlay&&stableDisplay&&!edge&&keys.size>128&&keys.size<=1024&&
+       unified&&!directGroups&&patch.from&&patch.to&&patch.from!==patch.to){
+     const inverse=lastFlat&&lastFlat.from===patch.to&&lastFlat.to===patch.from&&
+      lastFlat.surface===patch.surfaceId&&lastFlat.styles===b.surfaceStyles&&lastFlat.stack===b.surfaceStack&&
+      keys.size===lastFlat.keys.size&&[...keys].every(k=>lastFlat.keys.has(k));
+     displayEdge=flatEdge={from:patch.from,to:patch.to,surface:patch.surfaceId,styles:b.surfaceStyles,
+      stack:b.surfaceStack,keys,displaySequence:inverse?lastFlat.displaySequence:undefined,
+      displayEpoch:inverse?lastFlat.displayEpoch:undefined};
+    }
     if(overlay){
      if(edge&&!overlay.details)edge.replay=true;
-     stampOpaque(b,overlay,keys);
+     if(!cover)stampOpaque(b,overlay,keys,!patch.overlay&&!!overlay.details);
      // Opaque straight RGBA equals the composited result. GL layer rows
      // start at document top, while the composited target starts below.
-     for(const t of overlay.details??[]){
+     if(!cover)for(const t of overlay.details??[]){
       const source=b.tiles.get(patch.surfaceId+'\0'+t.key);
       g.bindFramebuffer(g.READ_FRAMEBUFFER,source.layer[source.l].f);
       g.bindFramebuffer(g.DRAW_FRAMEBUFFER,b.liveTarget.f);
-      g.blitFramebuffer(0,0,t.w,t.h,t.x,b.height-t.y,t.x+t.w,b.height-t.y-t.h,g.COLOR_BUFFER_BIT,g.NEAREST);
+      const x=t.x-(b.liveTarget.x??0),y=b.height-t.y-(b.liveTarget.y??0);
+      g.blitFramebuffer(0,0,t.w,t.h,x,y,x+t.w,y-t.h,g.COLOR_BUFFER_BIT,g.NEAREST);
      }
-     const flat=full?{keys,from:patch.from,to:patch.to,surface:patch.surfaceId,
-      stack:b.surfaceStack,styles:b.surfaceStyles}:null;
-     stamp={keys,overlay,stage:patch.stage,flat};
+     stamp={keys,overlay,stage:patch.stage};
      if(overlay.details)metrics.opaquePatches=(metrics.opaquePatches??0)+1;
     }else copyComposite(b,edge,cached,true);
-    for(const key of keys)b.dirtyConfirmed.delete(key);
-    b.presentationPyramid.invalidate(keys);
+    if(!cover)for(const key of keys)b.dirtyConfirmed.delete(key);
+    if(!overlay)b.presentationPyramid.invalidate(keys);
    }
   }else{
    dropEdge(b);
@@ -1101,7 +1175,16 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    }
    else await r.reset();
   }
-  stage('reset');if(!keepIndex){records.clear();s.records=[];s.redoRecords=[];s.id=0;s.recordSurfaces=new WeakMap;s.recordTiles=new WeakMap;s.recordIds=new WeakMap;s.recordOrder=new WeakMap;s.tileRecords=new Map;s.nextRecordOrder=0;}s.hasRasterBase=!!geometry;
+  stage('reset');
+  if(!keepIndex){
+   // Never recycle an input ID after Undo. The host and deferred visibility
+   // messages can still refer to the previous journal, including its copies.
+   r.retireProjection(s.id);
+   records.clear();s.records=[];s.redoRecords=[];
+   s.recordSurfaces=new WeakMap;s.recordTiles=new WeakMap;s.recordIds=new WeakMap;
+   s.recordOrder=new WeakMap;s.tileRecords=new Map;s.nextRecordOrder=0;
+  }
+  s.hasRasterBase=!!geometry;
   if(solidWhiteSurfaceKey)seedFreshWhite(solidWhiteSurfaceKey);
   else if(cache&&!resumed)await seed(cache);
   stage('seeded');
@@ -1110,17 +1193,54 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    compactWorkerReplay(value);
   }
   stage('indexed');
+  // The new cover has already taken ownership of every reusable handle.
+  // Retire only the detached, unused side of the old pair now, so these
+  // deletes share the same GL validation as the upload. The visible side
+  // remains untouched until commit, even if the upload fails.
+  if(cover&&oldSwatches?.size)for(const image of oldSwatches){
+   oldSwatches.delete(image);b.release(image);
+  }
   // A resolved revision already has both its source and liveTarget.
   // Keep WebGL ordering without submitting an empty renderer frame and
   // waiting for its fence. Pixel reads and bitmap capture remain ordered.
   if((resumed||patch)&&b.gl&&!b.dirtyConfirmed.size&&!r.document.jobs.length&&!r.inflight&&
      !r.guardPreparing&&!r.previewStates.size&&!b.previews.size&&coherentForPatch()){
    if(resumed)r.needsFrame=false;
-   b.gl.flush();
-   const error=b.gl.getError();if(error)throw Error('Patch GL '+error);
+   if(!cover?.resident)b.gl.flush();
+   // With no intervening GL commands, exchanging already validated
+   // handles is a CPU operation. getError would fence unrelated browser
+   // compositing. A real upload, resource retirement or device change
+   // cannot reuse the check. Always check for context loss below.
+   if(!checked||checked!==b.coverCheck){
+    const error=b.gl.getError();if(error)throw Error('Patch GL '+error);
+   }else metrics.checkedCoverSwaps=(metrics.checkedCoverSwaps??0)+1;
+   if(cover&&flatEdge&&b.tiledPresentation)flatEdge.check=b.coverCheck={};
   }else{r.needsFrame=true;await r.drain();}
+  r.assertDeviceReady();
+  if(cover){
+   const previous=cover.commit(!!flatEdge);
+   if(cover.resident)metrics.coverSwaps=(metrics.coverSwaps??0)+1;
+   cover=undefined;
+   metrics.solidCovers=(metrics.solidCovers??0)+1;
+   for(const tile of patch.tiles)pendingTiles.add(tile.key);
+   if(flatEdge)Object.assign(flatEdge,previous);
+  }
   stage('drained');
- }catch(error){stamp=null;dropEdge(b);throw error;}finally{b.bulkTiles=null;b.patchSolids=null;b.setPresentationHeld(false);}
+ }catch(error){
+  if(upload)for(const key of upload.offsets.keys())b.dirtyConfirmed.add(key);
+  cover?.cancel();stamp=null;dropEdge(b);throw error;
+ }
+ finally{
+  if(oldSwatches)for(const image of oldSwatches)b.release(image);
+  b.bulkTiles=null;b.patchSolids=null;b.setPresentationHeld(false);
+ }
+ // An upload can only serve this publication. A later retry always uses
+ // the authoritative GPU composite, including any intervening changes.
+ if(upload&&!switching&&coherent()&&coherentForPatch()&&upload.styles===b.surfaceStyles&&
+    upload.stack===b.surfaceStack&&!b.dirtyConfirmed.size&&!b.previews.size&&!r.previewStates.size){
+  publishRequested=true;
+  await publish(upload);
+ }
  await b.presentCurrent();r.proxy?.invalidate();requestPublish();stage('publish-requested');return {resumed};
 }
 async function pixel({x,y,surfaceKey}){const b=renderer.backend,layer=surfaceKey!==null,t=layer?b.tiles.get(surfaceKey+'\u0000'+Math.floor(x/TILE)+','+Math.floor(y/TILE)):null;if(layer&&!t)return [0,0,0,0];
@@ -1128,8 +1248,10 @@ async function pixel({x,y,surfaceKey}){const b=renderer.backend,layer=surfaceKey
  if(b.gl){
   const g=b.gl,a=new Uint8Array(4),src=layer?t.layer[t.l]:b.liveTarget;
   if(src){
+   const ox=sx-(src.x??0),oy=layer?sy:b.height-1-sy-(src.y??0);
+   if(!layer&&src.exterior&&(ox<0||oy<0||ox>=src.w||oy>=src.h))return [...src.exterior];
    g.bindFramebuffer(g.FRAMEBUFFER,src.f);
-   g.readPixels(sx-(src.x??0),layer?sy:b.height-1-sy-(src.y??0),1,1,g.RGBA,g.UNSIGNED_BYTE,a);
+   g.readPixels(ox,oy,1,1,g.RGBA,g.UNSIGNED_BYTE,a);
   }
   return [...a];
  }
@@ -1155,11 +1277,18 @@ async function pixelArea({x,y,width,height,surfaceKey}){
     if(b.gl){
      const g=b.gl,src=new Uint8Array(blockWidth*blockHeight*4);
      g.bindFramebuffer(g.FRAMEBUFFER,layer?tile.layer[tile.l].f:b.liveTarget.f);
-     // WebGL clips out-of-bounds reads. The zeroed remainder is untouched paper.
+     // Restore the exterior explicitly for samples straddling the edge.
      g.readPixels(layer?originX:originX-(b.liveTarget.x??0),
        layer?originY:b.height-originY-blockHeight-(b.liveTarget.y??0),
        blockWidth,blockHeight,g.RGBA,g.UNSIGNED_BYTE,src);
      if(g.getError()!==g.NO_ERROR)throw Error('Eyedropper GPU read failed');
+     if(!layer&&b.liveTarget.exterior){
+      const target=b.liveTarget,left=originX-target.x,bottom=b.height-originY-blockHeight-target.y;
+      for(let j=0;j<blockHeight;j++)for(let i=0;i<blockWidth;i++){
+       if(left+i<0||bottom+j<0||left+i>=target.w||bottom+j>=target.h)
+        src.set(target.exterior,(j*blockWidth+i)*4);
+      }
+     }
      values=src;stride=blockWidth*4;flipped=!layer;
     }else{
      const device=b.device,buffer=device.createBuffer({
@@ -1195,15 +1324,44 @@ async function pixelArea({x,y,width,height,surfaceKey}){
  }
  return output;
 }
-async function settlePictures(){requestPublish();while(inkInFlight||publishing||publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size||lastSent>acknowledged){if(renderer.errors.length)throw Error(renderer.errors.join(';'));await new Promise(ok=>setTimeout(ok,0));}}
+// Acknowledgements are already ordered on the worker's message port. Let
+// the final receipt wake the projection immediately, including concurrent
+// drains. A rejected frame is requeued before this check. Never resolve a
+// drain while a replacement or an ink packet is still being prepared.
+const settlements=new Set;
+function notifySettled(){
+ if(!settlements.size)return;
+ try{renderer.assertDeviceReady();}
+ catch(error){
+  for(const waiter of settlements)waiter.reject(error);
+  settlements.clear();return;
+ }
+ if(inkInFlight||inkQueued||publishing||publishRequested||pendingTiles.size||
+    sink.changed.size||sink.retired.size||lastSent>acknowledged)return;
+ for(const waiter of settlements)waiter.resolve();
+ settlements.clear();
+}
+async function settlePictures(){
+ renderer.assertDeviceReady();
+ if(switching)throw Error('Document is switching');
+ requestPublish();
+ await new Promise((resolve,reject)=>settlements.add({resolve,reject}));
+}
 const visibilityReads=new Set(['progress','view','styles','stack','pictureAck','drain','read','readTiles','readViewport',
  'pixel','pixelArea','layerThumbnail','layerOutline','layerHits','discardRedo','stats']);
-// Empty views, brush input and layer metadata need no composited pixels.
-// All composition goes through render above. Direct reads, stamps and
-// restores must have a real target before touching the framebuffer.
-const needsTarget=new Set(['restore','readViewport','paintTiles']);
 async function command(method,a,request){const r=renderer,s=session;
- if(needsTarget.has(method))r.backend.ensureLiveTarget?.();
+ // Only the acknowledgement, history release and overlay toggle between
+ // consecutive reversals perform no GL work on the tiled drawing context.
+ // render(), surface() and release() independently invalidate this proof.
+ if(r.backend.coverCheck&&method!=='pictureAck'&&method!=='resumeHistory'&&method!=='overlayEnabled'&&
+    !(method==='restore'&&a?.keepIndex&&a.patch&&!a.cache))r.backend.coverCheck=null;
+ // Replays may touch the whole page. Patches and wet replacement tiles
+ // resolve their own bounds. readViewport reconstructs the exterior on
+ // the CPU without resizing or disturbing the live GL window.
+ if(method==='restore'){
+  r.assertDeviceReady();
+  if(!a?.patch)r.backend.ensureLiveTarget?.();
+ }
  if(visibilityEdge&&!visibilityReads.has(method))visibilityEdge=null;
  switch(method){
  // A fence issued during Home cannot cover the later switch to the
@@ -1272,10 +1430,19 @@ async function command(method,a,request){const r=renderer,s=session;
   inkCandidate=null;if(edge)dropEdge(r.backend);
   try{
    if(a.length&&!r.historyPreparing)await r.prepareHistory();
-   return await s.navigateDerived(a.map(e=>({...e,record:record(e.token)})));}
+   return await s.navigateDerived(a.map(({suffix,token,...step})=>{
+    if(!suffix)return {...step,record:record(token)};
+    if(records.has(token)||step.direction!=='redo')throw Error('Invalid redo record');
+    compactWorkerReplay(suffix);
+    return {...step,record:remember(token,suffix),suffix:true};
+   }));}
   catch(error){dropEdge(r.backend);throw error;}
  }
- case 'restore':{const result=await restore(a);if(result?.resend)return {resend:true};if(a.solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:'settling'});await settlePictures();if(a.solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:'settled'});return {...stats(true),resumed:!!result?.resumed};}
+ case 'restore':{const result=await restore(a);if(result?.resend)return {resend:true};if(a.solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:'settling'});await settlePictures();if(a.solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:'settled'});// Large packed Core transfers are used only for immediate GL uploads.
+  // A display stamp or reversible detail always owns a separate buffer.
+  const storage=a.patch?.storage;
+  return {...stats(true),resumed:!!result?.resumed,...(storage?.byteLength?{storage}:{})};
+ }
  case 'pictureAck':
   if(a.sequence!==lastSent||!sentPacket)return;
   clearTimeout(receiptTimer);
@@ -1283,12 +1450,10 @@ async function command(method,a,request){const r=renderer,s=session;
    if(a.accepted)t.resolve();
    else readyTickets.add(t);
   }
-  displayedFlat=a.accepted&&sentPacket.flat||null;
-  if(displayedFlat){displayedFlat.sequence=a.sequence;displayedFlat.epoch=sentPacket.epoch;}
   if(a.accepted&&a.retained&&sentPacket?.hold&&a.sequence===lastSent){
    sentPacket.hold.displaySequence=a.sequence;sentPacket.hold.displayEpoch=sentPacket.epoch;
   }
-  acknowledged=Math.max(acknowledged,a.sequence);if(!a.accepted&&sentPacket){for(const key of sentPacket.keys)pendingTiles.add(key);sink.resend();requestInk();for(const id of sentPacket.retired)sink.retired.add(id);}sentPacket=null;if(readyTickets.size||publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size)requestPublish();return;
+  acknowledged=Math.max(acknowledged,a.sequence);if(!a.accepted&&sentPacket){for(const key of sentPacket.keys)pendingTiles.add(key);sink.resend();requestInk();for(const id of sentPacket.retired)sink.retired.add(id);}sentPacket=null;if(readyTickets.size||publishRequested||pendingTiles.size||sink.changed.size||sink.retired.size)requestPublish();notifySettled();return;
  case 'waitStroke':return waitForPresentation(a);
  case 'progress':collectFinished();requestPublish();r.requestWork();return;
  case 'drain':await r.drain(a);await settlePictures();return stats(true);
@@ -1387,9 +1552,9 @@ self.onmessage=({data:m})=>{
   return;
  }
  if(m.method==='inkAck'){
-  if(m.args===inkInFlight){inkInFlight=0;requestInk();}
+  if(m.args===inkInFlight){inkInFlight=0;requestInk();notifySettled();}
   return;
  }
  if(m.method==='prime'&&!workNumber){prime??=primeDevice(m.backend).catch(()=>null);return;}
  if(invalidatesThumbnail.has(m.method))thumbnailGeneration++;
- const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):[];postToHost({type:'reply',request:m.request,result,state:m.method==='restore'&&!result?.resend?undefined:stats(m.method==='drain',m.method==='navigate'?m.args:null)},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};
+ const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):m.method==='restore'&&result?.storage?[result.storage]:[];postToHost({type:'reply',request:m.request,result,state:m.method==='restore'&&!result?.resend?undefined:stats(m.method==='drain',m.method==='navigate'?m.args:null)},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};

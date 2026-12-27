@@ -1,6 +1,28 @@
 import {TILE} from '@illustro/brush-rt';
+import type {CoreDocument,LayerNode} from '@illustro/core';
 export type TileReadRequest={surfaceId:string;key:string};
 const bytes=TILE*TILE*4;
+
+// For a frozen revision a materialized Core block is already the exact
+// straight RGBA used to seed the GPU. Only live brush tiles need readback.
+// Every returned buffer belongs to this batch, so it can be transferred.
+export function resolvedTileSource(doc:CoreDocument,layers:readonly LayerNode[]){
+ const revision=doc.head,colors=new Map<number,Uint8Array>();
+ const readers=new Map<string,ReturnType<CoreDocument['resolvedRasterReader']>>(layers.map(l=>[l.surface.descriptor.surfaceId,doc.resolvedRasterReader(l.id,revision)] as const));
+ return ({surfaceId,key}:TileReadRequest)=>{
+  const read=readers.get(surfaceId);
+  if(!read)return;
+  const [u=0,v=0]=key.split(',').map(Number);
+  const value=read(u,v);
+  if(typeof value!=='number')return new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
+  let pixels=colors.get(value);
+  if(!pixels){
+   pixels=new Uint8Array(new Uint32Array(TILE*TILE).fill(value).buffer);
+   colors.set(value,pixels);
+  }
+  return pixels;
+ };
+}
 /** One bounded transfer (at most 1 MiB), without allocating absent GPU tiles. */
 export async function readGpuTiles(backend:any,requests:readonly TileReadRequest[],valid:()=>boolean,optional=false){
  if(requests.length>16)throw new Error('GPU readback batch exceeds 1 MiB');

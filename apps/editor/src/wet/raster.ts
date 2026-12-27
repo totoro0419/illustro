@@ -2,15 +2,18 @@ import type {Area,Patch,WetSettings} from './paint';
 import type {WetDab} from './dynamics';
 import {WetDiffusion} from './diffusion';
 
-export type WetInput={seeded?:boolean;destination:Patch;reference:Patch|null;selection:Uint8Array|null};
+// A missing page is distinct from a known transparent page. Only the latter
+// can cross the worker boundary as coordinates without a pixel buffer.
+type Seed={area:Area;pixels:Uint8ClampedArray|null;firstRow?:number};
+export type WetInput={seeded?:boolean;destination:Seed;reference:Seed|null;selection:Uint8Array|null};
 export type WetResume={area:Area;pixels:Uint8ClampedArray;pool:Uint16Array|null};
-export type WetCheckpoint={patch:Patch;resume?:WetResume;carried?:Float64Array};
 export type WetBlock={key:number;input:WetInput;resume?:WetResume};
 type Page={
   area:Area;out:Uint8ClampedArray;source:Uint8ClampedArray;read:Patch;selection:Uint8Array|null;
-  packed?:Uint32Array|null;copyOnWrite?:boolean;empty?:boolean;pool:Uint16Array|null;separate:boolean;left:number;top:number;right:number;bottom:number;
+  packed:Uint32Array|null|undefined;copyOnWrite:boolean;empty:boolean|undefined;pool:Uint16Array|null;separate:boolean;left:number;top:number;right:number;bottom:number;
   // Full painted extent for eviction, separate from this packet's damage.
-  saved?:Area;sent?:boolean;
+  saved:Area|undefined;sent:boolean;
+  blur:{words:Uint32Array;stride:number;cells:Uint8Array}|undefined;
 };
 
 const littleEndian=new Uint8Array(Uint32Array.of(1).buffer)[0]===1;
@@ -59,12 +62,16 @@ const hairNoise=Float64Array.from({length:201},(_,i)=>noiseValue(i-100,0));
 
 // Include immutable neighbours for diffusion and the mutable neighbourhood
 // behind a smudge. A long diagonal touches a band, never its bounding box.
-export function touchedBlocks(dabs:readonly WetDab[],width:number,height:number,span:number){
+export function touchedBlocks(dabs:readonly WetDab[],width:number,height:number,span:number,flat:number){
   const result=new Set<number>(),columns=Math.ceil(width/span);
   for(const dab of dabs){
-    const p=dab.r*1.2+dab.halo+1;
-    const x0=Math.max(0,Math.floor((dab.x-p)/span)),y0=Math.max(0,Math.floor((dab.y-p)/span));
-    const x1=Math.floor(Math.min(width-1,dab.x+p)/span),y1=Math.floor(Math.min(height-1,dab.y+p)/span);
+    // Diffusion checks the complete square halo before filtering.
+    // Other modes only sample their projected tip and the drag offset.
+    const radius=flat>.45?dab.r*1.2:dab.r;
+    const px=(dab.sampleStep?radius:dab.extentX)+dab.halo+1;
+    const py=(dab.sampleStep?radius:dab.extentY)+dab.halo+1;
+    const x0=Math.max(0,Math.floor((dab.x-px)/span)),y0=Math.max(0,Math.floor((dab.y-py)/span));
+    const x1=Math.floor(Math.min(width-1,dab.x+px)/span),y1=Math.floor(Math.min(height-1,dab.y+py)/span);
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)result.add(y*columns+x);
   }
   return result;
@@ -153,12 +160,28 @@ export class WetRaster {
   private readonly sample=new Float64Array(4);
   private readonly pigment:Float64Array;
   private readonly load:WetLoad;
+  private clear?:Uint8ClampedArray;
+  private expandSeed({area,pixels,firstRow}:Seed):Patch{
+    if(pixels&&firstRow===undefined)return {area,pixels};
+    const length=area.width*area.height*4;
+    if(firstRow!==undefined){
+      const stride=area.width*4;
+      if(!pixels||!Number.isInteger(firstRow)||firstRow<0||pixels.length%stride||
+        firstRow*stride+pixels.length>length)throw Error('描画範囲と画素が一致しません。');
+      const full=new Uint8ClampedArray(length);
+      full.set(pixels,firstRow*stride);
+      return {area,pixels:full};
+    }
+    if(!this.clear||this.clear.length<length)this.clear=new Uint8ClampedArray(length);
+    return {area,pixels:this.clear.length===length?this.clear:this.clear.subarray(0,length)};
+  }
   constructor(private readonly settings:WetSettings,private readonly lock:boolean,
     private readonly bounds:Area,private readonly span:number){
     this.columns=Math.ceil(bounds.width/span);
     const {color}=settings;
     this.pigment=new Float64Array([color[0]??0,color[1]??0,color[2]??0]);
     this.load=new WetLoad(settings);
+    this.diffusion=new WetDiffusion(this.donor,bounds);
   }
 
   // The live block owns its scratch output. Never write to the source or
@@ -167,8 +190,15 @@ export class WetRaster {
     source:Uint8ClampedArray,selection:Uint8Array|null,separate:boolean,
     neighbour?:(x:number,y:number,current:boolean)=>Patch|undefined){
     const r=new WetRaster(settings,lock,area,Math.max(area.width,area.height));
-    if(neighbour)r.neighbour=neighbour;
-    const page:Page={area,source,read:{area,pixels:source},out,selection,separate,pool:null,
+    // Record the first cross-block read, including a missing donor. Once
+    // dependent, subsequent reads can use the original callback directly.
+    let local=true;
+    if(neighbour)r.neighbour=(x,y,current)=>{
+      local=false;r.neighbour=neighbour;
+      return neighbour(x,y,current);
+    };
+    const page:Page={area,selection,source,read:{area,pixels:source},separate,
+      out,copyOnWrite:false,pool:null,sent:false,packed:undefined,saved:undefined,empty:undefined,blur:undefined,
       left:area.x+area.width,top:area.y+area.height,right:area.x,bottom:area.y};
     r.pages.set(0,page);
     // This is a borrowed display buffer. The receiver copies its tiles or
@@ -176,29 +206,24 @@ export class WetRaster {
     let display:Uint8ClampedArray|undefined;
     return {
       stamp:(dab:WetDab,seed?:Float64Array)=>r.stamp(dab,seed),
+      local:()=>local,
       damage:()=>page.left<page.right?damage(page):null,
       pixels:()=>{
-        if(!page.pool){r.includeDamage(page);clearDamage(page);return out;}
+        if(!page.pool){
+          if(page.blur)r.includeDamage(page);
+          clearDamage(page);return out;
+        }
         if(!display||page.left<page.right)display=r.snapshot(page,display).pixels;
         return display;
       },
-      // Only a fully rendered, unmodified first packet can be adopted.
-      // Keep three distinct owners: the preview may immediately continue,
-      // the receiver retains the exact contour, the worker gets raw paint.
-      checkpoint:(finished:boolean):WetCheckpoint|null=>{
-        if(!page.saved||page.left<page.right)return null;
-        // A completed tap retires this preview synchronously. Transfer
-        // ownership of the final pixels without allocating a resume crop.
-        if(finished)return {patch:{area,pixels:display??out}};
-        const resume=r.save(page,page.saved);
-        return {patch:{area,pixels:(display??out).slice()},resume,carried:r.load.carried.slice()};
-      }
     };
   }
+  charge(){return this.load.carried.slice();}
   private neighbour?: (x:number,y:number,current:boolean)=>Patch|undefined;
 
   add({key,input,resume}:WetBlock){
-    const {destination,reference,selection}=input;
+    const destination=this.expandSeed(input.destination),reference=input.reference?this.expandSeed(input.reference):null;
+    const {selection}=input;
     const {area,pixels}=destination;
     if(pixels.length!==area.width*area.height*4||selection&&selection.length*4!==pixels.length||
       reference&&reference.pixels.length!==pixels.length)throw Error('描画範囲と画素が一致しません。');
@@ -206,7 +231,7 @@ export class WetRaster {
       read:reference?{area,pixels:reference.pixels}:destination,separate:!!reference,
       // Source-only neighbours need no duplicate output. Detach a mutable
       // destination only on entry into the footprint or when restoring it.
-      out:resume?pixels.slice():pixels,copyOnWrite:!resume,pool:null,sent:!!input.seeded,
+      out:resume?pixels.slice():pixels,copyOnWrite:!resume,pool:null,sent:!!input.seeded,packed:undefined,saved:undefined,empty:undefined,blur:undefined,
       left:area.x+area.width,top:area.y+area.height,right:area.x,bottom:area.y};
     if(resume){
       const {x,y,width,height}=resume.area;
@@ -223,9 +248,10 @@ export class WetRaster {
 
   // Only a tight crop of modified data survives cache eviction. The immutable
   // source and the selection can be fetched again if the stroke doubles back.
-  release(key:number):WetResume|null{
+  release(key:number,retain=true):WetResume|null{
     const page=this.pages.get(key)!;
     this.pages.delete(key);
+    if(!retain)return null;
     this.includeDamage(page);
     if(!page.saved)return null;
     return this.save(page,page.saved);
@@ -254,23 +280,272 @@ export class WetRaster {
     const page=this.pages.get(this.key(x,y))!,{area:a}=page;
     accumulate(current&&!page.separate?page.out:page.source,4*((y-a.y)*a.width+x-a.x),sample,slot);
   }
-  private readonly diffusion=new WetDiffusion((x,y)=>{
+  // Ink elsewhere on the same page need not trigger diffusion. With
+  // zero alpha in this entire halo, all four premultiplied channels are
+  // zero. A blur can erase earlier paint and must keep its own rules.
+  private hasPigment(page:Page,x0:number,y0:number,x1:number,y1:number){
+    const {area,source}=page;
+    if(x0<=area.x&&y0<=area.y&&x1>=area.x+area.width&&y1>=area.y+area.height)return true;
+    const left=Math.max(0,x0-area.x),right=Math.min(area.width,x1-area.x);
+    const top=Math.max(0,y0-area.y),bottom=Math.min(area.height,y1-area.y);
+    for(let y=top;y<bottom;y++){
+      const end=4*(y*area.width+right);
+      for(let i=4*(y*area.width+left)+3;i<end;i+=4)if(source[i])return true;
+    }
+    return false;
+  }
+
+  private readonly diffusion:WetDiffusion;
+  private readonly donor=(x:number,y:number)=>{
     const {bounds:b}=this;
     if(x<b.x||y<b.y||x>=b.x+b.width||y>=b.y+b.height)return this.neighbour?.(x,y,false);
     return this.pages.get(this.key(x,y))!.read;
-  });
+  };
 
   private readLoad:Reader=(x,y,sample,slot)=>this.collect(x,y,false,sample,slot);
 
-  stamp(dab:WetDab,seed?:Float64Array){
-    const {x:cx,y:cy,r,tx,ty,dx,dy,take,pigment,water,sampleStep}=dab;
-    const {mode,edge,strength,flat=0,fibres=0,thickness,grain,paperScale,absorb,
-      diffusion,retention=.5,pickup=.3,size}=this.settings;
-    const {bounds:b,sample,load}=this,{carried,count}=load;
-    const isWater=mode==='water',isOil=mode==='oil',isMix=mode==='mix',isPastel=mode==='pastel';
+  // A normalized blur of a single colour cannot change it. For each
+  // immutable donor, remember which 16×16 cells started with matching,
+  // uniform destination pixels (0 unknown, 1 uniform, 2 mixed). A mixed
+  // cell conservatively expands the work rectangle by the full halo.
+  private blurCells(page:Page){
+    if(page.blur)return page.blur;
+    const {source,area}=page,stride=Math.ceil(area.width/16);
+    const words=new Uint32Array(source.buffer,source.byteOffset,source.length/4);
+    return page.blur={words,stride,cells:new Uint8Array(stride*Math.ceil(area.height/16))};
+  }
+
+  private readonly blurBox={left:0,right:0,top:0,bottom:0};
+  private clipBlur(x0:number,y0:number,x1:number,y1:number,sx:number,sy:number,ex:number,ey:number,r:number){
+    const {bounds:b,pages,columns}=this;
+    x0=Math.max(x0,b.x);x1=Math.min(x1,b.x+b.width);
+    y0=Math.max(y0,b.y);y1=Math.min(y1,b.y+b.height);
+    const start=pages.get(sy*columns+sx)!,end=pages.get(ey*columns+ex)!;
+    if((start.source.byteOffset|end.source.byteOffset)&3)return;
+    const a=start.area,z=end.area;
+    const u=(y0-a.y)*a.width+x0-a.x,v=(y1-1-z.y)*z.width+x1-1-z.x;
+    const p=this.blurCells(start).words,q=this.blurCells(end).words;
+    const first=p[u]!,last=q[v]!;
+    // On textured input none of the four sides may be removable.
+    if(first!==p[u+1]&&first!==p[u+a.width]&&last!==q[v-1]&&last!==q[v-z.width])return;
+    let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+    for(let y=sy;y<=ey;y++)for(let x=sx;x<=ex;x++){
+      const page=pages.get(y*columns+x)!,{source,out,area,saved}=page;
+      if((source.byteOffset|out.byteOffset)&3)return;
+      const l=Math.max(x0-area.x,0),h=Math.min(x1-area.x,area.width);
+      const t=Math.max(y0-area.y,0),e=Math.min(y1-area.y,area.height);
+      const {words,stride,cells}=this.blurCells(page);
+      const dst=out!==source?new Uint32Array(out.buffer,out.byteOffset,out.length/4):null;
+      for(let j=t&~15;j<e;j+=16)for(let i=l&~15;i<h;i+=16){
+        const k=(j>>4)*stride+(i>>4),value=words[j*area.width+i]!;
+        let state=cells[k]!;
+        if(!state){
+          // Hidden RGB under transparent alpha may still be canonicalized.
+          state=value&&!(value>>>24)?2:1;
+          const end=Math.min(j+16,area.height),width=Math.min(16,area.width-i);
+          for(let row=j;state===1&&row<end;row++){
+            const from=row*area.width+i;
+            for(let at=from;at<from+width;at++)if(words[at]!==value||dst&&dst[at]!==value){state=2;break;}
+          }
+          cells[k]=state;
+        }
+        if(state!==1||value!==first){
+          left=Math.min(left,area.x+i-r);top=Math.min(top,area.y+j-r);
+        }
+        if(state!==1||value!==last){
+          right=Math.max(right,area.x+i+16+r);bottom=Math.max(bottom,area.y+j+16+r);
+        }
+      }
+      // Previously painted pixels can still be changed by a smaller
+      // or transparent donor. They are output only, not part of the halo.
+      if(saved){
+        left=Math.min(left,saved.x);top=Math.min(top,saved.y);
+        right=Math.max(right,saved.x+saved.width);bottom=Math.max(bottom,saved.y+saved.height);
+      }
+      if(page.left<page.right){
+        left=Math.min(left,page.left);top=Math.min(top,page.top);
+        right=Math.max(right,page.right);bottom=Math.max(bottom,page.bottom);
+      }
+    }
+    const box=this.blurBox;
+    box.left=left;box.right=right;box.top=top;box.bottom=bottom;
+    return box;
+  }
+
+  // One reusable set of coefficients per raster. A pressure or speed
+  // change updates it once per dab, independent of page or row count.
+  private readonly contact={ir:0,iu:0,spread:0,groove:0,dragX:0,dragY:0,
+    wetWeight:0,flow:0,deposit:0,soak:0,smudgeWeight:0,rim:0};
+
+  // Oil paint has neither a diffusion pass nor a contour buffer.
+  // Keeping its pigment and bristle math in a separate scanline loop
+  // lets a cold brush switch optimise it without invalidating the large
+  // water/blur loop in the middle of a stamp.
+  private oilRow(page:Page,words:Uint32Array|null,paper:Float64Array|null,dab:WetDab,
+    start:number,end:number,index:number,y:number){
+    const {out,selection}=page,{x:cx,y:cy,tx,ty,pigment}=dab;
+    const {ir,iu,spread,groove}=this.contact;
+    const {strength,flat=0,fibres=0,grain,absorb,thickness,paperScale}=this.settings;
+    const {carried,count}=this.load,locked=this.lock,py=y+.5-cy,squared=flat>.45;
+    const inkR=this.pigment[0]!,inkG=this.pigment[1]!,inkB=this.pigment[2]!;
+    let first=end,last=end;
+    for(let x=start;x<end;x++,index++){
+      const px=x+.5-cx,u=(px*tx+py*ty)*iu,v=(py*tx-px*ty)*ir;
+      const norm=squared?u*u*u*u+v*v*v*v:u*u+v*v;
+      if(norm>=1)continue;
+      const at=index*4,mask=(selection?.[index]??255)/255;
+      const old=words?words[index]!:(out[at]!|out[at+1]!<<8|out[at+2]!<<16|out[at+3]!<<24)>>>0;
+      const alpha=(old>>>24)/255;
+      if(!mask||locked&&!alpha)continue;
+      const distance=squared?Math.sqrt(Math.sqrt(norm)):Math.sqrt(norm);
+      let bristle=1,relief=0;
+      if(fibres){
+        const strand=v*spread,n=Math.floor(strand),f=hairNoise[100+n]??noiseValue(n,0);
+        bristle=1-groove*(1-f*f);
+        const prior=Math.floor(strand-1);
+        relief=f-(hairNoise[100+prior]??noiseValue(prior,0));
+      }
+      const weight=strength*Math.min(1,(1-distance)/.6)*mask*bristle;
+      if(!weight)continue;
+      const slot=count===1?0:Math.min(count-1,Math.floor((v+1)*.5*count))*4;
+      const noise=paper?paper[x&511]!:grain?tooth(x,y,paperScale):.5;
+      const dye=pigment*(1-grain+grain*noise);
+      const amount=weight*(.65*(1-grain*absorb*(1-noise)));
+      const light=thickness*(.22*relief+.19*(.45-distance));
+      const tint=1-Math.abs(light),white=Math.max(0,light)*255;
+      const red=carried[slot]!*(1-dye)+(inkR*tint+white)*dye;
+      const green=carried[slot+1]!*(1-dye)+(inkG*tint+white)*dye;
+      const blue=carried[slot+2]!*(1-dye)+(inkB*tint+white)*dye;
+      const a=carried[slot+3]!*(1-dye)+dye;
+      const base=alpha*(1-amount*a),nextAlpha=base+a*amount;
+      if(locked&&!nextAlpha)continue;
+      const oa=locked?old>>>24:channel(nextAlpha*255),ratio=oa?1/nextAlpha:0;
+      const or=channel(((old&255)*base+red*amount)*ratio);
+      const og=channel((((old>>>8)&255)*base+green*amount)*ratio);
+      const ob=channel((((old>>>16)&255)*base+blue*amount)*ratio);
+      const word=(or|og<<8|ob<<16|oa<<24)>>>0;
+      if(old===word)continue;
+      if(words)words[index]=word;
+      else{
+        out[at]=or;out[at+1]=og;out[at+2]=ob;out[at+3]=oa;
+      }
+      if(first===end)first=x;
+      last=x;
+    }
+    if(first===end)return false;
+    expand(page,first,y);expand(page,last,y);
+    return true;
+  }
+
+  private blendRow(page:Page,words:Uint32Array|null,paper:Float64Array|null,dab:WetDab,
+    start:number,end:number,index:number,y:number,
+    sx:number,row:Float64Array|null,rowBase:number){
+    const {x:cx,y:cy,tx:ax,ty:ay,pigment}=dab;
+    const {mode,strength,flat=0,fibres=0,grain,paperScale,absorb}=this.settings;
+    const {ir,iu,spread,groove,dragX,dragY,wetWeight,flow,deposit,soak,smudgeWeight,rim}=this.contact;
+    const {sample,load:{carried},lock:locked}=this,{area,out,selection}=page;
+    const isWater=mode==='water',isMix=mode==='mix',isPastel=mode==='pastel';
     const isBlur=mode==='blur',isSmudge=mode==='smudge',squared=flat>.45;
-    const textured=isPastel||!!grain&&(isWater||isOil);
-    const spread=Math.min(size*.37,r*1.2),groove=fibres*Math.min(.98,.62+r*.08);
+    const textured=isPastel||!!grain&&isWater,py=y+.5-cy;
+    const contribution=isWater?wetWeight:1,factor=1-wetWeight;
+    const heldR=carried[0]!*contribution,heldG=carried[1]!*contribution;
+    const heldB=carried[2]!*contribution,heldA=carried[3]!*contribution;
+    const inkR=this.pigment[0]!,inkG=this.pigment[1]!,inkB=this.pigment[2]!;
+    let first=end,last=end;
+    for(let x=start;x!==end;x+=sx,index+=sx){
+      const px=x+.5-cx,u=(px*ax+py*ay)*iu,v=(py*ax-px*ay)*ir;
+      const norm=squared?u*u*u*u+v*v*v*v:u*u+v*v;
+      if(norm>=1)continue;
+      const at=index*4,mask=(selection?.[index]??255)/255;
+      const old=words?words[index]!:(out[at]!|out[at+1]!<<8|out[at+2]!<<16|out[at+3]!<<24)>>>0;
+      const alpha=(old>>>24)/255;
+      if(!mask||locked&&!alpha)continue;
+      const distance=squared?Math.sqrt(Math.sqrt(norm)):Math.sqrt(norm);
+      let bristle=1;
+      if(fibres){
+        const strand=v*spread,n=Math.floor(strand),f=hairNoise[100+n]??noiseValue(n,0);
+        bristle=1-groove*(1-f*f);
+      }
+      const weight=strength*Math.min(1,(1-distance)/.6)*mask*bristle;
+      if(!weight)continue;
+      let red=heldR,green=heldG,blue=heldB,a=heldA;
+      let amount=weight,rest=1-weight;
+      if(isBlur){
+        if(!row)continue;
+        const i=rowBase+x*4;
+        red=row[i]!;green=row[i+1]!;blue=row[i+2]!;a=row[i+3]!;
+      }else if(isSmudge){
+        const xx=x+dragX-area.x,yy=y+dragY-area.y;
+        let dr:number,dg:number,db:number,da:number;
+        if(xx>=0&&yy>=0&&xx<area.width&&yy<area.height){
+          const src=page.separate?page.source:out,i=4*(yy*area.width+xx);
+          da=src[i+3]!/255;dr=src[i]!*da;dg=src[i+1]!*da;db=src[i+2]!*da;
+        }else{
+          sample.fill(0);this.collect(x+dragX,y+dragY,true);
+          dr=sample[0]!;dg=sample[1]!;db=sample[2]!;da=sample[3]!;
+        }
+        red=dr*(1-smudgeWeight)+red*smudgeWeight;
+        green=dg*(1-smudgeWeight)+green*smudgeWeight;
+        blue=db*(1-smudgeWeight)+blue*smudgeWeight;
+        a=da*(1-smudgeWeight)+a*smudgeWeight;
+      }else{
+        const noise=paper?paper[x&511]!:textured?tooth(x,y,paperScale):.5;
+        const dry=isPastel?clamp((noise-absorb*.78)*2):1;
+        const texture=isMix?1:(1-grain+grain*noise)*dry;
+        let dye=pigment*texture;
+        if(isWater){
+          if(row){
+            const i=rowBase+x*4;
+            red=row[i]!*factor+heldR;
+            green=row[i+1]!*factor+heldG;
+            blue=row[i+2]!*factor+heldB;
+            a=row[i+3]!*factor+heldA;
+          }
+          dye*=clamp((1-distance)*flow)*deposit;
+          amount*=soak;
+          if(rim||page.pool){
+            page.pool??=new Uint16Array(out.length/4);
+            const value=(channel(255*(1-distance))<<8)|rim;
+            if(value>page.pool[index]!){
+              page.pool[index]=value;
+              if(first===end)first=x;
+              last=x;
+            }
+          }
+        }else amount*=.65*dry;
+        red=red*(1-dye)+inkR*dye;
+        green=green*(1-dye)+inkG*dye;
+        blue=blue*(1-dye)+inkB*dye;
+        a=a*(1-dye)+dye;
+        rest=isWater?1-amount:1-amount*a;
+      }
+      const base=alpha*rest,nextAlpha=base+a*amount;
+      if(locked&&!nextAlpha)continue;
+      const oa=locked?old>>>24:channel(nextAlpha*255);
+      const ratio=oa?1/nextAlpha:0;
+      const or=channel(((old&255)*base+red*amount)*ratio);
+      const og=channel((((old>>>8)&255)*base+green*amount)*ratio);
+      const ob=channel((((old>>>16)&255)*base+blue*amount)*ratio);
+      const word=(or|og<<8|ob<<16|oa<<24)>>>0;
+      if(old===word)continue;
+      if(words)words[index]=word;
+      else{
+        out[at]=or;out[at+1]=og;out[at+2]=ob;out[at+3]=oa;
+      }
+      if(first===end)first=x;
+      last=x;
+    }
+    if(first===end)return false;
+    expand(page,first,y);expand(page,last,y);
+    return true;
+  }
+
+  stamp(dab:WetDab,seed?:Float64Array){
+    const {x:cx,y:cy,r,tx,ty,dx,dy,take,sampleStep,water,pigment}=dab;
+    const {mode,flat=0,fibres=0,grain,paperScale,retention=.5,size,pickup=.3,edge,diffusion,absorb}=this.settings;
+    const {bounds:b,load}=this;
+    const isOil=mode==='oil',isBlur=mode==='blur',isSmudge=mode==='smudge',squared=flat>.45;
+    const textured=mode==='pastel'||!!grain&&(mode==='water'||isOil);
     const ax=tx,ay=ty;
     load.sampleAt(dab,this.readLoad,seed);
     if(mode==='smudge'&&!dx&&!dy)return;
@@ -279,13 +554,6 @@ export class WetRaster {
     let left=Math.max(b.x,Math.floor(cx-extent)),right=Math.min(b.x+b.width,Math.ceil(cx+extent));
     let top=Math.max(b.y,Math.floor(cy-extent)),bottom=Math.min(b.y+b.height,Math.ceil(cy+extent));
     const ir=1/r,iu=1/Math.max(.8,r*(1-flat*.78)),dragX=-Math.sign(dx)*Math.round(Math.abs(dx)*(.6+retention)),dragY=-Math.sign(dy)*Math.round(Math.abs(dy)*(.6+retention));
-    const inkR=this.pigment[0]!,inkG=this.pigment[1]!,inkB=this.pigment[2]!;
-    const wetWeight=water*pickup*(.8-.28*pickup);
-    const smudgeWeight=Math.min(1,4*pickup)*(.15+.68*retention);
-    // The rim follows the actual brush charge, including pressure and speed.
-    // Store [maximum coverage, pigment at that contact] together. A tie
-    // retains the more saturated contact without accumulating overlapping dabs.
-    const rim=mode==='water'&&edge>0?channel(255*pigment):0;
     if(left>=right||top>=bottom){load.advance(take);return;}
     let diffuse=sampleStep>0,cache:Area|undefined;
     if(diffuse){
@@ -296,6 +564,14 @@ export class WetRaster {
         // same immutable generation, including across their boundaries.
         const sx=Math.floor((Math.max(b.x,x0)-b.x)/this.span),sy=Math.floor((Math.max(b.y,y0)-b.y)/this.span);
         const ex=Math.floor((Math.min(b.x+b.width,x1)-1-b.x)/this.span),ey=Math.floor((Math.min(b.y+b.height,y1)-1-b.y)/this.span);
+        if(isBlur&&r>=8&&littleEndian){
+          const box=this.clipBlur(x0,y0,x1,y1,sx,sy,ex,ey,sampleStep);
+          if(box){
+            left=Math.max(left,box.left);right=Math.min(right,box.right);
+            top=Math.max(top,box.top);bottom=Math.min(bottom,box.bottom);
+            if(left>=right||top>=bottom)return;
+          }
+        }
         const first=this.pages.get(sy*this.columns+sx)!.area;
         if(sx===ex&&sy===ey)cache=first;
         else{
@@ -312,25 +588,31 @@ export class WetRaster {
               page.empty=true;
               for(let i=3;i<page.source.length;i+=4)if(page.source[i]){page.empty=false;break;}
             }
-            if(!page.empty){diffuse=true;break;}
+            if(!page.empty&&(isBlur||this.hasPigment(page,x0,y0,x1,y1))){diffuse=true;break;}
           }
         }
       }
     }
-    // Project the actual ellipse or fourth-power tip onto both axes.
-    // The dual norm bounds its complete support. Crop before filtering
-    // so a thin brush never blurs the empty sides of its bounding square.
     // Keep the original page test above (clear-donor blur at page seams).
     if(flat>.25&&r>8){
-      const q=squared?4/3:2,den=ax*ax+ay*ay;
-      const extentX=(Math.abs(ax/iu)**q+Math.abs(ay*r)**q)**(1/q)/den;
-      const extentY=(Math.abs(ay/iu)**q+Math.abs(ax*r)**q)**(1/q)/den;
+      const {extentX,extentY}=dab;
       left=Math.max(left,Math.floor(cx-extentX));right=Math.min(right,Math.ceil(cx+extentX));
       top=Math.max(top,Math.floor(cy-extentY));bottom=Math.min(bottom,Math.ceil(cy+extentY));
       if(left>=right||top>=bottom){load.advance(take);return;}
     }
     if(diffuse)this.diffusion.begin(left,right,top,bottom,sampleStep,dx,dy,cache,cache?b:undefined,this.neighbour?16384:65536);
     else if(isBlur)return;
+    const c=this.contact;
+    c.ir=ir;c.iu=iu;
+    c.spread=Math.min(size*.37,r*1.2);c.groove=fibres*Math.min(.98,.62+r*.08);
+    if(isSmudge){
+      c.dragX=dragX;c.dragY=dragY;c.smudgeWeight=Math.min(1,4*pickup)*(.15+.68*retention);
+    }else if(mode==='water'){
+      c.wetWeight=water*pickup*(.8-.28*pickup);
+      c.flow=1+2*diffusion+water*.8;c.deposit=1-water*.45;c.soak=.62-.25*absorb;
+      // A tied coverage retains the more saturated contact.
+      c.rim=edge>0?channel(255*pigment):0;
+    }
     // In-place drag must visit the destination before its donor. This is
     // equivalent to reading the previous dab, without copying the document.
     const sy=isSmudge&&dragY<0?-1:1;
@@ -355,109 +637,17 @@ export class WetRaster {
       for(let start=sx===1?lo:hi-1;start>=lo&&start<hi;){
         const key=this.key(start,y),page=this.pages.get(key)!;
         if(page.copyOnWrite){page.out=page.out.slice();page.copyOnWrite=false;}
-        const {area,out,selection}=page,end=sx===1?Math.min(hi,area.x+area.width):Math.max(lo,area.x)-1;
-        let index=(y-area.y)*area.width+start-area.x;
+        const {area,out}=page,end=sx===1?Math.min(hi,area.x+area.width):Math.max(lo,area.x)-1;
+        const index=(y-area.y)*area.width+start-area.x;
         if(page.packed===undefined)page.packed=littleEndian&&!(out.byteOffset&3)
           ?new Uint32Array(out.buffer,out.byteOffset,out.length/4):null;
         const words=page.packed;
-        let first=end,last=end;
-        for(let x=start;x!==end;x+=sx,index+=sx){
-          const px=x+.5-cx,u=(px*ax+py*ay)*iu,v=(py*ax-px*ay)*ir;
-          const norm=squared?u*u*u*u+v*v*v*v:u*u+v*v;
-          if(norm>=1)continue;
-          const at=index*4,mask=(selection?.[index]??255)/255,alpha=out[at+3]!/255;
-          if(!mask||this.lock&&!alpha)continue;
-          const distance=squared?Math.sqrt(Math.sqrt(norm)):Math.sqrt(norm);
-          let bristle=1,relief=0;
-          if(fibres){
-            const strand=v*spread,n=Math.floor(strand),f=hairNoise[100+n]??noiseValue(n,0);
-            bristle=1-groove*(1-f*f);
-            if(isOil){
-              const prior=Math.floor(strand-1);
-              relief=f-(hairNoise[100+prior]??noiseValue(prior,0));
-            }
-          }
-          const weight=strength*Math.min(1,(1-distance)/.6)*mask*bristle;
-          if(!weight)continue;
-          const slot=count===1?0:Math.min(count-1,Math.floor((v+1)*.5*count))*4;
-          let red=carried[slot]!,green=carried[slot+1]!,blue=carried[slot+2]!,a=carried[slot+3]!;
-          let amount=weight,rest=1-weight;
-          if(isBlur){
-            if(!row)continue;
-            const i=rowBase+x*4;
-            red=row[i]!;green=row[i+1]!;blue=row[i+2]!;a=row[i+3]!;
-          }else if(isSmudge){
-            const xx=x+dragX-area.x,yy=y+dragY-area.y;
-            let dr:number,dg:number,db:number,da:number;
-            if(xx>=0&&yy>=0&&xx<area.width&&yy<area.height){
-              const src=page.separate?page.source:out,i=4*(yy*area.width+xx);
-              da=src[i+3]!/255;dr=src[i]!*da;dg=src[i+1]!*da;db=src[i+2]!*da;
-            }else{
-              sample.fill(0);this.collect(x+dragX,y+dragY,true);
-              dr=sample[0]!;dg=sample[1]!;db=sample[2]!;da=sample[3]!;
-            }
-            red=dr*(1-smudgeWeight)+red*smudgeWeight;
-            green=dg*(1-smudgeWeight)+green*smudgeWeight;
-            blue=db*(1-smudgeWeight)+blue*smudgeWeight;
-            a=da*(1-smudgeWeight)+a*smudgeWeight;
-          }else{
-            const noise=paper?paper[x&511]!:textured?tooth(x,y,paperScale):.5;
-            const dry=isPastel?clamp((noise-absorb*.78)*2):1;
-            const texture=isMix?1:(1-grain+grain*noise)*dry;
-            let dye=pigment*texture,light=0;
-            if(isWater){
-              if(row){
-                const i=rowBase+x*4,factor=1-wetWeight;
-                red=row[i]!*factor+red*wetWeight;
-                green=row[i+1]!*factor+green*wetWeight;
-                blue=row[i+2]!*factor+blue*wetWeight;
-                a=row[i+3]!*factor+a*wetWeight;
-              }else{
-                red*=wetWeight;green*=wetWeight;blue*=wetWeight;a*=wetWeight;
-              }
-              dye*=clamp((1-distance)*(1+2*diffusion+water*.8))*(1-water*.45);
-              amount*=.62-.25*absorb;
-              if(rim||page.pool){
-                page.pool??=new Uint16Array(out.length/4);
-                const value=(channel(255*(1-distance))<<8)|rim;
-                if(value>page.pool[index]!){
-                  page.pool[index]=value;
-                  if(first===end)first=x;
-                  last=x;
-                }
-              }
-            }else{
-              if(isOil)light=thickness*(.22*relief+.19*(.45-distance));
-              amount*=.65*dry*(isOil?1-grain*absorb*(1-noise):1);
-            }
-            const tint=1-Math.abs(light),white=Math.max(0,light)*255;
-            red=red*(1-dye)+(inkR*tint+white)*dye;
-            green=green*(1-dye)+(inkG*tint+white)*dye;
-            blue=blue*(1-dye)+(inkB*tint+white)*dye;
-            a=a*(1-dye)+dye;
-            rest=isWater?1-amount:1-amount*a;
-          }
-          const base=alpha*rest,nextAlpha=base+a*amount;
-          if(this.lock&&!nextAlpha)continue;
-          const oa=this.lock?out[at+3]!:channel(nextAlpha*255);
-          const ratio=oa?1/nextAlpha:0;
-          const or=channel((out[at]!*base+red*amount)*ratio);
-          const og=channel((out[at+1]!*base+green*amount)*ratio);
-          const ob=channel((out[at+2]!*base+blue*amount)*ratio);
-          if(words){
-            const word=(or|og<<8|ob<<16|oa<<24)>>>0;
-            if(words[index]===word)continue;
-            words[index]=word;
-          }else{
-            if(out[at]===or&&out[at+1]===og&&out[at+2]===ob&&out[at+3]===oa)continue;
-            out[at]=or;out[at+1]=og;out[at+2]=ob;out[at+3]=oa;
-          }
-          if(first===end)first=x;
-          last=x;
+        if(isOil){
+          if(this.oilRow(page,words,paper,dab,start,end,index,y))this.dirty.add(key);
+          start=end;continue;
         }
-        if(first!==end){
-          expand(page,first,y);expand(page,last,y);this.dirty.add(key);
-        }
+        if(this.blendRow(page,words,paper,dab,start,end,index,y,sx,row,rowBase))
+          this.dirty.add(key);
         start=end;
       }
     }
@@ -513,8 +703,23 @@ export class WetRaster {
     clearDamage(page);
     return {area:frame,pixels};
   }
-  patches(){
-    const result=Array.from(this.dirty,key=>this.snapshot(this.pages.get(key)!));
+  patches(borrow?:(area:Area)=>Uint8ClampedArray|undefined){
+    const result=Array.from(this.dirty,key=>{
+      const page=this.pages.get(key)!;
+      if(!borrow)return this.snapshot(page);
+      // A synchronous live owner can draw the page directly. Keep the
+      // damage rectangle even when the payload is the full shared page.
+      const changed=damage(page);
+      if(page.pool){
+        const prior=borrow(page.area);
+        // A rim may first appear partway through a stroke. Never paint
+        // this display-only pass back into the raw pigment.
+        const view=prior&&prior!==page.out?prior:page.out.slice();
+        return {...this.snapshot(page,view),damage:changed};
+      }
+      this.includeDamage(page);page.sent=true;clearDamage(page);
+      return {area:page.area,pixels:page.out,damage:changed};
+    });
     this.dirty.clear();
     return result;
   }

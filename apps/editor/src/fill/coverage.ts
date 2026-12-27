@@ -79,16 +79,16 @@ function edges(index:LineIndex,a:Runs,s:FillSettings,shape:boolean,selected:Set<
 export function coverage(index:LineIndex,choice:{selected:Set<Region>;partial:Runs|undefined;shape?:boolean},s:FillSettings,
  selection:MaskData|null,target:Uint8Array|null){
  const under=s.underpaint&&!choice.shape&&!s.edge;
- // If every region is selected, assigning the wall pixels to their
- // nearest region cannot change the result. The all-wall case has no
- // seed and must stay empty. Apply destination and selection tests below.
- const all=under&&!choice.partial&&choice.selected.size>0&&index.regions.length>0&&
+ // When every island is selected, the ownership wave can only assign
+ // walls (including delayed centre lines) to a selected island. Encode
+ // that union directly, before applying selection/colour restrictions.
+ const all=under&&!choice.partial&&choice.selected.size>0&&choice.selected.size===index.regions.length&&
   index.regions.every(region=>choice.selected.has(region));
  let a:Runs=all?Uint32Array.of(0,0,index.width,index.height,255):choice.partial??rectangles(choice.selected);
- if(!all){
-  if(under)a=index.underpaint(choice.selected,a);
-  if(s.edge||s.antialias)a=edges(index,a,s,!!choice.shape,choice.selected);
- }
+ if(under&&!all)a=index.underpaint(choice.selected,a);
+ // A solid sheet has no interior edge to smooth. Keeping the one rectangle
+ // also allows the paint stage to recognize fully covered child tiles.
+ if(!all&&(s.edge||s.antialias))a=edges(index,a,s,!!choice.shape,choice.selected);
  if(!selection&&(!s.condition||s.condition==='all'))return a;
  const rgb=colorChannels(s.matchColor??s.color),out:number[]=[],row=new Uint8Array(index.width);
  for(let i=0;i<a.length;i+=5){

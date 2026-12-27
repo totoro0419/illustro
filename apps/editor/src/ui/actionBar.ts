@@ -1,3 +1,4 @@
+import {liveText} from './liveText';
 import {installSecondaryPages} from './progressive';
 import {installAdaptive} from './adaptive';
 import {bindChoices,quickButton,quickPicker} from './quickPicker';
@@ -42,16 +43,16 @@ export function installActionBar(shell:ShellControl,api:{
   if(step!==lastStep){
     window.clearTimeout(timeout);lastStep=step;
     if(step)timeout=window.setTimeout(()=>{
-      state.textContent=step+'・時間がかかっています';
+      liveText(state,step+'・時間がかかっています');
       state.title=state.textContent;
     },12000);
-    state.textContent=step;
+    liveText(state,step);
   }
   const compact=failed?'未保存・再試行':save.textContent?.replace('アプリ内に保存済み','端末内保存済').replace('アプリ内に保存中','保存中');
-  if(!step&&state.textContent!==compact)state.textContent=compact??'';
+  if(!step)liveText(state,compact??'');
   if(state.title!==state.textContent)state.title=state.textContent??'';
  };
- new MutationObserver(mirror).observe(save,{childList:true,attributes:true,attributeFilter:['data-saving','data-step']});mirror();
+ new MutationObserver(mirror).observe(save,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['data-saving','data-step']});mirror();
  el('fileActionsOpen').append(state);
  const fileCommand=(label:string,glyph:IconName,id:string)=>button(label,glyph,()=>{
    el('fileActions').hidePopover();
@@ -97,7 +98,7 @@ export function installActionBar(shell:ShellControl,api:{
  target.id='studioLayerTarget';
  const preview=document.createElement('canvas');
  preview.width=preview.height=96;preview.id='studioLayerThumb';
- preview.setAttribute('aria-hidden','true');preview.hidden=true;
+ preview.setAttribute('aria-hidden','true');preview.dataset.empty='';
  target.prepend(preview);
  // Keep the existing popover anchor and the live zoom badge used by main.ts.
  const zoom=el('viewActionsOpen');zoom.innerHTML='<span id="studioZoom"><span>100%</span></span>';
@@ -181,13 +182,21 @@ export function installActionBar(shell:ShellControl,api:{
  const sectionWatcher=new MutationObserver(namePanel);
  sectionWatcher.observe(toolPage,{attributes:true,attributeFilter:['data-active-tool-panel']});
  sectionWatcher.observe(dock,{attributes:true,attributeFilter:['data-panel']});namePanel();
- const syncDockWidth=()=>{
+ const syncDockWidth=(measured?:number)=>{
    if(!dock.classList.contains('open'))return;
-   const w=parseFloat(dock.style.getPropertyValue('--detail-dock-width'))||dock.getBoundingClientRect().width;
-   if(w>=220)document.body.style.setProperty('--studio-dock-width',w+'px');
+   const w=parseFloat(dock.style.getPropertyValue('--detail-dock-width'))||(measured??dock.getBoundingClientRect().width);
+   if(w>=220&&document.body.style.getPropertyValue('--studio-dock-width')!==w+'px')
+     document.body.style.setProperty('--studio-dock-width',w+'px');
  };
- new ResizeObserver(syncDockWidth).observe(dock);
- new MutationObserver(syncDockWidth).observe(dock,{attributes:true,attributeFilter:['class']});
+ // Use the browser's post-layout measurement on resizes. Dragging a
+ // sheet or switching its heading can change classes without changing width.
+ new ResizeObserver(entries=>syncDockWidth(entries[0]?.borderBoxSize?.[0]?.inlineSize)).observe(dock,{box:'border-box'});
+ const dockState=()=>Number(dock.classList.contains('open'))+2*Number(dock.classList.contains('with-workspace-details'));
+ let widthState=dockState();
+ new MutationObserver(()=>{
+   const next=dockState();
+   if(widthState!==next){widthState=next;syncDockWidth();}
+ }).observe(dock,{attributes:true,attributeFilter:['class']});
  syncDockWidth();
  const controls=document.querySelector<HTMLElement>('.drawing-controls')!;
  const brush=button('ブラシ','brush',()=>{});brush.id='studioBrush';
@@ -355,9 +364,9 @@ export function installActionBar(shell:ShellControl,api:{
    }
    previous=key;
    const tool=['move','transform'].includes(s.tool)?'adjust':['text','vector','gradient'].includes(s.tool)?'shapes':s.tool;
-   if(title.textContent!==s.name)title.textContent=s.name;
+   liveText(title,s.name);
    const layerName=target.querySelector('span')!;
-   if(layerName.textContent!==s.target)layerName.textContent=s.target;
+   liveText(layerName,s.target);
    target.title=target.ariaLabel='描画先を変更　'+(s.parent?s.parent+' / ':'')+s.target;
    const source=[s.ready,s.tool,s.brush].join('/');
    if(source!==drawingSource){
@@ -365,7 +374,7 @@ export function installActionBar(shell:ShellControl,api:{
      for(const id of ['size','brushOpacity'])el(id).dispatchEvent(new Event('studio-reset-values'));
    }
    const brushName=brush.querySelector('span')!;
-   if(brushName.textContent!==s.brush)brushName.textContent=s.brush;
+   liveText(brushName,s.brush);
    pick.disabled=effects.disabled=!s.ready;
    effects.ariaPressed=String(s.tool==='adjust');
    const transforming=s.tool==='move'||s.tool==='transform';

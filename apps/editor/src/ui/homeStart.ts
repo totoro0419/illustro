@@ -69,7 +69,7 @@ export const homeStart=`<section class="ih-screen ih-home" data-ih-screen="home"
           ${title}<small>${width} × ${height} px</small>
         </button>`).join('')}
       </div>
-      <p id="ihHomeSaveState" class="ih-save-status" role="status" hidden></p>
+      <p id="ihHomeSaveState" class="ih-save-status" role="status"></p>
     </div>
     <div class="ih-onboarding">
       <button type="button" id="ihFeatureVisual" aria-labelledby="ihFeatureTitle">${diagram}</button>

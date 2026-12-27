@@ -1,3 +1,4 @@
+import {broad,prepareBroad} from './broad';
 import {expect,it} from 'vitest';
 import {WetDiffusion} from './diffusion';
 import {wetPresets} from './presets';
@@ -102,6 +103,20 @@ it('slides cached pigment in both directions as a clipped window changes its str
     for(let j=y;j<y+146;j++){
       const cached=fast.line(j),row=scan.line(j);
       expect(cached.subarray(fast.offset,fast.offset+680).every((v,i)=>v===row[i])).toBe(true);
+    }
+  }
+});
+
+it('matches every wide filter sample as the source ring wraps and the pressure changes',async()=>{
+  await prepareBroad();
+  expect(broad).toBeDefined();
+  const src=fixture(376,341,(x,y)=>[x%256,(x*5+y)%256,y%256,x%3?(y*7)%256:0]);
+  const wide=new WetDiffusion(()=>src,src.area),plain=new WetDiffusion(()=>src);
+  for(const [x,y,w,h,r] of [[2,3,254,320,120],[48,50,261,220,34],[120,5,256,336,1]] as const){
+    for(const filter of [wide,plain])filter.begin(x,x+w,y,y+h,r,0,0,src.area,src.area);
+    for(let j=y;j<y+h;j++){
+      const fast=wide.line(j),expected=plain.line(j);
+      expect(fast.subarray(0,w*4).every((value,i)=>value===expected[i])).toBe(true);
     }
   }
 });

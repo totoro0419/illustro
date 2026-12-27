@@ -1,4 +1,4 @@
-import type {CoreDocument} from '@illustro/core';
+import type {CoreDocument,LayerId} from '@illustro/core';
 import {TILE} from '@illustro/brush-rt';
 import {orderedReads,readGpuTiles,type TileReadRequest} from '../gpuReadback';
 import {validateRasterWorkerTiles,type RasterWorkerTile} from './tileStroke';
@@ -112,12 +112,15 @@ async function captureTiles(
  }
  const reusable=new Map(reusableTiles.map(tile=>[tile.key,tile]));
  if(!valid())throw new Error('選択描画中に作品が切り替わりました。');
+ // The remote drain returns the authoritative inventory after all queued
+ // paint and picture acknowledgements. A second inspect duplicates that
+ // full list; a forced extra frame is not needed for immutable layer reads.
  if(renderer.remote)await renderer.drain(false);
- else await renderer.drain();
- if(!valid())throw new Error('選択描画中に作品が切り替わりました。');
- // The remote drain returned stats(true), including the fresh inventory
- // after the last stroke. Local implementations require an explicit inspect.
- if(!renderer.remote)await renderer.inspect();
+ else{
+  await renderer.drain();
+  if(!valid())throw new Error('選択描画中に作品が切り替わりました。');
+  await renderer.inspect();
+ }
  if(!valid())throw new Error('選択描画中に作品が切り替わりました。');
  const backend=renderer.backend;
  if(!backend?.tiles||typeof backend.readTiles!=='function')
@@ -191,6 +194,48 @@ async function captureTiles(
   const tile=captured.get(item.key);
   return tile?[tile]:[];
  });
+}
+
+/** Materialized RGBA layers can supply the exact crop without 16-tile
+ * GPU batches. Never read through pending strokes or special projections.
+ * The output is private, so the clipboard worker may take its buffer. */
+export async function resolvedLayerRegion(
+ doc:CoreDocument,id:LayerId,area:TileCaptureArea,valid:()=>boolean
+):Promise<Uint8ClampedArray|null>{
+ const layer=doc.root.getLayer(id);
+ if(TILE!==128||layer.baseColor||layer.editable||layer.deformation||layer.imageLink||layer.lineRegions||layer.blend)return null;
+ const tile=doc.resolvedRasterReader(id);
+ if(!tile)return null;
+ const {x,y,width,height}=area;
+ if(![x,y,width,height].every(Number.isSafeInteger)||x<0||y<0||width<1||height<1||
+    x+width>doc.root.width||y+height>doc.root.height)
+  throw Error('読み取る画像の範囲が正しくありません。');
+ if(!valid())throw Error('コピー中に作品が変更されました。');
+ const words=new Uint32Array(width*height);
+ let slice=performance.now();
+ for(let v=Math.floor(y/TILE);v*TILE<y+height;v++){
+  const top=Math.max(y,v*TILE),bottom=Math.min(y+height,(v+1)*TILE);
+  for(let u=Math.floor(x/TILE);u*TILE<x+width;u++){
+   const src=tile(u,v);
+   if(src===0)continue;
+   const left=Math.max(x,u*TILE),length=Math.min(x+width,(u+1)*TILE)-left;
+   for(let row=top;row<bottom;row++){
+    const dest=(row-y)*width+left-x;
+    if(typeof src==='number')words.fill(src,dest,dest+length);
+    else{
+     const first=(row-v*TILE)*TILE+left-u*TILE;
+     words.set(src.subarray(first,first+length),dest);
+    }
+   }
+  }
+  if(bottom<y+height&&performance.now()-slice>=5){
+   await new Promise<void>(resolve=>setTimeout(resolve,0));
+   if(!valid())throw Error('コピー中に作品が変更されました。');
+   slice=performance.now();
+  }
+ }
+ if(!valid())throw Error('コピー中に作品が変更されました。');
+ return new Uint8ClampedArray(words.buffer);
 }
 
 /** Read a small clipboard rectangle directly from occupied GPU tiles.

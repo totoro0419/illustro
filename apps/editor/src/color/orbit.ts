@@ -28,13 +28,23 @@ export function installOrbitPicker(root:HTMLElement,options:{
  const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
  void reduceMotion; // No inertial animation: color control tracks the input exactly.
  const radius=ORBIT_WHEEL;
- function quad(ctx:CanvasRenderingContext2D,a:number,b:number,r0x:number,r0y:number,r1x:number,r1y:number,shift=0){
-  ctx.beginPath();
-  ctx.moveTo(radius.cx+r0x*Math.cos(a),radius.cy+r0y*Math.sin(a)+shift);
-  ctx.lineTo(radius.cx+r0x*Math.cos(b),radius.cy+r0y*Math.sin(b)+shift);
-  ctx.lineTo(radius.cx+r1x*Math.cos(b),radius.cy+r1y*Math.sin(b)+shift);
-  ctx.lineTo(radius.cx+r1x*Math.cos(a),radius.cy+r1y*Math.sin(a)+shift);
-  ctx.closePath();
+ // The tilted wheel changes colour, never its path geometry. Keep the
+ // paths in wheel coordinates so the same segments also work after resize.
+ let slices:{path:Path2D;offset:number;side:boolean}[]|undefined;
+ let painted=NaN;
+ function wheelSlices(){
+  const result=[],n=240,step=2*Math.PI/n;
+  for(const side of [true,false])for(let i=0;i<(side?n/2:n);i++){
+   const a=i*step,b=(i+1)*step+(side?.008:.004),path=new Path2D();
+   const x=side?radius.outerX:radius.innerX,y=side?radius.outerY:radius.innerY,shift=side?radius.depth:0;
+   path.moveTo(radius.cx+radius.outerX*Math.cos(a),radius.cy+radius.outerY*Math.sin(a));
+   path.lineTo(radius.cx+radius.outerX*Math.cos(b),radius.cy+radius.outerY*Math.sin(b));
+   path.lineTo(radius.cx+x*Math.cos(b),radius.cy+y*Math.sin(b)+shift);
+   path.lineTo(radius.cx+x*Math.cos(a),radius.cy+y*Math.sin(a)+shift);
+   path.closePath();
+   result.push({path,offset:(a-Math.PI/2)*180/Math.PI,side});
+  }
+  return result;
  }
  function render(){
   frame=0;
@@ -42,6 +52,7 @@ export function installOrbitPicker(root:HTMLElement,options:{
   const bound=wheel.getBoundingClientRect();
   if(bound.width<5)return;
   const dpr=Math.min(window.devicePixelRatio||1,2.5),w=Math.max(1,Math.round(bound.width*dpr)),h=Math.max(1,Math.round(bound.height*dpr));
+  if(painted===hue&&wheel.width===w&&wheel.height===h&&front.width===w&&front.height===h)return;
   if(wheel.width!==w||wheel.height!==h){wheel.width=w;wheel.height=h;}
   const ctx=wheel.getContext('2d',{alpha:true});if(!ctx)return;
   ctx.setTransform(w/radius.width,0,0,h/radius.height,0,0);ctx.clearRect(0,0,radius.width,radius.height);
@@ -51,27 +62,10 @@ export function installOrbitPicker(root:HTMLElement,options:{
   // The cast shadow is ring-shaped. Never fill the hole with a flat gray disk:
   // the SV diamond must remain visibly joined through the transparent opening.
   ctx.fillStyle='rgba(44,57,76,.13)';ctx.fill('evenodd');
-  const n=240,step=2*Math.PI/n;
-  for(let i=0;i<n/2;i++){
-   const a=i*step,b=(i+1)*step+.008;
-   const sectionHue=(hue+(a-Math.PI/2)*180/Math.PI+720)%360;
-   const c=hsvToRgb(sectionHue,.82,.53);
-   ctx.fillStyle=hex(c);
-   ctx.beginPath();
-   ctx.moveTo(radius.cx+radius.outerX*Math.cos(a),radius.cy+radius.outerY*Math.sin(a));
-   ctx.lineTo(radius.cx+radius.outerX*Math.cos(b),radius.cy+radius.outerY*Math.sin(b));
-   ctx.lineTo(radius.cx+radius.outerX*Math.cos(b),radius.cy+radius.outerY*Math.sin(b)+radius.depth);
-   ctx.lineTo(radius.cx+radius.outerX*Math.cos(a),radius.cy+radius.outerY*Math.sin(a)+radius.depth);
-   ctx.closePath();ctx.fill();
-  }
-  // Hue varies around the actual ellipse, rather than stretching a 2D conic
-  // gradient into an oval. The ring remains hollow.
-  for(let i=0;i<n;i++){
-   const a=i*step,b=(i+1)*step+.004;
-   const sectionHue=(hue+(a-Math.PI/2)*180/Math.PI+720)%360;
-   ctx.fillStyle=hex(hsvToRgb(sectionHue,1,1));
-   quad(ctx,a,b,radius.outerX,radius.outerY,radius.innerX,radius.innerY);
-   ctx.fill();
+  for(const {path,offset,side} of slices??=wheelSlices()){
+   const section=(hue+offset+720)%360;
+   ctx.fillStyle=hex(hsvToRgb(section,side?.82:1,side?.53:1));
+   ctx.fill(path);
   }
   ctx.save();ctx.beginPath();
   ctx.ellipse(radius.cx,radius.cy,radius.outerX,radius.outerY,0,0,Math.PI*2);
@@ -98,6 +92,7 @@ export function installOrbitPicker(root:HTMLElement,options:{
   fctx.setTransform(1,0,0,1,0,0);fctx.clearRect(0,0,w,h);
   const split=Math.round(radius.cy*h/radius.height);
   fctx.drawImage(wheel,0,split,w,h-split,0,split,w,h-split);
+  painted=hue;
  }
  const request=()=>{if(!frame)frame=requestAnimationFrame(render);};
  // Coordinate helpers always use painted geometry, not the canvas's rectangular box.
@@ -111,8 +106,7 @@ export function installOrbitPicker(root:HTMLElement,options:{
   const dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2;
   return {s:.5+(dx+dy)/(Math.SQRT2*side),v:1-(.5+(-dx+dy)/(Math.SQRT2*side))};
  };
- const ellipseAngle=(e:PointerEvent)=>{
-  const {x,y}=wheelPoint(e);
+ const ellipseAngle=(x:number,y:number)=>{
   // Normalize the ellipse before measuring angles so a dragged finger follows
   // the physical 3D wheel rather than an unrelated horizontal slider.
   return Math.atan2((y-radius.cy)/radius.outerY,(x-radius.cx)/radius.outerX);
@@ -124,7 +118,7 @@ export function installOrbitPicker(root:HTMLElement,options:{
   plane.style.setProperty('--pure',hex(hsvToRgb(hue,1,1)));
   wheel.setAttribute('aria-valuenow',String(Math.round(hue)%360));
   wheel.setAttribute('aria-valuetext',uiLocale()==='en-US'?'Hue '+Math.round(hue)+' degrees':'色相 '+Math.round(hue)+'度');
-  request();
+  if(painted!==hue)request();
  }
  function previewHue(next:number){
   const sv=options.getSv();
@@ -156,7 +150,7 @@ export function installOrbitPicker(root:HTMLElement,options:{
   // Capture the initial operation until release, including crossovers.
   // Empty space remains available for workspace scrolling.
   const mode=ringRegion??'sv';
-  const angle=ringRegion!==null?ellipseAngle(e):0;
+  const angle=ringRegion!==null?ellipseAngle(x,y):0;
   drag={id:e.pointerId,part:ringRegion!==null?'wheel':'plane',mode,
    startX:e.clientX,startY:e.clientY,startHue:options.getHue(),lastAngle:angle,
    angleTravel:0,traceCount:0,wasOnRing:true,arcOffset:0,arcSwitchTravel:0,
@@ -180,7 +174,7 @@ export function installOrbitPicker(root:HTMLElement,options:{
   // Ignore the singularity very close to the ellipse center: one stray
   // sample there must not spin the wheel by 180 degrees.
   const position=wheelPoint(e);
-  const angle=ellipseAngle(e);
+  const angle=ellipseAngle(position.x,position.y);
   const distance=Math.hypot((position.x-radius.cx)/radius.outerX,(position.y-radius.cy)/radius.outerY);
   if(distance>=.25){
    if(drag.wasOnRing){

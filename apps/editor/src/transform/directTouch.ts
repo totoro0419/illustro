@@ -6,6 +6,7 @@ export function directTouch(initial:Transform,corners:readonly Point[],zoom:numb
   resize:(i:number,p:Point)=>Transform,adjust:(t:Transform,kind:'move'|'pair'|'resize'|'rotate',finish:boolean)=>Transform,
   draw:(t:Transform,finish:boolean)=>readonly Point[]){
   const contacts=new Map<number,Point>(),starts=new Map<number,Point>();
+  let pending=false;
   let base=initial,last=initial,handle=-1,moved=false,multi=false;
   const rebase=()=>{
     base=last;starts.clear();
@@ -30,16 +31,27 @@ export function directTouch(initial:Transform,corners:readonly Point[],zoom:numb
         if(d<nearest){nearest=d;handle=i;}
       });
       if(!hit&&handle<0)return false;
-    }else{multi=true;handle=-1;}
+    }else{flush();multi=true;handle=-1;}
     contacts.set(id,p);rebase();return true;
   }
   let kind:'move'|'pair'|'resize'|'rotate'='move',raw=initial;
-  function move(id:number,p:Point){
+  function track(id:number,p:Point){
     const origin=starts.get(id);
     if(!origin)return;
     contacts.set(id,p);
     if(!moved&&Math.hypot(p.x-origin.x,p.y-origin.y)*zoom<=(multi?10:3))return;
-    moved=true;
+    moved=true;pending=true;
+    return true;
+  }
+  // Track every contact for tap detection. Only derive and publish the
+  // latest pose once per frame, or immediately before rebasing a pair.
+  function move(id:number,p:Point){
+    track(id,p);
+    return flush();
+  }
+  function flush(){
+    if(!pending)return;
+    pending=false;
     const [a,b]=Array.from(starts.values()),[c,d]=Array.from(contacts.values());
     if(!a||!c)return;
     if(b&&d){
@@ -60,7 +72,10 @@ export function directTouch(initial:Transform,corners:readonly Point[],zoom:numb
     last=adjust(raw,kind,false);return draw(last,false);
   }
   function end(id:number,cancel:boolean){
-    if(!contacts.delete(id))return;
+    if(!contacts.has(id))return;
+    if(cancel)pending=false;
+    else flush();
+    contacts.delete(id);
     if(cancel)contacts.clear();
     if(contacts.size){rebase();return;}
     const commit=moved&&!cancel;
@@ -68,5 +83,9 @@ export function directTouch(initial:Transform,corners:readonly Point[],zoom:numb
     if(commit)draw(adjust(raw,kind,true),true);
     else if(cancel)draw(initial,false);
   }
-  return {begin,move,end,has:(id:number)=>contacts.has(id),active:()=>!!contacts.size};
+  function cancelAll(){
+    const id=contacts.keys().next().value;
+    if(id!==undefined)end(id,true);
+  }
+  return {begin,move,track,flush,end,cancelAll,has:(id:number)=>contacts.has(id),active:()=>!!contacts.size};
 }

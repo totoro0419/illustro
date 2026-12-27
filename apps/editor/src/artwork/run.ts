@@ -10,7 +10,8 @@ import {artworkQueuePosition,artworkWorkerFallbackAllowed,type ArtworkPriority} 
 // causes repeated startup and can overload the browser during rapid edits.
 type ArtworkPixels=Uint8ClampedArray<ArrayBuffer>;
 type ArtworkTask={job:ArtworkWorkerJob;resolve:(pixels:ArtworkPixels)=>void;reject:(error:Error)=>void;signal?:AbortSignal;abortHandler?:()=>void;priority:ArtworkPriority};
-type WorkerSlot={worker:Worker;active:ArtworkTask|null};
+type WorkerSlot={worker:Worker;active:ArtworkTask|null;projection?:{id:number;mask:WeakRef<object>;size:string}};
+let nextProjection=0;
 const MAX_WORKERS=2;
 const pending:ArtworkTask[]=[];
 const slots:WorkerSlot[]=[];
@@ -77,7 +78,29 @@ function pumpArtwork(){
     }
     const task=pending.shift()!;
     slot.active=task;
-    try{slot.worker.postMessage(task.job);}
+    try{
+      const job=task.job,mask=job.mask;
+      // One immutable, bounded preview projection per Worker. Full artwork
+      // keeps its original input and cannot depend on an evictable preview.
+      const usesMask=job.previewMask||job.content.kind==='gradient'&&job.content.follow==='mask';
+      if(task.priority==='preview'&&usesMask&&mask?.enabled&&mask.shape==='pixels'&&typeof WeakRef!=='undefined'&&
+        Object.isFrozen(mask)&&Object.isFrozen(mask.tiles)&&job.outputWidth*job.outputHeight<=1024*1024){
+        const size=[job.width,job.height,job.outputWidth,job.outputHeight].join('/');
+        const prior=slot.projection;
+        if(prior?.size===size&&prior.mask.deref()===mask){
+          slot.worker.postMessage({...job,mask:null,projectionId:prior.id});
+        }else{
+          const id=++nextProjection;
+          slot.worker.postMessage({...job,projectionId:id});
+          slot.projection={id,mask:new WeakRef(mask),size};
+        }
+      }else{
+        delete slot.projection;
+        // Thumbnail coverage is applied once on the host after both
+        // comparison halves are rendered. Avoid cloning unused tile data.
+        slot.worker.postMessage(mask&&!usesMask?{...job,mask:null}:job);
+      }
+    }
     catch(error){slot.active=null;finishTask(task,undefined,asError(error));}
   }
 }

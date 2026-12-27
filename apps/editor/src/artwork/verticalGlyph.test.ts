@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {verticalGlyphAdjustment} from './verticalGlyph';
+import {verticalGlyphAdjustment,verticalTextUnits} from './verticalGlyph';
 
 describe('C10-010 vertical Japanese typesetting fallback',()=>{
  it('moves Japanese punctuation towards the upper-right of the cell',()=>{
@@ -22,4 +22,11 @@ describe('C10-010 vertical Japanese typesetting fallback',()=>{
      expect(verticalGlyphAdjustment(char,30).rotate).toBe(true);
    }
  });
+});
+
+it('keeps UTF-16 boundaries between digits with many separately styled ranges',()=>{
+  const text='😀12文34'+'あ'.repeat(80);
+  const boundaries=[3,...Array.from({length:40},(_,i)=>7+2*i)];
+  expect(verticalTextUnits(text,true,boundaries).slice(0,5)).toEqual(['😀','1','2','文','34']);
+  expect(verticalTextUnits(text,false,boundaries)).toEqual(Array.from(text));
 });

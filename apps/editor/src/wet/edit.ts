@@ -86,6 +86,14 @@ export function movePatchCoverage(mask:MaskData,area:Area,offset:{x:number;y:num
   return alpha;
 }
 type WetTile={key:string;pixels:Uint8Array};
+// Empty siblings are immutable, including the padding on a canvas edge.
+// Core still receives every child. Undo and the renderer can share one zero tile.
+export function wetClearTiles(area:Area,pixels:Uint8Array){
+  const tiles=[];
+  for(let y=0;y<area.height;y+=TILE)for(let x=0;x<area.width;x+=TILE)
+    tiles.push({key:((area.x+x)/TILE)+','+((area.y+y)/TILE),pixels,solid:0});
+  return tiles;
+}
 export function wetPatchTiles(area:Area,pixels:Uint8ClampedArray,previous?:readonly WetTile[]){
   const words=previous?new Uint32Array(pixels.buffer,pixels.byteOffset,pixels.length/4):null;
   const blocks:string[]=[],tiles:{key:string;pixels:Uint8Array}[]=[];

@@ -180,16 +180,29 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
         overflowWarning.textContent='⚠ 文字枠に入りきらない文章があります。枠を広げるか文字サイズを下げてください。元の文章は保存されています。';
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
   }
+  // Retain only the latest requested text while a font or preview is
+  // being prepared. A reset or an explicit outline preview supersedes it.
+  let waiting=0,rendering=false;
+  async function paintLatest(){
+    if(rendering)return;
+    rendering=true;
+    try{
+      while(waiting&&waiting===previewRequest){
+        waiting=0;
+        await refresh();
+      }
+    }finally{rendering=false;}
+  }
   // Group rapid keystrokes into one preview per animation frame.
   function schedulePreview(){
     syncPartial();
-    previewRequest++;
+    waiting=++previewRequest;
     if(previewScheduled)return;
     previewScheduled=true;
     requestAnimationFrame(()=>{
       previewScheduled=false;
       if(!composing)syncSpecimens();
-      void refresh();
+      void paintLatest();
     });
   }
   async function inspectFont(){

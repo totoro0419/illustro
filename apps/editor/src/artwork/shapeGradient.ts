@@ -464,7 +464,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   let editedOpacity:number|undefined,originalStrokeLayer:string|undefined,presetName:string|undefined;
   let draftDrawing:NonNullable<ReturnType<ArtworkActions['context']>>['drawing']|undefined;
   let draftMask:LayerMask|null=null,editingMask:LayerMask|null=null,savedBoundary:EditablePath|undefined;
-  const getMask=()=>shapeGradientPreviewMask(editing,api.context()?.selected,editingMask,draftMask);
+  const getMask=()=>shapeGradientPreviewMask(editing,editing?api.context()?.selected:undefined,editingMask,draftMask);
   const closedPaths=()=>api.context()?.paths.filter(item=>item.content.kind==='path'&&
     (item.content.closed||item.content.shape==='rectangle'||item.content.shape==='ellipse'))??[];
   function loadBoundaries(){
@@ -528,7 +528,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       if(api.context()?.drawing!==draftDrawing)throw Error('作品を開き直したため、「新しく作る」か「選んだレイヤーを編集」を選んでください。');
       if(editing&&editing!==api.context()?.selected.id)throw Error('編集対象のレイヤーが変わりました。');
       const content=data();
-      previewAbort?.abort();
+      cancelThumbnail();
       // Freeze the handle position before the asynchronous save. A second
       // pointer move must not change the preview while older data is saved.
       stopHandles();
@@ -548,7 +548,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   },status,()=>discardShape(),()=> (type.value==='gradient'?'グラデーション':'図形')+(editing?'の更新':'の追加'),()=>{panel.open=true;controls.scrollIntoView({block:'nearest'});});
   function discardShape(){
       draft.cancel();stopHandles();
-      ++previewId;editing=undefined;editingMask=null;points=[];draftDrawing=undefined;draftMask=null;
+      cancelThumbnail();editing=undefined;editingMask=null;points=[];draftDrawing=undefined;draftMask=null;
       preview.hidden=true;panel.open=false;status.textContent='変更を取り消しました。';
   }
   function stopHandles(){
@@ -794,11 +794,14 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
       stops.push({at:.5,color:'#ffffff',opacity:1,midpoint:.5});redrawStops();void refresh();
     },status));
   }
+  function cancelThumbnail(){
+    ++previewId;previewPending=false;previewAbort?.abort();
+  }
   async function refresh(){
     ++previewId;
-    previewAbort?.abort();
-    // Coalesce rapid edits: cancel stale work so a full-size save is not
-    // blocked behind a slow thumbnail on a 4000px canvas.
+    // Keep one active thumbnail and one pending request. Aborting each
+    // slider step would terminate the Worker and recompile its module.
+    // Explicit save and panel close still cancel the active thumbnail.
     if(previewRunning){previewPending=true;return;}
     previewRunning=true;
     do{
@@ -815,6 +818,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
           compare==='follow'?null:runArtwork({...size,content:data(false)},{signal:abort.signal,priority:'preview'}),
           compare==='normal'?null:runArtwork({...size,content:data(true)},{signal:abort.signal,priority:'preview'})
         ]);
+        if(id!==previewId)continue;
         const pixels=base??followed!;
         // Combine unmasked comparison halves first; then apply the same
         // area-averaged selection mask exactly once to either artwork kind.
@@ -948,7 +952,7 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
   stopsArea.addEventListener('change',()=>draft.mark());
 
   panel.ontoggle=()=>{
-    if(!panel.open){stopHandles();++previewId;previewAbort?.abort();}
+    if(!panel.open){stopHandles();cancelThumbnail();}
     else if(api.context()&&(!points.length||draftDrawing!==api.context()?.drawing))reset();
   };
   updateFields();

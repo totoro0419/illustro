@@ -1,6 +1,6 @@
 export type HistoryDirection='undo'|'redo';
 type Request=Readonly<{direction:HistoryDirection;sequence:number;at:number}>;
-type Ports={recover?:(error:Error)=>Promise<void>;admit?:(direction:HistoryDirection)=>void;prepare:()=>Promise<void>;apply:(directions:readonly HistoryDirection[])=>Promise<void>;state:()=>void;failed:(message:string,unprocessed:number)=>void};
+type Ports={recover?:(error:Error)=>Promise<void>;admit?:(direction:HistoryDirection)=>void;prepare:()=>Promise<void>;apply:(directions:readonly HistoryDirection[],includePending:()=>readonly HistoryDirection[])=>Promise<void>;state:()=>void;failed:(message:string,unprocessed:number)=>void};
 
 /** A bounded command queue. Every accepted command keeps its order; only derived
  * presentation is batched. No debounce timer, repeat suppression or dropped clicks. */
@@ -26,8 +26,18 @@ export class HistoryNavigation{
       while(this.requests.length){
         // Admission already bounds this batch. A fixed 32-command slice forced
         // repeated dirty reconstruction/presentation for an already queued burst.
-        this.active=this.requests.splice(0);const start=performance.now();await this.ports.apply(this.active.map(r=>r.direction));this.batches++;
-        const end=performance.now();for(const r of this.active){this.finished=r.sequence;if(this.measure)this.traces.push({sequence:r.sequence,direction:r.direction,queueMs:start-r.at,completeMs:end-r.at});}
+        const active=this.requests.splice(0);this.active=active;
+        const start=performance.now();
+        await this.ports.apply(active.map(r=>r.direction),()=>{
+          // Only an authoritative read of the current Core head can fold
+          // in later admissions. Never skip their barriers or bookkeeping.
+          if(!this.requests.length)return [];
+          const added=this.requests.splice(0);
+          active.push(...added);
+          return added.map(r=>r.direction);
+        });
+        this.batches++;
+        const end=performance.now();for(const r of this.active){this.finished=r.sequence;if(this.measure)this.traces.push({sequence:r.sequence,direction:r.direction,queueMs:Math.max(0,start-r.at),completeMs:end-r.at});}
         if(this.traces.length>1200)this.traces.splice(0,this.traces.length-1200);this.active=[];
         this.waiters=this.waiters.filter(w=>{if(w.through>this.finished)return true;w.resolve();return false;});
         // The final state is published in finally after the input barrier

@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
-import {LineIndex} from './lineIndex';
+import {LineIndex,PATH_MARK} from './lineIndex';
 import {buildRegions,colorMask,fillMask,type FillSettings} from './pixels';
-import {coverage,expandMask,packMask} from './coverage';
+import {coverage,expandMask,packMask,rectangles} from './coverage';
 import {paintRuns} from './paintRuns';
 import {RunPreview} from './runPreview';
 import {ExactColorFillPreview} from './liveExactPreview';
@@ -176,4 +176,40 @@ it('sends only changed boundary blocks, including deleted ink and new centre mar
  const patched=joinSource(splitSource(current,W,H,dirty)!,W,H,base);
  expect(patched.every((v,i)=>v===current[i])).toBe(true);
  expect(recordBoundary(current.slice(),W,H,new Set([0,1]),current)).toEqual([]);
+});
+
+it('collapses complete underpaint coverage only after all islands are selected',()=>{
+ const data=scene(),index=new LineIndex(W,H);
+ for(let y=4;y<H-3;y++)data[(y*W+256)*4]=PATH_MARK;
+ index.update(data,15,0);
+ const selected=new Set(index.regions),s={...plain,closedOnly:false,underpaint:true};
+ const choice={selected,partial:undefined};
+ const explicit=expandMask(index.underpaint(selected,rectangles(selected)),W,H);
+ const all=coverage(index,choice,s,null,data);
+ expect(all).toEqual(Uint32Array.of(0,0,W,H,255));
+ expect(explicit.alpha.every(v=>v===255)).toBe(true);
+ const selection={width:W,height:H,alpha:Uint8Array.from(explicit.alpha,(_,i)=>i%256)};
+ const clipped=expandMask(coverage(index,choice,s,selection,data),W,H);
+ expect(clipped.alpha.every((v,i)=>v===selection.alpha[i])).toBe(true);
+ const partial=Uint32Array.of(8,8,1,1,255);
+ expect(coverage(index,{selected,partial,shape:true},s,null,data)).toEqual(partial);
+ selected.delete(index.at(10,10)!);
+ expect(expandMask(coverage(index,choice,s,null,data),W,H).alpha[10*W+10]).toBe(0);
+});
+
+it('projects the final display colour in one pass with both original opacity roundings',()=>{
+ const source=scene();
+ const ctx={source,target:source,width:W,height:H,selection:null,alphaLocked:false,asSelection:false,displayColor:true};
+ const preview=new RunPreview(ctx);
+ const raw=new RunPreview({...ctx,displayColor:false});
+ const spans=Uint32Array.of(0,0,111,H,255,112,3,42,98,128,242,18,3,11,1,250,20,256,41,37);
+ for(const erase of [false,true])for(const opacity of [0,.12,.495,1]){
+  const s={...plain,erase,opacity,color:'#144966'};
+  const expected=raw.render(s,new Set(),spans).pixels;
+  if(!erase)for(let i=0;i<expected.length;i+=4){
+   expected[i]=20;expected[i+1]=73;expected[i+2]=102;expected[i+3]=Math.round(expected[i+3]!*255/112);
+  }
+  const actual=preview.render(s,new Set(),spans).pixels;
+  expect(actual.every((v,i)=>v===expected[i])).toBe(true);
+ }
 });

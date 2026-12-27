@@ -2,6 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {CoreDocument} from './coreDocument';
 import {mergeCoreRecovery,type CoreRecoveryPacketV1} from './persistence';
 import type {LayerId} from './ids';
+declare function structuredClone<T>(value:T,options:{transfer:ArrayBuffer[]}):T;
 const bytes=(value=0)=>{const p=new Uint8Array(128*128*4);p.set([value,2,3,255]);return p;};
 const children=(x=0,y=0)=>Array.from({length:4},(_,i)=>({key:`${x*2+i%2},${y*2+Math.floor(i/2)}`,pixels:bytes(20+i)}));
 const ink=(doc:CoreDocument,id:LayerId,tiles:readonly number[])=>{
@@ -171,7 +172,7 @@ describe('packed edges and bounded navigation',()=>{
    const patch=d.rasterTransition(from,to,[],true)!;
    expect(patch.transient).toBe(true);
    expect(patch.tiles).toHaveLength(272);
-   const buffer=patch.tiles[0]!.pixels.buffer;
+   const buffer=patch.tiles[0]!.pixels.buffer as ArrayBuffer;
    const result=structuredClone(patch,{transfer:[buffer]});
    expect(buffer.byteLength).toBe(0);
    const last=result.tiles.find(t=>t.key==='16,15')!.pixels;
@@ -179,6 +180,21 @@ describe('packed edges and bounded navigation',()=>{
    expect(last[127*512+15]).toBe(0);
    expect(d.readPixel(id,width-1,height-1)).toEqual([...pixels.slice(-4)]);
    expect(d.rasterTransition(to,from,[],true)?.tiles.every(t=>t.solid===0)).toBe(true);
+   const spare=new Uint8Array(result.tiles.length*128*128*4).fill(232);
+   const merge=d.rasterTransitionSteps(from,to,[],true,()=>spare.buffer);
+   const original=d.baseRasterSteps(id,to);
+   expect(original.next().done).toBe(false);
+   let item=merge.next();
+   expect(item.done).toBe(false);
+   d.undo(); // The immutable read and the patch both started at 'to'.
+   while(!item.done)item=merge.next();
+   const projected=item.value!;
+   expect(projected.storage).toBe(spare.buffer);
+   expect(projected.tiles.find(t=>t.key==='16,15')!.pixels[127*512+15]).toBe(0);
+   let read=original.next();
+   while(!read.done)read=original.next();
+   expect(read.value.at(-4)).toBe(pixels.at(-4));
+   expect(d.readPixel(id,width-1,height-1)).toEqual([0,0,0,0]);
  });
  it('protects the replay index from callers and separates branches',()=>{
    const d=new CoreDocument({width:256,height:256}),id=d.defaultRasterLayerId;
@@ -206,4 +222,64 @@ it('reads the original edge tile after edits and offers an exact padded worker t
  for(let row=0;row<6;row++)expected.fill(145,row*512,row*512+12);
  expect(tile).toEqual(expected);
  expect(doc.readPixel(id,256,128)).toEqual([1,2,3,4]);
+});
+
+it('keeps right and bottom swatches compact after the recent history cache is gone',()=>{
+ const d=new CoreDocument({width:517,height:291}),id=d.defaultRasterLayerId,from=d.head;
+ const pixels=new Uint8Array(517*291*4),word=new Uint32Array(Uint8Array.of(22,33,44,255).buffer)[0]!;
+ new Uint32Array(pixels.buffer).fill(word);
+ const tx=d.begin('full sheet');tx.replaceLayerRaster(id,pixels);tx.commit();
+ const patch=d.rasterTransition(from,d.head,[],true)!;
+ expect(new Set(patch.tiles.map(t=>t.pixels.buffer)).size).toBe(4);
+ expect(patch.tiles.every(t=>(t.solid??t.clippedSolid)===word)).toBe(true);
+ const corner=patch.tiles.find(t=>t.key==='4,2')!;
+ expect(corner.clippedSolid).toBe(word);
+ expect(corner.pixels[(34*128+4)*4]).toBe(22);
+ expect(corner.pixels[(34*128+5)*4]).toBe(0);
+ expect(corner.pixels[(35*128)*4]).toBe(0);
+});
+
+describe('immutable layer plane for native transforms',()=>{
+ it('projects a partial edge and soft alpha from a frozen revision with one scratch buffer',()=>{
+  const width=577,height=533,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+  const pixels=new Uint8Array(width*height*4);
+  pixels.set([144,0,12,0],0);
+  pixels.set([144,3,2,127],(2*width+260)*4);
+  pixels.set([144,3,2,1],(512*width+5)*4);
+  pixels.set([244,4,22,13],(500*width+576)*4);
+  const tx=doc.begin('alpha');tx.replaceLayerRaster(id,pixels);tx.commit();
+  const layer=doc.resolvedPlane(id)!;
+  expect(layer.bounds).toEqual({x:5,y:2,width:572,height:511});
+  ink(doc,id,[0]);
+  expect(doc.resolvedPlane(id)).toBeUndefined();
+  const dest=new Uint8Array(pixels.length),scratch=new Uint8Array(256*256*4);
+  for(let i=0;i<layer.count;i++){
+    const {x,y,width:w,height:h}=layer.copy(i,scratch)!;
+    for(let j=0;j<h;j++)dest.set(scratch.subarray(j*1024,j*1024+w*4),((y+j)*width+x)*4);
+    scratch.fill(0);
+  }
+  expect(dest.every((v,i)=>v===pixels[i])).toBe(true);
+  doc.undo();
+  expect(doc.readPixel(id,576,500)).toEqual([244,4,22,13]);
+ });
+ it('separates flat, padded and unpainted blocks including invisible RGB',()=>{
+  const width=537,height=305,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+  const pixels=new Uint8Array(width*height*4);
+  for(const a of [0,1,255]){
+    for(let i=0;i<pixels.length;i+=4){pixels[i]=244;pixels[i+3]=a;}
+    const tx=doc.begin('flat');tx.replaceLayerRaster(id,pixels);tx.commit();
+    const plane=doc.resolvedPlane(id)!;
+    expect(plane.bounds).toEqual(a?{x:0,y:0,width,height}:null);
+    let area=0;
+    const scratch=new Uint8Array(256*256*4);
+    for(let i=0;i<plane.count;i++){
+      const rect=plane.copy(i,scratch,true);
+      if(!rect)continue;
+      const {width:w,height:h}=rect;
+      expect(scratch[((h-1)*256+w-1)*4+3]).toBe(a);
+      area+=w*h;
+    }
+    expect(area).toBe(a?width*height:0);
+  }
+ });
 });

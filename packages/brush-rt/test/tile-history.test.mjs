@@ -179,3 +179,15 @@ test('evicting a shared snapshot releases archive ownership only, then reloads c
  assert.equal(t.layer[t.l].pixels[0],61);
  assert.equal(h.metrics.coldTiles,1);
 });
+
+test('a parked flat-colour handle never becomes a writable history or paint destination',()=>{
+ const {b,tile,released}=harness();
+ const shared={swatch:{},pixels:new Uint8Array(4).fill(41)};
+ tile.l=0;tile.layer=[b.surface(),shared];
+ const target=spareLayer(b,tile);
+ assert.notEqual(target,shared);assert.equal(released.at(-1),shared);
+ tile.layer=[shared,null];tile.uncommittedOwner=4;
+ const write=strokeLayers(b,tile,4);
+ assert.equal(write.source,shared);
+ assert.notEqual(write.target,shared);
+});

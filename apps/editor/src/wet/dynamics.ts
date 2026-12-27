@@ -4,7 +4,7 @@ import {wetWidth} from './pressure';
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 export type WetDab={
   x:number;y:number;r:number;tx:number;ty:number;dx:number;dy:number;
-  take:number;water:number;pigment:number;sampleStep:number;halo:number;
+  take:number;water:number;pigment:number;sampleStep:number;halo:number;extentX:number;extentY:number;
 };
 export type DabBatch={dabs:WetDab[];processed:number};
 
@@ -48,8 +48,17 @@ export class WetPath {
     const sampleStep=mode==='water'?Math.max(1,Math.round(diffusion*unit*(.5+water))):
       mode==='blur'?Math.max(1,Math.round(unit*(.3+1.75*diffusion))):0;
     const halo=mode==='smudge'?Math.ceil(step*(.6+retention)):sampleStep;
+    // Project the ellipse / fourth-power tip once, shared by every
+    // contacted preview block and by the exact worker stamp.
+    let extentX=r,extentY=r;
+    if(flat>.25&&r>8){
+      const q=flat>.45?4/3:2,ax=this.tx,ay=this.ty,den=ax*ax+ay*ay;
+      const iu=1/Math.max(.8,r*(1-flat*.78));
+      extentX=(Math.abs(ax/iu)**q+Math.abs(ay*r)**q)**(1/q)/den;
+      extentY=(Math.abs(ay/iu)**q+Math.abs(ax*r)**q)**(1/q)/den;
+    }else if(flat>.45)extentX=extentY=1.2*r;
     this.previous=point;
-    return {x,y,r,dx,dy,tx:this.tx,ty:this.ty,take:1-Math.exp(-step/(size*Math.max(.05,retention))*pickup*3),water,pigment,sampleStep,halo};
+    return {x,y,r,dx,dy,tx:this.tx,ty:this.ty,take:1-Math.exp(-step/(size*Math.max(.05,retention))*pickup*3),water,pigment,sampleStep,halo,extentX,extentY};
   }
 
   *batches(points:readonly Point[],final:boolean,budget:number|(()=>number)=98304):Generator<DabBatch>{

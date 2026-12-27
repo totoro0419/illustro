@@ -13,14 +13,18 @@ export function layoutEditableText(
  if(text.vertical){
    const columnSize=text.boxHeight===undefined?Infinity:
      Math.max(1,Math.floor((text.boxHeight-text.size)/Math.max(1,text.size+text.spacing))+1);
-   for(const paragraph of paragraphs){
-     const chars=verticalTextUnits(paragraph,text.combineDigits);
-     if(!chars.length){lines.push('');continue;}
-     for(let i=0;i<chars.length;i+=columnSize)lines.push(chars.slice(i,i+columnSize).join(''));
-   }
    const columns=text.boxWidth===undefined?Infinity:
      Math.max(1,Math.floor((text.boxWidth-text.size)/(text.size*text.lineHeight))+1);
-   return {lines:columns<lines.length?lines.slice(0,columns):lines,overflow:columns<lines.length};
+   for(const paragraph of paragraphs){
+     if(lines.length>=columns)return {lines,overflow:true};
+     const chars=verticalTextUnits(paragraph,text.combineDigits);
+     if(!chars.length){lines.push('');continue;}
+     for(let i=0;i<chars.length;i+=columnSize){
+       if(lines.length>=columns)return {lines,overflow:true};
+       lines.push(chars.slice(i,i+columnSize).join(''));
+     }
+   }
+   return {lines,overflow:false};
  }
  const count=text.boxHeight===undefined?Infinity:
    Math.max(1,Math.floor((text.boxHeight-text.size)/(text.size*text.lineHeight))+1);
@@ -40,7 +44,9 @@ export function layoutEditableText(
        }
        const upper=Math.min(available,probe);
        if(upper>fit){
-         if(widthOf(upper)<=text.boxWidth)fit=upper;
+         // When the probe stopped at the upper bound, that whole
+         // substring was already measured and did not fit.
+         if(upper<probe&&widthOf(upper)<=text.boxWidth)fit=upper;
          else{
            let low=fit,high=upper;
            while(low+1<high){

@@ -1,3 +1,4 @@
+import {prepareBroad} from './broad';
 import {WetEngine,type Request} from './engine';
 
 const engine=new WetEngine();
@@ -20,4 +21,5 @@ self.onmessage=async(event:MessageEvent<Request>)=>{
     self.postMessage({kind:'error',id:request.id,message:error instanceof Error?error.message:String(error)});
   }
 };
+void prepareBroad();
 self.postMessage({kind:'ready'});

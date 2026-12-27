@@ -2,6 +2,8 @@ import {expect,it} from 'vitest';
 import {CoreDocument} from '@illustro/core';
 import {fullSelection} from '../selection/mask';
 import type {SelectionWorkbench} from '../selection/panel';
+import {SourceLease,receivePlane} from './sourceLease';
+import {capturedPlane} from './layoutRaster';
 import {initialTransform} from './geometry';
 import {originalTransformPixels,releaseTransformSources,transformSources} from './sources';
 
@@ -25,6 +27,27 @@ it('keeps transform sources isolated, returns independent pixels and drops place
   expect(transformSources(doc).readOriginal(doc,doc.head,id)).toBeUndefined();
 });
 
+it('streams sparse GPU tiles without copying transparent gaps or overwriting a later source',async()=>{
+  const width=391,height=272,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+  const head=doc.head,state=transformSources(doc),pixels=new Uint8Array(128*128*4);
+  pixels.set([9,8,7,137],(15*128+6)*4);pixels.set([6,5,2,0],4);pixels.fill(56,16*128*4);
+  const data={x:0,y:0,width,height,tileSize:128 as const,tiles:[{key:'3,2',pixels}]};
+  state.rememberTiles(head,id,data);
+  const plane=capturedPlane(state.readTiles(head,id)!);
+  expect(plane.bounds).toEqual({x:390,y:271,width:1,height:1});
+  const lease=new SourceLease(plane,()=>state.readOriginal(doc,head,id)!);
+  const {port,close}=lease.open();
+  const result=await receivePlane(port,width,height);
+  close();
+  expect(result.every((v,i)=>v===lease.pixels()[i])).toBe(true);
+  expect([...result.slice(-4)]).toEqual([9,8,7,137]);
+  expect(result[(256*width+385)*4]).toBe(6);
+  expect(result[0]).toBe(0);
+  result.fill(1);
+  expect(lease.pixels().at(-1)).toBe(137);
+  doc.addRasterLayerAbove(id);
+  expect(state.readTiles(doc.head,id)).toBeUndefined();
+});
 it('does not resurrect a discarded floating paste when a previous move finishes',()=>{
   const doc=new CoreDocument({width:8,height:8}),id=doc.defaultRasterLayerId,state=transformSources(doc);
   state.pasted(doc.head,id,{base:new Uint8Array(256),top:new Uint8Array(256)},null);

@@ -179,7 +179,7 @@ body.studio.workspace-sheet #studioDismiss{display:flex;order:-2;flex:none}
 .studio #studioTrail button[style]{min-width:30px;min-height:32px;padding:0;border-radius:0;background:var(--sample);box-shadow:inset 0 0 0 1px #8883}
 .studio #studioTrail button[style]:focus-visible{outline:2px solid var(--a-focus);outline-offset:-3px}
 .studio #studioLayerThumb{flex:none;width:24px;height:24px;background:var(--a-surround);pointer-events:none}
-.studio #studioLayerThumb[hidden],.studio #studioLayerThumb:not([hidden])~svg{display:none}
+.studio #studioLayerThumb[data-empty],.studio #studioLayerThumb:not([data-empty])~svg{display:none}
 .studio #studioZoom{font-variant-numeric:tabular-nums}
 @media(max-width:720px){.studio #studioTarget #studioZoom{display:none}}
 
@@ -533,12 +533,14 @@ body.studio #strokePage button[data-edit]{display:flex;align-items:center;justif
 #strokePage input[data-stroke-hex]{width:100%;font:inherit}
 
 .surface:has([data-drag-preview]) .c06-mask-preview{visibility:hidden}
-/* The transform stage already has a complete opaque paper backdrop.
-   Keep the live plane installed for atomic cancellation and commit. */
+/* A complete transform stage already covers every document pixel with
+   opaque paper. Keep the canonical plane and its receipts live underneath.
+   Removing the stage reveals that plane in the same style update. */
 .surface:has(>[data-transform-stage]) .illustro-document-presentation{opacity:0}
 body.studio #documentBoxBody[data-active-tool-panel=selection]>.c06-selection-panel,
 body.studio #documentBoxBody[data-active-tool-panel=transform]>[data-edit-panel=transform]{margin-top:0;border-top:0}
 body.studio #documentBoxBody[data-active-tool-panel=transform] [data-transform-active] > output[role=status]{font-variant-numeric:tabular-nums}
+body.studio [data-edit-panel=transform]>output[role=status]:not(:empty){display:block;contain:layout paint;will-change:transform}
 
 #strokePage .stroke-sv-plane{position:relative;height:140px;min-height:100px;touch-action:none;cursor:crosshair;background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,var(--stroke-hue,#f00));border-radius:4px;overflow:hidden}
 #strokePage .stroke-sv-plane span{position:absolute;width:12px;height:12px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000;transform:translate(-50%,-50%);pointer-events:none}

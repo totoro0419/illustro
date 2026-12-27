@@ -124,16 +124,34 @@ export class RealtimeSession {
   if(this.active)throw Error('Cannot navigate during active input');if(!steps.length){this.renderer.resumeHistory();await this.renderer.drain();return;}
   // A cursor over the applied stack followed by the reversed redo stack
   // validates the whole batch without cloning either history.
-  const plans=[],split=this.records.length;
+  const plans=[],split=this.records.length,suffix=[];
   let cursor=split;
   for(const step of steps){
    const {direction,record,keys,surfaceKey}=step;
    const index=direction==='undo'?--cursor:cursor++;
-   const expected=index<split?this.records[index]:this.redoRecords[this.redoRecords.length-1-(index-split)];
+   // Only the first unseen Redo at the end of the known stack can
+   // reintroduce a record after restoring a baked revision. Validate the
+   // entire cursor walk before changing either index, including reversals.
+   const offset=index-split-this.redoRecords.length;
+   if(step.suffix){
+    if(direction!=='redo'||offset!==suffix.length||!record||this.recordTiles.has(record))
+     throw Error('Document/Renderer redo mismatch');
+    suffix.push(step);
+   }
+   const expected=index<split?this.records[index]:offset<0?this.redoRecords[-1-offset]:suffix[offset]?.record;
    if(!record||expected!==record)throw Error('Document/Renderer '+direction+' mismatch');
-   if((this.recordSurfaces.get(record)??'default')!==surfaceKey)throw Error('Document/Renderer surface mismatch');
+   if((suffix[offset]?.surfaceKey??this.recordSurfaces.get(record)??'default')!==surfaceKey)throw Error('Document/Renderer surface mismatch');
    if(!keys.length)throw Error('history dirty footprint missing');
    plans.push({...step,id:this.recordIds.get(record)});
+  }
+  if(suffix.length){
+   for(const {record,keys,surfaceKey} of suffix){
+    this.seedSequence=Math.max(this.seedSequence,record.seed?.[1]??0);
+    this.recordTiles.set(record,[...new Set(keys)]);
+    this.recordSurfaces.set(record,surfaceKey);
+    this.recordOrder.set(record,++this.nextRecordOrder);
+   }
+   this.redoRecords.unshift(...suffix.reverse().map(p=>p.record));
   }
   // Each step was validated against the real cursor above. A burst can
   // cross the same boundary repeatedly. Move the applied/redo index only
@@ -162,13 +180,13 @@ export class RealtimeSession {
   // the derived image can cancel adjacent inverse moves of the same record.
   const renderPlans=[];for(const p of baseReused?plans.filter(p=>!pendingIds.has(p.id)):plans){const last=renderPlans.at(-1);if(last?.record===p.record&&last.direction!==p.direction)renderPlans.pop();else renderPlans.push(p);}
   if(baseReused&&!renderPlans.length){await this.renderer.drain();return;}
-  if((!discarded||baseReused)&&await this.renderer.applyHistory(renderPlans)){this.historyPatchHits+=renderPlans.length;return;}
+  if((!discarded||baseReused)&&renderPlans.every(p=>p.id!==undefined)&&await this.renderer.applyHistory(renderPlans)){this.historyPatchHits+=renderPlans.length;return;}
   this.historyReplayFallbacks+=renderPlans.length;
-  if(this.hasRasterBase)throw Error('Raster baseline restore required');
   if(!discarded&&renderPlans.every(p=>p.direction==='redo')){
    // Redo is an exact suffix: reuse the completed base and evaluate only that suffix.
-   for(const p of renderPlans){if(p.id!==undefined)this.renderer.dropHistory([p.id]);const id=++this.id,preset=this.presetForRecord(p.record);this.recordIds.set(p.record,id);this.renderer.document.append(id,preset,p.record.commands,null,p.surfaceKey);this.renderer.document.end(id,preset,p.surfaceKey);}await this.renderer.drain();return;
+   for(const p of renderPlans){if(p.id!==undefined)this.renderer.dropHistory([p.id]);const id=++this.id,preset=this.presetForRecord(p.record);this.recordIds.set(p.record,id);this.renderer.document.append(id,preset,p.record.commands,new Set(this.recordTiles.get(p.record)),p.surfaceKey);this.renderer.document.end(id,preset,p.surfaceKey);}await this.renderer.drain();return;
   }
+  if(this.hasRasterBase)throw Error('Raster baseline restore required');
   // A cold batch reconstructs each changed tile once at the final logical head.
   const groups=baseReused?new Map:pendingKeys;for(const p of renderPlans){let keys=groups.get(p.surfaceKey);if(!keys)groups.set(p.surfaceKey,keys=new Set);for(const key of p.keys)keys.add(key);}
   await this.renderer.rebuildTileGroups([...groups].map(([surfaceKey,keys])=>({surfaceKey,keys:[...keys],entries:this.recordsForKeys(keys,surfaceKey).map(record=>({id:++this.id,preset:this.presetForRecord(record),commands:record.commands}))})));
@@ -182,7 +200,7 @@ export class RealtimeSession {
   // work resumes AFTER this restoration; publishing a canceled finished stroke
   // (or draining an unrelated stroke first) is not a history prerequisite.
   move();
-  if(await r.applyHistory(renderPlans)){this.historyPatchHits+=renderPlans.length;return;}
+  if(renderPlans.every(p=>p.id!==undefined)&&await r.applyHistory(renderPlans)){this.historyPatchHits+=renderPlans.length;return;}
   this.historyReplayFallbacks+=renderPlans.length;
   if(this.hasRasterBase)throw Error('Raster baseline restore required');
   if(renderPlans.every(p=>p.direction==='redo')){

@@ -1,10 +1,11 @@
-import {describe,expect,it} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
 import {TILE} from '@illustro/brush-rt';
 import {paintWet,type Area,type Point,type WetSettings} from './paint';
-import {startWetStream} from './run';
+import {initialWetBudget,startWetStream} from './run';
 import {wetPresets} from './presets';
 import {WetPath} from './dynamics';
 import {WetRaster} from './raster';
+import {WetDiffusion} from './diffusion';
 
 const span=TILE*2;
 function source(area:Area){
@@ -46,6 +47,71 @@ async function compare(settings:WetSettings,points:Point[],width:number,height:n
 }
 
 describe('incremental wet strokes',()=>{
+  it('skips a uniform blur across a seam only if the destination still matches its entire halo',()=>{
+    const settings={...wetPresets[23]!.settings,size:92};
+    const area={x:0,y:0,width:span*2,height:96};
+    const dab=[...new WetPath(settings).batches([{x:span,y:47,pressure:.86}],true)][0]!.dabs[0]!;
+    const filter=vi.spyOn(WetDiffusion.prototype,'begin');
+    try{
+      for(const difference of ['none','donor','destination','hidden']){
+        const raster=new WetRaster(settings,false,area,span);
+        for(let key=0;key<2;key++){
+          const page={...area,x:key*span,width:span};
+          const pixels=new Uint8ClampedArray(span*area.height*4).fill(145);
+          if(difference==='hidden')for(let i=3;i<pixels.length;i+=4)pixels[i]=0;
+          const reference={area:page,pixels:pixels.slice()};
+          const donor=reference.pixels;
+          if(key&&difference==='donor'){
+            for(let y=26;y<70;y++)donor.fill(0,4*(y*span+10),4*(y*span+30));
+          }
+          if(key&&difference==='destination')pixels[4*(47*span+1)]=0;
+          raster.add({key,input:{destination:{area:page,pixels},selection:null,reference}});
+        }
+        filter.mockClear();
+        raster.stamp(dab);
+        expect(filter).toHaveBeenCalledTimes(difference==='none'?0:1);
+        expect(raster.patches().length===0,difference).toBe(difference==='none');
+      }
+    }finally{filter.mockRestore();}
+  });
+  it('keeps an oil tip off its untouched neighbour but follows the rotated fibres across it',async()=>{
+    const settings={...wetPresets[13]!.settings,size:192,color:[65,170,120]};
+    const start={x:176,y:100,t:0,pressure:1};
+    // The old square reads the next 256 px page. The flat tip is only
+    // 124 px wide here, until a vertical movement turns the bristles.
+    expect(await compare(settings,[start],320,224,false)).toBe(1);
+    expect(await compare(settings,[start,{...start,y:195,t:60}],320,224,true)).toBe(2);
+  });
+  it('crosses the live budget only once and keeps every reversal, mask and wet edge',async()=>{
+    const area={x:0,y:0,width:385,height:108},input=source(area);
+    const settings={...wetPresets[0]!.settings,size:128,water:0,color:[185,87,42]};
+    const points=[147,314,113,348,138].map((x,i)=>({x,y:51+(i%2)*16,pressure:1,t:i*81}));
+    const expected=paintWet({...input,settings,points,offset:{x:0,y:0},alphaLocked:false});
+    const dabs=Array.from(new WetPath(settings).batches(points,true)).flatMap(b=>b.dabs);
+    const cost=(count:number)=>dabs.slice(0,count).reduce((s,d)=>s+4*d.r*d.r,0);
+    expect(cost(3)).toBe(initialWetBudget);
+    expect(cost(4)).toBeGreaterThan(initialWetBudget);
+    const clock=vi.spyOn(performance,'now').mockReturnValue(0);
+    let shown=0,handoffs=0,submitted=0,processed=0;
+    const pixels=input.destination.pixels.slice();
+    try{
+      const stream=startWetStream(settings,area.width,area.height,false,new AbortController().signal,
+        async a=>({...source(a),seeded:true}),(patches,_,n)=>{
+          processed=n;
+          for(const {area:a,pixels:part} of patches)for(let j=0;j<a.height;j++)
+            pixels.set(part.subarray(j*a.width*4,(j+1)*a.width*4),((a.y+j)*area.width+a.x)*4);
+        },{accepts:n=>n===submitted,read:a=>({...source(a),seeded:true}),show:()=>shown++,handOff:()=>handoffs++});
+      for(const count of [3,4,1,3,4,dabs.length-15]){
+        const first=submitted;submitted+=count;
+        stream.appendBatch({dabs:dabs.slice(first,submitted),processed:submitted});
+        await Promise.resolve();
+      }
+      await Promise.all([stream.finish(),stream.finish()]);
+      expect(shown).toBe(1);expect(handoffs).toBe(1);
+      expect(processed).toBe(dabs.length);
+      expect(pixels.findIndex((v,i)=>v!==expected.pixels[i])).toBe(-1);
+    }finally{clock.mockRestore();}
+  });
   it('transfers only newly damaged pixels after the seed and retains the full wet contour',()=>{
     const area={x:0,y:0,width:span,height:span},data=source(area);
     const settings={...wetPresets[0]!.settings,size:16,color:[150,64,240]};
@@ -131,4 +197,85 @@ it('shares prepared dabs and returns a crop from the first contact when the rece
   expect(applied).toBe(sent);
   expect(bytes).toBeLessThan(out.byteLength/8);
   expect(out.every((n,i)=>n===expected.pixels[i])).toBe(true);
+});
+
+it('keeps the whole stroke offline when both WebAssembly and the worker are blocked',async()=>{
+  const area={x:0,y:0,width:264,height:85},input=source(area);
+  const settings={...wetPresets[3]!.settings,size:146,color:[42,118,203]};
+  const points=[{x:212,y:42},{x:260,y:29},{x:201,y:68}];
+  const expected=paintWet({...input,points,settings,offset:{x:0,y:0},alphaLocked:true});
+  const pixels=input.destination.pixels.slice();
+  vi.resetModules();
+  const local=await import('./run'),kernel=await import('./broad');
+  const offline=vi.fn().mockRejectedValue(Error('offline'));
+  const wasm=vi.spyOn(WebAssembly,'instantiate').mockRejectedValue(Error('blocked'));
+  vi.stubGlobal('fetch',offline);
+  vi.stubGlobal('Worker',class {constructor(){throw Error('blocked');}});
+  try{
+    local.prepareWetWorker();
+    await kernel.prepareBroad();
+    expect(kernel.broad).toBeUndefined();
+    const stream=local.startWetStream(settings,area.width,area.height,true,new AbortController().signal,
+      async a=>source(a),patches=>{
+        for(const {area:a,pixels:part} of patches)for(let j=0;j<a.height;j++)
+          pixels.set(part.subarray(j*a.width*4,(j+1)*a.width*4),((a.y+j)*area.width+a.x)*4);
+      });
+    stream.append(points);await stream.finish();
+    expect(wasm).toHaveBeenCalledTimes(1);expect(offline).not.toHaveBeenCalled();
+    expect(pixels.findIndex((v,i)=>v!==expected.pixels[i])).toBe(-1);
+  }finally{wasm.mockRestore();vi.unstubAllGlobals();vi.resetModules();}
+});
+
+it('filters only a band around a colour boundary and revisits earlier paint after a pressure drop',()=>{
+  const settings={...wetPresets[23]!.settings,size:192};
+  const area={x:0,y:0,width:span,height:192};
+  const pixels=new Uint8ClampedArray(area.width*area.height*4);
+  pixels.fill(48,0,pixels.length/2);pixels.fill(232,pixels.length/2);
+  const dab=(y:number,pressure:number)=>
+    [...new WetPath(settings).batches([{x:128,y,pressure}],true)][0]!.dabs[0]!;
+  // The unaligned reference forces the full per-pixel calculation.
+  const reference=new Uint8ClampedArray(pixels.length+1).subarray(1);
+  reference.set(pixels);
+  const narrow=WetRaster.preview(settings,false,area,pixels.slice(),pixels,null,false);
+  const full=WetRaster.preview(settings,false,area,pixels.slice(),reference,null,false);
+  const filter=vi.spyOn(WetDiffusion.prototype,'begin');
+  try{
+    const wide=dab(96,1),small=dab(44,.1);
+    narrow.stamp(wide);
+    const band=filter.mock.calls[0]!;
+    expect(band[2]).toBe(96-wide.sampleStep);
+    expect(band[3]).toBe(96+wide.sampleStep);
+    full.stamp(wide);
+    const before=narrow.pixels().slice(),expected=full.pixels();
+    expect(before.findIndex((v,i)=>v!==expected[i])).toBe(-1);
+    // Its smaller halo is fully inside the first flat colour, yet the
+    // tip still overlaps the previous mark after pixels() clears damage.
+    expect(small.y+small.r+small.sampleStep).toBeLessThan(96);
+    narrow.stamp(small);full.stamp(small);
+    const after=narrow.pixels(),referenceAfter=full.pixels();
+    expect(after.some((v,i)=>v!==before[i])).toBe(true);
+    expect(after.findIndex((v,i)=>v!==referenceAfter[i])).toBe(-1);
+  }finally{filter.mockRestore();}
+});
+
+it('checks alpha through the water halo without skipping a neighbouring pigment sample',()=>{
+  const settings={...wetPresets[0]!.settings,size:80};
+  const area={x:0,y:0,width:span,height:span};
+  const pixels=new Uint8ClampedArray(span*span*4);
+  for(let i=0;i<pixels.length;i+=4)pixels.set([91,52,63,0],i);
+  // Non-empty page, but only one vertical band contains pigment.
+  for(let y=0;y<span;y++)for(let x=175;x<span;x++)pixels[4*(y*span+x)+3]=147;
+  const filter=vi.spyOn(WetDiffusion.prototype,'begin');
+  try{
+    const raster=new WetRaster(settings,false,area,span);
+    raster.add({key:0,input:{destination:{area,pixels},reference:null,selection:null}});
+    const dab=(x:number)=>[...new WetPath(settings).batches([{x,y:120,pressure:1}],true)][0]!.dabs[0]!;
+    const dry=dab(60),near=dab(125);
+    expect(near.x+near.r).toBeLessThan(175);
+    expect(near.x+near.r+near.sampleStep).toBeGreaterThan(175);
+    raster.stamp(dry);
+    expect(filter).not.toHaveBeenCalled();
+    raster.stamp(near);
+    expect(filter).toHaveBeenCalledTimes(1);
+  }finally{filter.mockRestore();}
 });

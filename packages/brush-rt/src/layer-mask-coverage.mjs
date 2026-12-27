@@ -9,9 +9,15 @@ export function decodeMaskTile(tiles,key){
  let cache=decodedTiles.get(tiles);
  if(!cache){cache=new Map();decodedTiles.set(tiles,cache);}
  if(cache.has(key))return cache.get(key);
- const bytes=value.length===2
-  ?new Uint8Array(MASK_TILE*MASK_TILE).fill(parseInt(value,16))
-  :Uint8Array.from(atob(value),character=>character.charCodeAt(0));
+ let bytes;
+ if(value.length===2)bytes=new Uint8Array(MASK_TILE*MASK_TILE).fill(parseInt(value,16));
+ else{
+  // Preserve atob's validation, without materializing a JS array of
+  // individual characters or calling a mapping function for each pixel.
+  const decoded=atob(value);
+  bytes=new Uint8Array(decoded.length);
+  for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);
+ }
  if(cache.size>=64)cache.delete(cache.keys().next().value);
  cache.set(key,bytes);
  return bytes;

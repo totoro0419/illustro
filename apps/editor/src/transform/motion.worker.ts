@@ -237,7 +237,7 @@ function motionMesh(data:MotionTextures,onLoss:()=>void,first?:Transform['mode']
         if(value instanceof Uint8Array){
           gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,width,height,0,gl.RED,gl.UNSIGNED_BYTE,value);
         }else{
-          const stencil=motionStencil(value,width,height);
+          const stencil=motionStencil(value,width,height,layers.linked);
           maskBox=[stencil.x,stencil.y,stencil.w,stencil.h];
           if(layers.linked&&value.shape==='pixels')gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
           gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,stencil.width,stencil.height,0,gl.RED,gl.UNSIGNED_BYTE,stencil.pixels);

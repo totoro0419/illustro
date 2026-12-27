@@ -218,6 +218,69 @@ test('a full opaque colour can be installed, undone, redone and overwritten with
  }finally{f.restore();}
 });
 
+test('compact paper filters one native patch and swaps it only on the authorized edge',async()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,3000,3000,{compact:true});
+  const update=value=>p.applyCooperatively([group(1024,1536,512,512,value),group(1536,1536,512,512,value+1)],()=>true,true);
+  await update(1);p.update(p.view);
+  assert.equal(p.plane.x,960);assert.equal(p.plane.y,1472);
+  assert.deepEqual(p.plane.context.ops,[['draw',1,64,64,512,512],['draw',2,576,64,512,512]]);
+  await update(3);p.update(p.view);
+  const after=p.plane;
+  p.swap();p.update(p.view);
+  const before=p.plane;
+  assert.notEqual(after,before);
+  assert.equal(before.context.ops[0][1],1);
+  for(let i=0;i<6;i++){
+   p.swap();p.update(p.view);
+   assert.equal(p.plane,i%2?before:after);
+   assert.equal(p.plane.canvas.style.opacity,'1');
+   assert.equal(p.alternate.canvas.style.opacity,'0');
+   assert.equal(p.alternate,before===p.plane?after:before);
+  }
+  assert.equal(before.context.ops.length,2);
+  // A subsequent edit cannot show any part of the parked image.
+  await update(5);p.update(p.view);assert(!p.alternate);
+  assert.equal(after.canvas.width,1);
+  const nearest=p.view.slice();nearest[13]=1;
+  p.update(nearest);
+  assert.equal(p.plane.canvas.width,3000);assert.equal(p.plane.x,0);
+  p.swap();p.update(nearest);assert(!p.alternate);
+  assert.equal(p.plane.canvas.width,3000);
+  p.update(p.view);
+  assert.equal(p.plane.x,960);assert.equal(p.plane.canvas.width,1152);
+  p.destroy();
+ }finally{f.restore();}
+});
+
+test('a broad flat change keeps small details and never colours an uncovered paper edge',async()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,3000,3000,{compact:true});
+  const fill=(flat,id)=>{
+   const groups=[];
+   for(let y=0;y<3000;y+=512)for(let x=0;x<3000;x+=512){
+    const w=Math.min(512,3000-x),h=Math.min(512,3000-y);
+    groups.push(x===1024&&y===1024?group(x,y,w,h,id):{key:x+','+y,x,y,w,h,flat});
+   }
+   return groups;
+  };
+  const first='rgb(13,22,31)',next='rgb(143,5,9)';
+  await p.applyCooperatively(fill(first,1).slice(0,-1),()=>true);p.update(p.view);
+  assert.equal(p.element.style.background,'#fff');
+  await p.applyCooperatively(fill(first,1),()=>true);p.update(p.view);
+  assert.equal(p.plane.canvas.width,640);
+  assert.equal(p.element.style.background,first);
+  await p.applyCooperatively(fill(next,2),()=>true,true);p.update(p.view);
+  assert.equal(p.prior.size,36);assert.equal(p.element.style.background,next);
+  p.swap();p.update(p.view);assert.equal(p.element.style.background,first);
+  p.swap();p.update(p.view);assert.equal(p.element.style.background,next);
+  p.alternate.canvas.oncontextlost();
+  p.swap();p.update(p.view);assert.equal(p.element.style.background,first);
+  assert.equal(p.plane.context.ops.find(op=>op[0]==='draw')[1],1);
+  p.destroy();
+ }finally{f.restore();}
+});
+
 test('large recolours retain flat descriptors, replace exact details and resume a local edit',async()=>{
  const f=fixture();try{
   const p=new DocumentPresentation(f.source,3072,3072);

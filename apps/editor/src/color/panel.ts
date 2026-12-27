@@ -138,20 +138,21 @@ hexField=id<HTMLInputElement>('colorHex'),
    if(fill){fill.setOpacity(v);reflect();}else state.setOpacity(v);
  };
  function reflect(){
-  const c=state.current,hsv=rgbToHsv(c);
+  const c=state.current,hsv=rgbToHsv(c),value=hex(c),prior=hex(state.previous);
   if(hsv.v>1e-7){saturationMemory=hsv.s;if(hsv.s>1e-7){
     // Both endpoints are red. Preserve the endpoint chosen on the linear slider.
     if(hueMemory!==360||hsv.h!==0)hueMemory=hsv.h;
   }}
   const displayS=hsv.v<=1e-7?saturationMemory:hsv.s;
-  const paint=hex(c)+Math.round(255*effectiveAlpha()).toString(16).padStart(2,'0');
+  const alpha=effectiveAlpha(),opacity=Math.round(alpha*100);
+  const paint=value+Math.round(255*alpha).toString(16).padStart(2,'0');
   document.documentElement.style.setProperty('--current-paint-color',paint);
-  for(const target of document.querySelectorAll<HTMLElement>('#colorPage,#studioColor')){
-    target.ariaLabel=target.title='描画色 '+hex(c)+' ・ '+Math.round(effectiveAlpha()*100)+'%';
+  for(const target of [document.getElementById('colorPage'),document.getElementById('studioColor')])if(target){
+    target.ariaLabel=target.title='描画色 '+value+' ・ '+opacity+'%';
   }
-  previous.style.backgroundColor=hex(state.previous);
-  previous.title=previous.ariaLabel=(uiLocale()==='en-US'?'Swap with previous color ':'直前の色と入れ替える ')+hex(state.previous);
-  current.style.backgroundColor='transparent';code.textContent=hex(c);
+  previous.style.backgroundColor=prior;
+  previous.title=previous.ariaLabel=(uiLocale()==='en-US'?'Swap with previous color ':'直前の色と入れ替える ')+prior;
+  current.style.backgroundColor='transparent';code.textContent=value;
   const hueIndex=hueLimits.findIndex(limit=>hsv.h<limit);
   const en=uiLocale()==='en-US';
   const roughName=en?(hsv.v<.1?'black':hsv.s<.12?(hsv.v>.93?'white':'gray'):
@@ -159,21 +160,20 @@ hexField=id<HTMLInputElement>('colorHex'),
     (hsv.v<.1?'黒':hsv.s<.12?(hsv.v>.93?'白':'グレー'):
     (hsv.v<.37?'暗い':hsv.s<.37&&hsv.v>.7?'淡い':'')+(hueNames[hueIndex]??'赤'));
   name.textContent=(en?'Approx. ':'目安：')+roughName;
-  current.setAttribute('aria-label',en?'Current color '+roughName+' (approx.) '+hex(c):'現在の色 '+roughName+'（目安） '+hex(c));
+  current.setAttribute('aria-label',en?'Current color '+roughName+' (approx.) '+value:'現在の色 '+roughName+'（目安） '+value);
   id<HTMLInputElement>('c04BackgroundColor').value=hex(state.background);
-  const opacity=Math.round(effectiveAlpha()*100);
   const alphaSlider=id<HTMLInputElement>('c04ColorOpacity');
   alphaSlider.value=String(opacity);
-  alphaSlider.style.setProperty('--opacity-color',hex(c));
+  alphaSlider.style.setProperty('--opacity-color',value);
   const opacityNumber=id<HTMLInputElement>('c04ColorOpacityNumber');
   if(document.activeElement!==opacityNumber)opacityNumber.value=String(opacity);
-  id<HTMLElement>('colorBoxSummary').textContent=hex(c);
+  id<HTMLElement>('colorBoxSummary').textContent=value;
   orbit.reflect(hueMemory,displayS,hsv.v);
-  if(document.activeElement!==hexField)hexField.value=hex(c);
+  if(document.activeElement!==hexField)hexField.value=value;
   if(!channelEditing)updateChannels();
   // Preview can fire on every pointer move. Touch only chips whose selected
   // state actually changes; avoid walking 2×256 palette controls each move.
-  const nextHex=hex(c);
+  const nextHex=value;
   if(nextHex!==selectedChipHex){
     for(const chips of [paletteChips,historyChips]){
       for(const chip of chips.get(selectedChipHex)??[])chip.ariaPressed='false';

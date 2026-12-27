@@ -86,26 +86,71 @@ export function installAdaptive(shell:ShellControl){
      e.stopImmediatePropagation();shell.close(false);
    }
  },true);
- let start:number|null=null,dragged=false;
+ let dragged=false,frame=0;
  const heights=new Map<string,boolean>();
- const applyHeight=(v:boolean)=>{dock.classList.toggle('tallSheet',v);grip.ariaExpanded=String(v);};
+ const applyHeight=(v:boolean)=>{
+   dock.classList.toggle('tallSheet',v);
+   if(grip.ariaExpanded!==String(v))grip.ariaExpanded=String(v);
+ };
  const expand=(v:boolean)=>{heights.set(dock.dataset.panel??'',v);applyHeight(v);};
- grip.onpointerdown=e=>{start=e.clientY;dragged=false;grip.setPointerCapture(e.pointerId);};
- grip.onpointercancel=()=>{start=null;};
+ let drag:{id:number;y:number;dy:number;height:number;panel:string;lift:number|null;scroll?:{node:HTMLElement;top:number}}|null=null;
+ function moveSheet(){
+   frame=0;
+   if(!drag)return;
+   // Lay out the expanded page just once on the first upward pull.
+   // The remaining gesture changes only the translation and exposed area.
+   if(drag.dy<0&&drag.lift===null){
+     const node=dock.querySelector<HTMLElement>('.workspace-details-pane:not([hidden]) .workspace-details-body')??
+       get(drag.panel==='layers'?'layerPageList':'boxStack');
+     if(node?.scrollTop)drag.scroll={node,top:node.scrollTop};
+     dock.classList.add('sheet-lift');
+     drag.lift=Math.max(0,dock.getBoundingClientRect().height-drag.height);
+   }
+   const lift=drag.lift??0,offset=Math.max(0,Math.min(drag.height+lift,drag.dy+lift));
+   dock.style.translate='0 '+offset+'px';
+   dock.style.clipPath='inset(0 0 '+offset+'px 0)';
+ }
+ function cancelSheet(){
+   if(!drag)return;
+   if(frame)cancelAnimationFrame(frame);
+   const {panel,scroll}=drag;
+   frame=0;drag=null;
+   dock.style.removeProperty('translate');dock.style.removeProperty('clip-path');
+   dock.classList.remove('sheet-lift');
+   // A temporary expansion can clamp the scroll offset near the end.
+   if(scroll&&panel===dock.dataset.panel&&!dock.classList.contains('tallSheet'))scroll.node.scrollTop=scroll.top;
+ }
+ grip.onpointerdown=e=>{
+   if(drag||e.button!==0)return;
+   grip.setPointerCapture(e.pointerId);
+   drag={id:e.pointerId,y:e.clientY,dy:0,height:dock.getBoundingClientRect().height,
+     panel:dock.dataset.panel??'',lift:dock.classList.contains('tallSheet')?0:null};
+   dragged=false;
+ };
+ grip.onpointermove=e=>{
+   if(drag?.id!==e.pointerId)return;
+   drag.dy=e.clientY-drag.y;
+   if(!frame)frame=requestAnimationFrame(moveSheet);
+ };
+ grip.onpointercancel=grip.onlostpointercapture=e=>{if(drag?.id===e.pointerId)cancelSheet();};
  grip.onpointerup=e=>{
-   if(start===null)return;
-   const dy=e.clientY-start;start=null;
+   if(drag?.id!==e.pointerId)return;
+   const dy=e.clientY-drag.y,offset=Math.min(drag.height,dy);
+   if(dy< -18)expand(true);
+   cancelSheet();
    dragged=Math.abs(dy)>18;
-   if(dy>36)shell.close(false);
-   else if(dy< -18)expand(true);
+   if(dy>36)shell.close(false,offset);
  };
  grip.onclick=e=>{if(!dragged||!e.detail)expand(!dock.classList.contains('tallSheet'));};
  new MutationObserver(()=>{
-   applyHeight(phone.matches&&dock.classList.contains('open')&&!!heights.get(dock.dataset.panel??''));
-   if(dock.classList.contains('open'))setOpen(false);
+   const open=dock.classList.contains('open');
+   if(drag&&(!open||drag.panel!==(dock.dataset.panel??'')))cancelSheet();
+   applyHeight(phone.matches&&open&&!!heights.get(dock.dataset.panel??''));
+   if(open&&rail.classList.contains('revealed'))setOpen(false);
  }).observe(dock,{attributes:true,attributeFilter:['class','data-panel']});
+ window.addEventListener('resize',cancelSheet);
  const layout=()=>{
-   get('pageIndex').hidden=true;
+   cancelSheet();get('pageIndex').hidden=true;
    setOpen(false);applyHeight(phone.matches&&!!heights.get(dock.dataset.panel??''));
    for(const {item,mark} of slots)if(phone.matches)bar.append(item);else mark.after(item);
  };

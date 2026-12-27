@@ -62,3 +62,38 @@ test('a long oscillating burst does not unindex and reindex unchanged records',a
  assert.equal(s.records.length,3);
  assert.equal(s.redoRecords.length,0);
 });
+
+test('redo over a raster restore streams only missing commands, handles reversal and restores the original tile clips',async()=>{
+ const {session:s,calls,records}=harness(false);
+ s.hasRasterBase=true;s.seedSequence=0;
+ const extra={engine:'a',preset:{size:3},commands:[[2,34]],seed:[1,18]};
+ const one={record:extra,keys:['3,2'],surfaceKey:'layer',direction:'redo'};
+ const fresh={...one,suffix:true};
+ const two={...one,record:{...extra},keys:['4,2'],suffix:true};
+ await assert.rejects(s.navigateDerived([fresh,{...two,direction:'undo'}]),/mismatch/);
+ assert.equal(s.redoRecords.length,0);assert.equal(s.recordTiles.has(extra),false);
+ await s.navigateDerived([fresh,two,{...two,direction:'undo',suffix:false}]);
+ assert.deepEqual(s.records,[...records,extra]);
+ assert.deepEqual(s.redoRecords,[two.record]);
+ assert.equal(s.seedSequence,18);
+ assert.equal(calls.appends.length,1);
+ assert.deepEqual([...calls.appends[0][3]],one.keys);
+ await s.navigateDerived([{...two,suffix:false}]);
+ assert.deepEqual(s.recordsForKeys(['3,2','4,2'],'layer'),[extra,two.record]);
+ assert.equal(calls.appends.length,2);
+ assert.deepEqual([...calls.appends[1][3]],two.keys);
+ assert.equal(calls.rebuilds.length,0);
+});
+
+test('only the first encounter with a lost redo token transfers the canonical suffix',async()=>{
+ const {DrawingSessionPort}=await import('../dist/rt/drawing-host.mjs');
+ const requests=[];
+ const session=new DrawingSessionPort({call(method,args){assert.equal(method,'navigate');requests.push(args);}});
+ const record={engine:'test',preset:{size:3},commands:[[15]],seed:[1,3],raw:[{}],geometry:[{}]};
+ const step={direction:'redo',record,keys:['0,0'],surfaceKey:'layer'};
+ await session.navigateDerived([step,{...step,direction:'undo'},step]);
+ await session.navigateDerived([{...step,direction:'undo'}]);
+ const [first,...rest]=requests.flat();
+ assert.deepEqual(first.suffix,{engine:record.engine,preset:record.preset,commands:record.commands,seed:record.seed});
+ assert.ok(rest.every(x=>!x.suffix&&x.token===first.token));
+});

@@ -131,7 +131,7 @@ export function lineClassifier(source:Uint8Array,width:number,height:number,tole
 }
 
 export function fillBoundaries(source:Uint8Array,width:number,height:number,tolerance:number,gap:number,manual:Walls=[],adaptive=false,
- sparse?:{occupied:ReadonlySet<number>;side:number}){
+ sparse?:{occupied:ReadonlySet<number>;side:number;extents?:Uint32Array|undefined}){
   const count=width*height,walls=new Uint8Array(count);
   const {ink,alphaThreshold}=lineClassifier(source,width,height,tolerance);
   // The ordinary transparent reference needs only alpha. Separate this
@@ -144,11 +144,12 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
   let firstRow=0,endRow=height;
   if(sparse){
     firstRow=height;endRow=0;
-    const {side,occupied}=sparse,cols=Math.ceil(width/side);
+    const {side,occupied,extents}=sparse,cols=Math.ceil(width/side);
     for(const id of occupied){
-      const x=id%cols*side,y=Math.floor(id/cols)*side,w=Math.min(width-x,side);
-      firstRow=Math.min(firstRow,y);endRow=Math.max(endRow,Math.min(height,y+side));
-      for(let v=y;v<Math.min(height,y+side);v++){
+      const k=id*4,x=extents?extents[k]!:id%cols*side,y=extents?extents[k+1]!:Math.floor(id/cols)*side;
+      const w=extents?extents[k+2]!-x:Math.min(width-x,side),end=extents?extents[k+3]!:Math.min(height,y+side);
+      firstRow=Math.min(firstRow,y);endRow=Math.max(endRow,end);
+      for(let v=y;v<end;v++){
         const start=v*width+x;
         classify(start,start+w);
       }

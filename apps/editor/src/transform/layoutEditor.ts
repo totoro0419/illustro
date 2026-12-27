@@ -1,14 +1,16 @@
-import {moveEditableArtwork,transformLayerMask,type LayerId,type LayerMask,type LayerDeformation,type EditableArtwork,type FillInk} from '@illustro/core';
+import {moveEditableArtwork,transformLayerMask,type LayerId,type LayerNode,type RevisionId,type TransformBounds,type LayerMask,type LayerDeformation,type EditableArtwork,type FillInk} from '@illustro/core';
 import type {ArtworkAccess} from '../artworkAccess';
 import {runArtwork} from '../artwork/run';
 import {linkedBooleanUpdates} from '../artwork/linkedBooleans';
 import {transformInk} from '../fill/trajectory';
+import {resolvedLayerRegion} from '../selection/tileCapture';
 import {groupTransformPlan,composeGroupAffine,editableGroupTransform} from './groupTransform';
-import {initialTransform} from './geometry';
+import {initialTransform,type Transform} from './geometry';
 import {installLayoutPanel,type LayoutSource} from './layoutPanel';
 import {digestLayerMask,transformLinkedMask} from './mask';
-import {alphaBounds} from './quadrilateral';
-import {runTransform} from './run';
+import {captureLayoutRasters,localLayoutTransform,type LayoutRegion} from './layoutRaster';
+import {createTransformPreviewRunner} from './run';
+import {prepareLinkedMask} from './runMask';
 import {savedTransformSettings,originalTransformPixels} from './sources';
 
 export function installLayoutEditor(host:HTMLElement,access:ArtworkAccess,layerBatchIds:ReadonlySet<LayerId>){
@@ -22,15 +24,14 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
   const ids=root.rootLayerIds.filter(id=>layerBatchIds.has(id));
   if(ids.length<2)throw Error('レイヤー画面で複数選択を開き、整列するレイヤーを2枚以上選んでください。');
   const captureIds=new Set(groupOnly?ids:[...ids,referenceId]);
-  const pixels=new Map<LayerId,Uint8Array>();
+  let rasters!:Awaited<ReturnType<typeof captureLayoutRasters>>;
   await access.run(async viewport=>{
-    for(const [id,rgba] of await viewport.captureDocumentLayers(captureIds))pixels.set(id,rgba);
+    rasters=await captureLayoutRasters(artwork,head,viewport,captureIds);
     return 'read';
   });
   const {width,height}=root;
   const item=(id:LayerId)=>{
-    const layer=root.getLayer(id),rgba=pixels.get(id);
-    const bounds=rgba&&alphaBounds(rgba,width,height);
+    const layer=root.getLayer(id),bounds=rasters.bounds.get(id);
     if(!bounds)throw Error('「'+layer.name+'」には位置合わせできる絵がありません。');
     const fixed=root.isLayerContentLocked(id)||root.isLayerPositionLocked(id)||!!(layer.baseColor||layer.deformation||layer.lineRegions||layer.imageLink);
     return {id,name:layer.name,bounds,fixed};
@@ -39,17 +40,51 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
   // An empty drawing layer is not an anchor. The selected layers are still valid.
   const reference=groupOnly?items[0]!:
     items.find(entry=>entry.id===referenceId)??
-    (pixels.get(referenceId)&&alphaBounds(pixels.get(referenceId)!,width,height)?item(referenceId):items[0]!);
+    (rasters.bounds.get(referenceId)?item(referenceId):items[0]!);
   const valid=()=>access.drawing===drawing&&access.controller.document===artwork&&artwork.head===head&&access.controller.selectedLayer.id===referenceId&&
     ids.length===layerBatchIds.size&&ids.every(id=>layerBatchIds.has(id));
+  // Bound parallelism across layers. The full-resolution worker already
+  // partitions large transforms internally and can reuse its helpers.
+  function batch(){
+    let runner:ReturnType<typeof createTransformPreviewRunner>|undefined;
+    let lastYield=performance.now();
+    async function render(layer:LayerNode,revision:RevisionId,settings:Transform,bounds?:TransformBounds){
+      if(performance.now()-lastYield>8){
+        await new Promise<void>(resolve=>setTimeout(resolve,0));lastYield=performance.now();
+      }
+      if(!valid())throw Error('変形の計算中に作品または選択が変更されました。');
+      const inkNeeded=!!layer.fillInk||layer.surface.hasMutations();
+      const crop=bounds&&!inkNeeded&&settings.interpolation==='bilinear'&&bounds.width*bounds.height<=65536?
+        await resolvedLayerRegion(artwork,layer.id,bounds,valid):null;
+      const compact=crop?new Uint8Array(crop.buffer,crop.byteOffset,crop.byteLength):null;
+      const input=compact??(bounds?rasters.pixels(layer.id):await originalTransformPixels(artwork,layer,revision));
+      const region=bounds?localLayoutTransform(input,width,height,bounds,settings):undefined;
+      if(region&&!inkNeeded)return {pixels:region,ink:null};
+      let shown:Uint8ClampedArray;
+      if(region){
+        shown=new Uint8ClampedArray(width*height*4);
+        const stride=region.width*4;
+        for(let y=0;y<region.height;y++)
+          shown.set(region.pixels.subarray(y*stride,(y+1)*stride),((y+region.y)*width+region.x)*4);
+      }else{
+        runner??=createTransformPreviewRunner();
+        shown=await runner.run({pixels:compact?rasters.pixels(layer.id):input,width,height,settings,selection:null,
+          outputWidth:width,outputHeight:height},undefined,undefined,!inkNeeded);
+      }
+      const ink=inkNeeded?await transformInk(artwork,layer,revision,input,shown,settings,null):null;
+      return {pixels:region??shown,ink};
+    }
+    return {render,dispose:()=>runner?.dispose()};
+  }
   return {items,reference,width,height,valid,applyGroup:async options=>{
     if(!valid())throw Error('作品または選択レイヤーが変更されました。');
     const {settings}=groupTransformPlan(items,width,height,options);
     const transformedInk=new Map<LayerId,FillInk>();
     const changes:Array<{
-      id:LayerId;pixels:Uint8ClampedArray;deformation?:LayerDeformation;content?:EditableArtwork;
+      id:LayerId;pixels:Uint8ClampedArray|LayoutRegion;deformation?:LayerDeformation;content?:EditableArtwork;
       mask:LayerMask|null
     }>=[];
+    const contents=new Map<LayerId,EditableArtwork>();
     // Reject unsupported metadata before rendering or writing ANY selected layer.
     for(const item of items){
       const layer=root.getLayer(item.id),prefix='「'+layer.name+'」';
@@ -57,44 +92,46 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
       if(layer.baseColor)throw Error(prefix+'は白背景です。描画レイヤーを選んでください。');
       if(layer.imageLink)throw Error(prefix+'は元画像の配置情報を持っています。参照先を保つため、画像の専用画面で個別に編集してください。');
       if(layer.lineRegions)throw Error(prefix+'は線画の領域番号を持っています。領域の対応を保つため、まとめて変形できません。');
-      if(layer.editable)editableGroupTransform(layer.editable,settings);
+      if(layer.editable)contents.set(item.id,editableGroupTransform(layer.editable,settings));
     }
-    // Compute one layer at a time. No flattened group image is created.
-    for(const item of items){
-      const layer=root.getLayer(item.id);
-      const linked=!!(layer.vectorMask&&layer.vectorMask.linked!==false);
-      const mask=linked?transformLinkedMask(layer.vectorMask!,settings,width,height):null;
-      if(layer.editable){
-        const content=editableGroupTransform(layer.editable,settings);
-        const transformed=await runArtwork({content,width,height,outputWidth:width,outputHeight:height});
+    const current=batch();
+    try{
+      for(const item of items){
+        const layer=root.getLayer(item.id);
+        const linked=!!(layer.vectorMask&&layer.vectorMask.linked!==false);
+        if(layer.editable){
+          const mask=linked?transformLinkedMask(layer.vectorMask!,settings,width,height):null;
+          const content=contents.get(item.id)!;
+          const transformed=await runArtwork({content,width,height,outputWidth:width,outputHeight:height});
+          if(!valid())throw Error('変形の計算中に作品または選択が変更されました。');
+          changes.push({id:item.id,pixels:transformed,content,mask});continue;
+        }
+        const saved=layer.deformation;
+        if(saved&&(saved.enabled===false||saved.mode!=='affine'||saved.selection||saved.postPaint?.length))
+          throw Error('「'+layer.name+'」には範囲付き・ゆがみ・変形後の描画があります。個別に変形してください。');
+        if(saved&&(saved.linkedMask!==linked||linked&&saved.maskDigest&&
+          await digestLayerMask(layer.vectorMask!)!==saved.maskDigest))
+          throw Error('「'+layer.name+'」のマスクが変形後に変更されています。先に個別の変形を確認してください。');
+        const combined=saved?composeGroupAffine(savedTransformSettings(saved),settings):settings;
+        const original=saved?artwork.revision(saved.sourceRevision).root.getLayer(saved.sourceLayerId??item.id):null;
+        const [{pixels:transformed,ink},prepared]=await Promise.all([
+          current.render(original??layer,saved?.sourceRevision??head,combined,saved?undefined:item.bounds),
+          linked?prepareLinkedMask(layer.vectorMask!,settings,width,height):null
+        ]);
         if(!valid())throw Error('変形の計算中に作品または選択が変更されました。');
-        changes.push({id:item.id,pixels:transformed,content,mask});continue;
+        const mask=prepared?.mask??null,maskDigest=prepared?.digest;
+        const deformation:LayerDeformation={
+          version:1,sourceRevision:saved?.sourceRevision??head,bounds:saved?.bounds??item.bounds,mode:'affine',
+          ...(saved?.sourceLayerId?{sourceLayerId:saved.sourceLayerId}:{}),
+          interpolation:settings.interpolation,selection:null,linkedMask:linked,
+          affine:{dx:combined.dx,dy:combined.dy,sx:combined.sx,sy:combined.sy,
+            angle:combined.angle,shear:combined.shear,cx:combined.cx,cy:combined.cy},
+          ...(maskDigest?{maskDigest}:{})
+        };
+        if(ink)transformedInk.set(item.id,ink);
+        changes.push({id:item.id,pixels:transformed,deformation,mask});
       }
-      const saved=layer.deformation;
-      if(saved&&(saved.enabled===false||saved.mode!=='affine'||saved.selection||saved.postPaint?.length))
-        throw Error('「'+layer.name+'」には範囲付き・ゆがみ・変形後の描画があります。個別に変形してください。');
-      if(saved&&(saved.linkedMask!==linked||linked&&saved.maskDigest&&
-        await digestLayerMask(layer.vectorMask!)!==saved.maskDigest))
-        throw Error('「'+layer.name+'」のマスクが変形後に変更されています。先に個別の変形を確認してください。');
-      const combined=saved?composeGroupAffine(savedTransformSettings(saved),settings):settings;
-      const original=saved?artwork.revision(saved.sourceRevision).root.getLayer(saved.sourceLayerId??item.id):null;
-      const input=saved&&original?await originalTransformPixels(artwork,original,saved.sourceRevision):pixels.get(item.id)!;
-      const transformed=await runTransform({pixels:input,width,height,settings:combined,
-        selection:null,outputWidth:width,outputHeight:height});
-      if(!valid())throw Error('変形の計算中に作品または選択が変更されました。');
-      const maskDigest=mask?await digestLayerMask(mask):undefined;
-      const deformation:LayerDeformation={
-        version:1,sourceRevision:saved?.sourceRevision??head,bounds:saved?.bounds??item.bounds,mode:'affine',
-        ...(saved?.sourceLayerId?{sourceLayerId:saved.sourceLayerId}:{}),
-        interpolation:settings.interpolation,selection:null,linkedMask:linked,
-        affine:{dx:combined.dx,dy:combined.dy,sx:combined.sx,sy:combined.sy,
-          angle:combined.angle,shear:combined.shear,cx:combined.cx,cy:combined.cy},
-        ...(maskDigest?{maskDigest}:{})
-      };
-      const ink=await transformInk(artwork,original??layer,saved?.sourceRevision??head,input,transformed,combined,null);
-      if(ink)transformedInk.set(item.id,ink);
-      changes.push({id:item.id,pixels:transformed,deformation,mask});
-    }
+    }finally{current.dispose();}
     // A transformed source also updates linked results outside the selection.
     const changedPaths=new Map(changes.flatMap(change=>change.content?.kind==='path'?[[change.id,change.content] as const]:[]));
     const first=changedPaths.entries().next().value;
@@ -121,18 +158,22 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
     });
   },apply:async moves=>{
     const movedInk=new Map<LayerId,FillInk>();
-    const updates=await Promise.all(moves.filter(move=>Math.abs(move.dx)+Math.abs(move.dy)>.01).map(async move=>{
-      const {id}=move.item,layer=root.getLayer(id);
-      if(move.item.fixed)throw Error('「'+layer.name+'」は移動できません。このレイヤーを基準にするかロックを解除してください。');
-      const settings={...initialTransform,dx:move.dx,dy:move.dy};
-      const rgba=await runTransform({pixels:pixels.get(id)!,width,height,settings,selection:null,outputWidth:width,outputHeight:height});
-      const ink=await transformInk(artwork,layer,head,pixels.get(id)!,rgba,settings,null);
-      if(ink)movedInk.set(id,ink);
-      const editable=layer.editable?moveEditableArtwork(layer.editable,move.dx,move.dy):null;
-      const mask=layer.vectorMask&&layer.vectorMask.linked!==false
-        ?transformLayerMask(layer.vectorMask,1,1,move.dx,move.dy):layer.vectorMask??null;
-      return {id,pixels:rgba,editable,mask};
-    }));
+    const updates:Array<{id:LayerId;pixels:Uint8ClampedArray|LayoutRegion;editable:EditableArtwork|null;mask:LayerMask|null}>=[];
+    const current=batch();
+    try{
+      for(const move of moves){
+        if(Math.abs(move.dx)+Math.abs(move.dy)<=.01)continue;
+        const {id}=move.item,layer=root.getLayer(id);
+        if(move.item.fixed)throw Error('「'+layer.name+'」は移動できません。このレイヤーを基準にするかロックを解除してください。');
+        const settings={...initialTransform,dx:move.dx,dy:move.dy};
+        const {pixels,ink}=await current.render(layer,head,settings,move.item.bounds);
+        if(ink)movedInk.set(id,ink);
+        const editable=layer.editable?moveEditableArtwork(layer.editable,move.dx,move.dy):null;
+        const mask=layer.vectorMask&&layer.vectorMask.linked!==false
+          ?transformLayerMask(layer.vectorMask,1,1,move.dx,move.dy):layer.vectorMask??null;
+        updates.push({id,pixels,editable,mask});
+      }
+    }finally{current.dispose();}
     const movedPaths=new Map(updates.flatMap(update=>update.editable?.kind==='path'
       ?[[update.id,update.editable] as const]:[]));
     const first=movedPaths.entries().next().value;

@@ -1,3 +1,5 @@
+import {StorageQueue} from './storageQueue';
+import {transformTile} from './transformTile';
 import {ContiguousProtection,protectionBatchSize,MAX_STROKE_BATCH} from './contiguousProtection';
 import {hasPixelData} from './pixelPresence';
 import {listWorks,getWork,getWorkThumbnail,storeWorkThumbnail,publishWork,updateWork,deleteWork,restoreWork,purgeWork,resetWorkLibrary,isWorkDeleted,lastWorkId,namedSnapshot,type WorkEntry} from './workLibrary';
@@ -24,14 +26,15 @@ const FRAME_MAGIC=encoder.encode('ILJRNL01'),FRAME_HEADER=12,FRAME_HASH=32,FRAME
 const PART_CHARS=4*1024*1024;
 const BASE_PARTS='illustro.recovery-base-parts.v1';
 type BaseParts={schema:typeof BASE_PARTS;documentId:string;writerEpochId:string;snapshotRevisionId:string;name:string;generation:string;hashes:string[]};
-let storePromise:Promise<WorkingStore>|null=null,currentSession:Session|null=null,serial=Promise.resolve();
+let storePromise:Promise<WorkingStore>|null=null,currentSession:Session|null=null;
 let libraryWork:WorkEntry|null=null;
 let previewTask:PreviewTask|null=null;
 let justInitializedRoot:Readonly<{documentId:string;writerEpochId:string;revisionId:string;root:CorePersistenceSnapshotV1['revisions'][number]['root']}>|null=null;
 
-self.onmessage=(event:MessageEvent<RequestMessage>)=>{
-  const message=event.data;serial=serial.then(()=>handle(message)).catch(error=>reply(message.id,false,undefined,error));
-};
+const tasks=new StorageQueue<RequestMessage>(async message=>{
+  try{await handle(message);}catch(error){reply(message.id,false,undefined,error);}
+});
+self.onmessage=(event:MessageEvent<RequestMessage>)=>tasks.post(event.data);
 
 // Newly generated document IDs cannot have previous metadata. publishWork
 // still checks the current writer inside the same atomic gallery transaction.
@@ -294,7 +297,7 @@ async function handle(message:RequestMessage){
     case 'store-projection-delta':{
       const session=requireSession(message),revisionId=uuid(message.revisionId,'projection revision'),width=dimension(message.width,'projection width'),height=dimension(message.height,'projection height'),tileSize=integer(message.tileSize,'projection tile size',1),surfaceIds=stringArray(message.surfaceIds,'projection surfaces').map(x=>uuid(x,'projection surface')),tiles=projectionTileInputs(message.tiles,tileSize);
       await storeProjectionDelta(store,session,revisionId,width,height,tileSize,surfaceIds,tiles,message.replace===true,
-        message.baseRevisionId===undefined?undefined:uuid(message.baseRevisionId,'projection base'));await touchMeta(store,session);
+        message.baseRevisionId===undefined?undefined:uuid(message.baseRevisionId,'projection base'),tasks.checkpointBreak);await touchMeta(store,session);
       reply(message.id,true,{backend:store.mode,revisionId,tileCount:tiles.length});break;
     }
     case 'list-recovery':{
@@ -474,11 +477,12 @@ function validateClosure(packet:CoreRecoveryPacketV1,blocks:readonly {id:string;
 }
 // Independent files may overlap, but a commit, retry or cleanup must never
 // race outstanding writes. Duplicate keys retain their original order.
-async function verifiedBatches<T>(items:readonly T[],key:(item:T)=>string,write:(item:T)=>Promise<void>){
+async function verifiedBatches<T>(items:readonly T[],key:(item:T)=>string,write:(item:T)=>Promise<void>,between?:(()=>Promise<void>)){
   const size=new Set(items.map(key)).size===items.length?4:1;
   for(let start=0;start<items.length;start+=size){
     const results=await Promise.allSettled(items.slice(start,start+size).map(write));
     for(const result of results)if(result.status==='rejected')throw result.reason;
+    if(between&&start+size<items.length)await between();
   }
 }
 // Retry a partial write only when this worker observed the original missing block.
@@ -617,12 +621,16 @@ function rememberProjection(hash:string,bytes:Uint8Array){
     recentProjection.delete(oldest);
   }
 }
-export async function storeProjectionDelta(store:WorkingStore,session:Session,revisionId:string,width:number,height:number,tileSize:number,surfaceIds:readonly string[],tiles:readonly {surfaceId:string;key:string;pixels:Uint8Array}[],replace=false,baseRevisionId?:string){
+export async function storeProjectionDelta(store:WorkingStore,session:Session,revisionId:string,width:number,height:number,tileSize:number,surfaceIds:readonly string[],tiles:readonly {surfaceId:string;key:string;pixels:Uint8Array}[],replace=false,baseRevisionId?:string,between?:()=>Promise<void>){
   const path=session.path+'/projection-v2.frame',old=await store.get(path);let previous:ProjectionDeltaIndex|null=null;
   if(old)try{previous=parseProjectionDeltaIndex(await unframeJson(old));}catch{}
   const map=new Map<string,ProjectionDeltaIndex['tiles'][number]>(),file=(tile:ProjectionDeltaIndex['tiles'][number])=>session.path+'/projection-v2/'+tile.surfaceId+'/'+tileFileName(tile.key,tile.digest)+'.bin';
   const previousFiles=new Set(previous?.tiles.map(file)??[]),staged=new Set<string>();let cleanupErrors=0;
-  const cleanup=async(target:string)=>{try{await store.remove(target);}catch(error){if(++cleanupErrors<=4)console.warn('Projection checkpoint file cleanup deferred',error);}};
+  let cleaned=0;
+  const cleanup=async(target:string)=>{
+    try{await store.remove(target);}catch(error){if(++cleanupErrors<=4)console.warn('Projection checkpoint file cleanup deferred',error);}
+    if(between&&++cleaned%8===0)await between();
+  };
   if(!replace&&(!previous||baseRevisionId!==undefined&&previous.revisionId!==baseRevisionId||previous.version!==PROJECTION_DELTA_VERSION||previous.width!==width||previous.height!==height||previous.tileSize!==tileSize))
     throw new Error('Projection checkpoint needs a full seed');
   if(!replace&&previous)for(const item of previous.tiles)if(surfaceIds.includes(item.surfaceId))map.set(item.surfaceId+'\u0000'+item.key,{...item});
@@ -659,7 +667,7 @@ export async function storeProjectionDelta(store:WorkingStore,session:Session,re
     if(!existing||await digestHex(existing)!==hash)await putVerified(store,target,encoded.bytes);
     if(encoded.encoding==='gzip-rgba8')rememberProjection(hash,encoded.bytes);
     map.set(id,descriptor);
-  });
+  },between);
   const index:ProjectionDeltaIndex=Object.freeze({version:PROJECTION_DELTA_VERSION,revisionId,width,height,tileSize,surfaceIds:Object.freeze([...surfaceIds]),tiles:Object.freeze([...map.entries()].sort(([a],[b])=>order.get(a)!-order.get(b)!).map(([,x])=>Object.freeze(x)))});
   await putVerified(store,path,await frameJson(index));
   }catch(error){
@@ -781,15 +789,24 @@ function projectionLayerInputs(value:unknown,width:number,height:number){
   return value.map(item=>{if(!item||typeof item!=='object')throw new Error('invalid projection layer');const x=item as {surfaceId?:unknown;pixels?:unknown},surfaceId=uuid(x.surfaceId,'projection surface'),pixels=uint8(x.pixels,'projection pixels');if(seen.has(surfaceId))throw new Error('duplicate projection surface');seen.add(surfaceId);if(pixels.byteLength!==expected)throw new Error('projection pixel size mismatch');return {surfaceId,pixels};});
 }
 async function encodeProjectionPixels(bytes:Uint8Array):Promise<{encoding:ProjectionEncoding;bytes:Uint8Array}>{
-  const Compression=(globalThis as unknown as {CompressionStream?:new(format:'gzip')=>TransformStream<Uint8Array,Uint8Array>}).CompressionStream;
+  const Compression=globalThis.CompressionStream;
   if(!Compression)return {encoding:'raw-rgba8',bytes:bytes.slice()};
-  try{const stream=new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new Compression('gzip')),compressed=new Uint8Array(await new Response(stream).arrayBuffer());if(compressed.byteLength+64<bytes.byteLength)return {encoding:'gzip-rgba8',bytes:compressed};}catch{}
+  try{
+    const zip=new Compression('gzip');
+    const compressed=bytes.byteLength<=65536?await transformTile(zip,bytes,bytes.byteLength+1024):
+      new Uint8Array(await new Response(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(zip)).arrayBuffer());
+    if(compressed.byteLength+64<bytes.byteLength)return {encoding:'gzip-rgba8',bytes:compressed};
+  }catch{}
   return {encoding:'raw-rgba8',bytes:bytes.slice()};
 }
 async function decodeProjectionPixels(bytes:Uint8Array,encoding:ProjectionEncoding,rawLength:number){
   if(encoding==='raw-rgba8'){if(bytes.byteLength!==rawLength)throw new Error('projection raw size mismatch');return bytes.slice();}
-  const Decompression=(globalThis as unknown as {DecompressionStream?:new(format:'gzip')=>TransformStream<Uint8Array,Uint8Array>}).DecompressionStream;if(!Decompression)throw new Error('gzip projection cache unsupported');
-  const stream=new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new Decompression('gzip')),out=new Uint8Array(await new Response(stream).arrayBuffer());if(out.byteLength!==rawLength)throw new Error('projection inflate size mismatch');return out;
+  const Decompression=globalThis.DecompressionStream;if(!Decompression)throw new Error('gzip projection cache unsupported');
+  const unzip=new Decompression('gzip');
+  const out=rawLength<=65536?await transformTile(unzip,bytes,rawLength):
+    new Uint8Array(await new Response(new Blob([bytes as Uint8Array<ArrayBuffer>]).stream().pipeThrough(unzip)).arrayBuffer());
+  if(out.byteLength!==rawLength)throw new Error('projection inflate size mismatch');
+  return out;
 }
 function projectionEncoding(value:unknown):ProjectionEncoding{if(value==='raw-rgba8'||value==='gzip-rgba8')return value;throw new Error('invalid projection encoding');}
 function dimension(value:unknown,name:string){const n=integer(value,name,1);if(n>8192)throw new Error(name+' too large');return n;}

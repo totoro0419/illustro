@@ -29,7 +29,10 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
   body.addEventListener('scroll',()=>{if(!detail.hidden&&body.clientHeight)position=body.scrollTop;},{passive:true});
   const show=(open:boolean)=>{
     const visible=open&&belongs();
-    const width=parseFloat(dock.style.getPropertyValue('--detail-dock-width'))||dock.getBoundingClientRect().width;
+    // Closing a dock also closes its layer details, even when the user
+    // never opened them. Leave an already hidden pane completely alone.
+    if(!visible&&detail.hidden)return;
+    const width=visible?(parseFloat(dock.style.getPropertyValue('--detail-dock-width'))||dock.getBoundingClientRect().width):0;
     if(visible)for(const other of dock.querySelectorAll<HTMLElement>('.workspace-details-pane:not([hidden])')){
       if(other!==detail)detailClosers.get(other)?.();
     }

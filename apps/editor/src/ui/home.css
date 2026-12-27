@@ -55,6 +55,7 @@
 }
 .ih-notice{margin:12px 0;padding:5px 10px;border-inline-start:3px solid var(--a-danger);
  overflow-wrap:anywhere;color:var(--a-text);font-size:13px;line-height:1.6}
+.ih-save-status:empty{display:none}
 .ih-save-status{font-size:13px;color:var(--ih-muted);margin:12px 0}
 
 .ih-recovery-list{max-width:780px}

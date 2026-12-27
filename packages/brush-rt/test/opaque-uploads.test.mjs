@@ -1,0 +1,226 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {GpuRenderer} from '../dist/rt/renderer.mjs';
+import {TILE} from '../dist/rt/model.mjs';
+import {tilePages,ATLAS_SIZE} from '../dist/rt/presentation-tiles.mjs';
+
+const bytes=TILE*TILE*4;
+
+test('live tile readback packs rows in native order and restores the scissor test',async()=>{
+ const {b}=await upload();
+ const gl=b.gl,copies=[],reads=[];
+ let enabled=true,source,dest;
+ gl.isEnabled=()=>enabled;
+ gl.disable=()=>{enabled=false;};gl.enable=()=>{enabled=true;};
+ gl.bindFramebuffer=(target,f)=>{
+  if(target!=='DRAW_FRAMEBUFFER')source=f;
+  if(target!=='READ_FRAMEBUFFER')dest=f;
+ };
+ gl.blitFramebuffer=(...args)=>{assert.ok(!enabled);copies.push([source,dest,...args.slice(4,8)]);};
+ gl.readPixels=(...args)=>reads.push([source,...args.slice(0,4),args.at(-1)]);
+ b.readImageStrip([{f:2},{f:4},{f:9}]);
+ const f=b.readStrip.f;
+ assert.deepEqual(copies,[[2,f,0,0,TILE,TILE],[4,f,0,TILE,TILE,TILE*2],[9,f,0,TILE*2,TILE,TILE*3]]);
+ assert.deepEqual(reads,[[f,0,0,TILE,TILE*3,0]]);
+ assert.ok(enabled);
+ gl.blitFramebuffer=()=>{throw Error('lost');};
+ assert.throws(()=>b.readImageStrip([{f:6}]),/lost/);assert.ok(enabled);
+});
+const layerKey=(layer,key)=>layer+'\0'+key;
+
+// Use the real layer selector and GL backend. Only shader setup and the
+// GL driver are simulated. The copies record their actual source slot.
+async function upload(width=8*TILE,height=8*TILE){
+ const copies=[],invalidations=[];
+ let read,draw;
+ const gl=new Proxy({
+  getError:()=>0,checkFramebufferStatus:()=> 'FRAMEBUFFER_COMPLETE',getProgramParameter:()=>true,
+  bindFramebuffer(target,value){
+   if(target!=='DRAW_FRAMEBUFFER')read=value;
+   if(target!=='READ_FRAMEBUFFER')draw=value;
+  },
+  blitFramebuffer(...args){copies.push({read,draw,args});},
+  readPixels(){assert.fail('unexpected GPU readback');}
+ },{get:(obj,key)=>obj[key]??(key.toUpperCase()===key?key:()=>({}))});
+ const b=await GpuRenderer.prepareBackend({getContext:()=>gl,addEventListener(){}},
+  width,height,'webgl2',{tiledPresentation:true});
+ b.presentationPyramid={invalidate:keys=>invalidations.push(keys)};
+ b.surfaceStack=['paper','ink','top'];
+ b.surfaceStyles=new Map([['paper',{blend:{mode:'multiply'}}],['ink',{visible:true,opacity:1}]]);
+ const cols=Math.ceil(width/TILE),count=cols*Math.ceil(height/TILE);
+ const storage=new ArrayBuffer(count*bytes+4),tiles=[];
+ for(let i=0;i<count;i++){
+  const u=i%cols,v=Math.floor(i/cols),key=u+','+v,x=u*TILE,y=v*TILE;
+  // Order in the wire packet need not match order in the shared buffer.
+  const pixels=new Uint8Array(storage,4+(count-i-1)*bytes,bytes);
+  pixels.fill(255);pixels[0]=i;pixels[bytes-2]=91;
+  if(x+TILE>width||y+TILE>height)pixels[bytes-1]=0;
+  tiles.push({key,pixels});
+  for(const surfaceKey of ['paper','ink']){
+   const name=layerKey(surfaceKey,key);
+   b.tiles.set(name,{surfaceKey,key,x,y,l:1,layer:[{f:'spare'},{f:name}]});
+  }
+  b.dirtyConfirmed.add(key);
+ }
+ const patch={surfaceId:'ink',storage};
+ return {b,copies,invalidations,patch,tiles,apply:()=>b.opaqueUploads(patch,tiles)};
+}
+
+test('ineligible layers and incomplete uploads leave the entire composite dirty',async()=>{
+ const {b,copies,invalidations,tiles,patch,apply}=await upload();
+ const reject=()=>{
+  assert.equal(apply(),undefined);
+  assert.equal(copies.length,0);
+  assert.equal(invalidations.length,0);
+  assert.equal(b.dirtyConfirmed.size,tiles.length);
+ };
+ for(const style of [{visible:false},{opacity:0.999},{clipKey:'paper'},{mask:{}},
+   {blend:{mode:'multiply'}},{blend:{effect:{enabled:true}}}]){
+  b.surfaceStyles.set('ink',style);reject();
+ }
+ b.surfaceStyles.set('ink',{visible:true,opacity:1});
+ for(const blend of [{gradientMap:{}},{adjustment:{}}]){
+  // Adjustment layers can affect this tile without owning its pixels.
+  b.surfaceStyles.set('top',{blend});reject();
+ }
+ b.surfaceStyles.delete('top');
+ b.hasIsolation=true;reject();b.hasIsolation=false;
+ b.liveTarget.crop=true;reject();b.liveTarget.crop=false;
+ const t=b.tiles.get(layerKey('ink','0,0'));
+ t.stroke={};reject();t.stroke=null;
+ t.active=0;reject();t.active=null;
+ const first=tiles[0],original=first.pixels;
+ for(const pixels of [original.slice(),original.subarray(4),new Uint8Array(patch.storage,1,bytes)]){
+  first.pixels=pixels;reject();
+ }
+ first.pixels=original;
+ assert.equal(b.opaqueUploads({},tiles),undefined);
+ assert.equal(b.opaqueUploads(patch,tiles.slice(1)),undefined);
+ assert.equal(copies.length,0);
+ // An invisible upper tile really does leave the lower tile unobscured.
+ b.tiles.set(layerKey('top','0,0'),{...t,surfaceKey:'top'});
+ b.surfaceStyles.set('top',{visible:false});
+ assert.equal(apply().offsets.size,64);
+});
+
+test('a sole translucent layer can display its input, but still runs GL premultiplication',async()=>{
+ const {b,tiles,copies,invalidations,apply}=await upload(10*TILE,9*TILE);
+ b.surfaceStyles.set('paper',{visible:false});
+ for(const tile of tiles)tile.pixels[3]=127;
+ const result=apply();
+ assert.equal(result.offsets.size,tiles.length);
+ assert.equal(copies.length,0);assert.equal(b.dirtyConfirmed.size,tiles.length);
+ assert.equal(invalidations.length,0);
+ b.surfaceStyles.set('paper',{visible:true});
+ assert.equal(apply(),undefined);
+ b.surfaceStyles.set('paper',{visible:false});
+ b.tiles.set(layerKey('top','0,0'),{surfaceKey:'top'});
+ tiles[1].pixels[3]=255;
+ const mixed=apply();
+ assert.equal(mixed.offsets.has('0,0'),false);
+ assert.equal(mixed.offsets.size,tiles.length-1);
+ assert.equal(copies.length,1);
+ assert.deepEqual(invalidations,[new Set(['1,0'])]);
+ assert.equal(b.dirtyConfirmed.size,tiles.length-1);
+});
+
+test('only opaque, unobscured cells leave the dirty set, preserving offsets and GL row order',async()=>{
+ const {b,copies,invalidations,tiles,patch,apply}=await upload(10*TILE-7,9*TILE-11);
+ // Exercise each alpha lane of the final four-pixel group, even when the
+ // neighbouring tile in the same buffer is completely opaque.
+ for(let i=0;i<4;i++)tiles[i].pixels[bytes-1-4*i]=i?254:0;
+ b.tiles.delete(layerKey('ink','4,0'));
+ b.tiles.set(layerKey('top','5,0'),{surfaceKey:'top'});
+ b.previews.set(1,{id:1,surfaceKey:'ink',tiles:new Map([['6,0',{}]])});
+ b.previews.set(2,{id:2,surfaceKey:'top',tiles:new Map([['7,0',{}]])});
+ const eligible=tiles.filter(({key})=>{
+  const [u,v]=key.split(',').map(Number);
+  return u<9&&v<8&&(v>0||u>=8);
+ });
+ const result=apply();
+ assert.equal(result.storage,patch.storage);
+ assert.deepEqual(result.offsets,new Map(eligible.map(t=>[t.key,t.pixels.byteOffset])));
+ assert.deepEqual(invalidations,[new Set(result.offsets.keys())]);
+ assert.deepEqual(b.dirtyConfirmed,new Set(tiles.filter(t=>!eligible.includes(t)).map(t=>t.key)));
+ assert.equal(copies.length,64);
+ for(const [i,{key}] of eligible.entries()){
+  const [x,y]=key.split(',').map(n=>Number(n)*TILE);
+  assert.deepEqual(copies[i],{read:layerKey('ink',key),draw:b.liveTarget.f,
+   args:[0,0,TILE,TILE,x,b.height-y,x+TILE,b.height-y-TILE,'COLOR_BUFFER_BIT','NEAREST']});
+ }
+});
+
+test('packed and bitmap tiles share retained groups and return their buffer only after the cropped copies',async t=>{
+ const events=[];
+ const globals={
+  self:{},
+  postMessage(message,transfers=[]){
+   if(message.storage){
+    assert.ok(transfers.includes(message.storage));
+    message.storage=structuredClone(message.storage,{transfer:[message.storage]});
+   }
+   events.push(message);
+  },
+  ImageData:class{
+   constructor(data,w,h){
+    assert.equal(data.length,bytes);assert.equal(w,TILE);assert.equal(h,TILE);
+    this.data=data;
+   }
+  },
+  OffscreenCanvas:class{
+   ops=[];
+   getContext(){return {
+    fillRect:(...rect)=>this.ops.push(['background',...rect]),
+    clearRect:(...rect)=>this.ops.push(['clear',...rect]),
+    drawImage:(_image,...rect)=>this.ops.push(['draw',...rect]),
+    putImageData:({data},x,y,sx,sy,w,h)=>{
+     const last=((h-1)*TILE+w-1)*4;
+     this.ops.push(['raw',x,y,sx,sy,w,h,data.byteOffset,data[0],data[last]]);
+    }
+   };}
+  },
+  createImageBitmap:async canvas=>({ops:canvas.ops.slice()})
+ };
+ for(const [name,value] of Object.entries(globals)){
+  const old=globalThis[name];globalThis[name]=value;
+  t.after(()=>{if(old===undefined)delete globalThis[name];else globalThis[name]=old;});
+ }
+ await import('../dist/rt/presentation.worker.mjs');
+ const send=async data=>{
+  const n=events.length;
+  self.onmessage({data});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(events.length,n+1);
+  assert.notEqual(events[n].type,'fault',events[n].error);
+  return events[n];
+ };
+ const w=ATLAS_SIZE+7,h=TILE+3;
+ await send({method:'init',retainedOnly:true,documentWidth:w,documentHeight:h});
+ const update=(version,pages)=>send({method:'tiles',epoch:1,version,request:version,retain:true,pages});
+ const flat=await update(1,[{tiles:tilePages(['0,0','4,1'],w,h).flat(),
+  overlay:{rgb:[7,8,9],runs:Uint32Array.of(0,0,w,h,255)}}]);
+ assert.ok(flat.tiles.every(g=>g.flat));
+ // Touch only two cells at opposite ends of a full-size one-shot upload.
+ const capacity=32*1024*1024,storage=new ArrayBuffer(capacity);
+ const raw=tilePages(['2,0','4,1'],w,h).flat().map((cell,i)=>{
+  const offset=i?0:capacity-bytes,pixels=new Uint8Array(storage,offset,bytes);
+  pixels.fill(255);pixels[0]=10+i;pixels[((cell.h-1)*TILE+cell.w-1)*4]=20+i;
+  return {...cell,offset};
+ });
+ let closed=false;
+ const result=await update(2,[
+  {bitmap:{close(){closed=true;}},tiles:tilePages(['1,1'],w,h).flat()},
+  {storage,tiles:raw}
+ ]);
+ assert.equal(closed,true);
+ assert.equal(storage.byteLength,0);
+ assert.equal(result.storage.byteLength,capacity);
+ assert.equal(result.retain,true);
+ assert.deepEqual(result.tiles.map(g=>g.bitmap.ops),[
+  [['background',0,0,ATLAS_SIZE,h],['clear',TILE,TILE,TILE,3],['draw',0,0,TILE,3,TILE,TILE,TILE,3],
+   ['raw',2*TILE,0,0,0,TILE,TILE,capacity-bytes,10,20]],
+  [['background',0,0,7,h],['raw',0,TILE,0,0,7,3,0,11,21]]
+ ]);
+ assert.equal((await update(3,[{swap:true}])).swap,true);
+ assert.equal((await update(4,[{swap:true}])).swap,true);
+});

@@ -1,3 +1,4 @@
+import {liveText} from '../ui/liveText';
 import {icon} from '../ui/icons';
 import './visualControls.css';
 
@@ -44,7 +45,7 @@ export function partialLocks(alpha:HTMLButtonElement,full:HTMLButtonElement,cont
   group.append(full,alpha,content,position);
   const sync=()=>{
     const active=[content,position].flatMap((b,i)=>b.ariaPressed==='true'?[i?'位置':'内容']:[]);
-    title.textContent=active.length?'ロック中　'+active.join('・'):'ロックの詳細';
+    liveText(title,active.length?'ロック中　'+active.join('・'):'ロックの詳細');
   };
   const observer=new MutationObserver(sync);
   for(const b of [content,position])observer.observe(b,{attributes:true,attributeFilter:['aria-pressed']});

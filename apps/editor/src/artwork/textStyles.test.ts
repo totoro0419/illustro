@@ -104,3 +104,13 @@ describe('C10-009 partial editable text formatting',()=>{
   expect(()=>validateEditableArtwork({...base,text:after,styleRanges:styles})).not.toThrow();
  });
 });
+
+it('reuses glyph advances only within a style run and the current layout',()=>{
+  const text:EditableText={...base,text:'A'.repeat(18),styleRanges:[{start:6,end:12,size:32}]};
+  const measured:number[]=[];
+  for(const factor of [1,2]){
+    const layout=layoutStyledText(text,(_c,size)=>{measured.push(size);return size*factor;});
+    expect(layout.lines[0]!.width).toBe((20*12+32*6)*factor);
+  }
+  expect(measured).toEqual([20,32,20,20,32,20]);
+});

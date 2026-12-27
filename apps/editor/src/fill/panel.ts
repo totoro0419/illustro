@@ -1,3 +1,4 @@
+import {liveText} from '../ui/liveText';
 import {explainAccess} from '../ui/accessReasons';
 import {combineSelection,type CombineMode as AreaCombine} from '../selection/mask';
 import {toolDetails} from '../ui/toolDetails';
@@ -10,7 +11,7 @@ import type {ColorHint,LayerId,LineRegions,RevisionId} from '@illustro/core';
 import type {BrushSurface} from '../brushSurface';
 import type {MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
-import {NoFillRegion,cropGapNeighborhood,intersectFillMasks} from './pixels';
+import {NoFillRegion,cropGapNeighborhood,intersectFillMasks,previewNeedsTarget} from './pixels';
 import type {FillSettings,GapCandidate,RegionGraph,Walls} from './pixels';
 import {releaseLiveFillPreview,runFill} from './run';
 import {visibleFillReferenceIds} from './reference';
@@ -247,92 +248,107 @@ export function installFillPanel(host:HTMLElement,api:{
     }
     issue.replaceChildren(...list);
   }
+  // Updating reflected DOM attributes can invalidate the entire open
+  // sheet, even when their values haven't changed.
+  function hide(hidden:boolean,...nodes:HTMLElement[]){
+    for(const node of nodes)if(node.hidden!==hidden)node.hidden=hidden;
+  }
+  function disable(disabled:boolean,...buttons:HTMLButtonElement[]){
+    for(const button of buttons)if(button.disabled!==disabled)button.disabled=disabled;
+  }
+  let swatchColor='';
   function sync(){
-    extract.hidden=api.imageKind()!=='paper';
-    extract.disabled=running||directRunning;
-    swatch.style.background=api.color();
-    behavior.hidden=intent==='lasso';
-    switcher.hidden=behavior.hidden;
+    const busy=running||directRunning,paintColor=api.color();
+    hide(api.imageKind()!=='paper',extract);
+    disable(busy,extract);
+    if(swatchColor!==paintColor){swatchColor=paintColor;swatch.style.background=paintColor;}
+    hide(intent==='lasso',behavior,switcher);
     const colorMode=method.value==='color';
     for(const button of switcher.querySelectorAll('button')){
-      button.disabled=running||directRunning;
-      button.setAttribute('aria-pressed',String(button.dataset.basis===method.value));
+      disable(busy,button);
+      const pressed=String(button.dataset.basis===method.value);
+      if(button.ariaPressed!==pressed)button.ariaPressed=pressed;
     }
-    for(const control of [alphaTolerance,contiguous])control.parentElement!.hidden=!colorMode;
-    closure.parentElement!.hidden=behavior.hidden||method.value!=='auto';
-    gap.parentElement!.hidden=behavior.hidden||colorMode||method.value==='auto'&&closure.value!=='manual';
-    tolerance.parentElement!.hidden=method.value==='auto'&&condition.value!=='color';
+    hide(!colorMode,alphaTolerance.parentElement!,contiguous.parentElement!);
+    hide(!!behavior.hidden||method.value!=='auto',closure.parentElement!);
+    hide(!!behavior.hidden||colorMode||method.value==='auto'&&closure.value!=='manual',gap.parentElement!);
+    hide(method.value==='auto'&&condition.value!=='color',tolerance.parentElement!);
 
     if(displayDocument!==api.documentId()){
       displayDocument=api.documentId();forgetAnalysis();refreshReferences(true);
     }
-    const names=api.references().filter(entry=>activeIds().includes(entry.id)).map(entry=>entry.name);
-    const sourceName=reference.value==='active'?api.targetName():reference.value==='merged'?'表示中の全レイヤー':names.join('、')||'未指定';
+    const sourceName=reference.value==='active'?api.targetName():reference.value==='merged'?'表示中の全レイヤー':(()=>{
+      const ids=new Set(activeIds());
+      return api.references().filter(entry=>ids.has(entry.id)).map(entry=>entry.name).join('、')||'未指定';
+    })();
     const outputLayer=destination.value as Destination;
-    const color=pending?pendingColor:api.color();
+    const color=pending?pendingColor:paintColor;
     const layerName=candidate?.hints?'色指示の彩色':fillLayerName(outputLayer,color);
     const placement=outputLayer==='under'?'の下':'の上';
     const targetName=outputLayer==='active'?api.targetName():api.targetName()+placement+'に「'+layerName+'」を作成';
     context={reference:pending&&candidate?candidate.source.name:sourceName,destination:targetName,pending:!!pending};
-    targets.textContent='参照元 '+context.reference+'　塗り先 '+context.destination;
+    liveText(targets,'参照元 '+context.reference+'　塗り先 '+context.destination);
     api.onContextChanged?.();
     const available=sourceAvailable(),usable=graphUsable();
-    analysisState.textContent=analyzing?'解析中…':analysisError?'⚠ 解析エラー '+analysisError:
+    liveText(analysisState,analyzing?'解析中…':analysisError?'⚠ 解析エラー '+analysisError:
       !currentGraph?method.value==='auto'?'線画を自動で判定します':'○ 未解析':!usable?'⚠ 無効。境界と領域の両方がある線画を指定してください。':
       !available?'⚠ 保存済みの領域が変更されました。使う版を選び直してください。':
       !confirmed?'○ 確定待ち。問題箇所を確認できます。':
       capture&&!capture.referenceValid()?'△ 元の線画は変更済み。塗りは確定した版を使用します。':
-      currentGraph.candidates.length||saved?.data.review==='needs-review'?'△ 確定済み。補完に要確認の箇所があります。':'● 確定済み';
+      currentGraph.candidates.length||saved?.data.review==='needs-review'?'△ 確定済み。補完に要確認の箇所があります。':'● 確定済み');
     // Don't present an actionable button when work() cannot accept input.
-    panel.setAttribute('aria-busy',String(running||directRunning));
-    selectRegion.disabled=startFill.disabled=continuousFill.disabled=coordinateFill.disabled=running||directRunning;
-    analyzeButton.disabled=running||directRunning;
-    confirmGraph.disabled=running||!usable||!capture||confirmed;
-    excludeIssue.disabled=running||!usable||!issue.value.startsWith('area:')||manualDraft;
-    useOrdinary.disabled=running;
-    confirmation.hidden=!candidate&&!pending;applyPaint.hidden=dropPaint.hidden=confirmation.hidden;
-    applyPaint.disabled=running||!pending||!candidate;
-    dropPaint.disabled=!candidate&&!pending;
-    stopCalculation.hidden=stopCalculation.disabled=!running&&!analysisAbort&&!previewAbort;
-    applyPaint.textContent=candidate?.asSelection||outputLayer==='active'?'候補を適用':'レイヤーを作成して塗る';
+    if(panel.ariaBusy!==String(busy))panel.ariaBusy=String(busy);
+    disable(busy,selectRegion,startFill,continuousFill,coordinateFill,analyzeButton);
+    disable(running||!usable||!capture||confirmed,confirmGraph);
+    const noIssue=!usable||!issue.value.startsWith('area:')||manualDraft;
+    disable(running||noIssue,excludeIssue);
+    disable(running,useOrdinary);
+    hide(!candidate&&!pending,confirmation,applyPaint,dropPaint);
+    disable(running||!pending||!candidate,applyPaint);
+    disable(!candidate&&!pending,dropPaint);
+    const settled=!running&&!analysisAbort&&!previewAbort;
+    hide(settled,stopCalculation);
+    disable(settled,stopCalculation);
+    liveText(applyPaint,candidate?.asSelection||outputLayer==='active'?'候補を適用':'レイヤーを作成して塗る');
 
-    adjustPaint.hidden=!lastFill;adjustPaint.disabled=running||!lastFill?.source.canAdjust();
-    finishAdjustment.disabled=!lastFill;
-    rejectGap.disabled=running||manualDraft||!capture||excludedGap<0;
-    nextGap.disabled=running||!gapCandidates().length;
-    previousGap.disabled=nextGap.disabled;
-    acceptGap.disabled=rejectGap.disabled;
-    vectorCompare.disabled=running||!(capture?.reference==='vector'||capture?.reference==='vector-visible');
-    addHint.disabled=previewHints.disabled=!usable||!confirmed||!available||running;
-    previewHints.disabled||=!hints.length;
-    removeHint.disabled=!hints.length||running;
-    persistHints.disabled=!saved||running;
-    mergeRegions.disabled=running||manualDraft||!currentGraph||!inspectedRegion||!mergeTarget.value||compare.checked;
-    cancelGraph.disabled=running||!currentGraph||confirmed;
+    hide(!lastFill,adjustPaint,finishAdjustment);
+    disable(running||!lastFill?.source.canAdjust(),adjustPaint);
+    disable(!lastFill,finishAdjustment);
+    const noGap=manualDraft||!capture||excludedGap<0,noCandidates=!gapCandidates().length;
+    const noVector=capture?.reference!=='vector'&&capture?.reference!=='vector-visible';
+    disable(running||noGap,rejectGap,acceptGap);
+    disable(running||noCandidates,nextGap,previousGap);
+    disable(running||noVector,vectorCompare);
+    const noHints=!usable||!confirmed||!available||running;
+    disable(noHints,addHint);
+    disable(noHints||!hints.length,previewHints);
+    disable(!hints.length||running,removeHint);
+    disable(!saved||running,persistHints);
+    disable(running||manualDraft||!currentGraph||!inspectedRegion||!mergeTarget.value||compare.checked,mergeRegions);
+    disable(running||!currentGraph||confirmed,cancelGraph);
     const hasGraph=!!currentGraph;
     // Each group is reached through an action in the preceding state.
     // Keep the analysis and saved-region entry points independent.
-    omittedLayer.parentElement!.hidden=reference.value!=='merged'||omittedLayer.options.length<3;
-    omitOne.hidden=omittedLayer.parentElement!.hidden||!omittedLayer.value;
-    useSaved.hidden=regionLayers.parentElement!.hidden=regionLayers.options.length<2;
-    finishAdjustment.hidden=!lastFill;
-    view.parentElement!.hidden=inspectId.parentElement!.hidden=!hasGraph;
-    compare.parentElement!.hidden=!previous;
-    showBefore.parentElement!.hidden=!pending;
-    issue.parentElement!.hidden=!hasGraph||issue.options.length<2;
-    excludeIssue.hidden=!usable||!issue.value.startsWith('area:')||manualDraft;
-    extendWall.hidden=cutWall.hidden=!hasGraph;
-    mergeRegions.hidden=mergeTarget.parentElement!.hidden=!inspectedRegion||mergeTarget.options.length<2||compare.checked;
-    cancelGraph.hidden=!hasGraph||confirmed;
-    confirmGraph.hidden=!usable||!capture||confirmed;
-    locateGap.hidden=!hasGraph||manualDraft;
-    nextGap.hidden=previousGap.hidden=!gapCandidates().length;
-    rejectGap.hidden=acceptGap.hidden=!capture||manualDraft||excludedGap<0;
-    vectorCompare.hidden=capture?.reference!=='vector'&&capture?.reference!=='vector-visible';
-    hintTools.hidden=!confirmed||!saved;
-    for(const item of [hintList.parentElement!,changeHint,moveHint,dragHint,removeHint,previewHints,showHints.parentElement!])item.hidden=!hints.length;
-    edgeShape.parentElement!.hidden=value(edge)===0;
-    analysisState.hidden=!hasGraph&&!analysisError&&!analyzing&&!usesRegions();
+    const noOmission=reference.value!=='merged'||omittedLayer.options.length<3;
+    hide(noOmission,omittedLayer.parentElement!);
+    hide(noOmission||!omittedLayer.value,omitOne);
+    hide(regionLayers.options.length<2,useSaved,regionLayers.parentElement!);
+    hide(!hasGraph,view.parentElement!,inspectId.parentElement!,extendWall,cutWall);
+    hide(!previous,compare.parentElement!);
+    hide(!pending,showBefore.parentElement!);
+    hide(!hasGraph||issue.options.length<2,issue.parentElement!);
+    hide(noIssue,excludeIssue);
+    hide(!inspectedRegion||mergeTarget.options.length<2||compare.checked,mergeRegions,mergeTarget.parentElement!);
+    hide(!hasGraph||confirmed,cancelGraph);
+    hide(!usable||!capture||confirmed,confirmGraph);
+    hide(!hasGraph||manualDraft,locateGap);
+    hide(noCandidates,nextGap,previousGap);
+    hide(noGap,rejectGap,acceptGap);
+    hide(noVector,vectorCompare);
+    hide(!confirmed||!saved,hintTools);
+    hide(!hints.length,hintList.parentElement!,changeHint,moveHint,dragHint,removeHint,previewHints,showHints.parentElement!);
+    hide(value(edge)===0,edgeShape.parentElement!);
+    hide(!hasGraph&&!analysisError&&!analyzing&&!usesRegions(),analysisState);
   }
   // A tap can arrive before the tool's preview read finishes. Reuse that
   // exact capture once, only for the same source, target and selection.
@@ -364,8 +380,8 @@ export function installFillPanel(host:HTMLElement,api:{
   function paint(){
     const graph=pending&&candidate?.workingGraph?candidate.workingGraph:compare.checked&&previous?previous:currentGraph;
     const frozen=pending&&candidate?candidate.source:compare.checked&&previousCapture?previousCapture:capture;
-    preview.hidden=!frozen;gapZoom.hidden=true;
-    if(!frozen){detailPreview.hidden=true;return;}
+    hide(!frozen,preview);hide(true,gapZoom);
+    if(!frozen){hide(true,detailPreview);return;}
     paintDetail();
     // A higher preview resolution keeps thin line details visible without full-size allocation.
     const {width,height,source}=frozen,scale=Math.min(1,1024/Math.max(width,height));
@@ -547,6 +563,7 @@ export function installFillPanel(host:HTMLElement,api:{
     let prepared:FillCapture|undefined,context:LiveFillContext|undefined;
     let preparing=false,previewTimer=0,tapTimer=0;
     let sentContext=false,inFlight=false,version=0,frame=0,stroke=0;
+    let displayed=false,lastTap='';
     const schedule=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;void calculate();});};
     let latestPoints:readonly Point[]=[];
     const sourceValid=()=>!!prepared?.valid()&&initialSourceKey===sourceKey()&&previewColor;
@@ -558,25 +575,31 @@ export function installFillPanel(host:HTMLElement,api:{
       // over a boundary must not preview a second island.
       const points=resolved==='single'?latestPoints.slice(0,1):latestPoints;
       const options=gestureOptions(resolved,intent);
+      const tap=resolved==='single'?JSON.stringify([points[0],options]):'';
+      if(tap&&displayed&&lastTap===tap)return;
       inFlight=true;
       try{
-        let result=await runFill({type:'live-fill',id:previewId,settings:options,points,
+        // The normal overlay only needs island coverage. A switch to
+        // erasing, locking or colour matching needs the original pixels.
+        if(!context.target&&prepared?.targetTiles&&previewNeedsTarget(options,context.alphaLocked)){
+          context={...context,target:prepared.target};sentContext=false;
+        }
+        let result=await runFill({type:'live-fill',id:previewId,settings:options,points,refresh:!displayed,
           ...(!sentContext?{context}:{})},abort.signal);
         if(started!==stroke)return;
-        sentContext=true;
+        sentContext=!result.localPreview;
         if(result.previewMissing){
           result=await runFill({type:'live-fill',id:previewId,settings:options,points,context},abort.signal);
+          if(started!==stroke)return;
+          sentContext=!result.localPreview;
         }
+        // A newer point can supersede the first reply before it was
+        // displayed. Do not let an "unchanged" hit suppress that frame.
+        if(result.preview)displayed=false;
         if(request===version&&started===stroke&&latestPoints.length&&result.preview&&epoch===gestureEpoch&&gesture===drawing&&sourceValid()&&
            JSON.stringify(options)===JSON.stringify(gestureOptions(resolved,intent))){
           const {pixels,width,height}=result.preview;
-          if(!asSelection&&!options.erase){
-            const rgb=parseInt(options.color.slice(1),16);
-            for(let i=0;i<pixels.length;i+=4){
-              pixels[i]=rgb>>16;pixels[i+1]=rgb>>8&255;pixels[i+2]=rgb&255;
-              pixels[i+3]=Math.round(pixels[i+3]!*255/112);
-            }
-          }
+          displayed=true;lastTap=tap;
           drawing.showFillGesturePreview(new ImageData(pixels,width,height));
         }
       }catch(error){
@@ -598,13 +621,14 @@ export function installFillPanel(host:HTMLElement,api:{
       clearTimeout(tapTimer);clearTimeout(previewTimer);previewTimer=0;
       cancelAnimationFrame(frame);frame=0;
       latestPoints=[];version++;stroke++;sentContext=false;lastRoute=undefined;
+      displayed=false;lastTap='';
     };
     const update=(points:readonly Point[])=>{
       if(previewColor){
         const next=route(points);
         if(lastRoute!==next){
           drawing.showFillGesturePreview(null);
-          lastRoute=next;
+          displayed=false;lastRoute=next;
         }
       }
       latestPoints=points;
@@ -612,7 +636,7 @@ export function installFillPanel(host:HTMLElement,api:{
         if(repeatDirect){
           // An asynchronously captured live preview can become stale after a
           // completed fill. Ignore that preview without cancelling live input.
-          prepared=undefined;context=undefined;sentContext=false;
+          prepared=undefined;context=undefined;sentContext=false;displayed=false;
           drawing.showFillGesturePreview(null);
           if(!preparing&&!previewTimer)previewTimer=window.setTimeout(prepare,55);
           return;
@@ -644,8 +668,8 @@ export function installFillPanel(host:HTMLElement,api:{
     };
     gesture=drawing;
     endLiveGesture=()=>{cancelAnimationFrame(frame);clearTimeout(tapTimer);clearTimeout(previewTimer);abort.abort();releaseLiveFillPreview(previewId);};
-    output.textContent=previewColor?label
-      :graph?label+' 青い仮表示は目安です。正確な結果は指を離した後に計算します。':label;
+    liveText(output,previewColor?label
+      :graph?label+' 青い仮表示は目安です。正確な結果は指を離した後に計算します。':label);
     // Admit pointer input immediately. Capturing a 4K reference image must
     // never hold the gesture setup hostage; a late preview is simply skipped.
     drawing.setCanvasEditGesture({holdFill:repeatDirect,path:closed,width:usesRegions()?value(trace):2,color:traceColor,
@@ -667,7 +691,9 @@ export function installFillPanel(host:HTMLElement,api:{
         if(points.length)void work(()=>complete(points,reusable,()=>completedEpoch===gestureEpoch&&drawing===api.drawing()));
       }});
     if(previewColor&&method.value==='auto'&&!asSelection&&!lastFill?.source.canAdjust()){
-      previewTimer=window.setTimeout(()=>prepare(true),0);
+      // Issue the GPU read before the browser spends a frame laying out
+      // the tool sheet. The run is still guarded by the gesture's signal.
+      queueMicrotask(()=>prepare(true));
     }
     function prepare(warm=false){
       previewTimer=0;
@@ -676,9 +702,9 @@ export function installFillPanel(host:HTMLElement,api:{
       void read(!asSelection,undefined,true).then(source=>{
         if(epoch!==gestureEpoch||gesture!==drawing||drawing!==api.drawing()||!source.valid()||initialSourceKey!==sourceKey())return;
         prepared=source;
-        context={source:source.source,target:source.target,width:source.width,height:source.height,
+        context={source:source.source,target:source.targetTiles?null:source.target,width:source.width,height:source.height,
           selection:asSelection?null:intersectFillMasks(source.selection,source.targetMask),
-          alphaLocked:source.alphaLocked,asSelection};
+          alphaLocked:source.alphaLocked,asSelection,displayColor:true};
         if(warm&&!directRunning&&!latestPoints.length){
           const {source,width,height}=context;
           void runFill({type:'prepare-lines',source,width,height,settings:settings()}).catch(()=>{});
@@ -759,7 +785,7 @@ export function installFillPanel(host:HTMLElement,api:{
       const patch=paintRuns(tiles??input.target!,source.width,source.height,result.runs,options,source.alphaLocked,ink);
       if(patch){
         pending.patch=patch;
-        if(!ink&&options.opacity===1&&!options.erase&&!source.alphaLocked)pending.opaque=result.runs;
+        if(patch.overlay)pending.opaque=patch.overlay.runs;
       }
       if(performance.getEntriesByName('illustro-profile').length)performance.measure('fill-paint',{start});
     }
@@ -767,9 +793,9 @@ export function installFillPanel(host:HTMLElement,api:{
     // A direct fill is committed in this task. Only build the candidate
     // thumbnail for the explicit confirmation and diagnostic paths.
     if(!directRunning||diagnostic.checked)paint();
-    output.textContent=diagnostic.checked
+    liveText(output,diagnostic.checked
       ?'オレンジは補った隙間、ピンクは縁の未塗り候補です。範囲と角を調整して適用できます。'
-      :'塗り候補を表示しました。範囲や濃さを調整してから適用できます。';
+      :'塗り候補を表示しました。範囲や濃さを調整してから適用できます。');
   }
   async function fill(points:readonly Point[],asSelection:boolean,prepared?:FillCapture,current=()=>true,queued?:{intent:FillIntent;options:FillSettings;zoom:number}){
     const options=queued?.options??settings();
@@ -831,7 +857,7 @@ export function installFillPanel(host:HTMLElement,api:{
           if(!directQueue.length){directSession=null;break;}
           continue;
         }
-        output.textContent='塗り処理中・残り'+(directQueue.length+1)+'件';
+        liveText(output,'塗り処理中・残り'+(directQueue.length+1)+'件');
         const previousFill=lastFill;
         let miss:NoFillRegion|undefined;
         try{
@@ -874,11 +900,11 @@ export function installFillPanel(host:HTMLElement,api:{
         if(destination.value!=='active'&&directQueue.length&&directTargetId){
           api.selectTargetForQueuedFill(directTargetId);
         }
-        output.textContent='塗り処理中・残り'+directQueue.length+'件';
+        liveText(output,'塗り処理中・残り'+directQueue.length+'件');
       }
       cleanFinish=!directQueue.length&&!!directSession&&!skipped;
-      if(!directQueue.length&&directSession)output.textContent=!skipped?'連続塗りを反映しました。':
-        applied?applied+'件を塗りました。変更のない'+skipped+'件は見送りました。':reason;
+      if(!directQueue.length&&directSession)liveText(output,!skipped?'連続塗りを反映しました。':
+        applied?applied+'件を塗りました。変更のない'+skipped+'件は見送りました。':reason);
     }catch(error){
       candidate=null;pending=null;paint();directQueue.length=0;
       output.textContent=error instanceof Error?error.message:String(error);
@@ -910,7 +936,7 @@ export function installFillPanel(host:HTMLElement,api:{
     const zoom=api.drawing()?.viewState?.zoom??1;
     const options=gestureOptions(interpretFill(points,intent,zoom),intent);
     directQueue.push({selection:api.selection(),points:[...points],prepared,intent,options,zoom});
-    output.textContent='塗り処理中・残り'+directQueue.length+'件';
+    liveText(output,'塗り処理中・残り'+directQueue.length+'件');
     if(!directRunning)void processDirectQueue();
   }
   function armFill(){
@@ -1000,7 +1026,7 @@ export function installFillPanel(host:HTMLElement,api:{
     }else throw Error('変更される画素がありません。');
     candidate=null;pending=null;paint();
     if(!gesture&&epoch===gestureEpoch&&!asSelection&&(method.value==='color'||method.value==='auto'))armFill();
-    output.textContent=asSelection?'領域を選択しました。':'塗りを反映しました。すぐに直すには「直前の塗りを調整」を押してください。';
+    liveText(output,asSelection?'領域を選択しました。':'塗りを反映しました。すぐに直すには「直前の塗りを調整」を押してください。');
   }
   const applyPaint=button('候補を適用',applyCandidate);
   const adjustPaint=button('直前の塗りを調整',async()=>{
@@ -1427,6 +1453,9 @@ export function installFillPanel(host:HTMLElement,api:{
       if(directRunning)dropQueuedFills('塗りを中止しました。');paint();sync();armFill();},
     context:()=>context,focusReference:()=>{panel.open=true;more.show(false);reference.focus();},refresh:()=>{if(panel.open)sync();},open:()=>{
       try{if(!localStorage.getItem(preference)&&!candidate&&!usesRegions())method.value=api.imageKind()==='color'?'color':'auto';}catch{}
-      panel.open=true;sync();void work(armFill);
+      panel.open=true;sync();
+      // Arming only installs handlers. No asynchronous edit is running
+      // here, so don't disable and re-enable the entire panel around it.
+      if(!running)try{armFill();}catch(error){liveText(output,error instanceof Error?error.message:String(error));}
     },stop:()=>{clearRetry();stopGesture();previewAbort?.abort();candidateGeneration++;candidate=null;pending=null;}};
 }

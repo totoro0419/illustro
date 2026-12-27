@@ -6,46 +6,73 @@ export function fillTiles(before:Uint8Array,after:Uint8ClampedArray,width:number
   const a=new Uint32Array(before.buffer,before.byteOffset,width*height);
   const b=new Uint32Array(after.buffer,after.byteOffset,width*height);
   const blocks:string[]=[],changed:string[]=[],previous:Tile[]=[],next:Tile[]=[];
-  const solids=new Map<number,Uint8Array>();
-  let retained=0;
-  const pack=(key:string,words:Uint32Array):Tile=>{
-    const value=words[0]!;
-    for(let i=1;i<words.length;i++)if(words[i]!==value){
-      retained+=words.byteLength;
-      return {key,pixels:new Uint8Array(words.buffer)};
-    }
-    let pixels=solids.get(value);
-    if(!pixels){
-      pixels=new Uint8Array(words.buffer);solids.set(value,pixels);retained+=pixels.byteLength;
-    }
-    return {key,pixels,solid:value};
-  };
-  for(let y=0;y<height;y+=256)for(let x=0;x<width;x+=256){
-    const endX=Math.min(width,x+256),endY=Math.min(height,y+256);
-    let hasChanges=false;
-    for(let j=y;j<endY&&!hasChanges;j++){
-      for(let i=j*width+x,end=j*width+endX;i<end;i++)if(a[i]!==b[i]){hasChanges=true;break;}
-    }
-    if(!hasChanges)continue;
-    blocks.push(x/256+','+y/256);
-    for(let v=y;v<endY;v+=128)for(let u=x;u<endX;u+=128){
-      const old=new Uint32Array(128*128),fresh=new Uint32Array(128*128);
-      const w=Math.min(128,width-u),h=Math.min(128,height-v);
-      for(let j=0;j<h;j++){
-        const offset=(v+j)*width+u;
-        old.set(a.subarray(offset,offset+w),128*j);
-        fresh.set(b.subarray(offset,offset+w),128*j);
-      }
-      const key=u/128+','+v/128;
-      // Effects and transforms need the complete sibling set for the
-      // document, but the renderer only needs actually changed children.
-      const prior=pack(key,old);
-      previous.push(prior);
-      let i=0;while(i<old.length&&old[i]===fresh[i])i++;
-      if(i===old.length)next.push(prior);
-      else{changed.push(key);next.push(pack(key,fresh));}
-      if(retained>budget)return;
+  const flat=new Set<number>();
+  type Part={key:string;offset:number;w:number;h:number;old:number|undefined;fresh:number|undefined;diff:boolean};
+  const plan:Part[]=[];
+  let bytes=0;
+  // Count distinct buffers BEFORE allocating them. A large rotation can
+  // exceed the budget after just half the image. Individual tiles often
+  // prove to be different and non-uniform in their first two pixels.
+  function count(value:number|undefined){
+    if(value===undefined||!flat.has(value)){
+      if(value!==undefined)flat.add(value);
+      bytes+=128*128*4;
     }
   }
-  if(blocks.length)return {blocks,previous,next,changed};
+  for(let y=0;y<height;y+=256)for(let x=0;x<width;x+=256){
+    const endX=Math.min(width,x+256),endY=Math.min(height,y+256);
+    let same=true;
+    rows:for(let j=y;j<endY;j++){
+      for(let i=j*width+x,end=j*width+endX;i<end;i++)if(a[i]!==b[i]){same=false;break rows;}
+    }
+    if(same)continue;
+    const start=plan.length;
+    for(let v=y;v<endY;v+=128)for(let u=x;u<endX;u+=128){
+      const w=Math.min(128,width-u),h=Math.min(128,height-v),offset=v*width+u;
+      const full=w===128&&h===128;
+      let old=full?a[offset]:0,fresh=full?b[offset]:0,diff=false;
+      scan:for(let j=0;j<h;j++){
+        for(let i=offset+j*width,stop=i+w;i<stop;i++){
+          const left=a[i],right=b[i];
+          if(left!==right)diff=true;
+          if(left!==old)old=undefined;
+          if(right!==fresh)fresh=undefined;
+          if(diff&&old===undefined&&fresh===undefined)break scan;
+        }
+      }
+      const key=u/128+','+v/128;
+      plan.push({key,offset,w,h,old,fresh,diff});
+      if(diff)changed.push(key);
+    }
+    blocks.push(x/256+','+y/256);
+    for(let i=start;i<plan.length;i++){
+      const p=plan[i]!;
+      count(p.old);if(p.diff)count(p.fresh);
+    }
+    if(bytes>budget)return;
+  }
+  if(!blocks.length)return;
+  const colors=new Map<number,Uint8Array>();
+  function pack({key,offset,w,h}:Part,words:Uint32Array,solid:number|undefined):Tile{
+    if(solid!==undefined){
+      let pixels=colors.get(solid);
+      if(!pixels){
+        pixels=new Uint8Array(new Uint32Array(128*128).fill(solid).buffer);
+        colors.set(solid,pixels);
+      }
+      return {key,pixels,solid};
+    }
+    const dst=new Uint32Array(128*128);
+    for(let j=0;j<h;j++){
+      const i=offset+j*width;
+      dst.set(words.subarray(i,i+w),128*j);
+    }
+    return {key,pixels:new Uint8Array(dst.buffer)};
+  }
+  for(const p of plan){
+    const prior=pack(p,a,p.old);
+    previous.push(prior);
+    next.push(p.diff?pack(p,b,p.fresh):prior);
+  }
+  return {blocks,previous,next,changed};
 }

@@ -1,16 +1,28 @@
 import {inverseTransform,type Transform} from './geometry';
+import {opaqueInput,renderBlocks,renderPartition,type Tile} from './resample';
 
-import {renderTransformTile,type Tile} from './resample';
-export type {Tile};
-export type Job={source:Uint8Array;crop:Tile;tile:Tile;width:number;height:number;settings:Transform};
+export type Job={blocks:boolean;source?:Uint8Array;retain:boolean;crop:Tile;tile:Tile;width:number;height:number;settings:Transform};
 
-// The crop includes one transparent pixel beyond the canvas on each
-// relevant edge. Compute fractions in document coordinates before indexing
-// the crop to preserve the rounding of the full-image sampler.
+// At most one immutable input crop per helper. The owner only omits the
+// source on a verified hit and terminates idle helpers after the gesture.
+let retained:Uint8Array|undefined,retainedOpaque:boolean|undefined;
 self.onmessage=({data}:MessageEvent<Job>)=>{
-  const {source,crop,tile,width,height,settings}=data;
-  const inverse=inverseTransform(settings,width,height);
-  const out=new Uint8ClampedArray(tile.w*tile.h*4);
-  renderTransformTile(source,out,width,height,inverse,settings,tile,crop);
-  self.postMessage(out,{transfer:[out.buffer]});
+  try{
+    const {crop,tile,width,height,settings}=data;
+    const source=data.source??retained;
+    const prior=data.source?undefined:retainedOpaque;
+    retained=data.retain?source:undefined;
+    retainedOpaque=undefined;
+    if(source?.length!==crop.w*crop.h*4)throw Error('変形元の区画が見つかりません。');
+    const inverse=inverseTransform(settings,width,height);
+    if(data.blocks){
+      const opaque=prior??opaqueInput(source,width,height,crop);
+      if(data.retain)retainedOpaque=opaque;
+      const blocks=renderBlocks(source,width,height,settings,inverse,tile,crop,opaque);
+      self.postMessage(blocks,{transfer:blocks.map(b=>b.buffer)});
+    }else{
+      const out=renderPartition(source,width,height,settings,inverse,tile,crop);
+      self.postMessage(out,{transfer:[out.buffer]});
+    }
+  }catch{self.postMessage(null);}
 };

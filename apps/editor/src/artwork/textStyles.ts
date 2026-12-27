@@ -107,6 +107,10 @@ export function layoutStyledText(
  let glyphs:StyledGlyph[]=[],length=0,offset=0,crossSize=text.size,overflow=false;
  const crossLimit=text.vertical?text.boxWidth:text.boxHeight;
  const lineLimit=text.vertical?text.boxHeight:text.boxWidth;
+ // A glyph has the same advance throughout a style run. Scope this
+ // cache to one layout, so a loaded font or later edit cannot go stale.
+ const advances=new Map<string,number>();
+ let measuredStyle:TextStyleRange|null=null;
  let index=0,rangeIndex=0;
  const flush=()=>{
    const width=Math.max(0,length-(glyphs.length?text.spacing:0));
@@ -119,7 +123,7 @@ export function layoutStyledText(
    return true;
  };
  const units=text.vertical?verticalTextUnits(text.text,text.combineDigits,
-   text.styleRanges?.flatMap(range=>[range.start,range.end])):Array.from(text.text);
+   text.combineDigits?text.styleRanges?.flatMap(range=>[range.start,range.end]):undefined):Array.from(text.text);
  for(const character of units){
    if(character==='\n'){
      if(!flush())break;
@@ -132,7 +136,12 @@ export function layoutStyledText(
    const size=style?.size??text.size,color=style?.color??text.color;
    const bold=style?.bold===true,italic=style?.italic===true;
    const family=style?.fontAsset?'IllustroFont-'+style.fontAsset:style?.family??text.family;
-   const rawAdvance=text.vertical?size:measure(character,size,bold,italic,family);
+   if(style!==measuredStyle){advances.clear();measuredStyle=style;}
+   let rawAdvance=text.vertical?size:advances.get(character);
+   if(rawAdvance===undefined){
+     rawAdvance=measure(character,size,bold,italic,family);
+     advances.set(character,rawAdvance);
+   }
    const advance=Math.max(0,rawAdvance);
    // Adding the next glyph may exceed a framed line. Never create
    // an empty line for a single glyph wider than the frame.

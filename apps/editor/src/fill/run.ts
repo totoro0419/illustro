@@ -1,11 +1,11 @@
-import {occupiedBlocks,splitSource} from './sourceBlocks';
+import {boundaryExtents,occupiedBlocks,splitSource} from './sourceBlocks';
 import type {Point} from '../transform/geometry';
 import type {FillJob} from './worker';
 import {NoFillRegion,previewNeedsTarget,type GapCandidate,type RegionGraph} from './pixels';
 import type {MaskData} from '../selection/mask';
-import type {FillRangePreview} from './liveExactPreview';
+import {previewPalette,type FillRangePreview} from './liveExactPreview';
 
-type Response={noRegion?:boolean;runs?:Uint32Array;preview?:FillRangePreview;previewMissing?:boolean;graph?:RegionGraph;boundary?:readonly Point[];gaps?:readonly GapCandidate[];mask?:MaskData;diagnostics?:Readonly<{remaining:Uint8Array;bridges:Uint8Array}>;pixels?:Uint8ClampedArray<ArrayBuffer>|null;error?:string};
+type Response={localPreview?:boolean;noRegion?:boolean;runs?:Uint32Array;preview?:FillRangePreview;previewMissing?:boolean;graph?:RegionGraph;boundary?:readonly Point[];gaps?:readonly GapCandidate[];mask?:MaskData;diagnostics?:Readonly<{remaining:Uint8Array;bridges:Uint8Array}>;pixels?:Uint8ClampedArray<ArrayBuffer>|null;error?:string};
 type Task={job:FillJob;resolve:(value:Response)=>void;reject:(error:Error)=>void;signal?:AbortSignal|undefined;abort?:()=>void;timeout?:ReturnType<typeof setTimeout>};
 
 // A single reusable worker avoids repeated startup and prevents simultaneous
@@ -37,6 +37,29 @@ function failActive(error:Error){
   shutdown();
   if(task)settle(task,error);
 }
+function fillWorker(){
+  if(!worker){
+    const created=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
+    created.onmessage=({data}:MessageEvent<Response>)=>{
+      if(worker!==created||!active)return;
+      if(data.error)settle(active,data.noRegion?new NoFillRegion():new Error(data.error));else settle(active,undefined,data);
+    };
+    created.onerror=event=>{
+      if(worker===created)failActive(new Error(event.message||'塗りつぶしの計算に失敗しました。'));
+    };
+    created.onmessageerror=()=>{
+      if(worker===created)failActive(new Error('塗りつぶしの結果を受け取れませんでした。'));
+    };
+    worker=created;
+  }
+  return worker;
+}
+// A live brush read is already in flight. Compile the fill worker in
+// parallel without sending a source, pre-empting a job or delaying a tap.
+export function prepareFillWorker(){
+  if(worker||typeof Worker==='undefined')return;
+  try{fillWorker();pump();}catch{/* An explicit request will retry. */}
+}
 function pump(){
   if(active||!queue.length){
     if(!active&&!queue.length){
@@ -49,20 +72,7 @@ function pump(){
   const task=queue.shift()!;
   active=task;
   try{
-    if(!worker){
-      const created=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
-      created.onmessage=({data}:MessageEvent<Response>)=>{
-        if(worker!==created||!active)return;
-        if(data.error)settle(active,data.noRegion?new NoFillRegion():new Error(data.error));else settle(active,undefined,data);
-      };
-      created.onerror=event=>{
-        if(worker===created)failActive(new Error(event.message||'塗りつぶしの計算に失敗しました。'));
-      };
-      created.onmessageerror=()=>{
-        if(worker===created)failActive(new Error('塗りつぶしの結果を受け取れませんでした。'));
-      };
-      worker=created;
-    }
+    const port=fillWorker();
     task.timeout=setTimeout(()=>{
       if(active===task)failActive(new Error('塗りつぶしの計算が長時間終わりませんでした。再試行してください。'));
     },TIMEOUT_MS);
@@ -70,7 +80,7 @@ function pump(){
     // Single-flight FIFO. Only omit the immutable source after a successful
     // send to this worker. Termination also invalidates the resident ID.
     const image=job.type==='fill'||job.type==='prepare-lines'?job:job.type==='live-fill'?job.context:null;
-    if(!image){worker.postMessage(job);return;}
+    if(!image){port.postMessage(job);return;}
     if(!sourceIds.has(image.source))sourceIds.set(image.source,++serial);
     const sourceId=sourceIds.get(image.source)!,update=updates.get(image.source);
     const shared='target' in image&&image.target===image.source;
@@ -79,16 +89,42 @@ function pump(){
     const omitted=!shared&&job.type==='live-fill'&&!!job.context?.target&&
       !previewNeedsTarget(job.settings,job.context.alphaLocked);
     const omitTarget=shared||omitted||job.type==='fill'&&job.sparse&&job.settings.condition!=='color'&&job.settings.condition!=='transparent';
-    const meta={sourceId,shared,omitted,occupied:occupiedBlocks(image.source),...(update?.base===resident?{base:resident,dirty:update.dirty}:{})};
+    const meta={sourceId,shared,omitted,occupied:occupiedBlocks(image.source),extents:boundaryExtents(image.source),...(update?.base===resident?{base:resident,dirty:update.dirty}:{})};
     const pieces=sourceId!==resident&&image.source.length>2_000_000?
       splitSource(image.source,image.width,image.height,meta.dirty):undefined;
     const fields={...(sourceId===resident||pieces?{source:null}:{}),...(omitTarget?{target:null}:{})};
-    worker.postMessage(job.type==='live-fill'?{...job,...meta,pieces,context:{...image,...fields}}:
+    port.postMessage(job.type==='live-fill'?{...job,...meta,pieces,context:{...image,...fields}}:
       {...job,...fields,...meta,pieces},pieces?.map(p=>p.rgba.buffer)??[]);
     resident=sourceId;
   }catch(error){
     failActive(error instanceof Error?error:new Error(String(error)));
   }
+}
+
+// An empty *boundary capture* is a proved single outside island, even
+// for a merged reference. No gap repair or worker atlas can add a wall.
+// Keep the normal queue for all restricted hits and non-boundary images.
+function emptyBoundary(job:FillJob){
+  const image=job.type==='live-fill'?job.context:job.type==='prepare-lines'||job.type==='fill'?job:null;
+  if(!image||occupiedBlocks(image.source)?.length!==0||image.source.length!==image.width*image.height*4)return;
+  if(job.type==='prepare-lines')return {};
+  if(job.type!=='fill'&&job.type!=='live-fill')return;
+  const s=job.settings,p=job.points[0];
+  if(s.method!=='line'||s.closedOnly||s.edge||s.excluded?.length||s.included?.length||
+     s.condition&&s.condition!=='all'||!p||!(p.x>=0&&p.x<image.width&&p.y>=0&&p.y<image.height))return;
+  if(job.type==='fill'){
+    if(!job.sparse||job.graph||job.selection||job.diagnostics)return;
+    return {runs:Uint32Array.of(0,0,image.width,image.height,255)};
+  }
+  const ctx=job.context;
+  if(!ctx||ctx.selection||previewNeedsTarget(s,ctx.alphaLocked))return;
+  // No island analysis, image transfer or worker startup for a known
+  // uniform overlay. The next gesture update must still include context.
+  const scale=Math.min(1,512/Math.max(ctx.width,ctx.height));
+  const width=Math.max(1,Math.round(ctx.width*scale)),height=Math.max(1,Math.round(ctx.height*scale));
+  const level=Math.round(112*(ctx.asSelection?1:s.opacity));
+  const words=new Uint32Array(width*height).fill(previewPalette(ctx,s)[level]!);
+  return {localPreview:true,preview:{width,height,pixels:new Uint8ClampedArray(words.buffer)}};
 }
 
 /** Abort terminates the active computation; queued work is preserved. */
@@ -98,19 +134,13 @@ export function releaseLiveFillPreview(id:string){
 export function runFill(job:FillJob,signal?:AbortSignal):Promise<Response>{
   return new Promise<Response>((resolve,reject)=>{
     if(signal?.aborted){reject(new DOMException('塗りつぶしを中断しました。','AbortError'));return;}
-    // Only internal boundary captures register an empty set. An
-    // unrestricted in-bounds seed then reaches exactly the whole paper.
-    if(!active&&!queue.length&&job.type==='fill'&&job.sparse&&!job.graph&&!job.diagnostics&&
-      !job.selection&&job.settings.method==='line'&&!job.settings.closedOnly&&
-      (!job.settings.condition||job.settings.condition==='all')&&!job.settings.edge&&
-      !job.settings.excluded?.length&&occupiedBlocks(job.source)?.length===0&&
-      job.points.length===1&&job.points[0]!.x>=0&&job.points[0]!.x<job.width&&
-      job.points[0]!.y>=0&&job.points[0]!.y<job.height){
-      resolve({runs:Uint32Array.of(0,0,job.width,job.height,255)});return;
-    }
     // Preparation is optional. It must not displace the resident source
     // or add latency behind a live gesture or an ordered edit.
     if(job.type==='prepare-lines'&&(active||queue.length)){resolve({});return;}
+    if(!active&&!queue.length){
+      const flat=emptyBoundary(job);
+      if(flat){resolve(flat);return;}
+    }
     const task:Task={job,resolve,reject,signal};
     task.abort=()=>{
       const error=new DOMException('塗りつぶしを中断しました。','AbortError');

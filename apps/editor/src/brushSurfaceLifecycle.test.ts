@@ -39,6 +39,40 @@ it.each(['canvas','selection','error'])('ignores empty strokes but reports commi
   }
 });
 
+it('keeps released contacts and a queued command across geometry reinitialization only for the same work',async()=>{
+ const first=fixture(),next=fixture();
+ Object.assign(next,{controller:first['controller']});
+ const queue=first['deferred'],replay=vi.fn(),undo=vi.fn(async()=>{});
+ const e={pointerId:1,preventDefault(){}} as PointerEvent,viewport={setPointerCapture(){}} as unknown as HTMLElement;
+ queue.enqueue(e,viewport,{prepare:async()=>{},preview:()=>undefined,replay});queue.append(e,true);
+ first.afterInk('undo',undefined,undo);
+ const attach=first.releaseQueuedInput()!;
+ first.destroy();attach(next);
+ expect(first.currentSurface).toBe(next);
+ expect(next.waitingForInk).toBe(true);
+ await next.settleLogicalStrokes();
+ expect(replay).toHaveBeenCalledOnce();expect(undo).toHaveBeenCalledWith(['undo']);
+ expect(next.waitingForInk).toBe(false);
+ const separate=fixture();
+ queue.enqueue(e,viewport,{prepare:async()=>{},preview:()=>undefined,replay});
+ const refuse=next.releaseQueuedInput()!;
+ next.destroy();refuse(separate);await queue.tail;
+ expect(replay).toHaveBeenCalledOnce();separate.destroy();
+});
+
+it('settles a failed masked stroke before admitting any later history',async()=>{
+ const surface=fixture(),apply=vi.fn();
+ let reject!:(error:unknown)=>void;
+ const task=new Promise<void>((_done,fail)=>{reject=fail;});
+ Object.assign(surface,{maskedCommit:task});
+ surface.afterInk('undo',undefined,apply);
+ await Promise.resolve();reject(Error('masked stroke rejected'));
+ await surface['deferred'].tail;
+ expect(apply).not.toHaveBeenCalled();
+ expect(surface['deferred'].navigating).toBe(false);
+ surface.destroy();
+});
+
 it('releases an unattached drawing host just once when initialization stops before session attachment',()=>{
   const surface=fixture(),destroy=vi.fn();
   Object.assign(surface,{renderer:{destroy}});

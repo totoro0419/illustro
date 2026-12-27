@@ -1,59 +1,4 @@
-import {TILE} from '@rt/model';
-import {HistoryArchive,HISTORY_BYTES,historyYield,newHistoryImage,copyHistoryImage,releaseHistoryImage,readHistoryImages,uploadHistoryImage} from '@rt/history-io';
-
-// Keep ownership of a logical layer slot separate from ownership of its
-// GL resource. A uniform tile is immutable. Same RGBA and same transparent
-// padding can share one attachment. The final owner retires it immediately.
-// Legacy in-place undo and WebGPU never enter this path.
-export function solidSlot(b,t,pixels){
- if(!b.imageHistory?.attached||!b.gl||!pixels)return null;
- const full=pixels.length===4;
- const width=full?TILE:Math.min(TILE,b.width-t.x);
- const height=full?TILE:Math.min(TILE,b.height-t.y);
- if(width<=0||height<=0)return null;
- const packed=(pixels[0]|pixels[1]<<8|pixels[2]<<16|pixels[3]<<24)>>>0;
- if(!full){
-  // At the document edge accept only a proved rectangle with all-zero
-  // padding. Check hidden colour channels as well as alpha.
-  if(!b.bulkTiles||width===TILE&&height===TILE||pixels.length!==TILE*TILE*4||pixels.byteOffset%4)return null;
-  const words=new Uint32Array(pixels.buffer,pixels.byteOffset,TILE*TILE),first=words[0];
-  for(let j=0;j<TILE;j++){
-   const row=j*TILE,last=j<height?width:0;
-   for(let i=0;i<last;i++)if(words[row+i]!==first)return null;
-   for(let i=last;i<TILE;i++)if(words[row+i]!==0)return null;
-  }
- }
- const key=packed+':'+width+':'+height;
- const table=b.solidSlots??=new Map();
- let record=table.get(key);
- if(!record){
-  if(table.size>=64)return null;
-  const g=b.gl,image=b.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,pixels);
-  if(full){
-   g.bindFramebuffer(g.FRAMEBUFFER,image.f);
-   g.disable(g.SCISSOR_TEST);
-   g.clearColor(pixels[0]/255,pixels[1]/255,pixels[2]/255,pixels[3]/255);
-   g.clear(g.COLOR_BUFFER_BIT);
-  }
-  const word=new Uint32Array(Uint8Array.of(pixels[0],pixels[1],pixels[2],pixels[3]).buffer)[0];
-  record={key,image,word,width,height,count:0};
-  table.set(key,record);
- }
- record.count++;
- return {...record.image,solidOwner:record};
-}
-
-// Every token handed to TileHistory is unique, even when it samples the
-// same resource. Return true if the caller must skip GL deletion.
-export function retainSolidResource(b,slot){
- const owner=slot.solidOwner;
- if(!owner)return false;
- if(slot.released)return true;
- slot.released=true;
- if(--owner.count)return true;
- b.solidSlots.delete(owner.key);
- return false;
-}
+import {forgetReadbacks,HistoryArchive,HISTORY_BYTES,historyYield,newHistoryImage,copyHistoryImage,releaseHistoryImage,readHistoryImages,uploadHistoryImage} from '@rt/history-io';
 
 const qualified=(surface,key)=>surface+'\u0000'+key;
 // The current slot is always materialized. The alternate only needs
@@ -63,9 +8,9 @@ export function spareLayer(b,t){
  // The next render target may still belong to an older immutable version.
  const next=1-t.l;
  b.imageHistory?.detachSlot?.(t,next);
- // A detached history version can still point at an immutable resource.
- // A writable spare target must always be private to this slot.
- if(t.layer[next]?.solidOwner){
+ // A writable render target must never point at a shared colour. An
+ // attached history version above kept its own handle when detached.
+ if(t.layer[next]?.swatch){
   b.release(t.layer[next]);
   t.layer[next]=null;
  }
@@ -73,7 +18,7 @@ export function spareLayer(b,t){
 }
 export function strokeLayers(b,t,id){
  const current=t.layer[t.l];
- if(t.uncommittedOwner===id&&!t.layer[1-t.l]){
+ if(t.uncommittedOwner===id&&!t.layer[1-t.l]&&!current.swatch){
   return {source:b.zeroLayer,target:current,next:t.l};
  }
  return {source:current,target:spareLayer(b,t),next:1-t.l};
@@ -263,13 +208,13 @@ export class TileHistory {
  drop(ids){for(const id of ids){const patch=this.patches.get(id);if(!patch)continue;for(const p of patch.tiles.values()){this.release(p.before.version);this.release(p.after?.version);}this.patches.delete(id);}}
  invalidate(surface,keys){for(const key of keys){const q=qualified(surface,key),state=this.current.get(q);this.detachTile(this.backend.tiles.get(q));if(state)this.release(state.version);this.current.delete(q);}}
  clear(){
-  this.readback=null;
+  forgetReadbacks(this);
   if(this.attached)for(const v of this.resident)if(this.attached.delete(v.gpu)){
    // A bounded archive read may still have a pin when a work is closed.
    // The document owns this texture. The canceled read must never delete it.
    this.gpuBytes-=HISTORY_BYTES;this.resident.delete(v);v.gpu=null;
   }
   this.slots=new WeakMap;this.epoch++;this.drop([...this.patches.keys()]);for(const state of this.current.values())this.release(state.version);this.current.clear();}
- summary(){return {...this.metrics,readHits:this.readback?.hits??0,cacheBytes:this.readback?.bytes??0,gpuBytes:this.gpuBytes,gpuBudget:this.gpuBudget,peakGpuBytes:this.peakGpuBytes,readbackBytes:this.readbackBytes,patches:this.patches.size,versions:this.versions.size,pressure:this.pressure,archive:this.archive.metrics};}
+ summary(){return {...this.metrics,gpuBytes:this.gpuBytes,gpuBudget:this.gpuBudget,peakGpuBytes:this.peakGpuBytes,readbackBytes:this.readbackBytes,patches:this.patches.size,versions:this.versions.size,pressure:this.pressure,archive:this.archive.metrics};}
  destroy(){this.closed=true;this.clear();void Promise.resolve(this.maintenance).finally(()=>this.archive.destroy());}
 }

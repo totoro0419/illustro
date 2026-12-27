@@ -1,7 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {workTileRect,reserveComposite,fitComposite,denseTileRect,opaquePatch,fullReplacement,flatTransition,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages,replacedCells} from '../dist/rt/presentation-tiles.mjs';
+import {workTileRect,reserveComposite,fitComposite,denseTileRect,opaquePatch,stampOpaque,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages,replacedCells} from '../dist/rt/presentation-tiles.mjs';
 import {StrokeOverlay,toDocument} from '../dist/rt/stroke-overlay.mjs';
+
+test('full clears need proof for all tiles including the linework blitted afterwards',()=>{
+ const draws=[];
+ const mock={width:240,height:200,liveTarget:{f:{}},gl:{
+  bindFramebuffer(){},enable(){},disable(){},clearColor(){},scissor(...args){draws.push(args);},clear(){draws.push('clear');}
+ },presentationPyramid:{invalidate(){}}};
+ const keys=new Set(['0,0','1,0','0,1','1,1']);
+ const layer={rgb:[255,80,20],runs:[0,0,240,128,255,128,128,112,72,255]};
+ stampOpaque(mock,layer,keys,true);
+ assert.deepEqual(draws,['clear']);
+ draws.length=0;
+ stampOpaque(mock,layer,keys);
+ assert.deepEqual(draws,[[0,72,240,128],'clear',[128,0,112,72],'clear']);
+ draws.length=0;keys.delete('0,1');
+ stampOpaque(mock,layer,keys,true);
+ assert.deepEqual(draws,[[0,72,240,128],'clear',[128,0,112,72],'clear']);
+});
+
+test('stamps and dense clears address a cropped target in GL coordinates',()=>{
+ const draws=[];
+ const b={width:3000,height:3000,liveTarget:{x:1400,y:1076,w:1024,h:1024,f:{}},gl:{
+  bindFramebuffer(){},enable(){},disable(){},clearColor(){},scissor(...args){draws.push(args);},clear(){}
+ },presentationPyramid:{invalidate(){}}};
+ const keys=new Set(['12,8','13,8']);
+ const layer={rgb:[114,19,81],runs:[1536,1024,128,128,255,1664,1024,128,128,255]};
+ stampOpaque(b,layer,keys,true);
+ assert.deepEqual(draws,[[136,772,256,128]]);
+ draws.length=0;
+ stampOpaque(b,layer,keys);
+ assert.deepEqual(draws,[[136,772,128,128],[264,772,128,128]]);
+});
 
 test('transport covers document corners and partial edge tiles independently of the viewport',()=>{
  const pages=tilePages(['0,0','31,0','0,31','31,31','32,32','-1,0'],4000,4000);
@@ -67,6 +98,7 @@ test('small GL composites grow in document space and keep their old pixels on co
  const reserved=b.blankTarget;
  assert.ok(reserved&&!b.liveTarget);
  reserveComposite(b);
+ b.paintTiles=new Map([['layer\0'+'31,31',{}]]);
  fitComposite(b,new Set(['31,31']));
  const small=b.liveTarget;
  assert.equal(small,reserved);assert.equal(b.blankTarget,null);
@@ -77,6 +109,9 @@ test('small GL composites grow in document space and keep their old pixels on co
  assert.deepEqual(copies[0],[0,0,1024,1024,1024,0,2048,1024]);
  assert.deepEqual(released,[small]);
  const grown=b.liveTarget;
+ const colors=[];
+ grown.exterior=Uint8Array.of(51,102,153,255);
+ b.gl.clearColor=(...color)=>colors.push(color);b.gl.clear=()=>{};
  b.gl.getError=()=>1285;
  assert.throws(()=>fitComposite(b),/Cannot expand/);
  assert.equal(b.liveTarget,grown);
@@ -87,6 +122,8 @@ test('small GL composites grow in document space and keep their old pixels on co
  assert.deepEqual(bounds(),[0,0,4000,4000]);
  assert.deepEqual(copies.at(-1),[0,0,2048,1024,1952,0,4000,1024]);
  assert.equal(released.at(-1),grown);
+ assert.deepEqual(colors,[[.2,.4,.6,1],[0,0,0,0],[.2,.4,.6,1],[0,0,0,0]]);
+ assert.equal(b.liveTarget.exterior,undefined);
 });
 
 test('parking converts cropped and partial tile coordinates to GL space',()=>{
@@ -172,23 +209,4 @@ test('flat display groups require complete rows without gaps, including edge cel
   const missing=rows.slice();missing[offset]=v;
   assert.equal(coversGroup(group,missing),false);
  }
-});
-
-test('full-sheet swaps require a complete grid and an acknowledged inverse on the same layer',()=>{
- const keys=new Set(Array.from({length:576},(_,i)=>i%24+','+Math.floor(i/24)));
- const overlay={runs:Uint32Array.of(1,2,3,4,255),details:[{key:'1,0'}],rgb:[4,6,1]};
- const full=fullReplacement(keys,3000,3000,overlay);
- assert.deepEqual([...full.runs],[0,0,3000,3000,255]);
- assert.equal(full.details,overlay.details);
- keys.delete('23,23');keys.add('24,24');
- assert.equal(fullReplacement(keys,3000,3000,overlay),undefined);
- const a={surface:'s',stack:[],styles:new Map(),from:'A',to:'B'};
- const prev={...a,sequence:4,epoch:1,displaySequence:4,displayEpoch:1};
- const b={...a,from:'B',to:'A'};
- assert.equal(flatTransition({...b},prev,4,2),undefined);
- assert.equal(flatTransition({...b},prev,5,1),undefined);
- assert.equal(flatTransition({...b,styles:new Map()},prev,4,1),undefined);
- assert.equal(flatTransition({...b,to:'C'},prev,4,1).displaySequence,undefined);
- assert.equal(flatTransition({...b},prev,4,1).displaySequence,4);
- assert.equal(flatTransition({...b},{...prev,displaySequence:3},4,1).displaySequence,undefined);
 });

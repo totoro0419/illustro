@@ -1,4 +1,6 @@
-import type {CoreDocument,LayerId,RevisionId} from '@illustro/core';
+import {expandTiles} from './layoutRaster';
+import {overTransparent} from './sourceLease';
+import type {CoreDocument,LayerId,RasterPixelTiles,RevisionId} from '@illustro/core';
 import {captureExport,renderFrozenArtwork} from '../export/basicExport';
 import {splitSource,joinSource} from '../fill/sourceBlocks';
 import type {MaskData} from '../selection/mask';
@@ -8,7 +10,7 @@ import {initialTransform,type Transform} from './geometry';
 
 type Paste={revision:RevisionId;layer:LayerId;base:Uint8Array;top:Uint8Array;initial?:Transform};
 type Movement={before:WeakRef<MaskData>;after:WeakRef<MaskData>};
-type Source={revision:RevisionId;layer:LayerId;data:Uint8Array|NonNullable<ReturnType<typeof splitSource>>};
+type Source={revision:RevisionId;layer:LayerId;data:Uint8Array|RasterPixelTiles|NonNullable<ReturnType<typeof splitSource>>};
 
 /** Transient pixels never go into history. The clipboard itself spans documents,
  * its floating placement and the outline that follows a duplicate do not. */
@@ -26,10 +28,23 @@ class TransformSources {
     const data=pixels.byteLength<=16*1024*1024?pixels.slice():splitSource(pixels,width,height);
     this.original=data?{revision,layer,data}:undefined;
   }
+  // Ownership of completed GPU readbacks stays here. Never transfer the
+  // underlying buffers; workers borrow a pair of reusable pages.
+  rememberTiles(revision:RevisionId,layer:LayerId,data:RasterPixelTiles){
+    const buffers=new Set(data.tiles.map(t=>t.pixels.buffer));
+    let bytes=0;
+    for(const b of buffers)bytes+=b.byteLength;
+    this.original=bytes<=16*1024*1024?{revision,layer,data}:undefined;
+  }
+  readTiles(revision:RevisionId,layer:LayerId){
+    const hit=this.original;
+    if(hit?.revision===revision&&hit.layer===layer&&'tileSize' in hit.data)return hit.data;
+  }
   readOriginal(artwork:CoreDocument,revision:RevisionId,layer:LayerId){
     const source=this.original;
     if(source?.revision!==revision||source.layer!==layer)return;
     if(source.data instanceof Uint8Array)return source.data.slice();
+    if('tileSize' in source.data)return expandTiles(source.data);
     const {width,height}=artwork.revision(revision).root;
     return joinSource(source.data,width,height);
   }
@@ -104,8 +119,7 @@ export async function originalTransformPixels(artwork:CoreDocument,original:Retu
     // normal layer over an empty canvas only clears hidden zero-alpha RGB.
     const pixels=basePixels[0]?.pixels;
     if(!pixels)return new Uint8Array(frozen.width*frozen.height*4);
-    for(let i=0;i<pixels.length;i+=4)if(!pixels[i+3])pixels[i]=pixels[i+1]=pixels[i+2]=0;
-    return pixels;
+    return overTransparent(pixels);
   }
   const image=await renderFrozenArtwork({...frozen,layers:[{surfaceId,visible:true,opacity:1}],strokes,basePixels});
   return new Uint8Array(image.buffer,image.byteOffset,image.byteLength);

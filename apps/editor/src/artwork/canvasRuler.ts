@@ -18,6 +18,11 @@ type RulerHost={
  * The stroke captures the ruler at pen-down and can change its active axis. */
 export class CanvasRuler{
   private disposed=false;
+  private dragFrame=0;
+  private stopFrame(){
+    if(this.dragFrame)cancelAnimationFrame(this.dragFrame);
+    this.dragFrame=0;
+  }
   constructor(private host:RulerHost){}
   get guides(){return this.artworkGuides;}
   get dragging(){return this.rulerDrag!==null;}
@@ -93,15 +98,23 @@ export class CanvasRuler{
     try{
       const {next,snapped}=drag.update(view.document(this.location(e)));
       drag.snapped=snapped;
-      if(finish){this.rulerDrag=null;this.host.commit(next);}
-      else this.previewArtworkGuides([next]);
+      // Keep every sample for magnetic hysteresis. Repaint just the latest
+      // pose per frame, and always commit the exact pointer-up position.
+      if(finish){this.stopFrame();this.rulerDrag=null;this.host.commit(next);}
+      else{
+        this.guidePreview=[next];
+        if(!this.dragFrame)this.dragFrame=requestAnimationFrame(()=>{
+          this.dragFrame=0;
+          if(this.rulerDrag===drag)this.paintArtworkGuides();
+        });
+      }
     }catch(error){
       this.cancel();
       throw error;
     }
     return true;
   }
-  private paintRulerControls(svg:SVGSVGElement,g:ArtworkGuide){
+  private paintRulerControls(svg:SVGSVGElement,g:ArtworkGuide,stop:Point|undefined){
     const v=this.host.view()!;
     const ns='http://www.w3.org/2000/svg';
     const group=svg.querySelector('g[data-ruler-handles]')??document.createElementNS(ns,'g');
@@ -109,7 +122,6 @@ export class CanvasRuler{
     group.replaceChildren();
     if(!group.parentNode)svg.append(group);
     group.setAttribute('display',!this.host.drawing()?'inline':'none');
-    const stop=this.rulerStop(g);
     if(stop){
       const mark=document.createElementNS(ns,'path');
       mark.setAttribute('transform','translate('+stop.x+' '+stop.y+')');
@@ -169,11 +181,14 @@ export class CanvasRuler{
   showArtworkGuideLines(visible:boolean){this.showArtworkGuides=visible;this.paintArtworkGuides();}
   private guideGeometry:Readonly<{items:readonly ArtworkGuide[];width:number;height:number;preview:boolean}>|null=null;
   private paintArtworkGuides(){
+    this.stopFrame();
     if(this.disposed)return;
     const view=this.host.view(),root=this.host.dimensions(),items=this.guidePreview??this.artworkGuides;
     if(!view||!items.length||!this.showArtworkGuides){
       this.artworkGuideOverlay?.remove();this.artworkGuideOverlay=null;this.guideGeometry=null;return;
     }
+    // Read viewport geometry before writing the SVG to avoid flushing it.
+    const stop=this.rulerStop(items[0]!);
     const ns='http://www.w3.org/2000/svg';
     if(!this.artworkGuideOverlay){
       const svg=document.createElementNS(ns,'svg');svg.setAttribute('aria-hidden','true');
@@ -194,28 +209,39 @@ export class CanvasRuler{
     this.artworkGuideOverlay.dataset.artworkGuides=preview?'preview':'saved';
     if(geometry?.items===items&&geometry.width===root.width&&geometry.height===root.height&&geometry.preview===preview){
       this.artworkGuideOverlay.firstElementChild?.setAttribute('transform',transform);
-      syncEllipse();this.paintRulerControls(this.artworkGuideOverlay,items[0]!);
+      syncEllipse();this.paintRulerControls(this.artworkGuideOverlay,items[0]!,stop);
       return;
     }
     this.guideGeometry={items,width:root.width,height:root.height,preview};
-    const lines=document.createElementNS(ns,'g');lines.setAttribute('transform',transform);
+    // Keep line elements across handle drags. A grid has up to 27 lines;
+    // replacing the group would invalidate every child on each update.
+    const lines=this.artworkGuideOverlay.firstElementChild??document.createElementNS(ns,'g');
+    if(!lines.parentNode)this.artworkGuideOverlay.prepend(lines);
+    lines.setAttribute('transform',transform);
+    let used=0;
+    const element=(tag:'ellipse'|'line')=>{
+      const old=lines.children[used++];
+      if(old?.localName===tag)return old;
+      const next=document.createElementNS(ns,tag);
+      if(old)old.replaceWith(next);else lines.append(next);
+      next.setAttribute('vector-effect','non-scaling-stroke');
+      return next;
+    };
     const appendLine=(a:Point,b:Point,color:string)=>{
-      const start=a,end=b,line=document.createElementNS(ns,'line');
-      line.setAttribute('vector-effect','non-scaling-stroke');
+      const start=a,end=b,line=element('line');
       line.setAttribute('x1',String(start.x));line.setAttribute('y1',String(start.y));
       line.setAttribute('x2',String(end.x));line.setAttribute('y2',String(end.y));
       line.setAttribute('stroke',color);line.setAttribute('stroke-width','1');
-      lines.append(line);
     };
     for(const item of items){
       const {x,y}=item.origin;
       const color=item.color??'#359ace';
       if(item.kind==='circle'||item.kind==='ellipse'){
-        const curve=document.createElementNS(ns,'ellipse');
+        const curve=element('ellipse');
         curve.setAttribute('transform','translate('+x+' '+y+') rotate('+item.angle+')');
         curve.setAttribute('rx',String(item.rx));
         curve.setAttribute('ry',String(item.kind==='circle'?item.rx:item.ry));
-        curve.setAttribute('vector-effect','non-scaling-stroke');curve.setAttribute('fill','none');curve.setAttribute('stroke',color);lines.append(curve);continue;
+        curve.setAttribute('fill','none');curve.setAttribute('stroke',color);continue;
       }
       if(item.kind.startsWith('perspective')){
         const count=item.kind==='perspective3'?3:item.kind==='perspective2'?2:1;
@@ -226,14 +252,18 @@ export class CanvasRuler{
       const angles=axes(item);
       const length=Math.hypot(root.width,root.height)+Math.hypot(x,y);
       const offsets=item.kind==='straight'?[0]:Array.from({length:9},(_,index)=>(index-4)*item.spacing);
-      for(const axis of angles)for(const offset of offsets){
-        const cx=x-Math.sin(axis)*offset,cy=y+Math.cos(axis)*offset,dx=Math.cos(axis)*length,dy=Math.sin(axis)*length;
-        appendLine({x:cx-dx,y:cy-dy},{x:cx+dx,y:cy+dy},color);
+      for(const axis of angles){
+        const sin=Math.sin(axis),cos=Math.cos(axis),dx=cos*length,dy=sin*length;
+        for(const offset of offsets){
+          const cx=x-sin*offset,cy=y+cos*offset;
+          appendLine({x:cx-dx,y:cy-dy},{x:cx+dx,y:cy+dy},color);
+        }
       }
     }
     lines.setAttribute('opacity',String(items[0]!.opacity??.45));
-    this.artworkGuideOverlay.replaceChildren(lines);syncEllipse();
-    this.paintRulerControls(this.artworkGuideOverlay,items[0]!);
+    while(lines.childElementCount>used)lines.lastElementChild!.remove();
+    syncEllipse();
+    this.paintRulerControls(this.artworkGuideOverlay,items[0]!,stop);
   }
   refresh(){
     if(this.artworkGuideOverlay||this.artworkGuides.length||this.guidePreview)this.paintArtworkGuides();
@@ -252,7 +282,7 @@ export class CanvasRuler{
   }
   dispose(){
     this.disposed=true;
-    this.release();
+    this.stopFrame();this.release();
     this.artworkGuideOverlay?.remove();
     this.artworkGuideOverlay=null;
     this.guideGeometry=null;

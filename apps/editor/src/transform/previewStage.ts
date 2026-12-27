@@ -1,3 +1,5 @@
+import type {Transform} from './geometry';
+import {changedMotion,type MotionRegion} from './motionRegion';
 import {CANONICAL_TILE_SIZE} from '@illustro/core';
 import type {CoreDocument,LayerId,LayerNode} from '@illustro/core';
 import {TILE} from '@illustro/brush-rt';
@@ -7,6 +9,21 @@ import type {InspectableDrawingRenderer} from '../selection/tileCapture';
 
 type Layers=FrozenExport['layers'];
 type Reader=NonNullable<ReturnType<CoreDocument['resolvedRasterReader']>>;
+// A fully opaque normal tile is a complete starting image for every
+// independent layer above it. Inspect the exact straight-alpha bytes and
+// preserve even a single translucent pixel. Padding counts as transparent.
+const alphaMask=new Uint32Array(Uint8Array.of(0,0,0,255).buffer)[0]!;
+function hidesBackground(value:ReturnType<Reader>){
+  if(typeof value==='number')return !(~value&alphaMask);
+  if(value.length!==TILE*TILE)return false;
+  // Reject soft borders before scanning an otherwise solid cell.
+  if(~(value[0]!&value[TILE-1]!&value[value.length-TILE]!&value[value.length-1]!&value[value.length>>>1]!)&alphaMask)return false;
+  for(let i=0;i<value.length;i+=4){
+    if(~(value[i]!&value[i+1]!&value[i+2]!&value[i+3]!)&alphaMask)return false;
+  }
+  return true;
+}
+
 const sheetStyle='position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;aspect-ratio:auto;background:transparent;pointer-events:none';
 
 // Keep at most one detached set of planes per renderer. No active frame, transformed
@@ -81,11 +98,38 @@ async function staticPlane(layers:Layers,host:InspectableDrawingRenderer,width:n
   // Missing ordinary raster layers contribute nothing. Keep the complete
   // order for adjustments, clip sources and isolated group boundaries.
   const independent=layers.every(l=>!l.clipSurfaceId&&!l.isolation&&!l.blend?.gradientMap&&!l.blend?.adjustment);
+  // Visit the resolved foreground first. A brush-only lower layer may
+  // require a GPU fence. Do not even request it behind opaque paint.
+  // The compositor still sees the original back-to-front layer order.
+  const rank=new Map(layers.map((l,i)=>[l.surfaceId,i] as const));
+  const prepared=new Map<TileReadRequest,ReturnType<Reader>>();
+  const cuts=new Map<string,number>();
+  const index=(r:TileReadRequest)=>rank.get(r.surfaceId)!;
+  const front=(a:TileReadRequest,b:TileReadRequest)=>index(b)-index(a);
   function* batches(){
     let batch:TileReadRequest[]=[];
-    for(const group of groups.values())for(const request of group){
-      batch.push(request);
-      if(batch.length===16){yield batch;batch=[];}
+    for(const group of groups.values()){
+      const canSkip=independent&&readers.size&&group.length>1;
+      if(canSkip)group.sort(front);
+      for(let i=0;i<group.length;i++){
+        const request=group[i]!;
+        if(canSkip&&i+1<group.length){
+          const at=index(request),layer=layers[at]!,reader=readers.get(request.surfaceId);
+          if(reader&&layer.opacity===1&&!layer.mask&&!layer.blend&&!layer.referenceOnly){
+            const [u=0,v=0]=request.key.split(',').map(Number);
+            const value=reader(u,v);
+            // Reuse the probe in the regular install pass. Never look ahead
+            // past the same two bounded batches used for GPU transfers.
+            prepared.set(request,value);
+            if(hidesBackground(value)){
+              group.length=i+1;
+              cuts.set(request.key,at);
+            }
+          }
+        }
+        batch.push(request);
+        if(batch.length===16){yield batch;batch=[];}
+      }
     }
     if(batch.length)yield batch;
   }
@@ -97,12 +141,14 @@ async function staticPlane(layers:Layers,host:InspectableDrawingRenderer,width:n
   },async(batch,rows)=>{
     if(!valid())throw Error('変形する対象が変わりました。');
     let index=0;
-    for(const {key,surfaceId} of batch){
+    for(const request of batch){
+      const {key,surfaceId}=request;
       const reader=readers.get(surfaceId);
       let pixels:Uint8Array;
       if(reader){
         const [u=0,v=0]=key.split(',').map(Number);
-        const value=reader(u,v);
+        const value=prepared.get(request)??reader(u,v);
+        prepared.delete(request);
         pixels=typeof value==='number'?(value===0?empty:new Uint8Array(new Uint32Array(TILE*TILE).fill(value).buffer))
           :new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
       }else pixels=rows[index++]!.pixels;
@@ -111,7 +157,8 @@ async function staticPlane(layers:Layers,host:InspectableDrawingRenderer,width:n
       if(inputs.size<groups.get(key)!.length){pending.set(key,inputs);continue;}
       pending.delete(key);
       const [tx=0,ty=0]=key.split(',').map(Number),x=tx*TILE,y=ty*TILE;
-      const stack=independent?layers.filter(l=>l.baseColor||inputs.has(l.surfaceId)):layers;
+      const start=cuts.get(key)??0;
+      const stack=independent?layers.filter((l,i)=>i>=start&&(l.baseColor||inputs.has(l.surfaceId))):layers;
       const only=stack.length===1?stack[0]:undefined;
       const raw=only&&only.opacity===1&&!only.mask&&!only.blend&&!only.clipSurfaceId&&!only.isolation
         ?inputs.get(only.surfaceId):undefined;
@@ -240,7 +287,7 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
   if(top)stack.append(top);
   frame.append(stack);
   let raster:HTMLCanvasElement|undefined,lower:HTMLCanvasElement|undefined,upper:HTMLCanvasElement|undefined;
-  let merged=false;
+  let merged=false,painted:Transform|undefined;
   function show(node:HTMLElement,composite=false){
     if(composite!==merged){
       merged=composite;
@@ -253,7 +300,19 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
     if(active.firstChild!==node)active.replaceChildren(node);
     return frame;
   }
-  function showPixels(image:ImageData,composite=false){
+  function motionRegion(pose:Transform,w:number,h:number){
+    if(!painted||!raster||active.firstChild!==raster||!frame.isConnected||merged||clip||followers.length||
+      raster.width!==w||raster.height!==h||lost.has(raster))return;
+    return changedMotion(painted,pose,width,height,w,h);
+  }
+  function showPixels(image:ImageData,composite=false,pose?:Transform,region?:MotionRegion){
+    if(region){
+      if(!raster||lost.has(raster)||active.firstChild!==raster)throw Error('変形表示を更新できません。');
+      raster.getContext('2d')!.putImageData(image,region.x,region.y);
+      painted=pose;
+      return frame;
+    }
+    painted=undefined;
     // A resize clears a canvas. Populate a different one before the swap.
     if(!raster||lost.has(raster)||raster.width!==image.width||raster.height!==image.height){
       raster=document.createElement('canvas');
@@ -306,6 +365,7 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
       }
       ctx.restore();
     }
+    painted=pose;
     return show(raster,composite);
   }
   function release(){
@@ -320,6 +380,6 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
     });
     if(detached.length)recent.set(host,detached);
   }
-  return {show,showPixels,visible:()=>frame.isConnected,release,motion:{clip,followers,opacity,steps}};
+  return {show,showPixels,motionRegion,visible:()=>frame.isConnected,release,motion:{clip,followers,opacity,steps}};
 }
 export type TransformStage=Awaited<ReturnType<typeof prepareTransformStage>>;

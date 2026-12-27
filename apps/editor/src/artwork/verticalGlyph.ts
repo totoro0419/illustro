@@ -17,13 +17,17 @@ export function verticalGlyphAdjustment(character:string,size:number):
 /** An explicit option groups exactly two consecutive ASCII digits into one
  * horizontal cell. Do not join across a partial-formatting boundary. */
 export function verticalTextUnits(text:string,combine=false,boundaries:readonly number[]=[]):string[]{
-  const characters=Array.from(text),units:string[]=[];
+  const characters=Array.from(text);
+  if(!combine)return characters;
+  const units:string[]=[];
+  // Many formatting runs need only one lookup per candidate digit pair.
+  const breaks=boundaries.length>32?new Set(boundaries):null;
   let offset=0;
   for(let i=0;i<characters.length;i++){
     const char=characters[i]!;
-    if(combine&&/^\d$/.test(char)&&/^\d$/.test(characters[i+1]??'')&&
+    if(/^\d$/.test(char)&&/^\d$/.test(characters[i+1]??'')&&
       !/^\d$/.test(characters[i-1]??'')&&!/^\d$/.test(characters[i+2]??'')&&
-      !boundaries.includes(offset+1)){
+      !(breaks?breaks.has(offset+1):boundaries.includes(offset+1))){
       units.push(char+characters[++i]);offset+=2;
     }else{units.push(char);offset+=char.length;}
   }

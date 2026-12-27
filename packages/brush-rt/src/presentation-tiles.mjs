@@ -49,7 +49,7 @@ export function fitComposite(b,dirty){
  const g=b.gl,old=b.liveTarget;
  if(old&&!old.crop)return;
  let x=0,y=0,w=b.width,h=b.height;
- if(dirty&&b.windowedComposite&&!b.hasIsolation&&!b.paintTiles?.size&&
+ if(dirty&&b.windowedComposite&&!b.hasIsolation&&
     ![...b.surfaceStyles.values()].some(s=>s.blend||s.clipKey)){
   let left=w,right=0,bottom=h,top=0;
   for(const key of dirty){
@@ -68,13 +68,20 @@ export function fitComposite(b,dirty){
  const next=fits?spare:b.surface(w,h,g.RGBA8,g.UNSIGNED_BYTE);
  if(old){
   const dx=old.x-x,dy=old.y-y;
+  g.bindFramebuffer(g.DRAW_FRAMEBUFFER,next.f);
+  if(old.exterior){
+   const [red,green,blue]=old.exterior;
+   g.clearColor(red/255,green/255,blue/255,1);g.clear(g.COLOR_BUFFER_BIT);
+   g.clearColor(0,0,0,0);
+  }
   g.bindFramebuffer(g.READ_FRAMEBUFFER,old.f);
   g.blitFramebuffer(0,0,old.w,old.h,dx,dy,dx+old.w,dy+old.h,g.COLOR_BUFFER_BIT,g.NEAREST);
   g.bindFramebuffer(g.FRAMEBUFFER,next.f);
   if(g.getError()!==g.NO_ERROR){b.release(next);throw Error('Cannot expand composited image');}
   b.release(old);
  }
- b.liveTarget=Object.assign(next,{x,y,crop:w!==b.width||h!==b.height});
+ const crop=w!==b.width||h!==b.height;
+ b.liveTarget=Object.assign(next,{x,y,crop,exterior:crop?old?.exterior:undefined});
  b.presentationPyramid.clear();
 }
 
@@ -157,41 +164,21 @@ export function opaquePatch(tiles,width,height){
  return {runs:Uint32Array.from(runs),rgb:[...rgba.subarray(0,3)],details};
 }
 
-
-// Full-colour transitions retain only flat descriptors plus the detail
-// groups (at most eight) on each side. A complete tile lattice matters:
-// the same tile count alone cannot prove that an untouched gap is covered.
-export function fullReplacement(keys,width,height,overlay){
- if(!overlay?.details||overlay.details.length>8||width>4096||height>4096||
-    keys.size<=128||keys.size!==Math.ceil(width/TILE)*Math.ceil(height/TILE))return;
- for(let v=0;v*TILE<height;v++)for(let u=0;u*TILE<width;u++){
-  if(!keys.has(u+','+v))return;
- }
- // opaquePatch has verified every colour, including the exceptions. A
- // single clear followed by the exact detail tiles is order independent.
- return {...overlay,full:true,runs:Uint32Array.of(0,0,width,height,255)};
-}
-
-// Reversibility belongs to an acknowledged revision pair, not to a
-// colour. In particular, two different fills may have the same RGB.
-export function flatTransition(current,previous,sequence,epoch){
- if(!current||!previous||previous.sequence!==sequence||previous.epoch!==epoch||
-    current.from!==previous.to||current.surface!==previous.surface||
-    current.stack!==previous.stack||current.styles!==previous.styles)return;
- if(previous.from===current.to&&previous.displaySequence===sequence&&previous.displayEpoch===epoch){
-  current.displaySequence=sequence;current.displayEpoch=epoch;
- }
- return current;
-}
-
 // A proven opaque top-layer edit replaces the same document pixels on
 // both GPUs. Rectangles are in document coordinates, with integer edges.
-export function stampOpaque(b,{runs,rgb,full},keys){
- const g=b.gl;
- if(full){
-  g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.disable(g.SCISSOR_TEST);
+export function stampOpaque(b,{runs,rgb},keys,covered=false){
+ const g=b.gl,{x:ox=0,y:oy=0}=b.liveTarget;
+ // Only a proof over every tile (and a following blit of every mixed
+ // detail) allows clearing across gaps between the solid rectangles.
+ // A caller replaying arbitrary selection runs must keep the holes intact.
+ const rect=covered&&runs.length>5&&denseTileRect(keys,b.width,b.height);
+ if(rect){
+  g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);
+  if(rect.w===b.width&&rect.h===b.height)g.disable(g.SCISSOR_TEST);
+  else{g.enable(g.SCISSOR_TEST);g.scissor(rect.x-ox,rect.y-oy,rect.w,rect.h);}
   g.clearColor(rgb[0]/255,rgb[1]/255,rgb[2]/255,1);
-  g.clear(g.COLOR_BUFFER_BIT);g.clearColor(0,0,0,0);
+  g.clear(g.COLOR_BUFFER_BIT);
+  g.disable(g.SCISSOR_TEST);g.clearColor(0,0,0,0);
   b.presentationPyramid.invalidate(keys);return;
  }
  // Avoid cold compilation of two separate instancing shaders for the
@@ -200,7 +187,7 @@ export function stampOpaque(b,{runs,rgb,full},keys){
   g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.enable(g.SCISSOR_TEST);
   g.clearColor(rgb[0]/255,rgb[1]/255,rgb[2]/255,1);
   for(let i=0;i<runs.length;i+=5){
-   g.scissor(runs[i],b.height-runs[i+1]-runs[i+3],runs[i+2],runs[i+3]);
+   g.scissor(runs[i]-ox,b.height-runs[i+1]-runs[i+3]-oy,runs[i+2],runs[i+3]);
    g.clear(g.COLOR_BUFFER_BIT);
   }
   g.disable(g.SCISSOR_TEST);g.clearColor(0,0,0,0);
@@ -224,7 +211,7 @@ export function stampOpaque(b,{runs,rgb,full},keys){
   b.fillStamp={program,vao,buffer};
  }
  const {program,vao,buffer}=b.fillStamp;
- g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.viewport(0,0,b.width,b.height);
+ g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.viewport(-ox,-oy,b.width,b.height);
  g.disable(g.SCISSOR_TEST);g.disable(g.DEPTH_TEST);g.disable(g.BLEND);
  g.bindVertexArray(vao);g.bindBuffer(g.ARRAY_BUFFER,buffer);
  g.bufferData(g.ARRAY_BUFFER,new Float32Array(runs),g.STREAM_DRAW);
@@ -236,6 +223,9 @@ export function stampOpaque(b,{runs,rgb,full},keys){
 export function captureTilePages(b,keys,mirror=false){
  const pages=[];
  const batches=tilePages(keys,b.width,b.height);
+ // Receipt retries can ask for keys beyond a compact opaque window.
+ // Materialize only when an ordinary bitmap copy actually needs them.
+ if(b.liveTarget?.exterior&&batches.some(page=>page.some(t=>!workTileRect(b,t))))fitComposite(b,keys);
  // Pending composite updates go straight to bitmaprenderer. Use the
  // established texture copy shader here too: blitting into an opaque canvas
  // with a different underlying format can raise INVALID_OPERATION.

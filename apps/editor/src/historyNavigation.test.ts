@@ -1,4 +1,4 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {HistoryNavigation,type HistoryDirection} from './historyNavigation';
 const deferred=()=>{let resolve!:()=>void;const promise=new Promise<void>(r=>resolve=r);return {promise,resolve};};
 describe('continuous history navigation',()=>{
@@ -7,6 +7,40 @@ describe('continuous history navigation',()=>{
   const q=new HistoryNavigation({prepare:async()=>{},apply:async ds=>{applied.push(...ds);if(first){first=false;await gate.promise;}},state:()=>states.push(q.pending),failed:m=>errors.push(m)});
   q.enqueue('undo');await Promise.resolve();for(const d of ['undo','undo','redo','undo'] as const)expect(q.enqueue(d)).toBe(true);const barrier=q.barrier();gate.resolve();await barrier;
   expect(applied).toEqual(['undo','undo','undo','redo','undo']);expect(errors).toEqual([]);expect(q.diagnostics.accepted).toBe(5);expect(states).toContain(true);
+ });
+ it('includes only commands already admitted at the instant of a cold restore',async()=>{
+  const first=deferred(),read=deferred(),finish=deferred();
+  const admitted:HistoryDirection[]=[],batches:HistoryDirection[][]=[];
+  const q=new HistoryNavigation({prepare:async()=>{},admit:d=>admitted.push(d),
+   apply:async(ds,include)=>{
+     if(batches.length){batches.push([...ds]);return;}
+     await first.promise;
+     batches.push([...ds,...include()]);
+     expect(include()).toEqual([]);
+     read.resolve();await finish.promise;
+   },state:()=>{},failed:m=>{throw Error(m);}},true);
+  q.enqueue('undo');await Promise.resolve();q.enqueue('redo');
+  let published=false;
+  const saved=q.barrier().then(()=>{published=true;});
+  first.resolve();await read.promise;
+  expect(q.diagnostics).toMatchObject({active:2,queued:0});
+  q.enqueue('undo');expect(published).toBe(false);
+  finish.resolve();await q.barrier();await saved;
+  expect(batches).toEqual([['undo','redo'],['undo']]);
+  expect(q.diagnostics.traces.map(t=>t.direction)).toEqual(admitted);
+  expect(q.diagnostics.traces.map(t=>t.sequence)).toEqual([1,2,3]);
+ });
+ it('rolls back the entire prefix if the cold restore fails after claiming additional clicks',async()=>{
+  const gate=deferred(),failed=vi.fn(),recover=vi.fn(async()=>{});
+  const q=new HistoryNavigation({prepare:async()=>{},apply:async(_,include)=>{
+   await gate.promise;include();throw Error('restore failed');
+  },state:()=>{},recover,failed});
+  q.enqueue('undo');await Promise.resolve();q.enqueue('redo');
+  const saved=q.barrier();gate.resolve();
+  await expect(saved).rejects.toThrow('restore failed');
+  expect(recover).toHaveBeenCalledOnce();
+  expect(failed).toHaveBeenCalledWith(expect.any(String),2);
+  expect(q.diagnostics).toMatchObject({active:0,queued:0,pending:false,failures:1});
  });
  it('bounds admission explicitly without discarding any previously accepted command',async()=>{
   const gate=deferred(),applied:HistoryDirection[]=[],errors:string[]=[];const q=new HistoryNavigation({prepare:()=>gate.promise,apply:async ds=>{applied.push(...ds);},state:()=>{},failed:m=>errors.push(m)},false,3);

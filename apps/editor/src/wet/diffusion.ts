@@ -1,3 +1,4 @@
+import {broad} from './broad';
 import type {Area,Patch} from './paint';
 
 type Lookup=(x:number,y:number)=>Patch|undefined;
@@ -14,7 +15,7 @@ export class WetDiffusion {
   private end=0;
   private radius=0;
   private clip:Area|undefined;
-  constructor(private readonly lookup:Lookup){}
+  constructor(private readonly lookup:Lookup,private readonly bounds?:Area){}
 
   private update(y:number,weight:number,change:number){
     const {columns,delta,first,end}=this;
@@ -48,6 +49,9 @@ export class WetDiffusion {
   private top=0;
   private left=0;
   begin(left:number,right:number,top:number,bottom:number,radius:number,dx:number,dy:number,page?:Area,clip?:Area,capacity=65536){
+    // Reserve room for the shared 704 KiB row ring inside the existing
+    // 2 MiB filter budget. Individual preview windows retain their cap.
+    if(broad)capacity=Math.min(capacity,43008);
     this.clip=clip;
     this.interior=false;
     // With a wide kernel, confirm the pressure has settled before
@@ -143,15 +147,19 @@ export class WetDiffusion {
       if(this.flat){this.offset=(this.left-c.x)*4;return this.row;}
       return this.values;
     }
+    if(this.fast)return broad!.line(y,this.top,this.bounds!,this.lookup);
     this.scan(y,this.top,this.row,0);
     return this.row;
   }
+  private fast=false;
   private prepare(left:number,right:number,top:number,bottom:number,radius:number){
     const c=this.clip;
     this.interior=!!c&&left-radius>=c.x&&right+radius<=c.x+c.width&&top-radius>=c.y&&bottom+radius<=c.y+c.height;
     this.radius=radius;
     this.first=left-radius;
     this.end=right+radius;
+    this.fast=!!this.bounds&&!!broad?.begin(left,right,top,bottom,radius,c,this.bounds,this.lookup);
+    if(this.fast)return;
     const width=this.end-this.first;
     if(this.columns.length<width*5){
       this.columns=new Int32Array(width*5);
@@ -191,6 +199,10 @@ export class WetDiffusion {
     }
   }
   private scan(y:number,top:number,row:Float64Array,at:number){
+    if(this.fast){
+      row.set(broad!.line(y,top,this.bounds!,this.lookup).subarray(0,(this.end-this.first-2*this.radius)*4),at);
+      return;
+    }
     const {columns,delta,end,first,radius}=this;
     const n=(end-first)*5,reach=(radius+1)*5;
     if(y>top&&this.interior)this.advance(y,top);

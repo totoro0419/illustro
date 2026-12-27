@@ -1,5 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
-import {captureSelectedLayerTiles,captureLayerRegion,tileHasPixelData,type InspectableDrawingRenderer} from './tileCapture';
+import {CoreDocument} from '@illustro/core';
+import {resolvedLayerRegion,captureSelectedLayerTiles,captureLayerRegion,tileHasPixelData,type InspectableDrawingRenderer} from './tileCapture';
 
 function fakeRenderer(tiles:readonly [string,string,number][]=[],bad=false){
  const inventory=new Map(tiles.map(([surfaceKey,key])=>[surfaceKey+'\\0'+key,{surfaceKey,key}]));
@@ -26,6 +27,17 @@ describe('C06-002 bounded GPU inventory capture',()=>{
   expect(readTiles).toHaveBeenCalledTimes(1);
   expect(readTiles.mock.calls[0]?.[0]?.length).toBe(2);
   expect(renderer.inspect).toHaveBeenCalledTimes(1);
+ });
+ it('uses the worker drain inventory rather than a stale UI list or a second reply',async()=>{
+  const {renderer}=fakeRenderer([['L','2,3',70]]);
+  renderer.remote=true;
+  const inventory=renderer.backend.tiles;
+  renderer.backend.tiles=new Map();
+  renderer.drain=vi.fn(async()=>{renderer.backend.tiles=inventory;});
+  const tiles=await captureSelectedLayerTiles(renderer,'L',3000,3000,()=>true);
+  expect(renderer.drain).toHaveBeenCalledWith(false);
+  expect(renderer.inspect).not.toHaveBeenCalled();
+  expect(tiles[0]?.pixels[0]).toBe(70);
  });
  it('detects transparent RGB and unaligned tile buffers without changing pixel data',()=>{
   const empty=new Uint8Array(128*128*4);
@@ -255,4 +267,24 @@ describe('C06-002 lossless baseline reuse',()=>{
    undefined,undefined,undefined,[{key:'0,0',pixels:new Uint8Array(3)}])).rejects.toThrow();
   expect(renderer.drain).not.toHaveBeenCalled();
  });
+});
+
+it('reads a resolved crop directly across empty, uniform and irregular edge tiles, never through pending strokes',async()=>{
+ const width=537,height=389,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const input=new Uint8Array(width*height*4);
+ for(let row=0;row<256;row++)input.fill(77,row*width*4,(row*width+256)*4);
+ input.set([51,22,17,0],(width*height-1)*4);
+ const tx=doc.begin('seed');tx.replaceLayerRaster(id,input);tx.commit();
+ const area={x:87,y:120,width:450,height:269};
+ const pixels=await resolvedLayerRegion(doc,id,area,()=>true);
+ expect(pixels?.length).toBe(area.width*area.height*4);
+ expect(pixels?.every((v,i)=>v===input[(Math.floor(i/(area.width*4))+area.y)*width*4+area.x*4+i%(area.width*4)])).toBe(true);
+ await expect(resolvedLayerRegion(doc,id,area,()=>false)).rejects.toThrow('コピー中');
+ await expect(resolvedLayerRegion(doc,id,{...area,x:88},()=>true)).rejects.toThrow('範囲');
+ const stroke=doc.begin('pending');
+ stroke.recordRasterOperation(id,{kind:'brush.stroke',schemaVersion:1,parameters:{}},[
+  {tileX:0,tileY:0,bounds:{x0:98,y0:122,x1:99,y1:123},workUnits:1,commandIndices:[0]}
+ ]);
+ stroke.commit();
+ expect(await resolvedLayerRegion(doc,id,area,()=>true)).toBeNull();
 });

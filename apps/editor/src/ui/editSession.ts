@@ -15,20 +15,24 @@ function changed(){document.dispatchEvent(new Event('illustro-draft-change'));}
 let finishing:Promise<void>|undefined;
 // Use the same save path for actual tool buttons, brush presets and
 // commands. Failed commits keep the draft, its handles and its owner.
-export function finishTransformBefore(next:()=>void){
+export function finishTransformBefore(next:()=>void,accept?:(ready:Promise<void>)=>boolean){
  if(!current||owners.get(current)?.dataset.toolPanel!=='transform')return false;
  if(finishing)return true;
  const save=current;
+ let admitted=false;
  const pending=save().then(()=>{
    if(finishing===pending)finishing=undefined;
-   if(!current)next();
+   if(!current&&!admitted)next();
  },error=>{
    if(finishing===pending)finishing=undefined;
    const status=document.getElementById('status');
    if(status)status.textContent=error instanceof Error?error.message:'変形を確定できませんでした。';
  });
  finishing=pending;
- return true;
+ // The synchronous start of save() has locked the source and final pose.
+ // A drawing owner may now reserve the original contact, including pressure.
+ admitted=accept?.(pending)??false;
+ return !admitted;
 }
 export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,status:HTMLOutputElement,discard?:()=>void,label?:()=>string,back?:()=>void){
  let dirty=false;
@@ -54,9 +58,23 @@ export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,stat
    });
    finishing=pending;
  };
- return {mark,cancel,finish,finishDrag,dirty:()=>dirty};
+ // An explicit confirmation must establish the same input barrier as
+ // leaving the tool. Keep the original rejection for the confirm button.
+ const confirm=()=>{
+   const task=finish();
+   if(panel.dataset.toolPanel==='transform'&&!finishing){
+     const pending=task.then(()=>{},()=>{}).finally(()=>{
+       if(finishing===pending)finishing=undefined;
+     });
+     finishing=pending;
+   }
+   return task;
+ };
+ return {mark,cancel,finish:confirm,finishDrag,dirty:()=>dirty};
 }
-export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>boolean){
+export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>boolean,
+  queuesHistory?:()=>boolean,pendingInk?:()=>{settleLogicalStrokes:()=>Promise<void>}|undefined,
+  followHandles?:(id:string)=>boolean){
  const bar=document.createElement('div');
  bar.id='draftChoice';bar.hidden=true;bar.setAttribute('role','group');bar.ariaLabel='プレビューの操作';
  const hint=document.createElement('button'),apply=document.createElement('button'),cancel=document.createElement('button');
@@ -95,28 +113,48 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
    finishing=save().catch(error=>{hint.textContent=error instanceof Error?error.message:'適用できません。';}).finally(()=>{finishing=undefined;});
  };
  document.addEventListener('click',event=>{
-   if(!(event.target instanceof Element)||(!current&&!finishing)||event.target.closest('dialog,#workspaceFeedback,#feedbackDetails'))return;
+   if((!current&&!finishing&&!pendingInk?.())||!(event.target instanceof Element)||event.target.closest('dialog,#workspaceFeedback,#feedbackDetails'))return;
    const target=event.target.closest<HTMLElement>('[data-action-id],#paint,#erase,#smartFill,#selection,#selectionClear,#shapes,#rulers,#move,#transform,#smudge,#softBlur,#fingerDrag,#repairInk,#eyedropper,#studioEffects,#exportImage,#saveCopy,#addLayerPage,[data-command],#studioLayerTarget,#studioBrush,#studioExport,#studioDismiss,#studioBack,#undo,#redo,#layerPageList button,#layerBatchActions button,#duplicateLayer,#deleteLayer,#addLayer,#save,#home,#rightDock>.workspace-tabs button,#studioTarget button,#studioColor,.workspace-details-pane>header button,#effectsBoxBody>details:not([open])>summary');
    // Navigating back to the tool must not commit the draft or drop its handles.
    if(!target||target.closest('.workspace-details-pane:has(>.tool-options) .workspace-detail-back'))return;
+   const command=target.dataset.command??target.dataset.actionId??target.id;
+   const ink=command==='paint'||command==='erase';
+   if(!current&&ink&&followHandles?.(command)){
+     event.preventDefault();event.stopImmediatePropagation();return;
+   }
+   const wait=!current&&!finishing?pendingInk?.():undefined;
+   if(!current&&!finishing&&!wait)return;
+   // Keep the native save picker in the trusted click. The save itself
+   // reserves a revision in the contact queue before later navigation.
+   if((wait||finishing&&queuesHistory?.())&&(target.matches('#save,#saveCopy')||command==='move'||command==='transform'))return;
+   // Touch release has already submitted navigation. Let the real button
+   // consume its compatibility click, never synthesize a second activation.
+   if((wait||finishing&&queuesHistory?.())&&target.closest('#undo,#compactUndo,#redo,#compactRedo'))return;
    if(hasDraftPreview()){
      if(current&&owners.get(current)?.contains(target))return;
      if(target.closest('#undo,#compactUndo,#redo,#compactRedo,#studioLayerTarget,#studioDismiss,#studioBack,#colorPage,#layer,#rightDock>.workspace-tabs button,.workspace-details-pane>header button'))return;
      const transform=current&&owners.get(current)?.dataset.toolPanel==='transform';
      // Opening a picker is reversible. Only the selected preset ends the edit.
      if(transform&&target.matches('#studioBrush,#studioColor,#move[aria-pressed=true],#transform[aria-pressed=true],[data-command=detail]'))return;
-     event.preventDefault();event.stopImmediatePropagation();
      if(transform){
-       finishTransformBefore(()=>{if(target.isConnected)target.click();});
+       const admit=ink?(ready:Promise<void>)=>acceptInk?.(command,ready)??false:undefined;
+       if(finishTransformBefore(()=>{if(target.isConnected)target.click();},admit)){
+         event.preventDefault();event.stopImmediatePropagation();
+       }
        return;
      }
+     event.preventDefault();event.stopImmediatePropagation();
      hint.textContent='先に適用か破棄を選択';
      return;
    }
-   if(finishing&&target.matches('#paint,#erase')&&acceptInk?.(target.id,finishing))return;
+   if(finishing&&ink&&acceptInk?.(command,finishing))return;
    event.preventDefault();event.stopImmediatePropagation();
-   if(finishing){
-     void finishing.then(()=>{if(!current&&target.isConnected)target.click();});
+   if(finishing||wait){
+     const pending=wait?wait.settleLogicalStrokes():finishing!.then(()=>pendingInk?.()?.settleLogicalStrokes());
+     void pending.then(()=>{if(!current&&target.isConnected)target.click();},error=>{
+       const status=document.getElementById('status');
+       if(status)status.textContent=String(error);
+     });
      return;
    }
    const save=current!;
@@ -133,13 +171,13 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
    return active.size;
  };
  const inspect=()=>{
-   if(!prune()){progress.hidden=true;delay=0;return;}
+   if(!prune()){if(!progress.hidden)progress.hidden=true;delay=0;return;}
    if(active.has(document.getElementById('undo')!))progress.textContent='履歴を反映中';
    else progress.textContent='処理中';
    progress.hidden=false;
    const start=performance.now();
    const check=()=>{
-     if(!prune()){progress.hidden=true;delay=0;return;}
+     if(!prune()){if(!progress.hidden)progress.hidden=true;delay=0;return;}
      if(performance.now()-start>=12000&&progress.textContent!=='処理に時間がかかっています')progress.textContent='処理に時間がかかっています';
      stall=window.setTimeout(check,500);
    };
@@ -151,7 +189,7 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
      if(item.ariaBusy==='true')active.add(item);else active.delete(item);
    }
    if(!prune()){
-     clearTimeout(delay);clearTimeout(stall);delay=0;progress.hidden=true;
+     clearTimeout(delay);clearTimeout(stall);delay=0;if(!progress.hidden)progress.hidden=true;
    }else if(!delay)delay=window.setTimeout(inspect,420);
  }).observe(document.getElementById('app')!,{subtree:true,attributes:true,attributeFilter:['aria-busy']});
 }

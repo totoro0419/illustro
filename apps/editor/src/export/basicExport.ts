@@ -356,7 +356,7 @@ export async function compositeArtworkRegion(
 
 export async function renderFrozenArtworkTiledPreview(
   frozen:FrozenExport,targetWidth:number,targetHeight:number,
-  options?:Readonly<{replacement:{surfaceId:string;pixels:Uint8ClampedArray};signal:AbortSignal}>,
+  options?:Readonly<{replacement?:{surfaceId:string;pixels:Uint8ClampedArray};signal:AbortSignal}>,
 ):Promise<Uint8ClampedArray|null>{
   if(!canUseTiledHistoryPreview(frozen,targetWidth,targetHeight))return null;
   const {width,height,layers,strokes}=frozen;

@@ -20,7 +20,7 @@ export class DrawingHost {
   const retained=reuse&&prior.presentationUrl===presentationUrl?prior.presentation:null;
   if(!retained)prior?.presentation?.terminate();
   const host=new DrawingHost(canvas,workerUrl,presentationUrl,reuse?prior.worker:takePrimed?.(workerUrl,backend));
-  host.diagnostics=diagnostics;host.presentationUrl=presentationUrl;host.requestedBackend=backend;host.workerUrl=workerUrl;host.documentPresentation=new DocumentPresentation(canvas,width,height);host.documentVersion=0;
+  host.diagnostics=diagnostics;host.presentationUrl=presentationUrl;host.requestedBackend=backend;host.workerUrl=workerUrl;host.documentPresentation=new DocumentPresentation(canvas,width,height,{compact:true});host.documentVersion=0;
   // Download and evaluate the display module alongside the GPU worker. Its
   // init message still depends on the actual selected renderer.
   const abort=()=>{host.presentationReject(Error('Canvas preparation cancelled'));host.destroy();};
@@ -85,6 +85,7 @@ export class DrawingHost {
    if(m.type==='ready'){this.stampSupported=!!m.stampSupported;this.presentationResolve();return;}
    if(m.type==='fault'){this.presentationReject(Error(m.error));this.fault(m.error);return;}
    if(m.type==='document'){
+    if(m.storage&&this.session&&typeof WeakRef==='function')this.session.rasterSpare=new WeakRef(m.storage);
     const accepted=m.epoch===this.epoch&&m.version>=this.documentVersion;
     const complete=(applied=accepted)=>{
      const current=applied&&!this.disposed&&m.epoch===this.epoch&&m.version>=this.documentVersion;
@@ -296,7 +297,7 @@ export class DrawingHost {
     this.presentation.postMessage(swap);
     this.receiveDisplay({data:{...swap,type:'document',swap:true,tiles:[]}});
    }
-   else this.presentation.postMessage({method:'tiles',stage:m.stage,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
+   else this.presentation.postMessage({method:'tiles',stage:m.stage,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.flatMap(p=>p.storage?[p.storage]:p.bitmap?[p.bitmap]:[]));
    const installed=await shown;
    if(installed?.accepted===false||this.disposed||m.epoch!==this.epoch){this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}
    // Seamless and reference views have no retained-paper fallback; they must
@@ -388,19 +389,50 @@ export class DrawingHost {
  setSurfaceStack(keys){
   const old=this.sentStack;
   if(old?.length===keys.length&&keys.every((id,i)=>id===old[i]))return;
-  this.send('stack',keys);this.sentStack=keys.slice();this.sentStyles=null;
+  this.send('stack',keys);this.sentStack=keys.slice();
  }
  setSurfaceStyles(styles){
+  // A stack reorder changes drawing order, but the worker still has each
+  // style by surface ID. Reset the complete snapshot on a new ID or deletion.
+  // Both messages travel in order on the same worker channel.
   const old=this.sentStyles;
-  // Masks and recipes are immutable. A pixel-only change shouldn't clone
-  // every mask or force the drawing worker to compare the entire stack.
-  if(old?.length===styles.length&&styles.every((s,i)=>{
-   const t=old[i];
-   return s.surfaceKey===t.surfaceKey&&s.visible===t.visible&&s.opacity===t.opacity&&
-    s.white===t.white&&s.clipKey===t.clipKey&&s.mask===t.mask&&s.blend===t.blend&&
-    s.isolation?.length===t.isolation?.length&&(!s.isolation||s.isolation.every((v,j)=>v===t.isolation[j]));
-  }))return;
-  this.send('styles',styles);this.sentStyles=styles;
+  const full=()=>{this.send('styles',styles);this.sentStyles=styles;};
+  if(old?.length!==styles.length){full();return;}
+  // Ink commits normally leave all style references unchanged. Allocate
+  // a lookup only when the order diverges and a patch only for a change.
+  let index,patches;
+  for(let i=0;i<styles.length;i++){
+   const s=styles[i];
+   let t=old[i];
+   if(t.surfaceKey!==s.surfaceKey){
+    if(!index){
+     index=new Map(old.map(item=>[item.surfaceKey,item]));
+     if(new Set(styles.map(item=>item.surfaceKey)).size!==styles.length){full();return;}
+    }
+    t=index.get(s.surfaceKey);
+    if(!t){full();return;}
+   }
+   if(s.visible===t.visible&&s.opacity===t.opacity&&s.white===t.white&&s.clipKey===t.clipKey&&
+      s.mask===t.mask&&s.blend===t.blend&&s.isolation?.length===t.isolation?.length&&
+      (!s.isolation||s.isolation.every((v,j)=>v===t.isolation[j])))continue;
+   // A missing field means retain. An explicit null removes the old value.
+   // In particular, editing the tone or mode must not clone a pixel mask.
+   const {surfaceKey,visible,opacity,white,clipKey,isolation,mask,blend}=s;
+   const patch={surfaceKey,visible,opacity,white,clipKey,isolation};
+   if(mask!==t.mask)patch.mask=mask??null;
+   if(blend!==t.blend){
+    if(blend?.effect?.mask&&blend.effect.mask===t.blend?.effect?.mask){
+     patch.blend={...blend,effect:{...blend.effect,mask:null}};
+     patch.reuseEffectMask=true;
+    }else patch.blend=blend??null;
+   }
+   (patches??=[]).push(patch);
+  }
+  if(patches){
+   const followsStack=this.sentStack?.length===styles.length&&styles.every((s,i)=>this.sentStack[i]===s.surfaceKey);
+   this.send('styles',{length:styles.length,patches,...(followsStack?{}:{order:styles.map(s=>s.surfaceKey)})});
+  }
+  if(patches||index)this.sentStyles=styles;
  }
  setSeamlessPreview(active){this.send('seamless',active);}
  clearSeamlessPreviews(id){this.send('clearSeamless',id);}
@@ -417,7 +449,19 @@ export class DrawingHost {
   if(!this.refreshing)this.refreshing=this.call('progress').finally(()=>{this.refreshing=null;});
   return this.refreshing;
  }
- async drain(finalFrame=true){this.update(await this.call('drain',finalFrame));}
+ async drain(finalFrame=true){
+  const styles=this.sentStyles,epoch=this.epoch;
+  this.update(await this.call('drain',finalFrame));
+  // This barrier includes exact picture installation. A native transform
+  // may borrow that picture while the version and style objects still match.
+  if(styles&&styles===this.sentStyles&&epoch===this.epoch&&this.documentVersion===this.sequence&&typeof WeakRef==='function')
+   this.settledPaper={styles:new WeakRef(styles),epoch,version:this.documentVersion};
+ }
+ get paperConfirmed(){
+  const m=this.settledPaper;
+  return !!m&&m.version===this.documentVersion&&m.version===this.sequence&&m.epoch===this.epoch&&
+    m.styles.deref()===this.sentStyles;
+ }
  read(surfaceKey='default'){return this.call('read',surfaceKey);}
  readPixel(x,y,surfaceKey){return this.call('pixel',{x,y,surfaceKey});}
  readPixelArea(x,y,width,height,surfaceKey){return this.call('pixelArea',{x,y,width,height,surfaceKey});}
@@ -579,16 +623,40 @@ export class DrawingSessionPort {
  cancel(){this.pending=[];this.active=null;return this.renderer.call('cancel');}
  discardRedo(){this.renderer.send('discardRedo');}
  setSurfaceStack(keys){this.renderer.setSurfaceStack(keys);}
- navigateDerived(steps){this.indexed=null;return this.renderer.call('navigate',steps.map(({record,...step})=>({...step,token:this.token(record)})));}
+ navigateDerived(steps){
+  this.indexed=null;
+  // A raster restore projects just the current head. Its redo suffix is
+  // still in Core, but is deliberately absent from the worker's index.
+  // Send only first-use commands, never input samples or the whole journal.
+  const moves=steps.map(({record,...step})=>{
+   let token=this.tokens.get(record);
+   if(token&&this.recordsByToken.get(token)===record)return {...step,token};
+   if(step.direction!=='redo')throw Error('Raster baseline restore required');
+   token='suffix:'+(this.suffixId=(this.suffixId??0)+1);
+   const {engine,preset,seed,commands}=record;
+   this.tokens.set(record,token);this.recordsByToken.set(token,record);
+   return {...step,token,suffix:{engine,preset,seed,commands}};
+  });
+  return this.renderer.call('navigate',moves);
+ }
+ // The GPU has consumed these bytes. Keep no strong reference to a
+ // document-sized buffer, and hand it out at most once per acknowledgement.
+ takeRasterBuffer(length){
+  const bytes=this.rasterSpare?.deref();
+  this.rasterSpare=null;
+  if(bytes&&bytes.byteLength>=length&&bytes.byteLength<=length*1.5)return bytes;
+ }
  async restore(entries,cache,geometry,patch,verifiedKey=null,consumeCache=false){
-  const prior=this.indexed;
+  const prior=this.indexed,previousId=this.id;
   const keepIndex=!!patch&&prior?.length===entries.length&&this.recordsByToken.size===entries.length&&
    entries.every((e,i)=>e.cached&&e.record===prior[i].record&&this.recordsByToken.get('restored:'+i)===e.record&&
     e.surfaceKey===prior[i].surfaceKey&&e.keys.length===prior[i].keys.length&&e.keys.every((key,j)=>key===prior[i].keys[j]));
   this.indexed=null;
   if(!keepIndex){this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;}
   // Uniform fill tiles need only one native RGBA word, including Undo.
-  if(patch)patch={...patch,overlay:this.renderer.stampSupported?patch.overlay:undefined,tiles:patch.tiles.map(t=>t.solid===undefined?t:{key:t.key,solid:t.solid})};
+  if(patch)patch={...patch,overlay:this.renderer.stampSupported?patch.overlay:undefined,tiles:patch.tiles.map(t=>
+   t.solid!==undefined?{key:t.key,solid:t.solid}:t.clippedSolid!==undefined?
+    {key:t.key,solid:t.clippedSolid,clipped:true}:t)};
   const data=keepIndex?[]:entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,token};});
   // The worker must confirm that the inverse still owns these exact slots.
   // A miss is non-mutating and retries with the authoritative payload.
@@ -627,14 +695,27 @@ export class DrawingSessionPort {
   });
   // Only an ephemeral Core patch owns its backing store. Keep both
   // the recent edit ring and any worker cache-miss retry intact.
-  if(wire?.transient&&!wire.resident&&(!prior||keepIndex)){
+  // A large transfer cannot be retried with detached bytes. If the
+  // replay index changed, send its commands alongside that transfer.
+  if(wire?.transient&&!wire.resident&&(!prior||keepIndex||wire.storage)){
    for(const tile of wire.tiles)if(tile.pixels)buffers.add(tile.pixels.buffer);
   }
   const send=(payload,reuse)=>this.renderer.call('restore',{entries:payloads(reuse),cache,geometry,patch:payload,keepIndex,verifiedKey},[...buffers]);
-  let state=await send(wire,!!patch&&!!prior);
+  let state=await send(wire,!!patch&&!!prior&&!wire.storage);
   if(state.resend)state=await send(patch,false);
+  if(state.storage){
+   if(typeof WeakRef==='function')this.rasterSpare=new WeakRef(state.storage);
+   delete state.storage;
+  }
+  // The acknowledgement also covers every earlier ink packet. It is now
+  // safe to forget hidden IDs from the replaced index, never from a failed
+  // restore or a newer input. A stale worker cannot restart the ID sequence.
+  if(state.session.id<previousId)throw Error('Drawing worker stroke sequence regressed');
+  if(!keepIndex&&host.hiddenStrokeIds){
+   for(const id of host.hiddenStrokeIds)if(id<=previousId)host.hiddenStrokeIds.delete(id);
+  }
   if(patch?.from&&patch.to&&state.info.unified)this.lastEdge={from:patch.from,to:patch.to,surfaceId:patch.surfaceId};
-  this.indexed=keepIndex?prior:data;this.id=state.session.id;this.renderer.update(state);return state.resumed;
+  this.indexed=keepIndex?prior:data;this.id=Math.max(this.id,state.session.id);this.renderer.update(state);return state.resumed;
  }
  destroy(){this.renderer.destroy();}
 }

@@ -3,6 +3,20 @@ import {applyRasterEffects} from './rasterFilters';
 import {newEffect} from './rasterSettings';
 
 describe('raster filters',()=>{
+  it('matches the scalar tone blend for all alpha values and both rounding stages',()=>{
+    const row=new Uint8Array(256*4);
+    for(let a=0;a<256;a++)row.set([a,(a*17)%256,255-a,a],a*4);
+    const large=new Uint8Array(row.length*4);
+    for(let i=0;i<4;i++)large.set(row,row.length*i);
+    for(const blend of ['normal','screen','multiply','difference'] as const){
+      for(const locked of [true,false])for(const strength of [37,50,83,100]){
+        const step={...newEffect('brightness'),values:[33,-12,0],strength,blend};
+        const expected=applyRasterEffects(row,256,1,[step],null,locked);
+        const actual=applyRasterEffects(large,256,4,[step],null,locked);
+        expect(actual.every((n,i)=>n===expected[i%expected.length])).toBe(true);
+      }
+    }
+  });
   it('removes an isolated dot and leaves a connected one-pixel line',()=>{
     const image=new Uint8Array(7*7*4);
     for(const [x,y] of [[1,1],[2,1],[3,1],[5,5]] as const)image.set([20,40,80,255],(y*7+x)*4);

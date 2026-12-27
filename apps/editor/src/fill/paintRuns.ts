@@ -1,10 +1,10 @@
-import {sparseInput} from './footprint';
-import {constantInk,underInk} from './ink';
+import {emptyTiles} from './snapshotTiles';
+import {constantInk,flatPixels,markFlatEdge,rememberBlock,underInk,underpaintBlock} from './ink';
 import {applyColor,colorChannels,type FillSettings} from './pixels';
 import type {Runs} from './lineIndex';
 
-export type TileReader=(u:number,v:number)=>number|Uint32Array;
-export type Tile={key:string;pixels:Uint8Array;solid?:number};
+export type TileReader=((u:number,v:number)=>number|Uint32Array)&{previousTiles?:WeakRef<readonly Tile[]>};
+export type Tile={key:string;pixels:Uint8Array;solid?:number;clippedSolid?:number};
 export type Delta={blocks:string[];previous:Tile[];next:Tile[];changed?:string[];overlay?:{runs:Runs;rgb:number[]}};
 const size=128;
 function read(target:Uint32Array,width:number,height:number,x:number,y:number){
@@ -21,10 +21,18 @@ function read(target:Uint32Array,width:number,height:number,x:number,y:number){
 export function paintRuns(target:Uint8Array|TileReader,width:number,height:number,runs:Runs,s:FillSettings,locked:boolean,lines?:Uint8Array):Delta|undefined{
  if(!s.opacity||locked&&s.erase)return;
  const base=typeof target==='function'?null:new Uint32Array(target.buffer,target.byteOffset,width*height);
- const empty=typeof target==='function'?undefined:sparseInput(target,width,height);
- const inkKeys=sparseInput(lines,width,height);
+ // The exact displayed tiles of the preceding fill are already owned by
+ // history. Reuse their immutable images, retaining no extra history here.
+ const prior=typeof target==='function'?target.previousTiles?.deref():undefined;
+ const cached=prior?new Map<string,Tile>():undefined;
+ if(prior&&cached)for(const t of prior){
+  // Never depend on a detached or partially transferred history plane.
+  if(t.pixels.byteLength===size*size*4&&t.pixels.buffer.byteLength===t.pixels.byteLength)cached.set(t.key,t);
+ }
+ const blank=emptyTiles(lines,width,height);
+ const baseBlank=typeof target==='function'?undefined:target===lines?blank:emptyTiles(target,width,height);
  const load=typeof target==='function'?target:(u:number,v:number)=>
-  empty&&!empty.has(v*cols+u)?0:read(base!,width,height,u*size,v*size);
+  baseBlank?.(u*size,v*size)?0:read(base!,width,height,u*size,v*size);
  const rgb=colorChannels(s.color);
  const ink=new Uint32Array(new Uint8Array([...rgb,255]).buffer)[0]!;
  const original=lines===target?base:lines&&lines.byteOffset%4===0?new Uint32Array(lines.buffer,lines.byteOffset,width*height):null;
@@ -43,73 +51,103 @@ export function paintRuns(target:Uint8Array|TileReader,width:number,height:numbe
   if(!pixels){pixels=new Uint8Array(new Uint32Array(size*size).fill(solid).buffer);if(solids.size<64)solids.set(solid,pixels);}
   return {key,pixels,solid};
  };
- // Clipped swatches retain the exact zero padding of their 128px
- // backing. Reuse the THREE possible shapes as well as full interiors.
- const clipped=new Map<string,Uint8Array>();
- const swatch=(key:string,value:number,w:number,h:number):Tile=>{
+ // All completely painted right/bottom edge tiles share at most three
+ // padded planes. Their full buffers stay valid for the ordinary patch API.
+ const edges=new Map<number,Uint8Array>();
+ const filled=(key:string,value:number,w:number,h:number):Tile=>{
   if(!value||w===size&&h===size)return uniform(key,value);
-  const tag=w+','+h;
-  let pixels=clipped.get(tag);
+  const id=w*256+h;
+  let pixels=edges.get(id);
   if(!pixels){
-   const words=new Uint32Array(size*size);
-   for(let j=0;j<h;j++)words.fill(value,j*size,j*size+w);
-   pixels=new Uint8Array(words.buffer);clipped.set(tag,pixels);
+   pixels=flatPixels(value,w,h);edges.set(id,pixels);
   }
-  return {key,pixels};
+  return markFlatEdge({key,pixels},value);
  };
  const tile=(key:string,words:Uint32Array):Tile=>{
+  if(words.byteLength!==words.buffer.byteLength)words=words.slice();
   const first=words[0]!;
   for(let j=1;j<words.length;j++)if(words[j]!==first)return {key,pixels:new Uint8Array(words.buffer)};
   let pixels=solids.get(first);
   if(!pixels){pixels=new Uint8Array(words.buffer);if(solids.size<64)solids.set(first,pixels);}
   return {key,pixels,solid:first};
  };
+ // A cleared ink plane changes no colour beneath the stroke. Preserve
+ // this proof for the opaque renderer and Undo/Redo, even on underpaint.
+ let clearInk=!lines||!!blank;
+ // At most 32 blocks of 8192 numbers before normal history takes over.
+ let remaining=32;
  const visited=new Set<number>();
  for(const [id,list] of jobs){
   const u=id%cols,v=Math.floor(id/cols),x=u*size,y=v*size,key=u+','+v;
-  const first=list[0]!;
+  const first=list[0]!,w=Math.min(size,width-x),h=Math.min(size,height-y);
+  const empty=blank?.(x,y),known=cached?.get(key);
+  if(lines&&!empty)clearInk=false;
   const full=list.length===1&&!locked&&s.opacity===1&&runs[first+4]===255&&runs[first]!<=x&&runs[first+1]!<=y&&
-   runs[first]!+runs[first+2]!>=Math.min(width,x+size)&&runs[first+1]!+runs[first+3]!>=Math.min(height,y+size);
+   runs[first]!+runs[first+2]!>=x+w&&runs[first+1]!+runs[first+3]!>=y+h;
   if(full){
+   // A few tiles of real ink should not turn a full recolour into two
+   // separate per-pixel passes. Bound temporary work for detailed images.
+   if(blank&&!empty&&original&&lines&&!s.erase&&remaining){
+    const result=underpaintBlock(lines,original,width,x,y,w,h,ink,rgb);
+    if(result){
+     remaining--;
+     if(lines===target&&!result.runs.length)continue;
+     const data=known??(lines===target&&result.clear?0:load(u,v));
+     const before=typeof data==='number'?uniform(key,data):data instanceof Uint32Array?tile(key,data):data;
+     const words=new Uint32Array(before.pixels.buffer,before.pixels.byteOffset,size*size);
+     let k=0;while(k<words.length&&words[k]===result.out[k])k++;
+     if(k===words.length)continue;
+     const after=result.flat?filled(key,ink,w,h):tile(key,result.out);
+     rememberBlock(lines,after,result.runs);
+     previous.push(before);next.push(after);
+     visited.add(id);changed.push(key);blocks.add((v&~1)*cols+(u&~1));
+     continue;
+    }
+    remaining=0;
+   }
    // The area index knows where to paint, not which layer supplied the
    // boundary. Check the original ink on this layer before replacing it.
-   const interior=x+size<=width&&y+size<=height;
-   const line=inkKeys&&!inkKeys.has(id)?0:original&&interior?constantInk(original,width,x,y):undefined;
+   const line=empty?0:original&&w===size&&h===size?constantInk(original,width,x,y):undefined;
    if(!lines||line===0&&!s.erase){
     const value=s.erase?0:ink;
-    const solid=empty&&!empty.has(id)?0:base&&interior?(base===original?line:constantInk(base,width,x,y)):undefined;
-    const input=solid??load(u,v);
+    const solid=baseBlank?.(x,y)?0:base&&w===size&&h===size?(base===original?line:constantInk(base,width,x,y)):undefined;
+    const input=known??solid??load(u,v);
     if(input===value)continue;
-    const before=typeof input==='number'?uniform(key,input):tile(key,input);
-    if(before.solid===value)continue;
-    const update=swatch(key,value,Math.min(size,width-x),Math.min(size,height-y));
-    if(update.solid===undefined&&before.solid===undefined){
-     const a=new Uint32Array(before.pixels.buffer,before.pixels.byteOffset,size*size),b=new Uint32Array(update.pixels.buffer);
-     let i=0;while(i<a.length&&a[i]===b[i])i++;
-     if(i===a.length)continue;
+    const before=typeof input==='number'?uniform(key,input):input instanceof Uint32Array?tile(key,input):input;
+    if(before.solid===value||before.clippedSolid===value)continue;
+    const after=filled(key,value,w,h);
+    if(after.solid===undefined&&before.solid===undefined){
+     const a=new Uint32Array(before.pixels.buffer),b=new Uint32Array(after.pixels.buffer);
+     let j=0;while(j<a.length&&a[j]===b[j])j++;
+     if(j===a.length)continue;
     }
-    previous.push(before);next.push(update);
+    previous.push(before);
+    next.push(after);
     visited.add(id);changed.push(key);blocks.add((v&~1)*cols+(u&~1));
     continue;
    }
   }
-  const data=load(u,v),before=typeof data==='number'?new Uint32Array(size*size).fill(data):data;
+  const data=known?known.solid??new Uint32Array(known.pixels.buffer,known.pixels.byteOffset,size*size):load(u,v);
+  const before=typeof data==='number'?new Uint32Array(size*size).fill(data):data;
   const after=before.slice(),bytes=new Uint8ClampedArray(after.buffer);
   for(const i of list){
    const start=Math.max(0,runs[i]!-x),end=Math.min(size,runs[i]!+runs[i+2]!-x),a=runs[i+4]!*s.opacity/255;
    for(let j=Math.max(0,runs[i+1]!-y);j<Math.min(size,runs[i+1]!+runs[i+3]!-y);j++){
-    if(lines){
+    if(lines&&empty&&a===1)after.fill(ink,j*size+start,j*size+end);
+    else if(lines){
      const offset=(y+j)*width+x;
-     // At full strength the previous destination has coefficient zero.
-     // Evaluate one straight-RGBA blend per run of equal source pixels.
+     // In a partial tile the same colour can still span an entire row.
+     // Only an opaque base cancels the previous display completely.
      if(a===1&&original){
       for(let k=start;k<end;){
        const first=k++,color=original[offset+first]!;
-       while(k<end&&original[offset+k]===color)k++;
-       const p=j*size+first,q=(offset+first)*4;
-       if(!lines[q+3])after[p]=ink;
+       const p=j*size+first,q=(offset+first)*4,alpha=lines[q+3]!;
+       if(!alpha)after[p]=ink;
+       else if(alpha===255)after[p]=color;
        else underInk(bytes,p*4,lines,q,rgb,1);
-       if(k>first+1)after.fill(after[p]!,p+1,j*size+k);
+       if(k===end||original[offset+k]!==color)continue;
+       while(++k<end&&original[offset+k]===color){}
+       after.fill(after[p]!,p+1,j*size+k);
       }
       continue;
      }
@@ -125,7 +163,7 @@ export function paintRuns(target:Uint8Array|TileReader,width:number,height:numbe
   let j=0;while(j<before.length&&before[j]===after[j])j++;
   if(j===before.length)continue;
   visited.add(id);changed.push(key);blocks.add((v&~1)*cols+(u&~1));
-  previous.push(tile(key,before));next.push(tile(key,after));
+  previous.push(known??tile(key,before));next.push(tile(key,after));
  }
  if(!blocks.size)return;
  const names:string[]=[];
@@ -134,13 +172,13 @@ export function paintRuns(target:Uint8Array|TileReader,width:number,height:numbe
   names.push(u/2+','+v/2);
   for(let j=v;j<v+2&&j*size<height;j++)for(let i=u;i<u+2&&i<cols;i++){
    if(visited.has(j*cols+i))continue;
-   const data=load(i,j),key=i+','+j;
-   const sibling=typeof data==='number'?uniform(key,data):tile(key,data);
+   const key=i+','+j,data=cached?.get(key)??load(i,j);
+   const sibling=typeof data==='number'?uniform(key,data):data instanceof Uint32Array?tile(key,data):data;
    previous.push(sibling);next.push(sibling);
   }
  }
  const delta:Delta={blocks:names,previous,next,changed};
- if(!lines&&!locked&&!s.erase&&s.opacity===1&&runs.length<=100000){
+ if(clearInk&&!locked&&!s.erase&&s.opacity===1&&runs.length<=100000){
   for(let i=4;i<runs.length;i+=5)if(runs[i]!==255)return delta;
   delta.overlay={runs,rgb};
  }

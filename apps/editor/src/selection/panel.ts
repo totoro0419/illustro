@@ -228,30 +228,29 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     }
     return 'rectangle';
   }
-  let previewFrame=0;
-  function previewResult(){
-    if(previewFrame)return;
-    previewFrame=requestAnimationFrame(()=>{
-      previewFrame=0;
-      const doc=callbacks.getDocument();
-      if(!doc||!visual||!tool)return;
-      const combine=mode.value as CombineMode;
-      if(brushPoints.length){
-        visual.preview(doc.width,doc.height,combine,null,{points:brushPoints,size:+brushSize.value,opacity:+brushDensity.value/100,hardness:+brushHardness.value/100});
-      }else if(points.length>=2){
-        visual.preview(doc.width,doc.height,combine,selectionDraft(shapeFromPath(),points,fitted));
-      }
-    });
+  function paintPreview(shape?:SelectionShape){
+    const doc=callbacks.getDocument();
+    if(!doc||!visual||!tool)return;
+    const combine=mode.value as CombineMode;
+    if(brushPoints.length){
+      visual.preview(doc.width,doc.height,combine,null,{points:brushPoints,size:+brushSize.value,opacity:+brushDensity.value/100,hardness:+brushHardness.value/100});
+    }else if(shape)visual.preview(doc.width,doc.height,combine,shape);
   }
-  function overlayPath(){
-    if(points.length>=2)previewResult();
-    else if(!brushPoints.length)visual?.set(active);
+  function schedulePath(){
+    if(!pathFrame)pathFrame=requestAnimationFrame(()=>{pathFrame=0;overlayPath(true);});
+  }
+  function overlayPath(inFrame=false){
+    if(points.length<2&&!brushPoints.length)visual?.set(active);
     const drawingSurface=callbacks.getSurface();
     if(!viewport||!drawingSurface||!tool||points.length===0){
       path.setAttribute('d','');
       preview.setAttribute('data-empty',brushPoints.length?'false':'true');return;
     }
     const shape=selectionDraft(shapeFromPath(),points,fitted);
+    // The line and the projected mask use the same samples in this frame.
+    if(points.length>=2){
+      if(inFrame)paintPreview(shape);else schedulePath();
+    }
     const {d,transform}=selectionGuide(shape,p=>drawingSurface.documentToScreen(p));
     path.setAttribute('transform',transform);
     path.setAttribute('d',d);preview.setAttribute('data-empty','false');
@@ -298,7 +297,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     }
     if(visual){
       brushGuide.setAttribute('d','');brushTrace.replaceChildren(brushGuide);brushRaster.hidden=true;
-      previewResult();return;
+      paintPreview();return;
     }
     // Use exactly the same dab spacing and pressure-to-radius rule as
     // brushSelection. Limit DOM work to the newest dabs; keep a thin guide for
@@ -541,7 +540,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const size=Number(brushSize.value);
     if(last&&Math.hypot(last.x-point.x,last.y-point.y)<Math.max(.8,size*.075))return;
     brushPoints.push({...point,pressure:event.pressure>0?event.pressure:.5});
-    previewResult();brushOverlayPath();
+    brushOverlayPath();
   }
   function finishBrushStroke(){
     const doc=source(),input=brushPoints.slice(),initial=active;
@@ -784,7 +783,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       if(!appendLasso(event))return;
       scheduleFit();
     }else points[1]=toDoc(event);
-    if(!pathFrame)pathFrame=requestAnimationFrame(()=>{pathFrame=0;overlayPath();});
+    schedulePath();
   },true);
   document.addEventListener('pointerup',event=>{
     if(automatic?.pointer===event.pointerId){const result=automatic.result;automatic=null;if(result)publish(result);return;}
@@ -808,8 +807,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   function releaseGesture(){
     clearTimeout(holdTimer);fitted=null;
     if(pathFrame)cancelAnimationFrame(pathFrame);
-    if(previewFrame)cancelAnimationFrame(previewFrame);
-    pathFrame=previewFrame=0;
+    pathFrame=0;
     const pointer=drawing?.pointer??automatic?.pointer;
     if(pointer!==undefined)try{viewport?.releasePointerCapture(pointer);}catch{/* The browser may have released it on cancel. */}
     if(automatic){

@@ -68,7 +68,7 @@ body.studio #app>.drawing-controls #studioStroke span{display:none}
  body.studio.workspace-sheet:not(.illustro-focus-mode) #app #rightDock.open{
    inset:auto 0 var(--hand);width:100%!important;max-width:none!important;height:min(59dvh,580px);max-height:calc(100dvh - var(--top) - var(--hand));padding-top:44px;box-sizing:border-box;z-index:16
  }
- body.studio #app #rightDock.open.tallSheet{height:calc(100dvh - var(--top) - var(--hand))!important}
+ body.studio #app #rightDock.open:is(.tallSheet,.sheet-lift){height:calc(100dvh - var(--top) - var(--hand))!important}
  body.studio #app #rightDock.open>.workspace-tabs{display:none!important}
 
  #app #rightDock.open #sheetGrip{position:absolute;display:flex;align-items:center;justify-content:center;inset:0 56px auto;height:44px;min-height:0;width:auto;border:0;background:transparent;touch-action:none;padding:0}
@@ -92,7 +92,7 @@ body.studio #app>.drawing-controls #studioStroke span{display:none}
  body.studio #app>.drawing-controls :is(.drawing-size,.drawing-opacity){gap:0;align-content:center}
  body.studio #app>.drawing-controls .workspace-range-header{height:25px}
  body.studio #app>.drawing-controls input[type=range]{height:21px}
- body.studio #app #studioLayerTarget:not([hidden]) #studioLayerThumb:not([hidden])~svg{display:none}
+ body.studio #app #studioLayerTarget:not([hidden]) #studioLayerThumb:not([data-empty])~svg{display:none}
 
 }
 #studioBrush .presetSample,#handBar #studioBrush svg:not(.presetSample){display:none}

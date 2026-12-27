@@ -29,7 +29,7 @@ export class LineIndex{
  constructor(readonly width:number,readonly height:number,readonly side=SIDE){
   this.columns=Math.ceil(width/side);
  }
- update(source:Uint8Array,tolerance:number,gap:number,dirty?:readonly number[],occupied?:Set<number>,adaptive=false){
+ update(source:Uint8Array,tolerance:number,gap:number,dirty?:readonly number[],occupied?:Set<number>,adaptive=false,extents?:Uint32Array){
   const {width,height,columns,side}=this;
   const rule=lineClassifier(source,width,height,tolerance);
   const key=[rule.key,tolerance,gap,adaptive].join('/');
@@ -37,7 +37,7 @@ export class LineIndex{
   // The first sparse transfer is an exact map of nonzero source tiles.
   // The adaptive closer can add ink in a previously empty tile, so include
   // all accepted bridge paths *after* the global ranking, before splitting.
-  const sparse=occupied&&adaptive?{occupied,side}:undefined;
+  const sparse=occupied&&adaptive?{occupied,side,extents}:undefined;
   const repairs=gap?fillBoundaries(source,width,height,tolerance,gap,[],adaptive,sparse):null;
   let nonempty=gap&&!adaptive?undefined:occupied;
   const bridges=new Set<number>();
@@ -81,6 +81,9 @@ export class LineIndex{
     if(full&&dx===1)continue;
     const other=this.tiles[k+dx];
     if(!other||other.y!==y)continue;
+    // A label-free tile is either all wall or one uniform component.
+    // One contact represents the entire shared side of two such tiles.
+    if(!tile.labels&&!other.labels){link(tile.parts[0],other.parts[0]);continue;}
     const a=dx<0?x:x+w-1;
     for(let j=y;j<y+h;j++)link(local(tile,a,j),local(other,a+dx,j));
    }
@@ -88,6 +91,7 @@ export class LineIndex{
     if(full&&dy===1)continue;
     const other=this.tiles[k+dy*columns];
     if(!other)continue;
+    if(!tile.labels&&!other.labels){link(tile.parts[0],other.parts[0]);continue;}
     const b=dy<0?y:y+h-1;
     for(let i=x;i<x+w;i++)link(local(tile,i,b),local(other,i,b+dy));
    }

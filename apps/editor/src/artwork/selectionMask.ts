@@ -25,5 +25,5 @@ export function selectionAsLayerMask(mask:MaskData):PixelLayerMask{
     }
     tiles[x/size+','+y/size]=btoa(String.fromCharCode(...tile));
   }
-  return {shape:'pixels',x:0,y:0,scaleX:1,scaleY:1,tiles,enabled:true,density:1,inverted:false,linked:true};
+  return Object.freeze({shape:'pixels',x:0,y:0,scaleX:1,scaleY:1,tiles:Object.freeze(tiles),enabled:true,density:1,inverted:false,linked:true});
 }

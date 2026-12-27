@@ -4,7 +4,7 @@ import {icon} from './icons';
 import {FEATURE_CATEGORIES,RIGHT_BOXES} from './shell';
 import {installWorkspaceDetails} from './workspaceDetails';
 
-export type ShellControl={workspace:HTMLElement;drawer:HTMLButtonElement;openBox:(id:string)=>void;close:(focus?:boolean)=>void;setLayerPage:(value:boolean)=>void;layerPageOpen:()=>boolean;refreshWidth:()=>void;checkpoint:()=>()=>void};
+export type ShellControl={workspace:HTMLElement;drawer:HTMLButtonElement;openBox:(id:string)=>void;openToolPanel:()=>void;close:(focus?:boolean,sheetOffset?:number)=>void;setLayerPage:(value:boolean)=>void;layerPageOpen:()=>boolean;refreshWidth:()=>void;checkpoint:()=>()=>void};
 const byId=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const safeRead=(key:string)=>{try{return localStorage.getItem(key)}catch{return null}};
 const safeWrite=(key:string,value:string)=>{try{localStorage.setItem(key,value)}catch{/* private browsing may disallow storage */}};
@@ -69,17 +69,23 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const boxStack=byId<HTMLElement>('boxStack');
   const positions=new Map<string,number>();
   let currentPage='',restoreFrame=0;
-  const showPage=(next:string)=>{
+  const showPage=(next:string,fromTool=false)=>{
     const changed=next!==currentPage;
     if(changed){
       currentPage=next;
       cancelAnimationFrame(restoreFrame);
     }
+    const id=boxId(next);
     for(const section of boxStack.querySelectorAll<HTMLElement>(':scope > .workspace-box, :scope > .c04-panel-placeholder')){
-      const hidden=!next||next==='layers'||section.dataset.boxId!==boxId(next);
+      const hidden=!next||next==='layers'||section.dataset.boxId!==id;
       if(section.hidden!==hidden)section.hidden=hidden;
     }
-    if(changed&&next&&next!=='layers'){
+    if(fromTool){
+      // The tool sets its active section and expands details in this task.
+      // Scroll once with the final layout, before the first paint.
+      cancelAnimationFrame(restoreFrame);
+      restoreFrame=requestAnimationFrame(()=>{if(currentPage===next)boxStack.scrollTop=0;});
+    }else if(changed&&next&&next!=='layers'){
       const top=positions.get(next)??0;
       if(top||positions.size)boxStack.scrollTop=top;
       if(top&&boxStack.scrollTop!==top)restoreFrame=requestAnimationFrame(()=>{boxStack.scrollTop=top;});
@@ -88,7 +94,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const index=document.createElement('div');
   index.id='pageIndex';index.hidden=true;index.ariaLabel='パネル一覧';
   rightDock.append(index);
-  const syncPresentation=()=>{
+  const syncPresentation=(fromTool=false)=>{
     const isCompact=compact.matches;
     const destination=layerOpen?'layers':panel;
     if(currentPage&&currentPage!=='layers'&&(!dockOpen||destination!==currentPage)&&boxStack.clientHeight)
@@ -100,7 +106,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     rightDock.classList.toggle('open',dockOpen);
     if(rightDock.dataset.panel!==destination)rightDock.dataset.panel=destination;
     if(rightDock.dataset.box!==boxId(panel))rightDock.dataset.box=boxId(panel);
-    showPage(dockOpen?destination:'');
+    showPage(dockOpen?destination:'',fromTool);
     rightDock.classList.toggle('dock-collapsed',!dockOpen);
     document.body.classList.toggle('right-collapsed',!isCompact&&!dockOpen);
     // Layer management is an explicit destination, not a companion to every tool.
@@ -129,11 +135,14 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   });
   const applyWidth=(value:number,persist=false)=>{
     if(!compact.matches&&value<minimum()-36&&resizing){dockOpen=false;syncPresentation();return;}
-    width=clamp(value);document.documentElement.style.setProperty('--workspace',width+'px');
+    const next=clamp(value);
+    if(resizing&&next===width&&!persist)return;
+    width=next;document.documentElement.style.setProperty('--workspace',width+'px');
     const slider=byId<HTMLInputElement>('width');slider.min=String(minimum());slider.max='440';slider.value=String(width);
     byId<HTMLOutputElement>('widthValue').textContent=width+'px';
     const splitter=byId('splitter');splitter.setAttribute('aria-valuemin',String(minimum()));splitter.setAttribute('aria-valuenow',String(width));
-    syncPresentation();if(persist)safeWrite(WIDTH_KEY,String(width));
+    if(!resizing)syncPresentation();
+    if(persist)safeWrite(WIDTH_KEY,String(width));
     if(!byId<HTMLElement>('allFeaturesPanel').hidden)positionFeature();
   };
   for(const [sourceId,label,glyph] of [['layerGroupSelected','選択中のレイヤーをフォルダに入れる','group'],['duplicateLayer','複製','copy'],['deleteLayer','削除','trash']] as const){
@@ -292,7 +301,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     layerSettings.show(true);
     showLayerDetail(vectorMask);
   });
-  const close=(focus=false)=>{
+  const close=(focus=false,sheetOffset=0)=>{
     if(!dockOpen||closeMotion)return;
     const finish=()=>{
       closeOnToolExit=false;
@@ -304,7 +313,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     const rect=rightDock.getBoundingClientRect(),tabs=rightDock.querySelector('.workspace-tabs')?.getBoundingClientRect();
     const distance=compact.matches?rect.width:Math.max(0,rect.width-(horizontalTabs?46:tabs?.width??0));
     const sheet=compact.matches&&matchMedia('(max-width:679px) and (min-height:501px), (max-width:559px)').matches;
-    const motion=rightDock.animate([{transform:'translate(0,0)',opacity:1},{transform:sheet?'translateY(100%)':'translateX('+direction*distance+'px)',opacity:compact.matches?0:1}],{duration:175,easing:'cubic-bezier(.22,.7,.24,1)',fill:'forwards'});
+    const start=sheet&&sheetOffset>0?'translateY('+sheetOffset+'px)':'translate(0,0)';
+    const motion=rightDock.animate([{transform:start,opacity:1},{transform:sheet?'translateY(100%)':'translateX('+direction*distance+'px)',opacity:compact.matches?0:1}],{duration:175,easing:'cubic-bezier(.22,.7,.24,1)',fill:'forwards'});
     // A departing sheet must not swallow a stroke or accept a second click.
     closeMotion=motion;rightDock.inert=true;
     motion.onfinish=()=>{if(closeMotion!==motion)return;closeMotion=null;finish();motion.cancel();};
@@ -320,7 +330,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     close();
   });
   toolExit.observe(toolBody,{attributes:true,attributeFilter:['data-active-tool-panel']});
-  function openBox(id:string,trigger?:HTMLElement,keyboard=false){
+  function openBox(id:string,trigger?:HTMLElement,keyboard=false,fromTool=false){
     cancelClose();
     if(id==='layersBox'||id==='layers'){setLayerPage(true,keyboard);return;}
     if(!boxId(id))return;
@@ -343,7 +353,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     dockOpen=true;
     panel=id;
     dockTrigger=trigger??(panel==='colorBox'?colorButton:panel==='brushBox'?brushButton:byId('allFeatures'));
-    syncPresentation();
+    syncPresentation(fromTool);
     document.dispatchEvent(new CustomEvent<string>('illustro:panel-jump',{detail:panel}));
     onLayerPageChange?.(false);
     if(section){
@@ -489,8 +499,21 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     resizing={pointerId:e.pointerId,original:width};
     splitter.setPointerCapture(e.pointerId);splitter.classList.add('dragging');e.preventDefault();
   });
-  splitter.addEventListener('pointermove',e=>{if(resizing?.pointerId===e.pointerId)applyWidth(document.body.classList.contains('workspace-left-handed')?e.clientX:innerWidth-e.clientX);});
-  const finish=(cancel=false)=>{if(!resizing)return;const original=resizing.original;resizing=null;splitter.classList.remove('dragging');if(cancel)applyWidth(original);else applyWidth(width,true);};
+  let widthFrame=0,latestWidth=0;
+  splitter.addEventListener('pointermove',e=>{
+    if(resizing?.pointerId!==e.pointerId)return;
+    latestWidth=document.body.classList.contains('workspace-left-handed')?e.clientX:innerWidth-e.clientX;
+    if(!widthFrame)widthFrame=requestAnimationFrame(()=>{widthFrame=0;if(resizing)applyWidth(latestWidth);});
+  });
+  const finish=(cancel=false)=>{
+    if(!resizing)return;
+    if(widthFrame){
+      cancelAnimationFrame(widthFrame);widthFrame=0;
+      if(!cancel)applyWidth(latestWidth);
+    }
+    const original=resizing.original;resizing=null;splitter.classList.remove('dragging');
+    if(cancel)applyWidth(original);else applyWidth(width,true);
+  };
   splitter.addEventListener('pointerup',e=>{if(resizing?.pointerId===e.pointerId)finish();});
   splitter.addEventListener('pointercancel',e=>{if(resizing?.pointerId===e.pointerId)finish(true);});
   splitter.addEventListener('lostpointercapture',()=>{if(resizing)finish(true);});
@@ -725,7 +748,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   new MutationObserver(()=>{
     const error=/保存できません|保存待ち|未保存/.test(saveState.textContent??'');
     fileButton.toggleAttribute('data-storage-error',error);
-    fileButton.setAttribute('aria-label',error?'作品・自動保存に問題があります':'作品');
+    const label=error?'作品・自動保存に問題があります':'作品';
+    if(fileButton.getAttribute('aria-label')!==label)fileButton.setAttribute('aria-label',label);
   }).observe(saveState,{childList:true,characterData:true,subtree:true});
   const view=byId<HTMLElement>('viewActions'),viewTrigger=byId('viewActionsOpen');
   const positionView=()=>{
@@ -752,7 +776,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(event.target instanceof Element&&event.target.closest('#panView,#c04FocusToggle,#c04FullscreenToggle'))view.hidePopover();
   });
   applyWidth(width);syncPresentation();
-  return {workspace,drawer,openBox,close,setLayerPage,layerPageOpen:()=>dockOpen&&layerOpen,refreshWidth:()=>applyWidth(width),
+  return {workspace,drawer,openBox,openToolPanel:()=>openBox('documentBox',undefined,false,true),close,setLayerPage,layerPageOpen:()=>dockOpen&&layerOpen,refreshWidth:()=>applyWidth(width),
     checkpoint:()=>{
       const saved={dockOpen,panel,layerOpen,dockTrigger};
       return ()=>{

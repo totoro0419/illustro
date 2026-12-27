@@ -1,6 +1,6 @@
 import {fullCoverage,inverseTransform,mappedRegion,type Transform} from './geometry';
 import type {boundsOfSelection,MaskData} from '../selection/mask';
-export type AffineDetails={signal?:AbortSignal;steps?:readonly import('@illustro/core').AffineStep[];selection?:MaskData;bounds?:ReturnType<typeof boundsOfSelection>;centers?:Uint32Array};
+export type AffineDetails={retireInput?:boolean;retired?:ArrayBuffer;linkedMask?:{mask:import('@illustro/core').LayerMask;digest:string};signal?:AbortSignal;steps?:readonly import('@illustro/core').AffineStep[];selection?:MaskData;bounds?:ReturnType<typeof boundsOfSelection>;centers?:Uint32Array};
 export function moveSelection(mask:MaskData,settings:Transform,bounds?:{x:number;y:number;width:number;height:number}){
   const {width,height}=mask,alpha=new Uint8Array(width*height);
   const inverse=inverseTransform(settings,width,height);

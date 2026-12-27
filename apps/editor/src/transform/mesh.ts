@@ -1,5 +1,6 @@
 import type {TransformBounds,TransformMesh,TransformPoint} from '@illustro/core';
 import {rectCorners} from './quadrilateral';
+import type {Coordinates} from './resample';
 
 type Point=TransformPoint;
 type Triangle=readonly [Point,Point,Point];
@@ -109,11 +110,9 @@ function surfaceMap(patches:readonly {from:Triangle;to:Triangle}[]){
     const entry=entries[i]!;
     for(let row=rowA;row<=rowB;row++)for(let col=colA;col<=colB;col++)grid[row*level+col]!.push(entry);
   }
-  let lastY=NaN,gridRow=0;
-  return (x:number,y:number):Point=>{
+  const point=(x:number,y:number):Point=>{
     if(x<left||x>right||y<top||y>bottom)return outside;
-    if(y!==lastY){lastY=y;gridRow=cellY(y)*level;}
-    const candidates=grid[gridRow+cellX(x)]!;
+    const candidates=grid[cellY(y)*level+cellX(x)]!;
     for(let i=0;i<candidates.length;i++){
       const {ax,ay,bx,by,cx,cy,area,to}=candidates[i]!;
       if(area<=1e-8)continue;
@@ -123,6 +122,61 @@ function surfaceMap(patches:readonly {from:Triangle;to:Triangle}[]){
     }
     return outside;
   };
+  // A row crosses at most twelve grid columns. Test whole intervals against
+  // a triangle's half-planes, then walk surviving candidates in the original
+  // order. Store only the current row, including exact shared-edge ties.
+  function rows(start:number,end:number,sx:number,_limit=true,shared?:Coordinates){
+    const spans:Array<{from:number;to:number;cell:number}>=[];
+    for(let i=start;i<end;i++){
+      const x=(i+.5)*sx;
+      if(x<left||x>right)continue;
+      const cell=cellX(x),last=spans.at(-1);
+      if(last?.cell===cell)last.to++;
+      else spans.push({from:i,to:i+1,cell});
+    }
+    const xx=shared?.xx??new Float64Array(end),yy=shared?.yy??new Float64Array(end);
+    const fill=(y:number)=>{
+      xx.fill(-Infinity,start,end);yy.fill(-Infinity,start,end);
+      if(y<top||y>bottom)return;
+      const base=cellY(y)*level;
+      for(const {from,to:end,cell} of spans){
+        let pending=end-from;
+        for(const {ax,ay,bx,by,cx,cy,area,to} of grid[base+cell]!){
+          if(area<=1e-8)continue;
+          const dy=y-ay,uc=dy*cx,vc=bx*dy;
+          const x0=(from+.5)*sx-ax,x1=(end-.5)*sx-ax;
+          // u and v are monotonic along x. A generous gap on w avoids
+          // rejecting a point on account of subtraction rounding.
+          const u0=(x0*cy-uc)/area,u1=(x1*cy-uc)/area;
+          const v0=(vc-by*x0)/area,v1=(vc-by*x1)/area;
+          const minU=Math.min(u0,u1),minV=Math.min(v0,v1);
+          const maxU=Math.max(u0,u1),maxV=Math.max(v0,v1);
+          if(minU+minV>1+2e-8||maxU< -1e-8||maxV< -1e-8)continue;
+          const a=to[0],b=to[1],c=to[2];
+          // Monotonic u and v keep every sample inside when even their
+          // independent maxima sum to at most one. Preserve the exact
+          // barycentric expression. Shared edges still take the first hit.
+          if(pending===end-from&&minU>=-1e-8&&minV>=-1e-8&&maxU+maxV<=1){
+            for(let i=from;i<end;i++){
+              const dx=(i+.5)*sx-ax,u=(dx*cy-uc)/area,v=(vc-by*dx)/area,w=1-u-v;
+              xx[i]=a.x*w+b.x*u+c.x*v;yy[i]=a.y*w+b.y*u+c.y*v;
+            }
+            break;
+          }
+          for(let i=from;i<end;i++){
+            if(xx[i]!==-Infinity)continue;
+            const dx=(i+.5)*sx-ax,u=(dx*cy-uc)/area,v=(vc-by*dx)/area,w=1-u-v;
+            if(u< -1e-8||v< -1e-8||w< -1e-8)continue;
+            xx[i]=a.x*w+b.x*u+c.x*v;yy[i]=a.y*w+b.y*u+c.y*v;
+            pending--;
+          }
+          if(!pending)break;
+        }
+      }
+    };
+    return {xx,yy,fill};
+  }
+  return Object.assign(point,{rows});
 }
 
 export function meshMapping(bounds:TransformBounds,mesh:TransformMesh){

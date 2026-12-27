@@ -5,6 +5,20 @@ const event=(type:string,id=1)=>({type,pointerId:id,preventDefault(){}} as Point
 const viewport={setPointerCapture(){}} as unknown as HTMLElement;
 const preview=()=>({accept:vi.fn(),release:vi.fn(),close:vi.fn()});
 
+it('saves released contacts only, irrespective of the next pen-up before publication',async()=>{
+  const queue=new DeferredInk(vi.fn(),vi.fn());
+  let resolve!:()=>void;
+  const blocked=new Promise<void>(done=>{resolve=done;});
+  const log:string[]=[];
+  const down=(id:string)=>queue.enqueue(event('down'),viewport,{preview,prepare:()=>blocked,replay:()=>log.push(id)});
+  down('first');queue.append(event('up'),true);down('second');
+  const save=queue.boundary(async()=>{await blocked;log.push('save');return 1;},true);
+  queue.append(event('up'),true);
+  resolve();await save;await queue.tail;
+  expect(log).toEqual(['first','save','second']);
+  expect(queue.navigating).toBe(false);
+});
+
 it('accepts another contact before the previous raster is ready, then replays the original events in order',async()=>{
   const errors=vi.fn(),changed=vi.fn(),queue=new DeferredInk(errors,changed);
   const first=preview(),second=preview();
@@ -36,6 +50,68 @@ it('accepts another contact before the previous raster is ready, then replays th
   expect(second.close).toHaveBeenCalledOnce();
   expect(changed).toHaveBeenCalledTimes(2);
   expect(errors).not.toHaveBeenCalled();
+});
+
+it('preserves pen, Undo/Redo, pen, Undo order while an earlier commit is held',async()=>{
+  const failed=vi.fn(),queue=new DeferredInk(failed,()=>{});
+  const trace:string[]=[];
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const apply=async(ds:readonly string[])=>{trace.push(ds.join('/'));};
+  const admit=async()=>true;
+  const record=vi.fn();
+  for(const id of [1,2]){
+    queue.enqueue(event('down',id),viewport,{record,preview:()=>undefined,prepare:()=>gate,replay:()=>{trace.push('pen'+id);}});
+    expect(queue.navigate('undo',admit,apply)).toBe(false);
+    queue.append(event('move',id));queue.append(event('up',id),true);
+    expect(queue.navigate('undo',admit,apply)).toBe(true);
+    if(id===1)expect(queue.navigate('redo',admit,apply)).toBe(true);
+  }
+  expect(record).toHaveBeenCalledTimes(6);
+  expect(queue.navigating).toBe(true);
+  expect(trace).toEqual([]);
+  release();await queue.tail;
+  expect(trace).toEqual(['pen1','undo/redo','pen2','undo']);
+  expect(queue.navigating).toBe(false);
+  expect(failed).not.toHaveBeenCalled();
+});
+
+it('freezes the requested Save before subsequent Undo while a brush is pending',async()=>{
+  const queue=new DeferredInk(vi.fn(),()=>{});
+  let revision=0;
+  const apply=async(actions:readonly string[])=>{for(const direction of actions)revision+=direction==='redo'?1:-1;};
+  queue.navigate('redo',async()=>true,apply);
+  const saving=queue.boundary(async()=>revision);
+  queue.navigate('undo',async()=>true,apply);
+  expect(await saving).toBe(1);
+  await queue.tail;expect(revision).toBe(0);expect(queue.navigating).toBe(false);
+});
+
+it('does not undo the previous command when a transform or replay failed',async()=>{
+  const failed=vi.fn(),queue=new DeferredInk(failed,()=>{}),apply=vi.fn();
+  queue.navigate('undo',async()=>false,apply);
+  await queue.tail;
+  queue.enqueue(event('down'),viewport,{preview:()=>undefined,prepare:async()=>{throw Error('lost');},replay:vi.fn()});
+  queue.append(event('up'),true);
+  queue.navigate('undo',async()=>true,apply);
+  await queue.tail;
+  expect(failed).toHaveBeenCalledOnce();
+  expect(apply).not.toHaveBeenCalled();
+  queue.navigate('redo',async()=>true,apply);await queue.tail;
+  expect(apply).toHaveBeenCalledWith(['redo']);
+});
+
+it('cancels the held first finger when a second contact starts navigation',async()=>{
+  const failed=vi.fn(),queue=new DeferredInk(failed,()=>{}),view=preview(),replay=vi.fn();
+  const e=Object.assign(event('down'),{pointerType:'touch'});
+  queue.enqueue(e,viewport,{preview:()=>view,prepare:async()=>{},replay});
+  expect(queue.touching).toBe(true);
+  queue.cancelFinger();
+  expect(queue.touching).toBe(false);
+  expect(queue.append(event('up'),true)).toBe(false);
+  await queue.tail;
+  expect(view.close).toHaveBeenCalledOnce();
+  expect(replay).not.toHaveBeenCalled();expect(failed).not.toHaveBeenCalled();
 });
 
 it('releases provisional canvases immediately on teardown even when a replacement is unresolved',async()=>{

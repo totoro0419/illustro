@@ -5,6 +5,7 @@ import type {WetStroke} from './panel';
 import {wetPresets} from './presets';
 import {LivePaint} from './live';
 import {WetEngine} from './engine';
+import {WetRaster} from './raster';
 import {paintWet} from './paint';
 
 beforeEach(()=>{
@@ -25,9 +26,9 @@ function scene(){
     tx.commit();
     return {target:layer,shown(){}};
   });
-  function line(y:number,red:number,size=28,cancel=false){
+  function line(y:number,red:number,size=28,cancel=false,preset=1){
     const input=new AbortController(),stroke:WetStroke={
-      settings:{...wetPresets[0]!.settings,size,color:[red,80,220-red]},points:[],signal:input.signal,
+      settings:{...wetPresets[preset-1]!.settings,size,color:[red,80,220-red]},points:[],signal:input.signal,
       documentId:doc.root.documentId,targetLayerId:id,targetRevision:doc.head,selectionKey:null,
       reference:'active',separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}};
     const pen=live.begin(stroke,null,false);
@@ -52,6 +53,113 @@ it('mixes two queued strokes in order, merging only the display transfer',async(
   expect(a.doc.readPixel(a.id,260,86)[3]).toBeGreaterThan(0);
 });
 
+it('sends only populated rows of a fresh layer and preserves each overlapping oil stroke',async()=>{
+  const a=scene(),b=scene(),worker=vi.spyOn(WetEngine.prototype,'process');
+  const lines=[[112,188],[96,75],[116,50]] as const;
+  try{
+    await Promise.all(lines.map(([y,red])=>a.line(y,red,64,false,14)));
+    const seeds=worker.mock.calls.flatMap(([m])=>m.kind==='stroke'?m.incoming.map(p=>p.input.destination):[]);
+    expect(seeds.some(s=>s.firstRow&&s.pixels&&s.pixels.length<4*s.area.width*s.area.height)).toBe(true);
+    expect(a.deliver).toHaveBeenCalledTimes(1);
+    a.doc.undo();a.doc.undo();
+    for(const [i,[y,red]] of lines.entries()){
+      if(i)a.doc.redo();
+      await b.line(y,red,64,false,14);
+      const expected=b.bytes();
+      expect(a.bytes().findIndex((v,k)=>v!==expected[k])).toBe(-1);
+    }
+  }finally{worker.mockRestore();}
+});
+
+it('never replaces an untouched page when blurring transparent paint',async()=>{
+  const a=scene(),head=a.doc.head;
+  await a.line(100,110,160,false,24);
+  expect(a.show).not.toHaveBeenCalled();
+  expect(a.deliver).not.toHaveBeenCalled();
+  expect(a.doc.head).toBe(head);
+});
+
+it('rebases queued oil contacts once on the next frame instead of replaying them during commit',async()=>{
+  const a=scene(),before=a.doc.head;
+  const frames=new Map<number,FrameRequestCallback>();
+  let serial=0;
+  vi.stubGlobal('requestAnimationFrame',(draw:FrameRequestCallback)=>{frames.set(++serial,draw);return serial;});
+  vi.stubGlobal('cancelAnimationFrame',(id:number)=>frames.delete(id));
+  const revisions:typeof before[]=[];
+  a.show.mockImplementation(()=>{revisions.push(a.doc.head);return true;});
+  const first=a.line(85,90,64,false,14),second=a.line(85,150,64,false,14);
+  await first;
+  const middle=a.doc.head;
+  expect(middle).not.toBe(before);
+  expect(revisions).not.toContain(middle);
+  const pending=[...frames.values()];
+  frames.clear();
+  expect(pending).toHaveLength(1);
+  pending[0]!(performance.now());
+  expect(revisions).toContain(middle);
+  await second;
+  expect(a.doc.head).not.toBe(middle);
+  expect(a.deliver).toHaveBeenCalledTimes(1);
+});
+
+it('retains complete Undo tiles while sending only the touched initial preview tile',async()=>{
+  const {doc,id,live,show}=scene();
+  show.mockReturnValue(false);
+  const tiles=vi.spyOn(live.drawing,'showPaintTiles');
+  const pen=live.begin({settings:{...wetPresets[0]!.settings,size:18,color:[90,150,180]},
+    points:[],signal:new AbortController().signal,documentId:doc.root.documentId,
+    targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',
+    separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}},null,false);
+  pen.append([{x:42,y:42,t:0,pressure:.8}]);
+  await pen.finish();
+  expect(tiles.mock.calls[0]![1].map(tile=>tile.key)).toEqual(['0,0']);
+  expect(doc.readPixel(id,42,42)[3]).toBeGreaterThan(0);
+  doc.undo();
+  expect(doc.readPixel(id,42,42)[3]).toBe(0);
+  doc.redo();
+  expect(doc.readPixel(id,42,42)[3]).toBeGreaterThan(0);
+  expect(doc.readPixel(id,150,150)[3]).toBe(0);
+});
+
+it('sends empty pages without pixel buffers, preserving painted pages on the next contact',async()=>{
+  const {line}=scene(),worker=vi.spyOn(WetEngine.prototype,'process');
+  try{
+    await line(100,195,160);
+    const first=worker.mock.calls[0]![0],last=worker.mock.calls.at(-1)![0];
+    expect(first.kind==='stroke'&&first.incoming.length>0&&
+      first.incoming.every(b=>b.input.destination.pixels===null)).toBe(true);
+    expect(last.kind==='stroke'&&last.last).toBe(true);
+    worker.mockClear();
+    await line(100,25,160);
+    const next=worker.mock.calls[0]![0];
+    expect(next.kind==='stroke'&&next.incoming.some(b=>b.input.destination.pixels?.some(v=>v))).toBe(true);
+  }finally{worker.mockRestore();}
+});
+
+it('preserves independent queued previews and replaces their exact tiles in order',async()=>{
+  const {doc,id,live,show}=scene();
+  show.mockReturnValue(false);
+  const tiles=vi.spyOn(live.drawing,'showPaintTiles'),preview=vi.spyOn(WetRaster,'preview');
+  try{
+    await Promise.all([42,298].map(x=>{
+      const pen=live.begin({settings:{...wetPresets[0]!.settings,size:18,color:[155,60,90]},
+        points:[],signal:new AbortController().signal,documentId:doc.root.documentId,
+        targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',
+        separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}},null,false);
+      pen.append([{x,y:42,t:0,pressure:.8}]);
+      return pen.finish();
+    }));
+    expect(preview).toHaveBeenCalledTimes(2);
+    const sent=tiles.mock.calls.flatMap(([,items])=>items);
+    expect([...new Set(sent.map(t=>t.key))].sort()).toEqual(['0,0','2,0']);
+    for(const [key,x] of [['0,0',42],['2,0',298]] as const){
+      const tile=sent.filter(t=>t.key===key).at(-1)!;
+      const offset=4*(42*128+42);
+      expect(Array.from(tile.pixels.subarray(offset,offset+4))).toEqual(doc.readPixel(id,x,42));
+    }
+  }finally{preview.mockRestore();}
+});
+
 it('drains an earlier large stroke if the last input was cancelled',async()=>{
   const a=scene();
   await Promise.all([a.line(65,210,160),a.line(202,10,12,true)]);
@@ -59,6 +167,45 @@ it('drains an earlier large stroke if the last input was cancelled',async()=>{
   expect(a.deliver).toHaveBeenCalledTimes(1);
   expect(a.doc.readPixel(a.id,256,65)[3]).toBeGreaterThan(0);
   expect(a.doc.readPixel(a.id,256,202)[3]).toBe(0);
+});
+
+it('does not replay a cancelled prefix or a delayed worker reply into the next stroke',async()=>{
+  const {doc,id,live,line,bytes,deliver,show}=scene(),control=scene();
+  const controller=new AbortController(),process=WetEngine.prototype.process;
+  let waiting!:()=>void,resume!:()=>void;
+  const arrived=new Promise<void>(ok=>{waiting=ok;});
+  const blocked=new Promise<void>(ok=>{resume=ok;});
+  let pause=true;
+  const worker=vi.spyOn(WetEngine.prototype,'process').mockImplementation(async function(this:WetEngine,packet){
+    const reply=await process.call(this,packet);
+    if(packet.kind==='stroke'&&pause){
+      pause=false;
+      waiting();await blocked;
+    }
+    return reply;
+  });
+  try{
+    const pen=live.begin({settings:{...wetPresets[0]!.settings,size:42,color:[180,40,115]},
+      points:[],signal:controller.signal,documentId:doc.root.documentId,
+      targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',
+      separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}},null,false);
+    pen.append([{x:251,y:85,t:0,pressure:.8}]);
+    await new Promise(resolve=>setTimeout(resolve,0));
+    expect(show).toHaveBeenCalled();
+    pen.append([{x:503,y:86,t:100,pressure:1},{x:41,y:88,t:220,pressure:.97}]);
+    await arrived;
+    const first=worker.mock.calls[0]![0];
+    expect(first.kind==='stroke'&&first.setup?.carried).toBeInstanceOf(Float64Array);
+    controller.abort();
+    const next=line(86,34);
+    resume();
+    await Promise.all([pen.finish(),next]);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(live.busy).toBe(false);
+    await control.line(86,34);
+    const expected=control.bytes();
+    expect(bytes().findIndex((v,i)=>v!==expected[i])).toBe(-1);
+  }finally{resume();worker.mockRestore();}
 });
 
 it('carries the paint supply into the next preview block before the exact worker reply',async()=>{
@@ -114,6 +261,47 @@ it('carries the paint supply into the next preview block before the exact worker
   }finally{clock.mockRestore();}
 });
 
+it('moves an owned halo into the worker, then receives only its newly painted crop',async()=>{
+  const {doc,id,live,bytes}=scene(),{width,height}=doc.root;
+  const seed=Uint8Array.from({length:width*height*4},(_,i)=>(i*43+(i>>7))%256);
+  const setup=doc.begin('underpainting');
+  setup.replaceLayerRaster(id,seed.slice());setup.commit();
+  const session=new LivePaint(live.drawing,doc,id,(layer,_,delta)=>{
+    const tx=doc.begin('wash');
+    tx.patchLayerRasterTiles(layer,delta.blocks,delta.next);tx.commit();
+    return {target:layer,shown(){}};
+  });
+  const settings={...wetPresets[0]!.settings,size:248,diffusion:.8,color:[146,32,173]};
+  const points=[{x:65,y:126,t:0,pressure:1},{x:188,y:112,t:61,pressure:1}];
+  const worker=vi.spyOn(WetEngine.prototype,'process'),read=vi.spyOn(doc,'readResolvedBlock');
+  try{
+    const pen=session.begin({settings,points:[],signal:new AbortController().signal,documentId:doc.root.documentId,
+      targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',
+      separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}},null,false);
+    pen.append(points.slice(0,1));
+    await new Promise(resolve=>setTimeout(resolve,0));
+    const first=worker.mock.calls[0]![0];
+    const neighbour=first.kind==='stroke'?first.incoming.find(page=>page.key===1):undefined;
+    const copy=read.mock.results[read.mock.calls.findIndex(([,x])=>x===1)]?.value;
+    pen.append(points.slice(1));await pen.finish();
+    expect(neighbour?.input.seeded).toBe(true);
+    expect(copy).toBeInstanceOf(Uint8ClampedArray);
+    expect(neighbour?.input.destination.pixels).toBe(copy);
+    let received=0;
+    for(const call of worker.mock.results)if(call.type==='return'){
+      const reply=await call.value;
+      if(reply?.kind==='stroke')for(const patch of reply.patches)if(patch.area.x>=256){
+        expect(patch.pixels.byteLength).toBeLessThan(256*256*4);
+        received++;
+      }
+    }
+    expect(received).toBeGreaterThan(0);
+    const direct=paintWet({destination:{area:{x:0,y:0,width,height},pixels:new Uint8ClampedArray(seed)},
+      reference:null,selection:null,alphaLocked:false,points,offset:{x:0,y:0},settings});
+    expect(bytes().findIndex((v,i)=>v!==direct.pixels[i])).toBe(-1);
+  }finally{worker.mockRestore();read.mockRestore();}
+});
+
 it('adopts a complete first contact once, resuming raw pigment and fibres across a block boundary',async()=>{
   const worker=vi.spyOn(WetEngine.prototype,'process');
   try{
@@ -159,4 +347,72 @@ it('adopts a complete first contact once, resuming raw pigment and fibres across
       expect(bytes().findIndex((v,i)=>v!==tapped.pixels[i]),'tap '+brush).toBe(-1);
     }
   }finally{worker.mockRestore();}
+});
+
+it('keeps a multi-page prefix exact and transfers its pigment once on a burst',async()=>{
+  const {doc,id,live,bytes,show}=scene();
+  const worker=vi.spyOn(WetEngine.prototype,'process');
+  const clock=vi.spyOn(performance,'now').mockReturnValue(0);
+  try{
+    const settings={...wetPresets[0]!.settings,size:48,color:[66,80,190]};
+    const pen=live.begin({settings,points:[],signal:new AbortController().signal,documentId:doc.root.documentId,
+      targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',
+      separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}},null,false);
+    const points=[244,255,267,280,472,118].map((x,i)=>({x,y:131,pressure:.76+i*.04,t:i*25}));
+    for(const point of points.slice(0,4)){
+      pen.append([point]);
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    expect(show.mock.calls.length).toBeGreaterThan(2);
+    expect(worker).not.toHaveBeenCalled();
+    pen.append(points.slice(4));
+    await pen.finish();
+    const first=worker.mock.calls[0]![0];
+    expect(first.kind==='stroke'&&first.incoming.filter(page=>page.resume?.pool).length).toBe(2);
+    const {width,height}=doc.root;
+    const direct=paintWet({destination:{area:{x:0,y:0,width,height},pixels:new Uint8ClampedArray(width*height*4)},
+      reference:null,selection:null,alphaLocked:false,points,offset:{x:0,y:0},settings});
+    expect(bytes().findIndex((v,i)=>v!==direct.pixels[i])).toBe(-1);
+  }finally{worker.mockRestore();clock.mockRestore();}
+});
+
+it('does not replace visible queued oil with the start of its replay after a commit',async()=>{
+  const a=scene();
+  const frames=new Map<number,FrameRequestCallback>();
+  let serial=0;
+  vi.stubGlobal('requestAnimationFrame',(draw:FrameRequestCallback)=>{frames.set(++serial,draw);return serial;});
+  vi.stubGlobal('cancelAnimationFrame',(id:number)=>frames.delete(id));
+  const clock=vi.spyOn(performance,'now').mockReturnValue(0);
+  try{
+    const first=a.line(85,90,64,false,14),second=a.line(85,150,64,false,14);
+    await first;
+    expect(a.show).toHaveBeenCalled();
+    a.show.mockClear();
+    const pending=[...frames.values()];
+    frames.clear();
+    expect(pending).toHaveLength(1);
+    let now=0;
+    clock.mockImplementation(()=>now+=6);
+    pending[0]!(0);
+    expect(a.show).not.toHaveBeenCalled();
+    clock.mockReturnValue(0);
+    await second;
+    expect(a.show).toHaveBeenCalled();
+    expect(a.deliver).toHaveBeenCalledTimes(1);
+  }finally{clock.mockRestore();}
+});
+
+it('starts a completed oil burst at the pen end without reordering its edits',async()=>{
+  const a=scene(),sequential=scene();
+  const preview=vi.spyOn(WetRaster,'preview');
+  try{
+    const first=a.line(85,90,64,false,14),second=a.line(85,150,64,false,14);
+    await Promise.resolve();
+    expect(preview.mock.calls[0]?.[2].x).toBe(256);
+    await Promise.all([first,second]);
+    await sequential.line(85,90,64,false,14);
+    await sequential.line(85,150,64,false,14);
+    const expected=sequential.bytes();
+    expect(a.bytes().findIndex((v,i)=>v!==expected[i])).toBe(-1);
+  }finally{preview.mockRestore();}
 });

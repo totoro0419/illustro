@@ -54,7 +54,7 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
       // of input time, or after eight uploads. A timer after EVERY 512px
       // group added dozens of task-turn delays to large Undo/Redo operations.
       // These canvases are detached; yielding here never reveals half a frame.
-      // Colour-only groups own no bitmap backing. Keep the time
+      // Only bitmap-backed groups own rendering contexts. Keep the time
       // budget, but avoid a forced timer after eight cheap ownership swaps.
       if(i+1<groups.length&&(performance.now()-stagingBatchStarted>=7||(!retain&&!data.flat&&(i+1)%8===0))){
         yieldCount++;await yieldInput();stagingBatchStarted=performance.now();
@@ -73,11 +73,10 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
     // No await/rAF between replacements. The browser paints only after this
     // task returns, so all groups switch on the same visible frame.
     const oldCanvases=[];
-    // Match the display worker. At most eight live bitmaps per side of
-    // a full colour change. A CSS swatch does not own a rendering context.
-    const light=groups.length<=64&&staged.filter(item=>!item.flat).length<=8&&
-      staged.filter(item=>!presentation.tiles.get(item.key)?.flat).length<=8;
-    const prior=retain&&(groups.length<=16||light)?new Map():null;
+    const bounded=groups.length<=16||groups.length<=64&&
+      groups.filter(g=>!g.flat).length<=16&&
+      groups.filter(g=>presentation.tiles.has(g.key)&&!presentation.tiles.get(g.key).flat).length<=16;
+    const prior=retain&&bounded?new Map():null;
     for(const item of staged){
       const old=presentation.tiles.get(item.key);
       if(prior)prior.set(item.key,old);

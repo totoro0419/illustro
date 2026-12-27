@@ -1,3 +1,4 @@
+import {liveText} from '../ui/liveText';
 import type {CoreDocument,LayerId} from '@illustro/core';
 import {uiLocale} from '../ui/language';
 
@@ -30,12 +31,13 @@ export function installReturnTarget(
  document.getElementById('viewActionsOpen')?.before(b);
  const refresh=()=>{
    const state=read(),layer=state&&pair.update(state.doc,state.id);
-   b.hidden=!layer||!!state?.batch;
+   const hidden=!layer||!!state?.batch;
+   if(b.hidden!==hidden)b.hidden=hidden;
    if(layer&&state&&!state.batch){
-     if(name.textContent!==layer.name)name.textContent=layer.name;
+     liveText(name,layer.name);
      const label=(uiLocale()==='en-US'?'Return to layer ':'直前のレイヤーに戻る　')+layer.name;
      if(b.title!==label)b.title=b.ariaLabel=label;
-     b.dataset.layerTarget=layer.id;
+     if(b.dataset.layerTarget!==layer.id)b.dataset.layerTarget=layer.id;
    }else delete b.dataset.layerTarget;
    return layer;
  };

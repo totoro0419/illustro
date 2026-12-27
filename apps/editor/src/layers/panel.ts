@@ -1,3 +1,4 @@
+import {liveText} from '../ui/liveText';
 import {explainFiltering,explainAccess} from '../ui/accessReasons';
 import {LAYER_COLOR_TAGS,parseLayerColorTag,type CoreDocument,type LayerId} from '@illustro/core';
 import {appChoose} from '../ui/appDialogs';
@@ -124,73 +125,76 @@ function bindCommands(host:PanelHost,state:LayerListState){
   return {visibleLayerIds,listedBatch};
 }
 
+// Avoid invalidating observers and workspace-wide :has() rules on every
+// render. In particular, never transiently enable a filtered-out action.
+function disable(button:HTMLButtonElement,disabled:boolean){
+  if(button.disabled!==disabled)button.disabled=disabled;
+}
+function hide(node:HTMLElement,hidden:boolean){
+  if(node.hidden!==hidden)node.hidden=hidden;
+}
+function pressed(button:HTMLButtonElement,value:boolean,label?:string){
+  if(label!==undefined){
+    // installOperationIcons may have prepended an SVG.
+    liveText(button.lastChild?.nodeType===3?button.lastChild:button,label);
+  }
+  if(button.ariaPressed!==String(value))button.ariaPressed=String(value);
+}
+
 function updateControls(host:PanelHost,state:LayerListState,view:Listing,visibleCount:number){
   const {controller,surface,documentReady}=host,{root}=controller.document,{selectedLayer}=controller;
   const {rows,matches,filtering}=view,hasLayer=documentReady&&!selectedLayer.implicitRaster;
   const layerBatchIds=state.ids;
+  const hidden=filtering&&!matches(selectedLayer),locked=root.isLayerLocked(selectedLayer.id);
   const soloButton=byId<HTMLButtonElement>('layerSoloToggle'),inspected=surface?.inspectedLayer;
-  soloButton.disabled=!hasLayer;
-  soloButton.setAttribute('aria-pressed',String(!!inspected));
-  soloButton.textContent=inspected?'単独表示を解除':'選択レイヤーだけ表示';
-  byId('layerSoloStatus').textContent=inspected?inspected.name+'を単独表示中':'';
+  disable(soloButton,!hasLayer);
+  pressed(soloButton,!!inspected,inspected?'単独表示を解除':'選択レイヤーだけ表示');
+  liveText(byId('layerSoloStatus'),inspected?inspected.name+'を単独表示中':'');
   const batchButton=byId<HTMLButtonElement>('layerBatchToggle');
-  batchButton.disabled=!hasLayer;
-  batchButton.setAttribute('aria-pressed',String(state.batchMode));
-  byId('layerBatchActions').hidden=!state.batchMode;
-  byId('layerBatchCount').textContent=layerBatchIds.size+'枚を選択';
+  disable(batchButton,!hasLayer);
+  pressed(batchButton,state.batchMode);
+  hide(byId('layerBatchActions'),!state.batchMode);
   const moveBatchButton=document.getElementById('batchTransform') as HTMLButtonElement|null;
-  byId('batchAlign').hidden=layerBatchIds.size<2;
-  byId('batchSpread').hidden=layerBatchIds.size<3;
+  hide(byId('batchAlign'),layerBatchIds.size<2);
+  hide(byId('batchSpread'),layerBatchIds.size<3);
   if(moveBatchButton){
-    moveBatchButton.hidden=layerBatchIds.size<2;
-    moveBatchButton.disabled=layerBatchIds.size<2;
-    moveBatchButton.textContent=layerBatchIds.size+'枚を移動・変形';
+    hide(moveBatchButton,layerBatchIds.size<2);
+    disable(moveBatchButton,layerBatchIds.size<2);
+    liveText(moveBatchButton,layerBatchIds.size+'枚を移動・変形');
   }
-  byId('layerBatchCount').hidden=!state.batchMode;
+  hide(byId('layerBatchCount'),!state.batchMode);
   const clipControl=byId<HTMLButtonElement>('layerClipping'),clip=root.clippingSource(selectedLayer.id);
-  clipControl.textContent=selectedLayer.clipSourceId?'クリッピングを解除':'下の絵でクリップ';
-  clipControl.setAttribute('aria-pressed',String(!!selectedLayer.clipSourceId));
-  clipControl.disabled=!documentReady||root.isLayerLocked(selectedLayer.id)||(!selectedLayer.clipSourceId&&!root.availableClippingSource(selectedLayer.id));
-  byId('layerClippingStatus').textContent=clip?'クリップ元 '+clip.name:selectedLayer.clipSourceId?'クリッピング元が見つかりません。':'';
+  pressed(clipControl,!!selectedLayer.clipSourceId,selectedLayer.clipSourceId?'クリッピングを解除':'下の絵でクリップ');
+  const available=(!selectedLayer.clipSourceId||filtering&&!clip)?root.availableClippingSource(selectedLayer.id):null;
+  disable(clipControl,!documentReady||locked||hidden||(!selectedLayer.clipSourceId&&!available)||
+    (filtering&&!clip&&!!available&&!matches(available)));
+  liveText(byId('layerClippingStatus'),clip?'クリップ元 '+clip.name:selectedLayer.clipSourceId?'クリッピング元が見つかりません。':'');
   const alphaLock=byId<HTMLButtonElement>('layerAlphaLock');
-  alphaLock.disabled=!hasLayer||selectedLayer.baseColor==='white'||state.batchMode;
-  alphaLock.textContent=selectedLayer.alphaLocked?'不透明度ロックを解除':'不透明度をロック';
-  alphaLock.setAttribute('aria-pressed',String(!!selectedLayer.alphaLocked));
+  disable(alphaLock,!hasLayer||selectedLayer.baseColor==='white'||state.batchMode);
+  pressed(alphaLock,!!selectedLayer.alphaLocked,selectedLayer.alphaLocked?'不透明度ロックを解除':'不透明度をロック');
   const fullLock=byId<HTMLButtonElement>('layerFullLock');
-  fullLock.disabled=!hasLayer||selectedLayer.baseColor==='white'&&!selectedLayer.locked||state.batchMode;
-  fullLock.textContent=selectedLayer.locked?'レイヤー全体のロックを解除':'レイヤー全体をロック';
-  fullLock.setAttribute('aria-pressed',String(selectedLayer.locked));
+  disable(fullLock,!hasLayer||hidden||selectedLayer.baseColor==='white'&&!selectedLayer.locked||state.batchMode);
+  pressed(fullLock,selectedLayer.locked,selectedLayer.locked?'レイヤー全体のロックを解除':'レイヤー全体をロック');
   const contentLock=byId<HTMLButtonElement>('layerContentLock');
-  contentLock.disabled=!hasLayer||root.isLayerLocked(selectedLayer.id);
-  contentLock.textContent=selectedLayer.contentLocked?'内容のロックを解除':'内容をロック';
-  contentLock.setAttribute('aria-pressed',String(!!selectedLayer.contentLocked));
+  disable(contentLock,!hasLayer||locked);
+  pressed(contentLock,!!selectedLayer.contentLocked,selectedLayer.contentLocked?'内容のロックを解除':'内容をロック');
   const positionLock=byId<HTMLButtonElement>('layerPositionLock');
-  positionLock.disabled=!hasLayer;
-  positionLock.textContent=selectedLayer.positionLocked?'位置ロックを解除':'位置をロック';
-  positionLock.setAttribute('aria-pressed',String(!!selectedLayer.positionLocked));
-  byId<HTMLButtonElement>('pickLayerOnCanvas').disabled=!rows.length||!documentReady;
-  byId<HTMLButtonElement>('duplicateLayer').disabled=!hasLayer;
-  byId<HTMLButtonElement>('flattenLayerCopy').disabled=!documentReady||!visibleCount;
-  byId<HTMLButtonElement>('mergeVisibleLayers').disabled=!documentReady||visibleCount<2;
-  byId<HTMLButtonElement>('mergeLayerDown').disabled=!documentReady||!rows[rows.indexOf(selectedLayer)+1];
-  byId<HTMLButtonElement>('layerBatchMerge').disabled=!documentReady||layerBatchIds.size<2;
-  byId<HTMLButtonElement>('deleteLayer').disabled=!documentReady||root.isLayerLocked(selectedLayer.id)||!rows.some(layer=>layer.id!==selectedLayer.id&&layer.baseColor!=='white');
-  byId<HTMLButtonElement>('layerBatchDelete').disabled=!documentReady||!layerBatchIds.size||[...layerBatchIds].some(id=>root.isLayerLocked(id))||!rows.some(layer=>!layerBatchIds.has(layer.id)&&layer.baseColor!=='white');
-  byId<HTMLButtonElement>('layerGroupSelected').disabled=!hasLayer||selectedLayer.baseColor==='white';
-  byId<HTMLButtonElement>('layerBatchGroup').disabled=!documentReady||!layerBatchIds.size;
-  byId<HTMLButtonElement>('layerBatchDestination').disabled=!documentReady||!layerBatchIds.size||!root.layerGroups.length;
-  byId<HTMLButtonElement>('layerDestination').disabled=!documentReady||!root.layerGroups.length||root.isLayerPositionLocked(selectedLayer.id)||selectedLayer.baseColor==='white';
+  disable(positionLock,!hasLayer);
+  pressed(positionLock,!!selectedLayer.positionLocked,selectedLayer.positionLocked?'位置ロックを解除':'位置をロック');
+  disable(byId('pickLayerOnCanvas'),!rows.length||!documentReady);
+  disable(byId('duplicateLayer'),!hasLayer||hidden);
+  disable(byId('flattenLayerCopy'),!documentReady||!visibleCount);
+  disable(byId('mergeVisibleLayers'),!documentReady||visibleCount<2);
+  disable(byId('mergeLayerDown'),!documentReady||!rows[rows.indexOf(selectedLayer)+1]);
+  disable(byId('layerBatchMerge'),!documentReady||layerBatchIds.size<2);
+  disable(byId('deleteLayer'),!documentReady||hidden||locked||!rows.some(layer=>layer.id!==selectedLayer.id&&layer.baseColor!=='white'));
+  disable(byId('layerBatchDelete'),!documentReady||!layerBatchIds.size||[...layerBatchIds].some(id=>root.isLayerLocked(id))||!rows.some(layer=>!layerBatchIds.has(layer.id)&&layer.baseColor!=='white'));
+  disable(byId('layerGroupSelected'),!hasLayer||selectedLayer.baseColor==='white');
+  disable(byId('layerBatchGroup'),!documentReady||!layerBatchIds.size);
+  disable(byId('layerBatchDestination'),!documentReady||!layerBatchIds.size||!root.layerGroups.length);
+  disable(byId('layerDestination'),!documentReady||!root.layerGroups.length||root.isLayerPositionLocked(selectedLayer.id)||selectedLayer.baseColor==='white');
   for(const id of ['layerBatchShow','layerBatchHide','layerBatchLock','layerBatchUnlock']){
-    byId<HTMLButtonElement>(id).disabled=!documentReady||!layerBatchIds.size;
-  }
-  if(filtering){
-    const hidden=!matches(selectedLayer);
-    if(hidden){
-      byId<HTMLButtonElement>('deleteLayer').disabled=true;
-      byId<HTMLButtonElement>('duplicateLayer').disabled=true;
-      fullLock.disabled=true;
-    }
-    if(hidden||(!clip&&root.availableClippingSource(selectedLayer.id)&&!matches(root.availableClippingSource(selectedLayer.id)!)))clipControl.disabled=true;
+    disable(byId(id),!documentReady||!layerBatchIds.size);
   }
 }
 
@@ -206,15 +210,15 @@ function updateMovement(host:PanelHost,state:LayerListState,view:Listing){
   const canMove=hasLayer&&!state.batchMode&&(!filtering||view.matches(selectedLayer))&&!root.isLayerPositionLocked(selectedLayer.id)&&selectedLayer.baseColor!=='white';
   for(const direction of [-1,1] as const){
     const id=direction===1?'layerBatchUp':'layerBatchDown';
-    const hasRoom=rows.some((layer,index)=>{
+    const hasRoom=movable&&rows.some((layer,index)=>{
       const adjacent=rows[index-direction];
       return layerBatchIds.has(layer.id)&&adjacent&&!layerBatchIds.has(adjacent.id)&&adjacent.baseColor!=='white'&&sameParent(layer.id,adjacent.id);
     });
-    byId<HTMLButtonElement>(id).disabled=!documentReady||filtering||!movable||!hasRoom;
+    disable(byId(id),!documentReady||filtering||!movable||!hasRoom);
   }
   const previous=rows[selectedIndex-1],next=rows[selectedIndex+1];
-  byId<HTMLButtonElement>('moveLayerUp').disabled=!canMove||!previous||(filtering&&!view.matches(previous))||previous.baseColor==='white'||!sameParent(selectedLayer.id,previous.id);
-  byId<HTMLButtonElement>('moveLayerDown').disabled=!canMove||!next||(filtering&&!view.matches(next))||next.baseColor==='white'||!sameParent(selectedLayer.id,next.id);
+  disable(byId('moveLayerUp'),!canMove||!previous||(filtering&&!view.matches(previous))||previous.baseColor==='white'||!sameParent(selectedLayer.id,previous.id));
+  disable(byId('moveLayerDown'),!canMove||!next||(filtering&&!view.matches(next))||next.baseColor==='white'||!sameParent(selectedLayer.id,next.id));
 }
 
 export function installLayerPanel(host:PanelHost){
@@ -256,14 +260,11 @@ export function installLayerPanel(host:PanelHost){
     updateMovement(host,state,view);
     rows.renderRows(view);
     const limitBatch=document.getElementById('limitBatch');
-    if(limitBatch)limitBatch.hidden=true;
-    if(layerBatchIds.size){
-      const outside=layerBatchIds.size-listedBatch().size;
-      if(limitBatch)limitBatch.hidden=!outside;
-      if(outside)byId('layerBatchCount').textContent=layerBatchIds.size+'枚を選択（一覧外 '+outside+'枚）';
-    }
-    byId('layersBoxSummary').textContent=view.selectedName;
-    byId('documentBoxSummary').textContent=controller.document.root.width+'×'+controller.document.root.height;
+    const outside=layerBatchIds.size?layerBatchIds.size-listedBatch().size:0;
+    if(limitBatch)hide(limitBatch,!outside);
+    liveText(byId('layerBatchCount'),layerBatchIds.size+'枚を選択'+(outside?'（一覧外 '+outside+'枚）':''));
+    liveText(byId('layersBoxSummary'),view.selectedName);
+    liveText(byId('documentBoxSummary'),controller.document.root.width+'×'+controller.document.root.height);
   }
   return {render,layerBatchIds,selectSingle:rows.selectSingle,get batchMode(){return state.batchMode;},
     renderLayerComps:properties.renderLayerComps,stopLayerCompComparison:properties.stopLayerCompComparison,

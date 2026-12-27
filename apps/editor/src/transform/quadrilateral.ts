@@ -1,5 +1,7 @@
 import type {TransformBounds,TransformPoint,TransformQuad} from '@illustro/core';
 
+import type {Coordinates} from './resample';
+
 type Point=TransformPoint;
 type Matrix=readonly [number,number,number,number,number,number,number,number,number];
 const subtract=(a:Point,b:Point)=>({x:a.x-b.x,y:a.y-b.y});
@@ -60,16 +62,40 @@ export function quadrilateralMapping(box:TransformBounds,corners:TransformQuad,m
         r-s*box.x/box.width-t*box.y/box.height,
         0,1-k*box.x/box.width-l*box.y/box.height];
     };
+    // Keep the order of the double-precision inverse, including the
+    // division before scaling back into the source bounds.
+    function rows(start:number,end:number,sx:number,limit=true,shared?:Coordinates){
+      const xs=shared?.xx??new Float64Array(end),ys=shared?.yy??new Float64Array(end);
+      // The horizontal limits are identical on every row. Compare the
+      // original sample centres once, including fractional tie cases.
+      let first=start,last=end;
+      if(limit){
+        while(first<last&&(first+.5)*sx<minX)first++;
+        while(last>first&&(last-.5)*sx>maxX)last--;
+        xs.fill(-Infinity,start,first);ys.fill(-Infinity,start,first);
+        xs.fill(-Infinity,last,end);ys.fill(-Infinity,last,end);
+      }
+      const fill=(y:number)=>{
+        if(limit&&(y<minY||y>maxY)){xs.fill(-Infinity,first,last);ys.fill(-Infinity,first,last);return;}
+        const X=xy*y,Y=yy*y,W=wy*y;
+        for(let i=first;i<last;i++){
+          const x=(i+.5)*sx,w=wx*x+W+tw;
+          if(Math.abs(w)<1e-10){xs[i]=ys[i]=-Infinity;continue;}
+          xs[i]=box.x+(xx*x+X+tx)/w*box.width;
+          ys[i]=box.y+(yx*x+Y+ty)/w*box.height;
+        }
+      };
+      return {xx:xs,yy:ys,fill};
+    }
     return {
       cssMatrix,
-      inverseWeight:(x:number,y:number)=>wx*x+wy*y+tw,
       forward:(x:number,y:number)=>{const p=sourceBox(x,y);return matrixPoint(matrix,p.x,p.y);},
-      inverse:(x:number,y:number,limit=true)=>{
+      inverse:Object.assign((x:number,y:number,limit=true)=>{
         if(limit&&missing(x,y))return outside;
         const w=wx*x+wy*y+tw;
         if(Math.abs(w)<1e-10)return drawBox(Infinity,Infinity);
         return drawBox((xx*x+xy*y+tx)/w,(yx*x+yy*y+ty)/w);
-      }
+      },{rows,denominator:(x:number,y:number)=>wx*x+wy*y+tw})
     };
   }
   const draw=(u:number,v:number)=>({

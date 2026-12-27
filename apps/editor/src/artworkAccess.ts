@@ -6,5 +6,7 @@ import type {EditorController} from './controller';
 export interface ArtworkAccess {
   readonly controller:EditorController;
   readonly drawing:BrushSurface|null;
+  /** For cancellable reads that never mutate the document or the viewport. */
+  canRead?:()=>boolean;
   run:(action:(drawing:BrushSurface)=>Promise<'edit'|'read'|'style'|'guides'>)=>Promise<void>;
 }

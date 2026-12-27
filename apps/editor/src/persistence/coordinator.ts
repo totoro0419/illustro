@@ -28,6 +28,7 @@ export type PersistenceState=Readonly<{
 type PreviewLayer=Readonly<{surfaceId:string;visible:boolean;opacity:number}>;
 type Pending=Readonly<{selectedLayerId:LayerId;name:string;packet:CoreRecoveryPacketV1;document:CoreDocument;supportedAlgorithms:readonly string[];previewLayers:readonly PreviewLayer[]}>;
 type SaveAttachments=()=>((root:CoreDocument['root'])=>Promise<readonly PortableSectionInput[]>);
+type OrderedEditorState=()=>Readonly<{selectedLayerId:LayerId;selection:SelectionRect|null}>;
 type AnyWindow=Window&typeof globalThis&{showSaveFilePicker?:(options?:unknown)=>Promise<unknown>};
 
 // The snapshot pins immutable block IDs. Yield between bounded batches,
@@ -287,7 +288,7 @@ export class PersistenceCoordinator{
     else this.fileSaveActive=false;
     return this.fileSaveActive||this.rescueActive;
   }
-  async save(document:CoreDocument,selectedLayerId:LayerId,forceSaveCopy=false,pending?:Promise<RevisionId>,selection:SelectionRect|null=null,report?:(step:string)=>void,rescue=false){
+  async save(document:CoreDocument,selectedLayerId:LayerId,forceSaveCopy=false,pending?:Promise<RevisionId>,selection:SelectionRect|null|OrderedEditorState=null,report?:(step:string)=>void,rescue=false){
     if(rescue?this.rescueActive:this.stateValue.saving)throw new Error('保存中です。');
     const existingHandle=this.fileHandle,previousFingerprint=this.externalFingerprint;
     const requestedRevision=document.head,requestedThrough=document.commitSequence,old=this.preserved??{manifestExtras:{},optionalSections:[]};
@@ -302,15 +303,32 @@ export class PersistenceCoordinator{
           .then(handle=>({handle,error:null}),error=>({handle:null,error}))
         : null;
       report?.(pending?'描画を反映中':picker?'保存先を選択':'作品を準備中');
-      const attachments=this.saveAttachmentProvider?.();
+      // Ordinary pen input can continue while an earlier stroke is finishing.
+      // Freeze its editor state at the click. A queued transform or Undo also
+      // moves the selection: freeze that state at its ordered boundary, before
+      // later input resumes and independently of how long the picker stays open.
+      const provider=this.saveAttachmentProvider;
+      let attachments=typeof selection==='function'?undefined:provider?.();
       const saveRevision=pending?await pending:requestedRevision;
-      const captureStart=performance.now(),snapshot=document.captureSaveSnapshot(saveRevision,requestedThrough),
+      let through=requestedThrough;
+      if(typeof selection==='function'){
+        if(document!==this.controller?.document||document.head!==saveRevision)
+          throw Error('保存対象の作品が変わりました。もう一度保存してください。');
+        const editor=selection();
+        selectedLayerId=editor.selectedLayerId;
+        selection=editor.selection;
+        // Include edits already undone before this Save in the Redo stack.
+        through=document.commitSequence;
+        attachments=provider?.();
+      }
+      const captureStart=performance.now(),snapshot=document.captureSaveSnapshot(saveRevision,through),
+        root=document.revision(saveRevision).root,
         snapshotCaptureMs=performance.now()-captureStart,
         generationId=crypto.randomUUID(),createdAt=Date.now();
       const destination=picker?await picker:null;
       if(destination?.error)throw destination.error;
       report?.('作品をまとめています');
-      const extras=await attachments?.(document.revision(saveRevision).root)??[];
+      const extras=await attachments?.(root)??[];
       const ids=new Set(extras.map(section=>section.id));
       if(ids.size!==extras.length||extras.some(section=>section.required))
         throw Error('追加の保存データが正しくありません。');
@@ -321,7 +339,7 @@ export class PersistenceCoordinator{
           // The C06 selection state is a complete snapshot. In particular an
           // empty selection must remove the previous file's stale mask bytes.
           if(section.type==='font.asset.v1'&&section.id.startsWith('c10.font.'))return false;
-          if(section.type==='selection.index.v1'||section.type==='selection.alpha.v1')
+          if(section.type==='selection.index.v1'||section.type==='selection.alpha.v1'||section.type==='selection.alpha.rle.v2')
             return !section.id.startsWith('c06.selection.');
           return true;
         }),...extras]
@@ -358,7 +376,20 @@ export class PersistenceCoordinator{
     await this.flushPrepared();if(!this.controller||this.controller.document.head!==delta.revisionId)return false;
     const controller=this.controller,valid=()=>!this.destroyed&&this.controller===controller&&controller.document.head===delta.revisionId,tiles=consume&&delta.ownsPixels?delta.tiles:await cloneProjectionTiles(delta.tiles,valid);
     if(!tiles||!valid())return false;const transfer=[...new Set(tiles.map(tile=>tile.pixels.buffer as ArrayBuffer))];
-    await this.request('store-projection-delta',{baseRevisionId:delta.baseRevisionId,replace:delta.replace===true,revisionId:delta.revisionId,width:delta.width,height:delta.height,tileSize:delta.tileSize,surfaceIds:[...delta.surfaceIds],tiles},transfer);return true;
+    // Only monitor input while a large optional checkpoint is actually
+    // being encoded. One small hint per burst, no stroke data duplicated.
+    let last=-Infinity;
+    const hint=(event:Event)=>{
+      if(event.type==='pointermove'&&!(event as PointerEvent).buttons)return;
+      const now=performance.now();
+      if(!this.destroyed&&now-last>=64){last=now;this.worker.postMessage({type:'projection-input'});}
+    };
+    const events=tiles.length>16&&typeof document!=='undefined'?['pointerdown','pointermove','wheel']:[];
+    for(const name of events)document.addEventListener(name,hint,{passive:true,capture:true});
+    try{
+      await this.request('store-projection-delta',{baseRevisionId:delta.baseRevisionId,replace:delta.replace===true,revisionId:delta.revisionId,width:delta.width,height:delta.height,tileSize:delta.tileSize,surfaceIds:[...delta.surfaceIds],tiles},transfer);
+      return true;
+    }finally{for(const name of events)document.removeEventListener(name,hint,true);}
   }
   async storageStatus(requestPersistence=false){
     const storage=navigator.storage;let persisted:boolean|null=null,usage:number|null=null,quota:number|null=null;

@@ -1,3 +1,4 @@
+import {liveText} from '../ui/liveText';
 import {LAYER_BLEND_MODES,type CoreDocument,type LayerComp,type LayerId,type LayerBlendMode} from '@illustro/core';
 import type {BrushSurface} from '../brushSurface';
 import {layerBlendNames} from '../ui/layerBlendDialog';
@@ -29,13 +30,18 @@ export function installLayerProperties(host:LayerHost){
     return artwork.root.getLayer(id).name===name;
   }
 
-  let opacityPreview:{document:CoreDocument;layerId:LayerId;surface:BrushSurface}|null=null;
+  type OpacityPreview={document:CoreDocument;layerId:LayerId;surface:BrushSurface;original:number;sent:boolean};
+  let opacityPreview:OpacityPreview|null=null;
+  function ownsPreview(preview:OpacityPreview){
+    return host.documentReady&&preview.document===host.controller.document&&preview.surface===host.surface&&
+      preview.layerId===host.controller.selectedLayerId&&preview.original===host.controller.selectedLayer.opacity;
+  }
   let opacityPreviewFrame=0;
 
   function clearLayerOpacityPreview(){
     cancelAnimationFrame(opacityPreviewFrame);
     opacityPreviewFrame=0;
-    opacityPreview?.surface.setLayerOpacityPreview();
+    if(opacityPreview?.sent)opacityPreview.surface.setLayerOpacityPreview();
     opacityPreview=null;
   }
 
@@ -52,24 +58,29 @@ export function installLayerProperties(host:LayerHost){
   function renderLayerComps(){
     const list=byId<HTMLSelectElement>('layerCompList'),previous=list.value,root=host.controller.document.root;
     const comps=root.layerComps;
-    list.replaceChildren(...comps.map(comp=>new Option(comp.name,comp.id)));
-    if(comps.some(comp=>comp.id===previous))list.value=previous;
+    if(list.length!==comps.length||comps.some((c,i)=>list.options[i]!.value!==c.id||list.options[i]!.textContent!==c.name)){
+      list.replaceChildren(...comps.map(comp=>new Option(comp.name,comp.id)));
+      if(comps.some(comp=>comp.id===previous))list.value=previous;
+    }
     const comp=selectedLayerComp();
     if(layerCompComparison&&(layerCompComparison.surface!==host.surface||layerCompComparison.id!==comp?.id))stopLayerCompComparison();
     for(const id of ['layerCompCompare','layerCompApply','layerCompUpdate','layerCompDelete']){
-      byId<HTMLButtonElement>(id).disabled=!host.documentReady||!comp;
+      const button=byId<HTMLButtonElement>(id),disabled=!host.documentReady||!comp;
+      if(button.disabled!==disabled)button.disabled=disabled;
     }
-    byId<HTMLButtonElement>('layerCompSave').disabled=!host.documentReady;
+    const save=byId<HTMLButtonElement>('layerCompSave');
+    if(save.disabled===host.documentReady)save.disabled=!host.documentReady;
     const compare=byId<HTMLButtonElement>('layerCompCompare');
-    compare.setAttribute('aria-pressed',String(!!layerCompComparison));
-    compare.textContent=layerCompComparison?'比較を終了':'比較';
+    const pressed=String(!!layerCompComparison);
+    if(compare.ariaPressed!==pressed)compare.ariaPressed=pressed;
+    liveText(compare.lastChild?.nodeType===3?compare.lastChild:compare,layerCompComparison?'比較を終了':'比較');
     const saved=new Set(comp?.layers.map(layer=>layer.id));
     const deleted=comp?.layers.filter(layer=>!root.hasLayer(layer.id)).length??0;
     const added=comp?root.rootLayerIds.filter(id=>!saved.has(id)).length:0;
     const attributes=comp?[comp.saveVisibility?'表示':'',comp.saveOpacity?'不透明度':'',comp.saveBlend?'合成モード':''].filter(Boolean).join('・'):'';
-    byId('layerCompStatus').textContent=comp
+    liveText(byId('layerCompStatus'),comp
       ?attributes+(deleted||added?'。削除済み '+deleted+'枚、追加 '+added+'枚は適用対象外。':'')
-      :'保存した表示案はありません。';
+      :'保存した表示案はありません。');
   }
   function saveLayerComp(comp?:LayerComp){
     const name=byId<HTMLInputElement>('layerCompName').value.trim();
@@ -177,65 +188,80 @@ export function installLayerProperties(host:LayerHost){
     }
   };
   const layerOpacityInput=byId<HTMLInputElement>('layerOpacity');
+  const opacityValue=byId('layerOpacityValue');
+  const showOpacity=()=>{
+    const text=layerOpacityInput.value+'%';
+    liveText(opacityValue,text);
+  };
   layerOpacityInput.oninput=()=>{
-    byId('layerOpacityValue').textContent=layerOpacityInput.value+'%';
-    if(!host.surface||host.surface.busy||host.busy)return;
-    opacityPreview={document:host.controller.document,layerId:host.controller.selectedLayerId,surface:host.surface};
+    showOpacity();
+    if(!host.surface||!host.documentReady)return;
+    if(!opacityPreview)opacityPreview={document:host.controller.document,layerId:host.controller.selectedLayerId,
+      surface:host.surface,original:host.controller.selectedLayer.opacity,sent:false};
     if(opacityPreviewFrame)return;
     opacityPreviewFrame=requestAnimationFrame(()=>{
       opacityPreviewFrame=0;
       const preview=opacityPreview;
-      if(!preview||preview.document!==host.controller.document||preview.surface!==host.surface||preview.layerId!==host.controller.selectedLayerId||host.surface.busy||host.busy)return;
-      host.surface.setLayerOpacityPreview({layerId:preview.layerId,opacity:Number(layerOpacityInput.value)/100});
+      if(!preview||!ownsPreview(preview)||preview.surface.busy||host.busy)return;
+      preview.sent=true;
+      preview.surface.setLayerOpacityPreview({layerId:preview.layerId,opacity:layerOpacityInput.valueAsNumber/100});
     });
   };
+  function cancelOpacity(){clearLayerOpacityPreview();renderLayers();}
   layerOpacityInput.onchange=()=>{
-    const next=Number(layerOpacityInput.value)/100;
-    cancelAnimationFrame(opacityPreviewFrame);
-    opacityPreviewFrame=0;
     const preview=opacityPreview;
-    opacityPreview=null;
-    if(preview&&(preview.document!==host.controller.document||preview.layerId!==host.controller.selectedLayerId||preview.surface!==host.surface)){
-      preview.surface.setLayerOpacityPreview();
-      return;
-    }
-    const current=host.controller.selectedLayer.opacity;
-    changeLayer('レイヤーの不透明度を変更しました。',tx=>tx.setLayerOpacity(host.controller.selectedLayerId,next));
-    if(host.controller.selectedLayer.opacity===current)preview?.surface.setLayerOpacityPreview();
+    if(preview&&!ownsPreview(preview)){cancelOpacity();return;}
+    cancelAnimationFrame(opacityPreviewFrame);
+    opacityPreviewFrame=0;opacityPreview=null;
+    const next=layerOpacityInput.valueAsNumber/100;
+    const {id,opacity}=host.controller.selectedLayer;
+    // A late change after cancellation must not round another layer's
+    // fractional opacity just because the compact slider shows whole %.
+    if(!preview&&layerOpacityInput.valueAsNumber===Math.round(opacity*100))return;
+    if(next!==opacity)changeLayer('レイヤーの不透明度を変更しました。',tx=>tx.setLayerOpacity(id,next));
+    if(preview?.sent&&ownsPreview(preview))preview.surface.setLayerOpacityPreview();
   };
-  layerOpacityInput.onpointercancel=renderLayers;
-  layerOpacityInput.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();renderLayers();}};
+  layerOpacityInput.onpointercancel=cancelOpacity;
+  layerOpacityInput.onkeydown=event=>{if(event.key==='Escape'){event.preventDefault();cancelOpacity();}};
 
   function renderProperties(selectedName:string,hasLayer:boolean){
     const {controller}=host,{root}=controller.document,selectedLayer=controller.selectedLayer;
     const tagField=byId<HTMLSelectElement>('selectedLayerTag');
-    byId<HTMLInputElement>('excludeInk').checked=!!selectedLayer.fillInk?.excluded;
-    byId<HTMLInputElement>('excludeInk').disabled=!hasLayer;
+    const excludeInk=byId<HTMLInputElement>('excludeInk');
+    excludeInk.checked=!!selectedLayer.fillInk?.excluded;
+    if(excludeInk.disabled===hasLayer)excludeInk.disabled=!hasLayer;
     const changed=tagField.value!==(selectedLayer.colorTag??'')||tagField.disabled===hasLayer;
-    tagField.value=selectedLayer.colorTag??'';
-    tagField.disabled=!hasLayer;
-    if(changed)tagField.dispatchEvent(new Event('layer-tag-sync'));
-    clearLayerOpacityPreview();
-    const opacity=byId<HTMLInputElement>('layerOpacity');
-    opacity.value=String(Math.round(selectedLayer.opacity*100));
-    opacity.disabled=!hasLayer;
-    byId('layerOpacityValue').textContent=opacity.value+'%';
+    if(changed){
+      tagField.value=selectedLayer.colorTag??'';
+      tagField.disabled=!hasLayer;
+      tagField.dispatchEvent(new Event('layer-tag-sync'));
+    }
+    // An unrelated panel redraw may run between input and change. Keep
+    // the pending value only while its document, target and basis match.
+    if(!opacityPreview||!hasLayer||!ownsPreview(opacityPreview)){
+      clearLayerOpacityPreview();
+      const value=String(Math.round(selectedLayer.opacity*100));
+      if(layerOpacityInput.value!==value)layerOpacityInput.value=value;
+      showOpacity();
+    }
+    if(layerOpacityInput.disabled===hasLayer)layerOpacityInput.disabled=!hasLayer;
     const nameField=byId<HTMLInputElement>('selectedLayerName');
     // Keep the original edit target while focus remains in the input.
     // Switching selected layers must not silently redirect a pending rename.
     if(nameOwner!==controller.document||document.activeElement!==nameField){
       nameOwner=controller.document;
-      nameField.value=selectedName;
-      nameField.dataset.layerId=selectedLayer.id;
+      if(nameField.value!==selectedName)nameField.value=selectedName;
+      if(nameField.dataset.layerId!==selectedLayer.id)nameField.dataset.layerId=selectedLayer.id;
     }
-    nameField.disabled=!hasLayer;
+    if(nameField.disabled===hasLayer)nameField.disabled=!hasLayer;
     const blendButton=byId<HTMLButtonElement>('layerBlendMode');
-    blendButton.disabled=!hasLayer||selectedLayer.baseColor==='white';
-    const blendName=layerBlendNames[selectedLayer.blend?.mode??'normal'];
-    blendChoice.disabled=blendButton.disabled||root.isLayerLocked(selectedLayer.id);
-    blendChoice.value=selectedLayer.blend?.mode??'normal';
-    blendButton.setAttribute('aria-label','合成モード '+blendName);
-    blendButton.textContent=blendName;blendButton.disabled=blendChoice.disabled;
+    const mode=selectedLayer.blend?.mode??'normal',blendName=layerBlendNames[mode];
+    const disabled=!hasLayer||selectedLayer.baseColor==='white'||root.isLayerLocked(selectedLayer.id);
+    if(blendChoice.disabled!==disabled)blendChoice.disabled=disabled;
+    if(blendButton.disabled!==disabled)blendButton.disabled=disabled;
+    if(blendChoice.value!==mode)blendChoice.value=mode;
+    if(blendButton.ariaLabel!=='合成モード '+blendName)blendButton.ariaLabel='合成モード '+blendName;
+    liveText(blendButton,blendName);
   }
 
   return {renderProperties,renameLayerSafely,renderLayerComps,stopLayerCompComparison,

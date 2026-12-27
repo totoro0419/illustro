@@ -38,7 +38,7 @@ export class LayerThumbnailList{
   if(replaced){
    this.cache.clear();this.prior=new WeakMap();this.priorCount=0;
    const target=document.getElementById('studioLayerThumb');
-   if(target)target.hidden=true;
+   if(target)target.dataset.empty='';
    this.cachedDocument=view.document;
    this.cachedSize=size;
    this.painted=new WeakMap();
@@ -77,13 +77,19 @@ export class LayerThumbnailList{
    }
    this.painted.set(canvas,cached.image);
    if(canvas.id==='studioLayerThumb'){
-    canvas.hidden=!data;
+    // [hidden] participates in many workspace :has() rules. A local state
+    // on this decorative thumbnail only affects it and the fallback icon.
+    if(data)delete canvas.dataset.empty;
+    else if(canvas.dataset.empty===undefined)canvas.dataset.empty='';
     continue;
    }
    const location=canvas.nextElementSibling as HTMLElement|null;
    if(!location)continue;
-   location.hidden=!bounds||bounds[2]-bounds[0]>.92&&bounds[3]-bounds[1]>.92;
-   if(bounds&&!location.hidden){
+   const hidden=!bounds||bounds[2]-bounds[0]>.92&&bounds[3]-bounds[1]>.92;
+   if(hidden){
+    if(location.dataset.empty===undefined)location.dataset.empty='';
+   }else if(location.dataset.empty!==undefined)delete location.dataset.empty;
+   if(bounds&&!hidden){
     const [x0,y0,x1,y1]=bounds;
     const dot=location.firstElementChild as HTMLElement;
     dot.style.left=(x0+x1)*50+'%';
@@ -135,7 +141,7 @@ export class LayerThumbnailList{
   }finally{
    if(this.reading===owner){
     this.reading=null;
-    if(this.view&&!this.view.busy())this.paintCached();
+    if(this.view&&!this.view.busy())this.paintCached(this.view===view?entries:this.entries());
     this.schedule(retry);
    }
   }

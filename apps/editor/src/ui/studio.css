@@ -144,10 +144,10 @@ body.studio #app #layerPageList .layer-inline-name{font:500 13px/1.35 var(--a-ui
 body.studio #app #layerPageList .layer-not-visible :is(.layer-row,.layer-inline-name){opacity:.58}
 body.studio #app #layerPageList .layer-mix{display:block;max-width:100%;font-size:11px;font-weight:400;line-height:15px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--a-subtle)}
 body.studio #app #layerPageList .layer-edit-shortcuts{grid-column:3/-1;align-items:center}
-body.studio #app #layerPageList .layer-edit-shortcuts:has(>:only-child:is([aria-label])){
+body.studio #app #layerPageList .layer-edit-shortcuts.single-setting{
  grid-column:5;grid-row:1
 }
-body.studio #app #layerPageList .layer-lock:not([hidden])~.layer-edit-shortcuts:has(>:only-child:is([aria-label])){grid-column:3/-1;grid-row:auto}
+body.studio #app #layerPageList .layer-lock:not([hidden])~.layer-edit-shortcuts.single-setting{grid-column:3/-1;grid-row:auto}
 body.studio #app #layerPageList .layer-edit-shortcut{min-width:36px;min-height:36px}
 body.studio #app #layerPage .layer-toolbar{border-top:1px solid var(--a-border)}
 body.studio #app #layerPage .layer-properties{

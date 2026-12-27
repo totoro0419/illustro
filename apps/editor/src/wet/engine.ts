@@ -3,7 +3,7 @@ import type {WetDab} from './dynamics';
 import {WetRaster,type WetBlock,type WetResume} from './raster';
 
 export type StrokeSetup={carried?:Float64Array;settings:WetSettings;alphaLocked:boolean;width:number;height:number;span:number};
-export type StrokePacket={kind:'stroke';id:number;setup?:StrokeSetup;incoming:WetBlock[];outgoing:number[];dabs:WetDab[]};
+export type StrokePacket={kind:'stroke';id:number;setup?:StrokeSetup;incoming:WetBlock[];outgoing:number[];dabs:WetDab[];last?:boolean};
 export type Request=StrokePacket|{kind:'repair';id:number;job:WetJob}|{kind:'release';id:number};
 type Eviction={key:number;resume:WetResume};
 export type Reply=
@@ -41,9 +41,12 @@ export class WetEngine {
     }
     const raster=this.sessions.get(id);
     if(!raster)throw Error('筆の処理が中断されました。');
+    // The final packet can close its session without an extra round trip
+    // or serializing pages the caller will never need to resume.
+    if(request.last)this.sessions.delete(id);
     const evicted:Eviction[]=[];
     for(const key of request.outgoing){
-      const resume=raster.release(key);
+      const resume=raster.release(key,!request.last);
       if(resume)evicted.push({key,resume});
     }
     for(const block of request.incoming)raster.add(block);

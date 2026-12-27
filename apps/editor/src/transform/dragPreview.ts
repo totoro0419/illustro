@@ -7,7 +7,7 @@ import {projectiveMip,mapMip,useHalfPlane} from './motionWindow';
 
 // Document coordinates throughout. The parent applies the viewport transform.
 // Static and moving canvases are immutable until this editing session ends.
-export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=()=>false){
+export function dragPreview(source:TransformSource,pixels:Uint8Array|undefined,protection=()=>false){
   const {width,height,selection,underlay,drawing}=source;
   const frame=document.createElement('div'),plane=document.createElement('div');
   frame.dataset.dragPreview='';
@@ -15,8 +15,8 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
   frame.style.width=width+'px';frame.style.height=height+'px';
   if(!source.stage)frame.style.opacity='.8';
   plane.style.cssText='position:absolute;inset:0;transform-origin:0 0;will-change:transform';
-  const raw=new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer,pixels.byteOffset,pixels.byteLength),width,height);
-  const bounds=!selection&&pixels!==source.pixels?{x:0,y:0,width,height}:source.bounds;
+  const raw=pixels&&new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer,pixels.byteOffset,pixels.byteLength),width,height);
+  const bounds=pixels&&!selection&&(source.lease||pixels!==source.pixels)?{x:0,y:0,width,height}:source.bounds;
   const x0=Math.max(0,Math.floor(bounds.x)),y0=Math.max(0,Math.floor(bounds.y));
   const x1=Math.min(width,Math.ceil(bounds.x+bounds.width)),y1=Math.min(height,Math.ceil(bounds.y+bounds.height));
   type Piece={x:number;y:number;w:number;h:number;fixed:boolean;canvas?:HTMLCanvasElement};
@@ -46,7 +46,8 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
     canvas.style.cssText='position:absolute;max-width:none;max-height:none;background:transparent;aspect-ratio:auto;image-rendering:inherit;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
     const ctx=canvas.getContext('2d')!;
     const left=Math.max(x,x0),top=Math.max(y,y0),right=Math.min(x+w,x1),bottom=Math.min(y+h,y1);
-    if(!selection||left>=right||top>=bottom)ctx.putImageData(image,-x,-y,x,y,w,h);
+    if(!image)source.lease!.draw(ctx,x,y);
+    else if(!selection||left>=right||top>=bottom)ctx.putImageData(image,-x,-y,x,y,w,h);
     else{
       if(fixed)ctx.putImageData(image,-x,-y,x,y,w,h);
       // Only the masked intersection needs per-pixel work. No full-size
@@ -87,6 +88,12 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
   function cancel(){generation++;pose=undefined;warp?.cancel();}
   function deform(t:Transform,valid:()=>boolean,refresh:boolean){
     if(large||unavailable||layers.followers.length>followerUnits.length)return false;
+    if(t.mode==='liquify'&&!selection&&!underlay&&!compositing&&drawing.softwareRaster){
+      const scale=(drawing.viewState?.zoom??1)*(devicePixelRatio||1);
+      // The CPU can update only the changed rectangle. Keep the full GPU
+      // viewport path if the software plane would undersample the view.
+      if(scale<=1&&Math.ceil(width*scale)*Math.ceil(height*scale)<=512*1024)return false;
+    }
     for(const piece of tiles)if(!piece.canvas)put(piece);
     const piece=tiles.find(p=>!p.fixed);
     if(!piece?.canvas)return false;
@@ -117,18 +124,21 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
   let small:Small|undefined,declined=false;
   function reduced(piece:Piece,step:number){
     if(small&&small.step<=step)return small;
-    const {w,h}=piece;
-    if(!piece.canvas)put(piece);
-    let input=piece.canvas!;
+    const {x,y,w,h}=piece;
+    // Draw a proven renderer snapshot directly while the screen still
+    // shows this exact revision. A held draft has its own detached source.
+    const shown=raw?undefined:source.lease?.projected();
+    if(!shown&&!piece.canvas)put(piece);
+    let input=shown??piece.canvas!,left=shown?x:0,top=shown?y:0;
     for(let k=2;k<=step;k*=2){
       const next=document.createElement('canvas');
       next.width=w/k;next.height=h/k;
       const ctx=next.getContext('2d');
       if(!ctx||ctx.isContextLost?.())return;
       ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='low';
-      ctx.drawImage(input,0,0,2*next.width,2*next.height,0,0,next.width,next.height);
-      if(input!==piece.canvas)input.width=input.height=1;
-      input=next;
+      ctx.drawImage(input,left,top,2*next.width,2*next.height,0,0,next.width,next.height);
+      if(input!==shown&&input!==piece.canvas)input.width=input.height=1;
+      input=next;left=top=0;
     }
     input.style.cssText='position:absolute;left:0;top:0;max-width:none;max-height:none;aspect-ratio:auto;background:transparent;transform-origin:0 0;will-change:transform;width:'+input.width+'px;height:'+input.height+'px';
     const old=small;
@@ -211,5 +221,5 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
     }
     return true;
   }
-  return {frame,move,release,cancel,refresh:()=>{if(pose)void move(pose,false,source.valid,true);}};
+  return {frame,move,release,cancel,refresh:()=>{if((large||warp||small)&&pose)void move(pose,false,source.valid,true);}};
 }

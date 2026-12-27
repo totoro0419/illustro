@@ -107,7 +107,8 @@ export function motionMesh(source:HTMLCanvasElement,x:number,y:number,width:numb
   }
   function resume(){
     if(!ready||pending||!latest)return;
-    const next=latest;latest=undefined;
+    const next=latest;
+    latest=undefined;
     if(next.valid())send(next);
     else next.resolve(false);
   }
@@ -143,8 +144,9 @@ export function motionMesh(source:HTMLCanvasElement,x:number,y:number,width:numb
   }
   worker.onmessage=receive;
   worker.onerror=e=>{e.preventDefault();fail();};
-  // A 2:1 bilinear sample is centred on four premultiplied source pixels.
-  // Never drop a row or column from odd canvases, nor shrink a mask.
+  // For an exact 2:1 reduction the centre of a bilinear sample falls
+  // between the four premultiplied source pixels, just like mip level 1.
+  // Never drop a row or column from odd canvases, nor scale a mask.
   let useMip=!!(first&&!fixed&&!layers.mask&&!layers.clip&&!layers.followers.length&&
     area(source)>=2_097_152&&!(source.width%2||source.height%2)&&
     minifiedMesh(visibleArea(drawing,width,height),first));
@@ -188,11 +190,13 @@ export function motionMesh(source:HTMLCanvasElement,x:number,y:number,width:numb
       meshView=trim||flat?view:undefined;
       if(!ready&&(!refresh||useMip))return;
       if(useMip&&!minifiedMesh(area,pose)){
-        // Promote once for zoom, mode change, sharp interpolation or a
-        // stretched face. Dragging can use the full CPU source meanwhile.
+        // One-way promotion for zoom, mode change, sharp interpolation or
+        // a stretched triangle. Use the full source worker in the interim.
         useMip=false;ready=false;blocked=!!pending;
         latest?.resolve(false);latest=undefined;
         void prepare();
+        // A camera change has no subsequent drag event to redraw the new
+        // crop. Keep exactly the latest camera until the full image arrives.
         if(!refresh)return;
       }
       return new Promise<boolean>(resolve=>{

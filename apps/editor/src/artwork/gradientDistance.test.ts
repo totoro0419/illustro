@@ -47,3 +47,11 @@ describe('C09-013 preview and final shape-following gradient distance',()=>{
    expect(empty.width*empty.height).toBe(0);expect(empty.values).toHaveLength(0);
  });
 });
+
+it('keeps both diagonal directions around a hole despite asymmetric pixel scales',()=>{
+  const alpha=new Uint8Array(17*17).fill(255);
+  alpha[8*17+8]=0;
+  const plane=gradientBoundaryDistance(alpha,17,17,2,3);
+  for(const dx of [-1,1])for(const dy of [-1,1])
+    expect(plane[(8+dy)*17+8+dx]).toBe(Math.fround(Math.hypot(2,3)));
+});

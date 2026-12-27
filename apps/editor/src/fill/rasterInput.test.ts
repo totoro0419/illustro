@@ -90,6 +90,199 @@ it('matches every byte of flat and mixed tile fills, keeps frozen targets for ad
  expect(typeof read(0,0)).toBe('number');
 });
 
+it('preserves invisible RGB and padded edge pixels while sharing empty tiles in a full underpaint',async()=>{
+ const width=655,height=531,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const input=new Uint8Array(width*height*4);
+ input.set([20,51,35,0],(width*148+210)*4);
+ input.set([18,22,66,127],(width*148+211)*4);
+ const edit=doc.begin('seed');edit.replaceLayerRaster(id,input);edit.commit();
+ const source=(await fillRasterReader(doc,[id],id,true,async()=>null,async()=>null)(id))!;
+ const plain=source.slice(),runs=Uint32Array.of(0,0,width,height,255);
+ const s={method:'line' as const,underpaint:true,tolerance:15,gap:0,opacity:1,color:'#193368',erase:false,contiguous:true,closedOnly:false};
+ const actual=paintRuns(source,width,height,runs,s,false,source)!;
+ const expected=paintRuns(plain,width,height,runs,s,false,plain)!;
+ expect(actual.blocks).toEqual(expected.blocks);
+ const {rememberInk,originalInk}=await import('./ink');
+ const state=rememberInk(source,width,height,actual);
+ expect(state).toEqual(rememberInk(plain,width,height,expected));
+ for(const side of ['previous','next'] as const){
+  expect(actual[side].map(t=>t.key)).toEqual(expected[side].map(t=>t.key));
+  actual[side].forEach((tile,i)=>{
+   const bytes=expected[side][i]!.pixels;
+   expect(tile.pixels.every((v,j)=>v===bytes[j])).toBe(true);
+  });
+ }
+ const find=(key:string)=>actual.next.find(tile=>tile.key===key)!.pixels;
+ expect(find('5,0')).toBe(find('5,1'));
+ const tx=doc.begin('fill');tx.patchLayerRasterTiles(id,actual.blocks,actual.next);tx.setFillInk(id,state);tx.commit();
+ const result=doc.readBaseRasterPixels(id);
+ expect(originalInk(result,width,height,state).every((v,j)=>v===input[j])).toBe(true);
+ expect(paintRuns(doc.resolvedRasterReader(id)!,width,height,runs,s,false,source)).toBeUndefined();
+ doc.undo();expect(doc.readBaseRasterPixels(id).every((v,j)=>v===input[j])).toBe(true);
+ doc.redo();expect(doc.readBaseRasterPixels(id).every((v,j)=>v===result[j])).toBe(true);
+});
+
+it('reuses only the previous revision’s immutable fill tiles and keeps later brush data independent',async()=>{
+ const {reuseFillTiles,retainInk}=await import('./trajectory');
+ const width=391,height=267,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const source=(await fillRasterReader(doc,[id],id,true,async()=>null,async()=>null)(id))!;
+ const s={method:'line' as const,underpaint:true,tolerance:15,gap:0,opacity:1,color:'#223344',erase:false,contiguous:true,closedOnly:false};
+ const runs=Uint32Array.of(0,0,width,height,255);
+ const patch=paintRuns(source,width,height,runs,s,false,source)!;
+ expect(patch.overlay?.runs).toEqual(runs);
+ const tx=doc.begin('fill');tx.patchLayerRasterTiles(id,patch.blocks,patch.next);tx.commit();
+ const layer=doc.root.getLayer(id);
+ retainInk(layer,source,patch);
+ const load=vi.fn(doc.resolvedRasterReader(id)!);
+ const read=reuseFillTiles(layer,load)!;
+ const second=paintRuns(read,width,height,runs,{...s,color:'#abcdef'},false,source)!;
+ expect(load).not.toHaveBeenCalled();
+ expect(second.previous.every((tile,i)=>tile===patch.next[i])).toBe(true);
+ const direct=paintRuns(doc.resolvedRasterReader(id)!,width,height,runs,{...s,color:'#abcdef'},false,source)!;
+ for(const [i,tile] of second.next.entries())expect(tile.pixels.every((v,j)=>v===direct.next[i]!.pixels[j])).toBe(true);
+ ink(doc,id,0,0,9,5);
+ expect(reuseFillTiles(doc.root.getLayer(id),doc.resolvedRasterReader(id))).toBeUndefined();
+ doc.undo();
+ const edit=doc.begin('new pixels');edit.setPixel(id,7,3,[22,33,44,55]);edit.commit();
+ const newer=reuseFillTiles(doc.root.getLayer(id),doc.resolvedRasterReader(id))!;
+ const following=paintRuns(newer,width,height,Uint32Array.of(7,3,1,1,255),s,false)!;
+ expect(following.previous[0]!.pixels.slice((3*128+7)*4,(3*128+8)*4)).toEqual(Uint8Array.of(22,33,44,55));
+});
+
+it('reuses only exact readback keys of the current revision after a warm preview',async()=>{
+ const width=513,height=257,doc=new CoreDocument({width,height}),first=doc.defaultRasterLayerId;
+ const add=doc.begin('layer'),second=add.addRasterLayerAbove(first);add.commit();
+ ink(doc,first,0,0,8,2);ink(doc,second,1,0,8,4);
+ const batch=vi.fn(async(req:readonly TileReadRequest[])=>req.map(t=>({...t,pixels:new Uint8Array(128*128*4).fill(t.key==='0,0'?71:98)})));
+ const fallback=vi.fn(async()=>null);
+ const read=(ids:LayerId[])=>fillRasterReader(doc,ids,first,false,fallback,batch);
+ const a=await read([first])(first);
+ a![0]=12;
+ const merged=read([first,second]);
+ expect((await merged(first))![0]).toBe(71);
+ expect((await merged(second))![256*4+3]).toBe(98);
+ expect((await read([first,second])(second))![256*4+3]).toBe(98);
+ expect(batch.mock.calls.map(([r])=>r.map(t=>t.key))).toEqual([['0,0'],['2,0']]);
+ ink(doc,first,0,0,8,6);
+ await read([first])(first);
+ expect(batch).toHaveBeenCalledTimes(3);
+ expect(fallback).not.toHaveBeenCalled();
+});
+
+it('marks only the exact mutation children when no parent raster exists',async()=>{
+ const {emptyTiles}=await import('./snapshotTiles');
+ const w=513,h=275,doc=new CoreDocument({width:w,height:h}),id=doc.defaultRasterLayerId;
+ ink(doc,id,0,0,151,7);ink(doc,id,2,1,0,12);
+ const batch=async(req:readonly TileReadRequest[])=>req.map(t=>{
+  const pixels=new Uint8Array(128*128*4);
+  pixels.set([8,32,64,0]);return {...t,pixels};
+ });
+ const pixels=(await fillRasterReader(doc,[id],id,true,async()=>null,batch)(id))!;
+ const blank=emptyTiles(pixels,w,h)!;
+ for(let y=0;y<h;y+=128)for(let x=0;x<w;x+=128)
+  expect(blank(x,y)).toBe(!(x===128&&y===0||x===512&&y===256));
+ expect(pixels[512*4+256*w*4]).toBe(8);
+ const s={method:'line' as const,underpaint:true,tolerance:15,gap:0,opacity:1,color:'#4163a5',erase:false,contiguous:true,closedOnly:false};
+ const runs=Uint32Array.of(0,0,w,h,255),delta=paintRuns(pixels,w,h,runs,s,false,pixels)!;
+ const expected=paintRuns(pixels.slice(),w,h,runs,s,false,pixels.slice())!;
+ for(const side of ['previous','next'] as const)delta[side].forEach((t,i)=>{
+  expect(t.pixels.every((v,j)=>v===expected[side][i]!.pixels[j])).toBe(true);
+ });
+});
+
+it('shares immutable blank fill spans by visible shape and preserves ink after reopening',async()=>{
+ const {rememberInk,originalInk}=await import('./ink');
+ const width=397,height=263,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const pixels=(await fillRasterReader(doc,[id],id,true,async()=>null,async()=>null)(id))!;
+ const settings={method:'line' as const,underpaint:true,tolerance:15,gap:0,opacity:1,color:'#124356',erase:false,contiguous:true,closedOnly:false};
+ const delta=paintRuns(pixels,width,height,Uint32Array.of(0,0,width,height,255),settings,false,pixels)!;
+ const state=rememberInk(pixels,width,height,delta);
+ expect(new Set(Object.values(state.tiles)).size).toBe(4);
+ expect(Object.isFrozen(state.tiles['3,1'])).toBe(true);
+ expect(state.tiles['3,0']).toBe(state.tiles['3,1']);
+ const tx=doc.begin('fill');tx.patchLayerRasterTiles(id,delta.blocks,delta.next);tx.setFillInk(id,state);tx.commit();
+ const snapshot=doc.capturePersistenceSnapshot();
+ const restored=CoreDocument.restore({snapshot:structuredClone(snapshot),blockPayloads:doc.persistenceBlockPayloads(snapshot)});
+ const painted=restored.readBaseRasterPixels(id);
+ expect(originalInk(painted,width,height,restored.root.getLayer(id).fillInk).every(v=>!v)).toBe(true);
+ restored.undo();expect(restored.readBaseRasterPixels(id).every(v=>!v)).toBe(true);
+ restored.redo();expect(restored.readBaseRasterPixels(id).every((v,i)=>v===painted[i])).toBe(true);
+});
+
+it('shares a flat colour beneath matching ink and restores all ink when the colour changes',async()=>{
+ const {rememberInk,originalInk}=await import('./ink');
+ const width=389,height=267,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const pixels=new Uint8Array(width*height*4);
+ for(let x=0;x<width;x++)pixels.set([52,119,84,x&255],(x+width*266)*4);
+ pixels.set([91,74,23,0],(width*3+1)*4);
+ const seed=doc.begin('seed');seed.replaceLayerRaster(id,pixels);seed.commit();
+ const lines=(await fillRasterReader(doc,[id],id,true,async()=>null,async()=>null)(id))!;
+ const s={method:'line' as const,underpaint:true,tolerance:15,gap:0,opacity:1,erase:false,contiguous:true,closedOnly:false};
+ const runs=Uint32Array.of(0,0,width,height,255);
+ for(const color of ['#347754','#83dda5']){
+  const base=doc.readBaseRasterPixels(id);
+  const delta=paintRuns(doc.resolvedRasterReader(id)!,width,height,runs,{...s,color},false,lines)!;
+  const ref=paintRuns(base,width,height,runs,{...s,color},false,pixels)!;
+  const saved=doc.root.getLayer(id).fillInk;
+  const memory=rememberInk(lines,width,height,delta,saved);
+  expect(memory).toEqual(rememberInk(pixels,width,height,ref,saved));
+  for(const side of ['previous','next'] as const)for(const [i,t] of delta[side].entries()){
+   expect(t.key).toBe(ref[side][i]!.key);
+   expect(t.pixels.every((v,j)=>v===ref[side][i]!.pixels[j])).toBe(true);
+  }
+  expect(delta.next.every(t=>t.solid!==undefined||t.clippedSolid!==undefined)).toBe(color==='#347754');
+  const tx=doc.begin('paint');tx.patchLayerRasterTiles(id,delta.blocks,delta.next);tx.setFillInk(id,memory);tx.commit();
+  const shown=doc.readBaseRasterPixels(id);
+  expect(originalInk(shown,width,height,memory).every((v,i)=>v===pixels[i])).toBe(true);
+  doc.undo();expect(doc.readBaseRasterPixels(id).every((v,i)=>v===base[i])).toBe(true);
+  doc.redo();expect(doc.readBaseRasterPixels(id).every((v,i)=>v===shown[i])).toBe(true);
+ }
+});
+
+it('composes sparse references without expanding a whole layer, including overwritten base and clipped children',async()=>{
+ const {boundaries}=await import('./boundaries');
+ const width=1025,height=769,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const seed=doc.begin('seed');
+ seed.setPixel(id,5,8,[20,30,40,255]);
+ seed.setPixel(id,309,112,[20,30,40,1]);
+ const top=seed.addRasterLayerAbove(id);seed.commit();
+ ink(doc,id,0,0,5,8);
+ ink(doc,id,4,3,0,0);
+ const batch=vi.fn(async(requests:readonly TileReadRequest[])=>requests.map(t=>{
+  const pixels=new Uint8Array(128*128*4);
+  if(t.key==='8,6')pixels.fill(255);
+  return {...t,pixels};
+ }));
+ const raw=vi.spyOn(doc,'readBaseRasterPixels');
+ const read=fillRasterReader(doc,[id,top],top,false,async()=>null,batch);
+ const merged=await boundaries(doc,[id,top],top,null,read,false);
+ expect(raw).not.toHaveBeenCalled();
+ expect(merged[4*(8*width+5)+3]).toBe(0);
+ expect(merged[4*(112*width+309)+3]).toBe(255);
+ expect(merged.at(-1)).toBe(255);
+ const dense=await boundaries(doc,[id,top],top,null,key=>read(key),true);
+ expect(raw).toHaveBeenCalledTimes(1);
+ expect(batch).toHaveBeenCalledTimes(1);
+ expect(merged.every((v,i)=>v===dense[i])).toBe(true);
+});
+
+it('keeps the normal reference classifier for three opaque corners and the replay path for excluded strokes',async()=>{
+ const width=1025,height=769,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const read=()=>fillRasterReader(doc,[id],null,true,async()=>null,
+  async requests=>requests.map(t=>({...t,pixels:new Uint8Array(128*128*4)})));
+ const seed=doc.begin('corners');
+ for(const [x,y] of [[0,0],[1024,0],[0,768]] as const)seed.setPixel(id,x,y,[20,30,40,245]);
+ seed.commit();
+ expect(await read().boundaryTiles!(id)).toBeUndefined();
+ doc.undo();
+ const stroke=doc.begin('ignored');
+ stroke.recordRasterOperation(id,{kind:'brush.stroke',schemaVersion:1,parameters:{fillBoundary:false}},[
+  {tileX:0,tileY:0,bounds:{x0:3,y0:4,x1:5,y1:7},workUnits:1,commandIndices:[0]}
+ ]);
+ stroke.commit();
+ expect(await read().boundaryTiles!(id)).toBeUndefined();
+});
+
 it('rebuilds a crop from frozen base blocks and just the children with overlapping ink',async()=>{
  const width=531,height=379,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
  const seed=doc.begin('pattern'),base=new Uint8Array(width*height*4);

@@ -10,6 +10,7 @@ import {validateLayerGroups,type LayerGroup} from './layerGroups';
 import {operationKey,operationKeyText,type LayerId,type OperationKey,type RasterSurfaceId,type TransactionId,type RevisionId} from './ids';
 import {rasterLayer,parseLayerColorTag,validateDocumentInfo,type DocumentInfo,type LayerNode} from './model';
 import {RasterWorkingSet} from './raster/working';
+import {defaultOwnershipTransfer,type Padded} from './raster/store';
 import type {CoreDocument} from './coreDocument';
 import {commitTransaction,type CommitReceipt} from './commit';
 import {CORE_INTERNAL,type CoreInternalToken} from './internal';
@@ -30,7 +31,29 @@ export type RasterPixelTiles=Readonly<{
   x:number;y:number;width:number;height:number;tileSize:128;
   tiles:readonly Readonly<{key:string;pixels:Uint8Array}>[];
 }>;
-type RasterPixels=Uint8Array|Uint8ClampedArray|RasterPixelRegion|RasterPixelTiles;
+/** One row-major entry per canonical 256px RGBA8 block. Null is an
+ * explicitly empty block. Unlike ordinary image inputs, this form transfers
+ * exclusive ownership immediately, invalidating every exported alias. */
+export type RasterBlockTransfer=Readonly<{
+  width:number;height:number;blocks:readonly (Uint8Array<ArrayBuffer>|null)[];
+}>;
+type SnapshotPixels=Uint8Array|Uint8ClampedArray|RasterPixelRegion;
+type RasterPixels=SnapshotPixels|RasterPixelTiles;
+
+function validRegion({x,y,width,height,pixels}:RasterPixelRegion,root:{width:number;height:number}){
+  return [x,y,width,height].every(Number.isSafeInteger)&&width>0&&height>0&&x>=0&&y>=0&&
+    x+width<=root.width&&y+height<=root.height&&pixels.length===width*height*4;
+}
+
+// Reject mixed tiles cheaply, then verify every RGBA word before omitting
+// the tile allocation. RGB under transparent alpha remains significant.
+function uniformRectangle(words:Uint32Array,start:number,stride:number,w:number,h:number,rgba:number){
+  if(words[start+w-1]!==rgba||words[start+(h-1)*stride+w-1]!==rgba)return false;
+  for(let row=0;row<h;row++,start+=stride){
+    for(let i=start,end=start+w;i<end;i++)if(words[i]!==rgba)return false;
+  }
+  return true;
+}
 
 type GeometryPixels=Uint8Array|Uint8ClampedArray;
 /** Destination placement, optionally outside the new canvas. Read image
@@ -101,14 +124,40 @@ export class DocumentTransaction{
         seen.add(tile.key);
       }
     }else if('pixels' in pixels){
-      if(!Number.isSafeInteger(pixels.x)||!Number.isSafeInteger(pixels.y)||
-        !Number.isSafeInteger(pixels.width)||!Number.isSafeInteger(pixels.height)||
-        pixels.width<1||pixels.height<1||pixels.x<0||pixels.y<0||
-        pixels.x+pixels.width>root.width||pixels.y+pixels.height>root.height||
-        pixels.pixels.length!==pixels.width*pixels.height*4)
+      if(!validRegion(pixels,root))
         throw new Error('貼り付ける画像の大きさ・配置が正しくありません。');
     }else if(pixels.length!==root.width*root.height*4)
       throw new Error('画像の大きさが作品と一致しません。');
+    const id=this.newSnapshotLayer(referenceId,name,copyStyle,inheritGroup,below);
+    if('tiles' in pixels)this.seedRasterTiles(id,pixels);
+    else this.seedRasterPixels(id,pixels);
+    return id;
+  }
+  /** A materialized layer already owns canonical, immutable RGBA blocks.
+   * A clone gets a distinct surface and the usual layer.snapshot operation.
+   * RasterWorkingSet copies shared bytes only on a subsequent edit. */
+  duplicateResolvedLayer(referenceId:LayerId,name:string){
+    this.open();
+    const source=this.rootValue.getLayer(referenceId);
+    if(this.slotsValue.length||source.baseColor||source.surface.hasMutations()||
+      source.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')
+      throw Error('確定済みの描画レイヤーを指定してください。');
+    const id=this.newSnapshotLayer(referenceId,name,true,true,false);
+    const working=new RasterWorkingSet(this.updatesValue.get(id)!.surface,this.doc._internal(CORE_INTERNAL).store);
+    for(const [key,value] of source.surface.tiles.entries()){
+      if(!value.baseBlockId)continue;
+      const [x,y]=parseTileKey(key);
+      if(x>=0&&y>=0&&x*CANONICAL_TILE_SIZE<this.rootValue.width&&y*CANONICAL_TILE_SIZE<this.rootValue.height)
+        working.changed.set(key,value.baseBlockId);
+    }
+    if(working.changedTileCount){
+      this.workingValue.set(id,working);
+      this.slotsValue.push(Object.freeze({type:'working',layerId:id,initial:true}));
+    }
+    return id;
+  }
+  private newSnapshotLayer(referenceId:LayerId,name:string,copyStyle:boolean,inheritGroup:boolean,below:boolean){
+    const root=this.rootValue;
     const id=this.addRasterLayerAbove(referenceId,inheritGroup,below);
     this.renameLayer(id,name);
     if(copyStyle){
@@ -134,9 +183,6 @@ export class DocumentTransaction{
       if(source.vectorMask)this.meta(id,{vectorMask:source.vectorMask});
       if(source.editable)this.meta(id,{editable:source.editable});
     }
-    if('tiles' in pixels)this.seedRasterTiles(id,pixels);
-    else if('pixels' in pixels)this.seedRasterRegion(id,pixels);
-    else this.seedRasterPixels(id,pixels);
     return id;
   }
   pasteRasterLayers(referenceId:LayerId,entries:readonly Readonly<{
@@ -219,7 +265,7 @@ export class DocumentTransaction{
   setEditableArtwork(id:LayerId,artwork:EditableArtwork|null){
     return this.meta(id,{editable:validateEditableArtwork(artwork)});
   }
-  placeRasterLayers(entries:readonly {id:LayerId;pixels:Uint8Array|Uint8ClampedArray;editable:EditableArtwork|null;mask:LayerMask|null}[]){
+  placeRasterLayers(entries:readonly {id:LayerId;pixels:SnapshotPixels;editable:EditableArtwork|null;mask:LayerMask|null}[]){
     this.open();
     if(this.slotsValue.length||!entries.length)throw Error('整列するレイヤーを指定してください。');
     for(const {id,pixels,editable,mask} of entries){
@@ -231,7 +277,7 @@ export class DocumentTransaction{
       this.meta(id,{editable:validateEditableArtwork(editable),vectorMask:validateLayerMask(mask)});
     }
   }
-  replaceLayerRaster(id:LayerId,pixels:Uint8Array|Uint8ClampedArray,source?:RevisionId,editable?:EditableArtwork|null,deformation?:LayerDeformation|null,recipe?:Readonly<Record<string,unknown>>){
+  replaceLayerRaster(id:LayerId,pixels:Uint8Array|Uint8ClampedArray|RasterBlockTransfer,source?:RevisionId,editable?:EditableArtwork|null,deformation?:LayerDeformation|null,recipe?:Readonly<Record<string,unknown>>){
     this.open();
     if(this.slotsValue.length)throw new Error('Replace layer pixels as a standalone operation');
     if(source&&!this.doc.hasRevision(source))throw new Error('復元元の履歴が見つかりません。');
@@ -243,9 +289,15 @@ export class DocumentTransaction{
       !this.doc.revision(deformation.sourceRevision).root.hasLayer(deformation.sourceLayerId??id)))throw new Error('変形前の原本が見つかりません。');
     if(layer.editable&&editable===undefined)throw new Error('編集できるレイヤーです。専用の操作画面で編集するか、描画用に変換してください。');
     this.updatesValue.set(id,Object.freeze({...layer,surface:new RasterSurfaceManifest(layer.surface.descriptor)}));
-    this.seedRasterPixels(id,pixels,true,deformation?.sourceRevision??source,recipe);
-    if(deformation!==undefined)this.meta(id,{deformation:validateLayerDeformation(deformation)});
-    if(editable!==undefined)this.setEditableArtwork(id,editable);
+    try{
+      this.seedRasterPixels(id,pixels,true,deformation?.sourceRevision??source,recipe);
+      if(deformation!==undefined)this.meta(id,{deformation:validateLayerDeformation(deformation)});
+      if(editable!==undefined)this.setEditableArtwork(id,editable);
+    }catch(error){
+      // A rejected transfer must not leave a blank replacement that a
+      // later metadata edit could accidentally publish.
+      this.failed=true;throw error;
+    }
     return true;
   }
   /** Source edits and all linked boolean results become one history entry.
@@ -329,8 +381,11 @@ export class DocumentTransaction{
   }
   /** Materialize complete changed 256px blocks, retaining semantic strokes
    * on every other block. Every in-canvas 128px child must be supplied,
-   * including transparent children, so an omitted neighbor cannot be lost. */
-  patchLayerRasterTiles(id:LayerId,blockKeys:readonly string[],tiles:readonly Readonly<{key:string;pixels:Uint8Array}>[]){
+   * including transparent children, so an omitted neighbor cannot be lost.
+   * With shareSolids the receipt lists unique new payloads. The footprint
+   * and the resulting layer still contain every addressed coordinate. */
+  patchLayerRasterTiles(id:LayerId,blockKeys:readonly string[],tiles:readonly Readonly<{key:string;pixels:Uint8Array}>[],
+    options?:{shareSolids?:boolean}){
     this.open();
     if(this.slotsValue.length||!blockKeys.length)throw Error('変更する画像の区画を指定してください。');
     const layer=this.editableRaster(id),size=128,T=CANONICAL_TILE_SIZE;
@@ -352,6 +407,25 @@ export class DocumentTransaction{
         if((x*2+dx)*size<width&&(y*2+dy)*size<height)expected.add(`${x*2+dx},${y*2+dy}`);
     }
     const seen=new Set<string>(),shared=new Map<string,Uint8Array|null>();
+    // At page edges, a uniformly coloured visible part has transparent
+    // padding. Verify the bytes once per child image and visible extent.
+    // Never trust a producer's colour hint, including under zero alpha.
+    const edges=new Map<string,Padded|null>();
+    const checked=new Map<Uint8Array,{w:number;h:number;color:number|null}>();
+    const flatChild=(pixels:Uint8Array,w:number,h:number)=>{
+      const known=checked.get(pixels);
+      if(known&&known.w===w&&known.h===h)return known.color;
+      if(pixels.byteOffset%4)return null;
+      const words=new Uint32Array(pixels.buffer,pixels.byteOffset,size*size);
+      let color:number|null=words[0]!;
+      rows:for(let j=0;j<size;j++){
+        const start=j*size,end=start+(j<h?w:0);
+        for(let i=start;i<end;i++)if(words[i]!==color){color=null;break rows;}
+        for(let i=end;i<start+size;i++)if(words[i]){color=null;break rows;}
+      }
+      checked.set(pixels,{w,h,color});
+      return color;
+    };
     for(const tile of tiles){
       const [u,v]=validKey(tile.key,Math.ceil(width/size),Math.ceil(height/size));
       if(!expected.has(tile.key)||seen.has(tile.key)||!(tile.pixels instanceof Uint8Array)||tile.pixels.length!==size*size*4)
@@ -361,15 +435,22 @@ export class DocumentTransaction{
       if((x+1)*T<=width&&(y+1)*T<=height){
         const first=shared.get(parent);
         shared.set(parent,first===undefined||first===tile.pixels?tile.pixels:null);
+      }else{
+        const previous=edges.get(parent);
+        if(previous===null)continue;
+        const rgba=flatChild(tile.pixels,Math.min(size,width-u*size),Math.min(size,height-v*size));
+        if(rgba===null||previous&&previous.rgba!==rgba)edges.set(parent,null);
+        else if(!previous)edges.set(parent,{rgba,width:Math.min(T,width-x*T),height:Math.min(T,height-y*T)});
       }
     }
     if(seen.size!==expected.size)throw Error('隣り合う区画の画素が不足しています。');
     // Shared children are an opportunity, never proof of a flat colour.
-    // Verify the actual bytes once per allocation. Padded edges and mixed
-    // children keep the full path. No caller-owned buffer survives the call.
-    const working=new RasterWorkingSet(layer.surface,this.doc._internal(CORE_INTERNAL).store);
+    // Mixed children keep the full path. No caller-owned buffer survives.
+    const working=new RasterWorkingSet(layer.surface,this.doc._internal(CORE_INTERNAL).store,options?.shareSolids);
     const colors=new Map<Uint8Array,number|null>();
     for(const key of blocks){
+      const edge=edges.get(key);
+      if(edge){working.changed.set(key,edge.rgba?Object.freeze(edge):0);continue;}
       const common=shared.get(key);
       if(common&&common.byteOffset%4===0){
         let color=colors.get(common);
@@ -385,7 +466,7 @@ export class DocumentTransaction{
     }
     for(const {key,pixels} of tiles){
       const [x,y]=key.split(',').map(Number),cx=Math.floor(x!/2),cy=Math.floor(y!/2);
-      if(typeof working.changed.get(cx+','+cy)==='number')continue;
+      if(!(working.changed.get(cx+','+cy) instanceof Uint8Array))continue;
       const localX=x!%2*size,localY=y!%2*size,w=Math.min(size,width-x!*size),h=Math.min(size,height-y!*size);
       working.editTile(cx,cy,bytes=>{
         for(let row=0;row<h;row++)bytes.set(pixels.subarray(row*size*4,row*size*4+w*4),((localY+row)*T+localX)*4);
@@ -399,7 +480,7 @@ export class DocumentTransaction{
    * revision. Ordinary replaceLayerDeformation deliberately stays
    * standalone; this explicit API validates every target before writing. */
   replaceLayerDeformationsBatch(entries:readonly Readonly<{
-    id:LayerId;pixels:Uint8Array|Uint8ClampedArray;deformation?:LayerDeformation;content?:EditableArtwork
+    id:LayerId;pixels:SnapshotPixels;deformation?:LayerDeformation;content?:EditableArtwork
   }>[]) {
     this.open();
     if(this.slotsValue.length||entries.length<2)throw Error('複数レイヤーをまとめて変形するには2枚以上指定してください。');
@@ -411,7 +492,8 @@ export class DocumentTransaction{
       if(layer.baseColor==='white'||layer.imageLink||layer.lineRegions||
         this.rootValue.isLayerPositionLocked(entry.id))
         throw Error('まとめて変形できないレイヤーが含まれています。');
-      if(entry.pixels.length!==expected||layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')
+      if(('pixels' in entry.pixels?!validRegion(entry.pixels,this.rootValue):entry.pixels.length!==expected)||
+        layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')
         throw Error('変形結果の画素データが作品と一致しません。');
       if(entry.content){
         if(!layer.editable||layer.deformation||entry.deformation)throw Error('編集情報を保って変形できません。');
@@ -439,10 +521,10 @@ export class DocumentTransaction{
     }
     return true;
   }
-  replaceLayerDeformation(id:LayerId,pixels:Uint8Array|Uint8ClampedArray,deformation:LayerDeformation|null){
+  replaceLayerDeformation(id:LayerId,pixels:Uint8Array|Uint8ClampedArray|RasterBlockTransfer,deformation:LayerDeformation|null){
     const layer=this.rootValue.getLayer(id);
     this.replaceLayerRaster(id,pixels,undefined,undefined,deformation);
-    if(!layer.deformation)return;
+    if(!layer.deformation||!layer.surface.hasMutations())return;
     const byOperation=new Map<string,DirtyTileHint[]>();
     for(const [tile,value] of layer.surface.tiles.entries()){
       const [tileX,tileY]=parseTileKey(tile);
@@ -534,30 +616,6 @@ export class DocumentTransaction{
         }
     }
   }
-  /** Write only intersecting nonempty tiles. An empty area has no allocated blocks. */
-  private seedRasterRegion(id:LayerId,region:RasterPixelRegion){
-    const size=CANONICAL_TILE_SIZE;
-    const lastX=region.x+region.width,lastY=region.y+region.height;
-    for(let tileY=Math.floor(region.y/size);tileY<Math.ceil(lastY/size);tileY++)
-      for(let tileX=Math.floor(region.x/size);tileX<Math.ceil(lastX/size);tileX++){
-        const x0=Math.max(region.x,tileX*size),x1=Math.min(lastX,(tileX+1)*size);
-        const y0=Math.max(region.y,tileY*size),y1=Math.min(lastY,(tileY+1)*size);
-        let occupied=false;
-        for(let y=y0;y<y1&&!occupied;y++){
-          const offset=((y-region.y)*region.width+x0-region.x)*4;
-          const segment=region.pixels.subarray(offset,offset+(x1-x0)*4);
-          occupied=segment.some(value=>value!==0);
-        }
-        if(!occupied)continue;
-        this.editTile(id,tileX,tileY,tile=>{
-          for(let y=y0;y<y1;y++){
-            const offset=((y-region.y)*region.width+x0-region.x)*4;
-            tile.set(region.pixels.subarray(offset,offset+(x1-x0)*4),
-              ((y-tileY*size)*size+x0-tileX*size)*4);
-          }
-        });
-      }
-  }
   setAffineRun(run:import('./history').AffineRun){
     this.open();
     const slot=this.slotsValue[0];
@@ -565,37 +623,86 @@ export class DocumentTransaction{
       throw Error('変形の履歴を記録できません。');
     this.slotsValue[0]=Object.freeze({...slot,affineRun:run});
   }
-  private seedRasterPixels(id:LayerId,pixels:Uint8Array|Uint8ClampedArray,replace=false,source?:RevisionId,recipe?:Readonly<Record<string,unknown>>){
-    const {width:documentWidth,height:documentHeight}=this.rootValue;
-    if(pixels.length!==documentWidth*documentHeight*4)throw new Error('画像の大きさが作品と一致しません。');
+  private takeRasterBlocks(id:LayerId,input:RasterBlockTransfer,working:RasterWorkingSet){
+    const {width,height}=this.rootValue,T=CANONICAL_TILE_SIZE;
+    const columns=Math.ceil(width/T),count=columns*Math.ceil(height/T);
+    if(input.width!==width||input.height!==height||!Array.isArray(input.blocks)||input.blocks.length!==count)
+      throw Error('変形した区画の数が作品と一致しません。');
+    const buffers:Uint8Array[]=[],positions:number[]=[];
+    for(let i=0;i<count;i++){
+      const block=input.blocks[i];
+      if(block===null)continue;
+      if(!(block instanceof Uint8Array)||!(block.buffer instanceof ArrayBuffer)||block.byteLength!==T*T*4)
+        throw Error('変形した区画の大きさが正しくありません。');
+      buffers.push(block);positions.push(i);
+    }
+    // Detach before exposing the staged transaction to its caller. The
+    // regular commit transfer still protects later editTile callbacks.
+    const owned=defaultOwnershipTransfer.transferBatch(buffers);
+    const prior=this.rootValue.getLayer(id).surface;
+    for(let j=0;j<owned.length;j++){
+      const i=positions[j]!,x=i%columns,y=Math.floor(i/columns);
+      const key=tileKey(x,y),old=prior.tiles.get(key)?.baseBlockId;
+      const bytes=owned[j]!,words=new Uint32Array(bytes.buffer);
+      const w=Math.min(width-x*T,T),h=Math.min(height-y*T,T);
+      // Clear padding even for untrusted producers. A future canvas
+      // expansion must never reveal pixels beyond the old canvas.
+      if(w<T)for(let row=0;row<h;row++)words.fill(0,row*T+w,(row+1)*T);
+      if(h<T)words.fill(0,h*T);
+      const kind=working.store.classifyRGBA(old??undefined,words,0,T,w,h);
+      if(kind!=='empty')working.changed.set(key,kind==='shared'&&old?old:bytes);
+    }
+  }
+  private seedRasterPixels(id:LayerId,pixels:SnapshotPixels|RasterBlockTransfer,replace=false,source?:RevisionId,recipe?:Readonly<Record<string,unknown>>){
     const layer=this.updatesValue.get(id)!;
     if(layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')throw new Error('対応していない画素形式です。');
     const working=new RasterWorkingSet(layer.surface,this.doc._internal(CORE_INTERNAL).store);
-    const size=CANONICAL_TILE_SIZE;
-    const sourceWords=pixels.byteOffset%4===0
-      ?new Uint32Array(pixels.buffer,pixels.byteOffset,pixels.length/4):null;
-    const prior=replace&&this.rootValue.hasLayer(id)?this.rootValue.getLayer(id).surface:null;
-    for(let tileY=0;tileY*size<documentHeight;tileY++){
-      for(let tileX=0;tileX*size<documentWidth;tileX++){
-        const width=Math.min(size,documentWidth-tileX*size),height=Math.min(size,documentHeight-tileY*size);
-        const key=tileKey(tileX,tileY);
-        if(sourceWords){
-          const old=prior?.tiles.get(key)?.baseBlockId;
-          const kind=working.store.classifyRGBA(old??undefined,sourceWords,(tileY*documentWidth+tileX)*size,documentWidth,width,height);
-          if(kind==='empty')continue;
-          if(kind==='shared'&&old){working.changed.set(key,old);continue;}
-        }
-        const tile=new Uint8Array(size*size*4);
-        for(let row=0;row<height;row++){
-          const offset=((tileY*size+row)*documentWidth+tileX*size)*4;
-          tile.set(pixels.subarray(offset,offset+width*4),row*size*4);
-        }
-        if(sourceWords||tile.some(value=>value!==0))working.changed.set(key,tile);
-      }
-    }
+    if('blocks' in pixels){
+      if(!replace)throw Error('変形結果の書き込み先が見つかりません。');
+      this.takeRasterBlocks(id,pixels,working);
+    }else this.seedSnapshot(id,pixels,replace,working);
     if(working.changedTileCount||replace){
       this.workingValue.set(id,working);
       this.slotsValue.push(Object.freeze({type:'working',layerId:id,initial:true,...(replace?{replace:true as const}:{}),...(source?{source}:{}),...(recipe?{recipe}:{})}));
+    }
+  }
+  private seedSnapshot(id:LayerId,pixels:SnapshotPixels,replace:boolean,working:RasterWorkingSet){
+    const {width:documentWidth,height:documentHeight}=this.rootValue;
+    // Both a compact transformed image and a full snapshot replace the
+    // complete surface. The area outside the source is transparent.
+    if('pixels' in pixels){
+      if(!validRegion(pixels,this.rootValue))throw Error('変形画像の範囲が正しくありません。');
+    }else if(pixels.length!==documentWidth*documentHeight*4)throw new Error('画像の大きさが作品と一致しません。');
+    const {x,y,width:stride,height,pixels:data}='pixels' in pixels?pixels:
+      {x:0,y:0,width:documentWidth,height:documentHeight,pixels};
+    const size=CANONICAL_TILE_SIZE,right=x+stride,bottom=y+height;
+    const bytes=new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
+    const words=data.byteOffset%4===0?new Uint32Array(data.buffer,data.byteOffset,data.length/4):null;
+    const prior=replace&&this.rootValue.hasLayer(id)?this.rootValue.getLayer(id).surface:null;
+    for(let ty=Math.floor(y/size);ty*size<bottom;ty++){
+      const top=Math.max(ty*size,y),dy=top-ty*size,h=Math.min((ty+1)*size,bottom)-top;
+      for(let tx=Math.floor(x/size);tx*size<right;tx++){
+        const left=Math.max(tx*size,x),dx=left-tx*size,w=Math.min((tx+1)*size,right)-left;
+        const start=(top-y)*stride+left-x,key=tileKey(tx,ty);
+        if(words){
+          // An origin-aligned rectangle implicitly supplies all-zero right
+          // and bottom padding. Reuse only after checking that padding too.
+          const aligned=dx===0&&dy===0;
+          const old=aligned?prior?.tiles.get(key)?.baseBlockId:undefined;
+          const kind=working.store.classifyRGBA(old??undefined,words,start,stride,w,h);
+          if(kind==='empty')continue;
+          if(kind==='shared'&&old){working.changed.set(key,old);continue;}
+          const rgba=words[start]!;
+          if(aligned&&rgba&&uniformRectangle(words,start,stride,w,h,rgba)){
+            working.changed.set(key,w===size&&h===size?rgba:Object.freeze({rgba,width:w,height:h}));
+            continue;
+          }
+        }
+        const tile=new Uint8Array(size*size*4);
+        for(let row=0,from=start*4,to=(dy*size+dx)*4;row<h;row++,from+=stride*4,to+=size*4)
+          tile.set(bytes.subarray(from,from+w*4),to);
+        if(words||tile.some(value=>value!==0))working.changed.set(key,tile);
+      }
     }
   }
   deleteRasterLayers(ids:ReadonlySet<LayerId>){

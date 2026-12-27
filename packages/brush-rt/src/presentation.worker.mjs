@@ -1,4 +1,5 @@
 import {GpuRenderer} from '@rt/renderer';
+import {TILE} from '@rt/model';
 import {uploadTilePages,ATLAS_SIZE,replacedCells,coversGroup} from '@rt/presentation-tiles';
 
 // The display worker owns both high-resolution GPU rendering and retained
@@ -30,17 +31,26 @@ function position(t){
  const x=Math.floor(t.x/ATLAS_SIZE)*ATLAS_SIZE,y=Math.floor(t.y/ATLAS_SIZE)*ATLAS_SIZE;
  return {key:x+','+y,x,y};
 }
-function allocate({key,x,y},compact=false){
+function allocate({key,x,y}){
  const w=Math.min(ATLAS_SIZE,documentWidth-x),h=Math.min(ATLAS_SIZE,documentHeight-y);
  if(w<=0||h<=0)throw Error('Document group outside bounds');
- const canvas=new OffscreenCanvas(compact?1:w,compact?1:h),context=canvas.getContext('2d',{alpha:true});
- if(!context)throw Error('Retained document 2D context unavailable');
- context.imageSmoothingEnabled=false;
- return {key,x,y,w,h,canvas,context,cells:0,flat:compact?'transparent':null};
+ // Flat groups are pure colour metadata until another edit needs pixels.
+ let canvas,context;
+ return {key,x,y,w,h,cells:0,
+  get canvas(){return canvas??=new OffscreenCanvas(w,h);},
+  get context(){
+   if(!context){
+    context=this.canvas.getContext('2d',{alpha:true});
+    if(!context)throw Error('Retained document 2D context unavailable');
+    context.imageSmoothingEnabled=false;
+   }
+   return context;
+  }
+ };
 }
-function groupFor(t,compact=false){
+function groupFor(t){
  const p=position(t);
- if(!groups.has(p.key)){groups.set(p.key,allocate(p,compact));metrics.displayGroups=groups.size;}
+ if(!groups.has(p.key)){groups.set(p.key,allocate(p));metrics.displayGroups=groups.size;}
  return groups.get(p.key);
 }
 // A flat group is a complete replacement. Keep its colour until
@@ -53,9 +63,6 @@ function copyGroup(dest,source){
 }
 function expand(g){
  if(!g.flat)return;
- if(g.canvas.width!==g.w||g.canvas.height!==g.h){
-  g.canvas.width=g.w;g.canvas.height=g.h;g.context.imageSmoothingEnabled=false;
- }
  copyGroup(g,g);
  g.flat=null;
 }
@@ -64,9 +71,6 @@ function paint(g,{runs,rgb,details}){
  const flat='rgb('+rgb.join(',')+')';
  // Larger paper may use the 2:1 window sampler for odd edge tiles.
  if(retainedOnly&&documentWidth*documentHeight<=4096*4096&&coversGroup(g,runs,details)){
-  // Never retain a full backing for a colour descriptor. Expand it
-  // before the next partial stroke, including a stroke after a swap.
-  if(g.canvas.width!==1||g.canvas.height!==1)g.canvas.width=g.canvas.height=1;
   g.flat=flat;
   return;
  }
@@ -116,7 +120,10 @@ function prepareStamp(m){
  setTimeout(()=>{if(stageNumber===scheduled)discard();},1500);
 }
 function publish(m,tiles,flags){
- postMessage({type:'document',...flags,tiles,epoch,version,request:m.request},tiles.filter(t=>t.bitmap).map(t=>t.bitmap));
+ const storage=m.pages.find(p=>p.storage)?.storage;
+ const transfers=tiles.filter(t=>t.bitmap).map(t=>t.bitmap);
+ if(storage)transfers.push(storage);
+ postMessage({type:'document',...flags,tiles,epoch,version,request:m.request,storage},transfers);
 }
 self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
  if(m.method==='init'){
@@ -176,10 +183,16 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
     if(page.overlay)update.overlay=true;
     else update.mask|=replacedCells(t,documentWidth,documentHeight);
    }
-   const full=m.pages.length===1&&m.pages[0].overlay?.full===true;
-   const compact=full&&affected.size<=64&&
-    [...affected.keys()].filter(key=>!groups.get(key)?.flat).length<=8;
-   if(affected.size<=16||compact){
+   // Additional solid groups cost only a colour and an origin. Keep the
+   // same limit on bitmap payloads as a small history transition.
+   const flat=m.pages.length===1&&m.pages[0].overlay;
+   const large=flat&&affected.size<=64&&
+    [...affected.keys()].filter(k=>groups.has(k)&&!groups.get(k).flat).length<=16&&
+    [...affected.values()].filter(({t})=>{
+     const p=position(t);
+     return !coversGroup({...p,w:Math.min(ATLAS_SIZE,documentWidth-p.x),h:Math.min(ATLAS_SIZE,documentHeight-p.y)},flat.runs,flat.details);
+    }).length<=16;
+   if(affected.size<=16||large){
     prior=new Map();
     for(const [key,{t,mask,overlay}] of affected){
      const old=groups.get(key);
@@ -188,7 +201,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
       groups.delete(key);
       // Keep the entire old object available for a zero-copy Undo.
       // Avoid drawing it into the new canvas only when nothing can survive.
-      if(!full&&(overlay||(old.cells&~mask)!==0)){
+      if(overlay?(!flat||!coversGroup(old,flat.runs)):(old.cells&~mask)!==0){
        const next=groupFor(t);
        copyGroup(next,old);next.cells=old.cells;
       }
@@ -200,7 +213,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   // Unchanged pixels survive; clearing each changed rectangle also preserves erasure.
   for(const page of m.pages){
    if(page.overlay){
-    for(const t of page.tiles){const g=groupFor(t,!!page.overlay.full);changed.set(g.key,g);}
+    for(const t of page.tiles){const g=groupFor(t);changed.set(g.key,g);}
     for(const g of changed.values())paint(g,page.overlay);
     continue;
    }
@@ -208,8 +221,14 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
    const g=groupFor(t),dx=t.x-g.x,dy=t.y-g.y;
    expand(g);
    g.cells|=replacedCells(t,documentWidth,documentHeight)||-1;
-   g.context.clearRect(dx,dy,t.w,t.h);
-   g.context.drawImage(page.bitmap,t.sx,t.sy,t.w,t.h,dx,dy,t.w,t.h);
+   if(page.storage){
+    if(!retainedOnly)throw Error('Packed uploads require a unified display');
+    const rgba=new Uint8ClampedArray(page.storage,t.offset,TILE*TILE*4);
+    g.context.putImageData(new ImageData(rgba,TILE,TILE),dx,dy,0,0,t.w,t.h);
+   }else{
+    g.context.clearRect(dx,dy,t.w,t.h);
+    g.context.drawImage(page.bitmap,t.sx,t.sy,t.w,t.h,dx,dy,t.w,t.h);
+   }
    changed.set(g.key,g);
    }
   }

@@ -31,10 +31,16 @@ export function mountFeedback(status:HTMLElement){
  compact.setAttribute('aria-hidden','true');text.setAttribute('aria-hidden','true');
  let small=true,notice:Note|undefined,reason:Note|undefined,current:Note|undefined,delay=0,expire=0,reasonTimer=0;
  const source=(el:HTMLElement|null,kind:Note['kind'])=>el&&!el.hidden&&el.textContent?{message:el.textContent,kind}:undefined;
+ let last:{message:string|undefined;kind:Note['kind']|undefined;label:string|undefined;condensed:boolean;action:boolean}|undefined;
  const render=()=>{
    const note:Note|undefined=reason??(notice?.kind==='important'?notice:null)??source(hold,'hold')??notice??source(progress,'pending');
    current=note;
    const condensed=!target||small||document.body.classList.contains('illustro-focus-mode');
+   // Repeated busy notifications should not re-style the entire workspace.
+   // Keep the current action above even if its visible label is unchanged.
+   if(last&&last.message===note?.message&&last.kind===note?.kind&&last.label===note?.action?.label&&
+      last.condensed===condensed&&last.action===!!note?.action)return;
+   last={message:note?.message,kind:note?.kind,label:note?.action?.label,condensed,action:!!note?.action};
    line.hidden=!note||condensed;compact.hidden=!note||!condensed;details.hidden=!note;
    action.hidden=more.hidden=!note?.action;
    if(!note){

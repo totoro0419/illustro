@@ -18,12 +18,15 @@ export function sliderSize(preset:FoundationPreset,position:number){
 
 export function syncBrushSize(slider:HTMLInputElement,number:HTMLInputElement,preset:FoundationPreset){
  const {min,max,minimum,maximum}=sizeRange(preset),logScale=min>0;
- slider.min=String(logScale?0:min);
- slider.max=String(logScale?1000:max);
- slider.step=logScale?'1':'0.01';
- slider.value=String(logScale?(max===min?0:Math.round(1000*Math.log(preset.size/min)/Math.log(max/min))):preset.size);
- slider.setAttribute('aria-valuetext',preset.size+' ピクセル');
- number.min=String(minimum);
- number.max=String(maximum);
- if(document.activeElement!==number)number.value=String(preset.size);
+ const lo=String(logScale?0:min),hi=String(logScale?1000:max),step=logScale?'1':'0.01';
+ if(slider.min!==lo)slider.min=lo;
+ if(slider.max!==hi)slider.max=hi;
+ if(slider.step!==step)slider.step=step;
+ const position=String(logScale?(max===min?0:Math.round(1000*Math.log(preset.size/min)/Math.log(max/min))):preset.size);
+ if(slider.value!==position)slider.value=position;
+ const label=preset.size+' ピクセル';
+ if(slider.getAttribute('aria-valuetext')!==label)slider.setAttribute('aria-valuetext',label);
+ if(number.min!==String(minimum))number.min=String(minimum);
+ if(number.max!==String(maximum))number.max=String(maximum);
+ if(document.activeElement!==number&&number.value!==String(preset.size))number.value=String(preset.size);
 }

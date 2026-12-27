@@ -2,10 +2,11 @@ import type {Curve,FoundationPreset} from '@illustro/brush-rt';
 
 /** UI-only helpers. These never modify artwork or a stored preset in place. */
 export function sameEditableBrush(a:FoundationPreset,b:FoundationPreset):boolean {
- const left=structuredClone(a),right=structuredClone(b);
- // The foreground color belongs to the Color panel, not the selected brush preset.
- left.color=[0,0,0];right.color=[0,0,0];
- return JSON.stringify(left)===JSON.stringify(right);
+ if(a===b)return true;
+ if(a.size!==b.size||a.opacity!==b.opacity||a.flow!==b.flow)return false;
+ // Foreground colour belongs to the Color panel. Preset comparison never
+ // mutates nested curves, dynamics or large texture resources.
+ return JSON.stringify({...a,color:null})===JSON.stringify({...b,color:null});
 }
 export function curveAt(curve:Curve,x:number):number {
  if(!Number.isFinite(x))throw Error('invalid curve input');

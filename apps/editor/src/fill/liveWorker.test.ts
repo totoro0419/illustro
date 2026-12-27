@@ -35,3 +35,59 @@ it('asks for the omitted destination before previewing an erase gesture',async()
  expect(replies[0]).toMatchObject({preview:{width:3,height:1}});
  expect(replies[1]).toEqual({previewMissing:true});
 });
+
+it('skips the worker only for proved empty boundary images and unrestricted direct taps',async()=>{
+ const sent:unknown[]=[];
+ class Worker{
+  onmessage:((e:MessageEvent)=>void)|null=null;
+  postMessage(data:unknown){sent.push(data);queueMicrotask(()=>this.onmessage?.({data:{}} as MessageEvent));}
+  terminate(){}
+ }
+ vi.stubGlobal('Worker',Worker);
+ const {runFill}=await import('./run');
+ const {recordBoundary}=await import('./sourceBlocks');
+ const width=121,height=179,source=new Uint8Array(width*height*4);
+ recordBoundary(source,width,height,new Set());
+ const settings={method:'line' as const,underpaint:true,tolerance:15,gap:19,autoGap:true,opacity:1,
+  color:'#144966',erase:false,contiguous:true,closedOnly:false};
+ const job={type:'fill' as const,source,width,height,settings,points:[{x:.25,y:1.2}],target:null,selection:null,
+  alphaLocked:false,graph:null,output:'pixels' as const,sparse:true};
+ await runFill({type:'prepare-lines',source,width,height,settings});
+ expect((await runFill(job)).runs).toEqual(Uint32Array.of(0,0,width,height,255));
+ expect((await runFill({...job,settings:{...settings,antialias:true}})).runs).toEqual(Uint32Array.of(0,0,width,height,255));
+ expect(sent).toHaveLength(0);
+ await runFill({...job,settings:{...settings,closedOnly:true}});
+ await runFill({...job,points:[{x:-1,y:2}]});
+ await runFill({...job,source:source.slice()});
+ await runFill({...job,selection:{width,height,alpha:new Uint8Array(width*height)}});
+ expect(sent).toHaveLength(4);
+});
+
+it('returns an exact solid paint overlay without a worker and never skips a target-dependent hit',async()=>{
+ const sent:unknown[]=[];
+ class Worker{
+  onmessage:((e:MessageEvent)=>void)|null=null;
+  postMessage(data:unknown){sent.push(data);queueMicrotask(()=>this.onmessage?.({data:{}} as MessageEvent));}
+  terminate(){}
+ }
+ vi.stubGlobal('Worker',Worker);
+ const {runFill}=await import('./run');
+ const {recordBoundary}=await import('./sourceBlocks');
+ const width=1301,height=711,source=new Uint8Array(width*height*4);
+ recordBoundary(source,width,height,new Set());
+ const context={source,width,height,target:null,selection:null,alphaLocked:false,asSelection:false,displayColor:true};
+ const settings={method:'line' as const,underpaint:true,tolerance:15,gap:19,autoGap:true,opacity:.63,
+  color:'#144966',erase:false,contiguous:true,closedOnly:false};
+ const job={type:'live-fill' as const,id:'a',context,settings,points:[{x:0,y:123}]};
+ const {preview,localPreview}=await runFill(job);
+ expect(localPreview).toBe(true);
+ expect(preview?.width).toBe(512);
+ expect([...preview!.pixels.slice(-4)]).toEqual([20,73,102,Math.round(Math.round(.63*112)*255/112)]);
+ const blue=await runFill({...job,context:{...context,asSelection:true}});
+ expect([...blue.preview!.pixels.slice(-4)]).toEqual([43,161,238,112]);
+ expect(sent).toHaveLength(0);
+ await runFill({...job,settings:{...settings,erase:true}});
+ await runFill({...job,context:{...context,alphaLocked:true}});
+ await runFill({...job,settings:{...settings,condition:'transparent'}});
+ expect(sent).toHaveLength(3);
+});

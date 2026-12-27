@@ -1,3 +1,17 @@
+type Position={row:HTMLElement;top:number;height:number;center:number;index:number};
+
+/** Original row centers in top-to-bottom display order. At an exact
+ * midpoint prefer the earlier row, matching the previous linear scan. */
+export function nearestLayerRow<T extends {center:number}>(rows:readonly T[],y:number){
+ let lo=0,hi=rows.length-1;
+ while(lo<hi){
+  const mid=(lo+hi)>>>1;
+  if(y<=(rows[mid]!.center+rows[mid+1]!.center)/2)hi=mid;
+  else lo=mid+1;
+ }
+ return rows[lo];
+}
+
 /** Drag the actual row from its name, thumbnail or grip. Keep button taps distinct. */
 export function bindLayerReorder(
  handle:HTMLButtonElement,list:HTMLElement,source:HTMLElement,
@@ -5,56 +19,71 @@ export function bindLayerReorder(
 ){
  let active:number|null=null,startX=0,startY=0,offsetX=0,offsetY=0,point:PointerEvent|null=null,target:HTMLElement|null=null,frame=0;
  let ghost:HTMLElement|null=null;
- let layout:{row:HTMLElement;top:number;height:number}[]=[];
- let displaced=new Set<HTMLElement>();
- const resetPreview=()=>{for(const row of displaced){row.classList.remove('layer-reorder-shift');row.style.removeProperty('--layer-reorder-shift');}displaced.clear();};
- const animateGap=(next:HTMLElement|null)=>{
-  const from=layout.findIndex(e=>e.row===source),to=layout.findIndex(e=>e.row===next);
-  const desired=new Map<HTMLElement,number>();
-  if(from>=0&&to>=0&&next?.dataset.layerDrop){
-   const item=layout[from]!,gap=layout[from+1]?layout[from+1]!.top-item.top:layout[from-1]?item.top-layout[from-1]!.top-layout[from-1]!.height+item.height:item.height;
-   const span=Math.max(item.height,gap);
-   for(let i=Math.min(from,to);i<=Math.max(from,to);i++)if(i!==from)desired.set(layout[i]!.row,from<to?-span:span);
+ let layout:Position[]=[],candidates:Position[]=[],from=-1,shiftedTo=-1,span=0;
+ const displaced=new Set<HTMLElement>();
+ const animateGap=(to:number)=>{
+  // Crossing one row changes only that row's displacement. Keep the
+  // transition class until the drag ends so a reversing gesture animates.
+  if(from<0)return;
+  for(let i=Math.min(to,shiftedTo);i<=Math.max(to,shiftedTo);i++){
+   if(i===from)continue;
+   const was=i>from?i<=shiftedTo:i>=shiftedTo,now=i>from?i<=to:i>=to;
+   if(was===now)continue;
+   const row=layout[i]!.row;
+   if(!displaced.has(row)){row.classList.add('layer-reorder-shift');displaced.add(row);}
+   row.style.setProperty('--layer-reorder-shift',(now?(from<to?-span:span):0)+'px');
   }
-  for(const row of displaced)if(!desired.has(row)){row.style.setProperty('--layer-reorder-shift','0px');}
-  for(const [row,dy] of desired){row.classList.add('layer-reorder-shift');row.style.setProperty('--layer-reorder-shift',dy+'px');displaced.add(row);}
+  shiftedTo=to;
  };
  source.classList.add('layer-reorderable');
- const setTarget=(next:HTMLElement|null)=>{
-  if(next===target)return;
+ const setTarget=(next?:Position)=>{
+  const row=next?.row??null;
+  if(row===target)return;
   target?.classList.remove('layer-drop-target');target?.removeAttribute('data-insert');
-  target=next;
-  target?.classList.add('layer-drop-target');
-  if(target)target.dataset.insert=layout.findIndex(e=>e.row===target)>layout.findIndex(e=>e.row===source)?'after':'before';
-  animateGap(target);
- };
- const hit=()=>{
-  if(!point)return;
-  const rect=list.getBoundingClientRect();
-  if(ghost)ghost.style.transform='translate('+ (point.clientX-offsetX)+'px,'+(point.clientY-offsetY)+'px)';
-  if(point.clientX<rect.left-18||point.clientX>rect.right+18||point.clientY<rect.top-32||point.clientY>rect.bottom+32){setTarget(null);return;}
-  // Hit-test the original layout, not animated rectangles: otherwise the
-  // displaced rows continuously change the drop target and jitter.
-  const y=Math.max(rect.top+3,Math.min(rect.bottom-3,point.clientY))-rect.top+list.scrollTop;
-  const candidates=layout.filter(e=>e.row===source||canDrop(e.row));
-  const row=candidates.reduce<{row:HTMLElement;top:number;height:number}|null>((best,e)=>!best||Math.abs(y-e.top-e.height/2)<Math.abs(y-best.top-best.height/2)?e:best,null)?.row??null;
-  setTarget(row&&row!==source&&row.isConnected&&canDrop(row)?row:null);
- };
- const scroll=()=>{
-  if(!point||active===null)return;
-  if(!source.isConnected){clear();return;}
-  const rect=list.getBoundingClientRect(),y=point.clientY;
-  if(point.clientX>=rect.left-18&&point.clientX<=rect.right+18){
-   if(y<rect.top+30&&y>=rect.top-32)list.scrollTop-=8;
-   else if(y>rect.bottom-30&&y<=rect.bottom+32)list.scrollTop+=8;
+  target=row;
+  if(next){
+   next.row.classList.add('layer-drop-target');
+   next.row.dataset.insert=next.index>from?'after':'before';
   }
-  hit();frame=requestAnimationFrame(scroll);
+  animateGap(next?.row.dataset.layerDrop?next.index:from);
  };
- const clear=()=>{
-  const row=target;active=null;point=null;setTarget(null);
-  ghost?.remove();ghost=null;cancelAnimationFrame(frame);source.classList.remove('layer-dragging');resetPreview();for(const {row} of layout)row.classList.remove('clip-drag-base');layout=[];
+ const allowed=(item:Position)=>item.row===source||canDrop(item.row);
+ const hit=(final:boolean)=>{
+  if(!point||!source.isConnected){clear();return;}
+  const rect=list.getBoundingClientRect(),x=point.clientX,y=point.clientY;
+  const inside=x>=rect.left-18&&x<=rect.right+18&&y>=rect.top-32&&y<=rect.bottom+32;
+  let scroll=list.scrollTop;
+  if(!final&&inside&&(y<rect.top+30||y>rect.bottom-30)){
+   list.scrollTop=scroll+(y<rect.top+30?-8:8);
+   const next=list.scrollTop;
+   if(next!==scroll)schedule();
+   scroll=next;
+  }
+  if(!final&&ghost)ghost.style.transform='translate('+ (x-offsetX)+'px,'+(y-offsetY)+'px)';
+  if(!inside){setTarget();return;}
+  // Never hit-test animated rectangles. A final hit also rechecks group
+  // membership and locks in case the document changed during the drag.
+  if(final)candidates=layout.filter(allowed);
+  const at=Math.max(rect.top+3,Math.min(rect.bottom-3,y))-rect.top+scroll;
+  const found=nearestLayerRow(candidates,at);
+  setTarget(found&&found.row!==source&&found.row.isConnected&&canDrop(found.row)?found:undefined);
+ };
+ function schedule(){
+  if(!frame&&point)frame=requestAnimationFrame(()=>{frame=0;hit(false);});
+ }
+ function lost(e:PointerEvent){if(active===e.pointerId)clear();}
+ function clear(){
+  const row=target;active=null;point=null;press=null;setTarget();
+  ghost?.remove();ghost=null;cancelAnimationFrame(frame);frame=0;
+  list.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);
+  document.removeEventListener('lostpointercapture',lost,true);
+  source.classList.remove('layer-dragging');
+  for(const item of displaced){item.classList.remove('layer-reorder-shift');item.style.removeProperty('--layer-reorder-shift');}
+  displaced.clear();
+  if(source.dataset.clipSource)for(const {row} of layout)row.classList.remove('clip-drag-base');
+  layout=[];candidates=[];from=shiftedTo=-1;
   return row;
- };
+ }
  let press:HTMLElement|null=null;
  source.addEventListener('pointerdown',event=>{
   if(event.button!==0||!event.isPrimary||active!==null||!(event.target instanceof Element))return;
@@ -75,17 +104,29 @@ export function bindLayerReorder(
    ghost.style.width=r.width+'px';ghost.style.height=r.height+'px';
    const original=source.querySelectorAll('canvas');ghost.querySelectorAll('canvas').forEach((copy,i)=>{if(original[i])copy.getContext('2d')?.drawImage(original[i]!,0,0);});
    const listTop=list.getBoundingClientRect().top,scrollTop=list.scrollTop;
-   if(source.dataset.clipSource)for(const row of list.querySelectorAll<HTMLElement>('[data-layer-drop]')){
+   layout=[...list.children].filter((e):e is HTMLElement=>e instanceof HTMLElement&&!!(e.dataset.layerDrop||e.dataset.groupDrop)).map((row,index)=>{
+    const r=row.getBoundingClientRect(),top=r.top-listTop+scrollTop;
+    return {row,top,height:r.height,center:top+r.height/2,index};
+   });
+   candidates=layout.filter(allowed);
+   from=shiftedTo=layout.findIndex(item=>item.row===source);
+   const item=layout[from];
+   if(!item){clear();return;}
+   const next=layout[from+1],previous=layout[from-1];
+   span=Math.max(item.height,next?next.top-item.top:previous?item.top-previous.top-previous.height+item.height:item.height);
+   if(source.dataset.clipSource)for(const {row} of layout){
     if(row.dataset.layerDrop===source.dataset.clipSource)row.classList.add('clip-drag-base');
    }
-   layout=[...list.children].filter((e):e is HTMLElement=>e instanceof HTMLElement&&!!(e.dataset.layerDrop||e.dataset.groupDrop)).map(row=>{const r=row.getBoundingClientRect();return {row,top:r.top-listTop+scrollTop,height:r.height};});
-   document.body.append(ghost);source.classList.add('layer-dragging');scroll();
-  }else hit();
+   document.body.append(ghost);source.classList.add('layer-dragging');
+   list.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);
+   document.addEventListener('lostpointercapture',lost,true);
+  }
+  schedule();
  });
  source.addEventListener('pointerup',event=>{
   if(active!==event.pointerId)return;
-  const moved=!!point;if(moved){point=event;hit();}
-  const row=clear();press=null;
+  const moved=!!point;if(moved){point=event;hit(true);}
+  const row=clear();
   if(!moved)return;
   event.preventDefault();
   // Rendering may replace the source row before the compatibility click.
@@ -96,8 +137,8 @@ export function bindLayerReorder(
   window.setTimeout(reset,250);
   if(row)drop(row);
  });
- source.addEventListener('pointercancel',()=>{clear();press=null;});
- source.addEventListener('lostpointercapture',e=>{if(active===e.pointerId){clear();press=null;}});
+ source.addEventListener('pointercancel',event=>{if(active===event.pointerId)clear();});
+ source.addEventListener('lostpointercapture',lost);
  handle.onkeydown=event=>{
   if(event.key!=='ArrowUp'&&event.key!=='ArrowDown')return;
   event.preventDefault();step(event.key==='ArrowUp'?1:-1);

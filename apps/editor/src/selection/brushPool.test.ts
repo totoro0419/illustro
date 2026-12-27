@@ -110,3 +110,33 @@ describe('C06-002 sparse Worker transfer contract',()=>{
     ]);
   });
 });
+
+it('keeps at most one idle clipboard worker, releases it and never shares active jobs',async()=>{
+  vi.useFakeTimers();
+  try{
+    let created=0,stopped=0;
+    class Worker{
+      onmessage:((event:MessageEvent)=>void)|null=null;
+      constructor(){created++;}
+      postMessage({image}:{image:Uint8ClampedArray}){
+        queueMicrotask(()=>this.onmessage?.({data:{ok:true,pixels:image}} as MessageEvent));
+      }
+      terminate(){stopped++;}
+    }
+    vi.stubGlobal('Worker',Worker);vi.stubGlobal('window',globalThis);
+    const {runMaskedPixelJob}=await import('./pixels');
+    const src=Uint8Array.of(1,2,3,0,10,20,30,250);
+    const mask={width:2,height:1,alpha:Uint8Array.of(255,64)};
+    expect(Array.from(await runMaskedPixelJob(src,mask,'copy'))).toEqual([0,0,0,0,10,20,30,63]);
+    expect(Array.from(await runMaskedPixelJob(src,mask,'cut'))).toEqual([0,0,0,0,10,20,30,187]);
+    expect(created).toBe(0);expect(src[3]).toBe(0);expect(src[7]).toBe(250);
+    const call=(color:number)=>runMaskedPixelJob(new Uint8Array(129*128*4).fill(color),
+      {width:129,height:128,alpha:new Uint8Array(129*128).fill(255)},'copy');
+    await call(7);await call(11);
+    expect(created).toBe(1);
+    const result=await Promise.all([call(53),call(79)]);
+    expect(result.map(image=>image[0])).toEqual([53,79]);
+    expect(created).toBe(2);expect(stopped).toBe(1);
+    vi.advanceTimersByTime(15001);expect(stopped).toBe(2);
+  }finally{vi.useRealTimers();}
+});

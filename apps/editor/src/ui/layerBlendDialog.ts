@@ -71,11 +71,18 @@ export function openLayerBlendDialog(options:{
       ...(options.current.blend.adjustment?{adjustment:options.current.blend.adjustment}:{})},
     opacity,...(preview&&toneEnabled.checked&&highlight.checked?{tonePreview:true}:{})
   });
-  let before=false;
+  let before=false,previewFrame=0;
+  // Only intermediate previews are coalesced. Applying the dialog reads
+  // the final controls directly, including a change just before close.
   const update=()=>{
-    comparison.setAttribute('aria-pressed',String(before));
-    comparison.textContent=before?'変更後を見る':'変更前を見る';
-    options.preview(before?null:selected(true));
+    if(comparison.ariaPressed!==String(before)){
+      comparison.ariaPressed=String(before);
+      comparison.textContent=before?'変更後を見る':'変更前を見る';
+    }
+    if(!previewFrame)previewFrame=requestAnimationFrame(()=>{
+      previewFrame=0;
+      if(dialog.open)options.preview(before?null:selected(true));
+    });
   };
   mode.onchange=space.onchange=()=>{before=false;update();};
   amount.oninput=()=>{opacity=amount.valueAsNumber/100;before=false;update();};
@@ -85,8 +92,9 @@ export function openLayerBlendDialog(options:{
     label.append(name,input);
     return label;
   };
-  const toneAt=(data:Uint8ClampedArray,index:number)=>{
-    const channel=toneChannel.value,r=data[index]!,g=data[index+1]!,b=data[index+2]!;
+  const histograms=new Map<string,Float64Array>();
+  const toneAt=(data:Uint8ClampedArray,index:number,channel=toneChannel.value)=>{
+    const r=data[index]!,g=data[index+1]!,b=data[index+2]!;
     return channel==='red'?r:channel==='green'?g:channel==='blue'?b:Math.round(.2126*r+.7152*g+.0722*b);
   };
   function drawHistogram(){
@@ -95,11 +103,17 @@ export function openLayerBlendDialog(options:{
     context.clearRect(0,0,256,52);
     context.fillStyle='#232934';context.fillRect(0,0,256,52);
     if(sampled){
-      const bins=new Uint32Array(256);
-      for(let at=0;at<sampled.data.length;at+=4)if(sampled.data[at+3])bins[toneAt(sampled.data,at)]!++;
-      const max=Math.max(1,...bins);
+      const channel=toneChannel.value;
+      let heights=histograms.get(channel);
+      if(!heights){
+        const bins=new Uint32Array(256),data=sampled.data;
+        for(let at=0;at<data.length;at+=4)if(data[at+3])bins[toneAt(data,at,channel)]!++;
+        const max=Math.max(1,...bins);
+        heights=Float64Array.from(bins,count=>Math.sqrt(count/max)*46);
+        histograms.set(channel,heights);
+      }
       context.fillStyle='#a4b9d5';
-      bins.forEach((count,index)=>{const size=Math.sqrt(count/max)*46;context.fillRect(index,52-size,1,size);});
+      heights.forEach((size,index)=>{if(size)context.fillRect(index,52-size,1,size);});
     }
     controls.forEach((slider,index)=>{
       context.fillStyle=index%2?'#ef91ba':'#ffce7d';
@@ -108,7 +122,7 @@ export function openLayerBlendDialog(options:{
   }
   async function loadToneImage(){
     const turn=++epoch;
-    sampled=null;image.hidden=true;drawHistogram();
+    sampled=null;histograms.clear();image.hidden=true;drawHistogram();
     if(!toneEnabled.checked||!tonePanel.open){message.textContent='';return;}
     message.textContent='色の分布を読み込み中…';
     try{
@@ -205,7 +219,8 @@ export function openLayerBlendDialog(options:{
     const b=document.createElement('button');b.type='button';b.ariaPressed=String(mode.value===key);
     b.append(blendSample(key),layerBlendNames[key]);choices.append(b);
     b.onclick=()=>{mode.value=key;mode.dispatchEvent(new Event('change'));
-      for(const item of choices.querySelectorAll('button'))item.ariaPressed=String(b===item);};
+      const previous=choices.querySelector<HTMLButtonElement>('button[aria-pressed=true]');
+      if(previous!==b){if(previous)previous.ariaPressed='false';b.ariaPressed='true';}};
   }
   const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='合成の詳細';
   details.append(summary,field('色の混ぜ方',space),strength,tonePanel,effectPanel,stages);
@@ -250,7 +265,7 @@ export function openLayerBlendDialog(options:{
     window.removeEventListener('resize',position);
     window.visualViewport?.removeEventListener('resize',position);
     window.visualViewport?.removeEventListener('scroll',position);
-    epoch++;sampled=null;
+    cancelAnimationFrame(previewFrame);epoch++;sampled=null;histograms.clear();
     dialog.remove();
     options.complete(dialog.returnValue==='apply'?selected():undefined);
     if(options.anchor.checkVisibility())options.anchor.focus({preventScroll:true});

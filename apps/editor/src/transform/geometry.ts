@@ -1,6 +1,6 @@
 import type {LiquifyStroke,TransformBounds,TransformMesh,TransformQuad} from '@illustro/core';
 import {quadrilateralMapping} from './quadrilateral';
-import {resampleAffine,resampleMapped} from './resample';
+import {packedRGBA,resampleAffine,resampleMapped,type Inverse} from './resample';
 import {meshMapping} from './mesh';
 import {liquifyMapping} from './liquify';
 import type {MaskData} from '../selection/mask';
@@ -395,11 +395,15 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
   mappedSample?:(p:number,x:number,y:number)=>void){
   if(source.length!==width*height*4)throw Error('変形する画像の大きさが一致しません。');
   const warp=t.mode==='liquify'?liquifyMapping(t.liquify??[]):null;
+  // The reveal toggle defaults on, even when a gesture never painted a
+  // protected area. Its coverage is identically zero in that case.
+  if(showProtection&&!t.liquify?.some(stroke=>stroke.mode==='protect'))showProtection=false;
   const inverse=warp?.inverse??inverseTransform(t,width,height),out=new Uint8ClampedArray(previewWidth*previewHeight*4);
   const sx=width/previewWidth,sy=height/previewHeight;
   if(selection&&t.interpolation!=='area'&&fullCoverage(selection))selection=null;
   if(sx===1&&sy===1&&t.mode==='affine'&&t.interpolation==='bilinear'&&
-     (t.angle||t.shear||t.sx!==1||t.sy!==1||!Number.isInteger(t.dx)||!Number.isInteger(t.dy))&&source.byteOffset%4===0&&!selection&&denseRaster(source)){
+     (t.angle||t.shear||t.sx!==1||t.sy!==1||!Number.isInteger(t.dx)||!Number.isInteger(t.dy))&&
+     packedRGBA&&source.byteOffset%4===0&&!selection&&denseRaster(source)){
     return resampleAffine(source,out,width,height,inverse,t);
   }
   // An integer translation maps pixel centers and pixel edges exactly for
@@ -424,6 +428,16 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
     if(selection)stationaryRows(source,selection.alpha,out,width,previewWidth,previewHeight,sx,sy,region);
     if(x0>=x1||y0>=y1)return out;
   }
+  const sparseWarp=warp&&!selection&&!showProtection&&packedRGBA&&source.byteOffset%4===0&&
+    t.interpolation!=='area'&&(sx===1&&sy===1||warpBase?.length===out.length&&(sx>1||sy>1));
+  if(sparseWarp){
+    if(sx===1&&sy===1){
+      out.set(source);
+      for(let i=0;i<out.length;i+=4)if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;
+    }else out.set(warpBase!);
+    return resampleMapped(source,out,width,height,previewWidth,previewHeight,inverse,t.interpolation==='nearest',
+      0,0,previewWidth,previewHeight,undefined,{strokes:t.liquify??[],preparedRows:warp.rows(previewWidth,sx)});
+  }
   if(warp&&warpBase&&!selection&&warpBase.length===out.length&&(sx>1||sy>1)){
     // Reduced previews only. Every displacement is evaluated against source,
     // never a previously warped image. Outside the brush the mapping is identity.
@@ -447,7 +461,7 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
       for(let y=y0;y<y1;y++)out.fill(0,(y*width+x0)*4,(y*width+x1)*4);
     }
   }
-  if(!selection&&!(warp&&showProtection)&&source.byteOffset%4===0&&t.interpolation!=='area'&&
+  if(packedRGBA&&!selection&&!(warp&&showProtection)&&source.byteOffset%4===0&&t.interpolation!=='area'&&
     (t.mode!=='affine'||sx!==1||sy!==1||denseRaster(source))){
     return resampleMapped(source,out,width,height,previewWidth,previewHeight,inverse,t.interpolation==='nearest',x0,y0,x1,y1,mappedSample);
   }
@@ -504,17 +518,21 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
       left[x]=lo>=-1&&lo<width?lo:-2;
       weight[x]=nearest?0:u-lo-.5;
     }
+    const rows=(inverse as Inverse).rows?.(x0,x1,1);
     for(let y=y0;y<y1;y++){
+      rows?.fill(y+.5);
       const v=aligned?inverse(.5,y+.5).y:0;
       let top=Math.floor(v-offset),fy=nearest?0:v-top-.5;
       for(const {start,end} of bands?.[y>>5]??range)for(let x=start;x<end;x++){
         const p=y*width+x,i=p*4;
         let l=left[x]!,fx=weight[x]!;
         if(!aligned){
-          const sample=inverse(x+.5,y+.5);
-          mappedSample?.(p,sample.x,sample.y);
-          l=Math.floor(sample.x-offset);top=Math.floor(sample.y-offset);
-          fx=nearest?0:sample.x-l-.5;fy=nearest?0:sample.y-top-.5;
+          let u:number,v:number;
+          if(rows){u=rows.xx[x]!;v=rows.yy[x]!;}
+          else{const sample=inverse(x+.5,y+.5);u=sample.x;v=sample.y;}
+          mappedSample?.(p,u,v);
+          l=Math.floor(u-offset);top=Math.floor(v-offset);
+          fx=nearest?0:u-l-.5;fy=nearest?0:v-top-.5;
           // A point inside the outer rectangle can still miss every mesh
           // triangle. No moving pixel arrives; keep the stationary fraction.
           if(!(l>=-1&&l<width&&top>=-1&&top<height)){l=-2;top=0;fx=0;fy=0;}

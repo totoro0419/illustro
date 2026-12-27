@@ -1,4 +1,3 @@
-import type {Delta,TileReader} from './paintRuns';
 import {moveSelectedCenters} from './moveCenters';
 import type {CoreDocument,FillInk,LayerNode,RevisionId} from '@illustro/core';
 import {validateRecord,type StrokeRecord} from '@illustro/brush-rt';
@@ -6,7 +5,8 @@ import type {TransformJob} from '../transform/worker';
 import {runTransform} from '../transform/run';
 import {renderFrozenArtwork} from '../export/basicExport';
 import {rasterReplayKeys} from '../rasterReplayKeys';
-import {originalInk} from './ink';
+import {originalInk,restoreSheetInk} from './ink';
+import type {Delta,Tile,TileReader} from './paintRuns';
 import {replayBrushPasses} from '../selection/brush';
 
 type Bytes=Uint8Array|Uint8ClampedArray;
@@ -14,33 +14,31 @@ const view=(a:Bytes)=>new Uint8Array(a.buffer,a.byteOffset,a.byteLength);
 
 // When a brush or eraser has edited the displayed paint, replay those
 // commands over the separated ink instead of treating paint as a new stroke.
-const recent=new WeakMap<LayerNode,WeakRef<Uint8Array>>();
+const recent=new WeakMap<LayerNode,{ink:WeakRef<Uint8Array>;tiles?:WeakRef<readonly Tile[]>}>();
 // The committed fill changes only the display under the separated ink.
 // Reuse that exact image on the next colour, without extending its lifetime.
-const painted=new WeakMap<LayerNode,WeakRef<Delta>>();
-export function retainInk(layer:LayerNode,ink:Uint8Array,delta?:Delta){
- recent.set(layer,new WeakRef(ink));
- if(delta)painted.set(layer,new WeakRef(delta));
+export function retainInk(layer:LayerNode,ink:Uint8Array,patch?:Delta){
+ recent.set(layer,{ink:new WeakRef(ink),...(patch?{tiles:new WeakRef(patch.next)}:{})});
 }
-// A retained Delta belongs to this exact immutable Core layer. Its next
-// tiles include the unchanged siblings of every affected storage block.
-// The ordinary reader remains authoritative for all other positions.
-export function retainedTiles(layer:LayerNode,read:TileReader):TileReader{
- const hit=painted.get(layer)?.deref();
- if(!hit)return read;
- const byKey=new Map(hit.next.map(t=>[t.key,t] as const));
- return (u,v)=>{
-  const t=byKey.get(u+','+v);
-  if(!t||t.pixels.byteLength!==128*128*4||t.pixels.byteOffset%4)return read(u,v);
-  // Only return whole-buffer views. The caller may wrap the buffer
-  // directly as the immutable "previous" data for the next edit.
-  return t.solid??(t.pixels.buffer.byteLength===t.pixels.byteLength
-   ?new Uint32Array(t.pixels.buffer):read(u,v));
- };
+// Keep the ordinary revision reader as the fallback for untouched blocks
+// and for entries evicted from the display history.
+export function reuseFillTiles(layer:LayerNode,read:TileReader|undefined){
+ const tiles=recent.get(layer)?.tiles;
+ return read&&tiles?Object.assign((u:number,v:number)=>read(u,v),{previousTiles:tiles}):read;
 }
-export function retainedInk(layer:LayerNode,width:number,height:number){
- const hit=recent.get(layer)?.deref();
- return hit?.length===width*height*4?hit:undefined;
+export function retainedInk(layer:LayerNode,width:number,height:number,doc?:CoreDocument){
+ const prior=recent.get(layer),hit=prior?.ink.deref();
+ if(hit?.length===width*height*4)return hit;
+ const state=layer.fillInk;
+ if(!doc||!state||state.width!==width||state.height!==height||layer.deformation||layer.blend||
+    layer.imageLink||layer.editable||layer.lineRegions||state.excluded||
+    doc.root.width!==width||doc.root.height!==height||doc.root.getLayer(layer.id)!==layer)return;
+ const read=doc.resolvedRasterReader(layer.id);
+ if(!read||doc.rasterReplayPlan().operations.some(op=>op.kind==='brush.stroke'&&op.targetEntityIds[0]===layer.id))return;
+ const sheet=restoreSheetInk(state,read,()=>doc.resolvedPlane(layer.id));
+ if(!sheet)return;
+ recent.set(layer,{ink:new WeakRef(sheet.pixels),tiles:new WeakRef(prior?.tiles?.deref()??sheet.previous)});
+ return sheet.pixels;
 }
 export async function linePixels(doc:CoreDocument,layer:LayerNode,pixels:Uint8Array,revision:RevisionId){
  const {width,height,name,colorProfileId}=doc.revision(revision).root;
@@ -93,10 +91,11 @@ export function trace(points:readonly {x:number;y:number}[],w:number,h:number,ma
 
 // Snapshot commits replace the older path set. Partial fills also carry the
 // untouched paths, so old stroke records must not be replayed over a transform.
-export function centers(doc:CoreDocument,layer:LayerNode,ink:Bytes,revision:RevisionId=doc.head){
+export function centers(doc:CoreDocument,layer:LayerNode,ink:Bytes|((p:number)=>number),revision:RevisionId=doc.head){
  const {width,height}=doc.revision(revision).root,state=layer.fillInk;
  const out=new Set<number>();
- const add=(p:number)=>{if(ink[p*4+3])out.add(p);};
+ const alpha=typeof ink==='function'?ink:(p:number)=>ink[p*4+3];
+ const add=(p:number)=>{if(alpha(p))out.add(p);};
  if(state?.width===width&&state.height===height)state.centers?.forEach(add);
  const ops=doc.operationsTo(revision);
  const start=ops.findLastIndex(op=>op.kind==='document.crop'||op.kind==='document.canvas-resize'||op.kind==='document.image-resize'||

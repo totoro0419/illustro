@@ -24,6 +24,26 @@ it('keeps thick live marks and the final raster identical across intermediate fr
  }
 });
 
+it('matches the packed oil scanline on unaligned output with a feathered mask and locked alpha',()=>{
+  const area={x:0,y:0,width:190,height:122},n=area.width*area.height;
+  const source=Uint8ClampedArray.from({length:n*4},(_,i)=>(i*37+(i>>5))&255);
+  const selection=Uint8Array.from({length:n},(_,i)=>i%11?(i*7)&255:0);
+  const out=new Uint8ClampedArray(n*4+1).subarray(1);
+  out.set(source);
+  const settings={...wetPresets[13]!.settings,size:192,color:[183,47,68]};
+  const preview=WetRaster.preview(settings,true,area,out,source,selection,false);
+  const raster=new WetRaster(settings,true,area,256);
+  raster.add({key:0,input:{destination:{area,pixels:source},selection,reference:null}});
+  const points=[{x:31,y:43,pressure:.47},{x:165,y:70,pressure:1},{x:89,y:38,pressure:.61}];
+  for(const batch of new WetPath(settings).batches(points,true)){
+    for(const dab of batch.dabs){preview.stamp(dab);raster.stamp(dab);}
+  }
+  expect(out.some((v,i)=>v!==source[i])).toBe(true);
+  expect(out.every((v,i)=>(i%4!==3&&selection[i>>2]!==0)||v===source[i])).toBe(true);
+  const expected=raster.patches()[0]!.pixels;
+  expect(out.findIndex((v,i)=>v!==expected[i])).toBe(-1);
+});
+
 it('reuses the display contour without baking it into the next contact or repainting the old path',()=>{
   const area={x:256,y:512,width:226,height:196};
   const settings={...wetPresets[0]!.settings,size:32,color:[42,75,132]};

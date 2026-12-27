@@ -15,6 +15,13 @@ describe('C06-002 cold materialized history recovery',()=>{
   expect(state.restoreDocumentProjection).toHaveBeenCalledTimes(1);
   expect(state.historySyncing).toBe(false);
  });
+ it('uses the current-head callback for the worker error string and resumes before restoring',async()=>{
+  const state=surface('Error: Raster baseline restore required');
+  const resumeHistory=vi.fn();state.renderer={resumeHistory};
+  const restore=vi.fn(async()=>{expect(resumeHistory).toHaveBeenCalledOnce();expect(state.historySyncing).toBe(false);});
+  await BrushSurface.prototype.syncHistoryBatch.call(state,[{operations:[],direction:'redo'} as any],restore);
+  expect(restore).toHaveBeenCalledOnce();expect(state.restoreDocumentProjection).not.toHaveBeenCalled();
+ });
  it('does not hide unrelated rendering failures or claim a successful restore',async()=>{
   const state=surface('GPU unavailable');
   await expect(BrushSurface.prototype.syncHistoryBatch.call(state,[{operations:[],direction:'undo'} as any])).rejects.toThrow('GPU unavailable');

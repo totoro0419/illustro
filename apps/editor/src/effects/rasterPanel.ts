@@ -222,12 +222,13 @@ export function installRasterEffects(host:HTMLElement,api:{
   let prefix:{capture:EffectCapture;steps:EffectStep[];source:Uint8Array}|null=null;
   function clearResult(){
     result=null;lastCompared=null;comparison.hidden=true;after.hidden=false;samplePointer=null;
-    before.width=after.width=1;
+    if(before.width!==1)before.width=1;
+    if(after.width!==1)after.width=1;
   }
   const renderer=effectRenderer();
-  let timer=0,revision=0,backup=false;
+  let previewFrame=0,revision=0,backup=false;
   const draft=editSession(panel,async()=>{
-    clearTimeout(timer);revision++;
+    cancelAnimationFrame(previewFrame);previewFrame=0;
     applying=true;
     try{
       const ready=await calculate();if(!ready)throw Error('効果の計算を中止しました。');
@@ -242,30 +243,41 @@ export function installRasterEffects(host:HTMLElement,api:{
     session=null;invalidate(false);status.textContent='';steps=[];selected=0;more.open=false;refresh();
   },()=>steps[selected]?rasterEffects[steps[selected]!.kind].label:'フィルター',()=>{panel.open=true;details.show(true);});
   let focusFrame=0;
-  function invalidate(dirty=true,detached=false){
+  function present(ready:Result){
+    const {width,height}=ready.capture;
+    api.preview(new ImageData(new Uint8ClampedArray(ready.pixels.buffer as ArrayBuffer,ready.pixels.byteOffset,ready.pixels.length),width,height));
+  }
+  function schedulePreview(){
+    if(previewFrame||running||applying||!panel.open||!draft.dirty())return;
+    previewFrame=requestAnimationFrame(async()=>{
+      previewFrame=0;
+      const ticket=revision;
+      try{
+        const ready=await calculate();
+        if(!ready||ticket!==revision||!panel.open||applying||!draft.dirty())return;
+        present(ready);
+        status.textContent='キャンバスにプレビュー中です。「適用」で確定します。';
+      }catch(error){if(ticket===revision&&!applying){api.preview(null);status.textContent=error instanceof Error?error.message:String(error);}}
+    });
+  }
+  function invalidate(dirty=true,detached=false,tuning=false){
     cancelAnimationFrame(focusFrame);
-    running?.abort();running=null;clearResult();clearTimeout(timer);
-    const ticket=++revision;
-    if(!dirty||!panel.open||applying||!steps.some(step=>step.enabled&&step.strength>0)){
+    const stop=!dirty||!panel.open||applying||!steps.some(step=>step.enabled&&step.strength>0);
+    // Consecutive value changes share one input capture and worker. Only
+    // the latest snapshot waits for the next turn. Changing target, stack
+    // or mask cancels the computation outright.
+    if(stop||!tuning){
+      running?.abort();running=null;
+      cancelAnimationFrame(previewFrame);previewFrame=0;
+    }
+    revision++;clearResult();
+    if(stop){
       stillCurrent=undefined;renderer.release();prefix=null;cached=null;draft.cancel();cancel.disabled=true;
       if(!detached)api.preview(null);
       return;
     }
     cancel.disabled=false;stillCurrent??=api.target?.();
-    draft.mark();
-    timer=window.setTimeout(async()=>{
-      try{
-        const ready=await calculate();
-        if(!ready||ticket!==revision||!panel.open)return;
-        const {width,height}=ready.capture;
-        api.preview(new ImageData(new Uint8ClampedArray(ready.pixels.buffer as ArrayBuffer,ready.pixels.byteOffset,ready.pixels.length),width,height));
-        status.textContent='キャンバスにプレビュー中です。「適用」で確定します。';
-      }catch(error){if(ticket===revision){api.preview(null);status.textContent=error instanceof Error?error.message:String(error);}}
-    },rendererDelay());
-  }
-  function rendererDelay(){
-    const pixels=cached?.capture.source.length??session?.source.length??0;
-    return pixels>16_000_000?64:32;
+    draft.mark();schedulePreview();
   }
   function moveStep(from:number,to:number){
     if(from===to||!steps[from]||!steps[to])return;
@@ -330,7 +342,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       curve=installToneCurvePanel(parameters,step,edited=>{
         const current=steps[index];
         if(!current||current.kind!=='curves')return;
-        steps[index]={...current,values:edited.values,curve:edited.curve!};invalidate();
+        steps[index]={...current,values:edited.values,curve:edited.curve!};invalidate(true,false,true);
         if(lastCompared){after.hidden=true;status.textContent='カーブを調整しました。前後を比較して更新できます。';}
       },status);
     }else definition.parameters.forEach((param,index)=>{
@@ -347,7 +359,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       const write=(value:number)=>{
         const current=steps[selected]!;
         const values=[...current.values];values[index]=value;
-        steps[selected]={...current,values};reveal();invalidate();
+        steps[selected]={...current,values};reveal();invalidate(true,false,true);
       };
       const labels=param.label.match(/^(.+)（0: (.+)）$/);
       if(labels&&param.label.includes('1: ')){
@@ -406,7 +418,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       input.onchange=async()=>{
         const file=input.files?.[0],original=steps[index],ticket=revision;
         // A slow decode must not reopen a discarded effect or publish into a new work.
-        const valid=()=>ticket===revision&&steps[index]===original&&input.files?.[0]===file;
+        const valid=()=>!applying&&ticket===revision&&steps[index]===original&&input.files?.[0]===file;
         if(!file||!original||original.kind!==step.kind)return;
         try{
           if(lut&&file.size>4_194_304)throw Error('LUTファイルは4MBまでです。');
@@ -439,18 +451,25 @@ export function installRasterEffects(host:HTMLElement,api:{
     parameters.append(fine);
     strength.oninput=()=>{
       if(strength.validity.valid&&Number.isFinite(strength.valueAsNumber))steps[selected]={...steps[selected]!,strength:strength.valueAsNumber};
-      invalidate();
+      invalidate(true,false,true);
     };
   }
-  let pending:Promise<Result|null>|null=null;
+  let pending:Promise<Result|null>|null=null,pendingRevision=0;
   let cached:{explicit:boolean;capture:EffectCapture}|null=null;
-  function calculate(){
-    if(pending&&running)return pending;
-    const promise=compute().finally(()=>{if(pending===promise)pending=null;});
+  function calculate():Promise<Result|null>{
+    const ticket=revision;
+    if(pending&&running){
+      if(pendingRevision===ticket)return pending;
+      // Apply/compare during tuning waits for the exact current settings,
+      // never the older preview that happens to be in flight.
+      return pending.catch(()=>null).then(()=>ticket===revision?calculate():null);
+    }
+    pendingRevision=ticket;
+    const promise=compute(ticket).finally(()=>{if(pending===promise)pending=null;});
     pending=promise;
     return promise;
   }
-  async function compute(){
+  async function compute(ticket:number){
     if(running)return null;
     if(stillCurrent&&!stillCurrent())throw Error('効果の対象が変わりました。元のレイヤーに戻るか破棄してください。');
     if(!steps.some(step=>step.enabled&&step.strength>0))throw Error('少なくとも1つの効果を有効にしてください。');
@@ -468,6 +487,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       abort.signal.throwIfAborted();
       if(!capture.valid())throw Error('対象が変わりました。「新しい効果」から開き直してください。');
       if(!session)cached={explicit,capture};
+      if(ticket!==revision)return null;
       status.textContent='効果を計算しています。';
       const {source,width,height,mask,alphaLocked}=capture;
       if(prefix&&(mask||prefix.capture!==capture||snapshot.length<=prefix.steps.length||
@@ -476,9 +496,18 @@ export function installRasterEffects(host:HTMLElement,api:{
         steps:prefix?snapshot.slice(prefix.steps.length):snapshot},abort.signal);
       abort.signal.throwIfAborted();
       if(!capture.valid())throw Error('計算中に対象が変わりました。');
+      if(ticket!==revision){
+        if(!applying&&panel.open&&draft.dirty())present({capture,pixels});
+        return null;
+      }
       return result={capture,pixels};
     }catch(error){if(!abort.signal.aborted)throw error;return null;}
-    finally{if(running===abort||!running){running=null;cancel.disabled=!draft.dirty();panel.ariaBusy='false';}}
+    finally{
+      if(running===abort||!running){
+        running=null;cancel.disabled=!draft.dirty();panel.ariaBusy='false';
+        if(ticket!==revision)schedulePreview();
+      }
+    }
   }
   choose.onchange=()=>{
     if(applying)return;
@@ -605,6 +634,7 @@ export function installRasterEffects(host:HTMLElement,api:{
   panel.addEventListener('toggle',()=>{
     if(!panel.open){stopPlacement();details.show(false);gallery.close();}
     else if(!steps.length)browse();
+    else if(draft.dirty()&&!result)schedulePreview();
   });
   // Keep one group in view, including when entered from the command menu.
   host.addEventListener('toggle',event=>{

@@ -74,17 +74,30 @@ try{
      const layer=await renderer.read(controller.selectedLayer.surface.descriptor.surfaceId);
      const display=await renderer.call('readViewport');
      const plane=renderer.documentPresentation.plane;
-     const paper=plane?.step===1&&plane.x===0&&plane.y===0&&plane.canvas.width===controller.document.root.width&&
-       plane.canvas.height===controller.document.root.height?
-       plane.context.getImageData(0,0,plane.canvas.width,plane.canvas.height).data:null;
+     const w=controller.document.root.width;
+     for(const [sx,sy] of [[0,0],[w-5,w-5],[Math.floor(w/2)-2,Math.floor(w/2)-2]]){
+       const sample=await renderer.call('pixelArea',{x:sx,y:sy,width:5,height:5,surfaceKey:null});
+       const point=await renderer.call('pixel',{x:sx,y:sy,surfaceKey:null});
+       for(let j=0;j<5;j++)for(let k=0;k<20;k++){
+         const value=stored[((sy+j)*w+sx)*4+k];
+         if(sample[j*20+k]!==value||!j&&k<4&&point[k]!==value)throw Error('Eyedropper mismatch at '+[sx,sy]);
+       }
+     }
+     const paper=plane?.step===1?plane.context.getImageData(0,0,plane.canvas.width,plane.canvas.height).data:null;
+     const background=plane?.color?.startsWith('rgb(')?[...plane.color.match(/\d+/g).map(Number),255]:[255,255,255,255];
      const rgb=[...stored.subarray(0,3)];
      let opaque=0,detail=0;
      for(let i=0;i<stored.length;i+=4){
        if(stored[i+3]!==255)continue;
        opaque++;
        if(stored[i]!==rgb[0]||stored[i+1]!==rgb[1]||stored[i+2]!==rgb[2])detail++;
-       for(let k=i;k<i+4;k++)if(layer[k]!==stored[k]||display[k]!==stored[k]||paper&&paper[k]!==stored[k])
-         throw Error('Layer, composite or displayed colour mismatch at channel '+k);
+       const x=paper?(i/4)%w-plane.x:0,y=paper?Math.floor(i/4/w)-plane.y:0;
+       const at=paper&&x>=0&&y>=0&&x<plane.canvas.width&&y<plane.canvas.height?(y*plane.canvas.width+x)*4:-1;
+       for(let k=i;k<i+4;k++){
+         const shown=at>=0?paper[at+k-i]:background[k-i];
+         if(layer[k]!==stored[k]||display[k]!==stored[k]||paper&&shown!==stored[k])
+           throw Error('Layer, composite or displayed colour mismatch at channel '+k);
+       }
      }
      return {rgb,opaque,detail};
    });
@@ -95,13 +108,6 @@ try{
  // receipt is the completed installation. The next rAF is a separate
  // observable browser milestone, not a physical display timestamp.
  const timed=process.env.HISTORY_TIMINGS==='1';
- const summarize=measurements=>{
-   const stats=key=>{
-     const times=measurements.map(m=>m[key]).filter(Number.isFinite).sort((a,b)=>a-b);
-     return [.5,.9,1].map(q=>times[Math.ceil(times.length*q)-1]);
-   };
-   return {count:measurements.length,installed:stats('installed'),idle:stats('idle'),nextFrame:stats('raf')};
- };
  if(timed)await p.evaluate(()=>{
    const {renderer:r}=window.__illustroPerformance.probe();
    const now=()=>performance.now(),details=window.reactions=[];
@@ -130,7 +136,7 @@ try{
    r.picture=m=>{at('picture');return picture(m);};
    new MutationObserver(()=>{if(current&&document.querySelector('#canvas').dataset.historyBusy==='false'&&!current.idle)at('idle')}).observe(document.querySelector('#canvas'),{attributes:true,attributeFilter:['data-history-busy']});
  });
- const installed=()=>p.waitForFunction(()=>window.reactions.at(-1).raf!==undefined);
+ const installed=()=>p.waitForFunction(()=>window.reactions.at(-1).installed!==undefined);
  const batch=async(n,colors=[])=>{
    const undo=[],redo=[],head=await canvas.getAttribute('data-revision-id');
    for(let i=0;i<n;i++){
@@ -141,7 +147,9 @@ try{
    return {undo,redo};
  };
  const brush=await batch(timed?12:3);
- if(timed)console.log('ink history',JSON.stringify(summarize(await p.evaluate(()=>window.reactions))));
+ if(timed)console.log(JSON.stringify(await p.evaluate(()=>({
+   reactions:window.reactions,metrics:window.__illustroPerformance.probe().renderer.performanceSummary().publication,
+ }))));
  console.log(JSON.stringify({size,layers,ink,next,stats,brush}));
  await click('smartFill');
  const fill=await edit(()=>p.mouse.click(x+100,y+120),'pointerdown');
@@ -153,11 +161,32 @@ try{
    repeat.push(await edit(()=>p.mouse.click(x+100,y+120),'pointerdown'));
    await verify(color);
  }
- if(timed)await p.evaluate(()=>{window.reactions.length=0;});
  const paint=await batch(timed?4:2,colors);
- if(timed)console.log('color history',JSON.stringify(summarize(await p.evaluate(()=>window.reactions))));
- const publication=await p.evaluate(()=>window.__illustroPerformance.probe().renderer.performanceSummary().publication);
- if(publication)console.log('colour transfers',JSON.stringify({swaps:publication.flatSwaps??0,proofs:publication.opaquePatches??0,uploads:publication.gpuCaptures}));
+ if(timed)console.log(JSON.stringify(await p.evaluate(async()=>{
+   await new Promise(requestAnimationFrame);
+   const {renderer}=window.__illustroPerformance.probe(),page=renderer.documentPresentation?.plane;
+   return {paper:page&&[page.canvas.width,page.canvas.height],metrics:renderer.performanceSummary().publication,reactions:window.reactions.slice(24)};
+ })));
+ if(process.env.CHECK_PIXELS==='1'&&colors.length){
+   // Leave the covered window, then reverse the new ink and check the
+   // original full-size colours again, including both outermost corners.
+   await click('paint');
+   const head=await canvas.getAttribute('data-revision-id');
+   await edit(async()=>{
+     await p.mouse.move(x-177,y-187);await p.mouse.down();
+     await p.mouse.move(x-146,y-138,{steps:7});await p.mouse.up();
+   },'pointerup');
+   const check=()=>p.evaluate(async()=>{
+     const {controller,renderer}=window.__illustroPerformance.probe();
+     const layer=await renderer.read(controller.selectedLayer.surface.descriptor.surfaceId);
+     const screen=await renderer.call('readViewport');
+     for(let i=0;i<layer.length;i++)if(layer[i]!==screen[i])throw Error('After stroke: composite mismatch at '+i);
+   });
+   await check();
+   await edit(()=>click('undo'));assert.equal(await canvas.getAttribute('data-revision-id'),head);
+   await verify(colors[1]);
+   await edit(()=>click('redo'));await check();
+ }
  const measures=await p.evaluate(()=>performance.getEntriesByType('measure').map(e=>[e.name,Math.round(e.duration)]).slice(-14));
  console.log(JSON.stringify({fill,repeat,paint,measures,errors}));assert.deepEqual(errors,[]);
 }finally{await browser.close();}

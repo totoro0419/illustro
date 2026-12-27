@@ -14,7 +14,7 @@ export const defaultOwnershipTransfer:OwnershipTransfer={transferBatch(bytes){
 export type RasterBlockDescriptor=Readonly<{sampleEncoding:RasterSampleEncoding;bounds:LocalDirtyRect}>;
 export type BlockInput=Readonly<{bytes:Uint8Array;descriptor:RasterBlockDescriptor}>;
 // A flat area at the right/bottom of a page still has transparent padding.
-type Padded=Readonly<{rgba:number;width:number;height:number}>;
+export type Padded=Readonly<{rgba:number;width:number;height:number}>;
 type StoredBlock=Readonly<{descriptor:RasterBlockDescriptor;length:number;data:Uint8Array|number|Padded}>;
 function padded(words:Uint32Array,first:number,count:number):Padded|undefined{
   // count is the length of the initial run, including any complete rows.
@@ -74,22 +74,30 @@ export class CanonicalTileStore{
   get blockCount(){return this.blocks.size;}
   get allocatedBytes(){let n=0;for(const b of this.blocks.values())n+=typeof b.data==="number"?(b.data?4:0):b.data instanceof Uint8Array?b.length:12;return n;}
   has(id:BlockId){return this.blocks.has(id);}
-  prepareBatch(inputs:readonly Readonly<{bytes:Uint8Array|number;descriptor:RasterBlockDescriptor}>[]):PreparedBlockBatch{
-    // A scalar only exists in the working set. Keep the external snapshot
+  prepareBatch(inputs:readonly Readonly<{bytes:Uint8Array|number|Padded;descriptor:RasterBlockDescriptor}>[]):PreparedBlockBatch{
+    // A compact colour only exists in the working set. Keep the external snapshot
     // validator byte-only and give every logical block its own durable ID.
-    const buffers:Uint8Array[]=[];
+    const buffers:Uint8Array[]=[],paddedColors:Padded[]=[];
     for(const {descriptor,bytes} of inputs){
-      if(typeof bytes==='number'){
+      if(!(bytes instanceof Uint8Array)){
+        const rgba=typeof bytes==='number'?bytes:bytes.rgba;
         const b=descriptor.bounds;
         if(descriptor.sampleEncoding!=='rgba.unorm8.v1'||b.x0!==0||b.y0!==0||b.x1!==256||b.y1!==256||
-           !Number.isInteger(bytes)||bytes<0||bytes>0xffffffff)throw new Error('invalid solid block');
+           !Number.isInteger(rgba)||rgba<0||rgba>0xffffffff)throw new Error('invalid solid block');
+        if(typeof bytes!=='number'){
+          const {width,height}=bytes;
+          if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>256||height>256||
+             width===256&&height===256||!rgba)throw new Error('invalid padded block');
+          paddedColors.push(Object.freeze({rgba,width,height}));
+        }
       }else{validateInput({descriptor,bytes});buffers.push(bytes);}
     }
     const owned=this.transfer.transferBatch(buffers);
     if(owned.length!==buffers.length)throw new Error('transfer batch mismatch');
-    let index=0;
+    let index=0,pad=0;
     const entries=inputs.map(({descriptor,bytes})=>{
-      const block=typeof bytes==='number'?Object.freeze({descriptor,length:256*256*4,data:bytes}):pack(descriptor,owned[index++]!);
+      const block=bytes instanceof Uint8Array?pack(descriptor,owned[index++]!):
+        Object.freeze({descriptor,length:256*256*4,data:typeof bytes==='number'?bytes:paddedColors[pad++]!});
       return Object.freeze({id:this.ids.block(),block});
     });
     return Object.freeze({entries:Object.freeze(entries)});
@@ -171,12 +179,53 @@ export class CanonicalTileStore{
       src+(height-1)*pitch+width>b.length/4||dest+(height-1)*stride+width>out.length/4)throw Error('invalid block copy');
     if(!(b.data instanceof Uint8Array)){
       copyFlat(b.data,new Uint32Array(out.buffer,out.byteOffset,out.length/4),dest,stride,src,pitch,width,height);
+    }else if(pitch===width&&stride===width){
+      const n=width*height*4;
+      out.set(src===0&&n===b.data.length?b.data:b.data.subarray(src*4,src*4+n),dest*4);
     }else for(let row=0;row<height;row++,src+=pitch,dest+=stride)
       out.set(b.data.subarray(src*4,(src+width)*4),dest*4);
   }
-  solidRGBA(id:BlockId){
+  /** Tight nonzero-alpha rectangle, including partially covered pixels.
+   * Only the first and last samples of a run can expand a row's box. */
+  coveredRGBA(id:BlockId,width:number,height:number){
+    const b=this.blocks.get(id);
+    if(!b||b.descriptor.sampleEncoding!=='rgba.unorm8.v1'||b.length!==256*256*4||
+       width<1||height<1||width>256||height>256)throw Error('invalid coverage block');
+    const a=b.data;
+    if(!(a instanceof Uint8Array)){
+      const flat=typeof a==='number',word=flat?a:a.rgba;
+      return new Uint8Array(Uint32Array.of(word).buffer)[3]
+        ?{x0:0,y0:0,x1:flat?width:Math.min(width,a.width),y1:flat?height:Math.min(height,a.height)}:null;
+    }
+    let x0=width,y0=height,x1=0,y1=0;
+    for(let y=0;y<height;y++){
+      const row=y*1024+3;
+      let x=0;
+      while(x<width&&!a[row+x*4])x++;
+      if(x===width)continue;
+      x0=Math.min(x0,x);y0=Math.min(y0,y);y1=y+1;
+      let end=width;
+      while(end>x1&&end>x+1&&!a[row+end*4-4])end--;
+      x1=Math.max(x1,end);
+      if(!x0&&x1===width){
+        // The two corner pixels settle the common opaque case.
+        for(let j=height-1;j>y;j--){
+          const last=j*1024+3;
+          let i=0;while(i<width&&!a[last+i*4])i++;
+          if(i<width){y1=j+1;break;}
+        }
+        break;
+      }
+    }
+    return x1?{x0,y0,x1,y1}:null;
+  }
+  solidRGBA(id:BlockId,width=256,height=256){
     const block=this.blocks.get(id);
-    return block?.descriptor.sampleEncoding==='rgba.unorm8.v1'&&block.length===256*256*4&&typeof block.data==='number'?block.data:undefined;
+    if(block?.descriptor.sampleEncoding!=='rgba.unorm8.v1'||block.length!==256*256*4)return;
+    const data=block.data;
+    if(typeof data==='number')return data;
+    if(!(data instanceof Uint8Array)&&width>0&&height>0&&width<=data.width&&height<=data.height)
+      return data.rgba;
   }
   descriptor(id:BlockId){const b=this.blocks.get(id);if(!b)throw new Error('missing block');return b.descriptor;}
 }

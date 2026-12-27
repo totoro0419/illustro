@@ -1,9 +1,9 @@
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
 import {initialTransform,inverseTransform,transformRaster,type Transform} from './geometry';
 import {liquifyMapping} from './liquify';
 import {gridMesh} from './mesh';
-import {planTransformTiles} from './parallelAffine';
-import {renderTransformTile} from './resample';
+import {planTransformTiles,prepareTransformHelpers} from './parallelAffine';
+import {renderPartition} from './resample';
 
 it('preserves every byte through odd-sized strips, projected crops and the original-plane tile',()=>{
   const width=259,height=143,bounds={x:0,y:0,width,height};
@@ -21,7 +21,7 @@ it('preserves every byte through odd-sized strips, projected crops and the origi
   ];
   for(const pose of poses){
     const expected=transformRaster(reference,width,height,pose),inverse=inverseTransform(pose,width,height);
-    const {first,jobs}=planTransformTiles(width,height,pose)!;
+    const {first,jobs}=planTransformTiles(width,height,pose,false,pose.mode==='affine'&&!pose.angle)!;
     expect(jobs.reduce((sum,j)=>sum+j.crop.w*j.crop.h,0)).toBeLessThanOrEqual(width*height*1.5);
     const output=new Uint8ClampedArray(source.length);
     for(const job of [first,...jobs]){
@@ -33,10 +33,8 @@ it('preserves every byte through odd-sized strips, projected crops and the origi
         for(let y=Math.max(0,crop.y);y<Math.min(height,crop.y+crop.h);y++)
           input.set(source.subarray((y*width+left)*4,(y*width+right)*4),((y-crop.y)*crop.w+left-crop.x)*4);
       }
-      const direct=local&&tile.w===width;
-      const data=direct?output.subarray(tile.y*width*4,(tile.y+tile.h)*width*4):new Uint8ClampedArray(tile.w*tile.h*4);
-      renderTransformTile(input,data,width,height,inverse,pose,tile,crop);
-      if(!direct)for(let y=0;y<tile.h;y++)output.set(data.subarray(y*tile.w*4,(y+1)*tile.w*4),((y+tile.y)*width+tile.x)*4);
+      const data=renderPartition(input,width,height,pose,inverse,tile,local?undefined:crop,local?output:undefined);
+      if(!local)for(let y=0;y<tile.h;y++)output.set(data.subarray(y*tile.w*4,(y+1)*tile.w*4),((y+tile.y)*width+tile.x)*4);
     }
     expect(output.findIndex((v,i)=>v!==expected[i])).toBe(-1);
   }
@@ -55,5 +53,28 @@ it('keeps protected liquify dabs in order when revisiting a row across a bucket 
   for(const [x,y,sx,sy] of points){
     const p=field.inverse(x,y);
     expect(p.x).toBeCloseTo(sx,11);expect(p.y).toBeCloseTo(sy,11);
+  }
+});
+
+it('loads at most three helpers for a dense request and releases them even if it is abandoned',()=>{
+  const started=vi.fn(),stopped=vi.fn();
+  vi.useFakeTimers();
+  vi.stubGlobal('navigator',{hardwareConcurrency:4,deviceMemory:4});
+  vi.stubGlobal('Worker',class{
+    constructor(){started();}
+    terminate(){stopped();}
+  });
+  try{
+    const prepare=(p:Partial<Transform>)=>prepareTransformHelpers(3000,3000,{...initialTransform,...p});
+    prepare({dx:45});prepare({mode:'liquify'});prepare({angle:90});
+    expect(started).not.toHaveBeenCalled();
+    prepare({angle:7});prepare({dx:7.5});
+    expect(started).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(1600);
+    expect(stopped).toHaveBeenCalledTimes(3);
+    vi.stubGlobal('Worker',class{constructor(){throw Error('not supported');}});
+    expect(()=>prepare({angle:5})).not.toThrow();
+  }finally{
+    vi.runOnlyPendingTimers();vi.useRealTimers();vi.unstubAllGlobals();
   }
 });

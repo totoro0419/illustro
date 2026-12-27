@@ -1,4 +1,4 @@
-import {indexInput} from './footprint';
+import {emptyTiles,markRasterSnapshot} from './snapshotTiles';
 import {expect,it} from 'vitest';
 import {CoreDocument} from '@illustro/core';
 import {LineIndex} from './lineIndex';
@@ -81,7 +81,8 @@ it('covers all selected islands with their walls but still applies selection and
 it('deduplicates both padded swatches and blank history, with lossless hidden ink',()=>{
  const w=659,h=531,ink=new Uint8Array(w*h*4);
  ink.set([30,14,54,0],0);ink.set([35,65,7,129],4);
- indexInput(ink,w,h,new Set([0]));
+ const blocks=new Uint8Array(Math.ceil(w/128)*Math.ceil(h/128));blocks[0]=1;
+ markRasterSnapshot(ink,w,h,blocks);
  const s={method:'line' as const,tolerance:15,gap:0,color:'#312b76',opacity:1,erase:false,contiguous:true,closedOnly:false};
  const patch=paintRuns(ink,w,h,Uint32Array.of(0,0,w,h,255),s,false,ink)!;
  expect(new Set(patch.next.map(t=>t.pixels.buffer)).size).toBe(5);
@@ -94,4 +95,47 @@ it('deduplicates both padded swatches and blank history, with lossless hidden in
  const corner=patch.next.find(t=>t.key==='5,4')!;
  expect(corner.pixels[19*4+3]).toBe(0);
  expect(corner.pixels[18*4+3]).toBe(255);
+});
+
+it('restores original ink from saved sheet blocks and honors edits after the fill',async()=>{
+ const {retainedInk,reuseFillTiles}=await import('./trajectory');
+ const width=659,height=531,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const lines=new Uint8Array(width*height*4);
+ lines.set([91,68,47,0],0);lines.set([43,34,72,63],4);
+ lines.set([15,70,23,181],lines.length-4);
+ const s={method:'line' as const,underpaint:true,tolerance:15,gap:0,color:'#412fb1',opacity:1,
+  erase:false,contiguous:true,closedOnly:false};
+ const runs=Uint32Array.of(0,0,width,height,255),patch=paintRuns(lines,width,height,runs,s,false,lines)!;
+ const paint=doc.begin('sheet');
+ paint.patchLayerRasterTiles(id,patch.blocks,patch.next,{shareSolids:true});
+ paint.setFillInk(id,rememberInk(lines,width,height,patch));paint.commit();
+ const change=doc.begin('changed after fill');
+ change.setPixel(id,381,99,[71,36,0,192]);change.setPixel(id,width-1,128,[96,24,42,0]);change.commit();
+ const snapshot=doc.capturePersistenceSnapshot();
+ const open=CoreDocument.restore({snapshot:structuredClone(snapshot),blockPayloads:doc.persistenceBlockPayloads(snapshot)});
+ const layer=open.root.getLayer(id),display=open.readBaseRasterPixels(id);
+ const restored=retainedInk(layer,width,height,open)!;
+ const expected=originalInk(display,width,height,layer.fillInk);
+ expect(restored.every((value,i)=>value===expected[i])).toBe(true);
+ const empty=emptyTiles(restored,width,height)!;
+ expect(empty(0,0)).toBe(false);expect(empty(128,0)).toBe(true);
+ expect(empty(256,0)).toBe(false);expect(empty(640,128)).toBe(false);
+ const color={...s,color:'#77aa99'};
+ const reader=reuseFillTiles(layer,open.resolvedRasterReader(id))!;
+ const next=paintRuns(reader,width,height,runs,color,false,restored)!;
+ const standard=paintRuns(display,width,height,runs,color,false,expected)!;
+ for(const side of ['previous','next'] as const)next[side].forEach((tile,i)=>{
+  const other=standard[side][i]!;
+  expect(tile.key).toBe(other.key);
+  expect(tile.pixels.every((v,j)=>v===other.pixels[j])).toBe(true);
+ });
+ expect(rememberInk(restored,width,height,next)).toEqual(rememberInk(expected,width,height,standard));
+ const edge=(key:string)=>next.previous.find(t=>t.key===key)!;
+ expect(edge('5,2').pixels).toBe(edge('5,3').pixels);
+ expect(edge('5,2').clippedSolid).toBeDefined();
+ const brush=open.begin('unbaked');
+ brush.recordRasterOperation(id,{kind:'brush.stroke',schemaVersion:1,parameters:{}},
+  [{tileX:0,tileY:0,bounds:{x0:2,y0:2,x1:5,y1:8},workUnits:1,commandIndices:[0]}]);
+ brush.commit();
+ expect(retainedInk(open.root.getLayer(id),width,height,open)).toBeUndefined();
 });
