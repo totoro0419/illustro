@@ -52,6 +52,11 @@ export const homeStart=`<section class="ih-screen ih-home" data-ih-screen="home"
   <div class="ih-main-grid">
     <div class="ih-welcome">
       <h1 id="ihHomeTitle">制作を始める</h1>
+      <button type="button" id="ihContinue" hidden>
+        <span id="ihCover"></span>
+        <span class="ih-resume-info"><span id="ihResumeLabel"></span><strong data-user-content id="ihResumeName"></strong><small id="ihResumeTime"></small></span>
+        <span class="ih-resume-arrow" aria-hidden="true">→</span>
+      </button>
       <div class="ih-home-actions">
         <button type="button" id="ihStart" class="ih-solid-button">${icon('plus')}新しい作品</button>
         <button type="button" id="ihSelectFile">${icon('open')}ファイルから開く</button>
@@ -76,11 +81,6 @@ export const homeStart=`<section class="ih-screen ih-home" data-ih-screen="home"
       </div>
       <p id="ihFeatureSummary"></p>
     </div>
-    <button type="button" id="ihContinue" hidden>
-      <span id="ihCover"></span>
-      <span class="ih-resume-info"><span id="ihResumeLabel"></span><strong data-user-content id="ihResumeName"></strong><small id="ihResumeTime"></small></span>
-      <span class="ih-resume-arrow" aria-hidden="true">→</span>
-    </button>
   </div>
   <section id="ihRecent" hidden>
     <header><h2>最近の作品</h2><button type="button" id="ihMyWorks">すべて見る <span aria-hidden="true">→</span></button></header>

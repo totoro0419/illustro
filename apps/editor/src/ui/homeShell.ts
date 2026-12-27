@@ -144,7 +144,6 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     const last=lastWorkId?workIndex.get(lastWorkId):undefined;
     const candidate=recovery.find(r=>!last||(r.documentId===last.documentId&&r.writerEpochId!==last.writerEpochId&&r.updatedAt>last.updatedAt));
     el('ihContinue').hidden=!last&&!candidate;
-    root.querySelector<HTMLElement>('.ih-onboarding')!.hidden=!!last||!!candidate;
     playTip(screen,HOME_TRIVIA[featureIndex]!);
     renderRecent(others);
     el('ihResumeLabel').textContent=candidate?'復元内容を確認':'続きを描く';

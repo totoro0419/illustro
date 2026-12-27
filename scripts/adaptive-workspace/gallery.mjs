@@ -52,6 +52,15 @@ try{
     await tap('#home');await resumed(name);
   }
   assert.equal(new Set(ids).size,4);
+  if(!before){
+    // Returning artists must keep both the last work and the interactive Tips.
+    assert(await page.locator('#ihContinue').isVisible());
+    assert(await page.locator('#ihFeatureVisual').isVisible());
+    const counter=page.locator('#ihFeatureCounter'),previous=await counter.innerText();
+    await tap('#ihFeatureNext');
+    assert.notEqual(await counter.innerText(),previous);
+    assert.equal(await page.innerText('#ihResumeName'),'練習 4');
+  }
   await tap('#ihContinue');await ready();assert.equal(await doc(),ids[3]);
   await tap('#home');await resumed('練習 4');
   if(!before){
