@@ -4,7 +4,7 @@ set -euo pipefail
 node scripts/adaptive-workspace/structure.mjs
 npm run brush:build >/dev/null
 (cd packages/core && ../../node_modules/.bin/vitest run --maxWorkers=2 src/{partialRaster,solidPatch}.test.ts)
-node --test packages/brush-rt/test/{freehand-v2,work-switch-read,tile-history,handoff-limits,history-navigation,immediate-history-visibility,pending-history,presentation-tiles,document-presentation,viewport-scene,atomic-document-groups,m10-transparent-handoff}.test.mjs
+node --test packages/brush-rt/test/{freehand-v2,work-switch-read,tile-history,shared-swatches,handoff-limits,history-navigation,immediate-history-visibility,pending-history,presentation-tiles,document-presentation,viewport-scene,atomic-document-groups,m10-transparent-handoff}.test.mjs
 (
   cd apps/editor
   ../../node_modules/.bin/tsc --noEmit --noUnusedLocals

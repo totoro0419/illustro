@@ -1,6 +1,6 @@
 import {layerBlendIndex,layerToneChannel,makeLayerBlendShader,gradientMapTable,adjustmentCube} from '@rt/layer-blending';
 import {layerMaskTile} from '@rt/layer-mask-coverage';
-import {TileHistory,strokeLayers,publicationLayer} from '@rt/tile-history';
+import {TileHistory,strokeLayers,publicationLayer,solidSlot,retainSolidResource} from '@rt/tile-history';
 import {historyYield,releaseHistoryImage} from '@rt/history-io';
 import * as B from '@rt/baseline-shaders';
 import {referenceFeedbackGl,referenceFeedbackGpu} from '@rt/reference-feedback';
@@ -861,7 +861,7 @@ class WebGlBackend {
   }
   return {t,f,w,h,depth};
  }
- release(a){if(!a)return;const g=this.gl;g.deleteTexture(a.t);if(a.f)g.deleteFramebuffer(a.f);if(a.depth)g.deleteRenderbuffer(a.depth);}
+ release(a){if(!a||retainSolidResource(this,a))return;const g=this.gl;g.deleteTexture(a.t);if(a.f)g.deleteFramebuffer(a.f);if(a.depth)g.deleteRenderbuffer(a.depth);}
  copySurface(src,dst){const g=this.gl;g.bindFramebuffer(g.READ_FRAMEBUFFER,src.f);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,dst.f);g.blitFramebuffer(0,0,TILE,TILE,0,0,TILE,TILE,g.COLOR_BUFFER_BIT,g.NEAREST);}
  historyTouch(id){const i=this.historyOrder.indexOf(id);if(i>=0)this.historyOrder.splice(i,1);this.historyOrder.push(id);}
  historyRelease(id){const patch=this.historyPatches.get(id);if(!patch)return;for(const p of patch.tiles.values()){this.release(p.before);if(p.after)this.release(p.after);}this.historyReservedBytes=Math.max(0,this.historyReservedBytes-patch.tiles.size*HISTORY_TILE_RESERVATION);this.historyPatches.delete(id);const i=this.historyOrder.indexOf(id);if(i>=0)this.historyOrder.splice(i,1);}
@@ -905,17 +905,29 @@ class WebGlBackend {
   if(!t){
    if(this.tiles.size>=4096)throw Error('document tile limit');
    t=this.tileFromHistory(key,surfaceKey);
-   t.layer[0]=this.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,pixels);
-   this.tiles.set(qualified,t);
-  }else if(pixels&&pixels.length!==4){
-   g.bindTexture(g.TEXTURE_2D,t.layer[t.l].t);
-   g.texSubImage2D(g.TEXTURE_2D,0,0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,pixels);
+  }else if(!pixels)return t;
+  const shared=solidSlot(this,t,pixels);
+  if(pixels)this.imageHistory?.detachSlot?.(t,t.l);
+  const previous=t.layer[t.l];
+  if(shared){
+   if(previous)this.release(previous);
+   t.layer[t.l]=shared;
+  }else{
+   if(!previous||previous.solidOwner){
+    const image=this.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,pixels);
+    if(previous)this.release(previous);
+    t.layer[t.l]=image;
+   }else if(pixels&&pixels.length!==4){
+    g.bindTexture(g.TEXTURE_2D,previous.t);
+    g.texSubImage2D(g.TEXTURE_2D,0,0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,pixels);
+   }
+   if(pixels?.length===4){
+    g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);g.disable(g.SCISSOR_TEST);
+    g.clearColor(pixels[0]/255,pixels[1]/255,pixels[2]/255,pixels[3]/255);
+    g.clear(g.COLOR_BUFFER_BIT);
+   }
   }
-  if(pixels?.length===4){
-   g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);g.disable(g.SCISSOR_TEST);
-   g.clearColor(pixels[0]/255,pixels[1]/255,pixels[2]/255,pixels[3]/255);
-   g.clear(g.COLOR_BUFFER_BIT);
-  }
+  this.tiles.set(qualified,t);
   return t;
  }
  setSurfaceStack(surfaceKeys){this.surfaceStack=[...surfaceKeys];this.layered=!!this.sparsePreview||!(surfaceKeys.length===1&&surfaceKeys[0]==='default');this.archiveIds.clear();this.archivedThrough=-1;for(const t of this.tiles.values())this.dirtyConfirmed.add(t.key);for(const v of this.previews.values())for(const key of v.keys??[])this.dirtyConfirmed.add(key);}

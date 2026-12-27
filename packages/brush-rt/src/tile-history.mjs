@@ -1,4 +1,58 @@
+import {TILE} from '@rt/model';
 import {HistoryArchive,HISTORY_BYTES,historyYield,newHistoryImage,copyHistoryImage,releaseHistoryImage,readHistoryImages,uploadHistoryImage} from '@rt/history-io';
+
+// Keep ownership of a logical layer slot separate from ownership of its
+// GL resource. A uniform tile is immutable. Same RGBA and same transparent
+// padding can share one attachment. The final owner retires it immediately.
+// Legacy in-place undo and WebGPU never enter this path.
+export function solidSlot(b,t,pixels){
+ if(!b.imageHistory?.attached||!b.gl||!pixels)return null;
+ const full=pixels.length===4;
+ const width=full?TILE:Math.min(TILE,b.width-t.x);
+ const height=full?TILE:Math.min(TILE,b.height-t.y);
+ if(width<=0||height<=0)return null;
+ const packed=(pixels[0]|pixels[1]<<8|pixels[2]<<16|pixels[3]<<24)>>>0;
+ if(!full){
+  // At the document edge accept only a proved rectangle with all-zero
+  // padding. Check hidden colour channels as well as alpha.
+  if(!b.bulkTiles||width===TILE&&height===TILE||pixels.length!==TILE*TILE*4||pixels.byteOffset%4)return null;
+  const words=new Uint32Array(pixels.buffer,pixels.byteOffset,TILE*TILE),first=words[0];
+  for(let j=0;j<TILE;j++){
+   const row=j*TILE,last=j<height?width:0;
+   for(let i=0;i<last;i++)if(words[row+i]!==first)return null;
+   for(let i=last;i<TILE;i++)if(words[row+i]!==0)return null;
+  }
+ }
+ const key=packed+':'+width+':'+height;
+ const table=b.solidSlots??=new Map();
+ let record=table.get(key);
+ if(!record){
+  if(table.size>=64)return null;
+  const g=b.gl,image=b.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,pixels);
+  if(full){
+   g.bindFramebuffer(g.FRAMEBUFFER,image.f);
+   g.disable(g.SCISSOR_TEST);
+   g.clearColor(pixels[0]/255,pixels[1]/255,pixels[2]/255,pixels[3]/255);
+   g.clear(g.COLOR_BUFFER_BIT);
+  }
+  record={key,image,count:0};
+  table.set(key,record);
+ }
+ record.count++;
+ return {...record.image,solidOwner:record};
+}
+
+// Every token handed to TileHistory is unique, even when it samples the
+// same resource. Return true if the caller must skip GL deletion.
+export function retainSolidResource(b,slot){
+ const owner=slot.solidOwner;
+ if(!owner)return false;
+ if(slot.released)return true;
+ slot.released=true;
+ if(--owner.count)return true;
+ b.solidSlots.delete(owner.key);
+ return false;
+}
 
 const qualified=(surface,key)=>surface+'\u0000'+key;
 // The current slot is always materialized. The alternate only needs
@@ -6,8 +60,15 @@ const qualified=(surface,key)=>surface+'\u0000'+key;
 // Never store the shared transparent texture as a writable slot.
 export function spareLayer(b,t){
  // The next render target may still belong to an older immutable version.
- b.imageHistory?.detachSlot?.(t,1-t.l);
- return t.layer[1-t.l]??=newHistoryImage(b);
+ const next=1-t.l;
+ b.imageHistory?.detachSlot?.(t,next);
+ // A detached history version can still point at an immutable resource.
+ // A writable spare target must always be private to this slot.
+ if(t.layer[next]?.solidOwner){
+  b.release(t.layer[next]);
+  t.layer[next]=null;
+ }
+ return t.layer[next]??=newHistoryImage(b);
 }
 export function strokeLayers(b,t,id){
  const current=t.layer[t.l];

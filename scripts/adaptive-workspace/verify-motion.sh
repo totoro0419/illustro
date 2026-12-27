@@ -54,3 +54,7 @@ if [[ -n "${ADAPTIVE_COMPARE_SITE:-}" ]]; then
 else
   CHECK_TRANSFORM=1 measure_motion "$now" mesh-grid
 fi
+
+# Pixel readback is deliberately outside the timing passes.
+CHECK_PIXELS=1 REPEAT_FILL=1 node "$src/edit-latency.mjs" "$now" 3000 20
+CHECK_TRANSFORM=1 PAINT_STACK=1 INPUT_HZ=120 node "$src/realtime-motion.mjs" "$now" affine 3000 20 120

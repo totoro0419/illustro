@@ -1,3 +1,4 @@
+import {boxMip,useHalfPlane} from './motionWindow';
 import {motionMesh,type MotionLayers} from './motionMesh';
 import {followerUnits} from './motionCoverage';
 import {quadrilateralMapping} from './quadrilateral';
@@ -18,7 +19,7 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
   const bounds=!selection&&pixels!==source.pixels?{x:0,y:0,width,height}:source.bounds;
   const x0=Math.max(0,Math.floor(bounds.x)),y0=Math.max(0,Math.floor(bounds.y));
   const x1=Math.min(width,Math.ceil(bounds.x+bounds.width)),y1=Math.min(height,Math.ceil(bounds.y+bounds.height));
-  type Piece={x:number;y:number;w:number;h:number;fixed:boolean;canvas?:HTMLCanvasElement};
+  type Piece={x:number;y:number;w:number;h:number;fixed:boolean;canvas?:HTMLCanvasElement;mip?:HTMLCanvasElement};
   const tiles:Piece[]=[];
   let feathered=false;
   const backdrop=document.createElement('div');
@@ -38,11 +39,21 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
   }else if(selection)split(0,0,width,height,true);
 
   split(x0,y0,x1,y1,false);
-  function put(piece:Piece,image=raw){
+  function put(piece:Piece,image=raw,half=false){
     const {x,y,w,h,fixed}=piece;
+    const reduced=half&&w*h>=1024*1024&&!fixed&&!selection&&!underlay&&
+      boxMip(image.data,width,x,y,w,h);
     const canvas=document.createElement('canvas');
     canvas.width=w;canvas.height=h;
     canvas.style.cssText='position:absolute;max-width:none;max-height:none;background:transparent;aspect-ratio:auto;image-rendering:inherit;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
+    if(reduced){
+      canvas.width=w/2;canvas.height=h/2;
+      canvas.getContext('2d')!.putImageData(new ImageData(reduced,w/2,h/2),0,0);
+      if(piece.canvas?.parentNode)piece.canvas.replaceWith(canvas);
+      else plane.append(canvas);
+      piece.mip=canvas;
+      return;
+    }
     const ctx=canvas.getContext('2d')!;
     const left=Math.max(x,x0),top=Math.max(y,y0),right=Math.min(x+w,x1),bottom=Math.min(y+h,y1);
     if(!selection||left>=right||top>=bottom)ctx.putImageData(image,-x,-y,x,y,w,h);
@@ -65,7 +76,9 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
     }
     // The fixed pieces may be created after motion begins. Their parent
     // always precedes the moving plane, independently of tile arrival order.
-    (fixed?backdrop:plane).append(canvas);piece.canvas=canvas;
+    if(piece.mip?.parentNode)piece.mip.replaceWith(canvas);
+    else (fixed?backdrop:plane).append(canvas);
+    piece.canvas=canvas;
   }
   const large=tiles.length>(selection?2:1);
   const motion=source.stage?.motion;
@@ -126,7 +139,8 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
     const mapping=quad?quadrilateralMapping(quad.bounds,quad.corners,'projective'):null;
     plane.style.transform=mapping?'matrix3d('+mapping.cssMatrix!().join(',')+')':'matrix('+[a,b,c,d,e,f].join(',')+')';
     plane.style.imageRendering=t.interpolation==='nearest'?'pixelated':'auto';
-    const view=large?drawing.viewState:null;
+    const camera=drawing.viewState,view=large?camera:null;
+    const half=!large&&!mapping&&!selection&&!underlay&&useHalfPlane(t,(camera?.zoom??1)*(window.devicePixelRatio||1));
     for(const piece of tiles){
       if(view){
         const {x,y,w,h,fixed}=piece;
@@ -139,12 +153,14 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
           continue;
         }
       }
-      if(!piece.canvas){
+      if(half&&piece.mip){
+        if(piece.canvas?.parentNode)piece.canvas.replaceWith(piece.mip);
+      }else if(!piece.canvas){
         if(preparing&&performance.now()>deadline)return false;
-        put(piece);
-      }
+        put(piece,raw,half);
+      }else if(piece.mip?.parentNode)piece.mip.replaceWith(piece.canvas);
     }
     return true;
   }
-  return {frame,move,release,cancel,refresh:()=>{if((large||warp)&&pose)void move(pose,false,source.valid,true);}};
+  return {frame,move,release,cancel,refresh:()=>{if(pose)void move(pose,false,source.valid,true);}};
 }

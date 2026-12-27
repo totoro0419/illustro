@@ -172,7 +172,8 @@ try{
  const stats=v=>{const sorted=v.filter(Number.isFinite).sort((a,b)=>a-b);return [.5,.9,1].map(p=>Math.round(sorted[Math.ceil(p*sorted.length)-1]*10)/10);};
  const diff=t=>stats(t.slice(1).map((n,i)=>n-t[i]));
  const result={mode,actual,...times,submitted:steps,hz,dispatch:stats(queue),frames:diff(raf),update:diff(samples.map(s=>s.at)),
-    input:stats(samples.map(s=>s.input)),nextFrame:stats(samples.map(s=>s.raf)),gl:samples.filter(s=>s.kind==='bitmap').length};
+    input:stats(samples.map(s=>s.input)),nextFrame:stats(samples.map(s=>s.raf)),gl:samples.filter(s=>s.kind==='bitmap').length,
+    stalls:raf.flatMap((at,i)=>i&&at-raf[i-1]>48?[[Math.round(raf[i-1]),Math.round(at-raf[i-1])]]:[]).slice(0,5)};
  console.log('motion timing',JSON.stringify(result));
  if(process.env.TRACE_MOTION)console.log(JSON.stringify(data));
  assert.ok(data.n&&data.applied,'no interaction pictures detected');

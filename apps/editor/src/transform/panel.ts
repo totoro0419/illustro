@@ -744,11 +744,12 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
     busy=true;sync();status.textContent='変形する絵を準備しています。';
     try{
       const request=++session;
-      warmMotion();
       const captured=await capture(target.value as Target,fromVisible);
       if(request!==session||!panel.open){captured.stage?.release();return;}
       rotationSide=-1;source=captured;previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
       settings=source.initial??{...initialTransform,cx:source.bounds.x+source.bounds.width/2,cy:source.bounds.y+source.bounds.height/2};
+      if(meshMode(settings.mode)||settings.mode==='free'||settings.mode==='liquify'||
+        source.motionMask?.enabled||source.stage?.motion.clip||source.stage?.motion.followers.length)warmMotion();
       quickPerspective=settings.mode==='projective';
       status.textContent=[source.maskLink===undefined?'':source.maskLink?'マスク連動':'マスク固定',
         source.compositePreview?'手を離すと重なりを反映':''].filter(Boolean).join(' · ');
@@ -963,6 +964,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
     if(!source||busy)return;
     const prior=quickBase??settings;quickBase=null;
     if(next.mode!==prior.mode){
+      if(meshMode(next.mode)||next.mode==='free'||next.mode==='liquify')warmMotion();
       stopGesture(true);
       if(cornerMode(next.mode)){
         if(!next.quadrilateral||next.mode==='skew')next={...next,quadrilateral:{bounds:source.bounds,corners:rectCorners(source.bounds)}};

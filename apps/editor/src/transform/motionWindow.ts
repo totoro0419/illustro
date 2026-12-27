@@ -55,3 +55,47 @@ export function minifiedMesh(view:MotionView|undefined,pose:Transform){
   }
   return true;
 }
+
+// A true 2x2 box mip for the moving layer. It may replace the full
+// texture only when even the most stretched direction is minified by
+// more than 2:1. Keep the exact source for zoom, nearest and commit.
+export function useHalfPlane(t:Transform,zoom:number){
+  if(t.mode!=='affine'||t.interpolation==='nearest'||!(zoom>0))return false;
+  // Rotation preserves singular values. Test positive definiteness of
+  // limit^2 * I - transpose(A) * A, including shear and reflections.
+  const {sx,sy,shear}=t,limit=(.43/zoom)**2,x=limit-sx*sx,y=limit-sy*sy-shear*shear;
+  return x>0&&y>0&&x*y>(sx*shear)**2;
+}
+
+export function boxMip(input:Uint8ClampedArray,stride:number,x:number,y:number,w:number,h:number){
+  if((w|h)&1||input.byteOffset%4)return;
+  const src=new Uint32Array(input.buffer,input.byteOffset,input.length>>>2);
+  const out=new Uint32Array((w*h)>>>2);
+  if(new Uint8Array(Uint32Array.of(1).buffer)[0]!==1)return;
+  const lo=0x00ff00ff,round=0x00020002;
+  let k=0;
+  for(let j=0;j<h;j+=2){
+    let q=(y+j)*stride+x;
+    for(let i=0;i<w;i+=2,q+=2){
+      const a=src[q]!,b=src[q+1]!,c=src[q+stride]!,d=src[q+stride+1]!;
+      if(a===b&&a===c&&a===d){out[k++]=a;continue;}
+      if(((a&b&c&d)>>>24)===255){
+        // Two non-overlapping pairs of channels at once, no cross carry.
+        const rb=(a&lo)+(b&lo)+(c&lo)+(d&lo)+round;
+        const ga=((a>>>8)&lo)+((b>>>8)&lo)+((c>>>8)&lo)+((d>>>8)&lo)+round;
+        out[k++]=((rb>>>2)&lo)|(((ga>>>2)&lo)<<8);
+      }else{
+        // Transparent pixels must never tint their neighbours.
+        const A=a>>>24,B=b>>>24,C=c>>>24,D=d>>>24,sum=A+B+C+D;
+        if(!sum){out[k++]=0;continue;}
+        let word=((sum+2)>>>2)<<24;
+        for(let shift=0;shift<24;shift+=8){
+          const v=((a>>>shift)&255)*A+((b>>>shift)&255)*B+((c>>>shift)&255)*C+((d>>>shift)&255)*D;
+          word|=Math.round(v/sum)<<shift;
+        }
+        out[k++]=word;
+      }
+    }
+  }
+  return new Uint8ClampedArray(out.buffer);
+}

@@ -1,0 +1,56 @@
+// Immutable swatches share storage, never identity or a writable target.
+import {strict as assert} from 'node:assert';
+import {test} from 'node:test';
+import {solidSlot,retainSolidResource,spareLayer} from '../dist/rt/tile-history.mjs';
+
+function device(){
+ let count=0,clears=0;
+ const live=new Set();
+ const gl={bindFramebuffer(){},disable(){},clearColor(){},clear(){clears++;}};
+ const attached=new WeakMap();
+ const b={gl,width:3000,height:3000,bulkTiles:true,imageHistory:{attached,detachSlot(tile,i){
+   if(attached.delete(tile.layer[i]))tile.layer[i]=null;
+ }},surface(){
+   const id=++count;live.add(id);
+   return {f:id,t:id};
+ },release(image){
+   if(!retainSolidResource(b,image))assert.ok(live.delete(image.t));
+ }};
+ return {b,live,clears:()=>clears};
+}
+test('paint, history and work switches have separate lifetimes for a shared GL swatch',()=>{
+ const {b,live,clears}=device();
+ const color=Uint8Array.of(31,72,201,255);
+ const owners=Array.from({length:576},()=>solidSlot(b,{x:0,y:0},color));
+ assert.equal(clears(),1);assert.equal(live.size,1);
+ assert.equal(new Set(owners).size,576);
+ assert.equal(new Set(owners.map(o=>o.f)).size,1);
+ const first={layer:[{},owners.pop()],l:0};
+ const write=spareLayer(b,first);
+ assert.notEqual(write.f,owners[0].f);
+ b.release(write);
+ const last={layer:[null,owners.pop()],l:0};
+ const snapshot=last.layer[1];
+ b.imageHistory.attached.set(snapshot,{});
+ const second=spareLayer(b,last);
+ assert.notEqual(snapshot.f,second.f);
+ for(const owner of owners)b.release(owner);
+ assert.equal(live.size,2);
+ b.release(snapshot);b.release(second);
+ assert.equal(live.size,0);assert.equal(b.solidSlots.size,0);
+});
+test('share partial edge tiles only after proving both the colour and every padding byte',()=>{
+ const {b}=device(),pixels=new Uint8Array(128*128*4);
+ const tile={x:2944,y:2944};
+ for(let y=0;y<56;y++)pixels.fill(208,y*512,y*512+56*4);
+ const one=solidSlot(b,tile,pixels),two=solidSlot(b,tile,pixels);
+ assert.equal(one.f,two.f);
+ pixels[56*4]=1;
+ assert.equal(solidSlot(b,tile,pixels),null);
+ pixels[56*4]=0;pixels[55*512+55*4+3]=207;
+ assert.equal(solidSlot(b,tile,pixels),null);
+ const other=solidSlot(b,tile,pixels.subarray(0,4));
+ assert.notEqual(one.f,other.f);
+ b.release(one);b.release(two);b.release(other);
+ assert.equal(b.solidSlots.size,0);
+});

@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {initialTransform,type Transform} from './geometry';
 import {gridMesh,cageMesh} from './mesh';
-import {minifiedMesh,motionWindow} from './motionWindow';
+import {boxMip,useHalfPlane,minifiedMesh,motionWindow} from './motionWindow';
 
 const bounds={x:137,y:73,width:392,height:276};
 const view={left:13,top:7,w:735,d:503,rw:991,rh:705};
@@ -47,4 +47,18 @@ it('only drops level zero when all faces remain minified in both screen directio
   expect(minifiedMesh(small,{...pose,mesh:{bounds,controls:shear}})).toBe(false);
   const fold={...grid,points:grid.points.map((p,i)=>i===8?{...p,x:-200}:p)};
   expect(minifiedMesh(small,{...pose,mesh:{bounds,controls:fold}})).toBe(false);
+});
+
+it('chooses native affine pixels on zoom, a strongly stretched axis, and nearest',()=>{
+  const t={...initialTransform,mode:'affine' as const,sx:-1,sy:2,shear:0,interpolation:'bilinear' as const};
+  expect(useHalfPlane(t,.2)).toBe(true);
+  expect(useHalfPlane(t,.23)).toBe(false);
+  expect(useHalfPlane({...t,shear:1.7},.2)).toBe(false);
+  expect(useHalfPlane({...t,interpolation:'nearest'},.2)).toBe(false);
+});
+it('averages cropped 2x2 texels in premultiplied colour, never leaking hidden RGB',()=>{
+  const row=[0,0,0,0, 255,100,90,255, 0,0,0,255, 255,0,255,0, 12,33,85,100];
+  const bytes=new Uint8ClampedArray([...row,...row]);
+  expect(Array.from(boxMip(bytes,5,1,0,4,2)!)).toEqual([128,50,45,255,12,33,85,50]);
+  expect(boxMip(bytes,5,0,0,5,2)).toBeUndefined();
 });
