@@ -30,7 +30,7 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement){
     if(video.dataset.tip!==tip.id||!video.hasAttribute('src')){
       video.dataset.tip=tip.id;
       const base='./tips/'+tip.id;
-      const version=['TIP-002','TIP-003','TIP-059'].includes(tip.id)?'?v=2':'';
+      const version=['TIP-002','TIP-003','TIP-006'].includes(tip.id)?'?v=3':tip.id==='TIP-059'?'?v=2':'';
       video.poster=base+'.webp'+version;
       video.src=base+'.mp4'+version;
     }
