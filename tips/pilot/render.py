@@ -31,57 +31,18 @@ def tap(t,s,x,y):
 def frame(i,t):
  global im,d
  im=Image.new('RGB',(960,600),w if i<6 else bg);d=ImageDraw.Draw(im)
- if i==2:
-  img('poster');txt(780,64,'指描画 OFF',23,blue)
-  u=t%3.6;second=t>=3.6;x,y=(315,352) if second else (269,135)
-  if u<1.12:
-   pill(780,271,'絵を長押し');txt(780,340,'顔' if second else '髪',30)
-   if u>.36:finger(x,y,q(u,.39,.66))
-  else:
-   img(pic('pickFace' if second else 'pickHair',354,(0,18,339,320 if second else 366)),603,106)
-   yy=348 if second else 395
-   tap(u,2.03,820,yy)
-   if u>2.42:pill(780,526,('顔' if second else '髪')+' を選択',blue)
- elif i==3:
-  img('poster')
-  j=q(t,.35,1.05);x=149+155*j;y=180-80*math.sin(j*1.48)
-  if j:
-   if j<1:
-    mask=pic('white',600).crop((125,80,round(x+4),202));img(mask,125,80);finger(x,y)
-   else:
-    area=(175,77,943,845)
-    cols=[pic(z,600,area) for z in ('stroke','blue','thin','style')]
-    img(Image.blend(Image.blend(cols[0],cols[1],q(t,2.41,.27)),cols[3],q(t,3.53,.65)))
-  if t<1.56:pill(780,280,'一筆描く')
-  else:
-   name='stroke' if t<2.47 else 'blue' if t<3.89 else 'thin'
-   img(pic(name,320,(1110,61,1396,315)),620,10)
-   img(pic(name,320,(1110,581,1396,795)),620,299)
-   tap(t,2.12,835,133)
-   if 3.23<t<4.27:finger(870-91*q(t,3.4,.65),379)
-   tap(t,4.65,799,437);tap(t,5.75,792,496)
-   if t>6.12:pill(780,555,'取り出した一筆',blue,size=23)
- elif i in (6,59):
-  fill=i==6
+ if i==6:
   for n in range(3):
    X=320*n;u=t-.4-n*1.95
-   if fill:
-    box(X+7,66,306,463,w,28)
-    img(pic('fill'+str(n) if u>[.52,1.19,1.47][n] else 'blank',302),X+9,141)
-    if n==0:tap(u,.15,160,214)
-    if n and .03<u<=[0,1.19,1.47][n]:
-     j=q(u,.03,1.15 if n==1 else 1.43)
-     pts=[(X+72+176*k/72,243) if n==1 else (X+160+139*math.sin(math.tau*k/72),292-139*math.cos(math.tau*k/72)) for k in range(round(72*j)+1)]
-     d.line(pts,'#f7b535' if n==1 else '#ff4081',4);finger(*pts[-1])
-    word=['タップ','横切り','囲い'][n]
-   else:
-    poster=pic('poster',490)
-    m=pic('blend'+str(n),490);r=round(q(u,.32,1.06)*490)
-    img(poster.crop((86,0,404,490)),X+1,0)
-    if r:img(m.crop((86,0,404,r)),X+1,0)
-    if 0<r<490:d.line((X+1,r,X+318,r),w,3)
-    word=['乗算','加算（発光）','オーバーレイ'][n]
-   pill(X+160,478 if fill else 546,word,blue if 0<u<1.95 or t>6.18 else ink)
+   box(X+7,66,306,463,w,28)
+   img(pic('fill'+str(n) if u>[.52,1.19,1.47][n] else 'blank',302),X+9,141)
+   if n==0:tap(u,.15,160,214)
+   if n and .03<u<=[0,1.19,1.47][n]:
+    j=q(u,.03,1.15 if n==1 else 1.43)
+    pts=[(X+72+176*k/72,243) if n==1 else (X+160+139*math.sin(math.tau*k/72),292-139*math.cos(math.tau*k/72)) for k in range(round(72*j)+1)]
+    d.line(pts,'#f7b535' if n==1 else '#ff4081',4);finger(*pts[-1])
+   word=['タップ','横切り','囲い'][n]
+   pill(X+160,478,word,blue if 0<u<1.95 or t>6.18 else ink)
  elif i==110:
   im.paste('#29244d',(0,0,960,600))
   if t<6.35:
@@ -112,7 +73,7 @@ def frame(i,t):
     d.line([(x+dx*70,y+dy*25),(x+dx*70,y+dy*45),(x+dx*47,y+dy*45)],w,4)
   pill(787,53,('焦点  '+str(round(v))+'%') if t<6.55 else '絞り  '+('六角形' if t<7.65 else '三角形'))
  return im
-lengths={2:7.2,3:7.5,6:7.4,59:7.4,110:11,123:9}
+lengths={6:7.4,110:11,123:9}
 def write(i):
  path='TIP-%03d'%i
  N=round(lengths[i]*30)
@@ -127,4 +88,8 @@ def write(i):
   p.stdin.write(m.tobytes())
  p.stdin.close();assert p.wait()==0
 if __name__=='__main__':
- with ProcessPoolExecutor(3) as pool:list(pool.map(write,map(int,sys.argv[1:]) if sys.argv[1:] else lengths))
+ import video
+ ids=list(map(int,sys.argv[1:])) if sys.argv[1:] else sorted([*lengths,*video.lengths])
+ if set(ids)-lengths.keys()-video.lengths.keys():raise ValueError(ids)
+ if any(i in video.lengths for i in ids):video.render([i for i in ids if i in video.lengths])
+ with ProcessPoolExecutor(3) as pool:list(pool.map(write,[i for i in ids if i in lengths]))

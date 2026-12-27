@@ -15,7 +15,6 @@ def crop(n):
  wait(420);p.screenshot(path='art/'+n+'.png',clip=dict(x=x,y=y,width=600*k,height=600*k))
 E(open('fx.js').read())
 for s in ['poster','sea','icon']:save(s,s)
-for i,s in enumerate(['multiply','linear-dodge','overlay']):save('blend'+str(i),"blend('"+s+"')")
 for i in [0,1]:save('fx'+str(i),'fx('+str(i)+')')
 for i in range(18,94,3):save('lens'+str(i),'lens('+str(i)+')')
 save('mask','partial(100,true)')

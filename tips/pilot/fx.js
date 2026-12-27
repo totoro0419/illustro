@@ -1,13 +1,7 @@
 (()=>{
 function pixels(c){return c.getContext('2d').getImageData(0,0,c.width,c.height).data}
 function out(d,w,h){let c=init(w,h);ctx().putImageData(new ImageData(d,w,h),0,0);return c}
-let light=init(),g=ctx()
-g.save();g.beginPath();g.arc(300,276,253,0,7);g.clip()
-for(let l of [face,hair])g.drawImage(l,0,0)
-g.globalCompositeOperation='source-in';path('M-10 0H630V92L0 370Z M0 397L630 119V168L0 446Z M0 460L630 182V196L0 474Z','#ff9061');g.restore()
-let s=pixels(light)
-window.blend=mode=>{let d=pixels(poster);for(let i=0;i<d.length;i+=4)if(s[i+3])mixTip(d,i,s,.72*s[i+3]/255,{space:'encoded',mode,seed:1},0,0);return out(d,600,600)}
-let icon=init();g=ctx()
+let icon=init(),g=ctx()
 g.save();g.translate(300,300);g.rotate(-.23);star(0,0,224,'#ff8b32',5);star(0,-10,210,grad('#fff995','#ffb326',-200,130),5)
 for(let x of [-43,43]){dot(x,-15,11,'#452543',22);dot(x-3,-23,4,'white');dot(x*1.65,20,19,'#ff845e',10)}
 path('M-16 11q16 25 32 0',null,'#452543',8);g.restore()

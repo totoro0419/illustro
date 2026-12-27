@@ -6,7 +6,7 @@ pw=sync_playwright().start()
 b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM','/usr/bin/chromium'),args=['--no-proxy-server','--no-sandbox','--enable-unsafe-swiftshader','--disable-dev-shm-usage'])
 def page():
  p=b.new_page(viewport={'width':1400,'height':930},service_workers="block",has_touch=True,locale="ja-JP")
- p.set_default_timeout(7500)
+ p.set_default_timeout(18000)
  p.on('pageerror',lambda e:print('error',str(e)[:180]))
  p.goto('http://127.0.0.1:8875')
  p.click('#ihStart')
@@ -14,5 +14,6 @@ def page():
  for dim in ['Width','Height']:p.fill('#ihNew'+dim,'600')
  p.click('#ihNewCreate')
  p.wait_for_function("!document.querySelector('#app').inert && !document.querySelector('#save').disabled")
- p.wait_for_timeout(650)
+ p.wait_for_function('getTip().surface && !getTip().surface.busy && !getTip().surface.inputBarrier')
+ p.wait_for_timeout(750)
  return p
