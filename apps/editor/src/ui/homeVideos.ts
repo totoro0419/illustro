@@ -1,3 +1,4 @@
+import tipIndex from './tipIndex.json';
 import {icon} from './icons';
 
 // The compact toolbar shows the current tool. A new drawing starts on the nib.
@@ -5,7 +6,7 @@ const tools='下の '+icon('brush')+' 道具';
 const effect=icon('effects')+' 効果';
 const filters='「レイヤーのフィルター」を開き、「種類を選ぶ」を押します。';
 const effectEntry={compact:tools+' → '+effect,wide:'左の '+effect};
-export const videoTips = [
+const pilots = [
   {
     id:'TIP-002',kicker:'絵からレイヤーを選ぶ',title:'絵からレイヤーを選ぶ',
     summary:'葉っぱと顔が重なっていても、選んだ場所から描きたいレイヤーを探せます。',
@@ -82,12 +83,48 @@ export const videoTips = [
   },
 ].map(tip=>({...tip,art:'video'} as const));
 
+type Tip={
+ id:string;kicker:string;title:string;summary:string;art:'video';category:string;weight:number;
+ details:string;steps:string[];wideSteps?:string[];entry:{wide:string;compact?:string};
+};
+const rows=tipIndex as [string,string,string,string,string,string,string[],number][];
+const extras:Tip[]=rows.map(([id,kicker,title,category,wide,compact,steps,weight])=>({
+  id,kicker,title,category,art:'video',summary:title,steps,weight,
+  details:'操作位置を拡大し、後半は図で説明しています。',
+  entry:compact?{wide,compact}:{wide}
+}));
+export const videoTips:Tip[]=[
+  ...pilots.map(p=>({...p,weight:2,category:({ 'TIP-002':'レイヤー','TIP-003':'ブラシ','TIP-006':'塗り','TIP-059':'レイヤー・合成' } as Record<string,string>)[p.id]??'画像効果・仕上げ'})),
+  ...extras
+].sort((a,b)=>a.id.localeCompare(b.id));
+// Editorial priority only affects discovery. The list and manual arrows stay ordered.
+export function nextHomeTip(){
+  const key='illustro-adaptive-workspace.tips.recent';
+  let recent:string[]=[];
+  try{
+    const raw:unknown=JSON.parse(localStorage.getItem(key)??'[]');
+    if(Array.isArray(raw))recent=raw.filter(x=>typeof x==='string').slice(-20);
+  }catch{/* Private browsing can disable storage. */}
+  const pool=videoTips.flatMap((tip,i)=>recent.includes(tip.id)?[]:Array<number>(tip.weight).fill(i));
+  const index=pool[Math.floor(Math.random()*pool.length)]??0;
+  try{localStorage.setItem(key,JSON.stringify([...recent.slice(-19),videoTips[index]!.id]));}catch{/* Optional. */}
+  return index;
+}
+const aliases:Record<string,string>={canvas:'TIP-144',taper:'TIP-018',layers:'TIP-049',eraser:'TIP-014',save:'TIP-169'};
+export const tipIndexFor=(key:string)=>videoTips.findIndex(t=>t.id===(aliases[key]??key));
+
 export function showTipEntry(node:HTMLElement,tip:typeof videoTips[number]){
   const {wide,compact}=tip.entry;
   const route=document.createElement('strong');
   route.className='ih-tip-entry';
-  // The markup is local, static copy and the editor's own pictograms.
-  route.innerHTML=compact?'<span>'+wide+'</span><span>'+compact+'</span>':wide;
+  // Only pilot routes contain inline icons. Recorded labels are plain text.
+  const write=(el:HTMLElement,text:string)=>{
+    if(pilots.some(p=>p.id===tip.id))el.innerHTML=text;
+    else el.textContent=text;
+  };
+  if(compact){
+    for(const text of [wide,compact]){const span=document.createElement('span');write(span,text);route.append(span);}
+  }else write(route,wide);
   node.replaceChildren(route);
 }
 
@@ -99,7 +136,7 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement,compact:MediaQuery
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const setSource=(id:string)=>{
     const base='./tips/'+id+(compact.matches?'':'-wide');
-    const version=compact.matches?'?v=5':'?v=6';
+    const version=pilots.some(t=>t.id===id)?(compact.matches?'?v=5':'?v=6'):'?v=7';
     const src=base+'.mp4'+version;
     if(video.getAttribute('src')===src)return;
     video.dataset.tip=id;
@@ -117,6 +154,9 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement,compact:MediaQuery
     setSource(id);
     if(resume)autoplay();
   };
+  // Keep the poster visible if the selected movie has not been cached offline.
+  video.addEventListener('error',()=>{video.controls=false;});
+  video.addEventListener('loadedmetadata',()=>{video.controls=video.parentElement===detail;});
   return (screen:string,tip:{art:string;id:string;title:string;summary:string})=>{
     const target=screen==='feature'?detail:screen==='home'&&!home.closest('[hidden]')?home:null;
     if(!target||tip.art!=='video'){

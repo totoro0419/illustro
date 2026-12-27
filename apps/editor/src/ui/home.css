@@ -166,3 +166,17 @@ body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [d
  .ih-tip-entry>span:first-child{display:none}
  .ih-tip-entry>span+span{display:inline}
 }
+
+/* Keep the selected demo and its navigation in the same viewport. */
+.ih-tip-library{min-width:0}
+#ihFindTip{display:block;width:100%;min-width:0;height:44px;padding-inline:11px;margin-bottom:8px;border:1px solid var(--ih-input);border-radius:var(--ih-radius);color:inherit;background:var(--a-surface)}
+#ihTips button[hidden]{display:none}
+#ihNoTip{font-size:14px;color:var(--ih-muted)}
+@media(min-width:701px){
+ #ihTips{position:relative;max-height:max(176px,calc(100dvh - 232px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ #ihTips button{flex-shrink:0;overflow-wrap:anywhere}
+}
+@media(max-width:700px){
+ .ih-tip-library{display:grid;gap:4px;grid-template-columns:minmax(0,1fr)}
+ #ihFindTip{margin:0}
+}

@@ -1,4 +1,4 @@
-import {showTipEntry,tipPlayer,videoTips} from './homeVideos';
+import {showTipEntry,tipPlayer,videoTips,tipIndexFor,nextHomeTip} from './homeVideos';
 import {COMPACT_EDITOR_QUERY} from './adaptive';
 import {drawShape,sizeRows} from './homeSizes';
 import {homeStart,newestOthers,recentStrip,standardSizes} from './homeStart';
@@ -46,14 +46,7 @@ export type HomeShell = Readonly<{
   notify: (message:string)=>void;
 }>;
 
-export const HOME_TRIVIA = [
-  ...videoTips,
-  {id:'canvas',kicker:'キャンバスの表示',title:'キャンバスを回す',summary:'拡大・回転しても、作品そのものの大きさや向きは変わりません。',details:'キャンバスの表示は作品のデータとは別に管理されています。描きやすい位置へ動かしたり、回転したり、100%表示で線を確認できます。',steps:['2本指の操作で表示を動かす・拡大する','角度の数値入力や回転のリセットを使う','100%表示で作品の細部を確認する'],art:'canvas'},
-  {id:'taper',kicker:'ブラシ',title:'線の入りと抜きを整える',summary:'強制入り抜きは、線を描き終えてから始まりと終わりの形を整えます。',details:'強制入り抜きを有効にしたブラシでは、描いた軌跡とブラシサイズを使って、線の始点と終点の形を調整します。',steps:['描画画面のブラシ設定を開く','強制入り抜きの切替を確認する','短い線と長い線を試してみる'],art:'brush'},
-  {id:'layers',kicker:'レイヤー',title:'線画と色を分ける',summary:'レイヤーを分けると、ほかの部分に触れずに描き進められます。',details:'レイヤーを追加してから選択すると、次のストロークは選択中のレイヤーへ入ります。',steps:['レイヤーの一覧を開く','ラスターレイヤーを追加する','描くレイヤーを選び直す'],art:'layers'},
-  {id:'eraser',kicker:'消しゴム',title:'選んだレイヤーだけ消す',summary:'白い色を塗り重ねるのではなく、選んだレイヤーの線を消せます。',details:'Illustroの消しゴムはレイヤーの透明度を減らす方式です。ほかのレイヤーの絵を残しながら修正できます。',steps:['消しゴムを選ぶ','消したいレイヤーを選ぶ','消しすぎたら元に戻す'],art:'eraser'},
-  {id:'save',kicker:'保存と復元',title:'作品ファイルを保存する',summary:'自動保存による復元と、持ち運べる.illustroファイルへの保存は別の役割です。',details:'描画中の状態は復元用に保護されます。保存ボタンは.illustro形式で作品を保存する操作です。',steps:['描画を続けながら自動保存状態を確認する','保存ボタンで作品ファイルを保存する','必要に応じてホームから復元する'],art:'save'},
-] as const;
+export const HOME_TRIVIA=videoTips;
 export type HomeTriviaId = (typeof HOME_TRIVIA)[number]['id'];
 
 const html = [
@@ -87,7 +80,7 @@ const html = [
     '</section>',
     '<section class="ih-screen ih-inner-screen" data-ih-screen="feature" hidden aria-labelledby="ihDetailTitle">',
       '<div class="ih-page-top"><span class="ih-overline" id="ihDetailCategory">DISCOVER ILLUSTRO</span><h1 id="ihDetailTitle">機能紹介</h1><p id="ihDetailSummary"></p></div>',
-      '<div class="ih-detail-layout"><nav id="ihTips" aria-label="Tips 一覧"></nav><div class="ih-detail-copy">',
+      '<div class="ih-detail-layout"><div class="ih-tip-library"><input id="ihFindTip" type="search" placeholder="使い方を検索" aria-label="使い方を検索" autocomplete="off"><nav id="ihTips" aria-label="Tips 一覧"></nav><p id="ihNoTip" role="status" hidden>該当する使い方はありません。</p></div><div class="ih-detail-copy">',
         '<p id="ihDetailRoute" hidden></p>',
         '<details id="ihGuide"><summary id="ihGuideToggle">詳しい手順</summary>',
           '<p id="ihDetailDescription"></p><h3 id="ihGuideHeading">使い方</h3><ol id="ihDetailSteps"></ol>',
@@ -210,6 +203,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
 
     if(next!=='works')root.querySelector<HTMLElement>('.ih-work-menu:popover-open')?.hidePopover();
     const stayOnHome=screen==='home'&&next==='home';
+    const redraw=next==='home'&&screen!=='feature'&&!stayOnHome;
     screen=next;const inEditor=next==='editor';
     root.hidden=inEditor;app.inert=!inEditor;app.setAttribute('aria-hidden',String(!inEditor));
     // The same settings and handlers serve the home screen and the editor.
@@ -233,6 +227,8 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el('ihNavSettings').setAttribute('aria-current',next==='settings'?'page':'false');
     el('ihNavHelp').setAttribute('aria-current',next==='feature'?'page':'false');
     el('ihNavHome').setAttribute('aria-current',homeNav?'page':'false');el('ihNavWorks').setAttribute('aria-current',worksNav?'page':'false');
+    if(redraw)chooseTrivia(nextHomeTip());
+    else if(next==='home'&&!stayOnHome)chooseTrivia(featureIndex);
     if(next==='home')refreshResume();
     else playTip(next,HOME_TRIVIA[featureIndex]!);
     if(next==='works'){
@@ -281,7 +277,10 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   };
   const centerTip=()=>{
     const list=el('ihTips'),active=list.querySelector<HTMLElement>('[aria-current=page]');
-    if(active)list.scrollLeft=active.offsetLeft-(list.clientWidth-active.offsetWidth)/2;
+    if(!active||active.hidden)return;
+    const r=active.getBoundingClientRect(),b=list.getBoundingClientRect();
+    if(list.scrollWidth>list.clientWidth)list.scrollLeft+=r.left-b.left-(b.width-r.width)/2;
+    if(r.top<b.top||r.bottom>b.bottom)list.scrollTop+=r.top-b.top-(b.height-r.height)/2;
   };
   compact.addEventListener('change',()=>{
     if(screen!=='feature')return;
@@ -289,13 +288,31 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     if(card.art==='video'&&card.wideSteps)showSteps(card);
     centerTip();
   });
+  const findTip=el<HTMLInputElement>('ihFindTip');
+  const foldTip=(v:string)=>v.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
+  const keywords=HOME_TRIVIA.map(t=>foldTip([t.id,t.category,t.title,t.kicker,...t.steps].join(' ')));
+  const tipButtons=HOME_TRIVIA.map((tip,i)=>{
+    const b=document.createElement('button');b.type='button';b.textContent=tip.kicker;
+    b.title=tip.title;b.dataset.tip=tip.id;
+    b.onclick=()=>{chooseTrivia(i);history.replaceState(history.state,'','#feature/'+tip.id);showFeature();};
+    return b;
+  });
+  el('ihTips').replaceChildren(...tipButtons);
+  const filterTips=()=>{
+    const terms=foldTip(findTip.value).trim().split(/\s+/);
+    tipButtons.forEach((b,i)=>{b.hidden=!terms.every(q=>keywords[i]!.includes(q));});
+    el('ihNoTip').hidden=tipButtons.some(b=>!b.hidden);
+    const list=el('ihTips');list.scrollTop=list.scrollLeft=0;
+    if(!findTip.value)centerTip();
+  };
+  findTip.oninput=filterTips;
+  findTip.onkeydown=event=>{
+    if(event.key==='Enter'&&!event.isComposing)tipButtons.find(b=>!b.hidden)?.click();
+  };
   const showFeature=()=>{const card=HOME_TRIVIA[featureIndex]!;
-    el('ihTips').replaceChildren(...HOME_TRIVIA.map((tip,i)=>{
-      const b=document.createElement('button');b.textContent=tip.kicker;
-      b.setAttribute('aria-current',i===featureIndex?'page':'false');
-      b.onclick=()=>{chooseTrivia(i);history.replaceState(history.state,'','#feature/'+tip.id);showFeature();};
-      return b;
-    }));
+    if(screen!=='feature'&&findTip.value){findTip.value='';filterTips();}
+    el('ihTips').querySelector('[aria-current=page]')?.removeAttribute('aria-current');
+    tipButtons[featureIndex]!.setAttribute('aria-current','page');
     const video=card.art==='video';
     el('ihDetailTitle').textContent=card.title;
     el('ihDetailSummary').textContent=card.summary;
@@ -1049,17 +1066,21 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   addEventListener('popstate',()=>{void(async()=>{
     if(screen==='editor')void actions.prepareHome().catch(error=>notify('作品情報を更新できませんでした。'+String(error)));
     const value=location.hash.replace(/^#/,'');
-    if(value.startsWith('feature/')){const index=HOME_TRIVIA.findIndex(x=>x.id===value.slice(8));if(index>=0){chooseTrivia(index);showFeature();return;}}
+    if(value.startsWith('feature/')){const index=tipIndexFor(value.slice(8));if(index>=0){chooseTrivia(index);showFeature();return;}}
     if(value==='works'||value==='recovery'||value==='settings')navigate(value,false);
     else if(value==='editor'&&actions.hasDocument())navigate('editor',false);
     else navigate('home',false);
   })();});
-  chooseTrivia(0);setRecoveryCandidates([]);
   // The old milestone QA pages do not install this shell; normal startup is Home.
   const initial=location.hash.replace(/^#/,'');
-  const initialTip=HOME_TRIVIA.findIndex(tip=>initial==='feature/'+tip.id);
-  if(initialTip>=0){chooseTrivia(initialTip);showFeature();}
-  else navigate(initial==='works'||initial==='settings'||initial==='recovery'?initial:'home',location.hash!==('#'+(initial==='works'||initial==='settings'||initial==='recovery'?initial:'home')));
+  const initialTip=initial.startsWith('feature/')?tipIndexFor(initial.slice(8)):-1;
+  // Do not download a second movie before following a direct link.
+  if(initialTip>=0){screen='feature';chooseTrivia(initialTip);showFeature();}
+  else {
+    if(!['works','settings','recovery'].includes(initial))chooseTrivia(nextHomeTip());
+    const first=initial==='works'||initial==='settings'||initial==='recovery'?initial:'home';
+    navigate(first,location.hash!=='#'+first);
+  }
   installLanguageSettings(el('ihLanguageSettings'),()=>{dirty=true;if(screen==='works')renderWorks();});
   const previewEditor=()=>{
     root.hidden=true;
