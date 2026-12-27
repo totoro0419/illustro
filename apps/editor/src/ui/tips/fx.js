@@ -143,8 +143,108 @@ function showFX(g,id,t,gestures,material){
  }
  gestures(t,actions,.46);g.restore()
 }
+// The editor paper gets the source artwork alone. These vector studies
+// share their geometry with the demonstration, independently of its controls.
+const artBoards={
+  97:[30,44,500,500],98:[43,33,456,530],100:[57,63,392,312],
+  101:[36,42,497,504],102:[44,57,465,484],103:[35,53,490,494],189:[31,47,518,508]
+}
+function subtraction(g,cx,cy,t,editable){
+ const {rect,oval,spark}=tools(g)
+ g.save();g.beginPath();g.rect(30,44,500,500);g.clip()
+ rect(30,44,500,500,night);oval(260,280,163,lemon)
+ g.globalAlpha=.58+.42*ease((t-.8)/.4)
+ oval(cx,cy,144,t<.8?mint:night);g.globalAlpha=1
+ if(editable){
+   g.setLineDash([7,8]);g.strokeStyle='white';g.lineWidth=3;g.beginPath();g.arc(cx,cy,144,0,tau);g.stroke();g.setLineDash([])
+   oval(cx,cy,11,paper)
+ }
+ for(const [x,y,r] of [[95,115,36],[450,425,42],[131,474,20],[405,310,22]])spark(x,y,r,paper)
+ g.restore()
+}
+function winter(g,t){
+ const {rect,path,oval,label}=tools(g)
+ rect(43,33,456,530,'#fcf0cf');oval(161,117,53,fire)
+ path('M43 457L157 414L225 447L415 384L499 441V563H43','#6fb3bc')
+ path('M43 439L177 461L310 445L499 501V563H43','#30718a')
+ for(let i=0;i<18;i++)oval(60+23*i,496+Math.cos(13*i)*22,17,'#afd9d6',2.6)
+ if(t<.76)label('冬の海 12月',271,264,55)
+ else{
+   const dy=65+13*ease((t-3.6)/1.14)
+   for(const [i,s] of [...'冬の海'].entries())label(s,371,116+i*dy,57)
+   if(t>=2.1)label('12',288,124,44);else{label('1',288,124,42);label('2',288,189,42)}
+   label('月',288,124+(t>=2.1?dy:2*dy),53)
+ }
+}
+function season(g,x,right,title){
+ const {rect,spark,label}=tools(g)
+ rect(x-196,63,392,312,right?'#e3f0ee':'#ffe9d2')
+ for(let j=0;j<6;j++)spark(x-156+j*62,108+Math.sin(2*j)*17,12,right?blue:fire)
+ label(title,x,221,99,right?'#237c7b':night)
+}
+function sphere(g,i,x,y,r){
+ const {rect,oval}=tools(g)
+ const grad=i===3?g.createConicGradient(0,x,y):i===1?g.createRadialGradient(x,y,0,x,y,r):g.createLinearGradient(x-r,y,x+r,y)
+ grad.addColorStop(0,i===2?lemon:blue)
+ if(i===2)grad.addColorStop(.5,blue)
+ grad.addColorStop(1,lemon)
+ rect(36,42,497,504,paper);oval(x,y,r,grad)
+}
+function dusk(g,sky){
+ const {rect,oval,path}=tools(g)
+ rect(44,57,465,484,sky);oval(304,358,90,'#fff7cf')
+ path('M44 414L103 443L181 396L327 457L455 409L509 427V541H44','#625886')
+ path('M44 459L199 493L296 475L415 447L509 462V541H44',night)
+}
+function heartShape(g){
+ const {rect,ramp,path}=tools(g)
+ rect(35,53,490,494,'#eae5db')
+ path('M274 487C240 455 69 341 73 202C80 79 218 83 271 167C363 37 504 116 480 252C461 347 378 419 274 487Z',ramp(73,0,480,0,'#d13467','#ff9365','#fffb89'))
+}
+function rosette(g,t){
+ const {rect,oval}=tools(g)
+ const picked=t>=.88,repeat=t>=4.13
+ rect(31,47,518,508,'#ffe8ce')
+ for(let j=0;j<8;j++){
+   const a=tau*j/8,x=290+136*Math.cos(a),y=301+136*Math.sin(a)
+   const hot=(repeat&&(j===0||j===1||j===7||j===4))||(picked&&!repeat&&j===0)
+   oval(x,y,83,[fire,'#f16a4d',aqua,blue,fire,blue,aqua,'#f46143'][j],45,a)
+   if(hot){g.beginPath();g.ellipse(x,y,83,45,a,0,tau);g.setLineDash([9,7]);g.lineDashOffset=-t*30;g.strokeStyle=night;g.lineWidth=4;g.stroke();g.setLineDash([])}
+ }
+ oval(290,301,47,lemon)
+}
+
+export function artwork(id,paint){
+ const canvas=document.createElement('canvas')
+ if(artBoards[id]){
+   const [x,y,w,h]=artBoards[id]
+   canvas.width=2*w;canvas.height=2*h
+   const g=canvas.getContext('2d')
+   g.scale(2,2);g.translate(-x,-y)
+   switch(id){
+    case 97:subtraction(g,345,215,0,false);break
+    case 98:winter(g,0);break
+    case 100:season(g,253,false,'春色');break
+    case 101:sphere(g,0,283,295,194);break
+    case 102:dusk(g,tools(g).ramp(0,57,0,511,'#454992','#fff2ad'));break
+    case 103:heartShape(g);break
+    case 189:rosette(g,0);break
+   }
+ }else{
+   // Use the exact source tile, including the chosen backdrop for alpha.
+   // Watercolour starts on empty paper, so show its first sample stroke.
+   const tile=paint.base
+   canvas.width=tile.width;canvas.height=tile.height;
+   const g=canvas.getContext('2d')
+   g.fillStyle=layout[id][4]||'white'
+   g.fillRect(0,0,tile.width,tile.height)
+   tile.draw(g,0,0,tile.width,tile.height)
+ }
+ return canvas
+}
+
 function geometric(g,id,t,gestures,heart){
- const {rect,path,oval,line,label,spark,ramp}=tools(g),p=(a,b)=>ease((t-a)/(b-a)),actions=[]
+ const {rect,oval,line,label}=tools(g),p=(a,b)=>ease((t-a)/(b-a)),actions=[]
  const tap=(a,x,y)=>actions.push([a,a+.15,[x,y]])
  const button=(s,x,y,on=false,w=248)=>{
   rect(x-w/2,y-35,w,70,on?'#e6eafa':'white');label(s,x,y,s.length>8?26:31,on?blue:night)
@@ -153,32 +253,13 @@ function geometric(g,id,t,gestures,heart){
  const check=(x,y,on)=>{rect(x,y,40,40,on?blue:'#dcdfe8');if(on)line('M'+(x+7)+' '+(y+20)+'l8 9 17 -20','white',6)}
  if(id===97){
   const k=p(3.65,4.94),cx=345+64*k,cy=215-25*k
-  g.save();g.beginPath();g.rect(30,44,500,500);g.clip()
-  rect(30,44,500,500,night);oval(260,280,163,lemon)
-  g.globalAlpha=.58+.42*p(.8,1.2)
-  oval(cx,cy,144,t<.8?mint:night);g.globalAlpha=1
-  if(t<1.9||t>=3.18&&t<5.16){
-   g.setLineDash([7,8]);g.strokeStyle='white';g.lineWidth=3;g.beginPath();g.arc(cx,cy,144,0,tau);g.stroke();g.setLineDash([])
-   oval(cx,cy,11,paper)
-  }
-  for(const [x,y,r] of [[95,115,36],[450,425,42],[131,474,20],[405,310,22]])spark(x,y,r,paper)
-  g.restore()
+  subtraction(g,cx,cy,t,t<1.9||t>=3.18&&t<5.16)
   button('重なる部分を引く',738,143,t>=.8,326);button('2つの形を組み合わせる',738,294,t>=1.9,330)
   button('演算前の形を直す',738,446,t>=3.18,326)
   tap(.8,683,141);tap(1.9,674,297);tap(3.18,765,451)
   actions.push([3.65,4.94,q=>[345+64*q,215-25*q]])
  }else if(id===98){
-  rect(43,33,456,530,'#fcf0cf');oval(161,117,53,fire)
-  path('M43 457L157 414L225 447L415 384L499 441V563H43','#6fb3bc')
-  path('M43 439L177 461L310 445L499 501V563H43','#30718a')
-  for(let i=0;i<18;i++)oval(60+23*i,496+Math.cos(13*i)*22,17,'#afd9d6',2.6)
-  if(t<.76)label('冬の海 12月',271,264,55)
-  else{
-   const dy=65+13*p(3.6,4.74)
-   for(const [i,s] of [...'冬の海'].entries())label(s,371,116+i*dy,57)
-   if(t>=2.1)label('12',288,124,44);else{label('1',288,124,42);label('2',288,189,42)}
-   label('月',288,124+(t>=2.1?dy:2*dy),53)
-  }
+  winter(g,t)
   button('縦書き',711,137,t>=.76)
   check(553,256,t>=2.1);label('2桁数字を横に並べる',752,277,28)
   label('文字間隔',710,403,28);rect(571,459,283,7,'#cecfda');oval(626+159*p(3.6,4.74),462,17,blue)
@@ -187,9 +268,7 @@ function geometric(g,id,t,gestures,heart){
   const baked=t>=3.25
   for(let i=0;i<2;i++){
    const x=253+i*454
-   rect(x-196,63,392,312,i?'#e3f0ee':'#ffe9d2')
-   for(let j=0;j<6;j++)spark(x-156+j*62,108+Math.sin(2*j)*17,12,i?blue:fire)
-   label(i?'春色':t<1.55?'春色':'夏色',x,221,99,i?'#237c7b':night)
+   season(g,x,i,i||t<1.55?'春色':'夏色')
    if(!i&&t>.53&&t<2.4){rect(x-100,158,99,126,'#5159dd30');rect(x-102,155,4,128,blue)}
    label(i&&baked?'画素':'文字',x,333,28)
    if(i&&baked){
@@ -202,11 +281,7 @@ function geometric(g,id,t,gestures,heart){
  }else if(id===101){
   const labels=['直線','放射','反射','角度'],i=[1.6,2.86,4.12].filter(a=>t>=a).length
   const x=283,y=295,r=194
-  const grad=i===3?g.createConicGradient(0,x,y):i===1?g.createRadialGradient(x,y,0,x,y,r):g.createLinearGradient(x-r,y,x+r,y)
-  grad.addColorStop(0,i===2?lemon:blue)
-  if(i===2)grad.addColorStop(.5,blue)
-  grad.addColorStop(1,lemon)
-  rect(36,42,497,504,paper);oval(x,y,r,grad)
+  sphere(g,i,x,y,r)
   const u=p(.35,1.26)
   if(t<1.53){
    line('M'+(x-r)+' '+y+'h'+(2*r*u),paper,4)
@@ -218,9 +293,7 @@ function geometric(g,id,t,gestures,heart){
   const m=.5+.22*p(2.3,3.9),mid=t<1.55?'#fff':'#fa7c66',sky=(x,y,x1,y1)=>{
    const d=g.createLinearGradient(x,y,x1,y1);d.addColorStop(0,'#454992');if(t>=.73)d.addColorStop(m,mid);d.addColorStop(1,'#fff2ad');return d
   }
-  rect(44,57,465,484,sky(0,57,0,511));oval(304,358,90,'#fff7cf')
-  path('M44 414L103 443L181 396L327 457L455 409L509 427V541H44','#625886')
-  path('M44 459L199 493L296 475L415 447L509 462V541H44',night)
+  dusk(g,sky(0,57,0,511))
   button('色を追加',724,106,t>=.73)
   rect(562,240,342,51,sky(562,0,904,0))
   for(const [u,c] of [[0,'#454992'],[1,'#fff2ad'],...(t>=.73?[[m,mid]]:[])]){oval(562+342*u,291,24,night);oval(562+342*u,291,19,c)}
@@ -228,29 +301,20 @@ function geometric(g,id,t,gestures,heart){
   tap(.73,707,110);tap(1.55,691,448);actions.push([2.3,3.9,q=>[733+75.24*q,291]])
  }else if(id===103){
   const k=[1.17,2.58,4.1].filter(a=>t>=a).length
-  function shell(follow){
-   // The source is an asymmetric heart mask. Follow mode samples inward from every edge.
-   const shape=new Path2D('M274 487C240 455 69 341 73 202C80 79 218 83 271 167C363 37 504 116 480 252C461 347 378 419 274 487Z')
-   if(!follow){g.fillStyle=ramp(73,0,480,0,'#d13467','#ff9365','#fffb89');g.fill(shape);return}
-   heart.draw(g,0,0,560,600)
+  heartShape(g)
+  if(k>0){
+    g.save()
+    if(k===1){g.beginPath();g.rect(280,50,250,499);g.clip()}
+    heart.draw(g,0,0,560,600)
+    g.restore()
   }
-  rect(35,53,490,494,'#eae5db')
-  shell(false)
-  if(k>0){g.save();if(k===1){g.beginPath();g.rect(280,50,250,499);g.clip()}shell(true);g.restore()}
   if(k===1)line('M280 63V538','white',4)
   button('通常',732,122,k===0);button('左右で比較',732,229,k===1);button('形状に沿う候補',732,336,k===2,300)
   check(570,442,k===3);label('候補を採用する',754,463,34)
   tap(1.17,684,229);tap(2.58,684,336);tap(4.1,589,462)
  }else if(id===189){
-  const u=p(2.09,3.48),picked=t>=.88,repeat=t>=4.13
-  rect(31,47,518,508,'#ffe8ce')
-  for(let j=0;j<8;j++){
-   const a=tau*j/8,x=290+136*Math.cos(a),y=301+136*Math.sin(a)
-   const b=j,hot=(repeat&&(b===0||b===1||b===7||b===4))||(picked&&!repeat&&j===0)
-   oval(x,y,83,[fire,'#f16a4d',aqua,blue,fire,blue,aqua,'#f46143'][j],45,a)
-   if(hot){g.beginPath();g.ellipse(x,y,83,45,a,0,tau);g.setLineDash([9,7]);g.lineDashOffset=-t*30;g.strokeStyle=night;g.lineWidth=4;g.stroke();g.setLineDash([])}
-  }
-  oval(290,301,47,lemon)
+  const u=p(2.09,3.48)
+  rosette(g,t)
   check(585,95,t<1.7);label('つながった部分だけ',785,116,28)
   label('色の許容範囲',742,232);rect(601,290,280,6,'#d5d5dd');oval(632+53*u,293,16,blue)
   button('色をタップして選ぶ',742,426,t>.48,356)
@@ -258,20 +322,33 @@ function geometric(g,id,t,gestures,heart){
  }
  gestures(t,actions,.43)
 }
-function showWet(g,id,t,gestures,m){
+// Reveal a precomputed swatch along the same curve as the pointer. A
+// straight wipe cut off the top of the curve and exposed colours ahead
+// of the brush. This mask is independent of the wet paint engine.
+function strokeMask(id,curve){
+ const radius=id===105?63:id===133?44:48
+ const points=Array.from({length:61},(_,i)=>curve(i/60))
+ return (g,q)=>{
+  const disk=([x,y])=>{g.moveTo(x+radius,y);g.arc(x,y,radius,0,tau)}
+  g.beginPath()
+  for(let i=0;i<60*q;i++)disk(points[i])
+  disk(curve(q));g.clip()
+ }
+}
+function showWet(g,id,t,gestures,m,mask){
  const {rect,oval,line,label}=tools(g),actions=[]
  const paint=(i,x,y,a,d,scale=1)=>{
-  const [src,result,curve]=m[i],q=clamp((t-a)/d)
+  const [src,result,curve]=m[i],q=ease((t-a)/d)
   const path=u=>{const [px,py]=curve(u);return [x+px*scale,y+py*scale]}
-  const [px,py]=path(q),w=src.width*scale,h=src.height*scale
-  rect(x,y,w,h,'white');src.draw(g,x,y,w,h)
+  const {width:w,height:h}=src
+  g.save();g.translate(x,y);g.scale(scale,scale)
+  rect(0,0,w,h,'white')
+  if(q<1)src.draw(g,0,0,w,h)
   if(q>0){
-   g.save();g.beginPath()
-   if(q===1)g.rect(x,y,w,h)
-   else if(id===133)g.rect(x,y,w,py-y+20)
-   else g.rect(x,y,px-x+31,h)
-   g.clip();result.draw(g,x,y,w,h);g.restore()
+   if(q<1){mask(g,q);rect(0,0,w,h,'white')}
+   result.draw(g,0,0,w,h)
   }
+  g.restore()
   actions.push([a,a+d,path])
  }
  if(id===133){
@@ -280,9 +357,9 @@ function showWet(g,id,t,gestures,m){
   label('クローン',754,115,35,t>.32?blue:night);label('元を指定',754,217,35,t>.92&&t<2?blue:night)
   if(t>.92&&t<2.17)rect(642,267,220,5,blue)
   const mark=(x,y)=>{oval(x,y,18,night);oval(x,y,12,paper);oval(x,y,8,blue)}
-  if(t>1.65&&t<4.73)mark(267,221+97*clamp((t-2.54)/1.86))
+  if(t>1.65&&t<4.73)mark(267,221+97*ease((t-2.54)/1.86))
   if(t>2.54&&t<4.4){
-   const y=221+97*((t-2.54)/1.86)
+   const y=221+97*ease((t-2.54)/1.86)
    g.setLineDash([5,8]);line('M287 '+y+'H344','white',4);g.setLineDash([])
   }
   rect(627,320,242,112,'white')
@@ -347,7 +424,8 @@ export async function prepare(id) {
   } else if ((id>=105 && id<=108) || id===133) {
     const curve = strokePath(id,tiles[0])
     const samples = Array.from({length: tiles.length/2},(_,i) => [tiles[2*i],tiles[2*i+1],curve])
-    draw = (g,t,gesture) => showWet(g,id,t,gesture,samples)
+    const mask=strokeMask(id,curve)
+    draw = (g,t,gesture) => showWet(g,id,t,gesture,samples,mask)
   } else {
     if (!tiles.length) throw new Error(`Missing effect plate for tip ${id}`)
     const [,,,,backing,labels] = layout[id]
@@ -356,11 +434,14 @@ export async function prepare(id) {
     const material = {src:tiles[0],stack,backing}
     draw = (g,t,gesture) => showFX(g,id,t,gesture,material)
   }
-  return (g,t,gesture) => {
+  const paint = (g,t,gesture) => {
     g.save()
     g.fillStyle = fog
     g.fillRect(0,0,960,600)
     draw(g,t,gesture)
     g.restore()
   }
+  // The colour-temperature strip is ordered cool, neutral, warm.
+  paint.base=tiles[id===116||id===106||id===107?1:0]
+  return paint
 }

@@ -1,6 +1,26 @@
 // The second half of each clip is a schematic. No editor data is modified.
-export function prepare(id){
- return (g,t,gesture)=>{
+// The paper is a separate drawing pass. Share the actual vector shapes
+// with the demo, never its keycaps, examples, labels, frames or arrows.
+export function artwork(id){
+ const canvas=document.createElement('canvas')
+ const [w,h]=({
+   134:[482,454],135:[404,310],142:[284,264],144:[440,316],
+   145:[580,384],146:[10,9],149:[316,316],150:[224,224],151:[555,344],
+   154:[420,420],155:[620,364],156:[400,310],158:[350,350],159:[340,324],
+   175:[356,334],178:[399,420],182:[442,360],
+ })[id]||[336,264]
+ const scale=Math.floor(900/Math.max(w,h))
+ canvas.width=w*scale;canvas.height=h*scale
+ const g=canvas.getContext('2d')
+ g.scale(scale,scale)
+ g.fillStyle='#fff';g.fillRect(0,0,w,h)
+ draw(id,g,0,null,true)
+ return canvas
+}
+
+export function prepare(id){return (g,t,gesture)=>draw(id,g,t,gesture,false)}
+
+function draw(id,g,t,gesture,art){
  const I='#252543',A='#5157d9',P='#dedff7',W='#fff',F='#f7f7f5',O='#f67c54',T='#218b98',Y='#ffbe43',S='#94dae2',D='#acb3c5'
  const u=(a,b=1)=>Math.max(0,Math.min(1,(t-a)/b)),e=(a,b=1)=>{const x=u(a,b);return x*x*(3-2*x)}
  const acts=[],tap=(x,y,a)=>acts.push([a,a+.16,[x,y]]),drag=(a,b,f)=>acts.push([a,b,f])
@@ -42,13 +62,59 @@ export function prepare(id){
   obj(x,y,s,()=>{path([[-124,-155],[62,-155],[124,-93],[124,155],[-124,155]],W);path([[62,-155],[62,-93],[124,-93]],P)
    sea(0,-13,.62,colour);txt(ext,0,110,26)})
  }
+ function waves(){
+  dot(455,76,31,Y)
+  for(const [y,color] of [[235,'#9cdfe3'],[273,'#477ba4']]){
+   g.beginPath();g.moveTo(0,y)
+   g.bezierCurveTo(178,y-110,291,y+82,555,y-19)
+   g.lineTo(555,344);g.lineTo(0,344);g.fillStyle=color;g.fill()
+  }
+ }
+ function stickers(){
+   rect(0,0,399,420,W)
+   petals(108,115,.8);bird(291,97,.59)
+   dot(110,296,81,S);boat(110,302,.79);petals(291,312,.8,6,T)
+ }
+ const heart=['001101100','011111110','110111011','111111111','011111110','001111100','000111000','000010000']
+ if(art){
+  switch(id){
+   case 134:rect(0,0,482,454,'#dff0f3');boat(234,255,1.84,O,0);break
+   case 135:bird(202,148,1.15);break
+   case 137:sea(168,132,1);dot(144,183,5,W);break
+   case 142:rect(0,0,284,264,S);boat(142,149,1);break
+   case 144:dot(106,93,48,Y);break
+   case 145:bird(290,186,1.48);break
+   case 146:heart.forEach((row,y)=>[...row].forEach((v,x)=>{if(v==='1')rect(x+.5,y+.5,1,1,O)}));break
+   case 149:petals(158,158,.96);break
+   case 150:rect(0,0,224,224,'#e7f4ed');petals(112,112,.74,6,T);break
+   case 151:waves();break
+   case 154:petals(210,210,1.55);break
+   case 155:bird(320,171,1.32);hline(456,54,587,154,I,10);break
+   case 156:bird(200,154,1.07,S);break
+   case 158:dot(175,175,141,I);dot(175,175,132,W);break
+   case 159:
+    path([[43,72],[115,107],[225,107],[297,72],[278,196],[220,244],[120,244],[62,196],[43,72]],I,7)
+    dot(121,162,10,I);dot(219,162,10,I);path([[158,188],[182,188],[170,201]],I)
+    hline(170,201,154,213,I,5);hline(170,201,186,213,I,5);break
+   case 175:grid(0,0,356,334);bird(178,152,1.13);break
+   case 178:stickers();break
+   case 182:bird(221,180,1.43,S);break
+   case 169:sea(168,132,1,O,0);break
+   case 184:sea(168,132,1,T);break
+   case 185:sea(168,132,1,O,1);break
+   case 147:case 148:case 157:case 161:case 165:case 166:
+   case 170:case 171:case 176:case 181:sea(168,132,1);break
+   default:throw Error('Missing paper '+id)
+  }
+  return
+ }
  switch(id){
  case 134:{
   sea(207,180,.85)
   for(let i=0;i<4;i++)dot(115+i*63,387,27,[T,I,O,Y][i])
-  rect(402,65,482,454,"#dff0f3");boat(636,320,1.84,O,Math.floor(3.99*u(.5,4)))
-  const f=v=>[607,150+177*v];curve(f,u(1.45,.9),I,9)
-  drag(1.45,2.35,f);tap(240,387,2.72);tap(540,273,3.31)
+  rect(402,65,482,454,"#dff0f3");boat(636,320,1.84,O,t<3.45?0:t<4.1?1:t<4.65?2:3)
+  const f=v=>[627,123+224*v];curve(f,u(1.45,.9),I,11)
+  drag(1.45,2.35,f);tap(240,387,2.72);tap(569,273,3.31)
   break}
  case 135:{
   const mirror=t>1.28?-1:1,grey=t>3.36
@@ -63,10 +129,10 @@ export function prepare(id){
   key('全体を表示',480,519,t>2.65,205);tap(480,517,2.52);break}
  case 142:{
   rect(62,108,355,332,W)
-  obj(235,262,.98,()=>{rect(-142,-132,284,264,S);boat(0,17,1)})
+  obj(236,258,1,()=>{rect(-142,-132,284,264,S);boat(0,17,1)})
   frame(94,126,284,264);txt('見えている絵',233,490,30)
   arrow(477,270);rect(540,108,355,332,W);frame(573,126,284,264)
-  if(t>2.44){rect(573,126,284,264,S);boat(715,276,1)}
+  if(t>2.44){rect(573,126,284,264,S);boat(715,275,1)}
   key('元の位置に貼り付け',717,493,t>2.44,280);tap(716,493,2.3);if(t>3.1)check(848,149);break}
  case 144:{
   const a=(e(.55,.95)-e(4.2,.83))*.62
@@ -81,7 +147,7 @@ export function prepare(id){
   rect(190,48,580,384,W);bird(480,234,1.48,Y,f?-1:1)
   key('左右反転',480,513,f);tap(480,513,1.18);tap(480,513,4.24);break}
  case 146:{
-  const pat=['001101100','011111110','110111011','111111111','011111110','001111100','000111000','000010000']
+  const pat=heart
   function pixel(x,y,z,line){pat.forEach((r,j)=>[...r].forEach((v,i)=>{rect(x+i*z,y+j*z,z,z,(v==='1'||(j===2&&((t>1.7&&i===2)||(t>3.1&&i===6))))?O:W);if(line)rect(x+i*z,y+j*z,z,z,'#9598aa',0,1)}))}
   pixel(72,84,52,true);pixel(683,197,18,false);txt('1 px',765,411);tap(202,214,1.55);tap(410,214,2.95);break}
  case 147:{
@@ -109,7 +175,7 @@ export function prepare(id){
  case 151:{
   const f=v=>[220+390*v,236+71*Math.sin(5*v)]
   const dx=153*e(3.15,1.4),dy=42*e(3.15,1.4)
-  obj(dx,dy,1,()=>{rect(132,75,555,344,W);curve(f,u(.62,1.77),T,18)})
+  obj(dx,dy,1,()=>{rect(132,75,555,344,W);obj(132,75,1,waves);curve(f,u(.62,1.77),T,18)})
   drag(.62,2.39,f);drag(3.15,4.55,v=>[322+153*v,333+42*v])
   key('ペン',362,527,t<2.87);key('指',598,527,t>=2.87);break}
  case 154:{
@@ -199,7 +265,7 @@ export function prepare(id){
    if(t>3.6){txt('帆船',850,117,26);txt('海',849,521,26)}
   }break}
  case 178:{
-  rect(56,86,399,420,W);petals(164,201,.8);bird(347,183,.59);boat(166,388,.79);petals(347,398,.8,6,T)
+  obj(56,86,1,stickers)
   const f=v=>[250+194*v,300+194*v];frame(250,300,194*u(.5,1.1),194*u(.5,1.1))
   drag(.5,1.6,f);arrow(509,301);key('選択範囲',735,493,t>2.59);tap(734,492,2.46)
   if(t>2.59){grid(592,116,286,286);petals(735,259,1.18,6,T)}break}
@@ -228,6 +294,4 @@ export function prepare(id){
   break}
  }
  if(acts.length)gesture(t,acts,.42)
-}
-
 }

@@ -64,7 +64,7 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement,compact:MediaQuery
       if(signal.aborted)return;
       const next=await createScene(canvas,Number(id.slice(4)),mode,signal);
       if(signal.aborted)return;
-      scene=next;seek.max=String(next.duration);canvas.dataset.layout=mode;
+      scene=next;seconds=playing?0:scene.poster;seek.max=String(next.duration);canvas.dataset.layout=mode;
       draw();canvas.dataset.tip=id;
       controls.inert=false;stage.ariaBusy='false';sync();
     }catch(error){

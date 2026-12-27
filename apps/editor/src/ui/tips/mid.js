@@ -29,10 +29,21 @@ export async function prepare(id){
   if(source.naturalWidth!==400*(names.length+1)||source.naturalHeight!==400)
     throw Error('Unexpected swatch dimensions for '+id);
  }else if(id===83)source=pixelFox();
- return (g,t,gesture)=>paint(g,id,t,gesture,names,source);
+ const draw=(g,t,gesture)=>render(g,id,t,gesture,names,source);
+ // Retain only this scene's decoded strip or pixel tile.
+ if(source)draw.source=source;
+ return draw;
 }
 
-function paint(g,id,t,gesture,names,source){
+// Intro art and moving examples share the subjects below. The artwork
+// path stops before *any* comparison, gesture, handle, tab, mask or text.
+export function artwork(id,paint){
+ const paper=document.createElement('canvas');
+ render(paper.getContext('2d',{alpha:false}),id,0,null,null,paint.source,paper);
+ return paper;
+}
+
+function render(g,id,t,gesture,names,source,paper){
  const ink='#24274b',sky='#c4e4ec',sea='#29999e',mint='#80cdb6',warm='#f9ac44',red='#ef6954',blue='#495fc2',bg='#f7f7f5',white='#fff',muted='#747785',line='#d9dde1',tau=Math.PI*2;
  const u=(a,b,d=t)=>Math.max(0,Math.min(1,(d-a)/(b-a))),smooth=x=>x*x*(3-2*x),q=(a,b)=>smooth(u(a,b)),lerp=(a,b,x)=>a+(b-a)*x;
  const box=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)},dot=(x,y,r,c)=>{g.beginPath();g.arc(x,y,r,0,tau);g.fillStyle=c;g.fill()};
@@ -92,19 +103,215 @@ function paint(g,id,t,gesture,names,source){
   at(123+shift,294,()=>{poly([[-85,0],[87,0],[63,28],[-60,28]],night?red:ink);poly([[-5,-125],[-5,-10],[-76,-10]],white);poly([[6,-101],[63,-10],[6,-10]],red)})
  }
  function stage(x,y,w,fn){at(x,y,()=>clip(rect(0,0,400,400),fn),w/400)}
- g.save();g.lineJoin='round';g.lineCap='round';box(0,0,960,600,bg);
- if(id===51){
+ // Vector subjects use the same local coordinates in both views.
+ function cup(){
   const mug=new Path2D('M306 136H635V334Q635 441 526 441H415Q306 441 306 334Z');
   outline(circ(650,255,76),warm,43);shape(mug,warm);
+  flower(470,220,60,white);
+  return mug;
+ }
+ function portrait(){
+  clip(rect(199,32,562,404),()=>{
+   box(199,32,562,404,sky);
+   for(let i=0;i<9;i++)dot(220+i*61,408,19+i*5,mint);
+   at(480,237,fox,1.02);
+  });
+ }
+ function smile(){
+  oval(407,218,12,20,ink);oval(547,218,12,20,ink);outline(new Path2D('M442 269Q477 308 512 269'),ink,9);
+ }
+ function stones(){
+  const shapeA=x=>[270+169*Math.cos(tau*x)*(1-.13*Math.sin(tau*x)),246+149*Math.sin(tau*x)];
+  const a=Array.from({length:121},(_,i)=>shapeA(i/120));
+  const jewel=[[570,162],[636,93],[773,93],[859,162],[709,395]];
+  poly(a,sea);oval(234,205,49,34,mint);dot(215,193,12,white);poly(jewel,warm);
+  poly([jewel[0],jewel[2],jewel[3]],'#fed275');poly([jewel[0],[698,163],jewel[4]],red);
+  return {shapeA,a,jewel};
+ }
+ const beads=[[217,173],[351,313],[480,173],[617,313],[749,173]];
+ function cloud(){
+  const p=new Path2D('M248 384 Q147 319 254 241 Q166 95 331 118 Q410 5 526 116 Q716 57 696 225 Q837 337 657 397 Q474 432 248 384Z');
+  shape(p,sky);outline(p,ink,6);
+ }
+ function sun(){
+  const r=rect(211,37,538,414);
+  shape(r,sky);dot(480,237,147,warm);
+  for(let i=0;i<8;i++)at(480,237,()=>draw([[0,-173],[0,-191]],warm,10),1,tau*i/8);
+ }
+ function poster(actual){
+  const uv=(x,y)=>[247+467*x,lerp(lerp(58,actual[1][1],x),lerp(429,actual[2][1],x),y)];
+  const fig=(a,col)=>poly(a.map(v=>uv(...v)),col);
+  poly(actual,ink);fig([[.04,.05],[.96,.05],[.96,.95],[.04,.95]],'#f4e9ca');
+  fig(Array.from({length:101},(_,i)=>[.35+.18*Math.cos(i*tau/100),.34+.219*Math.sin(i*tau/100)]),red);
+  fig([[.04,.79],[.25,.56],[.74,.95],[.04,.95]],sea);
+  fig([[.27,.95],[.71,.33],[.96,.59],[.96,.95]],blue);
+ }
+ function checker(pt){
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++)
+   poly([pt(i,j),pt(i+1,j),pt(i+1,j+1),pt(i,j+1)],(i+j)%2?warm:'#ffedb7');
+ }
+ function fish(k){
+  // Use a continuous silhouette. The previous square patch severed
+  // the stripes and left a rectangle visible even before the drag.
+  const p=new Path2D();
+  p.moveTo(225,233);p.bezierCurveTo(236,168,297,142,368,142);
+  p.bezierCurveTo(401,142,409,k,450,k);p.bezierCurveTo(487,k,510,163,546,167);
+  p.quadraticCurveTo(680,181,733,88);p.lineTo(700,230);p.lineTo(733,378);
+  p.quadraticCurveTo(677,282,547,297);p.quadraticCurveTo(247,367,225,233);
+  p.closePath();shape(p,sea);
+  clip(p,()=>{for(let x=320;x<566;x+=59)draw([[x+12,40],[x-16,335]],mint,25)});
+  dot(286,216,12,ink);
+ }
+ function bouquet(a,b){
+  const x=[140,302,453,801],y=[277,143,324,221];
+  for(let i=0;i<4;i++)flower(lerp(x[i],140+i*661/3,b),lerp(y[i],277,a),80,[sea,red,ink,mint][i])
+ }
+ function house(){
+  box(209,36,542,422,sky);
+  box(609,91,49,86,ink);box(600,81,67,16,sea);
+  poly([[269,399],[269,170],[481,56],[691,170],[691,399]],'#fee7b7');
+  poly([[239,182],[481,49],[721,182]],red);box(285,192,392,18,warm);
+  for(const x of [304,576]){
+   box(x,250,80,71,white);box(x+6,256,68,59,sea);
+   box(x+37,256,6,59,white);box(x+6,283,68,6,white);
+   box(x-6,321,92,8,warm)
+  }
+  box(429,345,102,54,sea);dot(511,372,5,warm)
+ }
+ function parcel(){
+  box(185,232,302,212,warm);
+  poly([[301,232],[371,232],[371,300],[359,290],[347,300],[336,290],[324,300],[313,290],[301,300]],'#fff0c9');
+  box(217,323,88,87,'#fff0c9');box(230,392,62,6,ink);
+  for(const x of [246,277]){
+   draw([[x,382],[x,344]],ink,6);
+   poly([[x,335],[x-13,353],[x+13,353]],ink)
+  }
+  outline(rect(185,232,302,212),ink,7)
+ }
+ function bloom(x,y){
+  at(x,y,()=>{
+   for(let i=0;i<8;i++)at(0,0,()=>oval(0,-85,32,60,sea),1,tau*i/8);
+   dot(0,0,48,warm);dot(0,0,25,'#fff0c9')
+  });
+ }
+ function rosette(){
+  at(480,244,()=>{
+   for(let i=0;i<6;i++)at(0,0,()=>{
+    dot(0,-186,10,sea);dot(0,-159,6,mint);
+    poly([[0,-137],[16,-105],[0,-70],[-16,-105]],warm);
+   },1,(i+.5)*tau/6);
+   dot(0,0,27,warm);dot(0,0,12,white)
+  })
+ }
+ function trim(){
+  // The zig-zag in this woven trim is the one freehand stroke.
+  box(117,110,726,265,'#fff1ce');
+  for(let i=0;i<2;i++)at(i?843:117,110,()=>{
+   box(-10,-10,20,285,sea);
+   for(const j of [0,265]){dot(0,j,20,sea);dot(0,j,10,warm)}
+  });
+  for(let i=0;i<12;i++){
+   const x=193+52*i;
+   for(let y of [148,337])poly([[x,y-9],[x+10,y],[x,y+9],[x-10,y]],warm);
+  }
+ }
+ function bear(){
+  for(let x of [321,639]){
+   dot(x,119,62,ink);dot(x,119,49,warm);dot(x,119,29,red)
+  }
+  oval(480,238,206,160,warm);
+  for(let s of [-1,1]){
+   oval(480+s*81,233,12,19,ink);oval(480+s*133,269,27,15,red)
+  }
+  oval(480,289,64,52,'#fff0cb');oval(480,273,23,15,ink);
+  draw([[480,280],[480,302]],ink,6);
+  outline(new Path2D('M451 300Q465 318 480 302Q495 318 509 300'),ink,6);
+ }
+const badge=x=>at(x,258,()=>{dot(0,0,99,ink);poly([[0,-77],[22,-27],[76,-22],[33,14],[47,69],[0,39],[-47,69],[-33,14],[-76,-22],[-22,-27]],warm)});
+ function arch(dh){
+  const x=480,y=211;
+  const p=new Path2D();p.moveTo(119,364);p.bezierCurveTo(186,366,x-192,y+dh,x,y);p.bezierCurveTo(x+192,y-dh,714,373,861,369);
+  outline(p,sea,18);
+ }
+ function ribbon(k){
+  const pts=Array.from({length:121},(_,i)=>i/120);
+  const edge=(v,s)=>[107+746*v,257+74*Math.cos(v*tau)+s*(11+(k-11)*(1-Math.abs(v*2-1)))];
+  poly([...pts.map(x=>edge(x,1)),...pts.slice().reverse().map(x=>edge(x,-1))],sea);
+  return edge;
+ }
+ const wavePoints=[[107,348],[261,109],[460,359],[681,139],[852,304]];
+ function roughWave(){
+  const pts=wavePoints;
+  const many=[pts[0]];
+  for(let i=1;i<pts.length;i++)for(let d=1;d<=6;d++){
+   const [x,y]=drag(...pts[i-1],...pts[i])(d/6);many.push([x,y+(d===6?0:Math.cos(d*3.14)*7)])
+  }
+  return many;
+ }
+ if(paper){
+  // These are design bounds, not source pixels from a frame. Rendering
+  // directly preserves linework and supports portrait and square paper.
+  const sheet=(x,y,w,h,subject,ground=white)=>{
+   const ratio=id===83?58:704/Math.max(w,h);
+   paper.width=Math.round(w*ratio);paper.height=Math.round(h*ratio);
+   g.lineJoin='round';g.lineCap='round';
+   box(0,0,paper.width,paper.height,ground);
+   g.scale(paper.width/w,paper.height/h);g.translate(-x,-y);
+   subject();
+  };
+  switch(id){
+   case 51:return sheet(253,89,548,404,cup);
+   case 52:return sheet(199,32,562,404,portrait,sky);
+   case 53:return sheet(272,28,406,406,()=>clip(circ(475,231,179),portrait));
+   case 54:return sheet(260,24,434,434,()=>{dot(477,241,179,warm);smile()});
+   case 55:case 56:case 57:return sheet(-206,-202,412,440,fox,sky);
+   case 58:case 84:return sheet(0,0,400,400,scene,sky);
+   case 60:case 61:case 62:case 63:case 64:case 65:case 66:
+    // First 400px tile is the base artwork, never the comparison strip.
+    return sheet(0,0,400,400,()=>g.drawImage(source,0,0,400,400,0,0,400,400));
+   case 68:return sheet(-179,-179,358,358,()=>flower(0,0,147));
+   case 69:return sheet(56,37,848,414,stones);
+   case 70:return sheet(-132,-98,264,196,()=>{
+    dot(-35,0,71,sea);
+    outline(circ(-35,0,71),ink,3);outline(circ(35,0,71),ink,3)
+   });
+   case 71:return sheet(81,42,804,402,()=>beads.forEach(([x,y],i)=>dot(x,y,91,i%2?sea:red)));
+   case 72:return sheet(157,16,646,444,cloud);
+   case 73:return sheet(-102,-102,204,204,()=>dot(0,0,75,sea));
+   case 74:case 75:return sheet(211,37,538,414,sun,sky);
+   case 76:return sheet(164,72,626,341,()=>flower(321,248,131),sky);
+   case 78:return sheet(247,58,467,371,()=>poster([[247,58],[714,58],[714,429],[247,429]]),ink);
+   case 79:return sheet(0,0,572,292,()=>checker((i,j)=>[i*143,j*73]),'#ffedb7');
+   case 80:return sheet(181,37,596,390,()=>fish(152));
+   case 81:return sheet(106,48,748,390,()=>bloom(263,242),'#fee7ca');
+   case 82:return sheet(16,15,910,438,()=>bouquet(0,0));
+   case 83:return sheet(0,0,12,12,()=>{g.imageSmoothingEnabled=false;g.drawImage(source,0,0)},sky);
+   case 85:return sheet(209,36,542,422,house,sky);
+   case 86:return sheet(139,174,394,328,parcel);
+   case 87:return sheet(260,24,440,440,rosette);
+   case 88:return sheet(56,44,848,397,trim);
+   case 91:return sheet(87,135,246,246,()=>badge(210));
+   case 92:return sheet(210,6,540,444,bear);
+   case 93:return sheet(74,93,833,398,()=>arch(0));
+   case 94:return sheet(59,50,842,414,()=>ribbon(11));
+   case 95:return sheet(-164,-102,328,204,()=>{
+    outline(circ(0,0,67),sea,16);draw([[-129,0],[129,0]],ink,13)
+   });
+   case 96:return sheet(56,36,846,408,()=>draw(roughWave(),sea,15));
+   default:throw Error('No original artwork for '+id)
+  }
+ }
+ g.save();g.lineJoin='round';g.lineCap='round';box(0,0,960,600,bg);
+ if(id===51){
+  const mug=cup();
   const f=drag(188,294,761,404);
   clip(mug,()=>{trail(f,.75,2.48,red,101);trail(drag(761,404,174,419),2.6,3.66,red,97)});
-  flower(470,220,60,white);
   const j=tabs(['クリップ','解除','クリップ'],[0,3.98,5.05]);
   if(j===1){draw([f(0),f(1) ],red,101);draw([[761,404],[174,419]],red,97)}
   actions.unshift([.75,2.48,f],[2.6,3.66,drag(761,404,174,419)]);
  }else if(id===52||id===53){
   const aperture=circ(475,231,179),jx=id===52?tabs(['選択範囲から作成','無効','有効'],[1.2,3.1,4.5]):tabs(['赤を重ねて見る','マスクだけ見る','反転'],[.55,2.2,4.12]);
-  const art=()=>{box(199,32,562,404,sky);for(let i=0;i<9;i++)dot(220+i*61,408,19+i*5,mint);at(480,237,fox,1.02)};
+  const art=portrait;
   if(id===52){
    if(jx===1||jx===-1)art();else clip(aperture,art);
    if(jx===-1)ants(aperture);
@@ -116,7 +323,7 @@ function paint(g,id,t,gesture,names,source){
   const p=circ(477,241,179);shape(p,warm);
   const d=drag(206,288,739,316);
   if(j===2)clip(p,()=>trail(d,4.15,5.32,red,94));
-  oval(407,218,12,20,ink);oval(547,218,12,20,ink);outline(new Path2D('M442 269Q477 308 512 269'),ink,9);
+  smile();
   if(j===0||j===1){
    const k=j===0?q(.81,1.78):q(2.49,3.36),[x,y]=j===0?d(k):drag(477,255,668,153)(k);
    dot(x-22,y-22,25,white);outline(circ(x-22,y-22,19),red,6);draw([[x-34,y-34],[x-10,y-10]],red,6)
@@ -166,11 +373,7 @@ function paint(g,id,t,gesture,names,source){
   tabs(['同じ画像を参照','参照を解除'],[1.18,3.07]);tap(701,240,4.5)
  }
  else if(id===69){
-  const shapeA=x=>[270+169*Math.cos(tau*x)*(1-.13*Math.sin(tau*x)),246+149*Math.sin(tau*x)];
-  const a=Array.from({length:121},(_,i)=>shapeA(i/120));
-  const jewel=[[570,162],[636,93],[773,93],[859,162],[709,395]];
-  poly(a,sea);oval(234,205,49,34,mint);dot(215,193,12,white);poly(jewel,warm);
-  poly([jewel[0],jewel[2],jewel[3]],'#fed275');poly([jewel[0],[698,163],jewel[4]],red);
+  const {shapeA,a,jewel}=stones();
   tabs(['投げ縄','多角形'],[0,2.42]);
   const route=v=>[shapeA(v)[0]*1.06-16,shapeA(v)[1]*1.07-18];
   if(t<1.96)trail(route,.44,1.95,ink,4);else ants(path(a.map((_,i)=>route(i/120)),true));
@@ -199,7 +402,7 @@ function paint(g,id,t,gesture,names,source){
   }
  }else if(id===71){
   const j=tabs(['つながった部分だけ','同じ色'],[0,2.66],512);
-  const coords=[[217,173],[351,313],[480,173],[617,313],[749,173]];
+  const coords=beads;
   for(const [i,[x,y]]of coords.entries()){
    const selected=(t>=1&&t<2.66&&i===0)||(t>=3.56&&!(i%2));
    dot(x,y,91,i%2?sea:red);
@@ -207,25 +410,24 @@ function paint(g,id,t,gesture,names,source){
   }
   actions.unshift([1,1.16,coords[0]]);tap(217,173,3.56)
  }else if(id===72){
-  const p=new Path2D('M248 384 Q147 319 254 241 Q166 95 331 118 Q410 5 526 116 Q716 57 696 225 Q837 337 657 397 Q474 432 248 384Z');
-  shape(p,sky);outline(p,ink,6);
+  cloud();
   const points=[[254,241],[254,151],[372,156],[374,351],[521,351],[557,158],[642,170],[658,322],[717,313],[784,311]];
   const run=(ps,v)=>{const k=v*(ps.length-1),i=Math.min(ps.length-2,Math.floor(k));return drag(...ps[i],...ps[i+1])(k-i)};
-  const add=v=>run(points,v),erase=v=>[808-73*v,261+115*v];
+  const add=v=>run(points,v),erase=v=>[816-85*v,255+123*v];
   // A rounded hole in the clip represents the erased section of the mask.
   g.save();
   if(t>3.97){
    const v=q(3.97,5.23),[x0,y0]=erase(0),[x1,y1]=erase(v);
    const angle=Math.atan2(y1-y0,x1-x0);
    const outside=rect(0,0,960,450),cut=new Path2D();
-   cut.arc(x0,y0,52,angle+Math.PI/2,angle+3*Math.PI/2);
-   cut.arc(x1,y1,52,angle-Math.PI/2,angle+Math.PI/2);
+   cut.arc(x0,y0,56,angle+Math.PI/2,angle+3*Math.PI/2);
+   cut.arc(x1,y1,56,angle-Math.PI/2,angle+Math.PI/2);
    cut.closePath();outside.addPath(cut);g.clip(outside,'evenodd');
   }
   fade(.52,()=>trail(add,.55,3,blue,95));
   g.restore();
   const j=tabs(['選択を筆で足す','選択を筆で消す'],[0,3.4]);
-  if(t>.5&&t<3||t>3.96&&t<5.23)outline(circ(...(j===0?add(q(.55,3)):erase(q(3.97,5.23))),49),ink,3);
+  if(t>.5&&t<3||t>3.96&&t<5.23)outline(circ(...(j===0?add(q(.55,3)):erase(q(3.97,5.23))),j===0?49:56),ink,3);
   actions.unshift([.55,3,add]);actions.push([3.97,5.23,erase]);
  }else if(id===73){
   const names=['広げる','縮める','ぼかす','境界だけ'];
@@ -241,8 +443,7 @@ function paint(g,id,t,gesture,names,source){
  }else if(id===74||id===75){
   const j=id===74?tabs(['反転','解除','選び直す'],[1.33,2.9,4.23]):tabs(['名前を付けて保存','解除','保存した範囲を使う'],[.68,1.98,3.55]);
   const r=rect(211,37,538,414),p=circ(480,237,147);
-  shape(r,sky);dot(480,237,147,warm);
-  for(let i=0;i<8;i++)at(480,237,()=>draw([[0,-173],[0,-191]],warm,10),1,tau*i/8);
+  sun();
   if(j!==1){
    const inv=id===74&&j>=0;
    if(inv){shape(p,'#24274b60');ants(r)}
@@ -261,19 +462,13 @@ function paint(g,id,t,gesture,names,source){
   const c=[[247,58],[714,58],[714,429],[247,429]],d=[[247,58],[714,153],[714,347],[247,429]];
   const actual=c.map(([x,y],i)=>[x,lerp(y,d[i][1],i===1?q(1.06,2.08):q(3,4.1))]);
   poly([[75,11],[880,172],[880,331],[75,473]],'#dfd6c9');
-  const uv=(x,y)=>[247+467*x,lerp(lerp(58,actual[1][1],x),lerp(429,actual[2][1],x),y)];
-  const fig=(a,col)=>poly(a.map(v=>uv(...v)),col);
-  poly(actual,ink);fig([[.04,.05],[.96,.05],[.96,.95],[.04,.95]],'#f4e9ca');
-  fig(Array.from({length:101},(_,i)=>[.35+.18*Math.cos(i*tau/100),.34+.219*Math.sin(i*tau/100)]),red);
-  fig([[.04,.79],[.25,.56],[.74,.95],[.04,.95]],sea);
-  fig([[.27,.95],[.71,.33],[.96,.59],[.96,.95]],blue);
+  poster(actual);
   actual.forEach(([x,y])=>control(x,y));label('自由変形・四隅',476,534);
   actions.push([1.06,2.08,v=>[714,58+95*v]],[3,4.1,v=>[714,429-82*v]])
  }else if(id===79){
   const v=q(1.56,3.34),z=q(3.75,4.88);
   const pt=(i,j)=>[197+i*143,117+j*73+(j===2&&i===2?58*v:j===1&&i===2?42*z:0)];
-  for(let i=0;i<4;i++)for(let j=0;j<4;j++)
-   poly([pt(i,j),pt(i+1,j),pt(i+1,j+1),pt(i,j+1)],(i+j)%2?warm:'#ffedb7');
+  checker(pt);
   for(let i=0;i<=4;i++){
    draw([0,1,2,3,4].map(j=>pt(i,j)),ink,3);draw([0,1,2,3,4].map(j=>pt(j,i)),ink,3);
    for(let j=0;j<=4;j++)control(...pt(i,j))
@@ -282,27 +477,19 @@ function paint(g,id,t,gesture,names,source){
   actions.push([1.56,3.34,v=>[483,263+58*v]],[3.75,4.88,v=>[483,190+42*v]])
  }else if(id===80){
   const v=q(.63,2.35)-q(3.73,5.21)*.77;
-  const p=new Path2D('M225 233 Q255 72 546 167 Q680 181 733 88 L700 230 L733 378 Q677 282 547 297 Q247 367 225 233 Z');
-  shape(p,sea);clip(p,()=>{for(let x=320;x<566;x+=59)draw([[x,150],[x-16,315]],mint,25)});
-  dot(286,216,12,ink);
-  // Displace just the dorsal contour, preserving the tail and eye.
-  const k=152-90*v;shape('M375 168 Q421 '+(2*k-180)+' 525 169 L525 214 H375Z',sea);
-  outline(circ(450,k,79),ink,3);
-  tabs(['押す','なぞった場所を戻す'],[0,3.03]);actions.unshift([.63,2.35,a=>[450,152-90*a]]);actions.push([3.73,5.21,a=>[450,62+69*a]])
+  const k=152-90*v;at(0,24,()=>fish(k));
+  outline(circ(450,k+24,79),ink,3);
+  tabs(['押す','なぞった場所を戻す'],[0,3.03]);actions.unshift([.63,2.35,a=>[450,176-90*a]]);actions.push([3.73,5.21,a=>[450,86+69*a]])
  }else if(id===81){
   const x=lerp(263,480,q(.69,2.52))+57*q(4.09,4.78);
-  box(106,48,748,390,sky);flower(x,242,145);
+  box(106,48,748,390,'#fee7ca');bloom(x,242);
   if(t>2.21&&t<3.19)draw([[480,21],[480,464]],blue,4);
   const sw=t>3.49&&t<4.88;
   label(sw?'吸着 OFF':t<3.17?'キャンバスの中央':'次の操作だけ吸着を解除',480,517,31,sw?blue:ink);
   actions.push([.69,2.52,a=>[263+217*a,242]],[3.49,3.65,[508,531]],[4.09,4.78,a=>[480+57*a,242]])
  }else if(id===82){
   const a=q(.81,1.4),b=q(3.25,3.88);
-  const x=[140,302,453,801],y=[277,143,324,221];
-  for(let i=0;i<4;i++){
-   const cx=lerp(x[i],140+i*661/3,b),cy=lerp(y[i],277,a);
-   flower(cx,cy,80,[sea,red,ink,mint][i])
-  }
+  bouquet(a,b);
   if(t>=.81&&t<3)draw([[40,277],[917,277]],blue,3);
   if(t>=3.25){for(let i=0;i<3;i++){let p=230+i*661/3;draw([[p,278],[p+40,278]],blue,4);draw([[p,268],[p,288]],blue,4);draw([[p+40,268],[p+40,288]],blue,4)}}
   tabs(['縦の中心をそろえる','横に等間隔'],[.81,3.25]);
@@ -314,12 +501,10 @@ function paint(g,id,t,gesture,names,source){
   const turn=.46*(q(.6,1.5)-q(2.24,2.55)+q(3.78,4.08));
   at(480,240,()=>{stage(-156,-156,312,scene);outline(rect(-156,-156,312,312),blue,4);for(const i of [-1,1])for(const j of [-1,1])control(156*i,156*j)},1,turn);
   tabs(['直前の調整を戻す','調整をやり直す'],[2.24,3.78]);
-  actions.unshift([.6,1.5,v=>[480+234*Math.cos(-.785+.46*v),240+234*Math.sin(-.785+.46*v)]])
+  actions.unshift([.6,1.5,v=>[480+156*Math.SQRT2*Math.cos(-Math.PI/4+.46*v),240+156*Math.SQRT2*Math.sin(-Math.PI/4+.46*v)]])
  }
  else if(id===85){
-  box(209,36,542,422,sky);
-  poly([[269,399],[269,170],[481,56],[691,170],[691,399]],'#fee7b7');
-  poly([[239,182],[481,41],[721,182]],red);box(285,192,392,18,warm);box(418,348,124,51,sea);
+  house();
   const j=tabs(['直線','円・楕円'],[0,2.68]);
   for(const [i,y] of [397,425].entries()){
    if(j===0)draw([[227,y],[736,y]],blue,2);
@@ -332,14 +517,21 @@ function paint(g,id,t,gesture,names,source){
   const vp=[750,101],front=[[185,232],[487,232],[487,444],[185,444]],back=front.map(([x,y])=>[lerp(x,vp[0],.48),lerp(y,101,.48)]);
   draw([[57,101],[894,101]],'#9cb7d7',2);
   for(const p of front.slice(0,3))draw([vp,p],blue,2);
-  control(...vp);label('消失点',750,51,27);shape(path(front,true),warm);outline(path(front,true),ink,7);
+  control(...vp);label('消失点',750,51,27);parcel();
   // Horizon at y=101. The right face is visible only for x < vanishing x.
   for(const [i,k] of [0,1,2].entries()){
    const p=front[k],f=drag(...p,...back[k]),a=.34+i*1.04;
    trail(f,a,a+.74,ink,8);actions.push([a,a+.74,f]);
   }
   for(let k=0;k<2;k++){const end=drag(...back[k],...back[k+1]),a=3.42+.82*k;trail(end,a,a+.61,ink,8);actions.push([a,a+.61,end])}
-  if(t>4.85)fade(q(4.85,5.3),()=>{for(let k=0;k<2;k++){const p=path([back[k],back[k+1],front[k+1],front[k]],true);shape(p,k===0?'#ffdd86':red);outline(p,ink,8)}});
+  if(t>4.85)fade(q(4.85,5.3),()=>{
+   for(let k=0;k<2;k++){
+    const p=path([back[k],back[k+1],front[k+1],front[k]],true);
+    shape(p,k===0?'#ffdd86':red);
+    if(!k)poly([[301,232],[371,232],[lerp(371,750,.48),back[0][1]],[lerp(301,750,.48),back[0][1]]],'#fff0c9');
+    outline(p,ink,8)
+   }
+  });
   label('一点透視',480,534)
  }else if(id===87){
   const center=[480,244],j=tabs(['放射 × 6','万華鏡 × 6'],[0,3]);
@@ -351,22 +543,23 @@ function paint(g,id,t,gesture,names,source){
    if(j===1)for(let sign of [-1,1]){g.save();g.scale(sign,1);trail(h,3.45,4.91,red,11);g.restore()}
   },1,i*tau/6);
   const shifted=f=>v=>[480+f(v)[0],244+f(v)[1]];
-  dot(...center,21,warm);actions.unshift([.34,2.05,shifted(f)]);actions.push([3.45,4.91,shifted(h)])
+  rosette();actions.unshift([.34,2.05,shifted(f)]);actions.push([3.45,4.91,shifted(h)])
  }else if(id===88){
-  for(const y of [110,375])draw([[110,y],[850,y]],'#96afe2',3);
+  trim();
+  for(const y of [110,375])draw([[140,y],[820,y]],'#96afe2',3);
   const top=drag(166,110,796,110),bottom=drag(166,375,796,375);
   const wave=v=>[166+630*v,247+53*Math.sin(6*Math.PI*v)];
   trail(top,.21,1.12,ink,14);trail(wave,2.27,3.8,red,15);trail(bottom,4.32,5.39,ink,14);
   actions.push([.21,1.12,top],[1.66,1.88,[480,517]],[2.27,3.8,wave],[4.32,5.39,bottom]);
   label(t<1.32||t>3.8?'直線定規':'次の一筆だけ吸着を解除',480,514,32,t>=1.66&&t<3.81?red:ink)
  }else if(id===91){
-  const badge=x=>at(x,258,()=>{dot(0,0,99,ink);poly([[0,-77],[22,-27],[76,-22],[33,14],[47,69],[0,39],[-47,69],[-33,14],[-76,-22],[-22,-27]],warm)});
   badge(210);tabs(['選んだ図形を登録','配置をプレビュー','配置を確定'],[.59,1.82,3.24]);
   if(t>.59&&t<1.82)ants(rect(105,153,210,210),blue);
   if(t>=1.82){fade(t<3.24?.55:1,()=>badge(480));if(t<3.24)ants(rect(375,153,210,210),blue)}
   if(t>=4){fade(t<4.94?.55:1,()=>badge(750));if(t<4.94)ants(rect(645,153,210,210),blue)}
   tap(480,522,4);tap(760,522,4.94)
  }else if(id===92){
+  bear();
   const rough=v=>{const a=v*tau,k=1+.048*Math.sin(5*a)+.039*Math.cos(8*a)+.02*Math.sin(17*a);return [480+206*k*Math.cos(a),238+160*k*Math.sin(a)]};
   const j=tabs(['直前の線を補正','この形を適用','手描き線に戻す'],[2.08,3.33,4.76]);
   if(j===-1||j===2)trail(rough,.22,1.74,ink,14);
@@ -374,16 +567,13 @@ function paint(g,id,t,gesture,names,source){
   actions.unshift([.22,1.74,rough])
  }else if(id===93){
   const x=480,y=211,dh=195*(q(1,2.6)-.73*q(3.15,4.64));
-  const p=new Path2D();p.moveTo(119,364);p.bezierCurveTo(186,366,x-192,y+dh,x,y);p.bezierCurveTo(x+192,y-dh,714,373,861,369);
-  outline(p,sea,18);draw([[x-192,y+dh],[x+192,y-dh]],blue,4);
+  arch(dh);draw([[x-192,y+dh],[x+192,y-dh]],blue,4);
   for(const a of [[119,364],[x-192,y+dh],[x,y],[x+192,y-dh],[861,369]])control(...a);
   actions.push([1,2.6,v=>[x-192,y+195*v]],[3.15,4.64,v=>[x+192,y-195+142.35*v]]);
   label('曲線ハンドル',480,527)
  }else if(id===94){
   const k=11+80*q(1.52,3.3)-38*q(3.98,5.15);
-  const pts=Array.from({length:121},(_,i)=>i/120);
-  const edge=(v,s)=>[107+746*v,257+74*Math.cos(v*tau)+s*(11+(k-11)*(1-Math.abs(v*2-1)))];
-  poly([...pts.map(x=>edge(x,1)),...pts.slice().reverse().map(x=>edge(x,-1))],sea);
+  const edge=ribbon(k);
   control(...edge(0,0));control(...edge(1,0));tap(480,183,.47);
   if(t>.47){draw([[480,183-k],[480,183+k]],blue,4);control(480,183);control(480,183+k)}
   actions.push([1.52,3.3,v=>[480,194+80*v]],[3.98,5.15,v=>[480,274-38*v]]);
@@ -400,12 +590,9 @@ function paint(g,id,t,gesture,names,source){
    label(mode,x,419,31,a?ink:muted);tap(x,255,begin)
   }
  }else if(id===96){
-  const pts=[[107,348],[261,109],[460,359],[681,139],[852,304]];
+  const pts=wavePoints;
   const j=tabs(['点を減らす','曲線をなめらかにする'],[1.54,3.48]);
-  const many=[pts[0]];
-  for(let i=1;i<pts.length;i++)for(let d=1;d<=6;d++){
-   const [x,y]=drag(...pts[i-1],...pts[i])(d/6);many.push([x,y+(d===6?0:Math.cos(d*3.14)*7)])
-  }
+  const many=roughWave();
   const p=new Path2D();p.moveTo(...pts[0]);p.bezierCurveTo(132,308,203,109,...pts[1]);p.bezierCurveTo(336,109,380,359,...pts[2]);p.bezierCurveTo(542,359,619,139,...pts[3]);p.bezierCurveTo(740,139,823,269,...pts[4]);
   outline(j===1?p:path(j===0?pts:many),sea,15);
   for(let v of j===-1?many:pts)control(...v)

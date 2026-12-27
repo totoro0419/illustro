@@ -108,9 +108,21 @@ function tanuki(){
   return {poster,face,leaf,drape:new Path2D(drape)};
 }
 
+// Share the source geometry and layer assets between the unadorned
+// canvas and the subsequent demonstration. Never paint the guide into the work.
+function page(w,h,bg){
+  const canvas=document.createElement('canvas');
+  canvas.width=w;canvas.height=h;
+  rect(canvas.getContext('2d'),0,0,w,h,bg);
+  return canvas;
+}
+export function artwork(id,paint){
+  return paint.art();
+}
+
 function pick(compact){
   const {poster,leaf,face}=tanuki();
-  return (g,t,gesture)=>{
+  const paint=(g,t,gesture)=>{
     const first=t<3.8,u=t-(first?0:3.8),repeat=!first&&!compact;
     const names=first?['葉っぱ','顔','背景']:['顔','背景'];
     const up=compact?1.1:1,selectAt=first?406:350;
@@ -145,11 +157,13 @@ function pick(compact){
       [1.53,1.76,[663,226]],[2.17,2.44,[734,selectAt]]
     ]);
   };
+  paint.art=()=>poster;
+  return paint;
 }
 
 function stroke(){
   const {poster,drape}=tanuki();
-  const line=new Path2D('M655 138 C730 88 815 188 905 138');
+  // Preserve the scarf's exact curve in the stroke preview too.
   const actions=[
     [.49,.75,[661,212]],
     [1.22,1.7,u=>[650+32*u,450]],
@@ -160,7 +174,7 @@ function stroke(){
     [6.11,6.35,[692,385]],
     [6.95,7.23,[780,457]],
   ];
-  return (g,t,gesture)=>{
+  const paint=(g,t,gesture)=>{
     const picker=t>=.75&&t<3.19,more=t>=6.35,chosen=t>=2.14;
     const color=chosen?'#f9ca44':white,alpha=1-.5*ease(t,3.72,.96);
     rect(g,0,0,960,600,paper);
@@ -183,7 +197,7 @@ function stroke(){
     }
     text(g,'この一筆',780,76,29);
     rect(g,634,103,292,70,'#dce2eb',12);
-    g.save();g.globalAlpha=alpha;g.strokeStyle=color;g.lineWidth=17;g.lineCap='round';g.stroke(line);g.restore();
+    g.save();g.globalAlpha=alpha;g.strokeStyle=color;g.lineWidth=17;g.lineCap='round';g.translate(501,-231);g.stroke(drape);g.restore();
     dot(g,661,212,25,'#bcc2cf');dot(g,661,212,22,color);
     if(picker){
       const hue=ease(t,1.22,.48);
@@ -214,29 +228,39 @@ function stroke(){
     }
     gesture(t,actions);
   };
+  paint.art=()=>{
+    poster.trace=u=>[(152+254*u)/600,(354+118*u*(1-u))/600];
+    return poster;
+  };
+  return paint;
 }
 
 // A gesture selects a known set of petals. No pixel reads or region detection.
 function petals(){
-  const petal=new Path2D('M0 -47C-171 -139 -96 -257 0 -257C96 -257 171 -139 0 -47Z');
+  // Adjacent petals share a radial edge, so the final petal cannot
+  // paint over the first. Their inner ends sit behind the flower's face.
+  const petal=new Path2D('M-31 -53.69L-74 -128.172C-108 -192 -67 -257 0 -257C67 -257 108 -192 74 -128.172L31 -53.69Z');
   const smile=new Path2D('M-10 12q10 12 20 0');
+  function bloom(g,x,y,scale,colored){
+    g.save();g.translate(x,y);g.scale(scale,scale);g.lineWidth=10;g.strokeStyle=ink;g.lineJoin='round';
+    for(let j=0;j<6;j++){
+      g.fillStyle=colored.includes(j)?'#ff695e':white;
+      g.fill(petal);g.stroke(petal);g.rotate(Math.PI/3);
+    }
+    dot(g,0,0,68,ink);dot(g,0,0,58,'#ffbe4d');
+    dot(g,-20,-9,6,ink,10);dot(g,20,-9,6,ink,10);
+    g.lineWidth=5;g.lineCap='round';g.stroke(smile);g.restore();
+  }
   const cross=u=>[392+176*u,243];
   const loop=u=>[800+130*Math.sin(2*Math.PI*u),292-137*Math.cos(2*Math.PI*u)];
   const actions=[[.68,.93,[160,214]],[2.38,3.54,cross],[4.33,5.77,loop]];
   const regions=[[0],[5,0,1],[0,1,2,3,4,5]];
-  return (g,t,gesture)=>{
+  const paint=(g,t,gesture)=>{
     rect(g,0,0,960,600,paper);
     for(let i=0;i<3;i++){
       const left=320*i,x=left+160,[down,up,at]=actions[i];
       rect(g,left+7,66,306,463,white,28);
-      g.save();g.translate(x,292);g.scale(.5,.5);g.lineWidth=10;g.strokeStyle=ink;g.lineJoin='round';
-      for(let j=0;j<6;j++){
-        g.fillStyle=t>=up&&regions[i].includes(j)?'#ff695e':white;
-        g.fill(petal);g.stroke(petal);g.rotate(Math.PI/3);
-      }
-      dot(g,0,0,68,ink);dot(g,0,0,58,'#ffbe4d');
-      dot(g,-20,-9,6,ink,10);dot(g,20,-9,6,ink,10);
-      g.lineWidth=5;g.lineCap='round';g.stroke(smile);g.restore();
+      bloom(g,x,292,.5,t>=up?regions[i]:[]);
       if(i>0&&t>=down&&t<up){
         const u=ease(t,down,up-down);
         g.lineWidth=4;g.strokeStyle=i===1?'#f7b535':'#ff4081';g.beginPath();
@@ -249,6 +273,12 @@ function petals(){
     }
     gesture(t,actions);
   };
+  paint.art=()=>{
+    const c=page(600,600,white);
+    bloom(c.getContext('2d'),300,300,1,[]);
+    return c;
+  };
+  return paint;
 }
 
 // Premixed with the editor's encoded-space blend modes at authoring time.
@@ -267,7 +297,7 @@ function compare(){
     rect(g,24,220,184,238,colors[1]);
     g.fillStyle=colors[2];g.fill(triangle);
   }
-  return (g,t)=>{
+  const paint=(g,t)=>{
     rect(g,0,0,960,600,'#faf8f3');
     dot(g,366,56,15,'#ffad4a');text(g,'不透明度 72%',505,56);
     for(let i=0;i<3;i++){
@@ -282,6 +312,12 @@ function compare(){
       label(g,['乗算','加算（発光）','オーバーレイ'][i],x,534,u>0?accent:ink);
     }
   };
+  paint.art=()=>{
+    const c=page(600,720,'#faf8f3'),g=c.getContext('2d');
+    g.scale(1.5,1.5);shapes(g,base);
+    return c;
+  };
+  return paint;
 }
 
 // Distinct, static artwork only. Vite resolves the selected URLs relative to
@@ -298,7 +334,7 @@ async function load(names,width=600){
 async function order(){
   const [star,blurFirst,edgeFirst,soft,half]=await load(['star','blur-first','edge-first','soft','half']);
   const bg='#29244d';
-  return (g,t)=>{
+  const paint=(g,t)=>{
     rect(g,0,0,960,600,bg);
     if(t<6.35){
       for(let n=0;n<2;n++){
@@ -322,16 +358,20 @@ async function order(){
       if(n===1)rect(g,281,54,2,491,white);
     }
   };
+  paint.art=()=>{
+    const c=page(600,600,bg);c.getContext('2d').drawImage(star,0,0);return c;
+  };
+  return paint;
 }
 
 async function focus(){
-  const [flowers,boat,beacon,iris]=await load(['flowers','boat','beacon','iris'],960);
+  const [sea,flowers,boat,beacon,iris]=await load(['sea','flowers','boat','beacon','iris'],960);
   const change=(from,to)=>u=>[673+2.4*(from+(to-from)*u),93];
   const actions=[
     [1.23,2.48,change(84,60)],[3.4,4.85,change(60,18)],[5.72,6.9,change(18,60)],
     [7.4,7.65,[857,72]],
   ];
-  return (g,t,gesture)=>{
+  const paint=(g,t,gesture)=>{
     const v=84-24*ease(t,1.23,1.25)-42*ease(t,3.4,1.45)+42*ease(t,5.72,1.18);
     if(t>=7.65)g.drawImage(iris,0,0);
     else{
@@ -340,6 +380,9 @@ async function focus(){
         g.save();g.globalAlpha=v>60?(v-60)/24:(60-v)/42;
         g.drawImage(v>60?flowers:beacon,0,0);g.restore();
       }
+    }
+    if(t<.55){
+      g.save();g.globalAlpha=1-ease(t,0,.55);g.drawImage(sea,0,0);g.restore();
     }
     const x=265+287*ease(v,18,42)-285*ease(v,60,24),y=6*v;
     g.beginPath();
@@ -359,6 +402,10 @@ async function focus(){
     }
     gesture(t,actions);
   };
+  paint.art=()=>{
+    const c=page(960,600,paper);c.getContext('2d').drawImage(sea,0,0);return c;
+  };
+  return paint;
 }
 
 export async function prepare(id,compact){

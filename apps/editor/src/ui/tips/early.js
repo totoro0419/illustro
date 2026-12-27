@@ -1,13 +1,8 @@
-// Visual explanations after the editor captures. Geometry is illustrative, not pixel benchmarks.
-export function prepare(id){
- const textures=[];
- return (g,t,gesture)=>{
-  g.save()
-  const ink='#242444',sky='#92dbe3',blue='#515bd9',teal='#209b9a',gold='#ffbb43',red='#ef7458',cream='#fff4d6',pale='#e4e6f5',white='#fff',pink='#ff2d8c',tau=2*Math.PI
-  const mix=(a,b,u)=>a+(b-a)*u
-  const ramp=(start,d)=>Math.max(0,Math.min(1,(t-start)/d))
-  const ease=u=>u*u*(3-2*u)
-  const phase=(a,d)=>ease(ramp(a,d))
+// Geometry shared by the editor paper and the interactive diagrams.
+const ink='#242444',sky='#92dbe3',blue='#515bd9',teal='#209b9a',gold='#ffbb43',red='#ef7458',cream='#fff4d6',pale='#e4e6f5',white='#fff',pink='#ff2d8c',tau=2*Math.PI
+const mix=(a,b,u)=>a+(b-a)*u
+
+function pens(g){
   const xform=(x,y,s,f,r=0)=>{g.save();g.translate(x,y);g.rotate(r);g.scale(s,s);f();g.restore()}
   const alpha=(a,f)=>{g.save();g.globalAlpha*=a;f();g.restore()}
   const shade=(c,w=0)=>{if(w){g.strokeStyle=c;g.lineWidth=w;g.stroke()}else{g.fillStyle=c;g.fill()}}
@@ -15,32 +10,13 @@ export function prepare(id){
   const circle=(x,y,r,c,s=0,b=r)=>{g.beginPath();g.ellipse(x,y,r,b,0,0,tau);shade(c,s)}
   const line=(x,y,X,Y,c,w)=>{g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);shade(c,w)}
   const path=(d,c,w=0)=>{let p=new Path2D(d);if(w){g.lineWidth=w;g.strokeStyle=c;g.stroke(p)}else{g.fillStyle=c;g.fill(p)}}
-  const dash=(f,c=[10,10])=>{g.save();g.setLineDash(c);g.lineDashOffset=-t*19;f();g.restore()}
-  const text=(s,x,y,size=30,c=ink)=>{g.fillStyle=c;g.font='700 '+size+'px "Noto Sans CJK JP",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y)}
-  const tag=(s,x,y,on=true,size=27)=>{let w=Array.from(s).reduce((w,ch)=>w+size*(ch.charCodeAt(0)>255?1:.61),50);box(x-w/2,y-28,w,56,on?ink:pale,28);text(s,x,y,size,on?white:ink)}
   const clip=(f,fn)=>{g.save();g.beginPath();f();g.clip();fn();g.restore()}
-  const actions=[]
-  const click=(a,x,y)=>{actions.push([a,a+.2,[x,y]]);return t>a+.09}
-  const drag=(a,d,p)=>{actions.push([a,a+d,p]);return phase(a,d)}
   const seg=(x,y,X,Y)=>u=>[mix(x,X,u),mix(y,Y,u)]
   const sweep=(p,v,c,width,n=210)=>{
     if(!v)return
     g.fillStyle=c
     for(let i=0;i<=n*v;i++){let u=i/n;let a=p(u),r=typeof width==='function'?width(u):width;g.beginPath();g.arc(...a,Math.max(.2,r/2),0,tau);g.fill()}
   }
-  // Cache static stroke textures and reveal them with one clip.
-  const swatch=(key,x,y,w,h,render)=>{
-    if(!textures[key]){
-      const tile=textures[key]=document.createElement('canvas')
-      tile.width=w;tile.height=h
-      const out=g;g=tile.getContext('2d');g.translate(-x,-y)
-      render();g=out
-    }
-    g.drawImage(textures[key],x,y)
-  }
-  const knob=(x,y,len,u,c=blue)=>{line(x,y,x+len,y,pale,10);line(x,y,x+len*u,y,c,10);circle(x+len*u,y,16,c);circle(x+len*u,y,8,white)}
-  const slider=(x,y,len,a,d,v0=0,v1=1)=>{let u=mix(v0,v1,drag(a,d,seg(x+len*v0,y,x+len*v1,y)));knob(x,y,len,u);return u}
-  const aside=(label,y,a,v0=.1,v1=.8)=>{text(label,763,y-55);return slider(637,y,252,a,.94,v0,v1)}
   const star=(x,y,r,c,n=5)=>{g.beginPath();for(let i=0;i<n*2;i++){let a=i*Math.PI/n,rr=i%2?r*.51:r;g.lineTo(x+rr*Math.sin(a),y-rr*Math.cos(a))}g.closePath();shade(c)}
   const leaf=(x,y,r,c,a)=>xform(x,y,r,()=>path('M-1 0Q-.2 -1 1 0Q.2 1 -1 0',c),a)
   const head=(x,y,s,c=gold,ears=c,nose=ink)=>xform(x,y,s,()=>{
@@ -51,9 +27,330 @@ export function prepare(id){
     circle(0,37,50,cream,0,36);circle(0,24,14,nose,0,10);path('M0 27V40Q-9 51 -18 42M0 40Q9 51 18 42',ink,4)
   })
   const gradient=(x,y,X,Y,colors)=>{let gr=g.createLinearGradient(x,y,X,Y);colors.forEach((c,i)=>gr.addColorStop(i/(colors.length-1),c));return gr}
-  const grid=(x,y,w,h,s=24)=>{box(x,y,w,h,white);for(let j=0;j<h/s;j++)for(let i=j%2;i<w/s;i+=2)box(x+i*s,y+j*s,Math.min(s,w-i*s),Math.min(s,h-j*s),'#e3e5ed')}
   const wave=(x,y,w,h)=>u=>[x+w*u,y-h*Math.sin(tau*u)]
   const arch=(x,y,w,h)=>u=>[x+w*u,y-h*Math.sin(Math.PI*u)]
+
+  const vessel=(filled=false)=>{
+    box(64,375,526,144,sky)
+    path('M115 369H483L401 471H195Z',ink)
+    line(294,101,294,370,ink,9)
+    path('M281 126L281 347H102Z',filled?red:white);path('M281 126L281 347H102Z',ink,7)
+    path('M309 126V347H479Z',gold);path('M309 126V347H479Z',ink,7)
+  }
+  const sunset=colors=>{
+    clip(()=>g.roundRect(73,82,335,360,22),()=>{
+      colors.forEach((c,i)=>box(73,82+60*i,335,61,c))
+      circle(338,257,43,cream)
+      box(73,322,335,30,sky)
+      for(let i=0;i<5;i++)line(309+i*5,337+17*i,372-i*6,337+17*i,white,5)
+    })
+  }
+  const orchard=(color,outline=false)=>{
+    circle(0,22,147,outline?ink:color,outline?10:0)
+    if(outline){
+      path('M-16 -124Q-8 -160 21 -178',ink,10);leaf(53,-150,56,ink,.28)
+      circle(-46,18,9,ink);circle(46,18,9,ink);path('M-19 48Q0 74 19 48',ink,7)
+    }
+  }
+  const hut=(c=null)=>{
+    const h='M119 277L282 135L445 277V454H119Z'
+    if(c)path(h,c)
+    else{path(h,ink,11);box(251,344,60,110,ink,4,9);circle(282,245,29,ink,8)}
+  }
+  const sails=old=>{
+    const sail='M270 134L90 384H270Z'
+    path(sail,old?gold:cream);path(sail,ink,8)
+    path('M301 180L447 384H301Z',teal);path('M301 180L447 384H301Z',ink,8)
+    path('M77 419H482L404 502H157Z',blue);path('M77 419H482L404 502H157Z',ink,8)
+  }
+  const wheel=(show=false,holes=false)=>{
+    const cols=[red,gold,teal,sky,blue,'#b488ce']
+    cols.forEach((c,n)=>{
+      g.beginPath();g.arc(290,301,199,n*Math.PI/3,(n+1)*Math.PI/3);g.arc(290,301,74,(n+1)*Math.PI/3,n*Math.PI/3,true);g.closePath()
+      shade(show?(holes?cream:c):white);shade(ink,8)
+    })
+    circle(290,301,74,holes?pink:white);circle(290,301,74,ink,8)
+  }
+  const night=c=>{
+    let seed=439
+    const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+    clip(()=>g.roundRect(75,93,425,415,20),()=>{
+      box(75,93,425,415,ink)
+      for(let i=0;i<20;i++)circle(78+rnd()*420,95+rnd()*261,1+rnd()*3,white)
+      circle(347,252,102,c)
+      path('M75 383L173 207L366 482L486 252L540 407V510H75Z',blue)
+      path('M75 454L283 320L482 446L548 303V515H75Z',teal)
+      star(157,163,35,c)
+    })
+  }
+  const ghostFriends=(smile=0)=>{
+    for(let i=0;i<3;i++){
+      const x=236+i*224
+      box(x-94,246,188,267,[teal,red,gold][i],88)
+      for(let j of [-1,1])circle(x+31*j,336,11,ink)
+      const p=u=>[x-43+86*u,381+20*Math.sin(Math.PI*u)]
+      if(i<2||smile)sweep(p,i===2?smile:1,ink,12)
+    }
+  }
+  const roughFruit=()=>{
+    path('M396 300v3M517 300v3M436 332Q461 355 486 332','#8c88a5',11)
+    circle(460,305,166,'#9996af',5)
+    leaf(515,129,78,teal,-.51)
+  }
+  const petals=(spread=1)=>{
+    for(let i=0;i<5;i++){
+      const angle=i*tau/5
+      const c='hsl('+(180+(i-2)*63*spread)+',65%,'+(38+i*7)+'%)'
+      xform(738,223,1,()=>circle(0,-69,47,c,0,64),angle)
+    }
+    circle(738,223,36,ink);circle(738,223,28,cream)
+  }
+  const swatches=(l,r)=>{
+    for(let j=0;j<9;j++)for(let i=0;i<9;i++)box(75+47*i,86+47*j,45,45,i<5?l:r,3)
+  }
+  const crease=(x,y,r,w,gap)=>{
+    g.beginPath();g.arc(x,y,r,gap,tau-gap);shade(ink,w)
+  }
+  const sleepy=()=>{
+    crease(0,0,150,8,.1)
+    path('M-93 0H-40M40 0H93M-34 64Q0 98 34 64',ink,8)
+  }
+  const leaves=(count,scatter,progress)=>{
+    let seed=439
+    const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+    const p=arch(89,440,767,99)
+    for(let i=0;i<=count*progress;i++){
+      let [x,y]=p(i/count)
+      leaf(x,y+scatter*(rnd()-.5)*226,27+13*rnd(),[teal,'#8ba942','#22717c'][i%3],rnd()*3-1.5)
+    }
+  }
+  return {xform,alpha,shade,box,circle,line,path,clip,seg,sweep,star,leaf,head,gradient,wave,arch,
+    vessel,sunset,orchard,hut,sails,wheel,night,ghostFriends,roughFruit,swatches,crease,sleepy,leaves,petals}
+}
+const sunsetPalette=['#4353a5','#b27eaf','#ffae71','#ffcf79',sky,teal]
+const brushWidth=u=>6+52*Math.sin(Math.PI*u)**2
+const jiggle=u=>13*Math.sin(133*u)+6*Math.cos(210*u)
+
+// The paper is an independent, text-free drawing. Coordinates here are
+// local to each subject; no part of a guide frame is copied or cropped.
+export function artwork(id){
+  const canvas=document.createElement('canvas')
+  const g=canvas.getContext('2d')
+  const {xform,alpha,box,circle,line,seg,sweep,leaf,head,wave,
+    vessel,sunset,orchard,hut,sails,wheel,night,ghostFriends,roughFruit,swatches,crease,sleepy,leaves,petals}=pens(g)
+  function sheet(x,y,w,h){
+    const scale=760/Math.max(w,h)
+    canvas.width=Math.ceil(w*scale);canvas.height=Math.ceil(h*scale)
+    g.scale(scale,scale);g.translate(-x,-y)
+    g.lineJoin=g.lineCap='round'
+    box(x,y,w,h,white)
+  }
+  function trace(p,width,color,x,y,w,h){
+    sheet(x,y,w,h)
+    sweep(p,1,color,width,370)
+    // Provide the same centerline to the introductory pen animation.
+    canvas.radius=u=>(typeof width==='function'?width(u):width)/(2*w)
+    canvas.trace=u=>{
+      const [px,py]=p(u)
+      return [(px-x)/w,(py-y)/h]
+    }
+  }
+  switch(id){
+    case 4:
+      trace(wave(100,219,410,72),brushWidth,teal,62,70,486,298)
+      break
+    case 5:
+      trace(seg(155,444,366,362),15,ink,125,318,271,170)
+      break
+    case 7:
+      sheet(72,65,815,346)
+      for(let j=0;j<5;j++)box(117+145*j,151,145,174,ink,8,7)
+      break
+    case 8:
+      sheet(26,55,602,500)
+      vessel()
+      break
+    case 9:
+      sheet(46,55,389,414)
+      sunset(sunsetPalette)
+      break
+    case 10:
+      sheet(0,0,348,300)
+      head(174,155,1,red,red)
+      break
+    case 11:
+      sheet(238,-17,654,238)
+      sweep(wave(292,102,550,41),1,ink,u=>2+37*Math.sin(Math.PI*u)**.85,420)
+      break
+    case 13:
+      sheet(248,42,424,485)
+      roughFruit()
+      break
+    case 14:
+      sheet(0,0,302,356)
+      box(36,36,230,284,teal,15)
+      break
+    case 15:{
+      sheet(68,120,382,382)
+      alpha(.4,()=>{
+        g.beginPath()
+        for(let j=0;j<=140;j++)g.lineTo(259-115*Math.cos(3*Math.PI*j/140),209+206*j/140)
+        g.strokeStyle=blue;g.lineWidth=108;g.stroke()
+      })
+      break}
+    case 16:
+      sheet(34,27,835,300)
+      sweep(u=>[84+735*u,177-63*Math.sin(tau*u)+jiggle(u)],1,ink,8,680)
+      break
+    case 17:
+      sheet(450,113,506,234)
+      sweep(seg(497,230,866,230),1,ink,u=>10+90*u)
+      break
+    case 18:
+      sheet(14,161,603,330)
+      sweep(wave(83,326,465,88),1,ink,54)
+      break
+    case 19:
+      sheet(42,48,561,282)
+      sweep(wave(100,189,445,71),1,ink,32)
+      break
+    case 20:
+      sheet(6,186,933,400)
+      leaves(22,.8,1)
+      break
+    case 21:
+      sheet(0,0,394,303)
+      box(31,31,332,241,blue,24)
+      break
+    case 22:
+      sheet(62,139,828,332)
+      sweep(wave(115,305,722,58),1,ink,17,400)
+      break
+    case 23:
+      sheet(54,40,388,384)
+      head(248,260,1.12);leaf(278,127,73,teal,-.36)
+      break
+    case 24:
+      sheet(85,54,778,266)
+      sweep(u=>[159+630*u,187-46*Math.sin(tau*u)+12*Math.sin(125*u)],1,ink,u=>11+12*Math.sin(u*8)**2,540)
+      break
+    case 25:
+      sheet(51,94,364,200)
+      sweep(wave(97,194,272,40),1,ink,35)
+      break
+    case 27:
+      sheet(48,192,866,296)
+      sweep(wave(111,340,740,55),1,teal,47)
+      break
+    case 28:
+      sheet(198,44,532,532)
+      circle(464,310,216,cream);circle(464,310,216,'#eacb93',4)
+      break
+    case 29:
+      sheet(0,0,350,310)
+      head(175,161,1,'#8D6E62')
+      break
+    case 31:
+      sheet(89,105,442,378)
+      circle(257,294,130,gold);circle(363,294,130,blue)
+      break
+    case 32:
+      sheet(98,200,724,360)
+      ghostFriends()
+      break
+    case 33:
+      sheet(40,51,491,491)
+      swatches('#2c7fad','#ffbd4e')
+      break
+    case 35:
+      sheet(458,62,454,454)
+      circle(685,289,180,cream);circle(685,294,138,'#df6f4a')
+      break
+    case 36:
+      sheet(575,55,326,326)
+      petals()
+      break
+    case 37:
+      sheet(37,55,501,491)
+      night('#07e0ff')
+      break
+    case 39:
+      sheet(82,85,426,426)
+      crease(295,298,161,12,.09)
+      break
+    case 40:
+      sheet(0,0,436,436)
+      circle(218,218,157,red);circle(218,218,177,ink,20)
+      break
+    case 41:
+      sheet(65,78,434,433)
+      hut()
+      break
+    case 42:
+      sheet(42,105,871,400)
+      for(let i=0;i<12;i++)box(83+i*66,212-51*Math.sin(tau*i/11),63,186,ink,31,7)
+      break
+    case 43:
+      sheet(-194,-194,388,388)
+      sleepy()
+      break
+    case 44:
+      sheet(52,64,472,472)
+      circle(288,300,185,ink,10)
+      break
+    case 45:
+      sheet(44,55,492,492)
+      wheel()
+      break
+    case 46:
+      sheet(28,85,503,466)
+      sails(true)
+      break
+    case 48:
+      sheet(85,106,788,364)
+      for(let i=0;i<3;i++)circle(239+240*i,288,111,ink,8)
+      break
+    case 49:
+      sheet(-195,-206,390,412)
+      orchard(gold);orchard(gold,true)
+      break
+    default:throw new Error('Unknown paper '+id)
+  }
+  return canvas
+}
+
+// Visual explanations after the editor captures. Geometry is illustrative, not pixel benchmarks.
+export function prepare(id){
+ const textures=[]
+ let context,tools
+ return (g,t,gesture)=>{
+  if(g!==context){context=g;tools=pens(g)}
+  g.save()
+  const {xform,alpha,shade,box,circle,line,path,clip,seg,sweep,star,leaf,head,gradient,wave,arch,
+    vessel,sunset,orchard,hut,sails,wheel,night,ghostFriends,roughFruit,swatches,crease,sleepy,leaves,petals}=tools
+  const ramp=(start,d)=>Math.max(0,Math.min(1,(t-start)/d))
+  const ease=u=>u*u*(3-2*u)
+  const phase=(a,d)=>ease(ramp(a,d))
+  const dash=(f,c=[10,10])=>{g.save();g.setLineDash(c);g.lineDashOffset=-t*19;f();g.restore()}
+  const text=(s,x,y,size=30,c=ink)=>{g.fillStyle=c;g.font='700 '+size+'px "Noto Sans CJK JP",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y)}
+  const tag=(s,x,y,on=true,size=27)=>{let w=Array.from(s).reduce((w,ch)=>w+size*(ch.charCodeAt(0)>255?1:.61),50);box(x-w/2,y-28,w,56,on?ink:pale,28);text(s,x,y,size,on?white:ink)}
+  const actions=[]
+  const click=(a,x,y)=>{actions.push([a,a+.2,[x,y]]);return t>a+.09}
+  const drag=(a,d,p)=>{actions.push([a,a+d,p]);return phase(a,d)}
+  // Cache static stroke textures and reveal them with one clip.
+  const swatch=(key,x,y,w,h,render)=>{
+    if(!textures[key]){
+      const tile=textures[key]=document.createElement('canvas')
+      tile.width=w;tile.height=h
+      const ctx=tile.getContext('2d');ctx.translate(-x,-y)
+      render(pens(ctx))
+    }
+    g.drawImage(textures[key],x,y)
+  }
+  const knob=(x,y,len,u,c=blue)=>{line(x,y,x+len,y,pale,10);line(x,y,x+len*u,y,c,10);circle(x+len*u,y,16,c);circle(x+len*u,y,8,white)}
+  const slider=(x,y,len,a,d,v0=0,v1=1)=>{let u=mix(v0,v1,drag(a,d,seg(x+len*v0,y,x+len*v1,y)));knob(x,y,len,u);return u}
+  const aside=(label,y,a,v0=.1,v1=.8)=>{text(label,763,y-55);return slider(637,y,252,a,.94,v0,v1)}
+  const grid=(x,y,w,h,s=24)=>{box(x,y,w,h,white);for(let j=0;j<h/s;j++)for(let i=j%2;i<w/s;i+=2)box(x+i*s,y+j*s,Math.min(s,w-i*s),Math.min(s,h-j*s),'#e3e5ed')}
   g.lineJoin=g.lineCap='round'
   box(0,0,960,600,'#f7f7f5')
   let seed=439
@@ -62,7 +359,7 @@ export function prepare(id){
   case 4:{
     const v=click(1.4,722,254)
     tag('この筆を取り出す',722,254,v)
-    const w=u=>6+52*Math.sin(Math.PI*u)**2
+    const w=brushWidth
     sweep(wave(100,219,410,72),1,teal,w)
     sweep(wave(593,375,260,41),1,v?teal:ink,v?u=>w(u)*.75:8)
     const p=wave(100,433,410,72)
@@ -78,35 +375,28 @@ export function prepare(id){
     if(f>0)line(406,346,...p(f),teal,15)
     break}
   case 7:{
+    const sweepPath=u=>[480-319*Math.cos(tau*u),239-159*Math.sin(tau*u)]
+    const u=drag(.12,.96,sweepPath)
     const selected=click(1.45,480,483);const end=click(3.35,726,483)
     const i=end?2:selected?1:0
-    for(let j=0;j<5;j++){box(117+145*j,151,145,174,(i===0?j===0:i===1?j===0||j===4:j>=1&&j<=3)?gold:white);box(117+145*j,151,145,174,ink,8,7)}
-    dash(()=>{g.beginPath();g.ellipse(480,239,319,159,0,0,tau);shade(blue,6)})
-    circle(161,239,12,blue)
+    for(let j=0;j<5;j++){box(117+145*j,151,145,174,(i===0?j===0&&u===1:i===1?j===0||j===4:j>=1&&j<=3)?gold:white);box(117+145*j,151,145,174,ink,8,7)}
+    if(u>0){dash(()=>{g.beginPath();g.ellipse(480,239,319,159,0,Math.PI,Math.PI+tau*u);shade(blue,6)})
+      circle(161,239,12,blue)}
     ;['一面','横切り','囲い'].forEach((s,j)=>tag(s,234+246*j,483,j===i))
     break}
   case 8:{
     const filled=click(.49,212,294),sel=click(1.66,770,177)
     const moveEnabled=click(2.63,770,285),p=seg(202,311,134,239),f=drag(3.15,1.52,p)
-    const move=()=>{g.beginPath();g.moveTo(115,369);g.lineTo(483,369);g.lineTo(401,471);g.lineTo(195,471);g.closePath()}
-    box(64,375,526,144,sky);move();shade(ink)
-    line(294,101,294,370,ink,9)
-    path('M281 126L281 347H102Z',filled?red:white);path('M281 126L281 347H102Z',ink,7)
-    path('M309 126V347H479Z',gold);path('M309 126V347H479Z',ink,7)
+    vessel(filled&&!f)
     if(sel&&!f)dash(()=>path('M277 116L277 350H94Z',blue,5))
     tag('範囲にする',770,177,sel)
     if(sel)tag('移動・変形',770,285,moveEnabled)
-    if(f){path('M278 137V342H111Z',white);xform(-f*68,-f*72,1,()=>{path('M278 137V342H111Z',red);dash(()=>path('M278 137V342H111Z',blue,4))})}
+    if(f){xform(-f*68,-f*72,1,()=>{path('M278 137V342H111Z',red);dash(()=>path('M278 137V342H111Z',blue,4))})}
     break}
   case 9:{
-    const colors=['#4353a5','#b27eaf','#ffae71','#ffcf79',sky,teal]
+    const colors=sunsetPalette
     const p=seg(236,112,236,423),u=drag(.36,1.94,p)
-    clip(()=>g.roundRect(73,82,335,360,22),()=>{
-      colors.forEach((c,i)=>box(73,82+60*i,335,61,c))
-      circle(338,257,43,cream)
-      box(73,322,335,30,sky)
-      for(let i=0;i<5;i++)line(309+i*5,337+17*i,372-i*6,337+17*i,white,5)
-    })
+    sunset(colors)
     dash(()=>line(...p(0),...p(u),white,5))
     colors.forEach((c,i)=>{if(u>=i/5)circle(106+i*53,503,22,c)})
     const on=click(2.66,695,500)
@@ -138,13 +428,14 @@ export function prepare(id){
     ns.forEach((n,i)=>{let y=102+i*129;const p=wave(292,y,550,41)
       text(n,152,y,30,t>.22+i*1.28?ink:'#a2a3ae')
       const u=drag(.22+i*1.28,.92,p)
-      if(u>0)clip(()=>g.rect(280,y-64,12+552*u,128),()=>swatch(i,280,y-64,568,128,()=>sweep(p,1,ink,widths[i],420)))
+      if(u>0)clip(()=>g.rect(280,y-64,12+552*u,128),()=>swatch(i,280,y-64,568,128,({sweep})=>sweep(p,1,ink,widths[i],420)))
     });break}
   case 13:{
     const rough=drag(.42,1.43,u=>[460+167*Math.cos(tau*u),305+168*Math.sin(tau*u)])
     const fill=drag(2.34,1.26,u=>[321+294*u,303+92*Math.sin(u*25)])
     const shadow=drag(4,.94,seg(405,414,576,358))
-    if(rough>0)clip(()=>{g.moveTo(460,305);g.arc(460,305,200,0,rough*tau);g.closePath()},()=>swatch(0,280,125,360,360,()=>{
+    roughFruit()
+    if(rough>0)clip(()=>{g.moveTo(460,305);g.arc(460,305,200,0,rough*tau);g.closePath()},()=>swatch(0,280,125,360,360,({alpha,sweep})=>{
       for(let j=0;j<4;j++)alpha(.29,()=>sweep(u=>[460+(166+4*Math.sin(18*u+j*2))*Math.cos(tau*u),305+(166+6*Math.cos(16*u-j))*Math.sin(tau*u)],1,ink,3,440))
     }))
     clip(()=>g.arc(460,305,164,0,tau),()=>{
@@ -177,12 +468,12 @@ export function prepare(id){
       const f=drag(.37+i*2.34,2.1,p)
       g.beginPath();for(let j=0;j<=140*f;j++)g.lineTo(...p(j/140))
       if(i===0)alpha(.4,()=>shade(blue,108))
-      else{
+      else if(f>0){
         for(let j=0;j<=41*f;j++)alpha(.1,()=>circle(...p(j/41),54,blue))
       }
     });break}
   case 16:{
-    const p=wave(84,177,735,63),jiggle=u=>13*Math.sin(133*u)+6*Math.cos(210*u)
+    const p=wave(84,177,735,63)
     let trace=u=>[p(u)[0],p(u)[1]+jiggle(u)]
     sweep(trace,drag(.18,1.42,trace),ink,8,680)
     text('補正',317,305)
@@ -233,10 +524,7 @@ export function prepare(id){
     const p=arch(89,440,767,99),v=drag(3.46,1.7,p)
     sweep(p,1,'#cadae1',3)
     const count=Math.round(43-25*spacing)
-    for(let i=0;i<=count*v;i++){
-      let [x,y]=p(i/count)
-      leaf(x,y+scatter*(rnd()-.5)*226,27+13*rnd(),[teal,'#8ba942','#22717c'][i%3],rnd()*3-1.5)
-    }
+    leaves(count,scatter,v)
     break}
   case 21:{
     const fine=click(.56,214,473),coarse=click(2.88,702,473)
@@ -248,16 +536,15 @@ export function prepare(id){
       clip(()=>g.roundRect(x-166,125,332*v,241,24),()=>{
         // Cache the paper grain once per swatch. Only the reveal advances.
         if(!textures[i]){
-          const out=g
           const tile=textures[i]=document.createElement('canvas')
-          tile.width=332;tile.height=241;g=tile.getContext('2d')
-          g.lineJoin=g.lineCap='round';g.translate(166-x,-125)
+          tile.width=332;tile.height=241;const ctx=tile.getContext('2d')
+          ctx.lineJoin=ctx.lineCap='round';ctx.translate(166-x,-125)
+          const {box,alpha,line,circle}=pens(ctx)
           box(x-166,125,332,241,i===0?blue:teal)
           for(let j=0;j<(i?1410:2170);j++){
             const X=x-166+rnd()*332,Y=125+rnd()*241,r=rnd()
             alpha(.13+.59*r,()=>i?circle(X,Y,.3+2.39*r,white):line(X,Y,X+6,Y-3,white,1.1))
           }
-          g=out
         }
         g.drawImage(textures[i],x-166,125)
       })
@@ -326,7 +613,7 @@ export function prepare(id){
     sweep(m,drag(3.96,1.23,m),teal,47)
     break}
   case 28:{
-    circle(464,310,216,cream)
+    circle(464,310,216,cream);circle(464,310,216,'#eacb93',4)
     let p=u=>[464+216*Math.cos(tau*u),310+216*Math.sin(tau*u)]
     let f=drag(.19,1.09,p)
     dash(()=>{g.beginPath();g.arc(464,310,216,0,tau*f);shade(ink,5)})
@@ -369,8 +656,9 @@ export function prepare(id){
     const S=(130+(x+y)/Math.SQRT2)/260,V=(130+(x-y)/Math.SQRT2)/260
     const rgb=[5,3,1].map(n=>{const k=(n+hue/60)%6;return Math.round(255*V*(1-S*Math.max(0,Math.min(k,4-k,1))))})
     const hex='#'+rgb.map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase()
-    circle(775,271,95,hex)
-    text(hex,775,426)
+    head(784,248,.87,hex)
+    circle(693,426,23,hex)
+    text(hex,795,426)
     break}
   case 31:{
     const a=aside('色',220,.76,1,.5),b=aside('筆',404,2.75,1,.5)
@@ -387,20 +675,13 @@ export function prepare(id){
     const draw=drag(2.3,1.6,u=>[641+86*u,381+20*Math.sin(Math.PI*u)])
     text('最近の色',187,135)
     colors.forEach((c,i)=>{circle(352+i*114,139,38,c);if(i===3&&v)circle(352+i*114,139,48,c,4)})
-    for(let i=0;i<3;i++){
-      const x=236+i*224
-      box(x-94,246,188,267,[teal,red,gold][i],88)
-      const color=ink
-      for(let j of [-1,1])circle(x+31*j,336,11,ink)
-      const p=u=>[x-43+86*u,381+20*Math.sin(Math.PI*u)]
-      if(i<2||draw)sweep(p,i===2?draw:1,color,12)
-    }
+    ghostFriends(draw)
     break}
   case 33:{
     const avg=click(2.27,734,210)
     const p=seg(286,296,333,296),v=drag(3.3,1.33,p)
     const l='#2c7fad',r='#ffbd4e',col=avg?(v>.5?'#aba474':'#809887'):l
-    for(let j=0;j<9;j++)for(let i=0;i<9;i++)box(75+47*i,86+47*j,45,45,i<5?l:r,3)
+    swatches(l,r)
     const x=75+47*(v>.5?5:4)
     const w=avg?94:0
     box(x-w,274-w,45+2*w,45+2*w,ink,4,8)
@@ -433,7 +714,7 @@ export function prepare(id){
     }
     box(84,111,460,235,gradient(0,111,0,346,['#ffffffdb','#ffffff00','#000000bc']))
     text('色相の幅',306,409)
-    for(let i=0;i<5;i++)circle(690+(i%2)*81,132+47*i,46,'hsl('+(180+(i-2)*63*a)+',65%,'+(38+i*7)+'%)')
+    petals(a)
     break}
   case 37:{
     const enabled=click(.62,711,164),proof=click(2.12,725,309),original=click(4.44,724,454)
@@ -441,14 +722,7 @@ export function prepare(id){
     tag('出力先の色を確認',718,309,proof&&!original)
     tag('元の色',718,454,original)
     const c=enabled&&proof&&!original?pink:'#07e0ff'
-    clip(()=>g.roundRect(75,93,425,415,20),()=>{
-      box(75,93,425,415,ink)
-      for(let i=0;i<20;i++)circle(78+rnd()*420,95+rnd()*261,1+rnd()*3,white)
-      circle(347,252,102,c)
-      path('M75 383L173 207L366 482L486 252L540 407V510H75Z',blue)
-      path('M75 454L283 320L482 446L548 303V515H75Z',teal)
-      star(157,163,35,c)
-    })
+    night(c)
     text('出力例',286,543,23)
     break}
   case 39:{
@@ -457,7 +731,7 @@ export function prepare(id){
     tag('幅を指定',764,324,seal)
     box(63,66,470,465,leak&&!seal?sky:white,16)
     circle(295,298,161,again||leak&&!seal?sky:white)
-    g.beginPath();g.arc(295,298,161,.09,tau-.09);shade(ink,12)
+    crease(295,298,161,12,.09)
     if(seal&&!again)dash(()=>line(456,278,456,318,pink,6),[3,6])
     circle(456,298,51,blue,5)
     break}
@@ -475,24 +749,22 @@ export function prepare(id){
       for(let j=0;j<=23;j++)line(57,69+j*20,537,69+j*20,'#0000001f',1)
       for(let i=0;i<=24;i++)line(57+i*20,69,57+i*20,529,'#0000001f',1)
     })
+    circle(753,447,66,white)
+    circle(753,447,57+n*2,red);circle(753,447,65,ink,8)
+    box(794,421,42,52,4,blue,4)
     text('拡大',296,559,26)
     break}
   case 41:{
     const choose=click(.71,730,148),under=click(1.92,730,312),paint=click(3.15,275,307)
     tag('参照する絵',730,148,choose)
     tag('下の新しいレイヤー',730,312,under,23)
-    const drop=phase(3.98,1.06)
-    const outline=(c=null)=>{
-      const h='M119 277L282 135L445 277V454H119Z'
-      if(c)path(h,c)
-      else{path(h,ink,11);box(251,344,60,110,ink,4,9);circle(282,245,29,ink,8)}
-    }
-    xform(0,drop*70,1,()=>{if(paint){outline(gold);box(251,344,60,110,white);circle(282,245,29,white)}})
-    xform(0,-drop*65,1,()=>outline())
+    const drop=phase(3.78,.53)*(1-phase(5.12,.58))
+    xform(0,drop*70,1,()=>{if(paint){hut(gold);box(251,344,60,110,white);circle(282,245,29,white)}})
+    xform(0,-drop*65,1,()=>hut())
     if(paint){line(613,424,657,424,ink,9);text('線画',748,424,25);line(613,488,657,488,gold,14);text('色',748,488,25)}
     break}
   case 42:{
-    const p=wave(105,305,750,51)
+    const p=wave(114.5,305,726,51)
     const u=drag(.31,1.91,p)
     const erase=click(2.84,480,500)
     const m=v=>p(1-v*.42)
@@ -500,7 +772,7 @@ export function prepare(id){
     tag('指定部分を透明にする',480,500,erase)
     for(let i=0;i<12;i++){
       const x=83+i*66,y=p(i/11)[1]
-      const clear=erase&&i>=11*(1-v)-.16&&v>0
+      const clear=erase&&i>=11*(1-.42*v)-.16&&v>0
       const fill=u*11+.14>=i&&u>0&&!clear
       if(clear)clip(()=>g.roundRect(x,y-93,63,186,31),()=>grid(x,y-93,63,186,12))
       box(x,y-93,63,186,fill?teal:clear?'#ffffff00':white,31)
@@ -519,8 +791,7 @@ export function prepare(id){
       box(64,74,484,452,white)
       xform(301-322*u,301,1+1.2*u,()=>{
         if(ok)circle(0,0,150,cream)
-        g.beginPath();g.arc(0,0,150,.1,tau-.1);shade(ink,8)
-        path('M-93 0H-40M40 0H93M-34 64Q0 98 34 64',ink,8)
+        sleepy()
         if(inspect){line(150,-12,150,12,ok?teal:pink,7);circle(150,0,36,ok?teal:pink,2)}
       })
     })
@@ -543,13 +814,7 @@ export function prepare(id){
     tag('色分け',741,224,show&&!holes)
     tag('囲まれた穴',741,337,holes)
     tag('線画領域を確定・保存',741,467,save,22)
-    const cols=[red,gold,teal,sky,blue,'#b488ce']
-    const fan=(n,c)=>{
-      g.beginPath();g.arc(290,301,199,n*Math.PI/3,(n+1)*Math.PI/3);g.arc(290,301,74,(n+1)*Math.PI/3,n*Math.PI/3,true);g.closePath()
-      shade(c);shade(ink,8)
-    }
-    cols.forEach((c,i)=>fan(i,show?(holes?cream:c):white))
-    circle(290,301,74,holes?pink:white);circle(290,301,74,ink,8)
+    wheel(show,holes)
     break}
   case 46:{
     const update=click(1.36,732,162),compare=click(3.05,732,291),back=click(4.61,732,291)
@@ -557,10 +822,7 @@ export function prepare(id){
     tag('比較する解析結果を表示',732,290,compare&&!back,22)
     const old=!update||compare&&!back
     text(old?'前の解析':'今回の解析',293,86,28)
-    const sail='M270 134L90 384H270Z'
-    path(sail,old?gold:cream);path(sail,ink,8)
-    path('M301 180L447 384H301Z',teal);path('M301 180L447 384H301Z',ink,8)
-    path('M77 419H482L404 502H157Z',blue);path('M77 419H482L404 502H157Z',ink,8)
+    sails(old)
     if(!old){line(159,283,188,247,'#f7f7f5',18);circle(173,264,48,pink,6);text('外側',733,432,27,pink)}
     break}
   case 48:{
@@ -583,10 +845,7 @@ export function prepare(id){
   case 49:{
     const on=click(1.18,733,336),swap=click(2.73,723,476),paint=click(3.76,273,332)
     const c=paint?teal:gold
-    const fruit=(inkOnly=false)=>{
-      circle(0,22,147,inkOnly?ink:c,inkOnly?10:0)
-      if(inkOnly){path('M-16 -124Q-8 -160 21 -178',ink,10);leaf(53,-150,56,ink,.28);circle(-46,18,9,ink);circle(46,18,9,ink);path('M-19 48Q0 74 19 48',ink,7)}
-    }
+    const fruit=(inkOnly=false)=>orchard(c,inkOnly)
     xform(289,304,1.21,()=>{fruit();fruit(true)})
     ;['線画','下塗り'].forEach((s,j)=>{
       const y=176+j*160

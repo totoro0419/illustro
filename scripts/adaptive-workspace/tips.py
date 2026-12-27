@@ -1,4 +1,4 @@
-"""python scripts/adaptive-workspace/tips.py BASE_URL [--all] [--offline]
+"""python scripts/adaptive-workspace/tips.py BASE_URL [--all] [--offline] [--artwork]
 Requires Playwright Chromium. Uses a fresh profile and never opens a document.
 """
 import json,os,sys
@@ -29,6 +29,50 @@ with sync_playwright() as pw:
     assert page.locator('video,.tip-controls input[type=number]').count()==0
     ids=page.locator('#ihTips button').evaluate_all('a=>a.map(b=>Number(b.dataset.tip.slice(4)))')
     assert len(ids)==len(set(ids))==154
+    if '--artwork' in sys.argv:
+        groups={k:v[0] for k,v in json.loads((root/'wide.json').read_text())['routes'].items()}
+        # Only the test reads pixels. The player itself has no such dependency.
+        result=page.evaluate("""async groups=>{
+          const files=(await (await fetch('./offline-assets.json')).json()).assets;
+          const modules={};
+          for(const name of new Set(Object.values(groups))){
+            const path=files.find(f=>f.startsWith('assets/'+name+'-')&&f.endsWith('.js'));
+            if(!path)throw Error('Unknown module '+name);
+            modules[name]=await import('./'+path);
+          }
+          const tile=document.createElement('canvas');tile.width=tile.height=64;
+          const sample=tile.getContext('2d',{willReadFrequently:true});
+          const proto=CanvasRenderingContext2D.prototype;
+          const fillText=proto.fillText,strokeText=proto.strokeText;
+          const unexpected=[];
+          let id,count=0;
+          const record=fn=>function(...args){
+            if(this.canvas!==tile&&!this.canvas.isConnected&&id!==98&&id!==100)unexpected.push([id,args[0]]);
+            return fn.apply(this,args);
+          };
+          for(const [key,group] of Object.entries(groups)){
+            id=Number(key);
+            const {prepare,artwork}=modules[group],paint=await prepare(id,false);
+            let subject;
+            try{
+              proto.fillText=record(fillText);proto.strokeText=record(strokeText);
+              subject=artwork(id,paint);
+            }finally{proto.fillText=fillText;proto.strokeText=strokeText}
+            if(!subject.width||!subject.height)throw Error('Missing artwork '+key);
+            sample.fillStyle='white';sample.fillRect(0,0,64,64);
+            sample.drawImage(subject,0,0,64,64);
+            const colors=new Set(new Uint32Array(sample.getImageData(0,0,64,64).data.buffer));
+            if(colors.size<2)throw Error('Blank paper '+key);
+            if([3,4,5].includes(id))for(let j=0;j<=40;j++){
+              const pt=subject.trace(j/40);
+              if(pt.length!==2||!pt.every(x=>x>=0&&x<=1))throw Error('Stroke outside '+key);
+            }
+            count++;
+          }
+          return {count,unexpected};
+        }""",groups)
+        assert result['count']==154 and not result['unexpected'],result
+        print('154 individual originals, no unexpected text and 3 bounded pen paths',flush=True)
     for mode,width,height in [('wide',1300,880),('side',820,390),('phone',390,830)]:
         page.set_viewport_size(dict(width=width,height=height))
         page.wait_for_selector(f'.tip-stage canvas[data-layout="{mode}"][data-tip]')

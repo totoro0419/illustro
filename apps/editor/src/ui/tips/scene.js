@@ -1,4 +1,4 @@
-import {surface,measure,introduction} from './workspace.js';
+import {measure,introduction} from './workspace.js';
 import {tipGestures} from './pointer.js';
 
 const library={
@@ -26,14 +26,16 @@ export async function createScene(canvas,id,mode,signal){
     paint(ctx,t,gesture);
     ctx.restore();
   };
-  const preview=surface();
-  demo(preview.getContext('2d'),0,()=>{});
-  const intro=await introduction(model,steps,preview);
+  // The demo includes explanations and comparisons. Only the original
+  // artwork belongs on the miniature editor paper.
+  const art=scene.artwork(id,paint);
+  const intro=await introduction(model,steps,art,id);
   signal.throwIfAborted();
   const g=canvas.getContext('2d',{alpha:false}),gesture=tipGestures(g,ease);
   const start=steps.length*stepTime;
   let last=-1;
   return {
+    poster:steps[0][0]==='@draw'?.98:0,
     duration:start+(scene.duration?.(id)??6),
     render(t){
       const index=Math.min(steps.length,Math.floor(t/stepTime));

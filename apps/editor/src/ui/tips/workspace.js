@@ -60,7 +60,7 @@ async function toolGrid(key){
   if(!area||!target?.w)return;
   const offset=target.y-clamp(target.y,area.y,area.y+area.h-target.h);
   await Promise.all(cells.map(async item=>{item.y-=offset;item.img=await item.ready}));
-  return {...target,grid:true,paint(g){
+  return {...target,grid:true,cover:area,paint(g){
     g.save();box(g,area.x,area.y,area.w,area.h,0,white);g.clip();
     for(const {x,y,w,h,img,label} of cells){
       if(img)g.drawImage(img,x+14,y+h/2-11,22,22);
@@ -79,15 +79,11 @@ export async function measure(mode,first){
     })).filter(b=>b.w&&b.y>=0);
     const header=bounds(document.querySelector('.ih-header'));
     const height=header?.h||60;
-    return {W,H,mode,find:key=>nav.find(b=>'#'+b.id===key),paint(g,preview){
+    return {W,H,mode,paper:{x:.48*W,y:height,w:.5*W,h:H-height},find:key=>nav.find(b=>'#'+b.id===key),paint(g){
       box(g,0,0,W,H,0,'#f6f6f8');
       box(g,0,0,W,height,0,white);
       box(g,0,height,W,1,0,'#dadade');
       for(const {x,y,w,h,label} of nav)text(g,label,x+w/2,y+h/2,14,w-6);
-      if(preview){
-        const width=Math.min(W*.49,H*.6);
-        g.drawImage(preview,W-width-W*.08,H*.44,width,width/1.6);
-      }
     }};
   }
   const bar=bounds(document.getElementById('handBar'));
@@ -117,13 +113,9 @@ export async function measure(mode,first){
   await Promise.all(buttons.map(async b=>{b.img=await b.ready}));
   const visible=buttons.filter(b=>b.y+b.h/2>0&&b.y+b.h/2<H&&
     (!b.shelf||!rail||b.y+b.h/2>rail.y&&b.y+b.h/2<rail.y+rail.h));
-  function paint(g,preview){
+  function paint(g){
     box(g,0,0,W,H,0,'#fafafa');
     box(g,paper.x,paper.y,paper.w,paper.h,0,'#e4e4e7');
-    const width=Math.min(paper.w*.92,paper.h*1.36);
-    const px=paper.x+(paper.w-width)/2,py=paper.y+(paper.h-width/1.6)/2;
-    box(g,px,py,width,width/1.6,0,white);
-    if(preview)g.drawImage(preview,px,py,width,width/1.6);
     for(const area of [rail,top,bar]){
       if(!area)continue;
       box(g,area.x,area.y,area.w,area.h,0,white);
@@ -159,7 +151,7 @@ function sample(step,model,atlas){
     p*2+len<span*.6?p*k:dest/2+(p-span/2)*k;
   const l=clamp(anchor(cx,cw,W,model.W),0,model.W-cw*k);
   const t=clamp(anchor(cy,ch,H,model.H),0,model.H-ch*k);
-  return {x:l+(x-cx)*k,y:t+(y-cy)*k,w:w*k,h:h*k,
+  return {x:l+(x-cx)*k,y:t+(y-cy)*k,w:w*k,h:h*k,cover:{x:l,y:t,w:cw*k,h:ch*k},
     paint(g){
       g.save();
       g.shadowColor='#21223a24';g.shadowBlur=8;
@@ -168,10 +160,61 @@ function sample(step,model,atlas){
     }};
 }
 
-export async function introduction(model,steps,preview){
+// A subject always keeps its own aspect ratio. Find the largest unobstructed
+// area of the miniature canvas when a menu or tool grid covers part of it.
+function paperFrame(area,art,cover){
+  const {x,y,w,h}=area;
+  let regions=[area];
+  if(cover&&cover.x<x+w&&cover.y<y+h&&cover.x+cover.w>x&&cover.y+cover.h>y){
+    const right=cover.x+cover.w,bottom=cover.y+cover.h;
+    regions=[
+      {x,y,w,h:cover.y-y},{x,y,w:cover.x-x,h},
+      {x:right,y,w:x+w-right,h},{x,y:bottom,w,h:y+h-bottom}
+    ];
+  }
+  const fit=r=>Math.min(r.w/art.width,r.h/art.height);
+  const room=regions.reduce((a,b)=>fit(a)>=fit(b)?a:b);
+  if(fit(room)<=0)return null;
+  const scale=.91*fit(room);
+  const width=art.width*scale,height=art.height*scale;
+  return {x:room.x+(room.w-width)/2,y:room.y+(room.h-height)/2,w:width,h:height};
+}
+
+function drawPaper(g,art,r,stroke,u=1){
+  if(!r)return;
+  const {x,y,w,h}=r;
+  g.save();
+  g.beginPath();g.rect(x,y,w,h);g.clip();
+  g.fillStyle=white;g.fillRect(x,y,w,h);
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+  if(stroke==='reveal'&&u<1){
+    if(u<=0){g.restore();return}
+    // The path advances monotonically in x. Reveal the completed portion
+    // plus a rounded tip following the real tangent and varying width.
+    const from=Math.max(0,u-.18);
+    g.beginPath();g.rect(x,y,w*art.trace(from)[0],h);
+    for(let i=0;i<=40;i++){
+      const v=from+(u-from)*i/40,[a,b]=art.trace(v);
+      const radius=art.radius(v)*w+1;
+      g.moveTo(x+a*w+radius,y+b*h);g.arc(x+a*w,y+b*h,radius,0,Math.PI*2);
+    }
+    g.clip();
+  }
+  g.drawImage(art,x,y,w,h);
+  if(stroke==='scarf'&&u>0){
+    g.lineWidth=w*17/600;g.lineCap=g.lineJoin='round';g.strokeStyle=white;
+    g.beginPath();
+    for(let i=0;i<=32;i++){
+      const [a,b]=art.trace(u*i/32);g.lineTo(x+w*a,y+h*b);
+    }
+    g.stroke();
+  }
+  g.restore();
+}
+
+export async function introduction(model,steps,art,id){
   const {W,H,mode,paper}=model;
   const pages=new Map();
-  // Live controls always take precedence over samples of closed panels.
   const targets=steps.map(([key],i)=>i===0?model.find(key):undefined);
   if(steps[0][0]==='#handTools'&&steps.length>1)targets[1]=await toolGrid(steps[1][0]);
   await Promise.all(steps.map(async ([key,,page],i)=>{
@@ -180,69 +223,76 @@ export async function introduction(model,steps,preview){
     img.src=new URL(`./plates/controls/${mode}${page}.webp`,import.meta.url).href;
     await img.decode();
   }));
+  // A single paper and a separate magnifier. Even at an extreme aspect
+  // ratio the magnifier cannot cover or become part of the artwork.
   const portrait=H>W;
-  const k=Math.min((portrait?408:890)/W,552/H);
-  const ox=portrait?(420-W*k)/2:(960-W*k)/2,oy=(600-H*k)/2;
-  // Use one backing surface regardless of route length. Rebuild only on
-  // step changes. The animated pointer is drawn separately on the output.
-  const plate=surface(), g=plate.getContext('2d',{alpha:false});
+  const room=portrait?394:546;
+  const k=Math.min((room-22)/W,554/H);
+  const ox=14+(room-W*k)/2,oy=(600-H*k)/2;
+  const lensX=room+36,lensW=940-lensX;
+  const stroke=steps[0][0]==='@draw'?(id===3?'scarf':'reveal'):null;
+  if(stroke&&typeof art.trace!=='function')throw Error('Missing pen path '+id);
+  const controls=steps.map((step,i)=>step[0]==='@draw'?null:targets[i]||sample(step,model,pages));
+  const overlaps=(a,b)=>a&&b&&a.x<b.x+b.w&&a.y<b.y+b.h&&a.x+a.w>b.x&&a.y+a.h>b.y;
+  const frames=controls.map(control=>paperFrame(paper,art,control?.cover));
+  // Prefer the same paper placement throughout an explanation, including
+  // when a bottom sheet opens and closes. Some full-screen menus occlude it.
+  const fixed=frames.filter(r=>r&&!controls.some(c=>overlaps(r,c?.cover)))
+    .sort((a,b)=>b.w-a.w)[0];
+  const plate=surface(),g=plate.getContext('2d',{alpha:false});
   let index=-1,point;
   function compose(i){
-    const step=steps[i], [key,label]=step;
-    const mark=key.startsWith('@');
-    const target=targets[i]||(!mark&&sample(step,model,pages));
-    const draw=(zoom=false)=>{
-      if(zoom)box(g,0,0,W,H,0,white);
-      if(!zoom||!target?.paint)model.paint(g,mark||zoom?null:preview);
-      target?.paint?.(g);
-    };
-    box(g,0,0,960,600,0,'#f7f7f5');
-    g.save();box(g,ox,oy,W*k,H*k,portrait?13:6,white);g.clip();
-    g.translate(ox,oy);g.scale(k,k);draw();g.restore();
-    box(g,ox,oy,W*k,H*k,portrait?13:6,'#c8c9d2',1.6);
-    if(mark){
-      const len=Math.min(paper.w*.52,paper.h*.8)*k;
-      point=[ox+(paper.x+paper.w/2)*k-len/2,oy+(paper.y+paper.h/2)*k,len];
-      if(portrait)text(g,label,660,296,36,480);
-      return;
-    }
+    const [,label]=steps[i],target=controls[i];
+    const r=fixed||frames[i];
     const {x,y,w,h}=target;
     const X=x+w/2,Y=y+h/2,px=ox+X*k,py=oy+Y*k;
     const vertical=target.shelf||target.hand&&mode==='side';
-    const cw=Math.min(W,vertical?w+14:target.hand?3*w:Math.max(w+30,portrait?176:118));
-    const ch=Math.min(H,vertical?3*h:target.hand||target.grid?h+8:Math.max(h+42,100));
+    const cw=Math.min(W,vertical?w+16:target.hand?3*w:Math.max(w+30,portrait?166:118));
+    const ch=Math.min(H,vertical?3*h:target.hand||target.grid?h+10:Math.max(h+42,100));
     const cx=clamp(X-cw/2,0,W-cw),cy=clamp(Y-ch/2,0,H-ch);
-    const z=Math.min(3.5,(portrait?508:430)/cw,(vertical?354:272)/ch);
-    const dw=cw*z,dh=ch*z;
-    const dx=portrait?688-dw/2:px<480?Math.min(936-dw,px+w*k/2+58):Math.max(24,px-w*k/2-58-dw);
-    const dy=portrait?314-dh/2:clamp(py-dh/2,94,565-dh);
+    const z=Math.min(3.65,(lensW-6)/cw,(vertical?350:266)/ch);
+    const dw=cw*z,dh=ch*z,dx=lensX+(lensW-dw)/2,dy=323-dh/2;
     const tx=dx+(X-cx)*z,ty=dy+(Y-cy)*z;
-    const dir=px<dx?1:-1,start=px+dir*(w*k/2+4),end=dir>0?dx:dx+dw;
-    g.strokeStyle=focus;g.lineWidth=2;g.beginPath();g.moveTo(start,py);
-    g.bezierCurveTo((start+end)/2,py,(start+end)/2,ty,end,ty);g.stroke();
+    box(g,0,0,960,600,0,'#f7f7f5');
+    // Route the guide behind the paper. A line across the picture can
+    // otherwise look like a new stroke, especially in the line art lessons.
+    const start=px+w*k/2+4,edge=ox+W*k;
+    g.save();g.strokeStyle=focus;g.lineWidth=2;g.beginPath();
+    g.moveTo(edge,py);g.bezierCurveTo((edge+dx)/2,py,(edge+dx)/2,ty,dx,ty);g.stroke();
+    g.beginPath();g.roundRect(ox,oy,W*k,H*k,portrait?12:6);g.clip();
+    g.save();g.translate(ox,oy);g.scale(k,k);
+    model.paint(g);
+    target.paint?.(g);
+    g.restore();
+    g.beginPath();g.moveTo(start,py);g.lineTo(edge,py);g.stroke();
+    if(r)drawPaper(g,art,{x:ox+k*r.x,y:oy+k*r.y,w:r.w*k,h:r.h*k},stroke);
+    g.restore();
+    box(g,ox,oy,W*k,H*k,portrait?12:6,'#c8c9d2',1.6);
     box(g,px-w*k/2-4,py-h*k/2-4,w*k+8,h*k+8,5,focus,3);
     g.save();box(g,dx,dy,dw,dh,10,white);g.clip();
-    g.translate(dx-cx*z,dy-cy*z);g.scale(z,z);draw(true);g.restore();
+    g.translate(dx-cx*z,dy-cy*z);g.scale(z,z);
+    if(target.paint)target.paint(g);else model.paint(g);
+    g.restore();
     box(g,dx,dy,dw,dh,10,'#c8c9d2',1.6);
     box(g,tx-w*z/2+1,ty-h*z/2+1,w*z-2,h*z-2,6,focus,3);
-    if(label){
-      const width=Math.min(portrait?520:456,Array.from(label).length*30+38);
-      const center=clamp(dx+dw/2,width/2+10,950-width/2);
-      if(!portrait)box(g,center-width/2,dy-62,width,48,8,ink);
-      text(g,label,center,dy-(portrait?49:39),portrait?35:28,width-20,portrait?ink:white);
-    }
+    if(label)text(g,label,lensX+lensW/2,dy-46,portrait?35:32,lensW-5);
     point=[tx+Math.min(w*z*.14,28),ty+Math.min(8,h*z*.1)];
   }
+  const closeup=paperFrame({x:35,y:0,w:890,h:600},art);
   const animate=(out,i,t,gesture,ease)=>{
+    if(steps[i][0]==='@draw'){
+      const at=u=>{
+        const [a,b]=art.trace(u);
+        return [closeup.x+closeup.w*a,closeup.y+closeup.h*b];
+      };
+      box(out,0,0,960,600,0,'#f7f7f5');
+      drawPaper(out,art,closeup,stroke,ease(t,.24,.7));
+      gesture(t,[[.24,.94,at]]);
+      return;
+    }
     if(i!==index){compose(i);index=i}
     out.drawImage(plate,0,0);
-    const [x,y,len]=point;
-    if(len){
-      const at=u=>[x+len*u,y-8+16*u];
-      out.beginPath();out.moveTo(...at(0));out.lineTo(...at(ease(t,.24,.7)));
-      out.lineWidth=5;out.lineCap='round';out.strokeStyle=ink;out.stroke();
-      gesture(t,[[.24,.94,at]]);
-    }else gesture(t,[[.72,.9,point]]);
+    gesture(t,[[.72,.9,point]]);
   };
   animate.source=i=>targets[i]?'editor':steps[i][0].startsWith('@')?'gesture':'panel';
   return animate;
