@@ -65,6 +65,17 @@ describe('C06-002 bounded GPU inventory capture',()=>{
   expect(readTiles).toHaveBeenCalledTimes(1);
   expect(readTiles.mock.calls[0]?.[0]).toEqual([{surfaceId:'L',key:'1,1'}]);
  });
+ it('assembles a large clipboard selection across read batches with transparent RGB intact',async()=>{
+  const {renderer,readTiles}=fakeRenderer(Array.from({length:23},(_,i)=>['L',i+',0',i+1]));
+  const area={x:11,y:0,width:22*128,height:93};
+  const pixels=await captureLayerRegion(renderer,'L',3000,3000,area,()=>true);
+  expect(readTiles).toHaveBeenCalledTimes(2);
+  expect(pixels).toHaveLength(area.width*area.height*4);
+  for(let i=1;i<=22;i++){
+   const p=4*(128*i-area.x);
+   expect([...pixels.subarray(p,p+4)]).toEqual([i+1,0,0,0]);
+  }
+ });
  it('rejects out-of-canvas region requests before GPU access',async()=>{
   const {renderer,readTiles}=fakeRenderer([['L','0,0',255]]);
   await expect(captureLayerRegion(renderer,'L',4000,4000,

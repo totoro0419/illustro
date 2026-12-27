@@ -91,3 +91,17 @@ it('reuses only fully uniform surrounds, including alpha, with the exact same ro
     }
   }
 });
+
+it('slides cached pigment in both directions as a clipped window changes its stride',()=>{
+  const src=fixture(390,276,(x,y)=>[x%256,y%256,(x*3+y)%256,(x+7*y)%256]);
+  const fast=new WetDiffusion(()=>src),scan=new WetDiffusion(()=>src);
+  for(const [x,y,dx,dy,r] of [[0,0,1,1,9],[7,6,1,1,9],[83,49,1,1,9],[155,96,1,1,9],
+    [220,130,1,1,9],[198,111,-1,-1,9],[141,71,-1,-1,9],[61,21,-1,-1,9],[4,4,-1,-1,13]] as const){
+    fast.begin(x,x+170,y,y+146,r,dx,dy,src.area,src.area);
+    scan.begin(x,x+170,y,y+146,r,dx,dy,undefined,src.area);
+    for(let j=y;j<y+146;j++){
+      const cached=fast.line(j),row=scan.line(j);
+      expect(cached.subarray(fast.offset,fast.offset+680).every((v,i)=>v===row[i])).toBe(true);
+    }
+  }
+});

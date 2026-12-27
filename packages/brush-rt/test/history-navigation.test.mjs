@@ -53,3 +53,12 @@ test('navigation validates the full move before editing either original stack',a
  await s.navigateDerived([step('redo',1),step('undo',1),step('redo',1),step('redo',2)]);
  assert.equal(s.records,a);assert.equal(s.redoRecords,b);assert.equal(a.length,3);assert.equal(b.length,0);
 });
+
+test('a long oscillating burst does not unindex and reindex unchanged records',async()=>{
+ const {session:s,step}=harness();
+ const actions=Array.from({length:100},()=>[step('undo',2),step('redo',2)]).flat();
+ s.reindexRecord=s.unindexRecord=()=>assert.fail('unchanged index');
+ await s.navigateDerived(actions);
+ assert.equal(s.records.length,3);
+ assert.equal(s.redoRecords.length,0);
+});

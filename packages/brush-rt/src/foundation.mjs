@@ -1,4 +1,4 @@
-import {makeDab,curve,linear} from '@legacy/dynamics';
+import {makeDab,curve,linear,rotateColor} from '@legacy/dynamics';
 import {random} from '@legacy/random';
 import {normalize} from '@legacy/input';
 import {validatePreset} from '@legacy/record';
@@ -66,8 +66,24 @@ export class RendererRegistry {
  compile(p,context){const provider=this.providers.get(p.renderer);if(!provider)throw Error('renderer extension required: '+p.renderer);return provider.compile(copy(p),copy(context));}
 }
 export const rendererRegistry=new RendererRegistry;
+export function nativePreset(p){
+ return p.kind==='mono'&&['auto','continuous','stamp','soft','sweep'].includes(p.renderer);
+}
+// Pixel channels are flat arrays of validated numbers. Copy these directly
+// rather than sending every pixel through the structured clone serializer.
+// Keep the original metadata (including the order of the resource fields),
+// and leave custom provider data on the generic cloning path.
+export function copyNativePreset(input){
+ if(!nativePreset(input)||!input.resources||Object.keys(input.extensions??{}).length)return copy(input);
+ const entries=Object.entries(input.resources);
+ if(!entries.length||entries.some(([,r])=>!Array.isArray(r?.alpha)))return copy(input);
+ const resources=Object.fromEntries(entries.map(([id,r])=>[id,{...r,alpha:null}]));
+ const preset=copy({...input,resources});
+ for(const [id,r] of entries)preset.resources[id].alpha=r.alpha.slice();
+ return preset;
+}
 export function compilePreset(input,context={}){
- const p=copy(validateFoundation(input));
+ const p=copyNativePreset(validateFoundation(input));
  keys(context,['commonStabilization','commonForceFade','deviceCurve','knownLength','knownDuration','forceFadeGeometry','stabilizationGeometry','alphaLocked','freehandStabilizationScale','strongFreehand','distanceCorrection','studioInput','wrapDimensions','paintBehind'],'stroke context');
  if(context.stabilizationGeometry!==undefined&&context.stabilizationGeometry!=='adaptive-v2'&&
    !(context.stabilizationGeometry==='freehand-v2'&&context.freehandStabilizationScale!==undefined))throw Error('unsupported stabilization geometry');
@@ -84,7 +100,7 @@ export function compilePreset(input,context={}){
  if(p.forceFade?.scope==='common'&&context.commonForceFade){keys(context.commonForceFade,['enabled','start','end','minimum','curve'],'common force fade');p.forceFade={...p.forceFade,...copy(context.commonForceFade)};}
  for(const k of ['knownLength','knownDuration'])if(context[k]!==undefined)finite(context[k],0,1e9,k);
  validateFoundation(p);
- if(p.kind!=='mono'||!['auto','continuous','stamp','soft','sweep'].includes(p.renderer))return {...rendererRegistry.compile(p,context),...(context.alphaLocked?{__alphaLocked:true}:{})};
+ if(!nativePreset(p))return {...rendererRegistry.compile(p,context),...(context.alphaLocked?{__alphaLocked:true}:{})};
  if(Object.keys(p.extensions).length)throw Error('material extension requires a renderer provider');
  choice(p.tip.shape,['round','ellipse','rect','mask','bristle','star','leaf'],'tip shape');
  if(p.stabilization.post)throw Error('post correction requires explicit correctGeometry(), not live finalization');
@@ -99,7 +115,8 @@ export function compilePreset(input,context={}){
  const coverageUnion=(p.renderer==='sweep'||strandSweep)&&p.paint==='saturated'&&p.tip.shape==='round'&&p.tip.aspect===1&&!p.scatter.enabled&&!p.random.length&&p.dynamics.every(m=>['size','opacity','flow','grain'].includes(m.target));
  if(p.renderer==='sweep'&&!coverageUnion)throw Error('swept coverage requires round saturated single-color material');
  const image=id=>{const r=p.resources[id];if(!r)return undefined;return {width:r.width,height:r.height,alpha:r.alpha.map(v=>Math.round(v*255)/255)};};
- const out={...copy(baseLegacy),id:p.id,name:p.name,category:p.category,purpose:p.purpose,size:p.size,opacity:p.opacity,flow:p.flow,spacing:solid?.09:Math.max(.01,Math.min(4,p.spacing.unit==='relative'?p.spacing.value:p.spacing.value/p.size)),rotation:p.tip.angle,follow:p.tip.direction,aspect:p.tip.aspect,hardness:p.tip.hardness,tip:p.tip.shape,grain:texture.strength,grainKind:texture.kind,grainScale:texture.scale,grainRotation:texture.rotation,stabilization:p.stabilization.constant,pressureSmoothing:p.pressure.smoothing,pressureCurve:p.pressure.curve,blend:p.blend,color:p.color,exposureMs:p.spacing.exposureMs,mappings:solid?p.dynamics.map(m=>({...m,source:'pressure',curve:linear})):[]};
+ const mappingCurve=solid&&p.dynamics.length?copy(linear):null;
+ const out={...copy(baseLegacy),id:p.id,name:p.name,category:p.category,purpose:p.purpose,size:p.size,opacity:p.opacity,flow:p.flow,spacing:solid?.09:Math.max(.01,Math.min(4,p.spacing.unit==='relative'?p.spacing.value:p.spacing.value/p.size)),rotation:p.tip.angle,follow:p.tip.direction,aspect:p.tip.aspect,hardness:p.tip.hardness,tip:p.tip.shape,grain:texture.strength,grainKind:texture.kind,grainScale:texture.scale,grainRotation:texture.rotation,stabilization:p.stabilization.constant,pressureSmoothing:p.pressure.smoothing,pressureCurve:p.pressure.curve,blend:p.blend,color:p.color,exposureMs:p.spacing.exposureMs,mappings:solid?p.dynamics.map(m=>({...m,source:'pressure',curve:mappingCurve})):[]};
  if(out.tip==='mask')out.mask=image(p.tip.resource);if(texture.kind==='image')out.texture=image(texture.resource);
  // Validate the compatibility surface before adding private renderer metadata.
  const forValidation={...out,mappings:[]};validatePreset(forValidation);
@@ -109,7 +126,7 @@ export function compilePreset(input,context={}){
    const variants=Object.keys(p.resources).filter(k=>/^variant[0-9]+$/.test(k)&&k!==p.tip.resource).sort().map(image);
    if(height*(variants.length+1)>4096)throw Error("tip atlas too tall");
    if(variants.length){
-    const frames=variants.map(m=>alpha.map((_,i)=>m.alpha[Math.floor(i/width*m.height/height)*m.width+Math.floor((i%width)*m.width/width)]));
+    const frames=variants.map(m=>m.width===width&&m.height===height?m.alpha:alpha.map((_,i)=>m.alpha[Math.floor(i/width*m.height/height)*m.width+Math.floor((i%width)*m.width/width)]));
     if(p.studio.mode==='dual'){
      out.mask.alpha=alpha.map((a,i)=>{
       const b=frames[0][i];
@@ -146,7 +163,10 @@ export function evaluateDynamics(q,renderPreset,index,seed,distance,speed,direct
   if(entry.start.mode!=='none')values[target]*=envelope(entry.start,'start',q,distance,time,f.context);
   if(entry.end.mode!=='none')values[target]*=envelope(entry.end,'end',q,distance,time,f.context);
  }
- values.size=clamp(values.size,...p.limits.size);values.opacity=clamp(values.opacity,...p.limits.opacity);values.flow=clamp(values.flow,...p.limits.flow);values.grain=clamp(values.grain);values.aspect=clamp(values.aspect,.01,1);
+ values.size=clamp(values.size,p.limits.size[0],p.limits.size[1]);
+ values.opacity=clamp(values.opacity,p.limits.opacity[0],p.limits.opacity[1]);
+ values.flow=clamp(values.flow,p.limits.flow[0],p.limits.flow[1]);
+ values.grain=clamp(values.grain);values.aspect=clamp(values.aspect,.01,1);
  values.spacing=clamp(p.spacing.unit==='relative'?values.spacing*values.size:values.spacing,p.spacing.minimum,p.spacing.maximum);
  if(p.paint==='build-up')values.opacity*=p.opacity;
  return values;
@@ -187,7 +207,7 @@ function strandDabs(q,p,v,index,distance,dir,time,profile,stride=16){
  }
  return {dabs,spacing:v.spacing};
 }
-export function foundationDabs(q,p,index,seed,distance,speed,dir,time,profile,stride){
+export function foundationDabs(q,p,index,seed,distance,speed,dir,time,profile,stride,blocks){
  const f=p.__foundation,b=f.preset,v=evaluateDynamics(q,p,index,seed,distance,speed,dir,time);
  if(f.strandSweep)return strandDabs(q,p,v,index,distance,dir,time,profile??strandProfile(p,seed),stride);
  const particle=b.scatter.enabled,count=particle?Math.max(1,Math.min(64,Math.round(v.density))):1,dabs=[];
@@ -197,34 +217,37 @@ export function foundationDabs(q,p,index,seed,distance,speed,dir,time,profile,st
  // (including texture metadata) and converting each particle twice.
  const size=particle?(b.scatter.sizeMode==='absolute'?b.scatter.particleSize:b.scatter.particleSize*v.size):v.size;
  const position=b.random.find(a=>a.target==='position')?.amount??0;
+ const mode=b.studio?.mode;
+ const exponent=particle?(b.scatter.bias>=0?.5+b.scatter.bias*3:.5/(1-b.scatter.bias*3)):0;
+ const spread=particle?(b.scatter.radiusMode==='absolute'?v.scatter:v.scatter*v.size):0;
  const jitter=p.scatter||p.sizeJitter||p.opacityJitter||p.flowJitter||p.rotationJitter||p.hueJitter;
- const settings=jitter||v.hue!==0||v.saturation!==1||v.value!==1?
+ // Native presets have already evaluated their colour dynamics. Only
+ // legacy providers with per-particle jitter need a second mapping pass.
+ const settings=jitter||!Number.isFinite(v.hue)||!Number.isFinite(v.saturation)||!Number.isFinite(v.value)?
   {...p,size,aspect:v.aspect,rotation:v.rotation,follow:false,opacity:f.solid?p.opacity:v.opacity,flow:v.flow,grain:v.grain,
    mappings:['hue','saturation','value'].map(target=>({source:'pressure',target,mode:'replace',min:v[target],max:v[target],curve:linear}))}:null;
- let template;
+ const color=settings?null:rotateColor(p.color,v.hue,v.saturation,v.value);
+ const diameter=clamp(size,.01,4096),opacity=clamp(f.solid?p.opacity:v.opacity),flow=clamp(v.flow);
+ const spacing=v.spacing/Math.max(.01,size);
  for(let j=0;j<count;j++){
-  const d=template?template.slice():new Float64Array(stride??16);
-  if(!template){
-   if(settings)makeDab(q,settings,index+j,seed,distance,speed,dir,time,d);
-   else{
-    d[0]=q.x+0;d[1]=q.y+0;d[2]=clamp(size,.01,4096);d[3]=v.aspect;d[4]=v.rotation+0;
-    d[5]=clamp(f.solid?p.opacity:v.opacity);d[6]=clamp(v.flow);d[7]=v.grain;
-    d[8]=p.color[0];d[9]=p.color[1];d[10]=p.color[2];d[11]=distance;d[12]=time;
-   }
-   d[14]=v.spacing/Math.max(.01,size);
-   if(count>1&&!jitter)template=d.slice();
+  const d=blocks&&mode!=='bundle'?blocks.next():new Float64Array(stride??16);
+  if(settings)makeDab(q,settings,index+j,seed,distance,speed,dir,time,d);
+  else{
+   d[0]=q.x+0;d[1]=q.y+0;d[2]=diameter;d[3]=v.aspect;d[4]=v.rotation+0;
+   d[5]=opacity;d[6]=flow;d[7]=v.grain;
+   d[8]=color[0];d[9]=color[1];d[10]=color[2];d[11]=distance;d[12]=time;
   }
+  d[14]=spacing;
   d[13]=index+j;
   const r=stream=>random(seed,index+j,stream);
-  if(particle){const angle=r(700)*tau,u=r(701),exponent=b.scatter.bias>=0?.5+b.scatter.bias*3:.5/(1-b.scatter.bias*3),radius=(b.scatter.radiusMode==='absolute'?v.scatter:v.scatter*v.size)*u**exponent;d[0]+=Math.cos(angle)*radius;d[1]+=Math.sin(angle)*radius;if(b.scatter.rotation==='direction')d[4]+=dir;else if(b.scatter.rotation==='center')d[4]+=angle+Math.PI;}
+  if(particle){const angle=r(700)*tau,u=r(701),radius=spread*u**exponent;d[0]+=Math.cos(angle)*radius;d[1]+=Math.sin(angle)*radius;if(b.scatter.rotation==='direction')d[4]+=dir;else if(b.scatter.rotation==='center')d[4]+=angle+Math.PI;}
   if(position){d[0]+=(r(702)*2-1)*position*v.size;d[1]+=(r(703)*2-1)*position*v.size;}
   // Reserved channel 15 carries a negative mask frame code, never the stroke index.
-  const mode=b.studio?.mode;
   if(mode==='bundle'){
     const n=b.studio.strands??7;
     for(let k=0;k<n;k++){
       const t=k/(n-1)-.5, offset=(t+.042*Math.sin(distance*.04+k*3))*size*(.45+.55*q.p);
-      const hair=d.slice();
+      const hair=blocks?blocks.copy(d):d.slice();
       hair[0]-=Math.sin(dir)*offset; hair[1]+=Math.cos(dir)*offset;
       hair[2]=Math.max(.26,size*(.58+random(seed,k,771)*.65)/n);
       hair[5]*=.65+.35*random(seed,k,781);hair[13]=index+dabs.length;

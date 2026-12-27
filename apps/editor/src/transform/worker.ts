@@ -1,6 +1,6 @@
-import {moveSelection,transformCenters} from './affineDetails';
+import {mappedDetails,moveSelection,transformCenters} from './affineDetails';
 import {parallelAffine} from './parallelAffine';
-import {fullCoverage,transformRaster,type Transform} from './geometry';
+import {cornerMode,meshMode,fullCoverage,transformRaster,type Transform} from './geometry';
 import {renderPostPaintPreview} from './postPaintPreview';
 import {renderOriginalStrokePreview,type OriginalPreviewStroke} from './originalStrokePreview';
 import type {FoundationPreset} from '@illustro/brush-rt';
@@ -12,7 +12,7 @@ export type TransformJob={
   outputWidth:number;outputHeight:number;showProtection?:boolean;
   postPaint?:readonly DeformationBrushPass[];
   originalStroke?:OriginalPreviewStroke;
-  path?:Uint32Array;moveBounds?:{x:number;y:number;width:number;height:number};
+  path?:Uint32Array;outline?:MaskData;moveBounds?:{x:number;y:number;width:number;height:number};
 };
 // A long-lived preview worker may keep exactly one source image and selection.
 // Each subsequent change sends only transform settings rather than copying the full image.
@@ -44,8 +44,12 @@ self.onmessage=async ({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
       settings.angle%90!==0&&fullCoverage(selection))
       ?parallelAffine(pixels,width,height,settings):null;
     // Compute ink and the selection while the four crops are rendering.
-    const moved=data.moveBounds&&selection?moveSelection(selection,settings,data.moveBounds):undefined;
-    const centers=data.path?transformCenters(data.path,selection,width,height,settings):undefined;
+    const outline=data.outline??(data.moveBounds?selection:null);
+    const mapped=(outline||data.path)&&width===outputWidth&&height===outputHeight&&settings.interpolation!=='area'&&
+      (meshMode(settings.mode)||cornerMode(settings.mode))
+      ?mappedDetails(width,height,settings,data.path,selection,outline):null;
+    const moved=mapped?mapped.moved:outline?moveSelection(outline,settings,data.outline?undefined:data.moveBounds):undefined;
+    const affinePath=data.path&&!mapped?transformCenters(data.path,selection,width,height,settings):undefined;
     let base:Uint8ClampedArray|undefined;
     if(cached&&!selection&&settings.mode==='liquify'&&(outputWidth<width||outputHeight<height)&&outputWidth*outputHeight<=600000){
       const key=[width,height,outputWidth,outputHeight,settings.interpolation].join('/');
@@ -53,7 +57,8 @@ self.onmessage=async ({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
         {...settings,liquify:[]},null,outputWidth,outputHeight)};
       base=background.pixels;
     }
-    const result=(await parallel)??transformRaster(pixels,width,height,settings,selection,outputWidth,outputHeight,data.showProtection,base);
+    const result=(await parallel)??transformRaster(pixels,width,height,settings,selection,outputWidth,outputHeight,data.showProtection,base,mapped?.sample);
+    const centers=mapped?mapped.centers():affinePath;
     // Post-transform strokes belong in the destination coordinates. They are
     // not transformed again, matching the final commit path in main.ts.
     const passes=cached?cachedPostPaint:data.postPaint??[];

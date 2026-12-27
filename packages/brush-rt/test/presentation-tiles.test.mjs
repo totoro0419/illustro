@@ -160,3 +160,16 @@ test('large flat patches compact only opaque contiguous cells and keep exact edg
  out.details[0].pixels[3]=254;
  assert.equal(opaquePatch(tiles,2000,2001),undefined);
 });
+
+test('flat display groups require complete rows without gaps, including edge cells and line detail',async()=>{
+ const {coversGroup}=await import('../dist/rt/presentation-tiles.mjs');
+ const group={x:512,y:512,w:73,h:221};
+ const rows=[512,512,73,128,255,480,640,105,93,255];
+ assert.equal(coversGroup(group,rows),true);
+ assert.equal(coversGroup(group,rows,[{x:384,y:512,w:128,h:128}]),true);
+ assert.equal(coversGroup(group,rows,[{x:512,y:640,w:73,h:93}]),false);
+ for(const [offset,v] of [[2,72],[4,254],[6,641],[8,92]]){
+  const missing=rows.slice();missing[offset]=v;
+  assert.equal(coversGroup(group,missing),false);
+ }
+});

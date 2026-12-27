@@ -1,4 +1,4 @@
-import {cryptoIdFactory,operationKeyText,type IdFactory,type LayerId,type RevisionId,type WriterEpochId} from './ids';
+import {cryptoIdFactory,operationKeyText,type BlockId,type IdFactory,type LayerId,type RevisionId,type WriterEpochId} from './ids';
 import {validateArtworkGuides,type ArtworkGuide} from './artworkGuides';
 import {affineRun,RevisionHistory,type Command,type SemanticOperation} from './history';
 import {DocumentRoot,rasterLayer,validateDocumentInfo} from './model';
@@ -317,15 +317,17 @@ export class CoreDocument{
   /** Resolve only endpoints after checking every edge. A chain of snapshots
    * on one surface cannot affect another layer or change the canvas geometry.
    * Reject arbitrary non-adjacent endpoints, unbaked ink, and mixed commands. */
-  rasterTransition(from:RevisionId,to:RevisionId=this.head,through:readonly RevisionId[]=[]){
+  rasterTransition(from:RevisionId,to:RevisionId=this.head,through:readonly RevisionId[]=[],transfer=false){
     const a=this.revision(from),b=this.revision(to);
     let previous=a,id:LayerId|undefined;
     for(const nextId of [...through,to]){
       const next=this.revision(nextId);
-      const change=next.parentIds[0]===previous.id?next:previous.parentIds[0]===next.id?previous:null;
+      const change=this.historyValue.previous(next.id)===previous.id?next:
+        this.historyValue.previous(previous.id)===next.id?previous:null;
       const ops=change?.command?.operations;
-      if(ops?.length!==1||ops[0]?.kind!=='layer.snapshot')return;
-      const target=ops[0].targetEntityIds[0];
+      const snapshot=ops?.find(op=>op.kind==='layer.snapshot');
+      if(!snapshot||ops?.some(op=>op!==snapshot&&op.kind!=='layer.metadata'))return;
+      const target=snapshot.targetEntityIds[0];
       if(!target||id!==undefined&&target!==id)return;
       id=target;
       previous=next;
@@ -339,7 +341,13 @@ export class CoreDocument{
     const tiles:Array<{key:string;pixels:Uint8Array;solid?:number}>=[];
     // Limit transient payload by distinct pixel buffers, not canvas area.
     // A flat 4000px fill needs only one full-size swatch plus its edge tiles.
+    // The GL worker can take ownership of a one-shot patch. Bound it by
+    // one 4096² RGBA surface. Check the entire chain and budget before
+    // copying bytes, including the case that needs semantic replay instead.
+    const limit=transfer?1024:256;
     let buffers=0;
+    const reads:Array<{block:BlockId;offset:number;width:number;height:number;index:number}>=[];
+    const empty=new Uint8Array(0);
     for(const key of new Set([...old.keys(),...next.keys()])){
       const x=old.get(key),y=next.get(key);
       if(x===y)continue;
@@ -357,20 +365,29 @@ export class CoreDocument{
           if(fill!==undefined&&(!fill||width===128&&height===128)){
             let pixels=solidTiles.get(fill);
             if(!pixels){
-              if(++buffers>256)return;
+              if(++buffers>limit)return;
               pixels=new Uint8Array(new Uint32Array(128*128).fill(fill).buffer);
               solidTiles.set(fill,pixels);
             }
             tiles.push({key:name,pixels,solid:fill});
           }else{
-            if(++buffers>256||!block)return;
-            const pixels=new Uint8Array(128*128*4);
-            this.storeValue.copyRGBA(block,pixels,0,128,(j%2*256+i%2)*128,width,height);
-            tiles.push({key:name,pixels});
+            if(++buffers>limit||!block)return;
+            reads.push({block,offset:(j%2*256+i%2)*128,width,height,index:tiles.length});
+            tiles.push({key:name,pixels:empty});
           }
         }
     }
-    if(tiles.length)return {from,to,surfaceId,tiles};
+    if(!tiles.length)return;
+    // Small flat patches may feed the presentation worker one detail
+    // tile at a time. Keep their backing stores independent.
+    const buffer=transfer&&reads.length>128?new ArrayBuffer(reads.length*128*128*4):null;
+    for(let i=0;i<reads.length;i++){
+      const {block,index,offset,width,height}=reads[i]!;
+      const pixels=buffer?new Uint8Array(buffer,i*128*128*4,128*128*4):new Uint8Array(128*128*4);
+      this.storeValue.copyRGBA(block,pixels,0,128,offset,width,height);
+      tiles[index]!.pixels=pixels;
+    }
+    return {from,to,surfaceId,tiles,...(transfer?{transient:true}:{})};
   }
   getTileValue(layerId:LayerId,tileX:number,tileY:number){return this.root.getLayer(layerId).surface.getValue(tileX,tileY);}
   readPixel(layerId:LayerId,x:number,y:number){if(!Number.isSafeInteger(x)||!Number.isSafeInteger(y))throw new Error('invalid pixel coordinate');const l=this.root.getLayer(layerId);

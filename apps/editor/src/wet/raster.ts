@@ -4,14 +4,16 @@ import {WetDiffusion} from './diffusion';
 
 export type WetInput={seeded?:boolean;destination:Patch;reference:Patch|null;selection:Uint8Array|null};
 export type WetResume={area:Area;pixels:Uint8ClampedArray;pool:Uint16Array|null};
+export type WetCheckpoint={patch:Patch;resume?:WetResume;carried?:Float64Array};
 export type WetBlock={key:number;input:WetInput;resume?:WetResume};
 type Page={
-  area:Area;out:Uint8ClampedArray;source:Uint8ClampedArray;selection:Uint8Array|null;
-  copyOnWrite?:boolean;empty?:boolean;pool:Uint16Array|null;separate:boolean;left:number;top:number;right:number;bottom:number;
+  area:Area;out:Uint8ClampedArray;source:Uint8ClampedArray;read:Patch;selection:Uint8Array|null;
+  packed?:Uint32Array|null;copyOnWrite?:boolean;empty?:boolean;pool:Uint16Array|null;separate:boolean;left:number;top:number;right:number;bottom:number;
   // Full painted extent for eviction, separate from this packet's damage.
   saved?:Area;sent?:boolean;
 };
 
+const littleEndian=new Uint8Array(Uint32Array.of(1).buffer)[0]===1;
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 // Clamp the half-open end bins explicitly. The lower guard also handles
 // 0.49999999999999994, for which adding 0.5 alone would round up to 1.
@@ -30,6 +32,24 @@ function tooth(x:number,y:number,scale:number){
   const jitter=(fine-.5)*scale;
   const coarse=noiseValue(Math.floor((x+.375*y+.45*jitter)/scale),Math.floor((y-.375*x-.35*jitter)/scale));
   return clamp(.76*fine+.62*coarse-.19);
+}
+
+// Paper depends only on its document coordinates and scale. A lazy ring
+// of short scanlines reuses exact samples across overlapping stamps and
+// contour passes, even across strokes. At most 1 MiB per JS realm.
+const paperRows:{y:number;scale:number;left:number;right:number;data:Float64Array}[]=[];
+function paperRow(y:number,left:number,right:number,scale:number){
+  const key=y&255;
+  const row=paperRows[key]??={y,scale,left,right:left,data:new Float64Array(512)};
+  if(row.y!==y||row.scale!==scale||left>row.right||right<row.left){
+    row.y=y;row.scale=scale;row.left=left;row.right=left;
+  }
+  const values=row.data;
+  for(let x=left;x<row.left;x++)values[x&511]=tooth(x,y,scale);
+  for(let x=row.right;x<right;x++)values[x&511]=tooth(x,y,scale);
+  if(left<row.left){row.left=left;row.right=Math.min(row.right,left+512);}
+  if(right>row.right){row.right=right;row.left=Math.max(row.left,right-512);}
+  return values;
 }
 
 // For a flat tip the fibres are fixed in brush space. The largest supported
@@ -68,15 +88,15 @@ function expand(page:Page,x:number,y:number){
 
 // Values stay in premultiplied space while mixing. RGB spans 0..255 and
 // alpha spans 0..1. A single scratch sample replaces millions of small arrays.
-function accumulate(pixels:Uint8ClampedArray,i:number,out:Float64Array){
+function accumulate(pixels:Uint8ClampedArray,i:number,out:Float64Array,slot:number){
   const alpha=pixels[i+3]!/255;
-  out[0]=out[0]!+pixels[i]!*alpha;
-  out[1]=out[1]!+pixels[i+1]!*alpha;
-  out[2]=out[2]!+pixels[i+2]!*alpha;
-  out[3]=out[3]!+alpha;
+  out[slot]=out[slot]!+pixels[i]!*alpha;
+  out[slot+1]=out[slot+1]!+pixels[i+1]!*alpha;
+  out[slot+2]=out[slot+2]!+pixels[i+2]!*alpha;
+  out[slot+3]=out[slot+3]!+alpha;
 }
 
-type Reader=(x:number,y:number,rgba:Float64Array)=>void;
+type Reader=(x:number,y:number,rgba:Float64Array,slot:number)=>void;
 
 // The brush load depends only on immutable source pixels and path geometry.
 // A preview can therefore carry it between blocks without replaying any paint.
@@ -84,7 +104,6 @@ export class WetLoad {
   readonly carried:Float64Array;
   readonly count:number;
   private readonly picked:Float64Array;
-  private readonly sample=new Float64Array(4);
   private initialized=false;
   constructor(private readonly settings:WetSettings){
     const {mode,fibres=0,size}=settings;
@@ -93,13 +112,13 @@ export class WetLoad {
     this.picked=new Float64Array(4*this.count);
   }
   sampleAt(dab:WetDab,read:Reader,seed?:Float64Array){
-    const {x,y,tx,ty,r}=dab,{count,sample,picked,carried}=this;
+    const {x,y,tx,ty,r}=dab,{count,picked,carried}=this;
     const {mode,pickup=.3}=this.settings;
     if(mode==='blur')return;
+    picked.fill(0);
     for(let k=0;k<count;k++){
       const side=((k+.5)*2/count-1)*r;
-      sample.fill(0);read(Math.floor(x-ty*side),Math.floor(y+tx*side),sample);
-      picked.set(sample,4*k);
+      read(Math.floor(x-ty*side),Math.floor(y+tx*side),picked,4*k);
     }
     if(seed){
       carried.set(seed);this.initialized=true;
@@ -113,9 +132,9 @@ export class WetLoad {
   }
   // Read a source patch when available. Missing canvas neighbours are clear.
   static reader(lookup:(x:number,y:number,current:boolean)=>Patch|undefined):Reader{
-    return (x,y,rgba)=>{
+    return (x,y,rgba,slot)=>{
       const patch=lookup(x,y,false);
-      if(patch)accumulate(patch.pixels,4*((y-patch.area.y)*patch.area.width+x-patch.area.x),rgba);
+      if(patch)accumulate(patch.pixels,4*((y-patch.area.y)*patch.area.width+x-patch.area.x),rgba,slot);
     };
   }
   advance(take:number){
@@ -149,7 +168,7 @@ export class WetRaster {
     neighbour?:(x:number,y:number,current:boolean)=>Patch|undefined){
     const r=new WetRaster(settings,lock,area,Math.max(area.width,area.height));
     if(neighbour)r.neighbour=neighbour;
-    const page:Page={area,source,out,selection,separate,pool:null,
+    const page:Page={area,source,read:{area,pixels:source},out,selection,separate,pool:null,
       left:area.x+area.width,top:area.y+area.height,right:area.x,bottom:area.y};
     r.pages.set(0,page);
     // This is a borrowed display buffer. The receiver copies its tiles or
@@ -159,9 +178,20 @@ export class WetRaster {
       stamp:(dab:WetDab,seed?:Float64Array)=>r.stamp(dab,seed),
       damage:()=>page.left<page.right?damage(page):null,
       pixels:()=>{
-        if(!page.pool){clearDamage(page);return out;}
+        if(!page.pool){r.includeDamage(page);clearDamage(page);return out;}
         if(!display||page.left<page.right)display=r.snapshot(page,display).pixels;
         return display;
+      },
+      // Only a fully rendered, unmodified first packet can be adopted.
+      // Keep three distinct owners: the preview may immediately continue,
+      // the receiver retains the exact contour, the worker gets raw paint.
+      checkpoint:(finished:boolean):WetCheckpoint|null=>{
+        if(!page.saved||page.left<page.right)return null;
+        // A completed tap retires this preview synchronously. Transfer
+        // ownership of the final pixels without allocating a resume crop.
+        if(finished)return {patch:{area,pixels:display??out}};
+        const resume=r.save(page,page.saved);
+        return {patch:{area,pixels:(display??out).slice()},resume,carried:r.load.carried.slice()};
       }
     };
   }
@@ -172,7 +202,8 @@ export class WetRaster {
     const {area,pixels}=destination;
     if(pixels.length!==area.width*area.height*4||selection&&selection.length*4!==pixels.length||
       reference&&reference.pixels.length!==pixels.length)throw Error('描画範囲と画素が一致しません。');
-    const page:Page={area,selection,source:(reference??destination).pixels,separate:!!reference,
+    const page:Page={area,selection,source:(reference??destination).pixels,
+      read:reference?{area,pixels:reference.pixels}:destination,separate:!!reference,
       // Source-only neighbours need no duplicate output. Detach a mutable
       // destination only on entry into the footprint or when restoring it.
       out:resume?pixels.slice():pixels,copyOnWrite:!resume,pool:null,sent:!!input.seeded,
@@ -197,7 +228,10 @@ export class WetRaster {
     this.pages.delete(key);
     this.includeDamage(page);
     if(!page.saved)return null;
-    const {area,saved:{x,y,width,height}}=page;
+    return this.save(page,page.saved);
+  }
+  private save(page:Page,{x,y,width,height}:Area):WetResume{
+    const {area}=page;
     const pixels=new Uint8ClampedArray(width*height*4),pool=page.pool?new Uint16Array(width*height):null;
     for(let row=0;row<height;row++){
       const i=row*width,j=(row+y-area.y)*area.width+x-area.x;
@@ -210,24 +244,23 @@ export class WetRaster {
   private key(x:number,y:number){
     return Math.floor((y-this.bounds.y)/this.span)*this.columns+Math.floor((x-this.bounds.x)/this.span);
   }
-  private collect(x:number,y:number,current=false,sample:Float64Array=this.sample){
+  private collect(x:number,y:number,current=false,sample:Float64Array=this.sample,slot=0){
     const {bounds:b}=this;
     if(x<b.x||y<b.y||x>=b.x+b.width||y>=b.y+b.height){
       const other=this.neighbour?.(x,y,current);
-      if(other)accumulate(other.pixels,4*((y-other.area.y)*other.area.width+x-other.area.x),sample);
+      if(other)accumulate(other.pixels,4*((y-other.area.y)*other.area.width+x-other.area.x),sample,slot);
       return;
     }
     const page=this.pages.get(this.key(x,y))!,{area:a}=page;
-    accumulate(current&&!page.separate?page.out:page.source,4*((y-a.y)*a.width+x-a.x),sample);
+    accumulate(current&&!page.separate?page.out:page.source,4*((y-a.y)*a.width+x-a.x),sample,slot);
   }
   private readonly diffusion=new WetDiffusion((x,y)=>{
     const {bounds:b}=this;
     if(x<b.x||y<b.y||x>=b.x+b.width||y>=b.y+b.height)return this.neighbour?.(x,y,false);
-    const page=this.pages.get(this.key(x,y))!;
-    return {area:page.area,pixels:page.source};
+    return this.pages.get(this.key(x,y))!.read;
   });
 
-  private readLoad:Reader=(x,y,sample)=>this.collect(x,y,false,sample);
+  private readLoad:Reader=(x,y,sample,slot)=>this.collect(x,y,false,sample,slot);
 
   stamp(dab:WetDab,seed?:Float64Array){
     const {x:cx,y:cy,r,tx,ty,dx,dy,take,pigment,water,sampleStep}=dab;
@@ -236,14 +269,15 @@ export class WetRaster {
     const {bounds:b,sample,load}=this,{carried,count}=load;
     const isWater=mode==='water',isOil=mode==='oil',isMix=mode==='mix',isPastel=mode==='pastel';
     const isBlur=mode==='blur',isSmudge=mode==='smudge',squared=flat>.45;
+    const textured=isPastel||!!grain&&(isWater||isOil);
     const spread=Math.min(size*.37,r*1.2),groove=fibres*Math.min(.98,.62+r*.08);
     const ax=tx,ay=ty;
     load.sampleAt(dab,this.readLoad,seed);
     if(mode==='smudge'&&!dx&&!dy)return;
     // A rotated superellipse can extend beyond r along the canvas axes.
     const extent=squared?r*1.2:r;
-    const left=Math.max(b.x,Math.floor(cx-extent)),right=Math.min(b.x+b.width,Math.ceil(cx+extent));
-    const top=Math.max(b.y,Math.floor(cy-extent)),bottom=Math.min(b.y+b.height,Math.ceil(cy+extent));
+    let left=Math.max(b.x,Math.floor(cx-extent)),right=Math.min(b.x+b.width,Math.ceil(cx+extent));
+    let top=Math.max(b.y,Math.floor(cy-extent)),bottom=Math.min(b.y+b.height,Math.ceil(cy+extent));
     const ir=1/r,iu=1/Math.max(.8,r*(1-flat*.78)),dragX=-Math.sign(dx)*Math.round(Math.abs(dx)*(.6+retention)),dragY=-Math.sign(dy)*Math.round(Math.abs(dy)*(.6+retention));
     const inkR=this.pigment[0]!,inkG=this.pigment[1]!,inkB=this.pigment[2]!;
     const wetWeight=water*pickup*(.8-.28*pickup);
@@ -283,7 +317,19 @@ export class WetRaster {
         }
       }
     }
-    if(diffuse)this.diffusion.begin(left,right,top,bottom,sampleStep,dx,dy,cache,cache?b:undefined);
+    // Project the actual ellipse or fourth-power tip onto both axes.
+    // The dual norm bounds its complete support. Crop before filtering
+    // so a thin brush never blurs the empty sides of its bounding square.
+    // Keep the original page test above (clear-donor blur at page seams).
+    if(flat>.25&&r>8){
+      const q=squared?4/3:2,den=ax*ax+ay*ay;
+      const extentX=(Math.abs(ax/iu)**q+Math.abs(ay*r)**q)**(1/q)/den;
+      const extentY=(Math.abs(ay/iu)**q+Math.abs(ax*r)**q)**(1/q)/den;
+      left=Math.max(left,Math.floor(cx-extentX));right=Math.min(right,Math.ceil(cx+extentX));
+      top=Math.max(top,Math.floor(cy-extentY));bottom=Math.min(bottom,Math.ceil(cy+extentY));
+      if(left>=right||top>=bottom){load.advance(take);return;}
+    }
+    if(diffuse)this.diffusion.begin(left,right,top,bottom,sampleStep,dx,dy,cache,cache?b:undefined,this.neighbour?16384:65536);
     else if(isBlur)return;
     // In-place drag must visit the destination before its donor. This is
     // equivalent to reading the previous dab, without copying the document.
@@ -305,12 +351,16 @@ export class WetRaster {
           lo=Math.max(lo,Math.floor(center-dx));hi=Math.min(hi,Math.ceil(center+dx));
         }
       }
+      const paper=textured&&r>=8&&hi>lo&&hi-lo<=512?paperRow(y,lo,hi,paperScale):null;
       for(let start=sx===1?lo:hi-1;start>=lo&&start<hi;){
         const key=this.key(start,y),page=this.pages.get(key)!;
         if(page.copyOnWrite){page.out=page.out.slice();page.copyOnWrite=false;}
         const {area,out,selection}=page,end=sx===1?Math.min(hi,area.x+area.width):Math.max(lo,area.x)-1;
         let index=(y-area.y)*area.width+start-area.x;
-        let changed=false;
+        if(page.packed===undefined)page.packed=littleEndian&&!(out.byteOffset&3)
+          ?new Uint32Array(out.buffer,out.byteOffset,out.length/4):null;
+        const words=page.packed;
+        let first=end,last=end;
         for(let x=start;x!==end;x+=sx,index+=sx){
           const px=x+.5-cx,u=(px*ax+py*ay)*iu,v=(py*ax-px*ay)*ir;
           const norm=squared?u*u*u*u+v*v*v*v:u*u+v*v;
@@ -351,7 +401,7 @@ export class WetRaster {
             blue=db*(1-smudgeWeight)+blue*smudgeWeight;
             a=da*(1-smudgeWeight)+a*smudgeWeight;
           }else{
-            const noise=isMix||!grain&&!isPastel?.5:tooth(x,y,paperScale);
+            const noise=paper?paper[x&511]!:textured?tooth(x,y,paperScale):.5;
             const dry=isPastel?clamp((noise-absorb*.78)*2):1;
             const texture=isMix?1:(1-grain+grain*noise)*dry;
             let dye=pigment*texture,light=0;
@@ -371,7 +421,9 @@ export class WetRaster {
                 page.pool??=new Uint16Array(out.length/4);
                 const value=(channel(255*(1-distance))<<8)|rim;
                 if(value>page.pool[index]!){
-                  page.pool[index]=value;expand(page,x,y);changed=true;
+                  page.pool[index]=value;
+                  if(first===end)first=x;
+                  last=x;
                 }
               }
             }else{
@@ -392,11 +444,20 @@ export class WetRaster {
           const or=channel((out[at]!*base+red*amount)*ratio);
           const og=channel((out[at+1]!*base+green*amount)*ratio);
           const ob=channel((out[at+2]!*base+blue*amount)*ratio);
-          if(out[at]===or&&out[at+1]===og&&out[at+2]===ob&&out[at+3]===oa)continue;
-          out[at]=or;out[at+1]=og;out[at+2]=ob;out[at+3]=oa;
-          expand(page,x,y);changed=true;
+          if(words){
+            const word=(or|og<<8|ob<<16|oa<<24)>>>0;
+            if(words[index]===word)continue;
+            words[index]=word;
+          }else{
+            if(out[at]===or&&out[at+1]===og&&out[at+2]===ob&&out[at+3]===oa)continue;
+            out[at]=or;out[at+1]=og;out[at+2]=ob;out[at+3]=oa;
+          }
+          if(first===end)first=x;
+          last=x;
         }
-        if(changed)this.dirty.add(key);
+        if(first!==end){
+          expand(page,first,y);expand(page,last,y);this.dirty.add(key);
+        }
         start=end;
       }
     }
@@ -431,13 +492,16 @@ export class WetRaster {
       const {edge,strength,grain,paperScale}=this.settings;
       const target=page.sent?crop:saved;
       for(let y=target.y;y<target.y+target.height;y++){
+        const paper=paperRows[y&255];
         let i=(y-area.y)*area.width+target.x-area.x;
         for(let x=target.x;x<target.x+target.width;x++,i++){
           const depth=pool[i]!>>>8,pigment=(pool[i]!&255)/255;
           if(!depth||depth>=92||!pigment)continue;
           const at=((y-frame.y)*frame.width+x-frame.x)*4,alpha=pixels[at+3]!/255;
           if(this.lock&&!alpha)continue;
-          const amount=(1-Math.abs(depth-46)/46)*edge*strength*pigment*(selection?.[i]??255)/255*(1-grain*.5*tooth(x,y,paperScale));
+          const noise=paper&&paper.y===y&&paper.scale===paperScale&&x>=paper.left&&x<paper.right
+            ?paper.data[x&511]!:tooth(x,y,paperScale);
+          const amount=(1-Math.abs(depth-46)/46)*edge*strength*pigment*(selection?.[i]??255)/255*(1-grain*.5*noise);
           const rest=alpha*(1-amount),sum=rest+amount;
           if(!sum)continue;
           if(!this.lock)pixels[at+3]=channel(sum*255);

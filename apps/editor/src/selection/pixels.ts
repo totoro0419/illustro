@@ -2,7 +2,7 @@ import type {MaskData} from './mask';
 /** Run a bounded pixel job outside the main UI thread. */
 export function runMaskedPixelJob(
   source:Uint8Array|Uint8ClampedArray,mask:MaskData,
-  action:'copy'|'cut'|'move',dx=0,dy=0
+  action:'copy'|'cut'|'move',dx=0,dy=0,takeMask=false
 ):Promise<Uint8ClampedArray>{
   if(mask.width*mask.height*4!==source.length||mask.alpha.length!==mask.width*mask.height)
     return Promise.reject(Error('選択範囲と画像の大きさが異なります。'));
@@ -14,7 +14,8 @@ export function runMaskedPixelJob(
   const pixels=source.byteOffset===0&&source.byteLength===source.buffer.byteLength
     ?new Uint8ClampedArray(source.buffer as ArrayBuffer)
     :new Uint8ClampedArray(source);
-  const selection=mask.alpha.slice();
+  // A freshly cropped mask already belongs exclusively to this request.
+  const selection=takeMask?mask.alpha:mask.alpha.slice();
   return new Promise((resolve,reject)=>{
     const timeout=window.setTimeout(()=>{
       worker.terminate();reject(Error('選択画像の処理を完了できませんでした。もう一度お試しください。'));

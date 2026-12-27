@@ -122,3 +122,60 @@ test('a restored nonempty layer without a spare preserves its pixels across over
  publish(h,await h.prepare([{id:1,direction:'redo'}]));
  assert.equal(publicationLayer(b,tile).pixels[0],200);
 });
+
+test('GL versions share the published texture and detach before an overwrite, including empty Undo',async()=>{
+ const {b,archive,released}=harness();
+ b.tileFromHistory=(key,surfaceKey)=>({key,surfaceKey,layer:[null,null],l:0,active:null});
+ const h=b.imageHistory=new TileHistory(b,{archive});
+ const q='a\0'+'0,0',first=b.tiles.get(q);
+ first.layer[1]=null;
+ const draw=(id,value)=>{
+  const t=b.tiles.get(q);
+  h.before(id,t.key,t,{id});
+  const write=strokeLayers(b,t,id);
+  write.target.pixels.fill(value);
+  t.l=write.next;t.committedId=id;
+  h.after(id,t.key,t);delete t.uncommittedOwner;
+  return write.target;
+ };
+ const go=async(ids,direction)=>{
+  const plan=await h.prepare(ids.map(id=>({id,direction})));
+  assert.ok(plan);publish(h,plan);
+  const t=b.tiles.get(q);return t?.layer[t.l];
+ };
+ const a=draw(1,11),c=draw(2,22),d=draw(3,33);
+ assert.equal(a.pixels[0],11);
+ assert.equal(c.pixels[0],22);
+ assert.equal(await go([3,2],'undo'),a);
+ assert.equal(await go([1],'undo'),undefined);
+ assert.equal(b.tiles.size,0);
+ const plan=await h.prepare([{id:1,direction:'redo'}]);
+ assert.equal(b.tiles.size,0);publish(h,plan);
+ assert.equal(await go([2,3],'redo'),d);
+ assert.equal(await go([3],'undo'),c);
+ h.drop([3]);const e=draw(4,44);
+ assert.equal(await go([4],'undo'),c);
+ assert.equal(await go([4],'redo'),e);
+ assert.equal(h.metrics.copies,0);assert.equal(h.metrics.hotTiles,0);
+ assert.equal(h.metrics.installedImages,6);
+ assert.equal(released.includes(e),false);
+ h.clear();assert.equal(h.gpuBytes,0);assert.equal(released.includes(e),false);
+ assert.equal(new Set(released).size,released.length);
+});
+test('evicting a shared snapshot releases archive ownership only, then reloads correctly',async()=>{
+ const {b,archive,released,stored,tile}=harness();
+ b.tileFromHistory=(key,surfaceKey)=>({key,surfaceKey,layer:[null,null],l:0});
+ const h=b.imageHistory=new TileHistory(b,{archive});
+ h.before(1,tile.key,tile,{});tile.committedId=1;
+ tile.layer[tile.l].pixels.fill(61);h.after(1,tile.key,tile);
+ const v=h.current.get('a\0'+'0,0').version,old=v.gpu;
+ stored.set(v.id,old.pixels.slice());v.archived=true;v.evict=true;h.evict(v);
+ assert.equal(released.includes(old),false);
+ assert.equal(tile.layer[tile.l].pixels[0],61);
+ publish(h,await h.prepare([{id:1,direction:'undo'}]));
+ assert.equal(released.filter(i=>i===old).length,1);
+ publish(h,await h.prepare([{id:1,direction:'redo'}]));
+ const t=b.tiles.get('a\0'+'0,0');
+ assert.equal(t.layer[t.l].pixels[0],61);
+ assert.equal(h.metrics.coldTiles,1);
+});

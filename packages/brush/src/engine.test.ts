@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { BrushEngine } from "./engine";
 import { normalize, capturePointer, penSensors } from "./input";
-import { philox } from "./random";
+import { philox, random } from "./random";
 import { Reconstructor, cubic } from "./reconstruction";
 import { PRESETS, preset, mapping } from "./presets";
 import { generate, fixture, SHAPES } from "./fixtures";
@@ -42,6 +42,10 @@ describe("Philox independent conformance", () => {
         ] as const,
         k = [i >>> 0, 0x9abcdef0] as const;
       expect(philox(c, k)).toEqual(reference(c, k));
+      const index = i * 4294967296 + c[0];
+      expect(random(k, index, c[2])).toBe(
+        reference([c[0], i, c[2], 0], k)[0]! / 4294967296,
+      );
     }
   });
 });

@@ -37,26 +37,26 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
       const old=presentation.tiles.get(data.key);
       if(old&&(old.element.width!==data.w||old.element.height!==data.h))
         throw Error('Document group size changed');
-      if(data.bitmap?.width!==data.w||data.bitmap?.height!==data.h)
+      if(!data.flat&&(data.bitmap?.width!==data.w||data.bitmap?.height!==data.h))
         throw Error('Document group bitmap size changed');
       const element=document.createElement('canvas'),context=element.getContext('bitmaprenderer');
       if(!context)throw Error('Document group presentation unavailable');
       Object.assign(element.style,{
         position:'absolute',left:data.x+'px',top:data.y+'px',
         width:data.w+'px',height:data.h+'px',pointerEvents:'none',
-        background:'transparent',imageRendering:'inherit'
+        background:data.flat||'transparent',imageRendering:'inherit'
       });
       element.width=data.w;element.height=data.h;
-      context.transferFromImageBitmap(data.bitmap);
+      if(!data.flat)context.transferFromImageBitmap(data.bitmap);
       consumed=i+1;
-      staged.push({key:data.key,x:data.x,y:data.y,w:data.w,h:data.h,element,context});
+      staged.push({key:data.key,x:data.x,y:data.y,w:data.w,h:data.h,element,context,flat:data.flat});
       // Yield only when the current task actually consumes a useful amount
       // of input time, or after eight uploads. A timer after EVERY 512px
       // group added dozens of task-turn delays to large Undo/Redo operations.
       // These canvases are detached; yielding here never reveals half a frame.
       // The retained transition is capped at 16 groups. Keep the time
       // budget, but avoid a forced timer after eight cheap ownership swaps.
-      if(i+1<groups.length&&(performance.now()-stagingBatchStarted>=7||(!retain&&(i+1)%8===0))){
+      if(i+1<groups.length&&(performance.now()-stagingBatchStarted>=7||(!retain&&!data.flat&&(i+1)%8===0))){
         yieldCount++;await yieldInput();stagingBatchStarted=performance.now();
         if(!isCurrent()){
           retireOldCanvases(staged.map(item=>item.element));

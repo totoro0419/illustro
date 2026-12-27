@@ -2,7 +2,7 @@ import {TILE} from '@illustro/brush-rt';
 import type {Area,Patch,Point,WetJob,WetSettings} from './paint';
 import {WetPath,type DabBatch,type WetDab} from './dynamics';
 import {WetEngine,type Request,type Reply,type StrokePacket} from './engine';
-import {touchedBlocks,type WetBlock,type WetInput,type WetResume} from './raster';
+import {touchedBlocks,type WetBlock,type WetCheckpoint,type WetInput,type WetResume} from './raster';
 
 let serial=0;
 const local=new WetEngine();
@@ -82,14 +82,15 @@ const span=TILE*2;
 // Cold pages keep only the actually painted rectangle, no source or halo.
 const maxResident=40;
 export function startWetStream(settings:WetSettings,width:number,height:number,alphaLocked:boolean,signal:AbortSignal,
-  read:(area:Area)=>Promise<WetInput>,update:(patches:Patch[],processedPoints:number,processedDabs:number)=>void){
+  read:(area:Area)=>Promise<WetInput>,update:(patches:Patch[],processedPoints:number,processedDabs:number)=>void,
+  firstContact?:(dabs:readonly WetDab[])=>WetCheckpoint|null){
   signal.throwIfAborted();
   const id=++serial,columns=Math.ceil(width/span);
   // A stream has one owner of geometry. Standalone point input keeps lazy
   // generation and cancellation between packets. LivePaint supplies dabs.
   let path:WetPath|null|undefined,pending:Point[]=[];
   const resident=new Set<number>(),cold=new Map<number,WetResume>();
-  let prepared:DabBatch[]=[];
+  let prepared:DabBatch[]=[],carried:Float64Array|undefined;
   let active=false,ended=false,closed=false,started=false,processedDabs=0;
   let resolve!:()=>void,reject!:(reason:unknown)=>void;
   const done=new Promise<void>((ok,fail)=>{resolve=ok;reject=fail;});
@@ -102,7 +103,7 @@ export function startWetStream(settings:WetSettings,width:number,height:number,a
   function close(){
     closed=true;pending=[];prepared=[];resident.clear();cold.clear();
     signal.removeEventListener('abort',abort);
-    release(id);
+    if(started)release(id);
   }
   function abort(){close();reject(signal.reason);}
   signal.addEventListener('abort',abort,{once:true});
@@ -144,6 +145,19 @@ export function startWetStream(settings:WetSettings,width:number,height:number,a
           signal.throwIfAborted();
           if(!dabs.length){update([],processed,processedDabs);continue;}
           const keys=touchedBlocks(dabs,width,height,span),missing:number[]=[],outgoing:number[]=[];
+          // A complete first preview may already own the correct pigment.
+          // A tap then needs no worker request. Longer strokes resume from
+          // exactly that page and charge, even if they first leave the page.
+          if(!processedDabs&&keys.size===1&&firstContact){
+            const checkpoint=firstContact(dabs);
+            if(checkpoint){
+              if(checkpoint.resume)cold.set(keys.values().next().value!,checkpoint.resume);
+              carried=checkpoint.carried;
+              processedDabs=dabs.length;
+              update([checkpoint.patch],processed,processedDabs);
+              continue;
+            }
+          }
           for(const key of keys){
             if(!resident.delete(key))missing.push(key);
             resident.add(key);
@@ -166,12 +180,13 @@ export function startWetStream(settings:WetSettings,width:number,height:number,a
             if(resume?.pool)transfer.add(resume.pool.buffer);
           }
           const packet:StrokePacket={kind:'stroke',id,dabs,incoming,outgoing,
-            ...(!started?{setup:{settings,width,height,alphaLocked,span}}:{})};
+            ...(!started?{setup:{settings,width,height,alphaLocked,span,...(carried?{carried}:{})}}:{})};
           const sent=performance.now();
+          started=true;
           const reply=await request(packet,signal,[...transfer]);
           signal.throwIfAborted();
           if(reply.kind!=='stroke')throw Error('筆の描画結果を取得できません。');
-          started=true;
+          carried=undefined;
           for(const {key,resume} of reply.evicted)cold.set(key,resume);
           processedDabs+=dabs.length;
           update(reply.patches,processed,processedDabs);

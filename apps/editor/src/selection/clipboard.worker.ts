@@ -1,48 +1,73 @@
 /** C06 large pixel operations on a dedicated worker, never the pen input thread. */
-import {maskImage,eraseMaskedPixels,type MaskData} from './mask';
 type Req=Readonly<{id:number;type:'move'|'cut'|'copy';width:number;height:number;
   image:Uint8ClampedArray;mask:Uint8Array;dx?:number;dy?:number}>;
+
+// pixels.ts lends this worker its own transferred snapshot. Visit the
+// destination in memmove order: neither the source pixel nor the original
+// destination has been written when we read them. No second RGBA buffer.
+function move(image:Uint8ClampedArray,mask:Uint8Array,width:number,height:number,dx:number,dy:number){
+  if(!Number.isSafeInteger(dx)||!Number.isSafeInteger(dy))throw Error('移動距離が不正です。');
+  const left=Math.min(width,Math.max(0,-dx)),right=Math.max(0,Math.min(width,width-dx));
+  // Reject a clipped painted selection before modifying any pixel. Only
+  // the strips which leave the canvas need inspection.
+  for(let y=0;y<height;y++){
+    const valid=y+dy>=0&&y+dy<height;
+    for(let x=0;x<width;){
+      if(valid&&x===left&&right>left){x=right;continue;}
+      const p=y*width+x++;
+      if(mask[p]&&image[p*4+3])
+        throw Error('絵の一部がキャンバスの外に出ます。元の絵を守るため移動を中止しました。移動距離を短くしてください。');
+    }
+  }
+  const delta=dy*width+dx,step=delta>0?-1:1;
+  const first=step>0?0:width-1,last=step>0?width:-1;
+  const packed=image.byteOffset%4?null:new Uint32Array(image.buffer,image.byteOffset,width*height);
+  for(let y=step>0?0:height-1;y>=0&&y<height;y+=step){
+    const valid=y-dy>=0&&y-dy<height;
+    for(let x=first;x!==last;x+=step){
+      const p=y*width+x,i=p*4,q=p-delta,j=q*4;
+      // Preserve the two independent byte roundings of maskImage and
+      // eraseMaskedPixels before the source-over step at feathered edges.
+      const a=valid&&x>=dx&&x<width+dx?Math.round(image[j+3]!*mask[q]!/255):0;
+      const b=Math.round(image[i+3]!*(255-mask[p]!)/255);
+      if(!a){
+        image[i+3]=b;
+        if(!b)image[i]=image[i+1]=image[i+2]=0;
+      }else if(!b||a===255){
+        if(packed)packed[p]=packed[q]!;
+        else for(let k=0;k<3;k++)image[i+k]=image[j+k]!;
+        image[i+3]=a;
+      }else{
+        const sa=a/255,da=b/255,outA=sa+da*(1-sa);
+        for(let k=0;k<3;k++)image[i+k]=Math.round((image[j+k]!*sa+image[i+k]!*da*(1-sa))/outA);
+        image[i+3]=Math.round(outA*255);
+      }
+    }
+  }
+}
+
 self.onmessage=(event:MessageEvent<Req>)=>{
   const {id,type,width,height,image,mask,dx=0,dy=0}=event.data;
   try{
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||
       width*height>64_000_000||image.length!==width*height*4||mask.length!==width*height)
       throw Error('画素処理に必要なデータが不足しています。');
-    const selected:MaskData={width,height,alpha:mask};
-    let result:Uint8ClampedArray;
-    if(type==='copy')result=maskImage(image,selected);
-    else if(type==='cut')result=eraseMaskedPixels(image,selected);
+    if(type==='move')move(image,mask,width,height,dx,dy);
     else{
-      if(!Number.isSafeInteger(dx)||!Number.isSafeInteger(dy))throw Error('移動距離が不正です。');
-      // Never irreversibly crop painted pixels when a move leaves the canvas.
-      // Check alpha before any new raster is committed; an empty transparent
-      // border may move outside without being mistaken for artwork loss.
-      for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-        if(x+dx>=0&&x+dx<width&&y+dy>=0&&y+dy<height)continue;
-        const position=y*width+x;
-        if(mask[position]&&image[position*4+3])
-          throw Error('絵の一部がキャンバスの外に出ます。元の絵を守るため移動を中止しました。移動距離を短くしてください。');
-      }
-      result=eraseMaskedPixels(image,selected);
-      const selectedPixels=maskImage(image,selected);
-      if(!Number.isSafeInteger(dx)||!Number.isSafeInteger(dy))throw Error('移動距離が不正です。');
-      for(let y=Math.max(0,-dy);y<Math.min(height,height-dy);y++){
-        const destY=y+dy;
-        for(let x=Math.max(0,-dx);x<Math.min(width,width-dx);x++){
-          const src=(y*width+x)*4,sa=selectedPixels[src+3]!/255;
-          if(!sa)continue;
-          const dest=(destY*width+x+dx)*4,da=result[dest+3]!/255,outA=sa+da*(1-sa);
-          for(let c=0;c<3;c++){
-            result[dest+c]=outA?Math.round(
-              (selectedPixels[src+c]!*sa+result[dest+c]!*da*(1-sa))/outA
-            ):0;
-          }
-          result[dest+3]=Math.round(outA*255);
-        }
+      const packed=image.byteOffset%4?null:new Uint32Array(image.buffer,image.byteOffset,width*height);
+      for(let p=0;p<mask.length;p++){
+        const m=type==='copy'?mask[p]!:255-mask[p]!,i=p*4;
+        if(m===255&&image[i+3])continue;
+        const a=m?Math.round(image[i+3]!*m/255):0;
+        if(!a&&packed){packed[p]=0;continue;}
+        if(!a)image[i]=image[i+1]=image[i+2]=0;
+        image[i+3]=a;
       }
     }
-    (self as unknown as Worker).postMessage({id,ok:true,pixels:result},[result.buffer]);
+    (self as unknown as Worker).postMessage({id,ok:true,pixels:image},[image.buffer]);
   }catch(error){
     (self as unknown as Worker).postMessage({id,ok:false,error:error instanceof Error?error.message:String(error)});
   }
 };
+
+export {};

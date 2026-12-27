@@ -23,7 +23,7 @@ import {cornersTowardVanishingPoint,rectCorners} from './quadrilateral';
 import {addCagePoint,cageMesh,changeGrid,gridMesh,meshEdges} from './mesh';
 
 export type TransformSource={
-  width:number;height:number;name:string;copy?:boolean;pixels:Uint8Array;selection:MaskData|null;
+  width:number;height:number;name:string;copy?:boolean;outline?:MaskData;pixels:Uint8Array;selection:MaskData|null;
   drawing:BrushSurface;valid:()=>boolean;bounds:TransformBounds;initial?:Transform;maskLink?:boolean;
   continuousAffine?:boolean;lineCenters?:()=>Promise<Uint32Array>;
   underlay?:(image:Uint8ClampedArray,w:number,h:number)=>void;
@@ -891,7 +891,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
             previewRunner??=createTransformPreviewRunner();
             const pixels=await previewRunner.finish({pixels:current.pixels,width:current.width,height:current.height,
               settings:pose,selection:current.selection,outputWidth:current.width,outputHeight:current.height,
-              ...(path?.length?{path}:{}),...(current.selection?{moveBounds:current.bounds}:{})},signal,details);
+              ...(path?.length?{path}:{}),...(current.outline?{outline:current.outline}:{}),...(current.selection?{moveBounds:current.bounds}:{})},signal,details);
             if(signal.aborted)continue;
             if(!current.valid()||source!==current)throw Error('計算中に作品が変更されました。');
             if(count>1)details.steps=Object.freeze(releases.slice(0,count-1).map(
@@ -919,10 +919,16 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
       return;
     }
     try{
+      const mapped=cornerMode(choice.mode)||meshMode(choice.mode);
+      const path=mapped&&choice.interpolation!=='area'&&!current.underlay&&target.value!=='boundary'
+        ?await current.lineCenters?.():undefined;
+      const details:AffineDetails={};
       const pixels=await (previewRunner?.finish??runTransform)({pixels:originalDraft??current.pixels,width:current.width,height:current.height,
-        settings:choice,selection:current.selection,outputWidth:current.width,outputHeight:current.height});
+        settings:choice,selection:current.selection,outputWidth:current.width,outputHeight:current.height,
+        ...(path?.length?{path}:{}),...(current.outline?{outline:current.outline}:{}),
+        ...(current.selection&&mapped?{moveBounds:current.bounds}:{})},undefined,details);
       if(!current.valid())throw Error('計算中に作品が変更されました。');
-      await current.apply(choice,pixels,originalDraft);
+      await current.apply(choice,pixels,originalDraft,details);
       const resume=fromDrag&&editingHandles&&choice.mode==='affine'&&panel.open;
       reset('変形を適用しました。');
       // Let queued tool changes run before preparing another drag.

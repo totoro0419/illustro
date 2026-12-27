@@ -185,14 +185,14 @@ export class FreehandPath {
   // Estimate the local curve from the two latest observed chords. The curve
   // moves monotonically along its chord, stays close to it, and lands on the
   // observed endpoint. A corner starts a straight segment immediately.
-  segment(earlier, start, end) {
+  segment(earlier, start, end, chord) {
     const previousTangent = this.tangent;
     this.tangent = undefined;
     if (!earlier || !this.strength || this.corner) return null;
     const {scale} = this;
     const ax = start.x - earlier.x, ay = start.y - earlier.y;
     const dx = end.x - start.x, dy = end.y - start.y;
-    const before = Math.hypot(ax, ay), length = Math.hypot(dx, dy);
+    const before = Math.hypot(ax, ay), length = chord ?? Math.hypot(dx, dy);
     if (Math.min(before, length) * scale < 1.5) return null;
     const turn = Math.atan2(ax * dy - ay * dx, ax * dx + ay * dy);
     if (Math.abs(turn) >= .85) return null;

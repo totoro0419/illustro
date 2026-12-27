@@ -1,5 +1,5 @@
 import {GpuRenderer} from '@rt/renderer';
-import {uploadTilePages,ATLAS_SIZE,replacedCells} from '@rt/presentation-tiles';
+import {uploadTilePages,ATLAS_SIZE,replacedCells,coversGroup} from '@rt/presentation-tiles';
 
 // The display worker owns both high-resolution GPU rendering and retained
 // 512px document groups. Never create one DOM canvas or transferable bitmap
@@ -43,9 +43,29 @@ function groupFor(t){
  if(!groups.has(p.key)){groups.set(p.key,allocate(p));metrics.displayGroups=groups.size;}
  return groups.get(p.key);
 }
+// A flat group is a complete replacement. Keep its colour until
+// another edit needs the old backdrop. Both sides of a swap retain it.
+function copyGroup(dest,source){
+ if(source.flat){
+  dest.context.fillStyle=source.flat;
+  dest.context.fillRect(0,0,source.w,source.h);
+ }else dest.context.drawImage(source.canvas,0,0);
+}
+function expand(g){
+ if(!g.flat)return;
+ copyGroup(g,g);
+ g.flat=null;
+}
 function paint(g,{runs,rgb,details}){
  g.cells=-1;
- g.context.fillStyle='rgb('+rgb.join(',')+')';
+ const flat='rgb('+rgb.join(',')+')';
+ // Larger paper may use the 2:1 window sampler for odd edge tiles.
+ if(retainedOnly&&documentWidth*documentHeight<=4096*4096&&coversGroup(g,runs,details)){
+  g.flat=flat;
+  return;
+ }
+ expand(g);
+ g.context.fillStyle=flat;
  for(let i=0;i<runs.length;i+=5){
   const x=runs[i]-g.x,y=runs[i+1]-g.y,w=runs[i+2],h=runs[i+3];
   if(x<g.w&&y<g.h&&x+w>0&&y+h>0)g.context.fillRect(x,y,w,h);
@@ -56,11 +76,11 @@ function paint(g,{runs,rgb,details}){
   g.context.putImageData(new ImageData(new Uint8ClampedArray(t.pixels.buffer),128,128),dx,dy,0,0,t.w,t.h);
  }
 }
-const snapshot=async g=>({key:g.key,x:g.x,y:g.y,w:g.w,h:g.h,bitmap:await createImageBitmap(g.canvas)});
+const snapshot=async g=>({key:g.key,x:g.x,y:g.y,w:g.w,h:g.h,...(g.flat?{flat:g.flat}:{bitmap:await createImageBitmap(g.canvas)})});
 let candidate=null,stageNumber=0;
 function discard(){
  const old=candidate;candidate=null;
- if(old)void old.ready.then(tiles=>{for(const t of tiles??[])t.bitmap.close();});
+ if(old)void old.ready.then(tiles=>{for(const t of tiles??[])t.bitmap?.close();});
 }
 function prepareStamp(m){
  discard();
@@ -74,13 +94,13 @@ function prepareStamp(m){
  const staged=new Map();
  for(const p of affected.values()){
   const g=allocate(p),base=groups.get(p.key);
-  if(base)g.context.drawImage(base.canvas,0,0);
+  if(base)copyGroup(g,base);
   paint(g,m.overlay);
   staged.set(g.key,g);
  }
  const ready=Promise.allSettled([...staged.values()].map(snapshot)).then(values=>{
   if(values.every(item=>item.status==='fulfilled'))return values.map(item=>item.value);
-  for(const item of values)if(item.status==='fulfilled')item.value.bitmap.close();
+  for(const item of values)if(item.status==='fulfilled')item.value.bitmap?.close();
   return null;
  });
  const stage=m.stage;
@@ -90,7 +110,7 @@ function prepareStamp(m){
  setTimeout(()=>{if(stageNumber===scheduled)discard();},1500);
 }
 function publish(m,tiles,flags){
- postMessage({type:'document',...flags,tiles,epoch,version,request:m.request},tiles.map(t=>t.bitmap));
+ postMessage({type:'document',...flags,tiles,epoch,version,request:m.request},tiles.filter(t=>t.bitmap).map(t=>t.bitmap));
 }
 self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
  if(m.method==='init'){
@@ -137,7 +157,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
     if(previous)groups.set(key,previous);else groups.delete(key);
    }
    epoch=m.epoch;version=m.version;
-   publish(m,[],{swap:true});
+   if(!m.mirrorSwap)publish(m,[],{swap:true});
    return;
   }
   prior=null;
@@ -161,7 +181,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
       // Avoid drawing it into the new canvas only when nothing can survive.
       if(overlay||(old.cells&~mask)!==0){
        const next=groupFor(t);
-       next.context.drawImage(old.canvas,0,0);next.cells=old.cells;
+       copyGroup(next,old);next.cells=old.cells;
       }
      }
     }
@@ -177,6 +197,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
    }
    for(const t of page.tiles){
    const g=groupFor(t),dx=t.x-g.x,dy=t.y-g.y;
+   expand(g);
    g.cells|=replacedCells(t,documentWidth,documentHeight)||-1;
    g.context.clearRect(dx,dy,t.w,t.h);
    g.context.drawImage(page.bitmap,t.sx,t.sy,t.w,t.h,dx,dy,t.w,t.h);

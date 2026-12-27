@@ -3,11 +3,28 @@ import {makeDab,curve} from '@legacy/dynamics';
 import {validatePreset} from '@legacy/record';
 import {coverage} from '@legacy/coverage';
 import {FreehandPath} from '@rt/freehand';
-import {FOUNDATION,compilePreset,evaluateDynamics,foundationDabs,strandProfile,textureFactor,interpolateAngle} from '@rt/foundation';
+import {FOUNDATION,compilePreset,nativePreset,copyNativePreset,evaluateDynamics,foundationDabs,strandProfile,textureFactor,interpolateAngle} from '@rt/foundation';
 
 export const VERSION='illustro-rt-2.5';
 export const STRIDE=24;
 export const TILE=128;
+
+// Non-overlapping views of append-only storage. No command is reused
+// across updates: renderer snapshots may still have references to it.
+// Grow from a few dots to 24 KiB for long strokes or dense scatter.
+class CommandBlocks {
+ constructor(count=8){this.count=Math.max(1,count);this.slot=this.count;}
+ next(){
+  if(this.slot===this.count){
+   if(this.buffer)this.count=Math.min(128,this.count*4);
+   this.buffer=new ArrayBuffer(this.count*STRIDE*8);this.slot=0;
+  }
+  return new Float64Array(this.buffer,this.slot++*STRIDE*8,STRIDE);
+ }
+ copy(source){
+  const command=this.next();command.set(source);return command;
+ }
+}
 const LEGACY_SMOOTHING='local-regression-adaptive-48ms-bounded-2';
 const FREEHAND_SMOOTHING='adaptive-freehand-1';
 export const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -101,32 +118,92 @@ function forceFadeConfig(p){
 const forceFadeReach=level=>500+700*clamp(level);
 const softFadeDistance=(raw,level)=>{const cap=forceFadeReach(level);return cap*Math.tanh(raw/cap);};
 export function forceFadeLengths(f,total){if(!(total>0))return {start:0,end:0};let start=softFadeDistance(total*f.start,f.start),end=softFadeDistance(total*f.end,f.end),sum=start+end;const span=f.body?total*(1-.36*clamp(1-total/(8*f.body))):total;if(sum>span&&sum>0){const k=span/sum;start*=k;end*=k;}return {start,end};}
-function forceFadeScale(f,d,total,lengths){if(!(total>0))return 1;let scale=1;const {start,end}=lengths??forceFadeLengths(f,total);if(start>0){const progress=clamp(d/start),shaped=Math.sqrt(progress);scale=Math.min(scale,f.minimum+(1-f.minimum)*curve(f.curve,shaped));}if(end>0){const remaining=clamp((total-d)/end),shaped=Math.pow(remaining,.4);scale=Math.min(scale,f.minimum+(1-f.minimum)*curve(f.curve,shaped));}return scale;}
 export function forceFadePreviewCommands(commands,p){if(!forceFadeConfig(p))return null;if(p.__foundation?.strandSweep)return commands;const base=Math.max(.01,p.__foundation?.preset.size??p.size);return commands.map(source=>{const c=source.slice();c[2]=base;c[18]=base/2;c[23]=base/2;return c;});}
-function finalizeForceFade(commands,p,total){const f=commands.length>1?forceFadeConfig(p):null;if(!f||!(total>.5))return commands.map(c=>c.slice());const base=Math.max(.01,p.__foundation?.preset.size??p.size),out=[];let previous=null;for(const source of commands){const c=source.slice(),desired=Math.max(.01,base*forceFadeScale(f,c[21],total));c[18]=(previous??desired)/2;c[2]=desired;c[23]=desired/2;previous=desired;out.push(c);}return out;}
+// A force-fade width depends only on distance and the final length. Its
+// constant part may be less than full size with a custom pressure curve.
+// Keep the same floating point operations at the ends and at curve knots.
+function fadeScale(f,total,{start,end}=forceFadeLengths(f,total)){
+ const map=t=>f.minimum+(1-f.minimum)*curve(f.curve,t),full=map(1);
+ return d=>{
+  let scale=1;
+  if(start>0)scale=Math.min(scale,d>=start?full:map(Math.sqrt(clamp(d/start))));
+  if(end>0)scale=Math.min(scale,total-d>=end?full:map(Math.pow(clamp((total-d)/end),.4)));
+  return scale;
+ };
+}
+function fadeWidth(base,f,total,lengths){
+ const scale=fadeScale(f,total,lengths);
+ return d=>Math.max(.01,base*scale(d));
+}
+function finalizeForceFade(commands,p,total,forRecord=false){
+ const f=commands.length>1?forceFadeConfig(p):null;
+ if(!f||!(total>.5))return commands.map(forRecord?recordCommand:c=>c.slice());
+ const base=Math.max(.01,p.__foundation?.preset.size??p.size),out=[];
+ const width=fadeWidth(base,f,total,forceFadeLengths(f,total));
+ let previous=null;
+ for(const source of commands){
+  const c=forRecord?recordCommand(source):source.slice(),desired=width(c[21]);
+  c[18]=(previous??desired)/2;c[2]=desired;c[23]=desired/2;previous=desired;out.push(c);
+ }
+ return out;
+}
 // Reconstruct only new, explicitly versioned forced solid strokes. Existing
 // records keep the old command-for-sample evaluator through their context.
 // Evaluate the same accepted length law/curve on geometry rather than relying
 // on the device to have delivered samples at the taper's important positions.
-export function adaptiveForceFade(commands,p,total){
- const f=forceFadeConfig(p);if(!f||commands.length<2||!(total>.5)||commands.some(c=>c[19]!==1))return finalizeForceFade(commands,p,total);
- return sampleForceFade(commands,p,total,f,forceFadeLengths(f,total));
+export function adaptiveForceFade(commands,p,total,forRecord=false){
+ const f=forceFadeConfig(p);
+ if(!f||commands.length<2||!(total>.5)||commands.some(c=>c[19]!==1))return finalizeForceFade(commands,p,total,forRecord);
+ return sampleForceFade(commands,p,total,f,forceFadeLengths(f,total),null,forRecord);
 }
-function sampleForceFade(commands,p,total,f,lengths,anchor){
- const base=Math.max(.01,p.__foundation.preset.size),width=d=>Math.max(.01,base*forceFadeScale(f,d,total,lengths)),knots=new Set([0,total,lengths.start,total-lengths.end]);
+function sampleForceFade(commands,p,total,f,lengths,anchor,forRecord=false){
+ const base=Math.max(.01,p.__foundation.preset.size),width=fadeWidth(base,f,total,lengths),knots=new Set([0,total,lengths.start,total-lengths.end]);
  for(const [x]of f.curve){if(lengths.start)knots.add(lengths.start*x*x);if(lengths.end)knots.add(total-lengths.end*Math.pow(x,2.5));}
  const breaks=[...knots].filter(d=>d>=0&&d<=total).sort((a,b)=>a-b),out=[],error=Math.min(.2,base*.002);
- for(const source of commands){const end=source[21],distance=Math.hypot(source[0]-source[16],source[1]-source[17]),start=end-distance;
-  const append=d=>{if(out.length>=2000000)throw Error('force fade command limit');const c=source.slice(),prev=out.at(-1)??anchor,at=distance>0?clamp((d-start)/distance):1;
-   c[0]=source[16]+(source[0]-source[16])*at;c[1]=source[17]+(source[1]-source[17])*at;c[2]=width(d);c[13]=out.length;
-   c[16]=prev?.[0]??c[0];c[17]=prev?.[1]??c[1];c[18]=(prev?.[2]??c[2])/2;c[21]=d;c[22]=prev?.[21]??d;c[23]=c[2]/2;out.push(c);
-  };
-  if(!distance){append(end);continue;}
-  const split=(a,b,depth=0)=>{const wa=width(a),wb=width(b);let deviation=0;for(const t of [.25,.5,.75])deviation=Math.max(deviation,Math.abs(width(a+(b-a)*t)-(wa+(wb-wa)*t)));
-   if(deviation>error&&b-a>.125&&depth<12){const mid=(a+b)/2;split(a,mid,depth+1);split(mid,b,depth+1);}else append(b);
-  };
-  const cuts=[start,...breaks.filter(d=>d>start&&d<end),end];for(let i=1;i<cuts.length;i++)split(cuts[i-1],cuts[i]);
- }return out;
+ const blocks=!forRecord&&commands[0] instanceof Float64Array?new CommandBlocks(Math.min(128,commands.length)):null;
+ let source,distance,start;
+ function append(d,diameter){
+  if(out.length>=2000000)throw Error('force fade command limit');
+  // A journal already needs a plain numeric array per command. Write
+  // straight into that array instead of allocating one temporary buffer
+  // per subdivision, followed by a second full-stroke conversion.
+  const c=forRecord?recordCommand(source):blocks?blocks.copy(source):source.slice();
+  const prev=out.at(-1)??anchor,at=distance>0?clamp((d-start)/distance):1;
+  c[0]=source[16]+(source[0]-source[16])*at;c[1]=source[17]+(source[1]-source[17])*at;c[2]=diameter;c[13]=out.length;
+  c[16]=prev?.[0]??c[0];c[17]=prev?.[1]??c[1];c[18]=(prev?.[2]??c[2])/2;c[21]=d;c[22]=prev?.[21]??d;c[23]=c[2]/2;out.push(c);
+ }
+ function split(a,b,wa,wb,depth=0){
+  // Without overlap of the active ends all three error samples on the
+  // plateau are identical. Keep the original distances for every split.
+  if(b-a>.125&&depth<12&&(a<lengths.start||total-b<lengths.end)){
+   for(let i=1;i<=3;i++){
+    const t=i*.25;
+    if(Math.abs(width(a+(b-a)*t)-(wa+(wb-wa)*t))>error){
+     const mid=(a+b)/2,wm=width(mid);
+     split(a,mid,wa,wm,depth+1);split(mid,b,wm,wb,depth+1);return;
+    }
+   }
+  }
+  append(b,wb);
+ }
+ // Walk the sorted knots once. A reconstructed start can differ by a
+ // rounding unit from its predecessor, so retain strict open intervals.
+ let next=0,previousEnd,previousWidth;
+ for(source of commands){
+  const end=source[21];
+  distance=Math.hypot(source[0]-source[16],source[1]-source[17]);start=end-distance;
+  if(!distance){append(end,width(end));continue;}
+  while(next>0&&breaks[next-1]>start)next--;
+  while(next<breaks.length&&breaks[next]<=start)next++;
+  let a=start,wa=a===previousEnd?previousWidth:width(a);
+  while(next<breaks.length&&breaks[next]<end){
+   const b=breaks[next++],wb=width(b);split(a,b,wa,wb);
+   a=b;wa=wb;
+  }
+  previousEnd=end;previousWidth=width(end);
+  split(a,end,wa,previousWidth);
+ }
+ return out;
 }
 // A live forced line has no known final length. Evaluate it as if
 // released here. Only a bounded tip can be redrawn on every sample.
@@ -150,20 +227,20 @@ export function liveForceFade(builder,preview){
  // end of the moving taper into the middle of the stroke.
  const edge=commands[first-1][21];
  lengths.end=Math.min(lengths.end,Math.max(0,total-edge));
- const width=d=>Math.max(.01,base*forceFadeScale(f,d,total,lengths));
- const segment=(source,prev)=>{
-  const c=source.slice();
+ const width=fadeWidth(base,f,total,lengths);
+ const segment=(source,prev,blocks)=>{
+  const c=blocks.copy(source);
   c[2]=width(c[21]);c[18]=(prev?.[2]??c[2])/2;c[23]=c[2]/2;
   return c;
  };
  for(;preview.cursor<first;preview.cursor++)
-  stable.push(segment(commands[preview.cursor],stable.at(-1)));
+  stable.push(segment(commands[preview.cursor],stable.at(-1),preview.blocks??=new CommandBlocks()));
  // A sparse input can cross the whole exit taper in one move.
  // Use the curve knots in that case and keep dense updates linear.
  if((total-edge)>8*(count-first))
   return sampleForceFade(commands.slice(first),p,total,f,lengths,stable.at(-1));
- const tail=[];
- for(let i=first;i<count;i++)tail.push(segment(commands[i],tail.at(-1)??stable.at(-1)));
+ const tail=[],blocks=new CommandBlocks(count-first);
+ for(let i=first;i<count;i++)tail.push(segment(commands[i],tail.at(-1)??stable.at(-1),blocks));
  return tail;
 }
 // Every group contains one cross section of the brush. A release narrows
@@ -171,15 +248,17 @@ export function liveForceFade(builder,preview){
 // group, including across the published/live cut, never to its neighbour.
 function finishStrands(commands,start,p,total,totalTime,forRecord=false){
  const n=p.__foundation.preset.studio.strands??7,force=forceFadeConfig(p);
+ const scaleAt=force&&fadeScale(force,total);
  const e=releaseEnvelope(p),out=[];
+ const blocks=forRecord?null:new CommandBlocks(Math.min(128,commands.length-start));
  const span=e?.unit==='distance'?total:totalTime-(commands[0]?.[20]??0);
  const end=e&&span>0?{...e,length:Math.min(e.length,span*.56)}:null;
  for(let i=start;i<commands.length;i+=n){
   const a=commands[i],b=commands[i+n-1],x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
-  const scale=force?forceFadeScale(force,a[21],total):end?releaseScale(end,a,total,totalTime):1;
+  const scale=scaleAt?scaleAt(a[21]):end?releaseScale(end,a,total,totalTime):1;
   const opacityScale=Math.sqrt(scale);
   for(let k=0;k<n;k++){
-   const c=forRecord?recordCommand(commands[i+k]):commands[i+k].slice(),previous=i===start?commands[i+k-n]:out[out.length-n];
+   const c=forRecord?recordCommand(commands[i+k]):blocks.copy(commands[i+k]),previous=i===start?commands[i+k-n]:out[out.length-n];
    if(scale!==1){c[0]=x+(c[0]-x)*scale;c[1]=y+(c[1]-y)*scale;}
    c[2]*=scale;c[5]*=opacityScale;c[23]=c[2]/2;
    c[16]=previous?.[0]??c[0];c[17]=previous?.[1]??c[1];c[18]=(previous?.[2]??c[2])/2;
@@ -200,8 +279,7 @@ function recordCommand(c){
 }
 function finalizeFoundationRecord(commands,p,totalDistance,totalTime,context={}){
  if(forceFadeConfig(p)){
-  const result=context.forceFadeGeometry==='adaptive-v1'?adaptiveForceFade(commands,p,totalDistance):finalizeForceFade(commands,p,totalDistance);
-  return result.map(recordCommand);
+  return context.forceFadeGeometry==='adaptive-v1'?adaptiveForceFade(commands,p,totalDistance,true):finalizeForceFade(commands,p,totalDistance,true);
  }
  if(releaseEnvelope(p))return finalizeFoundationCommands(commands,0,p,totalDistance,totalTime,true);
  // compilePreset uses foundation envelopes. Legacy taper distances are
@@ -217,10 +295,11 @@ function finalizeFoundationCommands(commands,start,p,totalDistance,totalTime,for
  const refined=p.__foundation.context.stabilizationGeometry==='freehand-v2';
  const dot=totalDistance===0&&refined&&p.__foundation.solid;
  const release=!dot&&commands.length>1?releaseEnvelope(p):null,out=[];
+ const blocks=forRecord?null:new CommandBlocks(Math.min(128,commands.length-start));
  const e=release?.sampling==='adaptive'?{...release,length:Math.min(release.length,totalDistance*.56)}:release;
  let previous=start>0?commands[start-1][2]:null;
  for(let i=start;i<commands.length;i++){
-  const c=forRecord?recordCommand(commands[i]):commands[i].slice();
+  const c=forRecord?recordCommand(commands[i]):blocks.copy(commands[i]);
   // Preserve published radii exactly. Reapplying the size slope with
   // cumulative distances can round differently from the original chords.
   if(e&&!(refined&&releaseReady(release,c,totalDistance,totalTime))){
@@ -239,13 +318,17 @@ function finalizeFoundationCommands(commands,start,p,totalDistance,totalTime,for
 }
 export class CanonicalBuilder {
  constructor(p,seed=[0x12345678,0x9abcdef0],fast=0,context={}){
-  this.foundation=p.format==='illustro-brush-preset'?structuredClone(p):null;
+  const preset=p.format==='illustro-brush-preset'?p:null;
   this.context=structuredClone(context);
-  if(this.foundation&&context.studioInput!==undefined&&typeof context.studioInput!=='boolean'&&context.studioInput!=='speed')throw Error('invalid studio input');
-  if(this.foundation){p=compilePreset(p,context);fast=p.__foundation.preset.stabilization.fast;}else validatePreset(p);
+  if(preset&&context.studioInput!==undefined&&typeof context.studioInput!=='boolean'&&context.studioInput!=='speed')throw Error('invalid studio input');
+  if(preset){p=compilePreset(preset,context);fast=p.__foundation.preset.stabilization.fast;}else validatePreset(p);
+  this.foundation=preset?copyNativePreset(preset):null;
   if(!Number.isFinite(fast)||fast<0||fast>1)throw Error('invalid fast stabilization');
   if(!Array.isArray(seed)||seed.length!==2||seed.some(x=>!Number.isInteger(x)||x<0||x>0xffffffff))throw Error('invalid seed');
-  this.p=structuredClone(p);this.seed=[...seed];this.fast=fast;
+  // Native compilation has already detached the settings, resources and
+  // generated mask atlas. Keep an independent snapshot for the journal's
+  // original preset, and preserve isolation for external render providers.
+  this.p=this.foundation&&nativePreset(this.foundation)?p:structuredClone(p);this.seed=[...seed];this.fast=fast;
   this.path=this.foundation&&context.freehandStabilizationScale!==undefined
     ?new FreehandPath(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode,context.strongFreehand,context.distanceCorrection,context.studioInput,context.stabilizationGeometry==='freehand-v2'):null;
   this.filter=new Stabilizer(p,fast,!!this.foundation&&context.stabilizationGeometry==='adaptive-v2',this.path);
@@ -253,14 +336,17 @@ export class CanonicalBuilder {
   this.strands=p.__foundation?.strandSweep?strandProfile(p,this.seed):null;
   this.adaptiveRelease=releaseEnvelope(p)?.sampling==='adaptive'&&!forceFadeConfig(p);
   this.solid=continuous(p);this.sweep=!!p.__foundation?.coverageUnion&&!this.strands;
+  // Sweeps may discard up to 63 consecutive commands during merging.
+  // A surviving command should not retain a whole block of discarded ones.
+  if(this.foundation&&!this.sweep&&!this.strands)this.blocks=new CommandBlocks();
  }
  accept(s){
   if(this.finished)throw Error('closed');
   if(s.predicted||s.origin==='predicted')throw Error('prediction cannot be canonical');
   if(this.raw.length>=500000)throw Error('input limit');
   const q=this.filter.accept(s),a=this.geometry.at(-1);
+  const length=a?Math.hypot(q.x-a.x,q.y-a.y):0;
   if(this.foundation){
-   const length=a?Math.hypot(q.x-a.x,q.y-a.y):0;
    q.pointerType=s.pointerType??'unknown';q.origin=s.origin??'raw';
    q.velocity=a?length/Math.max(.001,(q.t-a.t)/1000):0;
    q.direction=length>0?Math.atan2(q.y-a.y,q.x-a.x):(a?.direction??0);
@@ -270,7 +356,7 @@ export class CanonicalBuilder {
   const earlier=this.geometry.at(-2);
   this.geometry.push(q);
   if(!a){this.start=q.t;this.nextExposure=q.t+this.p.exposureMs;this.emit(q,null,0,0);return;}
-  const curve=this.path?.segment(earlier,a,q);
+  const curve=this.path?.segment(earlier,a,q,length);
   if(curve){
    let previous=a;
    for(let step=1;step<curve.steps;step++){
@@ -283,15 +369,15 @@ export class CanonicalBuilder {
    }
    this.emitSegment(previous,q);
    q.distance=this.distance;
-  }else this.emitSegment(a,q);
+  }else this.emitSegment(a,q,length);
  }
 
  interpolate(a,q,f){
   return {...q,x:a.x+(q.x-a.x)*f,y:a.y+(q.y-a.y)*f,p:a.p+(q.p-a.p)*f,t:a.t+(q.t-a.t)*f,tilt:a.tilt+(q.tilt-a.tilt)*f,azimuth:this.foundation?interpolateAngle(a.azimuth,q.azimuth,f):a.azimuth+(q.azimuth-a.azimuth)*f,twist:this.foundation?interpolateAngle(a.twist,q.twist,f):a.twist+(q.twist-a.twist)*f};
  }
 
- emitSegment(a,q){
- const len=Math.hypot(q.x-a.x,q.y-a.y),speed=len/Math.max(.001,(q.t-a.t)/1000),dir=Math.atan2(q.y-a.y,q.x-a.x);
+ emitSegment(a,q,len=Math.hypot(q.x-a.x,q.y-a.y)){
+ const speed=len/Math.max(.001,(q.t-a.t)/1000),dir=Math.atan2(q.y-a.y,q.x-a.x);
  if(this.strands){
   // Long coalesced moves need intermediate controls for taper and weave,
   // but never a stamp at each subpixel of travel.
@@ -304,6 +390,7 @@ export class CanonicalBuilder {
   return;
  }
  if(this.solid||this.sweep){
+  const segmentOrigin=a;
   const shortStart=this.path?.refined&&this.solid&&!this.distance&&len>.5&&this.adaptiveRelease;
   if(this.adaptiveRelease&&(len>3||shortStart)){
    // A sparse move can span both tapers. Keep the body full-width by
@@ -325,7 +412,7 @@ export class CanonicalBuilder {
    }
    this.distance=origin+len;
   }else this.distance+=len;
-  this.emit(q,a,speed,dir);return;
+  this.emit(q,a,speed,dir,a===segmentOrigin?len:undefined);return;
  }
  const startDistance=this.geometryDistance??0,dt=q.t-a.t;let traveled=0;
  // Distance and elapsed-time deposits are ordered by two actual input timestamps.
@@ -381,8 +468,50 @@ export class CanonicalBuilder {
   if(this.adaptiveRelease)return finalizeFoundationCommands(this.commands,this.published,this.p,this.distance,endTime);
   return null;
  }
- emit(q,a,speed,dir){if(this.strands)return this.emitStrands(q,speed,dir);if(this.commands.length>=2000000)throw Error('command limit');const generated=this.foundation?foundationDabs(q,this.p,this.index,this.seed,this.distance,speed,dir,q.t-this.start,undefined,STRIDE):{dabs:[makeDab(q,this.p,this.index,this.seed,this.distance,speed,dir,q.t-this.start)]};for(const dab of generated.dabs){if(this.foundation&&this.solid&&a)dab[2]=limitFoundationDiameter(this.p,dab[2],this.lastRadius,Math.hypot(q.x-a.x,q.y-a.y));this.index++;const c=this.foundation?dab:new Float64Array(STRIDE);if(!this.foundation)c.set(dab);c[16]=a?.x??q.x;c[17]=a?.y??q.y;c[18]=a?(q.x===a.x&&q.y===a.y&&!this.compatLegacyRadius?Math.max(this.lastRadius,dab[2]/2):this.lastRadius):dab[2]/2;c[19]=this.solid?1:this.sweep?2:0;c[20]=q.t;c[21]=this.distance;c[22]=a?this.lastDistance:this.distance;c[23]=dab[2]/2;this.lastRadius=dab[2]/2;this.lastDistance=this.distance;this.spacing=generated.spacing??dab[2]*dab[14];if(this.foundation&&!this.solid)c[22]=dir;if(this.sweep)this.appendSweep(c,q);else this.commands.push(c);}}
- appendSweep(c,q){const old=this.commands.at(-1),t=this.p.__foundation.texture,window=this.sweepWindow??[],same=old&&(this.filter.adaptive||this.commands.length-1>=this.published)&&window.length<64&&t.space==='paper'&&t.sizeMode==='absolute'&&!t.followDirection&&[2,3,5,6,7,8,9,10,18].every(i=>c[i]===old[i])&&old[18]===old[2]/2;let merge=!!same;if(merge){const dx=q.x-old[16],dy=q.y-old[17],den=dx*dx+dy*dy;for(const v of window){const f=clamp(((v.x-old[16])*dx+(v.y-old[17])*dy)/Math.max(1e-9,den));if(Math.hypot(v.x-old[16]-dx*f,v.y-old[17]-dy*f)>.05){merge=false;break;}}}if(merge){c[16]=old[16];c[17]=old[17];c[18]=old[18];this.commands[this.commands.length-1]=c;this.sweepWindow.push({...q});}else{this.commands.push(c);this.sweepWindow=[{x:c[16],y:c[17]},{...q}];}}
+ emit(q,a,speed,dir,travel){
+  if(this.strands)return this.emitStrands(q,speed,dir);
+  if(this.commands.length>=2000000)throw Error('command limit');
+  const generated=this.foundation
+   ?foundationDabs(q,this.p,this.index,this.seed,this.distance,speed,dir,q.t-this.start,undefined,STRIDE,this.blocks)
+   :{dabs:[makeDab(q,this.p,this.index,this.seed,this.distance,speed,dir,q.t-this.start)]};
+  for(const dab of generated.dabs){
+   if(this.foundation&&this.solid&&a)
+    dab[2]=limitFoundationDiameter(this.p,dab[2],this.lastRadius,travel??Math.hypot(q.x-a.x,q.y-a.y));
+   this.index++;
+   const c=this.foundation?dab:new Float64Array(STRIDE);
+   if(!this.foundation)c.set(dab);
+   c[16]=a?.x??q.x;c[17]=a?.y??q.y;
+   c[18]=a?(q.x===a.x&&q.y===a.y&&!this.compatLegacyRadius?Math.max(this.lastRadius,dab[2]/2):this.lastRadius):dab[2]/2;
+   c[19]=this.solid?1:this.sweep?2:0;c[20]=q.t;c[21]=this.distance;
+   c[22]=a?this.lastDistance:this.distance;c[23]=dab[2]/2;
+   this.lastRadius=dab[2]/2;this.lastDistance=this.distance;this.spacing=generated.spacing??dab[2]*dab[14];
+   if(this.foundation&&!this.solid)c[22]=dir;
+   if(this.sweep)this.appendSweep(c,q);else this.commands.push(c);
+  }
+ }
+ appendSweep(c,q){
+  // Only the centreline is needed for the merge test. Keep the last 64
+  // positions in one reusable window, separate from published commands.
+  const xy=this.sweepWindow??=new Float64Array(128),used=this.sweepUsed??0;
+  const old=this.commands.at(-1),t=this.p.__foundation.texture;
+  let merge=old&&(this.filter.adaptive||this.commands.length-1>=this.published)&&used<xy.length&&
+   t.space==='paper'&&t.sizeMode==='absolute'&&!t.followDirection&&c[2]===old[2]&&
+   c[3]===old[3]&&c[5]===old[5]&&c[6]===old[6]&&c[7]===old[7]&&c[8]===old[8]&&
+   c[9]===old[9]&&c[10]===old[10]&&c[18]===old[18]&&old[18]===old[2]/2;
+  if(merge){
+   const dx=q.x-old[16],dy=q.y-old[17],den=Math.max(1e-9,dx*dx+dy*dy);
+   for(let i=0;i<used;i+=2){
+    const x=xy[i]-old[16],y=xy[i+1]-old[17],f=clamp((x*dx+y*dy)/den);
+    if(Math.hypot(x-dx*f,y-dy*f)>.05){merge=false;break;}
+   }
+  }
+  if(merge){
+   c[16]=old[16];c[17]=old[17];c[18]=old[18];this.commands[this.commands.length-1]=c;
+   xy[used]=q.x;xy[used+1]=q.y;this.sweepUsed=used+2;
+  }else{
+   this.commands.push(c);xy[0]=c[16];xy[1]=c[17];xy[2]=q.x;xy[3]=q.y;this.sweepUsed=4;
+  }
+ }
  ready(finish=false,cursorOnly=false,borrow=false){
   if(this.strands){
    if(finish){const final=this.pendingTail();this.published=this.commands.length;return wrapCommands(final,this.context.wrapDimensions);}

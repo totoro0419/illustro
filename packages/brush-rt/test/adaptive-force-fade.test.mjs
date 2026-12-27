@@ -64,3 +64,21 @@ test('long live taper moves without changing the published prefix or recorded st
  assert.deepEqual(preview.stable.slice(0,first.length).map(c=>Array.from(c)),first);
  b.finish();const r=b.record();assert.deepEqual(validateRecord(r),r);
 });
+
+test('a non-monotone custom fade preserves its knots, partial plateau and independent preview',()=>{
+ const p=structuredClone(referenceBrushes[0]);p.size=10;p.stabilization.constant=0;
+ p.forceFade={...p.forceFade,minimum:.1,start:.23,end:.28,curve:[[0,.05],[.4,.8],[.9,.55],[1,.65]]};
+ const b=new CanonicalBuilder(p,[12,34],0,{forceFadeGeometry:'adaptive-v1'}),preview={stable:[],cursor:0};
+ for(const [i,x] of [0,0,30,45,55,60,100].entries())b.accept({x,y:10,t:i*7,pressure:.6,pointerType:'pen'});
+ const tail=liveForceFade(b,preview);
+ b.finish();const record=b.record();
+ // Reference values from 2ebf5b2. The maximum of this curve is not its final value.
+ assert.equal(record.commands.length,46);
+ assert.equal(record.commands[21][21],55);
+ assert.equal(record.commands[21][2],10*(.1+.9*.65));
+ assert.ok(Math.abs(record.commands[35][2]-6.812320695309587)<1e-10);
+ assert.deepEqual(tail.map(c=>Array.from(c)),record.commands);
+ tail[0][2]=0;record.commands[1][2]=0;
+ assert.notEqual(record.commands[0][2],0);
+ assert.notEqual(b.record().commands[1][2],0);
+});

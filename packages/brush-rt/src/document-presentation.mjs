@@ -41,6 +41,7 @@ export class DocumentPresentation {
     this.groupRoot.append(element);this.tiles.set(data.key,group);this.bytes+=data.w*data.h*4;this.peakBytes=Math.max(this.peakBytes,this.bytes);
    }
    if(group.element.width!==data.bitmap.width||group.element.height!==data.bitmap.height){data.bitmap.close();throw Error('Document group size changed');}
+   if(group.flat){group.element.style.background='transparent';group.flat=null;}
    group.context.transferFromImageBitmap(data.bitmap);
    this.dirty.set(data.key,group);
   }
@@ -49,7 +50,7 @@ export class DocumentPresentation {
  // gesture or a preview retirement may ask for a fresh display.
  async applyCooperatively(groups,isCurrent,retain=false){
   this.prior=null;
-  if(!retain&&groups.length<=1){
+  if(!retain&&groups.length<=1&&!groups[0]?.flat){
    if(isCurrent&&!isCurrent()){for(const group of groups)group.bitmap?.close?.();return false;}
    this.apply(groups);return true;
   }
@@ -112,6 +113,11 @@ export class DocumentPresentation {
     const left=(t.x-x)/step,top=(t.y-y)/step;
     const w=t.element.width/step,h=t.element.height/step;
     if(left>=canvas.width||top>=canvas.height||left+w<=0||top+h<=0)continue;
+    if(t.flat&&this.tiles.has(key)){
+     context.fillStyle=t.flat;
+     context.fillRect(left,top,w,h);
+     continue;
+    }
     if(!rebuild)context.clearRect(left,top,Math.ceil(w),Math.ceil(h));
     if(!this.tiles.has(key))continue;
     if(this.mirror){context.fillStyle='#fff';context.fillRect(left,top,w,h);}

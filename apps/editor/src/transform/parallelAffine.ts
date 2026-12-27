@@ -7,6 +7,18 @@ export async function parallelAffine(pixels:Uint8Array,width:number,height:numbe
     (!settings.angle&&!settings.shear&&settings.sx===1&&settings.sy===1))return null;
   // Keep the existing empty-band skipping path for sparse layers.
   if(!denseRaster(pixels))return null;
+  // Flat artwork can be copied a block at a time. Avoid duplicating the
+  // whole canvas into four workers when that is likely cheaper than IPC.
+  // This probe chooses scheduling only; resampling checks every texel.
+  if(width>=32&&height>=32&&!(pixels.byteOffset%4)){
+    const words=new Uint32Array(pixels.buffer,pixels.byteOffset,width*height);
+    let flat=0;
+    for(let i=0;i<64;i++){
+      const at=Math.floor(i*(words.length-31*width-32)/64);
+      if(words[at]===words[at+1]&&words[at]===words[at+31]&&words[at]===words[at+31*width])flat++;
+    }
+    if(flat>56)return null;
+  }
   const inverse=inverseTransform(settings,width,height);
   const columns=[0,width>>1,width],rows=[0,height>>1,height];
   const jobs:{tile:Tile;crop:Tile}[]=[];

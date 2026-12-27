@@ -4,6 +4,8 @@ import type {BrushSurface} from '../brushSurface';
 import type {WetStroke} from './panel';
 import {wetPresets} from './presets';
 import {LivePaint} from './live';
+import {WetEngine} from './engine';
+import {paintWet} from './paint';
 
 beforeEach(()=>{
   vi.stubGlobal('requestAnimationFrame',()=>1);
@@ -110,4 +112,51 @@ it('carries the paint supply into the next preview block before the exact worker
       }
     }
   }finally{clock.mockRestore();}
+});
+
+it('adopts a complete first contact once, resuming raw pigment and fibres across a block boundary',async()=>{
+  const worker=vi.spyOn(WetEngine.prototype,'process');
+  try{
+    for(const brush of [1,14,24]){
+      const {doc,id,live,bytes,show}=scene();
+      const {width,height}=doc.root;
+      const seed=Uint8Array.from({length:width*height*4},(_,i)=>i%4===3?230:(i*37+(i>>10))%256);
+      const setup=doc.begin('underpainting');
+      setup.replaceLayerRaster(id,seed.slice());setup.commit();
+      // LivePaint pins a revision at creation, so start a session on the
+      // underpainting before delivering the first point on its own.
+      const session=new LivePaint(live.drawing,doc,id,(layer,_,delta)=>{
+        const tx=doc.begin('mix');
+        tx.patchLayerRasterTiles(layer,delta.blocks,delta.next);tx.commit();
+        return {target:layer,shown(){}};
+      });
+      const settings={...wetPresets[brush-1]!.settings,size:48,color:[195,40,160]};
+      const points=[{x:120,y:118,pressure:.83,t:0},{x:309,y:90,pressure:1,t:204},{x:75,y:104,pressure:.75,t:370}];
+      const pen=session.begin({settings,points:[],signal:new AbortController().signal,documentId:doc.root.documentId,
+        targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',
+        separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}},null,false);
+      worker.mockClear();
+      pen.append(points.slice(0,1));
+      await new Promise(resolve=>setTimeout(resolve,0));
+      expect(show).toHaveBeenCalled();
+      expect(worker).not.toHaveBeenCalled();
+      pen.append(points.slice(1));
+      await pen.finish();
+      const first=worker.mock.calls[0]![0];
+      expect(first.kind==='stroke'&&first.setup?.carried).toBeInstanceOf(Float64Array);
+      const direct=paintWet({destination:{area:{x:0,y:0,width,height},pixels:new Uint8ClampedArray(seed)},
+        reference:null,selection:null,alphaLocked:false,points,offset:{x:0,y:0},settings});
+      expect(bytes().findIndex((v,i)=>v!==direct.pixels[i]),'brush '+brush).toBe(-1);
+      // A finished single tap never needs a worker session or a resume.
+      worker.mockClear();
+      const tap=session.begin({settings,points:[],signal:new AbortController().signal,documentId:doc.root.documentId,
+        targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',
+        separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}},null,false);
+      tap.append(points.slice(0,1));await tap.finish();
+      expect(worker).not.toHaveBeenCalled();
+      const tapped=paintWet({destination:{area:{x:0,y:0,width,height},pixels:direct.pixels},
+        reference:null,selection:null,alphaLocked:false,points:points.slice(0,1),offset:{x:0,y:0},settings});
+      expect(bytes().findIndex((v,i)=>v!==tapped.pixels[i]),'tap '+brush).toBe(-1);
+    }
+  }finally{worker.mockRestore();}
 });

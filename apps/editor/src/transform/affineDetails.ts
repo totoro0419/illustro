@@ -17,6 +17,17 @@ export function moveSelection(mask:MaskData,settings:Transform,bounds?:{x:number
     left=Math.max(0,Math.floor(Math.min(...xs))-1);right=Math.min(width,Math.ceil(Math.max(...xs))+1);
     top=Math.max(0,Math.floor(Math.min(...ys))-1);bottom=Math.min(height,Math.ceil(Math.max(...ys))+1);
   }
+  if(settings.mode==='affine'&&!settings.angle&&!settings.shear&&settings.sx===1&&settings.sy===1&&
+     [settings.dx,settings.dy,settings.cx*2,settings.cy*2].every(v=>Number.isSafeInteger(v)&&Math.abs(v)<2**30)){
+    const {dx,dy}=settings;
+    left=Math.max(left,dx);right=Math.min(right,width+dx);
+    top=Math.max(top,dy);bottom=Math.min(bottom,height+dy);
+    if(right>left)for(let y=top;y<bottom;y++){
+      const from=(y-dy)*width+left-dx;
+      alpha.set(mask.alpha.subarray(from,from+right-left),y*width+left);
+    }
+    return {width,height,alpha};
+  }
   if(settings.mode==='affine'&&!settings.shear&&width>=128&&fullCoverage(mask)){
     // Along a scanline each inverse coordinate is monotonic. Intersect
     // their in-bounds intervals using the exact same pixel-center test.
@@ -89,4 +100,44 @@ export function transformCenters(path:Uint32Array,mask:MaskData|null,width:numbe
     if(a*255>=63.5)out.push(p);
   }
   return Uint32Array.from(out);
+}
+
+// Mesh and four-corner inverses are costly. Consume their exact coordinates
+// during the image pass, without a second warped RGBA path or coordinate map.
+// A pasted image can carry an outline that must not mask its pixels again.
+export function mappedDetails(width:number,height:number,t:Transform,path:Uint32Array|undefined,
+  selection:MaskData|null,outline:MaskData|null){
+  const moved=outline?{width,height,alpha:new Uint8Array(width*height)}:undefined;
+  const flags=path?new Uint8Array(width*height):null;
+  const mask=selection?.alpha;
+  // Bit zero is the immutable original line; bit one is its transformed
+  // coverage. Outside mappedRegion only the stationary contribution survives.
+  if(flags&&path)for(const p of path)flags[p]=mask&&255-mask[p]!>=64?3:1;
+  const coverage=(x:number,y:number)=>{
+    if(!(x>=0&&x<width&&y>=0&&y<height))return 0;
+    const pos=y*width+x;
+    return (flags![pos]!&1)?(mask?mask[pos]!/255:1):0;
+  };
+  function sample(p:number,x:number,y:number){
+    if(moved&&outline&&x>=0&&x<width&&y>=0&&y<height)
+      moved.alpha[p]=outline.alpha[Math.floor(y)*width+Math.floor(x)]!;
+    if(!flags)return;
+    let a=0;
+    if(t.interpolation==='nearest')a=coverage(Math.floor(x),Math.floor(y));
+    else if(x>-.5&&x<width+.5&&y>-.5&&y<height+.5){
+      const l=Math.floor(x-.5),j=Math.floor(y-.5),fx=x-l-.5,fy=y-j-.5;
+      a=(coverage(l,j)*(1-fx)+coverage(l+1,j)*fx)*(1-fy)
+        +(coverage(l,j+1)*(1-fx)+coverage(l+1,j+1)*fx)*fy;
+    }
+    const original=flags[p]!&1;
+    if(mask&&original)a+=Math.min(1-a,1-mask[p]!/255);
+    flags[p]=original|(a*255>=63.5?2:0);
+  }
+  function centers(){
+    if(!flags)return;
+    const result:number[]=[];
+    for(let p=0;p<flags.length;p++)if(flags[p]!&2)result.push(p);
+    return Uint32Array.from(result);
+  }
+  return {sample,moved,centers};
 }

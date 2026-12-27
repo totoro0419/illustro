@@ -69,6 +69,32 @@ describe('C06 off-canvas move is non-destructive',()=>{
     expect(replies[0]?.error).toMatch(/キャンバスの外/);
     expect(Array.from(source.slice(0,4))).toEqual([80,40,20,255]);
   });
+  it('reuses transferred pixels and preserves overlapping feathered moves in both directions',async()=>{
+    const replies:Array<{ok:boolean;pixels?:Uint8ClampedArray}>=[];
+    const worker={onmessage:null as null|((event:{data:unknown})=>void),
+      postMessage:(data:{ok:boolean;pixels?:Uint8ClampedArray})=>{replies.push(data);}};
+    vi.stubGlobal('self',worker);
+    vi.resetModules();
+    await import('./clipboard.worker');
+    const width=21,height=13;
+    const pixels=Uint8ClampedArray.from({length:width*height*4},(_,i)=>i*113%256);
+    const mask=new Uint8Array(width*height);
+    for(let y=2;y<height-2;y++)for(let x=2;x<width-2;x++)mask[y*width+x]=x%2?255:y*41;
+    const {maskImage,eraseMaskedPixels}=await import('./mask');
+    const selected=maskImage(pixels,{width,height,alpha:mask});
+    for(const [dx,dy] of [[2,0],[-2,0],[1,-2],[-1,2]] as const){
+      const image=pixels.slice(),expected=eraseMaskedPixels(pixels,{width,height,alpha:mask});
+      for(let i=0;i<pixels.length;i+=4)if(selected[i+3]){
+        const j=i+4*(dy*width+dx),a=selected[i+3]!/255,b=expected[j+3]!/255,total=a+b*(1-a);
+        for(let k=0;k<3;k++)expected[j+k]=Math.round((selected[i+k]!*a+expected[j+k]!*b*(1-a))/total);
+        expected[j+3]=Math.round(total*255);
+      }
+      worker.onmessage?.({data:{id:1,type:'move',width,height,image,mask,dx,dy}});
+      const reply=replies.at(-1);
+      expect(reply?.pixels).toBe(image);
+      expect(image).toEqual(expected);
+    }
+  });
   it('allows transparent selected pixels to cross canvas bounds',async()=>{
     const replies: Array<{ok:boolean;pixels?:Uint8ClampedArray}>=[];
     const worker={onmessage:null as null|((event:{data:unknown})=>void),

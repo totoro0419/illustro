@@ -89,3 +89,41 @@ test('WebGL2 Foundation keeps the accepted RAF publication cadence',()=>{
  assert.equal(snapshots.length,3);assert.equal(session.active.raw.length,1);session.destroy();
  }finally{globalThis.Worker=PreviousWorker;}
 });
+
+test('scatter keeps seed, pigment and command order across block boundaries',()=>{
+ const p=createPreset('scatter','scatter',{renderer:'stamp',size:24,tip:{shape:'leaf',direction:true},
+  scatter:{enabled:true,radius:.5,density:4,particleSize:.3,rotation:'direction'},
+  random:[{target:'size',amount:.2},{target:'position',amount:.2},{target:'hue',amount:.1}]});
+ const b=new CanonicalBuilder(p,[17,23]);
+ const published=[];
+ for(let i=0;i<50;i++){
+  b.accept({x:i*5,y:300,t:i*4,pressure:.5,pointerType:'pen'});
+  published.push(...b.ready(false,false,true));
+ }
+ published.push(...b.finish());const record=b.record(),c=record.commands[175];
+ assert.equal(record.commands.length,460);
+ assert.deepEqual(published.map(command=>Array.from(command)),record.commands);
+ // Cross-check the old individual particle calculation and colour conversion.
+ assert.ok(Math.abs(c[0]-86.34770326940311)<1e-10);
+ assert.ok(Math.abs(c[1]-307.2952448161441)<1e-10);
+ assert.deepEqual(c.slice(8,11),[.12,.14521128476411108,.2]);
+ assert.deepEqual(validateRecord(record),record);
+});
+
+test('mask atlas assembly preserves both native and resized frames and detaches all pixel sources',()=>{
+ const mask=(width,height,alpha)=>({kind:'mask',width,height,alpha});
+ const preset=createPreset('atlas','atlas',{renderer:'stamp',tip:{shape:'mask',resource:'head'},studio:{mode:'sequence'},
+  resources:{head:mask(2,2,[0,1,0,1]),variant1:mask(2,2,[1,.5,0,1]),variant2:mask(1,2,[0,1])}});
+ const before=structuredClone(preset);
+ const b=new CanonicalBuilder(preset);
+ for(const item of Object.values(preset.resources))item.alpha.fill(.8);
+ b.accept(point(0,0));b.finish();
+ const record=b.record();
+ assert.deepEqual(record.foundation,before);
+ assert.deepEqual(record.preset.__foundation.preset,before);
+ assert.deepEqual(record.preset.mask.alpha,[0,1,0,1,1,128/255,0,1,0,0,1,1]);
+ assert.deepEqual(validateRecord(record),record);
+ record.foundation.resources.variant1.alpha[1]=0;
+ assert.equal(record.preset.__foundation.preset.resources.variant1.alpha[1],.5);
+ assert.equal(record.preset.mask.alpha[5],128/255);
+});

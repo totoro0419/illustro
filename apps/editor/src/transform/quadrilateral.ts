@@ -49,7 +49,7 @@ export function quadrilateralMapping(box:TransformBounds,corners:TransformQuad,m
     const g=cross(bend,dc)/det,h=cross(bc,bend)/det;
     if([1+g,1+h,1+g+h].some(w=>w<=1e-8))throw Error('遠近変形が消失点をまたいでいます。');
     const matrix:Matrix=[ab.x+g*b.x,ad.x+h*d.x,a.x,ab.y+g*b.y,ad.y+h*d.y,a.y,g,h,1];
-    const reversed=invert(matrix);
+    const [xx,xy,tx,yx,yy,ty,wx,wy,tw]=invert(matrix);
     // CSS takes column-major coefficients. First translate and scale the
     // document-space rectangle to the same unit square used by forward().
     const cssMatrix=()=>{
@@ -65,8 +65,9 @@ export function quadrilateralMapping(box:TransformBounds,corners:TransformQuad,m
       forward:(x:number,y:number)=>{const p=sourceBox(x,y);return matrixPoint(matrix,p.x,p.y);},
       inverse:(x:number,y:number,limit=true)=>{
         if(limit&&missing(x,y))return outside;
-        const p=matrixPoint(reversed,x,y);
-        return drawBox(p.x,p.y);
+        const w=wx*x+wy*y+tw;
+        if(Math.abs(w)<1e-10)return drawBox(Infinity,Infinity);
+        return drawBox((xx*x+xy*y+tx)/w,(yx*x+yy*y+ty)/w);
       }
     };
   }
@@ -79,12 +80,12 @@ export function quadrilateralMapping(box:TransformBounds,corners:TransformQuad,m
       if(limit&&missing(x,y))return outside;
       let u=.5,v=.5;
       for(let iteration=0;iteration<14;iteration++){
-        const p=draw(u,v),error={x:p.x-x,y:p.y-y};
-        if(Math.abs(error.x)+Math.abs(error.y)<1e-6)return drawBox(u,v);
-        const du={x:ab.x+bend.x*v,y:ab.y+bend.y*v},dv={x:ad.x+bend.x*u,y:ad.y+bend.y*u};
-        const det=cross(du,dv);
+        const ex=a.x+ab.x*u+ad.x*v+bend.x*u*v-x,ey=a.y+ab.y*u+ad.y*v+bend.y*u*v-y;
+        if(Math.abs(ex)+Math.abs(ey)<1e-6)return drawBox(u,v);
+        const ux=ab.x+bend.x*v,uy=ab.y+bend.y*v,vx=ad.x+bend.x*u,vy=ad.y+bend.y*u;
+        const det=ux*vy-uy*vx;
         if(Math.abs(det)<1e-10)return outside;
-        u-=cross(error,dv)/det;v-=cross(du,error)/det;
+        u-=(ex*vy-ey*vx)/det;v-=(ux*ey-uy*ex)/det;
       }
       return outside;
     }
@@ -93,9 +94,23 @@ export function quadrilateralMapping(box:TransformBounds,corners:TransformQuad,m
 
 export function alphaBounds(pixels:Uint8Array,width:number,height:number):TransformBounds|null{
   let left=width,top=height,right=0,bottom=0;
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    if(!pixels[(y*width+x)*4+3])continue;
-    left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x+1);bottom=Math.max(bottom,y+1);
+  // Only the first and last covered pixel of a row can expand the bounds.
+  for(let y=0;y<height;y++){
+    const row=y*width*4+3;
+    let x=0;
+    while(x<width&&!pixels[row+x*4])x++;
+    if(x===width)continue;
+    left=Math.min(left,x);top=Math.min(top,y);bottom=y+1;
+    let end=width;
+    while(end>right&&end>x+1&&!pixels[row+(end-1)*4])end--;
+    right=Math.max(right,end);
+    if(left===0&&right===width){
+      // When both side edges are known, search upwards for the bottom.
+      for(let i=pixels.length-1;i>=(y+1)*width*4;i-=4)if(pixels[i]){
+        bottom=Math.floor(i/(width*4))+1;break;
+      }
+      break;
+    }
   }
   return right&&bottom?{x:left,y:top,width:right-left,height:bottom-top}:null;
 }

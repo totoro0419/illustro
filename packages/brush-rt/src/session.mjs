@@ -135,10 +135,15 @@ export class RealtimeSession {
    if(!keys.length)throw Error('history dirty footprint missing');
    plans.push({...step,id:this.recordIds.get(record)});
   }
+  // Each step was validated against the real cursor above. A burst can
+  // cross the same boundary repeatedly. Move the applied/redo index only
+  // through the net suffix. Pending GPU work still sees the entire plan.
   const move=()=>{
-   for(const p of plans){
-    if(p.direction==='undo'){this.redoRecords.push(this.records.pop());this.unindexRecord(p.record);}
-    else{this.records.push(this.redoRecords.pop());this.reindexRecord(p.record);}
+   const distance=Math.abs(cursor-split),direction=cursor<split?'undo':'redo';
+   for(let i=0;i<distance;i++){
+    const record=direction==='undo'?this.records.at(-1):this.redoRecords.at(-1);
+    if(direction==='undo'){this.redoRecords.push(this.records.pop());this.unindexRecord(record);}
+    else{this.records.push(this.redoRecords.pop());this.reindexRecord(record);}
    }
   };
   if(this.renderer.backend?.imageHistory){

@@ -82,6 +82,13 @@ export async function captureSelectedLayerTiles(
  area?:TileCaptureArea,eraseMask?:MaskData,eraseProbeArea?:TileCaptureArea,
  reusableTiles:readonly RasterWorkerTile[]=[],onlyKeys?:ReadonlySet<string>
 ):Promise<RasterWorkerTile[]>{
+ return captureTiles(renderer,surfaceId,width,height,valid,area,undefined,eraseMask,eraseProbeArea,reusableTiles,onlyKeys);
+}
+async function captureTiles(
+ renderer:InspectableDrawingRenderer,surfaceId:string,width:number,height:number,valid:()=>boolean,
+ area?:TileCaptureArea,write?: (tile:RasterWorkerTile)=>void,eraseMask?:MaskData,eraseProbeArea?:TileCaptureArea,
+ reusableTiles:readonly RasterWorkerTile[]=[],onlyKeys?:ReadonlySet<string>
+):Promise<RasterWorkerTile[]>{
  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1)
   throw new Error('選択描画の作品サイズが正しくありません。');
  for(const rect of [area,eraseProbeArea])if(rect&&
@@ -152,6 +159,7 @@ export async function captureSelectedLayerTiles(
    const byKey=new Map(fresh.map(tile=>[tile.key,tile]));
    const batch=group.map(item=>reusable.get(item.key)??byKey.get(item.key)!);
    for(const tile of batch){
+    if(write){write(tile);continue;}
     if(area?tileHasPixelDataInArea(tile,area):tileHasPixelData(tile.pixels))
      captured.set(tile.key,{key:tile.key,pixels:tile.pixels});
     if(checkSelection&&eraseMask&&tileHasSelectedPixelData(tile,eraseMask,eraseProbeArea))
@@ -172,6 +180,7 @@ export async function captureSelectedLayerTiles(
   await read(requests.filter(item=>!selectedKeys.has(item.key)));
  }else await read(requests);
  if(!valid())throw new Error('選択描画中に作品が切り替わりました。');
+ if(write)return [];
  // Keep inventory order for deterministic snapshot reconstruction.
  return requests.flatMap(item=>{
   const tile=captured.get(item.key);
@@ -186,9 +195,12 @@ export async function captureLayerRegion(
  renderer:InspectableDrawingRenderer,surfaceId:string,width:number,height:number,
  area:TileCaptureArea,valid:()=>boolean
 ):Promise<Uint8ClampedArray>{
- const tiles=await captureSelectedLayerTiles(renderer,surfaceId,width,height,valid,area);
- const output=new Uint8ClampedArray(area.width*area.height*4);
- for(const tile of tiles){
+ // Allocate only after validating the rectangle. Assemble each batch
+ // immediately so the preceding readbacks can be released, even on a
+ // canvas-sized copy. The private output is published only after validation.
+ let output:Uint8ClampedArray|undefined;
+ await captureTiles(renderer,surfaceId,width,height,valid,area,tile=>{
+  output??=new Uint8ClampedArray(area.width*area.height*4);
   const [tx,ty]=tile.key.split(',').map(Number);
   const tileX=tx!*TILE,tileY=ty!*TILE;
   const left=Math.max(area.x,tileX),top=Math.max(area.y,tileY);
@@ -199,7 +211,7 @@ export async function captureLayerRegion(
    output.set(tile.pixels.subarray(start,start+(right-left)*4),
     ((y-area.y)*area.width+left-area.x)*4);
   }
- }
+ });
  if(!valid())throw new Error('コピー中に作品が変更されました。');
- return output;
+ return output??new Uint8ClampedArray(area.width*area.height*4);
 }

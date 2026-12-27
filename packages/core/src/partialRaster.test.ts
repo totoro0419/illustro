@@ -161,6 +161,25 @@ describe('packed edges and bounded navigation',()=>{
   const other=d.addRasterLayerAbove(id).receipt.revision.id;
   expect(d.rasterTransition(mid,other,[to])).toBeUndefined();
  });
+ it('transfers a dense patch without detaching the authoritative raster',()=>{
+   const width=2051,height=2048,d=new CoreDocument({width,height}),id=d.defaultRasterLayerId;
+   const from=d.head,tx=d.begin('dense effect'),pixels=new Uint8Array(width*height*4);
+   for(let i=0;i<pixels.length;i+=4){pixels[i]=i/4%251;pixels[i+3]=255;}
+   tx.replaceLayerRaster(id,pixels);
+   const to=tx.commit().revision.id;
+   expect(d.rasterTransition(from,to)).toBeUndefined();
+   const patch=d.rasterTransition(from,to,[],true)!;
+   expect(patch.transient).toBe(true);
+   expect(patch.tiles).toHaveLength(272);
+   const buffer=patch.tiles[0]!.pixels.buffer;
+   const result=structuredClone(patch,{transfer:[buffer]});
+   expect(buffer.byteLength).toBe(0);
+   const last=result.tiles.find(t=>t.key==='16,15')!.pixels;
+   expect(last[127*512+8]).toBe(pixels.at(-4));
+   expect(last[127*512+15]).toBe(0);
+   expect(d.readPixel(id,width-1,height-1)).toEqual([...pixels.slice(-4)]);
+   expect(d.rasterTransition(to,from,[],true)?.tiles.every(t=>t.solid===0)).toBe(true);
+ });
  it('protects the replay index from callers and separates branches',()=>{
    const d=new CoreDocument({width:256,height:256}),id=d.defaultRasterLayerId;
    ink(d,id,[0]);const a=d.head,cached=d.rasterReplayPlan();

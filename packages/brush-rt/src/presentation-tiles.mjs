@@ -12,6 +12,19 @@ export function replacedCells(t,width,height){
    t.w!==Math.min(TILE,width-t.x)||t.h!==Math.min(TILE,height-t.y))return 0;
  return 1<<((t.y%ATLAS_SIZE)/TILE*(ATLAS_SIZE/TILE)+(t.x%ATLAS_SIZE)/TILE);
 }
+// A run must cover the group's full width. Grow a continuous interval
+// from the top. An out-of-order run can only miss this optimization.
+// Never infer a flat colour from a bounding box or a count of pixels.
+export function coversGroup({x,y,w,h},runs,details){
+ if(details?.some(t=>t.x<x+w&&t.x+t.w>x&&t.y<y+h&&t.y+t.h>y))return false;
+ let next=y;
+ for(let i=0;i<runs.length;i+=5){
+  if(runs[i+4]!==255||runs[i]>x||runs[i]+runs[i+2]<x+w||runs[i+1]>next)continue;
+  next=Math.max(next,runs[i+1]+runs[i+3]);
+  if(next>=y+h)return true;
+ }
+ return false;
+}
 // Large blank GL documents have no composited pixels. Grow a window around
 // changed tiles, preserving document coordinates and RGBA8 blending exactly.
 // A direct read, complex blend or special viewport can request full extent.

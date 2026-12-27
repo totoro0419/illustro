@@ -222,8 +222,6 @@ export class LivePaint{
     this.samples.clear();
     for(const batch of path.path.batches(points,final)){
       if(!batch.dabs.length)continue;
-      if(path.stream)path.stream.appendBatch(batch);
-      else path.pending.push(batch);
       for(const dab of batch.dabs){
         const index=++path.count;
         let seed:Float64Array|undefined;
@@ -250,8 +248,26 @@ export class LivePaint{
           path.load.advance(dab.take);
         }
       }
+      if(path.stream)path.stream.appendBatch(batch);
+      else path.pending.push(batch);
     }
     this.samples.clear();
+  }
+  // Only accept the same layer, same selection and the entire initial
+  // packet. A missing neighbour, symmetry pass, or incomplete preview
+  // continues down the normal worker path.
+  private firstContact(line:Line,path:Path,dabs:readonly WetDab[]){
+    if(this.lines.size!==1||line.paths.length!==1||line.separate||line.stroke.reference!=='active'||
+      path.blocks.size!==1||path.done||path.count!==dabs.length)return null;
+    const block=path.blocks.values().next().value!;
+    const {preview,area}=block;
+    if(!block.base||block.exact||!preview?.sent||preview.path!==path||
+      preview.last!==dabs.length||block.applied!==dabs.length)return null;
+    for(const dab of dabs){
+      const pad=dab.r*1.2+dab.halo+1;
+      if(dab.x-pad<area.x||dab.y-pad<area.y||dab.x+pad>area.x+area.width||dab.y+pad>area.y+area.height)return null;
+    }
+    return preview.ink.checkpoint(line.finished);
   }
   private retire(line:Line,path:Path,through:number,patches:Patch[],changed?:Set<Block>){
     path.done=through;
@@ -351,7 +367,7 @@ export class LivePaint{
       },(patches,_points,dabs)=>{
         this.check(signal);
         this.retire(line,path,dabs,patches,changed);
-      });
+      },dabs=>this.firstContact(line,path,dabs));
       for(const batch of path.pending)stream.appendBatch(batch);
       path.pending=[];
       await line.released;

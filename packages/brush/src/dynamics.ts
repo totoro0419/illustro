@@ -147,7 +147,7 @@ export function makeDab(
   dab[C.RESERVED1] = Math.max(0.01, Math.min(4, v.spacing));
   return dab;
 }
-function rotateColor(
+export function rotateColor(
   rgb: readonly [number, number, number],
   hue: number,
   saturation: number,

@@ -88,12 +88,15 @@ export class ArtworkClipboard {
     let pixels:Uint8ClampedArray|null=null;
     if(item.pixels.length===item.width*item.height*4){
       pixels=new Uint8ClampedArray(previewWidth*previewHeight*4);
+      const src=item.pixels.byteOffset%4?null:new Uint32Array(item.pixels.buffer,item.pixels.byteOffset,item.width*item.height);
+      const dst=new Uint32Array(pixels.buffer);
       for(let py=0;py<previewHeight;py++){
         const sy=Math.min(item.height-1,Math.floor((py+.5)*item.height/previewHeight));
         for(let px=0;px<previewWidth;px++){
           const sx=Math.min(item.width-1,Math.floor((px+.5)*item.width/previewWidth));
-          const from=(sy*item.width+sx)*4,to=(py*previewWidth+px)*4;
-          pixels.set(item.pixels.subarray(from,from+4),to);
+          const from=sy*item.width+sx,to=py*previewWidth+px;
+          if(src)dst[to]=src[from]!;
+          else for(let c=0;c<4;c++)pixels[to*4+c]=item.pixels[from*4+c]!;
         }
       }
     }
@@ -200,10 +203,12 @@ export class ArtworkClipboard {
     // source and a 16 MiB alpha mask to a Worker just to keep 12px.
     const selectedMask=this.selectionMask&&this.selectionMask.width===root.width&&
       this.selectionMask.height===root.height&&selection?this.selectionMask:null;
+    const full=area.width===root.width&&area.height===root.height;
     const clipped=group?new Uint8ClampedArray(0):
-      regionPixels??crop(source,root.width,area);
+      regionPixels??(!editable&&full?new Uint8ClampedArray(source.buffer,source.byteOffset,source.length):
+        crop(source,root.width,area));
     const pixels=selectedMask&&!group
-      ?await runMaskedPixelJob(clipped,cropSelectionMask(selectedMask,area),'copy'):clipped;
+      ?await runMaskedPixelJob(clipped,full?selectedMask:cropSelectionMask(selectedMask,area),'copy',0,0,!full):clipped;
     if(editable){
       const ids=new Set(editable.layers.flatMap(({layer})=>layer.editable?.kind==='text'&&
         (layer.editable.embedFont||opts.embedFonts)?textFontAssetIds(layer.editable):[]));

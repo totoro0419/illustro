@@ -81,7 +81,7 @@ export class DrawingHost {
   this.display={backend:{readViewport:()=>new Promise((resolve,reject)=>{const request=++this.presentationRequestId;this.presentationRequests.set(request,{resolve,reject,read:true});this.presentation.postMessage({method:'read',request});})}};
   this.presentationReady=new Promise((resolve,reject)=>{this.presentationResolve=resolve;this.presentationReject=reject;});
   this.receiveDisplay=({data:m})=>{
-   if(this.disposed){m.bitmap?.close();for(const t of m.tiles??[])t.bitmap.close();return;}
+   if(this.disposed){m.bitmap?.close();for(const t of m.tiles??[])t.bitmap?.close();return;}
    if(m.type==='ready'){this.stampSupported=!!m.stampSupported;this.presentationResolve();return;}
    if(m.type==='fault'){this.presentationReject(Error(m.error));this.fault(m.error);return;}
    if(m.type==='document'){
@@ -107,14 +107,14 @@ export class DrawingHost {
      this.presentationRequests.delete(m.request);
      request?.resolve({accepted:current});
     };
-    if(!accepted){for(const t of m.tiles)t.bitmap.close();complete();return;}
+    if(!accepted){for(const t of m.tiles)t.bitmap?.close();complete();return;}
     if(m.swap){this.documentPresentation.swap();complete();return;}
-    if(m.retain||this.inputFirstProbe&&!this.pendingCoverage.get(m.version)?.covered){
+    if(m.retain||m.tiles.some(t=>t.flat)||this.inputFirstProbe&&!this.pendingCoverage.get(m.version)?.covered){
      // Avoid a long sequence of bitmap uploads on the touch event thread.
      // Each group is exact. ACK only after all groups are installed.
      this.pendingDocumentInstall=this.pendingDocumentInstall.then(async()=>{
       if(this.disposed||m.epoch!==this.epoch){
-       for(const t of m.tiles)t.bitmap.close();
+       for(const t of m.tiles)t.bitmap?.close();
        const request=this.presentationRequests.get(m.request);
        this.presentationRequests.delete(m.request);request?.resolve({accepted:false});
        return;
@@ -287,6 +287,15 @@ export class DrawingHost {
    const request=++this.presentationRequestId;
    const shown=new Promise((resolve,reject)=>this.presentationRequests.set(request,{resolve,reject}));
    if(m.directGroups)this.receiveDisplay({data:{type:'document',tiles:m.pages,epoch:m.epoch,version:m.sequence,request}});
+   else if(m.retain&&m.pages.length===1&&m.pages[0].swap&&this.documentPresentation.prior&&
+           !this.viewportScene.active&&this.backend.viewTransform?.[12]<.5&&this.backend.viewTransform?.[14]<.5){
+    // Both old groups are already here and the drawing worker authorized
+    // this exact reversal. Mirror it on the FIFO display port without
+    // waiting for another round trip. Later updates see the same version.
+    const swap={method:'tiles',pages:m.pages,epoch:m.epoch,version:m.sequence,request,mirrorSwap:true};
+    this.presentation.postMessage(swap);
+    this.receiveDisplay({data:{...swap,type:'document',swap:true,tiles:[]}});
+   }
    else this.presentation.postMessage({method:'tiles',stage:m.stage,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
    const installed=await shown;
    if(installed?.accepted===false||this.disposed||m.epoch!==this.epoch){this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}
@@ -616,6 +625,11 @@ export class DrawingSessionPort {
    const {engine,preset,seed,commands}=record;
    return {...entry,record:{engine,preset,seed,commands}};
   });
+  // Only an ephemeral Core patch owns its backing store. Keep both
+  // the recent edit ring and any worker cache-miss retry intact.
+  if(wire?.transient&&!wire.resident&&(!prior||keepIndex)){
+   for(const tile of wire.tiles)if(tile.pixels)buffers.add(tile.pixels.buffer);
+  }
   const send=(payload,reuse)=>this.renderer.call('restore',{entries:payloads(reuse),cache,geometry,patch:payload,keepIndex,verifiedKey},[...buffers]);
   let state=await send(wire,!!patch&&!!prior);
   if(state.resend)state=await send(patch,false);

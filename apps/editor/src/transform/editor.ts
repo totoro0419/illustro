@@ -122,7 +122,7 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
   return {
     lineCenters:()=>centerInput??=linePixels(artwork,original,inputRaster,sourceRevision)
       .then(ink=>Uint32Array.from(centers(artwork,original,ink,sourceRevision))),
-    continuousAffine,width,height,bounds,name:layer.name,copy:!!copied,
+    continuousAffine,width,height,bounds,name:layer.name,copy:!!copied,...(copied?{outline:copied}:{}),
     ...(floating?{...(!fromVisible&&floating.initial?{initial:floating.initial}:{}),underlay:(image:Uint8ClampedArray,w:number,h:number)=>pasteOver(image,floating.base,width,height,w,h)}:{}),
     pixels,selection:target==='boundary'?null:selection,drawing,valid,objectSnap:marks,originalAlphaLocked:!!original.alphaLocked,...(layer.vectorMask?{maskLink:linkedMask}:{}),
     ...(stage?{stage}:{}),
@@ -175,7 +175,7 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
         };
         deformation=encodeDeformation(settings,base);
       }
-      const moved=copied?moveSelection(copied,settings):selection&&activeSelection&&(target==='selected'||saved?.selection&&sources.followsMove(head,activeSelection))
+      const moved=copied?details?.selection??moveSelection(copied,settings):selection&&activeSelection&&(target==='selected'||saved?.selection&&sources.followsMove(head,activeSelection))
         ?details?.selection??moveSelection(selection,settings,saved?undefined:bounds):null;
       const pixels=saved?.postPaint?.length?await replayBrushPasses(saved.postPaint,width,height,new Uint8Array(result)):result;
       const movedInk=floating?null:await transformInk(artwork,original,sourceRevision,inputRaster,pixels,settings,selection,saved?.postPaint,details?.centers,details?.signal);

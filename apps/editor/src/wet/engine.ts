@@ -2,7 +2,7 @@ import {paintChunks,type Patch,type WetJob,type WetSettings} from './paint';
 import type {WetDab} from './dynamics';
 import {WetRaster,type WetBlock,type WetResume} from './raster';
 
-export type StrokeSetup={settings:WetSettings;alphaLocked:boolean;width:number;height:number;span:number};
+export type StrokeSetup={carried?:Float64Array;settings:WetSettings;alphaLocked:boolean;width:number;height:number;span:number};
 export type StrokePacket={kind:'stroke';id:number;setup?:StrokeSetup;incoming:WetBlock[];outgoing:number[];dabs:WetDab[]};
 export type Request=StrokePacket|{kind:'repair';id:number;job:WetJob}|{kind:'release';id:number};
 type Eviction={key:number;resume:WetResume};
@@ -47,7 +47,8 @@ export class WetEngine {
       if(resume)evicted.push({key,resume});
     }
     for(const block of request.incoming)raster.add(block);
-    for(const dab of request.dabs)raster.stamp(dab);
+    let seed=request.setup?.carried;
+    for(const dab of request.dabs){raster.stamp(dab,seed);seed=undefined;}
     return {kind:'stroke',id,patches:raster.patches(),evicted};
   }
 }

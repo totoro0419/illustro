@@ -41,38 +41,77 @@ export class WetDiffusion {
     }
   }
   // Reuse computed pigment only inside the immutable resident rectangle. A neighbouring preview can change its source between frames.
-  private cached?:Area;
+  private cached:Area|undefined;
+  private stable=0;
   private values=new Float64Array(0);
   private flat=false;
   private top=0;
   private left=0;
-  begin(left:number,right:number,top:number,bottom:number,radius:number,dx:number,dy:number,page?:Area,clip?:Area){
+  begin(left:number,right:number,top:number,bottom:number,radius:number,dx:number,dy:number,page?:Area,clip?:Area,capacity=65536){
     this.clip=clip;
     this.interior=false;
-    const old=this.cached;
+    // With a wide kernel, confirm the pressure has settled before
+    // spending work ahead of the pen on an otherwise short-lived cache.
+    this.stable=this.radius===radius?this.stable+1:0;
+    const old=this.cached,oldFlat=this.flat;
     this.top=top;this.left=left;
     if(page&&old&&this.radius===radius&&left>=old.x&&top>=old.y&&right<=old.x+old.width&&bottom<=old.y+old.height)return;
-    delete this.cached;this.flat=false;
-    if(page&&this.radius===radius&&(dx||dy)){
-      const extra=Math.min(48,right-left)/Math.hypot(dx,dy);
+    this.cached=undefined;this.flat=false;
+    if(page&&this.stable>=(radius>20?2:1)&&(dx||dy)){
+      const extra=Math.min(96,right-left)/Math.hypot(dx,dy);
       const ax=Math.ceil(Math.abs(dx)*extra),ay=Math.ceil(Math.abs(dy)*extra);
       const x=Math.max(page.x+(clip?.x===page.x?0:radius),left-(dx<0?ax:2));
       const y=Math.max(page.y+(clip?.y===page.y?0:radius),top-(dy<0?ay:2));
       const x1=page.x+page.width,y1=page.y+page.height;
       const width=Math.min(clip&&x1===clip.x+clip.width?x1:x1-radius,right+(dx>0?ax:2))-x;
       const height=Math.min(clip&&y1===clip.y+clip.height?y1:y1-radius,bottom+(dy>0?ay:2))-y;
-      if(width*height<=16384){
+      if(width*height<=capacity){
         this.cached={x,y,width,height};
         this.flat=this.uniform(x,y,width,height,radius,page);
         if(this.flat)return;
         const size=width*height*4;
-        if(this.values.length<size)this.values=new Float64Array(Math.ceil(size/2048)*2048);
-        this.prepare(x,x+width,y,y+height,radius);
-        for(let i=0;i<height;i++)this.scan(i+y,y,this.values,i*width*4);
+        if(this.values.length<size){
+          const step=size<32768?2048:8192;
+          const grown=new Float64Array(Math.ceil(size/step)*step);
+          if(old&&!oldFlat)grown.set(this.values);
+          this.values=grown;
+        }
+        const right=x+width,bottom=y+height;
+        // Borrow the overlapping samples before rebuilding the two exposed
+        // strips. Each strip still includes the complete original halo.
+        // No overlap may survive a radius change or a mutable neighbour.
+        if(old&&!oldFlat){
+          const l=Math.max(x,old.x),r=Math.min(right,old.x+old.width);
+          const t=Math.max(y,old.y),b=Math.min(bottom,old.y+old.height);
+          if(r-l>2*radius&&b-t>2*radius){
+            // Strides can change after clipping. Copy upward-moving rows
+            // from the top, then downward-moving rows from the bottom.
+            const n=(r-l)*4;
+            for(let j=t;j<b;j++){
+              const src=((j-old.y)*old.width+l-old.x)*4,dst=((j-y)*width+l-x)*4;
+              if(dst<src)this.values.copyWithin(dst,src,src+n);
+            }
+            for(let j=b-1;j>=t;j--){
+              const src=((j-old.y)*old.width+l-old.x)*4,dst=((j-y)*width+l-x)*4;
+              if(dst>src)this.values.copyWithin(dst,src,src+n);
+            }
+            if(y<t)this.fill(x,right,y,t);
+            if(b<bottom)this.fill(x,right,b,bottom);
+            if(x<l)this.fill(x,l,t,b);
+            if(r<right)this.fill(r,right,t,b);
+            return;
+          }
+        }
+        this.fill(x,right,y,bottom);
         return;
       }
     }
     this.prepare(left,right,top,bottom,radius);
+  }
+  private fill(left:number,right:number,top:number,bottom:number){
+    const {x,y,width}=this.cached!;
+    this.prepare(left,right,top,bottom,this.radius);
+    for(let j=top;j<bottom;j++)this.scan(j,top,this.values,((j-y)*width+left-x)*4);
   }
   // A flat patch stays constant under the full kernel. Check the
   // entire halo too, and retain the exact premultiplied rounding.

@@ -724,7 +724,13 @@ export class GpuRenderer {
    b.setPresentationHeld(true);held=true;
    const submitted=b.historyComposite?.(steps,keys);
    h.publish(plan);b.dirtyConfirmed.clear();
-   const all=[...keys];let limit=32;for(let offset=0;offset<all.length;){
+   // An installed pair is already the exact result of the blend program.
+   // GL orders the subimage write with all subsequent readers and draws.
+   // The host still requires its own matching presentation receipt.
+   if(submitted?.restore){
+    submitted.restore();submitted();
+   }
+   const all=submitted?.restore?[]:[...keys];let limit=32;for(let offset=0;offset<all.length;){
     const batch=all.slice(offset,offset+limit);offset+=batch.length;for(const key of batch)b.dirtyConfirmed.add(key);
     const submittedAt=performance.now();let done=false,error;const pending=Promise.resolve(b.render(null,[],[])).then(()=>{done=true;},e=>{error=e;done=true;});const cpuMs=performance.now()-submittedAt;
     // A validated previous display can be shown while the same layer
@@ -840,7 +846,7 @@ class WebGlBackend {
   const a=this.surface(TILE,TILE,solid?g.RGBA16F:g.RGBA32F,solid?g.HALF_FLOAT:g.FLOAT);
   a.solid=solid;return a;
  }
- surface(w,h,format,type,withDepth=false){const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texImage2D(g.TEXTURE_2D,0,format,w,h,0,g.RGBA,type,null);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);let depth=null;if(withDepth){depth=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,depth);}
+ surface(w,h,format,type,withDepth=false,pixels=null){const g=this.gl,t=g.createTexture();g.bindTexture(g.TEXTURE_2D,t);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);g.texImage2D(g.TEXTURE_2D,0,format,w,h,0,g.RGBA,type,pixels?.length===4?null:pixels);const f=g.createFramebuffer();g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);let depth=null;if(withDepth){depth=g.createRenderbuffer();g.bindRenderbuffer(g.RENDERBUFFER,depth);g.renderbufferStorage(g.RENDERBUFFER,g.DEPTH_COMPONENT16,w,h);g.framebufferRenderbuffer(g.FRAMEBUFFER,g.DEPTH_ATTACHMENT,g.RENDERBUFFER,depth);}
   // WebGL's completeness query can drain all queued work. Validate each
   // fixed 128px attachment type once on this context, *only* in batches
   // that check GL errors before publication. Variable surfaces always check.
@@ -850,7 +856,11 @@ class WebGlBackend {
    if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE)throw Error('incomplete framebuffer');
    if(w===TILE&&h===TILE&&!withDepth)this.validatedTileFormats.add(format);
   }
-  g.clearColor(0,0,0,0);g.depthMask(true);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|(depth?g.DEPTH_BUFFER_BIT:0));return {t,f,w,h,depth};}
+  if(!pixels){
+   g.clearColor(0,0,0,0);g.depthMask(true);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|(depth?g.DEPTH_BUFFER_BIT:0));
+  }
+  return {t,f,w,h,depth};
+ }
  release(a){if(!a)return;const g=this.gl;g.deleteTexture(a.t);if(a.f)g.deleteFramebuffer(a.f);if(a.depth)g.deleteRenderbuffer(a.depth);}
  copySurface(src,dst){const g=this.gl;g.bindFramebuffer(g.READ_FRAMEBUFFER,src.f);g.bindFramebuffer(g.DRAW_FRAMEBUFFER,dst.f);g.blitFramebuffer(0,0,TILE,TILE,0,0,TILE,TILE,g.COLOR_BUFFER_BIT,g.NEAREST);}
  historyTouch(id){const i=this.historyOrder.indexOf(id);if(i>=0)this.historyOrder.splice(i,1);this.historyOrder.push(id);}
@@ -883,7 +893,31 @@ class WebGlBackend {
  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
  g.texImage2D(g.TEXTURE_2D,0,g.RGBA8,w,h,0,g.RGBA,g.UNSIGNED_BYTE,a);
  const image={t,w,h};this.images.set(key,image);return image;}
- tile(key,surfaceKey='default'){const qualified=surfaceTileKey(surfaceKey,key);let t=this.tiles.get(qualified);if(!t){if(this.tiles.size>=4096)throw Error('document tile limit');const [x,y]=key.split(',').map(Number);t={key,surfaceKey,x:x*TILE,y:y*TILE,layer:[this.surface(TILE,TILE,this.gl.RGBA8,this.gl.UNSIGNED_BYTE),null],l:0,stroke:null,s:0,active:null,preset:emptyPreset};this.tiles.set(qualified,t);}return t;}
+ tileFromHistory(key,surfaceKey){
+  const [x,y]=key.split(',').map(Number);
+  return {key,surfaceKey,x:x*TILE,y:y*TILE,layer:[null,null],l:0,stroke:null,s:0,active:null,preset:emptyPreset};
+ }
+ // Full overwrites need no initial transparent clear. Upload exact
+ // bytes on allocation, or clear directly to a four-byte swatch.
+ tile(key,surfaceKey='default',pixels=null){
+  const g=this.gl,qualified=surfaceTileKey(surfaceKey,key);
+  let t=this.tiles.get(qualified);
+  if(!t){
+   if(this.tiles.size>=4096)throw Error('document tile limit');
+   t=this.tileFromHistory(key,surfaceKey);
+   t.layer[0]=this.surface(TILE,TILE,g.RGBA8,g.UNSIGNED_BYTE,false,pixels);
+   this.tiles.set(qualified,t);
+  }else if(pixels&&pixels.length!==4){
+   g.bindTexture(g.TEXTURE_2D,t.layer[t.l].t);
+   g.texSubImage2D(g.TEXTURE_2D,0,0,0,TILE,TILE,g.RGBA,g.UNSIGNED_BYTE,pixels);
+  }
+  if(pixels?.length===4){
+   g.bindFramebuffer(g.FRAMEBUFFER,t.layer[t.l].f);g.disable(g.SCISSOR_TEST);
+   g.clearColor(pixels[0]/255,pixels[1]/255,pixels[2]/255,pixels[3]/255);
+   g.clear(g.COLOR_BUFFER_BIT);
+  }
+  return t;
+ }
  setSurfaceStack(surfaceKeys){this.surfaceStack=[...surfaceKeys];this.layered=!!this.sparsePreview||!(surfaceKeys.length===1&&surfaceKeys[0]==='default');this.archiveIds.clear();this.archivedThrough=-1;for(const t of this.tiles.values())this.dirtyConfirmed.add(t.key);for(const v of this.previews.values())for(const key of v.keys??[])this.dirtyConfirmed.add(key);}
  uniformLocation(program,name){let locations=this.uniforms.get(program);if(!locations)this.uniforms.set(program,locations=new Map);if(!locations.has(name))locations.set(name,this.gl.getUniformLocation(program,name));return locations.get(name);}
  use(program,params,textures={}){const g=this.gl;g.useProgram(program);g.uniform4fv(this.uniformLocation(program,'params'),params);let i=0;for(const [name,s]of Object.entries(textures)){g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,s.t);g.uniform1i(this.uniformLocation(program,name),i++);}}

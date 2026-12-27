@@ -84,9 +84,18 @@ export async function originalTransformPixels(artwork:CoreDocument,original:Retu
   const cached=sources.get(artwork)?.readOriginal(artwork,revision,original.id);
   if(cached)return cached;
   const frozen=captureExport(artwork,original.id,revision),surfaceId=original.surface.descriptor.surfaceId;
-  return new Uint8Array(await renderFrozenArtwork({...frozen,layers:[{surfaceId,visible:true,opacity:1}],
-    strokes:frozen.strokes.filter(item=>item.surfaceId===surfaceId),
-    basePixels:frozen.basePixels?.filter(item=>item.surfaceId===surfaceId)??[]}));
+  const strokes=frozen.strokes.filter(item=>item.surfaceId===surfaceId);
+  const basePixels=frozen.basePixels?.filter(item=>item.surfaceId===surfaceId)??[];
+  if(!strokes.length){
+    // A frozen base getter gives us an independent revision snapshot. A
+    // normal layer over an empty canvas only clears hidden zero-alpha RGB.
+    const pixels=basePixels[0]?.pixels;
+    if(!pixels)return new Uint8Array(frozen.width*frozen.height*4);
+    for(let i=0;i<pixels.length;i+=4)if(!pixels[i+3])pixels[i]=pixels[i+1]=pixels[i+2]=0;
+    return pixels;
+  }
+  const image=await renderFrozenArtwork({...frozen,layers:[{surfaceId,visible:true,opacity:1}],strokes,basePixels});
+  return new Uint8Array(image.buffer,image.byteOffset,image.byteLength);
 }
 
 export function savedTransformSettings(saved:NonNullable<ReturnType<CoreDocument['root']['getLayer']>['deformation']>):Transform{

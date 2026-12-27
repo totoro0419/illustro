@@ -1,5 +1,6 @@
 import type {LiquifyStroke,TransformBounds,TransformMesh,TransformQuad} from '@illustro/core';
 import {quadrilateralMapping} from './quadrilateral';
+import {resampleAffine,resampleMapped} from './resample';
 import {meshMapping} from './mesh';
 import {liquifyMapping} from './liquify';
 import type {MaskData} from '../selection/mask';
@@ -141,10 +142,41 @@ function polygonArea(points:readonly Point[]){
  }
  return twice/2;
 }
+// Reuse the clipping polygon for all texels of every output footprint.
+// Four half-plane clips can at most double four vertices four times.
+function areaBuffers(){
+  return {quad:new Float64Array(8),a:new Float64Array(128),b:new Float64Array(128),edges:new Float64Array(12)};
+}
+type AreaBuffers=ReturnType<typeof areaBuffers>;
+function clip(input:Float64Array,n:number,out:Float64Array,axis:0|1,bound:number,greater:boolean){
+  let length=0;
+  for(let i=0;i<n;i+=2){
+    const j=i+2===n?0:i+2,a=input[i+axis]!,b=input[j+axis]!;
+    const inside=greater?a>=bound:a<=bound,next=greater?b>=bound:b<=bound;
+    const x=input[i]!,y=input[i+1]!;
+    if(inside){out[length++]=x;out[length++]=y;}
+    if(inside!==next){
+      const t=(bound-a)/(b-a);
+      out[length++]=x+(input[j]!-x)*t;
+      out[length++]=y+(input[j+1]!-y)*t;
+    }
+  }
+  return length;
+}
+function clippedArea({quad,a,b}:AreaBuffers,x:number,y:number){
+  let n=clip(quad,8,a,0,x,true);
+  n=clip(a,n,b,0,x+1,false);
+  n=clip(b,n,a,1,y,true);
+  n=clip(a,n,b,1,y+1,false);
+  const ox=b[0]!,oy=b[1]!;
+  let twice=0;
+  for(let i=2;i<n-2;i+=2)twice+=(b[i]!-ox)*(b[i+3]!-oy)-(b[i+1]!-oy)*(b[i+2]!-ox);
+  return Math.min(1,Math.abs(twice/2));
+}
 /** Exact source-pixel coverage of an affine output pixel (a parallelogram).
  * Unlike a fixed sampling grid this cannot skip repeating stripes at strong
  * reductions. Fully covered cells avoid polygon clipping and allocations. */
-function sampleAreaQuad(source:Uint8Array,width:number,height:number,quad:readonly Point[],mask:MaskData|null):Pixel{
+function sampleAreaQuad(source:Uint8Array,width:number,height:number,quad:readonly Point[],mask:MaskData|null,scratch:AreaBuffers):Pixel{
  const signedArea=polygonArea(quad),area=Math.abs(signedArea);
  if(!Number.isFinite(area)||area<=0)return empty;
  // One bounds pass per output pixel avoids four short-lived arrays during
@@ -158,42 +190,30 @@ function sampleAreaQuad(source:Uint8Array,width:number,height:number,quad:readon
  const y0=Math.max(0,Math.floor(minY)),y1=Math.min(height,Math.ceil(maxY));
  if(x0>=x1||y0>=y1)return empty;
  const sign=Math.sign(signedArea);
- // Most 4K artwork tiles are transparent. Avoid constructing four edge
- // objects for every empty output footprint; initialize on first ink.
- let edges:ReadonlyArray<{a:number;b:number;c:number}>|null=null;
- const clip=(points:readonly Point[],axis:'x'|'y',bound:number,greater:boolean)=>{
-   const out:Point[]=[];
-   for(let i=0;i<points.length;i++){
-     const a=points[i]!,b=points[(i+1)%points.length]!;
-     const inside=greater?a[axis]>=bound:a[axis]<=bound;
-     const next=greater?b[axis]>=bound:b[axis]<=bound;
-     if(inside)out.push(a);
-     if(inside!==next){
-       const t=(bound-a[axis])/(b[axis]-a[axis]);
-       out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
-     }
-   }
-   return out;
- };
+ const {edges}=scratch;
+ let initialized=false;
  let red=0,green=0,blue=0,alpha=0;
  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
    const at=y*width+x,opacity=source[at*4+3]!/255*(mask?mask.alpha[at]!/255:1);
    if(!opacity)continue;
-   if(!edges)edges=quad.map((p,i)=>{
-     const q=quad[(i+1)%quad.length]!,dx=q.x-p.x,dy=q.y-p.y;
-     return {a:-dy*sign,b:dx*sign,c:(dy*p.x-dx*p.y)*sign};
-   });
+   if(!initialized){
+     for(let i=0;i<4;i++){
+       const p=quad[i]!,q=quad[(i+1)%4]!,dx=q.x-p.x,dy=q.y-p.y;
+       scratch.quad[2*i]=p.x;scratch.quad[2*i+1]=p.y;
+       edges[i*3]=-dy*sign;edges[i*3+1]=dx*sign;edges[i*3+2]=(dy*p.x-dx*p.y)*sign;
+     }
+     initialized=true;
+   }
    let full=true,outside=false;
-   for(const {a,b,c} of edges){
+   for(let i=0;i<12;i+=3){
+     const a=edges[i]!,b=edges[i+1]!,c=edges[i+2]!;
      const max=a*(a>=0?x+1:x)+b*(b>=0?y+1:y)+c;
      if(max<=0){outside=true;break;}
      const min=a*(a>=0?x:x+1)+b*(b>=0?y:y+1)+c;
      if(min<0)full=false;
    }
    if(outside)continue;
-   const coverage=full?1:Math.min(1,Math.abs(polygonArea(
-     clip(clip(clip(clip(quad,'x',x,true),'x',x+1,false),'y',y,true),'y',y+1,false)
-   )));
+   const coverage=full?1:clippedArea(scratch,x,y);
    const contribution=coverage/area*opacity;
    red+=source[at*4]!*contribution;green+=source[at*4+1]!*contribution;
    blue+=source[at*4+2]!*contribution;alpha+=contribution;
@@ -206,7 +226,7 @@ function sampleAreaQuad(source:Uint8Array,width:number,height:number,quad:readon
  * pixel even at a strong reduction. Curvature is bounded to .125 source px
  * where possible, with four subdivisions limiting extreme-warp work. */
 function sampleWarpArea(source:Uint8Array,width:number,height:number,mask:MaskData|null,
- inverse:(x:number,y:number)=>Point,read:(x:number,y:number)=>Pixel,
+ inverse:(x:number,y:number)=>Point,read:(x:number,y:number)=>Pixel,scratch:AreaBuffers,
  left:number,top:number,right:number,bottom:number,depth=0):Pixel{
  const mx=(left+right)/2,my=(top+bottom)/2;
  const corners=[inverse(left,top),inverse(right,top),inverse(right,bottom),inverse(left,bottom)];
@@ -231,18 +251,18 @@ function sampleWarpArea(source:Uint8Array,width:number,height:number,mask:MaskDa
   }
  }
  if(finite&&Number.isFinite(error)&&error<=.125)
-  return sampleAreaQuad(source,width,height,corners,mask);
+  return sampleAreaQuad(source,width,height,corners,mask,scratch);
  if(depth>=4){
-  if(finite&&Number.isFinite(error))return sampleAreaQuad(source,width,height,corners,mask);
+  if(finite&&Number.isFinite(error))return sampleAreaQuad(source,width,height,corners,mask,scratch);
   const center=mids[4]!;
   return read(center.x,center.y);
  }
  // Entirely unmapped cells outside quadrilateral/mesh bounds need no recursion.
  if(!finite&&[...corners,...mids].every(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))return empty;
- const cells=[sampleWarpArea(source,width,height,mask,inverse,read,left,top,mx,my,depth+1),
-  sampleWarpArea(source,width,height,mask,inverse,read,mx,top,right,my,depth+1),
-  sampleWarpArea(source,width,height,mask,inverse,read,mx,my,right,bottom,depth+1),
-  sampleWarpArea(source,width,height,mask,inverse,read,left,my,mx,bottom,depth+1)];
+ const cells=[sampleWarpArea(source,width,height,mask,inverse,read,scratch,left,top,mx,my,depth+1),
+  sampleWarpArea(source,width,height,mask,inverse,read,scratch,mx,top,right,my,depth+1),
+  sampleWarpArea(source,width,height,mask,inverse,read,scratch,mx,my,right,bottom,depth+1),
+  sampleWarpArea(source,width,height,mask,inverse,read,scratch,left,my,mx,bottom,depth+1)];
  const channel=(index:0|1|2|3)=>cells.reduce((sum,p)=>sum+p[index],0)/4;
  return [channel(0),channel(1),channel(2),channel(3)];
 }
@@ -309,40 +329,6 @@ export function fullCoverage(mask:MaskData){
   return true;
 }
 
-function resampleFull(source:Uint8Array,out:Uint8ClampedArray,width:number,height:number,
-  inverse:(x:number,y:number)=>Point,t:Transform){
-  const packed=new Uint32Array(source.buffer,source.byteOffset,width*height);
-  const dst=new Uint32Array(out.buffer);
-  const quarter=t.angle%90===0&&Math.abs(t.sx)===1&&Math.abs(t.sy)===1&&!t.shear;
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const q=inverse(x+.5,y+.5),p=y*width+x;
-    if(q.x<=-.5||q.y<=-.5||q.x>=width+.5||q.y>=height+.5)continue;
-    if(quarter){
-      const u=Math.floor(q.x),v=Math.floor(q.y),at=v*width+u;
-      // Only skip interpolation when trig roundoff cannot affect a byte.
-      // Zero-alpha samples still need the normal hidden-RGB handling.
-      if(u>=0&&u<width&&v>=0&&v<height&&source[at*4+3]&&
-        Math.abs(q.x-u-.5)<1e-10&&Math.abs(q.y-v-.5)<1e-10){
-        dst[p]=packed[at]!;continue;
-      }
-    }
-    const l=Math.floor(q.x-.5),j=Math.floor(q.y-.5),fx=q.x-l-.5,fy=q.y-j-.5;
-    const a=(j*width+l)*4,b=a+4,c=a+4*width,d=c+4;
-    const aa=l>=0&&j>=0?source[a+3]!/255:0,ab=l+1<width&&j>=0?source[b+3]!/255:0;
-    const ac=l>=0&&j+1<height?source[c+3]!/255:0,ad=l+1<width&&j+1<height?source[d+3]!/255:0;
-    const alpha=(aa*(1-fx)+ab*fx)*(1-fy)+(ac*(1-fx)+ad*fx)*fy;
-    if(!alpha)continue;
-    const i=p*4;
-    out[i+3]=alpha*255;
-    for(let k=0;k<3;k++){
-      const upper=(aa?source[a+k]!*aa*(1-fx):0)+(ab?source[b+k]!*ab*fx:0);
-      const lower=(ac?source[c+k]!*ac*(1-fx):0)+(ad?source[d+k]!*ad*fx:0);
-      out[i+k]=(upper*(1-fy)+lower*fy)/alpha;
-    }
-  }
-  return out;
-}
-
 /** An integer move has exactly one source per destination. Cut and
  * composite each row directly. Only visible selected pixels move. Reading both
  * from the original keeps overlaps and feathered edges independent of order. */
@@ -405,21 +391,23 @@ function stationaryRows(source:Uint8Array,mask:Uint8Array,out:Uint8ClampedArray,
 }
 
 export function transformRaster(source:Uint8Array,width:number,height:number,t:Transform,selection:MaskData|null=null,
-  previewWidth=width,previewHeight=height,showProtection=false,warpBase?:Uint8ClampedArray){
+  previewWidth=width,previewHeight=height,showProtection=false,warpBase?:Uint8ClampedArray,
+  mappedSample?:(p:number,x:number,y:number)=>void){
   if(source.length!==width*height*4)throw Error('変形する画像の大きさが一致しません。');
   const warp=t.mode==='liquify'?liquifyMapping(t.liquify??[]):null;
   const inverse=warp?.inverse??inverseTransform(t,width,height),out=new Uint8ClampedArray(previewWidth*previewHeight*4);
   const sx=width/previewWidth,sy=height/previewHeight;
+  if(selection&&t.interpolation!=='area'&&fullCoverage(selection))selection=null;
   if(sx===1&&sy===1&&t.mode==='affine'&&t.interpolation==='bilinear'&&
-     (t.angle||t.shear||t.sx!==1||t.sy!==1)&&source.byteOffset%4===0&&(!selection||fullCoverage(selection))&&denseRaster(source)){
-    return resampleFull(source,out,width,height,inverse,t);
+     (t.angle||t.shear||t.sx!==1||t.sy!==1)&&source.byteOffset%4===0&&!selection&&denseRaster(source)){
+    return resampleAffine(source,out,width,height,inverse,t);
   }
   // An integer translation maps pixel centers and pixel edges exactly for
   // all three samplers. Copy only the intersection. The reference sampler
   // emits transparent black at zero alpha, including hidden source RGB.
   if((!selection||source.byteOffset%4===0)&&t.mode==='affine'&&sx===1&&sy===1&&t.sx===1&&t.sy===1&&
      !t.angle&&!t.shear&&[t.dx,t.dy,t.cx*2,t.cy*2].every(n=>Number.isSafeInteger(n)&&Math.abs(n)<2**30)){
-    if(selection)return translateMasked(source,out,width,height,t.dx,t.dy,selection.alpha);
+    if(selection&&(t.interpolation!=='area'||!fullCoverage(selection)))return translateMasked(source,out,width,height,t.dx,t.dy,selection.alpha);
     const x0=Math.max(0,-t.dx),x1=Math.min(width,width-t.dx);
     if(x1<=x0)return out;
     for(let y=Math.max(0,-t.dy);y<Math.min(height,height-t.dy);y++){
@@ -459,8 +447,13 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
       for(let y=y0;y<y1;y++)out.fill(0,(y*width+x0)*4,(y*width+x1)*4);
     }
   }
+  if(!selection&&!(warp&&showProtection)&&source.byteOffset%4===0&&t.interpolation!=='area'&&
+    (t.mode!=='affine'||sx!==1||sy!==1||denseRaster(source))){
+    return resampleMapped(source,out,width,height,previewWidth,previewHeight,inverse,t.interpolation==='nearest',x0,y0,x1,y1,mappedSample);
+  }
   const affineArea=t.interpolation==='area'&&t.mode==='affine';
   const exactArea=affineArea&&t.angle%90===0&&t.shear===0;
+  const scratch=t.interpolation==='area'&&!exactArea?areaBuffers():null;
   const read=(x:number,y:number):Pixel=>{
     if(!Number.isFinite(x)||!Number.isFinite(y))return empty;
     if(t.interpolation==='nearest')return sample(source,width,height,x,y,selection);
@@ -499,8 +492,8 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
   }
   // Reuse horizontal samples for axis-aligned transforms. For rotation
   // retain the inverse mapping's exact rounding order, without pixel tuples.
-  const aligned=!t.angle&&!t.shear;
-  if(selection&&sx===1&&sy===1&&t.mode==='affine'&&
+  const aligned=t.mode==='affine'&&!t.angle&&!t.shear;
+  if(selection&&sx===1&&sy===1&&(t.mode==='affine'||region)&&
      (t.interpolation!=='area'||aligned&&t.sx===1&&t.sy===1&&
        [t.cx*2,t.cy*2,t.dx,t.dy].every(v=>Number.isSafeInteger(v)&&Math.abs(v)<2**30))){
     const mask=selection.alpha,nearest=t.interpolation==='nearest';
@@ -511,17 +504,20 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
       left[x]=lo>=-1&&lo<width?lo:-2;
       weight[x]=nearest?0:u-lo-.5;
     }
-    for(let y=0;y<height;y++){
-      const v=inverse(.5,y+.5).y;
+    for(let y=y0;y<y1;y++){
+      const v=aligned?inverse(.5,y+.5).y:0;
       let top=Math.floor(v-offset),fy=nearest?0:v-top-.5;
       for(const {start,end} of bands?.[y>>5]??range)for(let x=start;x<end;x++){
         const p=y*width+x,i=p*4;
         let l=left[x]!,fx=weight[x]!;
         if(!aligned){
           const sample=inverse(x+.5,y+.5);
+          mappedSample?.(p,sample.x,sample.y);
           l=Math.floor(sample.x-offset);top=Math.floor(sample.y-offset);
           fx=nearest?0:sample.x-l-.5;fy=nearest?0:sample.y-top-.5;
-          if(l>=width||l< -1)l=-2;
+          // A point inside the outer rectangle can still miss every mesh
+          // triangle. No moving pixel arrives; keep the stationary fraction.
+          if(!(l>=-1&&l<width&&top>=-1&&top<height)){l=-2;top=0;fx=0;fy=0;}
         }
         const a=top*width+l,b=a+1,c=a+width,d=c+1;
         // Transparent holes and opaque interiors need no four-way blend.
@@ -568,13 +564,14 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
         const value=sampleAreaQuad(source,width,height,[
           inverse(px-sx/2,py-sy/2),inverse(px+sx/2,py-sy/2),
           inverse(px+sx/2,py+sy/2),inverse(px-sx/2,py+sy/2)
-        ],selection);
+        ],selection,scratch!);
         red=value[0];green=value[1];blue=value[2];alpha=value[3];
       }else if(t.interpolation==='area'){
-        const value=sampleWarpArea(source,width,height,selection,inverse,read,px-sx/2,py-sy/2,px+sx/2,py+sy/2);
+        const value=sampleWarpArea(source,width,height,selection,inverse,read,scratch!,px-sx/2,py-sy/2,px+sx/2,py+sy/2);
         red=value[0];green=value[1];blue=value[2];alpha=value[3];
       }else{
         const p=inverse(px,py),value=read(p.x,p.y);
+        mappedSample?.(index/4,p.x,p.y);
         red=value[0];green=value[1];blue=value[2];alpha=value[3];
       }
       if(selection){

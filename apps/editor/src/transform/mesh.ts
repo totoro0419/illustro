@@ -97,19 +97,25 @@ function surfaceMap(patches:readonly {from:Triangle;to:Triangle}[]){
   const top=Math.min(...vertices.map(p=>p.y)),bottom=Math.max(...vertices.map(p=>p.y));
   const cellX=(x:number)=>Math.min(level-1,Math.max(0,Math.floor((x-left)*level/(right-left))));
   const cellY=(y:number)=>Math.min(level-1,Math.max(0,Math.floor((y-top)*level/(bottom-top))));
-  const grid:Array<Array<{from:Triangle;to:Triangle;area:number}>>=Array.from({length:level**2},()=>[]);
-  for(const item of patches){
+  // Keep candidates in topology order for exact shared-edge decisions.
+  // Compute each triangle's two basis vectors once, never per output pixel.
+  const entries=patches.map(({from:[a,b,c],to})=>({
+    ax:a.x,ay:a.y,bx:b.x-a.x,by:b.y-a.y,cx:c.x-a.x,cy:c.y-a.y,area:signedArea(a,b,c),to
+  }));
+  const grid:Array<typeof entries>=Array.from({length:level**2},()=>[]);
+  for(const [i,item] of patches.entries()){
     const [a,b,c]=item.from,rowA=cellY(Math.min(a.y,b.y,c.y)),rowB=cellY(Math.max(a.y,b.y,c.y));
     const colA=cellX(Math.min(a.x,b.x,c.x)),colB=cellX(Math.max(a.x,b.x,c.x));
-    const entry={...item,area:signedArea(a,b,c)};
+    const entry=entries[i]!;
     for(let row=rowA;row<=rowB;row++)for(let col=colA;col<=colB;col++)grid[row*level+col]!.push(entry);
   }
   return (x:number,y:number):Point=>{
     if(x<left||x>right||y<top||y>bottom)return outside;
-    const point={x,y};
-    for(const {from,to,area} of grid[cellY(y)*level+cellX(x)]!){
+    const candidates=grid[cellY(y)*level+cellX(x)]!;
+    for(let i=0;i<candidates.length;i++){
+      const {ax,ay,bx,by,cx,cy,area,to}=candidates[i]!;
       if(area<=1e-8)continue;
-      const u=signedArea(from[0],point,from[2])/area,v=signedArea(from[0],from[1],point)/area,w=1-u-v;
+      const dx=x-ax,dy=y-ay,u=(dx*cy-dy*cx)/area,v=(bx*dy-by*dx)/area,w=1-u-v;
       if(u< -1e-8||v< -1e-8||w< -1e-8)continue;
       return {x:to[0].x*w+to[1].x*u+to[2].x*v,y:to[0].y*w+to[1].y*u+to[2].y*v};
     }

@@ -2394,7 +2394,7 @@ export class BrushSurface{
       changes.some((c,i)=>i>0&&c.fromRevision!==changes[i-1]!.toRevision))return;
     // The fast ring is disposable. For a longer or reopened run, prove that
     // each step belongs to the same surface before resolving just the endpoints.
-    const cold=()=>this.controller.document.rasterTransition(from,to,changes.slice(1).map(c=>c.fromRevision));
+    const cold=()=>this.controller.document.rasterTransition(from,to,changes.slice(1).map(c=>c.fromRevision),this.backend==='WebGL2');
     let revision=from,surfaceId:string|undefined;
     const tiles=new Map<string,Delta['next'][number]>();
     for(const change of changes){
@@ -2518,7 +2518,7 @@ export class BrushSurface{
       const changed=pair?.delta.changed?new Set(pair.delta.changed):null;
       const batch=changes&&!cache&&this.backend!=='canvas2d'?this.historyPatch(changes,to):undefined;
       const patch=paint??batch??(tiles&&pair?{from,to,overlay:to===pair.to?pair.delta.overlay:undefined,surfaceId:pair.surfaceId,tiles:changed?tiles.filter(t=>changed.has(t.key)):tiles}
-        :from&&!cache&&this.backend!=='canvas2d'?this.controller.document.rasterTransition(from,to):undefined);
+        :from&&!cache&&this.backend!=='canvas2d'?this.controller.document.rasterTransition(from,to,[],this.backend==='WebGL2'):undefined);
       // A full seed also needs the materialization plan, even if the
       // adjacent pair has meanwhile been evicted.
       const seedPlan=needsSeed&&!savedCache&&!patch?(plan??this.controller.document.rasterReplayPlan()):null;

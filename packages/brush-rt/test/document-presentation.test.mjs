@@ -194,3 +194,26 @@ test('adding a distant stroke never resizes or resamples the old paper',()=>{
   p.destroy();
  }finally{f.restore();}
 });
+
+test('a full opaque colour can be installed, undone, redone and overwritten without a bitmap',async()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,512,512);
+  const view=p.view;
+  await p.applyCooperatively([group(0,0,512,512,'ink')],()=>true,false);
+  p.update(view);
+  const flat='rgb(17,34,51)';
+  await p.applyCooperatively([{key:'0,0',x:0,y:0,w:512,h:512,flat}],()=>true,true);
+  p.update(view);
+  const ctx=p.plane.context;
+  assert.deepEqual(ctx.ops.at(-1),['fill',0,0,512,512]);
+  assert.equal(ctx.fillStyle,flat);
+  p.swap();p.update(view);
+  assert.deepEqual(ctx.ops.at(-1),['draw','ink',0,0,512,512]);
+  p.swap();p.update(view);
+  assert.equal(ctx.ops.at(-1)[0],'fill');
+  p.apply([group(0,0,512,512,'eraser')]);p.update(view);
+  assert.equal(p.tiles.get('0,0').element.style.background,'transparent');
+  assert.deepEqual(ctx.ops.at(-1),['draw','eraser',0,0,512,512]);
+  p.destroy();
+ }finally{f.restore();}
+});

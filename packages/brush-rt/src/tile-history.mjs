@@ -5,6 +5,8 @@ const qualified=(surface,key)=>surface+'\u0000'+key;
 // storage when a previous image must remain readable during a new write.
 // Never store the shared transparent texture as a writable slot.
 export function spareLayer(b,t){
+ // The next render target may still belong to an older immutable version.
+ b.imageHistory?.detachSlot?.(t,1-t.l);
  return t.layer[1-t.l]??=newHistoryImage(b);
 }
 export function strokeLayers(b,t,id){
@@ -25,13 +27,36 @@ export class TileHistory {
  constructor(backend,options={}){
   this.backend=backend;this.archive=options.archive??new HistoryArchive(options);this.patches=new Map;this.current=new Map;this.versions=new Map;this.resident=new Set;this.nextId=0;this.gpuBytes=0;this.peakGpuBytes=0;this.gpuBudget=options.gpuBudget??16*1024*1024;this.busy=false;this.closed=false;this.epoch=0;this.readbackBytes=0;
   this.slots=new WeakMap;
-  this.metrics={slotHits:0,copies:0,sharedBefore:0,spilled:0,hotTiles:0,coldTiles:0,emptyTiles:0,restores:0,recoveryFallbacks:0,storageErrors:0,maxSliceMs:0};
+  // The GL backend can install a resident image directly. One texture can
+  // belong to the document and one history version at the same time.
+  // An archive eviction drops only the history reference while attached.
+  this.attached=backend.tileFromHistory?new WeakMap:null;
+  this.metrics={sharedImages:0,installedImages:0,slotHits:0,copies:0,sharedBefore:0,spilled:0,hotTiles:0,coldTiles:0,emptyTiles:0,restores:0,recoveryFallbacks:0,storageErrors:0,maxSliceMs:0};
  }
  retain(v){if(v)v.refs++;return v;}
  release(v){if(!v||--v.refs>0)return;this.versions.delete(v.id);v.evict=true;this.evict(v);if(v.archived)this.archive.drop([v.id]);}
+ detachSlot(t,i){
+  const image=t.layer[i];
+  if(!image||!this.attached?.delete(image))return;
+  // History owns the only remaining reference. Never write into it.
+  t.layer[i]=null;
+ }
+ detachTile(t){
+  if(t&&this.attached){this.detachSlot(t,0);this.detachSlot(t,1);}
+ }
  snapshot(source,encoder){
+  if(this.attached){
+   const known=this.attached.get(source);
+   if(known)return known;
+   const v=this.track(source);
+   this.attached.set(source,v);this.metrics.sharedImages++;
+   return v;
+  }
   const gpu=newHistoryImage(this.backend);copyHistoryImage(this.backend,source,gpu,encoder);
-  const v={id:++this.nextId,refs:0,gpu,archived:false,pins:0};this.versions.set(v.id,v);this.resident.add(v);this.gpuBytes+=HISTORY_BYTES;this.peakGpuBytes=Math.max(this.peakGpuBytes,this.gpuBytes);this.metrics.copies++;return v;
+  this.metrics.copies++;return this.track(gpu);
+ }
+ track(gpu){
+  const v={id:++this.nextId,refs:0,gpu,archived:false,pins:0};this.versions.set(v.id,v);this.resident.add(v);this.gpuBytes+=HISTORY_BYTES;this.peakGpuBytes=Math.max(this.peakGpuBytes,this.gpuBytes);return v;
  }
  state(t,v){return {version:v,committedId:t.committedId??-1,preset:t.preset,archiveId:this.backend.layered?undefined:this.backend.archiveIds.get(t.key)};}
  before(id,key,t,preset,encoder){
@@ -89,7 +114,7 @@ export class TileHistory {
    await historyYield();
   }
  }
- evict(v){if(v.gpu&&!v.pins&&v.evict){releaseHistoryImage(this.backend,v.gpu);this.gpuBytes-=HISTORY_BYTES;this.resident.delete(v);v.gpu=null;}}
+ evict(v){if(v.gpu&&!v.pins&&v.evict){if(!this.attached?.delete(v.gpu))releaseHistoryImage(this.backend,v.gpu);this.gpuBytes-=HISTORY_BYTES;this.resident.delete(v);v.gpu=null;}}
  complete(plan){for(const v of plan?.pinned??[]){v.pins--;this.evict(v);}this.busy=false;}
  // A stopped stroke may have no GPU work, coverage only, or a committed subset.
  // Its before states are authoritative; its after states are not a complete Redo.
@@ -110,7 +135,17 @@ export class TileHistory {
   plan.pinned=[...new Set([...plan.tiles.values()].map(p=>p.target.version).filter(v=>v?.gpu))];for(const v of plan.pinned)v.pins++;
   const staged=[];let complete=false,slice=performance.now();try{
    const entries=[];
-   for(const [q,p]of plan.tiles){if(p.target.version)entries.push([q,p]);else{const t=this.backend.tiles.get(q);staged.push({q,t,state:p.target});this.metrics.emptyTiles++;}}
+   let additions=0;
+   for(const [q,p]of plan.tiles){
+    const t=this.backend.tiles.get(q),state=p.target;
+    if(!state.version){staged.push({q,t,state});this.metrics.emptyTiles++;continue;}
+    if(!t&&++additions+this.backend.tiles.size>4096)return null;
+    if(this.attached&&state.version.gpu){
+     // No visible or inactive slot is modified during prepare. A failure
+     // loading a different, cold tile still leaves the old image intact.
+     staged.push({q,t:t??this.backend.tileFromHistory(p.key,p.surfaceKey),state,install:true});
+    }else entries.push([q,p]);
+   }
    for(let offset=0;offset<entries.length;offset+=8){
     const batch=entries.slice(offset,offset+8),cold=new Map;
     // Fetch and validate the whole small batch before issuing any GPU copies.
@@ -134,9 +169,25 @@ export class TileHistory {
   }catch(error){this.metrics.storageErrors++;return null;}finally{if(!complete){if(this.backend.device)await this.backend.device.queue.onSubmittedWorkDone();this.complete(plan);}}
  }
  publish(plan){
-  for(const {q,t,state}of plan.staged){
-   if(!state.version){if(t){for(const image of t.layer)if(image)releaseHistoryImage(this.backend,image);if(t.stroke)for(const image of t.stroke)releaseHistoryImage(this.backend,image);this.backend.tiles.delete(q);}}
-   else{
+  for(const {q,t,state,install}of plan.staged){
+   if(!state.version){if(t){this.detachTile(t);for(const image of t.layer)if(image)releaseHistoryImage(this.backend,image);if(t.stroke)for(const image of t.stroke)releaseHistoryImage(this.backend,image);this.backend.tiles.delete(q);}}
+   else if(install){
+    const image=state.version.gpu;
+    if(t.layer[t.l]!==image){
+     const next=1-t.l;
+     if(t.layer[next]===image)this.metrics.slotHits++;
+     else{
+      this.detachSlot(t,next);
+      if(t.layer[next])releaseHistoryImage(this.backend,t.layer[next]);
+      t.layer[next]=image;
+     }
+     t.l=next;
+    }
+    this.attached.set(image,state.version);
+    this.backend.tiles.set(q,t);
+    t.contentVersion={};t.opaque=false;t.committedId=state.committedId;t.preset=state.preset;t.active=null;
+    this.metrics.installedImages++;
+   }else{
     const current=this.current.get(q);
     const previous=current?.committedId===(t.committedId??-1)?current?.version:null;
     this.slots.set(t.layer[t.l],previous?.id);
@@ -148,8 +199,14 @@ export class TileHistory {
   for(const [id,state]of plan.states)this.patches.get(id).state=state;this.metrics.restores++;
  }
  drop(ids){for(const id of ids){const patch=this.patches.get(id);if(!patch)continue;for(const p of patch.tiles.values()){this.release(p.before.version);this.release(p.after?.version);}this.patches.delete(id);}}
- invalidate(surface,keys){for(const key of keys){const q=qualified(surface,key),state=this.current.get(q);if(state)this.release(state.version);this.current.delete(q);}}
- clear(){this.slots=new WeakMap;this.epoch++;this.drop([...this.patches.keys()]);for(const state of this.current.values())this.release(state.version);this.current.clear();}
+ invalidate(surface,keys){for(const key of keys){const q=qualified(surface,key),state=this.current.get(q);this.detachTile(this.backend.tiles.get(q));if(state)this.release(state.version);this.current.delete(q);}}
+ clear(){
+  if(this.attached)for(const v of this.resident)if(this.attached.delete(v.gpu)){
+   // A bounded archive read may still have a pin when a work is closed.
+   // The document owns this texture. The canceled read must never delete it.
+   this.gpuBytes-=HISTORY_BYTES;this.resident.delete(v);v.gpu=null;
+  }
+  this.slots=new WeakMap;this.epoch++;this.drop([...this.patches.keys()]);for(const state of this.current.values())this.release(state.version);this.current.clear();}
  summary(){return {...this.metrics,gpuBytes:this.gpuBytes,gpuBudget:this.gpuBudget,peakGpuBytes:this.peakGpuBytes,readbackBytes:this.readbackBytes,patches:this.patches.size,versions:this.versions.size,pressure:this.pressure,archive:this.archive.metrics};}
  destroy(){this.closed=true;this.clear();void Promise.resolve(this.maintenance).finally(()=>this.archive.destroy());}
 }
