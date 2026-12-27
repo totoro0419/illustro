@@ -64,9 +64,12 @@ body.studio #app #rightDock .workspace-tabs button:not(#close):is([aria-pressed=
 }
 body.studio #app #rightDock .workspace-tabs button:enabled:hover{color:var(--a-focus)}
 body.studio #app #toolShelf .tool-button[aria-pressed=true]::after{display:none}
-body.studio #app #toolShelf .tool-button:is([aria-pressed=true],[aria-expanded=true]){
+body.studio #app #toolShelf .tool-button[aria-pressed=true]{
  border-radius:var(--a-control-radius)!important;background:var(--aurora-tool)!important;color:var(--aurora-tool-ink)!important
 }
+body.studio #app #toolShelf .tool-button[aria-pressed=true] .ui-icon{stroke-width:2}
+body.studio #app #toolShelf button.tool-button:not(:disabled):active,
+body.studio #app #handBar button#handTools:active{background-color:var(--a-tool-pressed)!important}
 body.studio #app #toolShelf #layer.tool-button[aria-expanded=true]{
  background:var(--a-accent-soft)!important;color:var(--a-focus)!important
 }

@@ -364,20 +364,52 @@ export class BrushSurface{
   private straightDirection:'free'|'snap'='snap';
   private pendingPerspectiveHeading:{origin:Point;eraser:boolean}|null=null;
   constructor(private canvas:HTMLCanvasElement,private controller:EditorController,private status:(text:string)=>void,private onCommitted:()=>void=()=>{},private onStateChanged:(reason?:'view'|'view-command'|'state')=>void=()=>{},private backendOverride:'auto'|'webgl2'|'webgpu'|null=null,private onSample:(rgba:readonly number[]|null,phase:'preview'|'commit'|'cancel',point:Point|null)=>void=()=>{}){}
-  // The CPU editor owns real strokes, Undo and autosave while the device
-  // starts. The candidate GPU has its own session, never a second journal.
-  private startBlankPaper(opening:Promise<GpuRenderer>){
+  // The 2D host displays paper and remains a fully usable fallback.
+  // No queued pen points or synthetic strokes cross the preparation boundary.
+  inkPreparation:Promise<void>|null=null;
+  private async checkInkPath(gpu:GpuRenderer,blank:boolean){
+    const host=gpu as unknown as {call(method:string,args:object):Promise<boolean>};
+    let expiry:number|undefined;
+    try{
+      (gpu as any).proxy?.prepare(this.preset);
+      await Promise.race([host.call('readyForInk',{blank}),new Promise<never>((_,reject)=>{
+        expiry=window.setTimeout(()=>reject(Error('描画の準備が時間内に終わりませんでした。')),15000);
+      })]);
+    }finally{clearTimeout(expiry);}
+  }
+  async checkRestoredInk(){
+    if(this.renderer&&this.renderer instanceof DrawingHost)await this.checkInkPath(this.renderer,false);
+  }
+  retryPreparation:((retry:boolean)=>void)|null=null;
+  private startBlankPaper(open:(signal:AbortSignal)=>Promise<GpuRenderer>,first?:Promise<GpuRenderer>){
     const target=this.controller.document.root;
     const paper=document.createElement('canvas');
     Object.assign(paper.style,{position:'absolute',inset:'0',width:'100%',height:'100%',
       pointerEvents:'none',background:'var(--a-canvas-surround,#f1f4f9)'});
     const cpu=new CpuDrawingHost(paper,target.width,target.height,true);
     this.inputViewport.append(paper);
-    void this.promoteBlank(opening,cpu);
+    const blankHead=this.controller.document.head;
+    const prepare=async()=>{
+      let retry=false;
+      do{
+        const attempt=new AbortController();
+        const cancel=()=>attempt.abort();
+        this.abort.signal.addEventListener('abort',cancel,{once:true});
+        retry=false;
+        this.retryPreparation=again=>{retry=again;cancel();};
+        try{
+          await this.promoteBlank(first??open(attempt.signal),cpu,blankHead,attempt.signal);
+        }finally{
+          first=undefined;
+          this.abort.signal.removeEventListener('abort',cancel);
+        }
+      }while(retry&&!this.disposed&&this.backend==='canvas2d');
+    };
+    this.inkPreparation=prepare().finally(()=>{this.inkPreparation=this.retryPreparation=null;});
     return cpu as unknown as GpuRenderer;
   }
-  private async promoteBlank(opening:Promise<GpuRenderer>,cpu:CpuDrawingHost){
-    const doc=this.controller.document,blankHead=doc.head;
+  private async promoteBlank(opening:Promise<GpuRenderer>,cpu:CpuDrawingHost,blankHead:RevisionId,signal:AbortSignal){
+    const doc=this.controller.document;
     let candidate:GpuRenderer|undefined;
     let release:((shown:boolean)=>void)|undefined;
     const stop=()=>{
@@ -388,8 +420,8 @@ export class BrushSurface{
     };
     try{
       candidate=await opening;
-      if(this.disposed)return;
-      this.abort.signal.addEventListener('abort',stop,{once:true});
+      if(this.disposed||signal.aborted)return;
+      signal.addEventListener('abort',stop,{once:true});
       const gpu=candidate,port=(gpu as any).session as RealtimeSession;
       const idle=()=>!this.interacting&&!this.inputBarrier&&!this.paintPending&&this.selectionPointer===null&&this.eyedropperPointer===null&&
         !this.layerBlendPreview&&!this.structurePreview&&!this.layerCompPreview&&!this.artworkPreview;
@@ -404,7 +436,8 @@ export class BrushSurface{
         };
       });
       let shown=false;
-      while(!this.disposed&&this.controller.document===doc){
+      const deadline=performance.now()+20000;
+      while(!signal.aborted&&!this.disposed&&this.controller.document===doc&&performance.now()<deadline){
         if(!idle()){
           await new Promise<void>(resolve=>setTimeout(resolve,40));
           continue;
@@ -416,10 +449,10 @@ export class BrushSurface{
         gpu.setViewTransform(view);
         if(!shown){
           const timeout=setTimeout(()=>release?.(false),15000);
-          try{shown=await firstFrame;}finally{clearTimeout(timeout);}
-          if(!shown||this.disposed)return;
-          await (gpu as unknown as {call(method:'readyForInk'):Promise<boolean>}).call('readyForInk');
-          if(this.disposed)return;
+          // The display worker and the drawing queue are independent.
+          try{[shown]=await Promise.all([firstFrame,this.checkInkPath(gpu,true)]);}
+          finally{clearTimeout(timeout);}
+          if(!shown||signal.aborted||this.disposed)return;
           if(!idle()||doc.head!==head||view!==cpu.backend.viewTransform)continue;
         }
         if(projected!==head){
@@ -427,7 +460,7 @@ export class BrushSurface{
           await gpu.drain();
           projected=head;
         }
-        if(this.disposed||gpu.errors.length||port.errors.length)return;
+        if(signal.aborted||this.disposed||gpu.errors.length||port.errors.length)return;
         // An Undo or another stroke can land while replay is in flight.
         // Stay on CPU and catch up again without touching the live session.
         if(!idle()||doc.head!==head||view!==cpu.backend.viewTransform)continue;
@@ -441,13 +474,14 @@ export class BrushSurface{
         return;
       }
     }catch(error){
-      if(!this.disposed)console.warn('Retaining the active 2D editor',error);
+      if(!signal.aborted&&!this.disposed)console.warn('Retaining the active 2D editor',error);
     }finally{
-      this.abort.signal.removeEventListener('abort',stop);
+      signal.removeEventListener('abort',stop);
       stop();
     }
   }
   private hiddenDraft=false;
+  private reopenDraft:((signal:AbortSignal)=>Promise<GpuRenderer>)|undefined;
   async initialize(hiddenDraft=false,blank=false,forceCpu=false){this.hiddenDraft=hiddenDraft;const target=this.controller.document.root;this.view=new CanvasView(target.width,target.height,document.body.classList.contains('canvas-viewport')?.94:1);
     this.canvas.style.aspectRatio=document.body.classList.contains('canvas-viewport')?'auto':target.width+' / '+target.height;
     const rect=this.layoutRect();this.view.resize(Math.max(1,rect.width),Math.max(1,rect.height));this.setBackingSize();
@@ -462,13 +496,15 @@ export class BrushSurface{
       let created:GpuRenderer;
       try{
         if(forceCpu||requested==='canvas2d')throw Error('Canvas2D selected');
-        const opening:Promise<GpuRenderer>=DrawingHost.create(this.canvas,target.width,target.height,backend,rendererOptions,drawingWorkerUrl,workerUrl,this.traceHandoff,presentationWorkerUrl,this.abort.signal,takePrimed);
+        const open=(signal:AbortSignal):Promise<GpuRenderer>=>DrawingHost.create(this.canvas,target.width,target.height,backend,rendererOptions,drawingWorkerUrl,workerUrl,this.traceHandoff,presentationWorkerUrl,signal,takePrimed);
+        if(hiddenDraft)this.reopenDraft=open;
         if(blank){
           // An explicitly requested device must still pass selection. Its first
           // frame can then finish asynchronously just like automatic selection.
-          if(backend!=='auto')await opening;
-          created=this.startBlankPaper(opening);
-        }else created=await opening;
+          const first=backend==='auto'?undefined:open(this.abort.signal);
+          if(first)await first;
+          created=this.startBlankPaper(open,first);
+        }else created=await open(this.abort.signal);
       }catch(error){
         if(this.disposed||this.abort.signal.aborted||(!forceCpu&&backend!=='auto'))throw error;
         created=new CpuDrawingHost(this.canvas,target.width,target.height) as unknown as GpuRenderer;
@@ -548,14 +584,14 @@ export class BrushSurface{
     if(this.disposed||!this.renderer)return;
     // A matching Home draft has a device but has never submitted a visible
     // frame. Install the same editable paper before sending its first view.
-    if(this.hiddenDraft&&this.renderer instanceof DrawingHost){
-      this.renderer=this.startBlankPaper(Promise.resolve(this.renderer));
+    if(this.hiddenDraft&&this.reopenDraft&&this.renderer instanceof DrawingHost){
+      this.renderer=this.startBlankPaper(this.reopenDraft,Promise.resolve(this.renderer));
       this.renderer.onPresentation=()=>this.markPresented();
       this.renderer.setSurfaceStack(this.surfaceKeys());
       this.syncLayerStyles();
       this.session=(this.renderer as any).session as RealtimeSession;
     }
-    this.hiddenDraft=false;this.setBackingSize();this.updateView(true);
+    this.reopenDraft=undefined;this.hiddenDraft=false;this.setBackingSize();this.updateView(true);
   }
   private get operationMode(): 'idle'|'drawing'|'navigation'{
     return this.navigation?.active?'navigation':this.pointer!==null||this.editPointer!==null?'drawing':'idle';

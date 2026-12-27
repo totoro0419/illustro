@@ -31,7 +31,7 @@ body:has(#panView[aria-pressed="true"]) #viewActionsOpen {
   flex: none;
   border-radius: 50%;
   background: var(--current-paint-color, #1f2633);
-  border: 1px solid #5c6c83;
+  border: 1px solid var(--a-subtle);
   box-shadow: 0 0 0 2px var(--a-surface), 0 0 0 3px var(--a-border-strong);
 }
 .rail {
@@ -334,11 +334,11 @@ body.illustro-focus-mode .fixed-workspace-actions { display: none }
   border-radius: 5px;
   overflow: hidden;
   border: 1px solid var(--a-border-strong);
-  background: conic-gradient(#d7dce5 25%, #f8faff 0 50%, #d7dce5 0 75%, #f8faff 0) 0 0 / 10px 10px;
+  background: conic-gradient(#ddd 25%, #fafafa 0 50%, #ddd 0 75%, #fafafa 0) 0 0 / 10px 10px;
 }
 .layer-preview canvas { display: block; width: 100%; height: 100%; background: transparent; border-radius: 0; }
-.layer-preview-position { position: absolute; right: 1px; bottom: 1px; width: 13px; height: 10px; border-radius: 2px; border: 1px solid #61739c; background: #fffe; }
-.layer-preview-position i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #324aa2; transform: translate(-50%,-50%); }
+.layer-preview-position { position: absolute; right: 1px; bottom: 1px; width: 13px; height: 10px; border-radius: 2px; border: 1px solid #67686a; background: #fffe; }
+.layer-preview-position i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #333; transform: translate(-50%,-50%); }
 .layer-group-row .layer-folder-toggle { display: flex; align-items: center; gap: 5px; }
 .layer-folder-icons { display: inline-flex; flex: none; align-items: center; }
 .layer-folder-icons .ui-icon { width: 18px; height: 18px; }
@@ -355,7 +355,7 @@ body.illustro-focus-mode .fixed-workspace-actions { display: none }
   left: 50%;
   top: 43%;
   transform: translate(-50%,-50%);
-  border: 1px solid #202a42;
+  border: 1px solid var(--a-subtle);
   box-shadow: 0 0 0 1px #fff;
   box-sizing: border-box;
   border-radius: 50%;
@@ -528,8 +528,8 @@ body.workspace-sheet.workspace-left-handed .drawing-controls { left: 225px }
 .brush-catalog-sample[data-preview-pending]::after { content:'見本を作成中'; }
 .brush-catalog-sample[data-preview-error]::after { content:'押して再試行'; }
 @media (prefers-color-scheme: dark) {
-  .brush-catalog-sample { background:#b9c3d5; }
-  .brush-catalog-sample:is([data-preview-pending],[data-preview-error])::after { color:#273247; }
+  .brush-catalog-sample { background:#c5c5c5; }
+  .brush-catalog-sample:is([data-preview-pending],[data-preview-error])::after { color:#303132; }
 }
 #layerActionsMenu.layer-detail-active > :not(.layer-focused-detail,.layer-detail-back) { display:none; }
 #layerActionsMenu .layer-detail-back { position:sticky; top:0; z-index:1; min-height:44px; background:var(--a-surface); }

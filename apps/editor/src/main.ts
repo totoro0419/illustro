@@ -1,3 +1,4 @@
+import {drawingPreparation} from './ui/drawingPreparation';
 import {installAccessState,drawingReason,reportAccess,accessReason} from './ui/accessReasons';
 import {installStrokePanel} from './ui/strokePanel';
 import {installCanvasShortcuts} from './ui/canvasShortcuts';
@@ -347,6 +348,7 @@ const persistence=new PersistenceCoordinator(state=>{
   }
   updateQa();
 });
+const preparation=drawingPreparation(app);
 let homeUi:HomeShell|null=null;let workSwitchBusy=false,librarySaving=false;
 // A fresh blank document never contains pixels to replay. Existing works
 // still restore their saved contents before drawing is enabled.
@@ -1282,6 +1284,7 @@ const {updateViewControls,updatePixelGrid,hideBrushCursor,resetViewport}=install
 });
 let strokePanel:ReturnType<typeof installStrokePanel>|undefined;
 function releaseSurface(reuseDevice=false,park=false){
+  if(app.dataset.preparing==='ink')preparation.clear();
   if(strokePanelFrame)cancelAnimationFrame(strokePanelFrame);
   strokePanelFrame=0;strokeListChanged=false;
   temporary.reset();
@@ -2124,6 +2127,16 @@ async function initializeCurrentSurface(replay:boolean,projectionCache?:Portable
     const replayStarted=performance.now();
     await surface.restoreDocumentProjection(projectionCache,undefined,undefined,undefined,verifiedEpoch);
     measureCanvasStage('projection-restore',replayStarted);
+    if(!qaMode&&!forceCpu&&opened){
+      try{await surface.checkRestoredInk();}
+      catch(error){
+        if(new URLSearchParams(location.search).get('backend')?.startsWith('web'))throw error;
+        // Replay the same verified document, without binding a second writer.
+        releaseSurface();surface=makeSurface();
+        await initializeCurrentSurface(true,projectionCache,false,null,opened,verifiedEpoch,true);
+        return;
+      }
+    }
   }
   for(const id of ['brush','size','sizeNumber','force','addLayer','addLayerPage','save','saveCopy','exportImage','flipH','flipV','brushDuplicate','brushSave','brushOpacity','brushOpacityNumber','brushFlow','brushFlowNumber','brushSpacing','brushPressure','brushStabilization','brushStabilizationNumber','brushTexture','brushAzimuth','brushTwist'])(byId(id) as HTMLInputElement).disabled=false;
   // selectPreset already synced the drawing controls and foreground on a fresh host.
@@ -2336,9 +2349,20 @@ async function createDocument(width:number,height:number,name='新しい作品',
         generationId:'new',snapshotRevisionId:document.head},false,null,whiteSurfaceKey);
     }
     if(!qaMode){void gallery.storeBlankThumbnail(document.root.documentId,document.head,background);void refreshWorks();}
-    const selection=surface?.backendSelection as {fallbackUsed?:boolean;selected?:string;webgpu?:{stage?:string;error?:string|null}}|null;
-    byId('status').textContent=persistence.state.protectionPending?'描画できます。':selection?.fallbackUsed?'描画できます。WebGPUを使えなかったためWebGL2に切り替えました。':'描画できます。作業内容は自動的に保護されます。';
-    updateQa();measureCanvasStage('click-to-editable',createStarted);return true;
+    const drawing=surface;
+    const ready=()=>{
+      if(surface!==drawing)return;
+      if(!byId('status').textContent){
+        byId('status').textContent=drawing?.backend==='canvas2d'?'標準の描画方式で描画できます。':'描画できます。';
+      }
+      measureCanvasStage('click-to-editable',createStarted);
+    };
+    if(byId('status').textContent==='キャンバスを準備しています。')byId('status').textContent='';
+    if(drawing?.inkPreparation){
+      const finish=preparation.start(undefined,again=>drawing.retryPreparation?.(again));
+      void drawing.inkPreparation.then(()=>{finish();ready();});
+    }else ready();
+    updateQa();return true;
   }catch(error){
     const message=surface?.initializationError||(error instanceof Error?error.message:String(error));
     updateQa();byId('status').textContent='描画を開始できませんでした。'+message;return false;
@@ -3476,11 +3500,28 @@ async function prepareWorkSwitch(){
 async function openWork(id:string):Promise<boolean>{
   const started=performance.now();
   if(workSwitchBusy||documentActivationPending||byId<HTMLButtonElement>('new').disabled)return false;workSwitchBusy=true;
+  let leave:(()=>void)|undefined;
+  let cancelled=false;
+  let stopReading!:()=>void;
+  const interrupted=new Promise<null>(resolve=>{stopReading=()=>resolve(null);});
+  const exit=()=>{cancelled=true;stopReading();leave?.();};
   try{if(documentReady&&controller.document.root.documentId===id){homeUi?.showEditor();measureCanvasStage('same-work-return',started);return true;}
     if(!(await prepareWorkSwitch()))return false;
-    const loaded=await persistence.loadWork(id);
+    // Reveal the workspace immediately, keeping the old canvas and all
+    // document commands inaccessible until the verified work owns them.
+    if(app.inert&&homeUi){
+      const end=homeUi.previewEditor();
+      const finish=preparation.start(()=>{exit();void homeUi?.showHome();});
+      leave=()=>{finish();end();leave=undefined;};
+      window.addEventListener('popstate',exit,{once:true});
+    }
+    // Loading is read-only. A late reply must never activate a cancelled work.
+    const loaded=await Promise.race([persistence.loadWork(id),interrupted]);
+    if(!loaded||cancelled)return false;
     try{await activateOpened(loaded.opened,false,loaded.entry.writerEpochId,null,!loaded.fallback);}
     catch(error){
+      leave?.();
+      if(cancelled)return false;
       showStorageError(error);
       const version=loaded.fallback?'前の正常な保存':'読み込めた保存内容';
       let preview:HTMLElement|undefined;
@@ -3499,9 +3540,12 @@ async function openWork(id:string):Promise<boolean>{
       }
       return false;
     }
+    if(cancelled)return false;
+    leave?.();
     homeUi?.showEditor();measureCanvasStage('open-to-editable',started);window.setTimeout(()=>void refreshWorks(),0);
     if(loaded.fallback)homeUi?.notify('最新の保存を読み込めなかったため、前の正常な保存から開きました。');return true;
-  }catch(error){showStorageError(error);return false;}finally{workSwitchBusy=false;}
+  }catch(error){leave?.();showStorageError(error);return false;}
+  finally{window.removeEventListener('popstate',exit);leave?.();workSwitchBusy=false;}
 }
 if(!qaMode){
   // The editor is inert while Home is active. Keep the native file picker outside

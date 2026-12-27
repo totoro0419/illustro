@@ -1,39 +1,39 @@
 /* M10: settings live inside the existing right Brush box, never a modal overlay. */
-.brush-edit-feedback{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;color:#66758c;font-size:12px}
-.brush-edit-feedback button{font:inherit;padding:5px 9px;border-radius:8px;border:1px solid #c9d6ea;background:#f7faff;color:#2c4b78;cursor:pointer}
+.brush-edit-feedback{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0;color:var(--a-subtle);font-size:12px}
+.brush-edit-feedback button{font:inherit;padding:5px 9px;border-radius:8px;border:1px solid var(--a-border-strong);background:var(--a-surface-soft);color:var(--a-focus);cursor:pointer}
 .brush-edit-feedback button:disabled{opacity:.5;cursor:default}
 .brush-editor-advanced{margin:10px 0 4px;display:flex;flex-direction:column;gap:7px;min-width:0}
-.brush-editor-section{border:1px solid #dce5f1;border-radius:11px;background:#fafcff;min-width:0;overflow:clip}
-.brush-editor-section summary{cursor:pointer;user-select:none;padding:11px 12px;font-size:13px;font-weight:650;color:#304461;list-style-position:inside;touch-action:manipulation}
-.brush-editor-section summary:focus-visible{outline:2px solid #728eef;outline-offset:-2px}
-.brush-editor-section[open] summary{border-bottom:1px solid #e0e8f2}
+.brush-editor-section{border:1px solid var(--a-border);border-radius:11px;background:var(--a-surface-soft);min-width:0;overflow:clip}
+.brush-editor-section summary{cursor:pointer;user-select:none;padding:11px 12px;font-size:13px;font-weight:650;color:var(--a-text);list-style-position:inside;touch-action:manipulation}
+.brush-editor-section summary:focus-visible{outline:2px solid var(--a-subtle);outline-offset:-2px}
+.brush-editor-section[open] summary{border-bottom:1px solid var(--a-border)}
 .brush-editor-section-body{display:flex;flex-direction:column;gap:11px;padding:11px 12px 14px;min-width:0;font-size:12px}
-.brush-editor-section-body p{color:#66758c;line-height:1.5;margin:0}
+.brush-editor-section-body p{color:var(--a-subtle);line-height:1.5;margin:0}
 .brush-editor-section-body>label{display:flex;align-items:center;justify-content:space-between;gap:9px;min-width:0;font-size:12px}
-.brush-editor-section-body>label select{flex:1;min-width:0;max-width:65%;padding:6px;border-radius:8px;border:1px solid #cbd7e6;background:#fff}
+.brush-editor-section-body>label select{flex:1;min-width:0;max-width:65%;padding:6px;border-radius:8px;border:1px solid var(--a-border-strong);background:var(--a-surface)}
 .brush-editor-section-body>label.checkbox-line{justify-content:flex-start}
 .brush-editor-control{min-width:0;display:flex;flex-direction:column;gap:5px}
-.brush-curve-chart{width:min(100%,228px);aspect-ratio:1;background:linear-gradient(0deg,#f4f7ff,#fff);border:1px solid #c8d5ed;border-radius:9px;display:block;touch-action:none;cursor:crosshair;margin:auto}
-.brush-curve-grid{stroke:#d9e3f5;stroke-width:1;fill:none}
-.brush-curve-line{stroke:#456bc6;stroke-width:2.5;fill:none;stroke-linejoin:round}
-.brush-curve-point{fill:#fff;stroke:#456bc6;stroke-width:2}
-.brush-curve-point.selected{fill:#456bc6;stroke:#fff;stroke-width:2.5}
+.brush-curve-chart{width:min(100%,228px);aspect-ratio:1;background:var(--a-surface-soft);border:1px solid var(--a-border-strong);border-radius:9px;display:block;touch-action:none;cursor:crosshair;margin:auto}
+.brush-curve-grid{stroke:var(--a-border);stroke-width:1;fill:none}
+.brush-curve-line{stroke:var(--a-focus);stroke-width:2.5;fill:none;stroke-linejoin:round}
+.brush-curve-point{fill:var(--a-surface);stroke:var(--a-focus);stroke-width:2}
+.brush-curve-point.selected{fill:var(--a-focus);stroke:var(--a-surface);stroke-width:2.5}
 .brush-curve-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
-.brush-curve-actions select{min-width:68px;max-width:100px;padding:5px;border:1px solid #cbd7e6;border-radius:7px}
-.brush-curve-actions button{border:1px solid #c7d3e7;border-radius:7px;background:#fff;color:#31456a;min-height:31px;padding:5px 7px;cursor:pointer;font-size:11px}
+.brush-curve-actions select{min-width:68px;max-width:100px;padding:5px;border:1px solid var(--a-border-strong);border-radius:7px}
+.brush-curve-actions button{border:1px solid var(--a-border-strong);border-radius:7px;background:var(--a-surface);color:var(--a-text);min-height:31px;padding:5px 7px;cursor:pointer;font-size:11px}
 .brush-curve-actions button:disabled{opacity:.45;cursor:default}
 .brush-curve-coordinates{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .brush-curve-coordinates label{display:flex;align-items:center;gap:4px}
-.brush-curve-coordinates input{width:100%;min-width:0;padding:5px;border:1px solid #cbd7e6;border-radius:7px;font-variant-numeric:tabular-nums}
+.brush-curve-coordinates input{width:100%;min-width:0;padding:5px;border:1px solid var(--a-border-strong);border-radius:7px;font-variant-numeric:tabular-nums}
 @media(max-width:600px){.brush-editor-section summary{padding:12px}.brush-editor-section-body{padding:12px}}
 
 /* M10 Dynamics editor: compact touch-friendly controls inside the Brush box. */
 #brushDynamicsList{display:flex;flex-direction:column;gap:7px}
-.brush-dynamics-row,.brush-dynamics-add{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:8px;border:1px solid #dce5f1;border-radius:8px;background:#fff;font-size:12px}
+.brush-dynamics-row,.brush-dynamics-add{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:8px;border:1px solid var(--a-border);border-radius:8px;background:var(--a-surface);font-size:12px}
 .brush-dynamics-row label{display:inline-flex;align-items:center;gap:5px;font-size:12px}
-.brush-dynamics-row input{width:62px;min-width:0;padding:5px;border:1px solid #ccd9e7;border-radius:7px}
-.brush-dynamics-row select,.brush-dynamics-add select{min-width:78px;flex:1;padding:6px;border:1px solid #ccd9e7;border-radius:7px;background:#fff;color:#304461}
-.brush-dynamics-row button,.brush-dynamics-add button{border:1px solid #c5d3e7;background:#f6f9ff;border-radius:7px;min-height:33px;padding:6px 9px;color:#304461;cursor:pointer}
+.brush-dynamics-row input{width:62px;min-width:0;padding:5px;border:1px solid var(--a-border-strong);border-radius:7px}
+.brush-dynamics-row select,.brush-dynamics-add select{min-width:78px;flex:1;padding:6px;border:1px solid var(--a-border-strong);border-radius:7px;background:var(--a-surface);color:var(--a-text)}
+.brush-dynamics-row button,.brush-dynamics-add button{border:1px solid var(--a-border-strong);background:var(--a-surface-soft);border-radius:7px;min-height:33px;padding:6px 9px;color:var(--a-text);cursor:pointer}
 .brush-dynamics-add button{flex:1}
 
 /* The list, grid and category page occupy the same space. Only their content scrolls. */
@@ -85,7 +85,7 @@ body.studio #app #rightDock #brushBoxBody .brush-catalog [data-brush-id][aria-pr
   background:var(--a-surface-soft)
 }
 body.studio #app #rightDock #brushBoxBody .brush-catalog .presetStar:not([aria-pressed=true]){
-  color:color-mix(in srgb,var(--a-subtle) 76%,var(--a-surface))
+  color:color-mix(in srgb,var(--a-subtle) 92%,var(--a-surface))
 }
 body.studio #app #rightDock #brushBoxBody .brush-catalog.asGrid{
   grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr) 36px;grid-auto-rows:80px

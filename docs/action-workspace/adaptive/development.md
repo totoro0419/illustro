@@ -1,5 +1,7 @@
 # 制作版の開発地図
 
+[Aurora の配色と描画準備](product-refinement/phase5/aurora-start.md)に今回の判断、計測条件、残件を記載。
+
 第5次製品改修の[統合記録](product-refinement/phase5/progress.md)、[機能の照合](product-refinement/phase5/feature-audit.md)、[検査と残件](product-refinement/phase5/verification.md)。
 
 第4次製品改修の[制作画面と統合検証](product-refinement/phase4/progress.md)と[実測と残件](product-refinement/phase4/measurements.md)を参照。[第3次](product-refinement/phase3/progress.md)は旧版の記録。製品調整の判断と検証は [product-refinement](product-refinement/progress.md)。画面の共通規則、操作、再測定方法を先に確認する。

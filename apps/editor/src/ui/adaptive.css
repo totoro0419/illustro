@@ -172,9 +172,9 @@ body.studio #app #colorBoxBody button[aria-selected=true]{color:var(--a-focus);b
 #app .paint-color-values input[type=range]{height:32px;touch-action:pan-y}
 /* An outline can paint across the thumb. Keep the edge inside the track background. */
 #app .paint-color-values input[type=range]::-webkit-slider-runnable-track{background:var(--channel-ramp);height:8px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--a-border)}
-#app .paint-color-values input[type=range]::-webkit-slider-thumb{margin-top:-4px;background:white;border:2px solid #243044;width:16px;height:16px}
+#app .paint-color-values input[type=range]::-webkit-slider-thumb{margin-top:-4px;background:white;border:2px solid #343537;width:16px;height:16px}
 #app .paint-color-values input[type=range]::-moz-range-track{background:var(--channel-ramp);height:8px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--a-border)}
-#app .paint-color-values input[type=range]::-moz-range-thumb{background:white;border:2px solid #243044;width:16px;height:16px}
+#app .paint-color-values input[type=range]::-moz-range-thumb{background:white;border:2px solid #343537;width:16px;height:16px}
 
 body.studio #app #boxStack>[data-box-id="right.brush"]:not([hidden]){
  display:flex;flex-direction:column;height:100%;min-height:220px;box-sizing:border-box
@@ -414,8 +414,8 @@ body.studio #app #rightDock .presetFilters{overflow-x:auto;scrollbar-width:none}
 
 body.studio #app #rightDock .presetFilters #brushGalleryOpen{display:grid;place-items:center}
 body.studio #app .presetActions[hidden]{display:none!important}
-body.studio .layer-entry:is(.layer-clipped,.clip-base){position:relative;--clip-line:#568fd1}
-body.studio .layer-entry:is(.clip-focus,.clip-drag-base){--clip-line:#2686ff;background-color:color-mix(in srgb,var(--clip-line) 9%,transparent)}
+body.studio .layer-entry:is(.layer-clipped,.clip-base){position:relative;--clip-line:var(--a-subtle)}
+body.studio .layer-entry:is(.clip-focus,.clip-drag-base){--clip-line:var(--a-focus);background-color:color-mix(in srgb,var(--clip-line) 9%,transparent)}
 body.studio :is(#layerPageList,#layerList) .layer-entry.layer-clipped,body.studio>.studio-layer-ghost.layer-clipped{grid-template-columns:26px 56px minmax(0,1fr) 26px 26px 24px!important}
 body.studio .layer-entry.layer-clipped>.layer-row{margin-left:12px;box-shadow:none}
 body.studio .layer-entry:is(.clip-link,.clip-end)::before,body.studio .layer-entry.layer-clipped::after{content:"";position:absolute;pointer-events:none;left:30px;border-left:2px solid var(--clip-line);top:-4px;bottom:-4px}
@@ -424,4 +424,4 @@ body.studio .layer-entry.clip-end::before{bottom:50%;left:30px;width:6px;border-
 body.studio .layer-entry.layer-clipped::after{top:calc(50% - 5px);bottom:auto;height:8px;width:8px;border-bottom:2px solid var(--clip-line);border-radius:0 0 0 4px}
 body.studio .layer-entry.layer-clip-missing::after{border-color:#d8793f}
 body.studio .layer-entry.clip-base .layer-preview{outline:2px solid var(--clip-line);outline-offset:-2px}
-body.studio #app :is(.layer-row-clip,#layerClipping)[aria-pressed=true]{background:#196acf;color:white;border-radius:7px}
+body.studio #app :is(.layer-row-clip,#layerClipping)[aria-pressed=true]{background:var(--a-focus);color:var(--a-selected-ink);border-radius:7px}

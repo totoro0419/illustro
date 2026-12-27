@@ -3,7 +3,7 @@ import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
 import {GpuRenderer,compactWorkerReplay,canComposeFinalInk} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
 import {WorkerStrokeSink} from '@rt/worker-stroke-sink';
-import {workTileRect,captureDocumentGroups,captureTilePages,denseTileRect,opaquePatch,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
+import {reserveComposite,workTileRect,captureDocumentGroups,captureTilePages,denseTileRect,opaquePatch,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
 import {historyYield,readHistoryImages} from '@rt/history-io';
 import {TILE} from '@rt/model';
 
@@ -355,8 +355,21 @@ async function primeDevice(backend){
   return b;
  }catch(error){b.destroy();throw error;}
 }
-// A transferred blank bitmap may still be queued in the driver. Keep the
-// interactive 2D session live until the queue has really advanced past it.
+// Validate the nested stroke worker separately from the GPU queue.
+function canonicalReady(worker){
+ return new Promise((resolve,reject)=>{
+  const finish=error=>{
+   worker.removeEventListener('message',receive);
+   worker.removeEventListener('error',fail);
+   if(error)reject(error);else resolve(true);
+  };
+  const receive=event=>{if(event.data.type==='inkReady')finish();};
+  const fail=()=>finish(Error('Stroke worker unavailable'));
+  worker.addEventListener('message',receive);
+  worker.addEventListener('error',fail);
+  worker.postMessage({type:'readyForInk'});
+ });
+}
 async function readyForInk(b){
  const g=b.gl;
  if(!g){await b.device.queue.onSubmittedWorkDone();return true;}
@@ -394,6 +407,7 @@ async function init(m){
  diagnostics=!!m.diagnostics;
  const nextSink=new WorkerStrokeSink(requestInk);nextSink.documentSpace=true;
  const options={...m.options,deferBlankTarget:true,tiledPresentation:true,strokeOverlay:{...m.options.strokeOverlay,sink:nextSink,documentSpace:true}};
+ let startedWorker=null;
  if(m.reuse){
   if(running!==1||!renderer||!session||session.active||session.resolvers.size||session.pendingInputs.size||
     session.errors.length||heldRecords.length||formalGate||recordGate||publishing||waiting.size||readyTickets.size||
@@ -409,16 +423,25 @@ async function init(m){
   switching=publishRequested=viewRequested=initialView=false;
   for(const key of Object.keys(metrics))metrics[key]=key==='formal'?[]:0;
  }else{
-  const prepared=await prime;
-  prime=null;
-  if(prepared&&!prepared.lost&&!prepared.error&&!prepared.gl?.isContextLost()){
-   renderer=GpuRenderer.attachBlank(prepared,m.documentWidth,m.documentHeight,options);
-  }else renderer=await GpuRenderer.create(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),m.documentWidth,m.documentHeight,m.backend,options);
+  // The stroke module needs no GPU state. Fetch and evaluate it during
+  // device acquisition rather than starting a second load after linking.
+  const worker=new Worker(m.canonicalUrl,{type:'module'});
+  let failed=false;
+  worker.onerror=()=>{failed=true;};
+  try{
+   const prepared=await prime;
+   prime=null;
+   if(prepared&&!prepared.lost&&!prepared.error&&!prepared.gl?.isContextLost()){
+    renderer=GpuRenderer.attachBlank(prepared,m.documentWidth,m.documentHeight,options);
+   }else renderer=await GpuRenderer.create(new OffscreenCanvas(ATLAS_SIZE,ATLAS_SIZE),m.documentWidth,m.documentHeight,m.backend,options);
+   if(failed)throw Error('Stroke module failed to load');
+   worker.onerror=null;startedWorker=worker;
+  }catch(error){worker.terminate();throw error;}
  }
  mirrorFlight=inkInFlight=0;sink=nextSink;freshHost=true;
  unified=!!(m.unified&&renderer.backend.gl);directGroups=unified&&m.directGroups;renderer.backend.unified=unified;
  renderer.backend.windowedComposite=unified&&!directGroups;
- session=new RealtimeSession(renderer,m.canonicalUrl);const receive=session.worker.onmessage;session.worker.onmessage=event=>{if(recordGate&&event.data.type==='record')heldRecords.push(event);else receive(event);};
+ session=new RealtimeSession(renderer,m.canonicalUrl,startedWorker);const receive=session.worker.onmessage;session.worker.onmessage=event=>{if(recordGate&&event.data.type==='record')heldRecords.push(event);else receive(event);};
  if(!m.reuse){
  const b=renderer.backend,render=b.render.bind(b),poll=b.poll?.bind(b);if(poll)b.poll=()=>{poll();return false;};
  b.historyComposite=historyComposite;
@@ -1054,7 +1077,12 @@ async function command(method,a,request){const r=renderer,s=session;
  switch(method){
  // A fence issued during Home cannot cover the later switch to the
  // editor. Keep the CPU sheet active until that switch has also cleared.
- case 'readyForInk':return readyForInk(r.backend);
+ case 'readyForInk':{
+  if(session.errors.length||r.errors.length)throw Error('Drawing startup failed');
+  if(a?.blank)reserveComposite(r.backend);
+  await Promise.all([canonicalReady(session.worker),readyForInk(r.backend)]);
+  return true;
+ }
  case 'begin':{
   dropEdge(r.backend);
   let mask=null;

@@ -22,6 +22,16 @@ function span(size,lo,hi,origin=0,length=0){
  const extent=Math.min(size,Math.max(TILE*8,length*2,to-from));
  return [Math.max(0,Math.min(size-extent,Math.floor((from+to-extent)/2))),extent];
 }
+// Allocate the first bounded window without guessing where the pen will land.
+// The transparent reservation is never installed until the dirty bounds exist.
+export function reserveComposite(b){
+ if(!b.windowedComposite||b.liveTarget||!b.gl)return;
+ const w=Math.min(b.width,TILE*8),h=Math.min(b.height,TILE*8);
+ if(b.blankTarget?.w===w&&b.blankTarget.h===h)return;
+ if(b.blankTarget)b.release(b.blankTarget);
+ b.blankTarget=null;
+ b.blankTarget=b.surface(w,h,b.gl.RGBA8,b.gl.UNSIGNED_BYTE);
+}
 export function fitComposite(b,dirty){
  const g=b.gl,old=b.liveTarget;
  if(old&&!old.crop)return;
@@ -39,7 +49,10 @@ export function fitComposite(b,dirty){
   if(old&&old.w===w&&old.h===h)return;
  }
  g.disable(g.SCISSOR_TEST);
- const next=b.surface(w,h,g.RGBA8,g.UNSIGNED_BYTE);
+ const spare=b.blankTarget;b.blankTarget=null;
+ const fits=spare?.w===w&&spare.h===h;
+ if(spare&&!fits)b.release(spare);
+ const next=fits?spare:b.surface(w,h,g.RGBA8,g.UNSIGNED_BYTE);
  if(old){
   const dx=old.x-x,dy=old.y-y;
   g.bindFramebuffer(g.READ_FRAMEBUFFER,old.f);

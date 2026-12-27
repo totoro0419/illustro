@@ -3,7 +3,7 @@
 body.studio #app {
  --ink-base:var(--a-toolbar);
  --ink-on:var(--a-text);
- --ink-muted:color-mix(in srgb,var(--a-text) 63%,var(--a-subtle));
+ --ink-muted:var(--a-subtle);
  --ink-line:var(--a-border);
  --ink-hover:var(--a-accent-soft);
  --ink-active:var(--a-focus);
@@ -31,7 +31,7 @@ body.studio #app>.drawing-controls .workspace-range-header{
 body.studio #app>.drawing-controls .workspace-range-header label{flex:none;white-space:nowrap}
 body.studio #app>.drawing-controls .workspace-range-value{margin-inline-start:auto;color:var(--a-subtle);font-weight:500}
 body.studio #app>.drawing-controls .workspace-range-value input[type=number]{
- border:0!important;color:var(--ink-on);font:650 15px/1.25 var(--a-ui-font);font-variant-numeric:tabular-nums
+ border:0!important;color:var(--ink-on);font:600 14px/1.25 var(--a-ui-font);font-variant-numeric:tabular-nums
 }
 body.studio #app>.drawing-controls .workspace-range-value input:is(:focus,.studio-number-active,.scrubbing){background:var(--ink-hover)!important}
 body.studio #app>.drawing-controls .drawing-recall{
@@ -46,7 +46,7 @@ body.studio #app>.drawing-controls .workspace-range>input[type=range]{margin:0;m
 /* Width marks the current setting. Opacity shows a permanent transparency ramp.
    Use one ring with an opaque centre. No track outline may cross the thumb. */
 body.studio #app>.drawing-controls .drawing-size input[type=range]{
- --drawing-track:var(--aurora-flow) left center/var(--amount) 100% no-repeat,var(--ink-track)
+ --drawing-track:var(--a-meter) left center/var(--amount) 100% no-repeat,var(--ink-track)
 }
 body.studio #app>.drawing-controls .drawing-opacity input[type=range]{
  --drawing-track:linear-gradient(to right,transparent,var(--ink-on)),var(--ink-checker)
@@ -55,13 +55,13 @@ body.studio #app>.drawing-controls .workspace-range input[type=range]{
  --knob-edge:var(--ink-signal);--knob-face:var(--ink-base)
 }
 body.studio #app>.drawing-controls .workspace-range input[type=range]::-webkit-slider-runnable-track{
- background:var(--drawing-track);height:6px;border-radius:3px
+ background:var(--drawing-track);height:4px;border-radius:2px
 }
 body.studio #app>.drawing-controls .workspace-range input[type=range]::-moz-range-track{
- background:var(--drawing-track);height:6px;border-radius:3px
+ background:var(--drawing-track);height:4px;border-radius:2px
 }
 body.studio #app>.drawing-controls .workspace-range input[type=range]::-moz-range-progress{background:transparent}
-body.studio #app>.drawing-controls .workspace-range input[type=range]::-webkit-slider-thumb{margin-top:-5px}
+body.studio #app>.drawing-controls .workspace-range input[type=range]::-webkit-slider-thumb{margin-top:-6px}
 body.studio #app>.drawing-controls #studioBrush{gap:7px;max-width:140px;min-width:44px}
 body.studio #app>.drawing-controls #studioBrush .presetSample{display:block;order:-1;flex:none;width:23px;height:23px}
 body.studio #app>.drawing-controls #studioBrush svg:not(.presetSample){display:none}
@@ -153,7 +153,7 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
    display:grid;order:1;flex:0 0 calc(100% / 6);min-height:42px;color:var(--a-text)
  }
  body.studio #app #rightDock.open .workspace-tabs button:not(#close):is([aria-pressed=true],[aria-expanded=true]){
-   background:var(--aurora-tab)!important;box-shadow:none!important;border-radius:0!important
+   color:var(--a-text)!important;font-weight:650;background:var(--aurora-tab)!important;box-shadow:none!important;border-radius:0!important
  }
  body.studio #app #rightDock.open:not(.with-workspace-details) #toolPageName:not(:empty),
  body.studio #app #rightDock.open.inline-tool-heading:not(.with-workspace-details) #toolPageName:not(:empty){left:16px}
@@ -190,7 +190,7 @@ body.studio #app>.drawing-controls #studioContext [data-command=commitFill]{back
  }
  body.studio #app #handBar #studioLayerThumb{background:var(--a-rail);border-radius:3px}
  body.studio #app #handBar #handTools{
-   color:var(--aurora-tool-ink);background:var(--aurora-tool);border-radius:var(--a-control-radius)
+   color:var(--aurora-tool-ink);background:var(--aurora-flow) center bottom/64% 3px no-repeat,var(--a-tool-face);border-radius:var(--a-control-radius)
  }
  body.studio #app #handBar #handTools[aria-expanded=true]{outline:2px solid var(--ink-signal);outline-offset:-3px;color:var(--ink-on);background:var(--ink-hover)}
  body.studio #app #handBar [data-link=redo]{box-shadow:1px 0 0 var(--ink-line)}

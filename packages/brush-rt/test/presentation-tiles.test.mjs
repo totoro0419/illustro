@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {workTileRect,fitComposite,denseTileRect,opaquePatch,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages,replacedCells} from '../dist/rt/presentation-tiles.mjs';
+import {workTileRect,reserveComposite,fitComposite,denseTileRect,opaquePatch,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages,replacedCells} from '../dist/rt/presentation-tiles.mjs';
 import {StrokeOverlay,toDocument} from '../dist/rt/stroke-overlay.mjs';
 
 test('transport covers document corners and partial edge tiles independently of the viewport',()=>{
@@ -63,8 +63,13 @@ test('small GL composites grow in document space and keep their old pixels on co
    blitFramebuffer(...args){copies.push(args.slice(0,8));}}
  };
  const bounds=()=>['x','y','w','h'].map(k=>b.liveTarget[k]);
+ reserveComposite(b);
+ const reserved=b.blankTarget;
+ assert.ok(reserved&&!b.liveTarget);
+ reserveComposite(b);
  fitComposite(b,new Set(['31,31']));
  const small=b.liveTarget;
+ assert.equal(small,reserved);assert.equal(b.blankTarget,null);
  assert.deepEqual(bounds(),[2976,0,1024,1024]);
  fitComposite(b,new Set(['30,30']));assert.equal(b.liveTarget,small);
  fitComposite(b,new Set(['20,31']));

@@ -21,8 +21,12 @@ export class DrawingHost {
   if(!retained)prior?.presentation?.terminate();
   const host=new DrawingHost(canvas,workerUrl,presentationUrl,reuse?prior.worker:takePrimed?.(workerUrl,backend));
   host.diagnostics=diagnostics;host.presentationUrl=presentationUrl;host.requestedBackend=backend;host.workerUrl=workerUrl;host.documentPresentation=new DocumentPresentation(canvas,width,height);host.documentVersion=0;
-  const abort=()=>host.destroy();
+  // Download and evaluate the display module alongside the GPU worker. Its
+  // init message still depends on the actual selected renderer.
+  const abort=()=>{host.presentationReject(Error('Canvas preparation cancelled'));host.destroy();};
+  host.presentationReady.catch(()=>{});
   abortSignal?.addEventListener('abort',abort,{once:true});
+  const expiry=setTimeout(abort,18000);
   try{
    const mode=new URLSearchParams(location.search).get('engine'),unified=mode!=='split';
    // A retained-only worker has no device and no unfinished tile replies
@@ -40,6 +44,11 @@ export class DrawingHost {
      if(diagnostics)performance.measure('illustro-canvas:display-worker',{start});
     });
    };
+   if(!retained&&mode!=='direct'){
+    const early=new Worker(presentationUrl,{type:'module'});
+    early.onerror=e=>host.presentationReject(Error(e.message));
+    host.presentation=early;
+   }
    const ready=host.call('init',{workNumber:host.workNumber,reuse,parkKey:prior?.parkKey,width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,options,canonicalUrl,diagnostics,timeOrigin:performance.timeOrigin,unified,directGroups:mode==='direct'});
    const state=retained?(await Promise.all([ready,prepareDisplay(retained,true)]))[0]:await ready;
    if(diagnostics)performance.mark(reuse?'illustro-canvas:device-reused':'illustro-canvas:device-created');
@@ -49,7 +58,7 @@ export class DrawingHost {
    if(state.info.directGroups){
     host.stampSupported=true;
     host.presentationResolve();
-   }else if(!retained)await prepareDisplay(new Worker(presentationUrl,{type:'module'}),host.unified);
+   }else if(!retained)await prepareDisplay(host.presentation??new Worker(presentationUrl,{type:'module'}),host.unified);
    if(abortSignal?.aborted||host.disposed)throw Error('Cancelled canvas initialization');
    host.update(state);return host;
   }catch(error){
@@ -60,7 +69,7 @@ export class DrawingHost {
    if(reuse&&!abortSignal?.aborted)return DrawingHost.create(canvas,width,height,backend,options,workerUrl,canonicalUrl,diagnostics,presentationUrl,abortSignal);
    throw error;
   }
-  finally{abortSignal?.removeEventListener('abort',abort);}
+  finally{clearTimeout(expiry);abortSignal?.removeEventListener('abort',abort);}
  }
  constructor(canvas,url,presentationUrl,worker=null){this.remote=true;this.workNumber=++workNumber;
   // Split retained document uploads into browser tasks in the real editor.

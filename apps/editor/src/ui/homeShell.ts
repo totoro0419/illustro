@@ -36,6 +36,7 @@ export type HomeActions = Readonly<{
 export type HomeShell = Readonly<{
   showHome: ()=>Promise<void>;
   showEditor: ()=>void;
+  previewEditor: ()=>()=>void;
   showNew: (mode?:'blank'|'file')=>void;
   showRecovery: ()=>void;
   setRecoveryCandidates: (candidates:readonly RecoverySummary[])=>void;
@@ -1016,5 +1017,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const initial=location.hash.replace(/^#/,'');
   navigate(initial==='works'||initial==='settings'||initial==='recovery'?initial:'home',location.hash!==('#'+(initial==='works'||initial==='settings'||initial==='recovery'?initial:'home')));
   installLanguageSettings(el('ihLanguageSettings'),()=>{dirty=true;if(screen==='works')renderWorks();});
-  return {showHome,showEditor:()=>navigate('editor'),showNew,showRecovery,setRecoveryCandidates,setWorks,notify};
+  const previewEditor=()=>{
+    root.hidden=true;
+    return ()=>{root.hidden=screen==='editor';};
+  };
+  return {showHome,previewEditor,showEditor:()=>navigate('editor'),showNew,showRecovery,setRecoveryCandidates,setWorks,notify};
 }

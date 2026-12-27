@@ -1,0 +1,29 @@
+#drawingPreparation:not([hidden]){
+ position:fixed;transform:translate(-50%,-50%);z-index:81;pointer-events:none;
+ display:flex;align-items:center;gap:11px;padding:13px 17px;
+ max-width:min(290px,82vw);border-radius:6px;background:var(--a-surface);
+ color:var(--a-text);font:550 14px/1.5 var(--a-ui-font);letter-spacing:.035em;
+ box-shadow:0 2px 12px #16161818,0 0 0 1px #80808032
+}
+#drawingPreparation i{
+ flex:none;width:22px;height:22px;border-radius:50%;
+ background:conic-gradient(from 18deg,transparent,var(--aurora-blue) 24%,var(--aurora-periwinkle) 50%,var(--aurora-violet) 76%,var(--aurora-pink));
+ mask:radial-gradient(closest-side,transparent 76%,black 82%);
+ animation:ink-preparation .9s linear infinite
+}
+@keyframes ink-preparation{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){#drawingPreparation i{animation:none}}
+@media(forced-colors:active){#drawingPreparation i{background:CanvasText}}
+#openingHome:not([hidden]){
+ position:fixed;z-index:82;display:grid;place-items:center;width:44px;height:44px;
+ background:var(--a-toolbar);color:var(--a-text);border:0
+}
+#app[data-preparing] :is(#feedbackCompact,#feedbackLine)[data-kind=pending],
+#app[data-preparing] #studioProgress,
+#app[data-preparing=restore] #canvasArea .surface>*,
+#app[data-preparing=restore] :is(#fileActionsOpen,#studioLayerTarget){visibility:hidden}
+#app[data-preparing=restore] #canvasArea .surface{background:var(--a-canvas-surround)}
+#drawingPreparation:has(div:not([hidden])){flex-wrap:wrap;width:min(280px,82vw)}
+#drawingPreparation div:not([hidden]){display:flex;gap:6px;width:100%;pointer-events:auto}
+#drawingPreparation button{flex:auto;min-height:42px;background:var(--a-rail);color:var(--a-text);border:0}
+:root[data-illustro-reduced-motion] #drawingPreparation i{animation:none}

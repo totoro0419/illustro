@@ -1,4 +1,4 @@
-// Hold GPU readiness after the first bitmap, with real CPU painting and history.
+// Hold GPU readiness. Allow settings, reject a held pointer, then exercise actual wet ink and history.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)(process.env.RT_PLAYWRIGHT_PATH??'playwright');
@@ -46,6 +46,15 @@ try{
   assert.equal(await page.locator('#brush').inputValue(),'wet-01');
   const x=box.x+box.width/2,y=box.y+box.height/2;
   await page.mouse.move(x-45,y);await page.mouse.down();
+  await page.waitForSelector('#drawingPreparation');
+  assert.equal(await page.locator('.surface').evaluate(el=>el.inert),true);
+  await page.evaluate(()=>window.resumeInk());
+  await page.waitForFunction(()=>!document.querySelector('.surface').inert);
+  await page.mouse.move(x+45,y);await page.mouse.up();
+  assert.equal(await canvas.getAttribute('data-revision-id'),before);
+  assert.equal(await page.locator('#drawingPreparation').isVisible(),false);
+  assert.ok(['WebGL2','WebGPU'].includes(await canvas.getAttribute('data-backend')));
+  await page.mouse.move(x-45,y);await page.mouse.down();
   await page.mouse.move(x+45,y+10,{steps:6});await page.mouse.up();
   const at=Date.now();
   await page.waitForFunction(()=>!document.querySelector('#undo').disabled&&!window.__illustroPerformance.isDrawingBusy());
@@ -68,11 +77,6 @@ try{
     !window.__illustroPerformance.isDrawingBusy(),id);
   await click('undo');await waitRevision(before);await verifyPixels(false);
   await click('redo');await waitRevision(revision);await verifyPixels(true);
-  assert.equal(await canvas.getAttribute('data-backend'),'canvas2d');
-  await page.evaluate(()=>window.resumeInk());
-  await page.waitForFunction(()=>['WebGL2','WebGPU'].includes(document.querySelector('#canvas').dataset.backend));
-  assert.equal(await canvas.getAttribute('data-revision-id'),revision);
-  await verifyPixels(true);
   // A cached raster Undo can skip prepareHistory. Fail restore first so
   // recovery rebuilds the projection and the next Undo needs preparation.
   // Neither failure may advance the document or change its pixels.
@@ -98,5 +102,5 @@ try{
   await click('undo');await waitRevision(before);await verifyPixels(false);
   await click('redo');await waitRevision(revision);await verifyPixels(true);
   assert.deepEqual(errors,[]);
-  console.log('First watercolor committed before device release, Undo/Redo on both sides',elapsed,'ms');
+  console.log('Held pointer ignored. First watercolor and recovered Undo/Redo',elapsed,'ms');
 }finally{await browser.close();}

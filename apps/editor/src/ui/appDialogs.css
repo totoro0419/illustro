@@ -5,7 +5,7 @@
   background:var(--a-surface,#fff);color:var(--a-text,#222c40);
   box-shadow:var(--a-elevation,0 8px 24px #18274b24);font:inherit;z-index:1200;
 }
-.illustro-app-dialog::backdrop{background:#19294f78}
+.illustro-app-dialog::backdrop{background:var(--a-scrim)}
 .illustro-app-dialog-content{padding:23px;display:flex;flex-direction:column;gap:14px}
 .illustro-app-dialog h2{font-size:18px;font-weight:740;margin:0}
 .illustro-app-dialog-message{white-space:pre-line;font-size:14px;line-height:1.7;margin:0;overflow-wrap:anywhere}

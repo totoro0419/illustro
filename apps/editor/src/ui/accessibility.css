@@ -13,14 +13,14 @@
   --a-subtle:#243646;
   --a-border:#63758a;
   --a-border-strong:#435066;
-  --a-focus:#2237a1;
+  --a-focus:#252629;
 }
 :root[data-illustro-contrast] :is(button,a,input,select,textarea,summary):focus-visible {
-  outline: 3px solid #2237a1;
+  outline: 3px solid var(--a-focus);
   outline-offset: 2px;
 }
 :root[data-illustro-contrast] :is(button,[role="button"])[aria-pressed="true"] {
-  box-shadow: inset 0 -3px 0 #2237a1;
+  box-shadow: inset 0 -3px 0 var(--a-focus);
   font-weight: 700;
 }
 :root[data-illustro-reduced-motion] *, :root[data-illustro-reduced-motion] *::before, :root[data-illustro-reduced-motion] *::after {
@@ -111,7 +111,7 @@
 
 @media(prefers-color-scheme:dark){
  :root[data-illustro-contrast]{
-   --a-text:#fff;--a-subtle:#eee;--a-border:#92969e;--a-border-strong:#c9cbd0;--a-focus:#c6d1ff
+   --a-text:#fff;--a-subtle:#eee;--a-border:#92969e;--a-border-strong:#c9cbd0;--a-focus:#f6f6f6
  }
  :root[data-illustro-contrast] :is(button,a,input,select,textarea,summary):focus-visible{outline-color:var(--a-focus)}
 }

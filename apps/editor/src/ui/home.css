@@ -47,8 +47,7 @@
  color:var(--a-text);background:var(--a-surface)
 }
 :where(.ih-root,.ih-new-dialog) .ih-solid-button svg,.ih-quiet-button svg{width:20px;height:20px}
-:is(#ihApp,#ihNewDialog) .ih-solid-button{background:linear-gradient(116deg,#718FF1,#8D86F2);color:var(--aurora-tool-ink);border-color:transparent}
-#ihApp #ihStart{background:linear-gradient(108deg,#6C9EF4 0%,#828FFF 55%,#9A88EF 100%)}
+:is(#ihApp,#ihNewDialog) .ih-solid-button{background:var(--ih-primary);color:var(--ih-fill);border-color:transparent}
 :is(#ihApp,#ihNewDialog) .ih-solid-button:active{filter:brightness(.91)}
 @media(hover:hover){
  :is(#ihApp,#ihNewDialog) .ih-solid-button:hover{filter:brightness(.94)}
@@ -141,4 +140,4 @@ body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [d
 @media(max-width:720px){.ih-work-grid.ih-many .ih-work-card{contain-intrinsic-block-size:auto 270px}}
 
 /* Keep editor layout measurable without painting it underneath Home. */
-#app[aria-hidden="true"][inert]{visibility:hidden}
+#app[aria-hidden="true"][inert]:not([data-preparing=restore]){visibility:hidden}
