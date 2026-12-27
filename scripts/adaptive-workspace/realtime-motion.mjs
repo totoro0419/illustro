@@ -138,6 +138,18 @@ try{
    await waitFrames(3);
    if(mode==='liquify')await p.getByText('キャンバスでゆがみブラシを使う',{exact:true}).first().evaluate(b=>b.click());
  }
+ // An unchanged pose in the angle/scale snap zone is intentional.
+ // Run this control on both revisions to isolate movement latency.
+ if(process.env.NO_SNAP==='1'){
+   await p.locator('[data-tool-panel=transform] label').evaluateAll(nodes=>{
+     for(const text of ['45°・元の大きさ・縦横比','キャンバスの端・中央']){
+       const entry=nodes.find(el=>el.textContent.trim()===text)?.querySelector('input[type=checkbox]');
+       if(!entry)throw Error('Snap control unavailable: '+text);
+       if(entry.checked)entry.click();
+       if(entry.checked)throw Error('Snap still enabled');
+     }
+   });
+ }
  await waitFrames(8);
  const dots=await p.locator('[data-canvas-handles] circle').evaluateAll(nodes=>nodes.map(n=>{
    const b=n.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2];
@@ -175,7 +187,7 @@ try{
  const {queue,raf,samples,...times}=data;
  const stats=v=>{const sorted=v.filter(Number.isFinite).sort((a,b)=>a-b);return [.5,.9,1].map(p=>Math.round(sorted[Math.ceil(p*sorted.length)-1]*10)/10);};
  const diff=t=>stats(t.slice(1).map((n,i)=>n-t[i]));
- const result={mode,actual,...times,submitted:steps,hz,dispatch:stats(queue),frames:diff(raf),update:diff(samples.map(s=>s.at)),
+ const result={mode,snap:process.env.NO_SNAP!=='1',actual,...times,submitted:steps,hz,dispatch:stats(queue),frames:diff(raf),update:diff(samples.map(s=>s.at)),
     input:stats(samples.map(s=>s.input)),nextFrame:stats(samples.map(s=>s.raf)),gl:samples.filter(s=>s.kind==='bitmap').length,
     stalls:raf.flatMap((at,i)=>i&&at-raf[i-1]>48?[[Math.round(raf[i-1]),Math.round(at-raf[i-1])]]:[]).slice(0,5)};
  console.log('motion timing',JSON.stringify(result));

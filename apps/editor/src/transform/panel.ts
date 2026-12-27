@@ -3,7 +3,7 @@ import {toolDetails} from '../ui/toolDetails';
 import type {AffineDetails} from './affineDetails';
 import type {TransformStage} from './previewStage';
 import {warmMotion} from './motionMesh';
-import {dragPreview,preferMotionSurface} from './dragPreview';
+import {dragPreview} from './dragPreview';
 import {stretchEdge,trapezoidCorners} from './quickGeometry';
 import {directTouch} from './directTouch';
 import {editSession} from '../ui/editSession';
@@ -426,8 +426,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
     if((busy&&!streaming)||!source?.valid())return;
     if(streaming)interrupt();
     const layered=source.motionMask?.enabled||source.stage?.motion.clip||source.stage?.motion.followers.length;
-    const useWorker=layered||next.interpolation!=='nearest'&&preferMotionSurface(source);
-    if(next.mode==='affine'&&!compare.checked&&!source.postPaint?.length&&(!useWorker||finish)){
+    if(next.mode==='affine'&&!compare.checked&&!source.postPaint?.length&&(!layered||finish)){
       latestPose=null;++previewId;previewAbort?.abort();
       if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
       void showGeometry(source,next);
@@ -749,7 +748,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
       if(request!==session||!panel.open){captured.stage?.release();return;}
       rotationSide=-1;source=captured;previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
       settings=source.initial??{...initialTransform,cx:source.bounds.x+source.bounds.width/2,cy:source.bounds.y+source.bounds.height/2};
-      if(preferMotionSurface(source)||meshMode(settings.mode)||settings.mode==='free'||settings.mode==='liquify'||
+      if(meshMode(settings.mode)||settings.mode==='free'||settings.mode==='liquify'||
         source.motionMask?.enabled||source.stage?.motion.clip||source.stage?.motion.followers.length)warmMotion();
       quickPerspective=settings.mode==='projective';
       status.textContent=[source.maskLink===undefined?'':source.maskLink?'マスク連動':'マスク固定',

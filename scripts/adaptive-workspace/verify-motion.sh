@@ -51,6 +51,8 @@ if [[ -n "${ADAPTIVE_COMPARE_SITE:-}" ]]; then
     measure_motion "$before" "$mode"
     CHECK_TRANSFORM=1 measure_motion "$now" "$mode"
   done
+  NO_SNAP=1 measure_motion "$before" rotate
+  NO_SNAP=1 CHECK_TRANSFORM=1 measure_motion "$now" rotate
 else
   CHECK_TRANSFORM=1 measure_motion "$now" mesh-grid
 fi

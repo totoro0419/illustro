@@ -1,21 +1,9 @@
-import {boxMip,useHalfPlane} from './motionWindow';
 import {motionMesh,type MotionLayers} from './motionMesh';
 import {followerUnits} from './motionCoverage';
 import {quadrilateralMapping} from './quadrilateral';
 import type {Transform} from './geometry';
 import type {TransformSource} from './panel';
-
-// Large compositor layers can trigger an expensive first raster, even
-// while zoomed out. Reuse the viewport GL surface at display resolution.
-// Very large, sparse or pixel-aligned pieces keep the native CSS path.
-export function preferMotionSurface(source:TransformSource){
-  const {bounds,stage,drawing}=source;
-  const camera=drawing.viewState;
-  if(!stage||!camera||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')return false;
-  const pixels=bounds.width*bounds.height;
-  return pixels>=2_097_152&&Math.max(bounds.width,bounds.height)<=4096&&
-    camera.cssWidth*camera.cssHeight*(window.devicePixelRatio||1)**2<=4_194_304;
-}
+import {projectiveMip,mapMip,useHalfPlane} from './motionWindow';
 
 // Document coordinates throughout. The parent applies the viewport transform.
 // Static and moving canvases are immutable until this editing session ends.
@@ -31,7 +19,7 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
   const bounds=!selection&&pixels!==source.pixels?{x:0,y:0,width,height}:source.bounds;
   const x0=Math.max(0,Math.floor(bounds.x)),y0=Math.max(0,Math.floor(bounds.y));
   const x1=Math.min(width,Math.ceil(bounds.x+bounds.width)),y1=Math.min(height,Math.ceil(bounds.y+bounds.height));
-  type Piece={x:number;y:number;w:number;h:number;fixed:boolean;canvas?:HTMLCanvasElement;mip?:HTMLCanvasElement};
+  type Piece={x:number;y:number;w:number;h:number;fixed:boolean;canvas?:HTMLCanvasElement};
   const tiles:Piece[]=[];
   let feathered=false;
   const backdrop=document.createElement('div');
@@ -51,25 +39,11 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
   }else if(selection)split(0,0,width,height,true);
 
   split(x0,y0,x1,y1,false);
-  function put(piece:Piece,image=raw,half=false){
+  function put(piece:Piece,image=raw){
     const {x,y,w,h,fixed}=piece;
-    const reduced=half&&w*h>=1024*1024&&!fixed&&!selection&&!underlay&&
-      boxMip(image.data,width,x,y,w,h);
     const canvas=document.createElement('canvas');
-    canvas.width=reduced?w/2:w;canvas.height=reduced?h/2:h;
+    canvas.width=w;canvas.height=h;
     canvas.style.cssText='position:absolute;max-width:none;max-height:none;background:transparent;aspect-ratio:auto;image-rendering:inherit;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
-    if(reduced){
-      // The compositor must not promote a 3000px outer layer for a
-      // 1500px texture. Use the mip's native pixel coordinates. Its
-      // exact document origin and factor of two go into the matrix.
-      Object.assign(canvas.style,{width:w/2+'px',height:h/2+'px',left:'0',top:'0',
-        transform:'translateZ(0)'});
-      canvas.getContext('2d')!.putImageData(new ImageData(reduced,w/2,h/2),0,0);
-      if(piece.canvas?.parentNode)piece.canvas.replaceWith(canvas);
-      else plane.append(canvas);
-      piece.mip=canvas;
-      return;
-    }
     const ctx=canvas.getContext('2d')!;
     const left=Math.max(x,x0),top=Math.max(y,y0),right=Math.min(x+w,x1),bottom=Math.min(y+h,y1);
     if(!selection||left>=right||top>=bottom)ctx.putImageData(image,-x,-y,x,y,w,h);
@@ -92,8 +66,7 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
     }
     // The fixed pieces may be created after motion begins. Their parent
     // always precedes the moving plane, independently of tile arrival order.
-    if(piece.mip?.parentNode)piece.mip.replaceWith(canvas);
-    else (fixed?backdrop:plane).append(canvas);
+    if(fixed||!small?.canvas.parentNode)(fixed?backdrop:plane).append(canvas);
     piece.canvas=canvas;
   }
   const large=tiles.length>(selection?2:1);
@@ -107,7 +80,10 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
   let pose:Transform|undefined;
   let warp:ReturnType<typeof motionMesh>,unavailable=false;
   let generation=0;
-  function release(){generation++;warp?.release();warp=undefined;}
+  function release(){
+    generation++;warp?.release();warp=undefined;
+    if(small){small.canvas.oncontextlost=null;small.canvas.width=small.canvas.height=1;small=undefined;}
+  }
   function cancel(){generation++;pose=undefined;warp?.cancel();}
   function deform(t:Transform,valid:()=>boolean,refresh:boolean){
     if(large||unavailable||layers.followers.length>followerUnits.length)return false;
@@ -133,6 +109,58 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
       return true;
     });
   }
+  // At small zoom levels a full document-sized compositor plane can
+  // dominate the first several frames. Pre-filter once, only when its
+  // complete footprint is below the screen's sample grid. Use exact 2:1
+  // bilinear reductions of premultiplied colours, never subsampling.
+  type Small={canvas:HTMLCanvasElement;step:number};
+  let small:Small|undefined,declined=false;
+  function reduced(piece:Piece,step:number){
+    if(small&&small.step<=step)return small;
+    const {w,h}=piece;
+    if(!piece.canvas)put(piece);
+    let input=piece.canvas!;
+    for(let k=2;k<=step;k*=2){
+      const next=document.createElement('canvas');
+      next.width=w/k;next.height=h/k;
+      const ctx=next.getContext('2d');
+      if(!ctx||ctx.isContextLost?.())return;
+      ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='low';
+      ctx.drawImage(input,0,0,2*next.width,2*next.height,0,0,next.width,next.height);
+      if(input!==piece.canvas)input.width=input.height=1;
+      input=next;
+    }
+    input.style.cssText='position:absolute;left:0;top:0;max-width:none;max-height:none;aspect-ratio:auto;background:transparent;transform-origin:0 0;will-change:transform;width:'+input.width+'px;height:'+input.height+'px';
+    const old=small;
+    small={canvas:input,step};
+    if(old){old.canvas.oncontextlost=null;old.canvas.width=old.canvas.height=1;}
+    input.oncontextlost=()=>{
+      if(small?.canvas!==input)return;
+      declined=true;
+      if(pose&&source.valid())void move(pose,false,source.valid,true);
+    };
+    return small;
+  }
+  function showReduced(t:Transform,matrix:number[]|undefined,a:number,b:number,c:number,d:number,e:number,f:number){
+    if(declined||large||selection||underlay||!source.stage||t.interpolation==='nearest')return false;
+    const piece=tiles[0],zoom=(drawing.viewState?.zoom??1)*(window.devicePixelRatio||1);
+    if(!piece||piece.w*piece.h<2_097_152||((piece.w|piece.h)&1))return false;
+    const fit=(scale:number)=>matrix?projectiveMip(matrix,piece,scale):useHalfPlane(t,scale);
+    if(!fit(zoom))return false;
+    const step=!((piece.w|piece.h)&3)&&fit(zoom*2)?4:2;
+    let mip:Small|undefined;
+    try{mip=reduced(piece,step);}catch{/* Native fallback below. */}
+    if(!mip){declined=true;return false;}
+    const {canvas,step:s}=mip,{x,y}=piece;
+    if(canvas.parentNode!==plane){
+      plane.replaceChildren(canvas);
+      plane.style.willChange='';
+      plane.style.width=canvas.width+'px';plane.style.height=canvas.height+'px';
+    }
+    plane.style.transform=matrix?'matrix3d('+mapMip(matrix,piece,s).join(',')+')':
+      'matrix('+[s*a,s*b,s*c,s*d,e+a*x+c*y,f+b*x+d*y].join(',')+')';
+    return true;
+  }
   function move(t:Transform,preparing=false,valid=source.valid,refresh=false){
     if(t.mode==='mesh-grid'||t.mode==='cage'||t.mode==='free'||t.mode==='liquify')return deform(t,valid,refresh);
     if(compositing){
@@ -140,14 +168,6 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
       // Preparing starts a single upload. An unavailable GL context must
       // never leave a recurring idle animation loop.
       return preparing||pending;
-    }
-    if(!large&&!unavailable&&t.interpolation!=='nearest'&&preferMotionSurface(source)&&
-       (t.mode==='affine'||t.mode==='projective'||t.mode==='skew')){
-      const pending=deform(t,valid,refresh);
-      if(preparing)return true;
-      if(pending)return pending;
-      // Before upload completes, on texture promotion or context loss the
-      // native plane can already draw the requested transform exactly.
     }
     generation++;
     if(warp){warp.cancel();warp.canvas.remove();}
@@ -161,9 +181,17 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
     const e=t.cx+t.dx-a*t.cx-c*t.cy,f=t.cy+t.dy-b*t.cx-d*t.cy;
     const quad=t.mode==='projective'||t.mode==='skew'?t.quadrilateral:null;
     const mapping=quad?quadrilateralMapping(quad.bounds,quad.corners,'projective'):null;
+    const matrix=mapping?.cssMatrix!();
+    if(showReduced(t,matrix,a,b,c,d,e,f))return true;
+    if(small&&small.canvas.parentNode===plane){
+      const piece=tiles[0]!;
+      if(!piece.canvas)put(piece);
+      plane.replaceChildren(piece.canvas!);
+      plane.style.willChange='transform';plane.style.width=plane.style.height='';
+    }
+    plane.style.transform=matrix?'matrix3d('+matrix.join(',')+')':'matrix('+[a,b,c,d,e,f].join(',')+')';
     plane.style.imageRendering=t.interpolation==='nearest'?'pixelated':'auto';
-    const camera=drawing.viewState,view=large?camera:null;
-    const half=!large&&!mapping&&!selection&&!underlay&&useHalfPlane(t,(camera?.zoom??1)*(window.devicePixelRatio||1));
+    const view=large?drawing.viewState:null;
     for(const piece of tiles){
       if(view){
         const {x,y,w,h,fixed}=piece;
@@ -176,25 +204,10 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
           continue;
         }
       }
-      if(half&&piece.mip){
-        if(piece.canvas?.parentNode)piece.canvas.replaceWith(piece.mip);
-      }else if(!piece.canvas){
+      if(!piece.canvas){
         if(preparing&&performance.now()>deadline)return false;
-        put(piece,raw,half);
-      }else if(piece.mip?.parentNode)piece.mip.replaceWith(piece.canvas);
-    }
-    const reduced=half&&tiles.length===1&&tiles[0]?.mip?.parentNode===plane?tiles[0].mip:undefined;
-    if(reduced){
-      if(plane.style.willChange){
-        plane.style.willChange='';
-        plane.style.width=reduced.width+'px';plane.style.height=reduced.height+'px';
+        put(piece);
       }
-      plane.style.transform='matrix('+[2*a,2*b,2*c,2*d,e+a*x0+c*y0,f+b*x0+d*y0].join(',')+')';
-    }else{
-      if(!plane.style.willChange){
-        plane.style.width=plane.style.height='';plane.style.willChange='transform';
-      }
-      plane.style.transform=mapping?'matrix3d('+mapping.cssMatrix!().join(',')+')':'matrix('+[a,b,c,d,e,f].join(',')+')';
     }
     return true;
   }

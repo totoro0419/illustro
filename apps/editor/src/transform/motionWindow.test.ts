@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {initialTransform,type Transform} from './geometry';
 import {gridMesh,cageMesh} from './mesh';
-import {boxMip,useHalfPlane,minifiedMesh,motionWindow} from './motionWindow';
+import {projectiveMip,mapMip,useHalfPlane,minifiedMesh,motionWindow} from './motionWindow';
 
 const bounds={x:137,y:73,width:392,height:276};
 const view={left:13,top:7,w:735,d:503,rw:991,rh:705};
@@ -56,9 +56,25 @@ it('chooses native affine pixels on zoom, a strongly stretched axis, and nearest
   expect(useHalfPlane({...t,shear:1.7},.2)).toBe(false);
   expect(useHalfPlane({...t,interpolation:'nearest'},.2)).toBe(false);
 });
-it('averages cropped 2x2 texels in premultiplied colour, never leaking hidden RGB',()=>{
-  const row=[0,0,0,0, 255,100,90,255, 0,0,0,255, 255,0,255,0, 12,33,85,100];
-  const bytes=new Uint8ClampedArray([...row,...row]);
-  expect(Array.from(boxMip(bytes,5,1,0,4,2)!)).toEqual([128,50,45,255,12,33,85,50]);
-  expect(boxMip(bytes,5,0,0,5,2)).toBeUndefined();
+
+it('keeps projective pixels at a vanishing line or an enlarged edge',()=>{
+  const box={x:30,y:126,w:2600,h:2140};
+  const m=[1,0,0,.000007,0,1,0,-.000014,0,0,1,0,25,70,0,1];
+  expect(projectiveMip(m,box,.21)).toBe(true);
+  expect(projectiveMip(m,box,.6)).toBe(false);
+  const pole=m.slice();pole[7]=-.00049;
+  expect(projectiveMip(pole,box,.03)).toBe(false);
+  const folded=m.slice();folded[4]=1.8;
+  expect(projectiveMip(folded,box,.22)).toBe(false);
+  function at(a:number[],x:number,y:number){
+    const w=a[3]!*x+a[7]!*y+a[15]!;
+    return [(a[0]!*x+a[4]!*y+a[12]!)/w,(a[1]!*x+a[5]!*y+a[13]!)/w];
+  }
+  for(const step of [2,4]){
+    const adjusted=mapMip(m,box,step);
+    for(const [x,y] of [[0,0],[172.5,23.75],[box.w/step,box.h/step]] as const){
+      const a=at(m,box.x+step*x,box.y+step*y),b=at(adjusted,x,y);
+      expect(a[0]).toBeCloseTo(b[0]!,9);expect(a[1]).toBeCloseTo(b[1]!,9);
+    }
+  }
 });

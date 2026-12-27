@@ -57,46 +57,47 @@ export function minifiedMesh(view:MotionView|undefined,pose:Transform){
   return true;
 }
 
-// A true 2x2 box mip for the moving layer. It may replace the full
-// texture only when even the most stretched direction is minified by
-// more than 2:1. Keep the exact source for zoom, nearest and commit.
+// A filtered mip may stand in for full pixels only while *every* source
+// direction projects to less than one texel. Test the spectral norm via
+// positive definiteness of limit^2 I - transpose(J) J. A separate check
+// of each axis would undersample a sheared or strongly oblique image.
+function fits(a:number,b:number,c:number,d:number,limit:number){
+  const x=limit-a*a-b*b,y=limit-c*c-d*d;
+  return x>0&&y>0&&x*y>(a*c+b*d)**2;
+}
 export function useHalfPlane(t:Transform,zoom:number){
-  if(t.mode!=='affine'||t.interpolation==='nearest'||!(zoom>0))return false;
-  // Rotation preserves singular values. Test positive definiteness of
-  // limit^2 * I - transpose(A) * A, including shear and reflections.
-  const {sx,sy,shear}=t,limit=(.43/zoom)**2,x=limit-sx*sx,y=limit-sy*sy-shear*shear;
-  return x>0&&y>0&&x*y>(sx*shear)**2;
+  return t.mode==='affine'&&t.interpolation!=='nearest'&&zoom>0&&
+    fits(t.sx,0,t.shear,t.sy,(.43/zoom)**2);
 }
 
-export function boxMip(input:Uint8ClampedArray,stride:number,x:number,y:number,w:number,h:number){
-  if((w|h)&1||input.byteOffset%4)return;
-  const src=new Uint32Array(input.buffer,input.byteOffset,input.length>>>2);
-  const out=new Uint32Array((w*h)>>>2);
-  if(new Uint8Array(Uint32Array.of(1).buffer)[0]!==1)return;
-  const lo=0x00ff00ff,round=0x00020002;
-  let k=0;
-  for(let j=0;j<h;j+=2){
-    let q=(y+j)*stride+x;
-    for(let i=0;i<w;i+=2,q+=2){
-      const a=src[q]!,b=src[q+1]!,c=src[q+stride]!,d=src[q+stride+1]!;
-      if(a===b&&a===c&&a===d){out[k++]=a;continue;}
-      if(((a&b&c&d)>>>24)===255){
-        // Two non-overlapping pairs of channels at once, no cross carry.
-        const rb=(a&lo)+(b&lo)+(c&lo)+(d&lo)+round;
-        const ga=((a>>>8)&lo)+((b>>>8)&lo)+((c>>>8)&lo)+((d>>>8)&lo)+round;
-        out[k++]=((rb>>>2)&lo)|(((ga>>>2)&lo)<<8);
-      }else{
-        // Transparent pixels must never tint their neighbours.
-        const A=a>>>24,B=b>>>24,C=c>>>24,D=d>>>24,sum=A+B+C+D;
-        if(!sum){out[k++]=0;continue;}
-        let word=((sum+2)>>>2)<<24;
-        for(let shift=0;shift<24;shift+=8){
-          const v=((a>>>shift)&255)*A+((b>>>shift)&255)*B+((c>>>shift)&255)*C+((d>>>shift)&255)*D;
-          word|=Math.round(v/sum)<<shift;
-        }
-        out[k++]=word;
-      }
-    }
+export type SourceBox={x:number;y:number;w:number;h:number};
+
+// A homography's Jacobian has an affine numerator and a shared squared
+// linear denominator. The matrix norm is convex. Its maximum over the
+// source rectangle is bounded by the largest corner numerator divided
+// by the minimum denominator squared. Never cross a vanishing line.
+export function projectiveMip(m:readonly number[],r:SourceBox,zoom:number){
+  if(!(zoom>0))return false;
+  const a=m[0]!,b=m[1]!,c=m[4]!,d=m[5]!,e=m[12]!,f=m[13]!,p=m[3]!,q=m[7]!,o=m[15]!;
+  const den=o+p*r.x+q*r.y+Math.min(0,p*r.w)+Math.min(0,q*r.h);
+  if(!(den>1e-8))return false;
+  const limit=(.43*den*den/zoom)**2;
+  for(let i=0;i<4;i++){
+    const x=r.x+(i&1?r.w:0),y=r.y+(i&2?r.h:0);
+    const n=a*x+c*y+e,v=b*x+d*y+f,z=p*x+q*y+o;
+    if(!fits(a*z-p*n,b*z-p*v,c*z-q*n,d*z-q*v,limit))return false;
   }
-  return new Uint8ClampedArray(out.buffer);
+  return true;
+}
+
+// Position a clipped source bitmap in document space, then apply the
+// original projective mapping. Preserve the homogeneous coordinate.
+export function mapMip(matrix:readonly number[],r:SourceBox,step:number){
+  const out=matrix.slice();
+  for(const i of [0,1,3]){
+    out[12+i]=matrix[12+i]!+r.x*matrix[i]!+r.y*matrix[4+i]!;
+    out[i]=matrix[i]!*step;
+    out[4+i]=matrix[4+i]!*step;
+  }
+  return out;
 }
