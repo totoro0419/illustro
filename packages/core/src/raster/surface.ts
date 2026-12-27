@@ -51,6 +51,16 @@ export class MutationTile implements RasterTileValue{
 export function hasMutations(value?:RasterTileValue){
   return value instanceof MutationTile||!!value?.mutations.length;
 }
+// Do not flatten an arbitrarily long history for a rectangular hit test.
+// Traverse recent pages first, keeping the legacy manifest path.
+export function mutationIntersects(value:RasterTileValue,x0:number,y0:number,x1:number,y1:number){
+  const hits=({bounds:b}:RasterMutationRef)=>b.x0<x1&&b.x1>x0&&b.y0<y1&&b.y1>y0;
+  if(!(value instanceof MutationTile))return value.mutations.some(hits);
+  for(let page:MutationTile|null=value;page;page=page.prefix){
+    for(let i=page.tail.length-1;i>=0;i--)if(hits(page.tail[i]!))return true;
+  }
+  return false;
+}
 export function appendMutation(previous:RasterTileValue|undefined,mutation:RasterMutationRef):MutationTile{
   const base=previous?.baseBlockId??null;
   const page=previous instanceof MutationTile?previous:null;

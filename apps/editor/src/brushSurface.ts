@@ -22,7 +22,7 @@ import {penEraserInput} from './stylusButtons';
 import {EmptyStrokeError} from './strokeCommit';
 import {canExtendProjection} from './persistence/projectionLineage';
 import {readGpuTiles,type TileReadRequest} from './gpuReadback';
-import {captureSelectedLayerTiles,captureLayerRegion,type TileCaptureArea} from './selection/tileCapture';
+import {readRasterRegion,captureSelectedLayerTiles,captureLayerRegion,type TileCaptureArea} from './selection/tileCapture';
 import {selectedStrokeMayAffectMask,selectedStrokeProbeBounds} from './selection/maskStrokeBounds';
 import {selectedStrokeReadbackPlan} from './selection/tileStroke';
 import {rasterReplayKeys} from './rasterReplayKeys';
@@ -2190,7 +2190,16 @@ export class BrushSurface{
     if(typeof host.inspect!=='function'||typeof host.backend?.readTiles!=='function')return null;
     const root=this.controller.document.root,revision=this.controller.document.head;
     if(!root.hasLayer(id))throw Error('コピー対象のレイヤーが見つかりません。');
-    const valid=()=>!this.disposed&&!blocked()&&this.controller.document.head===revision;
+    const doc=this.controller.document,renderer=this.renderer;
+    const valid=()=>!this.disposed&&!blocked()&&this.renderer===renderer&&this.controller.document===doc&&doc.head===revision;
+    if(host.remote){
+      const plan=doc.rasterRegion(id,area,revision);
+      if(plan){
+        const pixels=await readRasterRegion(host,plan,area,valid);
+        if(!valid())throw Error('コピー中に作品が変更されました。');
+        return new Uint8ClampedArray(pixels.buffer as ArrayBuffer,pixels.byteOffset,pixels.byteLength);
+      }
+    }
     return captureLayerRegion(host,root.getLayer(id).surface.descriptor.surfaceId,
       root.width,root.height,area,valid);
   }
@@ -2205,8 +2214,11 @@ export class BrushSurface{
     const result=new Map<LayerId,RasterPixelTiles>();
     for(const id of ids){
       if(!root.hasLayer(id))throw Error('コピー対象のレイヤーが見つかりません。');
-      const surfaceId=root.getLayer(id).surface.descriptor.surfaceId;
-      const tiles=await captureSelectedLayerTiles(host,surfaceId,root.width,root.height,valid);
+      const layer=root.getLayer(id),surfaceId=layer.surface.descriptor.surfaceId;
+      const resolved=host.remote&&!layer.baseColor&&!layer.imageLink&&!layer.editable&&!layer.lineRegions&&
+        layer.surface.descriptor.sampleEncoding==='rgba.unorm8.v1'&&!layer.surface.hasMutations();
+      const tiles=resolved?this.controller.document.readBaseRasterTiles(id,revision):
+        await captureSelectedLayerTiles(host,surfaceId,root.width,root.height,valid);
       result.set(id,{x:0,y:0,width:root.width,height:root.height,tileSize:128,tiles});
     }
     if(!valid())throw Error('コピー中に作品が変更されました。');
@@ -2336,6 +2348,20 @@ export class BrushSurface{
       }
       if(layer.baseColor==='white'){
         result.set(layer.id,new Uint8Array(doc.root.width*doc.root.height*4).fill(255));continue;
+      }
+      const renderer=this.renderer,host=renderer as unknown as Parameters<typeof readRasterRegion>[0];
+      if(host.remote){
+        const area={x:0,y:0,width:doc.root.width,height:doc.root.height};
+        const plan=doc.rasterRegion(layer.id,area,head);
+        // Dense unbaked work uses the renderer's native 64-tile atlas.
+        // Otherwise avoid moving an entire image across the worker port.
+        if(plan&&plan.missing.length<=64){
+          const valid=()=>!this.disposed&&this.renderer===renderer&&this.controller.document===doc&&
+            doc.head===head&&!this.hasPendingStrokes&&!this.historySyncing&&!this.finishing&&this.pointer===null;
+          const snapshot=await readRasterRegion(host,plan,area,valid);
+          if(!valid())throw Error('画像の取得中に作品が変更されました。');
+          result.set(layer.id,snapshot);continue;
+        }
       }
       const snapshot=await this.renderer.read(layer.surface.descriptor.surfaceId);
       const bytes=new Uint8Array(snapshot.buffer as ArrayBuffer,snapshot.byteOffset,snapshot.byteLength);

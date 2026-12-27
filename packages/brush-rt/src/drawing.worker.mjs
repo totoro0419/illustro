@@ -498,22 +498,36 @@ async function readTiles(requests,optional=false){
  const obsolete=optional?()=>switching||generation!==thumbnailGeneration||session.active:null;
  // Fill the existing bounded readback groups with real tiles. Allocate a
  // transparent result only when a request has no physical texture.
- const occupied=[],images=[];
- async function flush(){
+ let occupied=[],images=[];
+ const reads=[];
+ function flush(){
   // Cancel only speculative thumbnail/checkpoint reads. A pen down can
   // supersede a pending transfer even if the pen lifts before its fence.
-  const pixels=await readHistoryImages(b,images,obsolete);
-  for(let i=0;i<occupied.length;i++)occupied[i].pixels=pixels[i];
-  images.length=occupied.length=0;
+  const batch=occupied;
+  const read=readHistoryImages(b,images,obsolete);
+  occupied=[];images=[];
+  reads.push(read.then(pixels=>{
+   for(let i=0;i<batch.length;i++)batch[i].pixels=pixels[i];
+  }));
+ }
+ async function drain(){
+  const outcomes=await Promise.allSettled(reads);reads.length=0;
+  for(const r of outcomes)if(r.status==='rejected')throw r.reason;
  }
  for(const request of requests){
   const tile=b.tiles.get(request.surfaceId+'\u0000'+request.key);
   const entry={...request};result.push(entry);
   if(!tile){entry.pixels=new Uint8Array(TILE*TILE*4);continue;}
   occupied.push(entry);images.push(tile.layer[tile.l]);
-  if(occupied.length===8)await flush();
+  if(occupied.length===8){
+   flush();
+   // The two 512 KiB transfers share the same 1 MiB source budget.
+   // Submit both before waiting on a fence. Keep optional work serial.
+   if(optional||reads.length===2)await drain();
+  }
  }
- if(occupied.length)await flush();
+ if(occupied.length)flush();
+ if(reads.length)await drain();
  return result;
 }
 // A thumbnail is disposable. A command arriving during a read or a yield

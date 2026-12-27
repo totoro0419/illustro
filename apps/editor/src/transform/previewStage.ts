@@ -2,7 +2,7 @@ import {CANONICAL_TILE_SIZE} from '@illustro/core';
 import type {CoreDocument,LayerId,LayerNode} from '@illustro/core';
 import {TILE} from '@illustro/brush-rt';
 import {captureExportLayers,compositeArtworkRegion,type FrozenExport} from '../export/basicExport';
-import {readGpuTiles,type TileReadRequest} from '../gpuReadback';
+import {orderedReads,readGpuTiles,type TileReadRequest} from '../gpuReadback';
 import type {InspectableDrawingRenderer} from '../selection/tileCapture';
 
 type Layers=FrozenExport['layers'];
@@ -81,10 +81,21 @@ async function staticPlane(layers:Layers,host:InspectableDrawingRenderer,width:n
   // Missing ordinary raster layers contribute nothing. Keep the complete
   // order for adjustments, clip sources and isolated group boundaries.
   const independent=layers.every(l=>!l.clipSurfaceId&&!l.isolation&&!l.blend?.gradientMap&&!l.blend?.adjustment);
-  let batch:TileReadRequest[]=[],started=performance.now();
-  async function flush(){
+  function* batches(){
+    let batch:TileReadRequest[]=[];
+    for(const group of groups.values())for(const request of group){
+      batch.push(request);
+      if(batch.length===16){yield batch;batch=[];}
+    }
+    if(batch.length)yield batch;
+  }
+  const overlap=!!('remote' in host&&host.remote&&readers.size<ids.size);
+  await orderedReads(batches(),overlap,async batch=>{
+    if(!valid())throw Error('変形する対象が変わりました。');
     const requests=batch.filter(r=>!readers.has(r.surfaceId));
-    const rows=requests.length?await readGpuTiles(host.backend,requests,valid):[];
+    return requests.length?readGpuTiles(host.backend,requests,valid):[];
+  },async(batch,rows)=>{
+    if(!valid())throw Error('変形する対象が変わりました。');
     let index=0;
     for(const {key,surfaceId} of batch){
       const reader=readers.get(surfaceId);
@@ -114,21 +125,8 @@ async function staticPlane(layers:Layers,host:InspectableDrawingRenderer,width:n
         ctx.drawImage(tile,(x-left)/step,(y-top)/step,TILE/step,TILE/step);
       }
     }
-    batch=[];
-  }
-  for(const group of groups.values())for(const request of group){
-    if(batch.length===16){
-      await flush();
-      // Resolved blocks can complete without a single worker round trip.
-      if(performance.now()-started>8){
-        await new Promise<void>(resolve=>setTimeout(resolve,0));
-        if(!valid())throw Error('変形する対象が変わりました。');
-        started=performance.now();
-      }
-    }
-    batch.push(request);
-  }
-  if(batch.length)await flush();
+  });
+  if(!valid())throw Error('変形する対象が変わりました。');
   return plane;
 }
 

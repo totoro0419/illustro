@@ -1,5 +1,6 @@
+import type {CoreDocument} from '@illustro/core';
 import {TILE} from '@illustro/brush-rt';
-import {readGpuTiles,type TileReadRequest} from '../gpuReadback';
+import {orderedReads,readGpuTiles,type TileReadRequest} from '../gpuReadback';
 import {validateRasterWorkerTiles,type RasterWorkerTile} from './tileStroke';
 import type {MaskData} from './mask';
 
@@ -10,6 +11,7 @@ type TileBackend={
 };
 export type TileCaptureArea=Readonly<{x:number;y:number;width:number;height:number}>;
 export type InspectableDrawingRenderer={
+ remote?:boolean;
  drain:(finalFrame?:boolean)=>Promise<unknown>;
  inspect:()=>Promise<unknown>;
  backend:TileBackend;
@@ -110,11 +112,12 @@ async function captureTiles(
  }
  const reusable=new Map(reusableTiles.map(tile=>[tile.key,tile]));
  if(!valid())throw new Error('選択描画中に作品が切り替わりました。');
- await renderer.drain();
+ if(renderer.remote)await renderer.drain(false);
+ else await renderer.drain();
  if(!valid())throw new Error('選択描画中に作品が切り替わりました。');
- // Only an explicit worker inventory is fresh. The UI's cached tile map can
- // be stale while a formal stroke finishes.
- await renderer.inspect();
+ // The remote drain returned stats(true), including the fresh inventory
+ // after the last stroke. Local implementations require an explicit inspect.
+ if(!renderer.remote)await renderer.inspect();
  if(!valid())throw new Error('選択描画中に作品が切り替わりました。');
  const backend=renderer.backend;
  if(!backend?.tiles||typeof backend.readTiles!=='function')
@@ -152,10 +155,15 @@ async function captureTiles(
  const captured=new Map<string,RasterWorkerTile>();
  let selectedHasPaint=false;
  const read=async (items:readonly TileReadRequest[],checkSelection=false)=>{
-  for(let offset=0;offset<items.length;offset+=16){
-   const group=items.slice(offset,offset+16);
+  function* groups(){
+   for(let offset=0;offset<items.length;offset+=16)yield items.slice(offset,offset+16);
+  }
+  await orderedReads(groups(),!!renderer.remote,async group=>{
+   if(!valid())throw new Error('選択描画中に作品が切り替わりました。');
    const missing=group.filter(item=>!reusable.has(item.key));
-   const fresh=missing.length?await readGpuTiles(backend,missing,valid):[];
+   return missing.length?readGpuTiles(backend,missing,valid):[];
+  },(group,fresh)=>{
+   if(!valid())throw new Error('選択描画中に作品が切り替わりました。');
    const byKey=new Map(fresh.map(tile=>[tile.key,tile]));
    const batch=group.map(item=>reusable.get(item.key)??byKey.get(item.key)!);
    for(const tile of batch){
@@ -165,10 +173,7 @@ async function captureTiles(
     if(checkSelection&&eraseMask&&tileHasSelectedPixelData(tile,eraseMask,eraseProbeArea))
      selectedHasPaint=true;
    }
-   // Keep the UI responsive without yielding after every 1 MiB GPU batch.
-   if((offset/16)%4===3&&offset+16<items.length)
-    await new Promise<void>(resolve=>setTimeout(resolve,0));
-  }
+  });
  };
  if(eraseMask){
   // Probe only selected tiles first. If they contain no selected paint,
@@ -214,4 +219,38 @@ export async function captureLayerRegion(
  });
  if(!valid())throw new Error('コピー中に作品が変更されました。');
  return output??new Uint8ClampedArray(area.width*area.height*4);
+}
+
+/** Copy a frozen region, replacing only the cells whose final pixels
+ * still live on the renderer. No CPU/GPU read per untouched child. */
+export async function readRasterRegion(renderer:InspectableDrawingRenderer,
+ plan:NonNullable<ReturnType<CoreDocument['rasterRegion']>>,area:TileCaptureArea,valid:()=>boolean){
+ const check=()=>{if(!valid())throw Error('コピー中に作品が変更されました。');};
+ check();
+ const {missing,surfaceId}=plan;
+ if(!missing.length)return plan.readBase();
+ // The caller holds a committed, idle drawing. Ensure a final queued
+ // paint has reached its layer without requesting another viewport.
+ const ready=renderer.drain(false);
+ let output:Uint8Array;
+ try{output=plan.readBase();}finally{await ready;}
+ check();
+ function* requests(){
+  for(let i=0;i<missing.length;i+=16)
+   yield missing.slice(i,i+16).map(key=>({surfaceId,key}));
+ }
+ await orderedReads(requests(),!!renderer.remote,group=>readGpuTiles(renderer.backend,group,valid),(_,rows)=>{
+  check();
+  for(const {key,pixels} of rows){
+   const [u=0,v=0]=key.split(',').map(Number),x=u*TILE,y=v*TILE;
+   const left=Math.max(area.x,x),top=Math.max(area.y,y);
+   const right=Math.min(area.x+area.width,x+TILE),bottom=Math.min(area.y+area.height,y+TILE);
+   for(let row=top;row<bottom;row++){
+    const start=((row-y)*TILE+left-x)*4;
+    output.set(pixels.subarray(start,start+(right-left)*4),((row-area.y)*area.width+left-area.x)*4);
+   }
+  }
+ });
+ check();
+ return output;
 }

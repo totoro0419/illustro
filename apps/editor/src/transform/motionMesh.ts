@@ -178,13 +178,14 @@ export function motionMesh(source:HTMLCanvasElement,x:number,y:number,width:numb
     },
     move(pose:Transform,protection:boolean,valid:()=>boolean,refresh=false){
       const trim=!fixed&&(pose.mode==='mesh-grid'||pose.mode==='cage');
-      if(closed||!ready&&(!refresh||useMip)&&(opened||!trim))return;
+      const flat=!fixed&&pose.mode==='affine';
+      if(closed||!ready&&(!refresh||useMip)&&(opened||!trim&&!flat))return;
       const area=visibleArea(drawing,width,height);
       if(!area)return;
       // The snapshot is asynchronous. Remember the first camera while it
       // is being made so the worker can allocate the right buffer at open.
       const view=trim?motionWindow(area,pose,meshView):area;
-      meshView=trim?view:undefined;
+      meshView=trim||flat?view:undefined;
       if(!ready&&(!refresh||useMip))return;
       if(useMip&&!minifiedMesh(area,pose)){
         // Promote once for zoom, mode change, sharp interpolation or a

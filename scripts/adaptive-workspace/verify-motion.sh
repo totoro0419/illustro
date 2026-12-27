@@ -47,7 +47,7 @@ if [[ -n "${ADAPTIVE_COMPARE_SITE:-}" ]]; then
   curl --fail --silent "$before"release.json
   measure_history "$before"
   measure_history "$now"
-  for mode in affine mesh-grid; do
+  for mode in affine mesh-grid rotate; do
     measure_motion "$before" "$mode"
     CHECK_TRANSFORM=1 measure_motion "$now" "$mode"
   done
@@ -57,4 +57,9 @@ fi
 
 # Pixel readback is deliberately outside the timing passes.
 CHECK_PIXELS=1 REPEAT_FILL=1 node "$src/edit-latency.mjs" "$now" 3000 20
+if [[ -n "${ADAPTIVE_COMPARE_SITE:-}" ]]; then
+  PAINT_STACK=1 INPUT_HZ=120 node "$src/realtime-motion.mjs" "$before" affine 3000 20 120
+fi
 CHECK_TRANSFORM=1 PAINT_STACK=1 INPUT_HZ=120 node "$src/realtime-motion.mjs" "$now" affine 3000 20 120
+
+CHECK_TRANSFORM=1 INPUT_HZ=120 node "$src/realtime-motion.mjs" "$now" projective 3000 20 120

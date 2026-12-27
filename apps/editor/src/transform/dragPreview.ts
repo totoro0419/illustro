@@ -5,6 +5,18 @@ import {quadrilateralMapping} from './quadrilateral';
 import type {Transform} from './geometry';
 import type {TransformSource} from './panel';
 
+// Large compositor layers can trigger an expensive first raster, even
+// while zoomed out. Reuse the viewport GL surface at display resolution.
+// Very large, sparse or pixel-aligned pieces keep the native CSS path.
+export function preferMotionSurface(source:TransformSource){
+  const {bounds,stage,drawing}=source;
+  const camera=drawing.viewState;
+  if(!stage||!camera||typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')return false;
+  const pixels=bounds.width*bounds.height;
+  return pixels>=2_097_152&&Math.max(bounds.width,bounds.height)<=4096&&
+    camera.cssWidth*camera.cssHeight*(window.devicePixelRatio||1)**2<=4_194_304;
+}
+
 // Document coordinates throughout. The parent applies the viewport transform.
 // Static and moving canvases are immutable until this editing session ends.
 export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=()=>false){
@@ -128,6 +140,14 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
       // Preparing starts a single upload. An unavailable GL context must
       // never leave a recurring idle animation loop.
       return preparing||pending;
+    }
+    if(!large&&!unavailable&&t.interpolation!=='nearest'&&preferMotionSurface(source)&&
+       (t.mode==='affine'||t.mode==='projective'||t.mode==='skew')){
+      const pending=deform(t,valid,refresh);
+      if(preparing)return true;
+      if(pending)return pending;
+      // Before upload completes, on texture promotion or context loss the
+      // native plane can already draw the requested transform exactly.
     }
     generation++;
     if(warp){warp.cancel();warp.canvas.remove();}

@@ -41,3 +41,38 @@ export async function readGpuTiles(backend:any,requests:readonly TileReadRequest
  }else throw new Error('Projection checkpoint readback backend unsupported');
  if(!valid())throw new Error('Projection checkpoint capture is stale');return result;
 }
+
+/** One optional read ahead. Observe rejections immediately even if a later
+ * fence resolves first. Never leave a read in flight over a work switch. */
+export async function orderedReads<I,R>(batches:Iterable<I>,overlap:boolean,
+ read:(batch:I)=>Promise<R>,install:(batch:I,result:R)=>void|Promise<void>){
+ const start=(batch:I)=>({batch,done:read(batch).then(value=>({value}),error=>({error}))});
+ const pending:ReturnType<typeof start>[]=[],limit=overlap?2:1;
+ const queue=batches[Symbol.iterator]();
+ let started=performance.now();
+ try{
+  for(;;){
+   while(pending.length<limit){
+    const {value,done}=queue.next();
+    if(done)break;
+    pending.push(start(value));
+   }
+   const next=pending.shift();
+   if(!next)return;
+   const result=await next.done;
+   if('error' in result)throw result.error;
+   await install(next.batch,result.value);
+   if(performance.now()-started>=6){
+    if(!pending.length){
+     const {value,done}=queue.next();
+     if(done)return;
+     pending.push(start(value));
+    }
+    await new Promise<void>(resolve=>setTimeout(resolve,0));
+    started=performance.now();
+   }
+  }
+ }finally{
+  if(pending.length)await Promise.all(pending.map(item=>item.done));
+ }
+}

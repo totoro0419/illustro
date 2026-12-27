@@ -43,3 +43,45 @@ it('reuses only detached unchanged neighbours and reads pending brush tiles from
   expect(readTiles).toHaveBeenCalledTimes(1);
   await expect(prepareTransformStage(doc,active,undefined,host,()=>false)).rejects.toThrow(/対象/);
 });
+
+
+// A delayed earlier fence must not reorder the upper plane. Work switches
+// also have to drain both reads before handing the surfaces to another work.
+it('overlaps at most two remote batches and installs them strictly in surface order',async()=>{
+  const painted:number[]=[];
+  class Element{
+    dataset={};style={};isConnected=false;
+    addEventListener(){}
+    append(){}
+    remove(){}
+    getContext(){return {putImageData:(_image:ImageData,x:number)=>painted.push(x)};}
+  }
+  vi.stubGlobal('document',{createElement:()=>new Element()});
+  vi.stubGlobal('ImageData',class{constructor(readonly data:Uint8ClampedArray){}});
+  const doc=new CoreDocument({width:1152,height:640}),active=doc.defaultRasterLayerId;
+  const top=doc.addRasterLayerAbove(active).layerId;
+  const ink=doc.begin('ink');
+  ink.recordRasterOperation(top,{kind:'brush.stroke',schemaVersion:1,parameters:{}},[
+    {tileX:0,tileY:0,bounds:{x0:0,y0:0,x1:1,y1:1},workUnits:1,commandIndices:[0]}
+  ]);
+  ink.commit();
+  const surfaceKey=doc.root.getLayer(top).surface.descriptor.surfaceId;
+  const tiles=new Map(Array.from({length:35},(_,i)=>[String(i),{surfaceKey,key:(i%9)+','+Math.floor(i/9)}] as const));
+  const gates:(()=>void)[]=[];
+  const readTiles=vi.fn(async(batch:readonly TileReadRequest[])=>{
+    if(batch.length>16)throw Error('Unbounded read');
+    await new Promise<void>(resolve=>gates.push(resolve));
+    return batch.map(item=>({...item,pixels:new Uint8Array(128*128*4)}));
+  });
+  const host={remote:true,backend:{tiles,readTiles},drain:vi.fn(async()=>{}),inspect:vi.fn(async()=>{})};
+  const stage=prepareTransformStage(doc,active,undefined,host,()=>true);
+  await vi.waitFor(()=>expect(gates.length).toBe(2));
+  gates[1]!();
+  await Promise.resolve();
+  expect(painted).toEqual([]);
+  gates[0]!();
+  await vi.waitFor(()=>expect(gates.length).toBe(3));
+  gates[2]!();
+  (await stage).release();
+  expect(painted).toEqual(Array.from({length:35},(_,i)=>i%9*128));
+});

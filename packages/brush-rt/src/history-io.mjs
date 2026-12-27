@@ -5,21 +5,91 @@ export const HISTORY_BYTES=TILE*TILE*4;
 // scheduler.yield continuations can starve those messages while polling a fence.
 export const historyYield=()=>new Promise(resolve=>setTimeout(resolve,0));
 
+const READBACK_LIMIT=32;
+
+// Retain each immutable stroke as native RGBA runs. Count all four bytes,
+// including hidden RGB at zero alpha. Never keep a view of the large input
+// on a cropped entry. Do not pin a dense read when the caller transfers it.
+function rememberPixels(state,version,pixels){
+ if(state.cache.has(version))return;
+ const stride=TILE*4,words=new Uint32Array(pixels.buffer,pixels.byteOffset,pixels.length>>>2);
+ let data=pixels;
+ if(!(words[0]&&words[words.length-1])){
+  // Two bytes per row (start, length) and tightly packed colour data.
+  const rows=new Uint8Array(TILE*2);
+  let bytes=rows.length;
+  for(let y=0;y<TILE&&bytes<HISTORY_BYTES*.8;y++){
+   const at=y*TILE;
+   let left=0,right=TILE;
+   while(left<right&&!words[at+left])left++;
+   while(right>left&&!words[at+right-1])right--;
+   rows[2*y]=left;
+   rows[2*y+1]=right-left;
+   bytes+=4*(right-left);
+  }
+  if(bytes<HISTORY_BYTES*.8){
+   data=new Uint8Array(bytes);
+   data.set(rows);
+   for(let y=0,at=rows.length;y<TILE;y++){
+    const length=rows[2*y+1]*4;
+    if(!length)continue;
+    const start=y*stride+4*rows[2*y];
+    data.set(pixels.subarray(start,start+length),at);
+    at+=length;
+   }
+  }
+ }
+ // Never retain a caller-owned buffer. It will often be transferred
+ // to another worker as soon as readHistoryImages resolves.
+ if(data===pixels)data=pixels.slice();
+ state.cache.set(version,data);
+ state.bytes+=data.length;
+ while(state.bytes>READBACK_LIMIT*HISTORY_BYTES||state.cache.size>256){
+  const key=state.cache.keys().next().value;
+  state.bytes-=state.cache.get(key).length;
+  state.cache.delete(key);
+ }
+}
+
+function restorePixels(data){
+ if(data.length===HISTORY_BYTES)return data.slice();
+ const tile=new Uint8Array(HISTORY_BYTES);
+ for(let y=0,at=TILE*2;y<TILE;y++){
+  const length=4*data[2*y+1];
+  if(!length)continue;
+  tile.set(data.subarray(at,at+length),4*(y*TILE+data[2*y]));
+  at+=length;
+ }
+ return tile;
+}
+
 /** Read immutable snapshots, not mutable document tiles. At most 512 KiB per
  * transfer. Fence polling/mapAsync yields; readPixels never waits on the CPU. */
 export async function readHistoryImages(b,images,abandoned=null){
  if(images.length>8)throw Error('History transfer exceeds 512 KiB');
  if(!images.length)return [];
  if(abandoned?.())throw Error('Projection checkpoint capture is stale');
- if(b.gl&&images.some(image=>image.solidOwner)){
+ const history=b.gl&&b.imageHistory,attached=history?.attached;
+ if(attached||b.gl&&images.some(image=>image.solidOwner)){
   if(b.lost)throw Error('History GPU context lost');
   // Immutable swatches already have exact CPU data, including the
   // right and bottom padding. Do not fence on them or return a shared
   // buffer: each archive or readback may transfer its own bytes.
-  const missing=[],indices=[],result=new Array(images.length);
+  // A slot can be recycled. Only a pinned immutable history version
+  // (never a texture handle, layer ID or tile coordinate) is a key.
+  const memo=attached&&(history.readback??={cache:new Map(),bytes:0,hits:0});
+  const missing=[],indices=[],versions=[],result=new Array(images.length);
   for(let i=0;i<images.length;i++){
    const owner=images[i].solidOwner;
-   if(!owner){indices.push(i);missing.push(images[i]);continue;}
+   if(!owner){
+    const v=attached?.get(images[i]),data=v&&memo.cache.get(v);
+    if(data){
+     result[i]=restorePixels(data);memo.hits++;
+    }else{
+     indices.push(i);missing.push(images[i]);versions.push(v);
+    }
+    continue;
+   }
    const {word,width,height}=owner;
    const words=new Uint32Array(TILE*TILE);
    if(width===TILE)words.fill(word,0,TILE*height);
@@ -27,11 +97,19 @@ export async function readHistoryImages(b,images,abandoned=null){
    result[i]=new Uint8Array(words.buffer);
   }
   if(missing.length){
-   const pixels=await readHistoryImages(b,missing,abandoned);
-   for(let i=0;i<missing.length;i++)result[indices[i]]=pixels[i];
+   const pixels=await readSnapshots(b,missing,abandoned);
+   for(let i=0;i<missing.length;i++){
+    result[indices[i]]=pixels[i];
+    const version=versions[i];
+    if(version&&history.readback===memo&&attached.get(missing[i])===version)
+     rememberPixels(memo,version,pixels[i]);
+   }
   }
   return result;
  }
+ return readSnapshots(b,images,abandoned);
+}
+async function readSnapshots(b,images,abandoned){
  const result=images.map(()=>new Uint8Array(HISTORY_BYTES));
  if(b.gl){
   const g=b.gl,pbo=g.createBuffer();let fence;
@@ -44,7 +122,14 @@ export async function readHistoryImages(b,images,abandoned=null){
     if(status===g.ALREADY_SIGNALED||status===g.CONDITION_SATISFIED)break;
     if(status===g.WAIT_FAILED||performance.now()-start>30000)throw Error('History read fence failed');}
    g.bindBuffer(g.PIXEL_PACK_BUFFER,pbo);
-   result.forEach((pixels,i)=>g.getBufferSubData(g.PIXEL_PACK_BUFFER,i*HISTORY_BYTES,pixels));
+   if(result.length===1)g.getBufferSubData(g.PIXEL_PACK_BUFFER,0,result[0]);
+   else{
+    // One browser/driver crossing for the signalled fence. Return
+    // separate backing stores so each tile can change owner on its own.
+    const whole=new Uint8Array(result.length*HISTORY_BYTES);
+    g.getBufferSubData(g.PIXEL_PACK_BUFFER,0,whole);
+    result.forEach((pixels,i)=>pixels.set(whole.subarray(i*HISTORY_BYTES,(i+1)*HISTORY_BYTES)));
+   }
   }finally{g.bindBuffer(g.PIXEL_PACK_BUFFER,null);if(fence)g.deleteSync(fence);g.deleteBuffer(pbo);}
  }else{
   const d=b.device,buffer=d.createBuffer({size:images.length*HISTORY_BYTES,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});

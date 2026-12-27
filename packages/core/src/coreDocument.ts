@@ -5,7 +5,7 @@ import {DocumentRoot,rasterLayer,validateDocumentInfo} from './model';
 import {PagedMap} from './pagedMap';
 import {blockPayloadsForSnapshot,captureCoreRecoveryPacket,captureCoreSnapshot,parseCoreSnapshot,restoreBlocks,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from './persistence';
 import {CanonicalTileStore,type OwnershipTransfer} from './raster/store';
-import {hasMutations,bytesPerPixel,CANONICAL_TILE_SIZE,pixelToTile,parseTileKey,type RasterSampleEncoding} from './raster/surface';
+import {mutationIntersects,hasMutations,bytesPerPixel,CANONICAL_TILE_SIZE,pixelToTile,parseTileKey,type RasterSampleEncoding} from './raster/surface';
 import {DocumentTransaction} from './transaction';
 import type {PersistenceHandoff} from './recovery';
 import {CORE_INTERNAL,type CoreInternalToken} from './internal';
@@ -225,6 +225,40 @@ export class CoreDocument{
       const copyW=Math.min(T,root.width-tx*T),copyH=Math.min(T,root.height-ty*T);
       this.storeValue.copyRGBA(value.baseBlockId,out,ty*T*root.width+tx*T,root.width,0,copyW,copyH);
     }return out;
+  }
+  /** Freeze a rectangular read. Copy each intersecting base block directly
+   * into the destination; only children affected by semantic mutations
+   * need replacement by an exact tile from the drawing worker. */
+  rasterRegion(id:LayerId,area:Readonly<{x:number;y:number;width:number;height:number}>,revisionId:RevisionId=this.head){
+    const root=this.revision(revisionId).root,layer=root.getLayer(id);
+    const {x,y,width,height}=area,T=CANONICAL_TILE_SIZE,side=128;
+    if(![x,y,width,height].every(Number.isSafeInteger)||x<0||y<0||width<1||height<1||
+       x+width>root.width||y+height>root.height)throw Error('読み取る画像の範囲が正しくありません。');
+    if(T!==2*side||layer.baseColor||layer.editable||layer.lineRegions||layer.imageLink||
+       layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')return;
+    const missing=new Set<string>(),copies:Array<{id:BlockId;dest:number;src:number;w:number;h:number}>=[];
+    for(let by=Math.floor(y/T);by*T<y+height;by++)for(let bx=Math.floor(x/T);bx*T<x+width;bx++){
+      const value=layer.surface.getValue(bx,by);
+      if(!value)continue;
+      const left=bx*T,top=by*T;
+      const x0=Math.max(x,left),y0=Math.max(y,top),x1=Math.min(x+width,left+T),y1=Math.min(y+height,top+T);
+      if(value.baseBlockId)copies.push({id:value.baseBlockId,dest:(y0-y)*width+x0-x,
+        src:(y0-top)*T+x0-left,w:x1-x0,h:y1-y0});
+      if(!hasMutations(value))continue;
+      // Never need more than four keys for a canonical block, however
+      // many strokes have accumulated on it. Select each child once.
+      for(let v=Math.floor(y0/side);v*side<y1;v++)for(let u=Math.floor(x0/side);u*side<x1;u++){
+        const l=Math.max(x0,u*side)-left,r=Math.min(x1,(u+1)*side)-left;
+        const t=Math.max(y0,v*side)-top,b=Math.min(y1,(v+1)*side)-top;
+        if(mutationIntersects(value,l,t,r,b))missing.add(u+','+v);
+      }
+    }
+    return {surfaceId:layer.surface.descriptor.surfaceId,missing:[...missing],
+      readBase:()=>{
+        const bytes=new Uint8Array(width*height*4);
+        for(const c of copies)this.storeValue.copyRGBA(c.id,bytes,c.dest,width,c.src,c.w,c.h);
+        return bytes;
+      }};
   }
   /** Base only. Callers replay the remaining semantic strokes on this revision.
    * Read one renderer tile into a caller-owned buffer, including edge padding. */

@@ -263,12 +263,13 @@ export class TileHistory {
  drop(ids){for(const id of ids){const patch=this.patches.get(id);if(!patch)continue;for(const p of patch.tiles.values()){this.release(p.before.version);this.release(p.after?.version);}this.patches.delete(id);}}
  invalidate(surface,keys){for(const key of keys){const q=qualified(surface,key),state=this.current.get(q);this.detachTile(this.backend.tiles.get(q));if(state)this.release(state.version);this.current.delete(q);}}
  clear(){
+  this.readback=null;
   if(this.attached)for(const v of this.resident)if(this.attached.delete(v.gpu)){
    // A bounded archive read may still have a pin when a work is closed.
    // The document owns this texture. The canceled read must never delete it.
    this.gpuBytes-=HISTORY_BYTES;this.resident.delete(v);v.gpu=null;
   }
   this.slots=new WeakMap;this.epoch++;this.drop([...this.patches.keys()]);for(const state of this.current.values())this.release(state.version);this.current.clear();}
- summary(){return {...this.metrics,gpuBytes:this.gpuBytes,gpuBudget:this.gpuBudget,peakGpuBytes:this.peakGpuBytes,readbackBytes:this.readbackBytes,patches:this.patches.size,versions:this.versions.size,pressure:this.pressure,archive:this.archive.metrics};}
+ summary(){return {...this.metrics,readHits:this.readback?.hits??0,cacheBytes:this.readback?.bytes??0,gpuBytes:this.gpuBytes,gpuBudget:this.gpuBudget,peakGpuBytes:this.peakGpuBytes,readbackBytes:this.readbackBytes,patches:this.patches.size,versions:this.versions.size,pressure:this.pressure,archive:this.archive.metrics};}
  destroy(){this.closed=true;this.clear();void Promise.resolve(this.maintenance).finally(()=>this.archive.destroy());}
 }

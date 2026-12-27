@@ -1,3 +1,4 @@
+import {readRasterRegion} from '../selection/tileCapture';
 import {expect,it,vi} from 'vitest';
 import {CoreDocument,type LayerId} from '@illustro/core';
 import {paintRuns} from './paintRuns';
@@ -87,4 +88,35 @@ it('matches every byte of flat and mixed tile fills, keeps frozen targets for ad
  ink(doc,id,0,0,0,0);
  expect(doc.resolvedRasterReader(id)).toBeUndefined();
  expect(typeof read(0,0)).toBe('number');
+});
+
+it('rebuilds a crop from frozen base blocks and just the children with overlapping ink',async()=>{
+ const width=531,height=379,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const seed=doc.begin('pattern'),base=new Uint8Array(width*height*4);
+ for(let p=0;p<base.length;p+=4)base.set([p%249,15,51,p%7===0?0:255],p);
+ seed.replaceLayerRaster(id,base);seed.commit();
+ ink(doc,id,1,1,32,10);
+ ink(doc,id,0,0,1,1);
+ const area={x:118,y:155,width:413,height:209};
+ const plan=doc.rasterRegion(id,area)!;
+ expect(plan.missing).toEqual(['2,2']);
+ const pending=new Uint8Array(128*128*4);
+ for(let y=256;y<height;y++)
+  pending.set(base.subarray((y*width+256)*4,(y*width+384)*4),(y-256)*512);
+ pending.set([101,203,1,0],(10*128+32)*4);
+ const request=vi.fn(async(rows:readonly TileReadRequest[])=>rows.map(row=>({...row,pixels:pending})));
+ const host={remote:true,backend:{tiles:new Map(),readTiles:request},drain:vi.fn(async()=>{}),inspect:vi.fn(async()=>{})};
+ const cropped=await readRasterRegion(host,plan,area,()=>true);
+ expect(request).toHaveBeenCalledTimes(1);
+ expect(host.drain).toHaveBeenCalledWith(false);
+ base.set([101,203,1,0],(266*width+288)*4);
+ for(let y=0;y<area.height;y++){
+  const start=((y+area.y)*width+area.x)*4;
+  expect(cropped.subarray(y*area.width*4,(y+1)*area.width*4).every((v,i)=>v===base[start+i])).toBe(true);
+ }
+ const corner={x:513,y:233,width:18,height:141};
+ await readRasterRegion(host,doc.rasterRegion(id,corner)!,corner,()=>true);
+ expect(request).toHaveBeenCalledTimes(1);expect(host.drain).toHaveBeenCalledTimes(1);
+ await expect(readRasterRegion(host,plan,area,()=>false)).rejects.toThrow(/変更/);
+ expect(()=>doc.rasterRegion(id,{...area,width:area.width+1})).toThrow();
 });

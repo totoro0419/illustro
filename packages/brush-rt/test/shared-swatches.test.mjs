@@ -66,3 +66,25 @@ test('history and readback receive private bytes and need no GPU fence for padde
  await assert.rejects(()=>readHistoryImages(b,[two],()=>true),/stale/);
  b.release(one);b.release(two);
 });
+
+test('readback caches immutable versions, not handles; neither transferred nor stale bytes can leak',async()=>{
+ let value=27,calls=0;
+ const attached=new WeakMap(),slot={f:2},b={imageHistory:{attached},gl:{
+  ALREADY_SIGNALED:1,createBuffer:()=>({}),bindBuffer(){},bufferData(){},bindFramebuffer(){},
+  readPixels(){calls++;},fenceSync:()=>({}),flush(){},clientWaitSync:()=>1,
+  getBufferSubData(_,offset,bytes){
+   for(let i=0;i<bytes.length;i+=65536){bytes[i+4]=value;bytes[i+513]=253;}
+  },deleteSync(){},deleteBuffer(){}
+ }};
+ attached.set(slot,{});
+ const [first]=await readHistoryImages(b,[slot]);
+ assert.equal(first[4],27);first.fill(0);
+ const [again]=await readHistoryImages(b,[slot]);
+ assert.equal(again[4],27);assert.equal(again[513],253);assert.equal(calls,1);
+ assert.ok(b.imageHistory.readback.bytes<512);
+ value=19;attached.set(slot,{});
+ const [later]=await readHistoryImages(b,[slot]);
+ assert.equal(later[4],19);assert.equal(calls,2);
+ attached.delete(slot);value=8;
+ assert.equal((await readHistoryImages(b,[slot]))[0][4],8);assert.equal(calls,3);
+});

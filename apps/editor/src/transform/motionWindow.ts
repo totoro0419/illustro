@@ -37,6 +37,7 @@ export function motionWindow(view:MotionView,pose:Transform,previous?:MotionView
 // Bound the maximum screen stretch of every source triangle. Below half
 // a pixel, a bilinear mip sampler never needs level zero. Leave a margin.
 export function minifiedMesh(view:MotionView|undefined,pose:Transform){
+  if(view&&pose.mode==='affine')return useHalfPlane(pose,Math.max(view.rw/view.w,view.rh/view.d));
   if(!view||pose.interpolation==='nearest'||!pose.mesh||
      (pose.mode!=='mesh-grid'&&pose.mode!=='cage'))return false;
   const {w,d,rw,rh}=view,limit=.43**2;

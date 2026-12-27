@@ -10,7 +10,7 @@ node --test packages/brush-rt/test/{freehand-v2,work-switch-read,tile-history,sh
   ../../node_modules/.bin/tsc --noEmit --noUnusedLocals
   ../../node_modules/.bin/vitest run --maxWorkers=2 \
     src/cpuDrawingHost.test.ts src/canvasView.test.ts src/layers/returnTarget.test.ts src/{catalogCompatibility,diagnostics,documentSetup,brushDefaults,workBrushSettings,strokeCommit,strokeHandoff,brushSurfaceHistory,partialHistoryRestore,historyNavigation,historyController,layerSelection,strokeGuide}.test.ts \
-    src/{deferredInk,brushSurfaceLifecycle,artwork/canvasRuler,color/canvasSampler,ui/canvasShortcuts,ui/layerThumbnailList,layers/listState,selection/jobs,selection/editor,transform/sources}.test.ts \
+    src/{deferredInk,brushSurfaceLifecycle,artwork/canvasRuler,color/canvasSampler,ui/canvasShortcuts,ui/layerThumbnailList,layers/listState,selection/jobs,selection/editor,selection/tileCapture,selection/tileStroke,transform/sources}.test.ts \
     src/color/layerInks.test.ts src/selection/gesture.test.ts src/fill/localUnderpaint.test.ts src/wet/{live,diffusion}.test.ts src/layers/blend.test.ts src/export/compositeRegion.test.ts \
     src/color/{model,harmonyProof}.test.ts src/brushCatalog.test.ts src/wet/{preview,previewTiles}.test.ts \
     src/persistence/{protectionBatch,canvasViews,workGallery,projectionSchedule,navigationBarrier,layerStackRoundTrip,projectionDurability,legacyStrokeIntegrity,format}.test.ts \
