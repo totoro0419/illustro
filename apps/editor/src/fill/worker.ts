@@ -1,5 +1,5 @@
 import {colorFillRuns,type ColorTrace} from './colorFlood';
-import {joinSource} from './sourceBlocks';
+import {joinSource,joinTarget} from './sourceBlocks';
 import {LineIndex} from './lineIndex';
 import {coverage,expandMask,packMask} from './coverage';
 import {RunPreview} from './runPreview';
@@ -29,7 +29,8 @@ function regions(source:Uint8Array,width:number,height:number,settings:FillSetti
   if(sourceId)recent={key,graph};
   return graph;
 }
-type Wire={extents?:Uint32Array;omitted?:boolean;occupied?:number[];pieces?:Parameters<typeof joinSource>[0];shared?:boolean;sourceId?:number;base?:number;dirty?:number[]};
+type Wire={extents?:Uint32Array;omitted?:boolean;occupied?:number[];pieces?:Parameters<typeof joinSource>[0];
+  targetPieces?:Parameters<typeof joinSource>[0];shared?:boolean;sourceId?:number;base?:number;dirty?:number[]};
 let atlas:{index:LineIndex;id:number;settings:string}|undefined;
 function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
   const {source,width,height}=image,id=wire.sourceId??0,settings=s.tolerance+'/'+s.gap+'/'+!!s.autoGap;
@@ -64,6 +65,9 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
         resident={id:wire.sourceId,pixels};
       }else if(image.source)resident={id:wire.sourceId,pixels:image.source};
       if(resident?.id!==wire.sourceId)throw Error('塗り画像の版が違います。');
+      // Only the source can be resident across jobs. Even for an empty
+      // target, create a fresh all-zero plane for this captured revision.
+      if(wire.targetPieces)Object.assign(image,{target:joinTarget(wire.targetPieces,image.width,image.height)});
       Object.assign(image,{source:resident.pixels,...(wire.shared?{target:resident.pixels}:{})});
     }
     if(data.type==='prepare-lines'){

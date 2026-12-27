@@ -2,9 +2,10 @@ import {emptyTiles,markRasterSnapshot} from './snapshotTiles';
 import {expect,it} from 'vitest';
 import {CoreDocument} from '@illustro/core';
 import {LineIndex} from './lineIndex';
-import {coverage} from './coverage';
+import {coverage,expandMask} from './coverage';
 import {originalInk,rememberInk,underInk} from './ink';
-import {paintRuns} from './paintRuns';
+import {paintRuns,type Delta,type TileReader} from './paintRuns';
+import {applyColor} from './pixels';
 import {imageKind,removePaper} from './imageInk';
 
 it('keeps translucent ink across adjacent fills, recolouring and a saved snapshot',()=>{
@@ -34,6 +35,69 @@ it('extracts black ink on white paper into a copy',()=>{
  const paper=new Uint8ClampedArray([255,255,255,255,180,180,180,255]);
  expect(imageKind(paper)).toBe('paper');
  expect([...removePaper(new Uint8Array(paper))]).toEqual([0,0,0,0,0,0,0,75]);
+});
+
+it('matches scalar translucent fills and recolours through saved history, including edge padding',()=>{
+ const width=395,height=267,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const ink=new Uint8Array(width*height*4);
+ markRasterSnapshot(ink,width,height,new Uint8Array(12));
+ const expected=new Uint8ClampedArray(ink.length);
+ let target:Uint8Array|TileReader=ink;
+ for(const [color,rgb,weight] of [['#a24567',[162,69,103],255],['#a09104',[160,145,4],172]] as const){
+  const s={method:'line' as const,tolerance:15,gap:1,color,opacity:.42,erase:false,contiguous:true,closedOnly:false};
+  const runs=Uint32Array.of(0,0,width,height,weight);
+  const patch:Delta=paintRuns(target,width,height,runs,s,false,ink)!;
+  expect(patch.overlay).toBeUndefined();
+  expect(new Set(patch.next.map(t=>t.pixels.buffer)).size).toBe(4);
+  const before=expected.slice();
+  for(let i=0;i<expected.length;i+=4)underInk(expected,i,ink,i,rgb,weight*s.opacity/255);
+  const state=rememberInk(ink,width,height,patch,doc.root.getLayer(id).fillInk);
+  const tx=doc.begin('translucent');
+  tx.patchLayerRasterTiles(id,patch.blocks,patch.next,{shareSolids:true});
+  tx.setFillInk(id,state);tx.commit();
+  const display=doc.readBaseRasterPixels(id);
+  expect(display.every((v,j)=>v===expected[j])).toBe(true);
+  expect(originalInk(display,width,height,state).some(Boolean)).toBe(false);
+  doc.undo();
+  expect(doc.readBaseRasterPixels(id).every((v,j)=>v===before[j])).toBe(true);
+  doc.redo();
+  expect(doc.readBaseRasterPixels(id).every((v,j)=>v===expected[j])).toBe(true);
+  target=Object.assign(doc.resolvedRasterReader(id)!,{previousTiles:new WeakRef(patch.next)});
+ }
+});
+
+it('keeps the original rounding for partially covered recolour, erasure and alpha lock',()=>{
+ const w=260,h=130,runs=Uint32Array.of(0,0,w,h,203);
+ for(const [erase,locked] of [[false,false],[true,false],[false,true]] as const){
+  const s={method:'line' as const,tolerance:15,gap:0,color:'#009911',opacity:.625,erase,contiguous:true,closedOnly:false};
+  const target=new Uint8Array(w*h*4),expected=Uint8ClampedArray.of(57,34,21,111);
+  new Uint32Array(target.buffer).fill(new Uint32Array(expected.buffer)[0]!);
+  applyColor(expected,0,[0,153,17],203*.625/255,erase,locked);
+  const patch=paintRuns(target,w,h,runs,s,locked)!;
+  expect(patch.next.every(t=>expected.every((v,i)=>v===t.pixels[i]))).toBe(true);
+  const edge=patch.next.find(t=>t.key==='2,1')!;
+  expect(edge.pixels.slice(4*132).some(Boolean)).toBe(false);
+ }
+});
+
+it('restricts partially covered shapes to the same sparse targets as ordinary RGBA, including clipped edges',()=>{
+ const width=395,height=267,index=new LineIndex(width,height),target=new Uint8Array(width*height*4);
+ const settings={method:'line' as const,tolerance:0,gap:0,color:'#009911',opacity:.4,erase:false,contiguous:true,closedOnly:false};
+ const choice={selected:new Set(index.regions),shape:true,partial:Uint32Array.of(6,25,387,241,159)};
+ const occupied=new Uint8Array(12);
+ for(const [x,y] of [[255,127],[256,128],[391,264]] as const){
+  target.set([0,153,17,38],4*(y*width+x));
+  occupied[(y>>7)*4+(x>>7)]=1;
+ }
+ markRasterSnapshot(target,width,height,occupied);
+ const selection={width,height,alpha:new Uint8Array(width*height).fill(173)};
+ for(const condition of ['transparent','color'] as const)for(const mask of [null,selection]){
+  const pixels=(data:Uint8Array)=>expandMask(coverage(index,choice,{...settings,condition},mask,data),width,height).alpha;
+  const expected=pixels(target.slice());
+  expect(pixels(target).every((v,i)=>v===expected[i])).toBe(true);
+ }
+ const rect={...choice,partial:Uint32Array.of(6,25,387,241,255)};
+ expect(coverage(index,rect,settings,selection,target)).toEqual(Uint32Array.of(6,25,387,241,173));
 });
 
 it('never stamps an unchanged cell that may be covered by upper layers',()=>{

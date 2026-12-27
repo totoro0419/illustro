@@ -708,6 +708,10 @@ export class BrushSurface{
   setSelectionMode(enabled:boolean){
     if(this.editGesture?.continuous)this.setCanvasEditGesture(null);
     if(this.inputActive)return;
+    // Most tools turn the rectangle tool off on entry. Rewriting an empty
+    // selection also repaints the mask panel and posts a persistence job.
+    // A saved rectangle still needs the callback to materialise its mask.
+    if(!enabled&&!this.selectionMode&&!this.selectionRect&&!this.selectionMask())return;
     this.selectionMode=enabled;this.onSelectionChanged();
   }
   clearRectangleSelection(){
@@ -2787,30 +2791,50 @@ export class BrushSurface{
   }
   // Immutable surface objects are shared by revisions. Keep a small working
   // set of decoded sparse seeds. Never retain additional full document buffers.
-  private readonly seeds=new Map<object,{tiles:ReturnType<EditorController['document']['readBaseRasterTiles']>;bytes:number;width:number;height:number}>();
+  private readonly seeds=new Map<object,{
+    tiles:ReturnType<EditorController['document']['readBaseRasterTiles']>;bytes:number;width:number;height:number;reusable:boolean;
+  }>();
   private seedBytes=0;
-  private historySeed(id:LayerId){
+  private historySeed(id:LayerId,packed=false){
     const doc=this.controller.document,{width,height}=doc.root;
     const key=doc.root.getLayer(id).surface,hit=this.seeds.get(key);
     if(hit){
       this.seeds.delete(key);
       if(hit.width===width&&hit.height===height){
+        // A second renderer (for instance during recovery) may need
+        // its input for longer than a synchronous postMessage.
+        if(!packed)hit.reusable=false;
         this.seeds.set(key,hit);return hit.tiles;
       }
       this.seedBytes-=hit.bytes;
     }
-    const tiles=doc.readBaseRasterTiles(id,doc.head,'replay');
-    // Keep one dense 4K seed on higher-memory devices for immediate redo.
-    const bytes=tiles.reduce((sum,t)=>sum+t.pixels.byteLength,0);
+    const tiles=doc.readBaseRasterTiles(id,doc.head,'replay',undefined,packed);
+    // Include all padding and unused slots in the same cache budget.
+    const size=TILE*TILE*4,page=tiles[0]?.pixels.buffer;
+    const bytes=page&&page.byteLength>size?page.byteLength:tiles.length*size;
     const limit=((navigator as Navigator&{deviceMemory?:number}).deviceMemory??0)>=8?64*1024*1024:24*1024*1024;
     if(bytes&&bytes<=limit){
       while(this.seedBytes+bytes>limit||this.seeds.size>=32){
         const oldest=this.seeds.keys().next().value!;
         this.seedBytes-=this.seeds.get(oldest)!.bytes;this.seeds.delete(oldest);
       }
-      this.seeds.set(key,{tiles,bytes,width,height});this.seedBytes+=bytes;
+      this.seeds.set(key,{tiles,bytes,width,height,reusable:packed});this.seedBytes+=bytes;
     }
     return tiles;
+  }
+  private takeSeedPage(length:number){
+    // WebGL replay seeds are sent by structured clone. Once the worker has
+    // consumed the seed the host copy is a disposable cache, never a Core
+    // block or an undo record. Remove it before lending the whole page.
+    if(!this.hasDrawingWorker||length<8*1024*1024)return;
+    for(const [key,seed] of this.seeds){
+      const page=seed.tiles[0]?.pixels.buffer;
+      if(seed.reusable&&page instanceof ArrayBuffer&&page.byteLength>=length&&page.byteLength<=length*1.5){
+        this.seeds.delete(key);
+        this.seedBytes-=seed.bytes;
+        return page;
+      }
+    }
   }
   // Only an exclusive transfer from an already finished transform may be
   // recycled here. Never use a cached image, stroke, or history buffer.
@@ -2828,7 +2852,7 @@ export class BrushSurface{
     const retired=this.projectionBuffer?.deref();
     this.projectionBuffer=undefined;
     const take=(length:number)=>retired&&retired.byteLength>=length&&retired.byteLength<=length*1.5
-      ?retired:port?.takeRasterBuffer?.(length);
+      ?retired:port?.takeRasterBuffer?.(length)??this.takeSeedPage(length);
     const steps=doc.rasterTransitionSteps(from,to,through,true,take);
     return finishRaster(steps,()=>{
       if(this.disposed||doc!==this.controller.document)throw Error('作品が切り替わりました。');
@@ -2980,7 +3004,7 @@ export class BrushSurface{
             }))}
           :{version:2,revisionId:this.controller.document.head,width:root.width,height:root.height,tileSize:TILE,
             layers:this.controller.layers.filter(layer=>seedPlan?.followsGeometry||seedPlan?.seededLayers.has(layer.id)).map(layer=>({
-              surfaceId:layer.surface.descriptor.surfaceId,tiles:this.historySeed(layer.id)
+              surfaceId:layer.surface.descriptor.surfaceId,tiles:this.historySeed(layer.id,!staging&&this.hasDrawingWorker&&this.backend==='WebGL2')
             }))}
         :undefined;
       const validCache=savedCache??baseGeometry;

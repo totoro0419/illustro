@@ -40,3 +40,17 @@ it('reuses a fill replay index only for the same immutable target revision',asyn
   await visit();await visit();expect(scans).toBe(1);
   doc.currentRevision={};await visit();expect(scans).toBe(2);
 });
+
+it('loans only an unused packed replay page and debits the cache before handing it off',()=>{
+ const s=Object.create(BrushSurface.prototype) as any;
+ const n=128*128*4*130;
+ const a=new ArrayBuffer(n),b=new ArrayBuffer(n);
+ const entry=(page:ArrayBuffer,reusable:boolean)=>({tiles:[{pixels:new Uint8Array(page,0,128*128*4)}],bytes:n,reusable});
+ Object.assign(s,{renderer:{worker:{}},seeds:new Map([['staging',entry(a,false)],['spare',entry(b,true)]]),seedBytes:2*n});
+ expect(s.takeSeedPage(n+1)).toBeUndefined();
+ expect(s.takeSeedPage(n)).toBe(b);
+ expect(s.seeds.has('spare')).toBe(false);
+ expect(s.seedBytes).toBe(n);
+ expect(s.takeSeedPage(n)).toBeUndefined();
+ expect(s.seeds.has('staging')).toBe(true);
+});

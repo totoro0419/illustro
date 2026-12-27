@@ -14,6 +14,24 @@ function fixture(){
   return new BrushSurface(canvas,controller,()=>{});
 }
 
+it('leaves an empty selection alone on tool switches and publishes real changes',()=>{
+  const surface=fixture(),changed=surface.onSelectionChanged=vi.fn();
+  surface.setSelectionMode(false);
+  expect(changed).not.toHaveBeenCalled();
+  surface.setSelectionMode(true);
+  surface.setSelectionMode(false);
+  surface.setSelectionMode(false);
+  expect(changed).toHaveBeenCalledTimes(2);
+  const selection={width:1,height:1,alpha:Uint8Array.of(255)};
+  surface.selectionMask=()=>selection;
+  surface.setSelectionMode(false);
+  expect(changed).toHaveBeenCalledTimes(3);
+  surface.selectionMask=()=>null;
+  Object.assign(surface,{selectionRect:{x:0,y:0,width:1,height:1}});
+  surface.setSelectionMode(false);
+  expect(changed).toHaveBeenCalledTimes(4);
+});
+
 it.each(['canvas','selection','error'])('ignores empty strokes but reports commit failures (%s)',async(kind)=>{
   const surface=fixture(),status=vi.fn(),onCommitted=vi.fn(),discardUncommitted=vi.fn();
   const record={commands:[[50,50,4]]},target={width:64,height:64,baseRevision:'start'};

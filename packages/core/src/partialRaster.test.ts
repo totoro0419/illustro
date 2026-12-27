@@ -283,3 +283,32 @@ describe('immutable layer plane for native transforms',()=>{
   }
  });
 });
+
+it('packs a dense replay into a disposable page without sharing its storage with snapshots',()=>{
+ const width=1541,height=1303,d=new CoreDocument({width,height}),id=d.defaultRasterLayerId;
+ const pixels=new Uint8Array(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   // An empty cell, a cell with hidden RGB, and a clipped right/bottom edge.
+   if(x<128&&y<128)continue;
+   const i=(y*width+x)*4;
+   pixels[i]=x%251;pixels[i+1]=y%251;pixels[i+2]=119;
+   if(y>=128||x>=256)pixels[i+3]=255;
+ }
+ const tx=d.begin('replay');tx.replaceLayerRaster(id,pixels);tx.commit();
+ const ordinary=d.readBaseRasterTiles(id,d.head,'replay');
+ const packed=d.readBaseRasterTiles(id,d.head,'replay',undefined,true);
+ expect(ordinary.length).toBe(13*11-1);
+ expect(new Set(ordinary.map(t=>t.pixels.buffer)).size).toBe(ordinary.length);
+ expect(new Set(packed.map(t=>t.pixels.buffer)).size).toBe(1);
+ const first=packed[0]!.pixels.buffer as ArrayBuffer;
+ expect(first.byteLength).toBe(13*11*128*128*4);
+ expect(packed.map(t=>t.key)).toEqual(ordinary.map(t=>t.key));
+ for(let i=0;i<packed.length;i++){
+   const a=packed[i]!.pixels,b=ordinary[i]!.pixels;
+   expect(a.every((v,k)=>v===b[k])).toBe(true);
+ }
+ structuredClone(first,{transfer:[first]});
+ expect(first.byteLength).toBe(0);
+ expect(d.readPixel(id,width-1,height-1)).toEqual([...pixels.slice(-4)]);
+ expect(d.readPixel(id,129,12)).toEqual([129,12,119,0]);
+});

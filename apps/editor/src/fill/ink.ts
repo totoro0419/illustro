@@ -96,11 +96,11 @@ export function restoreSheetInk(state:FillInk,read:(u:number,v:number)=>number|U
 
 // Straight RGBA, including RGB under zero alpha. A single word is enough
 // for the entire block only when every in-bounds pixel really is identical.
-export function constantInk(words:Uint32Array,width:number,x:number,y:number){
+export function constantInk(words:Uint32Array,width:number,x:number,y:number,w=side,h=side){
  const value=words[y*width+x]!;
- for(let j=0;j<side;j++){
+ for(let j=0;j<h;j++){
   const p=(y+j)*width+x;
-  for(let k=p;k<p+side;k++)if(words[k]!==value)return;
+  for(let k=p;k<p+w;k++)if(words[k]!==value)return;
  }
  return value;
 }
@@ -111,6 +111,11 @@ export function constantInk(words:Uint32Array,width:number,x:number,y:number){
 export function markFlatEdge(tile:Delta['next'][number],value:number){
  tile.clippedSolid=value;
  return tile;
+}
+// The RGBA word and both 1–128 dimensions fit in an exact 48-bit key.
+// A zero word has the same transparent padding at every size.
+export function flatKey(value:number,w:number,h:number){
+ return value?value*65536+w*256+h:0;
 }
 export function flatPixels(value:number,w:number,h:number){
  const plane=new Uint32Array(side*side);
@@ -189,7 +194,7 @@ export function rememberInk(ink:Uint8Array,width:number,height:number,delta:Delt
   const flat=tile.solid??tile.clippedSolid;
   if(flat!==undefined){
    const w=Math.min(side,width-x),h=Math.min(side,height-y);
-   const a=empty?.(x,y)?0:w===side&&h===side?constantInk(src,width,x,y):undefined;
+   const a=empty?.(x,y)?0:constantInk(src,width,x,y,w,h);
    if(a!==undefined){
     if(a===flat){delete tiles[tile.key];continue;}
     const shape=w*256+h,share=a===0&&(common??=flat)===flat;

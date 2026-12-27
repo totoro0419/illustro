@@ -1,4 +1,5 @@
 import {SIDE} from './lineIndex';
+import {emptyTiles,markRasterSnapshot} from './snapshotTiles';
 
 // A binary capture for one sparse layer may live entirely inside a few
 // children. Expose it separately from RGBA arrays so an absolute pixel
@@ -73,6 +74,33 @@ export function recordBoundary(image:Boundary,width:number,height:number,occupie
  return dirty;
 }
 type Piece={id:number;rgba:Uint8Array<ArrayBuffer>;crop?:{x:number;y:number;w:number;h:number}};
+// Target-dependent fills (e.g. erase preview or colour matching) need all
+// four original channels. The boundary's ink bounds cannot prove that a
+// target pixel is empty. Only use the immutable target's own inventory.
+export function splitTarget(target:Uint8Array,width:number,height:number){
+ if(target.length<=2_000_000||SIDE!==256||boundaryExtents(target))return;
+ const blank=emptyTiles(target,width,height);
+ if(!blank)return;
+ const ids=new Set<number>(),cols=Math.ceil(width/SIDE);
+ for(let y=0;y<height;y+=128)for(let x=0;x<width;x+=128){
+  if(blank(x,y))continue;
+  ids.add(Math.floor(y/SIDE)*cols+Math.floor(x/SIDE));
+  // Cap extra copy work at 4 MiB or a quarter of the image.
+  if(ids.size>16||ids.size*SIDE*SIDE*4>width*height)return;
+ }
+ return splitSource(target,width,height,[...ids]);
+}
+export function joinTarget(pieces:Piece[],width:number,height:number){
+ const target=joinSource(pieces,width,height);
+ const cols=Math.ceil(width/128),rows=Math.ceil(height/128),parents=Math.ceil(width/SIDE);
+ const occupied=new Uint8Array(cols*rows);
+ for(const {id} of pieces){
+  const x=id%parents*2,y=Math.floor(id/parents)*2;
+  for(let j=y;j<y+2&&j<rows;j++)for(let i=x;i<x+2&&i<cols;i++)occupied[j*cols+i]=1;
+ }
+ markRasterSnapshot(target,width,height,occupied);
+ return target;
+}
 // The first copy only transfers occupied 256px blocks. Subsequent copies
 // transfer changed blocks, including areas that became transparent.
 export function splitSource(image:Boundary,width:number,height:number,dirty?:readonly number[]){

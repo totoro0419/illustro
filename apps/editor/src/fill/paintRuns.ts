@@ -1,5 +1,5 @@
 import {emptyTiles} from './snapshotTiles';
-import {constantInk,flatPixels,markFlatEdge,rememberBlock,underInk,underpaintBlock} from './ink';
+import {constantInk,flatKey,flatPixels,markFlatEdge,rememberBlock,underInk,underpaintBlock} from './ink';
 import {applyColor,colorChannels,type FillSettings} from './pixels';
 import type {Runs} from './lineIndex';
 
@@ -51,15 +51,15 @@ export function paintRuns(target:Uint8Array|TileReader,width:number,height:numbe
   if(!pixels){pixels=new Uint8Array(new Uint32Array(size*size).fill(solid).buffer);if(solids.size<64)solids.set(solid,pixels);}
   return {key,pixels,solid};
  };
- // All completely painted right/bottom edge tiles share at most three
- // padded planes. Their full buffers stay valid for the ordinary patch API.
+ // Each colour can have three additional right/bottom edge shapes.
+ // Keep their transparent padding, even when blending two flat colours.
  const edges=new Map<number,Uint8Array>();
  const filled=(key:string,value:number,w:number,h:number):Tile=>{
   if(!value||w===size&&h===size)return uniform(key,value);
-  const id=w*256+h;
+  const id=flatKey(value,w,h);
   let pixels=edges.get(id);
   if(!pixels){
-   pixels=flatPixels(value,w,h);edges.set(id,pixels);
+   pixels=flatPixels(value,w,h);if(edges.size<64)edges.set(id,pixels);
   }
   return markFlatEdge({key,pixels},value);
  };
@@ -76,15 +76,17 @@ export function paintRuns(target:Uint8Array|TileReader,width:number,height:numbe
  let clearInk=!lines||!!blank;
  // At most 32 blocks of 8192 numbers before normal history takes over.
  let remaining=32;
+ const sample=new Uint8ClampedArray(4),word=new Uint32Array(sample.buffer);
  const visited=new Set<number>();
  for(const [id,list] of jobs){
   const u=id%cols,v=Math.floor(id/cols),x=u*size,y=v*size,key=u+','+v;
   const first=list[0]!,w=Math.min(size,width-x),h=Math.min(size,height-y);
   const empty=blank?.(x,y),known=cached?.get(key);
   if(lines&&!empty)clearInk=false;
-  const full=list.length===1&&!locked&&s.opacity===1&&runs[first+4]===255&&runs[first]!<=x&&runs[first+1]!<=y&&
+  const covered=list.length===1&&runs[first]!<=x&&runs[first+1]!<=y&&
    runs[first]!+runs[first+2]!>=x+w&&runs[first+1]!+runs[first+3]!>=y+h;
-  if(full){
+  let loaded:Uint32Array|number|undefined;
+  if(covered&&!locked&&s.opacity===1&&runs[first+4]===255){
    // A few tiles of real ink should not turn a full recolour into two
    // separate per-pixel passes. Bound temporary work for detailed images.
    if(blank&&!empty&&original&&lines&&!s.erase&&remaining){
@@ -107,13 +109,13 @@ export function paintRuns(target:Uint8Array|TileReader,width:number,height:numbe
    }
    // The area index knows where to paint, not which layer supplied the
    // boundary. Check the original ink on this layer before replacing it.
-   const line=empty?0:original&&w===size&&h===size?constantInk(original,width,x,y):undefined;
+   const line=empty?0:original?constantInk(original,width,x,y,w,h):undefined;
    if(!lines||line===0&&!s.erase){
     const value=s.erase?0:ink;
-    const solid=baseBlank?.(x,y)?0:base&&w===size&&h===size?(base===original?line:constantInk(base,width,x,y)):undefined;
+    const solid=baseBlank?.(x,y)?0:base?(base===original?line:constantInk(base,width,x,y,w,h)):undefined;
     const input=known??solid??load(u,v);
     if(input===value)continue;
-    const before=typeof input==='number'?uniform(key,input):input instanceof Uint32Array?tile(key,input):input;
+    const before=typeof input==='number'?filled(key,input,w,h):input instanceof Uint32Array?tile(key,input):input;
     if(before.solid===value||before.clippedSolid===value)continue;
     const after=filled(key,value,w,h);
     if(after.solid===undefined&&before.solid===undefined){
@@ -126,8 +128,34 @@ export function paintRuns(target:Uint8Array|TileReader,width:number,height:numbe
     visited.add(id);changed.push(key);blocks.add((v&~1)*cols+(u&~1));
     continue;
    }
+  }else if(covered){
+   // A translucent paint, alpha-locked recolour or eraser still has
+   // identical inputs across a flat child. Use the scalar blend itself
+   // once so that channel rounding and hidden RGB match the pixel path.
+   const line=!lines||empty?0:original?constantInk(original,width,x,y,w,h):undefined;
+   if(line!==undefined){
+    let prior=known?.solid??known?.clippedSolid;
+    if(prior===undefined){
+     if(base)prior=baseBlank?.(x,y)?0:base===original?line:constantInk(base,width,x,y,w,h);
+     else{
+      loaded=known?new Uint32Array(known.pixels.buffer,known.pixels.byteOffset,size*size):load(u,v);
+      prior=typeof loaded==='number'?loaded:constantInk(loaded,size,0,0,w,h);
+     }
+    }
+    if(prior!==undefined){
+     const amount=runs[first+4]!*s.opacity/255;
+     word[0]=prior;
+     if(lines)underInk(sample,0,lines,(y*width+x)*4,rgb,amount);
+     else applyColor(sample,0,rgb,amount,s.erase,locked);
+     const value=word[0]!;
+     if(prior===value)continue;
+     previous.push(known??filled(key,prior,w,h));next.push(filled(key,value,w,h));
+     visited.add(id);changed.push(key);blocks.add((v&~1)*cols+(u&~1));
+     continue;
+    }
+   }
   }
-  const data=known?known.solid??new Uint32Array(known.pixels.buffer,known.pixels.byteOffset,size*size):load(u,v);
+  const data=loaded??(known?known.solid??new Uint32Array(known.pixels.buffer,known.pixels.byteOffset,size*size):load(u,v));
   const before=typeof data==='number'?new Uint32Array(size*size).fill(data):data;
   const after=before.slice(),bytes=new Uint8ClampedArray(after.buffer);
   for(const i of list){

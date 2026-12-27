@@ -122,3 +122,59 @@ it('sends a cropped boundary once to preview and final fill, preserving correcte
  expect(sent[1]!.source).toBeNull();
  expect(sent[1]!.pieces).toBeUndefined();
 });
+
+it('transfers only occupied target blocks and never reuses them with a resident line image',async()=>{
+ const {runFill}=await import('./run');
+ const {recordBoundary,joinTarget,splitTarget}=await import('./sourceBlocks');
+ const {markRasterSnapshot}=await import('./snapshotTiles');
+ const {expandMask}=await import('./coverage');
+ const width=1033,height=773,source=new Uint8Array(width*height*4);
+ recordBoundary(source,width,height,new Set());
+ const target=source.slice(),grid=new Uint8Array(9*7);
+ target.set([17,99,6,0],4);
+ target.set([20,73,102,31],4*(128*width+128));
+ target.set([20,73,102,255],target.length-4);
+ grid[0]=grid[10]=grid[62]=1;
+ expect(splitTarget(target,width,height)).toBeUndefined();
+ markRasterSnapshot(target,width,height,grid);
+ const sizes:number[]=[];
+ const scope={onmessage:null as ((event:{data:FillJob})=>void)|null,
+  postMessage:(value:unknown)=>reply({data:value} as MessageEvent)};
+ let reply:(event:MessageEvent)=>void;
+ class Worker{
+  onmessage!:typeof reply;
+  postMessage(data:FillJob&{targetPieces:Parameters<typeof joinTarget>[0]},transfer:ArrayBuffer[]){
+   expect(data).toHaveProperty('target',null);
+   const copy=structuredClone(data,{transfer});
+   sizes.push(copy.targetPieces.reduce((n,p)=>n+p.rgba.length,0));
+   expect(transfer.every(b=>!b.byteLength)).toBe(true);
+   if(sizes.length===1){
+    const restored=joinTarget(copy.targetPieces,width,height);
+    expect(restored.every((v,i)=>v===target[i])).toBe(true);
+   }
+   reply=this.onmessage;
+   queueMicrotask(()=>scope.onmessage!({data:copy}));
+  }
+  terminate(){}
+ }
+ vi.stubGlobal('Worker',Worker);vi.stubGlobal('self',scope);
+ await import('./worker');
+ const settings={method:'line' as const,underpaint:true,tolerance:0,gap:0,opacity:.5,
+  color:'#144966',erase:false,contiguous:true,closedOnly:false,condition:'color' as const};
+ const job={type:'fill' as const,source,width,height,settings,points:[{x:.5,y:1}],target,selection:null,
+  alphaLocked:false,graph:null,output:'pixels' as const,sparse:true};
+ const match=await runFill(job);
+ const a=expandMask(match.runs!,width,height).alpha;
+ expect(a.every((v,i)=>v===(target[i*4+3]?255:0))).toBe(true);
+ const transparent=await runFill({...job,settings:{...settings,condition:'transparent'}});
+ const b=expandMask(transparent.runs!,width,height).alpha;
+ expect(b.every((v,i)=>v===(target[i*4+3]?0:255))).toBe(true);
+ const clear=source.slice();
+ markRasterSnapshot(clear,width,height,new Uint8Array(grid.length));
+ expect((await runFill({...job,target:clear})).runs).toHaveLength(0);
+ const bytes=(256*256+9*5)*4;
+ expect(sizes).toEqual([bytes,bytes,0]);
+ expect(target.byteLength).toBe(width*height*4);
+ markRasterSnapshot(target,width,height,grid.fill(1));
+ expect(splitTarget(target,width,height)).toBeUndefined();
+});

@@ -19,6 +19,30 @@ it('retains all four siblings including empty pixels and pads clipped edge block
  expect(fillTiles(a,b,w,h,1024)).toBeUndefined();
  expect(fillTiles(a,new Uint8ClampedArray(a),w,h)).toBeUndefined();
 });
+it('counts and shares clipped swatches by visible dimensions, preserving hidden RGB',()=>{
+ const w=519,h=397,prior=Uint8Array.of(39,161,72,0),next=Uint8Array.of(21,82,212,106);
+ const a=new Uint8Array(w*h*4),b=new Uint8ClampedArray(w*h*4);
+ new Uint32Array(a.buffer).fill(new Uint32Array(prior.buffer)[0]!);
+ new Uint32Array(b.buffer).fill(new Uint32Array(next.buffer)[0]!);
+ const budget=8*128*128*4;
+ expect(fillTiles(a,b,w,h,budget-1)).toBeUndefined();
+ const patch=fillTiles(a,b,w,h,budget)!;
+ for(const [tiles,word] of [[patch.previous,prior],[patch.next,next]] as const){
+  expect(new Set(tiles.map(t=>t.pixels.buffer)).size).toBe(4);
+  const edge=tiles.find(t=>t.key==='4,1')!,corner=tiles.find(t=>t.key==='4,3')!;
+  expect(edge.pixels).toBe(tiles.find(t=>t.key==='4,2')!.pixels);
+  expect(edge.solid).toBeUndefined();
+  expect(edge.clippedSolid).toBe(new Uint32Array(word.buffer)[0]);
+  expect(corner.pixels.slice(4*(12*128+6),4*(12*128+7))).toEqual(word);
+  expect(corner.pixels.slice(4*(12*128+7)).some(Boolean)).toBe(false);
+ }
+ b[(w*128+518)*4+1]=44;
+ expect(fillTiles(a,b,w,h,budget)).toBeUndefined();
+ const mixed=fillTiles(a,b,w,h,budget+128*128*4)!;
+ const changed=mixed.next.find(t=>t.key==='4,1')!;
+ expect(changed.clippedSolid).toBeUndefined();
+ expect(changed.pixels[6*4+1]).toBe(44);
+});
 it('promotes compact labels without wrapping densely separated islands',()=>{
  for(const n of [16,48,520]){
   const rgba=new Uint8Array(n*n*4);

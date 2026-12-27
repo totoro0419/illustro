@@ -152,7 +152,7 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
     }
     const otherLayers=artwork.root.rootLayerIds.filter(id=>id!==layer.id&&layerBatchIds.has(id));
     if(otherLayers.length){
-      const others=await captureLayoutRasters(artwork,head,viewport,new Set(otherLayers));
+      const others=await captureLayoutRasters(artwork,head,viewport,new Set(otherLayers),null);
       check();
       for(const id of otherLayers){
         const node=artwork.root.getLayer(id),outline=others.bounds.get(id);

@@ -1,14 +1,15 @@
-import {moveEditableArtwork,transformLayerMask,type LayerId,type LayerNode,type RevisionId,type TransformBounds,type LayerMask,type LayerDeformation,type EditableArtwork,type FillInk} from '@illustro/core';
+import {moveEditableArtwork,transformLayerMask,type LayerId,type RasterBlockTransfer,type LayerNode,type RevisionId,type TransformBounds,type LayerMask,type LayerDeformation,type EditableArtwork,type FillInk} from '@illustro/core';
 import type {ArtworkAccess} from '../artworkAccess';
+import {yieldRasterTask} from '../rasterSteps';
 import {runArtwork} from '../artwork/run';
 import {linkedBooleanUpdates} from '../artwork/linkedBooleans';
-import {transformInk} from '../fill/trajectory';
-import {resolvedLayerRegion} from '../selection/tileCapture';
+import {centers,linePixels,transformInk} from '../fill/trajectory';
 import {groupTransformPlan,composeGroupAffine,editableGroupTransform} from './groupTransform';
 import {initialTransform,type Transform} from './geometry';
 import {installLayoutPanel,type LayoutSource} from './layoutPanel';
 import {digestLayerMask,transformLinkedMask} from './mask';
-import {captureLayoutRasters,localLayoutTransform,type LayoutRegion} from './layoutRaster';
+import {captureLayoutRasters,localLayoutTransform,resolvedLayoutTransform,type LayoutRegion} from './layoutRaster';
+import type {AffineDetails} from './affineDetails';
 import {createTransformPreviewRunner} from './run';
 import {prepareLinkedMask} from './runMask';
 import {savedTransformSettings,originalTransformPixels} from './sources';
@@ -24,17 +25,24 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
   const ids=root.rootLayerIds.filter(id=>layerBatchIds.has(id));
   if(ids.length<2)throw Error('レイヤー画面で複数選択を開き、整列するレイヤーを2枚以上選んでください。');
   const captureIds=new Set(groupOnly?ids:[...ids,referenceId]);
+  // A fixed reference contributes snap coordinates only. A retained
+  // deformation is recomputed from its own revision, never this display.
+  const fixed=(id:LayerId)=>{
+    const layer=root.getLayer(id);
+    return root.isLayerContentLocked(id)||root.isLayerPositionLocked(id)||
+      !!(layer.baseColor||layer.deformation||layer.lineRegions||layer.imageLink);
+  };
+  const movable=new Set(ids.filter(id=>!fixed(id)));
   let rasters!:Awaited<ReturnType<typeof captureLayoutRasters>>;
   await access.run(async viewport=>{
-    rasters=await captureLayoutRasters(artwork,head,viewport,captureIds);
+    rasters=await captureLayoutRasters(artwork,head,viewport,captureIds,movable);
     return 'read';
   });
   const {width,height}=root;
   const item=(id:LayerId)=>{
     const layer=root.getLayer(id),bounds=rasters.bounds.get(id);
     if(!bounds)throw Error('「'+layer.name+'」には位置合わせできる絵がありません。');
-    const fixed=root.isLayerContentLocked(id)||root.isLayerPositionLocked(id)||!!(layer.baseColor||layer.deformation||layer.lineRegions||layer.imageLink);
-    return {id,name:layer.name,bounds,fixed};
+    return {id,name:layer.name,bounds,fixed:fixed(id)};
   };
   const items=ids.map(item);
   // An empty drawing layer is not an anchor. The selected layers are still valid.
@@ -50,17 +58,20 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
     let lastYield=performance.now();
     async function render(layer:LayerNode,revision:RevisionId,settings:Transform,bounds?:TransformBounds){
       if(performance.now()-lastYield>8){
-        await new Promise<void>(resolve=>setTimeout(resolve,0));lastYield=performance.now();
+        await yieldRasterTask();lastYield=performance.now();
       }
-      if(!valid())throw Error('変形の計算中に作品または選択が変更されました。');
+      const check=()=>{if(!valid())throw Error('変形の計算中に作品または選択が変更されました。');};
+      check();
       const inkNeeded=!!layer.fillInk||layer.surface.hasMutations();
-      const crop=bounds&&!inkNeeded&&settings.interpolation==='bilinear'&&bounds.width*bounds.height<=65536?
-        await resolvedLayerRegion(artwork,layer.id,bounds,valid):null;
-      const compact=crop?new Uint8Array(crop.buffer,crop.byteOffset,crop.byteLength):null;
-      const input=compact??(bounds?rasters.pixels(layer.id):await originalTransformPixels(artwork,layer,revision));
+      if(!inkNeeded){
+        const moved=await resolvedLayoutTransform(artwork,layer.id,revision,bounds,settings,check);
+        if(moved)return {pixels:moved,ink:null};
+      }
+      const input=bounds?await rasters.pixels(layer.id,check):await originalTransformPixels(artwork,layer,revision);
       const region=bounds?localLayoutTransform(input,width,height,bounds,settings):undefined;
       if(region&&!inkNeeded)return {pixels:region,ink:null};
       let shown:Uint8ClampedArray;
+      const details:AffineDetails={};
       if(region){
         shown=new Uint8ClampedArray(width*height*4);
         const stride=region.width*4;
@@ -68,10 +79,25 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
           shown.set(region.pixels.subarray(y*stride,(y+1)*stride),((y+region.y)*width+region.x)*4);
       }else{
         runner??=createTransformPreviewRunner();
-        shown=await runner.run({pixels:compact?rasters.pixels(layer.id):input,width,height,settings,selection:null,
-          outputWidth:width,outputHeight:height},undefined,undefined,!inkNeeded);
+        // Fractional moves and rotations need a transformed stroke path.
+        // Use the same bounded alpha calculation as single-layer editing
+        // instead of sending another full RGBA path mask to a new worker.
+        let path:Uint32Array|undefined;
+        if(inkNeeded&&settings.interpolation!=='area'&&(settings.angle||settings.shear||settings.sx!==1||settings.sy!==1||
+          !Number.isInteger(settings.dx)||!Number.isInteger(settings.dy))){
+          const ink=await linePixels(artwork,layer,input,revision);
+          const values=centers(artwork,layer,ink,revision);
+          if(values.length)path=Uint32Array.from(values);
+        }
+        check();
+        // Only ordinary image layers have exclusive input and need no
+        // full-frame output for the separate fill trajectory.
+        const result=await runner.run({pixels:input,width,height,settings,selection:null,...(path?{path}:{}),
+          outputWidth:width,outputHeight:height},undefined,details,!inkNeeded,!inkNeeded);
+        if('blocks' in result)return {pixels:result,ink:null};
+        shown=result;
       }
-      const ink=inkNeeded?await transformInk(artwork,layer,revision,input,shown,settings,null):null;
+      const ink=inkNeeded?await transformInk(artwork,layer,revision,input,shown,settings,null,[],details.centers):null;
       return {pixels:region??shown,ink};
     }
     return {render,dispose:()=>runner?.dispose()};
@@ -81,7 +107,7 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
     const {settings}=groupTransformPlan(items,width,height,options);
     const transformedInk=new Map<LayerId,FillInk>();
     const changes:Array<{
-      id:LayerId;pixels:Uint8ClampedArray|LayoutRegion;deformation?:LayerDeformation;content?:EditableArtwork;
+      id:LayerId;pixels:Uint8ClampedArray|LayoutRegion|RasterBlockTransfer;deformation?:LayerDeformation;content?:EditableArtwork;
       mask:LayerMask|null
     }>=[];
     const contents=new Map<LayerId,EditableArtwork>();
@@ -158,7 +184,7 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
     });
   },apply:async moves=>{
     const movedInk=new Map<LayerId,FillInk>();
-    const updates:Array<{id:LayerId;pixels:Uint8ClampedArray|LayoutRegion;editable:EditableArtwork|null;mask:LayerMask|null}>=[];
+    const updates:Array<{id:LayerId;pixels:Uint8ClampedArray|LayoutRegion|RasterBlockTransfer;editable:EditableArtwork|null;mask:LayerMask|null}>=[];
     const current=batch();
     try{
       for(const move of moves){
@@ -191,9 +217,11 @@ async function captureLayout(access:ArtworkAccess,layerBatchIds:ReadonlySet<Laye
     await access.run(async()=>{
       if(!valid())throw Error('計算中に作品が変わりました。');
       const tx=artwork.begin('レイヤーの整列・均等配置');
-      tx.placeRasterLayers(updates);
-      for(const [id,ink] of movedInk)tx.setFillInk(id,ink);
-      access.controller.lastPersistenceHandoff=tx.commit().persistence;
+      try{
+        tx.placeRasterLayers(updates);
+        for(const [id,ink] of movedInk)tx.setFillInk(id,ink);
+        access.controller.lastPersistenceHandoff=tx.commit().persistence;
+      }catch(error){tx.cancel();throw error;}
       return 'edit';
     });
   }};

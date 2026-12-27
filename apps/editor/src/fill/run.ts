@@ -1,4 +1,4 @@
-import {BoundaryWindow,boundaryData,boundaryPixels,boundaryExtents,occupiedBlocks,splitSource,type Boundary} from './sourceBlocks';
+import {BoundaryWindow,boundaryData,boundaryPixels,boundaryExtents,occupiedBlocks,splitSource,splitTarget,type Boundary} from './sourceBlocks';
 import {openBoundary} from './openBoundary';
 import type {Point} from '../transform/geometry';
 import type {FillJob} from './worker';
@@ -99,9 +99,13 @@ function pump(){
     const meta={sourceId,shared,omitted,occupied:occupiedBlocks(source),extents:boundaryExtents(source),...(update?.base===resident?{base:resident,dirty:update.dirty}:{})};
     const pieces=sourceId!==resident&&(image.source instanceof BoundaryWindow||source.length>2_000_000)?
       splitSource(image.source,image.width,image.height,meta.dirty):undefined;
-    const fields={source:sourceId===resident||pieces?null:boundaryPixels(image.source),...(omitTarget?{target:null}:{})};
-    port.postMessage(job.type==='live-fill'?{...job,...meta,pieces,context:{...image,...fields}}:
-      {...job,...fields,...meta,pieces},pieces?.map(p=>p.rgba.buffer)??[]);
+    const targetPieces=!omitTarget&&'target' in image&&image.target?
+      splitTarget(image.target,image.width,image.height):undefined;
+    const fields={source:sourceId===resident||pieces?null:boundaryPixels(image.source),...(omitTarget||targetPieces?{target:null}:{})};
+    const transfer=pieces?.map(p=>p.rgba.buffer)??[];
+    if(targetPieces)for(const p of targetPieces)transfer.push(p.rgba.buffer);
+    port.postMessage(job.type==='live-fill'?{...job,...meta,pieces,targetPieces,context:{...image,...fields}}:
+      {...job,...fields,...meta,pieces,targetPieces},transfer);
     resident=sourceId;
   }catch(error){
     failActive(error instanceof Error?error:new Error(String(error)));

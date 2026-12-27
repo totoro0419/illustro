@@ -1,6 +1,7 @@
 import {colorChannels,destinationEligible,roundedEdge,type FillSettings} from './pixels';
 import type {LineIndex,Runs,Region} from './lineIndex';
 import {growOrShrink,type MaskData} from '../selection/mask';
+import {emptyTiles} from './snapshotTiles';
 
 export function rectangles(selected:Set<Region>){
  let length=0;
@@ -22,7 +23,12 @@ export function appendRow(out:number[],x:number,y:number,a:Uint8Array,start:numb
  for(let p=start;p<start+w;){
   const v=a[p]!,left=p++;
   while(p<start+w&&a[p]===v)p++;
-  if(v)out.push(x+left-start,y,p-left,1,v);
+  if(!v)continue;
+  const n=out.length,l=x+left-start;
+  // Adjacent equal spans form one rectangle. This keeps a rectangular
+  // mask eligible for tile-level painting and preserves traversal order.
+  if(n&&out[n-5]===l&&out[n-3]===p-left&&out[n-1]===v&&y===out[n-4]!+out[n-2]!)out[n-2]!++;
+  else out.push(l,y,p-left,1,v);
  }
 }
 export function packMask({width,height,alpha}:MaskData){
@@ -91,14 +97,30 @@ export function coverage(index:LineIndex,choice:{selected:Set<Region>;partial:Ru
  if(!all&&(s.edge||s.antialias))a=edges(index,a,s,!!choice.shape,choice.selected);
  if(!selection&&(!s.condition||s.condition==='all'))return a;
  const rgb=colorChannels(s.matchColor??s.color),out:number[]=[],row=new Uint8Array(index.width);
- for(let i=0;i<a.length;i+=5){
-  const x=a[i]!,w=a[i+2]!;
-  for(let y=a[i+1]!;y<a[i+1]!+a[i+3]!;y++){
+ const blank=!selection&&target&&(s.condition==='transparent'||s.condition==='color')
+  ?emptyTiles(target,index.width,index.height):undefined;
+ const filter=(x:number,top:number,w:number,bottom:number,amount:number)=>{
+  for(let y=top;y<bottom;y++){
+   if(amount===255&&selection&&(!s.condition||s.condition==='all')){
+    appendRow(out,x,y,selection.alpha,y*index.width+x,w);
+    continue;
+   }
    for(let j=0;j<w;j++){
     const p=y*index.width+x+j;
-    row[j]=destinationEligible(target,p,s,rgb)?Math.round(a[i+4]!*(selection?.alpha[p]??255)/255):0;
+    row[j]=destinationEligible(target,p,s,rgb)?Math.round(amount*(selection?.alpha[p]??255)/255):0;
    }
    appendRow(out,x,y,row,0,w);
+  }
+ };
+ for(let i=0;i<a.length;i+=5){
+  const x=a[i]!,y=a[i+1]!,w=a[i+2]!,end=x+w,bottom=y+a[i+3]!,amount=a[i+4]!;
+  if(!blank){filter(x,y,w,bottom,amount);continue;}
+  // Empty destination tiles satisfy a transparency test everywhere
+  // and a colour match nowhere. A selection still needs per-pixel alpha.
+  for(let v=y;v<bottom;v+=128-v%128)for(let u=x;u<end;u+=128-u%128){
+   const size=Math.min(end-u,128-u%128),stop=Math.min(bottom,v+128-v%128);
+   if(!blank(u,v))filter(u,v,size,stop,amount);
+   else if(s.condition==='transparent'&&amount)out.push(u,v,size,stop-v,amount);
   }
  }
  return Uint32Array.from(out);

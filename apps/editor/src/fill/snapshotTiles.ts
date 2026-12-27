@@ -7,7 +7,7 @@ export function markRasterSnapshot(pixels:Uint8Array,width:number,height:number,
 }
 export function emptyTiles(pixels:Uint8Array|undefined,width:number,height:number){
  const grid=pixels&&occupancy.get(pixels);
- if(!grid||grid.width!==width||grid.height!==height)return;
+ if(!grid||grid.width!==width||grid.height!==height||grid.blocks.length!==Math.ceil(width/128)*Math.ceil(height/128))return;
  const columns=Math.ceil(width/128);
  return (x:number,y:number)=>!grid.blocks[(y>>>7)*columns+(x>>>7)];
 }

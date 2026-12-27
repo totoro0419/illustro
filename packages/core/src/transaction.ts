@@ -265,17 +265,54 @@ export class DocumentTransaction{
   setEditableArtwork(id:LayerId,artwork:EditableArtwork|null){
     return this.meta(id,{editable:validateEditableArtwork(artwork)});
   }
-  placeRasterLayers(entries:readonly {id:LayerId;pixels:SnapshotPixels;editable:EditableArtwork|null;mask:LayerMask|null}[]){
+  // A transferred block invalidates every view on its buffer. Check the
+  // whole batch before consuming the first one, including ordinary region
+  // inputs (which may freely share with one another, but must stay usable).
+  private checkLayoutPixels(entries:readonly {pixels:SnapshotPixels|RasterBlockTransfer}[]){
+    const {width,height}=this.rootValue,T=CANONICAL_TILE_SIZE;
+    const count=Math.ceil(width/T)*Math.ceil(height/T);
+    const transfer=new Set<ArrayBufferLike>(),borrowed=new Set<ArrayBufferLike>();
+    for(const {pixels} of entries){
+      if('blocks' in pixels){
+        if(pixels.width!==width||pixels.height!==height||!Array.isArray(pixels.blocks)||pixels.blocks.length!==count)
+          throw Error('変形した区画の数が作品と一致しません。');
+        for(const block of pixels.blocks){
+          if(block===null)continue;
+          if(!(block instanceof Uint8Array)||!(block.buffer instanceof ArrayBuffer)||block.byteLength!==T*T*4||
+            block.byteOffset||block.buffer.byteLength!==block.byteLength)throw Error('変形した区画の大きさが正しくありません。');
+          if(transfer.has(block.buffer)||borrowed.has(block.buffer))throw Error('duplicate transfer buffer');
+          transfer.add(block.buffer);
+        }
+      }else{
+        const data='pixels' in pixels?pixels.pixels:pixels;
+        if(!(data instanceof Uint8Array||data instanceof Uint8ClampedArray)||
+          ('pixels' in pixels?!validRegion(pixels,this.rootValue):pixels.length!==width*height*4))
+          throw Error('変形結果の画素データが作品と一致しません。');
+        if(transfer.has(data.buffer))throw Error('duplicate transfer buffer');
+        borrowed.add(data.buffer);
+      }
+    }
+  }
+  placeRasterLayers(entries:readonly {id:LayerId;pixels:SnapshotPixels|RasterBlockTransfer;editable:EditableArtwork|null;mask:LayerMask|null}[]){
     this.open();
     if(this.slotsValue.length||!entries.length)throw Error('整列するレイヤーを指定してください。');
-    for(const {id,pixels,editable,mask} of entries){
+    const seen=new Set<LayerId>();
+    const candidates=entries.map(({id,pixels,editable,mask})=>{
+      if(seen.has(id))throw Error('同じレイヤーが重複しています。');
+      seen.add(id);
       const layer=this.editableRaster(id);
-      if(layer.baseColor==='white'||layer.deformation||layer.lineRegions||layer.imageLink||this.rootValue.isLayerPositionLocked(id))
-        throw Error('このレイヤーは整列で移動できません。');
-      this.updatesValue.set(id,Object.freeze({...layer,surface:new RasterSurfaceManifest(layer.surface.descriptor)}));
-      this.seedRasterPixels(id,pixels,true);
-      this.meta(id,{editable:validateEditableArtwork(editable),vectorMask:validateLayerMask(mask)});
-    }
+      if(layer.baseColor==='white'||layer.deformation||layer.lineRegions||layer.imageLink||this.rootValue.isLayerPositionLocked(id)||
+        layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')throw Error('このレイヤーは整列で移動できません。');
+      return {id,layer,pixels,editable:validateEditableArtwork(editable),vectorMask:validateLayerMask(mask)};
+    });
+    this.checkLayoutPixels(candidates);
+    try{
+      for(const {id,layer,pixels,editable,vectorMask} of candidates){
+        this.updatesValue.set(id,Object.freeze({...layer,surface:new RasterSurfaceManifest(layer.surface.descriptor)}));
+        this.seedRasterPixels(id,pixels,true);
+        this.meta(id,{editable,vectorMask});
+      }
+    }catch(error){this.failed=true;throw error;}
   }
   replaceLayerRaster(id:LayerId,pixels:Uint8Array|Uint8ClampedArray|RasterBlockTransfer,source?:RevisionId,editable?:EditableArtwork|null,deformation?:LayerDeformation|null,recipe?:Readonly<Record<string,unknown>>){
     this.open();
@@ -480,11 +517,11 @@ export class DocumentTransaction{
    * revision. Ordinary replaceLayerDeformation deliberately stays
    * standalone; this explicit API validates every target before writing. */
   replaceLayerDeformationsBatch(entries:readonly Readonly<{
-    id:LayerId;pixels:SnapshotPixels;deformation?:LayerDeformation;content?:EditableArtwork
+    id:LayerId;pixels:SnapshotPixels|RasterBlockTransfer;deformation?:LayerDeformation;content?:EditableArtwork
   }>[]) {
     this.open();
     if(this.slotsValue.length||entries.length<2)throw Error('複数レイヤーをまとめて変形するには2枚以上指定してください。');
-    const seen=new Set<LayerId>(),expected=this.rootValue.width*this.rootValue.height*4;
+    const seen=new Set<LayerId>();
     const candidates=entries.map(entry=>{
       if(seen.has(entry.id))throw Error('同じレイヤーが重複しています。');
       seen.add(entry.id);
@@ -492,8 +529,7 @@ export class DocumentTransaction{
       if(layer.baseColor==='white'||layer.imageLink||layer.lineRegions||
         this.rootValue.isLayerPositionLocked(entry.id))
         throw Error('まとめて変形できないレイヤーが含まれています。');
-      if(('pixels' in entry.pixels?!validRegion(entry.pixels,this.rootValue):entry.pixels.length!==expected)||
-        layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')
+      if(layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')
         throw Error('変形結果の画素データが作品と一致しません。');
       if(entry.content){
         if(!layer.editable||layer.deformation||entry.deformation)throw Error('編集情報を保って変形できません。');
@@ -514,11 +550,14 @@ export class DocumentTransaction{
         throw Error('元画像を保った移動・回転・拡縮だけをまとめて再編集できます。');
       return {id:entry.id,layer,pixels:entry.pixels,deformation,content:null};
     });
-    for(const {id,layer,pixels,deformation,content} of candidates){
-      this.updatesValue.set(id,Object.freeze({...layer,surface:new RasterSurfaceManifest(layer.surface.descriptor)}));
-      this.seedRasterPixels(id,pixels,true,deformation?.sourceRevision);
-      if(content)this.meta(id,{editable:content});else this.meta(id,{deformation});
-    }
+    this.checkLayoutPixels(candidates);
+    try{
+      for(const {id,layer,pixels,deformation,content} of candidates){
+        this.updatesValue.set(id,Object.freeze({...layer,surface:new RasterSurfaceManifest(layer.surface.descriptor)}));
+        this.seedRasterPixels(id,pixels,true,deformation?.sourceRevision);
+        if(content)this.meta(id,{editable:content});else this.meta(id,{deformation});
+      }
+    }catch(error){this.failed=true;throw error;}
     return true;
   }
   replaceLayerDeformation(id:LayerId,pixels:Uint8Array|Uint8ClampedArray|RasterBlockTransfer,deformation:LayerDeformation|null){

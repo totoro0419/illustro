@@ -429,6 +429,24 @@ export class LivePaint{
     this.projected=this.head;
     this.afterDisplay?.();delete this.afterDisplay;
   }
+  // An independent queued contact can finish in the same WetRaster as
+  // the worker before its turn to commit. Accept only a whole, unmixed
+  // pass which never read (or missed) another page. A changed source,
+  // a separate layer or an interrupted replay always needs a fresh pass.
+  private adopt(line:Line,path:Path,changed:Set<Block>){
+    if(!line.finished||line.separate||line.stroke.reference!=='active'||line.paths.length!==1||path.blocks.size!==1)return false;
+    const {mode}=line.stroke.settings;
+    if(mode!=='oil'&&mode!=='water'&&mode!=='blur')return false;
+    const b=path.blocks.values().next().value!,p=b.preview;
+    if(!p?.single||p.path!==path||!p.sent||!p.ink.local()||b.exact||b.applied!==path.count||
+      b.marks.length!==path.count||p.last!==path.count||b.visible!==b.applied)return false;
+    const damage=this.coverage.get(keyOf(b.area));
+    if(!damage)return false;
+    this.retire(line,path,Infinity,[{area:b.area,pixels:p.ink.pixels(),damage}],changed);
+    this.dirty.delete(b);
+    path.pending=[];
+    return true;
+  }
   private async run(line:Line){
     const {signal,settings,reference}=line.stroke;
     this.check(signal);
@@ -438,6 +456,7 @@ export class LivePaint{
     const changed=new Set<Block>();
     if(merged&&[...this.lines][0]===line&&this.layer!==line.stroke.targetLayerId)line.separate=false;
     for(const path of line.paths){
+      if(this.adopt(line,path,changed))continue;
       // The source of a symmetry copy includes all earlier copies, but
       // remains immutable during the copy, even after worker page eviction.
       const prior=new Map<Block,Uint8ClampedArray>();

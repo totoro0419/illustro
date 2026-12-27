@@ -400,12 +400,19 @@ export class CoreDocument{
   /** Lossless sparse renderer tiles for a materialized baseline.
    * Splits 256px Core blocks into 128px display-worker tiles without ever
    * allocating the full canvas-sized RGBA image. */
-  readBaseRasterTiles(layerId:LayerId,revisionId:RevisionId=this.head,mode:boolean|'replay'=false,onlyKeys?:ReadonlySet<string>){
+  readBaseRasterTiles(layerId:LayerId,revisionId:RevisionId=this.head,mode:boolean|'replay'=false,
+    onlyKeys?:ReadonlySet<string>,packedReplay=false){
     const root=this.revision(revisionId).root,layer=root.getLayer(layerId);
     if(layer.baseColor==='white')throw new Error('White background needs the ordinary geometry seed');
     if(layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')throw new Error('unsupported encoding');
     const size=128,canonical=CANONICAL_TILE_SIZE,out:Array<{key:string;pixels:Uint8Array}>=[];
     if(canonical%size!==0)throw new Error('unsupported sparse seed tile size');
+    // A dense GL seed is a disposable decoded copy. Pack only the replay
+    // use case. Partial readers and ordinary snapshots own each tile.
+    const length=size*size*4,area=Math.ceil(root.width/size)*Math.ceil(root.height/size);
+    const capacity=Math.min(area,layer.surface.tiles.size*4);
+    const storage=packedReplay&&mode==='replay'&&!onlyKeys&&capacity>128&&capacity*2>=area&&area<=1024
+      ?new ArrayBuffer(capacity*length):undefined;
     for(const [key,value] of layer.surface.tiles.entries()){
       if(!value.baseBlockId)continue;
       const [tileX,tileY]=parseTileKey(key),left=tileX*canonical,top=tileY*canonical;
@@ -421,9 +428,12 @@ export class CoreDocument{
         for(let dx=0;dx<canonical&&left+dx<root.width;dx+=size){
           const outputKey=((left+dx)/size)+','+((top+dy)/size);
           if(onlyKeys&&!onlyKeys.has(outputKey))continue;
-          const pixels=new Uint8Array(size*size*4),width=Math.min(size,root.width-left-dx),height=Math.min(size,root.height-top-dy);
+          const pixels=storage?new Uint8Array(storage,out.length*length,length):new Uint8Array(length);
+          const width=Math.min(size,root.width-left-dx),height=Math.min(size,root.height-top-dy);
           this.storeValue.copyRGBA(value.baseBlockId,pixels,0,size,dy*canonical+dx,width,height);
-          const words=new Uint32Array(pixels.buffer);
+          // Empty tiles can reuse the same zero-filled slot, including
+          // its right/bottom padding. Hidden RGB still occupies a slot.
+          const words=new Uint32Array(pixels.buffer,pixels.byteOffset,size*size);
           let k=0;
           while(k<words.length&&!words[k])k++;
           if(k<words.length)out.push({key:outputKey,pixels});

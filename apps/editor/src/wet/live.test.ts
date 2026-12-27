@@ -160,6 +160,51 @@ it('preserves independent queued previews and replaces their exact tiles in orde
   }finally{preview.mockRestore();}
 });
 
+it('commits only complete local queued contacts directly, including wet edges and partial masks',async()=>{
+  const worker=vi.spyOn(WetEngine.prototype,'process');
+  const clock=vi.spyOn(performance,'now').mockReturnValue(0);
+  try{
+    for(const [preset,x] of [[1,350],[14,350],[24,350],[24,298]] as const){
+      const {doc,id,live,bytes}=scene(),{width,height}=doc.root;
+      const area={x:0,y:0,width,height};
+      const seed=Uint8Array.from({length:width*height*4},(_,i)=>(i*17+(i>>6))&255);
+      const setup=doc.begin('underpainting');
+      setup.replaceLayerRaster(id,seed.slice());setup.commit();
+      const session=new LivePaint(live.drawing,doc,id,(layer,_,delta)=>{
+        const tx=doc.begin('paint');
+        tx.patchLayerRasterTiles(layer,delta.blocks,delta.next);tx.commit();
+        return {target:layer,shown(){}};
+      });
+      const mask={width,height,alpha:Uint8Array.from({length:width*height},(_,i)=>i%7?173:0)};
+      const first=[{x:243,y:128,pressure:1}],second=[{x,y:128,pressure:1},{x:x+21,y:137,pressure:.8}];
+      const initial={...wetPresets[13]!.settings,size:20,color:[17,154,75]};
+      const settings={...wetPresets[preset-1]!.settings,size:64,color:[171,90,46]};
+      function stroke(s:WetStroke['settings'],points:typeof first){
+        const pen=session.begin({settings:s,points:[],signal:new AbortController().signal,documentId:doc.root.documentId,
+          targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',separate:false,
+          source:null,sourceLayerId:id,offset:{x:0,y:0}},mask,false);
+        pen.append(points);return pen.finish();
+      }
+      worker.mockClear();
+      await Promise.all([stroke(initial,first),stroke(settings,second)]);
+      const offloaded=worker.mock.calls.filter(([m])=>m.kind==='stroke'&&m.setup?.settings.size===64);
+      // At x=298 the footprint fits the second page but the blur halo
+      // reaches into the previous one, whose contents just changed.
+      expect(offloaded.length).toBe(x===298?1:0);
+      const render=(pixels:Uint8ClampedArray,s:WetStroke['settings'],points:typeof first)=>
+        paintWet({destination:{area,pixels},settings:s,points,selection:mask.alpha,reference:null,
+          alphaLocked:false,offset:{x:0,y:0}}).pixels;
+      const before=render(new Uint8ClampedArray(seed),initial,first);
+      const expected=render(before,settings,second);
+      expect(bytes().findIndex((v,i)=>v!==expected[i])).toBe(-1);
+      doc.undo();
+      expect(bytes().findIndex((v,i)=>v!==before[i])).toBe(-1);
+      doc.redo();
+      expect(bytes().findIndex((v,i)=>v!==expected[i])).toBe(-1);
+    }
+  }finally{clock.mockRestore();worker.mockRestore();}
+});
+
 it('drains an earlier large stroke if the last input was cancelled',async()=>{
   const a=scene();
   await Promise.all([a.line(65,210,160),a.line(202,10,12,true)]);
