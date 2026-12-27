@@ -1,14 +1,8 @@
 // WebAssembly backend for broad WetRaster stamps. See rebuild.mjs.
 // No imports, fast-math or reduced precision. Each call borrows at most
 // 704 KiB for a halo ring shared by all brushes. The caller owns all persistent pixels.
-typedef unsigned char byte;
-typedef unsigned int uint;
-typedef int ints __attribute__((vector_size(16)));
-typedef double color __attribute__((vector_size(32)));
+#include "rows.h"
 
-// 256 rows cover the entire diameter, the entering row and the leaving
-// row at the maximum supported radius. Use the low 8 bits as the slot.
-enum {WIDTH=512, ROWS=256};
 uint source[WIDTH*ROWS];
 byte present[WIDTH*ROWS];
 color row[WIDTH];
@@ -75,37 +69,15 @@ void blur(int y,int width,int r,int clipped){
   }
 }
 
-#include <wasm_simd128.h>
-typedef double pair __attribute__((vector_size(16)));
-// Textured, flat oil brushes. Each lane follows one pixel through the
-// same arithmetic as WetRaster.oilRow, including its half-byte guards.
-// Colour and paper stay in f64. Only coordinates and RGBA are integers.
 uint paint[WIDTH];
 double paper[WIDTH],strand[201],carried[48*4];
-static struct {
-  int count;
-  double cx,cy,tx,ty,ir,iu,spread,groove,strength,grain,pigment,absorb,thickness,red,green,blue;
-} tip;
+Tip tip;
 void configure(int count,double cx,double cy,double tx,double ty,double ir,double iu,double spread,double groove,
     double strength,double grain,double pigment,double absorb,double thickness,double red,double green,double blue){
-  tip=(typeof(tip)){count,cx,cy,tx,ty,ir,iu,spread,groove,strength,grain,pigment,absorb,thickness,red,green,blue};
-}
-static inline pair mask(pair value,v128_t condition){
-  return (pair)wasm_v128_and((v128_t)value,condition);
-}
-static inline pair component(ints old,int shift){
-  return (pair)wasm_f64x2_convert_low_i32x4((v128_t)((old>>shift)&255));
-}
-static inline ints rounded(pair values){
-  const pair plus=mask(values+.5,(v128_t)(values>=.5));
-  return (ints)wasm_i32x4_trunc_sat_f64x2_zero(wasm_f64x2_pmin((v128_t)plus,wasm_f64x2_splat(255)));
+  tip=(Tip){count,cx,cy,tx,ty,ir,iu,spread,groove,strength,grain,pigment,absorb,thickness,red,green,blue};
 }
 static inline pair sample(int a,int b){
   return (pair){carried[a],carried[b]};
-}
-static inline pair bristles(pair index){
-  const ints k=(ints)wasm_i32x4_trunc_sat_f64x2_zero(wasm_f64x2_floor((v128_t)index));
-  return (pair){strand[100+k[0]],strand[100+k[1]]};
 }
 int draw(int start,int y,int n){
   const double py=y+.5-tip.cy;
@@ -139,12 +111,7 @@ int draw(int start,int y,int n){
     const pair alpha=sample(a+3,b+3)*(1.0-dye)+dye;
     const ints old=(ints)wasm_v128_load64_zero(&paint[i]);
     const pair base=component(old,24)/255.0*(1.0-amount*alpha);
-    const pair next=base+alpha*amount;
-    const pair ratio=mask(1.0/next,(v128_t)((next*255.0)>=.5));
-    const ints oa=rounded(next*255.0),or=rounded((component(old,0)*base+red*amount)*ratio);
-    const ints og=rounded((component(old,8)*base+green*amount)*ratio);
-    const ints ob=rounded((component(old,16)*base+blue*amount)*ratio);
-    const ints word=or|(og<<8)|(ob<<16)|(ints)wasm_i32x4_shl((v128_t)oa,24);
+    const ints word=mix(old,base,red,green,blue,alpha,amount);
     const v128_t active=wasm_v128_and(inside,(v128_t)(weight>0.0));
     uint changed=wasm_i32x4_bitmask((v128_t)(old!=word))&wasm_i64x2_bitmask(active);
     // The staging row has even capacity. Ignore the spare lane on

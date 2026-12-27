@@ -45,18 +45,19 @@ it('matches the packed oil scanline on unaligned output with a feathered mask an
   expect(out.findIndex((v,i)=>v!==expected[i])).toBe(-1);
 });
 
-it('matches scalar oil colour and damage on odd rows, rotated tips and a partial last page',async()=>{
+it('matches scalar oil, water and blur colour and damage on odd rows, rotated tips and a partial last page',async()=>{
   await prepareBroad();
   const area={x:256,y:512,width:255,height:157},n=area.width*area.height;
   const source=Uint8ClampedArray.from({length:n*4},(_,i)=>(i*37+(i>>5))&255);
-  for(const id of [13,14]){
+  for(const id of [1,4,9,13,14,24,25]){
     const s={...wetPresets[id-1]!.settings,size:256,color:[255,0,98]};
-    const out=id===13?source.slice():new Uint8ClampedArray(n*4);
+    const separate=id===4||id===14;
+    const out=separate?new Uint8ClampedArray(n*4):source.slice();
     const unaligned=new Uint8ClampedArray(n*4+1).subarray(1);
     unaligned.set(out);
     // The unaligned view cannot use the packed SIMD path.
-    const scalar=WetRaster.preview(s,false,area,unaligned,source,null,id===14);
-    const packed=WetRaster.preview(s,false,area,out,source,null,id===14);
+    const scalar=WetRaster.preview(s,false,area,unaligned,source,null,separate);
+    const packed=WetRaster.preview(s,false,area,out,source,null,separate);
     const points=[{x:383.5,y:590.5,pressure:1},{x:510.7,y:637,pressure:.48},{x:386,y:568.3,pressure:.9}];
     for(const batch of new WetPath(s).batches(points,true))for(const dab of batch.dabs){
       scalar.stamp(dab);packed.stamp(dab);
@@ -64,6 +65,37 @@ it('matches scalar oil colour and damage on odd rows, rotated tips and a partial
       const expected=scalar.pixels();
       expect(packed.pixels().findIndex((v,i)=>v!==expected[i])).toBe(-1);
     }
+  }
+});
+
+it('keeps raw water and its wet edge separate when switching between wide and narrow contacts',async()=>{
+  await prepareBroad();
+  const area={x:256,y:0,width:127,height:123},n=area.width*area.height;
+  const pixels=new Uint8ClampedArray(n*4);
+  const settings={...wetPresets[0]!.settings,size:192,color:[40,11,144]};
+  // The fully opaque selection exercises the scalar path with the same coverage.
+  const runs=[null,new Uint8Array(n).fill(255)].map(selection=>({
+    raster:new WetRaster(settings,false,area,256),
+    input:{destination:{area,pixels},reference:null,selection}
+  }));
+  for(const {raster,input} of runs)raster.add({key:0,input});
+  for(const [x,pressure,pigment] of [[300,1,0],[355,.82,.5],[313,.01,.6],[320,.97,0],[305,1,.73]] as const){
+    const dab=[...new WetPath(settings).batches([{x,y:76,pressure}],true)][0]!.dabs[0]!;
+    const [wide,scalar]=runs.map(({raster,input})=>{
+      raster.stamp({...dab,pigment});
+      const patches=raster.patches(),resume=raster.release(0);
+      raster.add({key:0,input,...(resume?{resume}:{})});
+      return {patches,resume};
+    });
+    expect(wide!.patches.map(p=>p.area)).toEqual(scalar!.patches.map(p=>p.area));
+    for(const [i,p] of wide!.patches.entries())expect(p.pixels.findIndex((v,j)=>v!==scalar!.patches[i]!.pixels[j])).toBe(-1);
+    expect(wide!.resume?.area).toEqual(scalar!.resume?.area);
+    if(wide!.resume){
+      const expected=scalar!.resume!;
+      expect(wide!.resume.pixels.findIndex((v,i)=>v!==expected.pixels[i])).toBe(-1);
+      expect(wide!.resume.pool!.findIndex((v,i)=>v!==expected.pool![i])).toBe(-1);
+    }
+    expect(!!wide!.resume?.pool).toBe(x!==300);
   }
 });
 

@@ -658,9 +658,14 @@ export class WetRaster {
     }
     // Keep small tips, non-standard sizes and alpha locks on the scalar
     // path. The SIMD kernel borrows bounded row buffers only for this dab.
-    const paired=isOil&&squared&&r>=20&&size>0&&size<=256&&fibres>0&&fibres<=1&&grain&&
+    const supported=isOil?squared&&r>=20&&fibres>0&&!!grain:
+      r>=28&&(isBlur||mode==='water'&&!!grain&&c.flow>=0);
+    const paired=supported&&size>0&&size<=256&&fibres>=0&&fibres<=1&&
       this.settings.strength>0&&!this.lock&&littleEndian?broad:undefined;
-    if(paired)paired.beginOil(load.carried,hairNoise,dab,c,this.settings,this.pigment);
+    if(paired){
+      paired.beginTip(load.carried,hairNoise,dab,c,this.settings,this.pigment);
+      if(!isOil)paired.beginWash(squared,!isBlur,c);
+    }
     // In-place drag must visit the destination before its donor. This is
     // equivalent to reading the previous dab, without copying the document.
     const sy=isSmudge&&dragY<0?-1:1;
@@ -701,8 +706,13 @@ export class WetRaster {
           }else if(this.oilRow(page,words,paper,dab,start,end,index,y))this.dirty.add(key);
           start=end;continue;
         }
-        if(this.blendRow(page,words,paper,dab,start,end,index,y,sx,row,rowBase))
-          this.dirty.add(key);
+        if(paired&&words&&!page.selection&&end-start<=512&&(isBlur||paper&&(start&511)+end-start<=512)){
+          const changed=paired.wash(start,end,index,y,words,paper,row,rowBase+start*4,page,c.rim);
+          if(changed>=0){
+            expand(page,start+(changed&65535),y);expand(page,start+(changed>>>16),y);
+            this.dirty.add(key);
+          }
+        }else if(this.blendRow(page,words,paper,dab,start,end,index,y,sx,row,rowBase))this.dirty.add(key);
         start=end;
       }
     }
