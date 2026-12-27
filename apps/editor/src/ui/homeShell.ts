@@ -1,3 +1,4 @@
+import {tipPlayer,videoTips} from './homeVideos';
 import {drawShape,sizeRows} from './homeSizes';
 import {homeStart,newestOthers,recentStrip,standardSizes} from './homeStart';
 import {installLanguageSettings,uiLocale} from './language';
@@ -45,6 +46,7 @@ export type HomeShell = Readonly<{
 }>;
 
 export const HOME_TRIVIA = [
+  ...videoTips,
   {id:'canvas',kicker:'キャンバスの表示',title:'キャンバスを回す',summary:'拡大・回転しても、作品そのものの大きさや向きは変わりません。',details:'キャンバスの表示は作品のデータとは別に管理されています。描きやすい位置へ動かしたり、回転したり、100%表示で線を確認できます。',steps:['2本指の操作で表示を動かす・拡大する','角度の数値入力や回転のリセットを使う','100%表示で作品の細部を確認する'],art:'canvas'},
   {id:'taper',kicker:'ブラシ',title:'線の入りと抜きを整える',summary:'強制入り抜きは、線を描き終えてから始まりと終わりの形を整えます。',details:'強制入り抜きを有効にしたブラシでは、描いた軌跡とブラシサイズを使って、線の始点と終点の形を調整します。',steps:['描画画面のブラシ設定を開く','強制入り抜きの切替を確認する','短い線と長い線を試してみる'],art:'brush'},
   {id:'layers',kicker:'レイヤー',title:'線画と色を分ける',summary:'レイヤーを分けると、ほかの部分に触れずに描き進められます。',details:'レイヤーを追加してから選択すると、次のストロークは選択中のレイヤーへ入ります。',steps:['レイヤーの一覧を開く','ラスターレイヤーを追加する','描くレイヤーを選び直す'],art:'layers'},
@@ -130,12 +132,14 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     if(cached?.revision===work.revisionId)return cached.url;
     void fetchVisiblePreview(work);return undefined;
   });
+  const playTip=tipPlayer(el('ihFeatureVisual'),root.querySelector<HTMLElement>('.ih-detail-copy')!);
   const refreshResume=()=>{
     if(screen!=='home')return;
     const last=lastWorkId?workIndex.get(lastWorkId):undefined;
     const candidate=recovery.find(r=>!last||(r.documentId===last.documentId&&r.writerEpochId!==last.writerEpochId&&r.updatedAt>last.updatedAt));
     el('ihContinue').hidden=!last&&!candidate;
     root.querySelector<HTMLElement>('.ih-onboarding')!.hidden=!!last||!!candidate;
+    playTip(screen,HOME_TRIVIA[featureIndex]!);
     renderRecent(others);
     el('ihResumeLabel').textContent=candidate?'復元内容を確認':'続きを描く';
     el('ihResumeName').textContent=candidate?.title||last?.name||'前回の作業';
@@ -223,6 +227,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el('ihNavHelp').setAttribute('aria-current',next==='feature'?'page':'false');
     el('ihNavHome').setAttribute('aria-current',homeNav?'page':'false');el('ihNavWorks').setAttribute('aria-current',worksNav?'page':'false');
     if(next==='home')refreshResume();
+    else playTip(next,HOME_TRIVIA[featureIndex]!);
     if(next==='works'){
       void loadWorks();
       if(dirty||!complete)renderWorks();else {root.scrollTop=worksScroll;worksScroll=0;}
@@ -258,6 +263,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el('ihFeatureCounter').textContent=(featureIndex+1)+' / '+HOME_TRIVIA.length;
     el('ihFeatureTitle').textContent=card.title;el('ihFeatureSummary').textContent=card.summary;
     el('ihFeatureVisual').setAttribute('data-art',card.art);
+    playTip(screen,card);
   };
   const showFeature=()=>{const card=HOME_TRIVIA[featureIndex]!;
     el('ihTips').replaceChildren(...HOME_TRIVIA.map((tip,i)=>{
@@ -266,6 +272,8 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       b.onclick=()=>{chooseTrivia(i);history.replaceState(history.state,'','#feature/'+tip.id);showFeature();};
       return b;
     }));
+    const active=el('ihTips').querySelector<HTMLElement>('[aria-current=page]');
+    if(active)el('ihTips').scrollLeft=active.offsetLeft;
     el('ihDetailTitle').textContent=card.title;el('ihDetailSummary').textContent=card.summary;el('ihDetailCategory').textContent=card.kicker;
     el('ihDetailDescription').textContent=card.details;const steps=el<HTMLOListElement>('ihDetailSteps');steps.replaceChildren(...card.steps.map(step=>{const li=document.createElement('li');li.textContent=step;return li;}));navigate('feature');
   };
@@ -1015,7 +1023,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   chooseTrivia(0);setRecoveryCandidates([]);
   // The old milestone QA pages do not install this shell; normal startup is Home.
   const initial=location.hash.replace(/^#/,'');
-  navigate(initial==='works'||initial==='settings'||initial==='recovery'?initial:'home',location.hash!==('#'+(initial==='works'||initial==='settings'||initial==='recovery'?initial:'home')));
+  const initialTip=HOME_TRIVIA.findIndex(tip=>initial==='feature/'+tip.id);
+  if(initialTip>=0){chooseTrivia(initialTip);showFeature();}
+  else navigate(initial==='works'||initial==='settings'||initial==='recovery'?initial:'home',location.hash!==('#'+(initial==='works'||initial==='settings'||initial==='recovery'?initial:'home')));
   installLanguageSettings(el('ihLanguageSettings'),()=>{dirty=true;if(screen==='works')renderWorks();});
   const previewEditor=()=>{
     root.hidden=true;
