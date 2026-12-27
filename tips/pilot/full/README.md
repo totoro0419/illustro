@@ -2,20 +2,25 @@
 
 全154件を対象にした新方式。アプリ側は design/adaptive-workspace の apps/editor/src/ui/tips が実演の正本。制作側はこのディレクトリの経路 JSON と変換スクリプトを使う。元の動画書き出し手順は下に残す。公開には movie.py と verify.py を使わない。
 
+## 2026-12-27　キャンバスと説明の分離
+
+0985dab の画面に合わせ、塗り方・塗りの設定、直接選べる選択方法、フィルターと階調配色の経路を更新した。操作前の絵はアプリの各モジュールの artwork に定義する。ポインター、比較図、ツール名は作品の外に置く。作品として文字を扱う例は 098 と 100。レンズぼかしは bakePilot.py の sea で効果をかける前の海を用意する。
+
 ## 再生成の単位
 
 - 常時表示の道具と上部バーは実行時に本体の位置と図柄を参照する。スマホの道具一覧も本体の順番と CSS グリッドを共有する。位置の変更だけなら再撮影は不要。
-- メニュー内の配置・手順・表記が変わったときは必要な経路だけ収録し直す。未保存のユーザーデータを含まない使い捨ての studio を使う。操作経路は early / mid / fx / late の各 JSON。試作6件は controls.py で既存の手順を参照する。縦スマホは 390×830、横スマホは 820×390、通常は 1400×930。画面内の対象から小さな部品だけを取り出し、全画面の画像やクリック位置を配信しない。
+- メニュー内の配置・手順・表記が変わったときは必要な経路だけ収録し直す。未保存のユーザーデータを含まない使い捨ての studio を使う。操作経路は early / mid / fx / late の各 JSON。paths.py で試作6件の入口と現在の操作順をまとめる。縦スマホは 390×830、横スマホは 820×390、通常は 1400×930。画面内の対象から小さな部品だけを取り出し、全画面の画像やクリック位置を配信しない。
 - 親 README の手順で studio を用意し、同じ階層にアプリの作業コピー app を置く。下記は tips/pilot での全件再生成例。Node に @napi-rs/canvas、Python に Playwright、ほかに esbuild・FFmpeg・ImageMagick 7 が必要。CHROMIUM はブラウザー実行ファイル。古い art/full と art/landscape がある場合は退避してから実行する。途中で止まったときは記録がある経路を再利用する。
 
 ```sh
 mkdir -p art/full
-python full/capture.py early mid fx late
-python full/landscape.py
-EXTRA=1 python full/controls.py
-python full/index.py > ../../../app/apps/editor/src/ui/tipIndex.json
+python full/refresh.py wide
+python full/refresh.py phone
+python full/refresh.py side
+python full/controls.py
 ```
 
+- refresh.py は有効な記録を再利用する。特定の操作を更新する場合は対応する撮影キャッシュを退避し、例えば python full/refresh.py phone 6 7 8 のように実行する。撮影ビルドを別の場所に用意した場合は STUDIO_DIST で指定できる。アプリの tipIndex.json の手順には後から加えた編集があるため、旧 index.py の出力で上書きしない。
 - controls.py は対象の存在・有効状態・重なりを点検する。packControls.cjs は各入力画像の実寸と CSS 上の寸法から切り出し倍率を求め、アプリ側の wide.json、phone.json、side.json、plates/controls を生成する。再実行時は必要に応じて以前の余剰シートを除く。手順変更時はアプリ側の homeTips.ts と検索用テキストも見直す。
 - 画像効果・合成の結果が変わった場合だけ、下のコマンドで見本を更新する。途中の連続変化は見本間の補間を含む。図解は実際の処理時間や任意の絵での画素を再現するものではない。
 
@@ -26,7 +31,7 @@ python full/bakeFx.py
 python full/bakePilot.py
 ```
 
-確認はアプリの scripts/adaptive-workspace/tips.py にビルドを配信する URL と --all --offline を渡す。検証用のフックや撮影用アプリは配布しない。
+確認はアプリの scripts/adaptive-workspace/tips.py にビルドを配信する URL と --all --offline --artwork を渡す。検証用のフックや撮影用アプリは配布しない。
 
 ---
 

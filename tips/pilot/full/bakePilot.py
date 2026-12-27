@@ -1,4 +1,4 @@
-"""Build the four seascapes and five effect examples from the pilot drawings.
+"""Build the five seascapes and five effect examples from the pilot drawings.
 
 From tips/pilot, build art/full/engine.js as in full/README.md and run
   APP=/path/to/app CHROMIUM=/path/to/chromium python full/bakePilot.py
@@ -21,6 +21,7 @@ examples = {
     'edge-first': 'fx(true)',
     'half': 'partial(100,true)',
     'soft': 'partial(30,false)',
+    'sea': 'sea',
     'flowers': 'lens(84)',
     'boat': 'lens(60)',
     'beacon': 'lens(18)',
