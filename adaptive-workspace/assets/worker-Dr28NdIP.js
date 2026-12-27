@@ -136,7 +136,7 @@ void main()`),R.replace(`d=texelFetch(layer,q,0)`,`d=texelFetch(layer,ivec2(q.x,
  if(kind<1.5){return p.v[7].z;}
  return textureLoad(archiveImage,q,0).a*p.v[7].z;
 }`+`
-@fragment fn fragment(`).replaceAll(`preview(i,vec2i(v.position.xy))`,`preview(i,q)`).replaceAll(`preview(i+1,vec2i(v.position.xy))`,`preview(i+1,q)`);let z=e=>`#version 300 es
+@fragment fn fragment(`).replaceAll(`preview(i,vec2i(v.position.xy))`,`preview(i,q)`).replaceAll(`preview(i+1,vec2i(v.position.xy))`,`preview(i+1,q)`),new Uint8Array(Uint32Array.of(1).buffer)[0];let z=e=>`#version 300 es
 precision highp float;
 uniform sampler2D source;uniform vec4 viewScreen,viewDocument,viewMotion,viewOptions;
 in vec2 documentPosition;out vec4 outColor;
