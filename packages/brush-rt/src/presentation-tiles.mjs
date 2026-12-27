@@ -157,10 +157,43 @@ export function opaquePatch(tiles,width,height){
  return {runs:Uint32Array.from(runs),rgb:[...rgba.subarray(0,3)],details};
 }
 
+
+// Full-colour transitions retain only flat descriptors plus the detail
+// groups (at most eight) on each side. A complete tile lattice matters:
+// the same tile count alone cannot prove that an untouched gap is covered.
+export function fullReplacement(keys,width,height,overlay){
+ if(!overlay?.details||overlay.details.length>8||width>4096||height>4096||
+    keys.size<=128||keys.size!==Math.ceil(width/TILE)*Math.ceil(height/TILE))return;
+ for(let v=0;v*TILE<height;v++)for(let u=0;u*TILE<width;u++){
+  if(!keys.has(u+','+v))return;
+ }
+ // opaquePatch has verified every colour, including the exceptions. A
+ // single clear followed by the exact detail tiles is order independent.
+ return {...overlay,full:true,runs:Uint32Array.of(0,0,width,height,255)};
+}
+
+// Reversibility belongs to an acknowledged revision pair, not to a
+// colour. In particular, two different fills may have the same RGB.
+export function flatTransition(current,previous,sequence,epoch){
+ if(!current||!previous||previous.sequence!==sequence||previous.epoch!==epoch||
+    current.from!==previous.to||current.surface!==previous.surface||
+    current.stack!==previous.stack||current.styles!==previous.styles)return;
+ if(previous.from===current.to&&previous.displaySequence===sequence&&previous.displayEpoch===epoch){
+  current.displaySequence=sequence;current.displayEpoch=epoch;
+ }
+ return current;
+}
+
 // A proven opaque top-layer edit replaces the same document pixels on
 // both GPUs. Rectangles are in document coordinates, with integer edges.
-export function stampOpaque(b,{runs,rgb},keys){
+export function stampOpaque(b,{runs,rgb,full},keys){
  const g=b.gl;
+ if(full){
+  g.bindFramebuffer(g.FRAMEBUFFER,b.liveTarget.f);g.disable(g.SCISSOR_TEST);
+  g.clearColor(rgb[0]/255,rgb[1]/255,rgb[2]/255,1);
+  g.clear(g.COLOR_BUFFER_BIT);g.clearColor(0,0,0,0);
+  b.presentationPyramid.invalidate(keys);return;
+ }
  // Avoid cold compilation of two separate instancing shaders for the
  // common small fills. Larger and irregular boundaries stay instanced.
  if(runs.length<=1280){

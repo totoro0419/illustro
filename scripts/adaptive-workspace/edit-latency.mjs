@@ -156,6 +156,8 @@ try{
  if(timed)await p.evaluate(()=>{window.reactions.length=0;});
  const paint=await batch(timed?4:2,colors);
  if(timed)console.log('color history',JSON.stringify(summarize(await p.evaluate(()=>window.reactions))));
+ const publication=await p.evaluate(()=>window.__illustroPerformance.probe().renderer.performanceSummary().publication);
+ if(publication)console.log('colour transfers',JSON.stringify({swaps:publication.flatSwaps??0,proofs:publication.opaquePatches??0,uploads:publication.gpuCaptures}));
  const measures=await p.evaluate(()=>performance.getEntriesByType('measure').map(e=>[e.name,Math.round(e.duration)]).slice(-14));
  console.log(JSON.stringify({fill,repeat,paint,measures,errors}));assert.deepEqual(errors,[]);
 }finally{await browser.close();}

@@ -1,3 +1,4 @@
+import {readHistoryImages} from '../dist/rt/history-io.mjs';
 // Immutable swatches share storage, never identity or a writable target.
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
@@ -53,4 +54,15 @@ test('share partial edge tiles only after proving both the colour and every padd
  assert.notEqual(one.f,other.f);
  b.release(one);b.release(two);b.release(other);
  assert.equal(b.solidSlots.size,0);
+});
+
+test('history and readback receive private bytes and need no GPU fence for padded swatches',async()=>{
+ const {b}=device();
+ const tile={x:2944,y:2944},pixels=new Uint8Array(128*128*4);
+ for(let j=0;j<56;j++)for(let i=0;i<56;i++)pixels.set([5,27,14,0],j*512+4*i);
+ const one=solidSlot(b,tile,pixels),two=solidSlot(b,tile,pixels);
+ const [a,c]=await readHistoryImages(b,[one,two]);
+ assert.deepEqual(a,pixels);a.fill(0);assert.deepEqual(c,pixels);
+ await assert.rejects(()=>readHistoryImages(b,[two],()=>true),/stale/);
+ b.release(one);b.release(two);
 });

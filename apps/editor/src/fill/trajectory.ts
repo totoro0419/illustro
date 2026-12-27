@@ -1,3 +1,4 @@
+import type {Delta,TileReader} from './paintRuns';
 import {moveSelectedCenters} from './moveCenters';
 import type {CoreDocument,FillInk,LayerNode,RevisionId} from '@illustro/core';
 import {validateRecord,type StrokeRecord} from '@illustro/brush-rt';
@@ -16,8 +17,26 @@ const view=(a:Bytes)=>new Uint8Array(a.buffer,a.byteOffset,a.byteLength);
 const recent=new WeakMap<LayerNode,WeakRef<Uint8Array>>();
 // The committed fill changes only the display under the separated ink.
 // Reuse that exact image on the next colour, without extending its lifetime.
-export function retainInk(layer:LayerNode,ink:Uint8Array){
+const painted=new WeakMap<LayerNode,WeakRef<Delta>>();
+export function retainInk(layer:LayerNode,ink:Uint8Array,delta?:Delta){
  recent.set(layer,new WeakRef(ink));
+ if(delta)painted.set(layer,new WeakRef(delta));
+}
+// A retained Delta belongs to this exact immutable Core layer. Its next
+// tiles include the unchanged siblings of every affected storage block.
+// The ordinary reader remains authoritative for all other positions.
+export function retainedTiles(layer:LayerNode,read:TileReader):TileReader{
+ const hit=painted.get(layer)?.deref();
+ if(!hit)return read;
+ const byKey=new Map(hit.next.map(t=>[t.key,t] as const));
+ return (u,v)=>{
+  const t=byKey.get(u+','+v);
+  if(!t||t.pixels.byteLength!==128*128*4||t.pixels.byteOffset%4)return read(u,v);
+  // Only return whole-buffer views. The caller may wrap the buffer
+  // directly as the immutable "previous" data for the next edit.
+  return t.solid??(t.pixels.buffer.byteLength===t.pixels.byteLength
+   ?new Uint32Array(t.pixels.buffer):read(u,v));
+ };
 }
 export function retainedInk(layer:LayerNode,width:number,height:number){
  const hit=recent.get(layer)?.deref();

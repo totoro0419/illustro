@@ -11,6 +11,27 @@ export async function readHistoryImages(b,images,abandoned=null){
  if(images.length>8)throw Error('History transfer exceeds 512 KiB');
  if(!images.length)return [];
  if(abandoned?.())throw Error('Projection checkpoint capture is stale');
+ if(b.gl&&images.some(image=>image.solidOwner)){
+  if(b.lost)throw Error('History GPU context lost');
+  // Immutable swatches already have exact CPU data, including the
+  // right and bottom padding. Do not fence on them or return a shared
+  // buffer: each archive or readback may transfer its own bytes.
+  const missing=[],indices=[],result=new Array(images.length);
+  for(let i=0;i<images.length;i++){
+   const owner=images[i].solidOwner;
+   if(!owner){indices.push(i);missing.push(images[i]);continue;}
+   const {word,width,height}=owner;
+   const words=new Uint32Array(TILE*TILE);
+   if(width===TILE)words.fill(word,0,TILE*height);
+   else for(let j=0;j<height;j++)words.fill(word,j*TILE,j*TILE+width);
+   result[i]=new Uint8Array(words.buffer);
+  }
+  if(missing.length){
+   const pixels=await readHistoryImages(b,missing,abandoned);
+   for(let i=0;i<missing.length;i++)result[indices[i]]=pixels[i];
+  }
+  return result;
+ }
  const result=images.map(()=>new Uint8Array(HISTORY_BYTES));
  if(b.gl){
   const g=b.gl,pbo=g.createBuffer();let fence;

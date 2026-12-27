@@ -98,6 +98,16 @@ export function releaseLiveFillPreview(id:string){
 export function runFill(job:FillJob,signal?:AbortSignal):Promise<Response>{
   return new Promise<Response>((resolve,reject)=>{
     if(signal?.aborted){reject(new DOMException('塗りつぶしを中断しました。','AbortError'));return;}
+    // Only internal boundary captures register an empty set. An
+    // unrestricted in-bounds seed then reaches exactly the whole paper.
+    if(!active&&!queue.length&&job.type==='fill'&&job.sparse&&!job.graph&&!job.diagnostics&&
+      !job.selection&&job.settings.method==='line'&&!job.settings.closedOnly&&
+      (!job.settings.condition||job.settings.condition==='all')&&!job.settings.edge&&
+      !job.settings.excluded?.length&&occupiedBlocks(job.source)?.length===0&&
+      job.points.length===1&&job.points[0]!.x>=0&&job.points[0]!.x<job.width&&
+      job.points[0]!.y>=0&&job.points[0]!.y<job.height){
+      resolve({runs:Uint32Array.of(0,0,job.width,job.height,255)});return;
+    }
     // Preparation is optional. It must not displace the resident source
     // or add latency behind a live gesture or an ordered edit.
     if(job.type==='prepare-lines'&&(active||queue.length)){resolve({});return;}

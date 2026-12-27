@@ -8,7 +8,7 @@ import {workGallery} from './persistence/workGallery';
 import {installArtworkHistory,loadHistoryUndoLimit,historyLabel} from './ui/artworkHistoryPanel';
 import {projectionSchedule} from './persistence/projectionSchedule';
 import {primeDrawing} from './primeDrawing';
-import {centers,snapshotInk,linePixels,retainInk,retainedInk} from './fill/trajectory';
+import {centers,snapshotInk,linePixels,retainInk,retainedInk,retainedTiles} from './fill/trajectory';
 import {isBoundary} from './fill/brushBoundary';
 import {fillRasterReader} from './fill/rasterInput';
 import {boundaries,retainBoundary} from './fill/boundaries';
@@ -4718,7 +4718,8 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     // paint. Keep full target access lazy for previews and later adjustment.
     const prior=automatic&&!previewOnly&&needTarget&&destination==='active'&&!layer.deformation&&!layer.blend&&
       !drawing.busy&&!drawing.hasUncommittedInput&&!historyPending?retainedInk(layer,width,height):undefined;
-    const targetTiles=prior?artwork.resolvedRasterReader(layer.id,head):undefined;
+    const resolved=prior?artwork.resolvedRasterReader(layer.id,head):undefined;
+    const targetTiles=resolved?retainedTiles(layer,resolved):undefined;
     const pixelsAtCapture=()=>target??(targetTiles?target=artwork.readBaseRasterPixels(layer.id,head):null);
     if(needTarget&&destination==='active'&&!targetTiles){
       if(previewOnly)target=await read(layer.id);
@@ -4788,7 +4789,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
         if(automatic&&lines&&hasTarget&&!applied){
           const result=artwork.root.getLayer(id);
           retainBoundary(artwork,layer,result);
-          if(ink)retainInk(result,ink);
+          if(ink)retainInk(result,ink,delta);
         }
         controller.selectLayer(id);applied={revision:receipt.revision.id,id};
         if(opaque)drawing.presentCommittedFill(opaque,color);

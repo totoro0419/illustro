@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {workTileRect,reserveComposite,fitComposite,denseTileRect,opaquePatch,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages,replacedCells} from '../dist/rt/presentation-tiles.mjs';
+import {workTileRect,reserveComposite,fitComposite,denseTileRect,opaquePatch,fullReplacement,flatTransition,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages,replacedCells} from '../dist/rt/presentation-tiles.mjs';
 import {StrokeOverlay,toDocument} from '../dist/rt/stroke-overlay.mjs';
 
 test('transport covers document corners and partial edge tiles independently of the viewport',()=>{
@@ -172,4 +172,23 @@ test('flat display groups require complete rows without gaps, including edge cel
   const missing=rows.slice();missing[offset]=v;
   assert.equal(coversGroup(group,missing),false);
  }
+});
+
+test('full-sheet swaps require a complete grid and an acknowledged inverse on the same layer',()=>{
+ const keys=new Set(Array.from({length:576},(_,i)=>i%24+','+Math.floor(i/24)));
+ const overlay={runs:Uint32Array.of(1,2,3,4,255),details:[{key:'1,0'}],rgb:[4,6,1]};
+ const full=fullReplacement(keys,3000,3000,overlay);
+ assert.deepEqual([...full.runs],[0,0,3000,3000,255]);
+ assert.equal(full.details,overlay.details);
+ keys.delete('23,23');keys.add('24,24');
+ assert.equal(fullReplacement(keys,3000,3000,overlay),undefined);
+ const a={surface:'s',stack:[],styles:new Map(),from:'A',to:'B'};
+ const prev={...a,sequence:4,epoch:1,displaySequence:4,displayEpoch:1};
+ const b={...a,from:'B',to:'A'};
+ assert.equal(flatTransition({...b},prev,4,2),undefined);
+ assert.equal(flatTransition({...b},prev,5,1),undefined);
+ assert.equal(flatTransition({...b,styles:new Map()},prev,4,1),undefined);
+ assert.equal(flatTransition({...b,to:'C'},prev,4,1).displaySequence,undefined);
+ assert.equal(flatTransition({...b},prev,4,1).displaySequence,4);
+ assert.equal(flatTransition({...b},{...prev,displaySequence:3},4,1).displaySequence,undefined);
 });

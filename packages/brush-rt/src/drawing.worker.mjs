@@ -3,7 +3,7 @@ import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
 import {GpuRenderer,compactWorkerReplay,canComposeFinalInk} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
 import {WorkerStrokeSink} from '@rt/worker-stroke-sink';
-import {reserveComposite,workTileRect,captureDocumentGroups,captureTilePages,denseTileRect,opaquePatch,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
+import {reserveComposite,workTileRect,captureDocumentGroups,captureTilePages,denseTileRect,opaquePatch,fullReplacement,flatTransition,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
 import {historyYield,readHistoryImages} from '@rt/history-io';
 import {TILE} from '@rt/model';
 
@@ -231,12 +231,16 @@ async function publish(){
     inkEdge=displayEdge={...c,keys:new Set(keys),token:String(c.id),undo:false};
    }
   }
-  const hold=inkEdge&&displayEdge===inkEdge?inkEdge:visibilityEdge&&displayEdge===visibilityEdge?visibilityEdge:edge;
+  const flat=direct?stamp.flat:null;
+  const pair=flatTransition(flat,displayedFlat,acknowledged,epoch);
+  if(pair)displayEdge=pair;
+  const hold=pair??(inkEdge&&displayEdge===inkEdge?inkEdge:visibilityEdge&&displayEdge===visibilityEdge?visibilityEdge:edge);
   const retain=!!(ready&&unified&&!directGroups&&hold&&displayEdge===hold&&keys.length&&
    keys.length===hold.keys.size&&keys.every(k=>hold.keys.has(k)));
   const saved=retain&&hold.displaySequence===acknowledged&&hold.displayEpoch===epoch;
   if(ready)displayEdge=null;
   const stage=direct&&!saved&&!directGroups?stamp.stage:undefined;
+  if(saved&&pair)metrics.flatSwaps=(metrics.flatSwaps??0)+1;
   if(saved)pages=[{swap:true}];
   else if(directGroups)pages=captureDocumentGroups(renderer.backend,keys);
   else if(direct)pages=[{tiles:tilePages(keys,renderer.backend.width,renderer.backend.height).flat(),overlay:stamp.overlay}];
@@ -252,7 +256,7 @@ async function publish(){
   if(formalGate?.stage==='picture'&&pages.length){formalGate.held='picture';await formalGate.promise;}
   for(const t of tickets)readyTickets.delete(t);
   receiptTimer=setTimeout(checkReceipt,2000);
-  lastSent=sequence;sentPacket={tickets,keys,retired,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0);
+  lastSent=sequence;sentPacket={tickets,keys,retired,flat,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0);
   if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
   postToHost({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,retired,state:stats()},pages.filter(p=>p.bitmap).map(p=>p.bitmap));
  }finally{publishing=false;presentView();if(publishRequested)requestPublish();}
@@ -418,7 +422,7 @@ async function init(m){
   clearTimeout(receiptTimer);dropEdge(renderer.backend);session.worker.terminate();
   parkWork(renderer.backend,m.parkKey);
   renderer=renderer.restartDocument(m.documentWidth,m.documentHeight,options);
-  records.clear();pendingTiles.clear();sentPacket=previewMask=previewMaskId=stamp=displayEdge=latestView=null;
+  records.clear();pendingTiles.clear();sentPacket=previewMask=previewMaskId=stamp=displayEdge=displayedFlat=latestView=null;
   visibilityEpoch=serial=lastSent=acknowledged=documentVersion=0;
   switching=publishRequested=viewRequested=initialView=false;
   for(const key of Object.keys(metrics))metrics[key]=key==='formal'?[]:0;
@@ -653,7 +657,7 @@ function seedFreshWhite(surfaceKey){
 }
 // One reversible revision edge. The two packed RGBA8 targets together cost
 // at most 16 MiB. Neither replaces the authoritative layer or its journal.
-let edge=null,stamp=null,displayEdge=null,visibilityEdge=null,inkEdge=null,inkCandidate=null;
+let displayedFlat=null,edge=null,stamp=null,displayEdge=null,visibilityEdge=null,inkEdge=null,inkCandidate=null;
 // Reuse only the existing reversible display slot. Actual GPU composition
 // still runs in its original order, so all readers see the current image.
 function applyStyles(r,styles){
@@ -967,8 +971,13 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
      b.surfaceStack.at(-1)===patch.surfaceId&&style?.visible&&style.opacity===1&&
      !style.clipKey&&!style.mask&&!style.blend&&!b.hasIsolation&&
      !pendingTiles.size&&!publishing&&lastSent===acknowledged;
-   const overlay=canStamp&&(patch.overlay??(!cached&&unified&&!directGroups&&!patch.resident&&patch.from&&patch.to
-     ?opaquePatch(patch.tiles,b.width,b.height):null));
+   const canProve=canStamp&&!cached&&unified&&!directGroups&&!patch.resident&&patch.from&&patch.to;
+   const proved=canProve&&(!patch.overlay||keys.size>128)?opaquePatch(patch.tiles,b.width,b.height):null;
+   // This path uses the normal document target. The lazy work window
+   // follows the original patch path until it spans the full document.
+   const full=proved&&keys.size===patch.tiles.length&&b.liveTarget?.w===b.width&&b.liveTarget.h===b.height&&
+     fullReplacement(keys,b.width,b.height,proved);
+   const overlay=canStamp&&(full||patch.overlay||proved);
    displayEdge=null;
    const stableDisplay=!pendingTiles.size&&!publishing&&lastSent===acknowledged;
    stamp=null;
@@ -1055,7 +1064,9 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
       g.bindFramebuffer(g.DRAW_FRAMEBUFFER,b.liveTarget.f);
       g.blitFramebuffer(0,0,t.w,t.h,t.x,b.height-t.y,t.x+t.w,b.height-t.y-t.h,g.COLOR_BUFFER_BIT,g.NEAREST);
      }
-     stamp={keys,overlay,stage:patch.stage};
+     const flat=full?{keys,from:patch.from,to:patch.to,surface:patch.surfaceId,
+      stack:b.surfaceStack,styles:b.surfaceStyles}:null;
+     stamp={keys,overlay,stage:patch.stage,flat};
      if(overlay.details)metrics.opaquePatches=(metrics.opaquePatches??0)+1;
     }else copyComposite(b,edge,cached,true);
     for(const key of keys)b.dirtyConfirmed.delete(key);
@@ -1258,6 +1269,8 @@ async function command(method,a,request){const r=renderer,s=session;
    if(a.accepted)t.resolve();
    else readyTickets.add(t);
   }
+  displayedFlat=a.accepted&&sentPacket.flat||null;
+  if(displayedFlat){displayedFlat.sequence=a.sequence;displayedFlat.epoch=sentPacket.epoch;}
   if(a.accepted&&a.retained&&sentPacket?.hold&&a.sequence===lastSent){
    sentPacket.hold.displaySequence=a.sequence;sentPacket.hold.displayEpoch=sentPacket.epoch;
   }

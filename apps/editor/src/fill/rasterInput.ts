@@ -1,3 +1,4 @@
+import {indexInput} from './footprint';
 import {CANONICAL_TILE_SIZE,type CoreDocument,type LayerId} from '@illustro/core';
 import {TILE} from '@illustro/brush-rt';
 import type {TileReadRequest} from '../gpuReadback';
@@ -47,14 +48,24 @@ export function fillRasterReader(doc:CoreDocument,ids:readonly LayerId[],target:
   if(doc.head!==head)throw Error('参照する絵が変わりました。');
   if(!tiles&&mode==='batch')return fallback(id);
   const pixels=doc.readBaseRasterPixels(id,head);
+  const cols=Math.ceil(width/TILE),keys=new Set<number>();
+  for(const [key,entry] of surface.tiles.entries()){
+   if(!entry.baseBlockId)continue;
+   const [bx=0,by=0]=key.split(',').map(Number);
+   const x=bx*CANONICAL_TILE_SIZE,y=by*CANONICAL_TILE_SIZE;
+   for(let v=y/TILE;v*TILE<Math.min(height,y+CANONICAL_TILE_SIZE);v++)
+    for(let u=x/TILE;u*TILE<Math.min(width,x+CANONICAL_TILE_SIZE);u++)keys.add(v*cols+u);
+  }
   for(const tile of tiles??[]){
    if(tile.surfaceId!==surface.descriptor.surfaceId)continue;
    const [u=0,v=0]=tile.key.split(',').map(Number),x=u*TILE,y=v*TILE,w=Math.min(TILE,width-x);
+   keys.add(v*cols+u);
    for(let j=0;j<TILE&&y+j<height;j++){
     const from=j*TILE*4;
     pixels.set(tile.pixels.subarray(from,from+w*4),((y+j)*width+x)*4);
    }
   }
+  if(CANONICAL_TILE_SIZE%TILE===0)indexInput(pixels,width,height,keys);
   return pixels;
  };
 }

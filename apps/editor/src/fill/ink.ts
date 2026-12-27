@@ -1,3 +1,4 @@
+import {sparseInput} from './footprint';
 import type {FillInk} from '@illustro/core';
 import type {Delta} from './paintRuns';
 
@@ -35,10 +36,26 @@ export function constantInk(words:Uint32Array,width:number,x:number,y:number){
 
 export function rememberInk(ink:Uint8Array,width:number,height:number,delta:Delta,state?:FillInk|null):FillInk{
  const tiles={...((state?.width===width&&state.height===height)?state.tiles:{})};
- const src=words(ink);
+ const src=words(ink),live=sparseInput(ink,width,height),cols=Math.ceil(width/side);
+ const emptyRuns=new Map<string,readonly number[]>();
  for(const [index,tile] of delta.next.entries()){
   if(tile===delta.previous[index])continue;
   const [x,y]=origin(tile.key),shown=words(tile.pixels),runs:number[]=[];
+  const blank=live&&!live.has(y/side*cols+x/side);
+  if(blank&&tile.solid!==undefined){
+   const w=Math.min(side,width-x),h=Math.min(side,height-y);
+   if(!tile.solid){delete tiles[tile.key];continue;}
+   const name=w+','+h+','+tile.solid;
+   let span=emptyRuns.get(name);
+   if(!span){
+    if(w===side)runs.push(0,side*h,0,tile.solid);
+    else for(let j=0;j<h;j++)runs.push(j*side,j*side+w,0,tile.solid);
+    span=Object.freeze(runs);
+    if(emptyRuns.size<16)emptyRuns.set(name,span);
+   }
+   tiles[tile.key]=span;
+   continue;
+  }
   // Uniform interiors are one reversible interval, including recolouring
   // an earlier fill. Never infer the original line from the displayed paint.
   if(tile.solid!==undefined&&x+side<=width&&y+side<=height){

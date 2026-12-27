@@ -44,10 +44,14 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
     const reduced=half&&w*h>=1024*1024&&!fixed&&!selection&&!underlay&&
       boxMip(image.data,width,x,y,w,h);
     const canvas=document.createElement('canvas');
-    canvas.width=w;canvas.height=h;
+    canvas.width=reduced?w/2:w;canvas.height=reduced?h/2:h;
     canvas.style.cssText='position:absolute;max-width:none;max-height:none;background:transparent;aspect-ratio:auto;image-rendering:inherit;left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px';
     if(reduced){
-      canvas.width=w/2;canvas.height=h/2;
+      // The compositor must not promote a 3000px outer layer for a
+      // 1500px texture. Use the mip's native pixel coordinates. Its
+      // exact document origin and factor of two go into the matrix.
+      Object.assign(canvas.style,{width:w/2+'px',height:h/2+'px',left:'0',top:'0',
+        transform:'translateZ(0)'});
       canvas.getContext('2d')!.putImageData(new ImageData(reduced,w/2,h/2),0,0);
       if(piece.canvas?.parentNode)piece.canvas.replaceWith(canvas);
       else plane.append(canvas);
@@ -137,7 +141,6 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
     const e=t.cx+t.dx-a*t.cx-c*t.cy,f=t.cy+t.dy-b*t.cx-d*t.cy;
     const quad=t.mode==='projective'||t.mode==='skew'?t.quadrilateral:null;
     const mapping=quad?quadrilateralMapping(quad.bounds,quad.corners,'projective'):null;
-    plane.style.transform=mapping?'matrix3d('+mapping.cssMatrix!().join(',')+')':'matrix('+[a,b,c,d,e,f].join(',')+')';
     plane.style.imageRendering=t.interpolation==='nearest'?'pixelated':'auto';
     const camera=drawing.viewState,view=large?camera:null;
     const half=!large&&!mapping&&!selection&&!underlay&&useHalfPlane(t,(camera?.zoom??1)*(window.devicePixelRatio||1));
@@ -159,6 +162,19 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array,protection=
         if(preparing&&performance.now()>deadline)return false;
         put(piece,raw,half);
       }else if(piece.mip?.parentNode)piece.mip.replaceWith(piece.canvas);
+    }
+    const reduced=half&&tiles.length===1&&tiles[0]?.mip?.parentNode===plane?tiles[0].mip:undefined;
+    if(reduced){
+      if(plane.style.willChange){
+        plane.style.willChange='';
+        plane.style.width=reduced.width+'px';plane.style.height=reduced.height+'px';
+      }
+      plane.style.transform='matrix('+[2*a,2*b,2*c,2*d,e+a*x0+c*y0,f+b*x0+d*y0].join(',')+')';
+    }else{
+      if(!plane.style.willChange){
+        plane.style.width=plane.style.height='';plane.style.willChange='transform';
+      }
+      plane.style.transform=mapping?'matrix3d('+mapping.cssMatrix!().join(',')+')':'matrix('+[a,b,c,d,e,f].join(',')+')';
     }
     return true;
   }

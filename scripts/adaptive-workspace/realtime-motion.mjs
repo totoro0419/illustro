@@ -112,6 +112,10 @@ try{
      for(const row of rows){
        if(row.target.matches?.('[data-drag-preview] > div:last-child')&&row.target.style.transform)tag(a.inputs.at(-1),'css');
        for(const added of row.addedNodes)if(added.closest?.('[data-transform-stage]')){
+         if(!a.plane){
+           const layer=added.querySelector?.('[data-drag-preview] > div:last-child canvas');
+           if(layer)a.plane=[layer.width,layer.height,layer.style.width];
+         }
          for(const node of [added,...added.querySelectorAll('canvas')])if(painted.has(node))tag(...painted.get(node));
          if(added.matches('[data-transform-stage]')&&added.querySelector('[data-drag-preview] > div:last-child')?.style.transform)
            tag(a.inputs.at(-1),'css');
@@ -163,7 +167,7 @@ try{
  const data=await p.evaluate(()=>{
    const a=live,origin=a.inputs[0]?.[0];
    const next=t=>a.frames.find(time=>time>=t);
-   return {init:a.handles-a.op,first:a.installed[0]?.[0]-origin,next:next(a.installed[0]?.[0])-origin,
+   return {plane:a.plane,init:a.handles-a.op,first:a.installed[0]?.[0]-origin,next:next(a.installed[0]?.[0])-origin,
      n:a.inputs.length,applied:a.installed.length,gesture:a.up-a.down,core:a.changed-a.up,finish:a.closed-a.up,
      queue:a.inputs.map(([t,sent])=>t-sent),raf:a.frames.filter(t=>t>=a.down&&t<=a.up).map(t=>t-a.down),
      samples:a.installed.map(([t,p,kind])=>({at:t-a.down,input:t-p,raf:next(t)-p,kind})),long:a.long};

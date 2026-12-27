@@ -1,3 +1,4 @@
+import {indexInput} from './footprint';
 import {expect,it} from 'vitest';
 import {CoreDocument} from '@illustro/core';
 import {LineIndex} from './lineIndex';
@@ -60,4 +61,37 @@ it('matches scalar underpainting and preserves transparent RGB, clipped edges an
   expect(paintRuns(result,w,h,runs,s,false,ink)).toBeUndefined();
   target=result;
  }
+});
+
+it('covers all selected islands with their walls but still applies selection and exclusions',()=>{
+ const w=409,h=317,ink=new Uint8Array(w*h*4);
+ for(let j=0;j<h;j++)ink[(j*w+210)*4+3]=255;
+ const index=new LineIndex(w,h);index.update(ink,15,0);
+ const s={method:'line' as const,underpaint:true,tolerance:15,gap:0,opacity:1,color:'#562c0d',
+  erase:false,contiguous:true,closedOnly:false,antialias:true};
+ const selected=new Set(index.regions);
+ expect(selected.size).toBe(2);
+ const choice={selected,partial:undefined};
+ expect([...coverage(index,choice,s,null,ink)]).toEqual([0,0,w,h,255]);
+ const alpha=new Uint8Array(w*h);alpha[w+210]=134;
+ expect([...coverage(index,choice,s,{width:w,height:h,alpha},ink)]).toEqual([210,1,1,1,134]);
+ const one=coverage(index,index.select(s,[{x:100,y:15}]),s,null,ink);
+ for(let i=0;i<one.length;i+=5)if(one[i]!+one[i+2]!>212)throw Error('crossed a wall');
+});
+it('deduplicates both padded swatches and blank history, with lossless hidden ink',()=>{
+ const w=659,h=531,ink=new Uint8Array(w*h*4);
+ ink.set([30,14,54,0],0);ink.set([35,65,7,129],4);
+ indexInput(ink,w,h,new Set([0]));
+ const s={method:'line' as const,tolerance:15,gap:0,color:'#312b76',opacity:1,erase:false,contiguous:true,closedOnly:false};
+ const patch=paintRuns(ink,w,h,Uint32Array.of(0,0,w,h,255),s,false,ink)!;
+ expect(new Set(patch.next.map(t=>t.pixels.buffer)).size).toBe(5);
+ const doc=new CoreDocument({width:w,height:h}),id=doc.defaultRasterLayerId;
+ const tx=doc.begin('coloured');tx.patchLayerRasterTiles(id,patch.blocks,patch.next);tx.commit();
+ const shown=doc.readBaseRasterPixels(id);
+ const state=rememberInk(ink,w,h,patch);
+ expect(originalInk(shown,w,h,state).every((x,p)=>ink[p]===x)).toBe(true);
+ expect(state.tiles['1,0']).toBe(state.tiles['2,0']);
+ const corner=patch.next.find(t=>t.key==='5,4')!;
+ expect(corner.pixels[19*4+3]).toBe(0);
+ expect(corner.pixels[18*4+3]).toBe(255);
 });

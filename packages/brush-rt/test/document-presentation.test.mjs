@@ -217,3 +217,26 @@ test('a full opaque colour can be installed, undone, redone and overwritten with
   p.destroy();
  }finally{f.restore();}
 });
+
+test('large recolours retain flat descriptors, replace exact details and resume a local edit',async()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,3072,3072);
+  const frame=(flat,n)=>Array.from({length:36},(_,i)=>{
+   const x=i%6*512,y=Math.floor(i/6)*512;
+   return i===n?group(x,y,512,512,'detail'+i):{key:x+','+y,x,y,w:512,h:512,flat};
+  });
+  await p.applyCooperatively(frame('rgb(35,50,70)',1),()=>true,false);
+  p.update(p.view);
+  await p.applyCooperatively(frame('rgb(202,50,71)',7),()=>true,true);
+  p.update(p.view);
+  expectGroups(7);p.swap();p.update(p.view);expectGroups(1);p.swap();p.update(p.view);expectGroups(7);
+  function expectGroups(index){
+   assert.equal(p.prior.size,36);
+   assert.equal([...p.tiles.values()].filter(g=>g.context).length,1);
+   assert.ok(p.tiles.get(index%6*512+','+Math.floor(index/6)*512).context);
+  }
+  p.apply([group(0,0,512,512,'stroke')]);p.update(p.view);
+  assert.equal(p.tiles.get('0,0').element.style.background,'transparent');
+  p.destroy();
+ }finally{f.restore();}
+});

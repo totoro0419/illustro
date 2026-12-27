@@ -35,7 +35,8 @@ export function solidSlot(b,t,pixels){
    g.clearColor(pixels[0]/255,pixels[1]/255,pixels[2]/255,pixels[3]/255);
    g.clear(g.COLOR_BUFFER_BIT);
   }
-  record={key,image,count:0};
+  const word=new Uint32Array(Uint8Array.of(pixels[0],pixels[1],pixels[2],pixels[3]).buffer)[0];
+  record={key,image,word,width,height,count:0};
   table.set(key,record);
  }
  record.count++;

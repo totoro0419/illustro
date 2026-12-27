@@ -30,17 +30,17 @@ function position(t){
  const x=Math.floor(t.x/ATLAS_SIZE)*ATLAS_SIZE,y=Math.floor(t.y/ATLAS_SIZE)*ATLAS_SIZE;
  return {key:x+','+y,x,y};
 }
-function allocate({key,x,y}){
+function allocate({key,x,y},compact=false){
  const w=Math.min(ATLAS_SIZE,documentWidth-x),h=Math.min(ATLAS_SIZE,documentHeight-y);
  if(w<=0||h<=0)throw Error('Document group outside bounds');
- const canvas=new OffscreenCanvas(w,h),context=canvas.getContext('2d',{alpha:true});
+ const canvas=new OffscreenCanvas(compact?1:w,compact?1:h),context=canvas.getContext('2d',{alpha:true});
  if(!context)throw Error('Retained document 2D context unavailable');
  context.imageSmoothingEnabled=false;
- return {key,x,y,w,h,canvas,context,cells:0};
+ return {key,x,y,w,h,canvas,context,cells:0,flat:compact?'transparent':null};
 }
-function groupFor(t){
+function groupFor(t,compact=false){
  const p=position(t);
- if(!groups.has(p.key)){groups.set(p.key,allocate(p));metrics.displayGroups=groups.size;}
+ if(!groups.has(p.key)){groups.set(p.key,allocate(p,compact));metrics.displayGroups=groups.size;}
  return groups.get(p.key);
 }
 // A flat group is a complete replacement. Keep its colour until
@@ -53,6 +53,9 @@ function copyGroup(dest,source){
 }
 function expand(g){
  if(!g.flat)return;
+ if(g.canvas.width!==g.w||g.canvas.height!==g.h){
+  g.canvas.width=g.w;g.canvas.height=g.h;g.context.imageSmoothingEnabled=false;
+ }
  copyGroup(g,g);
  g.flat=null;
 }
@@ -61,6 +64,9 @@ function paint(g,{runs,rgb,details}){
  const flat='rgb('+rgb.join(',')+')';
  // Larger paper may use the 2:1 window sampler for odd edge tiles.
  if(retainedOnly&&documentWidth*documentHeight<=4096*4096&&coversGroup(g,runs,details)){
+  // Never retain a full backing for a colour descriptor. Expand it
+  // before the next partial stroke, including a stroke after a swap.
+  if(g.canvas.width!==1||g.canvas.height!==1)g.canvas.width=g.canvas.height=1;
   g.flat=flat;
   return;
  }
@@ -170,7 +176,10 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
     if(page.overlay)update.overlay=true;
     else update.mask|=replacedCells(t,documentWidth,documentHeight);
    }
-   if(affected.size<=16){
+   const full=m.pages.length===1&&m.pages[0].overlay?.full===true;
+   const compact=full&&affected.size<=64&&
+    [...affected.keys()].filter(key=>!groups.get(key)?.flat).length<=8;
+   if(affected.size<=16||compact){
     prior=new Map();
     for(const [key,{t,mask,overlay}] of affected){
      const old=groups.get(key);
@@ -179,7 +188,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
       groups.delete(key);
       // Keep the entire old object available for a zero-copy Undo.
       // Avoid drawing it into the new canvas only when nothing can survive.
-      if(overlay||(old.cells&~mask)!==0){
+      if(!full&&(overlay||(old.cells&~mask)!==0)){
        const next=groupFor(t);
        copyGroup(next,old);next.cells=old.cells;
       }
@@ -191,7 +200,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   // Unchanged pixels survive; clearing each changed rectangle also preserves erasure.
   for(const page of m.pages){
    if(page.overlay){
-    for(const t of page.tiles){const g=groupFor(t);changed.set(g.key,g);}
+    for(const t of page.tiles){const g=groupFor(t,!!page.overlay.full);changed.set(g.key,g);}
     for(const g of changed.values())paint(g,page.overlay);
     continue;
    }

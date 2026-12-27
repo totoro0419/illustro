@@ -12,18 +12,31 @@ export function commitTransaction(tx:DocumentTransaction):CommitReceipt{
   const v=tx._internal(CORE_INTERNAL),s=v.doc._internal(CORE_INTERNAL);s.history.assertHead(v.expectedHead);if(!v.hasChanges())throw new Error('empty transaction');
   if(v.slots.length>1&&v.slots.some(slot=>slot.type==='document-info'))throw new Error('Document info requires its own transaction');
   // Keep footprint and record order, transferring only fresh payloads.
-  const all:Array<{layerId:LayerId;key:TileKey;bytes:Uint8Array|BlockId|number}>=[];
+  const all:Array<{layerId:LayerId;key:TileKey;bytes:Uint8Array|BlockId|number;slot?:number}>=[];
   for(const [layerId,w] of v.working)for(const [key,bytes] of w.changed)all.push({layerId,key,bytes});
-  const prepared=s.store.prepareBatch(all.flatMap(({bytes,layerId})=>{
+  // Large partial snapshots can repeat one verified flat block hundreds
+  // of times. Share only immutable full RGBA words in this layer and
+  // transaction. Preserve one footprint and result reference per position.
+  const part=v.slots.length===1?v.slots[0]:undefined;
+  const shared=all.length>=16&&part?.type==='working'&&part.partial?
+    new Map<number,number>():undefined;
+  let count=0;
+  const prepared=s.store.prepareBatch(all.flatMap(item=>{
+    const {bytes,layerId}=item;
     if(typeof bytes==='string')return [];
+    if(shared&&typeof bytes==='number'){
+      const found=shared.get(bytes);
+      if(found!==undefined){item.slot=found;return [];}
+      shared.set(bytes,count);
+    }
+    item.slot=count++;
     const layer=v.updates.get(layerId)??v.root.getLayer(layerId);
     return [{bytes,descriptor:Object.freeze({sampleEncoding:layer.surface.descriptor.sampleEncoding,
       bounds:Object.freeze({x0:0,y0:0,x1:CANONICAL_TILE_SIZE,y1:CANONICAL_TILE_SIZE})})}];
   }));
   const byLayer=new Map<LayerId,Map<TileKey,BlockId>>();
-  let next=0;
-  for(const {bytes,layerId,key} of all){
-    const id=typeof bytes==='string'?bytes:prepared.entries[next++]?.id;
+  for(const {bytes,layerId,key,slot} of all){
+    const id=typeof bytes==='string'?bytes:prepared.entries[slot!]?.id;
     if(!id)throw new Error('block mismatch');
     let changes=byLayer.get(layerId);
     if(!changes){changes=new Map();byLayer.set(layerId,changes);}

@@ -18,7 +18,7 @@ export class DocumentPresentation {
   this.element.append(this.groupRoot);
  }
  // Only the worker which proved the GPU history edge may request a swap.
- // The previous set is bounded to 16 groups and never used as source artwork.
+ // The previous set is bounded by bitmap count and never used as source artwork.
  swap(){
   if(!this.prior)throw Error('Missing display revision');
   for(const [key,other] of this.prior){
@@ -41,7 +41,11 @@ export class DocumentPresentation {
     this.groupRoot.append(element);this.tiles.set(data.key,group);this.bytes+=data.w*data.h*4;this.peakBytes=Math.max(this.peakBytes,this.bytes);
    }
    if(group.element.width!==data.bitmap.width||group.element.height!==data.bitmap.height){data.bitmap.close();throw Error('Document group size changed');}
-   if(group.flat){group.element.style.background='transparent';group.flat=null;}
+   if(group.flat){
+    group.context??=group.element.getContext('bitmaprenderer');
+    if(!group.context){data.bitmap.close();throw Error('Document group presentation unavailable');}
+    group.element.style.background='transparent';group.flat=null;
+   }
    group.context.transferFromImageBitmap(data.bitmap);
    this.dirty.set(data.key,group);
   }

@@ -39,8 +39,8 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
         throw Error('Document group size changed');
       if(!data.flat&&(data.bitmap?.width!==data.w||data.bitmap?.height!==data.h))
         throw Error('Document group bitmap size changed');
-      const element=document.createElement('canvas'),context=element.getContext('bitmaprenderer');
-      if(!context)throw Error('Document group presentation unavailable');
+      const element=document.createElement('canvas'),context=data.flat?null:element.getContext('bitmaprenderer');
+      if(!data.flat&&!context)throw Error('Document group presentation unavailable');
       Object.assign(element.style,{
         position:'absolute',left:data.x+'px',top:data.y+'px',
         width:data.w+'px',height:data.h+'px',pointerEvents:'none',
@@ -54,7 +54,7 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
       // of input time, or after eight uploads. A timer after EVERY 512px
       // group added dozens of task-turn delays to large Undo/Redo operations.
       // These canvases are detached; yielding here never reveals half a frame.
-      // The retained transition is capped at 16 groups. Keep the time
+      // Colour-only groups own no bitmap backing. Keep the time
       // budget, but avoid a forced timer after eight cheap ownership swaps.
       if(i+1<groups.length&&(performance.now()-stagingBatchStarted>=7||(!retain&&!data.flat&&(i+1)%8===0))){
         yieldCount++;await yieldInput();stagingBatchStarted=performance.now();
@@ -73,7 +73,11 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
     // No await/rAF between replacements. The browser paints only after this
     // task returns, so all groups switch on the same visible frame.
     const oldCanvases=[];
-    const prior=retain&&groups.length<=16?new Map():null;
+    // Match the display worker. At most eight live bitmaps per side of
+    // a full colour change. A CSS swatch does not own a rendering context.
+    const light=groups.length<=64&&staged.filter(item=>!item.flat).length<=8&&
+      staged.filter(item=>!presentation.tiles.get(item.key)?.flat).length<=8;
+    const prior=retain&&(groups.length<=16||light)?new Map():null;
     for(const item of staged){
       const old=presentation.tiles.get(item.key);
       if(prior)prior.set(item.key,old);

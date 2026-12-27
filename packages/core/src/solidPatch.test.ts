@@ -46,3 +46,28 @@ it('stages verified full colours without expanded buffers and keeps mixed siblin
   expect(restored.readPixel(id,768,0)).toEqual([152,47,83,0]);
  }
 });
+
+it('keeps all 16 fill positions through recovery with only two physical colour blocks',()=>{
+ const doc=new CoreDocument({width:1024,height:1024}),id=doc.defaultRasterLayerId;
+ const base=doc.capturePersistenceSnapshot(),tx=doc.begin('flat sheet');
+ const a=solid([41,75,34,255]),b=solid([57,9,51,0]);
+ const blocks=Array.from({length:16},(_,i)=>i%4+','+Math.floor(i/4));
+ const tiles=Array.from({length:64},(_,i)=>({key:i%8+','+Math.floor(i/8),pixels:i%8<2?b:a}));
+ tx.patchLayerRasterTiles(id,blocks,tiles);
+ const receipt=tx.commit();
+ expect(receipt.changedBlockIds).toHaveLength(2);
+ expect(doc.root.getLayer(id).surface.tiles.size).toBe(16);
+ const saved=mergeCoreRecovery(base,[doc.captureRecoveryPacket(receipt.persistence)],doc.head);
+ const snapshot=JSON.parse(JSON.stringify(saved)),blockPayloads=doc.persistenceBlockPayloads(saved);
+ expect(blockPayloads.size).toBe(2);
+ const opened=CoreDocument.restore({snapshot,blockPayloads});
+ const edit=opened.begin('one pixel');edit.setPixel(id,256,0,[1,2,3,4]);edit.commit();
+ expect(opened.readPixel(id,512,0)).toEqual([41,75,34,255]);
+ opened.undo();expect(opened.readPixel(id,256,0)).toEqual([41,75,34,255]);
+ opened.undo();expect(opened.readPixel(id,0,0)).toEqual([0,0,0,0]);
+ opened.redo();expect(opened.readPixel(id,0,0)).toEqual([57,9,51,0]);
+ opened.redo();expect(opened.readPixel(id,256,0)).toEqual([1,2,3,4]);
+ const missing=new Map(blockPayloads);missing.delete(receipt.changedBlockIds[0]!);
+ expect(()=>CoreDocument.restore({snapshot,blockPayloads:missing})).toThrow();
+ expect(()=>CoreDocument.restore({snapshot:{...snapshot,blocks:[...snapshot.blocks,snapshot.blocks[0]]},blockPayloads})).toThrow();
+});
