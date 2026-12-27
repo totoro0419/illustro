@@ -140,3 +140,23 @@ test('skipping old pixels requires a complete cell cover, including document edg
  assert.ok(old&~bits[1]);assert.equal(old&~(bits[1]|bits[2]|bits[3]),0);
  assert.ok((-1)&~65535); // An overlay is always conservatively copied.
 });
+
+test('large flat patches compact only opaque contiguous cells and keep exact edge and detail pixels',()=>{
+ const solid=0xff112233,tiles=[];
+ for(let x=15;x>=0;x--)for(let y=0;y<16;y++){
+  if(x===6&&y===2)continue;
+  if(x===7&&y===2){
+   const pixels=new Uint8Array(128*128*4).fill(255);
+   pixels[3*4]=1;
+   tiles.push({key:'7,2',pixels});
+  }else tiles.push({key:x+','+y,solid});
+ }
+ const out=opaquePatch(tiles,2000,2001);
+ assert.equal(out.details.length,1);
+ assert.equal(out.details[0].key,'7,2');
+ assert.equal(out.runs.length,17*5);
+ assert.deepEqual([...out.runs.slice(10,20)],[0,256,768,128,255,1024,256,976,128,255]);
+ assert.deepEqual([...out.runs.slice(-5)],[0,1920,2000,81,255]);
+ out.details[0].pixels[3]=254;
+ assert.equal(opaquePatch(tiles,2000,2001),undefined);
+});

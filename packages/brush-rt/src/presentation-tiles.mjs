@@ -95,15 +95,18 @@ export function denseTileRect(keys,width,height){
 // name. Keep up to eight mixed tiles (512 KiB) for exact line details.
 // Transparent padding outside a partial edge tile is never displayed.
 export function opaquePatch(tiles,width,height){
- if(!tiles.length||tiles.length>128)return;
- let color;
+ // A large, flat repaint can bypass both the GPU blend pass and the
+ // bitmap readback. Keep the proof bounded even for fully textured art.
+ if(!tiles.length||tiles.length>4096)return;
+ let color,inspected=0;
+ const rows=tiles.length>128?new Map():null;
  const runs=[],details=[];
  for(const {key,solid,pixels} of tiles){
   const [x,y]=key.split(',').map(n=>Number(n)*TILE),w=Math.min(TILE,width-x),h=Math.min(TILE,height-y);
   if(w<=0||h<=0)return;
   let value=solid;
   if(value===undefined){
-   if(!pixels||pixels.byteLength!==TILE*TILE*4||pixels.byteOffset%4||pixels.buffer.byteLength!==pixels.byteLength)return;
+   if(++inspected>128||!pixels||pixels.byteLength!==TILE*TILE*4||pixels.byteOffset%4||pixels.buffer.byteLength!==pixels.byteLength)return;
    const words=new Uint32Array(pixels.buffer);
    value=words[0];
    for(let v=0;v<h;v++)for(let i=v*TILE;i<v*TILE+w;i++){
@@ -118,9 +121,24 @@ export function opaquePatch(tiles,width,height){
   }
   if(color!==undefined&&color!==value)return;
   color=value;
-  runs.push(x,y,w,h,255);
+  if(rows){
+   let row=rows.get(y);
+   if(!row)rows.set(y,row=[]);
+   row.push(x);
+  }else runs.push(x,y,w,h,255);
  }
  if(color===undefined)return;
+ // Compact adjacent cells even for block-ordered edits. Never bridge a
+ // missing tile or a detail tile, and clip the last row and column.
+ if(rows)for(const [y,xs] of rows){
+  xs.sort((a,b)=>a-b);
+  for(let i=0;i<xs.length;){
+   const start=xs[i++];
+   let end=start+TILE;
+   while(i<xs.length&&xs[i]===end){i++;end+=TILE;}
+   runs.push(start,y,Math.min(end,width)-start,Math.min(TILE,height-y),255);
+  }
+ }
  const rgba=new Uint8Array(Uint32Array.of(color).buffer);
  if(rgba[3]!==255)return;
  return {runs:Uint32Array.from(runs),rgb:[...rgba.subarray(0,3)],details};
