@@ -1,6 +1,6 @@
 import type {LiquifyStroke,TransformBounds,TransformMesh,TransformQuad} from '@illustro/core';
 import {quadrilateralMapping} from './quadrilateral';
-import {packedRGBA,resampleAffine,resampleMapped,type Inverse} from './resample';
+import {packedRGBA,resampleAffine,resampleMapped,selectedAxis,type Inverse} from './resample';
 import {meshMapping} from './mesh';
 import {liquifyMapping} from './liquify';
 import type {MaskData} from '../selection/mask';
@@ -517,6 +517,16 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
       const u=inverse(x+.5,.5).x,lo=Math.floor(u-offset);
       left[x]=lo>=-1&&lo<width?lo:-2;
       weight[x]=nearest?0:u-lo-.5;
+    }
+    if(aligned&&bands&&packedRGBA&&source.byteOffset%4===0&&t.interpolation==='bilinear'&&
+      Math.abs(t.sx)>=.5&&Math.abs(t.sy)>=.5&&[t.cx,t.cy,t.dx,t.dy].every(n=>Math.abs(n)<2**30)){
+      // Keep small isolated marks on the direct path. Each interval covers
+      // at most 32 rows, also counting the vacated part of a selection.
+      let area=0;
+      for(const spans of bands)for(const {start,end} of spans){
+        area+=(end-start)*32;
+        if(area>=65536)return selectedAxis(source,mask,out,width,height,inverse,left,weight,bands);
+      }
     }
     const rows=(inverse as Inverse).rows?.(x0,x1,1);
     for(let y=y0;y<y1;y++){

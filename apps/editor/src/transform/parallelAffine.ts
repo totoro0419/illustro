@@ -1,7 +1,7 @@
 import {CANONICAL_TILE_SIZE as T} from '@illustro/core';
-import {denseRaster,inverseTransform,mappedRegion,meshMode,type Point,type Transform} from './geometry';
+import {cornerMode,denseRaster,inverseTransform,mappedRegion,meshMode,type Point,type Transform} from './geometry';
 import {meshFootprint,stablePatches} from './meshTiles';
-import {quadrilateralMapping} from './quadrilateral';
+import {quadFootprint} from './quadTiles';
 import {mostlyFlat,opaqueInput,packedRGBA,renderBlocks,renderLiquifyBlocks,renderPartition,type Inverse,type Tile} from './resample';
 import type {Job} from './affine.worker';
 import {shiftBlocks} from './shift';
@@ -43,7 +43,7 @@ export function prepareTransformHelpers(width:number,height:number,t:Transform,i
       (t.angle||t.sx<0||t.sy<0||Number.isInteger(t.dx)&&Number.isInteger(t.dy)||
         Math.abs(t.dx)>=width/4||Math.abs(t.dy)>=height/4))return;
   }else{
-    if(!meshMode(t.mode)&&t.mode!=='projective'&&t.mode!=='skew')return;
+    if(!meshMode(t.mode)&&!cornerMode(t.mode))return;
     const region=mappedRegion(t,width,height);
     if(!region||(region.right-region.left)*(region.bottom-region.top)<width*height/2)return;
   }
@@ -90,8 +90,8 @@ export function planTransformTiles(width:number,height:number,settings:Transform
   const inverse:Inverse=inverseTransform(settings,width,height);
   const patches=inverse.patches;
   if(patches&&!stablePatches(patches))return null;
-  const projected=(settings.mode==='projective'||settings.mode==='skew')&&settings.quadrilateral
-    ?quadrilateralMapping(settings.quadrilateral.bounds,settings.quadrilateral.corners,settings.mode).inverse:null;
+  const quad=inverse.projection?quadFootprint(inverse.projection,width,height):undefined;
+  if(inverse.projection&&!quad)return null;
   const split=(n:number)=>blocks?Math.round(n/(2*T))*T:n>>1;
   const columns=strips?[0,width]:[0,split(width),width];
   const rows=strips?[0,split(height/2),split(height),split(1.5*height),height]:[0,split(height),height];
@@ -106,19 +106,10 @@ export function planTransformTiles(width:number,height:number,settings:Transform
     if(patches){
       meshFootprint(patches,x,y,right,bottom,include);
       if(minX===Infinity)continue;
-    }else{
-      // A linear fractional map has its extrema at corners only if its
-      // denominator keeps the same sign over the complete rectangle.
-      let sign=0;
-      for(const u of [x,right])for(const v of [y,bottom]){
-        if(projected&&'denominator' in projected&&typeof projected.denominator==='function'){
-          const d=projected.denominator(u,v);
-          if(Math.abs(d)<1e-10||sign&&Math.sign(d)!==sign)return null;
-          sign=Math.sign(d);
-          include(projected(u,v,false));
-        }else include(inverse(u,v));
-      }
-    }
+    }else if(quad){
+      if(!quad(x,y,right,bottom,include))return null;
+      if(minX===Infinity)continue;
+    }else for(const u of [x,right])for(const v of [y,bottom])include(inverse(u,v));
     const left=Math.max(-1,Math.floor(minX)-2),top=Math.max(-1,Math.floor(minY)-2);
     const w=Math.min(width+1,Math.ceil(maxX)+2)-left;
     const h=Math.min(height+1,Math.ceil(maxY)+2)-top;
@@ -163,7 +154,7 @@ export async function parallelAffine(pixels:Uint8Array,width:number,height:numbe
     width*height>=1_000_000&&Math.min(width,height)>=2*T&&packedRGBA&&pixels.byteOffset%4===0&&pixels.length===width*height*4)
     return renderLiquifyBlocks(pixels,width,height,settings);
   const affine=settings.mode==='affine';
-  if(!affine&&!meshMode(settings.mode)&&settings.mode!=='projective'&&settings.mode!=='skew')return null;
+  if(!affine&&!meshMode(settings.mode)&&!cornerMode(settings.mode))return null;
   if(settings.interpolation!=='bilinear'||width*height<3_000_000||!packedRGBA||pixels.byteOffset%4||
     pixels.length!==width*height*4||typeof Worker==='undefined'||navigator.hardwareConcurrency<4||
     !splitMove&&affine&&settings.angle%90===0&&!settings.shear&&Math.abs(settings.sx)===1&&Math.abs(settings.sy)===1)return null;

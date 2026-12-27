@@ -45,6 +45,28 @@ it('matches the packed oil scanline on unaligned output with a feathered mask an
   expect(out.findIndex((v,i)=>v!==expected[i])).toBe(-1);
 });
 
+it('matches scalar oil colour and damage on odd rows, rotated tips and a partial last page',async()=>{
+  await prepareBroad();
+  const area={x:256,y:512,width:255,height:157},n=area.width*area.height;
+  const source=Uint8ClampedArray.from({length:n*4},(_,i)=>(i*37+(i>>5))&255);
+  for(const id of [13,14]){
+    const s={...wetPresets[id-1]!.settings,size:256,color:[255,0,98]};
+    const out=id===13?source.slice():new Uint8ClampedArray(n*4);
+    const unaligned=new Uint8ClampedArray(n*4+1).subarray(1);
+    unaligned.set(out);
+    // The unaligned view cannot use the packed SIMD path.
+    const scalar=WetRaster.preview(s,false,area,unaligned,source,null,id===14);
+    const packed=WetRaster.preview(s,false,area,out,source,null,id===14);
+    const points=[{x:383.5,y:590.5,pressure:1},{x:510.7,y:637,pressure:.48},{x:386,y:568.3,pressure:.9}];
+    for(const batch of new WetPath(s).batches(points,true))for(const dab of batch.dabs){
+      scalar.stamp(dab);packed.stamp(dab);
+      expect(packed.damage()).toEqual(scalar.damage());
+      const expected=scalar.pixels();
+      expect(packed.pixels().findIndex((v,i)=>v!==expected[i])).toBe(-1);
+    }
+  }
+});
+
 it('reuses the display contour without baking it into the next contact or repainting the old path',()=>{
   const area={x:256,y:512,width:226,height:196};
   const settings={...wetPresets[0]!.settings,size:32,color:[42,75,132]};

@@ -53,3 +53,37 @@ it('keeps the unselected picture between two distant moving regions',()=>{
   const expected=transformRaster(pixels,width,height,{...pose,mode:'perspective'},mask);
   expect(transformRaster(pixels,width,height,pose,mask).every((v,i)=>v===expected[i])).toBe(true);
 });
+
+it('translates a clipped, feathered outline at the exact fractional centre decisions',()=>{
+  const width=563,height=67,bounds={x:28,y:5,width:501,height:44};
+  const mask={width,height,alpha:new Uint8Array(width*height)};
+  for(let y=5;y<49;y++)for(let x=28;x<529;x++)mask.alpha[y*width+x]=(y*59+x*83)%256;
+  for(const dx of [-716.25,-38.5,-.50000000000001,.5,3.5,58.64,523.5]){
+    const t={...initialTransform,dx,dy:-6.5,cx:260.25,cy:31.625};
+    const expected=moveSelection(mask,{...t,mode:'perspective'});
+    for(const box of [undefined,bounds]){
+      const moved=moveSelection(mask,t,box);
+      expect(moved.alpha.every((v,i)=>v===expected.alpha[i])).toBe(true);
+    }
+  }
+});
+
+it('reuses unrounded rows during translated, scaled and reflected selections at tile edges',()=>{
+  const width=533,height=505,mask={width,height,alpha:new Uint8Array(width*height)};
+  const pixels=new Uint8Array(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const i=y*width+x;
+    mask.alpha[i]=x<117||y>484?255:x<157?0:(i*43+y)%256;
+    pixels[i*4]=x*y;pixels[i*4+1]=y*19;pixels[i*4+2]=x*113;
+    pixels[i*4+3]=x<128?255:y%9?(x*83+y)%256:0;
+  }
+  const reference=new Uint8Array(pixels.length+1).subarray(1);reference.set(pixels);
+  for(const p of [{dx:.5,dy:-1.5},{dx:255.125,dy:33.75},{dx:-310.725,dy:-184.01},
+    {sx:-.5,sy:.91},{sx:1.25,sy:-1.57},{sx:-.90625,sy:-.5,dx:.5,dy:18}]){
+    const pose={...initialTransform,cx:260.5,cy:227.1,...p};
+    const expected=transformRaster(reference,width,height,pose,mask);
+    const result=transformRaster(pixels,width,height,pose,mask);
+    expect(result.findIndex((v,i)=>v!==expected[i]),JSON.stringify(p)).toBe(-1);
+  }
+  expect(pixels.every((v,i)=>v===reference[i])).toBe(true);
+});

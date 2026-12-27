@@ -314,6 +314,12 @@ it('copies a mixed selection directly, ignoring exactly the base pixels replaced
    const dx=x+area.x,dy=y+area.y;
    if(dx<256&&dy<256||dx<384&&dy<128)expected.fill(0,(y*area.width+x)*4,(y*area.width+x+1)*4);
  }
+ // One of four children in the second parent came from the GPU.
+ // Its base pixels must never be copied and immediately overwritten.
+ const steps=plan.readUnchanged();
+ let part=steps.next();
+ while(!part.done)part=steps.next();
+ expect(part.value.every((v,i)=>v===expected[i])).toBe(true);
  expected[((128-area.y)*area.width+128-area.x)*4]=41;
  expect(result.every((v,i)=>v===expected[i])).toBe(true);
  expect(before[0]).toBe(73);
@@ -329,5 +335,36 @@ it('stops a multi-block selection read when the document changes between slices'
  const clock=vi.spyOn(performance,'now').mockImplementation(()=>time+=10);
  try{
   await expect(resolvedLayerRegion(doc,id,area,()=>++checks===1)).rejects.toThrow('コピー中');
+ }finally{clock.mockRestore();}
+});
+
+it('overlaps at most two remote reads with a sliced copy and drains both before rejecting a stale image',async()=>{
+ const area={x:0,y:0,width:128*33,height:1};
+ const {renderer,readTiles}=fakeRenderer();
+ renderer.remote=true;
+ let valid=true,time=0;
+ const events:string[]=[];
+ renderer.drain=async()=>{events.push('ready');};
+ renderer.backend.readTiles=async requests=>{
+  events.push('read');
+  return readTiles(requests);
+ };
+ const doc=new CoreDocument({width:area.width,height:area.height});
+ const plan={
+  ...doc.rasterRegion(doc.defaultRasterLayerId,area)!,
+  missing:Array.from({length:33},(_,i)=>i+',0'),
+  readBase:()=>{throw Error('unnecessary read');},
+  *readUnchanged(){
+   yield;
+   events.push('stale');
+   valid=false;
+   return new Uint8Array(area.width*4);
+  }
+ };
+ const clock=vi.spyOn(performance,'now').mockImplementation(()=>time+=4);
+ try{
+  await expect(readRasterRegion(renderer,plan,area,()=>valid)).rejects.toThrow('コピー中');
+  expect(events).toEqual(['ready','read','read','stale']);
+  expect(readTiles.mock.calls.map(([batch])=>batch.length)).toEqual([16,16]);
  }finally{clock.mockRestore();}
 });

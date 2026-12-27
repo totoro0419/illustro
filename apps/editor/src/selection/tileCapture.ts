@@ -261,27 +261,32 @@ export async function readRasterRegion(renderer:InspectableDrawingRenderer,
  if(!missing.length)return readStable(plan,area,check);
  // The caller holds a committed, idle drawing. Ensure a final queued
  // paint has reached its layer without requesting another viewport.
- const [ready,image]=await Promise.allSettled([renderer.drain(false),readStable(plan,area,check)]);
- if(ready.status==='rejected')throw ready.reason;
- if(image.status==='rejected')throw image.reason;
- const output=image.value;
- check();
+ const ready=renderer.drain(false),image=readStable(plan,area,check);
  function* requests(){
   for(let i=0;i<missing.length;i+=16)
    yield missing.slice(i,i+16).map(key=>({surfaceId,key}));
  }
- await orderedReads(requests(),!!renderer.remote,group=>readGpuTiles(renderer.backend,group,valid),(_,rows)=>{
+ // Queue at most two renderer batches as soon as the layer is ready.
+ // Keep their ownership private until the sliced CPU copy has finished.
+ const complete=ready.then(()=>{
   check();
-  for(const {key,pixels} of rows){
-   const [u=0,v=0]=key.split(',').map(Number),x=u*TILE,y=v*TILE;
-   const left=Math.max(area.x,x),top=Math.max(area.y,y);
-   const right=Math.min(area.x+area.width,x+TILE),bottom=Math.min(area.y+area.height,y+TILE);
-   for(let row=top;row<bottom;row++){
-    const start=((row-y)*TILE+left-x)*4;
-    output.set(pixels.subarray(start,start+(right-left)*4),((row-area.y)*area.width+left-area.x)*4);
+  return orderedReads(requests(),!!renderer.remote,group=>readGpuTiles(renderer.backend,group,valid),async(_,rows)=>{
+   const output=await image;
+   check();
+   for(const {key,pixels} of rows){
+    const [u=0,v=0]=key.split(',').map(Number),x=u*TILE,y=v*TILE;
+    const left=Math.max(area.x,x),top=Math.max(area.y,y);
+    const right=Math.min(area.x+area.width,x+TILE),bottom=Math.min(area.y+area.height,y+TILE);
+    for(let row=top;row<bottom;row++){
+     const start=((row-y)*TILE+left-x)*4;
+     output.set(pixels.subarray(start,start+(right-left)*4),((row-area.y)*area.width+left-area.x)*4);
+    }
    }
-  }
+  });
  });
+ const [rendered,base]=await Promise.allSettled([complete,image]);
+ if(rendered.status==='rejected')throw rendered.reason;
+ if(base.status==='rejected')throw base.reason;
  check();
- return output;
+ return base.value;
 }

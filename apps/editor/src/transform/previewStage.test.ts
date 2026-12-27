@@ -150,6 +150,47 @@ it('retains visible clipping order and reuses each detached sheet within a bound
   expect(painted).toEqual([50,51,53,55,56,127]);
 });
 
+it('installs a stationary GPU plane once and closes it when a different operation overtakes the capture',async()=>{
+  const transferred=vi.fn(),close=vi.fn();
+  class Element{
+    dataset={};style={};isConnected=false;parentElement:Element|null=null;
+    addEventListener(){}
+    append(child:Element){child.parentElement=this;}
+    remove(){this.parentElement=null;}
+    getContext(type:string){
+      if(type!=='bitmaprenderer')throw Error('unexpected raster copy');
+      return {transferFromImageBitmap:transferred};
+    }
+  }
+  vi.stubGlobal('document',{createElement:()=>new Element()});
+  const doc=new CoreDocument({width:3000,height:3000}),active=doc.defaultRasterLayerId;
+  const top=doc.addRasterLayerAbove(active).layerId;
+  const ink=doc.begin('ink');
+  ink.recordRasterOperation(top,{kind:'brush.stroke',schemaVersion:1,parameters:{}},[
+    {tileX:2,tileY:2,bounds:{x0:0,y0:0,x1:1,y1:1},workUnits:1,commandIndices:[0]}
+  ]);
+  ink.commit();
+  const surfaceKey=doc.root.getLayer(top).surface.descriptor.surfaceId;
+  const tiles=new Map(['4,4','5,4','4,5','5,5'].map(key=>[key,{surfaceKey,key}]));
+  let valid=true;
+  const snap={bitmap:{width:260,height:260,close},x:510,y:510};
+  const captureStack=vi.fn(async()=>snap);
+  const host={captureStack,remote:true,backend:{tiles,readTiles:vi.fn()},drain:vi.fn(),inspect:vi.fn()};
+  const prepare=()=>prepareTransformStage(doc,active,undefined,host,()=>valid);
+  captureStack.mockImplementationOnce(async()=>{valid=false;return snap;});
+  await expect(prepare()).rejects.toThrow(/対象/);
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(transferred).not.toHaveBeenCalled();
+  valid=true;
+  (await prepare()).release();
+  (await prepare()).release();
+  expect(captureStack).toHaveBeenCalledTimes(2);
+  expect(host.drain).not.toHaveBeenCalled();
+  expect(transferred).toHaveBeenCalledTimes(1);
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(host.backend.readTiles).not.toHaveBeenCalled();
+});
+
 // A delayed earlier fence must not reorder the upper plane. Work switches
 // also have to drain both reads before handing the surfaces to another work.
 it('overlaps at most two remote batches and installs them strictly in surface order',async()=>{

@@ -1,5 +1,6 @@
 import type {Area,Patch,WetSettings} from './paint';
 import type {WetDab} from './dynamics';
+import {broad} from './broad';
 import {WetDiffusion} from './diffusion';
 
 // A missing page is distinct from a known transparent page. Only the latter
@@ -655,6 +656,11 @@ export class WetRaster {
       // A tied coverage retains the more saturated contact.
       c.rim=edge>0?channel(255*pigment):0;
     }
+    // Keep small tips, non-standard sizes and alpha locks on the scalar
+    // path. The SIMD kernel borrows bounded row buffers only for this dab.
+    const paired=isOil&&squared&&r>=20&&size>0&&size<=256&&fibres>0&&fibres<=1&&grain&&
+      this.settings.strength>0&&!this.lock&&littleEndian?broad:undefined;
+    if(paired)paired.beginOil(load.carried,hairNoise,dab,c,this.settings,this.pigment);
     // In-place drag must visit the destination before its donor. This is
     // equivalent to reading the previous dab, without copying the document.
     const sy=isSmudge&&dragY<0?-1:1;
@@ -685,7 +691,14 @@ export class WetRaster {
           ?new Uint32Array(out.buffer,out.byteOffset,out.length/4):null;
         const words=page.packed;
         if(isOil){
-          if(this.oilRow(page,words,paper,dab,start,end,index,y))this.dirty.add(key);
+          // The borrowed paper ring may wrap on a custom-width page.
+          if(paired&&words&&paper&&!page.selection&&(start&511)+end-start<=512){
+            const changed=paired.draw(start,end,index,y,words,paper);
+            if(changed>=0){
+              expand(page,start+(changed&65535),y);expand(page,start+(changed>>>16),y);
+              this.dirty.add(key);
+            }
+          }else if(this.oilRow(page,words,paper,dab,start,end,index,y))this.dirty.add(key);
           start=end;continue;
         }
         if(this.blendRow(page,words,paper,dab,start,end,index,y,sx,row,rowBase))

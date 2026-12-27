@@ -17,6 +17,8 @@ import {captureExport,renderFrozenArtwork} from '../export/basicExport';
 import type {SelectionRect} from '../strokeSelection';
 import {cropSelectionMask,type MaskData,rasterizeSelection} from './mask';
 import {runMaskedPixelJob} from './pixels';
+import {maskRectangle} from './rectangularCopy';
+import {finishRaster} from '../rasterSteps';
 import {forEachPastedTile} from './pasteTiles';
 
 type EditableLayerCopy=Readonly<{layer:LayerNode;pixels:Uint8Array|RasterPixelTiles;regionSource?:Readonly<{pixels:Uint8Array;recipe:LineRegions}>;transform?:Readonly<{
@@ -117,11 +119,11 @@ export class ArtworkClipboard {
     const selection=opts.selectionOnly?drawing.selectedRectangle:null;
     if(opts.selectionOnly&&!selection)throw Error('先に選択範囲を作成してください。');
     const area=safeRect(selection,root.width,root.height);
+    const selectedMask=selection?this.selectionMask:null;
     // Never turn a corrupt saved selection mask into an unmasked rectangle
     // copy. In particular, missing alpha bytes must not expose extra pixels.
-    if(selection&&this.selectionMask&&(
-      this.selectionMask.width!==root.width||this.selectionMask.height!==root.height||
-      this.selectionMask.alpha.length!==root.width*root.height))
+    if(selectedMask&&(selectedMask.width!==root.width||selectedMask.height!==root.height||
+      !(selectedMask.alpha instanceof Uint8Array)||selectedMask.alpha.length!==root.width*root.height))
       throw Error('選択マスクの大きさが作品に一致しません。');
     let source:Uint8Array|Uint8ClampedArray,editable:ClipboardItem['editable'];
     let regionPixels:Uint8ClampedArray|null=null;
@@ -198,16 +200,24 @@ export class ArtworkClipboard {
         source=pixels;
       }
     }
-    if(document.head!==head)throw Error('コピー中に作品が変更されました。もう一度コピーしてください。');
+    const check=()=>{
+      if(controller.document!==document||document.head!==head)
+        throw Error('コピー中に作品が変更されました。もう一度コピーしてください。');
+      if(selection&&this.selectionMask!==selectedMask)throw Error('コピー中に選択範囲が変更されました。');
+    };
+    check();
     // Crop before masking: a 12px selection should not transfer a 64 MiB
     // source and a 16 MiB alpha mask to a Worker just to keep 12px.
-    const selectedMask=this.selectionMask&&this.selectionMask.width===root.width&&
-      this.selectionMask.height===root.height&&selection?this.selectionMask:null;
     const full=area.width===root.width&&area.height===root.height;
     const clipped=group?new Uint8ClampedArray(0):
       regionPixels??(!editable&&full?new Uint8ClampedArray(source.buffer,source.byteOffset,source.length):
         crop(source,root.width,area));
-    const pixels=selectedMask&&!group
+    let applied=false;
+    if(selectedMask&&regionPixels&&area.width*area.height>16384){
+      applied=await finishRaster(maskRectangle(regionPixels,selectedMask,area),check);
+      check();
+    }
+    const pixels=selectedMask&&!group&&!applied
       ?await runMaskedPixelJob(clipped,full?selectedMask:cropSelectionMask(selectedMask,area),'copy',0,0,!full):clipped;
     if(editable){
       const ids=new Set(editable.layers.flatMap(({layer})=>layer.editable?.kind==='text'&&
@@ -224,7 +234,7 @@ export class ArtworkClipboard {
       }
       editable={...editable,...(fonts.length?{fonts}:{}),...(opts.embedFonts?{embedFonts:true}:{})};
     }
-    if(document.head!==head)throw Error('コピー中に作品が変更されました。');
+    check();
     const record:ClipboardItem={
       sourceDocumentId:root.documentId,sourceColorProfile:root.colorProfileId,
       sourceName:opts.merged?'合成した作品':group?.name??selectedLayer.name,

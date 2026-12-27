@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
 
 const flags=['--no-entry','--export=source','--export=present','--export=row',
+  '--export=paint','--export=paper','--export=strand','--export=carried','--export=configure','--export=draw',
   '--export=prepare','--export=blur','-z','stack-size=16384','--strip-all',
   '--initial-memory=720896','--max-memory=720896'];
 const bytes=execFileSync(process.env.CLANG??'clang',['--target=wasm32','-O3','-ffp-contract=off',

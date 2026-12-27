@@ -2,6 +2,7 @@ import {CANONICAL_TILE_SIZE as T} from '@illustro/core';
 import type {Point,Transform} from './geometry';
 import {liquifyMapping} from './liquify';
 import {blockWarp} from './blockWarp';
+import type {Projection} from './quadrilateral';
 import type {Patches} from './meshTiles';
 
 export type Tile={x:number;y:number;w:number;h:number};
@@ -9,6 +10,7 @@ export type Coordinates={xx:Float64Array;yy:Float64Array};
 const coordinates=(size:number):Coordinates=>({xx:new Float64Array(size),yy:new Float64Array(size)});
 export type Inverse=((x:number,y:number)=>Point)&{
   patches?:Patches;
+  projection?:Projection;
   rows?:(start:number,end:number,sx:number,limit?:boolean,shared?:Coordinates)=>Coordinates&{fill:(y:number,start?:number,end?:number)=>void};
 };
 export const packedRGBA=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
@@ -393,6 +395,63 @@ export function renderPartition(source:Uint8Array,width:number,height:number,t:T
     crop??{x:0,y:0,w:width,h:height},stride,output?y*width+x:0);
   return resampleMapped(source,dst,width,height,width,height,inverse,false,x,y,x+w,y+h,
     undefined,{crop,stride,offset:output?0:-y*w-x,opaque:opaqueInput(source,width,height,crop)});
+}
+
+// Adjacent bilinear samples share a horizontal row. Keep its unrounded
+// premultiplied channels and selection coverage in two short buffers.
+// Each pair of rows fits in 16 KiB and survives vertical flips and zoom.
+export function selectedAxis(source:Uint8Array,mask:Uint8Array,out:Uint8ClampedArray,
+  width:number,height:number,inverse:Inverse,left:Int32Array,weight:Float64Array,
+  bands:readonly (readonly {start:number;end:number}[])[]){
+  const words=new Uint32Array(source.buffer,source.byteOffset,width*height),dst=new Uint32Array(out.buffer);
+  const py=new Float64Array(height);
+  for(let y=0;y<height;y++)py[y]=inverse(.5,y+.5).y;
+  const lines=[new Float64Array(4*T),new Float64Array(4*T)],keys=[NaN,NaN];
+  const horizontal=(y:number,from:number,to:number)=>{
+    const slot=y&1,line=lines[slot]!;
+    if(keys[slot]===y)return line;
+    keys[slot]=y;
+    if(!(y>=0&&y<height)){line.fill(0);return line;}
+    const row=y*width;
+    for(let x=from,k=0;x<to;x++,k+=4){
+      const l=left[x]!,p=row+l,u=weight[x]!,v=1-u;
+      const a=l>=0?words[p]!|0:0,b=l>=-1&&l+1<width?words[p+1]!|0:0;
+      const aa=a?opacity[a>>>24]!*opacity[mask[p]!]!:0;
+      const ab=b?opacity[b>>>24]!*opacity[mask[p+1]!]!:0;
+      line[k]=(a&255)*aa*v+(b&255)*ab*u;
+      line[k+1]=(a&0xff00)*aa*v+(b&0xff00)*ab*u;
+      line[k+2]=(a&0xff0000)*aa*v+(b&0xff0000)*ab*u;
+      line[k+3]=aa*v+ab*u;
+    }
+    return line;
+  };
+  for(let top=0;top<height;top+=32)for(const {start,end} of bands[top>>5]!){
+    for(let from=start;from<end;from+=T){
+      const to=Math.min(from+T,end),bottom=Math.min(top+32,height);
+      keys[0]=keys[1]=NaN;
+      for(let y=top;y<bottom;y++){
+        const j=Math.floor(py[y]!-.5),fy=py[y]!-j-.5,my=1-fy;
+        const a=horizontal(j,from,to),b=horizontal(j+1,from,to);
+        for(let p=y*width+from,k=0,limit=y*width+to;p<limit;p++,k+=4){
+          const moved=a[k+3]!*my+b[k+3]!*fy;
+          if(moved===1){
+            dst[p]=red(a[k]!*my+b[k]!*fy)|green(a[k+1]!*my+b[k+1]!*fy)|
+              blue(a[k+2]!*my+b[k+2]!*fy)|0xff000000;
+            continue;
+          }
+          const original=words[p]!|0,base=opacity[original>>>24]!;
+          const uncovered=Math.min(1-moved,1-opacity[mask[p]!]!),alpha=moved+base*uncovered;
+          if(!alpha)continue;
+          if(!moved){dst[p]=(original&0xffffff)|(red(alpha*255)<<24);continue;}
+          const r=a[k]!*my+b[k]!*fy+(original&255)*base*uncovered;
+          const g=a[k+1]!*my+b[k+1]!*fy+(original&0xff00)*base*uncovered;
+          const bl=a[k+2]!*my+b[k+2]!*fy+(original&0xff0000)*base*uncovered;
+          dst[p]=red(r/alpha)|green(g/alpha)|blue(bl/alpha)|(red(alpha*255)<<24);
+        }
+      }
+    }
+  }
+  return out;
 }
 
 // Vertical neighbours share their horizontal interpolation. Keep one row

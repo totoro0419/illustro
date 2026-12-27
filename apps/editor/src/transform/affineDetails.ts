@@ -28,6 +28,25 @@ export function moveSelection(mask:MaskData,settings:Transform,bounds?:{x:number
     }
     return {width,height,alpha};
   }
+  if(settings.mode==='affine'&&!settings.angle&&!settings.shear&&settings.sx===1&&settings.sy===1&&
+    width>=128&&right>left&&[settings.dx,settings.dy,settings.cx,settings.cy].every(v=>Math.abs(v)<2**30)){
+    // The image is bilinear but its outline uses nearest centres. Check
+    // every column once: a half-pixel tie can round differently across
+    // the document, so rounding dx alone could change the selected set.
+    const offset=Math.floor(inverse(left+.5,.5).x)-left;
+    let x=left+1;
+    while(x<right&&Math.floor(inverse(x+.5,.5).x)===x+offset)x++;
+    if(x===right){
+      const from=Math.max(left,-offset),to=Math.min(right,width-offset);
+      if(from<to)for(let y=top;y<bottom;y++){
+        const row=Math.floor(inverse(.5,y+.5).y);
+        if(row<0||row>=height)continue;
+        const i=row*width+from+offset;
+        alpha.set(mask.alpha.subarray(i,i+to-from),y*width+from);
+      }
+      return {width,height,alpha};
+    }
+  }
   if(settings.mode==='affine'&&!settings.shear&&width>=128&&fullCoverage(mask)){
     // Along a scanline each inverse coordinate is monotonic. Intersect
     // their in-bounds intervals using the exact same pixel-center test.

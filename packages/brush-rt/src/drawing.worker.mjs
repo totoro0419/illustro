@@ -1347,7 +1347,7 @@ async function settlePictures(){
  requestPublish();
  await new Promise((resolve,reject)=>settlements.add({resolve,reject}));
 }
-const visibilityReads=new Set(['progress','view','styles','stack','pictureAck','drain','read','readTiles','readViewport',
+const visibilityReads=new Set(['progress','view','styles','stack','pictureAck','drain','read','readTiles','captureStack','readViewport',
  'pixel','pixelArea','layerThumbnail','layerOutline','layerHits','discardRedo','stats']);
 async function command(method,a,request){const r=renderer,s=session;
  // Only the acknowledgement, history release and overlay toggle between
@@ -1462,6 +1462,12 @@ async function command(method,a,request){const r=renderer,s=session;
      !r.inflight&&!r.document.jobs.length&&!r.guardPreparing&&!r.historyPreparing&&!r.backend.presentationHeld&&!r.errors.length)
     return r.backend.read(a);
   return r.read(a);
+ case 'captureStack':
+  // Capture inventory and pixels together. A superseding input or projection
+  // must never enter the isolated drawing that is returned to the host.
+  if(!unified||switching||s.active||r.inflight||r.document.jobs.length||r.guardPreparing||r.backend.pendingHistory?.length||
+     r.historyPreparing||r.previewStates.size||!coherent()||!coherentForPatch()||r.errors.length)return;
+  return r.backend.captureStack?.(a);
  case 'readViewport':await r.drain();return r.backend.readViewport();
  case 'paintTiles':return paintTiles(r,a);
  case 'readTiles':return a.optional?readTiles(a.requests,true):readTiles(a);
@@ -1557,4 +1563,4 @@ self.onmessage=({data:m})=>{
  }
  if(m.method==='prime'&&!workNumber){prime??=primeDevice(m.backend).catch(()=>null);return;}
  if(invalidatesThumbnail.has(m.method))thumbnailGeneration++;
- const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):m.method==='restore'&&result?.storage?[result.storage]:[];postToHost({type:'reply',request:m.request,result,state:m.method==='restore'&&!result?.resend?undefined:stats(m.method==='drain',m.method==='navigate'?m.args:null)},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};
+ const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=m.method==='captureStack'&&result?[result.bitmap]:result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):m.method==='restore'&&result?.storage?[result.storage]:[];postToHost({type:'reply',request:m.request,result,state:m.method==='restore'&&!result?.resend?undefined:stats(m.method==='drain',m.method==='navigate'?m.args:null)},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};

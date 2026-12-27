@@ -94,3 +94,21 @@ it('transfers only intersecting parts of a displaced centre cell in the default 
   expect(jobs).toHaveLength(3);
   expect(jobs.reduce((sum,j)=>sum+j.crop.w*j.crop.h*4,0)).toBeLessThan(24_000_000);
 });
+
+it('covers extrapolated texels of free quadrilaterals when distributing large images',()=>{
+  const width=2173,height=2005;
+  const quadrilateral={
+    bounds:{x:132,y:96,width:1941,height:1800},
+    corners:[{x:242,y:-40},{x:2166,y:168},{x:1932,y:2020},{x:-122,y:1803}] as const
+  };
+  const pose:Transform={...initialTransform,mode:'free',quadrilateral};
+  const plan=planTransformTiles(width,height,pose,true)!;
+  expect(plan.jobs).toHaveLength(3);
+  for(const {tile,crop} of plan.jobs)for(let y=tile.y;y<tile.y+tile.h;y+=7)for(let x=tile.x;x<tile.x+tile.w;x+=7){
+    const q=plan.inverse(x+.5,y+.5);
+    if(q.x<=-.5||q.y<=-.5||q.x>=width+.5||q.y>=height+.5)continue;
+    const u=Math.floor(q.x-.5),v=Math.floor(q.y-.5);
+    if(u<crop.x||v<crop.y||u+1>=crop.x+crop.w||v+1>=crop.y+crop.h)
+      throw Error('escaped crop at '+x+', '+y);
+  }
+});

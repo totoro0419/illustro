@@ -12,6 +12,29 @@ vi.mock('../assets/library',()=>({getAsset:vi.fn(async()=>null),addAssetsAtomica
 
 afterEach(()=>vi.unstubAllGlobals());
 describe('C06-015 editable group copy uses sparse painted tiles',()=>{
+ it('keeps a large rectangular crop private and cancels a copy if selection changes during capture',async()=>{
+  const doc=new CoreDocument({width:380,height:279}),layer=doc.defaultRasterLayerId;
+  const controller=EditorController.restored(doc,layer),clipboard=new ArtworkClipboard();
+  const area={x:41,y:39,width:322,height:214};
+  let cancel=false;
+  const drawing={selectedRectangle:area,captureDocumentLayerRegion:async()=>{
+   if(cancel)clipboard.setSelectionMask(null);
+   const out=new Uint8ClampedArray(area.width*area.height*4).fill(191);
+   out[7]=0;
+   return out;
+  }} as unknown as BrushSurface;
+  const alpha=new Uint8Array(380*279).fill(255);
+  alpha[area.y*380+area.x]=128;
+  clipboard.setSelectionMask({width:380,height:279,alpha});
+  const opts={merged:false,selectionOnly:true};
+  const result=await clipboard.copy(controller,drawing,opts);
+  expect(result.pixels.slice(0,8)).toEqual(Uint8ClampedArray.of(191,191,191,96,0,0,0,0));
+  expect(alpha.byteLength).toBe(380*279);
+  const previous=clipboard.snapshotId;
+  cancel=true;
+  await expect(clipboard.copy(controller,drawing,opts)).rejects.toThrow('選択範囲');
+  expect(clipboard.snapshotId).toBe(previous);
+ });
  it('copies a small selection without a full-layer GPU readback',async()=>{
   const doc=new CoreDocument({width:256,height:256,ids:createDeterministicIdFactory()});
   const tx=doc.begin('create drawing layer');

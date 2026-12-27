@@ -48,6 +48,42 @@ static inline __attribute__((always_inline)) Pixel sample(double x,double y,int 
 
 int warp(int x,int y,int w,int h,int left,int top,int stride,int rows,int count){
   miss=0;
+  if(count<0){
+    // Negative counts select a four-corner transform. The inverse is
+    // evaluated in the same order and precision as quadrilateral.ts.
+    const double *m=params;
+    for(int j=0;j<h;j++){
+      double py=y+j+.5;
+      if(py<m[10]||py>m[12])continue;
+      for(int i=0;i<w;i++){
+        double px=x+i+.5;
+        if(px<m[9]||px>m[11])continue;
+        double u=.5,v=.5;
+        if(count==-1){
+          double d=m[6]*px+m[7]*py+m[8];
+          if(__builtin_fabs(d)<1e-10)continue;
+          u=(m[0]*px+m[1]*py+m[2])/d;
+          v=(m[3]*px+m[4]*py+m[5])/d;
+        }else{
+          int found=0;
+          for(int n=0;n<14;n++){
+            double ex=m[0]+m[2]*u+m[4]*v+m[6]*u*v-px;
+            double ey=m[1]+m[3]*u+m[5]*v+m[7]*u*v-py;
+            if(__builtin_fabs(ex)+__builtin_fabs(ey)<1e-6){found=1;break;}
+            double ux=m[2]+m[6]*v,uy=m[3]+m[7]*v,vx=m[4]+m[6]*u,vy=m[5]+m[7]*u;
+            double det=ux*vy-uy*vx;
+            if(__builtin_fabs(det)<1e-10)break;
+            u-=(ex*vy-ey*vx)/det;
+            v-=(ux*ey-uy*ex)/det;
+          }
+          if(!found)continue;
+        }
+        double a=m[13]+u*m[15],b=m[14]+v*m[16];
+        if(a>-.5&&a<m[17]+.5&&b>-.5&&b<m[18]+.5)
+          output[j*256+i]=sample(a,b,left,top,stride,rows);
+      }
+    }
+  }
   if(!count){
     const double cx=params[0],cy=params[1],dx=params[2],dy=params[3];
     const double sx=params[4],sy=params[5],cos=params[6],sin=params[7],shear=params[8];

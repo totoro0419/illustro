@@ -1,10 +1,13 @@
-import type {Area,Patch} from './paint';
+import type {Area,Patch,WetSettings} from './paint';
+import type {WetDab} from './dynamics';
 import {kernel} from './kernel';
 type ABI={
   memory:WebAssembly.Memory;
+  configure:(...args:number[])=>void;
+  draw:(start:number,y:number,width:number)=>number;
   prepare:(width:number,radius:number,clipped:number)=>void;
   blur:(y:number,width:number,radius:number,clipped:number)=>void;
-}&Record<'source'|'present'|'row',WebAssembly.Global>;
+}&Record<'source'|'present'|'row'|'paint'|'paper'|'strand'|'carried',WebAssembly.Global>;
 
 export let broad:BroadBrush|undefined;
 let ready:Promise<void>|undefined;
@@ -27,6 +30,11 @@ class BroadBrush{
   private readonly source:Uint8ClampedArray;
   private readonly present:Uint8Array;
   private readonly row:Float64Array;
+  private readonly paint:Uint32Array;
+  private readonly paper:Float64Array;
+  private readonly strand:Float64Array;
+  private readonly carried:Float64Array;
+  private strandsSet=false;
   private width=0;
   private first=0;
   private validStart=0;
@@ -37,9 +45,30 @@ class BroadBrush{
   private radius=0;
   constructor(private readonly abi:ABI){
     const buffer=abi.memory.buffer;
+    this.paint=new Uint32Array(buffer,abi.paint.value,512);
+    this.paper=new Float64Array(buffer,abi.paper.value,512);
+    this.strand=new Float64Array(buffer,abi.strand.value,201);
+    this.carried=new Float64Array(buffer,abi.carried.value,192);
     this.source=new Uint8ClampedArray(buffer,abi.source.value,512*256*4);
     this.present=new Uint8Array(buffer,abi.present.value,512*256);
     this.row=new Float64Array(buffer,abi.row.value,512*4);
+  }
+  beginOil(carried:Float64Array,hairs:Float64Array,dab:WetDab,
+    contact:{ir:number;iu:number;spread:number;groove:number},settings:WetSettings,ink:Float64Array){
+    const {x,y,tx,ty,pigment}=dab,{ir,iu,spread,groove}=contact;
+    const {strength,grain,absorb,thickness}=settings;
+    this.carried.set(carried);
+    if(!this.strandsSet){this.strand.set(hairs);this.strandsSet=true;}
+    this.abi.configure(carried.length/4,x,y,tx,ty,ir,iu,spread,groove,strength,grain,pigment,absorb,thickness,
+      ink[0]!,ink[1]!,ink[2]!);
+  }
+  draw(start:number,end:number,index:number,y:number,words:Uint32Array,row:Float64Array){
+    const n=end-start;
+    this.paint.set(words.subarray(index,index+n));
+    this.paper.set(row.subarray(start&511,(start&511)+n));
+    const changed=this.abi.draw(start,y,n);
+    if(changed>=0)words.set(this.paint.subarray(0,n),index);
+    return changed;
   }
   begin(left:number,right:number,top:number,bottom:number,r:number,clip:Area|undefined,grid:number,read:Lookup){
     left-=r;right+=r;top-=r;bottom+=r;

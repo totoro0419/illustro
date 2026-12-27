@@ -32,3 +32,28 @@ it('rejects invalid compact edge dimensions and preserves ownership of a valid c
  const out=store.readCopy(id!);
  expect(out.every((v,i)=>v===(Math.floor(i/1024)<47&&(i%1024)<19*4?255:0))).toBe(true);
 });
+
+it('copies only the requested rows from an offset mixed RGBA block',()=>{
+ const store=new CanonicalTileStore(createDeterministicIdFactory(),{
+  transferBatch:items=>items.map(input=>{
+   const bytes=new Uint8Array(input.length+17).fill(198);
+   bytes.set(input,5);
+   return bytes.subarray(5,5+input.length);
+  })
+ });
+ const bytes=Uint8Array.from({length:4*7*6},(_,i)=>i*19);
+ bytes.set([97,65,22,0],(7*4+5)*4);
+ const [id]=store.publishPrepared(store.prepareBatch([{bytes,
+  descriptor:{sampleEncoding:'rgba.unorm8.v1',bounds:{x0:0,y0:0,x1:7,y1:6}}
+ }]));
+ const actual=new Uint8Array(140).fill(19),expected=actual.slice();
+ store.copyRGBA(id!,actual.subarray(8),1,6,2*7+4,3,4);
+ for(let row=0;row<4;row++){
+  const first=((2+row)*7+4)*4;
+  expected.set(bytes.subarray(first,first+12),8+(1+row*6)*4);
+ }
+ expect(actual).toEqual(expected);
+ for(const src of [NaN,.25,-1,6,40])
+  expect(()=>store.copyRGBA(id!,actual,0,6,src,3,2)).toThrow('invalid block copy');
+ expect(actual).toEqual(expected);
+});

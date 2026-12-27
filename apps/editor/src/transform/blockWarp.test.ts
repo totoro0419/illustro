@@ -14,7 +14,10 @@ it('writes the same bytes as scalar sampling at mesh ties, frame edges and trans
   }
   const unaligned=new Uint8Array(pixels.length+1).subarray(1);unaligned.set(pixels);
   const grid=gridMesh(bounds,7,7),cage=cageMesh(bounds);
+  const quadrilateral={bounds,corners:[{x:-19,y:33},{x:498,y:-6.7},{x:525.5,y:480},{x:33,y:537.1}] as const};
   const poses:Transform[]=[
+    {...initialTransform,mode:'free',quadrilateral},
+    {...initialTransform,mode:'projective',quadrilateral},
     {...initialTransform,mode:'mesh-grid',mesh:{bounds,controls:gridMesh(bounds)}},
     {...initialTransform,mode:'mesh-grid',mesh:{bounds,controls:{...grid,
       points:grid.points.map((p,i)=>({...p,x:p.x+Math.sin(i)*17-.5,y:p.y+Math.cos(i)*21+.5}))}}},
@@ -25,7 +28,7 @@ it('writes the same bytes as scalar sampling at mesh ties, frame edges and trans
   for(const pose of poses){
     const full={x:0,y:0,w:width,h:height},inverse=inverseTransform(pose,width,height);
     const first=blockWarp(pixels,width,height,pose,inverse,full)?.(0,0,256,256);
-    expect(first).toBeInstanceOf(Uint8Array);
+    expect(first,pose.mode).toBeInstanceOf(Uint8Array);
     const blocks=renderBlocks(pixels,width,height,pose,inverse,full);
     expect(first!.buffer).not.toBe(blocks[0]!.buffer);
     const expected=transformRaster(unaligned,width,height,pose);

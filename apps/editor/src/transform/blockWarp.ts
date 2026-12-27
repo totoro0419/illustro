@@ -2,6 +2,7 @@ import type {Point,Transform} from './geometry';
 import {meshGrid} from './mesh';
 import {meshFootprint,stablePatches,type Patches} from './meshTiles';
 import type {Inverse,Tile} from './resample';
+import {quadFootprint} from './quadTiles';
 import {warpKernel} from './warpKernel';
 
 type Kernel={
@@ -70,10 +71,12 @@ function repeatedQuads(words:Uint32Array,w:number,h:number){
 export function blockWarp(bytes:Uint8Array,width:number,height:number,t:Transform,inverse:Inverse,crop:Tile){
   if(t.interpolation!=='bilinear'||Math.max(width,height)>32768)return;
   const words=new Uint32Array(bytes.buffer,bytes.byteOffset,bytes.length/4);
-  const patches=inverse.patches;
+  const {patches,projection}=inverse;
+  const quad=projection?quadFootprint(projection,width,height):undefined;
+  if(projection&&!quad)return;
   if(patches){
     if(patches.length>128||!stablePatches(patches))return;
-  }else if(t.mode!=='affine'||t.angle%90===0||!repeatedQuads(words,crop.w,crop.h))return;
+  }else if(!quad&&(t.mode!=='affine'||t.angle%90===0||!repeatedQuads(words,crop.w,crop.h)))return;
   if(kernel===undefined)kernel=load();
   if(!kernel)return;
   const {input,output,params,warp}=kernel;
@@ -100,6 +103,12 @@ export function blockWarp(bytes:Uint8Array,width:number,height:number,t:Transfor
       });
       if(!count)return new Uint8Array(output.length);
       if(count>64)return;
+    }else if(quad&&projection){
+      if(!quad(x,y,right,bottom,include))return;
+      if(minX===Infinity)return new Uint8Array(output.length);
+      const {matrix,box,minX:l,minY:u,maxX:r,maxY:b}=projection;
+      count=projection.kind==='free'?-2:-1;
+      params.set([...matrix,l,u,r,b,box.x,box.y,box.width,box.height,width,height]);
     }else{
       params.set(affine!);
       include(inverse(x,y));include(inverse(right,y));

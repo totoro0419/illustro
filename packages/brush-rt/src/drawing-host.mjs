@@ -241,7 +241,7 @@ export class DrawingHost {
    }
    if(m.type==='image'){this.receiveDisplay({data:m});return;}
    if(m.type==='picture'){this.picture(m).catch(e=>this.fault(e.message));return;}if(m.type==='fault'){this.fault(m.message);return;}
-   const request=this.requests.get(m.request);if(!request)return;this.requests.delete(m.request);if(m.error)request.reject(Error(m.error));else request.resolve(m.result);
+   const request=this.requests.get(m.request);if(!request){closePicture(m);return;}this.requests.delete(m.request);if(m.error)request.reject(Error(m.error));else request.resolve(m.result);
   };this.worker.onerror=e=>this.fault(e.message||'Drawing worker failed');this.worker.onmessageerror=()=>this.fault('Drawing worker message could not be decoded');
  }
  fault(message){for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.localFaults.push(message);this.errors.push(message);for(const request of this.requests.values())request.reject(Error(message));this.requests.clear();for(const request of this.presentationRequests.values())request.reject(Error(message));this.presentationRequests.clear();}
@@ -462,6 +462,7 @@ export class DrawingHost {
   return !!m&&m.version===this.documentVersion&&m.version===this.sequence&&m.epoch===this.epoch&&
     m.styles.deref()===this.sentStyles;
  }
+ captureStack(rect){return this.call('captureStack',rect);}
  read(surfaceKey='default'){return this.call('read',surfaceKey);}
  readPixel(x,y,surfaceKey){return this.call('pixel',{x,y,surfaceKey});}
  readPixelArea(x,y,width,height,surfaceKey){return this.call('pixelArea',{x,y,width,height,surfaceKey});}
@@ -564,7 +565,7 @@ function updateInkImage(layer,data){
  if(image!==prior){layer.element.replaceChildren(image.canvas);layer.image=image;}
 }
 
-function closePicture(m){m.bitmap?.close();for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();}
+function closePicture(m){m.result?.bitmap?.close();m.bitmap?.close();for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();}
 
 export class DrawingSessionPort {
  constructor(host){this.seedSequence=0;this.renderer=host;this.completions=new WeakMap;this.prediction=true;this.id=0;this.previewMaskId=0;this.previewMaskBytes=null;this.previewMaskSize='';this.recordIds=new WeakMap;this.tokens=new WeakMap;this.recordsByToken=new Map;this.pending=[];this.pendingRawCount=0;this.rawAccepted=0;this.browserPredictions=0;this.errors=[];}

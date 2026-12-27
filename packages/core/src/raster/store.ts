@@ -175,15 +175,23 @@ export class CanonicalTileStore{
     const b=this.blocks.get(id);
     if(!b||b.descriptor.sampleEncoding!=='rgba.unorm8.v1')throw Error('expected RGBA block');
     const pitch=b.descriptor.bounds.x1-b.descriptor.bounds.x0;
-    if(src<0||dest<0||width<0||height<0||src%pitch+width>pitch||
+    if(!Number.isSafeInteger(src)||!Number.isSafeInteger(dest)||!Number.isSafeInteger(stride)||
+      !Number.isSafeInteger(width)||!Number.isSafeInteger(height)||
+      src<0||dest<0||stride<0||width<0||height<0||src%pitch+width>pitch||
       src+(height-1)*pitch+width>b.length/4||dest+(height-1)*stride+width>out.length/4)throw Error('invalid block copy');
+    if(width===0||height===0)return;
     if(!(b.data instanceof Uint8Array)){
       copyFlat(b.data,new Uint32Array(out.buffer,out.byteOffset,out.length/4),dest,stride,src,pitch,width,height);
     }else if(pitch===width&&stride===width){
       const n=width*height*4;
       out.set(src===0&&n===b.data.length?b.data:b.data.subarray(src*4,src*4+n),dest*4);
-    }else for(let row=0;row<height;row++,src+=pitch,dest+=stride)
-      out.set(b.data.subarray(src*4,(src+width)*4),dest*4);
+    }else{
+      // A direct byte view avoids the typed-array species lookup for every
+      // 128/256-pixel row while preserving nonzero source offsets.
+      const {buffer,byteOffset}=b.data;
+      for(let row=0;row<height;row++,src+=pitch,dest+=stride)
+        out.set(new Uint8Array(buffer,byteOffset+src*4,width*4),dest*4);
+    }
   }
   /** Tight nonzero-alpha rectangle, including partially covered pixels.
    * Only the first and last samples of a run can expand a row's box. */

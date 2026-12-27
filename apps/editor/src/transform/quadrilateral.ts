@@ -4,6 +4,10 @@ import type {Coordinates} from './resample';
 
 type Point=TransformPoint;
 type Matrix=readonly [number,number,number,number,number,number,number,number,number];
+export type Projection={
+  kind:'projective'|'free';matrix:Matrix;box:TransformBounds;
+  minX:number;minY:number;maxX:number;maxY:number;
+};
 const subtract=(a:Point,b:Point)=>({x:a.x-b.x,y:a.y-b.y});
 const cross=(a:Point,b:Point)=>a.x*b.y-a.y*b.x;
 
@@ -51,7 +55,8 @@ export function quadrilateralMapping(box:TransformBounds,corners:TransformQuad,m
     const g=cross(bend,dc)/det,h=cross(bc,bend)/det;
     if([1+g,1+h,1+g+h].some(w=>w<=1e-8))throw Error('遠近変形が消失点をまたいでいます。');
     const matrix:Matrix=[ab.x+g*b.x,ad.x+h*d.x,a.x,ab.y+g*b.y,ad.y+h*d.y,a.y,g,h,1];
-    const [xx,xy,tx,yx,yy,ty,wx,wy,tw]=invert(matrix);
+    const projection:Projection={kind:'projective',matrix:invert(matrix),box,minX,minY,maxX,maxY};
+    const [xx,xy,tx,yx,yy,ty,wx,wy,tw]=projection.matrix;
     // CSS takes column-major coefficients. First translate and scale the
     // document-space rectangle to the same unit square used by forward().
     const cssMatrix=()=>{
@@ -95,15 +100,17 @@ export function quadrilateralMapping(box:TransformBounds,corners:TransformQuad,m
         const w=wx*x+wy*y+tw;
         if(Math.abs(w)<1e-10)return drawBox(Infinity,Infinity);
         return drawBox((xx*x+xy*y+tx)/w,(yx*x+yy*y+ty)/w);
-      },{rows,denominator:(x:number,y:number)=>wx*x+wy*y+tw})
+      },{projection,rows,denominator:(x:number,y:number)=>wx*x+wy*y+tw})
     };
   }
+  const projection:Projection={kind:'free',box,minX,minY,maxX,maxY,
+    matrix:[a.x,a.y,ab.x,ab.y,ad.x,ad.y,bend.x,bend.y,0]};
   const draw=(u:number,v:number)=>({
     x:a.x+ab.x*u+ad.x*v+bend.x*u*v,y:a.y+ab.y*u+ad.y*v+bend.y*u*v
   });
   return {
     forward:(x:number,y:number)=>{const p=sourceBox(x,y);return draw(p.x,p.y);},
-    inverse:(x:number,y:number,limit=true)=>{
+    inverse:Object.assign((x:number,y:number,limit=true)=>{
       if(limit&&missing(x,y))return outside;
       let u=.5,v=.5;
       for(let iteration=0;iteration<14;iteration++){
@@ -115,7 +122,7 @@ export function quadrilateralMapping(box:TransformBounds,corners:TransformQuad,m
         u-=(ex*vy-ey*vx)/det;v-=(ux*ey-uy*ex)/det;
       }
       return outside;
-    }
+    },{projection})
   };
 }
 

@@ -1,5 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {cropSelectionMask,maskImage,type MaskData} from './mask';
+import {maskRectangle} from './rectangularCopy';
+import {finishRaster} from '../rasterSteps';
 
 const crop=(source:Uint8Array|Uint8ClampedArray,width:number,
  area:{x:number;y:number;width:number;height:number})=>{
@@ -34,4 +36,30 @@ describe('C06-015 small selected clipboard masks',()=>{
   expect(()=>cropSelectionMask({...mask,alpha:new Uint8Array(3)},
     {x:0,y:0,width:1,height:1})).toThrow();
  });
+});
+
+it('applies fractional sides once and removes hidden RGB on an odd, offset selection',async()=>{
+ const width=281,height=139,area={x:13,y:6,width:267,height:133};
+ const image=new Uint8ClampedArray(area.width*area.height*4);
+ const mask={width,height,alpha:new Uint8Array(width*height)};
+ for(let y=0;y<area.height;y++)for(let x=0;x<area.width;x++){
+  const p=y*area.width+x;
+  image.set([17,53,121,p%7===0?0:p&255],4*p);
+  const edge=x===0||y===0||x===area.width-1||y===area.height-1;
+  mask.alpha[(area.y+y)*width+area.x+x]=edge?p&255:255;
+ }
+ const original=mask.alpha.slice(),expected=maskImage(image,cropSelectionMask(mask,area));
+ expect(await finishRaster(maskRectangle(image,mask,area))).toBe(true);
+ expect(image.every((v,i)=>v===expected[i])).toBe(true);
+ expect(mask.alpha.every((v,i)=>v===original[i])).toBe(true);
+});
+
+it('leaves the source untouched when an interior pixel needs normal mask processing',async()=>{
+ const width=517,height=523,area={x:5,y:3,width:511,height:519};
+ const image=new Uint8ClampedArray(area.width*area.height*4).fill(98);
+ const mask={width,height,alpha:new Uint8Array(width*height).fill(255)};
+ image[3]=0;
+ mask.alpha[(area.y+area.height-2)*width+area.x+area.width-2]=254;
+ expect(await finishRaster(maskRectangle(image,mask,area))).toBe(false);
+ expect(image.every((v,i)=>v===(i===3?0:98))).toBe(true);
 });

@@ -1342,6 +1342,84 @@ class WebGlBackend {
   this.lastSubmission={...diagnostics,cpuSubmitMs:performance.now()-submissionStart};const err=g.getError();if(err!==g.NO_ERROR)throw Error('WebGL error '+err);this.fence=g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE,0);g.flush();return new Promise((resolve,reject)=>{this.pending={resolve,reject};});
  }
  poll(){if(!this.fence)return;const g=this.gl,s=g.clientWaitSync(this.fence,0,0);if(s===g.ALREADY_SIGNALED||s===g.CONDITION_SATISFIED){g.deleteSync(this.fence);this.fence=null;const p=this.pending;this.pending=null;p.resolve();return true;}else if(s===g.WAIT_FAILED){g.deleteSync(this.fence);this.fence=null;this.pending.reject(Error('GPU fence failed'));this.pending=null;}}
+ // Read-only snapshot of a normal stack behind or in front of a transform.
+ // Use the very same committed-layer pass as the real drawing, directly
+ // into the transfer canvas. Never change liveTarget or history slots.
+ captureStack({surfaces,width,height,pad}){
+  if(!this.tiledPresentation||!this.committedLayer||this.lost||this.presentationHeld||
+     this.dirtyConfirmed.size||this.previews.size||this.paintTiles?.size||
+     this.width!==width||this.height!==height||![1,2,4].includes(pad))return;
+  const order=new Map(),byLayer=[];
+  let cursor=-1;
+  for(const {surfaceId,opacity} of surfaces){
+   const index=this.surfaceStack.indexOf(surfaceId,cursor+1),style=this.surfaceStyles?.get(surfaceId);
+   if(index<0||order.has(surfaceId)||!style?.visible||style.opacity!==opacity||
+      style.mask||style.blend||style.clipKey||style.isolation?.length||style.white)return;
+   cursor=index;
+   const tiles=[];
+   order.set(surfaceId,tiles);
+   byLayer.push({tiles,opacity});
+  }
+  let count=0,x=width,y=height,right=0,bottom=0;
+  for(const t of this.tiles.values()){
+   const tiles=order.get(t.surfaceKey);
+   if(!tiles)continue;
+   if(t.stroke||t.active!=null||!t.layer[t.l]||t.layer[t.l].released||++count>256)return;
+   x=Math.min(x,t.x);y=Math.min(y,t.y);
+   right=Math.max(right,t.x+TILE);bottom=Math.max(bottom,t.y+TILE);
+   tiles.push(t);
+  }
+  if(count<4)return;
+  x=Math.max(0,x-pad);y=Math.max(0,y-pad);
+  const w=Math.min(width,right+pad)-x,h=Math.min(height,bottom+pad)-y;
+  if(w*h>4194304||w*h>count*TILE*TILE*4)return;
+  // Reuse the current presentation page. Resizing the WebGL drawing
+  // buffer can wait on an unrelated browser swap. Each occupied cell
+  // has a single destination on a page, even with many input layers.
+  const g=this.gl,canvas=this.canvas,sw=canvas.width,sh=canvas.height;
+  if(typeof OffscreenCanvas==='undefined'||!sw||!sh||sw%TILE||sh%TILE||sw>512||sh>512||
+     g.drawingBufferWidth!==sw||g.drawingBufferHeight!==sh)return;
+  const sheet=new OffscreenCanvas(w,h),ctx=sheet.getContext('2d');
+  if(!ctx||!sheet.transferToImageBitmap)return;
+  const groups=new Map();
+  for(const {tiles,opacity} of byLayer)for(const t of tiles){
+   let group=groups.get(t.key);
+   if(!group){group={x:t.x-x,y:t.y-y,items:[]};groups.set(t.key,group);}
+   group.items.push({t,opacity});
+  }
+  const list=[...groups.values()],cols=sw/TILE,batch=cols*(sh/TILE);
+  g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindVertexArray(this.vao);g.viewport(0,0,sw,sh);
+  g.disable(g.SCISSOR_TEST);g.disable(g.DEPTH_TEST);g.bindSampler(0,null);
+  g.clearColor(0,0,0,0);
+  g.enable(g.BLEND);g.blendEquation(g.FUNC_ADD);g.blendFunc(g.ONE,g.ONE_MINUS_SRC_ALPHA);
+  try{
+   for(let base=0;base<list.length;base+=batch){
+    g.clear(g.COLOR_BUFFER_BIT);
+    const n=Math.min(batch,list.length-base);
+    for(let k=0;k<n;k++){
+     const cell=list[base+k];
+     cell.u=k%cols*TILE;cell.v=Math.floor(k/cols)*TILE;
+     for(const {t,opacity} of cell.items){
+      const params=compositionParams(this,t.key,t,[],false,opacity);
+      params[0]=cell.u;params[1]=cell.v;params[16]=sw;params[17]=sh;
+      this.use(this.committedLayer,params,{layer:t.layer[t.l]});
+      g.drawArrays(g.TRIANGLES,0,6);
+     }
+    }
+    const page=canvas.transferToImageBitmap();
+    try{
+     for(let k=0;k<n;k++){
+      const cell=list[base+k];
+      ctx.drawImage(page,cell.u,cell.v,TILE,TILE,cell.x,cell.y,TILE,TILE);
+     }
+    }finally{page.close();}
+   }
+  }finally{g.disable(g.BLEND);}
+  if(g.getError()!==g.NO_ERROR||g.isContextLost())throw Error('Layer snapshot GL failure');
+  if(ctx.isContextLost?.())return;
+  const bitmap=sheet.transferToImageBitmap();
+  return {bitmap,x,y};
+ }
  readViewport(){
   const g=this.gl,src=this.liveTarget,out=new Uint8ClampedArray(this.width*this.height*4);
   if(!src)return out;
@@ -1354,11 +1432,24 @@ class WebGlBackend {
  }
  read(surfaceKey='default'){
   const g=this.gl,out=new Uint8ClampedArray(this.width*this.height*4);
-  const tiles=[...this.tiles.values()].filter(t=>t.surfaceKey===surfaceKey);
+  // The same immutable GL image can occupy hundreds of positions after
+  // a fill. Read the physical image once, including its real padded edges.
+  // Never infer pixels from a version tag or retain rows across a write.
+  const tiles=[],placements=this.swatches?.size?new Map():null;
+  for(const t of this.tiles.values()){
+   if(t.surfaceKey!==surfaceKey)continue;
+   const swatch=placements&&t.layer[t.l].swatch;
+   if(swatch?.refs>1){
+    const list=placements.get(swatch);
+    if(list){list.push(t);continue;}
+    placements.set(swatch,[t]);
+   }
+   tiles.push(t);
+  }
   if(!tiles.length)return out;
   // Pack up to 64 occupied tiles per readback. Preserve native bottom-up
   // tile rows, and bound staging memory independently of document size.
-  const batch=tiles.length>=8?Math.min(64,tiles.length):1;
+  const batch=tiles.length>=8||placements?.size?Math.min(64,tiles.length):1;
   const cols=Math.min(8,batch),rows=Math.ceil(batch/cols),stride=cols*TILE;
   const staging=batch>1?this.surface(stride,rows*TILE,g.RGBA8,g.UNSIGNED_BYTE):null;
   const bytes=new Uint8Array(stride*rows*TILE*4);
@@ -1379,6 +1470,22 @@ class WebGlBackend {
     g.readPixels(0,0,stride,Math.ceil(count/cols)*TILE,g.RGBA,g.UNSIGNED_BYTE,bytes);
     for(let i=0;i<count;i++){
      const t=tiles[start+i],n=Math.min(TILE,this.width-t.x),base=(Math.floor(i/cols)*stride+i%cols)*TILE;
+     const list=placements?.get(t.layer[t.l].swatch);
+     if(list?.length>1){
+      const lines=[];
+      for(let y=0;y<TILE;y++){
+       const offset=(base+y*stride)*4;
+       lines.push(bytes.subarray(offset,offset+TILE*4));
+      }
+      for(const point of list){
+       const span=Math.min(TILE,this.width-point.x)*4;
+       for(let y=0;y<TILE&&point.y+y<this.height;y++){
+        const line=lines[y];
+        out.set(span===line.length?line:line.subarray(0,span),((point.y+y)*this.width+point.x)*4);
+       }
+      }
+      continue;
+     }
      for(let y=0;y<TILE&&t.y+y<this.height;y++){
       const offset=(base+y*stride)*4;
       out.set(bytes.subarray(offset,offset+n*4),((t.y+y)*this.width+t.x)*4);

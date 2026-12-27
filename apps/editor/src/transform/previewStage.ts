@@ -9,6 +9,10 @@ import type {InspectableDrawingRenderer} from '../selection/tileCapture';
 
 type Layers=FrozenExport['layers'];
 type Reader=NonNullable<ReturnType<CoreDocument['resolvedRasterReader']>>;
+type StageRenderer=InspectableDrawingRenderer&{
+  captureStack?:(rect:{surfaces:{surfaceId:string;opacity:number}[];width:number;height:number;pad:number})=>
+    Promise<{bitmap:ImageBitmap;x:number;y:number}|undefined>;
+};
 // A fully opaque normal tile is a complete starting image for every
 // independent layer above it. Inspect the exact straight-alpha bytes and
 // preserve even a single translucent pixel. Padding counts as transparent.
@@ -180,7 +184,7 @@ async function staticPlane(layers:Layers,host:InspectableDrawingRenderer,width:n
 // All three planes appear and disappear in one DOM change. The live renderer
 // stays intact underneath, including while a cancelled edit is being dropped.
 export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:LayerId|undefined,
-  host:InspectableDrawingRenderer,valid:()=>boolean){
+  host:StageRenderer,valid:()=>boolean){
   const root=doc.root,head=doc.head,{width,height}=root;
   const layers=captureExportLayers(root,solo),index=root.rootLayerIds.indexOf(id);
   const below=layers.slice(0,index),above=layers.slice(index+1),edited=layers[index]!;
@@ -205,6 +209,35 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
       const reader=doc.resolvedRasterReader(nodes.get(l.surfaceId)!.id,head);
       if(reader)readers.set(l.surfaceId,reader);
       else needGpu=true;
+    }
+    // The worker owns both the exact tile inventory and their textures.
+    // Capture the pair together, before a full drain and inspection would
+    // start another round trip. Complex and oversized stacks fall back.
+    if(needGpu&&role==='static'&&host.remote&&host.captureStack){
+      const visible=stack.filter(l=>l.visible&&l.opacity>0);
+      if(visible.every(l=>!l.mask&&!l.blend&&!l.baseColor&&!l.clipSurfaceId&&!l.isolation&&!l.referenceOnly)){
+        const surfaces=visible.map(({surfaceId,opacity})=>({surfaceId,opacity}));
+        const sheet=await host.captureStack({surfaces,width,height,pad:sample});
+        if(sheet){
+          const {bitmap,x,y}=sheet;
+          try{
+            if(!valid())throw Error('変形する対象が変わりました。');
+            const canvas=document.createElement('canvas');
+            canvas.width=bitmap.width;canvas.height=bitmap.height;
+            canvas.style.cssText=sheetStyle;
+            canvas.style.left=x+'px';canvas.style.top=y+'px';
+            canvas.style.width=bitmap.width+'px';canvas.style.height=bitmap.height+'px';
+            const display=canvas.getContext('bitmaprenderer');
+            if(display){
+              display.transferFromImageBitmap(bitmap);
+              canvas.addEventListener('contextlost',()=>lost.add(canvas),{once:true});
+              planes.push({signature,layers:stack.map(l=>new WeakRef(nodes.get(l.surfaceId)!)),canvas});
+              return canvas;
+            }
+          }finally{bitmap.close();}
+        }
+        if(!valid())throw Error('変形する対象が変わりました。');
+      }
     }
     if(needGpu&&!inspected){
       await host.drain(false);

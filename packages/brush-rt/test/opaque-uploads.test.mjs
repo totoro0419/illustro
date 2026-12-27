@@ -66,6 +66,100 @@ async function upload(width=8*TILE,height=8*TILE){
  return {b,copies,invalidations,patch,tiles,apply:()=>b.opaqueUploads(patch,tiles)};
 }
 
+test('layer snapshots read each shared image once, preserve edge rows and see writes to a single slot',async()=>{
+ const w=6*TILE-7,h=5*TILE-3;
+ const {b,copies}=await upload(w,h),gl=b.gl;
+ const colors=new Map(),seen=new Set();
+ for(const t of b.tiles.values()){
+  if(t.surfaceKey!=='ink')continue;
+  const image=b.solidImage([5,9,11,255],Math.min(TILE,w-t.x),Math.min(TILE,h-t.y));
+  t.layer[t.l]=image;
+  if(!colors.has(image.f))colors.set(image.f,colors.size+1);
+ }
+ assert.equal(colors.size,4);
+ // Return a different pattern per framebuffer and per row, not the
+ // nominal fill colour. A snapshot must contain the actual GL bytes.
+ let reads=0;
+ gl.readPixels=(x,y,width,height,format,type,output)=>{
+  reads++;
+  for(const {read,args} of copies.splice(0)){
+   assert.ok(colors.has(read)&&!seen.has(read));seen.add(read);
+   const [left,top]=args.slice(4,6);
+   for(let j=0;j<TILE;j++)for(let i=0;i<TILE;i++){
+    const k=((top+j)*width+left+i)*4;
+    output[k]=colors.get(read);output[k+1]=i;output[k+2]=j;output[k+3]=253;
+   }
+  }
+ };
+ const check=()=>{
+  seen.clear();reads=0;
+  const out=b.read('ink');
+  assert.equal(reads,1);assert.equal(seen.size,colors.size);
+  for(const t of b.tiles.values()){
+   if(t.surfaceKey!=='ink')continue;
+   const red=colors.get(t.layer[t.l].f);
+   for(let j=0;j<TILE&&j+t.y<h;j++)for(let i=0;i<TILE&&i+t.x<w;i++){
+    const k=((j+t.y)*w+i+t.x)*4;
+    if(out[k]!==red||out[k+1]!==i||out[k+2]!==j||out[k+3]!==253)
+     assert.fail('incorrect placement at '+[i+t.x,j+t.y]);
+   }
+  }
+ };
+ check();
+ const changed=b.tiles.get(layerKey('ink','1,3'));
+ b.release(changed.layer[1]);changed.layer[0]={f:'edited'};changed.l=0;
+ colors.set('edited',9);
+ check();
+});
+
+test('a stationary sheet uses the confirmed slots in stack order and leaves the document target alone',async test=>{
+ const {b}=await upload(7*TILE,6*TILE);
+ const g=b.gl,before=b.liveTarget,used=[],frames=[];
+ const rect={width:b.width,height:b.height,pad:2,
+  surfaces:[{surfaceId:'paper',opacity:.5},{surfaceId:'ink',opacity:1}]};
+ const snapshot={},draws=[],previous=Object.getOwnPropertyDescriptor(globalThis,'OffscreenCanvas');
+ let closed=0;
+ test.after(()=>{if(previous)Object.defineProperty(globalThis,'OffscreenCanvas',previous);else delete globalThis.OffscreenCanvas;});
+ globalThis.OffscreenCanvas=class{
+  constructor(w,h){assert.deepEqual([w,h],[4*TILE+4,3*TILE+4]);}
+  getContext(){return {drawImage:(_, ...args)=>draws.push(args)};}
+  transferToImageBitmap(){return snapshot;}
+ };
+ b.dirtyConfirmed.clear();
+ for(const t of b.tiles.values())if(t.x<2*TILE||t.x>=6*TILE||t.y<TILE||t.y>=4*TILE)
+  b.tiles.delete(layerKey(t.surfaceKey,t.key));
+ b.surfaceStyles.set('paper',{visible:true,opacity:.5});
+ b.committedLayer={}; // Sparse programs are linked by the drawing host in production.
+ b.canvas.transferToImageBitmap=()=>({close(){closed++;}});
+ b.canvas.width=g.drawingBufferWidth=3*TILE;b.canvas.height=g.drawingBufferHeight=2*TILE;
+ g.isContextLost=()=>false;g.NO_ERROR=0;
+ g.viewport=(...args)=>frames.push(args);
+ b.use=(program,params,{layer})=>used.push([program===b.committedLayer,params[0],params[1],params[31],layer.f]);
+ const reject=()=>{assert.equal(b.captureStack(rect),undefined);assert.equal(used.length,0);};
+ rect.surfaces.reverse();reject();rect.surfaces.reverse();
+ const paper=b.surfaceStyles.get('paper');
+ for(const [field,value] of [['blend',{}],['mask',{}],['clipKey','x'],['visible',false],
+   ['opacity',.8],['isolation',['x']],['white',true]]){
+  b.surfaceStyles.set('paper',{...paper,[field]:value});reject();
+ }
+ b.surfaceStyles.set('paper',paper);
+ b.dirtyConfirmed.add('0,0');reject();b.dirtyConfirmed.clear();
+ rect.width--;reject();rect.width++;
+ const x=2*TILE-2,y=TILE-2;
+ assert.deepEqual(b.captureStack(rect),{bitmap:snapshot,x,y});
+ assert.deepEqual(frames,[[0,0,3*TILE,2*TILE]]);
+ const cells=[...b.tiles.values()].filter(t=>t.surfaceKey==='paper');
+ const u=i=>i%3*TILE,v=i=>Math.floor(i%6/3)*TILE;
+ assert.deepEqual(used,cells.flatMap((t,i)=>rect.surfaces.map(({surfaceId,opacity})=>
+  [true,u(i),v(i),opacity,layerKey(surfaceId,t.key)])));
+ assert.deepEqual(draws,cells.map((t,i)=>[u(i),v(i),TILE,TILE,t.x-x,t.y-y,TILE,TILE]));
+ assert.equal(closed,2);
+ assert.equal(b.liveTarget,before);
+ assert.equal(b.dirtyConfirmed.size,0);
+ g.getError=()=>5;
+ assert.throws(()=>b.captureStack(rect),/snapshot/);assert.equal(closed,4);
+});
+
 test('ineligible layers and incomplete uploads leave the entire composite dirty',async()=>{
  const {b,copies,invalidations,tiles,patch,apply}=await upload();
  const reject=()=>{
