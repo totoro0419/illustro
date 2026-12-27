@@ -1,6 +1,6 @@
 import type {Point,Transform} from './geometry';
 import {meshGrid} from './mesh';
-import {meshFootprint,type Patches} from './meshTiles';
+import {meshFootprint,stablePatches,type Patches} from './meshTiles';
 import type {Inverse,Tile} from './resample';
 import {warpKernel} from './warpKernel';
 
@@ -72,18 +72,14 @@ export function blockWarp(bytes:Uint8Array,width:number,height:number,t:Transfor
   const words=new Uint32Array(bytes.buffer,bytes.byteOffset,bytes.length/4);
   const patches=inverse.patches;
   if(patches){
-    if(patches.length>128||patches.some(({target:[a,b,c]})=>
-      Math.max(Math.abs(a.x),Math.abs(a.y),Math.abs(b.x),Math.abs(b.y),Math.abs(c.x),Math.abs(c.y))>32768||
-      (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)<1))return;
+    if(patches.length>128||!stablePatches(patches))return;
   }else if(t.mode!=='affine'||t.angle%90===0||!repeatedQuads(words,crop.w,crop.h))return;
   if(kernel===undefined)kernel=load();
   if(!kernel)return;
   const {input,output,params,warp}=kernel;
   const limits=patches?meshLimits(patches,width,height):undefined;
-  if(!patches){
-    const radians=t.angle*Math.PI/180;
-    params.set([t.cx,t.cy,t.dx,t.dy,t.sx,t.sy,Math.cos(radians),Math.sin(radians),t.shear]);
-  }
+  const radians=t.angle*Math.PI/180;
+  const affine=patches?undefined:[t.cx,t.cy,t.dx,t.dy,t.sx,t.sy,Math.cos(radians),Math.sin(radians),t.shear];
   return (x:number,y:number,w:number,h:number)=>{
     if(!kernel)return;
     const right=x+w,bottom=y+h;
@@ -105,6 +101,7 @@ export function blockWarp(bytes:Uint8Array,width:number,height:number,t:Transfor
       if(!count)return new Uint8Array(output.length);
       if(count>64)return;
     }else{
+      params.set(affine!);
       include(inverse(x,y));include(inverse(right,y));
       include(inverse(x,bottom));include(inverse(right,bottom));
     }

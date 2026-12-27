@@ -1,3 +1,4 @@
+import {finishRaster} from '../rasterSteps';
 import type {CoreDocument,LayerId} from '@illustro/core';
 import {TILE} from '@illustro/brush-rt';
 import {orderedReads,readGpuTiles,type TileReadRequest} from '../gpuReadback';
@@ -204,38 +205,22 @@ export async function resolvedLayerRegion(
 ):Promise<Uint8ClampedArray|null>{
  const layer=doc.root.getLayer(id);
  if(TILE!==128||layer.baseColor||layer.editable||layer.deformation||layer.imageLink||layer.lineRegions||layer.blend)return null;
- const tile=doc.resolvedRasterReader(id);
- if(!tile)return null;
- const {x,y,width,height}=area;
- if(![x,y,width,height].every(Number.isSafeInteger)||x<0||y<0||width<1||height<1||
-    x+width>doc.root.width||y+height>doc.root.height)
-  throw Error('読み取る画像の範囲が正しくありません。');
- if(!valid())throw Error('コピー中に作品が変更されました。');
- const words=new Uint32Array(width*height);
- let slice=performance.now();
- for(let v=Math.floor(y/TILE);v*TILE<y+height;v++){
-  const top=Math.max(y,v*TILE),bottom=Math.min(y+height,(v+1)*TILE);
-  for(let u=Math.floor(x/TILE);u*TILE<x+width;u++){
-   const src=tile(u,v);
-   if(src===0)continue;
-   const left=Math.max(x,u*TILE),length=Math.min(x+width,(u+1)*TILE)-left;
-   for(let row=top;row<bottom;row++){
-    const dest=(row-y)*width+left-x;
-    if(typeof src==='number')words.fill(src,dest,dest+length);
-    else{
-     const first=(row-v*TILE)*TILE+left-u*TILE;
-     words.set(src.subarray(first,first+length),dest);
-    }
-   }
-  }
-  if(bottom<y+height&&performance.now()-slice>=5){
-   await new Promise<void>(resolve=>setTimeout(resolve,0));
-   if(!valid())throw Error('コピー中に作品が変更されました。');
-   slice=performance.now();
-  }
- }
- if(!valid())throw Error('コピー中に作品が変更されました。');
- return new Uint8ClampedArray(words.buffer);
+ if(layer.surface.hasMutations())return null;
+ const plan=doc.rasterRegion(id,area);
+ if(!plan||plan.missing.length)return null;
+ const check=()=>{if(!valid())throw Error('コピー中に作品が変更されました。');};
+ check();
+ const bytes=await readStable(plan,area,check);
+ check();
+ return new Uint8ClampedArray(bytes.buffer as ArrayBuffer,bytes.byteOffset,bytes.byteLength);
+}
+
+type RegionPlan=NonNullable<ReturnType<CoreDocument['rasterRegion']>>;
+// Running a second 128px tiling loop copied 36 MB twice for a dense
+// 3000px page. Use the same 256px Core read plan as the remote renderer.
+async function readStable(plan:RegionPlan,area:TileCaptureArea,check:()=>void){
+ if(!plan.missing.length&&area.width*area.height<=1024*1024)return plan.readBase();
+ return finishRaster(plan.readUnchanged(),check);
 }
 
 /** Read a small clipboard rectangle directly from occupied GPU tiles.
@@ -273,12 +258,13 @@ export async function readRasterRegion(renderer:InspectableDrawingRenderer,
  const check=()=>{if(!valid())throw Error('コピー中に作品が変更されました。');};
  check();
  const {missing,surfaceId}=plan;
- if(!missing.length)return plan.readBase();
+ if(!missing.length)return readStable(plan,area,check);
  // The caller holds a committed, idle drawing. Ensure a final queued
  // paint has reached its layer without requesting another viewport.
- const ready=renderer.drain(false);
- let output:Uint8Array;
- try{output=plan.readBase();}finally{await ready;}
+ const [ready,image]=await Promise.allSettled([renderer.drain(false),readStable(plan,area,check)]);
+ if(ready.status==='rejected')throw ready.reason;
+ if(image.status==='rejected')throw image.reason;
+ const output=image.value;
  check();
  function* requests(){
   for(let i=0;i<missing.length;i+=16)

@@ -1,6 +1,6 @@
 import {CANONICAL_TILE_SIZE as T} from '@illustro/core';
 import {denseRaster,inverseTransform,mappedRegion,meshMode,type Point,type Transform} from './geometry';
-import {meshFootprint} from './meshTiles';
+import {meshFootprint,stablePatches} from './meshTiles';
 import {quadrilateralMapping} from './quadrilateral';
 import {mostlyFlat,opaqueInput,packedRGBA,renderBlocks,renderLiquifyBlocks,renderPartition,type Inverse,type Tile} from './resample';
 import type {Job} from './affine.worker';
@@ -28,7 +28,7 @@ function release(helper:Helper,timeout=1500){
 }
 
 // Begin loading modules while the original's remaining pages are arriving.
-// Empty helpers own no image and share the existing size and idle limits.
+// An inspector may precede the actual drag. Only empty helpers get extra time.
 export function prepareTransformHelpers(width:number,height:number,t:Transform,inspector=false){
   if(width*height<3_000_000||!packedRGBA||t.interpolation!=='bilinear'||
     typeof Worker==='undefined'||navigator.hardwareConcurrency<4||
@@ -89,6 +89,7 @@ function partition(job:Job,out:Uint8ClampedArray|Blocks,original:Uint8Array,hit?
 export function planTransformTiles(width:number,height:number,settings:Transform,blocks:boolean,strips=false){
   const inverse:Inverse=inverseTransform(settings,width,height);
   const patches=inverse.patches;
+  if(patches&&!stablePatches(patches))return null;
   const projected=(settings.mode==='projective'||settings.mode==='skew')&&settings.quadrilateral
     ?quadrilateralMapping(settings.quadrilateral.bounds,settings.quadrilateral.corners,settings.mode).inverse:null;
   const split=(n:number)=>blocks?Math.round(n/(2*T))*T:n>>1;
@@ -150,6 +151,13 @@ export async function parallelAffine(pixels:Uint8Array,width:number,height:numbe
      width*height>=1_000_000&&Math.min(width,height)>=2*T&&pixels.length===width*height*4&&denseRaster(pixels)){
     const moved=shiftBlocks(pixels,width,height,settings);
     if(moved)return moved;
+  }
+  if(transferBlocks&&settings.mode==='affine'&&settings.angle&&settings.angle%90===0&&!settings.shear&&
+    Math.abs(settings.sx)===1&&Math.abs(settings.sy)===1&&settings.interpolation==='bilinear'&&
+    width*height>=1_000_000&&Math.min(width,height)>=2*T&&packedRGBA&&pixels.byteOffset%4===0&&
+    pixels.length===width*height*4&&denseRaster(pixels)){
+    const inverse=inverseTransform(settings,width,height),tile={x:0,y:0,w:width,h:height};
+    return {width,height,blocks:renderBlocks(pixels,width,height,settings,inverse,tile,undefined,false)};
   }
   if(transferBlocks&&settings.mode==='liquify'&&settings.interpolation==='bilinear'&&
     width*height>=1_000_000&&Math.min(width,height)>=2*T&&packedRGBA&&pixels.byteOffset%4===0&&pixels.length===width*height*4)

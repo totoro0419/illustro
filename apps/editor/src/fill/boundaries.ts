@@ -1,5 +1,5 @@
 import {PATH_MARK,SIDE} from './lineIndex';
-import {recordBoundary} from './sourceBlocks';
+import {BoundaryWindow,boundaryData,boundaryPixels,recordBoundary,type Boundary} from './sourceBlocks';
 import {registerFillUpdate} from './run';
 import {centers,linePixels,retainedInk} from './trajectory';
 import {emptyTiles} from './snapshotTiles';
@@ -16,9 +16,25 @@ function sparseRaster(layer:LayerNode){
     !layer.baseColor&&CANONICAL_TILE_SIZE%TILE===0;
 }
 
-const cache=new WeakMap<CoreDocument,{activeOnly:boolean;layers:object[];clips:LayerNode[];source:Uint8Array;width:number;height:number}>();
+function localWindow(width:number,height:number,blank:(x:number,y:number)=>boolean){
+ if(width*height<=512*512)return;
+ let l=width,t=height,r=0,b=0;
+ for(let y=0;y<height;y+=TILE)for(let x=0;x<width;x+=TILE){
+  if(blank(x,y))continue;
+  l=Math.min(l,x);t=Math.min(t,y);r=Math.max(r,Math.min(width,x+TILE));b=Math.max(b,Math.min(height,y+TILE));
+  if((r-l)*(b-t)>256*1024)return;
+ }
+ if(!b)return new BoundaryWindow(0,0,0,0,width,height);
+ return new BoundaryWindow(l,t,r-l,b-t,width,height);
+}
+
+const cache=new WeakMap<CoreDocument,{activeOnly:boolean;layers:object[];clips:LayerNode[];source:Boundary;width:number;height:number}>();
+export function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:LayerId,raw:Uint8Array|null,
+ read:FillReader,activeOnly:boolean):Promise<Uint8Array>;
+export function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:LayerId,raw:Uint8Array|null,
+ read:FillReader,activeOnly:boolean,compact:true):Promise<Boundary>;
 export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:LayerId,raw:Uint8Array|null,
- read:FillReader,activeOnly:boolean){
+ read:FillReader,activeOnly:boolean,compact=false){
  const revision=doc.head,root=doc.root,{width,height}=root;
  const layers=ids.map(id=>root.getLayer(id)).filter(l=>!l.baseColor&&!l.lineRegions&&!l.fillInk?.excluded&&
   (activeOnly||root.isLayerVisible(l.id)&&l.opacity>0));
@@ -29,8 +45,9 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
  if(prior&&prior.activeOnly===activeOnly&&prior.width===width&&prior.height===height&&
     clips.length===prior.clips.length&&clips.every((l,i)=>l===prior.clips[i])&&
     layers.length===prior.layers.length&&layers.every((l,i)=>l===prior.layers[i]))
-  return prior.source;
+  return compact?prior.source:boundaryPixels(prior.source);
  let source:Uint8Array|undefined;
+ let window:BoundaryWindow|undefined;
  const occupied=new Set<number>(),columns=Math.ceil(width/SIDE);
  // Keep exact nonzero bounds per block during composition. A long thin
  // line can cross many 256px blocks without filling any of them.
@@ -47,7 +64,12 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
   }
   const blank=emptyTiles(ink,width,height);
   const rule=ink&&lineClassifier(ink,width,height,0);
-  source??=new Uint8Array(width*height*4);
+  // The snapshot's child inventory includes the full raster base as
+  // well as unbaked strokes. Never infer empty pixels from bounds alone.
+  if(compact&&activeOnly&&layers.length===1&&sparse&&ink===raw&&blank)
+   window=localWindow(width,height,blank);
+  source??=window?.data??new Uint8Array(width*height*4);
+  const stride=window?.w??width,ox=window?.x??0,oy=window?.y??0;
   const path=centers(doc,l,ink??children!.alpha,revision);
   const clip=!activeOnly&&l.clipSourceId?l.clipSourceId===active&&raw?raw:await read(l.clipSourceId):null;
   const mask=!activeOnly&&l.vectorMask?.enabled?l.vectorMask:null;
@@ -62,13 +84,13 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
    const right=Math.min(x+TILE,width),bottom=Math.min(y+TILE,height);
    let left=right,top=bottom,end=0,last=0;
    for(let v=y;v<bottom;v++){
-    const row=ink?v*width:(v-y)*TILE-x;
+    const row=ink?v*width:(v-y)*TILE-x,out=(v-oy)*stride-ox;
     let start=right,stop=0;
     for(let u=x;u<right;u++){
      const i=v*width+u,j=i*4;
      if(!data[(row+u)*4+3]||clip&&!clip[j+3]||typeof tile!=='number'&&!tile[(v-y)*TILE+u-x])continue;
      if(paper?Math.min(data[j]!,data[j+1]!,data[j+2]!)>=246:rule&&rule.alphaThreshold!==1&&!rule.ink(i))continue;
-     source[j+3]=255;
+     source[(out+u)*4+3]=255;
      if(start===right)start=u;
      stop=u+1;
     }
@@ -88,18 +110,28 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
    }
   }
   // Red marks corrected geometry in the internal binary boundary image.
-  for(const p of path)if(source[p*4+3])source[p*4]=PATH_MARK;
+  if(!window)for(const p of path){if(source[p*4+3])source[p*4]=PATH_MARK;}
+  else for(const p of path){
+   const x=p%width-ox,y=Math.floor(p/width)-oy;
+   if(x<0||x>=stride||y<0||y>=window.h)continue;
+   const j=(y*stride+x)*4;
+   if(source[j+3])source[j]=PATH_MARK;
+  }
+ }
+ if(!source&&compact&&width*height>512*512){
+  window=new BoundaryWindow(0,0,0,0,width,height);source=window.data;
  }
  source??=new Uint8Array(width*height*4);
  if(doc.head!==revision)throw Error('参照する絵が変わりました。');
+ let result:Boundary=window??source;
  const previous=prior?.width===width&&prior.height===height?prior.source:undefined;
- const dirty=recordBoundary(source,width,height,occupied,previous,extents);
+ const dirty=recordBoundary(result,width,height,occupied,previous,extents);
  if(previous&&dirty){
-  if(dirty.length)registerFillUpdate(source,previous,dirty);
-  else source=previous;
+  if(dirty.length)registerFillUpdate(boundaryData(result),boundaryData(previous),dirty);
+  else result=previous;
  }
- cache.set(doc,{activeOnly,layers,clips,source,width,height});
- return source;
+ cache.set(doc,{activeOnly,layers,clips,source:result,width,height});
+ return compact?result:boundaryPixels(result);
 }
 export function retainBoundary(doc:CoreDocument,before:object,after:object){
  const c=cache.get(doc);if(c)c.layers=c.layers.map(l=>l===before?after:l);

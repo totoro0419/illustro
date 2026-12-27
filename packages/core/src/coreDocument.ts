@@ -295,27 +295,47 @@ export class CoreDocument{
        x+width>root.width||y+height>root.height)throw Error('読み取る画像の範囲が正しくありません。');
     if(T!==2*side||layer.baseColor||layer.editable||layer.lineRegions||layer.imageLink||
        layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1')return;
-    const missing=new Set<string>(),copies:Array<{id:BlockId;dest:number;src:number;w:number;h:number}>=[];
+    const missing=new Set<string>(),copies:Array<{id:BlockId;dest:number;src:number;w:number;h:number;covered:boolean}>=[];
     for(let by=Math.floor(y/T);by*T<y+height;by++)for(let bx=Math.floor(x/T);bx*T<x+width;bx++){
       const value=layer.surface.getValue(bx,by);
       if(!value)continue;
       const left=bx*T,top=by*T;
       const x0=Math.max(x,left),y0=Math.max(y,top),x1=Math.min(x+width,left+T),y1=Math.min(y+height,top+T);
       if(value.baseBlockId)copies.push({id:value.baseBlockId,dest:(y0-y)*width+x0-x,
-        src:(y0-top)*T+x0-left,w:x1-x0,h:y1-y0});
+        src:(y0-top)*T+x0-left,w:x1-x0,h:y1-y0,covered:false});
       if(!hasMutations(value))continue;
       // Never need more than four keys for a canonical block, however
       // many strokes have accumulated on it. Select each child once.
+      let covered=true;
       for(let v=Math.floor(y0/side);v*side<y1;v++)for(let u=Math.floor(x0/side);u*side<x1;u++){
         const l=Math.max(x0,u*side)-left,r=Math.min(x1,(u+1)*side)-left;
         const t=Math.max(y0,v*side)-top,b=Math.min(y1,(v+1)*side)-top;
         if(mutationIntersects(value,l,t,r,b))missing.add(u+','+v);
+        else covered=false;
       }
+      if(value.baseBlockId&&covered)copies[copies.length-1]!.covered=true;
     }
+    // Every affected child will be overwritten by a verified current tile.
+    // Do not read the underlying block twice. Keep readBase() unmodified
+    // for callers that explicitly require the full, unreplayed baseline.
+    const copy=(bytes:Uint8Array,c:(typeof copies)[number])=>
+      this.storeValue.copyRGBA(c.id,bytes,c.dest,width,c.src,c.w,c.h);
     return {surfaceId:layer.surface.descriptor.surfaceId,missing:[...missing],
       readBase:()=>{
         const bytes=new Uint8Array(width*height*4);
-        for(const c of copies)this.storeValue.copyRGBA(c.id,bytes,c.dest,width,c.src,c.w,c.h);
+        for(const c of copies)copy(bytes,c);
+        return bytes;
+      },
+      // Yield only at complete block boundaries. A cancellation discards
+      // the partial image, and source blocks are never exposed to callers.
+      *readUnchanged(){
+        const bytes=new Uint8Array(width*height*4);
+        let started=false;
+        for(const c of copies){
+          if(c.covered)continue;
+          if(started)yield;
+          copy(bytes,c);started=true;
+        }
         return bytes;
       }};
   }

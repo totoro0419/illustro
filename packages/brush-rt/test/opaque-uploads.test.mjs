@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GpuRenderer} from '../dist/rt/renderer.mjs';
 import {TILE} from '../dist/rt/model.mjs';
-import {tilePages,ATLAS_SIZE} from '../dist/rt/presentation-tiles.mjs';
+import {tilePages,ATLAS_SIZE,writeCompositeRows} from '../dist/rt/presentation-tiles.mjs';
 
 const bytes=TILE*TILE*4;
 
@@ -293,5 +293,35 @@ test('packed CPU rows preserve premultiplication, GL orientation and partial edg
     if(frame[at+c]!==expected)assert.fail('pixel '+[key,k,j,c,expected,frame[at+c]]);
    }
   }
+ }
+});
+
+test('packed and unaligned rows match all 65536 channel/opacity pairs',()=>{
+ const width=TILE*4,height=TILE;
+ for(const offset of [0,1]){
+  const cells=[];
+  for(let i=0;i<4;i++){
+   const pixels=new Uint8Array(new ArrayBuffer(offset+bytes),offset,bytes);
+   for(let j=0;j<bytes;j+=4){
+    const k=(i*bytes+j)/4;
+    pixels[j]=k;pixels[j+1]=k+121;pixels[j+2]=~k;pixels[j+3]=k>>>8;
+   }
+   cells.push({key:i+',0',x:i*TILE,y:0,pixels,opaque:false});
+  }
+  let calls=0;
+  const gl={bindTexture(){},texSubImage2D(_,level,x,y,w,h,format,type,data){
+   calls++;
+   for(const cell of cells)for(let i=0;i<bytes;i+=4){
+    const source=cell.pixels,a=source[i+3],j=i/4;
+    const out=((height-1-Math.floor(j/TILE))*width+cell.x+j%TILE)*4;
+    for(let c=0;c<4;c++){
+     const expected=c===3?a:Math.round(source[i+c]*a/255);
+     if(data[out+c]!==expected)assert.fail('incorrect channel '+[source[i+c],a,c]);
+    }
+   }
+  }};
+  writeCompositeRows({gl,width,height,liveTarget:{},dirtyConfirmed:new Set(),
+    presentationPyramid:{invalidate(){}}},cells);
+  assert.equal(calls,1);
  }
 });

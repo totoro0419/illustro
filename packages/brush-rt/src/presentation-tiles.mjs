@@ -319,12 +319,14 @@ export function workTileRect(b,t){
  return x>=0&&y>=0&&x+w<=target.w&&y+h<=target.h?{x,y,w,h}:null;
 }
 
+const lowRed=new Uint8Array(Uint32Array.of(1).buffer)[0]===1;
 // Bulk software-WebGL projection. Input cells are straight RGBA, first
 // row at document top. The live composite is premultiplied RGBA8, first
 // row at the bottom. Never borrow an unproved neighbour to fill a gap.
 export function writeCompositeRows(b,cells){
  const g=b.gl,limit=8;
  const bytes=new Uint8Array(limit*TILE*TILE*4);
+ const words=new Uint32Array(bytes.buffer);
  const touched=new Set();
  cells.sort((a,b)=>a.y-b.y||a.x-b.x);
  g.bindTexture(g.TEXTURE_2D,b.liveTarget.t);
@@ -335,10 +337,26 @@ export function writeCompositeRows(b,cells){
   const w=Math.min((j-i)*TILE,b.width-x),h=Math.min(TILE,b.height-y);
   for(;i<j;i++){
    const {key,pixels,opaque,x:left}=cells[i],n=Math.min(TILE,b.width-left)*4;
+   const source=pixels&&!opaque&&lowRed&&!(pixels.byteOffset%4)
+    ?new Uint32Array(pixels.buffer,pixels.byteOffset,TILE*TILE):null;
    let end=((h-1)*w+left-x)*4;
    for(let k=0;k<h*TILE*4;k+=TILE*4,end-=w*4){
     if(!pixels)bytes.fill(0,end,end+n);
     else if(opaque)bytes.set(pixels.subarray(k,k+n),end);
+    else if(source){
+     // A partly covered cell usually has many fully opaque or empty
+     // pixels. For the rest, multiply R and B in independent 16-bit
+     // lanes. For 0 <= p <= 255², (p+128+((p+128)>>8))>>8 is
+     // round(p/255). Even at 255² neither lane can overflow.
+     for(let p=k>>>2,q=end>>>2;p<((k+n)>>>2);p++,q++){
+      const pixel=source[p],a=pixel>>>24;
+      if(a===255){words[q]=pixel;continue;}
+      if(!a){words[q]=0;continue;}
+      const rb=(pixel&0xff00ff)*a+0x800080,green=((pixel>>>8)&255)*a+128;
+      words[q]=(((rb+((rb>>>8)&0xff00ff))>>>8)&0xff00ff)|
+       ((green+(green>>>8))&0xff00)|(pixel&0xff000000);
+     }
+    }
     else{
      for(let p=k,q=end;p<k+n;p+=4,q+=4){
       const a=pixels[p+3];

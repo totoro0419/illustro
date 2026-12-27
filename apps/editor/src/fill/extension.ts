@@ -12,7 +12,7 @@ export const PATH_MARK=173;
 // are modified. Red pixels are corrected brush trajectories, including paths
 // retained across transforms. Images without paths use cross sections instead.
 export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Array,bridges:Uint8Array,
- gap:number,candidates:GapCandidate[],adaptive:boolean,begin=0,end=walls.length){
+ gap:number,candidates:GapCandidate[],adaptive:boolean,begin=0,end=walls.length,probe?:Point){
  const at=(x:number,y:number)=>x>=0&&y>=0&&x<w&&y<h?y*w+x:-1;
  const path=(p:number)=>p>=0&&walls[p]&&source[p*4]===PATH_MARK&&!source[p*4+1]&&!source[p*4+2];
  const tips:Tip[]=[];
@@ -102,7 +102,7 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   // without changing tip order, including when a gap crosses a tile seam.
   if(!walls[p]){p=search.indexOf(1,p+1);if(p<0)break;}
   if(bridges[p])continue;
-  if(tips.length>8192)return;
+  if(tips.length>(probe?12:8192))return;
   if(path(p)){
    // Interior points on a straight recorded segment have at least two
    // neighbours. Never treat them as endpoints.
@@ -124,11 +124,17 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
    if(!walls[p+d]&&walls[p-d]&&(adaptive||walls[at(x-3*dx,y-3*dy)]))cap(p,x,y,dx,dy);
   }
  }
- if(!tips.length)return;
+ if(!tips.length)return true;
+ // The small outside-island check only needs a proof that no route
+ // can be proposed. Preserve the original binning and floating point
+ // rounding in canvas coordinates, even on a cropped reference.
+ const ox=probe?.x??0,oy=probe?.y??0;
+ let proposed=false;
  const routes:Route[]=[];
  const reach=(a:Tip)=>adaptive?Math.min(48,gap+Math.min(gap,a.radius)):gap;
  const bins=new Map<string,Tip[]>();
  function propose(a:Tip,b:Tip|undefined,end:number,via:Point[],score:number){
+  if(probe){proposed=true;return;}
   const cells:number[]=[];
   let prev:Point=a,entered=false;
   const target=point(end);
@@ -228,7 +234,7 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   const ray=(dx:number,dy:number,range:number,bias:number,offset=0)=>{
    let first=0;
    for(let i=1;i<=range+a.radius+2;i++){
-    const x=Math.round(a.x+i*dx-offset*dy),y=Math.round(a.y+i*dy+offset*dx),q=at(x,y);
+    const x=Math.round(a.x+ox+i*dx-offset*dy)-ox,y=Math.round(a.y+oy+i*dy+offset*dx)-oy,q=at(x,y);
     if(q<0)return;
     if(!walls[q]){first||=i;continue;}
     if(!first)continue;
@@ -282,7 +288,8 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
  }
  let comparisons=0;
  for(const a of tips){
-  const bx=a.x>>7,by=a.y>>7;
+  if(proposed)return;
+  const bx=(a.x+ox)>>7,by=(a.y+oy)>>7;
   for(let x=bx-1;x<=bx+1;x++)for(let y=by-1;y<=by+1;y++){
    for(const b of bins.get(x+','+y)??[]){
     if(++comparisons>250000||routes.length>16384)return;
@@ -296,7 +303,7 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   // the impact, so a glancing hit on a parallel strand cannot seal it.
   let first=0;
   for(let i=1;i<=reach(a)+a.radius+2;i++){
-   const x=Math.round(a.x+i*a.dx),y=Math.round(a.y+i*a.dy),q=at(x,y);
+   const x=Math.round(a.x+ox+i*a.dx)-ox,y=Math.round(a.y+oy+i*a.dy)-oy,q=at(x,y);
    if(q<0)break;
    if(!walls[q]){first||=i;continue;}
    if(!first)continue;
@@ -309,7 +316,7 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
    break;
   }
  }
- if(!routes.length)return;
+ if(!routes.length)return !proposed;
  // Label once for both conflict resolution and final contour validation.
  const labels=components(routes,walls,w,begin,end);
  const viable=adaptive&&routes.length<=512&&routes.length>1?

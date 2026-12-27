@@ -3,6 +3,15 @@ import type {triangles} from './mesh';
 
 export type Patches=ReturnType<typeof triangles>;
 
+// The one-pixel guard covers both the shared-edge tolerance and double
+// rounding on ordinary meshes. Near collapse or far outside the document,
+// keep the original point lookup and its complete, uncropped input.
+export function stablePatches(patches:Patches){
+  return patches.every(({target:[a,b,c]})=>
+    Math.max(Math.abs(a.x),Math.abs(a.y),Math.abs(b.x),Math.abs(b.y),Math.abs(c.x),Math.abs(c.y))<=32768&&
+    (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)>=16);
+}
+
 type Vertex={x:number;y:number;u:number;v:number};
 function cut(polygon:Vertex[],axis:'x'|'y',edge:number,sign:1|-1){
   const result:Vertex[]=[];

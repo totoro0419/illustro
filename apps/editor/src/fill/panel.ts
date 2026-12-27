@@ -1,4 +1,5 @@
 import {liveText} from '../ui/liveText';
+import {boundaryPixels,type Boundary} from './sourceBlocks';
 import {explainAccess} from '../ui/accessReasons';
 import {combineSelection,type CombineMode as AreaCombine} from '../selection/mask';
 import {toolDetails} from '../ui/toolDetails';
@@ -13,24 +14,23 @@ import type {MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
 import {NoFillRegion,cropGapNeighborhood,intersectFillMasks,previewNeedsTarget} from './pixels';
 import type {FillSettings,GapCandidate,RegionGraph,Walls} from './pixels';
-import {releaseLiveFillPreview,runFill} from './run';
+import {releaseLiveFillPreview,runFill,type LiveBoundary} from './run';
 import {visibleFillReferenceIds} from './reference';
 import {colorHintCenter,moveColorHint} from './colorHintPlacement';
 import {isManualBoundaryNoop} from './manualChangeEffect';
 import {tryIncrementalBoundaryAddition,tryIncrementalBoundaryRemoval} from './incrementalBoundary';
 import {sampleFillDetail} from './detailPreview';
 import {LiveRegionTrace,renderLiveRegionPreview} from './liveRegionPreview';
-import type {LiveFillContext} from './liveExactPreview';
 
 export type Reference=LineRegions['reference'];
 export type Destination='active'|'new'|'under'|'color-layer';
 export const fillLayerName=(destination:Destination,color:string)=>destination==='color-layer'?'彩色 '+color.toUpperCase():destination==='under'?'塗りつぶしの下地':'塗りつぶし';
 export type FillCapture=Readonly<{
-  name:string;targetName:string;key:string;width:number;height:number;source:Uint8Array;target:Uint8Array|null;
+  name:string;targetName:string;key:string;width:number;height:number;source:Boundary;target:Uint8Array|null;
   revision:RevisionId;sourceIds:readonly LayerId[];reference:Reference;
   selection:MaskData|null;targetMask:MaskData|null;alphaLocked:boolean;valid:()=>boolean;canAdjust:()=>boolean;referenceValid:()=>boolean;
   patchable:boolean;ink?:Uint8Array;targetTiles?:TileReader;
-  apply:(pixels:Uint8ClampedArray|null,color:string,hints?:{id:LayerId;recipe:LineRegions},patch?:Delta,lines?:Uint8Array,opaque?:Uint32Array)=>Promise<void>;select:(mask:MaskData)=>void;
+  apply:(pixels:Uint8ClampedArray|null,color:string,hints?:{id:LayerId;recipe:LineRegions},patch?:Delta,lines?:Boundary,opaque?:Uint32Array)=>Promise<void>;select:(mask:MaskData)=>void;
 }>;
 type FillIntent=BaseIntent|'lasso';
 const interpretFill=(points:readonly Point[],intent:FillIntent,zoom=1)=>classifyFill(points,intent==='lasso'?'loop':intent,zoom);
@@ -370,7 +370,7 @@ export function installFillPanel(host:HTMLElement,api:{
     const frozen=candidate?.source??(compare.checked&&previousCapture?previousCapture:capture);
     if(!detailPosition||!frozen){detailPreview.hidden=true;return;}
     const pixels=(!showBefore.checked?pending?.pixels:null)??(
-      pending&&candidate?.source.target?candidate.source.target:frozen.source);
+      pending&&candidate?.source.target?candidate.source.target:boundaryPixels(frozen.source));
     const context=detailPreview.getContext('2d');
     if(!context){detailPreview.hidden=true;return;}
     const detail=sampleFillDetail(pixels,frozen.width,frozen.height,detailPosition.x,detailPosition.y,64);
@@ -391,12 +391,13 @@ export function installFillPanel(host:HTMLElement,api:{
     if(!context)return;
     const image=context.createImageData(w,h);
     const result=showBefore.checked?null:pending;
+    const pixels=result?.pixels??(pending&&candidate?.source.target?candidate.source.target:boundaryPixels(source));
     const neighbors=graph&&inspectedRegion?new Set(graph.neighbors.subarray(
       graph.neighborOffsets[inspectedRegion],graph.neighborOffsets[inspectedRegion+1]
     )):null;
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const p=Math.floor(y*height/h)*width+Math.floor(x*width/w),at=(y*w+x)*4,id=graph?.labels[p]??0;
-      const pixels=result?.pixels??(pending&&candidate?.source.target?candidate.source.target:source),alpha=pixels[p*4+3]!/255;
+      const alpha=pixels[p*4+3]!/255;
       let r=pixels[p*4]!*alpha+240*(1-alpha),g=pixels[p*4+1]!*alpha+240*(1-alpha),b=pixels[p*4+2]!*alpha+240*(1-alpha);
       if(result?.mask){
         const intensity=result.mask.alpha[p]!/255*.42;
@@ -451,6 +452,7 @@ export function installFillPanel(host:HTMLElement,api:{
       context.lineTo((gap.to.x+.5)*w/width,(gap.to.y+.5)*h/height);context.stroke();
       const zoom=gapZoom.getContext('2d'),length=36;
       if(zoom){
+        const source=boundaryPixels(frozen.source);
         const local=zoom.createImageData(length,length),factor=gapZoom.width/length;
         const x0=Math.round((gap.from.x+gap.to.x)/2-length/2),y0=Math.round((gap.from.y+gap.to.y)/2-length/2);
         for(let dy=0;dy<length;dy++)for(let dx=0;dx<length;dx++){
@@ -499,7 +501,7 @@ export function installFillPanel(host:HTMLElement,api:{
       let response:Awaited<ReturnType<typeof runFill>>=patched?{graph:patched}:unchangedSource&&!preserveInk
         ?await runFill({type:'graph-edit',graph:currentGraph!,points:points!,remove},abort.signal):{};
       if(!response.graph)response=await runFill({
-        type:'graph',source:source.source,width:source.width,height:source.height,
+        type:'graph',source:boundaryPixels(source.source),width:source.width,height:source.height,
         settings:current,manual
       },abort.signal);
       if(!source.valid()||!response.graph)throw Error('参照元が変わりました。もう一度解析してください。');
@@ -560,7 +562,7 @@ export function installFillPanel(host:HTMLElement,api:{
     const sourceKey=()=>JSON.stringify([reference.value,destination.value,activeIds()]);
     const initialSourceKey=sourceKey(),previewId=crypto.randomUUID();
     const abort=new AbortController();
-    let prepared:FillCapture|undefined,context:LiveFillContext|undefined;
+    let prepared:FillCapture|undefined,context:LiveBoundary|undefined;
     let preparing=false,previewTimer=0,tapTimer=0;
     let sentContext=false,inFlight=false,version=0,frame=0,stroke=0;
     let displayed=false,lastTap='';
@@ -706,8 +708,7 @@ export function installFillPanel(host:HTMLElement,api:{
           selection:asSelection?null:intersectFillMasks(source.selection,source.targetMask),
           alphaLocked:source.alphaLocked,asSelection,displayColor:true};
         if(warm&&!directRunning&&!latestPoints.length){
-          const {source,width,height}=context;
-          void runFill({type:'prepare-lines',source,width,height,settings:settings()}).catch(()=>{});
+          void runFill({type:'prepare-lines',source:source.source,width:source.width,height:source.height,settings:settings()}).catch(()=>{});
         }
         if(latestPoints.length)update(latestPoints);
       }).catch(()=>{
@@ -737,7 +738,7 @@ export function installFillPanel(host:HTMLElement,api:{
       const key=options.tolerance+':'+options.gap;
       if(edit.workingGraphKey!==key){
         if(options.tolerance!==graphTolerance||options.gap!==graphGap){
-          const result=await runFill({type:'graph',source:source.source,width:source.width,height:source.height,settings:options,manual:edit.manual??[]},abort.signal);
+          const result=await runFill({type:'graph',source:boundaryPixels(source.source),width:source.width,height:source.height,settings:options,manual:edit.manual??[]},abort.signal);
           if(!result.graph)throw Error('調整した線画領域を作れませんでした。');
           graph=result.graph;
         }
@@ -760,7 +761,7 @@ export function installFillPanel(host:HTMLElement,api:{
         ?JSON.stringify([source.key,Math.floor(points[0]!.x),Math.floor(points[0]!.y),{...options,color:null}]):null;
     const reuse=key&&painted?.repeat?.key===key&&painted.source.source===source.source&&painted.source.canAdjust()
       ?painted.repeat.runs:null;
-    const result:Awaited<ReturnType<typeof runFill>>=reuse?{runs:reuse}:await (edit.hints&&graph?runFill({...input,type:'hints',graph,hints:edit.hints,selection},abort.signal):
+    const result:Awaited<ReturnType<typeof runFill>>=reuse?{runs:reuse}:await (edit.hints&&graph?runFill({...input,source:boundaryPixels(input.source),type:'hints',graph,hints:edit.hints,selection},abort.signal):
       runFill({...input,type:'fill',sparse,graph,selection:asSelection?null:selection,
         settings:{...input.settings,included:edit.included},points,
         output:asSelection?'selection':'pixels',diagnostics:diagnostic.checked},abort.signal));
@@ -1064,7 +1065,7 @@ export function installFillPanel(host:HTMLElement,api:{
     const other=original.reference==='vector'?'vector-visible':'vector';
     const alternate=await read(false,{reference:other,sourceRevision:original.revision,sources:original.sourceIds,
       tolerance:graphTolerance,gap:graphGap,manual:manuals.get(original.key)??[]});
-    const response=await runFill({type:'graph',source:alternate.source,width:original.width,height:original.height,
+    const response=await runFill({type:'graph',source:boundaryPixels(alternate.source),width:original.width,height:original.height,
       settings:{...settings(),tolerance:graphTolerance,gap:graphGap},manual:manuals.get(original.key)??[]});
     if(!alternate.valid()||capture!==original||!response.graph)throw Error('参照元が変わりました。');
     previous=response.graph;previousCapture=alternate;compare.disabled=false;compare.checked=true;

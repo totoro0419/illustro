@@ -467,7 +467,7 @@ export function axisBlocks<E>(words:Uint32Array,width:number,height:number,inver
   for(let x=0;x<tile.w;x+=T){
     const start=Math.max(x,left),end=Math.min(right,x+T);
     const from=Math.max(l,start),to=Math.min(r,end);
-    const lo=Math.min(ix[from]!,ix[to-1]!),hi=Math.max(ix[from]!,ix[to-1]!)+2;
+    const lo=from<to?Math.min(ix[from]!,ix[to-1]!):0,hi=from<to?Math.max(ix[from]!,ix[to-1]!)+2:0;
     let previous=-1,prior=1;
     let row=opaque?solidRow:alphaRow;
     for(let top=0;top<tile.h;top+=T){
@@ -512,6 +512,31 @@ export function axisBlocks<E>(words:Uint32Array,width:number,height:number,inver
   return blocks;
 }
 
+// For an aligned right-angle rotation, the source address changes by
+// two constant integer strides. Preserve interpolation at the frame and
+// around zero-alpha pixels (even hidden RGB can depend on rounding there).
+function copyTurn(words:Uint32Array,width:number,height:number,inverse:Inverse,tile:Tile,
+  step:number,line:number,dst:Uint32Array,{xx,yy}:Coordinates){
+  const a=inverse(tile.x+.5,tile.y+.5),b=inverse(tile.x+tile.w-.5,tile.y+tile.h-.5);
+  const u=Math.floor(a.x),v=Math.floor(a.y),r=Math.floor(b.x),s=Math.floor(b.y);
+  if(Math.min(u,r)<0||Math.min(v,s)<0||Math.max(u,r)>=width||Math.max(v,s)>=height)return false;
+  for(let j=0,start=v*width+u;j<tile.h;j++,start+=line){
+    for(let i=0,at=start;i<tile.w;i++,at+=step){
+      const word=words[at]!;
+      if(word>>>24){dst[j*T+i]=word;continue;}
+      // Only a transparent centre next to a visible texel can acquire
+      // hidden colour through floating-point residuals of sin/cos.
+      if(at>width&&at<words.length-width-1&&
+        !((words[at-1]!|words[at+1]!|words[at-width-1]!|words[at-width]!|words[at-width+1]!|
+          words[at+width-1]!|words[at+width]!|words[at+width+1]!)>>>24))continue;
+      const p=inverse(tile.x+i+.5,tile.y+j+.5);
+      xx[0]=p.x;yy[0]=p.y;
+      mixRow(words,width,height,width,0,xx,yy,0,1,dst,j*T+i,false);
+    }
+  }
+  return true;
+}
+
 // A dense commit can write directly into canonical RGBA blocks. Global
 // coordinates and sample order are identical to a contiguous partition.
 // Do not classify the same input crop once per destination block.
@@ -524,6 +549,15 @@ export function renderBlocks(source:Uint8Array,width:number,height:number,t:Tran
       (Math.abs(t.sx)!==1||Math.abs(t.sy)!==1||!Number.isInteger(t.dx)||!Number.isInteger(t.dy))){
     return axisBlocks(new Uint32Array(source.buffer,source.byteOffset,source.length/4),
       width,height,inverse,tile,input,opaque,()=>new Uint8Array(T*T*4));
+  }
+  let turn:{words:Uint32Array;step:number;line:number}|undefined;
+  if(!crop&&t.mode==='affine'&&t.angle&&t.angle%90===0&&Math.abs(t.angle)<=360&&
+    t.interpolation==='bilinear'&&Math.abs(t.sx)===1&&Math.abs(t.sy)===1&&!t.shear&&
+    (t.angle%180===0||Number.isInteger(t.cx+t.cy))&&[width,height,t.cx*2,t.cy*2,t.dx,t.dy].every(
+      n=>Number.isInteger(n)&&Math.abs(n)<=32768)){
+    const a=t.angle*Math.PI/180,c=Math.round(Math.cos(a)),s=Math.round(Math.sin(a));
+    turn={words:new Uint32Array(source.buffer,source.byteOffset,width*height),
+      step:c*t.sx-s*t.sy*width,line:s*t.sx+c*t.sy*width};
   }
   const warp=T===256&&tile.w*tile.h>=262144?blockWarp(source,width,height,t,inverse,input):undefined;
   const right=tile.x+tile.w,bottom=tile.y+tile.h;
@@ -540,6 +574,10 @@ export function renderBlocks(source:Uint8Array,width:number,height:number,t:Tran
     const rendered=warp?.(x,y,w,h);
     if(rendered){blocks.push(rendered);continue;}
     const out=new Uint8ClampedArray(T*T*4);
+    if(turn&&copyTurn(turn.words,width,height,inverse,{x,y,w,h},turn.step,turn.line,new Uint32Array(out.buffer),affine!.row)){
+      blocks.push(new Uint8Array(out.buffer));
+      continue;
+    }
     if(t.mode==='affine')resampleAffine(source,out,width,height,inverse,t,{x,y,w,h},input,T,0,false,opaque,affine);
     else resampleMapped(source,out,width,height,width,height,inverse,false,x,y,x+w,y+h,
       undefined,{opaque,crop,stride:T,offset:-y*T-x,preparedRows:rows[(x-tile.x)/T]});

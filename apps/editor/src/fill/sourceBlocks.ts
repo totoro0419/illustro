@@ -1,20 +1,50 @@
 import {SIDE} from './lineIndex';
+
+// A binary capture for one sparse layer may live entirely inside a few
+// children. Expose it separately from RGBA arrays so an absolute pixel
+// address can never silently read a cropped image.
+export type Boundary=Uint8Array|BoundaryWindow;
+export class BoundaryWindow{
+ readonly data:Uint8Array;
+ private expanded?:Uint8Array;
+ constructor(readonly x:number,readonly y:number,readonly w:number,readonly h:number,
+  readonly width:number,readonly height:number){
+  this.data=new Uint8Array(w*h*4);
+ }
+ get pixels(){
+  if(this.expanded)return this.expanded;
+  const {x,y,w,h,width,height,data}=this,pixels=new Uint8Array(width*height*4);
+  for(let j=0;j<h;j++)pixels.set(data.subarray(j*w*4,(j+1)*w*4),((y+j)*width+x)*4);
+  const ids=occupiedBlocks(data);
+  if(ids)recordBoundary(pixels,width,height,new Set(ids),undefined,boundaryExtents(data));
+  return this.expanded=pixels;
+ }
+}
+export const boundaryPixels=(source:Boundary)=>source instanceof BoundaryWindow?source.pixels:source;
+export const boundaryData=(source:Boundary)=>source instanceof BoundaryWindow?source.data:source;
 // Only internal boundary captures are registered. Their immutable pixels
 // are either empty, ink or a corrected path. Record occupied blocks during
 // composition, avoiding another scan of every transparent pixel at send time.
 const boundaryBlocks=new WeakMap<Uint8Array,number[]>();
 export function occupiedBlocks(source:Uint8Array){return boundaryBlocks.get(source);}
-const bounds=new WeakMap<Uint8Array,Uint32Array>();
-export function boundaryExtents(source:Uint8Array){return bounds.get(source);}
-export function recordBoundary(source:Uint8Array,width:number,height:number,occupied:Set<number>,previous?:Uint8Array,extents?:Uint32Array){
+const bounds=new WeakMap<Uint8Array,{width:number;height:number;extents:Uint32Array}>();
+export function boundaryExtents(source:Uint8Array,width?:number,height?:number){
+ const known=bounds.get(source);
+ if(width!==undefined&&(known?.width!==width||known.height!==height))return;
+ return known?.extents;
+}
+export function recordBoundary(image:Boundary,width:number,height:number,occupied:Set<number>,last?:Boundary,extents?:Uint32Array){
+ const source=boundaryData(image),previous=last&&boundaryData(last);
  const ids=Array.from(occupied);
  boundaryBlocks.set(source,ids);
- if(extents)bounds.set(source,extents);
+ if(extents)bounds.set(source,{width,height,extents});
  const prior=previous&&boundaryBlocks.get(previous);
  if(!previous||!prior)return;
  const cols=Math.ceil(width/SIDE),dirty:number[]=[];
- const a=new Uint32Array(source.buffer,source.byteOffset,width*height),b=new Uint32Array(previous.buffer,previous.byteOffset,width*height);
- const before=bounds.get(previous);
+ const a=new Uint32Array(source.buffer,source.byteOffset,source.length/4),b=new Uint32Array(previous.buffer,previous.byteOffset,previous.length/4);
+ const before=boundaryExtents(previous,width,height);
+ const now=image instanceof BoundaryWindow?image:null,old=last instanceof BoundaryWindow?last:null;
+ if((now||old)&&(!extents||!before))return;
  // Compare the actual reference after masks, clipping, centre lines and
  // background classification. A change can propagate beyond a brush dab.
  for(const id of new Set([...ids,...prior])){
@@ -29,8 +59,11 @@ export function recordBoundary(source:Uint8Array,width:number,height:number,occu
    x=extents[k]!;y=extents[k+1]!;w=extents[k+2]!-x;end=extents[k+3]!;
   }
   rows:for(let j=y;j<end;j++){
-   const offset=j*width+x;
-   for(let i=offset;i<offset+w;i++)if(a[i]!==b[i]){
+   // A stroke can move or enlarge the capture window. Compare the two
+   // rows in document coordinates even when the strides are different.
+   const start=now?(j-now.y)*now.w+x-now.x:j*width+x;
+   const priorStart=old?(j-old.y)*old.w+x-old.x:j*width+x;
+   for(let i=0;i<w;i++)if(a[start+i]!==b[priorStart+i]){
     dirty.push(id);
     if(dirty.length>48)return;
     break rows;
@@ -42,12 +75,15 @@ export function recordBoundary(source:Uint8Array,width:number,height:number,occu
 type Piece={id:number;rgba:Uint8Array<ArrayBuffer>;crop?:{x:number;y:number;w:number;h:number}};
 // The first copy only transfers occupied 256px blocks. Subsequent copies
 // transfer changed blocks, including areas that became transparent.
-export function splitSource(source:Uint8Array,width:number,height:number,dirty?:readonly number[]){
+export function splitSource(image:Boundary,width:number,height:number,dirty?:readonly number[]){
  const cols=Math.ceil(width/SIDE),pieces:Piece[]=[];
- if(source.byteOffset%4||source.length!==width*height*4)return;
- const words=new Uint32Array(source.buffer,source.byteOffset,width*height);
- const occupied:number[]=[],extents=bounds.get(source);
+ const span=image instanceof BoundaryWindow?image:null;
+ const source=boundaryData(image);
+ if(source.byteOffset%4||(span?span.width!==width||span.height!==height:source.length!==width*height*4))return;
+ const words=new Uint32Array(source.buffer,source.byteOffset,source.length/4);
+ const occupied:number[]=[],extents=boundaryExtents(source,width,height);
  dirty??=boundaryBlocks.get(source);
+ if(span&&(!dirty||!extents))return;
  if(dirty&&dirty.length>(extents?512:48))return;
  let area=0;
  const ids=dirty??Array.from({length:cols*Math.ceil(height/SIDE)},(_,i)=>i);
@@ -74,9 +110,10 @@ export function splitSource(source:Uint8Array,width:number,height:number,dirty?:
    const k=id*4;
    x=extents[k]!;y=extents[k+1]!;w=extents[k+2]!-x;h=extents[k+3]!-y;
   }
+  if(span&&w&&h&&(x<span.x||y<span.y||x+w>span.x+span.w||y+h>span.y+span.h))return;
   const rgba=new Uint8Array(w*h*4);
   for(let j=0;j<h;j++){
-   const start=((y+j)*width+x)*4;
+   const start=(span?(y+j-span.y)*span.w+x-span.x:(y+j)*width+x)*4;
    rgba.set(source.subarray(start,start+w*4),j*w*4);
   }
   pieces.push(extents?{id,rgba,crop:{x,y,w,h}}:{id,rgba});

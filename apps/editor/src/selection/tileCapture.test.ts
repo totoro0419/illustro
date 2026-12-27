@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 import {CoreDocument} from '@illustro/core';
-import {resolvedLayerRegion,captureSelectedLayerTiles,captureLayerRegion,tileHasPixelData,type InspectableDrawingRenderer} from './tileCapture';
+import {readRasterRegion,resolvedLayerRegion,captureSelectedLayerTiles,captureLayerRegion,tileHasPixelData,type InspectableDrawingRenderer} from './tileCapture';
 
 function fakeRenderer(tiles:readonly [string,string,number][]=[],bad=false){
  const inventory=new Map(tiles.map(([surfaceKey,key])=>[surfaceKey+'\\0'+key,{surfaceKey,key}]));
@@ -287,4 +287,47 @@ it('reads a resolved crop directly across empty, uniform and irregular edge tile
  ]);
  stroke.commit();
  expect(await resolvedLayerRegion(doc,id,area,()=>true)).toBeNull();
+});
+
+it('copies a mixed selection directly, ignoring exactly the base pixels replaced by pending tiles',async()=>{
+ const width=531,height=294,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const pixels=new Uint8Array(width*height*4).fill(73);
+ pixels.set([91,2,3,0],pixels.length-4);
+ const tx=doc.begin('seed');
+ tx.replaceLayerRaster(id,pixels);tx.commit();
+ const stroke=doc.begin('stroke');
+ stroke.recordRasterOperation(id,{kind:'brush.stroke',schemaVersion:1,parameters:{}},[
+   {tileX:0,tileY:0,bounds:{x0:0,y0:0,x1:256,y1:256},workUnits:1,commandIndices:[0]},
+   {tileX:1,tileY:0,bounds:{x0:10,y0:1,x1:11,y1:2},workUnits:1,commandIndices:[0]}
+ ]);
+ stroke.commit();
+ const area={x:23,y:1,width:508,height:293};
+ const plan=doc.rasterRegion(id,area)!;
+ expect(new Set(plan.missing)).toEqual(new Set(['0,0','1,0','0,1','1,1','2,0']));
+ const before=plan.readBase();
+ expect(before[0]).toBe(73);
+ const {renderer,readTiles}=fakeRenderer([[plan.surfaceId,'1,1',41]]);
+ const result=await readRasterRegion(renderer,plan,area,()=>true);
+ expect(readTiles).toHaveBeenCalledOnce();
+ const expected=before.slice();
+ for(let y=0;y<area.height;y++)for(let x=0;x<area.width;x++){
+   const dx=x+area.x,dy=y+area.y;
+   if(dx<256&&dy<256||dx<384&&dy<128)expected.fill(0,(y*area.width+x)*4,(y*area.width+x+1)*4);
+ }
+ expected[((128-area.y)*area.width+128-area.x)*4]=41;
+ expect(result.every((v,i)=>v===expected[i])).toBe(true);
+ expect(before[0]).toBe(73);
+ expect(result.slice(-4)).toEqual(new Uint8Array([91,2,3,0]));
+});
+
+it('stops a multi-block selection read when the document changes between slices',async()=>{
+ const size=1280,doc=new CoreDocument({width:size,height:size}),id=doc.defaultRasterLayerId;
+ const tx=doc.begin('page');
+ tx.replaceLayerRaster(id,new Uint8Array(size*size*4).fill(42));tx.commit();
+ const area={x:0,y:0,width:size,height:size};
+ let checks=0,time=0;
+ const clock=vi.spyOn(performance,'now').mockImplementation(()=>time+=10);
+ try{
+  await expect(resolvedLayerRegion(doc,id,area,()=>++checks===1)).rejects.toThrow('コピー中');
+ }finally{clock.mockRestore();}
 });

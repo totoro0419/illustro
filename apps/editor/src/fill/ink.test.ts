@@ -36,6 +36,19 @@ it('extracts black ink on white paper into a copy',()=>{
  expect([...removePaper(new Uint8Array(paper))]).toEqual([0,0,0,0,0,0,0,75]);
 });
 
+it('never stamps an unchanged cell that may be covered by upper layers',()=>{
+ const w=257,h=129;
+ const runs=Uint32Array.of(0,0,w,h,255);
+ const s={method:'line' as const,tolerance:15,gap:0,color:'#102443',opacity:1,erase:false,contiguous:true,closedOnly:false};
+ const target=new Uint8Array(w*h*4);
+ expect(paintRuns(target,w,h,runs,s,false)!.overlay?.runs).toEqual(runs);
+ const color=new Uint32Array(Uint8Array.of(16,36,67,255).buffer)[0]!;
+ for(let y=0;y<128;y++)new Uint32Array(target.buffer).fill(color,y*w,y*w+128);
+ const patch=paintRuns(target,w,h,runs,s,false)!;
+ expect(patch.changed).not.toContain('0,0');
+ expect(patch.overlay).toBeUndefined();
+});
+
 it('matches scalar underpainting and preserves transparent RGB, clipped edges and repeated fills',()=>{
  const w=398,h=257,ink=new Uint8Array(w*h*4);
  for(let y=0;y<h;y++){

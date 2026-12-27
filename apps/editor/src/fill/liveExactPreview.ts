@@ -11,7 +11,7 @@ export type FillRangePreview={pixels:Uint8ClampedArray<ArrayBuffer>;width:number
 // The overlay historically quantized to 112 blue levels, then converted
 // those levels to paint opacity on the UI thread. Keep both roundings, but
 // write the final native RGBA word while computing coverage in the Worker.
-export function previewPalette(context:LiveFillContext,s:FillSettings){
+export function previewPalette(context:Pick<LiveFillContext,'displayColor'|'asSelection'>,s:FillSettings){
  const color=context.displayColor&&!context.asSelection&&!s.erase;
  const rgb=color?parseInt(s.color.slice(1),16):0x2ba1ee;
  const bytes=new Uint8ClampedArray(113*4);

@@ -204,3 +204,21 @@ it('accepts unpadded document edges but rejects missing interpolation neighbours
       .toThrow('読み取り範囲');
   }
 });
+
+it('keeps hidden edge colours when transposing aligned quarter turns into canonical blocks',()=>{
+  const n=269,tile={x:0,y:0,w:n,h:n},pixels=new Uint8Array(n*n*4);
+  for(let i=0;i<n*n;i++){
+    const p=i*4;
+    pixels[p]=i*37;pixels[p+1]=i*7;pixels[p+2]=i>>3;
+    pixels[p+3]=i%11<4?0:i%5===0?255:i*17;
+  }
+  for(const angle of [90,-90,180,270]){
+    const pose={...initialTransform,cx:n/2,cy:n/2,angle,sx:angle<0?-1:1,sy:angle>90?-1:1};
+    const expected=transformRaster(pixels,n,n,pose);
+    const blocks=renderBlocks(pixels,n,n,pose,inverseTransform(pose,n,n),tile);
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const block=blocks[(y>>8)*2+(x>>8)]!,q=((y&255)*256+(x&255))*4;
+      for(let k=0;k<4;k++)if(block[q+k]!==expected[(y*n+x)*4+k])throw Error(angle+'° at '+x+','+y);
+    }
+  }
+});

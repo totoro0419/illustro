@@ -4941,7 +4941,7 @@ fillPanel=installFillPanel(byId('documentBoxBody'),{
     // The raw target is already the exact reference on a plain active layer.
     const reuse=target&&mode==='active'&&revision===head&&sourceIds.length===1&&sourceIds[0]===layer.id&&
       layer.opacity===1&&!layer.vectorMask?.enabled&&!layer.clipSourceId&&!layer.blend&&!root.groupsForLayer(layer.id).length;
-    const source=automatic?await boundaries(artwork,ids,layer.id,target,read,mode==='active')
+    const source=automatic?await boundaries(artwork,ids,layer.id,target,read,mode==='active',true)
       :reuse&&target?target:await readFillReference(artwork,revision,mode,sourceIds);
     const hasTarget=!!target||!!targetTiles;
     const ink=targetTiles?prior:target&&automatic?await linePixels(artwork,layer,target,head):null;

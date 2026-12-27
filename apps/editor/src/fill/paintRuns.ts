@@ -178,7 +178,9 @@ export function paintRuns(target:Uint8Array|TileReader,width:number,height:numbe
   }
  }
  const delta:Delta={blocks:names,previous,next,changed};
- if(clearInk&&!locked&&!s.erase&&s.opacity===1&&runs.length<=100000){
+ // The compositor checks for upper layers only on changed keys. Never
+ // stamp an unchanged tile just because a fill rectangle includes it.
+ if(clearInk&&visited.size===jobs.size&&!locked&&!s.erase&&s.opacity===1&&runs.length<=100000){
   for(let i=4;i<runs.length;i+=5)if(runs[i]!==255)return delta;
   delta.overlay={runs,rgb};
  }

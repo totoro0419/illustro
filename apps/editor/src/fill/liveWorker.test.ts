@@ -91,3 +91,34 @@ it('returns an exact solid paint overlay without a worker and never skips a targ
  await runFill({...job,settings:{...settings,condition:'transparent'}});
  expect(sent).toHaveLength(3);
 });
+
+it('sends a cropped boundary once to preview and final fill, preserving corrected ink at a clipped edge',async()=>{
+ const {runFill}=await import('./run');
+ const {BoundaryWindow,joinSource,recordBoundary}=await import('./sourceBlocks');
+ const {PATH_MARK}=await import('./extension');
+ const width=1033,height=773,source=new BoundaryWindow(1024,768,9,5,width,height);
+ source.data.set([PATH_MARK,0,0,255],source.data.length-4);
+ const extents=new Uint32Array(5*4*4);
+ extents.set([width-1,height-1,width,height],19*4);
+ recordBoundary(source.data,width,height,new Set([19]),undefined,extents);
+ const sent:{pieces?:Parameters<typeof joinSource>[0];sourceId:number;source?:unknown;context?:{source:unknown}}[]=[];
+ class Worker{
+  onmessage:((e:MessageEvent)=>void)|null=null;
+  postMessage(data:typeof sent[number]){sent.push(data);queueMicrotask(()=>this.onmessage?.({data:{}} as MessageEvent));}
+  terminate(){}
+ }
+ vi.stubGlobal('Worker',Worker);
+ const context={width,height,source,target:null,selection:null,alphaLocked:false,asSelection:false};
+ const settings={method:'line' as const,underpaint:true,tolerance:15,gap:19,autoGap:true,opacity:1,
+  color:'#144966',erase:false,contiguous:true,closedOnly:false};
+ const points=[{x:13,y:5}];
+ await runFill({type:'live-fill',id:'edge',context,settings,points});
+ await runFill({...context,type:'fill',settings,points,graph:null,output:'pixels',sparse:true});
+ expect(sent).toHaveLength(2);
+ expect(sent[0]!.context?.source).toBeNull();
+ expect(sent[0]!.pieces?.[0]!.rgba.length).toBe(4);
+ expect([...joinSource(sent[0]!.pieces!,width,height).slice(-4)]).toEqual([PATH_MARK,0,0,255]);
+ expect(sent[1]!.sourceId).toBe(sent[0]!.sourceId);
+ expect(sent[1]!.source).toBeNull();
+ expect(sent[1]!.pieces).toBeUndefined();
+});
