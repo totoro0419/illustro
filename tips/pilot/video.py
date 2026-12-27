@@ -16,6 +16,7 @@ def render(ids):
   if 2 in ids:files+=['pickLeaf','pickFace']
   if 3 in ids:files+=['before','white','stroke','picker','hue','chosen','gold','thin','style','more','final']
   if 6 in ids:files+=['blank','fill0','fill1','fill2']
+  p.evaluate(Path('pointer.js').read_text())
   p.evaluate(Path('scenes.js').read_text(),{name:'data:image/png;base64,'+b64encode(Path('art/'+name+'.png').read_bytes()).decode() for name in files})
   for i in ids:
    path='TIP-%03d'%i
