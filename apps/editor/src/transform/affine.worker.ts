@@ -1,6 +1,6 @@
 import {inverseTransform,type Transform} from './geometry';
 
-import {resampleAffine,type Tile} from './resample';
+import {renderTransformTile,type Tile} from './resample';
 export type {Tile};
 export type Job={source:Uint8Array;crop:Tile;tile:Tile;width:number;height:number;settings:Transform};
 
@@ -11,6 +11,6 @@ self.onmessage=({data}:MessageEvent<Job>)=>{
   const {source,crop,tile,width,height,settings}=data;
   const inverse=inverseTransform(settings,width,height);
   const out=new Uint8ClampedArray(tile.w*tile.h*4);
-  resampleAffine(source,out,width,height,inverse,settings,tile,crop);
+  renderTransformTile(source,out,width,height,inverse,settings,tile,crop);
   self.postMessage(out,{transfer:[out.buffer]});
 };

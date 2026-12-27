@@ -39,11 +39,12 @@ self.onmessage=async ({data}:MessageEvent<TransformJob|CachedTransformJob>)=>{
     const selection=cached?cachedSelection:(data.selection??null);
     // A full mask contributes no stationary pixels. Quarter turns are
     // faster in the packed copy loop and do not need extra worker copies.
-    const parallel=width===outputWidth&&height===outputHeight&&(!selection||
+    const parallel=width===outputWidth&&height===outputHeight&&
+      (settings.mode==='affine'||!data.path&&!data.outline&&!data.moveBounds)&&(!selection||
       settings.mode==='affine'&&settings.interpolation==='bilinear'&&width*height>=3_000_000&&
       settings.angle%90!==0&&fullCoverage(selection))
       ?parallelAffine(pixels,width,height,settings):null;
-    // Compute ink and the selection while the four crops are rendering.
+    // Nonlinear strokes and outlines share their coordinate pass below.
     const outline=data.outline??(data.moveBounds?selection:null);
     const mapped=(outline||data.path)&&width===outputWidth&&height===outputHeight&&settings.interpolation!=='area'&&
       (meshMode(settings.mode)||cornerMode(settings.mode))

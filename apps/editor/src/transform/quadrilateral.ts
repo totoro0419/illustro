@@ -62,6 +62,7 @@ export function quadrilateralMapping(box:TransformBounds,corners:TransformQuad,m
     };
     return {
       cssMatrix,
+      inverseWeight:(x:number,y:number)=>wx*x+wy*y+tw,
       forward:(x:number,y:number)=>{const p=sourceBox(x,y);return matrixPoint(matrix,p.x,p.y);},
       inverse:(x:number,y:number,limit=true)=>{
         if(limit&&missing(x,y))return outside;

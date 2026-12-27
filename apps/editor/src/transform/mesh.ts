@@ -33,7 +33,7 @@ export function meshEdges(mesh:TransformMesh):readonly (readonly [number,number]
   return edges;
 }
 
-function triangles(bounds:TransformBounds,mesh:TransformMesh){
+export function triangles(bounds:TransformBounds,mesh:TransformMesh){
   const topology:Array<[number,number,number]>=[];
   const target:Point[]=[...mesh.points];
   let source:Point[];
@@ -109,9 +109,11 @@ function surfaceMap(patches:readonly {from:Triangle;to:Triangle}[]){
     const entry=entries[i]!;
     for(let row=rowA;row<=rowB;row++)for(let col=colA;col<=colB;col++)grid[row*level+col]!.push(entry);
   }
+  let lastY=NaN,gridRow=0;
   return (x:number,y:number):Point=>{
     if(x<left||x>right||y<top||y>bottom)return outside;
-    const candidates=grid[cellY(y)*level+cellX(x)]!;
+    if(y!==lastY){lastY=y;gridRow=cellY(y)*level;}
+    const candidates=grid[gridRow+cellX(x)]!;
     for(let i=0;i<candidates.length;i++){
       const {ax,ay,bx,by,cx,cy,area,to}=candidates[i]!;
       if(area<=1e-8)continue;

@@ -399,7 +399,7 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
   const sx=width/previewWidth,sy=height/previewHeight;
   if(selection&&t.interpolation!=='area'&&fullCoverage(selection))selection=null;
   if(sx===1&&sy===1&&t.mode==='affine'&&t.interpolation==='bilinear'&&
-     (t.angle||t.shear||t.sx!==1||t.sy!==1)&&source.byteOffset%4===0&&!selection&&denseRaster(source)){
+     (t.angle||t.shear||t.sx!==1||t.sy!==1||!Number.isInteger(t.dx)||!Number.isInteger(t.dy))&&source.byteOffset%4===0&&!selection&&denseRaster(source)){
     return resampleAffine(source,out,width,height,inverse,t);
   }
   // An integer translation maps pixel centers and pixel edges exactly for

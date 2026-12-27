@@ -23,7 +23,19 @@ export function makeLiquifyStroke(mode:LiquifyStroke['mode'],radius:number,stren
 
 export function liquifyMapping(strokes:readonly LiquifyStroke[]){
   const cells=new Map<string,Dab[]>(),protection=new Map<string,Dab[]>();
-  const key=(x:number,y:number)=>Math.floor(x/bucketSize)+','+Math.floor(y/bucketSize);
+  // Pixel traversal stays in the same bucket for most of a scanline.
+  // Separate the two caches: protection also probes a displaced position.
+  function lookup(map:Map<string,Dab[]>){
+    let col=NaN,row=NaN,list:Dab[]|undefined;
+    return (x:number,y:number)=>{
+      const cx=Math.floor(x/bucketSize),cy=Math.floor(y/bucketSize);
+      if(cx!==col||cy!==row){
+        col=cx;row=cy;list=map.get(cx+','+cy);
+      }
+      return list;
+    };
+  }
+  const dabs=lookup(cells),masks=lookup(protection);
   const bounds={left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity};
   let cellsUsed=0;
   for(const stroke of strokes){
@@ -50,20 +62,32 @@ export function liquifyMapping(strokes:readonly LiquifyStroke[]){
   };
   const coverage=(x:number,y:number)=>{
     let value=0;
-    for(const dab of protection.get(key(x,y))??[]){
+    const hits=masks(x,y);
+    if(!hits)return 0;
+    for(const dab of hits){
       const a=intensity(dab,x,y);
       if(dab.mode==='protect')value=Math.max(value,a);
       else value*=1-a;
     }
     return value;
   };
+  // Discard dabs that miss this row before visiting its pixels.
+  // Preserve dab order, especially for restore after push or twist.
+  let scanY=NaN,scanList:Dab[]|undefined;
+  const active:Dab[]=[];
   const inverse=(x:number,y:number):TransformPoint=>{
-    const list=cells.get(key(x,y));
+    const list=dabs(x,y);
     if(!list)return {x,y};
-    const protectedAt=coverage(x,y);
+    if(list.length<=16384&&(scanY!==y||scanList!==list)){
+      scanY=y;scanList=list;active.length=0;
+      for(const dab of list)if((y-dab.y)**2<dab.r*dab.r)active.push(dab);
+    }
+    const candidates=list===scanList?active:list;
+    if(!candidates.length)return {x,y};
+    const protectedAt=protection.size?coverage(x,y):0;
     if(protectedAt>=.999)return {x,y};
     let offsetX=0,offsetY=0;
-    for(const dab of list){
+    for(const dab of candidates){
       const amount=intensity(dab,x,y);
       if(!amount)continue;
       const dx=x-dab.x,dy=y-dab.y;
@@ -73,6 +97,7 @@ export function liquifyMapping(strokes:readonly LiquifyStroke[]){
       const scale=amount*(dab.mode==='expand'?-.18:.18);
       offsetX+=dx*scale;offsetY+=dy*scale;
     }
+    if(!protection.size)return {x:x+offsetX,y:y+offsetY};
     const available=1-Math.max(protectedAt,coverage(x+offsetX,y+offsetY));
     return {x:x+available*offsetX,y:y+available*offsetY};
   };
