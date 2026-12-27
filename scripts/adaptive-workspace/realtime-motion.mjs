@@ -141,7 +141,7 @@ try{
  // An unchanged pose in the angle/scale snap zone is intentional.
  // Run this control on both revisions to isolate movement latency.
  if(process.env.NO_SNAP==='1'){
-   await p.locator('[data-tool-panel=transform] label').evaluateAll(nodes=>{
+   await p.locator('aside[aria-label="座標・補間・吸着"] label').evaluateAll(nodes=>{
      for(const text of ['45°・元の大きさ・縦横比','キャンバスの端・中央']){
        const entry=nodes.find(el=>el.textContent.trim()===text)?.querySelector('input[type=checkbox]');
        if(!entry)throw Error('Snap control unavailable: '+text);

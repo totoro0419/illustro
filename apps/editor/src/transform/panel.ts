@@ -1,3 +1,4 @@
+import {snapGlow} from './snapGlow';
 import {explainAccess} from '../ui/accessReasons';
 import {toolDetails} from '../ui/toolDetails';
 import type {AffineDetails} from './affineDetails';
@@ -479,6 +480,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
         const sy=Math.abs(y)>1e-6?(dy*cos-dx*sin)/y:base.sy;
         return !Number.isFinite(sx*sy)||Math.abs(sx*sy)<1e-6?base:{...base,sx,sy};
       };
+      const glow=snapGlow();
       const adjust=(input:Transform,kind:'pair'|'move'|'resize'|'rotate',finish:boolean)=>{
         const zoom=source?.drawing.viewState?.zoom??1;
         let {angle,sx,sy}=input;
@@ -501,8 +503,9 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
           if(marks?.x.label||marks?.y.label)labels.push('位置');
         }
         const frame=document.querySelector<HTMLElement>('[data-canvas-handles]');
-        if(frame)frame.style.filter=!finish&&labels.length?'drop-shadow(0 0 2px #36a7ff)':'';
-        snapStatus.textContent=finish?'':labels.join(' · ');
+        glow.show(frame,!finish&&!!labels.length,source?.drawing.viewState);
+        const message=finish?'':labels.join(' · ');
+        if(snapStatus.textContent!==message)snapStatus.textContent=message;
         return next;
       };
       let links=handles.corners;
@@ -515,8 +518,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
       const touch=directTouch(base,points,ownedGesture.viewState?.zoom??1,resize,adjust,(next,finish)=>{
         dragTransform(next,finish);return guide(next);
       });
-      releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
-        cancel:()=>{void refreshPreview();},
+      const detach=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
+        cancel:()=>{glow.release();void refreshPreview();},
         queueInputWhileBusy:()=>streaming,pointEdit:{points,touch,accent:keepRatio.checked?'corners':'edges',get links(){return links;},edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
           translate:(dx,dy,finish)=>{
             if(!dx&&!dy)return;
@@ -529,6 +532,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
           },
           preview:()=>{if(pose)dragTransform(pose,false);pose=undefined;},
           commit:(i,p)=>dragTransform(adjust(resize(i,p),i===4?'rotate':'resize',true),true)}});
+      releaseGesture=()=>{glow.release();detach();};
       return;
     }
     const mesh=meshMode(settings.mode)?settings.mesh?.controls:null;
