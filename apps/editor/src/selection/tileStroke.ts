@@ -1,20 +1,9 @@
+import {commandTileBounds,indexStrokeCommands} from '../commandTiles';
 import {cpuReference,TILE,type StrokeRecord} from '@illustro/brush-rt';
 import {selectedStrokeProbeBounds} from './maskStrokeBounds';
 
 export type RasterWorkerTile={key:string;pixels:Uint8Array};
 
-/** Shared conservative footprint for planning readback and exact painting. */
-function commandTileBounds(command:StrokeRecord['commands'][number],width:number,height:number){
- const [x=0,y=0,size=0]=command,connected=(command[19]??0)>0;
- const ax=connected?(command[16]??x):x,ay=connected?(command[17]??y):y,extra=command[18]??0;
- if(![x,y,size,ax,ay,extra].every(Number.isFinite)||size<0||extra<0)return null;
- const radius=Math.max(size/2,extra)*(connected?1:Math.SQRT2)+2;
- if(!Number.isFinite(radius))return null;
- return {left:Math.max(0,Math.floor((Math.min(x,ax)-radius)/TILE)),
-  top:Math.max(0,Math.floor((Math.min(y,ay)-radius)/TILE)),
-  right:Math.min(Math.ceil(width/TILE),Math.ceil((Math.max(x,ax)+radius)/TILE)),
-  bottom:Math.min(Math.ceil(height/TILE),Math.ceil((Math.max(y,ay)+radius)/TILE))};
-}
 /** A patch must include every 128px child of each changed 256px storage
  * block. This preserves neighboring old semantic strokes without reading
  * any unrelated block, including on the very first selected stroke. */
@@ -109,16 +98,8 @@ export function renderSelectedStrokeTiles(
  // tile masks across records; no persistent mask or snapshot format changes.
  const maskCache=new Map<string,Uint8Array|null>();
  for(const record of records){
-  const commandsByTile=new Map<string,Array<StrokeRecord['commands'][number]>>();
-  for(const command of record.commands){
-   const bounds=commandTileBounds(command,width,height);
-   if(!bounds)throw Error('筆跡の描画範囲が正しくありません。');
-   const {left,top,right,bottom}=bounds;
-   for(let row=top;row<bottom;row++)for(let col=left;col<right;col++){
-    const key=col+','+row,list=commandsByTile.get(key);
-    if(list)list.push(command);else commandsByTile.set(key,[command]);
-   }
-  }
+  const commandsByTile=indexStrokeCommands(record,width,height);
+  if(!commandsByTile)throw Error('筆跡の描画範囲が正しくありません。');
   for(const [key,commands] of commandsByTile){
    const [tx=0,ty=0]=key.split(',').map(Number),x=tx*TILE,y=ty*TILE;
    const w=Math.min(TILE,width-x),h=Math.min(TILE,height-y);

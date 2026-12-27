@@ -1,10 +1,10 @@
-import {fullCoverage,inverseTransform,type Transform} from './geometry';
+import {fullCoverage,inverseTransform,mappedRegion,type Transform} from './geometry';
 import type {boundsOfSelection,MaskData} from '../selection/mask';
 export type AffineDetails={signal?:AbortSignal;steps?:readonly import('@illustro/core').AffineStep[];selection?:MaskData;bounds?:ReturnType<typeof boundsOfSelection>;centers?:Uint32Array};
 export function moveSelection(mask:MaskData,settings:Transform,bounds?:{x:number;y:number;width:number;height:number}){
   const {width,height}=mask,alpha=new Uint8Array(width*height);
   const inverse=inverseTransform(settings,width,height);
-  let left=0,top=0,right=width,bottom=height;
+  let {left,top,right,bottom}=mappedRegion(settings,width,height)??{left:0,top:0,right:width,bottom:height};
   if(bounds&&settings.mode==='affine'){
     // Only the forward image of the nonzero mask can select an output
     // pixel. Pad for roundoff and retain the original pixel-centre test.

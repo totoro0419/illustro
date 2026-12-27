@@ -151,7 +151,7 @@ async function handle(message:RequestMessage){
       const projectionCache=await loadProjectionCheckpointRaw(store,projectionSession,new Set(snapshot.revisions.map(r=>r.id)));
       const transfers:Transferable[]=loaded.blocks.map(block=>block.bytes.buffer as ArrayBuffer);
       for(const layer of projectionCache?.layers??[]){if('pixels' in layer)transfers.push(layer.pixels.buffer as ArrayBuffer);else for(const tile of layer.tiles)transfers.push(tile.pixels.buffer as ArrayBuffer);}
-      reply(message.id,true,{...loaded,snapshot,entry,fallback,projectionCache},undefined,transfers);break;
+      reply(message.id,true,{...loaded,snapshot,entry,fallback,projectionCache},undefined,[...new Set(transfers)]);break;
     }
     case 'library-thumbnail-read':{
       const entry=await getWork(uuid(message.documentId,'document id'));
@@ -306,7 +306,7 @@ async function handle(message:RequestMessage){
       for(const block of loaded.blocks)transfers.push(block.bytes.buffer as ArrayBuffer);
       for(const layer of projectionCache?.layers??[]){if('pixels' in layer)transfers.push(layer.pixels.buffer as ArrayBuffer);else for(const tile of layer.tiles)transfers.push(tile.pixels.buffer as ArrayBuffer);}
       const entry=await getWork(documentId);
-      reply(message.id,true,{...loaded,projectionCache,selection:entry?.selection??null},undefined,transfers);break;
+      reply(message.id,true,{...loaded,projectionCache,selection:entry?.selection??null},undefined,[...new Set(transfers)]);break;
     }
     case 'encode-save':return encodeSave(message,store);
     case 'activate-last-good':{
@@ -340,7 +340,7 @@ async function handle(message:RequestMessage){
       // raster blocks take their own copies during semantic restoration.
       const sections=[...decoded.sections.values()],transfers=[bytes.buffer as ArrayBuffer];
       for(const layer of projectionCache?.layers??[]){if('pixels' in layer)transfers.push(layer.pixels.buffer as ArrayBuffer);else for(const tile of layer.tiles)transfers.push(tile.pixels.buffer as ArrayBuffer);}
-      reply(message.id,true,{manifest:decoded.manifest,sections,projectionCache},undefined,transfers);break;
+      reply(message.id,true,{manifest:decoded.manifest,sections,projectionCache},undefined,[...new Set(transfers)]);break;
     }
     default:throw new Error('unknown persistence worker request');
   }
@@ -699,9 +699,21 @@ async function loadProjectionDeltaTiles<T>(store:WorkingStore,session:Session,al
 }
 
 export async function loadProjectionDeltaRaw(store:WorkingStore,session:Session,allowedRevisions:ReadonlySet<string>):Promise<ProjectionCache|null>{
-  const saved=await loadProjectionDeltaTiles(store,session,allowedRevisions,async(descriptor,bytes)=>({
-    key:descriptor.key,pixels:await decodeProjectionPixels(bytes,descriptor.encoding,descriptor.rawLength),
-  }));
+  // Each file still passes its own integrity check above. Share only
+  // decoded, read-only bytes within this load, including concurrent reads.
+  const decoded=new Map<string,Promise<Uint8Array>>();
+  const saved=await loadProjectionDeltaTiles(store,session,allowedRevisions,async(descriptor,bytes)=>{
+    const id=descriptor.digest&&descriptor.encoding+':'+descriptor.digest;
+    let task=id?decoded.get(id):undefined;
+    if(!task){
+      task=decodeProjectionPixels(bytes,descriptor.encoding,descriptor.rawLength);
+      if(id){
+        if(decoded.size>=64)decoded.delete(decoded.keys().next().value!);
+        decoded.set(id,task);
+      }
+    }
+    return {key:descriptor.key,pixels:await task};
+  });
   if(!saved)return null;
   const {index,layers}=saved;
   return Object.freeze({version:2 as const,revisionId:index.revisionId,width:index.width,height:index.height,tileSize:128 as const,
@@ -876,8 +888,8 @@ async function equalDigest(a:Uint8Array,b:Uint8Array){
   const [x,y]=await Promise.all([digest(a),digest(b)]);return equal(x,y);
 }
 function equal(a:Uint8Array,b:Uint8Array){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=(a[i]??0)^(b[i]??0);return diff===0;}
-function protectionInputs(value:unknown,share=false){
-  const uniform=new Map<number,Uint8Array>();
+export function protectionInputs(value:unknown,share=false){
+  const uniform=new Map<string,Uint8Array>();
   if(!Array.isArray(value))throw Error('invalid block payload list');
   return value.map(item=>{
     if(!item||typeof item!=='object')throw Error('invalid block payload');
@@ -885,12 +897,19 @@ function protectionInputs(value:unknown,share=false){
     if(!('solid' in item))return {id,bytes:uint8(item.bytes,'block bytes')};
     const {solid,length}=item;
     if(!Number.isInteger(solid)||solid<0||solid>0xffffffff||length!==256*256*4)throw Error('invalid uniform block');
+    const width=integer(item.width===undefined?256:item.width,'uniform width',1);
+    const height=integer(item.height===undefined?256:item.height,'uniform height',1);
+    if(width>256||height>256)throw Error('invalid uniform dimensions');
+    const key=solid+':'+width+':'+height;
     // writeBlocks reads the bytes only in a bounded batch, after closure validation.
     return {id,get bytes(){
-      const hit=uniform.get(solid);
+      const hit=uniform.get(key);
       if(hit)return hit;
-      const pixels=new Uint8Array(new Uint32Array(length/4).fill(solid).buffer);
-      if(share&&uniform.size<64)uniform.set(solid,pixels);
+      const words=new Uint32Array(length/4);
+      if(width===256)words.fill(solid,0,width*height);
+      else for(let y=0;y<height;y++)words.fill(solid,y*256,y*256+width);
+      const pixels=new Uint8Array(words.buffer);
+      if(uniform.size<(share?64:4))uniform.set(key,pixels);
       return pixels;
     }};
   });

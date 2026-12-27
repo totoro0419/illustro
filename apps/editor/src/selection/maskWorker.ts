@@ -1,5 +1,5 @@
 /** C06 bounded asynchronous mask jobs. The input thread never waits for pixel loops. */
-import {boundsOfSelection,rasterizeSelection,combineSelection,featherMask,growOrShrink,selectionBorder,brushSelection,type SelectionBrushPoint,type SelectionBrushSettings,type SelectionShape,type MaskData,type CombineMode} from './mask';
+import {boundsOfSelection,cropSelectionMask,rasterizeSelection,combineSelection,featherMask,growOrShrink,selectionBorder,brushSelection,type SelectionBrushPoint,type SelectionBrushSettings,type SelectionShape,type MaskData,type CombineMode} from './mask';
 import {selectFromPixels,type AnalyzeOptions} from './autoSelect';
 import type {SelectionBrushPreviewRaster} from './brushPreview';
 type Reply=Readonly<{id:number;ok:boolean;alpha?:Uint8Array;bounds?:ReturnType<typeof boundsOfSelection>;preview?:SelectionBrushPreviewRaster;error?:string}>;
@@ -86,11 +86,35 @@ export class MaskRasterWorker{
   shape(shape:SelectionShape,previous:MaskData|null,mode:CombineMode,width:number,height:number){
     return this.execute(width,height,'shape',{shape,previous,mode});
   }
-  feather(mask:MaskData,radius:number){
-    return this.execute(mask.width,mask.height,'feather',{previous:mask,radius});
+  // Include the full filter radius. Every artificial edge is then a row
+  // or column of zeroes, and true document edges retain their clamp rule.
+  // Only the local pixels cross the worker boundary in either direction.
+  private async filter(mask:MaskData,radius:number,action:'feather'|'grow'|'shrink'|'border',
+    bounds:ReturnType<typeof boundsOfSelection>|undefined){
+    const {width,height}=mask;
+    if(bounds&&radius>0){
+      const x=Math.max(0,bounds.x-radius),y=Math.max(0,bounds.y-radius);
+      const w=Math.min(width,bounds.x+bounds.width+radius)-x,h=Math.min(height,bounds.y+bounds.height+radius)-y;
+      if(w*h<width*height/2){
+        const previous=cropSelectionMask(mask,{x,y,width:w,height:h});
+        const result=await this.execute(w,h,action,{previous,radius});
+        const alpha=new Uint8Array(width*height),full={width,height,alpha};
+        const area=this.takeBounds(result);
+        if(area)for(let j=area.y;j<area.y+area.height;j++){
+          const start=j*w+area.x;
+          alpha.set(result.alpha.subarray(start,start+area.width),(y+j)*width+x+area.x);
+        }
+        this.measured.set(full,area?{...area,x:area.x+x,y:area.y+y}:null);
+        return full;
+      }
+    }
+    return this.execute(width,height,action,{previous:mask,radius});
   }
-  adjust(mask:MaskData,radius:number,mode:'grow'|'shrink'|'border'){
-    return this.execute(mask.width,mask.height,mode,{previous:mask,radius});
+  feather(mask:MaskData,radius:number,bounds?:ReturnType<typeof boundsOfSelection>){
+    return this.filter(mask,radius,'feather',bounds);
+  }
+  adjust(mask:MaskData,radius:number,mode:'grow'|'shrink'|'border',bounds?:ReturnType<typeof boundsOfSelection>){
+    return this.filter(mask,radius,mode,bounds);
   }
   brush(previous:MaskData|null,width:number,height:number,points:readonly SelectionBrushPoint[],settings:SelectionBrushSettings){
     return this.execute(width,height,'brush',{previous,brushPoints:points,brushSettings:settings});
@@ -114,18 +138,20 @@ export class MaskRasterWorker{
     this.liveKey=null;
     this.worker?.postMessage({action:'brush-preview-end',liveKey});
   }
-  analyze(pixels:Uint8ClampedArray,options:AnalyzeOptions):Promise<MaskData>{
+  // capturePixels returns a private snapshot, consumed by this operation.
+  // Transfer its backing store once, never detach a live renderer buffer.
+  analyzeOwned(pixels:Uint8ClampedArray<ArrayBuffer>,options:AnalyzeOptions):Promise<MaskData>{
     if(pixels.length!==options.width*options.height*4)
       return Promise.reject(Error('選択に必要な画素が不足しています。'));
     this.start();
     if(!this.worker)return Promise.resolve().then(()=>selectFromPixels(pixels,options));
-    const id=++this.nextId,transfer=new Uint8ClampedArray(pixels);
+    const id=++this.nextId;
     return new Promise((resolve,reject)=>{
       this.pending.set(id,{resolve,reject,width:options.width,height:options.height});
       this.worker!.postMessage({
         id,action:'analyze',width:options.width,height:options.height,
-        analyze:options,pixels:transfer
-      },[transfer.buffer]);
+        analyze:options,pixels
+      },[pixels.buffer]);
     });
   }
   destroy(){

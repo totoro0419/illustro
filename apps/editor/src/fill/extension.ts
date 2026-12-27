@@ -12,7 +12,7 @@ export const PATH_MARK=173;
 // are modified. Red pixels are corrected brush trajectories, including paths
 // retained across transforms. Images without paths use cross sections instead.
 export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Array,bridges:Uint8Array,
- gap:number,candidates:GapCandidate[],adaptive:boolean){
+ gap:number,candidates:GapCandidate[],adaptive:boolean,begin=0,end=walls.length){
  const at=(x:number,y:number)=>x>=0&&y>=0&&x<w&&y<h?y*w+x:-1;
  const path=(p:number)=>p>=0&&walls[p]&&source[p*4]===PATH_MARK&&!source[p*4+1]&&!source[p*4+2];
  const tips:Tip[]=[];
@@ -96,10 +96,11 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
   tips.push({p,x,y,dx:(depth*dx+offset*dy)/len,dy:(depth*dy-offset*dx)/len,
    radius:0,tracked:false,taper:face.width+2<width});
  }
- for(let p=0;p<walls.length;p++){
+ const search=walls.subarray(0,end);
+ for(let p=begin;p<end;p++){
   // The binary wall mask is already in row order. Skip transparent spans
   // without changing tip order, including when a gap crosses a tile seam.
-  if(!walls[p]){p=walls.indexOf(1,p+1);if(p<0)break;}
+  if(!walls[p]){p=search.indexOf(1,p+1);if(p<0)break;}
   if(bridges[p])continue;
   if(tips.length>8192)return;
   if(path(p)){
@@ -310,7 +311,7 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
  }
  if(!routes.length)return;
  // Label once for both conflict resolution and final contour validation.
- const labels=components(routes,walls,w,h);
+ const labels=components(routes,walls,w,begin,end);
  const viable=adaptive&&routes.length<=512&&routes.length>1?
   cycles(routes,labels):null;
  const used=new Set<number>(),selected:Route[]=[];
@@ -336,7 +337,7 @@ export function extendContours(source:Uint8Array,w:number,h:number,walls:Uint8Ar
 // Label only ink components touched by a proposal. A bridge is useful iff
 // another path connects its ends, possibly through OTHER proposed bridges.
 // Eight-connected ink is dual to the four-connected fill.
-function components(routes:Route[],walls:Uint8Array,w:number,h:number){
+function components(routes:Route[],walls:Uint8Array,w:number,begin:number,end:number){
  const ids=new Map<number,number>();
  for(const r of routes){walls[r.a.p]=3;walls[r.end]=3;}
  let label=0;
@@ -355,7 +356,7 @@ function components(routes:Route[],walls:Uint8Array,w:number,h:number){
    }
   }
  }
- for(let i=0;i<walls.length;i++)if(walls[i]===2)walls[i]=1;
+ for(let i=begin;i<end;i++)if(walls[i]===2)walls[i]=1;
  return ids;
 }
 function cycles(routes:Route[],ids:Map<number,number>){

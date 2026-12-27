@@ -24,6 +24,23 @@ export function cornerMode(mode:Deform):mode is 'free'|'projective'|'skew'{
 export function meshMode(mode:Deform):mode is 'mesh-grid'|'cage'{
   return mode==='mesh-grid'||mode==='cage';
 }
+
+// Inverse four-corner maps reject everything more than one pixel outside
+// the corner box. A mesh maps only its triangles (the validated cage fan
+// center is inside the boundary). Include a full output cell as well, so
+// the area sampler's edge and midpoint probes stay inside the work range.
+export function mappedRegion(t:Transform,width:number,height:number,sx=1,sy=1){
+  const points=cornerMode(t.mode)?t.quadrilateral?.corners:meshMode(t.mode)?t.mesh?.controls.points:null;
+  if(!points?.length)return;
+  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  for(const {x,y} of points){
+    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+  if(![left,top,right,bottom].every(Number.isFinite))return;
+  const x=(u:number)=>Math.max(0,Math.min(width,u)),y=(v:number)=>Math.max(0,Math.min(height,v));
+  return {left:x(Math.floor((left-1)/sx)-1),top:y(Math.floor((top-1)/sy)-1),
+    right:x(Math.ceil((right+1)/sx)+1),bottom:y(Math.ceil((bottom+1)/sy)+1)};
+}
 export function inverseTransform(t:Transform,width:number,height:number){
   if(t.mode==='liquify')return liquifyMapping(t.liquify??[]).inverse;
   if(meshMode(t.mode)){
@@ -234,10 +251,11 @@ function sampleWarpArea(source:Uint8Array,width:number,height:number,mask:MaskDa
 // proved to have no alpha, keeping the existing pixel arithmetic unchanged.
 function affineRows(source:Uint8Array,w:number,h:number,inverse:(x:number,y:number)=>Point,mask:MaskData|null){
   const cols=Math.ceil(w/32),rows=Math.ceil(h/32),occupied=new Uint8Array(cols*rows);
+  let count=0;
   for(let by=0;by<rows;by++)for(let bx=0;bx<cols;bx++){
     const right=Math.min(w,bx*32+32),bottom=Math.min(h,by*32+32);
     scan:for(let y=by*32;y<bottom;y++)for(let x=bx*32;x<right;x++){
-      if((!mask||mask.alpha[y*w+x])&&source[(y*w+x)*4+3]){occupied[by*cols+bx]=1;break scan;}
+      if((!mask||mask.alpha[y*w+x])&&source[(y*w+x)*4+3]){occupied[by*cols+bx]=1;count++;break scan;}
     }
   }
   function intersects(x:number,y:number){
@@ -257,7 +275,18 @@ function affineRows(source:Uint8Array,w:number,h:number,inverse:(x:number,y:numb
     let start=0,end=cols;
     while(start<end&&!intersects(start*32,y*32))start++;
     while(end>start&&!intersects((end-1)*32,y*32))end--;
-    return {start:start*32,end:Math.min(w,end*32)};
+    // Motion can leave a wide empty gap between the original and moved
+    // pixels. Keep disjoint spans on sparse layers, retaining the cheap
+    // two-edge test on dense images.
+    const spans:{start:number;end:number}[]=[];
+    if(count*3<occupied.length)for(let x=start+1;x<end-1;x++){
+      if(intersects(x*32,y*32))continue;
+      spans.push({start:start*32,end:x*32});
+      do{x++;}while(x<end-1&&!intersects(x*32,y*32));
+      start=x;
+    }
+    if(start<end)spans.push({start:start*32,end:Math.min(w,end*32)});
+    return spans;
   });
 }
 
@@ -351,14 +380,38 @@ function translateMasked(source:Uint8Array,out:Uint8ClampedArray,width:number,he
   return out;
 }
 
+// Outside a moved selection's destination, only its cut-out source
+// remains. The general sampler takes one center sample there even for
+// reduced previews. Keep straight RGB when any coverage survives.
+function stationaryRows(source:Uint8Array,mask:Uint8Array,out:Uint8ClampedArray,
+  width:number,w:number,h:number,sx:number,sy:number,region:NonNullable<ReturnType<typeof mappedRegion>>){
+  const packed=source.byteOffset%4?null:new Uint32Array(source.buffer,source.byteOffset,source.length/4);
+  const dst=new Uint32Array(out.buffer);
+  const copy=(row:number,y:number,start:number,end:number)=>{
+    for(let x=start;x<end;x++){
+      const p=row+Math.floor((x+.5)*sx),i=p*4,a=source[i+3]!,m=mask[p]!;
+      if(!a||m===255)continue;
+      const q=y*w+x;
+      if(packed)dst[q]=packed[p]!;
+      else for(let k=0;k<4;k++)out[q*4+k]=source[i+k]!;
+      if(m)out[q*4+3]=a/255*(1-m/255)*255;
+    }
+  };
+  for(let y=0;y<h;y++){
+    const row=Math.floor((y+.5)*sy)*width;
+    if(y<region.top||y>=region.bottom)copy(row,y,0,w);
+    else{copy(row,y,0,region.left);copy(row,y,region.right,w);}
+  }
+}
+
 export function transformRaster(source:Uint8Array,width:number,height:number,t:Transform,selection:MaskData|null=null,
   previewWidth=width,previewHeight=height,showProtection=false,warpBase?:Uint8ClampedArray){
   if(source.length!==width*height*4)throw Error('変形する画像の大きさが一致しません。');
   const warp=t.mode==='liquify'?liquifyMapping(t.liquify??[]):null;
   const inverse=warp?.inverse??inverseTransform(t,width,height),out=new Uint8ClampedArray(previewWidth*previewHeight*4);
   const sx=width/previewWidth,sy=height/previewHeight;
-  if(selection&&sx===1&&sy===1&&t.mode==='affine'&&t.interpolation==='bilinear'&&
-     (t.angle||t.shear||t.sx!==1||t.sy!==1)&&source.byteOffset%4===0&&fullCoverage(selection)&&denseRaster(source)){
+  if(sx===1&&sy===1&&t.mode==='affine'&&t.interpolation==='bilinear'&&
+     (t.angle||t.shear||t.sx!==1||t.sy!==1)&&source.byteOffset%4===0&&(!selection||fullCoverage(selection))&&denseRaster(source)){
     return resampleFull(source,out,width,height,inverse,t);
   }
   // An integer translation maps pixel centers and pixel edges exactly for
@@ -377,6 +430,12 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
     return out;
   }
   let x0=0,x1=previewWidth,y0=0,y1=previewHeight;
+  const region=mappedRegion(t,previewWidth,previewHeight,sx,sy);
+  if(region){
+    x0=region.left;y0=region.top;x1=region.right;y1=region.bottom;
+    if(selection)stationaryRows(source,selection.alpha,out,width,previewWidth,previewHeight,sx,sy,region);
+    if(x0>=x1||y0>=y1)return out;
+  }
   if(warp&&warpBase&&!selection&&warpBase.length===out.length&&(sx>1||sy>1)){
     // Reduced previews only. Every displacement is evaluated against source,
     // never a previously warped image. Outside the brush the mapping is identity.
@@ -422,18 +481,21 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
   };
   const bands=t.mode==='affine'&&sx===1&&sy===1&&width*height>=262144
     ?affineRows(source,width,height,inverse,selection):null;
+  const range=[{start:x0,end:x1}];
   if(bands&&selection){
     // Outside both footprints the reference sampler returns the original
     // pixel (transparent black for zero alpha). Do not resample the layer.
-    for(let y=0;y<height;y++){
-      const {start,end}=bands[y>>5]!;
-      const left=(y*width+Math.min(start,width))*4,right=(y*width+end)*4;
-      const first=y*width*4,last=first+width*4;
-      out.set(source.subarray(first,left),first);
-      out.set(source.subarray(right,last),right);
-      for(let i=first;i<left;i+=4)if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;
-      for(let i=right;i<last;i+=4)if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;
+    const copy=(left:number,right:number)=>{
+      if(right<=left)return;
+      out.set(source.subarray(left,right),left);
+      for(let i=left;i<right;i+=4)if(!out[i+3])out[i]=out[i+1]=out[i+2]=0;
+    };
+    let from=0;
+    for(let y=0;y<height;y++)for(const {start,end} of bands[y>>5]!){
+      copy(from,(y*width+start)*4);
+      from=(y*width+end)*4;
     }
+    copy(from,source.length);
   }
   // Reuse horizontal samples for axis-aligned transforms. For rotation
   // retain the inverse mapping's exact rounding order, without pixel tuples.
@@ -452,8 +514,7 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
     for(let y=0;y<height;y++){
       const v=inverse(.5,y+.5).y;
       let top=Math.floor(v-offset),fy=nearest?0:v-top-.5;
-      const band=bands?.[y>>5],end=band?.end??width;
-      for(let x=band?.start??0;x<end;x++){
+      for(const {start,end} of bands?.[y>>5]??range)for(let x=start;x<end;x++){
         const p=y*width+x,i=p*4;
         let l=left[x]!,fx=weight[x]!;
         if(!aligned){
@@ -496,8 +557,7 @@ export function transformRaster(source:Uint8Array,width:number,height:number,t:T
     return out;
   }
   for(let y=y0;y<y1;y++){
-    const band=bands?.[y>>5],end=band?.end??x1;
-    for(let x=band?.start??x0;x<end;x++){
+    for(const {start,end} of bands?.[y>>5]??range)for(let x=start;x<end;x++){
       const px=(x+.5)*sx,py=(y+.5)*sy,index=(y*previewWidth+x)*4;
       let red=0,green=0,blue=0,alpha=0;
       if(exactArea){

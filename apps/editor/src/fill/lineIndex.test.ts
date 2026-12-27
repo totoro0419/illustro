@@ -116,7 +116,7 @@ it('retains a 4000 square reversible pair far beyond 32 MiB as two shared solids
  expect(pair.next.every(t=>t.pixels[3]===255)&&pair.previous.every(t=>!t.pixels[3])).toBe(true);
 });
 
-import {joinSource,splitSource} from './sourceBlocks';
+import {joinSource,splitSource,recordBoundary} from './sourceBlocks';
 it('sends clipped blocks including full erasure and invalidates global background on corner change',()=>{
  const a=scene(),parts=splitSource(a,W,H)!,base=joinSource(parts,W,H);
  expect(base.every((v,i)=>v===a[i])).toBe(true);
@@ -148,4 +148,32 @@ it('uses both lobes independently when only one surrounds ink',()=>{
  const a=expandMask(coverage(index,index.select(s,pts),s,null,null),100,100);
  const b=fillMask(src,100,100,s,pts,buildRegions(src,100,100,15,0,[]),null);
  for(const {alpha} of [a,b])expect([alpha[5020],alpha[5032],alpha[5080],alpha[2050]]).toEqual([255,0,255,0]);
+});
+
+it('invalidates a remote automatic bridge after a cut and a repair',()=>{
+ const w=165,h=160,data=new Uint8Array(w*h*4),index=new LineIndex(w,h,32);
+ for(let y=16;y<=140;y++)for(let x=16;x<=148;x++)
+  if(x===16||x===148||y===140||y===16&&Math.abs(x-80)>2)data[(y*w+x)*4+3]=255;
+ index.update(data,15,6,undefined,undefined,true);
+ expect(index.at(80,16)).toBeUndefined();
+ for(const alpha of [0,255]){
+  for(let x=72;x<=88;x++)data[(140*w+x)*4+3]=alpha;
+  expect(index.update(data,15,6,[4*index.columns+2],undefined,true)).toBe(2);
+  const ref=buildRegions(data,w,h,15,6,[],true,true);
+  expect(ref.labels.every((v,i)=>v===(index.at(i%w,Math.floor(i/w))?.id??0))).toBe(true);
+  expect(index.at(80,80)?.outside).toBe(!alpha);
+ }
+});
+
+it('sends only changed boundary blocks, including deleted ink and new centre markers',()=>{
+ const prior=new Uint8Array(W*H*4),edge=prior.length-1;
+ prior[edge]=255;prior[3]=255;prior[4*257+3]=255;
+ recordBoundary(prior,W,H,new Set([0,1,5]));
+ const current=prior.slice();current[0]=173;current[edge]=0;
+ const dirty=recordBoundary(current,W,H,new Set([0,1]),prior);
+ expect(dirty).toEqual([0,5]);
+ const base=joinSource(splitSource(prior,W,H)!,W,H);
+ const patched=joinSource(splitSource(current,W,H,dirty)!,W,H,base);
+ expect(patched.every((v,i)=>v===current[i])).toBe(true);
+ expect(recordBoundary(current.slice(),W,H,new Set([0,1]),current)).toEqual([]);
 });

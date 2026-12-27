@@ -1,4 +1,4 @@
-import {CanonicalBuilder,cpuReference,TILE,type FoundationPreset,type Sample,type StrokeContext,type StrokeRecord} from '@illustro/brush-rt';
+import {CanonicalBuilder,cpuReference,TILE,type DerivedHistoryStep,type FoundationPreset,type Sample,type StrokeContext,type StrokeRecord} from '@illustro/brush-rt';
 import {CANONICAL_TILE_SIZE,type LayerBlend,type LayerMask} from '@illustro/core';
 import {compositeArtworkRegion,type FrozenExport} from './export/basicExport';
 import type {MaskData} from './selection/mask';
@@ -7,6 +7,9 @@ import {CpuTilePresentation} from './cpuTilePresentation';
 import {strokeTilesForCanvas} from './strokeCommit';
 
 type Tile=Readonly<{surfaceKey:string;key:string;x:number;y:number;pixels:Uint8Array<ArrayBuffer>}>;
+type TileChange={id:string;before:Tile|undefined;after:Tile};
+const MAX_CHANGES=8*1024*1024/(2*TILE*TILE*4);
+const transparent=new Uint8Array(TILE*TILE*4);
 type Request=Readonly<{surfaceId:string;key:string}>;
 type Style=Readonly<{surfaceKey:string;visible:boolean;opacity:number;clipKey?:string;white?:boolean;
   blend?:LayerBlend;mask?:LayerMask;isolation?:readonly string[]}>;
@@ -35,6 +38,10 @@ export class CpuDrawingHost{
   private frameId=0;
   private restoring=false;
   private work=Promise.resolve();
+  // Published tiles are immutable. A small window of references accelerates
+  // navigation without owning or truncating any part of Core history.
+  private patches=new Map<StrokeRecord,{surface:string;changes:TileChange[]}>();
+  private patchSize=0;
   private waiting=new Map<number,Promise<void>>();
   private layers:FrozenExport['layers']=[];
   private completed=new CpuTilePresentation();
@@ -93,9 +100,9 @@ export class CpuDrawingHost{
       if(preview){
         const [tx=0,ty=0]=key.split(',').map(Number);
         const result=await compositeArtworkRegion(this.layers,{x:tx*TILE,y:ty*TILE,width:TILE,height:TILE},async id=>
-          preview.get(id)??this.backend.tiles.get(keyOf(id,key))?.pixels??new Uint8Array(TILE*TILE*4),undefined,this.viewTables);
+          preview.get(id)??this.backend.tiles.get(keyOf(id,key))?.pixels??transparent,undefined,this.viewTables);
         if(!result)throw Error('描画中の区画を合成できません。');
-        tile=new Uint8ClampedArray(result);
+        tile=result;
       }else tile=await this.composite(key,true);
       if(serial!==this.presentSerial||this.disposed)return;
       this.dirty.delete(key);
@@ -139,9 +146,9 @@ export class CpuDrawingHost{
     const result=await compositeArtworkRegion(includeWhite?layers:layers.filter(layer=>!layer.baseColor),
       {x:tx!*TILE,y:ty!*TILE,width:TILE,height:TILE},async id=>
         (includeWhite&&(!above||id==='@paint')?this.livePaint.get(keyOf(above??id,key)):undefined)??
-        this.backend.tiles.get(keyOf(id,key))?.pixels??new Uint8Array(TILE*TILE*4),undefined,this.viewTables);
+        this.backend.tiles.get(keyOf(id,key))?.pixels??transparent,undefined,this.viewTables);
     if(!result)throw Error('合成に必要な画素がありません。');
-    return new Uint8ClampedArray(result);
+    return result;
   }
   private write(surfaceKey:string,key:string,pixels:Uint8Array<ArrayBuffer>){
     const [tx,ty]=key.split(',').map(Number);
@@ -149,6 +156,7 @@ export class CpuDrawingHost{
     this.dirty.add(key);
   }
   async paint(record:StrokeRecord,surfaceKey:string,keys?:readonly string[]){
+    const changes:TileChange[]=[];
     const allowed=keys?new Set(keys):null,hints=await strokeTilesForCanvas(record,this.width,this.height);
     for(const {tileX,tileY,bounds,commandIndices} of hints){
       const x=tileX*CANONICAL_TILE_SIZE,y=tileY*CANONICAL_TILE_SIZE;
@@ -158,12 +166,48 @@ export class CpuDrawingHost{
       for(let ty=top;ty<=bottom;ty++)for(let tx=left;tx<=right;tx++){
         const key=tx+','+ty;
         if(allowed&&!allowed.has(key))continue;
-        const tile=this.backend.tiles.get(keyOf(surfaceKey,key))?.pixels;
-        const base=tile?new Uint8ClampedArray(tile):new Uint8ClampedArray(TILE*TILE*4);
+        const id=keyOf(surfaceKey,key),before=this.backend.tiles.get(id);
+        const source=before?.pixels??transparent;
+        const base=new Uint8ClampedArray(source.buffer,source.byteOffset,source.length);
+        // cpuReference copies its base. Take ownership of its independent result.
         const pixels=cpuReference({...record,commands},TILE,TILE,base,undefined,tx*TILE,ty*TILE);
-        this.write(surfaceKey,key,new Uint8Array(pixels));
+        this.write(surfaceKey,key,new Uint8Array(pixels.buffer as ArrayBuffer,pixels.byteOffset,pixels.length));
+        if(changes.length<=MAX_CHANGES)changes.push({id,before,after:this.backend.tiles.get(id)!});
       }
     }
+    if(!changes.length||changes.length>MAX_CHANGES)return;
+    this.patchSize-=this.patches.get(record)?.changes.length??0;
+    this.patches.set(record,{surface:surfaceKey,changes});
+    this.patchSize+=changes.length;
+    while(this.patchSize>MAX_CHANGES){
+      const oldest=this.patches.keys().next().value!;
+      this.patchSize-=this.patches.get(oldest)!.changes.length;
+      this.patches.delete(oldest);
+    }
+  }
+  async navigate(steps:readonly DerivedHistoryStep[]){
+    if(!steps.length)return;
+    await this.work;
+    // Prove the whole chain before updating even one tile. A miss takes the
+    // existing authoritative replay path, including after a work replacement.
+    const next=new Map<string,Tile|undefined>();
+    for(const step of steps){
+      const patch=this.patches.get(step.record),undo=step.direction==='undo';
+      if(!patch||patch.surface!==step.surfaceKey)throw Error('Raster baseline restore required');
+      for(const {id,before,after} of patch.changes){
+        const current=next.has(id)?next.get(id):this.backend.tiles.get(id);
+        if(current!==(undo?after:before))throw Error('Raster baseline restore required');
+        next.set(id,undo?before:after);
+      }
+    }
+    for(const [id,tile] of next){
+      const current=this.backend.tiles.get(id);
+      if(current===tile)continue;
+      this.dirty.add((tile??current)!.key);
+      if(tile)this.backend.tiles.set(id,tile);else this.backend.tiles.delete(id);
+    }
+    cancelAnimationFrame(this.frameId);this.frameId=0;
+    await this.present();
   }
   enqueue(id:number,action:()=>Promise<void>){
     const job=this.work.then(async()=>{if(!this.disposed)await action();});
@@ -188,6 +232,7 @@ export class CpuDrawingHost{
     }finally{this.restoring=false;}
   }
   private async rebuild(entries:readonly Entry[],cache:ProjectionCache|undefined,patch:Parameters<CpuDrawingHost['restore']>[2]){
+    this.patches.clear();this.patchSize=0;
     if(!patch?.keepLive)this.paintTiles('',[],false,true);
     if(patch){
       for(const tile of patch.tiles)this.write(patch.surfaceId,tile.key,new Uint8Array(tile.pixels));
@@ -258,6 +303,7 @@ export class CpuDrawingHost{
   performanceSummary(){return {execution:'canvas2d-basic'};}
   destroy(){
     this.disposed=true;cancelAnimationFrame(this.frameId);
+    this.patches.clear();this.patchSize=0;
     if(this.startup)this.canvas.remove();
     this.backend.tiles.clear();this.completed.clear();this.viewTables.clear();
   }
@@ -319,7 +365,7 @@ class CpuStrokeSession{
   async discardUncommitted(record:StrokeRecord){this.forgetStaged(record);}
   discardRedo(){}
   setSurfaceStack(_keys:readonly string[]){}
-  async navigateDerived(steps:readonly unknown[]){if(steps.length)throw Error('Raster baseline restore required');}
+  navigateDerived(steps:readonly DerivedHistoryStep[]){return this.renderer.navigate(steps);}
   async restore(entries:readonly Entry[],cache?:ProjectionCache,_geometry?:boolean,patch?:Parameters<CpuDrawingHost['restore']>[2]){return this.renderer.restore(entries,cache,patch);}
   updatePreview(dirty:Set<string>){
     for(const preview of this.previews.values()){

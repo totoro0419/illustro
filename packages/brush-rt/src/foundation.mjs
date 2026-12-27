@@ -130,9 +130,10 @@ export function compilePreset(input,context={}){
  if(context.alphaLocked)out.__alphaLocked=true;
  out.__foundation={version:1,preset:p,context:copy(context),solid,...(coverageUnion?{coverageUnion:true}:{}),...(coverageUnion&&strandSweep?{strandSweep:true}:{}),material:!solid,texture,opacity:solid?1:p.paint==='saturated'?p.opacity:1};return out;
 }
+const inputRanges={pressure:[0,1],velocity:[0,1500],tilt:[0,1],azimuth:[0,tau],twist:[0,tau],direction:[0,tau],distance:[0,500],time:[0,1000],random:[0,1]};
 function sourceValue(m,q,speed,dir,distance,time,seed,index){
  let raw;switch(m.source){case 'pressure':raw=q.valid&1?q.p:(m.fallback??q.p);break;case 'velocity':raw=speed;break;case 'tilt':raw=q.valid&2?q.tilt:(m.fallback??0);break;case 'azimuth':raw=q.valid&4?((q.azimuth%tau+tau)%tau):((m.fallback??0)*tau);break;case 'twist':raw=q.valid&8?((q.twist%tau+tau)%tau):((m.fallback??0)*tau);break;case 'direction':raw=(dir+tau)%tau;break;case 'distance':raw=distance;break;case 'time':raw=time;break;case 'random':raw=random(seed,index,100+pseudoStream(m));break;}
- const ranges={pressure:[0,1],velocity:[0,1500],tilt:[0,1],azimuth:[0,tau],twist:[0,tau],direction:[0,tau],distance:[0,500],time:[0,1000],random:[0,1]},r=m.input??ranges[m.source];let v=(raw-r[0])/(r[1]-r[0]);if(m.repeat)v=(v%1+1)%1;return m.min+(m.max-m.min)*curve(m.curve,v);
+ const r=m.input??inputRanges[m.source];let v=(raw-r[0])/(r[1]-r[0]);if(m.repeat)v=(v%1+1)%1;return m.min+(m.max-m.min)*curve(m.curve,v);
 }
 function pseudoStream(m){return targets.indexOf(m.target)*16+sources.indexOf(m.source);}
 function envelope(e,phase,q,distance,time,context){if(e.mode==='none'||e.mode==='release')return 1;let v=1;const x=e.unit==='time'?time:distance;if(phase==='start')v=e.length?x/e.length:1;else if(e.mode==='pressure')v=q.valid&1?q.p:1;else if(e.mode==='fade')v=e.length?1-x/e.length:0;else{const total=context[e.unit==='time'?'knownDuration':'knownLength'];v=e.length?(total-x)/e.length:1;}return e.minimum+(1-e.minimum)*curve(e.curve,clamp(v));}
@@ -140,7 +141,11 @@ export function evaluateDynamics(q,renderPreset,index,seed,distance,speed,direct
  const f=renderPreset.__foundation,p=f.preset,values={size:p.size,opacity:1,flow:p.flow,spacing:p.spacing.value,rotation:p.tip.angle+(p.tip.direction?direction:0)+(p.tip.azimuth&&q.valid&4?q.azimuth:0)+(p.tip.twist&&q.valid&8?q.twist:0),aspect:p.tip.aspect,scatter:p.scatter.radius,density:p.scatter.density,grain:f.texture.strength,hue:0,saturation:1,value:1};
  for(const m of p.dynamics){const n=sourceValue(m,q,speed,direction,distance,time,seed,index);values[m.target]=m.mode==='multiply'?values[m.target]*n:m.mode==='add'?values[m.target]+n:n;}
  for(let i=0;i<p.random.length;i++){const r=p.random[i];if(r.target==='position')continue;const n=(random(seed,index,400+i)*2-1)*r.amount;values[r.target]=['rotation','hue'].includes(r.target)?values[r.target]+n:values[r.target]*(1+n);}
- if(applyEnvelopes)for(const target of Object.keys(p.taper))for(const phase of ['start','end'])values[target]*=envelope(p.taper[target][phase],phase,q,distance,time,f.context);
+ if(applyEnvelopes)for(const target of ['size','opacity','flow','grain']){
+  const entry=p.taper[target];if(!entry)continue;
+  if(entry.start.mode!=='none')values[target]*=envelope(entry.start,'start',q,distance,time,f.context);
+  if(entry.end.mode!=='none')values[target]*=envelope(entry.end,'end',q,distance,time,f.context);
+ }
  values.size=clamp(values.size,...p.limits.size);values.opacity=clamp(values.opacity,...p.limits.opacity);values.flow=clamp(values.flow,...p.limits.flow);values.grain=clamp(values.grain);values.aspect=clamp(values.aspect,.01,1);
  values.spacing=clamp(p.spacing.unit==='relative'?values.spacing*values.size:values.spacing,p.spacing.minimum,p.spacing.maximum);
  if(p.paint==='build-up')values.opacity*=p.opacity;
@@ -186,11 +191,31 @@ export function foundationDabs(q,p,index,seed,distance,speed,dir,time,profile,st
  const f=p.__foundation,b=f.preset,v=evaluateDynamics(q,p,index,seed,distance,speed,dir,time);
  if(f.strandSweep)return strandDabs(q,p,v,index,distance,dir,time,profile??strandProfile(p,seed),stride);
  const particle=b.scatter.enabled,count=particle?Math.max(1,Math.min(64,Math.round(v.density))):1,dabs=[];
+ // Dynamics and colour affect the entire deposit. Only scatter, frame
+ // selection and jitter use the particle index. Generate the normal case
+ // directly in its final command buffer instead of spreading a full preset
+ // (including texture metadata) and converting each particle twice.
+ const size=particle?(b.scatter.sizeMode==='absolute'?b.scatter.particleSize:b.scatter.particleSize*v.size):v.size;
+ const position=b.random.find(a=>a.target==='position')?.amount??0;
+ const jitter=p.scatter||p.sizeJitter||p.opacityJitter||p.flowJitter||p.rotationJitter||p.hueJitter;
+ const settings=jitter||v.hue!==0||v.saturation!==1||v.value!==1?
+  {...p,size,aspect:v.aspect,rotation:v.rotation,follow:false,opacity:f.solid?p.opacity:v.opacity,flow:v.flow,grain:v.grain,
+   mappings:['hue','saturation','value'].map(target=>({source:'pressure',target,mode:'replace',min:v[target],max:v[target],curve:linear}))}:null;
+ let template;
  for(let j=0;j<count;j++){
-  const size=particle?(b.scatter.sizeMode==='absolute'?b.scatter.particleSize:b.scatter.particleSize*v.size):v.size;
-  const settings={...p,size,aspect:v.aspect,rotation:v.rotation,follow:false,opacity:f.solid?p.opacity:v.opacity,flow:v.flow,grain:v.grain,mappings:v.hue===0&&v.saturation===1&&v.value===1?[]:[{source:'pressure',target:'hue',mode:'replace',min:v.hue,max:v.hue,curve:linear},{source:'pressure',target:'saturation',mode:'replace',min:v.saturation,max:v.saturation,curve:linear},{source:'pressure',target:'value',mode:'replace',min:v.value,max:v.value,curve:linear}]};
-  const d=makeDab(q,settings,index+j,seed,distance,speed,dir,time);d[14]=v.spacing/Math.max(.01,size);
-  const r=stream=>random(seed,index+j,stream),position=b.random.find(a=>a.target==='position')?.amount??0;
+  const d=template?template.slice():new Float64Array(stride??16);
+  if(!template){
+   if(settings)makeDab(q,settings,index+j,seed,distance,speed,dir,time,d);
+   else{
+    d[0]=q.x+0;d[1]=q.y+0;d[2]=clamp(size,.01,4096);d[3]=v.aspect;d[4]=v.rotation+0;
+    d[5]=clamp(f.solid?p.opacity:v.opacity);d[6]=clamp(v.flow);d[7]=v.grain;
+    d[8]=p.color[0];d[9]=p.color[1];d[10]=p.color[2];d[11]=distance;d[12]=time;
+   }
+   d[14]=v.spacing/Math.max(.01,size);
+   if(count>1&&!jitter)template=d.slice();
+  }
+  d[13]=index+j;
+  const r=stream=>random(seed,index+j,stream);
   if(particle){const angle=r(700)*tau,u=r(701),exponent=b.scatter.bias>=0?.5+b.scatter.bias*3:.5/(1-b.scatter.bias*3),radius=(b.scatter.radiusMode==='absolute'?v.scatter:v.scatter*v.size)*u**exponent;d[0]+=Math.cos(angle)*radius;d[1]+=Math.sin(angle)*radius;if(b.scatter.rotation==='direction')d[4]+=dir;else if(b.scatter.rotation==='center')d[4]+=angle+Math.PI;}
   if(position){d[0]+=(r(702)*2-1)*position*v.size;d[1]+=(r(703)*2-1)*position*v.size;}
   // Reserved channel 15 carries a negative mask frame code, never the stroke index.

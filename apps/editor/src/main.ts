@@ -3357,7 +3357,7 @@ async function liveSnapshot(doc:CoreDocument,drawing:BrushSurface,solo?:LayerId)
   if(plan.followsGeometry)return null;
   const occupied=new Set(plan.seededLayers);
   for(const op of plan.operations)if(op.kind==='brush.stroke'&&op.targetEntityIds[0])occupied.add(op.targetEntityIds[0]);
-  const ids=root.rootLayerIds.filter(id=>occupied.has(id)&&(!solo||id===solo)&&!root.getLayer(id).baseColor);
+  const ids=root.rootLayerIds.filter(id=>occupied.has(id)&&(solo?id===solo:root.isLayerVisible(id))&&root.getLayer(id).opacity>0&&!root.getLayer(id).baseColor);
   if(!ids.length||width*height*4*ids.length>128*1024*1024)return null;
   const images=await drawing.captureDocumentLayers(new Set(ids));
   if(doc.head!==revision||surface!==drawing||drawing.busy||drawing.hasUncommittedInput)throw Error('作品が変わったため、もう一度実行してください。');

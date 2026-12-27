@@ -106,3 +106,29 @@ describe('incremental wet strokes',()=>{
     expect(updates).toBe(0);
   });
 });
+
+it('shares prepared dabs and returns a crop from the first contact when the receiver holds the base',async()=>{
+  const area={x:0,y:0,width:span,height:span},data=source(area);
+  const settings={...wetPresets[0]!.settings,size:16,color:[11,23,255]};
+  const path=new WetPath(settings),points=[{x:98,y:83},{x:129,y:119},{x:98,y:83}];
+  const expected=paintWet({...data,settings,points,offset:{x:0,y:0},alphaLocked:false});
+  const out=data.destination.pixels.slice();
+  let bytes=0,applied=0,sent=0;
+  const stream=startWetStream(settings,span,span,false,new AbortController().signal,
+    async a=>({...source(a),seeded:true}),(patches,_processed,n)=>{
+      applied=n;
+      for(const {area:a,pixels} of patches){
+        bytes+=pixels.byteLength;
+        for(let i=0;i<a.height;i++)
+          out.set(pixels.subarray(4*i*a.width,4*(i+1)*a.width),4*((i+a.y)*span+a.x));
+      }
+    });
+  for(const [i,point] of points.entries())for(const batch of path.batches([point],i===points.length-1,2000)){
+    sent+=batch.dabs.length;
+    stream.appendBatch(batch);
+  }
+  await stream.finish();
+  expect(applied).toBe(sent);
+  expect(bytes).toBeLessThan(out.byteLength/8);
+  expect(out.every((n,i)=>n===expected.pixels[i])).toBe(true);
+});

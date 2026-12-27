@@ -44,7 +44,7 @@ type SelectionCallbacks=Readonly<{
   getSurface:()=>BrushSurface|null;
   getDocument:()=>{id:string;width:number;height:number}|null;
   onMaskChanged:(mask:MaskData|null)=>void;
-  capturePixels:(source:'layer'|'merged')=>Promise<Uint8ClampedArray>;
+  capturePixels:(source:'layer'|'merged')=>Promise<Uint8ClampedArray<ArrayBuffer>>;
   moveContent:(dx:number,dy:number)=>Promise<void>;
 }>;
 type Tool='autoShape'|'rectangle'|'ellipse'|'lasso'|'magnetic'|'polygon'|'autoColor'|'autoBrightness'|'autoInk'|'brushAdd'|'brushSubtract';
@@ -512,7 +512,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     try{
       const pixels=await callbacks.capturePixels(target);
       if(!jobs.owns(request)||callbacks.getDocument()?.id!==doc.id)return;
-      const result=await raster.analyze(pixels,{
+      const result=await raster.analyzeOwned(pixels,{
         action,width:doc.width,height:doc.height,
         seedX:seed.x,seedY:seed.y,tolerance:Number(tolerance.value),
         connected:connected.checked,brightnessMin:levelMin,brightnessMax:levelMax
@@ -617,7 +617,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const original=active,doc=source();if(!doc)return;
     const current=jobs.start('adjust');
     status.textContent='選択の縁を整えています。';
-    void raster.feather(original,amount).then(async next=>{
+    void raster.feather(original,amount,original===active?selectionBounds:undefined).then(async next=>{
       if(!jobs.owns(current)||callbacks.getDocument()?.id!==doc.id)return;
       publish(next);
     }).catch(error=>{if(jobs.owns(current))status.textContent=String(error);})
@@ -637,7 +637,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     const current=jobs.start('adjust');
     status.textContent=question+'を計算しています。';
     try{
-      const next=await raster.adjust(initial,radius,operation);
+      const next=await raster.adjust(initial,radius,operation,initial===active?selectionBounds:undefined);
       if(!jobs.owns(current)||callbacks.getDocument()?.id!==doc.id)return;
       publish(next);
     }catch(error){if(jobs.owns(current))status.textContent=error instanceof Error?error.message:String(error);}

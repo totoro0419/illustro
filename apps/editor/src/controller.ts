@@ -19,7 +19,12 @@ export class EditorController{
   static restored(document:CoreDocument,selectedLayerId?:LayerId,ports:EditorPorts={}){return new EditorController(document.root.width,document.root.height,ports,document,selectedLayerId);}
   get selectedLayerId(){return this.selectedLayerIdValue;}
   get selectedLayer(){return this.document.root.getLayer(this.selectedLayerIdValue);}
-  get layers(){const root=this.document.root;return Object.freeze(root.rootLayerIds.map(id=>root.getLayer(id)));}
+  private layerList?:{root:CoreDocument['root'];layers:readonly EditorController['selectedLayer'][]};
+  get layers(){
+    const root=this.document.root;
+    if(this.layerList?.root!==root)this.layerList={root,layers:Object.freeze(root.rootLayerIds.map(id=>root.getLayer(id)))};
+    return this.layerList.layers;
+  }
   get canUndo(){return this.document.canUndo;}get canRedo(){return this.document.canRedo;}
   selectLayer(id:LayerId){const root=this.document.root;if(!root.hasLayer(id))throw new Error('レイヤーが存在しません。');const layer=root.getLayer(id);if(layer.kind!=='raster')throw new Error('このレイヤーは選択できません。');this.selectedLayerIdValue=id;}
   addRasterLayer(){

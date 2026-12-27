@@ -171,3 +171,20 @@ describe('packed edges and bounded navigation',()=>{
    expect(d.rasterReplayPlan(a).operations.length).toBe(1);
  });
 });
+
+it('reads the original edge tile after edits and offers an exact padded worker transfer',()=>{
+ const doc=new CoreDocument({width:259,height:134}),id=doc.defaultRasterLayerId;
+ const layer=new Uint8Array(259*134*4).fill(145);
+ const tx=doc.begin('padded');tx.replaceLayerRaster(id,layer);tx.commit();
+ const read=doc.baseTileReader(id),snapshot=doc.capturePersistenceSnapshot();
+ const compact=[...doc.blockTransfers(snapshot,true)];
+ expect(compact).toHaveLength(2);
+ expect(compact).toContainEqual(expect.objectContaining({solid:0x91919191,width:3,height:134}));
+ const next=doc.begin('newer');next.setPixel(id,256,128,[1,2,3,4]);next.commit();
+ const tile=new Uint8Array(128*128*4).fill(99);
+ expect(read(2,1,tile)).toBe(true);
+ const expected=new Uint8Array(tile.length);
+ for(let row=0;row<6;row++)expected.fill(145,row*512,row*512+12);
+ expect(tile).toEqual(expected);
+ expect(doc.readPixel(id,256,128)).toEqual([1,2,3,4]);
+});

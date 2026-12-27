@@ -822,6 +822,15 @@ function historyComposite(steps,keys){
  };
 }
 async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteSurfaceKey=null,verifiedKey=null}){
+ // Resolve every borrowed command list before changing the projection.
+ // A missing or moved slot asks the host to resend the full canonical list.
+ if(patch&&!keepIndex)for(let i=0;i<entries.length;i++){
+  const entry=entries[i];
+  if(!entry.reuse)continue;
+  const held=records.get(entry.token);
+  if(!held||session.records[i]!==held)return {resend:true};
+  entry.record=held;
+ }
  const first=freshHost;
  freshHost=false;
  const started=performance.now();

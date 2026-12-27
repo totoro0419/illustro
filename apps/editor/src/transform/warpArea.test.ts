@@ -27,3 +27,21 @@ describe('C07-014 area filtering of four-corner and curved transforms',()=>{
   expect(result[at+3]).toBeGreaterThan(0);expect(result[at+3]).toBeLessThan(180);
  });
 });
+
+it('keeps the stationary cutout when the whole destination lies outside the canvas',()=>{
+  const width=51,height=47,source=Uint8Array.from({length:width*height*4},(_,i)=>i*27%256);
+  const mask={width,height,alpha:Uint8Array.from({length:width*height},(_,i)=>[0,255,i%255][i%3]!)};
+  const settings:Transform={...initialTransform,mode:'projective',interpolation:'area',quadrilateral:{
+    bounds:{x:0,y:0,width,height},corners:[{x:100,y:0},{x:151,y:0},{x:151,y:47},{x:100,y:47}]}};
+  for(const [w,h] of [[width,height],[13,12]] as const){
+    const out=transformRaster(source,width,height,settings,mask,w,h);
+    const expected=new Uint8ClampedArray(w*h*4);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const p=Math.floor((y+.5)*(height/h))*width+Math.floor((x+.5)*(width/w)),i=(y*w+x)*4;
+      const a=source[p*4+3]!/255*(1-mask.alpha[p]!/255);
+      if(!a)continue;
+      expected.set(source.subarray(p*4,p*4+3),i);expected[i+3]=a*255;
+    }
+    expect(out.every((v,i)=>v===expected[i])).toBe(true);
+  }
+});

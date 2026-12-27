@@ -28,7 +28,15 @@ it('commits and restores a canonical mark across CPU tiles',async()=>{
   const frozen={revision:'test' as FrozenExport['revision'],name:'CPU test',colorProfileId:'srgb',width:140,height:15,layers:[{surfaceId:'paint',visible:true,opacity:1}],
     strokes:[{surfaceId:'paint',record}]} as FrozenExport;
   expect(await renderFrozenArtworkOnCpu(frozen)).toEqual(new Uint8ClampedArray(before));
+  const move={record,keys:['0,0','1,0'],surfaceKey:'paint',direction:'undo'} as const;
+  await expect(session.navigateDerived([move,{...move,surfaceKey:'other'}])).rejects.toThrow('Raster baseline');
+  expect(await host.read('paint')).toEqual(before);
+  await session.navigateDerived([move]);
+  expect((await host.read('paint')).some(Boolean)).toBe(false);
+  await session.navigateDerived([{...move,direction:'redo'}]);
+  expect(await host.read('paint')).toEqual(before);
   await host.restore([]);
+  await expect(session.navigateDerived([move])).rejects.toThrow('Raster baseline');
   expect((await host.read('paint')).some(Boolean)).toBe(false);
   await host.restore([{record,surfaceKey:'paint',keys:['0,0','1,0']}]);
   expect(await host.read('paint')).toEqual(before);

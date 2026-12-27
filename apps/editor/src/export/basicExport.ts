@@ -1,3 +1,4 @@
+import {indexStrokeCommands} from '../commandTiles';
 import {writeExif,type ImagePosition} from './imagePosition';
 import {addRasterMetadata} from './rasterMetadata';
 import {runIcc} from './iccRun';
@@ -22,6 +23,18 @@ export type ImageExportResult=Readonly<{
   encodeMs:number;totalMs:number;estimatedPeakBytes:number;
 }>;
 
+// Keep the wire format pixel-only. Local consumers can read an immutable
+// revision directly without expanding a full RGBA image for each layer.
+const baseTiles=new WeakMap<object,ReturnType<CoreDocument['baseTileReader']>>();
+function drawnSurfaces(layers:FrozenExport['layers']){
+  const ids=new Set<string>();
+  for(const layer of layers)if(layer.visible&&layer.opacity>0&&!layer.referenceOnly){
+    ids.add(layer.surfaceId);
+    if(layer.clipSurfaceId)ids.add(layer.clipSurfaceId);
+  }
+  return ids;
+}
+
 export function captureExport(document:CoreDocument,soloLayerId?:LayerId,revision=document.head):FrozenExport {
   // All logical references are captured before the first asynchronous operation.
   const root=document.revision(revision).root;
@@ -34,10 +47,12 @@ export function captureExport(document:CoreDocument,soloLayerId?:LayerId,revisio
   const {operations:visibleOperations,followsGeometry,seededLayers,tileFilteredLayers}=document.rasterReplayPlan(revision);
   // Only expand an immutable revision's sparse blocks when the consuming
   // layer is read. The revision is fixed here, never resolved against head.
-  const basePixels=root.rootLayerIds.filter(id=>followsGeometry||seededLayers.has(id)).map(id=>Object.freeze({
-    surfaceId:root.getLayer(id).surface.descriptor.surfaceId,
-    get pixels(){return document.readBaseRasterPixels(id,revision);},
-  }));
+  const basePixels=root.rootLayerIds.filter(id=>followsGeometry||seededLayers.has(id)).map(id=>{
+    const seed=Object.freeze({surfaceId:root.getLayer(id).surface.descriptor.surfaceId,
+      get pixels(){return document.readBaseRasterPixels(id,revision);}});
+    baseTiles.set(seed,document.baseTileReader(id,revision));
+    return seed;
+  });
   for(const op of visibleOperations){
     const target=op.targetEntityIds[0];
     if(target&&!byLayer.has(target))continue;
@@ -62,6 +77,23 @@ export function captureExportLayers(root:DocumentRoot,soloLayerId?:LayerId):Froz
   });
 }
 
+// Fast common case. Only whole-pixel copies bypass the original float math.
+// In particular, transparent source pixels must preserve hidden RGB below.
+function normalLayer(destination:Uint8ClampedArray,source:Uint8Array|Uint8ClampedArray){
+  const dst=new Uint32Array(destination.buffer,destination.byteOffset,destination.length/4);
+  const src=new Uint32Array(source.buffer,source.byteOffset,source.length/4);
+  for(let p=0;p<src.length;p++){
+    const i=p*4,a=source[i+3]!;
+    if(!a)continue;
+    if(a===255||!destination[i+3]){dst[p]=src[p]!;continue;}
+    const sa=a/255,inva=destination[i+3]!/255*(1-sa),oa=sa+inva;
+    destination[i]=Math.round((source[i]!*sa+destination[i]!*inva)/oa);
+    destination[i+1]=Math.round((source[i+1]!*sa+destination[i+1]!*inva)/oa);
+    destination[i+2]=Math.round((source[i+2]!*sa+destination[i+2]!*inva)/oa);
+    destination[i+3]=Math.round(oa*255);
+  }
+}
+
 /** Straight-alpha source-over; layer order is bottom to top. Output is never the presentation canvas. */
 export function compositeLayer(destination:Uint8ClampedArray,source:Uint8Array|Uint8ClampedArray,opacity=1,clip?:{pixels:Uint8Array|Uint8ClampedArray;opacity:number;mask?:LayerMask|null},shape?:{width:number;mask?:LayerMask|null;blend?:LayerBlend|null;originX?:number;originY?:number}):void{
   if(destination.length!==source.length||destination.length%4)throw new Error('レイヤーの画像サイズが違います。');
@@ -70,6 +102,9 @@ export function compositeLayer(destination:Uint8ClampedArray,source:Uint8Array|U
   const blend=shape?.blend;
   const advanced=blend&&(blend.mode!=='normal'||blend.space==='linear'||blend.tone||blend.effect?.enabled);
   const hasMask=shape&&(shape.mask?.enabled||clip?.mask?.enabled||blend?.effect?.enabled&&blend.effect.mask?.enabled);
+  if(opacity===0)return;
+  if(!advanced&&!hasMask&&!clip&&opacity===1&&!(source.byteOffset%4)&&!(destination.byteOffset%4))
+    return normalLayer(destination,source);
   const maskRows=new Map<number,readonly [number|Uint8Array,number|Uint8Array,number|Uint8Array]>();
   let tileY=-1;
   for(let i=0;i<destination.length;i+=4){
@@ -117,7 +152,8 @@ function createRenderCanvas(width:number,height:number):HTMLCanvasElement{
 }
 
 export async function renderFrozenArtwork(frozen:FrozenExport):Promise<Uint8ClampedArray>{
-  const {width,height,strokes}=frozen;
+  const {width,height}=frozen,shown=drawnSurfaces(frozen.layers);
+  const strokes=frozen.strokes.filter(s=>shown.has(s.surfaceId));
   // Empty raster surfaces cannot contribute pixels. Preserve group boundaries,
   // adjustments and clipping identities (a transparent clip is significant).
   const content=new Set(strokes.map(s=>s.surfaceId));
@@ -149,7 +185,7 @@ export async function renderFrozenArtwork(frozen:FrozenExport):Promise<Uint8Clam
       (renderer as unknown as {backend:{setPresentationHeld(held:boolean):void}}).backend.setPresentationHeld(true);
     }
     renderer.setSurfaceStack(layers.map(l=>l.surfaceId));
-    if(frozen.basePixels)await seedBasePixels(renderer,frozen.basePixels,width,height);
+    if(frozen.basePixels)await seedBasePixels(renderer,frozen.basePixels.filter(s=>shown.has(s.surfaceId)),width,height);
     let id=0;
     for(const {surfaceId,record,keys} of strokes){
       const preset={...record.preset,__legacyStarAa:record.engine==='illustro-rt-2.4'};
@@ -171,11 +207,16 @@ export async function renderFrozenArtwork(frozen:FrozenExport):Promise<Uint8Clam
 export async function renderFrozenArtworkOnCpu(frozen:FrozenExport,signal?:AbortSignal):Promise<Uint8ClampedArray<ArrayBuffer>>{
   const {width,height,layers,strokes}=frozen;
   const output=new Uint8ClampedArray(width*height*4);
-  const seeds=new Map(frozen.basePixels?.map(({surfaceId,pixels})=>[surfaceId,pixels]));
-  const bySurface=new Map<string,{record:StrokeRecord;keys:ReadonlySet<string>|null}[]>();
+  const seeds=new Map(frozen.basePixels?.map(seed=>[seed.surfaceId,seed]));
+  const shown=drawnSurfaces(layers),scratch=new Uint8Array(TILE*TILE*4),budget={left:262144};
+  const bySurface=new Map<string,{record:StrokeRecord;keys:ReadonlySet<string>|null;
+    commands:ReturnType<typeof indexStrokeCommands>}[]>();
   for(const {surfaceId,record,keys} of strokes){
+    if(!shown.has(surfaceId))continue;
+    signal?.throwIfAborted();
     const list=bySurface.get(surfaceId)??[];
-    list.push({record,keys:keys?new Set(keys):null});bySurface.set(surfaceId,list);
+    list.push({record,keys:keys?new Set(keys):null,commands:indexStrokeCommands(record,width,height,budget)});
+    bySurface.set(surfaceId,list);
   }
   const tables=new Map<object,Uint8Array>();
   for(let y=0;y<height;y+=TILE){
@@ -183,15 +224,28 @@ export async function renderFrozenArtworkOnCpu(frozen:FrozenExport,signal?:Abort
       signal?.throwIfAborted();
       const w=Math.min(TILE,width-x),h=Math.min(TILE,height-y),key=(x/TILE)+','+(y/TILE);
       const composited=await compositeArtworkRegion(layers,{x,y,width:w,height:h},async id=>{
-        let tile=new Uint8ClampedArray(w*h*4);
+        let tile:Uint8ClampedArray=new Uint8ClampedArray(w*h*4);
         const seed=seeds.get(id);
-        if(seed)for(let row=0;row<h;row++){
-          const offset=((y+row)*width+x)*4;
-          tile.set(seed.subarray(offset,offset+w*4),row*w*4);
+        if(seed){
+          const read=baseTiles.get(seed);
+          if(read){
+            if(read(x/TILE,y/TILE,scratch)){
+              if(w===TILE)tile.set(scratch.subarray(0,tile.length));
+              else for(let row=0;row<h;row++)tile.set(scratch.subarray(row*TILE*4,(row*TILE+w)*4),row*w*4);
+            }
+          }else{
+            const pixels=seed.pixels;
+            for(let row=0;row<h;row++){
+              const offset=((y+row)*width+x)*4;
+              tile.set(pixels.subarray(offset,offset+w*4),row*w*4);
+            }
+          }
         }
-        for(const {record,keys} of bySurface.get(id)??[]){
+        for(const {record,keys,commands} of bySurface.get(id)??[]){
           if(keys&&!keys.has(key))continue;
-          tile=new Uint8ClampedArray(cpuReference(record,w,h,tile,undefined,x,y));
+          const local=commands?.get(key);
+          if(commands&&!local)continue;
+          tile=cpuReference(local?{...record,commands:local}:record,w,h,tile,undefined,x,y);
         }
         return tile;
       },signal,tables);
@@ -214,7 +268,7 @@ export async function compositeArtworkRegion(
   layers:FrozenExport['layers'],area:ArtworkRegion,
   read:(surfaceId:string)=>Promise<Uint8Array|Uint8ClampedArray|null>,signal?:AbortSignal,
   tables=new Map<object,Uint8Array>(),
-):Promise<Uint8ClampedArray|null>{
+):Promise<Uint8ClampedArray<ArrayBuffer>|null>{
   const {x,y,width,height}=area,length=width*height*4;
   const merged=new Uint8ClampedArray(length);
   let white:Uint8ClampedArray|null=null;
@@ -320,10 +374,11 @@ export async function renderFrozenArtworkTiledPreview(
       catch{return null;}
     }
     renderer.setSurfaceStack(layers.map(layer=>layer.surfaceId));
-    if(frozen.basePixels)await seedBasePixels(renderer,frozen.basePixels.filter(layer=>layer.surfaceId!==replacement?.surfaceId),width,height);
+    const shown=drawnSurfaces(layers);
+    if(frozen.basePixels)await seedBasePixels(renderer,frozen.basePixels.filter(layer=>shown.has(layer.surfaceId)&&layer.surfaceId!==replacement?.surfaceId),width,height);
     let id=0;
     for(const {surfaceId,record,keys} of strokes){
-      if(surfaceId===replacement?.surfaceId)continue;
+      if(surfaceId===replacement?.surfaceId||!shown.has(surfaceId))continue;
       check();
       const preset={...record.preset,__legacyStarAa:record.engine==='illustro-rt-2.4'};
       renderer.document.append(++id,preset,record.commands,keys?new Set(keys):null,surfaceId);
@@ -577,14 +632,25 @@ async function seedBasePixels(renderer:GpuRenderer,layers:readonly {surfaceId:st
   // Both uploads copy their bytes at submission. Reuse one scratch tile
   // and zero its edge padding when the source covers only a partial tile.
   const pixels=new Uint8Array(T*T*4);
-  for(const {surfaceId,pixels:source} of layers)for(let ty=0;ty<Math.ceil(height/T);ty++)for(let tx=0;tx<Math.ceil(width/T);tx++){
-    if((tx+1)*T>width||(ty+1)*T>height)pixels.fill(0);
-    let nonEmpty=false;
-    for(let y=0;y<Math.min(T,height-ty*T);y++){const row=source.subarray(((ty*T+y)*width+tx*T)*4,((ty*T+y)*width+tx*T+Math.min(T,width-tx*T))*4);pixels.set(row,y*T*4);for(let i=3;i<row.length;i+=4)if(row[i])nonEmpty=true;}
-    if(!nonEmpty)continue;const key=tx+','+ty,tile=backend.tile(key,surfaceId),target=tile.layer[tile.l];
-    if(backend.gl){const g=backend.gl;g.bindTexture(g.TEXTURE_2D,target.t);g.texSubImage2D(g.TEXTURE_2D,0,0,0,T,T,g.RGBA,g.UNSIGNED_BYTE,pixels);}
-    else backend.device.queue.writeTexture({texture:target},pixels,{bytesPerRow:T*4},[T,T]);
-    tile.committedId=-1;backend.dirtyConfirmed.add(key);
+  for(const layer of layers){
+    const {surfaceId}=layer,read=baseTiles.get(layer),source=read?null:layer.pixels;
+    for(let ty=0;ty<Math.ceil(height/T);ty++)for(let tx=0;tx<Math.ceil(width/T);tx++){
+      if(read){
+        if(!read(tx,ty,pixels))continue;
+      }else if(source){
+        if((tx+1)*T>width||(ty+1)*T>height)pixels.fill(0);
+        for(let y=0;y<Math.min(T,height-ty*T);y++){
+          const start=((ty*T+y)*width+tx*T)*4;
+          pixels.set(source.subarray(start,start+Math.min(T,width-tx*T)*4),y*T*4);
+        }
+      }
+      let nonEmpty=false;
+      for(let i=3;i<pixels.length;i+=4)if(pixels[i]){nonEmpty=true;break;}
+      if(!nonEmpty)continue;const key=tx+','+ty,tile=backend.tile(key,surfaceId),target=tile.layer[tile.l];
+      if(backend.gl){const g=backend.gl;g.bindTexture(g.TEXTURE_2D,target.t);g.texSubImage2D(g.TEXTURE_2D,0,0,0,T,T,g.RGBA,g.UNSIGNED_BYTE,pixels);}
+      else backend.device.queue.writeTexture({texture:target},pixels,{bytesPerRow:T*4},[T,T]);
+      tile.committedId=-1;backend.dirtyConfirmed.add(key);
+    }
   }
   if(backend.device)await backend.device.queue.onSubmittedWorkDone();
 }

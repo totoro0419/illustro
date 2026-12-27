@@ -1,8 +1,9 @@
+import {colorFillRuns,type ColorTrace} from './colorFlood';
 import {joinSource} from './sourceBlocks';
 import {LineIndex} from './lineIndex';
 import {coverage,expandMask,packMask} from './coverage';
 import {RunPreview} from './runPreview';
-import {NoFillRegion,buildRegions,colorMask,fillBoundaries,fillGuaranteedUnchanged,fillMask,hasFillPixelChanges,paintColorHints,sharedBoundary,inspectLocalGaps,unpaintedFillEdges,type FillSettings,type RegionGraph,type Walls} from './pixels';
+import {NoFillRegion,previewNeedsTarget,buildRegions,colorMask,fillBoundaries,fillGuaranteedUnchanged,fillMask,hasFillPixelChanges,paintColorHints,sharedBoundary,inspectLocalGaps,unpaintedFillEdges,type FillSettings,type RegionGraph,type Walls} from './pixels';
 import type {ColorHint} from '@illustro/core';
 import type {MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
@@ -28,7 +29,7 @@ function regions(source:Uint8Array,width:number,height:number,settings:FillSetti
   if(sourceId)recent={key,graph};
   return graph;
 }
-type Wire={pieces?:Parameters<typeof joinSource>[0];shared?:boolean;sourceId?:number;base?:number;dirty?:number[]};
+type Wire={omitted?:boolean;occupied?:number[];pieces?:Parameters<typeof joinSource>[0];shared?:boolean;sourceId?:number;base?:number;dirty?:number[]};
 let atlas:{index:LineIndex;id:number;settings:string}|undefined;
 function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
   const {source,width,height}=image,id=wire.sourceId??0,settings=s.tolerance+'/'+s.gap+'/'+!!s.autoGap;
@@ -37,7 +38,7 @@ function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
   const index=reuse?atlas!.index:new LineIndex(width,height);
   atlas=undefined;recent=null;
   try{
-    index.update(source,s.tolerance,s.gap,reuse?wire.dirty:undefined,!wire.base&&wire.pieces?new Set(wire.pieces.map(p=>p.id)):undefined,s.autoGap);
+    index.update(source,s.tolerance,s.gap,reuse?wire.dirty:undefined,wire.occupied?new Set(wire.occupied):!wire.base&&wire.pieces?new Set(wire.pieces.map(p=>p.id)):undefined,s.autoGap);
     if(id)atlas={index,id,settings};
     return index;
   }catch(e){
@@ -45,7 +46,7 @@ function lookup(image:Omit<FillImage,'settings'>,s:FillSettings,wire:Wire){
     throw e;
   }
 }
-let live:{id:string;fill:ExactColorFillPreview;image:LiveFillContext;wire:Wire;projection:RunPreview;shown?:Set<unknown>;opacity?:number}|null=null;
+let live:{id:string;color:ColorTrace;fill:ExactColorFillPreview;image:LiveFillContext;wire:Wire;projection:RunPreview;shown?:Set<unknown>;opacity?:number}|null=null;
 self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
   try{
     if(data.type==='live-end'){
@@ -71,9 +72,14 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
       self.postMessage({prepared:!!index,ms:performance.now()-start});return;
     }
     if(data.type==='live-fill'){
-      if(data.context)live={id:data.id,image:data.context,wire:{sourceId:wire.sourceId??0,...(wire.dirty?{base:wire.base!,dirty:wire.dirty}:{})},projection:new RunPreview(data.context),fill:new ExactColorFillPreview(data.context,regions,wire.sourceId)};
+      if(data.context)live={id:data.id,image:data.context,color:{},
+        wire:{sourceId:wire.sourceId??0,omitted:!!wire.omitted,...(wire.occupied?{occupied:wire.occupied}:{}),...(wire.dirty?{base:wire.base!,dirty:wire.dirty}:{})},
+        projection:new RunPreview(data.context),fill:new ExactColorFillPreview(data.context,regions,wire.sourceId)};
       if(live?.id!==data.id){self.postMessage({previewMissing:true});return;}
       const s=data.settings,ctx=live.image;
+      if(live.wire.omitted&&previewNeedsTarget(s,ctx.alphaLocked)){
+        self.postMessage({previewMissing:true});return;
+      }
       const index=s.method==='line'||s.method==='lasso-closed'?lookup(ctx,s,live.wire):null;
       let preview;
       if(index){
@@ -90,7 +96,8 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
         preview=live.projection.render(s,choice.selected,simple?undefined:coverage(index,choice,s,ctx.asSelection?null:ctx.selection,ctx.target));
       }else{
         delete live.shown;
-        preview=live.fill.render(s,data.points).preview;
+        const runs=!s.gap&&colorFillRuns(ctx.source,ctx.width,ctx.height,s,data.points,ctx.asSelection?null:ctx.selection,undefined,live.color);
+        preview=runs?live.projection.render(s,new Set(),runs):live.fill.render(s,data.points).preview;
       }
       (self as unknown as Worker).postMessage({preview},[preview.pixels.buffer]);
       return;
@@ -146,6 +153,14 @@ self.onmessage=({data}:MessageEvent<FillJob|{type:'live-end';id:string}>)=>{
     const repairs=graph??(settings.method==='color'&&settings.contiguous&&settings.gap
       ?fillBoundaries(source,width,height,settings.tolerance,settings.gap):null);
     const classified=performance.now();
+    if(data.sparse){
+      const trace=live?.image.source===source?live.color:undefined;
+      const runs=colorFillRuns(source,width,height,settings,data.points,data.selection,repairs?.bridges,trace);
+      if(runs){
+        post.postMessage({runs,timings:{classify:classified-started,mask:performance.now()-classified}},[runs.buffer]);
+        return;
+      }
+    }
     const mask=fillMask(source,width,height,settings,data.points,graph,data.selection,repairs?.bridges,data.target);
     if(data.sparse){
       const runs=packMask(mask);

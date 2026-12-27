@@ -322,7 +322,7 @@ export class BrushSurface{
   prepareTransformStage(id:LayerId){
     const doc=this.controller.document,head=doc.head,renderer=this.renderer;
     if(!renderer)throw Error('変形する絵を読み込めません。');
-    return prepareTransformStage(doc.root,id,this.inspectedLayer?.id,
+    return prepareTransformStage(doc,id,this.inspectedLayer?.id,
       renderer as unknown as Parameters<typeof prepareTransformStage>[3],
       ()=>!this.disposed&&this.renderer===renderer&&this.controller.document===doc&&doc.head===head);
   }
@@ -2523,13 +2523,13 @@ export class BrushSurface{
       // adjacent pair has meanwhile been evicted.
       const seedPlan=needsSeed&&!savedCache&&!patch?(plan??this.controller.document.rasterReplayPlan()):null;
       const baseGeometry:ProjectionCache|undefined=needsSeed&&!savedCache&&!patch
-        ?seedPlan?.followsGeometry
+        ?seedPlan?.followsGeometry&&this.controller.layers.some(layer=>layer.baseColor==='white')
           ?{version:1,revisionId:this.controller.document.head,width:root.width,height:root.height,
             layers:this.controller.layers.map(layer=>({
               surfaceId:layer.surface.descriptor.surfaceId,pixels:this.controller.document.readBaseRasterPixels(layer.id)
             }))}
           :{version:2,revisionId:this.controller.document.head,width:root.width,height:root.height,tileSize:TILE,
-            layers:this.controller.layers.filter(layer=>seedPlan?.seededLayers.has(layer.id)).map(layer=>({
+            layers:this.controller.layers.filter(layer=>seedPlan?.followsGeometry||seedPlan?.seededLayers.has(layer.id)).map(layer=>({
               surfaceId:layer.surface.descriptor.surfaceId,tiles:this.historySeed(layer.id)
             }))}
         :undefined;
@@ -2575,7 +2575,7 @@ export class BrushSurface{
       }
     }if(seen.size!==expected.size)return null;return cache;
   }
-  syncLayerStack(){const keys=this.surfaceKeys();this.renderer?.setSurfaceStack(keys);this.session?.setSurfaceStack(keys);this.syncLayerStyles();}
+  syncLayerStack(){const keys=this.surfaceKeys();this.renderer?.setSurfaceStack(keys);this.syncLayerStyles();}
   async finishStyleChange(){await this.renderer?.drain();}
   discardRedoProjection(){this.handoff?.discardRedo();this.session?.discardRedo();}
   private soloLayerId:LayerId|null=null;

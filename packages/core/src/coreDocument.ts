@@ -1,6 +1,6 @@
 import {cryptoIdFactory,operationKeyText,type IdFactory,type LayerId,type RevisionId,type WriterEpochId} from './ids';
 import {validateArtworkGuides,type ArtworkGuide} from './artworkGuides';
-import {affineRun,RevisionHistory,type Command} from './history';
+import {affineRun,RevisionHistory,type Command,type SemanticOperation} from './history';
 import {DocumentRoot,rasterLayer,validateDocumentInfo} from './model';
 import {PagedMap} from './pagedMap';
 import {blockPayloadsForSnapshot,captureCoreRecoveryPacket,captureCoreSnapshot,parseCoreSnapshot,restoreBlocks,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from './persistence';
@@ -129,14 +129,22 @@ export class CoreDocument{
   }
   persistenceBlockPayloads(snapshot:CorePersistenceSnapshotV1){return blockPayloadsForSnapshot(snapshot,this.storeValue);}
   captureRecoveryPacket(handoff:PersistenceHandoff):CoreRecoveryPacketV1{return captureCoreRecoveryPacket(this.revision(handoff.resultRevisionId),this.storeValue,handoff);}
-  *blockTransfers(state:CoreRecoveryPacketV1|CorePersistenceSnapshotV1){
-    for(const block of state.blocks)yield this.storeValue.transferCopy(block.id as never);
+  *blockTransfers(state:CoreRecoveryPacketV1|CorePersistenceSnapshotV1,allowPadding=false){
+    for(const block of state.blocks)yield this.storeValue.transferCopy(block.id as never,allowPadding);
   }
   recoveryBlockPayloads(packet:CoreRecoveryPacketV1){const out=new Map<string,Uint8Array>();for(const block of packet.blocks)out.set(block.id,this.storeValue.readCopy(block.id as never));return out;}
+  // Revisions are immutable. A restore follows its source, not its undo edge.
+  // Resolve the revision first so an unpublished, rolled-back id cannot hit.
+  private readonly operationLists=new Map<RevisionId,readonly SemanticOperation[]>();
   operationsTo(revisionId:RevisionId=this.head){
-    const commands:Command[]=[],visiting=new Set<RevisionId>();
     let current=this.historyValue.get(revisionId);
+    const cached=this.operationLists.get(revisionId);
+    if(cached)return cached;
+    const commands:Command[]=[],visiting=new Set<RevisionId>();
+    let prefix:readonly SemanticOperation[]|undefined;
     while(current.parentIds[0]){
+      prefix=this.operationLists.get(current.id);
+      if(prefix)break;
       if(visiting.has(current.id))throw new Error('revision cycle');
       visiting.add(current.id);
       const command=current.command;
@@ -144,7 +152,14 @@ export class CoreDocument{
       if(command)commands.push(command);
       current=this.historyValue.get(restore?.sourceRevisionIds[0]??current.parentIds[0]);
     }
-    commands.reverse();return Object.freeze(commands.flatMap(command=>command.operations));
+    const result:SemanticOperation[]=prefix?[...prefix]:[];
+    for(let i=commands.length-1;i>=0;i--)for(const operation of commands[i]!.operations)result.push(operation);
+    Object.freeze(result);
+    if(result.length<=32768){
+      if(this.operationLists.size>=3)this.operationLists.delete(this.operationLists.keys().next().value!);
+      this.operationLists.set(revisionId,result);
+    }
+    return result;
   }
   // Selection, fill and export often resolve the same immutable revision.
   // Keep a small, document-local working set. Never expose mutable indexes.
@@ -164,44 +179,42 @@ export class CoreDocument{
     const newlyAdded=new Map<LayerId,string>();
     // Earlier sparse imports recorded their initial pixels as a strict delta.
     // Treat that first write as a snapshot only when the same transaction added the layer.
-    const operations=this.operationsTo(revisionId).map(operation=>{
-      const layer=operation.targetEntityIds[0];
-      if(!layer)return operation;
-      if(operation.kind==='layer.add-raster')newlyAdded.set(layer,operation.key.transactionId);
-      if(operation.kind==='raster.strict-delta'&&newlyAdded.get(layer)===operation.key.transactionId)
-        return Object.freeze({...operation,kind:'layer.snapshot'});
-      return operation;
-    });
+    const operations=this.operationsTo(revisionId);
     const geometryIndex=operations.findLastIndex(op=>op.kind==='document.crop'||op.kind==='document.canvas-resize'||op.kind==='document.image-resize');
-    const visible=operations.slice(geometryIndex+1),baselines=new Map<LayerId,number>();
+    const baselines=new Map<LayerId,number>();
     const seededLayers=new Set<LayerId>(),tileFilteredLayers=new Set<LayerId>();
-    visible.forEach((operation,index)=>{
-      const layer=operation.targetEntityIds[0];
-      if(operation.kind==='layer.snapshot'&&layer){
-        seededLayers.add(layer);
-        if(operation.parameters.partialRaster===true)tileFilteredLayers.add(layer);
-        else baselines.set(layer,index);
-      }
-    });
+    const imports=new Set<number>();
+    for(let i=0;i<operations.length;i++){
+      const op=operations[i]!,layer=op.targetEntityIds[0];
+      if(!layer)continue;
+      if(op.kind==='layer.add-raster')newlyAdded.set(layer,op.key.transactionId);
+      if(i<=geometryIndex)continue;
+      if(op.kind==='raster.strict-delta'&&newlyAdded.get(layer)===op.key.transactionId)imports.add(i);
+      else if(op.kind!=='layer.snapshot')continue;
+      seededLayers.add(layer);
+      if(op.parameters.partialRaster===true)tileFilteredLayers.add(layer);
+      else baselines.set(layer,i);
+    }
     const root=this.revision(revisionId).root,live=new Map<string,Set<string>>();
-    return {
-      followsGeometry:geometryIndex>=0,
-      seededLayers,tileFilteredLayers,
-      operations:visible.flatMap((op,index)=>{
-        const layer=op.targetEntityIds[0];
-        if(op.kind!=='brush.stroke'||!layer)return [op];
-        if(index<=(baselines.get(layer)??-1))return [];
-        if(!tileFilteredLayers.has(layer)||!root.hasLayer(layer))return [op];
-        // Materialized blocks have cleared their older mutation references.
-        // Replay a stroke only on blocks still owning that exact operation.
-        const key=operationKeyText(op.key),footprint=op.dirtyFootprint.filter(f=>{
-          const tag=layer+':'+f.tileX+','+f.tileY;
-          if(!live.has(tag))live.set(tag,new Set(root.getLayer(layer).surface.getValue(f.tileX,f.tileY)?.mutations.map(m=>operationKeyText(m.operationKey))??[]));
-          return live.get(tag)!.has(key);
-        });
-        return footprint.length?[Object.freeze({...op,dirtyFootprint:Object.freeze(footprint)})]:[];
-      }),
-    };
+    const visible:SemanticOperation[]=[];
+    for(let i=geometryIndex+1;i<operations.length;i++){
+      const op=operations[i]!,layer=op.targetEntityIds[0];
+      if(op.kind!=='brush.stroke'||!layer){
+        visible.push(imports.has(i)?Object.freeze({...op,kind:'layer.snapshot'}):op);
+        continue;
+      }
+      if(i<=(baselines.get(layer)??-1))continue;
+      if(!tileFilteredLayers.has(layer)||!root.hasLayer(layer)){visible.push(op);continue;}
+      // Materialized blocks have cleared their older mutation references.
+      const key=operationKeyText(op.key),footprint=op.dirtyFootprint.filter(f=>{
+        const tag=layer+':'+f.tileX+','+f.tileY;
+        if(!live.has(tag))live.set(tag,new Set(root.getLayer(layer).surface.getValue(f.tileX,f.tileY)?.mutations.map(m=>operationKeyText(m.operationKey))??[]));
+        return live.get(tag)!.has(key);
+      });
+      if(footprint.length)visible.push(footprint.length===op.dirtyFootprint.length?op:
+        Object.freeze({...op,dirtyFootprint:Object.freeze(footprint)}));
+    }
+    return {followsGeometry:geometryIndex>=0,seededLayers,tileFilteredLayers,operations:visible};
   }
   /** Geometry checkpoints contain exact base raster blocks, independent of brush history replay. */
   readBaseRasterPixels(layerId:LayerId,revisionId:RevisionId=this.head){
@@ -212,6 +225,25 @@ export class CoreDocument{
       const copyW=Math.min(T,root.width-tx*T),copyH=Math.min(T,root.height-ty*T);
       this.storeValue.copyRGBA(value.baseBlockId,out,ty*T*root.width+tx*T,root.width,0,copyW,copyH);
     }return out;
+  }
+  /** Base only. Callers replay the remaining semantic strokes on this revision.
+   * Read one renderer tile into a caller-owned buffer, including edge padding. */
+  baseTileReader(id:LayerId,revisionId:RevisionId=this.head){
+    const root=this.revision(revisionId).root,layer=root.getLayer(id),size=128;
+    if(layer.surface.descriptor.sampleEncoding!=='rgba.unorm8.v1'||CANONICAL_TILE_SIZE!==2*size)
+      throw Error('unsupported base tile');
+    return (u:number,v:number,buffer:Uint8Array)=>{
+      const x=u*size,y=v*size;
+      if(!Number.isSafeInteger(u)||!Number.isSafeInteger(v)||u<0||v<0||x>=root.width||y>=root.height||
+        buffer.length!==size*size*4||buffer.byteOffset%4)throw Error('invalid base tile');
+      const block=layer.surface.getBlockId(Math.floor(u/2),Math.floor(v/2));
+      const w=Math.min(size,root.width-x),h=Math.min(size,root.height-y);
+      if(!block||w!==size||h!==size)buffer.fill(0);
+      if(block)this.storeValue.copyRGBA(block,buffer,0,size,(v%2*CANONICAL_TILE_SIZE+u%2)*size,w,h);
+      else if(layer.baseColor==='white')for(let row=0;row<h;row++)buffer.fill(255,row*size*4,(row*size+w)*4);
+      else return false;
+      return true;
+    };
   }
   /** Return an owned copy of one resolved block. Never read the base below
    * a pending semantic stroke. Such blocks must come from the renderer. */

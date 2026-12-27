@@ -81,7 +81,8 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
     }
     else if(saved)pixels=await originalTransformPixels(artwork,original,sourceRevision);
     else {
-      pixels=(await viewport.captureDocumentLayers(new Set([layer.id]))).get(layer.id);
+      pixels=layer.surface.hasMutations()?(await viewport.captureDocumentLayers(new Set([layer.id]))).get(layer.id)
+        :artwork.readBaseRasterPixels(layer.id,head);
       if(pixels&&target==='layer')sources.rememberOriginal(head,layer.id,pixels,width,height);
     }
     if(target!=='boundary')stage=await viewport.prepareTransformStage(layer.id);

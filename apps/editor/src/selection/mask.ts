@@ -90,17 +90,30 @@ export function rasterizeSelection(shape:SelectionShape,width:number,height:numb
   }
   const rx=shape.width/2,ry=shape.height/2;
   if(rx<=0||ry<=0)return {width,height,alpha:output};
-  const counts=new Uint8Array(width);
+  // Each of the four samples covers one interval. Use the same inequality
+  // as the original pixel test at both ends (including exact tangencies).
+  // The interior never needs individual square roots or a count buffer.
+  const events:number[]=[];
   for(let y=y0;y<y1;y++){
-    counts.fill(0,x0,x1);
+    events.length=0;
     for(const oy of [.25,.75]){
       const v=((y+oy-shape.y-ry)/ry)**2;
       if(v>1)continue;
       const span=rx*Math.sqrt(1-v),cx=shape.x+rx;
-      for(let x=Math.max(x0,Math.floor(cx-span)-1);x<Math.min(x1,Math.ceil(cx+span)+1);x++)
-        counts[x]=counts[x]!+ +(((x+.25-shape.x-rx)/rx)**2+v<=1)+ +(((x+.75-shape.x-rx)/rx)**2+v<=1);
+      for(const ox of [.25,.75]){
+        let left=Math.max(x0,Math.floor(cx-span)-1),right=Math.min(x1,Math.ceil(cx+span)+1);
+        while(left<right&&((left+ox-shape.x-rx)/rx)**2+v>1)left++;
+        while(left<right&&((right-1+ox-shape.x-rx)/rx)**2+v>1)right--;
+        if(left<right)events.push(left*2,right*2+1);
+      }
     }
-    for(let x=x0;x<x1;x++)output[y*width+x]=counts[x]!*255/4;
+    events.sort((a,b)=>a-b);
+    let count=0,start=0;
+    for(const event of events){
+      const x=event>>1;
+      if(count&&x>start)output.fill(count*255/4,y*width+start,y*width+x);
+      start=x;count+=(event&1)?-1:1;
+    }
   }
   return {width,height,alpha:output};
 }
@@ -109,19 +122,33 @@ export function combineSelection(previous:MaskData|null,next:MaskData,mode:Combi
   // Subtraction/intersection against an empty selection must remain empty.
   if(!previous)return mode==='add'||mode==='xor'?next:{width:next.width,height:next.height,alpha:new Uint8Array(next.alpha.length)};
   if(previous.width!==next.width||previous.height!==next.height)throw Error('範囲の大きさが異なります。');
-  const data=new Uint8Array(next.alpha.length);
-  for(let i=0;i<data.length;i++){
-    const a=previous.alpha[i]!,b=next.alpha[i]!;
-    data[i]=mode==='add'?Math.max(a,b):
-      mode==='subtract'?Math.max(0,a-b):
-      mode==='xor'?Math.abs(a-b):
-      Math.round(a*b/255);
+  // Outside the new shape only intersection changes the old selection.
+  // Copy the surviving samples in bulk and visit the overlap in row order.
+  const {width,height}=next;
+  const bounds=next.alpha.length>65536?boundsOfSelection(next):{x:0,y:0,width,height};
+  const data=mode==='intersect'?new Uint8Array(next.alpha.length):previous.alpha.slice();
+  if(bounds)for(let y=bounds.y;y<bounds.y+bounds.height;y++){
+    const start=y*width+bounds.x;
+    for(let i=start;i<start+bounds.width;i++){
+      const a=previous.alpha[i]!,b=next.alpha[i]!;
+      data[i]=mode==='add'?Math.max(a,b):
+        mode==='subtract'?Math.max(0,a-b):
+        mode==='xor'?Math.abs(a-b):
+        Math.round(a*b/255);
+    }
   }
   return {width:next.width,height:next.height,alpha:data};
 }
 export function invertSelection(mask:MaskData):MaskData{
   const alpha=new Uint8Array(mask.alpha.length);
-  for(let i=0;i<alpha.length;i++)alpha[i]=255-mask.alpha[i]!;
+  let i=0;
+  if(!(mask.alpha.byteOffset&3)){
+    const input=new Uint32Array(mask.alpha.buffer,mask.alpha.byteOffset,alpha.length>>>2);
+    const output=new Uint32Array(alpha.buffer,0,input.length);
+    for(let j=0;j<input.length;j++)output[j]=~input[j]!;
+    i=input.length*4;
+  }
+  for(;i<alpha.length;i++)alpha[i]=255-mask.alpha[i]!;
   return {width:mask.width,height:mask.height,alpha};
 }
 export function fullSelection(width:number,height:number):MaskData{

@@ -5,7 +5,7 @@ import type {Delta,Tile} from '../fill/paintRuns';
 import {captureExportLayers,compositeArtworkRegion} from '../export/basicExport';
 import {cropSelectionMask,type MaskData} from '../selection/mask';
 import {symmetryCopies,symmetryPoint} from '../strokeSymmetry';
-import {WetPath,type WetDab} from './dynamics';
+import {WetPath,type WetDab,type DabBatch} from './dynamics';
 import {wetPatchTiles,wetPreviewTiles} from './edit';
 import {WetLoad,WetRaster} from './raster';
 import type {Area,Patch,Point} from './paint';
@@ -16,7 +16,7 @@ const span=TILE*2;
 const keyOf=(a:Area)=>a.x+','+a.y;
 type Path={
   path:WetPath;load?:WetLoad;count:number;done:number;blocks:Set<Block>;
-  points:Point[];stream?:ReturnType<typeof startWetStream>;
+  pending:DabBatch[];stream?:ReturnType<typeof startWetStream>;
 };
 type Mark={path:Path;index:number;seed?:Float64Array;dab:WetDab;line:Line};
 type Line={
@@ -220,8 +220,11 @@ export class LivePaint{
   private readonly readLoad=WetLoad.reader(this.neighbour);
   private mark(line:Line,path:Path,points:readonly Point[],final=false){
     this.samples.clear();
-    for(const {dabs} of path.path.batches(points,final)){
-      for(const dab of dabs){
+    for(const batch of path.path.batches(points,final)){
+      if(!batch.dabs.length)continue;
+      if(path.stream)path.stream.appendBatch(batch);
+      else path.pending.push(batch);
+      for(const dab of batch.dabs){
         const index=++path.count;
         let seed:Float64Array|undefined;
         const pad=dab.r*1.2+1;
@@ -250,7 +253,7 @@ export class LivePaint{
     }
     this.samples.clear();
   }
-  private retire(path:Path,through:number,patches:Patch[],changed?:Set<Block>){
+  private retire(line:Line,path:Path,through:number,patches:Patch[],changed?:Set<Block>){
     path.done=through;
     const affected=new Set<Block>();
     for(const patch of patches){
@@ -261,7 +264,10 @@ export class LivePaint{
       // can update that private buffer without mutating the prior pass.
       if(area.width===b.area.width&&area.height===b.area.height)b.exact=pixels;
       else{
-        if(!b.exact)throw Error('筆の描画データが不足しています。');
+        if(!b.exact){
+          if(!b.base||line.paths.length!==1)throw Error('筆の描画データが不足しています。');
+          b.exact=line.separate?new Uint8ClampedArray(b.base.length):b.base.slice();
+        }
         for(let row=0;row<area.height;row++)
           b.exact.set(pixels.subarray(row*area.width*4,(row+1)*area.width*4),
             ((row+area.y-y)*b.area.width+area.x-x)*4);
@@ -337,17 +343,21 @@ export class LivePaint{
           id===this.surfaceId?original:this.drawing.readPaintBlock(id,area),signal,tables):line.separate?original.slice():null;
         this.check(signal);
         if(merged&&!source)throw Error('混色する画像を取得できません。');
-        return {destination:{area,pixels:base?.slice()??new Uint8ClampedArray(original.length)},reference:source?{area,pixels:source}:null,
+        // We already hold this page on the UI thread. Only the first pass
+        // can borrow it. Further symmetry passes must preserve their prior.
+        return {seeded:!!b?.base&&line.paths.length===1,
+          destination:{area,pixels:base?.slice()??new Uint8ClampedArray(original.length)},reference:source?{area,pixels:source}:null,
           selection:b?this.mask(b,line)?.slice()??null:line.selection?cropSelectionMask(line.selection,area).alpha:null};
       },(patches,_points,dabs)=>{
         this.check(signal);
-        this.retire(path,dabs,patches,changed);
+        this.retire(line,path,dabs,patches,changed);
       });
-      stream.append(path.points);path.points=[];
+      for(const batch of path.pending)stream.appendBatch(batch);
+      path.pending=[];
       await line.released;
       await stream.finish();
       this.check(signal);
-      this.retire(path,Infinity,[]);
+      this.retire(line,path,Infinity,[]);
     }
     if(!changed.size)return;
     const delta:Delta={previous:[],next:[],blocks:[],changed:[]};
@@ -399,7 +409,7 @@ export class LivePaint{
     if(this.lines.size>=64)throw Error('筆跡の処理が混み合っています。少し待ってください。');
     const symmetry=this.drawing.paintSymmetry,copies=symmetryCopies(symmetry);
     const paths:Path[]=Array.from({length:copies.length+1},()=>({
-      path:new WetPath(stroke.settings),blocks:new Set(),count:0,done:0,points:[],
+      path:new WetPath(stroke.settings),blocks:new Set(),count:0,done:0,pending:[],
       ...(stroke.settings.mode!=='blur'&&stroke.reference==='active'&&!this.busy?{load:new WetLoad(stroke.settings)}:{}),
     }));
     let release!:()=>void;
@@ -454,8 +464,6 @@ export class LivePaint{
         if(closed||stroke.signal.aborted||!points.length)return;
         paths.forEach((path,i)=>{
           const batch=i?points.map(p=>({...p,...symmetryPoint(p,symmetry,copies[i-1]!)})):points;
-          if(path.stream)path.stream.append(batch);
-          else for(const point of batch)path.points.push(point);
           this.mark(line,path,batch);
         });
       },

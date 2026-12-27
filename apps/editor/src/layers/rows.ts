@@ -39,7 +39,7 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
   renameLayerSafely:(id:LayerId,name:string)=>Promise<boolean>){
   const {changeLayer}=host;
   let clipFrame=0;
-  let last:{root:WeakRef<DocumentRoot>;key:string;id:LayerId}|undefined;
+  let last:{document:WeakRef<EditorController['document']>;root:WeakRef<DocumentRoot>;ready:boolean;id:LayerId}|undefined;
 
   for(const listId of ['layerList','layerPageList']){
     const list=byId(listId);
@@ -209,22 +209,36 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     return null;
   }
 
+  function updateRowLabels(row:HTMLButtonElement,rename:HTMLButtonElement,layer:LayerNode,batchRow:boolean){
+    const {documentReady,controller}=host,root=controller.document.root;
+    const selected=layer.id===controller.selectedLayerId,batchSelected=batchRow&&batch.ids.has(layer.id);
+    const locked=root.isLayerLocked(layer.id);
+    const states=[batchSelected?'操作対象':'',selected?'描画先':'',locked?'全体ロック中':'',
+      layer.contentLocked?'内容ロック中':'',layer.positionLocked?'位置ロック中':'',layer.alphaLocked?'不透明度ロック中':'',
+      ...layerEditingStates(layer),layer.blend?.effect?'色の効果':'',
+      layer.clipSourceId?(root.clippingSource(layer.id)?'クリップ中':'クリップ元なし'):'',
+      root.isLayerVisible(layer.id)?'':'非表示',layer.vectorMask?(layer.vectorMask.enabled?'マスク有効':'マスク停止'):''
+    ].filter(Boolean);
+    const choice=batchRow?(batchSelected?'、まとめて操作する対象':''):(selected?'、選択中':'');
+    const tag=layer.colorTag?'、'+layerTagNames[layer.colorTag]+'タグ':'';
+    row.setAttribute('aria-pressed',String(batchRow?batchSelected:selected));
+    row.setAttribute('aria-label',layer.name+choice+tag+(states.length?'、'+states.join('、'):''));
+    if(states.length)row.title=states.join('・');else row.removeAttribute('title');
+    rename.title=layer.name+(batchRow?'の選択を切り替える':selected?'の名前を変更':'を描画先にする');
+    rename.ariaLabel=rename.title;
+    rename.disabled=!batchRow&&(!documentReady||selected&&(layer.baseColor==='white'||locked));
+  }
+
   function createEntry(id:string,list:HTMLElement,layer:LayerNode,depth:number,
     matching:readonly LayerId[],rowIds:readonly LayerId[],filtering:boolean){
     const {documentReady,controller}=host,root=controller.document.root;
     const {id:layerId,name:layerName,visible,locked,clipSourceId}=layer;
-    const selected=layerId===controller.selectedLayerId,row=document.createElement('button'),name=document.createElement('span'),state=document.createElement('span');
+    const selected=layerId===controller.selectedLayerId,row=document.createElement('button'),name=document.createElement('span');
     const batchRow=id==='layerPageList'&&batch.batchMode;
-    const batchSelected=batchRow&&batch.ids.has(layerId);
     const effectiveLocked=root.isLayerLocked(layerId),effectiveVisible=root.isLayerVisible(layerId);
     row.type='button';row.className='layer-row';row.dataset.layerId=layerId;
-    row.setAttribute('aria-pressed',String(batchRow?batchSelected:selected));row.setAttribute('aria-label',layerName+(batchRow?(batchSelected?'、まとめて操作する対象':''):(selected?'、選択中':'')));
     name.className='layer-name';name.textContent=layerName;
-    if(layer.colorTag){
-      row.dataset.colorTag=layer.colorTag;
-      row.setAttribute('aria-label',(row.getAttribute('aria-label')??layerName)+'、'+layerTagNames[layer.colorTag]+'タグ');
-    }
-    state.className='layer-state';state.textContent=[batchSelected?'操作対象':'',selected?'描画先':'',effectiveLocked?'全体ロック中':'',layer.contentLocked?'内容ロック中':'',layer.positionLocked?'位置ロック中':'',layer.alphaLocked?'不透明度ロック中':'',...layerEditingStates(layer),layer.blend?.effect?'色の効果':'',clipSourceId?(root.clippingSource(layerId)?'クリップ中':'クリップ元なし'):'',effectiveVisible?'':'非表示'].filter(Boolean).join('・');
+    if(layer.colorTag)row.dataset.colorTag=layer.colorTag;
     const thumb=document.createElement('span'),preview=document.createElement('canvas');
     thumb.className='layer-preview';
     preview.width=preview.height=96;
@@ -235,7 +249,6 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       const mask=document.createElement('canvas');mask.width=mask.height=48;mask.className='layer-mask-mini';
       drawMaskPreview(mask,layer.vectorMask,root.width,root.height,'grayscale');
       thumb.append(mask);
-      state.textContent+=(state.textContent?'・':'')+(layer.vectorMask.enabled?'マスク有効':'マスク停止');
     }
     thumb.setAttribute('aria-hidden','true');
     const description=document.createElement('span');description.className='layer-description';description.append(name);
@@ -244,20 +257,13 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     }
     const rename=document.createElement('button');
     rename.type='button';rename.className='layer-inline-name';rename.append(description);
-    rename.title=layerName+(batchRow?'の選択を切り替える':selected?'の名前を変更':'を描画先にする');
-    rename.ariaLabel=rename.title;
-    rename.disabled=!documentReady||(selected&&(layer.baseColor==='white'||effectiveLocked));
+    updateRowLabels(row,rename,layer,batchRow);
     const choose=(event:MouseEvent)=>selectRow(layerId,batchRow?matching:null,event.shiftKey);
     rename.onclick=event=>{
-      if(batchRow||!selected)return choose(event);
+      if(batchRow||host.controller.selectedLayerId!==layerId)return choose(event);
       startRename(id,layerId,layerName);
     };
-    if(batchRow)rename.disabled=false;
     row.append(thumb);
-    if(state.textContent){
-      row.title=state.textContent;
-      row.setAttribute('aria-label',(row.getAttribute('aria-label')??layerName)+'、'+state.textContent.replaceAll('・','、'));
-    }
     row.onclick=choose;
     const entry=document.createElement('div');
     entry.className='layer-entry';
@@ -365,13 +371,22 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     });
     // Ink-only revisions keep the same layer metadata; avoid allocating hundreds
     // of buttons and destroying touch/focus state after every completed brush stroke.
+    const previous=last,old=previous?.root.deref();
+    last=!batch.batchMode&&!filtering&&!root.layerGroups.length&&rows.length===root.rootLayerIds.length?
+      {document:new WeakRef(controller.document),root:new WeakRef(root),ready:documentReady,id:selectedLayer.id}:undefined;
     if(!batch.needsRows(selectedLayer.id+':'+nextLayerListKey))return;
-    // On a pure target change, both lists need two new rows, not two new
-    // thumbnails and a complete set of handlers for every single layer.
-    // Keep the full path for document, filtering, grouping and batch edits.
-    const previous=last?.root.deref()===root&&last.key===nextLayerListKey&&!batch.batchMode&&!filtering&&
-      !root.layerGroups.length?last.id:undefined;
-    last={root:new WeakRef(root),key:nextLayerListKey,id:selectedLayer.id};
+    // Entries own their reorder handlers. Only reuse them when the entire
+    // order and clip graph are unchanged. A base rename also changes the
+    // tooltip of each dependent clipping row.
+    const stable=last&&old&&previous&&previous.ready===documentReady&&previous.document.deref()===controller.document&&
+      (old===root||old.width===root.width&&old.height===root.height&&old.rootLayerIds.length===rows.length&&
+      root.rootLayerIds.every((id,i)=>old.rootLayerIds[i]===id&&old.getLayer(id).clipSourceId===root.getLayer(id).clipSourceId));
+    const changed=stable?rows.flatMap((layer,i)=>{
+      const targetChanged=previous.id!==selectedLayer.id&&(layer.id===previous.id||layer.id===selectedLayer.id);
+      const clip=layer.clipSourceId;
+      const renamed=clip&&old.hasLayer(clip)&&old.getLayer(clip).name!==root.getLayer(clip).name;
+      return targetChanged||layer!==old.getLayer(layer.id)||renamed?[i]:[];
+    }):null;
     const rowIds=rows.map(layer=>layer.id);
     for(const id of ['layerList','layerPageList']){
       const list=byId<HTMLDivElement>(id);
@@ -384,17 +399,27 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       if(id==='layerPageList'){
         byId('layerPageSelected').textContent=selectedName+(matching.includes(selectedLayer)?'':'（絞り込みで一覧に表示されていません）');
       }
-      if(previous&&previous!==selectedLayer.id&&list.childElementCount===rows.length){
-        const oldEntry=list.querySelector<HTMLElement>('[data-layer-drop="'+CSS.escape(previous)+'"]');
-        const newEntry=list.querySelector<HTMLElement>('[data-layer-drop="'+CSS.escape(selectedLayer.id)+'"]');
-        if(oldEntry&&newEntry){
-          oldEntry.replaceWith(createEntry(id,list,root.getLayer(previous),0,visibleIds,rowIds,false));
-          newEntry.replaceWith(createEntry(id,list,selectedLayer,0,visibleIds,rowIds,false));
-          for(const row of list.querySelectorAll('.clip-focus'))row.classList.remove('clip-focus');
-          updateClipping(id,list,selectedLayer,root);
-          if(focusedRow&&!focused?.isConnected)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
-          continue;
+      if(changed&&old&&list.childElementCount===rows.length&&changed.every(i=>list.children[i]?.getAttribute('data-layer-drop')===rows[i]!.id)){
+        for(const i of changed){
+          const entry=list.children[i]!,layer=rows[i]!,prior=old.getLayer(layer.id);
+          // A selection-only change on a plain layer needs no new nodes.
+          if(old===root&&!layer.deformation&&!layer.imageLink&&!layer.vectorMask&&!layer.editable&&
+            !layer.positionLocked&&!layer.contentLocked&&!layer.blend?.effect){
+            const row=entry.querySelector<HTMLButtonElement>('button.layer-row');
+            const rename=entry.querySelector<HTMLButtonElement>('button.layer-inline-name');
+            if(row&&rename){updateRowLabels(row,rename,layer,false);continue;}
+          }
+          const next=createEntry(id,list,layer,0,visibleIds,rowIds,false);
+          // LayerThumbnailList tracks each painted image by canvas identity.
+          const thumb=entry.querySelector('.layer-preview');
+          if(thumb&&prior.surface===layer.surface&&prior.vectorMask===layer.vectorMask&&prior.baseColor===layer.baseColor)
+            next.querySelector('.layer-preview')?.replaceWith(thumb);
+          entry.replaceWith(next);
         }
+        for(const row of list.querySelectorAll('.clip-focus'))row.classList.remove('clip-focus');
+        updateClipping(id,list,selectedLayer,root);
+        if(focusedRow&&!focused?.isConnected)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
+        continue;
       }
       const seenGroups=new Set<LayerId>();
       const entries:HTMLElement[]=[];

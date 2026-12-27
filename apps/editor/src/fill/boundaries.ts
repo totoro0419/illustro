@@ -1,4 +1,6 @@
-import {PATH_MARK} from './lineIndex';
+import {PATH_MARK,SIDE} from './lineIndex';
+import {recordBoundary} from './sourceBlocks';
+import {registerFillUpdate} from './run';
 import {centers,linePixels} from './trajectory';
 import {layerMaskTile,TILE} from '@illustro/brush-rt';
 import {CANONICAL_TILE_SIZE,type CoreDocument,type LayerId,type LayerNode} from '@illustro/core';
@@ -27,6 +29,7 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
     layers.length===prior.layers.length&&layers.every((l,i)=>l===prior.layers[i]))
   return prior.source;
  let source:Uint8Array|undefined;
+ const occupied=new Set<number>(),columns=Math.ceil(width/SIDE);
  for(const l of layers){
   const sparse=sparseRaster(l);
   if(sparse&&!l.surface.tiles.size)continue;
@@ -43,17 +46,25 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
    if(sparse&&!l.surface.getValue(Math.floor(x/CANONICAL_TILE_SIZE),Math.floor(y/CANONICAL_TILE_SIZE)))continue;
    const tile=mask?layerMaskTile(mask,x/TILE+','+y/TILE):255;
    if(!tile)continue;
+   let touched=false;
    for(let v=y;v<Math.min(y+TILE,height);v++)for(let u=x;u<Math.min(x+TILE,width);u++){
     const i=v*width+u,j=i*4;
     if(clip&&!clip[j+3]||typeof tile!=='number'&&!tile[(v-y)*TILE+u-x])continue;
-    if(paper?ink[j+3]&&Math.min(ink[j]!,ink[j+1]!,ink[j+2]!)<246:rule.ink(i))source[j+3]=255;
+    if(paper?ink[j+3]&&Math.min(ink[j]!,ink[j+1]!,ink[j+2]!)<246:rule.ink(i)){source[j+3]=255;touched=true;}
    }
+   if(touched)occupied.add(Math.floor(y/SIDE)*columns+Math.floor(x/SIDE));
   }
   // Red marks corrected geometry in the internal binary boundary image.
   for(const p of path)if(source[p*4+3])source[p*4]=PATH_MARK;
  }
  source??=new Uint8Array(width*height*4);
  if(doc.head!==revision)throw Error('参照する絵が変わりました。');
+ const previous=prior?.width===width&&prior.height===height?prior.source:undefined;
+ const dirty=recordBoundary(source,width,height,occupied,previous);
+ if(previous&&dirty){
+  if(dirty.length)registerFillUpdate(source,previous,dirty);
+  else source=previous;
+ }
  cache.set(doc,{activeOnly,layers,clips,source,width,height});
  return source;
 }

@@ -1,7 +1,7 @@
-import {splitSource} from './sourceBlocks';
+import {occupiedBlocks,splitSource} from './sourceBlocks';
 import type {Point} from '../transform/geometry';
 import type {FillJob} from './worker';
-import {NoFillRegion,type GapCandidate,type RegionGraph} from './pixels';
+import {NoFillRegion,previewNeedsTarget,type GapCandidate,type RegionGraph} from './pixels';
 import type {MaskData} from '../selection/mask';
 import type {FillRangePreview} from './liveExactPreview';
 
@@ -74,8 +74,12 @@ function pump(){
     if(!sourceIds.has(image.source))sourceIds.set(image.source,++serial);
     const sourceId=sourceIds.get(image.source)!,update=updates.get(image.source);
     const shared='target' in image&&image.target===image.source;
-    const omitTarget=shared||job.type==='fill'&&job.sparse&&job.settings.condition!=='color'&&job.settings.condition!=='transparent';
-    const meta={sourceId,shared,...(update?.base===resident?{base:resident,dirty:update.dirty}:{})};
+    // The usual blue overlay only depends on coverage, not the current
+    // paint layer. Re-request the target if settings change mid-gesture.
+    const omitted=!shared&&job.type==='live-fill'&&!!job.context?.target&&
+      !previewNeedsTarget(job.settings,job.context.alphaLocked);
+    const omitTarget=shared||omitted||job.type==='fill'&&job.sparse&&job.settings.condition!=='color'&&job.settings.condition!=='transparent';
+    const meta={sourceId,shared,omitted,occupied:occupiedBlocks(image.source),...(update?.base===resident?{base:resident,dirty:update.dirty}:{})};
     const pieces=sourceId!==resident&&image.source.length>2_000_000?
       splitSource(image.source,image.width,image.height,meta.dirty):undefined;
     const fields={...(sourceId===resident||pieces?{source:null}:{}),...(omitTarget?{target:null}:{})};

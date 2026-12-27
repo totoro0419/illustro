@@ -70,9 +70,35 @@ it('preserves independent verified files and erasure when two coordinates share 
  const saved=await load(store);
  expect(firstPixel(saved,'0,0')).toBe(126);
  expect(firstPixel(saved,'1,0')).toBe(126);
+ if(saved?.version!==2)throw Error('missing projection');
+ const [a,b]=saved.layers[0]!.tiles;
+ expect(a!.pixels).toBe(b!.pixels);
+ const file=[...store.files.keys()].find(path=>path.includes('/1:0.'))!;
+ const original=store.files.get(file)!;
+ store.files.set(file,new Uint8Array(original.length));
+ expect(await load(store)).toBeNull();
+ store.files.set(file,original);
  expect(store.files.size).toBe(3);
  flat.pixels.fill(0);
  await save(store,newRevision,[flat,{...flat,key:'1,0'}]);
  expect(firstPixel(await load(store),'1,0')).toBe(0);
  expect(store.files.size).toBe(1);
+});
+
+it('expands mixed, solid and padded transfers into the exact saved RGBA, including padding',async()=>{
+ const {CoreDocument}=await import('@illustro/core');
+ const doc=new CoreDocument({width:519,height:371});
+ const pixels=new Uint8Array(519*371*4).fill(143);
+ pixels[4*313]=27;
+ const tx=doc.begin('padded');tx.replaceLayerRaster(doc.defaultRasterLayerId,pixels);tx.commit();
+ const snapshot=doc.capturePersistenceSnapshot();
+ const expected:ReadonlyMap<string,Uint8Array>=doc.persistenceBlockPayloads(snapshot);
+ const transfers=[...doc.blockTransfers(snapshot,true)];
+ expect(transfers.some(t=>'width' in t&&t.width===7&&t.height===115)).toBe(true);
+ for(const share of [false,true])for(const {id,bytes} of worker.protectionInputs(transfers,share)){
+   const original=expected.get(id)!;
+   expect(bytes.byteLength).toEqual(original.byteLength);
+   expect(bytes.every((x,i)=>original[i]===x)).toBe(true);
+ }
+ expect(()=>worker.protectionInputs([{id:surfaceId,length:262144,solid:42,width:257}])).toThrow();
 });

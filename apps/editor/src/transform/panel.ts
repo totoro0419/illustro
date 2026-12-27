@@ -934,7 +934,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
   document.addEventListener('illustro-draft-change',()=>{if(source&&draft.dirty()&&!busy)sync();});
   function reset(message:string){
     draft.cancel();quickPerspective=false;quickBase=null;
-    latestPose=null;source?.drawing.showArtworkPreview(null);stopGesture();source=null;originalPointer=null;originalInput=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;originalCanvas.hidden=true;marks=null;skipSnap=false;snapStatus.textContent='';previewId++;previewAbort?.abort();previewRunner?.dispose();previewRunner=null;
+    latestPose=null;source?.drawing.showArtworkPreview(null);stopGesture();source?.stage?.release();source=null;originalPointer=null;originalInput=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;originalCanvas.hidden=true;marks=null;skipSnap=false;snapStatus.textContent='';previewId++;previewAbort?.abort();previewRunner?.dispose();previewRunner=null;
     if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
     highQualityPreviewTimer=null;
     preview.hidden=true;status.textContent=message;sync();

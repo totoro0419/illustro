@@ -46,3 +46,23 @@ test('brush display swap needs the exact acknowledged inverse and an unchanged v
  }
  assert.equal(sent[0].pages[0].swap,true);assert.equal(context.pendingTiles.size,0);
 });
+
+test('patch reuse only borrows the same indexed slot and resends from the intact journal on a miss',async()=>{
+ const {DrawingSessionPort}=await import('../dist/rt/drawing-host.mjs');
+ const payloads=[];
+ const session=new DrawingSessionPort({call:async(method,args)=>{
+   assert.equal(method,'restore');
+   payloads.push(structuredClone(args.entries));
+   if(args.entries[0]?.reuse)return {resend:true};
+   return {session:{id:1},info:{}};
+ },update(){}});
+ const record={seed:[1,2],preset:{},commands:[[1,2]],raw:[{}],geometry:[{}],engine:'test'};
+ const entry={record,surfaceKey:'paint',keys:['0,0'],cached:true};
+ await session.restore([entry],null,true);
+ await session.restore([{...entry,keys:['1,0']}],null,true,{surfaceId:'paint',tiles:[]});
+ assert.equal(payloads[1][0].reuse,true);
+ assert.equal(payloads[1][0].record,undefined);
+ assert.deepEqual(payloads[2][0].record,{seed:[1,2],preset:{},commands:[[1,2]],engine:'test'});
+ assert.equal(session.recordsByToken.get('restored:0'),record);
+ assert.equal(record.raw.length,1);
+});

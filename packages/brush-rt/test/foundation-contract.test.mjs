@@ -73,3 +73,20 @@ test('a provider registered in both main and canonical worker replays without en
   assert.deepEqual(actual,expected.record());assert.deepEqual(validateRecord(actual),actual);
  }finally{dispose();await worker.terminate();}
 });
+
+test('borrowed preview prefixes stay stable and the journal owns separate command arrays',()=>{
+ const samples=Array.from({length:140},(_,i)=>({x:i*.7,y:30+Math.sin(i*.3),pressure:i%13/12,t:i*5,pointerType:'pen'}));
+ for(const p of [...referenceBrushes,createPreset('spray','spray',{renderer:'stamp',scatter:{enabled:true,radius:.4,density:6}})]){
+  const b=new CanonicalBuilder(p,[8,12]),preview=[],snapshots=[];
+  for(const s of samples){
+   b.accept(s);
+   const added=b.ready(false,false,true);
+   preview.push(...added);snapshots.push(...added.map(c=>Array.from(c)));
+  }
+  b.finish();
+  assert.deepEqual(preview.map(c=>Array.from(c)),snapshots);
+  const record=b.record();
+  for(const c of preview)c.fill(0);
+  assert.deepEqual(validateRecord(record),record);
+ }
+});

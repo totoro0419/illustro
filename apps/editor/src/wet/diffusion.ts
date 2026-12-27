@@ -40,8 +40,7 @@ export class WetDiffusion {
       }
     }
   }
-  // Reuse computed pigment only when all samples are inside one immutable
-  // page. A neighbouring preview can change its source between frames.
+  // Reuse computed pigment only inside the immutable resident rectangle. A neighbouring preview can change its source between frames.
   private cached?:Area;
   private values=new Float64Array(0);
   private flat=false;
@@ -49,6 +48,7 @@ export class WetDiffusion {
   private left=0;
   begin(left:number,right:number,top:number,bottom:number,radius:number,dx:number,dy:number,page?:Area,clip?:Area){
     this.clip=clip;
+    this.interior=false;
     const old=this.cached;
     this.top=top;this.left=left;
     if(page&&old&&this.radius===radius&&left>=old.x&&top>=old.y&&right<=old.x+old.width&&bottom<=old.y+old.height)return;
@@ -67,19 +67,19 @@ export class WetDiffusion {
         if(this.flat)return;
         const size=width*height*4;
         if(this.values.length<size)this.values=new Float64Array(Math.ceil(size/2048)*2048);
-        this.prepare(x,x+width,y,radius);
+        this.prepare(x,x+width,y,y+height,radius);
         for(let i=0;i<height;i++)this.scan(i+y,y,this.values,i*width*4);
         return;
       }
     }
-    this.prepare(left,right,top,radius);
+    this.prepare(left,right,top,bottom,radius);
   }
   // A flat patch stays constant under the full kernel. Check the
   // entire halo too, and retain the exact premultiplied rounding.
   private uniform(x:number,y:number,width:number,height:number,r:number,page:Area){
     if(x-r<page.x||y-r<page.y||x+width+r>page.x+page.width||y+height+r>page.y+page.height)return false;
     const source=this.lookup(x,y);
-    if(!source||source.pixels.byteOffset%4)return false;
+    if(!source||source.area!==page||source.pixels.byteOffset%4)return false;
     const pixels=source.pixels;
     const packed=new Uint32Array(pixels.buffer,pixels.byteOffset,pixels.length/4);
     const start=(y-r-page.y)*page.width+x-r-page.x;
@@ -107,7 +107,9 @@ export class WetDiffusion {
     this.scan(y,this.top,this.row,0);
     return this.row;
   }
-  private prepare(left:number,right:number,top:number,radius:number){
+  private prepare(left:number,right:number,top:number,bottom:number,radius:number){
+    const c=this.clip;
+    this.interior=!!c&&left-radius>=c.x&&right+radius<=c.x+c.width&&top-radius>=c.y&&bottom+radius<=c.y+c.height;
     this.radius=radius;
     this.first=left-radius;
     this.end=right+radius;
@@ -123,10 +125,37 @@ export class WetDiffusion {
     // The row above top-radius cancels on the first step. Never fetch it.
     for(let d=-radius;d<=radius;d++)this.update(top+d,radius+1-Math.abs(d),d<0?-1:1);
   }
+  // The second difference has only three non-zero rows. Read all three
+  // together and integrate in the same pass. Interior pixels have constant
+  // kernel mass, including transparent neighbours. Near canvas edges or a
+  // missing preview neighbour, retain the weighted-count recurrence below.
+  private interior=false;
+  private advance(y:number,top:number){
+    const {columns,delta,first,end,radius}=this;
+    const a=y-2-radius,b=y-1,c=y+radius;
+    for(let x=first;x<end;){
+      const mid=this.lookup(x,b)!,last=this.lookup(x,c)!;
+      // On the first step the outgoing row was never part of the window.
+      const head=y>top+1?this.lookup(x,a)!:undefined;
+      const limit=Math.min(end,mid.area.x+mid.area.width);
+      const h=head?.pixels,m=mid.pixels,l=last.pixels;
+      let i=head?4*((a-head.area.y)*head.area.width+x-head.area.x):0;
+      let j=4*((b-mid.area.y)*mid.area.width+x-mid.area.x);
+      let k=4*((c-last.area.y)*last.area.width+x-last.area.x);
+      for(let n=(x-first)*5;x<limit;x++,i+=4,j+=4,k+=4,n+=5){
+        const ma=m[j+3]!*2,la=l[k+3]!,ha=h?h[i+3]!:0;
+        columns[n]!+=(delta[n]!+=l[k]!*la-m[j]!*ma+(ha?h![i]!*ha:0));
+        columns[n+1]!+=(delta[n+1]!+=l[k+1]!*la-m[j+1]!*ma+(ha?h![i+1]!*ha:0));
+        columns[n+2]!+=(delta[n+2]!+=l[k+2]!*la-m[j+2]!*ma+(ha?h![i+2]!*ha:0));
+        columns[n+3]!+=(delta[n+3]!+=la-ma+ha);
+      }
+    }
+  }
   private scan(y:number,top:number,row:Float64Array,at:number){
     const {columns,delta,end,first,radius}=this;
     const n=(end-first)*5,reach=(radius+1)*5;
-    if(y>top){
+    if(y>top&&this.interior)this.advance(y,top);
+    else if(y>top){
       if(y>top+1)this.update(y-2-radius,0,1);
       this.update(y-1,0,-2);
       this.update(y+radius,0,1);
@@ -134,6 +163,7 @@ export class WetDiffusion {
     }
     // Feed the leading half through the same recurrence with zero padding.
     let r=0,g=0,b=0,a=0,count=0,dr=0,dg=0,db=0,da=0,dc=0;
+    const scale=this.interior?1/(255*(radius+1)**4):0;
     for(let i=0;i<n;i+=5){
       dr+=columns[i]!;dg+=columns[i+1]!;db+=columns[i+2]!;
       da+=columns[i+3]!;dc+=columns[i+4]!;
@@ -149,7 +179,7 @@ export class WetDiffusion {
       }
       r+=dr;g+=dg;b+=db;a+=da;count+=dc;
       if(i<radius*10)continue;
-      const f=count?1/(255*count):0;
+      const f=scale||(count?1/(255*count):0);
       row[at++]=r*f;row[at++]=g*f;row[at++]=b*f;row[at++]=a*f;
     }
   }

@@ -1,6 +1,8 @@
 import {splitEight} from '../interaction/route';
 import {extendContours} from './extension';
-import {spans} from './spans';
+import {spans,sampledPath} from './spans';
+import {colorMatch,floodColor} from './colorFlood';
+export {sampledPath} from './spans';
 import type {ColorHint,RegionWalls} from '@illustro/core';
 import {combineSelection,growOrShrink,rasterizeSelection,type MaskData} from '../selection/mask';
 import type {Point} from '../transform/geometry';
@@ -139,10 +141,13 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
       for(let i=from;i<to;i++)walls[i]=+(source[i*4+3]!>=alphaThreshold);
     }else for(let i=from;i<to;i++)walls[i]=ink(i);
   };
+  let firstRow=0,endRow=height;
   if(sparse){
+    firstRow=height;endRow=0;
     const {side,occupied}=sparse,cols=Math.ceil(width/side);
     for(const id of occupied){
       const x=id%cols*side,y=Math.floor(id/cols)*side,w=Math.min(width-x,side);
+      firstRow=Math.min(firstRow,y);endRow=Math.max(endRow,Math.min(height,y+side));
       for(let v=y;v<Math.min(height,y+side);v++){
         const start=v*width+x;
         classify(start,start+w);
@@ -413,7 +418,7 @@ export function fillBoundaries(source:Uint8Array,width:number,height:number,tole
       }
     }
   }
-  if(gap>0&&candidates.length<4096)extendContours(source,width,height,walls,bridges,Math.min(32,gap),candidates,adaptive);
+  if(gap>0&&candidates.length<4096)extendContours(source,width,height,walls,bridges,Math.min(32,gap),candidates,adaptive,firstRow*width,endRow*width);
   for(const {remove,preserveInk,points} of manual){
     for(let i=0;i<points.length;i++){
       const a=points[Math.max(0,i-1)]!,b=points[i]!,steps=Math.max(1,Math.ceil(Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*2));
@@ -525,14 +530,6 @@ export function needsLeakingFillReview(mask:MaskData,point:Point|undefined,gap:n
   return edges>=1;
 }
 
-export function* sampledPath(points:readonly Point[]){
-  for(let i=0;i<points.length;i++){
-    const a=points[Math.max(0,i-1)]!,b=points[i]!;
-    const steps=Math.max(1,Math.ceil(Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))*2));
-    for(let j=1;j<=steps;j++)yield {x:a.x+(b.x-a.x)*j/steps,y:a.y+(b.y-a.y)*j/steps};
-  }
-}
-
 export function fillMask(source:Uint8Array,width:number,height:number,settings:FillSettings,points:readonly Point[],
   graph:RegionGraph|null,selection:MaskData|null,bridges?:Uint8Array,destination?:Uint8Array|null):MaskData{
   if(settings.colorGesture==='loop'||settings.method==='lasso-closed'){
@@ -594,33 +591,25 @@ function singleMask(source:Uint8Array,width:number,height:number,settings:FillSe
   }else{
     const target=seed(points[0]??{x:-1,y:-1});
     if(target<0)throw Error('キャンバスの中を指定してください。');
-    let p=target*4;const tolerance=settings.tolerance*2.55,alphaTolerance=(settings.alphaTolerance??settings.tolerance)*2.55;
-    const equalColor=(i:number)=>{
-      const a=i*4,sa=source[a+3]!,ta=source[p+3]!;
-      if(!sa&&!ta)return true;
-      if(!sa||!ta)return Math.abs(sa-ta)<=alphaTolerance;
-      const rgb=Math.hypot(source[a]!-source[p]!,source[a+1]!-source[p+1]!,source[a+2]!-source[p+2]!)/Math.sqrt(3);
-      return rgb<=tolerance&&Math.abs(sa-ta)<=alphaTolerance;
-    };
     if(settings.colorGesture==='loop'){
+      const match=colorMatch(source,settings);
       const area=rasterizeSelection({type:'lasso',points},width,height).alpha;
       let first=area.findIndex(a=>a>127);
       if(first>=0){
         // Sample the interior, not the first point on the outline.
         const center=points.reduce((a,b)=>({x:a.x+b.x/points.length,y:a.y+b.y/points.length}),{x:0,y:0});
         const at=seed(center);if(at>=0&&area[at])first=at;
-        p=first*4;
-        if(settings.contiguous)spans(width,height,first,i=>!alpha[i]&&!!area[i]&&equalColor(i),i=>{alpha[i]=area[i]!;});
-        else for(let i=0;i<length;i++)if(area[i]&&equalColor(i))alpha[i]=area[i]!;
+        match.sample(first);
+        if(settings.contiguous)spans(width,height,first,i=>!alpha[i]&&!!area[i]&&match.hit(i),i=>{alpha[i]=area[i]!;});
+        else for(let i=0;i<length;i++)if(area[i]&&match.hit(i))alpha[i]=area[i]!;
       }
     }else if(settings.contiguous||settings.colorGesture==='cross'){
-      for(const point of sampledPath(points)){
-        const start=seed(point);
-        if(settings.colorGesture==='cross')p=start*4;
-        if(start<0||alpha[start]||bridges?.[start]||!equalColor(start))continue;
-        spans(width,height,start,i=>!alpha[i]&&!bridges?.[i]&&equalColor(i),i=>{alpha[i]=255;});
-      }
-    }else for(let i=0;i<length;i++)if(equalColor(i))alpha[i]=255;
+      floodColor(source,width,height,settings,points,bridges,alpha);
+    }else{
+      const match=colorMatch(source,settings);
+      match.sample(target);
+      for(let i=0;i<length;i++)if(match.hit(i))alpha[i]=255;
+    }
   }
   const edge=settings.edge??0;
   if(edge&&alpha.some(Boolean)){
@@ -665,6 +654,9 @@ export function applyColor(result:Uint8ClampedArray,p:number,rgb:readonly number
   result[p+3]=total*255;
 }
 export const colorChannels=(color:string)=>[1,3,5].map(offset=>parseInt(color.slice(offset,offset+2),16));
+export function previewNeedsTarget(settings:FillSettings,alphaLocked:boolean){
+  return alphaLocked||settings.erase||settings.condition==='transparent'||settings.condition==='color';
+}
 export function destinationEligible(destination:Uint8Array|null|undefined,index:number,settings:FillSettings,matchRgb?:readonly number[]){
   if(settings.condition==='transparent')return !(destination?.[index*4+3]??0);
   if(settings.condition==='color'){

@@ -35,7 +35,7 @@ type AnyWindow=Window&typeof globalThis&{showSaveFilePicker?:(options?:unknown)=
 async function prepareBlocks(doc:CoreDocument,state:Parameters<CoreDocument['blockTransfers']>[0]){
   const blocks=[],transfer:ArrayBuffer[]=[];
   let since=performance.now();
-  for(const item of doc.blockTransfers(state)){
+  for(const item of doc.blockTransfers(state,true)){
     blocks.push(item);
     if('bytes' in item)transfer.push(item.bytes.buffer as ArrayBuffer);
     if(blocks.length%8===0&&performance.now()-since>5){

@@ -98,7 +98,7 @@ export class RasterSurfaceManifest{
   constructor(readonly descriptor:RasterSurfaceDescriptor,readonly tiles:PagedMap<TileKey,RasterTileValue>=PagedMap.empty()){
     Object.freeze(this);
   }
-  hasMutations(){return this.tiles.entries().some(([,value])=>hasMutations(value));}
+  hasMutations(){return this.tiles.someValue(hasMutations);}
   getValue(x:number,y:number){return this.tiles.get(tileKey(x,y));}
   getBlockId(x:number,y:number){return this.getValue(x,y)?.baseBlockId??undefined;}
   withBlocks(changes:ReadonlyMap<TileKey,BlockId>){

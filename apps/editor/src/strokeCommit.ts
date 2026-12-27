@@ -4,7 +4,7 @@ import type {StrokeRecord} from '@illustro/brush-rt';
 import type {DocumentPort,DrawingTarget,StrokeCommitResult} from './ports';
 
 type Bounds={x0:number;y0:number;x1:number;y1:number};
-type Accum={bounds:Bounds;commands:number[]};
+type Accum=Bounds&{tileX:number;tileY:number;commands:number[]};
 export class EmptyStrokeError extends Error{}
 export class CoreStrokeDocumentPort implements DocumentPort{
   constructor(readonly document:CoreDocument,private readonly selectedLayer:()=>LayerId=()=>document.defaultRasterLayerId){}
@@ -54,16 +54,12 @@ export function describeStroke(record:StrokeRecord,supplemental:boolean):RasterS
     action:record.preset.blend==='erase'?'erase':'paint',...(supplemental?{seamlessCopy:true}:{})
   },algorithmVersionRefs:[`engine:${record.engine}`,`reconstruction:${record.smoothing}`,`prng:${record.random}`,`stroke-schema:${record.version}`]};
 }
-export async function strokeTilesForCanvas(record:StrokeRecord,width:number,height:number){
-  const dirty=await dirtyTiles(record);
-  return dirty.filter(item=>item.tileX>=0&&item.tileY>=0&&item.tileX*CANONICAL_TILE_SIZE<width&&item.tileY*CANONICAL_TILE_SIZE<height);
-}
 async function shallowRecordGuard(record:StrokeRecord){
   if((record.version!==2&&record.version!==3)||record.random!=='philox4x32-10'||!Array.isArray(record.commands)||!Array.isArray(record.raw)||record.raw.length>500000)throw new Error('未対応の線データです。');
   let sliceStarted=performance.now(),lastYieldAt=0;
   for(let i=0;i<record.raw.length;i++){
     if(record.raw[i]?.predicted)throw new Error('予測入力は作品データに確定できません。');
-    if((i&255)===255&&(performance.now()-sliceStarted>=3||i-lastYieldAt>=2048)){
+    if((i&255)===255&&(performance.now()-sliceStarted>=3||i-lastYieldAt>=8192)){
       await new Promise<void>(resolve=>setTimeout(resolve,0));
       sliceStarted=performance.now();lastYieldAt=i;
     }
@@ -71,35 +67,49 @@ async function shallowRecordGuard(record:StrokeRecord){
   if('releaseInput' in record&&record.releaseInput?.predicted)throw new Error('予測入力は作品データに確定できません。');
 }
 function brushId(record:StrokeRecord){return record.version===3?record.foundation.id:record.preset.id;}
-async function dirtyTiles(record:StrokeRecord):Promise<DirtyTileHint[]>{
-  const map=new Map<string,Accum>();
+export async function strokeTilesForCanvas(record:StrokeRecord,width:number,height:number):Promise<DirtyTileHint[]>{
+  const map=new Map<number,Accum>(),size=CANONICAL_TILE_SIZE;
+  const columns=Math.ceil(width/size),rows=Math.ceil(height/size);
   let sliceStarted=performance.now(),lastYieldAt=0;
-  for(let index=0;index<record.commands.length;index++){const c=record.commands[index];if(!c||c.length<20)throw new Error('壊れた線データです。');
-    const required=[c[0],c[1],c[2],c[16],c[17],c[18],c[19]];if(required.some(v=>v===undefined||!Number.isFinite(v)))throw new Error('壊れた線データです。');
-    const solid=(c[19]??0)>0,r=Math.max((c[2]??0)/2,c[18]??0)*(solid?1:Math.SQRT2)+2,ax=solid?(c[16]??c[0]??0):(c[0]??0),ay=solid?(c[17]??c[1]??0):(c[1]??0);
-    addBounds(map,{x0:Math.min(c[0]??0,ax)-r,y0:Math.min(c[1]??0,ay)-r,x1:Math.max(c[0]??0,ax)+r,y1:Math.max(c[1]??0,ay)+r},index);
-    // A single long brush stroke can contain thousands of stamps. The
-    // accumulated bounds remain identical; only scheduling is different.
-    if((index&63)===63&&(performance.now()-sliceStarted>=3||index-lastYieldAt>=256)){
+  for(let index=0;index<record.commands.length;index++){
+    const c=record.commands[index];
+    if(!c||c.length<20||!Number.isFinite(c[0])||!Number.isFinite(c[1])||!Number.isFinite(c[2])||
+       !Number.isFinite(c[16])||!Number.isFinite(c[17])||!Number.isFinite(c[18])||!Number.isFinite(c[19]))
+      throw new Error('壊れた線データです。');
+    const solid=c[19]!>0,r=Math.max(c[2]!/2,c[18]!)*(solid?1:Math.SQRT2)+2;
+    const px=c[0]!,py=c[1]!,ax=solid?c[16]!:px,ay=solid?c[17]!:py;
+    const x0=Math.min(px,ax)-r,y0=Math.min(py,ay)-r,x1=Math.max(px,ax)+r,y1=Math.max(py,ay)+r;
+    if(x1>x0&&y1>y0){
+      const left=Math.floor(x0/size),top=Math.floor(y0/size),right=Math.ceil(x1/size),bottom=Math.ceil(y1/size);
+      const count=(right-left)*(bottom-top);
+      if(!Number.isSafeInteger(count)||count>65536)throw new Error('線の範囲が大きすぎます。');
+      // Clip before allocating entries. Preserve first touch and command order.
+      for(let y=Math.max(0,top);y<Math.min(rows,bottom);y++)for(let x=Math.max(0,left);x<Math.min(columns,right);x++){
+        const key=y*columns+x,entry=map.get(key);
+        if(entry){
+          entry.x0=Math.min(entry.x0,x0);entry.y0=Math.min(entry.y0,y0);
+          entry.x1=Math.max(entry.x1,x1);entry.y1=Math.max(entry.y1,y1);
+          entry.commands.push(index);
+        }else map.set(key,{tileX:x,tileY:y,x0,y0,x1,y1,commands:[index]});
+      }
+    }
+    // Bound time between input opportunities without accumulating a
+    // chain of clamped timers every 256 dabs on a fast processor.
+    if((index&63)===63&&(performance.now()-sliceStarted>=3||index-lastYieldAt>=4096)){
       await new Promise<void>(resolve=>setTimeout(resolve,0));
       sliceStarted=performance.now();lastYieldAt=index;
     }
   }
   const result:DirtyTileHint[]=[];
-  let tileIndex=0;
-  for(const [key,value]of map.entries()){
-    const [tileX,tileY]=key.split(',').map(Number) as [number,number],ox=tileX*CANONICAL_TILE_SIZE,oy=tileY*CANONICAL_TILE_SIZE;
-    const bounds=Object.freeze({x0:Math.max(0,Math.floor(value.bounds.x0-ox)),y0:Math.max(0,Math.floor(value.bounds.y0-oy)),x1:Math.min(CANONICAL_TILE_SIZE,Math.ceil(value.bounds.x1-ox)),y1:Math.min(CANONICAL_TILE_SIZE,Math.ceil(value.bounds.y1-oy))});
-    result.push(Object.freeze({tileX,tileY,bounds,workUnits:Math.max(1,value.commands.length),commandIndices:Object.freeze(value.commands)}));
-    if((++tileIndex&127)===0&&performance.now()-sliceStarted>=3){
+  for(const {tileX,tileY,x0,y0,x1,y1,commands} of map.values()){
+    const ox=tileX*size,oy=tileY*size;
+    const bounds=Object.freeze({x0:Math.max(0,Math.floor(x0-ox)),y0:Math.max(0,Math.floor(y0-oy)),
+      x1:Math.min(size,Math.ceil(x1-ox)),y1:Math.min(size,Math.ceil(y1-oy))});
+    result.push(Object.freeze({tileX,tileY,bounds,workUnits:commands.length,commandIndices:Object.freeze(commands)}));
+    if((result.length&127)===0&&performance.now()-sliceStarted>=3){
       await new Promise<void>(resolve=>setTimeout(resolve,0));
       sliceStarted=performance.now();
     }
   }
   return result;
-}
-function addBounds(map:Map<string,Accum>,bounds:Bounds,index:number){
-  if(!(bounds.x1>bounds.x0&&bounds.y1>bounds.y0))return;const minX=Math.floor(bounds.x0/CANONICAL_TILE_SIZE),maxX=Math.ceil(bounds.x1/CANONICAL_TILE_SIZE)-1,minY=Math.floor(bounds.y0/CANONICAL_TILE_SIZE),maxY=Math.ceil(bounds.y1/CANONICAL_TILE_SIZE)-1;
-  const tileCount=(maxX-minX+1)*(maxY-minY+1);if(!Number.isSafeInteger(tileCount)||tileCount>65536)throw new Error('線の範囲が大きすぎます。');
-  for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){const key=`${x},${y}`,current=map.get(key);if(current){current.bounds.x0=Math.min(current.bounds.x0,bounds.x0);current.bounds.y0=Math.min(current.bounds.y0,bounds.y0);current.bounds.x1=Math.max(current.bounds.x1,bounds.x1);current.bounds.y1=Math.max(current.bounds.y1,bounds.y1);current.commands.push(index);}else map.set(key,{bounds:{...bounds},commands:[index]});}
 }

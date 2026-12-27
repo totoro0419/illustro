@@ -24,6 +24,7 @@ export class LineIndex{
  readonly columns:number;
  regions:Region[]=[];
  private key='';
+ private bridges=new Set<number>();
  private units=0;
  constructor(readonly width:number,readonly height:number,readonly side=SIDE){
   this.columns=Math.ceil(width/side);
@@ -31,7 +32,7 @@ export class LineIndex{
  update(source:Uint8Array,tolerance:number,gap:number,dirty?:readonly number[],occupied?:Set<number>,adaptive=false){
   const {width,height,columns,side}=this;
   const rule=lineClassifier(source,width,height,tolerance);
-  const key=[rule.key,tolerance,gap].join('/');
+  const key=[rule.key,tolerance,gap,adaptive].join('/');
   // Gap ranking has a global 4096-candidate limit. Preserve its exact ordering.
   // The first sparse transfer is an exact map of nonzero source tiles.
   // The adaptive closer can add ink in a previously empty tile, so include
@@ -39,16 +40,23 @@ export class LineIndex{
   const sparse=occupied&&adaptive?{occupied,side}:undefined;
   const repairs=gap?fillBoundaries(source,width,height,tolerance,gap,[],adaptive,sparse):null;
   let nonempty=gap&&!adaptive?undefined:occupied;
-  if(nonempty&&repairs?.candidates.length){
-   nonempty=new Set(nonempty);
+  const bridges=new Set<number>();
+  let exact=true;
+  if(adaptive&&repairs){
    for(const candidate of repairs.candidates){
-    if(!candidate.path){nonempty=undefined;break;}
-    for(const {x,y} of candidate.path)nonempty.add(Math.floor(y/side)*columns+Math.floor(x/side));
+    if(!candidate.path){exact=false;nonempty=undefined;break;}
+    for(const {x,y} of candidate.path)bridges.add(Math.floor(y/side)*columns+Math.floor(x/side));
    }
+   if(nonempty&&bridges.size)nonempty=new Set([...nonempty,...bridges]);
   }
-  const ink=repairs?(i:number)=>repairs.walls[i]!:rule.ink;
   const count=columns*Math.ceil(height/side);
-  const changes=dirty&&key===this.key&&!gap?dirty:Array.from({length:count},(_,i)=>i);
+  // A distant edit can invalidate a bridge via global contour connectivity
+  // or the candidate budget. Always rank again, then relabel only edited
+  // tiles and both sets of bridge tiles. Reconnect all components below.
+  const changes=dirty&&exact&&key===this.key&&(!gap||adaptive)
+    ?[...new Set([...dirty,...this.bridges,...bridges])]
+    :Array.from({length:count},(_,i)=>i);
+  this.bridges=bridges;
   if(!changes.length)return 0;
   for(const k of changes){
    const old=this.tiles[k];
@@ -61,7 +69,7 @@ export class LineIndex{
    const empty=nonempty&&!nonempty.has(k);
    const tile:Tile=empty?{x,y,w,h,labels:null,parts:[{region:null!,edges:new Set(),area:w*h,
     first:y*width+x,outside:!x||!y||x+w===width||y+h===height,rects:Uint32Array.of(x,y,w,h,255)}]}:
-    this.split(x,y,w,h,ink);
+    this.split(x,y,w,h,rule.ink,repairs?.walls);
    this.tiles[k]=tile;
    for(const p of tile.parts)this.units+=p.rects.length+64;
    if(this.units>8_000_000)throw new RangeError('fragmented line index');
@@ -105,7 +113,7 @@ export class LineIndex{
   regions.forEach((r,i)=>r.id=i+1);
   this.source=source;
   this.bases.clear();this.complete=false;this.localUnits=0;
-  this.key=key;
+  this.key=exact?key:'';
   return changes.length;
  }
  // Grow all islands simultaneously into the ink. Only the underpaint
@@ -222,7 +230,7 @@ export class LineIndex{
   for(const [r,list] of lists)result.set(r,Uint32Array.from(list));
   return result;
  }
- private split(x:number,y:number,w:number,h:number,ink:(i:number)=>number):Tile{
+ private split(x:number,y:number,w:number,h:number,ink:(i:number)=>number,walls?:Uint8Array):Tile{
   const W=this.width,H=this.height;
   const labels=new Uint16Array(w*h);
   // Label maximal horizontal runs, joining only overlaps on adjacent rows.
@@ -234,10 +242,19 @@ export class LineIndex{
   let rowStart=0;
   for(let v=0;v<h;v++){
    const offset=(v+y)*W+x,previousEnd=runs.length;
+   const row=walls?.subarray(offset,offset+w);
    for(let u=0;u<w;){
-    if(ink(offset+u)){u++;continue;}
-    const start=u++;
-    while(u<w&&!ink(offset+u))u++;
+    let start=u;
+    if(row){
+     start=row.indexOf(0,u);
+     if(start<0)break;
+     const stop=row.indexOf(1,start+1);
+     u=stop<0?w:stop;
+    }else{
+     if(ink(offset+u)){u++;continue;}
+     u++;
+     while(u<w&&!ink(offset+u))u++;
+    }
     let id=0;
     // Merge the two sorted lists of spans. Wide interiors cost one
     // comparison per run, independent of the number of pixels above it.

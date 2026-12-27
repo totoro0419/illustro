@@ -108,3 +108,14 @@ it('reads the captured materialized revision on demand, even after further editi
   const {renderFrozenArtwork}=await import('./basicExport');
   expect([...await renderFrozenArtwork(fixed)]).toEqual([20,30,40,255,11,22,33,140]);
 });
+
+it('matches the general source-over path on offset views and every source/destination alpha pair',()=>{
+  const source=new Uint8Array(256*256*4),a=new Uint8ClampedArray(source.length);
+  for(let i=0;i<65536;i++){
+    source.set([i%171,77,201,i&255],i*4);
+    a.set([232,63,i%203,i>>>8],i*4);
+  }
+  const unaligned=new Uint8Array(source.length+1).subarray(1),b=a.slice();unaligned.set(source);
+  compositeLayer(a,source);compositeLayer(b,unaligned);
+  expect(a.every((v,i)=>v===b[i])).toBe(true);
+});

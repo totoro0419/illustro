@@ -82,3 +82,26 @@ it('keeps short snapshots flat, and page boundaries preserve live ink after an a
   tx.commit();
   expect(old.rasterReplayPlan().operations.filter(operation=>operation.kind==='brush.stroke')).toHaveLength(21);
 });
+
+it('shares unchanged tile values across recovered edits and retains branches in the operation cache',()=>{
+  const doc=open(),layer=doc.defaultRasterLayerId,base=doc.capturePersistenceSnapshot();
+  const first=stroke(doc),a=doc.operationsTo();
+  const draw=()=>{
+    const tx=doc.begin('other');
+    tx.recordRasterOperation(layer,{kind:'brush.stroke',schemaVersion:1,parameters:{}},
+      [{tileX:1,tileY:0,bounds:{x0:1,y0:1,x1:2,y1:2},commandIndices:[0],workUnits:1}]);
+    return tx.commit();
+  };
+  const second=draw(),b=doc.operationsTo();
+  expect(b).toHaveLength(2);expect(Object.isFrozen(b)).toBe(true);
+  doc.undo();expect(doc.operationsTo()).toBe(a);
+  const third=draw();expect(doc.operationsTo()[1]!.key).not.toEqual(b[1]!.key);
+  expect(doc.operationsTo(second.revision.id)).toEqual(b);
+  const packets=[first.receipt,second,third].map(receipt=>doc.captureRecoveryPacket(receipt.persistence));
+  const merged=mergeCoreRecovery(base,packets);
+  const loaded=CoreDocument.restore({snapshot:merged,blockPayloads:new Map()});
+  const value=loaded.getTileValue(layer,0,0);
+  loaded.undo();expect(loaded.getTileValue(layer,0,0)).toBe(value);
+  loaded.redo();expect(loaded.head).toBe(third.revision.id);
+  expect(loaded.revision(second.revision.id).root.getLayer(layer).surface.getValue(0,0)).toBe(value);
+});

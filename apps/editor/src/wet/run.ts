@@ -1,6 +1,6 @@
 import {TILE} from '@illustro/brush-rt';
 import type {Area,Patch,Point,WetJob,WetSettings} from './paint';
-import {WetPath} from './dynamics';
+import {WetPath,type DabBatch,type WetDab} from './dynamics';
 import {WetEngine,type Request,type Reply,type StrokePacket} from './engine';
 import {touchedBlocks,type WetBlock,type WetInput,type WetResume} from './raster';
 
@@ -84,9 +84,13 @@ const maxResident=40;
 export function startWetStream(settings:WetSettings,width:number,height:number,alphaLocked:boolean,signal:AbortSignal,
   read:(area:Area)=>Promise<WetInput>,update:(patches:Patch[],processedPoints:number,processedDabs:number)=>void){
   signal.throwIfAborted();
-  const id=++serial,path=new WetPath(settings),columns=Math.ceil(width/span);
+  const id=++serial,columns=Math.ceil(width/span);
+  // A stream has one owner of geometry. Standalone point input keeps lazy
+  // generation and cancellation between packets. LivePaint supplies dabs.
+  let path:WetPath|null|undefined,pending:Point[]=[];
   const resident=new Set<number>(),cold=new Map<number,WetResume>();
-  let pending:Point[]=[],active=false,ended=false,closed=false,started=false,processedDabs=0;
+  let prepared:DabBatch[]=[];
+  let active=false,ended=false,closed=false,started=false,processedDabs=0;
   let resolve!:()=>void,reject!:(reason:unknown)=>void;
   const done=new Promise<void>((ok,fail)=>{resolve=ok;reject=fail;});
   // Errors during pen-down are surfaced by finish(), even when it is called
@@ -96,7 +100,7 @@ export function startWetStream(settings:WetSettings,width:number,height:number,a
   let budget=49152;
 
   function close(){
-    closed=true;pending=[];resident.clear();cold.clear();
+    closed=true;pending=[];prepared=[];resident.clear();cold.clear();
     signal.removeEventListener('abort',abort);
     release(id);
   }
@@ -111,12 +115,32 @@ export function startWetStream(settings:WetSettings,width:number,height:number,a
     return {key,input,...(resume?{resume}:{})};
   }
 
+  // The live preview has already advanced pressure, charge, spacing and
+  // orientation. Keep the exact same dabs but regroup them according to
+  // worker throughput, coalescing short pointer packets without resampling.
+  let processed=0;
+  function* packets(input:DabBatch[]){
+    let dabs:WetDab[]=[],work=0;
+    for(const batch of input){
+      for(const dab of batch.dabs){
+        if(work>=budget||dabs.length===256){
+          yield {dabs,processed};
+          dabs=[];work=0;
+        }
+        dabs.push(dab);work+=4*dab.r*dab.r;
+      }
+      processed=batch.processed;
+    }
+    yield {dabs,processed};
+  }
+
   async function pump(){
     try{
-      while(!closed&&(pending.length||ended)){
-        const points=pending,final=ended;
-        pending=[];
-        for(const {dabs,processed} of path.batches(points,final,()=>budget)){
+      while(!closed&&(pending.length||prepared.length||ended)){
+        const final=ended;
+        const batches=path?path.batches(pending,final,()=>budget):packets(prepared);
+        pending=[];prepared=[];
+        for(const {dabs,processed} of batches){
           signal.throwIfAborted();
           if(!dabs.length){update([],processed,processedDabs);continue;}
           const keys=touchedBlocks(dabs,width,height,span),missing:number[]=[],outgoing:number[]=[];
@@ -173,8 +197,17 @@ export function startWetStream(settings:WetSettings,width:number,height:number,a
     queueMicrotask(()=>void pump());
   }
   return {
+    appendBatch(batch:DabBatch){
+      if(closed||ended||!batch.dabs.length)return;
+      if(path)throw Error('筆跡の入力方式が変わりました。');
+      path=null;
+      prepared.push(batch);
+      schedule();
+    },
     append(points:readonly Point[]){
       if(closed||ended||!points.length)return;
+      if(path===null)throw Error('筆跡の入力方式が変わりました。');
+      path??=new WetPath(settings);
       for(const point of points)pending.push(point);
       schedule();
     },

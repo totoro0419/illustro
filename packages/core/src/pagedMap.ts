@@ -7,6 +7,15 @@ export class PagedMap<K extends string,V>{
   }
   static empty<K extends string,V>(){return new PagedMap<K,V>();}
   get(key:K){return this.#pages.get(pageIndex(key))?.get(key);}
+  // Callers that do not require canonical serialization order avoid a
+  // temporary array of pairs and its sort. Never expose the backing maps.
+  forEachValue(visit:(value:V)=>void){
+    for(const page of this.#pages.values())for(const value of page.values())visit(value);
+  }
+  someValue(test:(value:V)=>boolean){
+    for(const page of this.#pages.values())for(const value of page.values())if(test(value))return true;
+    return false;
+  }
   entries():readonly (readonly [K,V])[]{
     const values:Array<readonly [K,V]>=[];for(const page of this.#pages.values())for(const entry of page)values.push(entry);
     values.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);return Object.freeze(values);

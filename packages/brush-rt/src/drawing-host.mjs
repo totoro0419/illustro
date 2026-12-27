@@ -376,8 +376,23 @@ export class DrawingHost {
   this.viewportScene.complete();this.syncVisibility();
   if(view){if(!this.unified)this.presentation?.postMessage({method:'view',view});this.send('view',view);}
  }
- setSurfaceStack(keys){this.send('stack',keys);}
- setSurfaceStyles(styles){this.send('styles',styles);}
+ setSurfaceStack(keys){
+  const old=this.sentStack;
+  if(old?.length===keys.length&&keys.every((id,i)=>id===old[i]))return;
+  this.send('stack',keys);this.sentStack=keys.slice();this.sentStyles=null;
+ }
+ setSurfaceStyles(styles){
+  const old=this.sentStyles;
+  // Masks and recipes are immutable. A pixel-only change shouldn't clone
+  // every mask or force the drawing worker to compare the entire stack.
+  if(old?.length===styles.length&&styles.every((s,i)=>{
+   const t=old[i];
+   return s.surfaceKey===t.surfaceKey&&s.visible===t.visible&&s.opacity===t.opacity&&
+    s.white===t.white&&s.clipKey===t.clipKey&&s.mask===t.mask&&s.blend===t.blend&&
+    s.isolation?.length===t.isolation?.length&&(!s.isolation||s.isolation.every((v,j)=>v===t.isolation[j]));
+  }))return;
+  this.send('styles',styles);this.sentStyles=styles;
+ }
  setSeamlessPreview(active){this.send('seamless',active);}
  clearSeamlessPreviews(id){this.send('clearSeamless',id);}
  hideStrokePreview(id){this.clearMirror();for(const waiter of this.preciseWaiters)waiter.resolve(false);this.preciseWaiters=[];this.hiddenStrokeIds.add(id);const layer=this.layers.get(id);if(layer)layer.element.style.display='none';this.send('hide',{id,epoch:++this.epoch});}
@@ -592,9 +607,18 @@ export class DrawingSessionPort {
    if(layer.pixels)buffers.add(layer.pixels.buffer);
    else for(const tile of layer.tiles)buffers.add(tile.pixels.buffer);
   }
-  const send=payload=>this.renderer.call('restore',{entries:data,cache,geometry,patch:payload,keepIndex,verifiedKey},[...buffers]);
-  let state=await send(wire);
-  if(state.resend)state=await send(patch);
+  // Restoring a layer can change only the tile clips of an otherwise
+  // identical stroke. Refer to the last acknowledged index in that case.
+  // Raw input and geometry stay with the journal, never needed for replay.
+  const payloads=reuse=>data.map(({record,token,surfaceKey,keys,cached},i)=>{
+   const entry={token,surfaceKey,keys,cached};
+   if(reuse&&record===prior?.[i]?.record)return {...entry,reuse:true};
+   const {engine,preset,seed,commands}=record;
+   return {...entry,record:{engine,preset,seed,commands}};
+  });
+  const send=(payload,reuse)=>this.renderer.call('restore',{entries:payloads(reuse),cache,geometry,patch:payload,keepIndex,verifiedKey},[...buffers]);
+  let state=await send(wire,!!patch&&!!prior);
+  if(state.resend)state=await send(patch,false);
   if(patch?.from&&patch.to&&state.info.unified)this.lastEdge={from:patch.from,to:patch.to,surfaceId:patch.surfaceId};
   this.indexed=keepIndex?prior:data;this.id=state.session.id;this.renderer.update(state);return state.resumed;
  }

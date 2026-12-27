@@ -1,6 +1,6 @@
 /** C06 pixel-derived selection. Transparent pixels are never treated as white. */
 import type {MaskData} from './mask';
-import {fillBoundaries} from '../fill/pixels';
+import {lineClassifier} from '../fill/pixels';
 import {spans} from '../fill/spans';
 export type AnalyzeOptions=Readonly<{
   action:'color'|'brightness'|'alpha'|'lineRegion';
@@ -17,8 +17,8 @@ export function selectFromPixels(pixels:Uint8ClampedArray|Uint8Array,options:Ana
   if(action==='lineRegion'){
     // Same boundaries and four-neighbour rule as fill. Only the island
     // under the seed matters, so no labels or topology for other islands.
-    const {walls}=fillBoundaries(new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength),width,height,tolerance,0,[]);
-    if(walls[seed]||spans(width,height,seed,i=>!walls[i]&&!alpha[i],i=>{alpha[i]=255;}))
+    const {ink}=lineClassifier(new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength),width,height,tolerance);
+    if(ink(seed)||spans(width,height,seed,i=>!alpha[i]&&!ink(i),i=>{alpha[i]=255;}))
       throw Error('閉じた領域がありません。線の上や隙間のある領域を避けてください。');
     return {width,height,alpha};
   }

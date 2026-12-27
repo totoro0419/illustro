@@ -99,13 +99,20 @@ export class CanonicalTileStore{
   rollbackPrepared(batch:PreparedBlockBatch){for(const entry of batch.entries)this.blocks.delete(entry.id);}
   restore(id:BlockId,descriptor:RasterBlockDescriptor,bytes:Uint8Array){
     if(this.blocks.has(id))throw new Error('duplicate block id');validateInput({descriptor,bytes});
-    this.blocks.set(id,pack(Object.freeze({sampleEncoding:descriptor.sampleEncoding,bounds:Object.freeze({...descriptor.bounds})}),bytes.slice()));
+    const packed=pack(Object.freeze({sampleEncoding:descriptor.sampleEncoding,bounds:Object.freeze({...descriptor.bounds})}),bytes);
+    // Uniform and padded tiles contain only values. Only mixed tiles need
+    // an independent copy of the caller's buffer.
+    this.blocks.set(id,packed.data instanceof Uint8Array?Object.freeze({...packed,data:bytes.slice()}):packed);
   }
   entries(){return Object.freeze([...this.blocks.entries()].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([id,b])=>Object.freeze({id,descriptor:b.descriptor,bytes:unpack(b)})));}
   readCopy(id:BlockId){const b=this.blocks.get(id);if(!b)throw new Error('missing block');return unpack(b);}
-  transferCopy(id:BlockId):{id:string;solid:number;length:number}|{id:string;bytes:Uint8Array}{
+  transferCopy(id:BlockId,allowPadding=false):{id:string;solid:number;length:number;width?:number;height?:number}|{id:string;bytes:Uint8Array}{
     const b=this.blocks.get(id);
     if(!b)throw Error('missing block');
+    if(allowPadding&&typeof b.data!=='number'&&!(b.data instanceof Uint8Array)){
+      const {rgba,width,height}=b.data;
+      return {id,solid:rgba,length:b.length,width,height};
+    }
     return typeof b.data==='number'&&b.length===256*256*4?{id,solid:b.data,length:b.length}:{id,bytes:unpack(b)};
   }
   // Compare in place before allocating a tile. Partial edges must match

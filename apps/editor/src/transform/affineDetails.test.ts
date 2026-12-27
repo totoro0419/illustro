@@ -44,3 +44,12 @@ it('keeps exact full-mask edges with reversed, clipped and rotated axes',()=>{
     expect(result.alpha.every((v,i)=>v===ref.alpha[i])).toBe(true);
   }
 });
+
+it('keeps the unselected picture between two distant moving regions',()=>{
+  const width=539,height=491,mask={width,height,alpha:new Uint8Array(width*height)};
+  const pixels=Uint8Array.from({length:width*height*4},(_,i)=>i*19%256);
+  for(let y=140;y<179;y++)for(const x of [20,477])mask.alpha.fill(190,y*width+x,y*width+x+12);
+  const pose={...initialTransform,dx:7.5,dy:1.5,angle:.9,cx:230,cy:188};
+  const expected=transformRaster(pixels,width,height,{...pose,mode:'perspective'},mask);
+  expect(transformRaster(pixels,width,height,pose,mask).every((v,i)=>v===expected[i])).toBe(true);
+});
