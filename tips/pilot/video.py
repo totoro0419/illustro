@@ -21,7 +21,7 @@ def render(ids):
   for i in ids:
    path='TIP-%03d'%i
    count=round(lengths[i]*30)
-   def frame(n,form='image/png'):return b64decode(p.evaluate('tipFrame',[i,n,count,form]))
+   def frame(n,form='image/png'):return b64decode(p.evaluate('tipFrame',[i,n,form]))
    if os.environ.get('PROOF'):
     for t in {2:[.84,2.25,2.9,4.55,6.02,6.6],3:[1,2.29,2.86,3.5,4.42,5.56,6.63,7.7,8.71,9.2],6:[.61,.83,1.05,3,4.69,5.52,6.4],59:[0,2.5,6]}[i]:
      Path('art/%s-%03d.png'%(path,round(t*30))).write_bytes(frame(round(t*30)))

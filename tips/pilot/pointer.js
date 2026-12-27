@@ -22,7 +22,7 @@ window.tipGestures=(g,progress,white='#fff')=>{
   }
   // Each gesture contains a press time, a release time and a fixed point
   // or a path parameterized over just the interval of contact.
-  function gestures(t,actions){
+  function gestures(t,actions,travel=Infinity){
     let prev;
     for(const [down,up,path] of actions){
       const at=u=>typeof path==='function'?path(u):path;
@@ -32,7 +32,7 @@ window.tipGestures=(g,progress,white='#fff')=>{
           pointer(x,y,0,progress(t,down-.26,.13));
         }else{
           const [last,px,py]=prev;
-          const u=progress(t,last+.11,Math.max(.01,down-last-.18));
+          const u=progress(t,last+.11,Math.max(.01,Math.min(travel,down-last-.18)));
           const arc=Math.min(24,Math.hypot(x-px,y-py)*.07);
           pointer(px+(x-px)*u,py+(y-py)*u-arc*Math.sin(u*Math.PI),1-progress(t,last,.11));
         }

@@ -1,144 +1,167 @@
-// The right side is a magnified part of the real 390 x 830 editor.
-// Each crop and its pointer use the same screen coordinates, in CSS pixels.
+// One view of the drawing screen and a magnified view of the same controls.
+// All coordinates are measured in the 390 x 830 phone layout.
 (async files=>{
   const images={};
   for(const [name,src] of Object.entries(files)){
-    const img=new Image();
-    img.src=src;
-    await img.decode();
-    images[name]=img;
+    const image=new Image();
+    image.src=src;
+    await image.decode();
+    images[name]=image;
   }
   const canvas=document.createElement('canvas');
   canvas.width=960;canvas.height=600;
-  const g=canvas.getContext('2d'),ink='#242444',accent='#5056ce';
+  const g=canvas.getContext('2d'),accent='#515bd9';
   const ease=(t,s,d)=>{
     const u=Math.min(1,Math.max(0,(t-s)/d));
     return u*u*(3-2*u);
   };
-  const click=tipGestures(g,ease);
-  const title=(str,x,y,size,color=ink)=>{
-    g.fillStyle=color;
-    g.font='700 '+size+'px "Noto Sans CJK JP",sans-serif';
-    g.textAlign='center';g.textBaseline='middle';
-    if(g.measureText(str).width>(size>34?905:562))throw new Error('Label too long: '+str);
-    g.fillText(str,x,y);
-  };
-  const crop=(src,box,x,y,w,h)=>{
-    const [u,v,a,b]=box;
-    g.drawImage(images[src],u,v,a,b,x,y,w,h);
-  };
-  // Caption, UI capture, crop, target, duration. A check never simulates a tap.
-  const shelf=['スマホは下のペン先を押す','start',[70,713,258,115],[174,794],1.5];
+  const gestures=tipGestures(g,ease);
+  // Capture, crop, click target, duration (frames), optional icon name.
+  // A null target means observe the result; never press an active setting.
+  const shelf=['start',[53,761,238,67],[180,800],39,'道具一覧'];
   const effects=[
     shelf,
-    ['一覧の「効果」を押す','tools',[195,601,185,153],[226,687],1.3],
-    ['「レイヤーのフィルター」を開く','effects',[9,262,280,146],[102,340],1.5],
-    ['「種類を選ぶ」を押す','filters',[13,300,319,123],[172,392],1.3],
+    ['tools',[195,606,185,148],[248,691],32],
+    ['effects',[9,264,250,142],[159,342],38],
+    ['filters',[45,355,246,71],[202,398],35],
   ];
-  const clips={
-    2:['絵を長押しして、描くレイヤーを選ぶ','settings','指で長押しするための設定',[
-      ['右上の歯車を押す','start',[173,0,217,56],[354,29],1.4],
-      ['「ペン・指の設定」を開く','settings',[16,421,240,123],[90,495],1.45],
-      ['「指で描く」をオフにする','finger',[20,469,199,80],[42,533],1.35],
-      ['チェックが外れたら…','off',[20,469,199,80],null,.75],
-      ['× で設定を閉じる','off',[172,279,218,60],[357,305],1.2],
-    ]],
-    3:['描いた線の色と濃さを変える','editStroke','線を引いた直後に表示',[
-      ['ブラシで線を１本引く','start',[38,713,227,115],null,1.8],
-      ['下の「この一筆」を押す','stroke',[181,714,208,51],[351,742],1.9],
-    ]],
-    6:['バケツで花びらをまとめて塗る','smartFill','左に道具がある場合は、バケツを押す',[
+  const steps={
+    2:[
+      ['start',[173,0,217,56],[361,34],35,'設定'],
+      ['settings',[15,417,204,105],[132,495],38],
+      ['finger',[19,467,192,85],[46,535],33],
+      ['off',[19,467,192,85],null,19],
+      ['off',[172,279,218,60],[361,309],27],
+    ],
+    3:[
+      ['start',[12,201,366,366],null,55,'','line'],
+      ['stroke',[177,714,213,51],[357,749],43,'この一筆'],
+    ],
+    6:[
       shelf,
-      ['一覧の「塗り」を押す','tools',[194,471,184,127],[227,536],1.5],
-      ['下の塗り方は「自動」のまま','fill',[0,713,229,114],[59,741],1.6,true],
-    ]],
-    59:['同じ色を重ねて、影と光を描き分ける','layers','左に道具がある場合は、レイヤーを開く',[
-      ['右下のレイヤーを開く','start',[145,713,245,115],[355,794],1.4],
-      ['＋ で上にレイヤーを追加','layer',[5,706,247,123],[39,739],1.4],
-      ['上のレイヤーに色を重ねる','upper',[11,425,227,123],null,1.65],
-      ['レイヤーを開き「通常」を押す','upper',[0,280,245,145],[97,362],1.5],
-      ['重ね方を選ぶ','blend',[14,456,233,145],[103,538],1.4],
-      ['「適用」を押す','apply',[133,646,247,115],[286,729],1.25],
-    ]],
-    110:['効果の順番で、縁のぼけ方を変える','effects','左に道具がある場合は、「効果」を押す',[
+      ['tools',[195,464,183,143],[249,541],34],
+      ['fill',[2,713,193,109],null,34,'','auto'],
+    ],
+    59:[
+      ['start',[143,761,247,68],[361,799],38,'レイヤー'],
+      ['layer',[4,711,235,52],[45,744],33,'追加'],
+      ['upper',[7,426,220,120],null,28],
+      ['start',[12,201,366,366],null,42,'','band'],
+      ['start',[143,761,247,68],[361,799],29,'レイヤー'],
+      ['upper',[0,281,204,105],[111,365],35],
+      ['blend',[14,466,199,139],[125,541],34],
+      ['apply',[178,702,206,61],[307,734],31],
+    ],
+    110:[
       ...effects,
-      ['「ガウスぼかし」を選ぶ','types',[12,319,252,155],[121,390],1.5],
-      ['左矢印で一覧へ戻る','gauss',[0,253,223,102],[28,291],1.2],
-      ['「＋ 効果を追加」を押す','again',[10,425,255,96],[105,503],1.3],
-      ['下へ進み「縁取り」を選ぶ','outline',[13,428,252,168],[121,512],1.4],
-      ['一覧の矢印で順番を変える','order',[8,414,250,125],[180,455],1.55],
-    ]],
-    123:['海の手前と奥でピントを変える','effects','左に道具がある場合は、「効果」を押す',[
-      ...effects,
-      ['「レンズぼかし」を選ぶ','types',[12,533,252,155],[121,614],1.5],
-    ]],
+      ['types',[12,319,212,154],[169,394],35],
+      ['gauss',[0,252,200,106],[34,297],30],
+      ['again',[12,425,235,100],[153,506],33],
+      ['outline',[13,431,219,161],[143,516],34],
+      ['order',[10,421,245,110],[181,458],40,'順番'],
+    ],
+    123:[...effects,['types',[12,532,225,159],[172,617],38]],
   };
-  function artwork(id,t){
-    g.save();
-    g.translate(28,136);
-    g.beginPath();g.roundRect(0,0,360,360,16);g.clip();
-    g.fillStyle='#fff';g.fillRect(0,0,360,360);
-    if(id===2)g.drawImage(poster,0,0,360,360);
+  const mx=42,my=26,scale=548/830,cx=635;
+  const phone=document.createElement('canvas');
+  phone.width=780;phone.height=1660;
+  const ui=phone.getContext('2d');
+  ui.scale(2,2);
+  const base=(key,source)=>ui.drawImage(images[key],...source,12,201,366,366);
+  function surface(id,scene,t){
+    const {key,action,start}=scene;
+    ui.drawImage(images[key],0,0,390,830);
+    // Keep the recording session's status outside the demonstration.
+    if(key!=='start')ui.drawImage(images.start,0,0,780,110,0,0,390,55);
+    const bottom=({tools:324,settings:280,finger:280,off:280,layer:280,
+      upper:280,blend:280,apply:280,effects:225,filters:225,types:225,
+      gauss:225,again:225,outline:225,order:225})[key]??567;
+    ui.save();
+    ui.beginPath();ui.rect(12,201,366,bottom-201);ui.clip();
+    if(id===2)ui.drawImage(poster,12,201,366,366);
     if(id===3){
-      g.drawImage(images.before,0,0,360,360);
-      const width=(151+256*ease(t,.44,1.04))*.6;
-      g.save();
-      g.beginPath();g.rect(0,0,t<.44?0:width+4,360);g.clip();
-      g.drawImage(images.white,0,0,360,360);
-      g.restore();
-      click(t,[[.44,1.48,u=>[.6*(151+256*u),.6*(354+118*u*(1-u))]]]);
+      ui.drawImage(images.before,12,201,366,366);
+      const w=action==='line'?(155+256*ease(t,.39,1.05))*.61:366;
+      ui.beginPath();ui.rect(12,201,w,366);ui.clip();
+      ui.drawImage(images.white,12,201,366,366);
     }
-    if(id===6)g.drawImage(images.fill2,0,0,360,360);
+    if(id===6)ui.drawImage(images.blank,12,201,366,366);
     if(id===59){
-      crop('base59',[6,105,308,370],30,0,300,360);
-      g.save();
-      g.beginPath();g.rect(0,0,360,360*ease(t,2.9,1.32));g.clip();
-      crop('art59',[6,105,308,370],30,0,300,360);
-      g.restore();
+      const after=scene.start>clips[59].scenes.find(part=>part.action==='band').start;
+      const shape=key=>ui.drawImage(images[key],6,105,308,370,54,214,282,339);
+      ui.fillStyle='#faf8f3';ui.fillRect(12,201,366,366);
+      shape(after?'art59':'base59');
+      if(action==='band'){
+        const mix=ease(t,start/30+.2,.93);
+        ui.beginPath();ui.rect(54,214,282*mix,339);ui.clip();
+        shape('art59');
+      }
     }
-    if(id===110)crop('art110',[40,92,400,400],0,0,360,360);
-    if(id===123)crop('art123',[87,0,600,600],0,0,360,360);
-    g.restore();
+    if(id===110)base('art110',[40,92,400,400]);
+    if(id===123)base('art123',[87,0,600,600]);
+    ui.restore();
+  }
+  const round=(x,y,w,h,r)=>{
+    g.beginPath();g.roundRect(x,y,w,h,r);
+  };
+  function mark(x,y,w,h){
+    round(x,y,w,h,7);
+    g.lineWidth=7;g.strokeStyle='#ffffffdd';g.stroke();
+    g.lineWidth=4;g.strokeStyle=accent;g.stroke();
+  }
+  function shot([key,[x,y,w,h],at,frames,label,action],start){
+    const zoom=Math.min(560/w,(action==='line'||action==='band'?455:368)/h);
+    const left=cx-w*zoom/2,top=(label?298:268)-h*zoom/2;
+    const coord=([a,b])=>[left+(a-x)*zoom,top+(b-y)*zoom];
+    return {key,x,y,w,h,frames,start,label,action,coord,zoom,left,top,target:at&&coord(at)};
+  }
+  const clips={};
+  for(const [id,list] of Object.entries(steps)){
+    let n=0;
+    const actions=[];
+    const scenes=list.map(step=>{
+      const part=shot(step,n);
+      const {target,action,coord}=part;
+      const s=n/30;
+      n+=part.frames;
+      if(target)actions.push([n/30-.34,n/30-.11,target]);
+      if(action==='line')actions.push([s+.39,s+1.44,u=>coord([12+.61*(151+256*u),201+.61*(354+118*u*(1-u))])]);
+      if(action==='band')actions.push([s+.2,s+1.13,u=>coord([55+280*u,453-157*u])]);
+      return part;
+    });
+    clips[id]={scenes,actions,count:n};
   }
   window.entryFrame=([id,n,format])=>{
-    const [heading,symbol,note,steps]=clips[id],t=n/30;
-    const span=steps.reduce((sum,step)=>sum+step[4],0);
-    if(n<0)return Math.round(span*30);
-    g.fillStyle='#faf8f3';g.fillRect(0,0,960,600);
-    title(heading,480,62,42);
-    artwork(id,t);
-    let i=0,s=0;
-    while(i<steps.length-1&&t+1e-5>=s+steps[i][4])s+=steps[i++][4];
-    const [caption,key,[x,y,w,h],at,d,inspect]=steps[i];
-    const cx=673,cy=337,scale=Math.min(509/w,263/h);
-    const left=cx-w*scale/2,top=cy-h*scale/2;
-    title(caption,cx,154,32);
+    const {scenes,actions,count}=clips[id];
+    if(n<0)return count;
+    const scene=scenes.find(part=>n<part.start+part.frames);
+    const {key,x,y,w,h,left,top,zoom,label,action,coord}=scene;
+    const t=n/30;
+    surface(id,scene,t);
+    g.fillStyle='#f7f6f3';g.fillRect(0,0,960,600);
     g.save();
-    g.beginPath();g.roundRect(left,top,w*scale,h*scale,10);g.clip();
-    crop(key,[2*x,2*y,2*w,2*h],left,top,w*scale,h*scale);
+    round(mx,my,390*scale,830*scale,15);g.clip();
+    g.drawImage(phone,mx,my,390*scale,830*scale);g.restore();
+    g.strokeStyle='#cbccd3';g.lineWidth=2;g.stroke();
+    const a=mx+x*scale,b=my+y*scale,c=w*scale,d=h*scale;
+    // The connector leads from the original location to the enlarged region.
+    g.beginPath();g.moveTo(a+c,b+d/2);
+    g.bezierCurveTo(331,b+d/2,321,top+h*zoom/2,left,top+h*zoom/2);
+    g.strokeStyle='#898bca';g.lineWidth=2.5;g.stroke();
+    mark(a,b,c,d);
+    if(label){
+      g.fillStyle='#26283e';g.font='700 38px "Noto Sans CJK JP", sans-serif';
+      g.textAlign='center';g.textBaseline='middle';g.fillText(label,cx,top-54);
+    }
+    g.save();
+    round(left,top,w*zoom,h*zoom,10);g.clip();
+    g.drawImage(phone,2*x,2*y,2*w,2*h,left,top,w*zoom,h*zoom);
     g.restore();
-    g.lineWidth=1.5;g.strokeStyle='#dddde2';g.stroke();
-    const local=t-s;
-    if(at){
-      const target=[left+(at[0]-x)*scale,top+(at[1]-y)*scale];
-      const tw=inspect?171:key==="order"?33:Math.max(66,scale*38);
-      g.lineWidth=3;g.strokeStyle=accent;
-      if(inspect||["start","tools","stroke","gauss","layer","upper","order","off"].includes(key)){
-        g.beginPath();g.roundRect(target[0]-tw/2,target[1]-34,tw,68,9);g.stroke();
-      }
-      if(!inspect){
-        const moment=local<.43?local+d-.88:Math.max(local,d-.45);
-        click(moment,[[d-.34,d-.10,[target[0]+10,target[1]+9]]]);
-      }
-    }
-    const u=560;
-    g.drawImage(images['svg-'+symbol],32,u-22,44,44);
-    g.font='700 26px "Noto Sans CJK JP",sans-serif';
-    title(note,90+g.measureText(note).width/2,u,26,'#484861');
-    for(let j=0;j<steps.length;j++){
-      g.fillStyle=i===j?accent:'#d1d1db';
-      g.beginPath();g.roundRect(cx+(j-steps.length/2)*44+4,489,36,6,3);g.fill();
-    }
+    g.lineWidth=2;g.strokeStyle='#dadbe1';g.stroke();
+    if(action==='auto')mark(...coord([14,719]),87*zoom,43*zoom);
+    // Give the first icon time to register before pressing it.
+    const time=actions[0][0]>.7?Math.max(t,actions[0][0]-.13):t;
+    if(scene.target||action==="line"||action==="band")gestures(time,actions,.29);
     return canvas.toDataURL(format,.94).split(',')[1];
   };
 })

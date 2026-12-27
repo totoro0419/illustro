@@ -2,7 +2,7 @@
 from base64 import b64encode,b64decode
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import os,subprocess,json
+import os,subprocess
 from playwright.sync_api import sync_playwright
 
 def uri(data,mime='image/png'):
@@ -10,13 +10,8 @@ def uri(data,mime='image/png'):
 
 def render(ids):
  shots={f.stem[6:]:uri(f.read_bytes()) for f in Path('art').glob('entry-*.png')}
- for name in ('before','white','fill2'):
+ for name in ('before','white','blank'):
   shots[name]=uri(Path('art/'+name+'.png').read_bytes())
- node="""import {icon} from './studio/apps/editor/src/ui/icons.ts';
- const keys=['editStroke','layers','effects','smartFill','settings'];
- console.log(JSON.stringify(Object.fromEntries(keys.map(k=>[k,icon(k).replaceAll('currentColor','#363855').replaceAll('="24"','="96"')]))));"""
- for name,src in json.loads(subprocess.check_output(['node','--input-type=module','-e',node])).items():
-  shots["svg-"+name]=uri(src.encode(),'image/svg+xml')
  def still(i,t):
   cmd='ffmpeg -loglevel error -ss'.split()+[str(t),'-i','TIP-%03d.mp4'%i]+ '-frames:v 1 -vcodec png -threads 1 -f image2pipe -'.split()
   return uri(subprocess.check_output(cmd))
@@ -33,8 +28,8 @@ def render(ids):
    count=p.evaluate('entryFrame',[i,-1])
    def frame(n,form='image/png'):return b64decode(p.evaluate('entryFrame',[i,n,form]))
    if os.environ.get('PROOF'):
-    for n in range(18,count,39):
-     Path('art/view-%03d-%03d.png'%(i,n)).write_bytes(frame(n))
+    for n in range(13,count,30):
+     Path('art/lens5-%03d-%03d.png'%(i,n)).write_bytes(frame(n))
     continue
    work=Path(tmp)
    intro=work/'intro.mp4'
@@ -52,6 +47,6 @@ def render(ids):
    listing.write_text("file 'intro.mp4'\nfile '"+str(src.absolute())+"'\n")
    subprocess.run('ffmpeg -loglevel error -y -f concat -safe 0 -i'.split()+[listing]+'-c copy -movflags +faststart'.split()+[work/'result.mp4'],check=True)
    (work/'result.mp4').replace(name+'.mp4')
-   Path(name+'.webp').write_bytes(frame(51 if i==3 else 7,'image/webp'))
+   Path(name+'.webp').write_bytes(frame(42 if i==3 else 12,'image/webp'))
    print(name,'intro',count/30,flush=True)
   b.close()

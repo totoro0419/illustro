@@ -43,16 +43,14 @@
   function pick(t){
     const u=t%3.8,first=t<3.8,title=first?'葉っぱ':'顔';
     g.drawImage(poster,0,0);
-    text('指描画 OFF',780,59,22,accent);
     if(u<1.26){
       label('指で長押し',780,267);
       text(title,780,340,30);
     }else{
-      text('この場所に重なるレイヤー',780,133,23);
       panel(first?'pickLeaf':'pickFace',126,first?409:364,163,350);
       if(u>=2.48){
         isolate(first?leaf:face,u);
-        label(title+'を選択',780,536,25,accent);
+        label(title,780,536,25,accent);
       }
     }
     gestures(u,[
@@ -71,17 +69,18 @@
       g.restore();
     }
     if(t<1.6){
-      label('一筆描く',780,273);text('マフラーの模様',780,344,25);
+      label('ブラシ',780,290);
     }else if(t<2.5){
       panel('stroke',0,442,38);
     }else if(t<4.65){
       const key=t<3.02?'picker':t<3.68?'hue':'chosen';
       panel(key,0,118,23);panel(key,281,574,169);
-      label('色を変える',780,552,24,accent);
+      dot(720,546,15,'#fff');g.lineWidth=2;g.strokeStyle='#c6c6cb';g.stroke();
+      text('→',780,546,32);dot(840,546,16,'#f9ca44');
     }else if(t<6.82){
       panel(t<5.64?'gold':'thin',0,273,18);
       panel(t<5.64?'gold':'thin',t<5.64?335:411,t<5.64?442:517,348);
-      label('不透明度を下げる',780,541,24,accent);
+      text('100% → 50%',780,546,30,accent);
     }else if(t<7.92){
       panel('style',0,442,38);
     }else{
@@ -123,8 +122,8 @@
   }
   function compare(t){
     g.fillStyle='#faf8f3';g.fillRect(0,0,960,600);
-    dot(288,56,15,'#ffad4a');
-    text('同じ色・不透明度 72% で比較',505,56,26);
+    dot(366,56,15,'#ffad4a');
+    text('不透明度 72%',505,56,26);
     for(let i=0;i<3;i++){
       const left=i*320,x=left+160,u=t-.46-i*1.6;
       g.drawImage(blocks,left+6,105,308,370);
@@ -136,18 +135,10 @@
       label(['乗算','加算（発光）','オーバーレイ'][i],x,534,26,u>0?accent:ink);
     }
   }
-  window.tipFrame=([id,n,count,format])=>{
+  window.tipFrame=([id,n,format])=>{
     g.fillStyle=white;g.fillRect(0,0,960,600);
     const draw=({2:pick,3:stroke,6:fill,59:compare})[id];
     draw(n/30);
-    if(n>count-11){
-      const saved=g.getImageData(0,0,960,600);
-      g.fillStyle=white;g.fillRect(0,0,960,600);
-      draw(0);
-      const first=g.getImageData(0,0,960,600),a=progress(n,count-11,10);
-      for(let i=0;i<saved.data.length;i++)saved.data[i]+=(first.data[i]-saved.data[i])*a;
-      g.putImageData(saved,0,0);
-    }
     return frame.toDataURL(format,.96).split(',')[1];
   };
 })
