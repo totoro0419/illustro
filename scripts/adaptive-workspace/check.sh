@@ -12,7 +12,7 @@ node --test packages/brush-rt/test/{freehand-v2,work-switch-read,tile-history,ha
     src/cpuDrawingHost.test.ts src/canvasView.test.ts src/layers/returnTarget.test.ts src/{catalogCompatibility,diagnostics,documentSetup,brushDefaults,workBrushSettings,strokeCommit,strokeHandoff,brushSurfaceHistory,partialHistoryRestore,historyNavigation,historyController,layerSelection,strokeGuide}.test.ts \
     src/{deferredInk,brushSurfaceLifecycle,artwork/canvasRuler,color/canvasSampler,ui/canvasShortcuts,ui/layerThumbnailList,layers/listState,selection/jobs,selection/editor,transform/sources}.test.ts \
     src/color/layerInks.test.ts src/selection/gesture.test.ts src/fill/localUnderpaint.test.ts src/wet/{live,diffusion}.test.ts src/layers/blend.test.ts src/export/compositeRegion.test.ts \
-    src/color/model.test.ts src/brushCatalog.test.ts src/wet/{preview,previewTiles}.test.ts \
+    src/color/{model,harmonyProof}.test.ts src/brushCatalog.test.ts src/wet/{preview,previewTiles}.test.ts \
     src/persistence/{protectionBatch,canvasViews,workGallery,projectionSchedule,navigationBarrier,layerStackRoundTrip,projectionDurability,legacyStrokeIntegrity,format}.test.ts \
-    src/export/exchange.test.ts src/transform/{quickGeometry,directTouch,sessionValidity,selectedMove,previewReplacement}.test.ts src/fill/{liveExactPreview,boundaries,ink,rasterInput,extension}.test.ts src/ui/{accessReasons,feedback}.test.ts
+    src/export/exchange.test.ts src/transform/{motionMesh,motionWindow,formalTiles,history,previewStage,quickGeometry,directTouch,sessionValidity,selectedMove,previewReplacement}.test.ts src/fill/{liveExactPreview,boundaries,ink,rasterInput,extension}.test.ts src/ui/{accessReasons,feedback}.test.ts
 )

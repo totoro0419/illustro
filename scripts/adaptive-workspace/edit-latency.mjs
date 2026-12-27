@@ -95,6 +95,13 @@ try{
  // receipt is the completed installation. The next rAF is a separate
  // observable browser milestone, not a physical display timestamp.
  const timed=process.env.HISTORY_TIMINGS==='1';
+ const summarize=measurements=>{
+   const stats=key=>{
+     const times=measurements.map(m=>m[key]).filter(Number.isFinite).sort((a,b)=>a-b);
+     return [.5,.9,1].map(q=>times[Math.ceil(times.length*q)-1]);
+   };
+   return {count:measurements.length,installed:stats('installed'),idle:stats('idle'),nextFrame:stats('raf')};
+ };
  if(timed)await p.evaluate(()=>{
    const {renderer:r}=window.__illustroPerformance.probe();
    const now=()=>performance.now(),details=window.reactions=[];
@@ -123,7 +130,7 @@ try{
    r.picture=m=>{at('picture');return picture(m);};
    new MutationObserver(()=>{if(current&&document.querySelector('#canvas').dataset.historyBusy==='false'&&!current.idle)at('idle')}).observe(document.querySelector('#canvas'),{attributes:true,attributeFilter:['data-history-busy']});
  });
- const installed=()=>p.waitForFunction(()=>window.reactions.at(-1).installed!==undefined);
+ const installed=()=>p.waitForFunction(()=>window.reactions.at(-1).raf!==undefined);
  const batch=async(n,colors=[])=>{
    const undo=[],redo=[],head=await canvas.getAttribute('data-revision-id');
    for(let i=0;i<n;i++){
@@ -134,9 +141,7 @@ try{
    return {undo,redo};
  };
  const brush=await batch(timed?12:3);
- if(timed)console.log(JSON.stringify(await p.evaluate(()=>({
-   reactions:window.reactions,metrics:window.__illustroPerformance.probe().renderer.performanceSummary().publication,
- }))));
+ if(timed)console.log('ink history',JSON.stringify(summarize(await p.evaluate(()=>window.reactions))));
  console.log(JSON.stringify({size,layers,ink,next,stats,brush}));
  await click('smartFill');
  const fill=await edit(()=>p.mouse.click(x+100,y+120),'pointerdown');
@@ -148,7 +153,9 @@ try{
    repeat.push(await edit(()=>p.mouse.click(x+100,y+120),'pointerdown'));
    await verify(color);
  }
+ if(timed)await p.evaluate(()=>{window.reactions.length=0;});
  const paint=await batch(timed?4:2,colors);
+ if(timed)console.log('color history',JSON.stringify(summarize(await p.evaluate(()=>window.reactions))));
  const measures=await p.evaluate(()=>performance.getEntriesByType('measure').map(e=>[e.name,Math.round(e.duration)]).slice(-14));
  console.log(JSON.stringify({fill,repeat,paint,measures,errors}));assert.deepEqual(errors,[]);
 }finally{await browser.close();}
