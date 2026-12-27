@@ -7,10 +7,15 @@ const filters='「レイヤーのフィルター」を開き、「種類を選�
 const effectEntry={compact:tools+' → '+effect,wide:'左の '+effect};
 export const videoTips = [
   {
-    id:'TIP-002',kicker:'絵からレイヤーを選ぶ',title:'長押しでレイヤーを選ぶ',
-    summary:'葉っぱと顔が重なっていても、触れた場所から描きたいレイヤーを探せます。',
-    entry:{wide:'右上の '+icon('settings')+' 設定 → ペン・指の設定'},
-    details:'指で長押しするために、先に指の設定を変えます。',
+    id:'TIP-002',kicker:'絵からレイヤーを選ぶ',title:'絵からレイヤーを選ぶ',
+    summary:'葉っぱと顔が重なっていても、選んだ場所から描きたいレイヤーを探せます。',
+    entry:{compact:'右上の '+icon('settings')+' 設定 → ペン・指の設定',wide:'左の '+icon('pick')+' 絵から層を選ぶ'},
+    details:'選んだ場所に重なっているレイヤーが候補に出ます。',
+    wideSteps:[
+      '左の「絵から層を選ぶ」を押し、絵の中の葉っぱをクリックします。',
+      '候補から「葉っぱ」を選び、「描画先に選ぶ」を押します。',
+      '顔に描くときは、もう一度「絵から層を選ぶ」を押し、顔をクリックして「顔」を選びます。',
+    ],
     steps:[
       '描画画面の右上の歯車を押し、「ペン・指の設定」を開きます。',
       '「指で描く」のチェックを外し、設定を閉じます。',
@@ -86,18 +91,40 @@ export function showTipEntry(node:HTMLElement,tip:typeof videoTips[number]){
   node.replaceChildren(route);
 }
 
-export function tipPlayer(home:HTMLElement,detail:HTMLElement){
+export function tipPlayer(home:HTMLElement,detail:HTMLElement,compact:MediaQueryList){
   const video=document.createElement('video');
   video.muted=true;
   video.loop=true;
   video.playsInline=true;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const setSource=(id:string)=>{
+    const base='./tips/'+id+(compact.matches?'':'-wide');
+    const version=compact.matches?'?v=5':'?v=6';
+    const src=base+'.mp4'+version;
+    if(video.getAttribute('src')===src)return;
+    video.dataset.tip=id;
+    video.poster=base+'.webp'+version;
+    video.src=src;
+  };
+  const autoplay=()=>{
+    if(!reduced.matches)void video.play().catch(()=>{/* Native controls remain available in details. */});
+  };
+  const switchLayout=()=>{
+    const id=video.dataset.tip;
+    if(!id)return;
+    // The two introductions have different steps. Start at the new first frame.
+    const resume=!video.paused;
+    setSource(id);
+    if(resume)autoplay();
+  };
   return (screen:string,tip:{art:string;id:string;title:string;summary:string})=>{
     const target=screen==='feature'?detail:screen==='home'&&!home.closest('[hidden]')?home:null;
     if(!target||tip.art!=='video'){
       if(video.parentElement){
+        compact.removeEventListener('change',switchLayout);
         video.pause();
         video.remove();
+        delete video.dataset.tip;
         video.removeAttribute('src');
         video.load();
       }
@@ -107,15 +134,10 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement){
     video.controls=target===detail;
     video.setAttribute('aria-label',tip.title);
     video.setAttribute('aria-description',tip.summary);
-    if(video.dataset.tip!==tip.id||!video.hasAttribute('src')){
-      video.dataset.tip=tip.id;
-      const base='./tips/'+tip.id;
-      const version='?v=5';
-      video.poster=base+'.webp'+version;
-      video.src=base+'.mp4'+version;
-    }
+    if(!video.parentElement)compact.addEventListener('change',switchLayout);
+    setSource(tip.id);
     if(target===detail&&video.parentElement===home&&video.currentTime>0)video.currentTime=0;
     target.prepend(video);
-    if(!reduced.matches)void video.play().catch(()=>{/* Native controls remain available in details. */});
+    autoplay();
   };
 }

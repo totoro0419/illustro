@@ -1,4 +1,5 @@
 import {showTipEntry,tipPlayer,videoTips} from './homeVideos';
+import {COMPACT_EDITOR_QUERY} from './adaptive';
 import {drawShape,sizeRows} from './homeSizes';
 import {homeStart,newestOthers,recentStrip,standardSizes} from './homeStart';
 import {installLanguageSettings,uiLocale} from './language';
@@ -138,7 +139,8 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     if(cached?.revision===work.revisionId)return cached.url;
     void fetchVisiblePreview(work);return undefined;
   });
-  const playTip=tipPlayer(el('ihFeatureVisual'),root.querySelector<HTMLElement>('.ih-detail-copy')!);
+  const compact=matchMedia(COMPACT_EDITOR_QUERY);
+  const playTip=tipPlayer(el('ihFeatureVisual'),root.querySelector<HTMLElement>('.ih-detail-copy')!,compact);
   const refreshResume=()=>{
     if(screen!=='home')return;
     const last=lastWorkId?workIndex.get(lastWorkId):undefined;
@@ -272,6 +274,21 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el('ihFeatureVisual').setAttribute('data-art',card.art);
     playTip(screen,card);
   };
+  const showSteps=(card:typeof HOME_TRIVIA[number])=>{
+    const labels=card.art==='video'&&!compact.matches&&card.wideSteps?card.wideSteps:card.steps;
+    const steps=el<HTMLOListElement>('ihDetailSteps');
+    steps.replaceChildren(...labels.map(step=>{const li=document.createElement('li');li.textContent=step;return li;}));
+  };
+  const centerTip=()=>{
+    const list=el('ihTips'),active=list.querySelector<HTMLElement>('[aria-current=page]');
+    if(active)list.scrollLeft=active.offsetLeft-(list.clientWidth-active.offsetWidth)/2;
+  };
+  compact.addEventListener('change',()=>{
+    if(screen!=='feature')return;
+    const card=HOME_TRIVIA[featureIndex]!;
+    if(card.art==='video'&&card.wideSteps)showSteps(card);
+    centerTip();
+  });
   const showFeature=()=>{const card=HOME_TRIVIA[featureIndex]!;
     el('ihTips').replaceChildren(...HOME_TRIVIA.map((tip,i)=>{
       const b=document.createElement('button');b.textContent=tip.kicker;
@@ -279,7 +296,6 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       b.onclick=()=>{chooseTrivia(i);history.replaceState(history.state,'','#feature/'+tip.id);showFeature();};
       return b;
     }));
-    const active=el('ihTips').querySelector<HTMLElement>('[aria-current=page]');
     const video=card.art==='video';
     el('ihDetailTitle').textContent=card.title;
     el('ihDetailSummary').textContent=card.summary;
@@ -291,10 +307,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     el('ihGuideToggle').hidden=!video;
     el('ihGuideHeading').hidden=video;
     el('ihDetailDescription').textContent=card.details;
-    const steps=el<HTMLOListElement>('ihDetailSteps');
-    steps.replaceChildren(...card.steps.map(step=>{const li=document.createElement('li');li.textContent=step;return li;}));
+    showSteps(card);
     navigate('feature');
-    if(active)el('ihTips').scrollLeft=active.offsetLeft-(el('ihTips').clientWidth-active.offsetWidth)/2;
+    centerTip();
   };
   const run=async(action:()=>Promise<unknown>,button?:HTMLButtonElement)=>{if(button){button.disabled=true;button.setAttribute('aria-busy','true');}try{await action();}catch(error){notify(error instanceof Error?error.message:String(error));}finally{if(button){button.disabled=false;button.removeAttribute('aria-busy');}}};
   const updateBatch=()=>{

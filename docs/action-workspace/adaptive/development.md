@@ -34,6 +34,7 @@
 | レイヤー属性・合成 | layers/panel.ts の bindCommands、properties.ts の applyLayerBlend、groups.ts の editGroupStructure。main.ts の changeLayer が履歴と画面を更新 | layerSelection、layerStackRoundTrip、layerThumbnailList、ui/layerCommands |
 | 保存エラー・旧形式 | main.ts の queueLatestCommit / prepareWorkSwitch / saveWork、persistence/coordinator.ts、persistence.worker.ts、portable.ts。比較は ui/workComparison.ts | persistence、再読込、旧形式、容量不足時の未保存表示 |
 | ホーム・復元画像 | persistence/workGallery.ts が一覧・サムネイル、projectionSchedule.ts が復元の高速化用画像、canvasViews.ts が表示位置。ui/homeShell.ts の refreshResume が再開・復元候補を更新。ui/homeStart.ts で「制作を始める」の下に置き、Tips は常に別枠で表示 | workGallery、canvasViews、projectionSchedule、gallery.mjs で Tips 切替後の作品再開 |
+| Tips の動画と表紙 | ui/adaptive.ts の COMPACT_EDITOR_QUERY を描画画面と ui/homeShell.ts で共有。ui/homeVideos.ts が public/tips/ の縦版と -wide 付きの横版を選ぶ。制作元は content/tips-pilot-20261222 の tips/pilot/ | ホームと使い方で幅 679・680、高さ 500・501 の切り替え、停止の維持、絵からレイヤーを選ぶ手順、作品再開 |
 | パネルと色 | ui/adaptive.ts、actionBar.ts と同名 CSS、color/model.ts の ForegroundColor。操作の開始・離脱は main.ts の selectCanvasTool / leaveCanvasTool | 画面比較とブラウザのボタン操作 |
 | 効果の仮表示 | effects/rasterPanel.ts の invalidate / compute / effectRenderer。対象の取得は main.ts の installRasterEffects、設定順は effects/rasterSettings.ts | rasterFilters、imageEffectResources、同じ効果を再度表示・破棄 |
 | この一筆 | ui/strokePanel.ts が表示と取消、interaction/strokeEdit.ts が previewStroke / editStudioStroke と再描画対象の判定。線の計算は interaction/lastResult.ts | strokeSelection、320角で連続変更→反映→Undo |

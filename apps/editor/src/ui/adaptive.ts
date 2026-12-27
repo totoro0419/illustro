@@ -2,8 +2,9 @@ import {icon} from './icons';
 import type {ShellControl} from './shellBehavior';
 
 const get=(id:string)=>document.getElementById(id)!;
+export const COMPACT_EDITOR_QUERY='(max-width: 679px), (max-height: 500px)';
 export function installAdaptive(shell:ShellControl){
- const phone=matchMedia('(max-width: 679px), (max-height: 500px)');
+ const phone=matchMedia(COMPACT_EDITOR_QUERY);
  const rail=document.querySelector<HTMLElement>('.rail')!;
  const dock=get('rightDock'), app=get('app');
  const shortcuts=dock.querySelector<HTMLElement>('.workspace-tab-scroll')!;
