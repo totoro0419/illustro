@@ -41,7 +41,9 @@ self.addEventListener('install',event=>{
       for(let url;(url=pending.pop());){
         const hashed=/^(?:assets\/[^/]+-[\w-]{8,}\.[^/]+|brushes-[0-9a-f]{12}\.webp)$/.test(url.slice(scopeUrl.length));
         const cached=hashed&&prior?await prior.match(url):null;
-        const asset=cached?.ok?cached:await fetch(url,{cache:'reload'});
+        // A new client may have already downloaded these exact hashed
+        // chunks. Installation still verifies and stores every manifest URL.
+        const asset=cached?.ok?cached:await fetch(url,{cache:hashed?'force-cache':'reload',priority:'low'});
         if(!asset.ok)throw new Error('M05 offline asset fetch failed: '+url);
         await cache.put(url,asset);
       }
@@ -55,6 +57,10 @@ self.addEventListener('activate',event=>{
   event.waitUntil((async()=>{
     const keys=await caches.keys();
     await Promise.all(keys.filter(key=>key.startsWith(CACHE_PREFIX)&&key!==CACHE_NAME).map(key=>caches.delete(key)));
+    if(self.registration.navigationPreload){
+      // Fetch in parallel with service-worker startup on supporting browsers.
+      await self.registration.navigationPreload.enable().catch(()=>{});
+    }
     await self.clients.claim();
   })());
 });
@@ -63,13 +69,15 @@ self.addEventListener('fetch',event=>{
   const request=event.request;if(request.method!=='GET'||request.headers.has('range'))return;
   const url=new URL(request.url);if(url.origin!==self.location.origin||!url.href.startsWith(scopeUrl))return;
   if(request.mode==='navigate'){
+    // The active cache already contains both shell URLs from install.
+    // Keep them paired with that build's assets until a new install succeeds.
+    // A successful online navigation needn't write the same HTML twice.
     event.respondWith((async()=>{
-      const cache=await caches.open(CACHE_NAME);
       try{
-        const fresh=await fetch(request);
-        if(fresh.ok){await cache.put(scopeUrl,fresh.clone());await cache.put(indexUrl,fresh.clone());}
-        return fresh;
+        const preload=await event.preloadResponse;
+        return preload??await fetch(request);
       }catch{
+        const cache=await caches.open(CACHE_NAME);
         return (await cache.match(scopeUrl))??(await cache.match(indexUrl))??Response.error();
       }
     })());return;
