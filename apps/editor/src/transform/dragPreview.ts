@@ -86,7 +86,7 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array|undefined,p
     if(small){small.canvas.oncontextlost=null;small.canvas.width=small.canvas.height=1;small=undefined;}
   }
   function cancel(){generation++;pose=undefined;warp?.cancel();}
-  function deform(t:Transform,valid:()=>boolean,refresh:boolean){
+  function deform(t:Transform,valid:()=>boolean,refresh:boolean,prime:boolean){
     if(large||unavailable||layers.followers.length>followerUnits.length)return false;
     if(t.mode==='liquify'&&!selection&&!underlay&&!compositing&&drawing.softwareRaster){
       const scale=(drawing.viewState?.zoom??1)*(devicePixelRatio||1);
@@ -94,24 +94,41 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array|undefined,p
       // viewport path if the software plane would undersample the view.
       if(scale<=1&&Math.ceil(width*scale)*Math.ceil(height*scale)<=512*1024)return false;
     }
-    for(const piece of tiles)if(!piece.canvas)put(piece);
-    const piece=tiles.find(p=>!p.fixed);
-    if(!piece?.canvas)return false;
-    // Fixed paint needs the same clip and opacity as the moving paint.
-    // For an ordinary layer the static canvas can remain on the compositor.
-    const fixed=compositing||feathered?backdrop.querySelector('canvas')??undefined:undefined;
-    warp??=motionMesh(piece.canvas,piece.x,piece.y,width,height,drawing,layers,fixed,
-      fixed&&!underlay?selection?.alpha:undefined,t);
+    if(!warp){
+      const piece=tiles.find(p=>!p.fixed);
+      if(!piece)return false;
+      // A cut-out needs both canvases to discover feathered mask pixels.
+      // A single plane need not be materialised again on a mode change.
+      if(selection||underlay||compositing)for(const p of tiles)if(!p.canvas)put(p);
+      const input=piece.canvas&&(!small||compositing||selection||underlay)?piece.canvas:{
+        width:piece.w,height:piece.h,
+        plane(half:boolean){
+          if(half&&!declined&&(!small||small.step===2)){
+            try{
+              const mip=reduced(piece,2);
+              if(mip)return mip.canvas;
+            }catch{/* Snapshot the full source when 2D reduction fails. */}
+          }
+          if(!piece.canvas)put(piece);
+          return piece.canvas!;
+        }
+      };
+      // Fixed paint needs the same clip and opacity as the moving paint.
+      // For an ordinary layer the static canvas can remain on the compositor.
+      const fixed=compositing||feathered?backdrop.querySelector('canvas')??undefined:undefined;
+      warp=motionMesh(input,piece.x,piece.y,width,height,drawing,layers,fixed,
+        fixed&&!underlay?selection?.alpha:undefined,t);
+    }
     if(!warp){unavailable=true;return false;}
     const ticket=++generation;
-    const result=warp.move(t,protection(),()=>ticket===generation&&valid(),refresh);
+    const result=warp.move(t,protection(),()=>ticket===generation&&valid(),refresh,prime);
     if(!result)return false;
     return result.then(ok=>{
       if(!ok||!warp||ticket!==generation)return false;
       if(warp.canvas.parentNode!==frame)frame.append(warp.canvas);
       if(layers.followers.length&&!frame.hasAttribute('data-with-clip'))frame.dataset.withClip='';
       plane.style.display='none';
-      if(fixed)backdrop.style.display='none';
+      if(compositing||feathered)backdrop.style.display='none';
       pose=t;
       return true;
     });
@@ -171,10 +188,10 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array|undefined,p
       'matrix('+[s*a,s*b,s*c,s*d,e+a*x+c*y,f+b*x+d*y].join(',')+')';
     return true;
   }
-  function move(t:Transform,preparing=false,valid=source.valid,refresh=false){
-    if(t.mode==='mesh-grid'||t.mode==='cage'||t.mode==='free'||t.mode==='liquify')return deform(t,valid,refresh);
+  function move(t:Transform,preparing=false,valid=source.valid,refresh=false,prime=false){
+    if(t.mode==='mesh-grid'||t.mode==='cage'||t.mode==='free'||t.mode==='liquify')return deform(t,valid,refresh,prime);
     if(compositing){
-      const pending=deform(t,valid,refresh);
+      const pending=deform(t,valid,refresh,prime);
       // Preparing starts a single upload. An unavailable GL context must
       // never leave a recurring idle animation loop.
       return preparing||pending;

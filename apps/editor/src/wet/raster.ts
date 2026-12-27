@@ -16,6 +16,11 @@ type Page={
   blur:{words:Uint32Array;stride:number;cells:Uint8Array}|undefined;
 };
 
+// LivePaint resolves neighbours in whole, origin-aligned pages. Its last
+// page may be shorter than the grid, or its read may still be pending.
+type PreviewGrid={span:number;bounds:Area};
+type BlurSource=Pick<Page,'area'|'source'|'out'|'left'|'right'|'top'|'bottom'|'saved'|'blur'>;
+
 const littleEndian=new Uint8Array(Uint32Array.of(1).buffer)[0]===1;
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 // Clamp the half-open end bins explicitly. The lower guard also handles
@@ -176,20 +181,20 @@ export class WetRaster {
     return {area,pixels:this.clear.length===length?this.clear:this.clear.subarray(0,length)};
   }
   constructor(private readonly settings:WetSettings,private readonly lock:boolean,
-    private readonly bounds:Area,private readonly span:number){
+    private readonly bounds:Area,private readonly span:number,private readonly grid?:PreviewGrid){
     this.columns=Math.ceil(bounds.width/span);
     const {color}=settings;
     this.pigment=new Float64Array([color[0]??0,color[1]??0,color[2]??0]);
     this.load=new WetLoad(settings);
-    this.diffusion=new WetDiffusion(this.donor,bounds);
+    this.diffusion=new WetDiffusion(this.donor,bounds,grid?.span);
   }
 
   // The live block owns its scratch output. Never write to the source or
   // feed the contour pass back into pigment calculations.
   static preview(settings:WetSettings,lock:boolean,area:Area,out:Uint8ClampedArray,
     source:Uint8ClampedArray,selection:Uint8Array|null,separate:boolean,
-    neighbour?:(x:number,y:number,current:boolean)=>Patch|undefined){
-    const r=new WetRaster(settings,lock,area,Math.max(area.width,area.height));
+    neighbour?:(x:number,y:number,current:boolean)=>Patch|undefined,grid?:PreviewGrid){
+    const r=new WetRaster(settings,lock,area,Math.max(area.width,area.height),grid);
     // Record the first cross-block read, including a missing donor. Once
     // dependent, subsequent reads can use the original callback directly.
     let local=true;
@@ -283,8 +288,8 @@ export class WetRaster {
   // Ink elsewhere on the same page need not trigger diffusion. With
   // zero alpha in this entire halo, all four premultiplied channels are
   // zero. A blur can erase earlier paint and must keep its own rules.
-  private hasPigment(page:Page,x0:number,y0:number,x1:number,y1:number){
-    const {area,source}=page;
+  private hasPigment(page:Patch,x0:number,y0:number,x1:number,y1:number){
+    const {area,pixels:source}=page;
     if(x0<=area.x&&y0<=area.y&&x1>=area.x+area.width&&y1>=area.y+area.height)return true;
     const left=Math.max(0,x0-area.x),right=Math.min(area.width,x1-area.x);
     const top=Math.max(0,y0-area.y),bottom=Math.min(area.height,y1-area.y);
@@ -308,7 +313,7 @@ export class WetRaster {
   // immutable donor, remember which 16×16 cells started with matching,
   // uniform destination pixels (0 unknown, 1 uniform, 2 mixed). A mixed
   // cell conservatively expands the work rectangle by the full halo.
-  private blurCells(page:Page){
+  private blurCells(page:BlurSource){
     if(page.blur)return page.blur;
     const {source,area}=page,stride=Math.ceil(area.width/16);
     const words=new Uint32Array(source.buffer,source.byteOffset,source.length/4);
@@ -316,8 +321,8 @@ export class WetRaster {
   }
 
   private readonly blurBox={left:0,right:0,top:0,bottom:0};
-  private clipBlur(x0:number,y0:number,x1:number,y1:number,sx:number,sy:number,ex:number,ey:number,r:number){
-    const {bounds:b,pages,columns}=this;
+  private clipBlur(x0:number,y0:number,x1:number,y1:number,sx:number,sy:number,ex:number,ey:number,r:number,
+    pages:ReadonlyMap<number,BlurSource>=this.pages,b=this.bounds,columns=this.columns){
     x0=Math.max(x0,b.x);x1=Math.min(x1,b.x+b.width);
     y0=Math.max(y0,b.y);y1=Math.min(y1,b.y+b.height);
     const start=pages.get(sy*columns+sx)!,end=pages.get(ey*columns+ex)!;
@@ -370,6 +375,33 @@ export class WetRaster {
     const box=this.blurBox;
     box.left=left;box.right=right;box.top=top;box.bottom=bottom;
     return box;
+  }
+
+  // Donors outside the current page can arrive between frames. Scope
+  // each lookup to one synchronous dab and never reuse a cross-page
+  // filtered result. Only a fully resident halo has constant interior mass.
+  private halo?:Map<number,BlurSource>;
+  private previewHalo(grid:PreviewGrid,x0:number,y0:number,x1:number,y1:number,r:number,isBlur:boolean){
+    const {span,bounds}=grid;
+    const sx=Math.max(0,Math.floor(x0/span)),sy=Math.max(0,Math.floor(y0/span));
+    const ex=Math.floor((Math.min(bounds.width,x1)-1)/span),ey=Math.floor((Math.min(bounds.height,y1)-1)/span);
+    const columns=Math.ceil(bounds.width/span);
+    const halo=isBlur&&littleEndian?(this.halo??=new Map<number,BlurSource>()):null;
+    const local=this.pages.get(0)!;
+    let complete=true;
+    let diffuse=isBlur;
+    for(let y=sy;y<=ey;y++)for(let x=sx;x<=ex;x++){
+      const src=this.donor(x*span,y*span);
+      if(!src)complete=false;
+      else if(halo){
+        const page=src===local.read?local:{area:src.area,source:src.pixels,out:src.pixels,
+          left:0,top:0,right:0,bottom:0,saved:undefined,blur:undefined};
+        halo.set(y*columns+x,page);
+      }else if(!diffuse)diffuse=this.hasPigment(src,x0,y0,x1,y1);
+    }
+    const box=halo&&complete?this.clipBlur(x0,y0,x1,y1,sx,sy,ex,ey,r,halo,bounds,columns):undefined;
+    halo?.clear();
+    return {box,diffuse,complete};
   }
 
   // One reusable set of coefficients per raster. A pressure or speed
@@ -555,7 +587,7 @@ export class WetRaster {
     let top=Math.max(b.y,Math.floor(cy-extent)),bottom=Math.min(b.y+b.height,Math.ceil(cy+extent));
     const ir=1/r,iu=1/Math.max(.8,r*(1-flat*.78)),dragX=-Math.sign(dx)*Math.round(Math.abs(dx)*(.6+retention)),dragY=-Math.sign(dy)*Math.round(Math.abs(dy)*(.6+retention));
     if(left>=right||top>=bottom){load.advance(take);return;}
-    let diffuse=sampleStep>0,cache:Area|undefined;
+    let diffuse=sampleStep>0,cache:Area|undefined,clip:Area|undefined;
     if(diffuse){
       const x0=left-sampleStep,y0=top-sampleStep,x1=right+sampleStep,y1=bottom+sampleStep;
       const inside=x0>=b.x&&x1<=b.x+b.width&&y0>=b.y&&y1<=b.y+b.height;
@@ -588,8 +620,18 @@ export class WetRaster {
               page.empty=true;
               for(let i=3;i<page.source.length;i+=4)if(page.source[i]){page.empty=false;break;}
             }
-            if(!page.empty&&(isBlur||this.hasPigment(page,x0,y0,x1,y1))){diffuse=true;break;}
+            if(!page.empty&&(isBlur||this.hasPigment(page.read,x0,y0,x1,y1))){diffuse=true;break;}
           }
+        }
+        clip=b;
+      }else if(this.grid&&r>=8){
+        const live=this.previewHalo(this.grid,x0,y0,x1,y1,sampleStep,isBlur);
+        if(live.complete)clip=this.grid.bounds;
+        diffuse=live.diffuse;
+        if(live.box){
+          left=Math.max(left,live.box.left);right=Math.min(right,live.box.right);
+          top=Math.max(top,live.box.top);bottom=Math.min(bottom,live.box.bottom);
+          if(left>=right||top>=bottom)return;
         }
       }
     }
@@ -600,7 +642,7 @@ export class WetRaster {
       top=Math.max(top,Math.floor(cy-extentY));bottom=Math.min(bottom,Math.ceil(cy+extentY));
       if(left>=right||top>=bottom){load.advance(take);return;}
     }
-    if(diffuse)this.diffusion.begin(left,right,top,bottom,sampleStep,dx,dy,cache,cache?b:undefined,this.neighbour?16384:65536);
+    if(diffuse)this.diffusion.begin(left,right,top,bottom,sampleStep,dx,dy,cache,clip,this.neighbour?16384:65536);
     else if(isBlur)return;
     const c=this.contact;
     c.ir=ir;c.iu=iu;

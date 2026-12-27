@@ -92,12 +92,17 @@ function checkBoundary(points:readonly Point[]){
   }
 }
 
-function surfaceMap(patches:readonly {from:Triangle;to:Triangle}[]){
-  const vertices=patches.flatMap(item=>item.from),level=12;
+export function meshGrid(vertices:readonly Point[]){
+  const level=12;
   const left=Math.min(...vertices.map(p=>p.x)),right=Math.max(...vertices.map(p=>p.x));
   const top=Math.min(...vertices.map(p=>p.y)),bottom=Math.max(...vertices.map(p=>p.y));
   const cellX=(x:number)=>Math.min(level-1,Math.max(0,Math.floor((x-left)*level/(right-left))));
   const cellY=(y:number)=>Math.min(level-1,Math.max(0,Math.floor((y-top)*level/(bottom-top))));
+  return {left,right,top,bottom,level,cellX,cellY};
+}
+
+function surfaceMap(patches:readonly {from:Triangle;to:Triangle}[]){
+  const {left,right,top,bottom,level,cellX,cellY}=meshGrid(patches.flatMap(item=>item.from));
   // Keep candidates in topology order for exact shared-edge decisions.
   // Compute each triangle's two basis vectors once, never per output pixel.
   const entries=patches.map(({from:[a,b,c],to})=>({
@@ -183,7 +188,7 @@ export function meshMapping(bounds:TransformBounds,mesh:TransformMesh){
   const patches=triangles(bounds,mesh);
   const forward=surfaceMap(patches.map(({source,target})=>({from:source,to:target})));
   const inverse=surfaceMap(patches.map(({source,target})=>({from:target,to:source})));
-  return {forward,inverse};
+  return {forward,inverse:Object.assign(inverse,{patches})};
 }
 
 export function changeGrid(bounds:TransformBounds,mesh:Extract<TransformMesh,{kind:'grid'}>,columns:number,rows:number){

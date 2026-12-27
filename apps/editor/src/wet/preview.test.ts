@@ -1,4 +1,5 @@
 import {expect,it} from 'vitest';
+import {prepareBroad} from './broad';
 import {wetPresets} from './presets';
 import {WetRaster} from './raster';
 import {WetPath} from './dynamics';
@@ -66,4 +67,35 @@ it('reuses the display contour without baking it into the next contact or repain
   expect(count).toBeGreaterThan(40);
   const final=exact.patches()[0]!.pixels;
   expect(ink.pixels().every((v,i)=>v===final[i])).toBe(true);
+});
+
+it('rechecks a missing neighbour at the next contact and clips a partial last page',async()=>{
+  await prepareBroad();
+  const grid={span:256,bounds:{x:0,y:0,width:3000,height:3000}};
+  const area={x:2816,y:256,width:184,height:256};
+  const src=new Uint8ClampedArray(area.width*area.height*4).fill(196);
+  const above={area:{...area,y:0},pixels:new Uint8ClampedArray(src.length).fill(42)};
+  for(const id of [1,24,25]){
+    const settings={...wetPresets[id-1]!.settings,size:128,color:[240,92,54]};
+    let ready=false,reads=0;
+    const neighbour=(x:number,y:number)=>{
+      reads++;
+      return ready&&x>=area.x&&x<3000&&y<256?above:undefined;
+    };
+    const plain=WetRaster.preview(settings,false,area,src.slice(),src,null,false,neighbour);
+    const live=WetRaster.preview(settings,false,area,src.slice(),src,null,false,neighbour,grid);
+    for(const pressure of [1,1,.12,.9]){
+      const dab=[...new WetPath(settings).batches([{x:2980,y:260,pressure}],true)][0]!.dabs[0]!;
+      reads=0;plain.stamp(dab);
+      const unrestricted=reads;
+      reads=0;live.stamp(dab);
+      if(!ready)expect(reads).toBeLessThan(unrestricted);
+      expect(live.damage()).toEqual(plain.damage());
+      const expected=plain.pixels();
+      expect(live.pixels().findIndex((v,i)=>v!==expected[i])).toBe(-1);
+      ready=true;
+    }
+    expect(live.local()).toBe(false);
+    expect(live.pixels().some((v,i)=>v!==src[i])).toBe(true);
+  }
 });

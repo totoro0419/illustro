@@ -75,6 +75,9 @@ type CanvasEditGesture=Readonly<{
   update?:(points:readonly MaskStrokePoint[])=>void;
   pointEdit?:Readonly<{accent?:'corners'|'edges';links?:readonly MaskPoint[];points:readonly MaskPoint[];edges?:readonly (readonly [number,number])[];fixed?:readonly boolean[];closed?:boolean;drawOutside?:boolean;
     highlighted?:boolean;
+    /** Track a handle relative to the grab, using the same snapped point for guide and picture. */
+    anchor?:boolean;
+    project?:(point:Point)=>Point;
     /** A mesh can enqueue the latest control point without first computing its outline. */
     immediatePreview?:boolean;
     touch?:ReturnType<typeof import("./transform/directTouch").directTouch>;
@@ -188,6 +191,7 @@ export class BrushSurface{
   get hasCanvasEditPreview(){return this.movingFrame!==null||this.artworkPreview!==null||this.fillGesturePreview!==null;}
   private editPointer:number|null=null;
   private editPointIndex:number|null=null;
+  private grabOffset:Point|undefined;
   private editPointerType='';
   get editingWithFinger(){return this.editPointerType==='touch';}
   private editPoints:MaskStrokePoint[]=[];
@@ -1185,7 +1189,7 @@ export class BrushSurface{
     const interrupted=this.editPointer!==null;
     if(this.editOutlineFrame){cancelAnimationFrame(this.editOutlineFrame);this.editOutlineFrame=0;}
     this.editPointer=null;
-    this.editPointIndex=null;
+    this.editPointIndex=null;this.grabOffset=undefined;
     this.editPointerType='';
     this.editPoints=[];
     this.editSamples=[];
@@ -1222,7 +1226,18 @@ export class BrushSurface{
     // Handles depend on the press and the current endpoint only. Paths and
     // brushes retain the complete sample stream, including pressure changes.
     if(this.editGesture?.pointEdit){
-      this.editPoints[this.editPoints.length?1:0]={x,y,pressure,t:event.timeStamp};
+      const edit=this.editGesture.pointEdit,index=this.editPointIndex;
+      let p:Point={x,y};
+      if(index!==null&&index>=0&&edit.anchor){
+        if(!this.grabOffset){
+          p=edit.points[index]!;
+          this.grabOffset={x:p.x-x,y:p.y-y};
+        }else{
+          p={x:x+this.grabOffset.x,y:y+this.grabOffset.y};
+          if(event.type!=='pointerup'&&edit.project)p=edit.project(p);
+        }
+      }
+      this.editPoints[this.editPoints.length?1:0]={x:p.x,y:p.y,pressure,t:event.timeStamp};
       return;
     }
     const last=this.editPoints.at(-1);
@@ -1405,7 +1420,9 @@ export class BrushSurface{
     this.clearCanvasEditGestureStroke(false);
     if(gesture?.pointEdit){
       const finalPoint=points.at(-1);
-      if(index===-1&&finalPoint&&points[0]&&gesture.pointEdit.segment)gesture.pointEdit.segment(points[0],finalPoint,true);
+      if(gesture.pointEdit.anchor&&index!==null&&index>=0&&finalPoint&&points[0]&&
+        Math.abs(finalPoint.x-points[0].x)<1e-7&&Math.abs(finalPoint.y-points[0].y)<1e-7)gesture.cancel?.();
+      else if(index===-1&&finalPoint&&points[0]&&gesture.pointEdit.segment)gesture.pointEdit.segment(points[0],finalPoint,true);
       else if(index===-1&&finalPoint&&points[0])gesture.pointEdit.translate?.(finalPoint.x-points[0].x,finalPoint.y-points[0].y,true);
       else if(index!==null&&finalPoint)gesture.pointEdit.commit(index,{x:finalPoint.x,y:finalPoint.y});
       if(this.editGesture?.pointEdit)this.updateEditStrokeOutline();
@@ -1671,7 +1688,7 @@ export class BrushSurface{
     }
     if(this.editGesture?.pointEdit){
       if(e.button!==0||!poseOnly&&(this.busy||this.inputBarrier)||this.editPointer!==null)return;
-      const location=this.pointerLocation(e),v=this.view;
+      const rect=this.layoutRect(),location=this.pointerLocation(e,rect),v=this.view;
       let index=-1,distance=22;
       this.editGesture.pointEdit.points.forEach((point,i)=>{
         if(this.editGesture?.pointEdit?.fixed?.[i])return;
@@ -1680,7 +1697,7 @@ export class BrushSurface{
       });
       if(index>=0||this.editGesture.pointEdit.translate||this.editGesture.pointEdit.segment){
         e.preventDefault();this.editPointIndex=index;this.editPointer=e.pointerId;
-        this.editPointerType=e.pointerType;this.appendEditPoint(e);
+        this.editPointerType=e.pointerType;this.appendEditPoint(e,rect);
         if(!this.replayingHandle)this.inputViewport.setPointerCapture(e.pointerId);
         this.updateEditStrokeOutline();return;
       }
@@ -1974,8 +1991,8 @@ export class BrushSurface{
     }
     const touch=this.editGesture?.pointEdit?.touch;
     if(touch?.has(e.pointerId)){
-      this.touchOutline=touch.flush()??this.touchOutline;
-      touch.end(e.pointerId,false);
+      // Some devices report the last displacement only at release.
+      this.touchOutline=touch.end(e.pointerId,false,this.screenToDocument(this.pointerLocation(e)))??this.touchOutline;
       if(!touch.active()){this.touchOutline=undefined;this.updateEditStrokeOutline();}
       return;
     }

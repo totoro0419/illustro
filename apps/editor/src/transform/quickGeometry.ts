@@ -35,3 +35,17 @@ export function trapezoidCorners(q:TransformQuad,index:number,p:Point):Transform
   next[index]=amount===1?{x:p.x,y:p.y}:{x:start.x+(p.x-start.x)*amount,y:start.y+(p.y-start.y)*amount};
   return next;
 }
+
+// Skew translates a complete edge. Use the very same corners for the
+// handles, in-flight projection and release, including the wraparound edge.
+export function dragCorner(quad:TransformQuad,index:number,p:Point,skew:boolean):TransformQuad{
+  const previous=quad[index]!;
+  if(p.x===previous.x&&p.y===previous.y)return quad;
+  const corners:[Point,Point,Point,Point]=[...quad];
+  corners[index]=p;
+  if(skew){
+    const next=(index+1)%4,adjacent=quad[next]!;
+    corners[next]={x:adjacent.x+p.x-previous.x,y:adjacent.y+p.y-previous.y};
+  }
+  return corners;
+}

@@ -53,13 +53,18 @@ function visibleArea(drawing:BrushSurface,width:number,height:number){
   return {left,top,w,d,rw:Math.max(1,Math.ceil(w*scale)),rh:Math.max(1,Math.ceil(d*scale))};
 }
 
-export function motionMesh(source:HTMLCanvasElement,x:number,y:number,width:number,height:number,
+// A geometry switch can borrow the exact half-sized canvas already used
+// for affine motion. Ask for the original only if the camera or a local
+// stretch actually needs level zero.
+type MotionSource=HTMLCanvasElement|{width:number;height:number;plane:(half:boolean)=>HTMLCanvasElement};
+
+export function motionMesh(source:MotionSource,x:number,y:number,width:number,height:number,
   drawing:BrushSurface,layers:MotionLayers,fixed?:HTMLCanvasElement,cut?:Uint8Array,first?:Transform){
   if(typeof OffscreenCanvas==='undefined'||typeof createImageBitmap==='undefined')return;
   // Bound the total mipmapped source set, including cut-out backgrounds
   // and clipping, before taking any snapshots. Larger sets use the worker.
   const mode=first?.mode;
-  const area=(c?:HTMLCanvasElement)=>c?c.width*c.height:0;
+  const area=(c?:MotionSource)=>c?c.width*c.height:0;
   if(layers.followers.length>followerUnits.length)return;
   const texels=area(source)+area(fixed)+area(layers.clip)+layers.followers.reduce((n,c)=>n+area(c),0)+
     ((layers.mask?width*height:0)+(cut?.length??0))/4;
@@ -154,8 +159,13 @@ export function motionMesh(source:HTMLCanvasElement,x:number,y:number,width:numb
     let sent=false;
     const snapshots:ImageBitmap[]=[];
     try{
-      const copy=async(input:HTMLCanvasElement)=>{
-        const image=await createImageBitmap(input,useMip&&input===source?
+      const copy=async(sheet:MotionSource)=>{
+        const half=useMip&&sheet===source;
+        const input='plane' in sheet?sheet.plane(half):sheet;
+        const native=input.width===sheet.width&&input.height===sheet.height;
+        if(!native&&!(half&&input.width*2===sheet.width&&input.height*2===sheet.height))
+          throw Error('Motion source extent changed');
+        const image=await createImageBitmap(input,half&&native?
           {premultiplyAlpha:'premultiply',resizeWidth:source.width/2,resizeHeight:source.height/2,resizeQuality:'low'}:
           {premultiplyAlpha:'premultiply'});
         if(closed){image.close();throw Error('Closed');}
@@ -178,17 +188,21 @@ export function motionMesh(source:HTMLCanvasElement,x:number,y:number,width:numb
       blocked=!!pending;
       latest?.resolve(false);latest=undefined;
     },
-    move(pose:Transform,protection:boolean,valid:()=>boolean,refresh=false){
+    move(pose:Transform,protection:boolean,valid:()=>boolean,refresh=false,prime=false){
       const trim=!fixed&&(pose.mode==='mesh-grid'||pose.mode==='cage');
       const flat=!fixed&&pose.mode==='affine';
-      if(closed||!ready&&(!refresh||useMip)&&(opened||!trim&&!flat))return;
+      // A new mode can send its real initial geometry as soon as the
+      // texture is ready, before a pen has to wait for the first draw.
+      // Interactive moves still use the raster worker during setup.
+      const initial=prime&&!opened&&pose===first;
+      if(closed||!ready&&!initial&&(!refresh||useMip)&&(opened||!trim&&!flat))return;
       const area=visibleArea(drawing,width,height);
       if(!area)return;
       // The snapshot is asynchronous. Remember the first camera while it
       // is being made so the worker can allocate the right buffer at open.
       const view=trim?motionWindow(area,pose,meshView):area;
       meshView=trim||flat?view:undefined;
-      if(!ready&&(!refresh||useMip))return;
+      if(!ready&&!initial&&(!refresh||useMip))return;
       if(useMip&&!minifiedMesh(area,pose)){
         // One-way promotion for zoom, mode change, sharp interpolation or
         // a stretched triangle. Use the full source worker in the interim.

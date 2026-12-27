@@ -41,7 +41,7 @@ class BroadBrush{
     this.present=new Uint8Array(buffer,abi.present.value,512*256);
     this.row=new Float64Array(buffer,abi.row.value,512*4);
   }
-  begin(left:number,right:number,top:number,bottom:number,r:number,clip:Area|undefined,bounds:Area,read:Lookup){
+  begin(left:number,right:number,top:number,bottom:number,r:number,clip:Area|undefined,grid:number,read:Lookup){
     left-=r;right+=r;top-=r;bottom+=r;
     // The vertical filter consumes two pixels at once. A final padding
     // column contributes only to the unused result after the right edge.
@@ -53,11 +53,11 @@ class BroadBrush{
     this.validTop=clip?Math.max(top,clip.y):Math.max(0,top);
     this.validBottom=clip?Math.min(bottom,clip.y+clip.height):bottom;
     this.clipped=Number(!clip||left<clip.x||top<clip.y||right>clip.x+clip.width||bottom>clip.y+clip.height);
-    for(let i=0;i<=2*r;i++)this.copy(i,top+i,bounds,read);
+    for(let i=0;i<=2*r;i++)this.copy(i,top+i,grid,read);
     this.abi.prepare(width,r,this.clipped);
     return true;
   }
-  private copy(i:number,y:number,b:Area,read:Lookup){
+  private copy(i:number,y:number,grid:number,read:Lookup){
     const {source,present,width,first,validEnd:end,clipped}=this,offset=(i&255)*width;
     // Transparent pixels still have weight. Missing neighbours have none.
     if(clipped){
@@ -67,14 +67,10 @@ class BroadBrush{
     for(let x=this.validStart;x<end;){
       const src=read(x,y);
       if(!src){
-        // A preview block may not own the adjacent block yet. Each halo
-        // spans at most one neighbour of the standard 256 px live page.
-        if(b.width===256){
-          if(x<b.x){x=b.x;continue;}
-          if(x<b.x+b.width){x=b.x+b.width;continue;}
-          break;
-        }
-        x++;continue;
+        // An unavailable live page has no samples until the next dab.
+        // Other callers may supply sparse, per-pixel lookups.
+        x=grid?(Math.floor(x/grid)+1)*grid:x+1;
+        continue;
       }
       const {area,pixels}=src,right=Math.min(end,area.x+area.width);
       const from=(y-area.y)*area.width+x-area.x,to=offset+x-first;
@@ -83,9 +79,9 @@ class BroadBrush{
       x=right;
     }
   }
-  line(y:number,top:number,bounds:Area,read:Lookup){
+  line(y:number,top:number,grid:number,read:Lookup){
     const {width,radius,clipped}=this;
-    if(y>top)this.copy(y-top+2*radius,y+radius,bounds,read);
+    if(y>top)this.copy(y-top+2*radius,y+radius,grid,read);
     this.abi.blur(y-top,width,radius,clipped);
     return this.row;
   }

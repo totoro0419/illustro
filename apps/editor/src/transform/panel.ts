@@ -5,7 +5,7 @@ import type {AffineDetails} from './affineDetails';
 import type {TransformStage} from './previewStage';
 import {dragPreview} from './dragPreview';
 import {warmMotion} from './motionMesh';
-import {stretchEdge,trapezoidCorners} from './quickGeometry';
+import {stretchEdge,trapezoidCorners,dragCorner} from './quickGeometry';
 import {directTouch} from './directTouch';
 import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
@@ -252,27 +252,25 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
 
   function moveCorner(index:number,point:TransformPoint){
     if(!settings.quadrilateral||!cornerMode(settings.mode))return;
-    const corners=[...settings.quadrilateral.corners] as [TransformPoint,TransformPoint,TransformPoint,TransformPoint];
-    const previous=corners[index]!;
-    corners[index]=point;
-    if(settings.mode==='skew'){
-      const next=(index+1)%4,adjacent=corners[next]!;
-      corners[next]={x:adjacent.x+point.x-previous.x,y:adjacent.y+point.y-previous.y};
-    }
-    setCorners(corners);
+    setCorners(dragCorner(settings.quadrilateral.corners,index,point,settings.mode==='skew'));
   }
   function setCorners(corners:TransformQuad){
     if(settings.quadrilateral)change({...settings,quadrilateral:{...settings.quadrilateral,corners}});
   }
   const usesHandles=(mode:Transform['mode'])=>mode==='affine'||cornerMode(mode)||meshMode(mode);
   let rotationSide=-1;
-  function affineHandles(t:Transform,bounds:TransformBounds,preferred=rotationSide){
+  function affineCorners(t:Transform,bounds:TransformBounds){
     const rad=t.angle*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
     const corners=rectCorners(bounds).map(p=>{
       const x=p.x-t.cx,y=p.y-t.cy,u=t.sx*x+t.shear*y,v=t.sy*y;
       return {x:t.cx+t.dx+u*cos-v*sin,y:t.cy+t.dy+u*sin+v*cos};
     }) as [TransformPoint,TransformPoint,TransformPoint,TransformPoint];
-    const zoom=source?.drawing.viewState?.zoom??1;
+    return {corners,cos,sin};
+  }
+  function affineHandles(t:Transform,bounds:TransformBounds,preferred=rotationSide){
+    const {corners,cos,sin}=affineCorners(t,bounds);
+    const drawing=source?.drawing,view=drawing?.viewState;
+    const zoom=view?.zoom??1;
     const gapX=Math.max(0,44/zoom-Math.abs(bounds.width*t.sx))/2;
     const gapY=Math.max(0,44/zoom-Math.abs(bounds.height*t.sy))/2;
     const padded=corners.map((p,i)=>{
@@ -282,23 +280,23 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
     const radius=Math.abs(bounds.height*t.sy)*.5+gapY+38/zoom;
     const side=Math.abs(bounds.width*t.sx)*.5+gapX+38/zoom;
     const center={x:t.cx+t.dx,y:t.cy+t.dy};
-    const drawing=source?.drawing;
     const candidates=[[0,-radius],[0,radius],[side,0],[-side,0]].map(([u,v])=>({
       x:center.x+u!*cos-v!*sin,y:center.y+u!*sin+v!*cos
     }));
     let rotation=candidates[0]!,best=-Infinity;
-    if(drawing){
-      const r=drawing.viewportRect;
+    // The camera already owns the current CSS extent. Reading the
+    // viewport rect here can force layout after every snap/status write.
+    if(drawing&&view){
       for(const point of candidates){
         const q=drawing.documentToScreen(point);
-        const margin=Math.min(q.x,q.y,r.width-q.x,r.height-q.y);
+        const margin=Math.min(q.x,q.y,view.cssWidth-q.x,view.cssHeight-q.y);
         if(margin>best){best=margin;rotation=point;}
         if(margin>14&&point===candidates[preferred]){rotation=point;break;}
       }
     }
-    if(drawing&&best<14){
-      const q=drawing.documentToScreen(rotation),r=drawing.viewportRect;
-      rotation=drawing.screenToDocument({x:Math.min(r.width-14,Math.max(14,q.x)),y:Math.min(r.height-14,Math.max(14,q.y))});
+    if(drawing&&view&&best<14){
+      const q=drawing.documentToScreen(rotation);
+      rotation=drawing.screenToDocument({x:Math.min(view.cssWidth-14,Math.max(14,q.x)),y:Math.min(view.cssHeight-14,Math.max(14,q.y))});
     }
     const points=[...padded,rotation];
     if(!keepRatio.checked){
@@ -407,7 +405,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
   function prepareMotion(current:TransformSource){
     return dragPreview(current,originalDraft??(current.lease?undefined:current.pixels),()=>protectionVisible.checked);
   }
-  function showGeometry(current:TransformSource,next:Transform){
+  function showGeometry(current:TransformSource,next:Transform,prime=false){
     if(!moving){
       moving=prepared??prepareMotion(current);
       prepared=null;
@@ -421,7 +419,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
       current.drawing.showMovingFrame(frame,instance.refresh);
       return true;
     };
-    const result=instance.move(next,false,currentPose);
+    const result=instance.move(next,false,currentPose,false,prime);
     return typeof result==='boolean'?show(result):result.then(show);
   }
   function showRaster(current:TransformSource,image:ImageData,pose?:Transform,region?:import('./motionRegion').MotionRegion){
@@ -508,7 +506,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
         }
         let next={...input,sx,sy,angle};
         if(kind==='move'||kind==='pair'){
-          const corners=affineHandles(next,bounds).corners,xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
+          const corners=affineCorners(next,bounds).corners,xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
           const p=snapPoint({x:0,y:0},{x:Math.min(...xs),y:Math.min(...ys),width:Math.max(...xs)-Math.min(...xs),height:Math.max(...ys)-Math.min(...ys)},zoom,false);
           next={...next,dx:next.dx+p.x,dy:next.dy+p.y};
           if(marks?.x.label||marks?.y.label)labels.push('位置');
@@ -529,7 +527,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
       });
       releaseGesture=ownedGesture.setCanvasEditGesture({path:false,width:2,color:'#ffb742',complete:()=>{},
         cancel:()=>{highlighted=translated=false;pose=undefined;guide(base);void refreshPreview();},
-        queueInputWhileBusy:()=>streaming,pointEdit:{points,touch,get highlighted(){return highlighted;},accent:keepRatio.checked?'corners':'edges',get links(){return links;},edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
+        queueInputWhileBusy:()=>streaming,pointEdit:{points,touch,anchor:true,get highlighted(){return highlighted;},accent:keepRatio.checked?'corners':'edges',get links(){return links;},edges:[[0,1],[1,2],[2,3],[3,0]],closed:false,
           translation:(dx,dy)=>{
             // Anchor the guide to the same snapped position as the pixels.
             if(!dx&&!dy){
@@ -596,18 +594,24 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
           }}});
       return;
     }
+    // A one-shot snap override belongs to release, never consume it
+    // during a preview or on a cancelled drag.
+    const project=(p:TransformPoint)=>skipSnap?p:snapPoint(p,null,1,false);
+    let projected:TransformQuad|undefined;
     releaseGesture=ownedGesture.setCanvasEditGesture({path:true,width:2,color:'#ffb742',complete:()=>{},
       cancel:()=>{if(!busy&&source)void refreshPreview();},pointEdit:mesh?
-      {immediatePreview:true,points,edges:meshEdges(mesh),fixed:mesh.points.map(point=>placingPoints||point.fixed),closed:false,
+      {immediatePreview:true,anchor:true,project,points,edges:meshEdges(mesh),fixed:mesh.points.map(point=>placingPoints||point.fixed),closed:false,
         preview:(index,p)=>{
           if(!settings.mesh||placingPoints||mesh.points[index]?.fixed)return;
           const controls={...mesh,points:mesh.points.map((point,i)=>i===index?{x:p.x,y:p.y,fixed:false}:point)};
           void refreshPreview({...settings,mesh:{...settings.mesh,controls}});
         },commit:(index,point)=>moveMeshPoint(index,snapPoint(point,null))}
-      :{points,preview:(index,point)=>{
-        const quad=settings.quadrilateral;if(!quad)return;
-        const corners=[...quad.corners] as [TransformPoint,TransformPoint,TransformPoint,TransformPoint];
-        corners[index]=point;void refreshPreview({...settings,quadrilateral:{...quad,corners}});
+      :{points,anchor:true,project,geometry:(index,p)=>{
+        const quad=settings.quadrilateral!;
+        return projected=dragCorner(quad.corners,index,p,settings.mode==='skew');
+      },preview:()=>{
+        const quad=settings.quadrilateral;
+        if(quad&&projected)void refreshPreview({...settings,quadrilateral:{...quad,corners:projected}});
       },commit:(index,point)=>moveCorner(index,snapPoint(point,null))}});
   }
   function stopGesture(keepFrame=false){
@@ -1143,7 +1147,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
       const initial=!undo.length&&!originalDraft&&!current.underlay&&!!current.stage&&!interactive;
       if(initial){current.drawing.showArtworkPreview(null);if(moving||current.stage?.visible())endMotion();}
       else if(native){
-        native=await showGeometry(current,settings);
+        native=await showGeometry(current,settings,!interactive);
         if(id!==previewId||source!==current||controller.signal.aborted)return;
         // The canvas follows the pointer directly. Only refresh the small
         // inspector image and optional exact composite when the drag stops.

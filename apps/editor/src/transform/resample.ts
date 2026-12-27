@@ -1,11 +1,14 @@
 import {CANONICAL_TILE_SIZE as T} from '@illustro/core';
 import type {Point,Transform} from './geometry';
 import {liquifyMapping} from './liquify';
+import {blockWarp} from './blockWarp';
+import type {Patches} from './meshTiles';
 
 export type Tile={x:number;y:number;w:number;h:number};
 export type Coordinates={xx:Float64Array;yy:Float64Array};
 const coordinates=(size:number):Coordinates=>({xx:new Float64Array(size),yy:new Float64Array(size)});
 export type Inverse=((x:number,y:number)=>Point)&{
+  patches?:Patches;
   rows?:(start:number,end:number,sx:number,limit?:boolean,shared?:Coordinates)=>Coordinates&{fill:(y:number,start?:number,end?:number)=>void};
 };
 export const packedRGBA=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
@@ -420,6 +423,24 @@ function alphaRow(words:Uint32Array,row:number,xs:Int32Array,fx:Float64Array,
   }
 }
 
+// Most photographs and paintings mix large opaque and clear areas on the
+// same layer. A global opacity check cannot distinguish those from soft
+// edges. Inspect just the horizontal samples touched by one output span.
+function coverage(words:Uint32Array,start:number,end:number){
+  const alpha=words[start]!>>>24;
+  if(alpha===255){
+    let i=start;
+    for(;i+3<end;i+=4)if((words[i]!&words[i+1]!&words[i+2]!&words[i+3]!)>>>24!==255)return 1;
+    for(;i<end;i++)if(words[i]!>>>24!==255)return 1;
+    return 2;
+  }
+  if(alpha)return 1;
+  let i=start;
+  for(;i+3<end;i+=4)if((words[i]!|words[i+1]!|words[i+2]!|words[i+3]!)>>>24)return 1;
+  for(;i<end;i++)if(words[i]!>>>24)return 1;
+  return 0;
+}
+
 // Axis-aligned scaling, reflection and fractional translation all use a
 // monotone source row. Never round its horizontal result to an intermediate
 // pixel. A translation can also omit entire blocks outside the intersection.
@@ -429,7 +450,6 @@ export function axisBlocks<E>(words:Uint32Array,width:number,height:number,inver
   const blocks:Array<Uint8Array<ArrayBuffer>|E>=[];
   const prev=new Float64Array(4*T),ix=new Int32Array(tile.w),fx=new Float64Array(tile.w);
   const xs=new Float64Array(tile.w),ys=new Float64Array(tile.w),py=new Float64Array(tile.h);
-  const row=opaque?solidRow:alphaRow;
   const sw=crop.w,bias=-crop.x-crop.y*sw;
   let left=tile.w,right=0;
   for(let i=0;i<tile.w;i++){
@@ -447,7 +467,9 @@ export function axisBlocks<E>(words:Uint32Array,width:number,height:number,inver
   for(let x=0;x<tile.w;x+=T){
     const start=Math.max(x,left),end=Math.min(right,x+T);
     const from=Math.max(l,start),to=Math.min(r,end);
-    let previous=-1;
+    const lo=Math.min(ix[from]!,ix[to-1]!),hi=Math.max(ix[from]!,ix[to-1]!)+2;
+    let previous=-1,prior=1;
+    let row=opaque?solidRow:alphaRow;
     for(let top=0;top<tile.h;top+=T){
       const bottom=Math.min(tile.h,top+T),index=top/T*columns+x/T;
       const first=reverse?bottom-1:top,last=reverse?top:bottom-1;
@@ -473,6 +495,14 @@ export function axisBlocks<E>(words:Uint32Array,width:number,height:number,inver
           mixRow(words,width,height,sw,bias,xs,ys,start,from,dst,offset,false);
           mixRow(words,width,height,sw,bias,xs,ys,to,end,dst,offset,false);
         }
+        if(!opaque){
+          const at=iy*sw+bias;
+          const a=previous===iy?prior:coverage(words,at+lo,at+hi);
+          const b=prior=coverage(words,at+sw+lo,at+sw+hi);
+          if(!(a|b)){previous=-1;continue;}
+          const next=(a&b)===2?solidRow:alphaRow;
+          if(next!==row){previous=-1;row=next;}
+        }
         if(previous!==iy)row(words,iy*sw+bias,ix,fx,from,to,1,prev,dst,offset);
         previous=iy+1;
         row(words,previous*sw+bias,ix,fx,from,to,y-iy-.5,prev,dst,offset);
@@ -495,6 +525,7 @@ export function renderBlocks(source:Uint8Array,width:number,height:number,t:Tran
     return axisBlocks(new Uint32Array(source.buffer,source.byteOffset,source.length/4),
       width,height,inverse,tile,input,opaque,()=>new Uint8Array(T*T*4));
   }
+  const warp=T===256&&tile.w*tile.h>=262144?blockWarp(source,width,height,t,inverse,input):undefined;
   const right=tile.x+tile.w,bottom=tile.y+tile.h;
   // Only one destination block is written at a time. Share the same
   // scratch rows across the partition, retaining per-column mesh spans.
@@ -506,6 +537,8 @@ export function renderBlocks(source:Uint8Array,width:number,height:number,t:Tran
   }
   for(let y=tile.y;y<bottom;y+=T)for(let x=tile.x;x<right;x+=T){
     const w=Math.min(T,right-x),h=Math.min(T,bottom-y);
+    const rendered=warp?.(x,y,w,h);
+    if(rendered){blocks.push(rendered);continue;}
     const out=new Uint8ClampedArray(T*T*4);
     if(t.mode==='affine')resampleAffine(source,out,width,height,inverse,t,{x,y,w,h},input,T,0,false,opaque,affine);
     else resampleMapped(source,out,width,height,width,height,inverse,false,x,y,x+w,y+h,

@@ -1,8 +1,8 @@
 import {CANONICAL_TILE_SIZE as T} from '@illustro/core';
 import {denseRaster,inverseTransform,mappedRegion,meshMode,type Point,type Transform} from './geometry';
-import {triangles} from './mesh';
+import {meshFootprint} from './meshTiles';
 import {quadrilateralMapping} from './quadrilateral';
-import {mostlyFlat,opaqueInput,packedRGBA,renderBlocks,renderLiquifyBlocks,renderPartition,type Tile} from './resample';
+import {mostlyFlat,opaqueInput,packedRGBA,renderBlocks,renderLiquifyBlocks,renderPartition,type Inverse,type Tile} from './resample';
 import type {Job} from './affine.worker';
 import {shiftBlocks} from './shift';
 
@@ -13,7 +13,7 @@ const idle:Helper[]=[];
 const opaquePlanes=new WeakMap<Uint8Array,boolean>();
 const createHelper=()=>new Worker(new URL('./affine.worker.ts',import.meta.url),{type:'module'});
 let expiry:ReturnType<typeof setTimeout>|undefined;
-function release(helper:Helper){
+function release(helper:Helper,timeout=1500){
   const {worker}=helper;
   worker.onmessage=null;worker.onmessageerror=null;
   if(idle.length>=3){worker.terminate();return;}
@@ -24,17 +24,22 @@ function release(helper:Helper){
   };
   idle.push(helper);
   clearTimeout(expiry);
-  expiry=setTimeout(()=>{for(const item of idle.splice(0))item.worker.terminate();},1500);
+  expiry=setTimeout(()=>{for(const item of idle.splice(0))item.worker.terminate();},timeout);
 }
 
 // Begin loading modules while the original's remaining pages are arriving.
 // Empty helpers own no image and share the existing size and idle limits.
-export function prepareTransformHelpers(width:number,height:number,t:Transform){
+export function prepareTransformHelpers(width:number,height:number,t:Transform,inspector=false){
   if(width*height<3_000_000||!packedRGBA||t.interpolation!=='bilinear'||
     typeof Worker==='undefined'||navigator.hardwareConcurrency<4||
     ((navigator as Navigator&{deviceMemory?:number}).deviceMemory??4)<4)return;
+  // The initial inspector is often the only CPU job before a native drag.
+  // Give the empty pool time for that gesture, without extending the life
+  // of any previous image crops, or preparing again for every preview.
+  if(inspector&&idle.length)return;
   if(t.mode==='affine'){
-    if(!t.shear&&Math.abs(t.sx)===1&&Math.abs(t.sy)===1&&t.angle%90===0&&
+    const initial=inspector&&!t.dx&&!t.dy&&!t.angle&&t.sx===1&&t.sy===1;
+    if(!initial&&!t.shear&&Math.abs(t.sx)===1&&Math.abs(t.sy)===1&&t.angle%90===0&&
       (t.angle||t.sx<0||t.sy<0||Number.isInteger(t.dx)&&Number.isInteger(t.dy)||
         Math.abs(t.dx)>=width/4||Math.abs(t.dy)>=height/4))return;
   }else{
@@ -42,7 +47,7 @@ export function prepareTransformHelpers(width:number,height:number,t:Transform){
     const region=mappedRegion(t,width,height);
     if(!region||(region.right-region.left)*(region.bottom-region.top)<width*height/2)return;
   }
-  try{while(idle.length<3)release({worker:createHelper()});}
+  try{while(idle.length<3)release({worker:createHelper()},inspector?4500:1500);}
   catch{/* The serial implementation also runs without nested workers. */}
 }
 
@@ -82,8 +87,8 @@ function partition(job:Job,out:Uint8ClampedArray|Blocks,original:Uint8Array,hit?
 }
 
 export function planTransformTiles(width:number,height:number,settings:Transform,blocks:boolean,strips=false){
-  const inverse=inverseTransform(settings,width,height);
-  const patches=meshMode(settings.mode)&&settings.mesh?triangles(settings.mesh.bounds,settings.mesh.controls):null;
+  const inverse:Inverse=inverseTransform(settings,width,height);
+  const patches=inverse.patches;
   const projected=(settings.mode==='projective'||settings.mode==='skew')&&settings.quadrilateral
     ?quadrilateralMapping(settings.quadrilateral.bounds,settings.quadrilateral.corners,settings.mode).inverse:null;
   const split=(n:number)=>blocks?Math.round(n/(2*T))*T:n>>1;
@@ -98,27 +103,7 @@ export function planTransformTiles(width:number,height:number,settings:Transform
       minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y);
     };
     if(patches){
-      // Inverse barycentric interpolation stays within each source
-      // triangle. Include every triangle whose target touches the job.
-      for(const {source,target:[a,b,c]} of patches){
-        if(Math.max(a.x,b.x,c.x)<x-1||Math.min(a.x,b.x,c.x)>right+1||
-          Math.max(a.y,b.y,c.y)<y-1||Math.min(a.y,b.y,c.y)>bottom+1)continue;
-        // The inverse on a triangle is affine. Intersect its source
-        // bounds with the inverse range of the job's rectangle, so a
-        // triangle barely touching a job never demands a whole grid cell.
-        // The sampler also checks every crop and retries uncropped on error.
-        const bx=b.x-a.x,by=b.y-a.y,cx=c.x-a.x,cy=c.y-a.y,area=bx*cy-by*cx;
-        if(area<=1e-8){for(const p of source)include(p);continue;}
-        const [p,q,r]=source;
-        let l=Infinity,t=Infinity,u=-Infinity,v=-Infinity;
-        for(const i of [x-1,right+1])for(const j of [y-1,bottom+1]){
-          const dx=i-a.x,dy=j-a.y,s=(dx*cy-dy*cx)/area,z=(bx*dy-by*dx)/area;
-          const px=p.x*(1-s-z)+q.x*s+r.x*z,py=p.y*(1-s-z)+q.y*s+r.y*z;
-          l=Math.min(l,px);u=Math.max(u,px);t=Math.min(t,py);v=Math.max(v,py);
-        }
-        include({x:Math.max(l,Math.min(p.x,q.x,r.x)),y:Math.max(t,Math.min(p.y,q.y,r.y))});
-        include({x:Math.min(u,Math.max(p.x,q.x,r.x)),y:Math.min(v,Math.max(p.y,q.y,r.y))});
-      }
+      meshFootprint(patches,x,y,right,bottom,include);
       if(minX===Infinity)continue;
     }else{
       // A linear fractional map has its extrema at corners only if its
@@ -149,7 +134,7 @@ export function planTransformTiles(width:number,height:number,settings:Transform
   return {inverse,first,jobs,strips};
 }
 
-export async function parallelAffine(pixels:Uint8Array,width:number,height:number,settings:Transform,immutable=false,transferBlocks=false){
+export async function parallelAffine(pixels:Uint8Array,width:number,height:number,settings:Transform,immutable=false,transferBlocks=false,retire=false){
   // Only distribute large fractional moves with substantial overlap.
   // Integer moves and flips already use a single packed copy per pixel.
   const axis=settings.mode==='affine'&&settings.angle===0&&!settings.shear;
@@ -202,20 +187,20 @@ export async function parallelAffine(pixels:Uint8Array,width:number,height:numbe
     return {tile,crop};
   });
   const helpers=requests.map(({tile,crop:requested,hit})=>{
-    if(hit)return partition({blocks,retain:true,crop:hit.cache!.crop,tile,width,height,settings},out,pixels,hit);
+    if(hit)return partition({blocks,retain:!retire,crop:hit.cache!.crop,tile,width,height,settings},out,pixels,hit);
     let crop=requested;
     // A short adjustment often moves the source footprint only a few
     // pixels. Give each reusable crop a small margin, with a hard 12 MiB
     // cap per helper (three maximum). One-shot requests never opt in.
     let retain=false;
     const strip=tasks.strips;
-    if(reuse&&strip){
+    if(reuse&&!retire&&strip){
       const margin=Math.min(32,Math.floor((3*1024*1024/width-crop.h)/2));
       if(margin>=0){
         const y=Math.max(0,crop.y-margin),end=Math.min(height,crop.y+crop.h+margin);
         crop={...crop,y,h:end-y};retain=true;
       }
-    }else if(reuse){
+    }else if(reuse&&!retire){
       const x=Math.max(-1,crop.x-32),y=Math.max(-1,crop.y-32);
       const w=Math.min(width+1,crop.x+crop.w+32)-x,h=Math.min(height+1,crop.y+crop.h+32)-y;
       if(w*h<=3*1024*1024){crop={x,y,w,h};retain=true;}

@@ -5,7 +5,7 @@ import {historyYield,releaseHistoryImage} from '@rt/history-io';
 import * as B from '@rt/baseline-shaders';
 import {referenceFeedbackGl,referenceFeedbackGpu} from '@rt/reference-feedback';
 import {StrokeOverlay,viewAffine} from '@rt/stroke-overlay';
-import {fitComposite} from '@rt/presentation-tiles';
+import {fitComposite,writeCompositeRows} from '@rt/presentation-tiles';
 import {PresentationPyramid,ViewportCache} from '@rt/minification';
 import {TILE,STRIDE,keysFor,commandBounds,LatestMailbox,continuous,solidTileCovered,liveAccumulation} from '@rt/model';
 import * as S from '@rt/shaders';
@@ -443,7 +443,7 @@ export class GpuRenderer {
    if(next.size!==previous.size)throw Error('Incomplete surface style order');
   }
   const dirtySurfaces=new Set();
-  let changed=previous.size!==styles.length,globalChange=changed;
+  let changed=previous.size!==styles.length,globalChange=false;
   for(const style of partial?styles.patches:styles){
    const {surfaceKey,visible,opacity,clipKey,white,isolation}=style;
    if(typeof surfaceKey!=='string'||seen.has(surfaceKey)||typeof visible!=='boolean'||!Number.isFinite(opacity)||opacity<0||opacity>1)throw Error('Invalid surface style');
@@ -474,12 +474,16 @@ export class GpuRenderer {
     before.effectMaskSignature!==effectMaskSignature||before.white!==white||before.isolationKey!==isolationKey;
    if(modified){
     changed=true;dirtySurfaces.add(surfaceKey);
-    if(!before||white||before.white||blend?.gradientMap||blend?.adjustment||before.blend?.gradientMap||before.blend?.adjustment||
-       before.isolationKey!==isolationKey)globalChange=true;
+    if(white||before?.white||blend?.gradientMap||blend?.adjustment||before?.blend?.gradientMap||before?.blend?.adjustment||
+       (before?.isolationKey??'')!==isolationKey)globalChange=true;
    }
    next.set(surfaceKey,{visible,opacity,clipKey,mask:activeMask,maskSignature,blend,blendTone,effectMaskSignature,white,isolation,isolationKey});
   }
   if(!changed)return;
+  if(!partial)for(const [id,s] of previous)if(!next.has(id)){
+   dirtySurfaces.add(id);
+   if(s.white||s.isolationKey||s.blend?.gradientMap||s.blend?.adjustment)globalChange=true;
+  }
   b.surfaceStyles=next;
   b.hasIsolation=[...next.values()].some(style=>style.isolation?.length);
   b.paperOpacity=[...next.values()].find(style=>style.white&&style.visible)?.opacity??0;
@@ -825,6 +829,50 @@ function linkLayerPrograms(b){
   b.committedLayer=b.program(S.glDisplayVertex,S.glCommittedLayer);
   b.feedbackCompose=b.program(S.glFeedbackComposeVertex,S.glFeedbackCompose);b.feedbackContinue=b.program(S.glFeedbackComposeVertex,S.glFeedbackContinue);b.feedbackTile=b.program(S.glDisplayVertex,S.glFeedbackTile.replace('result=vec4(color.rgb*color.a,color.a);','result=vec4(color.rgb*color.a,color.a)*params[7].w*clipCoverage(q)*shapeCoverage(q);'));b.feedbackDirect=b.program(S.glDisplayVertex,S.glFeedbackDirect.replace('result=vec4(d.rgb*d.a,d.a);','result=vec4(d.rgb*d.a,d.a)*params[7].w*clipCoverage(q)*shapeCoverage(q);'));
 }
+// Layer order affects a pixel only where the ordered list of physical
+// sources changes. Compare it at occupied coordinates. This also handles
+// an arbitrary permutation, inserting empty rows and deleting nonempty
+// rows without touching a large unrelated background.
+function orderSurfaces(b,keys){
+ const previous=b.surfaceStack;
+ b.surfaceStack=[...keys];
+ b.layered=!!b.sparsePreview||!(keys.length===1&&keys[0]==='default');
+ b.archiveIds.clear();b.archivedThrough=-1;
+ if(!b.tiles.size&&!b.previews.size&&!b.paintTiles?.size)return;
+ // Virtual adjustment layers can contribute without any physical tile.
+ // Never infer an overlap from the live inventory during a paint/preview.
+ if(!previous||!b.sparsePreview||b.previews.size||b.paintTiles?.size||b.hasIsolation||
+    [...b.surfaceStyles?.values()??[]].some(s=>s.clipKey||s.blend?.gradientMap||s.blend?.adjustment)){
+  for(const t of b.tiles.values())b.dirtyConfirmed.add(t.key);
+  for(const v of b.previews.values())for(const key of v.keys??[])b.dirtyConfirmed.add(key);
+  for(const t of b.paintTiles?.values()??[])b.dirtyConfirmed.add(t.key);
+  return;
+ }
+ const rank=new Map(keys.map((key,i)=>[key,i])),bySurface=new Map();
+ for(const t of b.tiles.values()){
+  if(!rank.has(t.surfaceKey)){
+   if(previous.includes(t.surfaceKey))b.dirtyConfirmed.add(t.key);
+   continue;
+  }
+  let cells=bySurface.get(t.surfaceKey);
+  if(!cells)bySurface.set(t.surfaceKey,cells=[]);
+  cells.push(t.key);
+ }
+ const top=new Map();
+ for(const id of previous){
+  const cells=bySurface.get(id);
+  if(!cells)continue;
+  const at=rank.get(id);
+  // The new ranks must be strictly increasing in old painter order.
+  for(const key of cells){
+   if(top.get(key)>at)b.dirtyConfirmed.add(key);
+   top.set(key,at);
+  }
+  bySurface.delete(id);
+ }
+ for(const cells of bySurface.values())for(const key of cells)b.dirtyConfirmed.add(key);
+}
+
 class WebGlBackend {
  constructor(canvas,width,height,desynchronized=true,sparse=false,tiled=false){this.tiledPresentation=tiled;this.sparsePreview=sparse;this.immediatePreview=true;this.canvas=canvas;this.width=width;this.height=height;this.presentationHeld=false;this.viewTransform=null;this.historyPatches=new Map;this.historyOrder=[];this.historyReservedBytes=0;this.historyRejectedId=-1;const gl=canvas.getContext('webgl2',{alpha:!!tiled,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:true,desynchronized});if(!gl||!gl.getExtension('EXT_color_buffer_float'))throw Error('WebGL2 float render targets unavailable');this.gl=gl;this.tiles=new Map;this.surfaceStack=['default'];this.layered=false;this.previews=new Map;this.dirtyConfirmed=new Set;this.archiveIds=new Map;this.archivedThrough=-1;this.obsoleteFinished=0;this.images=new Map;this.maskKeys=new WeakMap;this.resources=[];this.validatedTileFormats=new Set;this.uniforms=new Map;this.fence=null;this.pending=null;this.lost=false;canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.lost=true;this.pending?.reject(Error('GPU context lost; raw strokes remain exportable'));});this.startPrograms=[];
   this.deposit=this.program(B.glQuad,B.glDeposit);
@@ -976,9 +1024,13 @@ class WebGlBackend {
  // A sole normal layer over transparency can also reuse the straight
  // RGBA input on the display side: putImageData supplies premultiplication.
  // GL still runs the regular committedLayer shader on translucent tiles.
- opaqueUploads(patch,tiles){
+ opaqueUploads(patch,tiles,removed){
   if(!patch.storage||this.hasIsolation||tiles.length<64||!this.liveTarget||this.liveTarget.crop)return;
-  const offsets=new Map,images=[];
+  // On software GL a framebuffer change per tile can dominate the
+  // whole transaction. Reuse the packed source to write contiguous
+  // strips only when the final composite is known exactly.
+  const packed=this.info?.softwareRaster&&this.liveTarget.t;
+  const offsets=new Map,images=[],rows=[];
   for(const {key,pixels} of tiles){
    if(pixels.buffer!==patch.storage||pixels.byteLength!==TILE*TILE*4||pixels.byteOffset%4)continue;
    const stack=sparseLayers(this,key),last=stack.at(-1);
@@ -987,13 +1039,37 @@ class WebGlBackend {
      last.opacity!==1||last.overlays.length||last.clipKey||last.mask||last.blend)continue;
    let i=0;
    while(i<pixels.length&&(pixels[i+3]&pixels[i+7]&pixels[i+11]&pixels[i+15])===255)i+=16;
-   if(i===pixels.length)images.push(t);
-   else if(stack.length!==1)continue;
+   const opaque=i===pixels.length;
+   if(!opaque&&stack.length!==1)continue;
+   if(packed)rows.push({key,pixels,x:t.x,y:t.y,opaque});
+   else if(opaque)images.push(t);
    offsets.set(key,pixels.byteOffset);
   }
   if(offsets.size<64)return;
-  if(!images.length)return {offsets,storage:patch.storage};
+  const cleared=[];
+  for(const key of removed??[]){
+   // Transparent cells never require a read from the GL target. An
+   // underlying layer, clipping contribution or adjustment forbids this.
+   if(sparseLayers(this,key).length)continue;
+   const [x,y]=key.split(',').map(i=>Number(i)*TILE);
+   cleared.push({key,x,y});
+   offsets.set(key,-1);
+  }
+  if(packed){
+   writeCompositeRows(this,rows.concat(cleared));
+   return {offsets,storage:patch.storage};
+  }
+  if(!images.length&&!cleared.length)return {offsets,storage:patch.storage};
   const g=this.gl;
+  if(cleared.length){
+   g.bindFramebuffer(g.FRAMEBUFFER,this.liveTarget.f);
+   g.enable(g.SCISSOR_TEST);g.clearColor(0,0,0,0);
+   for(const {key,x,y} of cleared){
+    g.scissor(x,this.height-y-TILE,TILE,TILE);
+    g.clear(g.COLOR_BUFFER_BIT);
+    this.dirtyConfirmed.delete(key);
+   }
+  }
   g.disable(g.SCISSOR_TEST);
   g.bindFramebuffer(g.DRAW_FRAMEBUFFER,this.liveTarget.f);
   for(const t of images){
@@ -1003,7 +1079,7 @@ class WebGlBackend {
    this.dirtyConfirmed.delete(key);
   }
   g.bindFramebuffer(g.FRAMEBUFFER,this.liveTarget.f);
-  this.presentationPyramid.invalidate(new Set(images.map(t=>t.key)));
+  this.presentationPyramid.invalidate(new Set(images.concat(cleared).map(t=>t.key)));
   return {offsets,storage:patch.storage};
  }
  // A complete opaque repaint has only four possible tile shapes, even
@@ -1229,7 +1305,7 @@ class WebGlBackend {
   }
   return t;
  }
- setSurfaceStack(surfaceKeys){this.surfaceStack=[...surfaceKeys];this.layered=!!this.sparsePreview||!(surfaceKeys.length===1&&surfaceKeys[0]==='default');this.archiveIds.clear();this.archivedThrough=-1;for(const t of this.tiles.values())this.dirtyConfirmed.add(t.key);for(const v of this.previews.values())for(const key of v.keys??[])this.dirtyConfirmed.add(key);}
+ setSurfaceStack(surfaceKeys){orderSurfaces(this,surfaceKeys);}
  uniformLocation(program,name){let locations=this.uniforms.get(program);if(!locations)this.uniforms.set(program,locations=new Map);if(!locations.has(name))locations.set(name,this.gl.getUniformLocation(program,name));return locations.get(name);}
  use(program,params,textures={}){const g=this.gl;g.useProgram(program);g.uniform4fv(this.uniformLocation(program,'params'),params);let i=0;for(const [name,s]of Object.entries(textures)){g.activeTexture(g.TEXTURE0+i);g.bindTexture(g.TEXTURE_2D,s.t);g.uniform1i(this.uniformLocation(program,name),i++);}}
  render(snapshot,jobs,states=[],composeFinal=false){
@@ -1419,7 +1495,7 @@ class WebGpuBackend {
  buffer(a,usage){const b=this.device.createBuffer({size:Math.max(16,a.byteLength),usage:usage|GPUBufferUsage.COPY_DST});this.device.queue.writeBuffer(b,0,a);this.transient.push(b);return b;}
  group(layout,entries){return this.device.createBindGroup({layout,entries:entries.map((resource,binding)=>({binding,resource:resource.createView?resource.createView():resource.buffer?resource:{buffer:resource}}))});}
  tile(key,surfaceKey='default'){const qualified=surfaceTileKey(surfaceKey,key);let t=this.tiles.get(qualified);if(!t){if(this.tiles.size>=4096)throw Error('document tile limit');const [x,y]=key.split(',').map(Number);t={key,surfaceKey,x:x*TILE,y:y*TILE,layer:[this.texture(TILE,TILE,'rgba8unorm'),this.texture(TILE,TILE,'rgba8unorm')],l:0,stroke:null,s:0,active:null,preset:emptyPreset};this.tiles.set(qualified,t);}return t;}
- setSurfaceStack(surfaceKeys){this.surfaceStack=[...surfaceKeys];this.layered=!!this.sparsePreview||!(surfaceKeys.length===1&&surfaceKeys[0]==='default');this.archiveIds.clear();this.archivedThrough=-1;for(const t of this.tiles.values())this.dirtyConfirmed.add(t.key);for(const v of this.previews.values())for(const key of v.keys??[])this.dirtyConfirmed.add(key);}
+ setSurfaceStack(surfaceKeys){orderSurfaces(this,surfaceKeys);}
  historyTouch(id){const i=this.historyOrder.indexOf(id);if(i>=0)this.historyOrder.splice(i,1);this.historyOrder.push(id);}
  historyRelease(id){const patch=this.historyPatches.get(id);if(!patch)return;for(const p of patch.tiles.values()){this.retireHistoryTexture(p.before);if(p.after)this.retireHistoryTexture(p.after);}this.historyReservedBytes=Math.max(0,this.historyReservedBytes-patch.tiles.size*HISTORY_TILE_RESERVATION);this.historyPatches.delete(id);const i=this.historyOrder.indexOf(id);if(i>=0)this.historyOrder.splice(i,1);}
  retireHistoryTexture(texture){if(this.historyRetired){this.historyRetired.push(texture);this.historyRetirementPeak=Math.max(this.historyRetirementPeak,this.historyRetired.length*TILE*TILE*4);}else texture.destroy();}

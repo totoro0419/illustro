@@ -416,3 +416,23 @@ it('starts a completed oil burst at the pen end without reordering its edits',as
     expect(a.bytes().findIndex((v,i)=>v!==expected[i])).toBe(-1);
   }finally{preview.mockRestore();}
 });
+
+it('retains every interleaved oil contact when a mirrored path crosses the same pages',async()=>{
+  const a=scene();
+  Object.assign(a.live.drawing,{paintSymmetry:{mode:'mirror',x:0,y:128,angle:0,count:2,erase:false}});
+  const settings={...wetPresets[13]!.settings,size:42,color:[180,80,40]};
+  const points=Array.from({length:14},(_,i)=>({x:42+(i%2)*310,y:111+i*2,t:i*37,pressure:.75+i*.01}));
+  const pen=a.live.begin({settings,points:[],signal:new AbortController().signal,documentId:a.doc.root.documentId,
+    targetLayerId:a.id,targetRevision:a.doc.head,selectionKey:null,reference:'active',
+    separate:false,source:null,sourceLayerId:a.id,offset:{x:0,y:0}},null,false);
+  for(const p of points)pen.append([p]);
+  await pen.finish();
+  const area={x:0,y:0,width:520,height:256};
+  const render=(pixels:Uint8ClampedArray,path:typeof points)=>paintWet({settings,points:path,
+    destination:{area,pixels},reference:null,selection:null,offset:{x:0,y:0},alphaLocked:false}).pixels;
+  const base=new Uint8ClampedArray(area.width*area.height*4);
+  const expected=render(render(base,points),points.map(p=>({...p,y:256-p.y})));
+  expect(a.bytes().findIndex((v,i)=>v!==expected[i])).toBe(-1);
+  a.doc.undo();
+  expect(a.bytes().every(v=>v===0)).toBe(true);
+});

@@ -224,3 +224,74 @@ test('packed and bitmap tiles share retained groups and return their buffer only
  assert.equal((await update(3,[{swap:true}])).swap,true);
  assert.equal((await update(4,[{swap:true}])).swap,true);
 });
+
+test('moving a row redraws exactly the cells whose painted order changed',async()=>{
+ const {b}=await upload();
+ b.sparsePreview=true;
+ b.surfaceStyles.clear();
+ b.tiles.clear();
+ const layers=['paper','art','empty','ink','top'];
+ const put=(surfaceKey,keys)=>{
+  for(const key of keys)b.tiles.set(layerKey(surfaceKey,key),{surfaceKey,key});
+ };
+ put('paper',['0,0','1,0','2,0','3,0','4,0']);
+ put('art',['1,0','2,0']);put('ink',['2,0','3,0']);put('top',['2,0','4,0']);
+ const h=Object.assign(Object.create(GpuRenderer.prototype),{backend:b,requestWork(){}});
+ function change(order){
+  b.dirtyConfirmed.clear();
+  h.setSurfaceStack(order);
+  h.setSurfaceStyles(order.map(surfaceKey=>({surfaceKey,visible:true,opacity:1})));
+  return [...b.dirtyConfirmed].sort();
+ }
+ change(layers);
+ assert.deepEqual(change(['empty','paper','art','ink','top','new']),[]);
+ assert.deepEqual(change(['paper','ink','art','top']),['2,0']);
+ assert.deepEqual(change(['paper','ink','top']),['1,0','2,0']);
+ assert.deepEqual(change(['paper','top','art','ink']),['1,0','2,0']);
+ assert.deepEqual(change(['ink','paper','top','art']),['2,0','3,0']);
+ assert.deepEqual(change(['top','art','ink','paper']),['1,0','2,0','4,0']);
+ b.paintTiles=new Map([['p',{surfaceKey:'ink',key:'5,0'}]]);
+ assert.deepEqual(change(layers),['0,0','1,0','2,0','3,0','4,0','5,0']);
+});
+
+test('packed CPU rows preserve premultiplication, GL orientation and partial edges without touching neighbours',async()=>{
+ const width=TILE*12-7,height=TILE*9-11;
+ const {b,tiles,patch,copies,invalidations}=await upload(width,height);
+ b.info.softwareRaster=true;
+ b.surfaceStyles.set('paper',{visible:false});
+ const frame=new Uint8Array(width*height*4).fill(7);
+ const uploads=[];
+ b.gl.texSubImage2D=(target,level,x,y,w,h,format,type,data)=>{
+  assert.ok(w<=8*TILE&&h<=TILE);
+  assert.ok(x>=0&&y>=0&&x+w<=width&&y+h<=height);
+  assert.equal(data.length,w*h*4);
+  uploads.push(w);
+  for(let j=0;j<h;j++)frame.set(data.subarray(j*w*4,(j+1)*w*4),((j+y)*width+x)*4);
+ };
+ const clear=new Set(['0,0','3,2','1,4','10,8']);
+ for(const key of clear)b.tiles.delete(layerKey('ink',key));
+ b.tiles.set(layerKey('top','3,2'),{surfaceKey:'top'});
+ b.tiles.set(layerKey('top','4,2'),{surfaceKey:'top'});
+ const mixed=tiles.filter(t=>!clear.has(t.key));
+ for(const [n,t] of mixed.entries())if(n%2){
+  for(let i=0;i<t.pixels.length;i+=4){
+   t.pixels[i]=(n+i/256)&255;t.pixels[i+3]=(i/4+n)&255;
+  }
+ }
+ const result=b.opaqueUploads(patch,mixed.toReversed(),clear);
+ assert.equal(result.offsets.size,tiles.length-2);
+ assert.equal(result.offsets.get('1,4'),-1);
+ assert.deepEqual(b.dirtyConfirmed,new Set(['3,2','4,2']));
+ assert.deepEqual(invalidations,[new Set(result.offsets.keys())]);
+ assert.ok(uploads.length<=20);assert.equal(copies.length,0);
+ for(const {key,pixels} of tiles){
+  const [x,y]=key.split(',').map(t=>+t*TILE);
+  for(let j=0;j<Math.min(TILE,height-y);j++)for(let k=0;k<Math.min(TILE,width-x);k++){
+   const at=4*((height-y-1-j)*width+x+k),q=4*(j*TILE+k),a=pixels[q+3];
+   for(let c=0;c<4;c++){
+    const expected=!result.offsets.has(key)?7:clear.has(key)?0:c===3?a:Math.round(pixels[q+c]*a/255);
+    if(frame[at+c]!==expected)assert.fail('pixel '+[key,k,j,c,expected,frame[at+c]]);
+   }
+  }
+ }
+});

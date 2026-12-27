@@ -320,6 +320,11 @@ try{
      }
    });
  }
+ if(process.env.CHECK_PLANE==='native'){
+   await page.locator('aside[aria-label="座標・補間・吸着"] select:has(option[value=nearest]):has(option[value=bilinear])').evaluate(s=>{
+     s.value='nearest';s.dispatchEvent(new Event('change',{bubbles:true}));
+   });
+ }
  if(!process.env.IMMEDIATE)await paint(8);
  const dots=await $('[data-canvas-handles] circle').evaluateAll(es=>es.map(e=>{const b=e.getBoundingClientRect();return [b.x+b.width/2,b.y+b.height/2]}));
  const [x,y]=operation==='liquify'?[center[0]+28,center[1]-35]:operation==='affine'?[(dots[0][0]+dots[2][0])/2,(dots[0][1]+dots[2][1])/2]:
@@ -375,16 +380,36 @@ try{
    }
    if(process.env.CHECK_PLANE){
      await paint(2);
-     console.log('drag plane',await page.evaluate(()=>{
+     console.log('drag plane',await page.evaluate(({native,painted})=>{
        const sheet=document.querySelector('[data-drag-preview] > div:last-child canvas');
        if(!sheet)throw Error('no native source');
        const {controller:c}=__illustroPerformance.probe(),d=c.document,w=d.root.width;
        const bytes=d.readBaseRasterPixels(c.selectedLayer.id);
+       const bounds=d.resolvedPlane?.(c.selectedLayer.id)?.bounds;
+       const step=bounds&&bounds.width>sheet.width?bounds.width/sheet.width:1;
+       if(![1,2,4].includes(step)||step>1&&bounds.height!==sheet.height*step)
+         throw Error('unexpected sampling extent');
+       if(native&&step!==1)throw Error('nearest must use the native source');
+       // Build the reference exclusively from the frozen Core pixels.
+       // A single layer samples from the complete original, while a stack
+       // has a separate layer-sized plane. Matching the texture extent and
+       // crop matters: Skia rounds bilinear half-steps in normalised UVs.
+       const fromPaper=step>1&&!painted;
        const expected=document.createElement('canvas');
-       expected.width=sheet.width;expected.height=sheet.height;
-       const ctx=expected.getContext('2d');
-       ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer),w,d.root.height),
-         -parseInt(sheet.style.left),-parseInt(sheet.style.top));
+       expected.width=fromPaper?w:sheet.width*step;
+       expected.height=fromPaper?d.root.height:sheet.height*step;
+       let ctx=expected.getContext('2d');
+       ctx.putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer,bytes.byteOffset,bytes.byteLength),w,d.root.height),
+         fromPaper?0:-(step>1?bounds.x:parseInt(sheet.style.left)),fromPaper?0:-(step>1?bounds.y:parseInt(sheet.style.top)));
+       for(let k=step;k>1;k/=2){
+         const next=document.createElement('canvas');
+         next.width=sheet.width*k/2;next.height=sheet.height*k/2;
+         const reduced=next.getContext('2d');
+         reduced.imageSmoothingQuality='low';
+         const crop=k===step&&fromPaper;
+         reduced.drawImage(ctx.canvas,crop?bounds.x:0,crop?bounds.y:0,next.width*2,next.height*2,0,0,next.width,next.height);
+         ctx=reduced;
+       }
        const got=sheet.getContext('2d').getImageData(0,0,sheet.width,sheet.height).data;
        const src=ctx.getImageData(0,0,sheet.width,sheet.height).data;
        let changed=0,worst=0,alpha=0;
@@ -395,8 +420,8 @@ try{
          }
        }
        if(alpha||worst>1)throw Error('native source differs '+[alpha,changed,worst]);
-       return {alpha,changed,worst};
-     }));
+       return {step,alpha,changed,worst};
+     },{native:process.env.CHECK_PLANE==='native',painted}));
    }
    await page.mouse.up();
  }

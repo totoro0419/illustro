@@ -223,8 +223,11 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
    g.cells|=replacedCells(t,documentWidth,documentHeight)||-1;
    if(page.storage){
     if(!retainedOnly)throw Error('Packed uploads require a unified display');
-    const rgba=new Uint8ClampedArray(page.storage,t.offset,TILE*TILE*4);
-    g.context.putImageData(new ImageData(rgba,TILE,TILE),dx,dy,0,0,t.w,t.h);
+    if(t.offset===-1)g.context.clearRect(dx,dy,t.w,t.h);
+    else{
+     const rgba=new Uint8ClampedArray(page.storage,t.offset,TILE*TILE*4);
+     g.context.putImageData(new ImageData(rgba,TILE,TILE),dx,dy,0,0,t.w,t.h);
+    }
    }else{
     g.context.clearRect(dx,dy,t.w,t.h);
     g.context.drawImage(page.bitmap,t.sx,t.sy,t.w,t.h,dx,dy,t.w,t.h);

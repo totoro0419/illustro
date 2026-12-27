@@ -15,7 +15,7 @@ export class WetDiffusion {
   private end=0;
   private radius=0;
   private clip:Area|undefined;
-  constructor(private readonly lookup:Lookup,private readonly bounds?:Area){}
+  constructor(private readonly lookup:Lookup,private readonly bounds?:Area,private readonly grid=0){}
 
   private update(y:number,weight:number,change:number){
     const {columns,delta,first,end}=this;
@@ -24,7 +24,8 @@ export class WetDiffusion {
     const right=clip?Math.min(end,clip.x+clip.width):end;
     for(let x=clip?Math.max(clip.x,first):first;x<right;){
       const source=this.lookup(x,y);
-      if(!source){x++;continue;}
+      // A pending live page is missing across its entire width.
+      if(!source){x=this.grid?(Math.floor(x/this.grid)+1)*this.grid:x+1;continue;}
       const {area,pixels}=source;
       const limit=Math.min(right,area.x+area.width);
       let i=4*((y-area.y)*area.width+x-area.x),k=5*(x-first);
@@ -147,7 +148,7 @@ export class WetDiffusion {
       if(this.flat){this.offset=(this.left-c.x)*4;return this.row;}
       return this.values;
     }
-    if(this.fast)return broad!.line(y,this.top,this.bounds!,this.lookup);
+    if(this.fast)return broad!.line(y,this.top,this.grid,this.lookup);
     this.scan(y,this.top,this.row,0);
     return this.row;
   }
@@ -158,7 +159,7 @@ export class WetDiffusion {
     this.radius=radius;
     this.first=left-radius;
     this.end=right+radius;
-    this.fast=!!this.bounds&&!!broad?.begin(left,right,top,bottom,radius,c,this.bounds,this.lookup);
+    this.fast=!!this.bounds&&!!broad?.begin(left,right,top,bottom,radius,c,this.grid,this.lookup);
     if(this.fast)return;
     const width=this.end-this.first;
     if(this.columns.length<width*5){
@@ -200,7 +201,7 @@ export class WetDiffusion {
   }
   private scan(y:number,top:number,row:Float64Array,at:number){
     if(this.fast){
-      row.set(broad!.line(y,top,this.bounds!,this.lookup).subarray(0,(this.end-this.first-2*this.radius)*4),at);
+      row.set(broad!.line(y,top,this.grid,this.lookup).subarray(0,(this.end-this.first-2*this.radius)*4),at);
       return;
     }
     const {columns,delta,end,first,radius}=this;

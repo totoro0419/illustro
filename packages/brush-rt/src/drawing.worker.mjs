@@ -1108,7 +1108,7 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    if(unified&&!directGroups&&patch.storage&&stableDisplay&&!cached&&!overlay&&!edge&&
       !b.paintTiles?.size&&!b.previews.size&&!r.previewStates.size&&coherentForPatch()&&
       !r.guardPreparing&&!r.document.jobs.length&&!r.inflight&&entries.every(e=>e.cached)){
-    upload=b.opaqueUploads(patch,mixed);
+    upload=b.opaqueUploads(patch,mixed,removed);
     if(upload){upload.styles=b.surfaceStyles;upload.stack=b.surfaceStack;}
    }
    b.bulkTiles=null;

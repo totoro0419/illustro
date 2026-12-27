@@ -33,12 +33,16 @@ let cachedOriginalPreset:FoundationPreset|null=null;
 self.onmessage=async ({data}:MessageEvent<(TransformJob|CachedTransformJob)&{transferBlocks?:boolean}>)=>{
   try{
     const cached='kind' in data&&data.kind==='cached';
+    let denseInspector=false;
     if(cached){
       if(data.input){
         cachedPixels=null;background=undefined;
         const full=data.transferBlocks&&data.width===data.outputWidth&&data.height===data.outputHeight;
         cachedPixels=await receivePlane(data.input,data.width,data.height,
-          full?()=>prepareTransformHelpers(data.width,data.height,data.settings):undefined);
+          ()=>{
+            if(full)prepareTransformHelpers(data.width,data.height,data.settings);
+            else denseInspector=true;
+          });
       }else if(data.pixels){cachedPixels=data.pixels;background=undefined;}
       if('selection' in data)cachedSelection=data.selection??null;
       if('previewMask' in data)cachedPreviewMask=data.previewMask;
@@ -65,7 +69,7 @@ self.onmessage=async ({data}:MessageEvent<(TransformJob|CachedTransformJob)&{tra
       (settings.mode==='affine'||!data.path&&!data.outline&&!data.moveBounds)&&(!selection||
       settings.mode==='affine'&&settings.interpolation==='bilinear'&&width*height>=3_000_000&&
       settings.angle%90!==0&&fullCoverage(selection))
-      ?parallelAffine(pixels,width,height,settings,cached,blocks):null;
+      ?parallelAffine(pixels,width,height,settings,cached,blocks,cached&&!!data.retireInput):null;
     // Nonlinear strokes and outlines share their coordinate pass below.
     const outline=data.outline??(data.moveBounds?selection:null);
     const mapped=(outline||data.path)&&width===outputWidth&&height===outputHeight&&settings.interpolation!=='area'&&
@@ -109,5 +113,9 @@ self.onmessage=async ({data}:MessageEvent<(TransformJob|CachedTransformJob)&{tra
     if(moved)transfers.push(moved.alpha.buffer as ArrayBuffer);
     if(centers)transfers.push(centers.buffer as ArrayBuffer);
     (self as unknown as Worker).postMessage({pixels:composed,selection:moved,bounds:moved?boundsOfSelection(moved):undefined,centers},transfers);
+    // A native drag can consume its original during the inspector render.
+    // Let idle helpers load only after the thumbnail is back on its way.
+    if(denseInspector&&outputWidth*outputHeight<width*height&&!selection&&!previewMask&&
+      !data.originalStroke&&!passes.length)prepareTransformHelpers(width,height,settings,true);
   }catch(error){self.postMessage({error:error instanceof Error?error.message:String(error)});}
 };

@@ -2,10 +2,20 @@ import type {TransformQuad} from '@illustro/core';
 import {describe,it,expect} from 'vitest';
 import {initialTransform} from './geometry';
 import {quadrilateralMapping,rectCorners} from './quadrilateral';
-import {stretchEdge,trapezoidCorners} from './quickGeometry';
+import {stretchEdge,trapezoidCorners,dragCorner} from './quickGeometry';
 
 describe('direct transform handles',()=>{
  const box=[{x:0,y:0},{x:100,y:0},{x:100,y:50},{x:0,y:50}] as const;
+ it('moves the adjacent skew handle including the last-to-first edge, without mutating the source',()=>{
+   for(let i=0;i<4;i++){
+     const point={x:box[i]!.x+11,y:box[i]!.y-3};
+     for(const skew of [true,false]){
+       const corners=dragCorner(box,i,point,skew);
+       expect(corners).toEqual(box.map((p,j)=>j===i||skew&&j===(i+1)%4?{x:p.x+11,y:p.y-3}:p));
+       expect(dragCorner(box,i,box[i]!,skew)).toBe(box);
+     }
+   }
+ });
  it('stretches just one dimension, even on a mirrored and rotated image',()=>{
    const t=stretchEdge({...initialTransform,angle:90,sx:-1},6,{x:10,y:-20},100,50);
    expect(t.sx).toBeCloseTo(-1.2);

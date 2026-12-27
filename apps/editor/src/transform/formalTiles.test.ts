@@ -72,9 +72,25 @@ it('loads at most three helpers for a dense request and releases them even if it
     expect(started).toHaveBeenCalledTimes(3);
     vi.advanceTimersByTime(1600);
     expect(stopped).toHaveBeenCalledTimes(3);
+    prepareTransformHelpers(3000,3000,initialTransform,true);
+    prepareTransformHelpers(3000,3000,initialTransform,true);
+    vi.advanceTimersByTime(2000);
+    expect(started).toHaveBeenCalledTimes(6);
+    expect(stopped).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(2600);
+    expect(stopped).toHaveBeenCalledTimes(6);
     vi.stubGlobal('Worker',class{constructor(){throw Error('not supported');}});
     expect(()=>prepare({angle:5})).not.toThrow();
   }finally{
     vi.runOnlyPendingTimers();vi.useRealTimers();vi.unstubAllGlobals();
   }
+});
+
+it('transfers only intersecting parts of a displaced centre cell in the default mesh',()=>{
+  const bounds={x:200,y:250,width:2600,height:2500},grid=gridMesh(bounds);
+  const controls={...grid,points:grid.points.map((p,i)=>i===4?{...p,x:p.x+390,y:p.y+240}:p)};
+  const pose:Transform={...initialTransform,mode:'mesh-grid',mesh:{bounds,controls}};
+  const {jobs}=planTransformTiles(3000,3000,pose,true)!;
+  expect(jobs).toHaveLength(3);
+  expect(jobs.reduce((sum,j)=>sum+j.crop.w*j.crop.h*4,0)).toBeLessThan(24_000_000);
 });

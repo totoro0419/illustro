@@ -38,6 +38,8 @@ export function directTouch(initial:Transform,corners:readonly Point[],zoom:numb
   function track(id:number,p:Point){
     const origin=starts.get(id);
     if(!origin)return;
+    const previous=contacts.get(id);
+    if(previous&&p.x===previous.x&&p.y===previous.y)return;
     contacts.set(id,p);
     if(!moved&&Math.hypot(p.x-origin.x,p.y-origin.y)*zoom<=(multi?10:3))return;
     moved=true;pending=true;
@@ -71,13 +73,17 @@ export function directTouch(initial:Transform,corners:readonly Point[],zoom:numb
     }
     last=adjust(raw,kind,false);return draw(last,false);
   }
-  function end(id:number,cancel:boolean){
+  function end(id:number,cancel:boolean,release?:Point){
     if(!contacts.has(id))return;
+    let outline:readonly Point[]|undefined;
     if(cancel)pending=false;
-    else flush();
+    else{
+      if(release)track(id,release);
+      outline=flush();
+    }
     contacts.delete(id);
     if(cancel)contacts.clear();
-    if(contacts.size){rebase();return;}
+    if(contacts.size){rebase();return outline;}
     const commit=moved&&!cancel;
     moved=multi=false;handle=-1;base=last=initial;
     if(commit)draw(adjust(raw,kind,true),true);

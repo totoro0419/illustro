@@ -80,3 +80,19 @@ it('keeps projective pixels at a vanishing line or an enlarged edge',()=>{
     }
   }
 });
+
+it('bounds free and perspective stretches at every corner before using a filtered plane',()=>{
+  const small={...view,rw:210,rh:144};
+  const {x,y,width:w,height:h}=bounds;
+  const a={x,y},b={x:x+w,y},c={x:x+w,y:y+h},d={x,y:y+h};
+  for(const mode of ['free','skew','projective'] as const){
+    const t:Transform={...pose,mode,quadrilateral:{bounds,corners:[a,b,c,d]}};
+    expect(minifiedMesh(small,t)).toBe(true);
+    expect(minifiedMesh(view,t)).toBe(false);
+    expect(minifiedMesh(small,{...t,interpolation:'nearest'})).toBe(false);
+    const stretch={...c,x:c.x+w};
+    expect(minifiedMesh(small,{...t,quadrilateral:{bounds,corners:[a,b,stretch,d]}})).toBe(false);
+    const shear={...c,x:c.x+h},lower={...d,x:d.x+h};
+    expect(minifiedMesh(small,{...t,quadrilateral:{bounds,corners:[a,b,shear,lower]}})).toBe(false);
+  }
+});

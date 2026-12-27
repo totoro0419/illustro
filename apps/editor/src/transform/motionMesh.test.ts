@@ -60,7 +60,7 @@ it('discards stale GPU pictures before publication and preserves the most recent
   expect(terminate).toHaveBeenCalledOnce();
 });
 
-it('promotes the immutable source once and redraws the latest camera even without another pen input',async()=>{
+it.each([false,true])('promotes the immutable source once and redraws the latest camera (shared mip %s)',async shared=>{
   vi.useFakeTimers();
   const messages:MotionRequest[]=[],copy=vi.fn(async(_s:HTMLCanvasElement,_o:ImageBitmapOptions)=>({close:vi.fn()}));
   class Mock{
@@ -78,20 +78,30 @@ it('promotes the immutable source once and redraws the latest camera even withou
   vi.stubGlobal('Worker',Mock);vi.stubGlobal('createImageBitmap',copy);
   const bounds={x:0,y:0,width:3000,height:3000};
   const pose={...initialTransform,mode:'mesh-grid' as const,mesh:{bounds,controls:gridMesh(bounds)}};
-  const state=motionMesh(bounds as unknown as HTMLCanvasElement,0,0,3000,3000,drawing,
+  const full=bounds as unknown as HTMLCanvasElement,half={width:1500,height:1500} as HTMLCanvasElement;
+  const plane=vi.fn((small:boolean)=>small?half:full);
+  const state=motionMesh(shared?{...bounds,plane}:full,0,0,3000,3000,drawing,
     {followers:[],clip:undefined,steps:[1],opacity:1,mask:undefined,linked:false},undefined,undefined,pose)!;
+  const initial=state.move(pose,false,()=>true,false,true);
   await vi.advanceTimersByTimeAsync(0);
-  expect(copy.mock.calls[0]![1]).toMatchObject({resizeWidth:1500,resizeHeight:1500});
+  if(shared){
+    expect(plane.mock.calls).toEqual([[true]]);
+    expect(copy.mock.calls[0]![0]).toBe(half);
+    expect(copy.mock.calls[0]![1].resizeWidth).toBeUndefined();
+  }else expect(copy.mock.calls[0]![1]).toMatchObject({resizeWidth:1500,resizeHeight:1500});
   const session=messages[0]!.session,receive=(kind:string)=>worker.onmessage!({data:{session,kind,bitmap:kind==='picture'?{close:vi.fn()}:undefined}});
+  expect(messages.map(m=>m.kind)).toEqual(['open']);
   receive('ready');
-  const small=state.move(pose,false,()=>true);
-  receive('picture');expect(await small).toBe(true);
+  expect(messages.at(-1)).toMatchObject({kind:'move',pose});
+  receive('picture');expect(await initial).toBe(true);
   view.zoom=.75;
   const obsolete=state.move(pose,false,()=>true,true);
   view.zoom=1;
   const resized=state.move(pose,false,()=>true,true);
   expect(await obsolete).toBe(false);
   await vi.advanceTimersByTimeAsync(0);
+  if(shared)expect(plane.mock.calls).toEqual([[true],[false]]);
+  expect(copy.mock.calls[1]![0]).toBe(full);
   expect(copy.mock.calls[1]![1].resizeWidth).toBeUndefined();
   expect(messages.map(x=>x.kind)).toEqual(['open','move','open']);
   receive('ready');

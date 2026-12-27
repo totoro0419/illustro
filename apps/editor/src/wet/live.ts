@@ -70,6 +70,7 @@ export class LivePaint{
   private contact?:Block;
   private frame=0;
   private flushing=false;
+  private readonly grid:{span:number;bounds:Area};
   private readonly width:number;
   private readonly height:number;
   private surfaceId:string;
@@ -80,6 +81,7 @@ export class LivePaint{
   private failed=false;
   constructor(readonly drawing:BrushSurface,readonly doc:CoreDocument,private layer:LayerId,private commit:Commit){
     this.width=doc.root.width;this.height=doc.root.height;this.head=this.projected=doc.head;
+    this.grid={span,bounds:{x:0,y:0,width:this.width,height:this.height}};
     const root=doc.root,target=root.getLayer(layer);
     this.surfaceId=target.surface.descriptor.surfaceId;
     this.paper=!target.vectorMask?.enabled&&!target.blend&&target.opacity===1&&!root.clippingSource(layer)&&
@@ -182,7 +184,7 @@ export class LivePaint{
     if(line.stroke.signal.aborted)return;
     if(b.preview?.path!==path){
       b.preview={path,single:!b.preview,ink:WetRaster.preview(line.stroke.settings,line.lock,b.area,b.quick!,
-        b.base!,this.mask(b,line),line.separate,this.neighbour)};
+        b.base!,this.mask(b,line),line.separate,this.neighbour,this.grid)};
     }
     b.preview.ink.stamp(dab,seed);b.preview.last=index;
   }
@@ -363,26 +365,47 @@ export class LivePaint{
       changed?.add(b);affected.add(b);
     }
     for(const b of path.blocks){
-      if(!b.marks.some(m=>m.path===path&&m.index<=through))continue;
-      const old=b.marks;
-      let visible=0;
-      b.marks=old.filter((m,i)=>{
-        if(m.path===path&&m.index<=through)return false;
-        if(i<(b.visible??0))visible++;
-        return true;
-      });
-      b.visible=visible;
-      const removed=old.length-b.marks.length;
-      if(!b.marks.some(m=>m.path===path))path.blocks.delete(b);
+      const marks=b.marks;
+      let prefix=0;
+      while(prefix<marks.length){
+        const m=marks[prefix]!;
+        if(m.path!==path||m.index>through)break;
+        prefix++;
+      }
+      let removed=prefix;
+      if(prefix===marks.length||marks[prefix]!.path===path){
+        // Per-path indices increase strictly. A later pending mark in
+        // this path rules out any more completions in the whole suffix.
+        if(!prefix)continue;
+        if(prefix===marks.length){marks.length=0;path.blocks.delete(b);}
+        else marks.splice(0,prefix);
+        b.visible=Math.max(0,(b.visible??0)-prefix);
+      }else{
+        // Symmetry copies or overlapping lines can be interleaved.
+        let visible=0,kept=0,same=false;
+        for(let i=prefix;i<marks.length;i++){
+          const m=marks[i]!;
+          if(m.path===path){
+            if(m.index<=through)continue;
+            same=true;
+          }
+          if(i<(b.visible??0))visible++;
+          if(kept!==i)marks[kept]=m;
+          kept++;
+        }
+        if(kept===marks.length)continue;
+        removed=marks.length-kept;
+        marks.length=kept;b.visible=visible;
+        if(!same)path.blocks.delete(b);
+      }
       // Only a contiguous prefix from this path may be reused.
-      if(b.preview?.path===path&&b.applied>=removed&&
-        old.slice(0,removed).every(m=>m.path===path&&m.index<=through)){
+      if(prefix===removed&&b.preview?.path===path&&b.applied>=removed){
         b.applied-=removed;
         if(b.marks[0]?.path===path){
           affected.delete(b);
           continue;
         }
-        if(!b.marks.length&&!old[0]!.line.finished){
+        if(!b.marks.length&&!line.finished){
           this.tips.add(b);
           if(this.tips.size>4)this.discardPreview(this.tips.values().next().value!);
           // Show the exact result, but keep the uncomposited pigment.

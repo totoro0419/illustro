@@ -62,3 +62,17 @@ it('preserves background pixels when the pasted image moves',()=>{
   expect([...pasteOver(new Uint8ClampedArray([0,0,0,0,255,0,0,255]),base,2,1)])
     .toEqual([0,0,255,255,255,0,0,255]);
 });
+
+it('includes displacement reported only on release before handing off a pinch',()=>{
+  const {touch,commits}=start();
+  touch.begin(1,{x:2,y:2});
+  touch.begin(2,{x:102,y:2});
+  expect(touch.end(2,false,{x:202,y:2})).toBe(corners);
+  expect(commits).toHaveLength(0);
+  touch.end(1,false,{x:32,y:7});
+  expect(commits).toHaveLength(1);
+  expect(commits[0]).toMatchObject({sx:2,sy:2,angle:0,dx:30,dy:5});
+  touch.begin(3,{x:2,y:2});
+  touch.end(3,true,{x:202,y:2});
+  expect(commits).toHaveLength(1);
+});

@@ -1,4 +1,5 @@
 import {triangles} from './mesh';
+import {quadrilateralMapping} from './quadrilateral';
 import type {Transform} from './geometry';
 import type {MotionView} from './motionMesh';
 
@@ -39,9 +40,28 @@ export function motionWindow(view:MotionView,pose:Transform,previous?:MotionView
 // of each triangle's source -> framebuffer matrix. Keep a safety margin
 // for derivative precision, the device scale and trilinear transitions.
 export function minifiedMesh(view:MotionView|undefined,pose:Transform){
-  if(view&&pose.mode==='affine')return useHalfPlane(pose,Math.max(view.rw/view.w,view.rh/view.d));
-  if(!view||pose.interpolation==='nearest'||!pose.mesh||
-    (pose.mode!=='mesh-grid'&&pose.mode!=='cage'))return false;
+  if(!view||pose.interpolation==='nearest')return false;
+  const zoom=Math.max(view.rw/view.w,view.rh/view.d);
+  if(pose.mode==='affine')return useHalfPlane(pose,zoom);
+  if(pose.quadrilateral&&['free','projective','skew'].includes(pose.mode)){
+    const {bounds,corners}=pose.quadrilateral;
+    if(pose.mode!=='free'){
+      try{
+        const matrix=quadrilateralMapping(bounds,corners,'projective').cssMatrix!();
+        return projectiveMip(matrix,{x:bounds.x,y:bounds.y,w:bounds.width,h:bounds.height},zoom);
+      }catch{return false;}
+    }
+    // In a bilinear warp each Jacobian column varies linearly between
+    // opposite edges. The operator norm is convex, so all four extreme
+    // pairs bound every intermediate stretch, including diagonal shear.
+    const [a,b,c,d]=corners;
+    for(const [u,v] of [[a,b],[d,c]] as const)for(const [p,q] of [[a,d],[b,c]] as const){
+      if(!fits((v.x-u.x)/bounds.width,(v.y-u.y)/bounds.width,
+        (q.x-p.x)/bounds.height,(q.y-p.y)/bounds.height,(.43/zoom)**2))return false;
+    }
+    return true;
+  }
+  if(!pose.mesh||(pose.mode!=='mesh-grid'&&pose.mode!=='cage'))return false;
   const {w,d,rw,rh}=view,limit=.43**2;
   let faces:ReturnType<typeof triangles>;
   try{faces=triangles(pose.mesh.bounds,pose.mesh.controls);}catch{return false;}
