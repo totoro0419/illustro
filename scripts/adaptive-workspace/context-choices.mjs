@@ -27,6 +27,14 @@ try{
   await tap('[data-art-value=rectangle]:visible');await $('[data-art-value=rectangle][aria-pressed=true]:visible').first().waitFor();
   await tap('#documentBoxBody button:text-is("取り消す"):visible');
   assert.equal(await head(),ink);
+  await tap('#smartFill');
+  await page.setViewportSize({width:320,height:568});
+  await page.waitForFunction(()=>document.querySelector('#handTools').checkVisibility());
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const settings=await $('#fillSettings').boundingBox();
+  assert(settings&&settings.x>=0&&settings.x+settings.width<=320);
+  assert.equal(await $('#fillChoices button:visible').count(),5);
+  await page.setViewportSize({width:1024,height:768});
   await tap('#studioEffects');
   const gallery=$('.raster-effects .effect-library');
   await gallery.waitFor();

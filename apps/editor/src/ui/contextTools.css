@@ -110,3 +110,20 @@ body.studio #app #rightDock #effectsBoxBody .raster-effects>.fx-idle>details:not
 }
 body.studio #app #rightDock .raster-effects summary[aria-label="フィルターの設定"]{cursor:pointer}
 body.studio #app #rightDock .raster-effects .fx-fine button{min-height:44px;width:100%;text-align:left}
+/* A previous stroke is still available on returning to the brush. On phones
+   it must not push the current tool's controls off the trailing edge. */
+@media(max-width:679px),(max-height:500px){
+ body.studio #app>.drawing-controls.studio-alternate #studioStroke{display:none}
+ body.studio:not(.illustro-focus-mode) #app>.drawing-controls[data-action=smartFill]{
+  padding-inline:max(2px,env(safe-area-inset-left)) max(2px,env(safe-area-inset-right));justify-content:safe center
+ }
+ body.studio #app>.drawing-controls #studioContext:has(#fillChoices){padding-inline:0;gap:0}
+ body.studio #app #studioContext #fillChoices{gap:0;margin:0;border:0}
+ body.studio #app #studioContext #fillChoices button{width:44px;padding-inline:0}
+ body.studio #app #studioContext:has(#fillChoices) :is([data-command=repair],[data-command=mask]){
+  width:52px;padding-inline:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px
+ }
+ body.studio #app #studioContext:has(#fillChoices) :is([data-command=repair],[data-command=mask]) span{
+  white-space:nowrap;font-size:10px
+ }
+}
