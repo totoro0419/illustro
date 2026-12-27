@@ -86,7 +86,13 @@ const html = [
     '</section>',
     '<section class="ih-screen ih-inner-screen" data-ih-screen="feature" hidden aria-labelledby="ihDetailTitle">',
       '<div class="ih-page-top"><span class="ih-overline" id="ihDetailCategory">DISCOVER ILLUSTRO</span><h1 id="ihDetailTitle">機能紹介</h1><p id="ihDetailSummary"></p></div>',
-      '<div class="ih-detail-layout"><nav id="ihTips" aria-label="Tips 一覧"></nav><div class="ih-detail-copy"><p id="ihDetailDescription"></p><h3>使い方</h3><ol id="ihDetailSteps"></ol><button type="button" class="ih-solid-button" id="ihDetailEditor">描画画面へ <span aria-hidden="true">↗</span></button></div></div>',
+      '<div class="ih-detail-layout"><nav id="ihTips" aria-label="Tips 一覧"></nav><div class="ih-detail-copy">',
+        '<p id="ihDetailRoute" hidden></p>',
+        '<details id="ihGuide"><summary id="ihGuideToggle">詳しい手順</summary>',
+          '<p id="ihDetailDescription"></p><h3 id="ihGuideHeading">使い方</h3><ol id="ihDetailSteps"></ol>',
+        '</details>',
+        '<button type="button" class="ih-solid-button" id="ihDetailEditor">描画画面へ <span aria-hidden="true">↗</span></button>',
+      '</div></div>',
     '</section>',
     '<section class="ih-screen ih-inner-screen" data-ih-screen="settings" hidden aria-labelledby="ihSettingsTitle">',
       '<div class="ih-page-top"><h1 id="ihSettingsTitle">設定</h1></div>',
@@ -261,7 +267,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const chooseTrivia=(next:number)=>{
     featureIndex=(next+HOME_TRIVIA.length)%HOME_TRIVIA.length;const card=HOME_TRIVIA[featureIndex]!;
     el('ihFeatureCounter').textContent=(featureIndex+1)+' / '+HOME_TRIVIA.length;
-    el('ihFeatureTitle').textContent=card.title;el('ihFeatureSummary').textContent=card.summary;
+    el('ihFeatureTitle').textContent=card.title;
+    if(card.art==='video')showTipEntry(el('ihFeatureSummary'),card);
+    else el('ihFeatureSummary').textContent=card.summary;
     el('ihFeatureVisual').setAttribute('data-art',card.art);
     playTip(screen,card);
   };
@@ -273,8 +281,20 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       return b;
     }));
     const active=el('ihTips').querySelector<HTMLElement>('[aria-current=page]');
-    el('ihDetailTitle').textContent=card.title;el('ihDetailSummary').textContent=card.summary;el('ihDetailCategory').textContent=card.kicker;
-    showTipEntry(el('ihDetailDescription'),card);const steps=el<HTMLOListElement>('ihDetailSteps');steps.replaceChildren(...card.steps.map(step=>{const li=document.createElement('li');li.textContent=step;return li;}));navigate('feature');
+    const video=card.art==='video';
+    el('ihDetailTitle').textContent=card.title;
+    el('ihDetailSummary').textContent=card.summary;
+    el('ihDetailCategory').textContent=card.kicker;
+    el('ihDetailCategory').hidden=el('ihDetailSummary').hidden=video;
+    el('ihDetailRoute').hidden=!video;
+    if(video)showTipEntry(el('ihDetailRoute'),card);
+    el<HTMLDetailsElement>('ihGuide').open=!video;
+    el('ihGuideToggle').hidden=!video;
+    el('ihGuideHeading').hidden=video;
+    el('ihDetailDescription').textContent=card.details;
+    const steps=el<HTMLOListElement>('ihDetailSteps');
+    steps.replaceChildren(...card.steps.map(step=>{const li=document.createElement('li');li.textContent=step;return li;}));
+    navigate('feature');
     if(active)el('ihTips').scrollLeft=active.offsetLeft-(el('ihTips').clientWidth-active.offsetWidth)/2;
   };
   const run=async(action:()=>Promise<unknown>,button?:HTMLButtonElement)=>{if(button){button.disabled=true;button.setAttribute('aria-busy','true');}try{await action();}catch(error){notify(error instanceof Error?error.message:String(error));}finally{if(button){button.disabled=false;button.removeAttribute('aria-busy');}}};

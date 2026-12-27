@@ -7,7 +7,7 @@ const filters='「レイヤーのフィルター」を開き、「種類を選�
 const effectEntry={compact:tools+' → '+effect,wide:'左の '+effect};
 export const videoTips = [
   {
-    id:'TIP-002',kicker:'絵からレイヤーを選ぶ',title:'絵を長押しして描く場所を選ぶ',
+    id:'TIP-002',kicker:'絵からレイヤーを選ぶ',title:'長押しでレイヤーを選ぶ',
     summary:'葉っぱと顔が重なっていても、触れた場所から描きたいレイヤーを探せます。',
     entry:{wide:'右上の '+icon('settings')+' 設定 → ペン・指の設定'},
     details:'指で長押しするために、先に指の設定を変えます。',
@@ -21,7 +21,7 @@ export const videoTips = [
   {
     id:'TIP-003',kicker:'この一筆',title:'描いた線の色と濃さを変える',
     summary:'線を引き直さずに、マフラーの白い模様を薄い黄色に変えられます。',
-    entry:{wide:'ブラシで１本描く → 下の '+icon('editStroke')+' この一筆'},
+    entry:{wide:icon('brush')+' 一筆描く → 下の '+icon('editStroke')+' この一筆'},
     details:'「この一筆」は線を引いた直後に現れます。',
     steps:[
       'ブラシで線を１本引き、画面下の不透明度の横に現れる「この一筆」を押します。',
@@ -30,7 +30,7 @@ export const videoTips = [
     ],
   },
   {
-    id:'TIP-006',kicker:'塗りつぶし',title:'バケツで花びらをまとめて塗る',
+    id:'TIP-006',kicker:'塗りつぶし',title:'花びらをまとめて塗る',
     summary:'１枚ならタップ、何枚かなら横切る、花全体なら囲む。どれも同じバケツで塗れます。',
     entry:{compact:tools+' → '+icon('smartFill')+' 塗り → 自動',wide:'左の '+icon('smartFill')+' バケツ → 下の「自動」'},
     details:'下の道具ボタンは、使う道具に合わせてマークが変わります。',
@@ -44,7 +44,7 @@ export const videoTips = [
   {
     id:'TIP-059',kicker:'合成モード',title:'同じ色で影と光を描き分ける',
     summary:'上に重ねる色が同じでも、「乗算」なら影に、「加算（発光）」なら光になります。',
-    entry:{compact:'右下のレイヤー → '+icon('plus')+' 追加 → 通常',wide:'左の '+icon('layers')+' レイヤー → '+icon('plus')+' 追加 → 通常'},
+    entry:{compact:'右下の '+icon('layers')+' レイヤー → '+icon('plus')+' 追加',wide:'左の '+icon('layers')+' レイヤー → '+icon('plus')+' 追加'},
     details:'作例では、図形の上にオレンジの帯を不透明度72%で重ねています。',
     steps:[
       'レイヤーを開き、元の絵を選んで下の「＋」を押します。',
@@ -54,7 +54,7 @@ export const videoTips = [
     ],
   },
   {
-    id:'TIP-110',kicker:'効果の順序',title:'縁をくっきり残すか、ぼかすか',
+    id:'TIP-110',kicker:'効果の順序',title:'縁取りとぼかしの順番を変える',
     summary:'先にぼかすと縁がくっきり残り、先に縁取ると縁まで柔らかくなります。',
     entry:effectEntry,details:'絵があるレイヤーを選びます。道具が下にあるときは、ペン先などの道具ボタンから一覧を開きます。',
     steps:[
@@ -77,15 +77,13 @@ export const videoTips = [
   },
 ].map(tip=>({...tip,art:'video'} as const));
 
-export function showTipEntry(node:HTMLElement,tip:{details:string;entry?:{wide:string;compact?:string}}){
-  node.textContent=tip.details;
-  if(!tip.entry)return;
+export function showTipEntry(node:HTMLElement,tip:typeof videoTips[number]){
   const {wide,compact}=tip.entry;
   const route=document.createElement('strong');
   route.className='ih-tip-entry';
   // The markup is local, static copy and the editor's own pictograms.
   route.innerHTML=compact?'<span>'+wide+'</span><span>'+compact+'</span>':wide;
-  node.prepend(route);
+  node.replaceChildren(route);
 }
 
 export function tipPlayer(home:HTMLElement,detail:HTMLElement){
@@ -94,7 +92,7 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement){
   video.loop=true;
   video.playsInline=true;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  return (screen:string,tip:{art:string;id:string;title:string})=>{
+  return (screen:string,tip:{art:string;id:string;title:string;summary:string})=>{
     const target=screen==='feature'?detail:screen==='home'&&!home.closest('[hidden]')?home:null;
     if(!target||tip.art!=='video'){
       if(video.parentElement){
@@ -108,10 +106,11 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement){
     if(video.parentElement===target&&video.dataset.tip===tip.id)return;
     video.controls=target===detail;
     video.setAttribute('aria-label',tip.title);
+    video.setAttribute('aria-description',tip.summary);
     if(video.dataset.tip!==tip.id||!video.hasAttribute('src')){
       video.dataset.tip=tip.id;
       const base='./tips/'+tip.id;
-      const version='?v=4';
+      const version='?v=5';
       video.poster=base+'.webp'+version;
       video.src=base+'.mp4'+version;
     }
