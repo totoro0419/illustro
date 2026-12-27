@@ -74,4 +74,5 @@ if __name__=='__main__':
  if any(i in video.lengths for i in ids):video.render([i for i in ids if i in video.lengths])
  with ProcessPoolExecutor(3) as pool:list(pool.map(write,[i for i in ids if i in lengths]))
  import entry
+ entry.render(ids,wide=True)
  entry.render(ids)
