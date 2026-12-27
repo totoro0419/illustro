@@ -45,6 +45,16 @@ export function decodePhotoshop(bytes:Uint8Array,name:string):ExchangeArtwork{
     imageResourcesWhitelist:['resolutionInfo','iccProfile']});
   const {width,height}=psd;
   const warnings=new Set<string>(),layers:ExchangeLayer[]=[];
+  // The decoder allocates RGBA8 ImageData for each plane. Reuse only
+  // whole independent allocations, never a view into the input file or
+  // an alias of a layer already handed to the colour-conversion worker.
+  const taken=new Set<ArrayBufferLike>([bytes.buffer]);
+  function decodedPlane(data:Uint8ClampedArray|Uint8Array){
+    if(!(data.buffer instanceof ArrayBuffer)||data.byteLength!==data.buffer.byteLength||taken.has(data.buffer))
+      return new Uint8ClampedArray(data);
+    taken.add(data.buffer);
+    return data instanceof Uint8ClampedArray?data:new Uint8ClampedArray(data.buffer);
+  }
   const embedded=psd.imageResources?.iccProfile;
   const sourceIcc=embedded&&embedded.length<=ICC_LIMIT&&psd.colorMode===3?new Uint8Array(embedded):undefined;
   if(embedded&&!sourceIcc)warnings.add('RGB以外のPSDのICC、または4MBを超えるICCは適用できません。');
@@ -65,7 +75,7 @@ export function decodePhotoshop(bytes:Uint8Array,name:string):ExchangeArtwork{
       if(data.data instanceof Uint16Array)pixels=Uint8ClampedArray.from(data.data,v=>v/257);
       else if(data.data instanceof Float32Array)pixels=Uint8ClampedArray.from(data.data,(v,i)=>
         i%4===3?255*v:255*(v<=.0031308?12.92*v:1.055*Math.max(0,v)**(1/2.4)-.055));
-      else pixels=new Uint8ClampedArray(data.data);
+      else pixels=decodedPlane(data.data);
       const blend=fromPsdMode(layer.blendMode);
       if(!blend)warnings.add(title+' の合成方法は通常に変換されました。');
       layers.push({...imageLayer(title,data.width,data.height,pixels),x:layer.left??0,y:layer.top??0,
@@ -74,7 +84,7 @@ export function decodePhotoshop(bytes:Uint8Array,name:string):ExchangeArtwork{
   }
   read(psd.children??[]);
   const composite=psd.imageData?.data;
-  const merged=composite instanceof Uint8Array||composite instanceof Uint8ClampedArray?new Uint8ClampedArray(composite):undefined;
+  const merged=composite instanceof Uint8Array||composite instanceof Uint8ClampedArray?decodedPlane(composite):undefined;
   if(!layers.length&&!merged)throw Error('取り込める画像データがありません。');
   return {width,height,name,dpi:psd.imageResources?.resolutionInfo?.horizontalResolution,layers,merged,...(sourceIcc?{sourceIcc}:{}),warnings:[...warnings]};
 }

@@ -1,10 +1,12 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 // @ts-ignore: Node test-only import; browser application intentionally excludes Node types.
 import {inflateSync} from 'node:zlib';
 import {CoreDocument} from '@illustro/core';
 import {CanonicalBuilder,referenceBrushes,type StrokeRecord} from '@illustro/brush-rt';
 import {EditorController} from '../controller';
-import {captureExport,compositeLayer,encodePng,exportFileName,flattenOnWhite} from './basicExport';
+import {cropCanvas} from '../canvasGeometry';
+import {cropSelectionMask,maskImage} from '../selection/mask';
+import {captureExport,compositeLayer,encodePng,exportFileName,exportImage,flattenOnWhite,renderFrozenArtwork} from './basicExport';
 
 describe('M06 exact export pixel and state contracts',()=>{
   it('composites formal layer order using straight alpha, including partial alpha',()=>{
@@ -105,8 +107,55 @@ it('reads the captured materialized revision on demand, even after further editi
   seed.commit();
   const fixed=captureExport(doc);
   const next=doc.begin('change');next.setPixel(id,0,0,[0,0,0,0]);next.commit();
-  const {renderFrozenArtwork}=await import('./basicExport');
   expect([...await renderFrozenArtwork(fixed)]).toEqual([20,30,40,255,11,22,33,140]);
+});
+
+it('composites only the captured occupied blocks at odd edges, matching materialized source-over',async()=>{
+  const width=1041,height=773,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+  const seed=doc.begin('snapshot'),lower=new Uint8Array(width*height*4);
+  lower.set([17,240,91,230],127*4);
+  lower.set([231,110,70,145],(width*768+1024)*4);
+  lower.set([62,44,109,255],lower.length-4);
+  seed.replaceLayerRaster(id,lower);
+  const pixels=Uint8Array.from({length:32*5*4},(_,i)=>(i*67+(i>>>4))&255);
+  const top=seed.addRasterSnapshotAbove(id,{x:width-32,y:height-5,width:32,height:5,pixels},'Overlay');
+  seed.setLayerOpacity(top,.61);
+  seed.commit();
+  const fixed=captureExport(doc);
+  const expected=await renderFrozenArtwork({...fixed,basePixels:fixed.basePixels!.map(({surfaceId,pixels})=>({surfaceId,pixels}))});
+  const edit=doc.begin('later');
+  edit.replaceLayerRaster(id,new Uint8Array(lower.length));edit.commit();
+  const read=vi.spyOn(doc,'readBaseRasterPixels');
+  const actual=await renderFrozenArtwork(fixed);
+  expect(read).not.toHaveBeenCalled();
+  expect(actual.every((v,i)=>v===expected[i])).toBe(true);
+});
+
+it('exports full and offset selections with exact alpha and leaves the mask intact',async()=>{
+  const width=13,height=11,doc=new CoreDocument({width,height}),seed=doc.begin('snapshot');
+  seed.replaceLayerRaster(doc.defaultRasterLayerId,Uint8Array.from({length:width*height*4},(_,i)=>(i*73)&255));
+  seed.commit();
+  const fixed=captureExport(doc),source=await renderFrozenArtwork(fixed);
+  vi.stubGlobal('createImageBitmap',async(blob:Blob)=>{
+    const view=new DataView(await blob.slice(0,24).arrayBuffer());
+    return {width:view.getUint32(16),height:view.getUint32(20),close(){}};
+  });
+  try{
+    for(const bounds of [{x:0,y:0,width,height},{x:3,y:1,width:7,height:9}]){
+      const alpha=new Uint8Array(width*height),selection={width,height,alpha};
+      for(let y=bounds.y;y<bounds.y+bounds.height;y++){
+        const start=y*width+bounds.x;
+        alpha.fill(173,start,start+bounds.width);
+        alpha.set([0,255,1,127],start+1);
+      }
+      const before=alpha.slice();
+      const expected=maskImage(cropCanvas(source,width,height,bounds.x,bounds.y,bounds.width,bounds.height),cropSelectionMask(selection,bounds));
+      const encoded=await encodePng(expected,bounds.width,bounds.height);
+      const actual=await exportImage(fixed,'png',.9,{selection});
+      expect(new Uint8Array(await actual.blob.arrayBuffer())).toEqual(new Uint8Array(await encoded.arrayBuffer()));
+      expect(alpha).toEqual(before);
+    }
+  }finally{vi.unstubAllGlobals();}
 });
 
 it('matches the general source-over path on offset views and every source/destination alpha pair',()=>{

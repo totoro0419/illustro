@@ -18,6 +18,13 @@ export function exchangeFormat(name:string){
   return formats[name.split('.').pop()?.toLowerCase()??'']??null;
 }
 export const exchangeFileName=(name:string,format:ExchangeFormat)=>cleanFileName(name)+'.'+(format==='tiff'?'tiff':format);
+// Blob already snapshots its input. Respect encoder views that only use
+// a prefix of their backing store, without cloning the whole file first.
+function encodedBlob(bytes:Uint8Array,type:string){
+  const {buffer,byteOffset,byteLength}=bytes;
+  const data=buffer instanceof ArrayBuffer?new Uint8Array(buffer,byteOffset,byteLength):new Uint8Array(bytes);
+  return new Blob([data],{type});
+}
 export function readExchangeDimensions(blob:Blob,colorSpaceConversion:ColorSpaceConversion='default'){
   return createImageBitmap(blob,{colorSpaceConversion}).then(image=>{
     try{
@@ -58,7 +65,7 @@ export async function importExchange(file:File):Promise<ExchangeArtwork>{
   if(format==='svg')return (await import('./svgImport')).importSvg(file,name);
   const bytes=new Uint8Array(await file.arrayBuffer());
   if(format==='psd'||format==='psb')return (await import('./psdExchange')).decodePhotoshop(bytes,name);
-  if(format==='ora')return (await import('./oraExchange')).decodeOra(bytes,name,data=>readExchangeDimensions(new Blob([new Uint8Array(data)],{type:'image/png'})));
+  if(format==='ora')return (await import('./oraExchange')).decodeOra(bytes,name,data=>readExchangeDimensions(encodedBlob(data,'image/png')));
   if(format==='exr'){
     const {width,height,pixels,warnings}=(await import('./exr')).decodeExr(bytes);
     return {width,height,name,layers:[imageLayer(name,width,height,pixels)],warnings};
@@ -192,7 +199,9 @@ function encodeAvif(pixels:Uint8ClampedArray,width:number,height:number,quality:
       else reject(Error(event.data.error||'AVIFの書き出しに失敗しました。'));
     };
     worker.onerror=()=>{worker.terminate();reject(Error('この端末でAVIFの変換を開始できません。'));};
-    try{worker.postMessage({width,height,pixels,quality,lossless});}
+    // This composite belongs exclusively to the encoder.
+    const move=pixels.buffer instanceof ArrayBuffer&&pixels.byteLength===pixels.buffer.byteLength;
+    try{worker.postMessage({width,height,pixels,quality,lossless},move?[pixels.buffer]:[]);}
     catch(error){worker.terminate();reject(error);}
   });
 }
@@ -205,18 +214,20 @@ export async function exportExchange(doc:CoreDocument,format:ExchangeFormat,laye
     throw Error('この出力にはRGBのICCを設定できません。');
   const convert=async(pixels:Uint8ClampedArray)=>{
     if(!metadata.profile)return pixels;
-    const result=await runIcc({profile:metadata.profile,layers:[pixels],proof:false,forExport:true,intent:1,blackPoint:true,gamut:false});
+    const result=await runIcc({profile:metadata.profile,layers:[pixels],proof:false,forExport:true,intent:1,blackPoint:true,gamut:false},true);
     return result.converted[0]!.pixels;
   };
-  const merged=await convert(await renderFrozenArtwork(fixed));
+  // Layered SVG contains only its individual paths, text and images.
+  // It has no composite plane to render or encode.
+  const composite=async()=>convert(await renderFrozenArtwork(fixed));
   const mime=types[format];
   if(format==='exr'){
     const {encodeExr}=await import('./exr');
-    return new Blob([encodeExr(merged,width,height,metadata)],{type:mime});
+    return new Blob([encodeExr(await composite(),width,height,metadata)],{type:mime});
   }
-  if(format==='tiff')return new Blob([encodeTiff(merged,width,height,metadata.dpi??root.info.dpi??96,metadata)],{type:mime});
+  if(format==='tiff')return new Blob([encodeTiff(await composite(),width,height,metadata.dpi??root.info.dpi??96,metadata)],{type:mime});
   if(format==='avif'){
-    const buffer=await encodeAvif(merged,width,height,quality,lossless);
+    const buffer=await encodeAvif(await composite(),width,height,quality,lossless);
     const head=new Uint8Array(buffer.slice(0,16));
     if(String.fromCharCode(...head.slice(4,8))!=='ftyp'||!['avif','avis'].includes(String.fromCharCode(...head.slice(8,12))))
       throw Error('AVIFとして書き出せませんでした。');
@@ -225,6 +236,7 @@ export async function exportExchange(doc:CoreDocument,format:ExchangeFormat,laye
   if(layered&&root.rootLayerIds.length*width*height*4>MAX_EXCHANGE_BYTES)
     throw Error('レイヤー付き出力の画素数が上限を超えています。「見た目を1枚にまとめる」を使用してください。');
   const layers:ExchangeLayer[]=[],svg:string[]=[];
+  const merged=layered&&format==='svg'?undefined:await composite();
   if(layered){
     for(const id of root.rootLayerIds){
       const layer=root.getLayer(id),source=fixed.layers.find(item=>item.surfaceId===layer.surface.descriptor.surfaceId);
@@ -243,8 +255,8 @@ export async function exportExchange(doc:CoreDocument,format:ExchangeFormat,laye
         await embeddedPng(pixels,width,height,metadata)+'</g>');
       else layers.push({...imageLayer(layer.name,width,height,pixels),opacity,visible,blend});
     }
-  }else if(format==='svg')svg.push(await embeddedPng(merged,width,height,metadata));
-  else layers.push(imageLayer(name,width,height,merged));
+  }else if(format==='svg')svg.push(await embeddedPng(merged!,width,height,metadata));
+  else layers.push(imageLayer(name,width,height,merged!));
   const description=xmp(metadata);
   if(format==='svg'){
     const length=(pixels:number)=>metadata.dpi?(pixels/metadata.dpi).toFixed(6)+'in':String(pixels);
@@ -255,7 +267,7 @@ export async function exportExchange(doc:CoreDocument,format:ExchangeFormat,laye
   const art={width,height,name,layers,merged,warnings:[],dpi:metadata.dpi??root.info.dpi??undefined};
   const bytes=format==='ora'?await (await import('./oraExchange')).encodeOra(art,metadata):
     (await import('./psdExchange')).encodePhotoshop(art,format==='psb',metadata);
-  return new Blob([new Uint8Array(bytes)],{type:mime});
+  return encodedBlob(bytes,mime);
 }
 
 async function layerPixels(frozen:FrozenExport,id:LayerId,root:CoreDocument['root']){

@@ -16,18 +16,21 @@ export async function encodeOra(art:ExchangeArtwork,metadata:RasterMetadata={}){
   if(!merged||merged.length!==width*height*4)throw Error('作品全体の画像がありません。');
   const entries:Zippable={mimetype:[strToU8('image/openraster'),{level:0}]};
   const tree:string[]=[];
+  let mergedPng:Uint8Array|undefined;
   for(const [index,layer] of [...layers].reverse().entries()){
     const path='data/layer'+index+'.png';
     tree.push('<layer name="'+xmlText(layer.name)+'" src="'+path+'" x="'+layer.x+'" y="'+layer.y+'" opacity="'+layer.opacity+
       '" visibility="'+(layer.visible?'visible':'hidden')+'" composite-op="'+(toComposite[layer.blend]??'svg:src-over')+'"/>');
-    entries[path]=[await pngBytes(layer.pixels,layer.width,layer.height,metadata),{level:0}];
+    const encoded=await pngBytes(layer.pixels,layer.width,layer.height,metadata);
+    entries[path]=[encoded,{level:0}];
+    if(layer.pixels===merged&&layer.width===width&&layer.height===height)mergedPng=encoded;
   }
   entries['stack.xml']=strToU8('<?xml version="1.0" encoding="UTF-8"?><image version="0.0.3" name="'+xmlText(art.name)+
     '" w="'+width+'" h="'+height+'"><stack>'+tree.join('')+'</stack></image>');
   const ratio=Math.min(1,256/Math.max(width,height)),w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));
   const thumb=new Uint8ClampedArray(resizeImagePixels(merged,width,height,w,h,'auto'));
   entries['Thumbnails/thumbnail.png']=[await pngBytes(thumb,w,h,metadata),{level:0}];
-  entries['mergedimage.png']=[await pngBytes(merged,width,height,metadata),{level:0}];
+  entries['mergedimage.png']=[mergedPng??await pngBytes(merged,width,height,metadata),{level:0}];
   return zipSync(entries);
 }
 

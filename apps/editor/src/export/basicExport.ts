@@ -8,7 +8,8 @@ import {blendArtworkPixel,gradientMapTable,mapGradientPixel,adjustmentCube,mapAd
 import {canUseTiledHistoryPreview,createTiledPreviewAccumulator,yieldHistoryRender} from './tiledPreview';
 import {rasterReplayKeys} from '../rasterReplayKeys';
 import {resizeImagePixels} from '../canvasGeometry';
-import {boundsOfSelection,cropSelectionMask,maskImage,type MaskData} from '../selection/mask';
+import {boundsOfSelection,type MaskData} from '../selection/mask';
+import {applyMask} from '../selection/maskPixels';
 
 export type ImageFormat='png'|'jpeg'|'webp';
 export type FrozenExport=Readonly<{
@@ -25,7 +26,9 @@ export type ImageExportResult=Readonly<{
 
 // Keep the wire format pixel-only. Local consumers can read an immutable
 // revision directly without expanding a full RGBA image for each layer.
-const baseTiles=new WeakMap<object,ReturnType<CoreDocument['baseTileReader']>>();
+type LocalBase={read:ReturnType<CoreDocument['baseTileReader']>;width:number;height:number;
+  layer:ReturnType<DocumentRoot['getLayer']>;size:number};
+const baseTiles=new WeakMap<object,LocalBase>();
 function drawnSurfaces(layers:FrozenExport['layers']){
   const ids=new Set<string>();
   for(const layer of layers)if(layer.visible&&layer.opacity>0&&!layer.referenceOnly){
@@ -50,7 +53,8 @@ export function captureExport(document:CoreDocument,soloLayerId?:LayerId,revisio
   const basePixels=root.rootLayerIds.filter(id=>followsGeometry||seededLayers.has(id)).map(id=>{
     const seed=Object.freeze({surfaceId:root.getLayer(id).surface.descriptor.surfaceId,
       get pixels(){return document.readBaseRasterPixels(id,revision);}});
-    baseTiles.set(seed,document.baseTileReader(id,revision));
+    baseTiles.set(seed,{read:document.baseTileReader(id,revision),width:root.width,height:root.height,
+      layer:root.getLayer(id),size:document.tileSize});
     return seed;
   });
   for(const op of visibleOperations){
@@ -166,7 +170,7 @@ export async function renderFrozenArtwork(frozen:FrozenExport):Promise<Uint8Clam
     const seeds=new Map(frozen.basePixels?.map(s=>[s.surfaceId,s]));
     let empty:Uint8Array|undefined;
     const image=await compositeArtworkRegion(layers,{x:0,y:0,width,height},async id=>
-      seeds.get(id)?.pixels??(empty??=new Uint8Array(width*height*4)));
+      seeds.get(id)?.pixels??(empty??=new Uint8Array(width*height*4)),undefined,undefined,seeds);
     if(image)return image;
   }
   const canvas=createRenderCanvas(width,height);
@@ -227,7 +231,7 @@ export async function renderFrozenArtworkOnCpu(frozen:FrozenExport,signal?:Abort
         let tile:Uint8ClampedArray=new Uint8ClampedArray(w*h*4);
         const seed=seeds.get(id);
         if(seed){
-          const read=baseTiles.get(seed);
+          const read=baseTiles.get(seed)?.read;
           if(read){
             if(read(x/TILE,y/TILE,scratch)){
               if(w===TILE)tile.set(scratch.subarray(0,tile.length));
@@ -263,11 +267,33 @@ export async function renderFrozenArtworkOnCpu(frozen:FrozenExport,signal?:Abort
  */
 export type ArtworkRegion=Readonly<{x:number;y:number;width:number;height:number}>;
 
+// For a sparse layer of an immutable local snapshot, only stored blocks
+// can contribute to a normal source-over composite. Keep clipped edges
+// in document coordinates and use the regular per-channel rounding.
+function paintBlocks(destination:Uint8ClampedArray,base:LocalBase,opacity:number,scratch:Uint8Array){
+  const {read,width,height,size,layer}=base;
+  for(const [key,value] of layer.surface.tiles.entries()){
+    if(!value.baseBlockId)continue;
+    const [u=0,v=0]=key.split(',').map(Number),left=u*size,top=v*size;
+    if(left<0||top<0)continue;
+    const right=Math.min(width,left+size),bottom=Math.min(height,top+size);
+    for(let y=top;y<bottom;y+=TILE)for(let x=left;x<right;x+=TILE){
+      if(!read(x/TILE,y/TILE,scratch))continue;
+      const bytes=Math.min(TILE,right-x)*4,rows=Math.min(TILE,bottom-y);
+      for(let j=0;j<rows;j++){
+        const from=j*TILE*4,at=((y+j)*width+x)*4;
+        compositeLayer(destination.subarray(at,at+bytes),scratch.subarray(from,from+bytes),opacity);
+      }
+    }
+  }
+}
+
 /** Compose a region using the same masks, opacity and group order as export. */
 export async function compositeArtworkRegion(
   layers:FrozenExport['layers'],area:ArtworkRegion,
   read:(surfaceId:string)=>Promise<Uint8Array|Uint8ClampedArray|null>,signal?:AbortSignal,
   tables=new Map<object,Uint8Array>(),
+  localSeeds?:ReadonlyMap<string,object>,
 ):Promise<Uint8ClampedArray<ArrayBuffer>|null>{
   const {x,y,width,height}=area,length=width*height*4;
   const merged=new Uint8ClampedArray(length);
@@ -278,6 +304,7 @@ export async function compositeArtworkRegion(
     clippingSources.set(item.clipSurfaceId,item);
   const clippedPixels=new Map<string,Uint8Array|Uint8ClampedArray>();
   const groups:Array<{id:string;pixels:Uint8ClampedArray}>=[];
+  let scratch:Uint8Array|undefined;
   function closeGroup(){
     const group=groups.pop()!;
     compositeLayer(groups.at(-1)?.pixels??merged,group.pixels);
@@ -343,6 +370,15 @@ export async function compositeArtworkRegion(
         }
       }
       continue;
+    }
+    if(!clip&&!layer.blend&&!layer.mask?.enabled&&!clippingSources.has(layer.surfaceId)){
+      if(layer.baseColor==='white'&&layer.opacity===1){destination.fill(255);continue;}
+      const seed=localSeeds?.get(layer.surfaceId),base=seed&&baseTiles.get(seed);
+      if(base&&!base.layer.baseColor&&!layer.baseColor&&!x&&!y&&width===base.width&&height===base.height&&
+        base.size===2*TILE&&layer.opacity<=1&&base.layer.surface.tiles.size*base.size*base.size*4<=width*height){
+        paintBlocks(destination,base,layer.opacity,scratch??=new Uint8Array(TILE*TILE*4));
+        continue;
+      }
     }
     const pixels=await readLayer(layer);
     if(!pixels)return null;
@@ -412,7 +448,9 @@ export async function renderFrozenArtworkTiledPreview(
 }
 
 export function flattenOnWhite(pixels:Uint8ClampedArray):Uint8ClampedArray{
-  const result=new Uint8ClampedArray(pixels.length);
+  return whiteMatte(pixels,new Uint8ClampedArray(pixels.length));
+}
+function whiteMatte(pixels:Uint8ClampedArray,result:Uint8ClampedArray){
   for(let i=0;i<pixels.length;i+=4){
     const a=pixels[i+3]!/255;
     result[i]=Math.round(pixels[i]!*a+255*(1-a));
@@ -586,12 +624,19 @@ export async function exportImage(frozen:FrozenExport,format:ImageFormat,quality
   if(width*pixelScale>8192||height*pixelScale>8192)throw Error('書き出し後の長い辺を8192px以下にしてください。');
   let pixels=await renderFrozenArtwork(frozen);
   if(bounds&&selection){
-    const cropped=new Uint8ClampedArray(width*height*4);
-    for(let y=0;y<height;y++){
-      const start=((bounds.y+y)*frozen.width+bounds.x)*4;
-      cropped.set(pixels.subarray(start,start+width*4),y*width*4);
+    // The composite belongs to this export. Crop directly into the
+    // final buffer and borrow selection rows without copying the mask.
+    if(width===frozen.width&&height===frozen.height)applyMask(pixels,selection.alpha,true);
+    else{
+      const cropped=new Uint8ClampedArray(width*height*4);
+      for(let y=0;y<height;y++){
+        const start=(bounds.y+y)*frozen.width+bounds.x;
+        const row=cropped.subarray(y*width*4,(y+1)*width*4);
+        row.set(pixels.subarray(start*4,(start+width)*4));
+        applyMask(row,selection.alpha.subarray(start,start+width),true);
+      }
+      pixels=cropped;
     }
-    pixels=maskImage(cropped,cropSelectionMask(selection,bounds));
   }
   if(pixelScale!==1){
     pixels=new Uint8ClampedArray(resizeImagePixels(pixels,width,height,width*pixelScale,height*pixelScale,'nearest').buffer);
@@ -599,7 +644,7 @@ export async function exportImage(frozen:FrozenExport,format:ImageFormat,quality
   }
   const encodedStart=performance.now();
   const original=options.comparison?originalCrop(pixels,width,height):null;
-  let output=format==='jpeg'?flattenOnWhite(pixels):pixels;
+  let output=format==='jpeg'?whiteMatte(pixels,pixels):pixels;
   const profile=pngMetadata?.iccProfile??(pngMetadata?.includeIcc?srgbIccBytes():undefined);
   if(pngMetadata?.iccProfile){
     if(String.fromCharCode(...pngMetadata.iccProfile.subarray(16,20))!=='RGB ')
@@ -633,7 +678,7 @@ async function seedBasePixels(renderer:GpuRenderer,layers:readonly {surfaceId:st
   // and zero its edge padding when the source covers only a partial tile.
   const pixels=new Uint8Array(T*T*4);
   for(const layer of layers){
-    const {surfaceId}=layer,read=baseTiles.get(layer),source=read?null:layer.pixels;
+    const {surfaceId}=layer,read=baseTiles.get(layer)?.read,source=read?null:layer.pixels;
     for(let ty=0;ty<Math.ceil(height/T);ty++)for(let tx=0;tx<Math.ceil(width/T);tx++){
       if(read){
         if(!read(tx,ty,pixels))continue;
