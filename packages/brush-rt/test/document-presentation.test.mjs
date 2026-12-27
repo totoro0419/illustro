@@ -10,6 +10,8 @@ function fixture(){
    replaceWith(child){this.parent.children[this.parent.children.indexOf(this)]=child;child.parent=this.parent;this.parent=null;},
    remove(){if(this.parent)this.parent.children.splice(this.parent.children.indexOf(this),1);this.parent=null;this.removed=true;},
    getContext(kind){kinds.push(kind);
+    if(kind==='2d')return {ops:[],drawImage(img,...args){this.ops.push(['draw',img.image,...args]);},
+     clearRect(...args){this.ops.push(['clear',...args]);},fillRect(...args){this.ops.push(['fill',...args]);}};
     return {transferFromImageBitmap(bitmap){e.image=bitmap.id;}};}};
   elements.push(e);return e;
  }};
@@ -51,13 +53,14 @@ test('newly revealed bottom-right group keeps one parent transform',()=>{
   const allocations=f.elements.length,zoom=.065,angle=.2;
   const view=[668,1220,334,610,4000,4000,zoom,angle,8,0,-1,1,0,0,0,0];
   p.update(view);
-  assert.equal(f.elements.length,allocations);
+  assert.equal(f.elements.length,allocations+1);
+  assert.equal(p.plane.canvas.width,4000);
   assert.equal(p.tiles.get('3584,3584').element.style.left,'3584px');
   const [a,b,c,d,e,g]=p.element.style.transform.slice(7,-1).split(',').map(Number);
   const point={x:a*4000+c*4000+e,y:b*4000+d*4000+g},dx=-2000,dy=2000;
   assert.ok(Math.abs(point.x-(175+zoom*(dx*Math.cos(angle)-dy*Math.sin(angle))))<1e-8);
   assert.ok(Math.abs(point.y-(305+zoom*(dx*Math.sin(angle)+dy*Math.cos(angle))))<1e-8);
-  assert.deepEqual(f.kinds,['bitmaprenderer']);p.destroy();
+  assert.deepEqual(f.kinds,['bitmaprenderer','2d']);p.destroy();
  }finally{f.restore();}
 });
 
@@ -101,77 +104,93 @@ test('history swaps exactly the previous display groups including absent edge gr
  }finally{f.restore();}
 });
 
-test('only unrotated retained groups combine edge coverage in isolation from paper and live strokes',async()=>{
+test('one continuous surface survives fractional zoom, gestures and partial commits',async()=>{
  const f=fixture();try{
   const p=new DocumentPresentation(f.source,640,640);
   const view=[1300,870,1300,870,640,640,1.1133125,0,0,0,1,1,0,0,0,0];
-  p.apply([group(0,0)]);
-  p.update(view);assert.equal(p.joined,false);
-  await p.applyCooperatively([group(0,0),group(512,0,128)],()=>true,true);
+  await p.applyCooperatively([group(0,0,512,512,1),group(512,0,128,512,2)],()=>true,true);
   p.update(view);
-  assert.equal(p.groupRoot.parent,p.element);
-  assert.equal(p.groupRoot.style.isolation,'isolate');
-  assert.equal(p.groupRoot.style['--illustro-tile-blend'],'plus-lighter');
-  assert.equal(p.groupRoot.children.length,2);
-  for(const child of p.groupRoot.children)assert.match(child.style.mixBlendMode,/--illustro-tile-blend/);
-  p.update(view,true);assert.equal(p.joined,false);
-  for(const i of [7,12,13,14]){
-   const changed=view.slice();changed[i]=.7;
-   p.update(view);assert.equal(p.joined,true);
-   p.update(changed);assert.equal(p.joined,false);
-   assert.equal(p.groupRoot.style['--illustro-tile-blend'],'normal');
+  const {canvas,context}=p.plane;
+  assert.equal(p.groupRoot.style.display,'none');
+  assert.deepEqual(context.ops,[['draw',1,0,0,512,512],['draw',2,512,0,128,512]]);
+  for(let i=0;i<50;i++){
+   view[7]=.013*i;view[6]+=.12;view[13]=i%2;
+   p.moveView(view);p.update(view,true);
+   assert.equal(p.plane.canvas,canvas);
   }
-  const m=new DocumentPresentation(f.source,640,640,{mirror:true});
-  m.apply([group(0,0,128,128),group(128,0,128,128)]);
-  m.update(view);assert.equal(m.joined,false);assert.equal(m.groupRoot,m.element);
-  m.destroy();p.destroy();
+  assert.equal(context.ops.length,2);
+  await p.applyCooperatively([group(512,0,128,512,3)],()=>true,true);
+  p.update(view);
+  assert.equal(p.plane.canvas,canvas);
+  assert.deepEqual(context.ops.slice(2),[['clear',512,0,128,512],['draw',3,512,0,128,512]]);
+  p.swap();p.update(view);
+  assert.deepEqual(context.ops.at(-1),['draw',2,512,0,128,512]);
+  for(const key of [12,14]){
+   const v=view.slice();v[key]=1;p.update(v);assert.equal(p.element.style.display,'none');
+   p.update(view);assert.equal(p.element.style.display,'block');assert.equal(p.plane.canvas,canvas);
+  }
+  p.destroy();
  }finally{f.restore();}
 });
 
-test('settled detail keeps tiles available and rejects late work, revision and gesture replies',()=>{
+test('Undo clears missing groups; context loss and Redo rebuild the current revision',async()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,1024,512);
+  p.apply([group(0,0,512,512,1)]);
+  await p.applyCooperatively([group(512,0,512,512,2)],()=>true,true);
+  p.update(p.view);
+  const {context,canvas}=p.plane;
+  p.swap();p.update(p.view);
+  assert.deepEqual(context.ops.at(-1),['clear',512,0,512,512]);
+  canvas.oncontextlost();assert.equal(p.groupRoot.style.display,'block');
+  p.update(p.view);
+  assert.equal(p.groupRoot.style.display,'none');
+  assert.deepEqual(p.plane.context.ops,[['draw',1,0,0,512,512]]);
+  p.swap();p.update(p.view);
+  assert.deepEqual(p.plane.context.ops.at(-1),['draw',2,512,0,512,512]);
+  p.destroy();
+ }finally{f.restore();}
+});
+
+test('giant paper uses a bounded overview and native zoom windows even while moving',()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,8192,8192);
+  p.apply([group(0,0),group(4096,4096),group(7680,7680)]);
+  const v=[1280,800,1280,800,8192,8192,.08,.1,0,0,1,1,0,0,0,0];
+  p.update(v);
+  assert.equal(p.plane.step,2);assert.equal(p.plane.canvas.width,4096);
+  v[6]=2.12;p.moveView(v);
+  const z=p.plane;
+  assert.equal(z.step,1);assert(z.canvas.width*z.canvas.height<4096**2);
+  v[8]=80;p.moveView(v);assert.equal(p.plane,z);
+  v[8]=-7900;p.moveView(v);assert.notEqual(p.plane,z);
+  p.destroy();
+ }finally{f.restore();}
+});
+
+test('the eraser mirror paints only supplied cells over white, leaving gaps transparent',()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,640,640,{mirror:true});
+  p.apply([group(0,0,128,128,1),group(256,0,128,128,2)],'#fff');
+  p.update(p.view);
+  assert.deepEqual(p.plane.context.ops,[['fill',0,0,128,128],['draw',1,0,0,128,128],
+    ['fill',256,0,128,128],['draw',2,256,0,128,128]]);
+  p.destroy();
+ }finally{f.restore();}
+});
+
+test('adding a distant stroke never resizes or resamples the old paper',()=>{
  const f=fixture();try{
   const p=new DocumentPresentation(f.source,4000,4000);
-  const view=[1280,800,1280,800,4000,4000,12.6,.6,0,0,1,1,0,0,0,0];
-  const state={workNumber:3,version:7,epoch:2,send(){}};
-  p.detailSource=()=>state;
-  p.apply([group(1536,1536),group(2048,1536)]);
-  p.update(view);
-  const {request,w,h}=p.detail;
-  assert(w*h<512*512);
-  let discarded=0;
-  const bitmap={id:6,width:w,height:h,close(){discarded++;}};
-  const reply={...state,request,bitmap};
-  for(const key of ['version','epoch','workNumber','request'])p.acceptDetail({...reply,[key]:0});
-  assert.equal(discarded,4);
-  assert.notEqual(p.groupRoot.style.visibility,'hidden');
-  p.acceptDetail(reply);
-  assert.equal(p.groupRoot.style.visibility,'hidden');
-  const previous=p.detail.canvas;
-  assert.equal(previous.image,6);
-  const crop=p.currentCrop();
-  assert.equal(crop.request,request);
-  for(let i=0;i<12;i++){
-   state.version++;
-   p.refreshCrop({...bitmap,id:i},request,state.epoch,state.version);
-   p.update(view);
-   assert.equal(p.detail.canvas,previous);
-   assert.equal(previous.image,i);
-   assert.equal(p.groupRoot.style.visibility,'hidden');
-  }
-  p.refreshCrop({...bitmap,close(){}},request-1,state.epoch,state.version);
-  assert.equal(previous.image,11);
-  state.version++;
-  p.update(view);
-  assert(previous.removed);
-  assert.equal(p.groupRoot.style.visibility,'');
-  assert.equal(p.tiles.size,2);
-  const next={...state,request:p.detail.request,bitmap};
-  p.update(view,true);
-  p.acceptDetail(next);
-  assert.equal(discarded,5);
-  assert.equal(p.detail,null);
-  // The entire large document is visible. Keep the retained path.
-  view[6]=.1;p.update(view);assert.equal(p.detail,null);
+  const view=[1280,800,1280,800,4000,4000,.16,0,0,0,1,1,0,0,0,0];
+  p.update(view);assert(!p.plane);
+  p.apply([group(1536,1536,512,512,1)]);p.update(view);
+  const plane=p.plane;
+  p.apply([group(0,0,512,512,2)]);p.update(view);
+  assert.equal(p.plane,plane);
+  assert.deepEqual(plane.context.ops.filter(op=>op[0]==='draw'),[
+   ['draw',1,1536,1536,512,512],['draw',2,0,0,512,512]
+  ]);
   p.destroy();
  }finally{f.restore();}
 });

@@ -44,12 +44,12 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
       Object.assign(element.style,{
         position:'absolute',left:data.x+'px',top:data.y+'px',
         width:data.w+'px',height:data.h+'px',pointerEvents:'none',
-        background:'transparent',imageRendering:'inherit',mixBlendMode:'var(--illustro-tile-blend, normal)'
+        background:'transparent',imageRendering:'inherit'
       });
       element.width=data.w;element.height=data.h;
       context.transferFromImageBitmap(data.bitmap);
       consumed=i+1;
-      staged.push({key:data.key,w:data.w,h:data.h,element,context});
+      staged.push({key:data.key,x:data.x,y:data.y,w:data.w,h:data.h,element,context});
       // Yield only when the current task actually consumes a useful amount
       // of input time, or after eight uploads. A timer after EVERY 512px
       // group added dozens of task-turn delays to large Undo/Redo operations.
@@ -79,7 +79,8 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
       if(prior)prior.set(item.key,old);
       if(old){old.element.replaceWith(item.element);if(!prior)oldCanvases.push(old.element);}
       else{(presentation.groupRoot??presentation.element).append(item.element);presentation.bytes+=item.w*item.h*4;}
-      presentation.tiles.set(item.key,{element:item.element,context:item.context});
+      presentation.tiles.set(item.key,item);
+      presentation.dirty?.set(item.key,item);
     }
     if(retain)presentation.prior=prior;
     presentation.peakBytes=Math.max(presentation.peakBytes,presentation.bytes);

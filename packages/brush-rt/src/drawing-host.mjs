@@ -34,9 +34,6 @@ export class DrawingHost {
    const prepareDisplay=(worker,retainedOnly)=>{
     const start=performance.now();
     host.presentation=worker;
-    if(retainedOnly)host.documentPresentation.detailSource=()=>({
-     epoch:host.epoch,version:host.documentVersion,workNumber:host.workNumber,send:m=>worker.postMessage(m)
-    });
     worker.onmessage=host.receiveDisplay;
     worker.onerror=e=>{host.presentationReject(Error(e.message));host.fault(e.message);};
     worker.postMessage({method:'init',width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,retainedOnly});
@@ -84,23 +81,21 @@ export class DrawingHost {
   this.display={backend:{readViewport:()=>new Promise((resolve,reject)=>{const request=++this.presentationRequestId;this.presentationRequests.set(request,{resolve,reject,read:true});this.presentation.postMessage({method:'read',request});})}};
   this.presentationReady=new Promise((resolve,reject)=>{this.presentationResolve=resolve;this.presentationReject=reject;});
   this.receiveDisplay=({data:m})=>{
-   if(this.disposed){m.detail?.close();m.bitmap?.close();for(const t of m.tiles??[])t.bitmap.close();return;}
+   if(this.disposed){m.bitmap?.close();for(const t of m.tiles??[])t.bitmap.close();return;}
    if(m.type==='ready'){this.stampSupported=!!m.stampSupported;this.presentationResolve();return;}
    if(m.type==='fault'){this.presentationReject(Error(m.error));this.fault(m.error);return;}
-   if(m.type==='detail'){this.documentPresentation.acceptDetail(m);return;}
    if(m.type==='document'){
     const accepted=m.epoch===this.epoch&&m.version>=this.documentVersion;
     const complete=(applied=accepted)=>{
      const current=applied&&!this.disposed&&m.epoch===this.epoch&&m.version>=this.documentVersion;
      if(current){
       this.documentVersion=m.version;
-      if(m.detail)this.documentPresentation.refreshCrop(m.detail,m.detailRequest,m.epoch,m.version);
       if(m.version>this.mirrorAfter)this.clearMirror();
       const coverage=this.pendingCoverage.get(m.version);
       if(!coverage?.covered)this.uncoveredVersion=Math.max(this.uncoveredVersion,m.version);
       this.pendingCoverage.delete(m.version);
       this.documentPresentation.update(this.viewportScene.baseView??this.backend.viewTransform,this.viewportScene.active);
-      if((coverage?.covered||this.inputFirstProbe&&!this.viewportScene.active)&&this.backend.viewTransform?.[12]<.5&&this.backend.viewTransform?.[14]<.5){
+      if((coverage?.covered||this.inputFirstProbe)&&this.backend.viewTransform?.[12]<.5&&this.backend.viewTransform?.[14]<.5){
        // Exact retained tiles and their translucent CPU strokes swap together.
        // During incremental installation the preview would double-paint.
        this.preferRetainedDocument=true;
@@ -108,7 +103,6 @@ export class DrawingHost {
       }
       this.syncVisibility();
      }
-     if(!current)m.detail?.close();
      const request=this.presentationRequests.get(m.request);
      this.presentationRequests.delete(m.request);
      request?.resolve({accepted:current});
@@ -120,7 +114,7 @@ export class DrawingHost {
      // Each group is exact. ACK only after all groups are installed.
      this.pendingDocumentInstall=this.pendingDocumentInstall.then(async()=>{
       if(this.disposed||m.epoch!==this.epoch){
-       m.detail?.close();for(const t of m.tiles)t.bitmap.close();
+       for(const t of m.tiles)t.bitmap.close();
        const request=this.presentationRequests.get(m.request);
        this.presentationRequests.delete(m.request);request?.resolve({accepted:false});
        return;
@@ -128,7 +122,6 @@ export class DrawingHost {
       const applied=await this.documentPresentation.applyCooperatively(m.tiles,()=>!this.disposed&&m.epoch===this.epoch&&m.version>=this.documentVersion,m.retain);
       complete(applied);
      }).catch(error=>{
-      m.detail?.close();
       const request=this.presentationRequests.get(m.request);
       this.presentationRequests.delete(m.request);request?.reject(error);
       this.fault(String(error));
@@ -144,7 +137,7 @@ export class DrawingHost {
      // Prefer it to uploading a second full GPU bitmap to the main thread.
      void this.pendingDocumentInstall.then(()=>{
       if(this.disposed){m.bitmap.close();return;}
-      const stillValid=m.epoch===this.epoch&&m.version>=this.presentationVersion;
+      const stillValid=m.epoch===this.epoch&&m.version>=this.presentationVersion&&m.version>=this.documentVersion;
       if(!stillValid){m.bitmap.close();return;}
       const retainedReady=m.version<=this.documentVersion&&this.documentPresentation.tiles.size>0;
       if(retainedReady){m.bitmap.close();this.preferRetainedDocument=true;}
@@ -161,10 +154,10 @@ export class DrawingHost {
      }).catch(error=>this.fault(String(error)));
      return;
     }
-    this.preferRetainedDocument=false;
     if(this.viewportScene.active){m.bitmap.close();return;}
     const accepted=m.epoch===this.epoch&&m.version>=this.presentationVersion&&m.version>=this.documentVersion;
     if(accepted){
+     this.preferRetainedDocument=false;
      // Never expose an empty bitmap: install the complete image, then retire
      // covered previews and choose the visible base as one browser task.
      if(this.canvas.width!==m.bitmap.width)this.canvas.width=m.bitmap.width;
@@ -194,7 +187,7 @@ export class DrawingHost {
      if(next)next.element.before(mirror.element);
      else ([...this.layers].sort(([a],[b])=>a-b).at(-1)?.[1].element??this.canvas).after(mirror.element);
      mirror.apply(m.pages,'#fff');
-     this.mirror.update(this.viewportScene.baseView??this.backend.viewTransform);
+     this.mirror.update(this.viewportScene.baseView??this.backend.viewTransform,this.viewportScene.active);
     }catch(error){closePicture(m);this.clearMirror();this.fault(error.message);}
     finally{this.send('mirrorAck',m.request);}
     return;
@@ -294,7 +287,7 @@ export class DrawingHost {
    const request=++this.presentationRequestId;
    const shown=new Promise((resolve,reject)=>this.presentationRequests.set(request,{resolve,reject}));
    if(m.directGroups)this.receiveDisplay({data:{type:'document',tiles:m.pages,epoch:m.epoch,version:m.sequence,request}});
-   else this.presentation.postMessage({method:'tiles',detail:this.documentPresentation?.currentCrop?.(),stage:m.stage,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
+   else this.presentation.postMessage({method:'tiles',stage:m.stage,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.filter(p=>p.bitmap).map(p=>p.bitmap));
    const installed=await shown;
    if(installed?.accepted===false||this.disposed||m.epoch!==this.epoch){this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}
    // Seamless and reference views have no retained-paper fallback; they must
@@ -310,25 +303,9 @@ export class DrawingHost {
  installInk(layers){
   const to=this.viewportScene.baseView??this.backend.viewTransform;
   const originX=this.canvas.offsetLeft,originY=this.canvas.offsetTop;
-  for(const data of layers){let layer=this.layers.get(data.id);if(!layer){const element=document.createElement('div');element.className='illustro-stroke-overlay';element.setAttribute('aria-hidden','true');Object.assign(element.style,{position:'absolute',pointerEvents:'none',transformOrigin:'0 0',background:'transparent',aspectRatio:'auto'});layer={element,pages:new Map};const next=[...this.layers].filter(([id])=>id>data.id).sort(([a],[b])=>a-b)[0]?.[1];if(next)next.element.before(element);else ([...this.layers].sort(([a],[b])=>a-b).at(-1)?.[1].element??this.canvas).after(element);this.layers.set(data.id,layer);}
+  for(const data of layers){let layer=this.layers.get(data.id);if(!layer){const element=document.createElement('div');element.className='illustro-stroke-overlay';element.setAttribute('aria-hidden','true');Object.assign(element.style,{position:'absolute',pointerEvents:'none',transformOrigin:'0 0',background:'transparent',aspectRatio:'auto'});layer={element,image:null};const next=[...this.layers].filter(([id])=>id>data.id).sort(([a],[b])=>a-b)[0]?.[1];if(next)next.element.before(element);else ([...this.layers].sort(([a],[b])=>a-b).at(-1)?.[1].element??this.canvas).after(element);this.layers.set(data.id,layer);}
    layer.view=data.view;layer.rect=data.rect;layer.scale=data.scale;layer.polygon=data.polygon;layer.smooth=data.smooth;
-   if(data.reset){layer.element.replaceChildren();layer.pages.clear();}
-   const cell=32,page=256,size=cell*cell*4,scale=data.scale;
-   for(let i=0;i<data.keys.length;i++){
-    const [cx,cy]=data.keys[i].split(',').map(Number);
-    const x=cx*cell,y=cy*cell,left=Math.floor(x/page)*page,top=Math.floor(y/page)*page;
-    const key=left+','+top;
-    let context=layer.pages.get(key);
-    if(!context){
-     const canvas=document.createElement('canvas');canvas.width=canvas.height=page;
-     Object.assign(canvas.style,{position:'absolute',left:left/scale+'px',top:top/scale+'px',
-      width:page/scale+'px',height:page/scale+'px',background:'transparent',imageRendering:'inherit',pointerEvents:'none'});
-     context=canvas.getContext('2d',{alpha:true});
-     if(!context)throw Error('Transparent stroke preview Canvas2D unavailable');
-     layer.pages.set(key,context);layer.element.append(canvas);
-    }
-    context.putImageData(new ImageData(data.bytes.subarray(i*size,(i+1)*size),cell,cell),x-left,y-top);
-   }
+   updateInkImage(layer,data);
    Object.assign(layer.element.style,{left:originX+'px',top:originY+'px',width:data.rect[2]+'px',height:data.rect[3]+'px',
     display:this.hiddenStrokeIds.has(data.id)?'none':'block',clipPath:'polygon('+data.polygon.map(p=>p.x+'px '+p.y+'px').join(',')+')'});
    if(to)this.projectInk(layer,to);
@@ -363,7 +340,7 @@ export class DrawingHost {
   this.canvas.style.opacity=this.preferRetainedDocument&&ordinary||modeChanged||ordinary&&this.presentationVersion<this.uncoveredVersion?'0':'1';
  }
  clearMirror(){this.mirror?.destroy();this.mirror=null;}
- reproject(){const to=this.viewportScene.baseView??this.backend.viewTransform;if(!to)return;this.documentPresentation?.update(to,this.viewportScene.active);this.mirror?.update(to);
+ reproject(){const to=this.viewportScene.baseView??this.backend.viewTransform;if(!to)return;this.documentPresentation?.update(to,this.viewportScene.active);this.mirror?.update(to,this.viewportScene.active);
   if(this.presentationView?.length){const from=this.presentationView,[a,b,c,d,e,f]=viewAffine(from,to),x=from[2]/to[2],y=from[3]/to[3];Object.assign(this.canvas.style,{transformOrigin:'0 0',imageRendering:to[13]>.5?'pixelated':'auto',transform:`matrix(${[a*x,b*x,c*y,d*y,e,f].join(',')})`});}
   for(const layer of this.layers.values())this.projectInk(layer,to);
  }
@@ -373,8 +350,11 @@ export class DrawingHost {
   if(old&&view.every((n,i)=>n===old[i]))return;
   this.backend.viewTransform=Array.from(view);
   if(this.viewportScene.active){
-   // No Worker messages, GPU calls or await on the live gesture path.
+   // Normal gestures only transform the parent. A giant canvas can also
+   // need a new local window. No worker round trip or await on either path.
    this.viewportScene.move(view);
+   this.documentPresentation?.moveView(view);
+   this.mirror?.moveView(view);
   }else{
    this.reproject();if(!this.unified)this.presentation?.postMessage({method:'view',view});
    this.send('view',view);this.syncVisibility();
@@ -386,8 +366,6 @@ export class DrawingHost {
  beginViewportNavigation(){
   if(!this.viewportScene.active){
    this.viewportScene.begin(this.backend.viewTransform);
-   this.documentPresentation?.clearDetail?.();
-   this.documentPresentation?.setJoined(false);
   }
  }
  endViewportNavigation(){
@@ -451,7 +429,74 @@ export class DrawingHost {
   }else this.worker.terminate();
   for(const request of this.requests.values())request.reject(Error('Drawing host disposed'));this.requests.clear();for(const l of this.layers.values())l.element.remove();this.layers.clear();this.clearMirror();this.documentPresentation?.destroy();this.presentation?.terminate();this.viewportScene.destroy(this.canvas);for(const request of this.presentationRequests.values())request.reject(Error('Display host disposed'));this.presentationRequests.clear();}
 }
-function closePicture(m){m.detail?.close();m.bitmap?.close();for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();}
+// One continuous image per uncommitted stroke. CSS sampling independently
+// transformed pages clamps both sides of every boundary, even when the two
+// pages touch. Keep sparse 32px transport and write only changed cells.
+function updateInkImage(layer,data){
+ const cell=32,bytes=cell*cell*4;
+ const prior=data.reset?null:layer.image;
+ if(!data.keys.length){
+  if(!prior){layer.element.replaceChildren();layer.image=null;}
+  return;
+ }
+ let x0=Infinity,y0=Infinity,x1=0,y1=0;
+ const cells=data.keys.map(key=>{
+  const [cx,cy]=key.split(',').map(Number),x=cx*cell,y=cy*cell;
+  x0=Math.min(x0,x);x1=Math.max(x1,x+cell);y0=Math.min(y0,y);y1=Math.max(y1,y+cell);
+  return {x,y};
+ });
+ const bounds=(lo,hi,start,length,limit)=>{
+  // A transparent guard cell prevents the stroke's own outermost texel
+  // from being clamped while its allocation grows in either direction.
+  const end=start+length,extent=Math.ceil(limit/cell)*cell;
+  lo=Math.max(0,lo-cell);hi=Math.min(extent,hi+cell);
+  if(length&&lo>=start&&hi<=end)return [start,length];
+  const min=Math.min(lo,length?start:lo),max=Math.max(hi,end);
+  // Expand geometrically, not once per input event. Keep the old grid
+  // on exact cell boundaries even when growth goes left or up.
+  const size=Math.min(extent,
+   Math.ceil(Math.max(max-min,length*1.5,128)/cell)*cell);
+  return [Math.max(0,lo<start?max-size:Math.min(min,extent-size)),size];
+ };
+ const [x,w]=bounds(x0,x1,prior?.x??0,prior?.w??0,data.rect[2]*data.scale);
+ const [y,h]=bounds(y0,y1,prior?.y??0,prior?.h??0,data.rect[3]*data.scale);
+ let image=prior;
+ if(!prior||x!==prior.x||y!==prior.y||w!==prior.w||h!==prior.h){
+  // A very long diagonal may span an otherwise empty 16k document.
+  // Cap only this disposable preview, never the brush or saved pixels.
+  let step=1;
+  while(w*h>4194304*step*step||Math.max(w,h)>4096*step)step*=2;
+  const canvas=document.createElement('canvas');
+  canvas.width=w/step;canvas.height=h/step;
+  Object.assign(canvas.style,{position:'absolute',left:'0',top:'0',background:'transparent',pointerEvents:'none',
+   width:canvas.width+'px',height:canvas.height+'px',aspectRatio:'auto',
+   imageRendering:'inherit',transformOrigin:'0 0',transform:`matrix(${step/data.scale},0,0,${step/data.scale},${x/data.scale},${y/data.scale})`});
+  const ctx=canvas.getContext('2d',{alpha:true});
+  if(!ctx)throw Error('Transparent stroke preview Canvas2D unavailable');
+  ctx.imageSmoothingQuality='medium';
+  if(prior)ctx.drawImage(prior.canvas,(prior.x-x)/step,(prior.y-y)/step,prior.w/step,prior.h/step);
+  image={canvas,ctx,x,y,w,h,step};
+ }
+ const {ctx,step}=image;
+ for(const [i,p]of cells.entries()){
+  const tile=new ImageData(data.bytes.subarray(i*bytes,(i+1)*bytes),cell,cell);
+  const left=(p.x-x)/step,top=(p.y-y)/step;
+  if(step===1)ctx.putImageData(tile,left,top);
+  else{
+   if(!image.scratch){
+    const source=document.createElement('canvas');source.width=source.height=cell;
+    image.scratch=source.getContext('2d');
+   }
+   image.scratch.putImageData(tile,0,0);
+   ctx.clearRect(left,top,cell/step,cell/step);
+   ctx.drawImage(image.scratch.canvas,left,top,cell/step,cell/step);
+  }
+ }
+ // Publish only once both the preserved pixels and the new ones are ready.
+ if(image!==prior){layer.element.replaceChildren(image.canvas);layer.image=image;}
+}
+
+function closePicture(m){m.bitmap?.close();for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();}
 
 export class DrawingSessionPort {
  constructor(host){this.seedSequence=0;this.renderer=host;this.completions=new WeakMap;this.prediction=true;this.id=0;this.previewMaskId=0;this.previewMaskBytes=null;this.previewMaskSize='';this.recordIds=new WeakMap;this.tokens=new WeakMap;this.recordsByToken=new Map;this.pending=[];this.pendingRawCount=0;this.rawAccepted=0;this.browserPredictions=0;this.errors=[];}

@@ -1,5 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import {createCanvas} from '@napi-rs/canvas';
+import {createCanvas,ImageData as TestImage,type Canvas} from '@napi-rs/canvas';
+import {CpuTilePresentation} from './cpuTilePresentation';
 import {createPreset,TILE} from '@illustro/brush-rt';
 import {CpuDrawingHost} from './cpuDrawingHost';
 import {renderFrozenArtworkOnCpu,type FrozenExport} from './export/basicExport';
@@ -60,4 +61,50 @@ it('previews long selected strokes incrementally and holds the masked result unt
   expect(pixel(170)).toBeUndefined();
   expect((await host.read('paint')).some(Boolean)).toBe(false);
   host.destroy();
+});
+
+function cpuDisplay(){
+  const scratch:Canvas[]=[];
+  vi.stubGlobal('document',{createElement:()=>{
+    const c=createCanvas(1,1);scratch.push(c);return c;
+  }});
+  const sheet=new CpuTilePresentation();
+  const canvas=createCanvas(512,512),ctx=canvas.getContext('2d');
+  const color=(shade:number,alpha:number)=>{
+    const pixels=new Uint8ClampedArray(TILE*TILE*4).fill(shade);
+    for(let i=3;i<pixels.length;i+=4)pixels[i]=alpha;
+    return new TestImage(pixels,TILE,TILE) as unknown as ImageData;
+  };
+  const draw=(size:number,radius=0)=>sheet.draw(ctx as unknown as CanvasRenderingContext2D,size,size,radius,0);
+  return {sheet,ctx,draw,scratch,color};
+}
+
+it('shows a continuous field across four rotated fractional CPU tiles and refreshes one tile',()=>{
+  const {sheet,ctx,color,draw}=cpuDisplay();
+  const image=color(48,255);
+  for(const id of ['0,0','1,0','0,1','1,1'])sheet.update(id,image);
+  ctx.translate(256.375,256.375);ctx.rotate(.35);ctx.scale(-1.112,1.112);ctx.translate(-128,-128);
+  draw(256);
+  const pixels=ctx.getImageData(172,172,168,168).data;
+  expect(pixels.every((v,i)=>v===(i%4===3?255:48))).toBe(true);
+  sheet.update('0,0',color(81,255));draw(256);
+  expect(ctx.getImageData(290,240,1,1).data[0]).toBe(81);
+  expect(ctx.getImageData(225,270,1,1).data[0]).toBe(48);
+});
+
+it('keeps alpha across screen clips and partial repeated edges with bounded memory',()=>{
+  const {sheet,ctx,color,draw,scratch}=cpuDisplay();
+  const image=color(0,128);
+  for(const id of ['0,0','1,0','0,1','1,1'])sheet.update(id,image);
+  ctx.translate(256.375,256.375);ctx.rotate(.23);ctx.scale(.25,.25);ctx.translate(-117.5,-117.5);
+  draw(235,4);
+  const pixels=ctx.getImageData(48,48,416,416).data;
+  expect(pixels.every((v,i)=>v===(i%4===3?128:0))).toBe(true);
+  ctx.resetTransform();ctx.clearRect(0,0,512,512);
+  ctx.scale(1/16,1/16);
+  draw(8192);
+  expect(ctx.getImageData(4,4,1,1).data[3]).toBe(128);
+  expect(ctx.getImageData(100,100,1,1).data[3]).toBe(0);
+  expect(scratch).toHaveLength(1);
+  expect(scratch[0]!.width*scratch[0]!.height).toBeLessThanOrEqual(2048*2048);
 });

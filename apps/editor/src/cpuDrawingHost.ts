@@ -3,6 +3,7 @@ import {CANONICAL_TILE_SIZE,type LayerBlend,type LayerMask} from '@illustro/core
 import {compositeArtworkRegion,type FrozenExport} from './export/basicExport';
 import type {MaskData} from './selection/mask';
 import type {ProjectionCache} from './persistence/projectionCache';
+import {CpuTilePresentation} from './cpuTilePresentation';
 import {strokeTilesForCanvas} from './strokeCommit';
 
 type Tile=Readonly<{surfaceKey:string;key:string;x:number;y:number;pixels:Uint8Array<ArrayBuffer>}>;
@@ -35,12 +36,11 @@ export class CpuDrawingHost{
   private work=Promise.resolve();
   private waiting=new Map<number,Promise<void>>();
   private layers:FrozenExport['layers']=[];
-  private completed=new Map<string,HTMLCanvasElement>();
+  private completed=new CpuTilePresentation();
   private dirty=new Set<string>();
   private readonly target:HTMLCanvasElement;
   private readonly context:CanvasRenderingContext2D;
   private readonly bitmap:ImageBitmapRenderingContext|null;
-  private readonly whitePaper:HTMLCanvasElement;
   private readonly viewTables=new Map<object,Uint8Array>();
 
   constructor(private canvas:HTMLCanvasElement,readonly width:number,readonly height:number,private startup=false){
@@ -49,8 +49,6 @@ export class CpuDrawingHost{
     const context=this.target.getContext('2d',{willReadFrequently:startup});
     if(!context)throw Error('この端末で基本の2Dキャンバスを開けません。');
     this.context=context;
-    this.whitePaper=document.createElement('canvas');this.whitePaper.width=1;this.whitePaper.height=1;
-    const white=this.whitePaper.getContext('2d',{willReadFrequently:startup})!;white.fillStyle='#fff';white.fillRect(0,0,1,1);
   }
 
   private schedule(){
@@ -100,9 +98,7 @@ export class CpuDrawingHost{
       }else tile=await this.composite(key,true);
       if(serial!==this.presentSerial||this.disposed)return;
       this.dirty.delete(key);
-      let canvas=this.completed.get(key);
-      if(!canvas){canvas=document.createElement('canvas');canvas.width=TILE;canvas.height=TILE;this.completed.set(key,canvas);}
-      canvas.getContext('2d',{willReadFrequently:this.startup})!.putImageData(new ImageData(tile,TILE,TILE),0,0);
+      this.completed.update(key,new ImageData(tile,TILE,TILE));
       if(this.dirty.size>24&&this.dirty.size%12===0)await chunk();
     }
     if(this.disposed||serial!==this.presentSerial)return;
@@ -117,20 +113,11 @@ export class CpuDrawingHost{
     ctx.imageSmoothingEnabled=!nearest;
     const radius=repeat?Math.min(repeat-1,4):0;
     const paper=this.layers.find(layer=>layer.baseColor&&layer.visible);
-    for(let row=-radius;row<=radius;row++)for(let col=-radius;col<=radius;col++){
-      ctx.save();ctx.translate(col*docWidth,row*docHeight);
-      ctx.beginPath();ctx.rect(0,0,docWidth,docHeight);ctx.clip();
-      if(paper){ctx.globalAlpha=paper.opacity;ctx.drawImage(this.whitePaper,0,0,docWidth,docHeight);ctx.globalAlpha=1;}
-      for(const [key,tile] of this.completed){
-        const [x,y]=key.split(',').map(Number);
-        ctx.clearRect(x!*TILE,y!*TILE,TILE,TILE);
-        ctx.drawImage(tile,x!*TILE,y!*TILE);
-      }
-      if(this.startup){
-        // Match the ordinary paper shown beneath transparent pixels.
-        ctx.globalCompositeOperation='destination-over';ctx.fillStyle='white';
-        ctx.fillRect(0,0,docWidth,docHeight);
-      }
+    this.completed.draw(ctx,docWidth,docHeight,radius,paper?.opacity??0);
+    if(this.startup){
+      // Match the ordinary paper shown beneath transparent pixels.
+      ctx.save();ctx.globalCompositeOperation='destination-over';ctx.fillStyle='white';
+      ctx.fillRect(-radius*docWidth,-radius*docHeight,(2*radius+1)*docWidth,(2*radius+1)*docHeight);
       ctx.restore();
     }
     if(this.bitmap){

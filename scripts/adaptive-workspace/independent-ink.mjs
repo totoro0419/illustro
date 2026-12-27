@@ -43,9 +43,9 @@ try{
       await page.mouse.move(x+125,y+top+24,{steps:12});
       await page.waitForFunction(()=>{
         const layers=[...window.__illustroPerformance.probe().renderer.layers.values()];
-        return layers.length===2&&layers.every(({element,pages})=>element.isConnected&&
-          getComputedStyle(element).display!=='none'&&[...pages.values()].some(ctx=>
-            ctx.getImageData(0,0,256,256).data.some((v,i)=>i%4===3&&v)));
+        return layers.length===2&&layers.every(({element,image})=>element.isConnected&&image&&element.firstElementChild===image.canvas&&
+          getComputedStyle(element).display!=='none'&&element.childElementCount===1&&
+            image.ctx.getImageData(0,0,image.canvas.width,image.canvas.height).data.some((v,i)=>i%4===3&&v));
       },null,{timeout:3000});
       assert.equal(await page.evaluate(async()=>(await window.__illustroPerformance.probe().renderer.call('inspect')).gates.held),kind);
       await page.mouse.up();
@@ -67,12 +67,13 @@ try{
     await page.locator('#erase').evaluate(button=>button.click());
     await page.mouse.move(x-60,y);await page.mouse.down();
     await page.mouse.move(x+60,y,{steps:8});
-    await page.waitForFunction(()=>document.querySelector('.illustro-live-composite canvas'),null,{timeout:8000});
+    await page.waitForFunction(()=>document.querySelector('.illustro-live-composite > canvas'),null,{timeout:8000});
     const mirror=await page.evaluate(()=>{
       const visible=document.querySelector('.illustro-live-composite');
-      const tiles=[...visible.querySelectorAll('canvas')];
-      return {shown:getComputedStyle(visible).display!=='none',tiles:tiles.length,
-        valid:tiles.every(tile=>tile.width>0&&tile.width<=128&&tile.height>0&&tile.height<=128)};
+      const tiles=[...visible.querySelectorAll(':scope > div > canvas')];
+      const shown=[...visible.querySelectorAll('canvas')].filter(tile=>tile.getClientRects().length);
+      return {shown:shown.length===1&&shown[0].parentElement===visible,tiles:tiles.length,
+        valid:tiles.length>0&&tiles.every(tile=>tile.width>0&&tile.width<=128&&tile.height>0&&tile.height<=128)};
     });
     assert(mirror.shown&&mirror.valid);
     await page.mouse.up();
@@ -82,5 +83,30 @@ try{
     document.querySelector('#canvas').dataset.committedStrokes===String(n)&&
     document.querySelector('#saveState').dataset.autosavePending==='false'&&
     !document.querySelector('.illustro-live-composite'),count+2);
+  // Exercise the actual cell installer on a detached scene. One half-alpha
+  // stroke grows across the old 256px seam and then beyond a 4k diagonal.
+  const growth=await page.evaluate(()=>{
+    const real=window.__illustroPerformance.probe().renderer;
+    const canvas=document.createElement('canvas');document.createElement('div').append(canvas);
+    const host={canvas,layers:new Map(),hiddenStrokeIds:new Set(),viewportScene:{},backend:{}};
+    const packet=(keys,alpha,reset=false)=>{
+      const bytes=new Uint8ClampedArray(keys.length*4096);
+      for(let i=3;i<bytes.length;i+=4)bytes[i]=alpha;
+      real.installInk.call(host,[{id:1,scale:1,rect:[0,0,8192,8192],polygon:[],keys,reset,bytes}]);
+      return host.layers.get(1).image;
+    };
+    const at=(v,x,y)=>v.ctx.getImageData((x-v.x)/v.step,(y-v.y)/v.step,1,1).data[3];
+    packet(['8,8'],128,true);
+    const pair=packet(['7,8','1,1'],128);
+    const edge=[at(pair,255,264),at(pair,256,264)];
+    const changed=packet(['7,8'],0);
+    const cleared=[at(changed,255,264),at(changed,256,264)];
+    const big=packet(['255,255'],255);
+    const bounded=big.canvas.width*big.canvas.height<=4194304;
+    const preserved=[at(big,272,272),at(big,8176,8176)];
+    const fresh=packet(['8,8'],0,true);
+    return {edge,cleared,bounded,preserved,reset:at(fresh,272,272),count:host.layers.get(1).element.childElementCount};
+  });
+  assert.deepEqual(growth,{edge:[128,128],cleared:[0,128],bounded:true,preserved:[128,255],reset:0,count:1});
   assert.deepEqual(errors,[]);
 }finally{await browser.close();}

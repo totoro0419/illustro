@@ -89,26 +89,8 @@ function prepareStamp(m){
  const scheduled=++stageNumber;
  setTimeout(()=>{if(stageNumber===scheduled)discard();},1500);
 }
-// Deliver the settled crop with its exact document revision. The UI must
-// not alternate between independently filtered tiles and the crop per stroke.
-function cropDetail({x,y,w,h}){
- try{
-  const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d',{alpha:true});
-  if(!ctx)return;
-  ctx.imageSmoothingEnabled=false;
-  for(const g of groups.values()){
-   if(g.x+g.w<=x||g.y+g.h<=y||g.x>=x+w||g.y>=y+h)continue;
-   ctx.drawImage(g.canvas,g.x-x,g.y-y);
-  }
-  if(!ctx.isContextLost?.())return canvas.transferToImageBitmap();
- }catch{} // The exact retained groups are still available.
-}
 function publish(m,tiles,flags){
- const detail=retainedOnly&&m.detail&&cropDetail(m.detail);
- const transfers=tiles.map(t=>t.bitmap);
- if(detail)transfers.push(detail);
- postMessage({type:'document',...flags,tiles,epoch,version,request:m.request,
-  ...(detail?{detail,detailRequest:m.detail.request}:{})},transfers);
+ postMessage({type:'document',...flags,tiles,epoch,version,request:m.request},tiles.map(t=>t.bitmap));
 }
 self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
  if(m.method==='init'){
@@ -127,14 +109,6 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   renderer=await GpuRenderer.create(new OffscreenCanvas(m.width,m.height),documentWidth,documentHeight,m.backend,{strokeHandoff:true,tileHistory:false});
   postMessage({type:'ready',info:renderer.info,stampSupported:!!renderer.backend.gl});
  }else if(m.method==='view'){view=m.view;again=true;if(refreshTimer!==null){clearTimeout(refreshTimer);refreshTimer=null;}void draw();}
- else if(m.method==='detail'){
-  // A disposable view, never an input to history, save or brush computation.
-  // Read only the currently published groups, never a staged brush candidate.
-  if(!retainedOnly||m.epoch!==epoch||m.version!==version)return;
-  const {x,y,w,h,request,workNumber}=m;
-  const bitmap=cropDetail(m);
-  if(bitmap)postMessage({type:'detail',bitmap,epoch,version,request,workNumber},[bitmap]);
- }
  else if(m.method==='prepareStamp'){
   try{prepareStamp(m);}catch{discard();}
  }
