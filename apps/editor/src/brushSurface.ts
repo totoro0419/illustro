@@ -1,4 +1,5 @@
 import type {InkBlock} from './ui/accessReasons';
+import {prepareTransformStage} from './transform/previewStage';
 import {DeferredInk} from './deferredInk';
 import {takePrimed} from './primeDrawing';
 import {copyCatalogPreset} from './studioResources';
@@ -174,7 +175,7 @@ export class BrushSurface{
   onInputInterrupted:(reason:string)=>void=()=>{};
 
   private editTraceVisible=true;
-  get hasCanvasEditPreview(){return this.artworkPreview!==null||this.fillGesturePreview!==null;}
+  get hasCanvasEditPreview(){return this.movingFrame!==null||this.artworkPreview!==null||this.fillGesturePreview!==null;}
   private editPointer:number|null=null;
   private editPointIndex:number|null=null;
   private editPointerType='';
@@ -317,18 +318,21 @@ export class BrushSurface{
   selectionPending:()=>boolean=()=>false;
   private strokeMask:MaskData|null=null;
   private movingFrame:HTMLElement|null=null;
-  private artworkPreviewLayerId:LayerId|null=null;
   private refreshMovingFrame:(()=>void)|undefined;
-  showMovingFrame(frame:HTMLElement|null,layer:LayerId|null=null,refresh?:()=>void){
-    if(this.movingFrame===frame){
-      if(frame)this.setArtworkPreviewReplacement(layer);
-      return;
-    }
+  prepareTransformStage(id:LayerId){
+    const doc=this.controller.document,head=doc.head,renderer=this.renderer;
+    if(!renderer)throw Error('変形する絵を読み込めません。');
+    return prepareTransformStage(doc.root,id,this.inspectedLayer?.id,
+      renderer as unknown as Parameters<typeof prepareTransformStage>[3],
+      ()=>!this.disposed&&this.renderer===renderer&&this.controller.document===doc&&doc.head===head);
+  }
+  showMovingFrame(frame:HTMLElement|null,refresh?:()=>void){
+    this.refreshMovingFrame=refresh;
+    if(this.movingFrame===frame)return;
     const previous=this.movingFrame;
     if(frame){this.positionDocumentOverlay(frame);this.inputViewport.append(frame);}
-    this.movingFrame=frame;this.refreshMovingFrame=refresh;
+    this.movingFrame=frame;
     if(this.artworkPreview)this.artworkPreview.style.display=frame?'none':'';
-    this.setArtworkPreviewReplacement(frame?layer:this.artworkPreviewLayerId);
     previous?.remove();
   }
   onSelectionChanged:()=>void=()=>{};
@@ -932,8 +936,8 @@ export class BrushSurface{
   showArtworkPreview(image:ImageData|null,isolated=false,replacementLayerId:LayerId|null=null,replacementOpacity=1){
     const hadPreview=!!this.artworkPreview;
     if(!image){
-      this.artworkPreview?.remove();this.artworkPreview=null;this.artworkPreviewLayerId=null;
-      if(!this.movingFrame)this.setArtworkPreviewReplacement(null);
+      this.artworkPreview?.remove();this.artworkPreview=null;
+      this.setArtworkPreviewReplacement(null);
       if(hadPreview)this.onStateChanged();
       return;
     }
@@ -957,8 +961,8 @@ export class BrushSurface{
     canvas.style.backgroundColor='transparent';this.positionDocumentOverlay(canvas);
     canvas.style.display=this.movingFrame?'none':'';
     if(canvas!==previous){this.inputViewport.append(canvas);previous?.remove();}
-    this.artworkPreview=canvas;this.artworkPreviewLayerId=replacement;
-    if(!this.movingFrame)this.setArtworkPreviewReplacement(replacement);
+    this.artworkPreview=canvas;
+    this.setArtworkPreviewReplacement(replacement);
     if(!hadPreview)this.onStateChanged();
   }
   // The global canvas rule stretches unspecified sizes to the whole viewport.
@@ -1027,13 +1031,6 @@ export class BrushSurface{
     canvas.getContext('2d')?.putImageData(image,0,0);
     if(!this.fillGesturePreview)this.inputViewport.append(canvas);
     this.fillGesturePreview=canvas;this.positionDocumentOverlay(canvas);
-  }
-  // The next restore synchronizes layer styles and installs the committed
-  // pixels. Keep the overlay mounted until then, but include the real layer
-  // in that first frame so retiring the overlay cannot expose a blank frame.
-  prepareTransformCommit(){
-    this.artworkPreviewLayerId=null;
-    this.artworkPreviewReplacementId=null;
   }
   private setArtworkPreviewReplacement(layerId:LayerId|null){
     if(this.artworkPreviewReplacementId===layerId)return;
@@ -1736,7 +1733,13 @@ export class BrushSurface{
         ...(index?[variant]:[]),...wrappedCopies(variant,target.width,target.height).map(copy=>copy.record)
       ]):variants.slice(1);
       try{const result=await this.handoff!.release(reservation,record,copies);if(result){this.lastCommitMs=trace.logicalMs=performance.now()-upAt;report?.(record);}else trace.parkedMs=performance.now()-upAt;}
-      catch(error){if(error instanceof EmptyStrokeError){if(!this.handoff?.pending)this.pendingBranch=false;await session.discardUncommitted(record);this.status('作品の範囲外のため、線は追加されませんでした。');return;}throw error;}
+      catch(error){
+        if(!(error instanceof EmptyStrokeError))throw error;
+        // Outside the canvas is a normal no-op. Retire the preview without
+        // replacing an unrelated warning or creating an undo step.
+        if(!this.handoff?.pending)this.pendingBranch=false;
+        await session.discardUncommitted(record);
+      }
     }).catch(error=>{if(this.disposed)return;this.handoffFault=error instanceof Error?error.message:String(error);this.handoff?.fail(error);this.status('線を確定できませんでした。'+this.handoffFault);}).finally(()=>{if(!this.handoff?.owns(reservation))this.pendingStrokeIds.delete(reservation);if(!this.disposed)this.onStateChanged();});}
 
   private async finishMaskedStroke(session:RealtimeSession,target:DrawingTarget,mask:MaskData,seamless:boolean,release:Sample|null,symmetry:SymmetrySettings|null,hold?:CorrectionHold,report?:(record:StrokeRecord)=>void){
@@ -1760,10 +1763,7 @@ export class BrushSurface{
       const records=[record,...copies];
       // Reject only strokes that provably cannot touch any selected pixel.
       // This avoids a full occupied-tile GPU readback for a no-op stroke.
-      if(!selectedStrokeMayAffectMask(mask,records)){
-        this.status('選択範囲の外のため、線は追加されませんでした。');
-        return;
-      }
+      if(!selectedStrokeMayAffectMask(mask,records))return;
       const host=renderer as unknown as Parameters<typeof captureSelectedLayerTiles>[0];
       const sparse=typeof host.inspect==='function'&&typeof host.backend?.readTiles==='function';
       const valid=()=>!this.disposed&&this.renderer===renderer&&this.controller.document===artwork&&
@@ -1797,10 +1797,7 @@ export class BrushSurface{
       // A completely empty GPU layer has nothing to erase. Preserve the
       // transparent-RGB safeguard in tile capture; only truly zero tiles
       // qualify, and do not start a Worker or publish an Undo entry.
-      if(existingTiles&&existingTiles.length===0&&records.every(item=>item.preset.blend==='erase')){
-        this.status('消す画素がないため、作品は変更されませんでした。');
-        return;
-      }
+      if(existingTiles&&existingTiles.length===0&&records.every(item=>item.preset.blend==='erase'))return;
       if(patchPlan&&existingTiles){
         const occupied=new Map(existingTiles.map(tile=>[tile.key,tile]));
         existingTiles=[...patchPlan.rendererKeys].map(key=>occupied.get(key)??{key,pixels:new Uint8Array(TILE*TILE*4)});

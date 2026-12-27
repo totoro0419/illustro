@@ -108,3 +108,17 @@ it('keeps alpha across screen clips and partial repeated edges with bounded memo
   expect(scratch).toHaveLength(1);
   expect(scratch[0]!.width*scratch[0]!.height).toBeLessThanOrEqual(2048*2048);
 });
+
+it('publishes restored pixels before releasing a transform preview, even without another animation frame',async()=>{
+  vi.stubGlobal('document',{createElement:()=>createCanvas(1,1)});
+  vi.stubGlobal('requestAnimationFrame',()=>1);vi.stubGlobal('cancelAnimationFrame',()=>{});
+  vi.stubGlobal('ImageData',TestImage);
+  const canvas=createCanvas(32,32),element={getContext:(mode:string)=>mode==='2d'?canvas.getContext('2d'):null};
+  const host=new CpuDrawingHost(element as unknown as HTMLCanvasElement,32,32);
+  host.setSurfaceStyles([{surfaceKey:'paint',visible:true,opacity:1}]);
+  host.setViewTransform(new Float32Array([32,32,32,32,32,32,1,0,0,0,1,1,0,1]));
+  const pixels=new Uint8Array(32*32*4);pixels.set([220,0,0,255],4*(16*32+16));
+  await host.restore([],{version:1,revisionId:'test',width:32,height:32,layers:[{surfaceId:'paint',pixels}]});
+  expect([...canvas.getContext('2d').getImageData(16,16,1,1).data]).toEqual([220,0,0,255]);
+  host.destroy();
+});

@@ -1,5 +1,6 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {BrushSurface} from './brushSurface';
+import {EmptyStrokeError} from './strokeCommit';
 import type {EditorController} from './controller';
 
 afterEach(()=>vi.unstubAllGlobals());
@@ -12,6 +13,31 @@ function fixture(){
   const controller={document:{root:{},head:'start'}} as unknown as EditorController;
   return new BrushSurface(canvas,controller,()=>{});
 }
+
+it.each(['canvas','selection','error'])('ignores empty strokes but reports commit failures (%s)',async(kind)=>{
+  const surface=fixture(),status=vi.fn(),onCommitted=vi.fn(),discardUncommitted=vi.fn();
+  const record={commands:[[50,50,4]]},target={width:64,height:64,baseRevision:'start'};
+  const alpha=new Uint8Array(64*64);alpha[0]=255;
+  const failure=kind==='error'?Error('描画先のレイヤーはロックされています。'):new EmptyStrokeError();
+  const fail=vi.fn();
+  Object.assign(surface,{
+    status,onCommitted,target,pointer:1,pendingBranch:true,reservation:{target},
+    strokeMask:kind==='selection'?{width:64,height:64,alpha}:null,
+    renderer:{info:{backend:'canvas2d'},setSeamlessPreview(){}},
+    session:{predictions(){},end:async()=>record,discardUncommitted},
+    handoff:{release:async()=>{throw failure;},owns:()=>false,fail,pending:0},
+  });
+  surface['finishStroke']();
+  await vi.waitFor(()=>expect(kind==='error'?fail:discardUncommitted).toHaveBeenCalledOnce());
+  expect(onCommitted).not.toHaveBeenCalled();
+  if(kind==='error'){
+    expect(status).toHaveBeenCalledWith(expect.stringContaining(failure.message));
+  }else{
+    expect(surface['pendingBranch']).toBe(false);
+    expect(status).not.toHaveBeenCalled();
+    expect(fail).not.toHaveBeenCalled();
+  }
+});
 
 it('releases an unattached drawing host just once when initialization stops before session attachment',()=>{
   const surface=fixture(),destroy=vi.fn();

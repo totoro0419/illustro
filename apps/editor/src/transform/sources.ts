@@ -42,8 +42,8 @@ class TransformSources {
     const copied=copy?.head===head&&copy.layer===layer&&copy.selection.deref()===active?active:null;
     return {copied,floating:this.floating?.layer===layer?this.floating:undefined};
   }
-  movedPaste(source:Paste,revision:RevisionId,initial:Transform){
-    if(this.floating===source)this.floating={...source,revision,initial};
+  movedPaste(source:Paste,revision:RevisionId,initial:Transform,top=source.top){
+    if(this.floating===source)this.floating={...source,revision,initial,top};
   }
 
   followsMove(head:RevisionId,mask:MaskData){return this.moves.get(head)?.after.deref()===mask;}

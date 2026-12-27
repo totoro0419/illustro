@@ -13,18 +13,25 @@ export function stretchEdge(base:Transform,index:number,delta:Point,width:number
   return {...base,sx,sy,dx:base.dx+(c*u-s*v)/2,dy:base.dy+(s*u+c*v)/2};
 }
 
-// Drag along the nearer of the two adjacent edge directions. Move the
-// other end equally inwards/outwards, keeping the edge midpoint stationary.
+// Only the grabbed corner follows the pointer. Each side of the triangle
+// formed by the other three corners is a boundary: crossing one would fold
+// the image. Clip the drag along its own direction, including on mirrors.
 export function trapezoidCorners(q:TransformQuad,index:number,p:Point):TransformQuad{
-  const a=q[index]!,dx=p.x-a.x,dy=p.y-a.y;
-  const axes=[(index+1)%4,(index+3)%4].map(i=>{
-    const b=q[i]!,x=b.x-a.x,y=b.y-a.y,length=Math.hypot(x,y)||1;
-    return {i,x,y,length,along:(dx*x+dy*y)/length};
-  });
-  const axis=Math.abs(axes[0]!.along)>=Math.abs(axes[1]!.along)?axes[0]!:axes[1]!;
-  const k=Math.min(.495,axis.along/axis.length);
-  const result:[Point,Point,Point,Point]=[...q],b=q[axis.i]!;
-  result[index]={x:a.x+axis.x*k,y:a.y+axis.y*k};
-  result[axis.i]={x:b.x-axis.x*k,y:b.y-axis.y*k};
-  return result;
+  const start=q[index]!;
+  if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||start.x===p.x&&start.y===p.y)return q;
+  let amount=1;
+  const fixed=[q[(index+1)%4]!,q[(index+2)%4]!,q[(index+3)%4]!];
+  for(const [i,a] of fixed.entries()){
+    const b=fixed[(i+1)%3]!;
+    const dx=b.x-a.x,dy=b.y-a.y;
+    const side=(point:Point)=>dx*(point.y-a.y)-dy*(point.x-a.x);
+    const from=side(start),to=side(p)*Math.sign(from),distance=Math.abs(from);
+    // Stay slightly above validQuadrilateral's area tolerance near a fold.
+    const limit=Math.min(distance,Math.max(.004,.01*Math.hypot(dx,dy)));
+    if(to<limit)amount=Math.min(amount,(distance-limit)/(distance-to));
+  }
+  if(!amount)return q;
+  const next:[Point,Point,Point,Point]=[...q];
+  next[index]=amount===1?{x:p.x,y:p.y}:{x:start.x+(p.x-start.x)*amount,y:start.y+(p.y-start.y)*amount};
+  return next;
 }

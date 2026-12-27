@@ -17,7 +17,7 @@ import type {SnapMark} from './layout';
 import {digestLayerMask,readSelectionMask,transformLinkedMask} from './mask';
 import {installTransformPanel,type TransformSource,type Target} from './panel';
 import {progressiveTransformPreviewSize} from './previewQuality';
-import {transformPreviewReplacementOpacity} from './previewReplacement';
+import {needsTransformComposite} from './previewReplacement';
 import {alphaBounds} from './quadrilateral';
 import {runTransform} from './run';
 import {transformTargetIsCurrent} from './sessionValidity';
@@ -32,14 +32,14 @@ interface TransformTools {
 
 export function installTransformEditor(host:HTMLElement,access:ArtworkAccess,tools:TransformTools){
   const panel=installTransformPanel(host,
-    target=>captureTransform(access,tools,target,()=>panel.publishing()),
+    (target,fromVisible)=>captureTransform(access,tools,target,()=>panel.publishing(),fromVisible),
     ()=>bake(access),()=>addAbove(access),remove=>changeEnabled(access,remove));
   return panel;
 }
 
 // One source owns a frozen input and its mutable commit stamp. The panel
 // controls pointer lifetime and cancellation, this closure owns document edits.
-async function captureTransform(access:ArtworkAccess,tools:TransformTools,target:Target,publishing:()=>void):Promise<TransformSource>{
+async function captureTransform(access:ArtworkAccess,tools:TransformTools,target:Target,publishing:()=>void,fromVisible=false):Promise<TransformSource>{
   const {selection:selectionPanel,layerBatchIds}=tools;
   const artwork=access.controller.document,head=artwork.head,layer=access.controller.selectedLayer;
   const {width,height}=artwork.root;
@@ -52,7 +52,7 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
   const floating=target==='layer'?placement.floating:undefined;
   // A saved transform's source predates later drawing. A new move must
   // include those pixels in both the drag frame and the committed image.
-  const rebase=target==='layer'&&!!layer.deformation&&(
+  const rebase=target==='layer'&&!!layer.deformation&&(fromVisible||
     // Once the moved mask has been cleared or replaced, move the visible
     // layer as a whole. Never resurrect an old selection from its transform.
     (!!layer.deformation.selection&&(!activeSelection||!sources.followsMove(head,activeSelection)))||
@@ -66,17 +66,25 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
   const original=artwork.revision(sourceRevision).root.getLayer(saved?.sourceLayerId??layer.id);
   const selection=saved?.selection?readSelectionMask(saved.selection,width,height):target==='layer'?null:activeSelection;
   let pixels:Uint8Array|undefined;
+  let stage:TransformSource['stage'];
   const marks={x:[] as SnapMark[],y:[] as SnapMark[]};
   await access.run(async viewport=>{
     if(target==='boundary'&&activeSelection){
       pixels=new Uint8Array(width*height*4);
       for(let i=0;i<activeSelection.alpha.length;i++){pixels[i*4]=255;pixels[i*4+1]=155;pixels[i*4+3]=activeSelection.alpha[i]!;}
-    }else if(floating)pixels=floating.top;
+    }else if(floating){
+      if(fromVisible&&floating.initial){
+        const top=await runTransform({pixels:floating.top,width,height,settings:floating.initial,selection:null,
+          outputWidth:width,outputHeight:height});
+        pixels=new Uint8Array(top.buffer);
+      }else pixels=floating.top;
+    }
     else if(saved)pixels=await originalTransformPixels(artwork,original,sourceRevision);
     else {
       pixels=(await viewport.captureDocumentLayers(new Set([layer.id]))).get(layer.id);
       if(pixels&&target==='layer')sources.rememberOriginal(head,layer.id,pixels,width,height);
     }
+    if(target!=='boundary')stage=await viewport.prepareTransformStage(layer.id);
     const otherLayers=artwork.root.rootLayerIds.filter(id=>id!==layer.id&&layerBatchIds.has(id));
     if(otherLayers.length){
       const frames=await viewport.captureDocumentLayers(new Set(otherLayers));
@@ -96,7 +104,6 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
   const knownBounds=selection&&selection===selectionPanel.active()?selectionPanel.activeBounds?.():undefined;
   const bounds=saved?.bounds??(selection?(knownBounds===undefined?boundsOfSelection(selection):knownBounds):alphaBounds(pixels,width,height))??{x:0,y:0,width,height};
   const linkedMask=Boolean(!floating&&(saved?saved.linkedMask:target==='layer')&&layer.vectorMask&&layer.vectorMask.linked!==false);
-  const replacementOpacity=transformPreviewReplacementOpacity(artwork.root,layer.id,target);
   let previewScene:FrozenExport|undefined;
   // A preview is not an edit. Immutable layer snapshots identify real
   // target mutations while allowing unrelated document revisions.
@@ -115,10 +122,10 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
     lineCenters:()=>centerInput??=linePixels(artwork,original,inputRaster,sourceRevision)
       .then(ink=>Uint32Array.from(centers(artwork,original,ink,sourceRevision))),
     continuousAffine,width,height,bounds,name:layer.name,copy:!!copied,
-    ...(floating?{initial:floating.initial,underlay:(image:Uint8ClampedArray,w:number,h:number)=>pasteOver(image,floating.base,width,height,w,h)}:{}),
+    ...(floating?{...(!fromVisible&&floating.initial?{initial:floating.initial}:{}),underlay:(image:Uint8ClampedArray,w:number,h:number)=>pasteOver(image,floating.base,width,height,w,h)}:{}),
     pixels,selection:target==='boundary'?null:selection,drawing,valid,objectSnap:marks,originalAlphaLocked:!!original.alphaLocked,...(layer.vectorMask?{maskLink:linkedMask}:{}),
-    ...(replacementOpacity===null?{}:{replacementLayerId:layer.id,replacementOpacity}),
-    ...(target!=='boundary'&&replacementOpacity===null?{compositePreview:async(settings:Transform,originalPixels:Uint8Array,signal:AbortSignal)=>{
+    ...(stage?{stage}:{}),
+    ...(needsTransformComposite(artwork.root,layer.id,target)?{compositePreview:async(settings:Transform,originalPixels:Uint8Array,signal:AbortSignal)=>{
       signal.throwIfAborted();
       if(!valid())throw Error('作品が変わったため変形の確認表示を終了しました。');
       previewScene??=captureExport(artwork,undefined,head);
@@ -191,12 +198,11 @@ async function captureTransform(access:ArtworkAccess,tools:TransformTools,target
         if(movedInk)tx.setFillInk(layer.id,movedInk);
         if(editedOriginal)tx.replaceDeformationOriginal(layer.id,editedOriginal,original.vectorMask??null);
         access.controller.lastPersistenceHandoff=tx.commit().persistence;
-        drawing.prepareTransformCommit();
         if(priorRaster&&previousHead===committedHead&&!mask&&!editedOriginal&&pixels instanceof Uint8ClampedArray){
           const delta=fillTiles(priorRaster,pixels,width,height);
           if(delta)drawing.rememberRasterChange(previousHead,artwork.head,layer.surface.descriptor.surfaceId,delta);
         }
-        if(floating)sources.movedPaste(floating,artwork.head,settings);
+        if(floating)sources.movedPaste(floating,artwork.head,settings,inputRaster);
         if(continuousAffine){
           stamp.layer=artwork.root.getLayer(layer.id);
           committedHead=artwork.head;

@@ -1,6 +1,7 @@
 import {explainAccess} from '../ui/accessReasons';
 import {toolDetails} from '../ui/toolDetails';
 import type {AffineDetails} from './affineDetails';
+import type {TransformStage} from './previewStage';
 import {dragPreview} from './dragPreview';
 import {stretchEdge,trapezoidCorners} from './quickGeometry';
 import {directTouch} from './directTouch';
@@ -8,7 +9,7 @@ import {editSession} from '../ui/editSession';
 import {toolConfirmation} from '../ui/toolConfirmation';
 import {CanonicalBuilder,type FoundationPreset,type Sample} from '@illustro/brush-rt';
 import {replayBrushPasses} from '../selection/brush';
-import type {DeformationBrushPass,LayerId,LiquifyStroke,TransformBounds,TransformMesh,TransformPoint,TransformQuad} from '@illustro/core';
+import type {DeformationBrushPass,LiquifyStroke,TransformBounds,TransformMesh,TransformPoint,TransformQuad} from '@illustro/core';
 import type {BrushSurface} from '../brushSurface';
 import type {MaskData} from '../selection/mask';
 import {cornerMode,initialTransform,inverseTransform,meshMode,type Transform} from './geometry';
@@ -28,13 +29,13 @@ export type TransformSource={
   underlay?:(image:Uint8ClampedArray,w:number,h:number)=>void;
   objectSnap:SnapTargets;guides:SnapTargets|null;originalAlphaLocked?:boolean;
   postPaint?:readonly DeformationBrushPass[];
-  replacementLayerId?:LayerId;replacementOpacity?:number;
+  stage?:TransformStage;
   compositePreview?:(settings:Transform,original:Uint8Array,signal:AbortSignal)=>Promise<ImageData>;
   apply:(settings:Transform,pixels:Uint8ClampedArray,editedOriginal?:Uint8Array,details?:AffineDetails)=>Promise<void>;
 };
 export type Target='layer'|'selected'|'boundary';
 
-export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>Promise<TransformSource>,bake:()=>Promise<void>,addAbove:()=>Promise<void>,changeEnabled:(remove:boolean)=>Promise<string>){
+export function installTransformPanel(host:HTMLElement,capture:(target:Target,fromVisible?:boolean)=>Promise<TransformSource>,bake:()=>Promise<void>,addAbove:()=>Promise<void>,changeEnabled:(remove:boolean)=>Promise<string>){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';panel.dataset.editPanel='transform';panel.dataset.toolPanel='transform';
   const summary=document.createElement('summary');summary.textContent='変形';
   const subject=document.createElement('strong');subject.className='transform-subject';
@@ -79,18 +80,29 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   const inputs=new Map<keyof Omit<Transform,'quadrilateral'|'mesh'|'liquify'>,HTMLSelectElement|HTMLInputElement>();
   const keepRatio=document.createElement('input');keepRatio.type='checkbox';keepRatio.checked=true;
   const ratioLabel=document.createElement('label');ratioLabel.append(keepRatio,' 縦横比を保つ');controls.append(ratioLabel);
-  let pairedCorners=false;
+  let quickPerspective=false;
   let quickBase:Transform|null=null;
   const quick=document.createElement('div');
   quick.id='transformQuick';quick.role='group';quick.ariaLabel='変形方法';
-  const outlines={normal:'M4 5H22V19H4Z',stretch:'M1 7H25V17H1Z',trapezoid:'M7 5H19L25 19H1Z'};
+  const outlines={normal:'M4 5H22V19H4Z',stretch:'M1 7H25V17H1Z',trapezoid:'M11 9L21 5V19H5Z'};
   for(const [mode,label] of [['normal','移動・拡縮'],['stretch','引き伸ばし'],['trapezoid','台形変形']] as const){
-    const item=button(label,()=>{
+    const item=button(label,async()=>{
       if(!source||busy||editingOriginal||item.ariaPressed==='true')return;
-      pairedCorners=mode==='trapezoid';
-      if(!pairedCorners)keepRatio.checked=mode==='normal';
+      // Switching away from a real perspective edit must keep the warped
+      // artwork. A mode picked without dragging still has its exact quickBase.
+      if(mode!=='trapezoid'&&!quickBase&&settings.mode==='projective'){
+        const request=session;
+        if(draft.dirty())await draft.finish();
+        if(request!==session||!panel.open)return;
+        if(source)reset('');
+        keepRatio.checked=mode==='normal';
+        await begin(true);
+        return;
+      }
+      quickPerspective=mode==='trapezoid';
+      if(!quickPerspective)keepRatio.checked=mode==='normal';
       if(quickBase){settings=quickBase;quickBase=null;}
-      const method=pairedCorners?'projective':'affine';
+      const method=quickPerspective?'projective':'affine';
       if(settings.mode!==method){
         if(settings.mode==='affine'&&method==='projective'){
           // A mode choice alone must neither alter the image nor create Undo.
@@ -161,7 +173,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     };
     control.onchange=()=>{
       const value=control instanceof HTMLInputElement?control.valueAsNumber:control.value;
-      if(key==='mode'){pairedCorners=false;quickBase=null;}
+      if(key==='mode'){quickPerspective=false;quickBase=null;}
       if(typeof value==='number'&&!Number.isFinite(value)){sync();return;}
       if(keepRatio.checked&&key==='sx'&&typeof value==='number'&&settings.sx!==0)
         change({...settings,sx:value,sy:settings.sy*value/settings.sx});
@@ -379,18 +391,24 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   let prepareFrame=0;
   function endMotion(){
     cancelAnimationFrame(prepareFrame);
-    if(moving)source?.drawing.showMovingFrame(null);
+    source?.drawing.showMovingFrame(null);
     moving=prepared=null;
   }
-  function showAffine(current:TransformSource,next:Transform){
+  function showGeometry(current:TransformSource,next:Transform){
     if(!moving){
       moving=prepared??dragPreview(current,originalDraft??current.pixels);
       prepared=null;
-      moving.move(next);
-      current.drawing.showMovingFrame(moving.frame,current.replacementLayerId??null,moving.refresh);
+    }
+    moving.move(next);
+    const frame=current.stage?.show(moving.frame)??moving.frame;
+    current.drawing.showMovingFrame(frame,moving.refresh);
+  }
+  function showRaster(current:TransformSource,image:ImageData){
+    if(current.stage){
+      current.drawing.showMovingFrame(current.stage.showPixels(image));
     }else{
-      moving.move(next);
-      if(streaming)current.drawing.showMovingFrame(moving.frame,current.replacementLayerId??null,moving.refresh);
+      current.drawing.showArtworkPreview(image);
+      endMotion();
     }
   }
   function dragTransform(next:Transform,finish:boolean){
@@ -399,7 +417,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(next.mode==='affine'&&!compare.checked&&!source.postPaint?.length){
       latestPose=null;++previewId;previewAbort?.abort();
       if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
-      showAffine(source,next);
+      showGeometry(source,next);
       if(!finish){
         status.textContent='X '+Math.round(next.dx)+'　Y '+Math.round(next.dy)+'　'+Math.round(next.sx*100)+'% × '+Math.round(next.sy*100)+'%　'+Math.round(next.angle*10)/10+'°';
         return;
@@ -505,6 +523,35 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     const points=mesh?.points??settings.quadrilateral?.corners;
     if(!points)return;
     ownedGesture=source.drawing;
+    if(!mesh&&quickPerspective&&settings.mode==='projective'&&settings.quadrilateral){
+      const quad=settings.quadrilateral;
+      let grab:TransformPoint|null=null,shown=quad.corners;
+      // A finger may land beside a corner. Start at the handle, and use
+      // identical coordinates for the outline, artwork and final position.
+      const drag=(index:number,p:TransformPoint)=>{
+        grab??=p;
+        const corner=quad.corners[index]!;
+        return trapezoidCorners(quad.corners,index,{x:corner.x+(p.x-grab.x),y:corner.y+(p.y-grab.y)});
+      };
+      const cancel=()=>{
+        grab=null;
+        if(shown!==quad.corners){shown=quad.corners;void refreshPreview();}
+      };
+      releaseGesture=ownedGesture.setCanvasEditGesture({path:true,width:2,color:'#ffb742',complete:()=>{},cancel,
+        pointEdit:{points:quad.corners,accent:'corners',geometry:drag,
+          preview:(index,p)=>{
+            const corners=drag(index,p);
+            if(corners===shown)return;
+            shown=corners;
+            void refreshPreview({...settings,quadrilateral:{...quad,corners}});
+          },
+          commit:(index,p)=>{
+            const corners=drag(index,p);
+            if(corners===quad.corners)return cancel();
+            setCorners(corners);
+          }}});
+      return;
+    }
     releaseGesture=ownedGesture.setCanvasEditGesture({path:true,width:2,color:'#ffb742',complete:()=>{},pointEdit:mesh?
       {points,edges:meshEdges(mesh),fixed:mesh.points.map(point=>placingPoints||point.fixed),closed:false,
         preview:(index,p)=>{
@@ -512,21 +559,14 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
           const controls={...mesh,points:mesh.points.map((point,i)=>i===index?{x:p.x,y:p.y,fixed:false}:point)};
           void refreshPreview({...settings,mesh:{...settings.mesh,controls}});
         },commit:(index,point)=>moveMeshPoint(index,snapPoint(point,null))}
-      :pairedCorners&&settings.mode==='projective'&&settings.quadrilateral?
-      {points,accent:'corners',geometry:(index,p)=>trapezoidCorners(settings.quadrilateral!.corners,index,p),
-        preview:(index,p)=>{
-          const q=settings.quadrilateral!;
-          void refreshPreview({...settings,quadrilateral:{...q,corners:trapezoidCorners(q.corners,index,p)}});
-        },
-        commit:(index,p)=>setCorners(trapezoidCorners(settings.quadrilateral!.corners,index,p))}
       :{points,preview:(index,point)=>{
         const quad=settings.quadrilateral;if(!quad)return;
         const corners=[...quad.corners] as [TransformPoint,TransformPoint,TransformPoint,TransformPoint];
         corners[index]=point;void refreshPreview({...settings,quadrilateral:{...quad,corners}});
       },commit:(index,point)=>moveCorner(index,snapPoint(point,null))}});
   }
-  function stopGesture(){
-    endMotion();
+  function stopGesture(keepFrame=false){
+    if(!keepFrame)endMotion();
     invalidateOriginalPreview(false);originalCommitQueue.length=0;
     releaseGesture?.();releaseGesture=undefined;ownedGesture=null;editingHandles=false;
   }
@@ -687,14 +727,16 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   const newAbove=button('変形の上に描画用レイヤーを追加',async()=>{
     await addAbove();status.textContent='新しい描画用レイヤーを選びました。';
   });
-  const start=button('変形を始める',async()=>{
+  const start=button('変形を始める',()=>begin());
+  async function begin(fromVisible=false){
     busy=true;sync();status.textContent='変形する絵を準備しています。';
     try{
       const request=++session;
-      const captured=await capture(target.value as Target);
+      const captured=await capture(target.value as Target,fromVisible);
       if(request!==session||!panel.open)return;
       rotationSide=-1;source=captured;previewRunner?.dispose();previewRunner=createTransformPreviewRunner();undo=[];redo=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;
       settings=source.initial??{...initialTransform,cx:source.bounds.x+source.bounds.width/2,cy:source.bounds.y+source.bounds.height/2};
+      quickPerspective=settings.mode==='projective';
       status.textContent=[source.maskLink===undefined?'':source.maskLink?'マスク連動':'マスク固定',
         source.compositePreview?'手を離すと重なりを反映':''].filter(Boolean).join(' · ');
       editingHandles=usesHandles(settings.mode);placingPoints=false;refreshHandles();compare.checked=false;
@@ -703,7 +745,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     // transform. Keep it until the first edit. Prepare native pieces off-DOM.
     const captured=source;
     if(!captured)return;
-    if(captured.underlay||!captured.replacementLayerId&&!captured.compositePreview){void refreshPreview();return;}
+    if(captured.underlay||!captured.stage){void refreshPreview();return;}
     if(settings.mode==='affine'&&!captured.postPaint?.length){
       const warm=()=>{
         if(source!==captured||busy||moving||originalDraft||editingOriginal||!captured.valid()||settings.mode!=='affine')return;
@@ -713,7 +755,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       prepareFrame=requestAnimationFrame(warm);
     }
     void refreshPreview();
-  });
+  }
   const back=button('直前の調整を戻す',()=>{const prior=undo.pop();if(prior){redo.push(settings);settings=prior;editingHandles=usesHandles(settings.mode)||editingHandles;sync();refreshHandles();void refreshPreview();}});
   const forward=button('調整をやり直す',()=>{const next=redo.pop();if(next){draft.mark();undo.push(settings);settings=next;editingHandles=usesHandles(settings.mode)||editingHandles;sync();refreshHandles();void refreshPreview();}});
   const flipX=button('左右反転',()=>change({...settings,sx:-settings.sx}));
@@ -824,7 +866,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   };
   const cancel=button('取り消す',finishEditing);
   const draft=editSession(panel,async()=>{
-    if(!undo.length&&!originalDraft)return;
+    if(!undo.length&&!originalDraft){reset('変形を終了しました。');return;}
     const current=source;
     if(!current?.valid())throw Error('作品が変更されました。変形を開始し直してください。');
     const fromDrag=directCommit;const choice=settings;
@@ -886,10 +928,12 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       // Let queued tool changes run before preparing another drag.
       const request=session;
       if(resume)requestAnimationFrame(()=>{if(request===session&&panel.open&&!busy&&!source){target.value='layer';start.click();}});
-    }finally{endMotion();busy=false;sync();}
+    }finally{busy=false;sync();}
   },status,finishEditing);
+  // A failed save restores the draft after the busy state has been cleared.
+  document.addEventListener('illustro-draft-change',()=>{if(source&&draft.dirty()&&!busy)sync();});
   function reset(message:string){
-    draft.cancel();pairedCorners=false;quickBase=null;
+    draft.cancel();quickPerspective=false;quickBase=null;
     latestPose=null;source?.drawing.showArtworkPreview(null);stopGesture();source=null;originalPointer=null;originalInput=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;originalCanvas.hidden=true;marks=null;skipSnap=false;snapStatus.textContent='';previewId++;previewAbort?.abort();previewRunner?.dispose();previewRunner=null;
     if(highQualityPreviewTimer!==null)clearTimeout(highQualityPreviewTimer);
     highQualityPreviewTimer=null;
@@ -899,7 +943,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(!source||busy)return;
     const prior=quickBase??settings;quickBase=null;
     if(next.mode!==prior.mode){
-      stopGesture();
+      stopGesture(true);
       if(cornerMode(next.mode)){
         if(!next.quadrilateral||next.mode==='skew')next={...next,quadrilateral:{bounds:source.bounds,corners:rectCorners(source.bounds)}};
       }
@@ -921,9 +965,9 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   function sync(){
     const bar=document.getElementById('studioSelection');
     if(source&&bar&&quick.parentElement!==bar)bar.prepend(quick);
-    quick.hidden=!source||editingOriginal;
+    quick.hidden=!source||editingOriginal||streaming&&!editingHandles;
     const active=settings.mode==='affine'?(keepRatio.checked?'normal':'stretch'):
-      settings.mode==='projective'&&pairedCorners?'trapezoid':'';
+      settings.mode==='projective'&&quickPerspective?'trapezoid':'';
     for(const item of quick.querySelectorAll('button')){
       item.ariaPressed=String(item.dataset.transformMode===active);
       item.disabled=busy||!source;
@@ -1007,6 +1051,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     highQualityPreviewTimer=null;
     previewAbort?.abort();
     if(!current||editingOriginal||!runner||!current.valid()){
+      if(current&&!editingOriginal)endMotion();
       current?.drawing.showArtworkPreview(null);
       preview.hidden=true;
       return;
@@ -1016,10 +1061,16 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     if(compare.checked){current.drawing.showArtworkPreview(null);endMotion();}
     const controller=new AbortController();previewAbort=controller;
     try{
-      const native=settings.mode==='affine'&&!compare.checked&&!current.postPaint?.length;
-      const initial=!undo.length&&!originalDraft&&!current.underlay&&!!(current.replacementLayerId||current.compositePreview)&&!interactive;
-      if(initial){current.drawing.showArtworkPreview(null);if(moving)endMotion();}
-      else if(native)showAffine(current,settings);
+      const native=(settings.mode==='affine'||settings.mode==='projective'&&!!settings.quadrilateral&&!originalDraft)&&
+        !compare.checked&&!current.postPaint?.length;
+      const initial=!undo.length&&!originalDraft&&!current.underlay&&!!current.stage&&!interactive;
+      if(initial){current.drawing.showArtworkPreview(null);if(moving||current.stage?.visible())endMotion();}
+      else if(native){
+        showGeometry(current,settings);
+        // The canvas follows the pointer directly. Only refresh the small
+        // inspector image and optional exact composite when the drag stops.
+        if(interactive)return;
+      }
       const rect=current.drawing.viewportRect;
       const size=(fast:boolean)=>progressiveTransformPreviewSize(current.width,current.height,
         rect.width,rect.height,window.devicePixelRatio||1,current.drawing.viewState?.zoom??0,fast);
@@ -1034,7 +1085,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
         showProtection:!compare.checked&&protectionVisible.checked},controller.signal);
       if(id!==previewId||source!==current)return;
       if(!current.valid()){
-        current.drawing.showArtworkPreview(null);
+        endMotion();current.drawing.showArtworkPreview(null);
         preview.hidden=true;
         status.textContent='作品が変更されたため、古い変形候補を表示しません。';
         return;
@@ -1045,8 +1096,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
       const context=preview.getContext('2d'),image=new ImageData(pixels,outputWidth,outputHeight);
       context?.putImageData(image,0,0);
       if(!panelOnly){
-        current.drawing.showArtworkPreview(image,false,current.replacementLayerId??null,current.replacementOpacity??1);
-        endMotion();
+        showRaster(current,image);
       }
       if(context&&marks&&!compare.checked){
         context.strokeStyle='#45c8ef';context.lineWidth=1;context.setLineDash([4,4]);
@@ -1067,7 +1117,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
             if(current.compositePreview){
               void current.compositePreview(savedSettings,savedPixels,controller.signal).then(image=>{
                 if(id!==previewId||controller.signal.aborted||source!==current||editingOriginal||!current.valid())return;
-                current.drawing.showArtworkPreview(image,true);endMotion();
+                if(current.stage)current.drawing.showMovingFrame(current.stage.showPixels(image,true));
+                else{current.drawing.showArtworkPreview(image,true);endMotion();}
                 status.textContent='変形後のレイヤーの重なり・マスク・合成方法を反映しました。';
               }).catch(error=>{
                 if(id===previewId&&!controller.signal.aborted)
@@ -1084,7 +1135,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
             },controller.signal).then(highPixels=>{
               if(id!==previewId||controller.signal.aborted||source!==current||editingOriginal||!current.valid())return;
               current.underlay?.(highPixels,quality.width,quality.height);
-              current.drawing.showArtworkPreview(new ImageData(highPixels,quality.width,quality.height),false,current.replacementLayerId??null,current.replacementOpacity??1);
+              showRaster(current,new ImageData(highPixels,quality.width,quality.height));
             }).catch(error=>{
               // The already visible preview is still valid. A failed
               // optional refinement must not erase it or block editing.
@@ -1105,7 +1156,9 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
   originalActions.append(openOriginal,undoOriginal,redoOriginal,newAbove,toggleEffect,removeEffect,bakeButton);
   original.append(originalTitle,originalActions,originalCanvas);
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
-  const apply=toolConfirmation(button('確定',async()=>{if(!busy)await draft.finish();}),'apply');
+  const apply=toolConfirmation(button('確定',async()=>{
+    if(!busy){await draft.finish();document.dispatchEvent(new Event('illustro:transform-finished'));}
+  }),'apply');
   for(const control of [start,target,cancel,apply,back,forward,flipX,flipY,newAbove,bakeButton,openOriginal,
     toggleEffect,removeEffect,undoOriginal,redoOriginal,addPoint,positionX,positionY,lockPoint,...inputs.values()]){
     explainAccess(control,()=>{
@@ -1170,6 +1223,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target)=>
     invalidate:()=>{session++;if(source&&!busy)reset('変形の編集を終了しました。');},
     leave:()=>{
       session++;
+      quick.hidden=true;
       if(!streaming){stopGesture();return;}
       // The pen owns the pointer immediately, but the last transform frame
       // stays visible until the new base image is installed.

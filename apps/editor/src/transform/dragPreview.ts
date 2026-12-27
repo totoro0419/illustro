@@ -1,3 +1,4 @@
+import {quadrilateralMapping} from './quadrilateral';
 import type {Transform} from './geometry';
 import type {TransformSource} from './panel';
 
@@ -9,7 +10,7 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array){
   frame.dataset.dragPreview='';
   frame.style.cssText='position:absolute;left:0;top:0;overflow:hidden;pointer-events:none;transform-origin:0 0;z-index:3';
   frame.style.width=width+'px';frame.style.height=height+'px';
-  frame.style.opacity=String(source.replacementOpacity??.8);
+  if(!source.stage)frame.style.opacity='.8';
   plane.style.cssText='position:absolute;inset:0;transform-origin:0 0;will-change:transform';
   const raw=new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer,pixels.byteOffset,pixels.byteLength),width,height);
   const bounds=pixels!==source.pixels&&!selection?{x:0,y:0,width,height}:source.bounds;
@@ -70,13 +71,15 @@ export function dragPreview(source:TransformSource,pixels:Uint8Array){
     const rad=t.angle*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);
     const a=t.sx*cos,b=t.sx*sin,c=t.shear*cos-t.sy*sin,d=t.shear*sin+t.sy*cos;
     const e=t.cx+t.dx-a*t.cx-c*t.cy,f=t.cy+t.dy-b*t.cx-d*t.cy;
-    plane.style.transform='matrix('+[a,b,c,d,e,f].join(',')+')';
+    const quad=t.mode==='projective'?t.quadrilateral:null;
+    const mapping=quad?quadrilateralMapping(quad.bounds,quad.corners,'projective'):null;
+    plane.style.transform=mapping?'matrix3d('+mapping.cssMatrix!().join(',')+')':'matrix('+[a,b,c,d,e,f].join(',')+')';
     plane.style.imageRendering=t.interpolation==='nearest'?'pixelated':'auto';
     const view=large?drawing.viewState:null;
     for(const piece of tiles){
       if(view){
         const {x,y,w,h,fixed}=piece;
-        const screen=(u:number,v:number)=>drawing.documentToScreen(fixed?{x:u,y:v}:{x:a*u+c*v+e,y:b*u+d*v+f});
+        const screen=(u:number,v:number)=>drawing.documentToScreen(fixed?{x:u,y:v}:mapping?mapping.forward(u,v):{x:a*u+c*v+e,y:b*u+d*v+f});
         const corners=[screen(x,y),screen(x+w,y),screen(x,y+h),screen(x+w,y+h)];
         const outside=(pad:number)=>corners.every(p=>p.x< -pad)||corners.every(p=>p.y< -pad)||
           corners.every(p=>p.x>view.cssWidth+pad)||corners.every(p=>p.y>view.cssHeight+pad);

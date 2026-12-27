@@ -1,5 +1,5 @@
-// A visible draft stays pending while browsing settings. Explicit apply or
-// cancel resolves it before a conflicting tool takes ownership.
+// Browsing settings keeps the draft. A transform is accepted on tool
+// change, while effects and object creation still need explicit approval.
 const owners=new WeakMap<()=>Promise<void>,HTMLDetailsElement>();
 let current:(()=>Promise<void>)|undefined;
 const labels=new WeakMap<()=>Promise<void>,()=>string>();
@@ -13,6 +13,23 @@ export function cancelDraftPreview(){
 }
 function changed(){document.dispatchEvent(new Event('illustro-draft-change'));}
 let finishing:Promise<void>|undefined;
+// Use the same save path for actual tool buttons, brush presets and
+// commands. Failed commits keep the draft, its handles and its owner.
+export function finishTransformBefore(next:()=>void){
+ if(!current||owners.get(current)?.dataset.toolPanel!=='transform')return false;
+ if(finishing)return true;
+ const save=current;
+ const pending=save().then(()=>{
+   if(finishing===pending)finishing=undefined;
+   if(!current)next();
+ },error=>{
+   if(finishing===pending)finishing=undefined;
+   const status=document.getElementById('status');
+   if(status)status.textContent=error instanceof Error?error.message:'変形を確定できませんでした。';
+ });
+ finishing=pending;
+ return true;
+}
 export function editSession(panel:HTMLDetailsElement,save:()=>Promise<void>,status:HTMLOutputElement,discard?:()=>void,label?:()=>string,back?:()=>void){
  let dirty=false;
  const finish=async()=>{
@@ -64,7 +81,7 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
    const container=detail??footer??document.getElementById('canvasArea')!;
    if(bar.parentElement!==container)container.append(bar);
    bar.dataset.owner=tool??'';
-   bar.hidden=!hasDraftPreview();
+   bar.hidden=tool==='transform'||!hasDraftPreview();
    hint.disabled=!(current&&revisit.has(current));
    hint.textContent=label;
  };
@@ -85,7 +102,14 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
    if(hasDraftPreview()){
      if(current&&owners.get(current)?.contains(target))return;
      if(target.closest('#undo,#compactUndo,#redo,#compactRedo,#studioLayerTarget,#studioDismiss,#studioBack,#colorPage,#layer,#rightDock>.workspace-tabs button,.workspace-details-pane>header button'))return;
+     const transform=current&&owners.get(current)?.dataset.toolPanel==='transform';
+     // Opening a picker is reversible. Only the selected preset ends the edit.
+     if(transform&&target.matches('#studioBrush,#studioColor,#move[aria-pressed=true],#transform[aria-pressed=true],[data-command=detail]'))return;
      event.preventDefault();event.stopImmediatePropagation();
+     if(transform){
+       finishTransformBefore(()=>{if(target.isConnected)target.click();});
+       return;
+     }
      hint.textContent='先に適用か破棄を選択';
      return;
    }

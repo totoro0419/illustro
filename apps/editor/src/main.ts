@@ -117,7 +117,7 @@ import {installLayerPanel} from './layers/panel';
 import {installShellUi} from './ui/shellBehavior';
 import {wetPresets} from './wet/presets';
 import {installBrushCatalogView} from './ui/brushCatalogView';
-import {installEditSessions,hasDraftPreview,cancelDraftPreview} from './ui/editSession';
+import {installEditSessions,hasDraftPreview,cancelDraftPreview,finishTransformBefore} from './ui/editSession';
 import {installWorkspaceControls} from './ui/workspaceControls';
 import {commandSamples} from './ui/commandSamples';
 import {installCommandPalette} from './ui/commandPalette';
@@ -2594,7 +2594,7 @@ function syncDrawingSliders(){
 }
 const {render:renderBrushCatalog,details:brushDetailPane,preview:previewBrush,wetState}=installBrushCatalogView(byId('brush'),id=>{brushUsage.toggleFavorite(id);refreshBrushOptions();},id=>brushUsage.isFavorite(id),applyBrushChange,(id,target)=>{brushUsage.move(id,target);refreshBrushOptions();},()=>{const id=previousPaint();if(id)chooseLibraryBrush(id);},()=>commonStabilization,syncBrushDetails);
 function chooseLibraryBrush(id:string,fromTool=false){
- if(!surface)return;
+ if(!surface||finishTransformBefore(()=>chooseLibraryBrush(id,fromTool)))return;
  if(wetPresets.some(w=>w.id===id)){
   const role=roleOf(id);
   selectCanvasTool('smudge',()=>{
@@ -5473,9 +5473,7 @@ function restoreTool(id:string){
 }
 function studioCommand(id:string){
  if(!documentReady||!surface)return;
- if((activeCanvasTool==='move'||activeCanvasTool==='transform')&&transformPanel?.dirty()&&id!=='detail'){
-   openCanvasTool(activeCanvasTool);byId('status').textContent='変形を適用または破棄してください。';return;
- }
+ if(id!=='detail'&&id!==activeCanvasTool&&finishTransformBefore(()=>studioCommand(id)))return;
  switch(id){
    case 'paint':case 'erase':
     if(id==='paint'&&penWet)chooseLibraryBrush(penWet);else selectPreset(id==='paint'?lastBrushPresetId:lastEraserPresetId);
@@ -5561,7 +5559,6 @@ function studioCommand(id:string){
    case 'copySelection':byId('c06CopySelection').click();break;
    case 'cutSelection':byId('c06CutSelection').click();break;
    case 'clear':{
-     if(transformPanel?.dirty()){openCanvasTool(activeCanvasTool);byId('status').textContent='変更を適用または破棄してください。';break;}
      canvasToolRequest++;
      transformSources(controller.document).clearPaste();
      if(activeCanvasTool==='transform'||activeCanvasTool==='move'){
@@ -5603,7 +5600,7 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
    list:()=>brushDisplay?.items??[],favoriteIds:()=>brushUsage.favoriteIds,recentIds:()=>brushUsage.recentIds,
    isUser:id=>brushPresets.isUser(id),
    choose:id=>{
-     if(transformPanel?.dirty()||hasDraftPreview()){byId('status').textContent='変更を適用または破棄してからブラシを選んでください。';return;}
+     if(hasDraftPreview()&&!transformPanel?.dirty()){byId('status').textContent='変更を適用または破棄してからブラシを選んでください。';return;}
      if(surface?.brushes.some(b=>b.id===id)||wetPresets.some(w=>w.id===id))chooseLibraryBrush(id);
    },
    manage:()=>{shellUi.openBox('brushBox');brushDetailPane.show(false);},

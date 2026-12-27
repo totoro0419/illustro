@@ -1,6 +1,6 @@
 import {describe,expect,it} from 'vitest';
 import type {DocumentRoot,LayerId} from '@illustro/core';
-import {canReplaceTopmostTransformLayer,originalVisibleWithTransformPreview,transformPreviewReplacementOpacity} from './previewReplacement';
+import {canReplaceTopmostTransformLayer,needsTransformComposite,originalVisibleWithTransformPreview,transformPreviewReplacementOpacity} from './previewReplacement';
 
 const bottom='bottom' as LayerId,top='top' as LayerId;
 type Options={
@@ -25,6 +25,14 @@ function scene(options:Options={}):DocumentRoot{
   } as unknown as DocumentRoot;
 }
 describe('C07-001 transform preview layer replacement',()=>{
+  it('keeps simple upper layers static and refines dependent composites at rest',()=>{
+    expect(needsTransformComposite(scene({opacity:.6}),bottom,'selected')).toBe(false);
+    expect(needsTransformComposite(scene({mask:true}),top,'layer')).toBe(true);
+    expect(needsTransformComposite(scene({clipped:true}),top,'boundary')).toBe(false);
+    const root=scene(),get=root.getLayer;
+    const withEffect={...root,getLayer:(id:LayerId)=>id===top?{...get(id),blend:{mode:'multiply',space:'encoded'}}:get(id)};
+    expect(needsTransformComposite(withEffect as DocumentRoot,bottom,'layer')).toBe(true);
+  });
   it('replaces only the topmost, visible, normally blended, unmasked raster',()=>{
     expect(canReplaceTopmostTransformLayer(scene(),top,'layer')).toBe(true);
     expect(canReplaceTopmostTransformLayer(scene(),top,'selected')).toBe(true);

@@ -1,14 +1,7 @@
 import type {DocumentRoot,LayerId} from '@illustro/core';
 
-/** A DOM overlay sits above the whole GPU compositor. Replacing the source
- * is safe only when no other visible layer needs to be drawn on top of it.
- * Preserve the source layer's opacity; otherwise semi-transparent artwork
- * would become opaque when displayed in the overlay.
- *
- * Complex masks, isolated groups, clipping and nonstandard blends remain
- * on the explicitly approximate path until the shared compositor supports
- * a true in-stack preview. This decision never changes saved document data. */
-export function transformPreviewReplacementOpacity(
+/** A plain raster can be shown directly at its original opacity. */
+function simpleRasterOpacity(
   root:DocumentRoot,layerId:LayerId,target:'layer'|'selected'|'boundary'
 ):number|null{
   if(target==='boundary'||!root.rootLayerIds.includes(layerId)||!root.isLayerVisible(layerId))
@@ -20,8 +13,25 @@ export function transformPreviewReplacementOpacity(
     layer.imageLink||root.groupsForLayer(layerId).length||root.clippingSource(layerId))
     return null;
   if(blend&&(blend.mode!=='normal'||blend.space!=='encoded'||!!blend.tone||
-    !!blend.effect?.enabled||!!blend.gradientMap))
+    !!blend.effect?.enabled||!!blend.gradientMap||!!blend.adjustment))
     return null;
+  return opacity;
+}
+
+// Normal layers above the edit already have their own static plane. Only
+// compositing dependent on the moving pixels needs another full render.
+export function needsTransformComposite(root:DocumentRoot,layerId:LayerId,target:'layer'|'selected'|'boundary'){
+  if(target==='boundary')return false;
+  if(simpleRasterOpacity(root,layerId,target)===null)return true;
+  return root.rootLayerIds.slice(root.rootLayerIds.indexOf(layerId)+1).some(id=>
+    root.isLayerVisible(id)&&root.getLayer(id).opacity>0&&simpleRasterOpacity(root,id,'layer')===null);
+}
+
+export function transformPreviewReplacementOpacity(
+  root:DocumentRoot,layerId:LayerId,target:'layer'|'selected'|'boundary'
+):number|null{
+  const opacity=simpleRasterOpacity(root,layerId,target);
+  if(opacity===null)return null;
   // Hidden layers and fully transparent layers above the edited layer do not
   // affect the displayed image, regardless of their place in the layer list.
   const index=root.rootLayerIds.indexOf(layerId);

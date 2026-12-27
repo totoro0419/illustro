@@ -23,6 +23,18 @@ body.studio #app #studioContext #fillChoices button[aria-pressed=true]{
 body.studio #app #studioSelection:not([hidden]){overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none}
 body.studio #app #studioSelection [data-command=clear]{position:sticky;right:0;background:var(--a-surface);z-index:2}
 body.studio #app #studioSelection .selection-track:not([hidden]){flex-shrink:0}
+/* A transform can still be publishing after the brush takes over. */
+body.studio #app:not([data-active-tool=move],[data-active-tool=transform]) #studioSelection #transformQuick{display:none}
+/* Keep the selection outline (6) below the button and the dock above it. */
+body.studio #app #canvasArea .canvas-top:has(>#studioSelection:not([hidden])){z-index:7}
+body.studio #app #canvasArea .canvas-top>#studioSelection:not([hidden]){
+ padding:0;margin:0;border:1px solid var(--a-border);border-radius:4px
+}
+body.studio #app #canvasArea .canvas-top>#studioSelection [data-command=clear]{
+ flex:0 0 auto;flex-direction:row;gap:4px;min-height:44px;padding:0 9px;border:0;font-size:12px
+}
+body.studio #app #canvasArea .canvas-top>#studioSelection svg{width:16px;height:16px}
+body.studio.workspace-left-handed #app #canvasArea .canvas-top>#studioSelection:not([hidden]){margin-left:auto}
 body.studio #app #studioContext #fillChoices svg{width:23px;height:23px}
 body.studio #app #studioContext #fillChoices{margin-inline-end:4px;border-inline-end:1px solid var(--a-border)}
 body.studio #app #studioContext #fillSettings span{display:none}

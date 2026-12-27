@@ -157,7 +157,6 @@ body.studio #app #rightDock [data-transform-active]>select[aria-label="変形す
 #app #canvasArea #status{pointer-events:none;max-width:min(95%,460px)}
 #app #inlineLayerFilters>button svg{display:none}
 .studio-number-pad [data-key=start]{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-#app:has(#rightDock.open:not(.dock-collapsed) [data-tool-panel=transform][open] [data-tool-confirm=apply]:not([hidden])) #canvasArea>#draftChoice[data-owner=transform]{display:none}
 #app input[type=number]{font-variant-numeric:tabular-nums;scroll-margin-block:54px}
 #app #rightDock input[type=number]:not(.workspace-range input){min-height:36px;box-sizing:border-box;font-size:13px;text-align:right}
 #app .workspace-range input[type=range]{min-height:32px}

@@ -50,7 +50,18 @@ export function quadrilateralMapping(box:TransformBounds,corners:TransformQuad,m
     if([1+g,1+h,1+g+h].some(w=>w<=1e-8))throw Error('遠近変形が消失点をまたいでいます。');
     const matrix:Matrix=[ab.x+g*b.x,ad.x+h*d.x,a.x,ab.y+g*b.y,ad.y+h*d.y,a.y,g,h,1];
     const reversed=invert(matrix);
+    // CSS takes column-major coefficients. First translate and scale the
+    // document-space rectangle to the same unit square used by forward().
+    const cssMatrix=()=>{
+      const [u,v,w,s,t,r,k,l]=matrix;
+      return [u/box.width,s/box.width,0,k/box.width,
+        v/box.height,t/box.height,0,l/box.height,0,0,1,0,
+        w-u*box.x/box.width-v*box.y/box.height,
+        r-s*box.x/box.width-t*box.y/box.height,
+        0,1-k*box.x/box.width-l*box.y/box.height];
+    };
     return {
+      cssMatrix,
       forward:(x:number,y:number)=>{const p=sourceBox(x,y);return matrixPoint(matrix,p.x,p.y);},
       inverse:(x:number,y:number,limit=true)=>{
         if(limit&&missing(x,y))return outside;

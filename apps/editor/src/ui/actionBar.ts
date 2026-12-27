@@ -300,13 +300,15 @@ export function installActionBar(shell:ShellControl,api:{
  toolSettings.id='transformSettings';
  const redoArea=button('選択をやり直す','redo',()=>api.run('redoSelection'));
  shelf.append(shortcuts,methods,everything,commands,combineQuick,toolSettings,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
- // A dedicated selection/transform session already owns the parameter strip.
- // While painting inside a selection both rows are needed, as on short screens.
+ // After leaving selection, keep only the release button in the existing
+ // overlay. A retained mask must not resize the drawing surface.
+ const overlay=canvas.querySelector<HTMLElement>('.canvas-top')!;
  const fullBar=matchMedia('(min-width:680px) and (min-height:501px)');
  const placeSelection=()=>{
-   const footer=fullBar.matches&&context.hidden;
-   if(footer&&shelf.parentNode!==controls)controls.append(shelf);
-   if(!footer&&shelf.parentNode!==canvas)canvas.prepend(shelf);
+   const host=!context.hidden?overlay:fullBar.matches?controls:canvas;
+   if(shelf.parentNode!==host){
+     if(host===canvas)host.prepend(shelf);else host.append(shelf);
+   }
  };
  fullBar.addEventListener('change',placeSelection);
  installSecondaryPages();
@@ -360,19 +362,20 @@ export function installActionBar(shell:ShellControl,api:{
    pick.disabled=effects.disabled=!s.ready;
    effects.ariaPressed=String(s.tool==='adjust');
    const transforming=s.tool==='move'||s.tool==='transform';
-   const visible=s.ready&&(s.selected||transforming||!!s.redoArea||tool==='selection');
+   const editingSelection=tool==='selection'||transforming;
+   const visible=s.ready&&(s.selected||editingSelection);
    shortcuts.hidden=methods.hidden=everything.hidden=tool!=='selection'||s.selected;
    combineQuick.hidden=!s.selected||tool!=='selection';
-   if(!s.selected)extra.hidePopover();
+   if(!s.selected||tool!=='selection')extra.hidePopover();
    if(methods.hidden)shapes.hidePopover();
 
    const mode=fillChoices.querySelector<HTMLButtonElement>('[data-command="'+(s.fill??'auto')+'"]');
 
    for(const b of fillChoices.querySelectorAll<HTMLButtonElement>('[data-command]'))b.ariaPressed=String(b===mode);
 
-   commands.hidden=!s.selected||transforming;toolSettings.hidden=!transforming;
-   clear.hidden=!s.selected&&!transforming&&tool!=='selection';
-   redoArea.hidden=s.selected||transforming||!s.redoArea;
+   commands.hidden=!s.selected||tool!=='selection';toolSettings.hidden=!transforming;
+   clear.hidden=!visible;
+   redoArea.hidden=tool!=='selection'||s.selected||!s.redoArea;
    if(!visible){commands.classList.remove('expanded');more.ariaExpanded='false';}
    if(visible&&shelf.hidden)commands.scrollLeft=0;
    shelf.hidden=!visible;
@@ -380,11 +383,11 @@ export function installActionBar(shell:ShellControl,api:{
    for(const b of commands.querySelectorAll<HTMLButtonElement>('[data-command=move],[data-command=transform]'))
      b.ariaPressed=String(transforming);
    const endLabel=clear.querySelector('span')!;
-   endLabel.textContent=s.selected?'解除':'終了';
+   endLabel.textContent=s.selected?(editingSelection?'解除':'選択解除'):'終了';
    clear.title=clear.ariaLabel=s.selected?'選択を解除':transforming?'変形を終了':'選択を終了';
    for(const [name,id] of [['duplicateSelection','c06Duplicate'],['pasteSelection','c06Paste'],['copySelection','c06CopySelection'],['cutSelection','c06CutSelection']] as const)
      (name==='duplicateSelection'?commands:extra).querySelector<HTMLButtonElement>('[data-command="'+name+'"]')!.disabled=(el(id) as HTMLButtonElement).disabled;
-   context.hidden=tool==='selection'||transforming;
+   context.hidden=editingSelection;
    placeSelection();
    if(controls.dataset.action!==tool){
      controls.dataset.action=tool;

@@ -33,6 +33,7 @@ export class CpuDrawingHost{
 
   private disposed=false;
   private frameId=0;
+  private restoring=false;
   private work=Promise.resolve();
   private waiting=new Map<number,Promise<void>>();
   private layers:FrozenExport['layers']=[];
@@ -52,7 +53,7 @@ export class CpuDrawingHost{
   }
 
   private schedule(){
-    if(!this.frameId&&!this.disposed)this.frameId=requestAnimationFrame(()=>{
+    if(!this.frameId&&!this.disposed&&!this.restoring)this.frameId=requestAnimationFrame(()=>{
       this.frameId=0;
       void this.present().catch(error=>this.errors.push(String(error)));
     });
@@ -177,10 +178,20 @@ export class CpuDrawingHost{
   }
   async restore(entries:readonly Entry[],cache?:ProjectionCache,patch?:{surfaceId:string;keepLive?:boolean;tiles:readonly {key:string;pixels:Uint8Array}[]}){
     await this.work;
+    // The preview is removed as soon as restore resolves. Never publish a
+    // partially replayed layer, or release it before the bitmap is installed.
+    this.restoring=true;this.presentSerial++;
+    cancelAnimationFrame(this.frameId);this.frameId=0;
+    try{
+      await this.rebuild(entries,cache,patch);
+      await this.present();
+    }finally{this.restoring=false;}
+  }
+  private async rebuild(entries:readonly Entry[],cache:ProjectionCache|undefined,patch:Parameters<CpuDrawingHost['restore']>[2]){
     if(!patch?.keepLive)this.paintTiles('',[],false,true);
     if(patch){
       for(const tile of patch.tiles)this.write(patch.surfaceId,tile.key,new Uint8Array(tile.pixels));
-      await this.present();return;
+      return;
     }
     this.backend.tiles.clear();this.completed.clear();this.dirty.clear();
     for(const layer of cache?.layers??[]){
@@ -198,7 +209,6 @@ export class CpuDrawingHost{
       if(!entry.cached)await this.paint(entry.record,entry.surfaceKey,entry.keys);
       if(i%8===7)await chunk();
     }
-    this.schedule();
   }
 
   async drain(){await this.work;}
