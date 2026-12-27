@@ -68,6 +68,23 @@ function repeatedQuads(words:Uint32Array,w:number,h:number){
   return same>=32;
 }
 
+function stationary({source:[p,q,r],target:[a,b,c]}:Patches[number]){
+  return a.x===p.x&&a.y===p.y&&b.x===q.x&&b.y===q.y&&c.x===r.x&&c.y===r.y;
+}
+
+// Without helper workers the contiguous JS mapper is competitive on a
+// fully distorted photograph. Prefer blocks for stationary grid regions
+// and broad areas of repeated colour where the kernel can skip samples.
+export function preferSerialWarp(bytes:Uint8Array,width:number,height:number,t:Transform,inverse:Inverse){
+  if(Math.max(width,height)>32768||typeof WebAssembly==='undefined')return false;
+  const {patches,projection}=inverse;
+  if(patches){
+    if(patches.length>128||!stablePatches(patches))return false;
+    if(t.mesh?.controls.kind==='grid'&&patches.filter(stationary).length*2>=patches.length)return true;
+  }else if(!projection&&(t.mode!=='affine'||t.angle%90===0))return false;
+  return repeatedQuads(new Uint32Array(bytes.buffer,bytes.byteOffset,bytes.length/4),width,height);
+}
+
 export function blockWarp(bytes:Uint8Array,width:number,height:number,t:Transform,inverse:Inverse,crop:Tile){
   if(t.interpolation!=='bilinear'||Math.max(width,height)>32768)return;
   const words=new Uint32Array(bytes.buffer,bytes.byteOffset,bytes.length/4);
@@ -98,7 +115,10 @@ export function blockWarp(bytes:Uint8Array,width:number,height:number,t:Transfor
         if(++count>64)return;
         const {source:[p,q,r],target:[a,b,c]}=patches[index]!;
         const bx=b.x-a.x,by=b.y-a.y,cx=c.x-a.x,cy=c.y-a.y;
-        params.set([a.x,a.y,bx,by,cx,cy,bx*cy-by*cx,p.x,p.y,q.x,q.y,r.x,r.y,
+        // An unchanged grid triangle is an axis-aligned half rectangle.
+        // Signal the identity map by the sign of its positive determinant.
+        const exact=t.mesh?.controls.kind==='grid'&&stationary(patches[index]!);
+        params.set([a.x,a.y,bx,by,cx,cy,(exact?-1:1)*(bx*cy-by*cx),p.x,p.y,q.x,q.y,r.x,r.y,
           Math.max(x,x0),Math.min(right,x1),Math.max(y,y0),Math.min(bottom,y1)],17*(count-1));
       });
       if(!count)return new Uint8Array(output.length);

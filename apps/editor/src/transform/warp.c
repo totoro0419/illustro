@@ -46,6 +46,18 @@ static inline __attribute__((always_inline)) Pixel sample(double x,double y,int 
   return value;
 }
 
+// Clip a row conservatively to each triangle half-plane. Leave a pixel
+// on either side for rounding; near-horizontal edges use the old tests.
+static inline void clip(double origin,double d,double q,double *lo,double *hi){
+  if(d>.01){
+    double x=origin+q/d-1;
+    if(x>*lo)*lo=x;
+  }else if(d<-.01){
+    double x=origin+q/d+2;
+    if(x<*hi)*hi=x;
+  }
+}
+
 int warp(int x,int y,int w,int h,int left,int top,int stride,int rows,int count){
   miss=0;
   if(count<0){
@@ -100,13 +112,26 @@ int warp(int x,int y,int w,int h,int left,int top,int stride,int rows,int count)
   // reverse order so even tolerance ties on shared edges pick that pixel.
   for(int k=count-1;k>=0;k--){
     const double *p=params+k*17;
-    const double ax=p[0],ay=p[1],bx=p[2],by=p[3],cx=p[4],cy=p[5],area=p[6];
+    const double ax=p[0],ay=p[1],bx=p[2],by=p[3],cx=p[4],cy=p[5],area=__builtin_fabs(p[6]);
+    const int exact=p[6]<0;
     const int x0=p[13],x1=p[14],y0=p[15],y1=p[16];
     for(int j=y0;j<y1;j++){
       double dy=j+.5-ay,uc=dy*cx,vc=bx*dy;
-      for(int i=x0;i<x1;i++){
+      double lo=x0,hi=x1;
+      clip(ax-.5,cy,uc-1e-8*area,&lo,&hi);
+      clip(ax-.5,-by,-vc-1e-8*area,&lo,&hi);
+      clip(ax-.5,by-cy,vc-uc-(1+1e-8)*area,&lo,&hi);
+      if(lo>=hi)continue;
+      for(int i=(int)lo;i<(int)hi;i++){
         double dx=i+.5-ax,u=(dx*cy-uc)/area,v=(vc-by*dx)/area,z=1-u-v;
         if(u< -1e-8||v< -1e-8||z< -1e-8)continue;
+        // For an unchanged grid cell, barycentric roundoff is many
+        // orders below half a byte even at alpha=1. A zero-alpha centre
+        // may acquire hidden RGB from an adjacent texel, so resample it.
+        if(exact&&(unsigned)(i-left)<(unsigned)stride&&(unsigned)(j-top)<(unsigned)rows){
+          Pixel color=input[(j-top)*stride+i-left];
+          if(color>>24){output[(j-y)*256+i-x]=color;continue;}
+        }
         double a=p[7]*z+p[9]*u+p[11]*v,b=p[8]*z+p[10]*u+p[12]*v;
         output[(j-y)*256+i-x]=sample(a,b,left,top,stride,rows);
       }

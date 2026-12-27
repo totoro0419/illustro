@@ -5,6 +5,7 @@ import {quadFootprint} from './quadTiles';
 import {mostlyFlat,opaqueInput,packedRGBA,renderBlocks,renderLiquifyBlocks,renderPartition,type Inverse,type Tile} from './resample';
 import type {Job} from './affine.worker';
 import {shiftBlocks} from './shift';
+import {preferSerialWarp} from './blockWarp';
 
 // This pool lives inside the transform worker. Reuse only immutable
 // sources from that session, never caller-owned mutable image arrays.
@@ -155,15 +156,22 @@ export async function parallelAffine(pixels:Uint8Array,width:number,height:numbe
     return renderLiquifyBlocks(pixels,width,height,settings);
   const affine=settings.mode==='affine';
   if(!affine&&!meshMode(settings.mode)&&!cornerMode(settings.mode))return null;
-  if(settings.interpolation!=='bilinear'||width*height<3_000_000||!packedRGBA||pixels.byteOffset%4||
-    pixels.length!==width*height*4||typeof Worker==='undefined'||navigator.hardwareConcurrency<4||
+  if(settings.interpolation!=='bilinear'||!packedRGBA||pixels.byteOffset%4||pixels.length!==width*height*4||
     !splitMove&&affine&&settings.angle%90===0&&!settings.shear&&Math.abs(settings.sx)===1&&Math.abs(settings.sy)===1)return null;
+  const serial=width*height<3_000_000||typeof Worker==='undefined'||navigator.hardwareConcurrency<4;
+  if(serial&&(!transferBlocks||width*height<1_000_000||Math.min(width,height)<2*T))return null;
   if(!denseRaster(pixels))return null;
   if(affine){
     if(!splitMove&&mostlyFlat(new Uint32Array(pixels.buffer,pixels.byteOffset,width*height),width,height,56))return null;
   }else{
     const region=mappedRegion(settings,width,height);
     if(!region||(region.right-region.left)*(region.bottom-region.top)<width*height/2)return null;
+  }
+  if(serial){
+    const inverse=inverseTransform(settings,width,height);
+    if(!preferSerialWarp(pixels,width,height,settings,inverse))return null;
+    const tile={x:0,y:0,w:width,h:height};
+    return {width,height,blocks:renderBlocks(pixels,width,height,settings,inverse,tile)};
   }
   let blocks=transferBlocks&&Math.min(width,height)>=T*2;
   // Horizontal strips give axis-aligned transforms contiguous source
