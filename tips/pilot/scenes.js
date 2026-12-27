@@ -26,21 +26,53 @@
     g.fillStyle=c;g.beginPath();g.roundRect(x-w/2,y-26,w,52,26);g.fill();
     text(s,x,y+1,size,white);
   };
-  const finger=(x,y,p=0)=>{
+  // Anchor the arrow at the hotspot so clicking never moves the target.
+  const arrow=new Path2D('M0 0 L4 43 L14 33 L23 52 L33 47 L23 29 L38 28 Z');
+  function pointer(x,y,press,alpha=1){
+    if(alpha<=0)return;
     g.save();
     g.translate(x,y);
-    g.beginPath();g.arc(0,0,26,0,2*Math.PI);g.fillStyle='#ffffff55';g.fill();
-    g.lineWidth=7;g.strokeStyle='#23233b99';g.stroke();
-    g.lineWidth=3;g.strokeStyle=white;g.stroke();
-    dot(0,0,6,ink);dot(0,0,4.5,white);
-    if(p){
-      g.beginPath();g.arc(0,0,33,-Math.PI/2,2*Math.PI*p-Math.PI/2);
-      g.lineWidth=4;g.strokeStyle='#38d9cf';g.stroke();
-    }
+    const scale=1-.32*press;
+    g.scale(scale,scale);
+    g.globalAlpha=alpha;
+    g.lineJoin='round';
+    g.lineWidth=4;
+    g.strokeStyle=white;
+    g.fillStyle='#222536';
+    g.shadowColor='#12142860';
+    g.shadowOffsetY=2;
+    g.shadowBlur=4;
+    g.stroke(arrow);
+    g.shadowColor='transparent';
+    g.fill(arrow);
     g.restore();
-  };
-  function tap(t,start,x,y){
-    if(t>=start&&t<start+.38)finger(x,y,progress(t,start,.32));
+  }
+  // Each gesture contains a press time, a release time and a fixed point
+  // or a path parameterized over just the interval of contact.
+  function gestures(t,actions){
+    let prev;
+    for(const [down,up,path] of actions){
+      const at=u=>typeof path==='function'?path(u):path;
+      if(t<down){
+        const [x,y]=at(0);
+        if(!prev){
+          pointer(x,y,0,progress(t,down-.26,.13));
+        }else{
+          const [last,px,py]=prev;
+          const u=progress(t,last+.11,Math.max(.01,down-last-.18));
+          const arc=Math.min(24,Math.hypot(x-px,y-py)*.07);
+          pointer(px+(x-px)*u,py+(y-py)*u-arc*Math.sin(u*Math.PI),1-progress(t,last,.11));
+        }
+        return;
+      }
+      if(t<up){
+        pointer(...at(progress(t,down,up-down)),progress(t,down,.09));
+        return;
+      }
+      prev=[up,...at(1)];
+    }
+    const [up,x,y]=prev;
+    pointer(x,y,1-progress(t,up,.12),1-progress(t,up+.18,.13));
   }
   function panel(name,top,bottom,y,w=320){
     const img=images[name];
@@ -60,56 +92,81 @@
     g.drawImage(poster,0,0);
     text('指描画 OFF',780,59,22,accent);
     if(u<1.26){
-      label('絵を長押し',780,267);
+      label('指で長押し',780,267);
       text(title,780,340,30);
-      if(u>.32)finger(first?296:345,first?108:245,progress(u,.37,.72));
     }else{
       text('この場所に重なるレイヤー',780,133,23);
       panel(first?'pickLeaf':'pickFace',126,first?409:364,163,350);
-      tap(u,2.08,842,first?401:350);
       if(u>=2.48){
         isolate(first?leaf:face,u);
         label(title+'を選択',780,536,25,accent);
       }
     }
+    gestures(u,[
+      [.36,1.10,first?[296,108]:[345,245]],
+      [2.18,2.43,[842,first?401:350]],
+    ]);
   }
   function stroke(t){
-    const j=progress(t,.36,1.08);
-    const x=151+256*j,y=354+118*j*(1-j);
+    const line=u=>[151+256*u,354+118*u*(1-u)];
+    const j=progress(t,.36,1.08),[x]=line(j);
     g.drawImage(images.before,0,0,600,600);
     if(t>=.36){
       g.save();
       g.beginPath();g.rect(0,0,j<1?x+3:600,600);g.clip();
       g.drawImage(t>=6.82?images.final:images.white,0,0,600,600);
       g.restore();
-      if(j<1)finger(x,y);
     }
     if(t<1.6){
       label('一筆描く',780,273);text('マフラーの模様',780,344,25);
     }else if(t<2.5){
       panel('stroke',0,442,38);
-      tap(t,2.12,649,402);
     }else if(t<4.65){
       const key=t<3.02?'picker':t<3.68?'hue':'chosen';
       panel(key,0,118,23);panel(key,281,574,169);
-      if(t>2.7&&t<3.23)finger(682+24*progress(t,2.7,.32),487);
-      tap(t,3.41,869,240);
-      tap(t,4.27,649,201);
       label('色を変える',780,552,24,accent);
     }else if(t<6.82){
       panel(t<5.64?'gold':'thin',0,273,18);
       panel(t<5.64?'gold':'thin',t<5.64?335:411,t<5.64?442:517,348);
-      if(t>4.96&&t<5.86)finger(877-96*progress(t,4.96,.68),320);
       label('不透明度を下げる',780,541,24,accent);
-      tap(t,6.44,836,439);
     }else if(t<7.92){
       panel('style',0,442,38);
-      tap(t,7.54,671,459);
     }else{
       panel('more',0,112,24);panel('more',330,574,162);
-      tap(t,8.53,783,230);
       if(t>8.91)label('別レイヤーに分離',780,533,24,accent);
     }
+    gestures(t,[
+      [.36,1.44,line],
+      [2.19,2.45,[649,402]],
+      [2.75,3.02,u=>[682+24*u,487]],
+      [3.46,3.68,[869,240]],
+      [4.32,4.58,[649,201]],
+      [4.96,5.64,u=>[877-96*u,320]],
+      [6.5,6.76,[836,439]],
+      [7.6,7.86,[671,459]],
+      [8.58,8.85,[783,230]],
+    ]);
+  }
+  function fill(t){
+    g.fillStyle='#f8f6f1';g.fillRect(0,0,960,600);
+    const cross=u=>[392+176*u,243];
+    const loop=u=>[800+130*Math.sin(2*Math.PI*u),292-137*Math.cos(2*Math.PI*u)];
+    const actions=[[.68,.93,[160,214]],[2.38,3.54,cross],[4.33,5.77,loop]];
+    for(let i=0;i<3;i++){
+      const left=320*i,x=left+160,[down,up,at]=actions[i];
+      g.fillStyle=white;g.beginPath();g.roundRect(left+7,66,306,463,28);g.fill();
+      g.drawImage(images[t>=up?'fill'+i:'blank'],left+9,141,302,302);
+      if(i>0&&t>=down&&t<up){
+        const u=progress(t,down,up-down);
+        g.lineWidth=4;g.strokeStyle=i===1?'#f7b535':'#ff4081';
+        g.beginPath();g.moveTo(...at(0));
+        for(let j=1;j<=96;j++)g.lineTo(...at(j/96*u));
+        g.stroke();
+      }
+      const local=t-.4-1.95*i;
+      label(['タップ','横切り','囲い'][i],x,478,26,(local>=0&&local<1.95)||t>6.18?accent:ink);
+    }
+    gestures(t,actions);
   }
   function compare(t){
     g.fillStyle='#faf8f3';g.fillRect(0,0,960,600);
@@ -128,7 +185,7 @@
   }
   window.tipFrame=([id,n,count,format])=>{
     g.fillStyle=white;g.fillRect(0,0,960,600);
-    const draw=({2:pick,3:stroke,59:compare})[id];
+    const draw=({2:pick,3:stroke,6:fill,59:compare})[id];
     draw(n/30);
     if(n>count-11){
       const saved=g.getImageData(0,0,960,600);

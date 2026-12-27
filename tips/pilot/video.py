@@ -4,7 +4,7 @@ from pathlib import Path
 import os,subprocess,sys
 from playwright.sync_api import sync_playwright
 
-lengths={2:7.6,3:10.2,59:7.4}
+lengths={2:7.6,3:10.2,6:7.4,59:7.4}
 def render(ids):
  with sync_playwright() as pw:
   b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
@@ -15,13 +15,14 @@ def render(ids):
   files=[]
   if 2 in ids:files+=['pickLeaf','pickFace']
   if 3 in ids:files+=['before','white','stroke','picker','hue','chosen','gold','thin','style','more','final']
+  if 6 in ids:files+=['blank','fill0','fill1','fill2']
   p.evaluate(Path('scenes.js').read_text(),{name:'data:image/png;base64,'+b64encode(Path('art/'+name+'.png').read_bytes()).decode() for name in files})
   for i in ids:
    path='TIP-%03d'%i
    count=round(lengths[i]*30)
    def frame(n,form='image/png'):return b64decode(p.evaluate('tipFrame',[i,n,count,form]))
    if os.environ.get('PROOF'):
-    for t in {2:[.84,2.25,2.9,4.55,6.02,6.6],3:[1,2.29,2.86,3.5,4.42,5.56,6.63,7.7,8.71,9.2],59:[0,2.5,6]}[i]:
+    for t in {2:[.84,2.25,2.9,4.55,6.02,6.6],3:[1,2.29,2.86,3.5,4.42,5.56,6.63,7.7,8.71,9.2],6:[.61,.83,1.05,3,4.69,5.52,6.4],59:[0,2.5,6]}[i]:
      Path('art/%s-%03d.png'%(path,round(t*30))).write_bytes(frame(round(t*30)))
     continue
    cmd='ffmpeg -loglevel error -y -f image2pipe -vcodec png -framerate 30 -i - -an -c:v libx264 -threads 2 -preset veryfast -crf 17 -pix_fmt yuv420p -movflags +faststart'.split()
@@ -29,7 +30,7 @@ def render(ids):
    with proc.stdin:
     for n in range(count):proc.stdin.write(frame(n))
    if proc.wait():raise RuntimeError(path)
-   Path(path+'.webp').write_bytes(frame({2:55,3:276,59:180}[i],'image/webp'))
+   Path(path+'.webp').write_bytes(frame({2:55,3:276,6:192,59:180}[i],'image/webp'))
    print(path,'done',flush=True)
   b.close()
 if __name__=='__main__':render(list(map(int,sys.argv[1:])) or list(lengths))

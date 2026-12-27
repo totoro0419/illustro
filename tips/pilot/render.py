@@ -20,30 +20,10 @@ def pill(x,y,s,c=ink,col=w,size=26):
  W=font(size).getlength(s)+46;box(x-W/2,y-26,W,52,c,26);txt(x,y-2,s,size,col)
 def q(t,start,dur):
  z=min(1,max(0,(t-start)/dur));return z*z*(3-2*z)
-def finger(x,y,prog=0):
- m=Image.new('RGBA',(240,240));a=ImageDraw.Draw(m)
- a.ellipse((29,31,211,213),(255,255,255,84),(25,25,50,135),21);a.ellipse((34,34,206,206),outline=w,width=10)
- a.ellipse((103,103,137,137),w,ink,3)
- if prog:a.arc((12,12,228,228),-90,-90+360*prog,aqua,12)
- img(m.resize((72,72),Image.Resampling.LANCZOS),x-36,y-36)
-def tap(t,s,x,y):
- if s<=t<s+.46:finger(x,y,q(t,s,.38))
 def frame(i,t):
  global im,d
- im=Image.new('RGB',(960,600),w if i<6 else bg);d=ImageDraw.Draw(im)
- if i==6:
-  for n in range(3):
-   X=320*n;u=t-.4-n*1.95
-   box(X+7,66,306,463,w,28)
-   img(pic('fill'+str(n) if u>[.52,1.19,1.47][n] else 'blank',302),X+9,141)
-   if n==0:tap(u,.15,160,214)
-   if n and .03<u<=[0,1.19,1.47][n]:
-    j=q(u,.03,1.15 if n==1 else 1.43)
-    pts=[(X+72+176*k/72,243) if n==1 else (X+160+139*math.sin(math.tau*k/72),292-139*math.cos(math.tau*k/72)) for k in range(round(72*j)+1)]
-    d.line(pts,'#f7b535' if n==1 else '#ff4081',4);finger(*pts[-1])
-   word=['タップ','横切り','囲い'][n]
-   pill(X+160,478,word,blue if 0<u<1.95 or t>6.18 else ink)
- elif i==110:
+ im=Image.new('RGB',(960,600),bg);d=ImageDraw.Draw(im)
+ if i==110:
   im.paste('#29244d',(0,0,960,600))
   if t<6.35:
    for n in range(2):
@@ -73,7 +53,7 @@ def frame(i,t):
     d.line([(x+dx*70,y+dy*25),(x+dx*70,y+dy*45),(x+dx*47,y+dy*45)],w,4)
   pill(787,53,('焦点  '+str(round(v))+'%') if t<6.55 else '絞り  '+('六角形' if t<7.65 else '三角形'))
  return im
-lengths={6:7.4,110:11,123:9}
+lengths={110:11,123:9}
 def write(i):
  path='TIP-%03d'%i
  N=round(lengths[i]*30)
