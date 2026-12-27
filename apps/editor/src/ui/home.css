@@ -142,10 +142,21 @@ body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [d
 /* Keep editor layout measurable without painting it underneath Home. */
 #app[aria-hidden="true"][inert]:not([data-preparing=restore]){visibility:hidden}
 
-#ihFeatureVisual[data-art=video] svg{display:none}
-#ihFeatureVisual video{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
-.ih-detail-copy{min-width:0}
-.ih-detail-copy video{display:block;width:100%;aspect-ratio:8/5;max-height:58dvh;object-fit:contain;background:#17181b}
+#ihFeatureVisual[data-art=animation]>svg{display:none}
+.ih-detail-copy,.tip-stage{min-width:0}
+.tip-stage{display:block;width:100%;position:relative;background:#f7f7f5;color:#25273d}
+.tip-stage canvas{display:block;width:100%;height:auto;max-height:56dvh;object-fit:contain;aspect-ratio:8/5}
+.tip-stage[aria-busy=true] canvas,.tip-stage canvas[hidden]{visibility:hidden}
+.tip-stage[aria-busy=true] .tip-controls{pointer-events:none;opacity:.45}
+#ihFeatureVisual .tip-stage,#ihFeatureVisual canvas{height:100%;max-height:100%;background:transparent;pointer-events:none}
+.tip-controls{display:flex;align-items:center;gap:2px;border-top:1px solid #dedee3;padding-inline:4px}
+#ihApp .tip-controls button{display:grid;place-items:center;padding:0;width:44px;min-height:44px;background:transparent;border:0;color:inherit}
+#ihApp .tip-controls input{flex:1;min-width:50px;width:auto;height:42px;accent-color:#505cd5;margin:0 10px;touch-action:pan-y}
+#ihApp .tip-controls svg{width:20px;height:20px}
+#ihApp .tip-controls button:hover{background:#e8e8ee}
+.tip-stage:fullscreen{display:flex;flex-direction:column;justify-content:center}
+.tip-stage:fullscreen canvas{flex:1;min-height:0;max-height:none}
+.tip-retry{position:absolute;inset:40% auto auto 50%;transform:translateX(-50%)}
 @media(max-width:700px){
  #ihTips{position:relative;flex-flow:row nowrap;overflow-x:auto;min-width:0}
  #ihTips button{flex:none;white-space:nowrap}

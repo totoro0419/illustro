@@ -1,4 +1,5 @@
-import {showTipEntry,tipPlayer,videoTips,tipIndexFor,nextHomeTip} from './homeVideos';
+import {showTipEntry,animatedTips,tipIndexFor,nextHomeTip} from './homeTips';
+import {tipPlayer} from './tips/player';
 import {COMPACT_EDITOR_QUERY} from './adaptive';
 import {drawShape,sizeRows} from './homeSizes';
 import {homeStart,newestOthers,recentStrip,standardSizes} from './homeStart';
@@ -46,7 +47,7 @@ export type HomeShell = Readonly<{
   notify: (message:string)=>void;
 }>;
 
-export const HOME_TRIVIA=videoTips;
+export const HOME_TRIVIA=animatedTips;
 export type HomeTriviaId = (typeof HOME_TRIVIA)[number]['id'];
 
 const html = [
@@ -265,13 +266,13 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     featureIndex=(next+HOME_TRIVIA.length)%HOME_TRIVIA.length;const card=HOME_TRIVIA[featureIndex]!;
     el('ihFeatureCounter').textContent=(featureIndex+1)+' / '+HOME_TRIVIA.length;
     el('ihFeatureTitle').textContent=card.title;
-    if(card.art==='video')showTipEntry(el('ihFeatureSummary'),card);
+    if(card.art==='animation')showTipEntry(el('ihFeatureSummary'),card);
     else el('ihFeatureSummary').textContent=card.summary;
     el('ihFeatureVisual').setAttribute('data-art',card.art);
     playTip(screen,card);
   };
   const showSteps=(card:typeof HOME_TRIVIA[number])=>{
-    const labels=card.art==='video'&&!compact.matches&&card.wideSteps?card.wideSteps:card.steps;
+    const labels=card.art==='animation'&&!compact.matches&&card.wideSteps?card.wideSteps:card.steps;
     const steps=el<HTMLOListElement>('ihDetailSteps');
     steps.replaceChildren(...labels.map(step=>{const li=document.createElement('li');li.textContent=step;return li;}));
   };
@@ -285,7 +286,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   compact.addEventListener('change',()=>{
     if(screen!=='feature')return;
     const card=HOME_TRIVIA[featureIndex]!;
-    if(card.art==='video'&&card.wideSteps)showSteps(card);
+    if(card.art==='animation'&&card.wideSteps)showSteps(card);
     centerTip();
   });
   const findTip=el<HTMLInputElement>('ihFindTip');
@@ -313,16 +314,16 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     if(screen!=='feature'&&findTip.value){findTip.value='';filterTips();}
     el('ihTips').querySelector('[aria-current=page]')?.removeAttribute('aria-current');
     tipButtons[featureIndex]!.setAttribute('aria-current','page');
-    const video=card.art==='video';
+    const animated=card.art==='animation';
     el('ihDetailTitle').textContent=card.title;
     el('ihDetailSummary').textContent=card.summary;
     el('ihDetailCategory').textContent=card.kicker;
-    el('ihDetailCategory').hidden=el('ihDetailSummary').hidden=video;
-    el('ihDetailRoute').hidden=!video;
-    if(video)showTipEntry(el('ihDetailRoute'),card);
-    el<HTMLDetailsElement>('ihGuide').open=!video;
-    el('ihGuideToggle').hidden=!video;
-    el('ihGuideHeading').hidden=video;
+    el('ihDetailCategory').hidden=el('ihDetailSummary').hidden=animated;
+    el('ihDetailRoute').hidden=!animated;
+    if(animated)showTipEntry(el('ihDetailRoute'),card);
+    el<HTMLDetailsElement>('ihGuide').open=!animated;
+    el('ihGuideToggle').hidden=!animated;
+    el('ihGuideHeading').hidden=animated;
     el('ihDetailDescription').textContent=card.details;
     showSteps(card);
     navigate('feature');
