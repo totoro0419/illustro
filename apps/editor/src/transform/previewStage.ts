@@ -317,6 +317,17 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
   if(!valid())throw Error('変形する対象が変わりました。');
   if(bottom)stack.append(bottom);
   stack.append(active);
+  // Simple independent siblings can surround an incoming brush preview.
+  // A clip, effect or isolation boundary requires a real recomposition.
+  const acceptsInk=!solo&&edited.visible&&opacity===1&&!edited.blend&&!edited.mask&&
+    !edited.clipSurfaceId&&!edited.isolation&&above.every(l=>!l.visible||
+      (!l.clipSurfaceId&&!l.blend&&!l.isolation&&!l.mask&&!l.baseColor));
+  if(acceptsInk){
+    active.dataset.inkSurface=edited.surfaceId;
+    // Contain the moving plane (z=3) and the preview (z=4) below
+    // the next positioned sibling, even if the edited layer is opaque.
+    active.style.zIndex='0';
+  }
   if(top)stack.append(top);
   frame.append(stack);
   let raster:HTMLCanvasElement|undefined,lower:HTMLCanvasElement|undefined,upper:HTMLCanvasElement|undefined;
@@ -324,6 +335,10 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
   function show(node:HTMLElement,composite=false){
     if(composite!==merged){
       merged=composite;
+      if(acceptsInk){
+        if(merged)delete active.dataset.inkSurface;
+        else active.dataset.inkSurface=edited.surfaceId;
+      }
       if(bottom)bottom.style.display=merged?'none':'';
       if(top)top.style.display=merged?'none':'';
       active.style.mixBlendMode=merged?'normal':nativeBlend;
@@ -411,7 +426,18 @@ export async function prepareTransformStage(doc:CoreDocument,id:LayerId,solo:Lay
       if(bytes>budget)return false;
       budget-=bytes;canvas.remove();return true;
     });
-    if(detached.length)recent.set(host,detached);
+    if(detached.length){
+      recent.set(host,detached);
+      // Keep adjacent moves fast, but do not pin a closed work or leave
+      // up to 18 MiB of stationary canvases attached for the whole session.
+      const owner=new WeakRef(host),batch=new WeakRef(detached);
+      setTimeout(()=>{
+        const h=owner.deref(),held=batch.deref();
+        if(!h||!held||recent.get(h)!==held)return;
+        recent.delete(h);
+        for(const {canvas} of held)if(!canvas.parentElement)canvas.width=canvas.height=1;
+      },4000);
+    }
   }
   return {show,showPixels,motionRegion,visible:()=>frame.isConnected,release,motion:{clip,followers,opacity,steps}};
 }

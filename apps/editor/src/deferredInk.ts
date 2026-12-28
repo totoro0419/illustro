@@ -175,21 +175,21 @@ export class DeferredInk{
     this.admitted.clear();this.pendingEvents=0;
   }
 
-  // Transparent canonical tiles for simple top layers only. None of these
+  // Transparent tiles for a top layer or an isolated transform plane. None of these
   // canvases participate in history, persistence or the official renderer.
   preview(e:PointerEvent,initial:CanonicalBuilder,width:number,height:number,mask:MaskData|null,
           viewport:HTMLElement,read:(event:PointerEvent,rect:DOMRect)=>Sample,
-          place:(canvas:HTMLCanvasElement)=>void):Preview{
+          place:(canvas:HTMLCanvasElement)=>void,mount:HTMLElement=viewport):Preview{
     const sample=this.gate?.sample;
     let builder:CanonicalBuilder|undefined=initial;
     const canvases=new Map<string,HTMLCanvasElement>();
     const coverage=new Map<string,Uint8Array|null>();
-    let frame=0,closed=false;
+    let frame=0,closed=false,image:ImageData|undefined;
     const remove=(canvas:HTMLCanvasElement)=>{
       this.tiles.delete(canvas);canvas.remove();canvas.width=canvas.height=1;
     };
     const close=()=>{
-      closed=true;builder=undefined;cancelAnimationFrame(frame);
+      closed=true;builder=undefined;image=undefined;cancelAnimationFrame(frame);
       for(const canvas of canvases.values())remove(canvas);
       canvases.clear();coverage.clear();
     };
@@ -224,9 +224,12 @@ export class DeferredInk{
             canvas.className='illustro-waiting-ink';
             canvas.style.cssText='position:absolute;pointer-events:none;left:0;top:0;transform-origin:0 0;z-index:3;background:transparent';
             place(canvas);
-            viewport.append(canvas);canvases.set(key,canvas);this.tiles.add(canvas);
+            mount.append(canvas);canvases.set(key,canvas);this.tiles.add(canvas);
           }
-          const image=new ImageData(TILE,TILE);
+          // putImageData copies synchronously. Reuse one zeroed buffer
+          // even if the brush crosses several tiles in the same frame.
+          if(image)image.data.fill(0);
+          else image=new ImageData(TILE,TILE);
           const result=render(image.data,alpha);
           if(result!==image.data)image.data.set(result);
           canvas.getContext('2d')?.putImageData(image,0,0);
@@ -243,6 +246,6 @@ export class DeferredInk{
       }catch{close();}
     };
     accept(e);
-    return {accept,close,release(){if(frame){cancelAnimationFrame(frame);draw();}builder=undefined;coverage.clear();}};
+    return {accept,close,release(){if(frame){cancelAnimationFrame(frame);draw();}builder=undefined;image=undefined;coverage.clear();}};
   }
 }

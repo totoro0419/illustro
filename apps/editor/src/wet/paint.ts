@@ -111,7 +111,7 @@ export function* paintChunks(job:WetJob,budget=524288):Generator<void,{pixels:Ui
       for(const dab of dabs)raster.stamp(dab);
       yield;
     }
-    const result=raster.patches()[0];
+    const result=raster.finish()[0];
     return {pixels:result?.pixels??pixels.slice(),changed:!!result};
   }
   if(!reference)throw Error('採取元の画素を読み込めません。');

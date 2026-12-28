@@ -39,21 +39,22 @@ async function readBatch(doc:CoreDocument,head:CoreDocument['head'],requests:Til
 
 // A transaction has already recorded the exact affected blocks, including
 // unbaked stroke footprints. Only their dirty children need the renderer.
-// Keep one bounded request across layers. Materialize each target on demand
-// so a merged reference never holds one full-size image for every layer.
+// Pack whole layers into 1 MiB requests. Once the first batch fills up,
+// further sparse layers must not trigger a full image read each. Read
+// groups lazily and keep only the current group across consecutive layers.
 export function fillRasterReader(doc:CoreDocument,ids:readonly LayerId[],target:LayerId|null,
  activeOnly:boolean,fallback:FillReader,batch:Batch):FillReader{
  const head=doc.head,root=doc.root,{width,height}=root;
- const requests:TileReadRequest[]=[],planned=new Map<LayerId,'base'|'batch'>();
- const layers=new Set(ids);
- if(target)layers.add(target);
+ const planned=new Map<LayerId,'base'|TileReadRequest[]>();
+ let requests:TileReadRequest[]=[];
+ // The target is normally requested first, even when it is the top layer.
+ const layers=new Set(target?[target,...ids]:ids);
  for(const id of layers){
   const layer=root.getLayer(id),surface=layer.surface;
   if(layer.baseColor||layer.editable||layer.deformation||layer.imageLink||layer.lineRegions||
      layer.blend||surface.descriptor.sampleEncoding!=='rgba.unorm8.v1'||
      (id!==target&&(layer.fillInk?.excluded||!activeOnly&&(!root.isLayerVisible(id)||!layer.opacity))))continue;
   if(!surface.hasMutations()){planned.set(id,'base');continue;}
-  if(requests.length>=16)continue;
   const keys=new Set<string>();
   scan:for(const [key,entry] of surface.tiles.entries()){
    const [tx=0,ty=0]=key.split(',').map(Number);
@@ -62,29 +63,35 @@ export function fillRasterReader(doc:CoreDocument,ids:readonly LayerId[],target:
     for(let v=Math.floor((y+b.y0)/TILE);v*TILE<Math.min(y+b.y1,height);v++)
      for(let u=Math.floor((x+b.x0)/TILE);u*TILE<Math.min(x+b.x1,width);u++){
       keys.add(u+','+v);
-      if(keys.size+requests.length>16)break scan;
+      if(keys.size>16)break scan;
      }
    }
   }
-  if(!keys.size||keys.size+requests.length>16)continue;
-  planned.set(id,'batch');
+  if(!keys.size||keys.size>16)continue;
+  if(keys.size+requests.length>16)requests=[];
+  planned.set(id,requests);
   for(const key of keys)requests.push({surfaceId:surface.descriptor.surfaceId,key});
  }
- let pending:ReturnType<Batch>|undefined;
+ let pending:{group:TileReadRequest[];capture:ReturnType<Batch>}|undefined;
+ const groupTiles=(group:TileReadRequest[])=>{
+  if(doc.head!==head)throw Error('参照する絵が変わりました。');
+  if(pending?.group!==group)pending={group,capture:readBatch(doc,head,group,batch)};
+  return pending.capture;
+ };
  const read:FillReader=async id=>{
   const mode=planned.get(id);
   if(!mode)return fallback(id);
   const surface=root.getLayer(id).surface;
-  const tiles=mode==='batch'?await (pending??=readBatch(doc,head,requests,batch)):null;
+  const tiles=mode==='base'?null:await groupTiles(mode);
   if(doc.head!==head)throw Error('参照する絵が変わりました。');
-  if(!tiles&&mode==='batch')return fallback(id);
+  if(!tiles&&mode!=='base')return fallback(id);
   const pixels=doc.readBaseRasterPixels(id,head);
   // A mutation without a canonical base occupies only the captured
   // children. Do not scan three empty neighbours of each brush tile.
   const cols=Math.ceil(width/128),rows=Math.ceil(height/128);
   const blocks=CANONICAL_TILE_SIZE===256&&TILE===128?new Uint8Array(cols*rows):null;
   if(blocks)for(const [key,entry] of surface.tiles.entries()){
-   if(!entry.baseBlockId&&mode==='batch')continue;
+   if(!entry.baseBlockId&&mode!=='base')continue;
    const [u=0,v=0]=key.split(',').map(Number);
    for(let j=v*2;j<Math.min(rows,v*2+2);j++)
     for(let i=u*2;i<Math.min(cols,u*2+2);i++)blocks[j*cols+i]=1;
@@ -114,9 +121,9 @@ export function fillRasterReader(doc:CoreDocument,ids:readonly LayerId[],target:
   if(count>8||count*256*256*2>=width*height)return;
   if(doc.rasterReplayPlan(head).operations.some(op=>op.kind==='brush.stroke'&&op.targetEntityIds[0]===id&&
      op.parameters.fillBoundary===false))return;
-  const captured=mode==='batch'?await (pending??=readBatch(doc,head,requests,batch)):null;
+  const captured=mode==='base'?null:await groupTiles(mode);
   if(doc.head!==head)throw Error('参照する絵が変わりました。');
-  if(!captured&&mode==='batch')return;
+  if(!captured&&mode!=='base')return;
   const cols=Math.ceil(width/TILE),tiles=new Map<number,Uint8Array>();
   const add=({key,pixels}:{key:string;pixels:Uint8Array})=>{
    const [u=0,v=0]=key.split(',').map(Number);

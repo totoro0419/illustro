@@ -27,6 +27,7 @@ export class DrawingHost {
   host.presentationReady.catch(()=>{});
   abortSignal?.addEventListener('abort',abort,{once:true});
   const expiry=setTimeout(abort,18000);
+  let parallelDisplay=false;
   try{
    const mode=new URLSearchParams(location.search).get('engine'),unified=mode!=='split';
    // A retained-only worker has no device and no unfinished tile replies
@@ -47,15 +48,20 @@ export class DrawingHost {
     host.presentation=early;
    }
    const ready=host.call('init',{workNumber:host.workNumber,reuse,parkKey:prior?.parkKey,width:canvas.width,height:canvas.height,documentWidth:width,documentHeight:height,backend,options,canonicalUrl,diagnostics,timeOrigin:performance.timeOrigin,unified,directGroups:mode==='direct'});
-   const state=retained?(await Promise.all([ready,prepareDisplay(retained,true)]))[0]:await ready;
+   // A primed WebGL worker has already reported the actual device.
+   // The unified display needs no device of its own, so load its empty
+   // tile map in parallel with stroke/session initialization.
+   parallelDisplay=!!(!reuse&&unified&&host.presentation&&host.worker.primedWebGL);
+   const display=retained||(parallelDisplay?host.presentation:null);
+   const state=display?(await Promise.all([ready,prepareDisplay(display,true)]))[0]:await ready;
    if(diagnostics)performance.mark(reuse?'illustro-canvas:device-reused':'illustro-canvas:device-created');
    host.unified=state.info.unified;
    if(host.unified)host.display.backend.readViewport=()=>host.call('readViewport');
-   if(retained&&(!host.unified||state.info.directGroups))throw Error('Presentation mode changed');
+   if(display&&(!host.unified||state.info.directGroups))throw Error('Presentation mode changed');
    if(state.info.directGroups){
     host.stampSupported=true;
     host.presentationResolve();
-   }else if(!retained)await prepareDisplay(host.presentation??new Worker(presentationUrl,{type:'module'}),host.unified);
+   }else if(!display)await prepareDisplay(host.presentation??new Worker(presentationUrl,{type:'module'}),host.unified);
    if(abortSignal?.aborted||host.disposed)throw Error('Cancelled canvas initialization');
    host.update(state);return host;
   }catch(error){
@@ -63,7 +69,7 @@ export class DrawingHost {
    host.destroy();
    // A device loss or an outstanding old read prevents reuse. Never
    // substitute a partially reset document or skip backend selection.
-   if(reuse&&!abortSignal?.aborted)return DrawingHost.create(canvas,width,height,backend,options,workerUrl,canonicalUrl,diagnostics,presentationUrl,abortSignal);
+   if((reuse||parallelDisplay)&&!abortSignal?.aborted)return DrawingHost.create(canvas,width,height,backend,options,workerUrl,canonicalUrl,diagnostics,presentationUrl,abortSignal);
    throw error;
   }
   finally{clearTimeout(expiry);abortSignal?.removeEventListener('abort',abort);}
@@ -658,7 +664,7 @@ export class DrawingSessionPort {
   const last=this.lastEdge,r=this.renderer;
   if(last?.residentSheet&&last.from===to&&last.to===from&&last.residentSheet===r.documentVersion&&
      r.documentVersion===r.sequence&&!r.disposed&&!r.presentationRequests.size&&r.documentPresentation?.prior&&
-     this.indexed?.length===0&&!this.recordsByToken.size&&!this.active)
+     this.indexed?.length===this.recordsByToken.size&&!this.active)
    return {from,to,surfaceId:last.surfaceId,sequence:last.residentSheet,tiles:[]};
  }
  async restore(entries,cache,geometry,patch,verifiedKey=null,consumeCache=false){

@@ -14,6 +14,7 @@ type Page={
   packed:Uint32Array|null|undefined;copyOnWrite:boolean;empty:boolean|undefined;pool:Uint16Array|null;separate:boolean;left:number;top:number;right:number;bottom:number;
   // Full painted extent for eviction, separate from this packet's damage.
   saved:Area|undefined;sent:boolean;
+  sealed?:boolean;
   blur:{words:Uint32Array;stride:number;cells:Uint8Array}|undefined;
 };
 
@@ -81,6 +82,25 @@ export function touchedBlocks(dabs:readonly WetDab[],width:number,height:number,
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)result.add(y*columns+x);
   }
   return result;
+}
+
+// A selection is immutable for a stroke. Keep feathered masks as bytes,
+// but treat a whole interior page as unmasked and skip disjoint output.
+// The brush still picks up colour from its entire donor neighbourhood.
+function classify(page:Page){
+  const m=page.selection;
+  if(!m?.length)return;
+  const value=m[0]!;
+  if(value!==0&&value!==255)return;
+  let at=0;
+  if(!(m.byteOffset&3)){
+    const words=new Uint32Array(m.buffer,m.byteOffset,m.length>>>2),same=value?0xffffffff:0;
+    for(let i=0;i<words.length;i++)if(words[i]!==same)return;
+    at=words.length*4;
+  }
+  for(;at<m.length;at++)if(m[at]!==value)return;
+  page.selection=null;
+  if(!value)page.sealed=true;
 }
 
 function damage(page:Page):Area{
@@ -206,7 +226,7 @@ export class WetRaster {
     const page:Page={area,selection,source,read:{area,pixels:source},separate,
       out,copyOnWrite:false,pool:null,sent:false,packed:undefined,saved:undefined,empty:undefined,blur:undefined,
       left:area.x+area.width,top:area.y+area.height,right:area.x,bottom:area.y};
-    r.pages.set(0,page);
+    classify(page);r.pages.set(0,page);
     // This is a borrowed display buffer. The receiver copies its tiles or
     // calls putImageData synchronously. Worker replies still own their crops.
     let display:Uint8ClampedArray|undefined;
@@ -249,7 +269,8 @@ export class WetRaster {
       }
       page.saved=resume.area;
     }
-    this.pages.set(key,page);
+    if(this.settings.mode==='water'&&!(input.reference??input.destination).pixels)page.empty=true;
+    classify(page);this.pages.set(key,page);
   }
 
   // Only a tight crop of modified data survives cache eviction. The immutable
@@ -588,6 +609,11 @@ export class WetRaster {
     let top=Math.max(b.y,Math.floor(cy-extent)),bottom=Math.min(b.y+b.height,Math.ceil(cy+extent));
     const ir=1/r,iu=1/Math.max(.8,r*(1-flat*.78)),dragX=-Math.sign(dx)*Math.round(Math.abs(dx)*(.6+retention)),dragY=-Math.sign(dy)*Math.round(Math.abs(dy)*(.6+retention));
     if(left>=right||top>=bottom){load.advance(take);return;}
+    // An entirely excluded footprint still carries pigment to the next
+    // stamp. Skip its halo filter, but never the load and pressure steps.
+    if(this.pages.size===1&&this.pages.get(this.key(left,top))?.sealed){
+      load.advance(take);return;
+    }
     let diffuse=sampleStep>0,cache:Area|undefined,clip:Area|undefined;
     if(diffuse){
       const x0=left-sampleStep,y0=top-sampleStep,x1=right+sampleStep,y1=bottom+sampleStep;
@@ -686,10 +712,24 @@ export class WetRaster {
           lo=Math.max(lo,Math.floor(center-dx));hi=Math.min(hi,Math.ceil(center+dx));
         }
       }
+      // In brush space a rounded tip has u²+v² < 1. Its short axis
+      // never exceeds r. Bound that disc before looking up paper or
+      // copying scanlines, keeping an extra half pixel at either side.
+      if(!squared&&r>8&&flat>=0){
+        const radius=Math.sqrt(Math.max(0,r*r/(ax*ax+ay*ay)-py*py));
+        lo=Math.max(lo,Math.floor(cx-radius));hi=Math.min(hi,Math.ceil(cx+radius));
+      }
       const paper=textured&&r>=8&&hi>lo&&hi-lo<=512?paperRow(y,lo,hi,paperScale):null;
       for(let start=sx===1?lo:hi-1;start>=lo&&start<hi;){
         const key=this.key(start,y),page=this.pages.get(key)!;
-        if(page.copyOnWrite){page.out=page.out.slice();page.copyOnWrite=false;}
+        if(page.sealed){
+          start=sx===1?Math.min(hi,page.area.x+page.area.width):Math.max(lo,page.area.x)-1;
+          continue;
+        }
+        if(page.copyOnWrite){
+          page.out=page.out.buffer===this.clear?.buffer?new Uint8ClampedArray(page.out.length):page.out.slice();
+          page.copyOnWrite=false;
+        }
         const {area,out}=page,end=sx===1?Math.min(hi,area.x+area.width):Math.max(lo,area.x)-1;
         const index=(y-area.y)*area.width+start-area.x;
         if(page.packed===undefined)page.packed=littleEndian&&!(out.byteOffset&3)
@@ -750,8 +790,9 @@ export class WetRaster {
         const paper=paperRows[y&255];
         let i=(y-area.y)*area.width+target.x-area.x;
         for(let x=target.x;x<target.x+target.width;x++,i++){
-          const depth=pool[i]!>>>8,pigment=(pool[i]!&255)/255;
-          if(!depth||depth>=92||!pigment)continue;
+          const value=pool[i]!;
+          if(value<256||value>=92*256||!(value&255))continue;
+          const depth=value>>>8,pigment=(value&255)/255;
           const at=((y-frame.y)*frame.width+x-frame.x)*4,alpha=pixels[at+3]!/255;
           if(this.lock&&!alpha)continue;
           const noise=paper&&paper.y===y&&paper.scale===paperScale&&x>=paper.left&&x<paper.right
@@ -767,6 +808,17 @@ export class WetRaster {
     page.sent=true;
     clearDamage(page);
     return {area:frame,pixels};
+  }
+  // Final-only, no continuation or eviction. Unseeded replies already
+  // require the complete page. Transfer its private mutable output after
+  // applying the display edge in place. Seeded replies stay tight crops.
+  finish(){
+    const result=Array.from(this.dirty,key=>{
+      const page=this.pages.get(key)!;
+      return this.snapshot(page,page.sent?undefined:page.out);
+    });
+    this.dirty.clear();this.pages.clear();
+    return result;
   }
   patches(borrow?:(area:Area)=>Uint8ClampedArray|undefined){
     const result=Array.from(this.dirty,key=>{

@@ -430,7 +430,19 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
       endMotion();
     }
   }
+  let readoutFrame=0,readoutPose:Transform|undefined;
+  function stopReadout(){
+    if(readoutFrame)cancelAnimationFrame(readoutFrame);
+    readoutFrame=0;readoutPose=undefined;
+  }
+  function renderReadout(){
+    readoutFrame=0;
+    const next=readoutPose;readoutPose=undefined;
+    if(!next||!source||!editingHandles||busy)return;
+    textOnly(status,'X '+Math.round(next.dx)+'　Y '+Math.round(next.dy)+'　'+Math.round(next.sx*100)+'% × '+Math.round(next.sy*100)+'%　'+Math.round(next.angle*10)/10+'°');
+  }
   function dragTransform(next:Transform,finish:boolean){
+    if(finish)stopReadout();
     if((busy&&!streaming)||!source?.valid())return;
     if(streaming)interrupt();
     const layered=source.motionMask?.enabled||source.stage?.motion.clip||source.stage?.motion.followers.length;
@@ -440,8 +452,10 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
       if(!finish&&source.compositePreview)void refreshPreview(next);
       else void showGeometry(source,next);
       if(!finish){
-        const message='X '+Math.round(next.dx)+'　Y '+Math.round(next.dy)+'　'+Math.round(next.sx*100)+'% × '+Math.round(next.sy*100)+'%　'+Math.round(next.angle*10)/10+'°';
-        textOnly(status,message);
+        // The geometry above follows each input. Only the text readout
+        // is coalesced, so high-frequency pens cannot queue extra layouts.
+        readoutPose=next;
+        if(!readoutFrame)readoutFrame=requestAnimationFrame(renderReadout);
         return;
       }
     }
@@ -615,6 +629,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
       },commit:(index,point)=>moveCorner(index,snapPoint(point,null))}});
   }
   function stopGesture(keepFrame=false){
+    stopReadout();
     if(!keepFrame)endMotion();
     else moving?.cancel();
     invalidateOriginalPreview(false);originalCommitQueue.length=0;
@@ -1004,6 +1019,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
   // A failed save restores the draft after the busy state has been cleared.
   document.addEventListener('illustro-draft-change',()=>{if(source&&draft.dirty()&&!busy)sync();});
   function reset(message:string){
+    stopReadout();
     draft.cancel();quickPerspective=false;quickBase=null;
     cancelAnimationFrame(motionFrame);motionFrame=0;
     latestPose=null;source?.drawing.showArtworkPreview(null);stopGesture();source?.stage?.release();source=null;originalPointer=null;originalInput=[];originalDraft=undefined;originalUndo.length=originalRedo.length=0;editingOriginal=false;originalCanvas.hidden=true;marks=null;skipSnap=false;snapStatus.textContent='';previewId++;previewAbort?.abort();previewRunner?.dispose();previewRunner=null;

@@ -480,6 +480,16 @@ try{
     }
    };
    await stroke(0);
+   if(process.env.CHECK_BELOW_INK){
+     const preview=await page.evaluate(()=>{
+       const host=document.querySelector('[data-ink-surface]');
+       const cell=host?.querySelector('.illustro-waiting-ink');
+       return !!cell&&host.nextElementSibling?.tagName==='CANVAS'&&
+        +getComputedStyle(cell).zIndex>+getComputedStyle(host.firstElementChild).zIndex&&
+        getComputedStyle(host).zIndex==='0';
+     });
+     assert.ok(preview,'the pending brush must appear between the moved image and its upper neighbours');
+   }
    if(gate==='history'){
      await clickId('undo');await clickId('redo');await clickId('undo');
      await stroke(1);
@@ -625,6 +635,12 @@ try{
      reactions:window.reactions,metrics:window.__illustroPerformance.probe().renderer.performanceSummary().publication,
    }));
    console.log(JSON.stringify(timing));
+   if(process.env.CHECK_LAYER_SWAPS){
+     assert.ok(painted&&layers>1);
+     assert.equal(timing.metrics.residentSheets,2*rounds);
+     assert.equal(timing.metrics.largePaperSwaps,2*rounds);
+     assert.equal(timing.reactions.filter(r=>r.swap!=null).length,2*rounds);
+   }
    if(process.env.SMALL_BUDGET==='1'&&size*size*4>32*1024*1024){
      assert.equal(timing.metrics.sheetReserves??0,0);
      assert.equal(timing.metrics.residentSheets??0,0);

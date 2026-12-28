@@ -39,7 +39,12 @@ function span(size,lo,hi,origin=0,length=0){
 // The transparent reservation is never installed until the dirty bounds exist.
 export function reserveComposite(b){
  if(!b.windowedComposite||b.liveTarget||!b.gl)return;
- const w=Math.min(b.width,TILE*8),h=Math.min(b.height,TILE*8);
+ reserveBlankWindow(b,b.width,b.height);
+}
+// Before attachment, the 512px transport atlas still owns liveTarget.
+// Do not resize it or publish the scratch window as a real document.
+export function reserveBlankWindow(b,width,height){
+ const w=Math.min(width,TILE*8),h=Math.min(height,TILE*8);
  if(b.blankTarget?.w===w&&b.blankTarget.h===h)return;
  if(b.blankTarget)b.release(b.blankTarget);
  b.blankTarget=null;

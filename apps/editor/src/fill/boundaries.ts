@@ -28,6 +28,24 @@ function localWindow(width:number,height:number,blank:(x:number,y:number)=>boole
  return new BoundaryWindow(l,t,r-l,b-t,width,height);
 }
 
+// For a merged reference the union of all plain layer manifests is an
+// upper bound, including uncommitted children of recorded brush strokes.
+// Clipping and masks only remove pixels. Never crop separated or linked
+// ink: its footprint can extend beyond the displayed raster.
+function mergedWindow(layers:readonly LayerNode[],width:number,height:number){
+ if(width*height<=512*512||!layers.every(sparseRaster))return;
+ const side=CANONICAL_TILE_SIZE,limit=Math.min(1024*1024,width*height/2);
+ let l=width,t=height,r=0,b=0;
+ for(const layer of layers)for(const [key] of layer.surface.tiles.entries()){
+  const [u=0,v=0]=key.split(',').map(Number);
+  const x=u*side,y=v*side;
+  l=Math.min(l,x);t=Math.min(t,y);
+  r=Math.max(r,Math.min(width,x+side));b=Math.max(b,Math.min(height,y+side));
+  if((r-l)*(b-t)>limit)return;
+ }
+ return b?new BoundaryWindow(l,t,r-l,b-t,width,height):undefined;
+}
+
 const cache=new WeakMap<CoreDocument,{activeOnly:boolean;layers:object[];clips:LayerNode[];source:Boundary;width:number;height:number}>();
 export function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:LayerId,raw:Uint8Array|null,
  read:FillReader,activeOnly:boolean):Promise<Uint8Array>;
@@ -47,7 +65,7 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
     layers.length===prior.layers.length&&layers.every((l,i)=>l===prior.layers[i]))
   return compact?prior.source:boundaryPixels(prior.source);
  let source:Uint8Array|undefined;
- let window:BoundaryWindow|undefined;
+ let window=compact&&!activeOnly?mergedWindow(layers,width,height):undefined;
  const occupied=new Set<number>(),columns=Math.ceil(width/SIDE);
  // Keep exact nonzero bounds per block during composition. A long thin
  // line can cross many 256px blocks without filling any of them.
@@ -75,7 +93,8 @@ export async function boundaries(doc:CoreDocument,ids:readonly LayerId[],active:
   const mask=!activeOnly&&l.vectorMask?.enabled?l.vectorMask:null;
   const paper=l.fillInk?.image==='paper';
   const cols=Math.ceil(width/TILE);
-  for(let y=0;y<height;y+=TILE)for(let x=0;x<width;x+=TILE){
+  const limitX=ox+stride,limitY=oy+(window?.h??height);
+  for(let y=oy;y<limitY;y+=TILE)for(let x=ox;x<limitX;x+=TILE){
    if(blank?.(x,y)||sparse&&!l.surface.getValue(Math.floor(x/CANONICAL_TILE_SIZE),Math.floor(y/CANONICAL_TILE_SIZE)))continue;
    const data=ink??children!.tiles.get(y/TILE*cols+x/TILE);
    if(!data)continue;

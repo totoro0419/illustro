@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {workTileRect,reserveComposite,fitComposite,denseTileRect,opaquePatch,stampOpaque,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages,replacedCells} from '../dist/rt/presentation-tiles.mjs';
+import {workTileRect,reserveBlankWindow,reserveComposite,fitComposite,denseTileRect,opaquePatch,stampOpaque,tilePages,ATLAS_TILES,ATLAS_SIZE,captureTilePages,replacedCells} from '../dist/rt/presentation-tiles.mjs';
 import {StrokeOverlay,toDocument} from '../dist/rt/stroke-overlay.mjs';
 
 test('full clears need proof for all tiles including the linework blitted afterwards',()=>{
@@ -209,4 +209,25 @@ test('flat display groups require complete rows without gaps, including edge cel
   const missing=rows.slice();missing[offset]=v;
   assert.equal(coversGroup(group,missing),false);
  }
+});
+
+test('home preallocation keeps the atlas and reuses only a matching blank work window',()=>{
+ const atlas={},released=[],allocations=[];
+ const b={gl:{},width:512,height:384,liveTarget:atlas,
+  surface(w,h){allocations.push([w,h]);return {w,h};},
+  release(t){released.push(t);}};
+ reserveBlankWindow(b,8192,8192);
+ const spare=b.blankTarget;
+ reserveBlankWindow(b,3000,4000);
+ assert.equal(b.liveTarget,atlas);
+ assert.equal(b.blankTarget,spare);
+ assert.deepEqual(allocations,[[1024,1024]]);
+ Object.assign(b,{width:3000,height:4000,windowedComposite:true,liveTarget:null});
+ reserveComposite(b);
+ assert.equal(b.blankTarget,spare);
+ assert.equal(allocations.length,1);
+ b.width=720;reserveComposite(b);
+ assert.deepEqual(released,[spare]);
+ assert.deepEqual(allocations,[[1024,1024],[720,1024]]);
+ assert.equal(b.liveTarget,null);
 });

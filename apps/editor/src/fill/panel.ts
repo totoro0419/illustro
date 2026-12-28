@@ -180,6 +180,13 @@ export function installFillPanel(host:HTMLElement,api:{
     if(resolved&&method.value==='color')return {...settings(),method:'color',gap:0,colorGesture:resolved};
     return resolved?{...settings(),underpaint:!erase.checked,emptyLoopAsShape:requested==='auto',method:resolved==='loop'?'lasso-closed':'line',closedOnly:resolved!=='single',traceWidth:resolved==='single'?1:value(trace)}:settings();
   }
+  // Match a normal tap when warming the index. Raw panel settings lack
+  // underpaint: using them always queues a full classification, even when
+  // the registered reference proves the outside is the only island.
+  function preparationOptions(frame:FillCapture){
+    return (intent==='single'||intent==='auto')&&!confirmBeforeFill.checked&&!diagnostic.checked&&
+      frame.patchable&&!frame.selection&&!frame.targetMask?gestureOptions('single',intent):settings();
+  }
   const activeIds=()=>reference.value==='layers'
     ?[...selectedRefs.querySelectorAll<HTMLInputElement>('input:checked')].map(input=>input.value)
     :referenceLayer.value?[referenceLayer.value]:[];
@@ -544,7 +551,7 @@ export function installFillPanel(host:HTMLElement,api:{
         try{
           const frame=await read(true,undefined,true);
           if(!frame.valid()||!ready())return;
-          await runFill({type:'prepare-lines',source:frame.source,width:frame.width,height:frame.height,settings:settings()});
+          await runFill({type:'prepare-lines',source:frame.source,width:frame.width,height:frame.height,settings:preparationOptions(frame)});
         }catch{/* Interaction will obtain a fresh reference if needed. */}
       };
       if('requestIdleCallback' in window)window.requestIdleCallback(()=>void warm());
@@ -708,7 +715,7 @@ export function installFillPanel(host:HTMLElement,api:{
           selection:asSelection?null:intersectFillMasks(source.selection,source.targetMask),
           alphaLocked:source.alphaLocked,asSelection,displayColor:true};
         if(warm&&!directRunning&&!latestPoints.length){
-          void runFill({type:'prepare-lines',source:source.source,width:source.width,height:source.height,settings:settings()}).catch(()=>{});
+          void runFill({type:'prepare-lines',source:source.source,width:source.width,height:source.height,settings:preparationOptions(source)}).catch(()=>{});
         }
         if(latestPoints.length)update(latestPoints);
       }).catch(()=>{

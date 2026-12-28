@@ -33,6 +33,10 @@ class BroadBrush{
   private readonly present:Uint8Array;
   private readonly row:Float64Array;
   private readonly paint:Uint32Array;
+  // Worker-owned views, at most 512 per row kind. Reuse the return
+  // spans instead of allocating two temporary views per washed row.
+  private readonly colours:Uint32Array[]=[];
+  private readonly edges:Uint16Array[]=[];
   private readonly paper:Float64Array;
   private readonly pool:Uint16Array;
   private readonly strand:Float64Array;
@@ -74,7 +78,7 @@ class BroadBrush{
     this.paint.set(words.subarray(index,index+n));
     this.paper.set(row.subarray(start&511,(start&511)+n));
     const changed=this.abi.draw(start,y,n);
-    if(changed>=0)words.set(this.paint.subarray(0,n),index);
+    if(changed>=0)words.set(this.colours[n]??=this.paint.subarray(0,n),index);
     return changed;
   }
   wash(start:number,end:number,index:number,y:number,words:Uint32Array,paper:Float64Array|null,
@@ -91,10 +95,10 @@ class BroadBrush{
     else if(edge)this.pool.fill(0,0,n);
     const changed=this.abi.wash(start,y,n,from,Number(edge));
     if(changed>=0){
-      words.set(this.paint.subarray(0,n),index);
+      words.set(this.colours[n]??=this.paint.subarray(0,n),index);
       if(edge){
         page.pool??=new Uint16Array(words.length);
-        page.pool.set(this.pool.subarray(0,n),index);
+        page.pool.set(this.edges[n]??=this.pool.subarray(0,n),index);
       }
     }
     return changed;

@@ -242,4 +242,28 @@ test('a dense transform swaps only complete compatible layer pairs, within the d
  assert.equal(reverseDenseRaster(b,back,pair),false);
  assert.equal(reverseDenseRaster(b,patch,pair),true);
  assert.equal(b.liveTarget,after);assert.equal(textures.size,161);
+
+ // Paint on a different layer must not join the detachment list or
+ // consume the budget reserved for the moving layer. Keep one cell
+ // overlapping and one entirely outside the replaced patch.
+ const extra=b.tileFromHistory('20,0','b'),overlap=b.tileFromHistory('0,0','b');
+ extra.layer[0]={};overlap.layer[0]={};overlap.stroke=[{}];
+ b.surfaceStack=[layer,'b'];b.surfaceStyles.set('b',{visible:true,opacity:1});
+ const outside='b\0'+'20,0',inside='b\0'+'0,0';
+ b.tiles.set(outside,extra);b.tiles.set(inside,overlap);
+ let copied=0;
+ gl.blitFramebuffer=()=>copied++;
+ b.imageHistory.gpuBytes=65536;
+ assert.equal(reserveRaster(b,layer),true);
+ assert.equal(retainDenseRaster(b,patch,keys,new Set),undefined);
+ b.imageHistory.gpuBytes=0;
+ const mixed=retainDenseRaster(b,patch,keys,new Set);
+ dropRasterReserve(b);
+ assert.equal(copied,1);assert.equal(mixed.parked.size,160);
+ assert.equal(mixed.parked.has(inside),false);
+ for(const direction of [back,patch,back]){
+  assert.equal(reverseDenseRaster(b,direction,mixed),true);
+  assert.equal(b.tiles.get(outside),extra);
+  assert.equal(b.tiles.get(inside),overlap);
+ }
 });

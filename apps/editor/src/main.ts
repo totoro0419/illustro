@@ -383,7 +383,7 @@ function beginBlankWarmup(width=512,height=384,name='新しい作品',background
   // controller or listener set needs to finish before a different size opens.
   const requested=new URLSearchParams(location.search).get('backend');
   if(!requested||requested==='auto'){
-    primeDrawing();
+    primeDrawing(width,height);
     if(surface&&!builtInBrushes.length){
       builtInBrushes=standardBrushes(referenceBrushes);
       surface.setBrushes(currentBrushCatalog());

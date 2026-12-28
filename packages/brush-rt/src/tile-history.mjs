@@ -220,27 +220,31 @@ export class TileHistory {
  destroy(){this.closed=true;this.clear();void Promise.resolve(this.maintenance).finally(()=>this.archive.destroy());}
 }
 
-// The extra target starts transparent, so first prove no unmodified
-// pixels have to be copied into it. The texture is optional and never
+// Park only the edited surface. Other layers keep their live tiles,
+// including their stroke scratch, and are never freed with the inverse.
+// The spare target receives untouched regions if needed and never
 // owns a journal revision. Keep the inactive layer AND the composite
 // within the existing device history budget.
-function denseCapacity(b,layer){
+function denseCapacity(b,layer,reserving=false){
  const target=b.liveTarget,style=b.surfaceStyles?.get(layer);
  const bytes=b.width*b.height*4;
- if(!b.gl||!b.tiledPresentation||!b.imageHistory||b.imageHistory.gpuBytes||!b.historyBudget||
+ if(!b.gl||!b.tiledPresentation||!b.imageHistory||(!reserving&&b.imageHistory.gpuBytes)||!b.historyBudget||
     Math.ceil(b.width/512)*Math.ceil(b.height/512)>36||bytes>36*1024*1024||b.lost||b.error||b.fence||!target||target.crop||target.w!==b.width||target.h!==b.height||
     b.hasIsolation||!style?.visible||style.opacity!==1||style.white||style.mask||style.clipKey||style.blend||
-    !b.surfaceStack.includes(layer)||!b.tiles.size||b.tiles.size*HISTORY_BYTES+bytes>b.historyBudget||
+    !b.surfaceStack.includes(layer)||!b.tiles.size||bytes>=b.historyBudget||
     b.pendingHistory?.length||b.previewGpuPending||b.paintTiles?.size||b.previews.size||b.dirtyConfirmed.size)return;
  for(const key of b.surfaceStack){
   const s=b.surfaceStyles.get(key);
-  if(!s||s.white||s.blend||s.clipKey||s.mask||s.isolation?.length)return;
+  if(!s||s.blend||s.clipKey||s.mask||s.isolation?.length)return;
  }
+ const max=Math.floor((b.historyBudget-bytes)/HISTORY_BYTES);
+ let count=0;
  for(const cell of b.tiles.values()){
-  if(cell.surfaceKey!==layer||cell.stroke||cell.active!=null||cell.uncommittedOwner!=null||
+  if(cell.surfaceKey!==layer)continue;
+  if(++count>max||cell.stroke||cell.active!=null||cell.uncommittedOwner!=null||
      !cell.layer[cell.l]||cell.layer[1-cell.l]||cell.layer[cell.l].released)return;
  }
- return Math.floor((b.historyBudget-bytes)/HISTORY_BYTES);
+ return {count,max};
 }
 
 export function dropRasterReserve(b){
@@ -253,10 +257,15 @@ export function dropRasterReserve(b){
 }
 
 export function reserveRaster(b,layer){
- if(b.rasterReserve||b.tiles.size<=128||!denseCapacity(b,layer))return;
+ if(b.rasterReserve||b.tiles.size<=128)return;
+ const capacity=denseCapacity(b,layer,true);
+ if(!capacity||capacity.count<=128)return;
+ // Stroke history is still alive until the actual raster transition.
+ const slots=capacity.max-Math.ceil(b.imageHistory.gpuBytes/HISTORY_BYTES);
+ if(slots<0)return;
  const g=b.gl;
  if(g.getError())throw Error('GPU state unavailable before transform');
- const spare=b.rasterReserve={target:null,tiles:[]};
+ const spare=b.rasterReserve={target:null,tiles:[],layer};
  const allocate=(w,h)=>{
   const t=g.createTexture(),f=g.createFramebuffer();
   if(!t||!f){
@@ -278,7 +287,7 @@ export function reserveRaster(b,layer){
   g.disable(g.SCISSOR_TEST);
   g.clearColor(0,0,0,0);
   g.clear(g.COLOR_BUFFER_BIT);
-  for(let i=0;i<b.tiles.size;i++){
+  for(let i=0;i<Math.min(slots,capacity.count);i++){
    const tile=allocate(TILE,TILE);
    if(!tile)break;
    spare.tiles.push(tile);
@@ -297,17 +306,36 @@ export function reserveRaster(b,layer){
 export function retainDenseRaster(b,patch,keys,removed){
  const {surfaceId:layer,from,to,tiles,storage}=patch;
  if(!b.rasterReserve?.target||!storage||!from||!to||from===to||keys.size!==tiles.length||
-    keys.size<=128||keys.size>1024||b.tiles.size>keys.size)return;
- const max=denseCapacity(b,layer);
- if(!max||keys.size-removed.size>max)return;
- for(const cell of b.tiles.values())if(!keys.has(cell.key))return;
+    keys.size<=128||keys.size>1024||b.rasterReserve.layer!==layer)return;
+ const capacity=denseCapacity(b,layer);
+ if(!capacity||keys.size-removed.size>capacity.max||
+    b.tiles.size-capacity.count+keys.size-removed.size>4096)return;
+ const parked=new Map();
+ let copyOutside=false;
+ for(const [id,cell] of b.tiles){
+  if(cell.surfaceKey===layer){
+   if(!keys.has(cell.key))return;
+   parked.set(id,cell);
+  }else if(!keys.has(cell.key))copyOutside=true;
+ }
  for(const t of tiles)if(t.solid!==0&&
     (!t.pixels||t.pixels.buffer!==storage||t.pixels.byteLength!==HISTORY_BYTES))return;
- const pair={sheet:true,parked:new Map(b.tiles),stack:b.surfaceStack,styles:b.surfaceStyles,
+ const pair={sheet:true,parked,stack:b.surfaceStack,styles:b.surfaceStyles,
     keys,surface:layer,current:to,previous:from,before:b.liveTarget,active:b.rasterReserve.target};
+ // Every key in the patch is overwritten or recomposed, including
+ // deletions. A neighbouring layer may also extend beyond that patch.
+ if(copyOutside){
+  const g=b.gl,w=b.width,h=b.height;
+  g.disable(g.SCISSOR_TEST);
+  g.bindFramebuffer(g.READ_FRAMEBUFFER,pair.before.f);
+  g.bindFramebuffer(g.DRAW_FRAMEBUFFER,pair.active.f);
+  g.blitFramebuffer(0,0,w,h,0,0,w,h,g.COLOR_BUFFER_BIT,g.NEAREST);
+  g.bindFramebuffer(g.FRAMEBUFFER,null);
+ }
  b.liveTarget=pair.active;
+ if(!copyOutside)b.clearedRasterTarget=pair.active;
  b.rasterReserve.target=null;
- b.tiles.clear();
+ for(const id of parked.keys())b.tiles.delete(id);
  for(const key of keys){
   if(removed.has(key))continue;
   const image=b.rasterReserve.tiles.pop();
@@ -324,8 +352,12 @@ export function reverseDenseRaster(b,patch,pair){
  if(!pair?.sheet||pair.current!==patch.from||pair.previous!==patch.to||pair.surface!==patch.surfaceId||
     pair.active!==b.liveTarget||pair.stack!==b.surfaceStack||pair.styles!==b.surfaceStyles||
     !denseCapacity(b,patch.surfaceId))return false;
- const current=new Map(b.tiles);
- b.tiles.clear();
+ const current=new Map();
+ for(const [id,t] of b.tiles)if(t.surfaceKey===pair.surface){
+  if(!pair.keys.has(t.key))return false;
+  current.set(id,t);
+ }
+ for(const id of current.keys())b.tiles.delete(id);
  for(const [id,t] of pair.parked)b.tiles.set(id,t);
  pair.parked=current;
  pair.previous=patch.from;pair.current=patch.to;

@@ -532,7 +532,7 @@ export class BrushSurface{
     // Only then is it used; any failure in auto mode falls back to WebGL2.
     const backend:'auto'|'webgl2'|'webgpu'=this.backendOverride??(requested==='webgpu'||requested==='webgl2'?requested:'auto');
     try{
-      const rendererOptions={webglDesynchronized:false,strokeHandoff:true,strokeOverlay:{mode:new URLSearchParams(location.search).get('overlay')==='gpu'?'gpu':new URLSearchParams(location.search).get('overlay')==='cpu'?'cpu':'auto',ratio:new URLSearchParams(location.search).get('overlayRatio')||'auto'},tileHistory:new URLSearchParams(location.search).get('tileHistory')!=='legacy',historyMemoryBudgetBytes:((navigator as Navigator&{deviceMemory?:number}).deviceMemory??0)>=8?16*1024*1024:8*1024*1024,historyGpuBudgetBytes:((navigator as Navigator&{deviceMemory?:number}).deviceMemory??0)>=8?64*1024*1024:32*1024*1024} as const;
+      const rendererOptions={blank,webglDesynchronized:false,strokeHandoff:true,strokeOverlay:{mode:new URLSearchParams(location.search).get('overlay')==='gpu'?'gpu':new URLSearchParams(location.search).get('overlay')==='cpu'?'cpu':'auto',ratio:new URLSearchParams(location.search).get('overlayRatio')||'auto'},tileHistory:new URLSearchParams(location.search).get('tileHistory')!=='legacy',historyMemoryBudgetBytes:((navigator as Navigator&{deviceMemory?:number}).deviceMemory??0)>=8?16*1024*1024:8*1024*1024,historyGpuBudgetBytes:((navigator as Navigator&{deviceMemory?:number}).deviceMemory??0)>=8?64*1024*1024:32*1024*1024} as const;
       let created:GpuRenderer;
       try{
         if(forceCpu||requested==='canvas2d')throw Error('Canvas2D selected');
@@ -684,7 +684,7 @@ export class BrushSurface{
     if(this.strokeStylePreview)this.positionDocumentOverlay(this.strokeStylePreview);
     if(this.fillGesturePreview)this.positionDocumentOverlay(this.fillGesturePreview);
     for(const canvas of this.paintCanvases.values())this.positionDocumentOverlay(canvas);
-    for(const canvas of this.deferred.overlays)this.positionDocumentOverlay(canvas);
+    for(const canvas of this.deferred.overlays)if(canvas.parentElement===this.inputViewport)this.positionDocumentOverlay(canvas);
     if(this.committedFill)this.positionDocumentOverlay(this.committedFill);
     if(this.maskInspection)this.positionDocumentOverlay(this.maskInspection);
     if(this.layerOutline)this.positionDocumentOverlay(this.layerOutline);
@@ -1506,10 +1506,13 @@ export class BrushSurface{
   }
   private waitingPreview(e:PointerEvent){
     const root=this.controller.document.root,layer=this.controller.selectedLayer,preset=this.preset;
+    const plane=this.deferred.transform&&root.rootLayerIds.at(-1)!==layer.id
+      ?this.movingFrame?.querySelector<HTMLElement>('[data-ink-surface]'):null;
+    const mount=plane&&plane.dataset.inkSurface===layer.surface.descriptor.surfaceId?plane:undefined;
     if(!this.view||!preset||preset.blend!=='normal'||penEraserInput(e,this.barrelErases)||
       this.paintBehind||this.view.seamless||this.view.reference||layer.alphaLocked||layer.opacity!==1||
       layer.blend||layer.vectorMask?.enabled||root.clippingSource(layer.id)||root.groupsForLayer(layer.id).length||
-      root.rootLayerIds.at(-1)!==layer.id||!root.isLayerVisible(layer.id)||root.isLayerContentLocked(layer.id)||
+      (!mount&&root.rootLayerIds.at(-1)!==layer.id)||!root.isLayerVisible(layer.id)||root.isLayerContentLocked(layer.id)||
       this.ruler.guides.length||this.activeGuide||this.symmetry.mode!=='off')return;
     const {width,height}=root,mask=this.selectionMask(),{context,strokePreset}=this.strokeOptions(e,preset,width,height);
     const sequence=(this.session as unknown as {seedSequence?:number}).seedSequence;
@@ -1517,7 +1520,14 @@ export class BrushSurface{
     const builder=new CanonicalBuilder(strokePreset,[0x12345678,sequence+this.deferred.count+1],0,context);
     return this.deferred.preview(e,builder,width,height,mask,this.inputViewport,
       (point,rect)=>this.sample(point,rect),
-      canvas=>{this.sizeDocumentPatch(canvas);this.positionDocumentOverlay(canvas);});
+      canvas=>{
+        this.sizeDocumentPatch(canvas);
+        if(!mount){this.positionDocumentOverlay(canvas);return;}
+        // The moving frame already follows pan/zoom/rotation. Keep this
+        // ink in document coordinates, below the stationary upper stack.
+        canvas.style.zIndex='4';
+        canvas.style.left=canvas.dataset.docX+'px';canvas.style.top=canvas.dataset.docY+'px';
+      },mount);
   }
   private maskedCommit:Promise<void>|null=null;
   private switchingFromMove:Promise<boolean>|undefined;
@@ -2996,12 +3006,14 @@ export class BrushSurface{
       // Skip decoding and transferring a complete raster only if both
       // workers have already acknowledged this precise inverse. A failed
       // authorization falls through to the ordinary immutable Core path.
-      if(!cache&&!staging&&!paint&&!entries.length&&from&&!pair&&changes?.length===1&&
+      if(!cache&&!staging&&!paint&&from&&!pair&&changes?.length===1&&
          changes[0]!.fromRevision===from&&changes[0]!.toRevision===to){
         const sheet=(session as any).reversibleSheet?.(from,to);
         if(sheet){
           const done=beginProjection(renderer!,root);
-          if(await (session as any).restore([],null,needsSeed,sheet)){
+          // The drawing host checks every stroke, surface and clipped key
+          // against its live index before exchanging either image.
+          if(await (session as any).restore(entries.map(e=>({...e,cached:true})),null,needsSeed,sheet)){
             done?.();this._projectionRestoreMode='cache';this._projectionCacheRevision=to;return;
           }
         }

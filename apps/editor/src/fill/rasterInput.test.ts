@@ -313,3 +313,31 @@ it('rebuilds a crop from frozen base blocks and just the children with overlappi
  await expect(readRasterRegion(host,plan,area,()=>false)).rejects.toThrow(/変更/);
  expect(()=>doc.rasterRegion(id,{...area,width:area.width+1})).toThrow();
 });
+
+it('streams merged sparse layers past the first 16 dirty children without full layer reads',async()=>{
+ const width=1103,height=801,doc=new CoreDocument({width,height}),ids=[doc.defaultRasterLayerId];
+ for(let i=1;i<20;i++){
+  const add=doc.begin('layer');ids.push(add.addRasterLayerAbove(ids[i-1]!));add.commit();
+ }
+ for(const id of ids)ink(doc,id,1,1,0,0);
+ const stamps=new Map<string,number>(ids.map((id,i)=>[doc.root.getLayer(id).surface.descriptor.surfaceId,i+1]));
+ const batch=vi.fn(async(req:readonly TileReadRequest[])=>req.map(tile=>{
+  const pixels=new Uint8Array(128*128*4);
+  pixels[3]=stamps.get(tile.surfaceId)!;
+  return {...tile,pixels};
+ }));
+ const fallback=vi.fn(async()=>null);
+ const read=fillRasterReader(doc,ids,ids[19]!,false,fallback,batch);
+ const active=await read(ids[19]!);
+ expect(active![4*(256*width+256)+3]).toBe(20);
+ expect(batch).toHaveBeenCalledTimes(1);
+ for(let i=0;i<19;i++){
+  const ref=await read.boundaryTiles!(ids[i]!);
+  expect(ref!.alpha(256*width+256)).toBe(i+1);
+  expect(ref!.alpha(256*width+257)).toBe(0);
+ }
+ expect(batch.mock.calls.map(([group])=>group.length)).toEqual([16,4]);
+ expect(fallback).not.toHaveBeenCalled();
+ doc.undo();
+ await expect(read.boundaryTiles!(ids[0]!)).rejects.toThrow('参照する絵が変わりました');
+});

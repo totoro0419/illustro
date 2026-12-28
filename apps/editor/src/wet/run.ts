@@ -242,8 +242,14 @@ export function startWetStream(settings:WetSettings,width:number,height:number,a
           const elapsed=performance.now()-sent;
           const work=dabs.reduce((sum,dab)=>sum+4*dab.r*dab.r,0);
           if(work>budget*.5||elapsed>24){
-            const target=localOnly?8:17;
-            budget=Math.max(12288,Math.min(98304,(budget+work*target/Math.max(2,elapsed))*.5));
+            // A wide stroke can fill the old cap in two dabs. Let the
+            // dedicated worker join more already-queued contacts when it
+            // has headroom, without waiting for input or moving the first
+            // reply. Preserve the shorter slice on the main thread.
+            const wide=!localOnly&&settings.size>=96&&(settings.mode==='water'||settings.mode==='oil');
+            const target=localOnly?8:wide?13:17;
+            const limit=wide?262144:98304;
+            budget=Math.max(12288,Math.min(limit,(budget+work*target/Math.max(2,elapsed))*.5));
           }
           if(localOnly&&!closed)await new Promise(r=>setTimeout(r,0));
         }

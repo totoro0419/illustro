@@ -3,7 +3,7 @@ import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
 import {GpuRenderer,compactWorkerReplay,canComposeFinalInk} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
 import {WorkerStrokeSink} from '@rt/worker-stroke-sink';
-import {reserveComposite,workTileRect,captureDocumentGroups,captureTilePages,denseTileRect,opaquePatch,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
+import {reserveComposite,reserveBlankWindow,workTileRect,captureDocumentGroups,captureTilePages,denseTileRect,opaquePatch,stampOpaque,tilePages,ATLAS_SIZE} from '@rt/presentation-tiles';
 import {historyYield,readLayerImages,readLayerGroup} from '@rt/history-io';
 import {TILE} from '@rt/model';
 
@@ -357,7 +357,7 @@ function resumeWork(b,id){
 }
 
 // The 512px transport atlas is independent of artwork size and background.
-let prime=null;
+let prime=null,blankHint=0;
 async function primeDevice(backend){
  // Only the unattached backend exists here. Its initial small target
  // can be replaced without creating a session or history for a dummy work.
@@ -368,6 +368,7 @@ async function primeDevice(backend){
   // Only the transport atlas is reused. The actual initial viewport
   // is drawn with its own document dimensions when the host attaches.
   for(const page of captureTilePages(b,['0,0']))page.bitmap.close();
+  if(!workNumber&&b.gl)self.postMessage({type:'primedWebGL'});
   return b;
  }catch(error){b.destroy();throw error;}
 }
@@ -457,6 +458,12 @@ async function init(m){
  mirrorFlight=inkInFlight=0;sink=nextSink;freshHost=true;
  unified=!!(m.unified&&renderer.backend.gl);directGroups=unified&&m.directGroups;renderer.backend.unified=unified;
  renderer.backend.windowedComposite=unified&&!directGroups;
+ // An import, a restored work, or a changed draft must not carry an
+ // unused scratch allocation. A new blank rechecks the size at the gate.
+ const attached=renderer.backend;
+ if(attached.blankTarget&&(!options.blank||!attached.windowedComposite||attached.liveTarget)){
+  attached.release(attached.blankTarget);attached.blankTarget=null;
+ }
  session=new RealtimeSession(renderer,m.canonicalUrl,startedWorker);const receive=session.worker.onmessage;session.worker.onmessage=event=>{if(recordGate&&event.data.type==='record')heldRecords.push(event);else receive(event);};
  if(!m.reuse){
  const b=renderer.backend,render=b.render.bind(b),poll=b.poll?.bind(b);if(poll)b.poll=()=>{poll();return false;};
@@ -999,7 +1006,7 @@ function historyComposite(steps,keys){
 // taken ownership away. Reject before modifying either side on a miss.
 async function restoreSheet({patch,geometry,entries,keepIndex,cache}){
  const r=renderer,b=r.backend,s=session,old=flatEdge;
- if(!keepIndex||entries.length||cache||s.active||s.records.length||s.redoRecords.length||
+ if(!keepIndex||entries.length||cache||s.active||s.records.length!==records.size||s.redoRecords.length||
     s.pendingInputs.size||r.guardPreparing||r.document.jobs.length||r.inflight||r.previewStates.size||
     !coherent()||!coherentForPatch()||!unified||directGroups||!b.tiledPresentation||
     b.pendingHistory?.length||b.previewGpuPending||b.paintTiles?.size||b.previews.size||
@@ -1074,10 +1081,11 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    if(edge)edge.pixels=null;
    const reusable=new Set();
    const style=b.surfaceStyles?.get(patch.surfaceId);
-   const canStamp=b.gl&&!b.paintTiles?.size&&coherentForPatch()&&!b.dirtyConfirmed.size&&!b.previews.size&&!r.previewStates.size&&
+   const canRetain=b.gl&&!b.paintTiles?.size&&coherentForPatch()&&!b.dirtyConfirmed.size&&!b.previews.size&&!r.previewStates.size&&
      style?.visible&&style.opacity===1&&
      !style.clipKey&&!style.mask&&!style.blend&&!b.hasIsolation&&
-     !pendingTiles.size&&!publishing&&lastSent===acknowledged&&unobscured(b,patch.surfaceId,keys);
+     !pendingTiles.size&&!publishing&&lastSent===acknowledged;
+   const canStamp=canRetain&&unobscured(b,patch.surfaceId,keys);
    if(canStamp&&keys.size>128&&unified&&!directGroups&&!edge&&!patch.resident&&patch.from&&patch.to&&
       !cache&&!r.guardPreparing&&!r.document.jobs.length&&!r.inflight&&entries.every(e=>e.cached)){
     b.bulkTiles=true;
@@ -1101,10 +1109,16 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    // from the inventory as well as the composite.
    const removed=cover?null:new Set(patch.tiles.filter(t=>!t.resident&&(t.solid===undefined?!occupiedTile(t.pixels):!t.solid)).map(t=>t.key));
    if(b.rasterReserve){
-    if(!cover&&!overlay&&!cache&&!entries.length&&!edge&&canStamp&&unified&&!directGroups&&
+    if(!cover&&!overlay&&!cache&&entries.every(e=>e.cached)&&!edge&&canRetain&&unified&&!directGroups&&
        !r.guardPreparing&&!r.document.jobs.length&&!r.inflight)
      edge=retainDenseRaster(b,patch,keys,removed);
-    if(edge?.sheet)metrics.denseSources=(metrics.denseSources??0)+1;
+    if(edge?.sheet){
+     // Mixed groups contain both raw tiles and actual GL composites.
+     // Authorize the pair only after drain + exact-key checks below.
+     flatEdge={dense:true,from:patch.from,to:patch.to,surface:patch.surfaceId,
+       styles:b.surfaceStyles,stack:b.surfaceStack,keys};
+     metrics.denseSources=(metrics.denseSources??0)+1;
+    }
     dropRasterReserve(b);
    }
    // Only overwriting existing pixels requires a second texture.
@@ -1172,10 +1186,6 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
     upload=b.opaqueUploads(patch,mixed,removed);
     if(upload){
      upload.styles=b.surfaceStyles;upload.stack=b.surfaceStack;
-     if(edge?.sheet&&upload.offsets.size===keys.size){
-      flatEdge={dense:true,from:patch.from,to:patch.to,surface:patch.surfaceId,
-       styles:b.surfaceStyles,stack:b.surfaceStack,keys};
-     }
     }
    }
    b.bulkTiles=null;
@@ -1270,6 +1280,11 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
   // A resolved revision already has both its source and liveTarget.
   // Keep WebGL ordering without submitting an empty renderer frame and
   // waiting for its fence. Pixel reads and bitmap capture remain ordered.
+  if(upload&&b.dirtyConfirmed.size&&b.gl&&edge?.sheet&&edge.active===b.liveTarget&&
+     edge.styles===b.surfaceStyles&&edge.stack===b.surfaceStack&&
+     !r.document.jobs.length&&!r.inflight&&!r.guardPreparing&&!r.previewStates.size&&
+     coherentForPatch()&&b.composeRasterRemainder(edge.keys))
+   metrics.directCompositions=(metrics.directCompositions??0)+1;
   if((resumed||patch)&&b.gl&&!b.dirtyConfirmed.size&&!r.document.jobs.length&&!r.inflight&&
      !r.guardPreparing&&!r.previewStates.size&&!b.previews.size&&coherentForPatch()){
    if(resumed)r.needsFrame=false;
@@ -1311,7 +1326,7 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
  }
  finally{
   if(oldSwatches)for(const image of oldSwatches)b.release(image);
-  b.bulkTiles=null;b.patchSolids=null;b.setPresentationHeld(false);
+  b.clearedRasterTarget=null;b.bulkTiles=null;b.patchSolids=null;b.setPresentationHeld(false);
  }
  // An upload can only serve this publication. A later retry always uses
  // the authoritative GPU composite, including any intervening changes.
@@ -1626,7 +1641,15 @@ async function command(method,a,request){const r=renderer,s=session;
  case 'hide':visibilityEpoch=a.epoch;r.hideStrokePreview(a.id);sink.resend();requestInk();requestPublish();return;
  case 'show':visibilityEpoch=a.epoch;r.restoreStrokePreview(a.id);sink.resend();requestInk();requestPublish();return;
  case 'prepareRaster':{
-  if(unified&&!directGroups&&!edge&&!flatEdge&&!s.active&&!s.records.length&&!s.pendingInputs.size&&
+  // A second released pose can arrive before the idle timer. Reclaim
+  // only a fully acknowledged inverse, never the current document.
+  if(edge?.sheet&&flatEdge?.dense&&flatEdge.displaySequence===acknowledged&&
+     lastSent===acknowledged&&!publishing&&!pendingTiles.size&&!s.active&&coherent()&&coherentForPatch()){
+   clearTimeout(sheetTimer);
+   dropEdge(r.backend);
+   postToHost({type:'retirePaper',version:lastSent});
+  }
+  if(unified&&!directGroups&&!edge&&!flatEdge&&!s.active&&!s.pendingInputs.size&&
      !r.guardPreparing&&!r.document.jobs.length&&!r.previewStates.size&&coherent()&&coherentForPatch()&&
      !publishing&&!pendingTiles.size&&acknowledged===lastSent&&reserveRaster(r.backend,a))
    metrics.sheetReserves=(metrics.sheetReserves??0)+1;
@@ -1655,5 +1678,20 @@ self.onmessage=({data:m})=>{
   return;
  }
  if(m.method==='prime'&&!workNumber){prime??=primeDevice(m.backend).catch(()=>null);return;}
+ if(m.method==='primeBlank'){
+  const {width,height}=m;
+  if(!workNumber&&prime&&[width,height].every(v=>Number.isSafeInteger(v)&&v>0&&v<=8192)){
+   // Make the reservation before the editor's first frame can queue
+   // additional GPU work. Ignore raced hints after a host takes ownership.
+   const hint=++blankHint;
+   void prime.then(b=>{
+    if(hint!==blankHint||workNumber||!b?.gl||b.lost||b.error||b.gl.isContextLost())return;
+    if(width===b.width&&height===b.height)return;
+    reserveBlankWindow(b,width,height);
+    b.gl.flush();
+   }).catch(()=>{}); // Opportunistic only. readyForInk still checks the device.
+  }
+  return;
+ }
  if(invalidatesThumbnail.has(m.method))thumbnailGeneration++;
  const generation=m.method==='init'?m.args.workNumber:workNumber;running++;if(m.method!=='init')scheduleFrame();Promise.resolve().then(()=>m.method==='init'?init(m.args):command(m.method,m.args,m.request)).then(result=>{scheduleFrame();if(m.request&&m.method==='commit'&&m.args.wait)return commitReply(m.request,result,generation);if(m.request){const transfer=m.method==='captureStack'&&result?[result.bitmap]:result instanceof Uint8Array||result instanceof Uint8ClampedArray?[result.buffer]:m.method==='readTiles'?result.map(t=>t.pixels.buffer):m.method==='restore'&&result?.storage?[result.storage]:[];postToHost({type:'reply',request:m.request,result,state:m.method==='restore'&&!result?.resend?undefined:stats(m.method==='drain',m.method==='navigate'?m.args:null)},transfer,generation);}}).catch(error=>m.request?postToHost({type:'reply',request:m.request,error:String(error),state:stats()},[],generation):fail(error)).finally(()=>{running--;});};

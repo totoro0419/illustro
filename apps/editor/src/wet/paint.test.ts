@@ -101,3 +101,44 @@ it('retains mixed colors, brush load and wet edges across chunks for all presets
  }
  expect(results.size).toBe(wetPresets.length);
 });
+
+import {WetPath} from './dynamics';
+import {WetRaster} from './raster';
+import {prepareBroad} from './broad';
+
+it('matches a single masked page across excluded, full and feathered blocks without changing the donor',async()=>{
+  await prepareBroad();
+  const span=128,width=span*3,height=97,bounds={x:0,y:0,width,height};
+  const pixels=Uint8ClampedArray.from({length:4*width*height},(_,i)=>(31*i+(i>>8))&255);
+  const selection=Uint8Array.from({length:width*height},(_,i)=>{
+    const x=i%width;
+    return x<span?0:x<2*span?255:255-(x-2*span)*2;
+  });
+  const points=[{x:6,y:72,pressure:.93},{x:192,y:45,pressure:1},{x:341,y:30,pressure:.85}];
+  for(const preset of [0,12,13]){
+    const settings={...wetPresets[preset]!.settings,size:148,color:[186,78,23]};
+    const expected=paintWet({destination:{area:bounds,pixels},selection,settings,points,
+      alphaLocked:false,reference:null,offset:{x:0,y:0}});
+    const raster=new WetRaster(settings,false,bounds,span);
+    const pages=Array.from({length:3},(_,key)=>{
+      const area={x:key*span,y:0,width:span,height};
+      const data=new Uint8ClampedArray(span*height*4),mask=new Uint8Array(span*height);
+      for(let y=0;y<height;y++){
+        const at=y*width+area.x;
+        data.set(pixels.subarray(at*4,(at+span)*4),y*span*4);
+        mask.set(selection.subarray(at,at+span),y*span);
+      }
+      raster.add({key,input:{destination:{area,pixels:data},reference:null,selection:mask}});
+      return data;
+    });
+    for(const {dabs} of new WetPath(settings).batches(points,true))for(const dab of dabs)raster.stamp(dab);
+    const final=raster.finish();
+    expect(final.length).toBe(2);
+    const actual=pixels.slice();
+    for(const patch of final){
+      expect(patch.pixels.buffer).not.toBe(pages[patch.area.x/span]!.buffer);
+      for(let y=0;y<height;y++)actual.set(patch.pixels.subarray(y*span*4,(y+1)*span*4),(y*width+patch.area.x)*4);
+    }
+    expect(actual.findIndex((v,i)=>v!==expected.pixels[i])).toBe(-1);
+  }
+});

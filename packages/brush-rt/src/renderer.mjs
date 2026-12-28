@@ -1020,6 +1020,21 @@ class WebGlBackend {
   const {t,f}=entry.image;
   return {t,f,w:TILE,h:TILE,depth:null,swatch:entry,released:false};
  }
+ // A held, fully uploaded raster has no brush jobs to complete. Submit
+ // the same sparse compositor directly. Atlas extraction on this same
+ // ordered GL stream consumes the result, without a separate frame fence.
+ composeRasterRemainder(keys){
+  if(!this.tiledPresentation||!this.sparsePreview||!this.presentationHeld||
+    this.fence||this.pendingHistory?.length||this.previews.size||this.hasIsolation||
+    this.paintTiles?.size||this.overlayHoldIds.size||this.previewGpuPending||
+    !this.dirtyConfirmed.size||this.liveTarget?.crop)return false;
+  for(const key of this.dirtyConfirmed)if(!keys.has(key))return false;
+  const dirty=new Set(this.dirtyConfirmed);
+  this.dirtyConfirmed.clear();this.coverCheck=null;
+  const diag={compositedTiles:0,compositedLayerPasses:0};
+  renderSparseGl(this,[],dirty,diag);
+  return !this.dirtyConfirmed.size;
+ }
  // Opaque, unobscured cells can blit straight to the GL composite.
  // A sole normal layer over transparency can also reuse the straight
  // RGBA input on the display side: putImageData supplies premultiplication.
@@ -2116,7 +2131,12 @@ function renderSparseGl(b,states,dirty,diag){
  // straight-alpha scratch image is redundant for up to eight overlays.
  bindScene();g.enable(g.SCISSOR_TEST);g.clearColor(0,0,0,0);
  const solids=b.patchSolids;
+ // The spare projection is already transparent outside the direct
+ // uploads. Only the first composition on that target may use this.
+ const cleared=b.presentationHeld&&b.clearedRasterTarget===b.liveTarget&&!states.length;
+ b.clearedRasterTarget=null;
  for(const key of dirty){
+  if(cleared&&!solids?.has(key)){diag.compositedTiles++;continue;}
   const [x,y,w,h]=tileViewport(key,b.width,b.height,b.width,b.height);if(!w||!h)continue;
   const rgba=solids?.get(key);
   if(rgba)g.clearColor(rgba[0]/255,rgba[1]/255,rgba[2]/255,1);

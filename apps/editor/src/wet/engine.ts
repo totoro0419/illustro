@@ -52,6 +52,6 @@ export class WetEngine {
     for(const block of request.incoming)raster.add(block);
     let seed=request.setup?.carried;
     for(const dab of request.dabs){raster.stamp(dab,seed);seed=undefined;}
-    return {kind:'stroke',id,patches:raster.patches(),evicted};
+    return {kind:'stroke',id,patches:request.last?raster.finish():raster.patches(),evicted};
   }
 }

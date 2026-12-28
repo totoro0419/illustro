@@ -140,3 +140,32 @@ it('transfers only line bounds across layers and clears removed ink before repla
  const changed=joinSource(patch,width,height,joined);
  expect(changed.every((v,i)=>v===second[i])).toBe(true);
 });
+
+it('keeps a merged line capture local and expands to the same pixels across layers, crops and Undo',async()=>{
+ const width=1601,height=1409,doc=new CoreDocument({width,height}),id=doc.defaultRasterLayerId;
+ const add=doc.begin('layers'),top=add.addRasterLayerAbove(id);add.commit();
+ const seed=doc.begin('small marks');
+ seed.setPixel(id,504,512,[18,73,105,121]);
+ seed.setPixel(top,526,560,[18,73,105,1]);
+ seed.commit();
+ const capture=async()=>{
+  const read=fillRasterReader(doc,[id,top],top,false,async()=>null,async()=>null);
+  return boundaries(doc,[id,top],top,await read(top),read,false,true);
+ };
+ const first=await capture();
+ if(!(first instanceof BoundaryWindow))throw Error('Expected a local merged reference');
+ expect([first.x,first.y,first.w,first.h]).toEqual([256,512,512,256]);
+ const output=boundaryPixels(first);
+ expect(output[4*(512*width+504)+3]).toBe(255);
+ expect(output[4*(560*width+526)+3]).toBe(255);
+ expect(output.every((v,i)=>!v||i===4*(512*width+504)+3||i===4*(560*width+526)+3)).toBe(true);
+ const edge=doc.begin('extend to a distant corner');
+ edge.setPixel(top,width-1,height-1,[71,21,42,127]);edge.commit();
+ const next=await capture();
+ expect(next).toBeInstanceOf(Uint8Array);
+ expect(boundaryPixels(next).at(-1)).toBe(255);
+ doc.undo();
+ const restored=await capture();
+ expect(restored).toBeInstanceOf(BoundaryWindow);
+ expect(boundaryPixels(restored).every((v,i)=>v===output[i])).toBe(true);
+});
