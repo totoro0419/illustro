@@ -2,6 +2,11 @@ import {englishToolLabels} from './englishToolLabels';
 const key='illustro.ui-language.v1';
 const english:Readonly<Record<string,string>>={
   ...englishToolLabels,
+  '色コードは0〜9とA〜Fの6桁で入力してください。':'Enter six digits using 0–9 and A–F.',
+  'アクセントカラー':'Accent color','アンバー':'Amber','ブルー':'Blue','グリーン':'Green','バイオレット':'Violet',
+  'ローズ':'Rose','モノクロ':'Monochrome','オーロラ':'Aurora','カスタム':'Custom','明るさ':'Brightness',
+  '標準に戻す':'Restore default','アクセントの色コード':'Accent color code',
+  'この端末にアクセントカラーを保存できませんでした。':'Could not save the accent color on this device.',
   '新規':'New','作品保存':'Save','画像サイズ':'Image size','絵の大きさを保つ':'Keep artwork size',
   '絵ごと拡大・縮小':'Scale artwork','サイズ変更・切り抜き':'Resize and crop','道具一覧':'Tools',
   '広い画面のボタン':'Wide screen buttons','キー':'Keys','100%表示':'100%','操作':'Actions',

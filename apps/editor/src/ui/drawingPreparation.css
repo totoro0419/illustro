@@ -11,9 +11,12 @@
  mask:radial-gradient(closest-side,transparent 76%,black 82%);
  animation:ink-preparation .9s linear infinite
 }
+html[data-ui-accent]:not([data-ui-accent=aurora]) #drawingPreparation i{
+ background:conic-gradient(from 18deg,transparent,var(--a-accent) 55%)
+}
 @keyframes ink-preparation{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){#drawingPreparation i{animation:none}}
-@media(forced-colors:active){#drawingPreparation i{background:CanvasText}}
+@media(forced-colors:active){#drawingPreparation i{background:CanvasText!important}}
 #openingHome:not([hidden]){
  position:fixed;z-index:82;display:grid;place-items:center;width:44px;height:44px;
  background:var(--a-toolbar);color:var(--a-text);border:0

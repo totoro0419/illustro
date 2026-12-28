@@ -1,3 +1,4 @@
+import {accentSettings} from './accent';
 import {showTipEntry,animatedTips,tipIndexFor,nextHomeTip} from './homeTips';
 import {tipPlayer} from './tips/player';
 import {COMPACT_EDITOR_QUERY} from './adaptive';
@@ -115,6 +116,8 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   document.body.append(dialog);
   const el=<T extends HTMLElement=HTMLElement>(id:string)=>
     (dialog.querySelector<T>('#'+id)??root.querySelector<T>('#'+id))!;
+  const accent=accentSettings();
+  el('ihDisplaySlot').prepend(accent);
   let screen:Screen='home',featureIndex=0,recovery:readonly RecoverySummary[]=[],works:readonly WorkEntry[]=[],lastWorkId:string|null=null,workUrls=new Map<string,{revision:string|null;url:string}>();
   const searchText=new WeakMap<WorkEntry,string>();
   let workIndex=new Map<string,WorkEntry>();
@@ -216,6 +219,10 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         const host=inEditor?workspace:el(id);
         if(panel&&panel.parentElement!==host)host.append(panel);
       };
+      if(inEditor&&accent.parentElement!==workspace){
+        const index=workspace.querySelector('.settingsIndex');
+        if(index)index.after(accent);else workspace.prepend(accent);
+      }else if(!inEditor&&accent.parentElement!==el('ihDisplaySlot'))el('ihDisplaySlot').prepend(accent);
       mount(corners,'ihCornerSettings');
       mount(keys,'ihShortcutSettings');
       mount(document.getElementById('ihColorSettings'),'ihDisplaySlot');

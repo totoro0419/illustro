@@ -124,9 +124,10 @@ body #layerPage .workspace-options [role=option] canvas,body .workspace-options 
 body input[type=range]{appearance:none;background:transparent;min-height:26px;cursor:pointer}
 body input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--a-border-strong)}
 body input[type=range]{--knob-face:var(--a-surface);--knob-edge:var(--a-focus)}
+:where(html[data-ui-accent]:not([data-ui-accent=aurora])) :is(.workspace-range,.tip-controls,#rangeAdjustment) input[type=range]:not(.paint-color-values *){--knob-edge:var(--a-accent)}
 body input[type=range]::-webkit-slider-thumb{margin-top:-6px;appearance:none;position:relative;z-index:1;box-sizing:border-box;width:16px;height:16px;border:3px solid var(--knob-edge);border-radius:50%;background:var(--knob-face);box-shadow:0 0 0 1px var(--knob-face)}
 body input[type=range]::-moz-range-thumb{appearance:none;position:relative;z-index:1;box-sizing:border-box;width:16px;height:16px;border:3px solid var(--knob-edge);border-radius:50%;background:var(--knob-face);box-shadow:0 0 0 1px var(--knob-face)}
-body input[type=range]::-moz-range-track{border-radius:2px;background:var(--a-border-strong);height:4px}
+body input[type=range]::-moz-range-track{border-radius:2px;background:var(--a-track);height:4px}
 body :is(input[type=checkbox],input[type=radio]){appearance:none;display:inline-grid;place-content:center;width:17px;height:17px;flex:none;vertical-align:middle;border:1px solid var(--a-subtle);border-radius:3px;padding:0;background:var(--a-surface)}
 body input[type=radio]{border-radius:50%}
 body :is(input[type=checkbox],input[type=radio]):checked{background:var(--a-focus);border-color:transparent}

@@ -9,7 +9,7 @@ body.studio #app {
  --ink-active:var(--a-focus);
  --ink-signal:var(--a-accent);
  --ink-selected:var(--a-selected-ink);
- --ink-track:var(--a-border-strong);
+ --ink-track:var(--a-track);
  --ink-checker:repeating-conic-gradient(var(--a-border-strong) 0 25%,var(--a-rail) 0 50%) 0/8px 8px;
 }
 body.studio #app>:is(.drawing-controls,.fixed-workspace-actions,#handBar){

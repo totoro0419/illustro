@@ -118,7 +118,7 @@ body.studio #app #rightDock .workspace-tabs button:not(#close):is([aria-pressed=
 body.studio #app #workspacePanelTitle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
 body.studio #app #workspacePanelTitle button{display:flex;gap:7px;align-items:center;justify-content:flex-start;min-width:0;font-size:12px;padding:5px;min-height:46px;background:none;border:0;box-shadow:none}
 #workspacePanelTitle .current-color{display:block;width:20px;height:20px}
-body.studio #app #workspacePanelTitle button[aria-current=true]{color:var(--a-focus);box-shadow:inset 0 -2px var(--a-focus)}
+body.studio #app #workspacePanelTitle button[aria-current=true]{color:var(--a-focus);box-shadow:inset 0 -2px var(--a-accent)}
 body.studio #app #boxStack{overflow-anchor:none;scrollbar-width:thin}
 body.studio #app #boxStack>.workspace-box{border:0;min-width:0}
 body.studio #app #boxStack .box-heading{display:flex;align-items:center;gap:5px;min-height:34px;padding:0 5px;border:0;background:transparent}
@@ -242,7 +242,7 @@ body.studio #app #layerPage .layer-toolbar{display:flex;gap:0}
 body.studio #app #layerPage .layer-page-head h2{font-size:13px;white-space:nowrap}
 body.studio #app #layerPage #layerClipping{font-size:0;padding:0;min-width:44px;min-height:40px;border:0;box-shadow:none;background:none}
 body.studio #app #layerPage #layerClipping svg{width:22px;height:22px}
-body.studio #app #layerPage #layerClipping[aria-pressed=true]{color:var(--a-focus);box-shadow:inset 0 -2px var(--a-focus)}
+body.studio #app #layerPage #layerClipping[aria-pressed=true]{color:var(--a-focus);box-shadow:inset 0 -2px var(--a-accent)}
 @media(max-width:679px),(max-height:500px){
  body.studio #app #rightDock .workspace-detail-close{display:none}
 }

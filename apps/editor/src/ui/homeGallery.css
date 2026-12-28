@@ -43,7 +43,7 @@
 #ihWorkGrid.picking .ih-work-pick{display:grid}
 #ihWorkGrid.picking .ih-work-menu-toggle{display:none}
 #ihWorkGrid.picking .ih-work-info{padding-right:0}
-#ihWorkGrid .ih-work-card:has(:checked) .ih-work-preview{box-shadow:inset 0 0 0 3px var(--a-focus);background:var(--a-accent-soft)}
+#ihWorkGrid .ih-work-card:has(:checked) .ih-work-preview{box-shadow:inset 0 0 0 3px var(--a-accent);background:var(--a-accent-soft)}
 #ihWorkBatch{position:sticky;top:6px;display:flex;align-items:center;gap:4px;padding:6px;background:var(--a-surface);z-index:5;
  border-radius:var(--ih-radius);box-shadow:var(--a-elevation);overflow:auto;white-space:nowrap;font-size:13px}
 #ihWorkBatch strong{padding:0 8px;color:var(--a-focus)}

@@ -31,7 +31,7 @@ body.studio #app>#rangeAdjustment:popover-open{display:grid;gap:5px;padding:8px}
 body.studio #app>#rangeAdjustment>div:not(.adjustWidth,.studio-number-pad){display:flex;align-items:center}
 body.studio #app>#rangeAdjustment>div:not(.studio-number-pad)>button{flex:1;white-space:nowrap;min-height:42px}
 body.studio #app>#rangeAdjustment .adjustWidth{gap:2px 6px;padding:0 6px}
-body.studio #app>#rangeAdjustment input[type=range]{flex:1;min-width:0;height:40px;accent-color:var(--a-focus)}
+body.studio #app>#rangeAdjustment input[type=range]{flex:1;min-width:0;height:40px;accent-color:var(--a-accent)}
 body.studio #app>#rangeAdjustment input[type=number]{width:56px;min-height:38px;text-align:center;background:none;color:inherit;border:1px solid var(--a-border)}
 body.studio #app>#rangeAdjustment>output{font-size:12px;text-align:center}
 body.studio #app>#rangeAdjustment>output:empty{display:none}

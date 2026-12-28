@@ -181,7 +181,7 @@ body.illustro-focus-mode .topbar #saveState{display:inline;max-width:65vw;overfl
    min-inline-size:42px;padding-inline:5px;
  }
  #c04ContextBar.phone-tool-context .phone-tool-confirmation button:first-child:not(:disabled){
-   color:var(--a-accent,#245e8d);border-color:currentColor;font-weight:700;
+   color:var(--a-focus);border-color:var(--a-accent);font-weight:700;
  }
 }
 
