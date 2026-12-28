@@ -1,4 +1,6 @@
 // Optional paired measurement. No app data is injected, no thresholds or synthetic delays in timings.
+// PAINT_STACK=1 adds a stroke to every layer before switching to fill.
+// Use REPEAT_FILL=1 CHECK_PIXELS=1 to validate recolour and both history directions.
 import {measureHistoryClicks} from './measure-history.mjs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -46,7 +48,18 @@ try{
  const line=async()=>{await p.mouse.move(x-48,y);await p.mouse.down();await p.mouse.move(x+48,y,{steps:6});await p.mouse.up();};
  const ink=await edit(line,'pointerup');
  await click('studioLayerTarget');
- for(let k=1;k<layers;k++)await edit(()=>click('addLayerPage'));
+ const paintStack=process.env.PAINT_STACK==='1';
+ for(let k=1;k<layers;k++){
+   await edit(()=>click('addLayerPage'));
+   if(!paintStack||k===layers-1)continue;
+   await click('paint');
+   const xx=x+Math.floor(k/5)*12-24,yy=y+k*3-30;
+   await edit(async()=>{
+     await p.mouse.move(xx-13,yy);await p.mouse.down();
+     await p.mouse.move(xx+13,yy,{steps:2});await p.mouse.up();
+   },'pointerup');
+   await click('studioLayerTarget');
+ }
  const stats=await p.evaluate(async()=>{
    const list=document.getElementById('layerPageList'),start=[...list.querySelectorAll('.layer-row')];
    let created=0;
@@ -120,7 +133,11 @@ try{
    }
    return {undo,redo};
  };
- const brush=await batch(timed?12:3);
+ if(paintStack)assert.equal(await p.evaluate(()=>{
+   const root=window.__illustroPerformance.probe().controller.document.root;
+   return root.rootLayerIds.filter(id=>root.getLayer(id).surface.tiles.size>0).length;
+ }),layers,'expected a painted mark on every layer');
+ const brush=await batch(timed?12:paintStack?1:3);
  if(timed)console.log(JSON.stringify(await p.evaluate(()=>({
    reactions:window.reactions,metrics:window.__illustroPerformance.probe().renderer.performanceSummary().publication,
  }))));
