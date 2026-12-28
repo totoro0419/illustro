@@ -199,7 +199,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const toolbar=page.querySelector<HTMLElement>('.layer-toolbar')!;
   const trash=toolbar.querySelector('[data-layer-command="deleteLayer"]')!;
   trash.before(byId('layerClipping'));
-  layerTrigger.innerHTML=icon('expand');layerTrigger.title=layerTrigger.ariaLabel='レイヤー詳細';
+  layerTrigger.innerHTML='<span>操作</span>'+icon('expand');layerTrigger.title=layerTrigger.ariaLabel='レイヤー詳細';
   const oldFilters=layerMenu.querySelector<HTMLDetailsElement>('.layer-filters')!;
   const filters=document.createElement('div');filters.append(...oldFilters.querySelectorAll('label'));oldFilters.remove();
   const search=document.createElement('button');search.type='button';search.innerHTML=icon('search');

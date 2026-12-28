@@ -113,6 +113,7 @@ export function installWetTools(host:HTMLElement,api:{
     sourceLayer.parentElement!.hidden=reference.value!=='layer'||!allowsLayer;
     const ref=reference.value==='merged'?'表示中の全レイヤー':reference.value==='layer'?sourceLayer.selectedOptions[0]?.textContent??'なし':anchor?.layerName??context?.layerName??'なし';
     const paintMode=selected(),repair=needsSource(paintMode);
+    panel.toggleAttribute('data-repair',repair);
     advanced.hidden=repair;trial.root.hidden=repair;
     if(repair&&edge.parentElement!.parentElement!==options)options.append(edge.parentElement!);
     else if(!repair&&edge.parentElement!.parentElement!==fine)fine.prepend(edge.parentElement!);
@@ -152,7 +153,7 @@ export function installWetTools(host:HTMLElement,api:{
     }
     if(repair&&reference.value==='layer'&&!sourceLayer.value){status.textContent='採取するレイヤーを選んでください。';return;}
     if(repair&&!anchor&&!pick&&!transfer()){
-      status.textContent='「元を指定」を押して、キャンバス上で採取元を選んでください。';
+      status.textContent='「修復元を指定」を押して、キャンバス上で採取元を選んでください。';
       return;
     }
     const current=()=>revision===token&&api.current()?.drawing===context.drawing;
@@ -233,7 +234,7 @@ export function installWetTools(host:HTMLElement,api:{
   }
   const trial=wetTrial(settings,api.trialInput);
   for(const field of fields)field.addEventListener('input',trial.update);
-  const sourceButton=button('元を指定',()=>api.activate(()=>arm(true)),status);
+  const sourceButton=button('修復元を指定',()=>api.activate(()=>arm(true)),status);
   const start=button('キャンバスで使う',()=>api.activate(()=>arm()),status);
   const stop=button('筆を終了',()=>{leave();api.left();},status);
   const actions=document.createElement('div');actions.className='box-actions';actions.append(sourceButton,start,toolConfirmation(stop,'cancel'));

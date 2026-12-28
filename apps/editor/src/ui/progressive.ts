@@ -15,24 +15,43 @@ export function installSecondaryPages(){
  const all=(selector:string)=>Array.from(document.querySelectorAll<HTMLElement>(selector));
  const doc=find('#documentBoxBody')!;
  const file=doc.querySelector<HTMLElement>('.box-actions:has([data-action=save])')!;
- for(const [action,target] of [['new','ihStart'],['open','ihNavWorks']] as const){
+ for(const [action,label,target] of [
+   ['new','新規','ihStart'],['open','マイ作品','ihNavWorks'],
+   ['save','作品保存',null],['exportImage','書き出し',null]
+ ] as const){
    const b=file.querySelector<HTMLButtonElement>('[data-action='+action+']')!;
-   delete b.dataset.action;b.onclick=()=>document.getElementById(target)?.click();
- }
- for(const b of file.querySelectorAll('button')){
-   if(!b.querySelector('svg'))continue;
-   b.title=b.ariaLabel=b.textContent!.trim();
-   for(const node of [...b.childNodes])if(node.nodeType===Node.TEXT_NODE)node.remove();
+   if(target){
+     delete b.dataset.action;
+     b.onclick=()=>document.getElementById(target)?.click();
+   }
+   b.title=b.ariaLabel=action==='open'?'マイ作品':b.textContent!.trim();
+   const caption=document.createElement('span');caption.textContent=label;
+   b.replaceChildren(b.querySelector('svg')!,caption);
  }
  file.classList.add('fileShortcuts');doc.prepend(file);
- disclosure('作品情報・サイズ',[find('#documentBoxBody>.box-actions:not(.fileShortcuts)')]);
- const extras=all('#documentBoxBody>details:not(.fine-controls)');
- const expand=document.createElement('button');expand.type='button';expand.className='docTools';
- expand.textContent='その他の道具';expand.ariaExpanded='false';
- expand.onclick=()=>{expand.ariaExpanded=String(expand.ariaExpanded!=='true');};
- extras[0]?.before(expand);
+ const actions=find('#documentBoxBody>.box-actions:not(.fileShortcuts)')!;
+ actions.classList.add('documentCommands');
+ const size=document.createElement('div');size.id='artworkDimensions';
+ actions.before(size);
+ for(const [id,label,hint] of [
+   ['canvasResizeStart','キャンバスサイズ','絵の大きさを保つ'],
+   ['imageResizeStart','画像サイズ','絵ごと拡大・縮小']
+ ] as const){
+   const b=find('#'+id)!;
+   b.classList.add('resizeCommand');
+   b.title=b.textContent!.trim();
+   const note=document.createElement('small');note.textContent=hint;
+   const name=document.createElement('span');name.textContent=label;
+   b.replaceChildren(name,note);
+ }
+ const tools=document.createElement('h3');
+ tools.className='docTools';tools.textContent='道具一覧';
+ actions.after(tools);
  const nav=find('#navigatorBoxBody')!;
- disclosure('グリッド・繰り返し',Array.from(nav.children).filter(node=>!node.matches('.box-actions,output,#selectionStatus')));
+ // Use the actual controls in the navigator instead of additional proxy buttons.
+ nav.querySelectorAll('[data-action=view100],[data-action=actualPixels]').forEach(b=>b.remove());
+ const grid=disclosure('グリッド・繰り返し',Array.from(nav.children).filter(node=>!node.matches('.box-actions,output,#selectionStatus')));
+ if(grid)grid.open=true;
  disclosure('記録・編集',all('.c04-simple-macros > :is(input[type=text],input:not([type]),.c04-macro-steps,.c04-macro-add)'));
  disclosure('作業画面の幅',all('#workspaceBoxBody > :is(.width-control,.box-actions,#hideWorkspace)'));
  const inspector=find('#inspectorBoxBody .unavailable');

@@ -18,6 +18,9 @@ export function installToolConfirmation(context:HTMLElement,app:HTMLElement,acti
   context.append(footer);
   function canUse(button:HTMLButtonElement,panel:Element){
     if(button.disabled)return false;
+    // The transform toolbar already owns Finish. Keep true discard actions.
+    if(panel.getAttribute('data-tool-panel')==='transform'&&button.dataset.toolConfirm==='cancel'&&
+      button.dataset.finishOnly==='true')return false;
     for(let element:Element|null=button;element&&element!==panel;element=element.parentElement)
       if(element.hasAttribute('hidden')||element instanceof HTMLDetailsElement&&!element.open)return false;
     return true;
@@ -35,6 +38,7 @@ export function installToolConfirmation(context:HTMLElement,app:HTMLElement,acti
       if(entry.target){
         const name=entry.target.ariaLabel||entry.target.textContent||'';
         if(entry.button.textContent!==name)entry.button.textContent=name;
+        entry.button.title=entry.button.ariaLabel=name;
       }
       hasAction||=!!entry.target;
     }
@@ -53,7 +57,7 @@ export function installToolConfirmation(context:HTMLElement,app:HTMLElement,acti
       (target instanceof HTMLDetailsElement||target.hasAttribute('data-tool-confirm')||target===app||target===context)))
       schedule();
   });
-  observer.observe(app,{attributes:true,subtree:true,attributeFilter:['open','disabled','hidden','data-active-tool-panel','class','inert']});
+  observer.observe(app,{attributes:true,subtree:true,attributeFilter:['open','disabled','hidden','data-finish-only','data-active-tool-panel','class','inert']});
   app.addEventListener('focusin',schedule);
   return schedule;
 }

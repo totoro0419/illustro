@@ -13,6 +13,7 @@ import './interaction.css';
 import './studio.css';
 import './instruments.css';
 import './contextTools.css';
+import './discoverability.css';
 import {installCornerActions} from './cornerActions';
 
 const el=(id:string)=>document.getElementById(id)!;
@@ -26,7 +27,7 @@ export function installActionBar(shell:ShellControl,api:{
  run:(id:string)=>void;
  layerInks:()=>readonly RGB[];
  brushes:QuickBrush;colors:ForegroundColor;hsvPicker:Picker;
- read:()=>{ready:boolean;name:string;target:string;parent:string;tool:string;brush:string;stroke:boolean;selected:boolean;fill:string|null;pending:boolean;areaReady?:boolean;redoArea?:boolean;straight?:boolean};
+ read:()=>{ready:boolean;width:number;height:number;name:string;target:string;parent:string;tool:string;brush:string;stroke:boolean;selected:boolean;fill:string|null;pending:boolean;areaReady?:boolean;redoArea?:boolean;straight?:boolean};
 }){
  document.body.classList.add('studio');
  const canvas=el('canvasArea');
@@ -58,7 +59,11 @@ export function installActionBar(shell:ShellControl,api:{
    el('fileActions').hidePopover();
    api.run(id);
  });
- el('fileDocumentInfo').after(fileCommand('作業時間','history','workTime'));
+ const resize=button('サイズ変更・切り抜き','transform',()=>{
+   el('fileActions').hidePopover();shell.openBox('documentBox');
+   el('boxStack').scrollTop=0;
+ });
+ el('fileDocumentInfo').after(resize,fileCommand('作業時間','history','workTime'));
  const batch=button('複数の作品','export',()=>{(el('exportDialog') as HTMLDialogElement).close();api.run('batch');});
  batch.id='exportBatch';el('exchangeExport').after(batch);
  const workFile=button('作品ファイルを保存','save',()=>{el('fileActions').hidePopover();el('save').click();});
@@ -76,17 +81,23 @@ export function installActionBar(shell:ShellControl,api:{
  el('navigatorBoxBody').querySelector('.box-actions')?.append(toggleScreen);
  const settings=button('設定','settings',()=>{
    shell.openBox('workspaceBox');
-   settingsIndex.scrollIntoView({block:'start'});
+   el('boxStack').scrollTop=0;
  });settings.id='studioSettings';
  const settingsIndex=document.createElement('nav');settingsIndex.className='settingsIndex';
  el('workspaceBoxBody').prepend(settingsIndex);
- for(const [name,selector] of [['指・ペン','#studioInput'],['利き手と配置','.c04-workspace-settings'],['よく使う操作','#studioCornerSettings'],['キー','#shortcutCommand'],['表示・通知','#ihColorSettings'],['言語と作品管理','#ihLanguageSettings']] as const){
+ for(const [name,selector] of [['指・ペン','#studioInput'],['利き手と配置','.c04-workspace-settings'],['広い画面のボタン','#studioCornerSettings'],['キー','.c04-shortcut-settings'],['表示・通知','#ihColorSettings'],['言語と作品管理','#ihLanguageSettings']] as const){
    const b=document.createElement('button');b.type='button';b.textContent=name;
+   if(selector.startsWith('#ih'))b.className='opensSettings';
    b.onclick=()=>{
      const section=document.querySelector<HTMLElement>(selector);if(!section)return;
      if(section.closest('.ih-screen'))el('ihNavSettings').click();
      for(let n:HTMLElement|null=section;n;n=n.parentElement)if(n instanceof HTMLDetailsElement)n.open=true;
-     requestAnimationFrame(()=>section.scrollIntoView({block:'start'}));
+     requestAnimationFrame(()=>{
+       const stack=el('boxStack');
+       if(!stack.contains(section)){section.scrollIntoView({block:'start'});return;}
+       const header=section.closest('.workspace-box')?.querySelector('.box-heading');
+       stack.scrollTop+=section.getBoundingClientRect().top-stack.getBoundingClientRect().top-(header?.clientHeight??0)-8;
+     });
    };settingsIndex.append(b);
  }
  const search=el('commandSearchOpen');
@@ -109,7 +120,7 @@ export function installActionBar(shell:ShellControl,api:{
  view.append(navigator);
  el('zoomIn').after(el('fitView'));
  const pixels=document.createElement('div');pixels.className='box-actions';
- for(const [id,name] of [['view100','画面の1px'],['actualPixels','端末の1画素']] as const){
+ for(const [id,name] of [['view100','100%表示'],['actualPixels','実画素表示']] as const){
    const b=el(id);b.textContent=b.title=b.ariaLabel=name;pixels.append(b);
  }
  el('navigatorBoxBody').prepend(pixels);
@@ -173,7 +184,7 @@ export function installActionBar(shell:ShellControl,api:{
    const isLayers=dock.dataset.panel==='layers';
    const page=active?toolPage.querySelector<HTMLElement>('[data-tool-panel="'+kind+'"]'):null;
    const caption=isLayers?'レイヤー':active?
-     (kind==='stroke'?'この一筆':document.getElementById(kind)?.ariaLabel||
+     (kind==='smudge'&&page?.hasAttribute('data-repair')?'修復':kind==='stroke'?'この一筆':document.getElementById(kind)?.ariaLabel||
        page?.querySelector('summary')?.textContent?.trim()||'道具の設定'):'';
    const onlyTune=Boolean(page?.querySelector(':scope > .tool-primary-actions > .tool-tune:only-child'));
    dock.classList.toggle('inline-tool-heading',onlyTune);
@@ -181,6 +192,8 @@ export function installActionBar(shell:ShellControl,api:{
  };
  const sectionWatcher=new MutationObserver(namePanel);
  sectionWatcher.observe(toolPage,{attributes:true,attributeFilter:['data-active-tool-panel']});
+ const wetPanel=toolPage.querySelector('[data-tool-panel=smudge]');
+ if(wetPanel)sectionWatcher.observe(wetPanel,{attributes:true,attributeFilter:['data-repair']});
  sectionWatcher.observe(dock,{attributes:true,attributeFilter:['data-panel']});namePanel();
  const syncDockWidth=(measured?:number)=>{
    if(!dock.classList.contains('open'))return;
@@ -328,6 +341,8 @@ export function installActionBar(shell:ShellControl,api:{
  };
  fullBar.addEventListener('change',placeSelection);
  installSecondaryPages();
+ for(const [id,caption] of [['workspaceHistory','履歴'],['workspaceReference','資料'],['morePages','一覧']] as const)
+   el(id).dataset.caption=caption;
  const adapt=installAdaptive(shell);
  // Undo, Redo and fill completion often change only the availability of
  // actions. Do not invalidate the whole toolbar or recreate phone icons.
@@ -365,6 +380,7 @@ export function installActionBar(shell:ShellControl,api:{
    previous=key;
    const tool=['move','transform'].includes(s.tool)?'adjust':['text','vector','gradient'].includes(s.tool)?'shapes':s.tool;
    liveText(title,s.name);
+   liveText(el('artworkDimensions'),s.ready?s.width+' × '+s.height+' px':'');
    const layerName=target.querySelector('span')!;
    liveText(layerName,s.target);
    target.title=target.ariaLabel='描画先を変更　'+(s.parent?s.parent+' / ':'')+s.target;

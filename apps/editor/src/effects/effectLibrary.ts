@@ -70,7 +70,7 @@ export function effectLibrary(select:HTMLSelectElement,choose:(id:RasterEffect)=
         const b=document.createElement('button'),canvas=document.createElement('canvas');
         b.type='button';b.ariaPressed=String(current===id);b.onclick=()=>{close();choose(id);};
         canvas.width=w;canvas.height=h;canvas.dataset.kind=id;canvas.ariaHidden='true';
-        b.append(canvas,rasterEffects[id].label);list.append(b);observer.observe(canvas);
+        b.append(canvas,id==='highPass'?'細部を抽出':rasterEffects[id].label);list.append(b);observer.observe(canvas);
       }
     }
     section('最近使った効果',recent);

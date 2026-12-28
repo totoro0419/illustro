@@ -266,7 +266,11 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
     refreshSelect();refreshSteps();
   }
   select.onchange=()=>load(select.value);
-  reset.onclick=newMacro;
+  reset.onclick=()=>{
+    newMacro();
+    const editor=stepsList.closest('details');
+    if(editor)editor.open=true;
+  };
   add.onclick=()=>{
     const id=commandSelect.value;
     if(!id||!permitted(id))return;

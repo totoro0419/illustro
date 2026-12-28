@@ -614,7 +614,7 @@ export function installRasterEffects(host:HTMLElement,api:{
   const actions=document.createElement('div');actions.className='box-actions';
   const permanent=document.createElement('details');permanent.className='fx-fine';
   permanent.innerHTML='<summary>効果の固定・統合</summary>';permanent.append(bakeCopy,bake,bakeComposite);
-  actions.append(compare);more.append(permanent);
+  actions.append(compare);
   const confirmation=document.createElement('div');confirmation.className='tool-confirmation-actions';
   confirmation.append(preserve,asLayer);
   const results=document.createElement('section');results.className='tool-comparison-results';
@@ -628,7 +628,8 @@ export function installRasterEffects(host:HTMLElement,api:{
     const owner=steps.length?details.body:panel;
     if(status.parentElement!==owner){if(steps.length)confirmation.before(status);else panel.append(status);}
     if(!panel.open)return;
-    if(more.open)edit.hidden=!api.hasSaved();
+    edit.hidden=!api.hasSaved();
+    more.hidden=!steps.length&&edit.hidden&&restore.hidden;
     bakeCopy.hidden=bake.hidden=edit.hidden;
     permanent.hidden=draft.dirty();
   }
@@ -637,7 +638,7 @@ export function installRasterEffects(host:HTMLElement,api:{
     if(gallery.list.hidden)gallery.open(steps[selected]?.kind);
   }
   more.addEventListener('toggle',()=>{if(more.open)syncMenu();});
-  panel.append(title,controls,recipe,tail,gallery.jump,gallery.list,note);
+  panel.append(title,controls,recipe,tail,gallery.jump,gallery.list,permanent,note);
   details.body.append(hold,results,parameters,actions,status,confirmation);
   panel.addEventListener('toggle',()=>{
     if(!panel.open){stopPlacement();details.show(false);gallery.close();}

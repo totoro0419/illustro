@@ -311,11 +311,10 @@ body.studio #app .recent-history button[aria-current=true]{color:var(--a-focus);
 #app #navigatorBoxBody:has(#pixelGridToggle:not(:checked)) label:has(#pixelGridColor,#pixelGridThreshold),
 #app .brush-editor-section-body:has(#brushScatterEnabled:not(:checked)) .workspace-range:has(#brushScatterRadius),
 #app .brush-editor-section-body:has(#force:not(:checked)) .workspace-range:has(#brushFadeStart,#brushFadeEnd,#brushFadeMin){display:none!important}
-body.studio #app #documentBoxBody:not([data-active-tool-panel])>.docTools[aria-expanded=false]~details:not([open]),
 body.studio #app #documentBoxBody[data-active-tool-panel]>.fine-controls{display:none}
 body.studio #app #rightDock #documentBoxBody:not([data-active-tool-panel]) .fileShortcuts{display:flex;gap:4px}
 body.studio #app #rightDock .fileShortcuts button{flex:1;min-width:44px;min-height:44px;padding:0;box-shadow:none;background:none;border:0}
-body.studio #app #rightDock .docTools{width:100%;text-align:left;box-shadow:none;background:none;border:0}
+
 #app #rightDock .textureOff>:not(:has(#brushTexture)){display:none!important}
 #app #rightDock [data-category="3"] .liveStroke{height:72px;width:232px;max-width:100%;touch-action:none;cursor:move}
 #app #rightDock .brush-editor-section-body>p:not([role]){display:none}

@@ -1077,7 +1077,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
     start.disabled=busy||!!source;target.disabled=busy||!!source;cancel.disabled=!source||busy;
     apply.disabled=busy||!source||!draft.dirty();
     apply.hidden=!draft.dirty();
-    cancel.textContent=cancel.ariaLabel=draft.dirty()?'破棄':'終了';
+    cancel.dataset.finishOnly=String(!draft.dirty());
+    cancel.textContent=cancel.ariaLabel=cancel.title=draft.dirty()?'破棄':'終了';
     start.hidden=!!source;direct.hidden=editingHandles;
     summary.textContent=source?source.name+' ・ '+(source.copy?'複製した絵':target.selectedOptions[0]?.textContent??'移動・変形'):'移動・変形';
     subject.hidden=!source;subject.textContent=source?summary.textContent:'';

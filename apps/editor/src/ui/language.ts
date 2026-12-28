@@ -2,6 +2,10 @@ import {englishToolLabels} from './englishToolLabels';
 const key='illustro.ui-language.v1';
 const english:Readonly<Record<string,string>>={
   ...englishToolLabels,
+  '新規':'New','作品保存':'Save','画像サイズ':'Image size','絵の大きさを保つ':'Keep artwork size',
+  '絵ごと拡大・縮小':'Scale artwork','サイズ変更・切り抜き':'Resize and crop','道具一覧':'Tools',
+  '広い画面のボタン':'Wide screen buttons','キー':'Keys','100%表示':'100%','操作':'Actions',
+  '修復元を指定':'Set source','細部を抽出':'High pass','切り抜きの外側を復元':'Restore cropped area',
   '制作を始める':'Start drawing','サイズから選ぶ':'Canvas sizes','最近の作品':'Recent artwork','すべて見る':'View all',
   '使い方':'Guide','続きを描く':'Continue drawing','復元内容を確認':'Review recovery','正方形':'Square','縦長':'Portrait','フルHD':'Full HD',
   '条件を解除':'Clear filters','再読み込み':'Retry','まだ作品がありません':'No artwork yet','並べ替え・絞り込み':'Sort and filter',
