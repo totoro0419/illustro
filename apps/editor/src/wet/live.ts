@@ -14,6 +14,14 @@ import {initialWetBudget,startWetStream} from './run';
 
 const span=TILE*2;
 const keyOf=(a:Area)=>a.x+','+a.y;
+function union(previous:Area|undefined,area:Area):Area{
+  if(!previous)return area;
+  const x=Math.min(previous.x,area.x),y=Math.min(previous.y,area.y);
+  const width=Math.max(previous.x+previous.width,area.x+area.width)-x;
+  const height=Math.max(previous.y+previous.height,area.y+area.height)-y;
+  return x===previous.x&&y===previous.y&&width===previous.width&&height===previous.height
+    ?previous:{x,y,width,height};
+}
 type Path={
   path:WetPath;direct:boolean;load?:WetLoad;count:number;done:number;blocks:Set<Block>;
   pending:DabBatch[];stream?:ReturnType<typeof startWetStream>;
@@ -47,15 +55,9 @@ export class LivePaint{
   private readonly coverage=new Map<string,Area>();
   private cover(block:Block,area:Area){
     const key=keyOf(block.area),old=this.coverage.get(key);
-    if(old){
-      const x=Math.min(old.x,area.x),y=Math.min(old.y,area.y);
-      const width=Math.max(old.x+old.width,area.x+area.width)-x;
-      const height=Math.max(old.y+old.height,area.y+area.height)-y;
-      if(x===old.x&&y===old.y&&width===old.width&&height===old.height)return old;
-      area={x,y,width,height};
-    }
-    this.coverage.set(key,area);
-    return area;
+    const covered=union(old,area);
+    if(covered!==old)this.coverage.set(key,covered);
+    return covered;
   }
   private readonly dirty=new Set<Block>();
   // At most four caught-up blocks retain raw pigment near the tip. A
@@ -344,10 +346,11 @@ export class LivePaint{
         b.rows.top=Math.min(b.rows.top,top);
         b.rows.bottom=Math.max(b.rows.bottom,top+extent.height);
       }
-      // A receiver that already shows the preceding exact block needs
-      // just this rectangle. A missed frame or any preview reseeds it.
+      // Several exact replies can arrive between frames. Accumulate
+      // changes since the last displayed exact block. An intervening
+      // preview still requires replacing the entire previous coverage.
       this.cover(b,patch.damage??area);
-      if(!b.preview&&b.exact&&b.exactShown)b.damage=patch.damage??area;
+      if(!b.preview?.sent&&b.exact&&(b.exactShown||b.damage))b.damage=union(b.damage,patch.damage??area);
       else delete b.damage;
       b.exactShown=false;
       // Each symmetry pass starts with its own complete seed. Later packets

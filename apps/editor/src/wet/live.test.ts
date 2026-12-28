@@ -71,6 +71,51 @@ it('sends only populated rows of a fresh layer and preserves each overlapping oi
   }finally{worker.mockRestore();}
 });
 
+it('combines all exact replies between frames without retransmitting the earlier stroke',async()=>{
+  vi.useFakeTimers({toFake:['setTimeout']});
+  const clock=vi.spyOn(performance,'now').mockReturnValue(0);
+  const frames=new Map<number,FrameRequestCallback>();
+  let serial=0;
+  vi.stubGlobal('requestAnimationFrame',(draw:FrameRequestCallback)=>{frames.set(++serial,draw);return serial;});
+  vi.stubGlobal('cancelAnimationFrame',(id:number)=>frames.delete(id));
+  const worker=vi.spyOn(WetEngine.prototype,'process');
+  try{
+    const {doc,id,live}=scene();
+    const visible=new Uint8ClampedArray(256*256*4);
+    const show=vi.spyOn(live.drawing,'showPaperBlock').mockImplementation((area,pixels,damage=area)=>{
+      for(let y=damage.y;y<damage.y+damage.height;y++){
+        const offset=4*(y*area.width+damage.x);
+        visible.set(pixels.subarray(offset,offset+damage.width*4),offset);
+      }
+      expect(visible.findIndex((v,i)=>v!==pixels[i])).toBe(-1);
+      return true;
+    });
+    const flush=()=>{
+      const callbacks=[...frames.values()];
+      frames.clear();for(const draw of callbacks)draw(0);
+    };
+    const pen=live.begin({settings:{...wetPresets[0]!.settings,size:84,color:[96,80,230]},
+      points:[],signal:new AbortController().signal,documentId:doc.root.documentId,
+      targetLayerId:id,targetRevision:doc.head,selectionKey:null,reference:'active',
+      separate:false,source:null,sourceLayerId:id,offset:{x:0,y:0}},null,false);
+    pen.append([{x:48,y:196,t:0,pressure:1},{x:173,y:60,t:130,pressure:1}]);
+    await vi.runAllTimersAsync();flush();
+    show.mockClear();worker.mockClear();
+    for(const point of [{x:204,y:51,t:136},{x:180,y:76,t:154},{x:173,y:60,t:172}]){
+      pen.append([{...point,pressure:1}]);
+      await vi.runAllTimersAsync();
+    }
+    expect(worker.mock.calls.filter(([m])=>m.kind==='stroke')).toHaveLength(3);
+    expect(show).not.toHaveBeenCalled();
+    flush();
+    expect(show).toHaveBeenCalledTimes(1);
+    const damage=show.mock.calls[0]![2]!;
+    expect(damage.x).toBeGreaterThanOrEqual(128);
+    expect(damage.y+damage.height).toBeLessThanOrEqual(128);
+    const done=pen.finish();await vi.runAllTimersAsync();await done;
+  }finally{worker.mockRestore();clock.mockRestore();vi.useRealTimers();}
+});
+
 it('never replaces an untouched page when blurring transparent paint',async()=>{
   const a=scene(),head=a.doc.head;
   await a.line(100,110,160,false,24);
