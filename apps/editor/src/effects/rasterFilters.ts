@@ -714,21 +714,8 @@ function executeSteps(source:Bytes,width:number,height:number,steps:EffectStep[]
     }
     if(filtered===result)continue;
     if(step.strength===100&&!mask&&!step.mask&&!alphaLocked&&(!step.blend||step.blend==='normal')){result=filtered;continue;}
-    const blended=filtered instanceof Uint8ClampedArray?filtered:new Uint8ClampedArray(result.length),strength=step.strength/100;
-    for(let i=0;i<blended.length;i+=4){
-      const p=i/4,clipMask=step.mask?.enabled?samplePixelMask(step.mask,p%width+.5,Math.floor(p/width)+.5)/255:1;
-      const coverage=mask?byte(mask,p)/255:1;
-      const w=strength*(combined?(coverage?Math.min(clipMask/coverage,1):0):Math.min(clipMask,coverage)),oldA=byte(result,i+3),newA=byte(filtered,i+3);
-      if(w===0||alphaLocked&&oldA===0){for(let c=0;c<4;c++)blended[i+c]=result[i+c]!;continue;}
-      const amount=alphaLocked?w:((1-w)*oldA+w*newA)>0?w*newA/((1-w)*oldA+w*newA):0;
-      for(let k=0;k<3;k++){
-        const old=byte(result,i+k),added=byte(filtered,i+k);
-        const color=!oldA?added:step.blend==='multiply'?old*added/255:step.blend==='screen'?255-(255-old)*(255-added)/255:
-          step.blend==='difference'?Math.abs(old-added):added;
-        blended[i+k]=old*(1-amount)+color*amount;
-      }
-      blended[i+3]=alphaLocked?oldA:oldA*(1-w)+newA*w;
-    }
+    const blended=filtered instanceof Uint8ClampedArray?filtered:new Uint8ClampedArray(result.length);
+    mixFiltered(result,filtered,blended,width,step,mask,alphaLocked,combined);
     result=blended;
   }
   if(combined&&mask&&result!==source){
@@ -741,4 +728,39 @@ function executeSteps(source:Bytes,width:number,height:number,steps:EffectStep[]
     }
   }
   return result!==source&&result instanceof Uint8ClampedArray?result:new Uint8ClampedArray(result);
+}
+
+// Ordinary execution can overwrite the filtered plane. A strength-only
+// preview instead keeps it intact for the next blend with the same source.
+export function mixFiltered(result:Bytes,filtered:Bytes,blended:Uint8ClampedArray,width:number,step:EffectStep,
+  mask:Uint8Array|null,alphaLocked:boolean,combined:boolean){
+  const strength=step.strength/100;
+  if(!mask&&!step.mask&&(!step.blend||step.blend==='normal')&&strength>0){
+    const inverse=1-strength;
+    // Retain both alpha products even at equal alpha: cancelling them
+    // changes half-byte ties in the straight colour channels.
+    for(let i=0;i<blended.length;i+=4){
+      const oldA=result[i+3]!,newA=filtered[i+3]!,alpha=oldA*inverse+newA*strength;
+      const w=alphaLocked?(oldA?strength:0):alpha>0?strength*newA/alpha:0,keep=1-w;
+      blended[i]=result[i]!*keep+filtered[i]!*w;
+      blended[i+1]=result[i+1]!*keep+filtered[i+1]!*w;
+      blended[i+2]=result[i+2]!*keep+filtered[i+2]!*w;
+      blended[i+3]=alphaLocked?oldA:alpha;
+    }
+    return;
+  }
+  for(let i=0;i<blended.length;i+=4){
+    const p=i/4,clipMask=step.mask?.enabled?samplePixelMask(step.mask,p%width+.5,Math.floor(p/width)+.5)/255:1;
+    const coverage=mask?byte(mask,p)/255:1;
+    const w=strength*(combined?(coverage?Math.min(clipMask/coverage,1):0):Math.min(clipMask,coverage)),oldA=byte(result,i+3),newA=byte(filtered,i+3);
+    if(w===0||alphaLocked&&oldA===0){for(let c=0;c<4;c++)blended[i+c]=result[i+c]!;continue;}
+    const amount=alphaLocked?w:((1-w)*oldA+w*newA)>0?w*newA/((1-w)*oldA+w*newA):0;
+    for(let k=0;k<3;k++){
+      const old=byte(result,i+k),added=byte(filtered,i+k);
+      const color=!oldA?added:step.blend==='multiply'?old*added/255:step.blend==='screen'?255-(255-old)*(255-added)/255:
+        step.blend==='difference'?Math.abs(old-added):added;
+      blended[i+k]=old*(1-amount)+color*amount;
+    }
+    blended[i+3]=alphaLocked?oldA:oldA*(1-w)+newA*w;
+  }
 }

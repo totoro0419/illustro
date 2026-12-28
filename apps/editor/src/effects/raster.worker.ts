@@ -1,7 +1,6 @@
-import {applyRasterEffects} from './rasterFilters';
-import {readEffectSteps,type EffectStep} from './rasterSettings';
+import {rasterTuning,type RasterEffectRequest} from './rasterTuning';
+import {readEffectSteps} from './rasterSettings';
 
-export type RasterEffectRequest=Readonly<{source:Uint8Array;width:number;height:number;steps:readonly EffectStep[];mask:Uint8Array|null;alphaLocked:boolean}>;
 // Only split a full-frame, single Gaussian. Include the entire vertical
 // neighbourhood at each seam and discard the overlap after filtering.
 async function parallelBlur({source,width,height,steps,mask,alphaLocked}:RasterEffectRequest){
@@ -43,14 +42,15 @@ async function parallelBlur({source,width,height,steps,mask,alphaLocked}:RasterE
   }finally{for(const worker of workers)worker.terminate();}
 }
 
+const memory=(navigator as Navigator & {deviceMemory?:number}).deviceMemory??4;
+const render=rasterTuning(parallelBlur,(memory<=2?16:memory<=4?40:64)*1024*1024);
 let input:Pick<RasterEffectRequest,'source'|'mask'>|null=null;
-self.onmessage=async (event:MessageEvent<Omit<RasterEffectRequest,'source'>&{source:Uint8Array|null}>)=>{
+self.onmessage=async (event:MessageEvent<Omit<RasterEffectRequest,'source'>&{source:Uint8Array|null;returned?:Uint8ClampedArray}>)=>{
   try{
-    const {width,height,steps,alphaLocked}=event.data;
     if(event.data.source)input={source:event.data.source,mask:event.data.mask};
     if(!input)throw Error('効果を適用する元画像がありません。');
     const {source,mask}=input;
-    const pixels=await parallelBlur({...event.data,source,mask})??applyRasterEffects(source,width,height,steps,mask,alphaLocked);
-    self.postMessage({pixels},{transfer:[pixels.buffer]});
+    const output=await render({...event.data,source,mask},event.data.returned);
+    self.postMessage(output,{transfer:[output.pixels.buffer]});
   }catch(error){self.postMessage({error:error instanceof Error?error.message:String(error)});}
 };

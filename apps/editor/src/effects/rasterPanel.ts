@@ -10,7 +10,7 @@ import {samplePixelMask} from '@illustro/brush-rt';
 import {installToneCurvePanel} from './toneCurvePanel';
 import {button,labelledField,numberField,selectField} from '../artwork/tools';
 import {newEffect,finishingEffects,neighborhoodEffects,rasterEffects,toneEffects,type EffectBlend,type EffectStep,type RasterEffect} from './rasterSettings';
-import type {RasterEffectRequest} from './raster.worker';
+import type {RasterEffectRequest} from './rasterTuning';
 import './rasterPanel.css';
 
 type EffectCapture=Readonly<{
@@ -24,8 +24,9 @@ type Result=Readonly<{capture:EffectCapture;pixels:Uint8ClampedArray}>;
 // Invalidation terminates busy work. Idle buffers are evictable, never edits.
 function effectRenderer(){
   let worker:Worker|null=null,source:Uint8Array|null=null,mask:Uint8Array|null=null,idle=0;
+  let full:{step:EffectStep;pixels:Uint8ClampedArray}|null=null;
   function release(){
-    clearTimeout(idle);worker?.terminate();worker=null;source=null;mask=null;
+    full=null;clearTimeout(idle);worker?.terminate();worker=null;source=null;mask=null;
   }
   function run(request:RasterEffectRequest,signal:AbortSignal):Promise<Uint8ClampedArray>{
     signal.throwIfAborted();clearTimeout(idle);
@@ -38,13 +39,20 @@ function effectRenderer(){
       function fail(error:unknown){finish();release();reject(error);}
       function aborted(){fail(signal.reason);}
       signal.addEventListener('abort',aborted,{once:true});
-      current.onmessage=(event:MessageEvent<{pixels?:Uint8ClampedArray;error?:string}>)=>{
+      current.onmessage=(event:MessageEvent<{pixels?:Uint8ClampedArray;full?:boolean;error?:string}>)=>{
         if(!event.data.pixels)return fail(Error(event.data.error??'効果を計算できませんでした。'));
+        full=event.data.full?{step:request.steps[0]!,pixels:event.data.pixels}:null;
         finish();idle=window.setTimeout(release,4000);resolve(event.data.pixels);
       };
       current.onerror=current.onmessageerror=()=>fail(Error('効果を計算できませんでした。'));
       try{
-        current.postMessage(source===request.source&&mask===request.mask?{...request,source:null,mask:null}:request);
+        // run() follows invalidation: the canvas has already consumed
+        // the previous result and Apply never calls run() for a valid one.
+        const same=source===request.source&&mask===request.mask,step=request.steps[0];
+        const returned=same&&full&&request.steps.length===1&&step?.kind===full.step.kind&&
+          step.values===full.step.values&&request.source.buffer!==full.pixels.buffer?full.pixels:undefined;
+        full=null;
+        current.postMessage(same?{...request,source:null,mask:null,returned}:request,returned?[returned.buffer]:[]);
         source=request.source;mask=request.mask;
       }catch(error){fail(error);}
     });
