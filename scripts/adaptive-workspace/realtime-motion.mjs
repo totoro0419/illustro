@@ -11,6 +11,7 @@
 // every transition, including hidden RGB and the paper. Run it separately
 // from timings. HISTORY_BRANCH=1 draws a new line after the last Undo.
 // CHECK_IDLE=1 waits for a dense pair to retire, then checks both endpoints.
+// SMALL_BUDGET=1 selects the 32 MiB GPU history policy, not mobile timing.
 import {measureHistoryClicks} from './measure-history.mjs';
 import {createRequire} from 'node:module';
 import {strict as assert} from 'node:assert';
@@ -23,6 +24,8 @@ const painted=process.env.PAINT_STACK==='1',hz=Number(process.env.INPUT_HZ??0);
 const browser=await chromium.launch({executablePath:process.env.HANDOFF_CHROMIUM,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
 const gate=process.env.HOLD_TRANSFORM,early=process.env.EARLY_CONTACT;
 const page=await browser.newPage({viewport:{width:1280,height:820},locale:'ja-JP',reducedMotion:'reduce',hasTouch:true,serviceWorkers:'block'});
+if(process.env.SMALL_BUDGET==='1')
+ await page.addInitScript(()=>Object.defineProperty(navigator,'deviceMemory',{get:()=>4}));
 const errors=[];
 page.on('pageerror',e=>{errors.push(e.message);console.log('PAGEERROR',e.message)});
 page.setDefaultTimeout(30000);
@@ -618,9 +621,14 @@ try{
      await step(id,id==='redo'?after:previous);
      if(process.env.TURN_PIXELS)console.log('verified after '+id,await verify());
    }
-   console.log(JSON.stringify(await page.evaluate(()=>({
+   const timing=await page.evaluate(()=>({
      reactions:window.reactions,metrics:window.__illustroPerformance.probe().renderer.performanceSummary().publication,
-   }))));
+   }));
+   console.log(JSON.stringify(timing));
+   if(process.env.SMALL_BUDGET==='1'&&size*size*4>32*1024*1024){
+     assert.equal(timing.metrics.sheetReserves??0,0);
+     assert.equal(timing.metrics.residentSheets??0,0);
+   }
    if(process.env.CHECK_IDLE){
      assert.ok(await page.evaluate(()=>window.__illustroPerformance.probe().renderer.documentPresentation.densePair));
      await page.waitForFunction(()=>{

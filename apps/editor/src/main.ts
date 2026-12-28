@@ -5722,8 +5722,12 @@ function studioCommand(id:string){
      break;
    case 'assets':case 'automation':case 'reference':shellUi.openBox(id+'Box');break;
 
-   case 'detail':if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
-    else if(activeCanvasTool)openCanvasTool(activeCanvasTool);else if(currentWet())openBrushSettings();else {shellUi.openBox('brushBox');brushDetailPane.show(true);}break;
+   case 'detail':
+     // Reopening a live brush must not end its gesture or clear the recipe.
+     if(activeCanvasTool==='adjust')shellUi.openBox('effectsBox');
+     else if(currentWet()||!activeCanvasTool)openBrushSettings();
+     else openCanvasTool(activeCanvasTool);
+     break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
    case 'stroke':strokePanel?.show();break;
    case 'export':showStudioExport();break;
