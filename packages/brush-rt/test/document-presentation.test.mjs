@@ -303,3 +303,64 @@ test('large recolours retain flat descriptors, replace exact details and resume 
   p.destroy();
  }finally{f.restore();}
 });
+
+test('authorized dense reversals exchange native paper and groups, then retire the other side on paint',async()=>{
+ const f=fixture();try{
+  const side=3000,p=new DocumentPresentation(f.source,side,side,{compact:true});
+  const sheet=id=>{
+   const updates=[];
+   for(let y=0;y<side;y+=512)for(let x=0;x<side;x+=512)
+    updates.push(group(x,y,Math.min(side-x,512),Math.min(side-y,512),id));
+   return updates;
+  };
+  await p.applyCooperatively(sheet('before'),()=>true);
+  p.update(p.view);
+  const first=p.plane;
+  await p.applyCooperatively(sheet('after'),()=>true,true,true);
+  p.update(p.view);
+  const second=p.plane,allocations=f.elements.length;
+  assert.notEqual(first,second);
+  assert.equal(first.canvas.style.opacity,'0');
+  assert.equal(p.prior.size,36);
+  const ops=first.context.ops.length+second.context.ops.length;
+  for(let i=0;i<6;i++){
+   p.swap();p.update(p.view);
+   assert.equal(p.plane,i%2?second:first);
+   assert.equal(p.plane.canvas.style.opacity,'1');
+   assert.equal(p.alternate.canvas.style.opacity,'0');
+   assert.equal(p.tiles.get('2560,2560').element.image,i%2?'after':'before');
+  }
+  assert.equal(first.context.ops.length+second.context.ops.length,ops);
+  assert.equal(f.elements.length,allocations);
+  await p.applyCooperatively([group(0,0,512,512,'stroke')],()=>true);
+  p.update(p.view);
+  assert.equal(p.prior,null);
+  assert.equal(p.alternate,null);
+  assert.equal(first.canvas.width,1);
+  assert.equal(p.tiles.get('0,0').element.image,'stroke');
+  assert.equal(p.tiles.get('2560,2560').element.image,'after');
+  p.destroy();
+ }finally{f.restore();}
+});
+
+test('releasing idle dense history does not disturb the displayed image or future navigation',async()=>{
+ const f=fixture();try{
+  const p=new DocumentPresentation(f.source,2048,2048,{compact:true});
+  const sheet=id=>[group(0,0,512,512,id),group(1536,1536,512,512,id)];
+  await p.applyCooperatively(sheet(1),()=>true);p.update(p.view);
+  const old=p.plane;
+  await p.applyCooperatively(sheet(2),()=>true,true,true);p.update(p.view);
+  const active=p.plane;
+  p.retirePaper();p.retirePaper();
+  assert.equal(p.prior,null);assert.equal(p.alternate,null);
+  assert.equal(old.canvas.width,1);
+  assert.equal(p.plane,active);assert.equal(p.plane.canvas.width,2048);
+  assert.throws(()=>p.swap(),/Missing display revision/);
+  assert.equal(p.tiles.get('0,0').element.image,2);
+  await p.applyCooperatively(sheet(1),()=>true,true,true);p.update(p.view);
+  assert.equal(p.tiles.get('1536,1536').element.image,1);
+  p.swap();p.update(p.view);
+  assert.equal(p.tiles.get('1536,1536').element.image,2);
+  p.destroy();
+ }finally{f.restore();}
+});

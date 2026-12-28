@@ -349,6 +349,13 @@ export class BrushSurface{
     ready();
     return read;
   }
+  // No image is sent. The GL worker may reserve an empty destination
+  // while the transform worker resolves the full-resolution pixels.
+  prepareRasterProjection(){
+    if(this.backend==='WebGL2'&&this.renderer instanceof DrawingHost)
+      (this.renderer as unknown as {send:(method:string,layer:string)=>void}).send(
+        'prepareRaster',this.controller.selectedLayer.surface.descriptor.surfaceId);
+  }
   prepareTransformStage(id:LayerId,stillNeeded=()=>true){
     const doc=this.controller.document,head=doc.head,renderer=this.renderer;
     if(!renderer)throw Error('変形する絵を読み込めません。');
@@ -2986,6 +2993,19 @@ export class BrushSurface{
       }
       const savedCache=this.validProjectionCache(cache);
       const to=this.controller.document.head,pair=from?this.changeBetween(from,to):undefined;
+      // Skip decoding and transferring a complete raster only if both
+      // workers have already acknowledged this precise inverse. A failed
+      // authorization falls through to the ordinary immutable Core path.
+      if(!cache&&!staging&&!paint&&!entries.length&&from&&!pair&&changes?.length===1&&
+         changes[0]!.fromRevision===from&&changes[0]!.toRevision===to){
+        const sheet=(session as any).reversibleSheet?.(from,to);
+        if(sheet){
+          const done=beginProjection(renderer!,root);
+          if(await (session as any).restore([],null,needsSeed,sheet)){
+            done?.();this._projectionRestoreMode='cache';this._projectionCacheRevision=to;return;
+          }
+        }
+      }
       const tiles=pair&&from&&!cache&&this.backend!=='canvas2d'
         ?pair.from===from&&pair.to===to?pair.delta.next:pair.to===from&&pair.from===to?pair.delta.previous:null:null;
       const changed=pair?.delta.changed?new Set(pair.delta.changed):null;

@@ -1,3 +1,4 @@
+import {TILE} from '@rt/model';
 import {forgetReadbacks,HistoryArchive,HISTORY_BYTES,historyYield,newHistoryImage,copyHistoryImage,releaseHistoryImage,readHistoryImages,uploadHistoryImage} from '@rt/history-io';
 
 const qualified=(surface,key)=>surface+'\u0000'+key;
@@ -217,4 +218,119 @@ export class TileHistory {
   this.slots=new WeakMap;this.epoch++;this.drop([...this.patches.keys()]);for(const state of this.current.values())this.release(state.version);this.current.clear();}
  summary(){return {...this.metrics,gpuBytes:this.gpuBytes,gpuBudget:this.gpuBudget,peakGpuBytes:this.peakGpuBytes,readbackBytes:this.readbackBytes,patches:this.patches.size,versions:this.versions.size,pressure:this.pressure,archive:this.archive.metrics};}
  destroy(){this.closed=true;this.clear();void Promise.resolve(this.maintenance).finally(()=>this.archive.destroy());}
+}
+
+// The extra target starts transparent, so first prove no unmodified
+// pixels have to be copied into it. The texture is optional and never
+// owns a journal revision. Keep the inactive layer AND the composite
+// within the existing device history budget.
+function denseCapacity(b,layer){
+ const target=b.liveTarget,style=b.surfaceStyles?.get(layer);
+ const bytes=b.width*b.height*4;
+ if(!b.gl||!b.tiledPresentation||!b.imageHistory||b.imageHistory.gpuBytes||!b.historyBudget||
+    Math.ceil(b.width/512)*Math.ceil(b.height/512)>36||bytes>36*1024*1024||b.lost||b.error||b.fence||!target||target.crop||target.w!==b.width||target.h!==b.height||
+    b.hasIsolation||!style?.visible||style.opacity!==1||style.white||style.mask||style.clipKey||style.blend||
+    !b.surfaceStack.includes(layer)||!b.tiles.size||b.tiles.size*HISTORY_BYTES+bytes>b.historyBudget||
+    b.pendingHistory?.length||b.previewGpuPending||b.paintTiles?.size||b.previews.size||b.dirtyConfirmed.size)return;
+ for(const key of b.surfaceStack){
+  const s=b.surfaceStyles.get(key);
+  if(!s||s.white||s.blend||s.clipKey||s.mask||s.isolation?.length)return;
+ }
+ for(const cell of b.tiles.values()){
+  if(cell.surfaceKey!==layer||cell.stroke||cell.active!=null||cell.uncommittedOwner!=null||
+     !cell.layer[cell.l]||cell.layer[1-cell.l]||cell.layer[cell.l].released)return;
+ }
+ return Math.floor((b.historyBudget-bytes)/HISTORY_BYTES);
+}
+
+export function dropRasterReserve(b){
+ const spare=b.rasterReserve;
+ if(!spare)return;
+ b.rasterReserve=null;
+ clearTimeout(spare.timer);
+ b.release(spare.target);
+ for(const item of spare.tiles)b.release(item);
+}
+
+export function reserveRaster(b,layer){
+ if(b.rasterReserve||b.tiles.size<=128||!denseCapacity(b,layer))return;
+ const g=b.gl;
+ if(g.getError())throw Error('GPU state unavailable before transform');
+ const spare=b.rasterReserve={target:null,tiles:[]};
+ const allocate=(w,h)=>{
+  const t=g.createTexture(),f=g.createFramebuffer();
+  if(!t||!f){
+   if(t)g.deleteTexture(t);
+   if(f)g.deleteFramebuffer(f);
+   return;
+  }
+  g.bindTexture(g.TEXTURE_2D,t);
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);
+  g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST);
+  g.texStorage2D(g.TEXTURE_2D,1,g.RGBA8,w,h);
+  g.bindFramebuffer(g.FRAMEBUFFER,f);
+  g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);
+  return {t,f,w,h,x:0,y:0};
+ };
+ b.coverCheck=null;
+ spare.target=allocate(b.width,b.height);
+ if(spare.target){
+  g.disable(g.SCISSOR_TEST);
+  g.clearColor(0,0,0,0);
+  g.clear(g.COLOR_BUFFER_BIT);
+  for(let i=0;i<b.tiles.size;i++){
+   const tile=allocate(TILE,TILE);
+   if(!tile)break;
+   spare.tiles.push(tile);
+  }
+ }
+ g.bindFramebuffer(g.FRAMEBUFFER,null);
+ const error=g.getError();
+ if(error||!spare.target||g.isContextLost()){
+  dropRasterReserve(b);
+  return;
+ }
+ spare.timer=setTimeout(()=>dropRasterReserve(b),2000);
+ return true;
+}
+
+export function retainDenseRaster(b,patch,keys,removed){
+ const {surfaceId:layer,from,to,tiles,storage}=patch;
+ if(!b.rasterReserve?.target||!storage||!from||!to||from===to||keys.size!==tiles.length||
+    keys.size<=128||keys.size>1024||b.tiles.size>keys.size)return;
+ const max=denseCapacity(b,layer);
+ if(!max||keys.size-removed.size>max)return;
+ for(const cell of b.tiles.values())if(!keys.has(cell.key))return;
+ for(const t of tiles)if(t.solid!==0&&
+    (!t.pixels||t.pixels.buffer!==storage||t.pixels.byteLength!==HISTORY_BYTES))return;
+ const pair={sheet:true,parked:new Map(b.tiles),stack:b.surfaceStack,styles:b.surfaceStyles,
+    keys,surface:layer,current:to,previous:from,before:b.liveTarget,active:b.rasterReserve.target};
+ b.liveTarget=pair.active;
+ b.rasterReserve.target=null;
+ b.tiles.clear();
+ for(const key of keys){
+  if(removed.has(key))continue;
+  const image=b.rasterReserve.tiles.pop();
+  if(!image)break;
+  const cell=b.tileFromHistory(key,layer);
+  cell.layer[0]=image;
+  b.tiles.set(qualified(layer,key),cell);
+ }
+ b.presentationPyramid.invalidate(keys);
+ return pair;
+}
+
+export function reverseDenseRaster(b,patch,pair){
+ if(!pair?.sheet||pair.current!==patch.from||pair.previous!==patch.to||pair.surface!==patch.surfaceId||
+    pair.active!==b.liveTarget||pair.stack!==b.surfaceStack||pair.styles!==b.surfaceStyles||
+    !denseCapacity(b,patch.surfaceId))return false;
+ const current=new Map(b.tiles);
+ b.tiles.clear();
+ for(const [id,t] of pair.parked)b.tiles.set(id,t);
+ pair.parked=current;
+ pair.previous=patch.from;pair.current=patch.to;
+ const previous=pair.before;
+ pair.before=pair.active;pair.active=b.liveTarget=previous;
+ b.presentationPyramid.invalidate(pair.keys);
+ return true;
 }

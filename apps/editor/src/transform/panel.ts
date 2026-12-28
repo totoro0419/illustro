@@ -932,6 +932,8 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
     let publish!:(ok:boolean)=>void;
     publication=new Promise<boolean>(resolve=>{publish=resolve;});
     let committed=false;
+    if(current.transferBlocks&&!originalDraft&&current.width*current.height>2*1024*1024)
+      current.drawing.prepareRasterProjection?.();
     if(streaming){
       releases.push(choice);
       try{

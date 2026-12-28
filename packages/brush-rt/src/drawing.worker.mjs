@@ -1,4 +1,4 @@
-import {spareLayer} from '@rt/tile-history';
+import {spareLayer,reserveRaster,dropRasterReserve,retainDenseRaster,reverseDenseRaster} from '@rt/tile-history';
 import {layerMaskCoverage,layerMaskTile} from '@rt/layer-mask-coverage';
 import {GpuRenderer,compactWorkerReplay,canComposeFinalInk} from '@rt/renderer';
 import {RealtimeSession} from '@rt/session';
@@ -268,7 +268,9 @@ async function publish(upload){
   receiptTimer=setTimeout(checkReceipt,2000);
   lastSent=sequence;sentPacket={tickets,keys,retired,hold:retain?hold:null,epoch};metrics.publications++;metrics.gpuCaptures+=pages.filter(p=>p.bitmap).length;metrics.bitmapBytes+=pages.reduce((n,p)=>n+(p.bitmap?p.bitmap.width*p.bitmap.height*4:0),0);
   if(unified&&pages.length){documentVersion=lastSent;viewRequested=true;}
-  postToHost({type:'picture',directGroups,retain,stage,sequence:lastSent,epoch,pages,retired,state:stats()},pages.flatMap(p=>p.storage?[p.storage]:p.bitmap?[p.bitmap]:[]));
+  const dense=retain&&hold.dense;
+  if(dense&&saved)metrics.largePaperSwaps=(metrics.largePaperSwaps??0)+1;
+  postToHost({type:'picture',directGroups,retain,dense,stage,sequence:lastSent,epoch,pages,retired,state:stats()},pages.flatMap(p=>p.storage?[p.storage]:p.bitmap?[p.bitmap]:[]));
  }finally{publishing=false;presentView();if(publishRequested)requestPublish();notifySettled();}
 }
 // A recent, verified work can reclaim its GPU tiles. Each completed tile
@@ -682,8 +684,9 @@ function seedFreshWhite(surfaceKey){
   t.committedId=-1;b.dirtyConfirmed.add(key);
  }
 }
-// One reversible revision edge. The two packed RGBA8 targets together cost
-// at most 16 MiB. Neither replaces the authoritative layer or its journal.
+// One reversible edge. Small patches use up to 16 MiB for the pair of
+// packed images. A dense transform instead parks the previous layer
+// and composite within the history budget. The journal owns both edits.
 let edge=null,stamp=null,displayEdge=null,visibilityEdge=null,inkEdge=null,inkCandidate=null,flatEdge=null;
 // Reuse only the existing reversible display slot. Actual GPU composition
 // still runs in its original order, so all readers see the current image.
@@ -714,7 +717,28 @@ function applyStyles(r,styles){
  visibilityEdge={switched,styles:b.surfaceStyles,stack:b.surfaceStack,keys,pending:true,
   displaySequence:reverse?old.displaySequence:undefined,displayEpoch:reverse?old.displayEpoch:undefined};
 }
-function dropEdge(b){
+// At most one dense inverse. Give back both inactive GPU objects
+// and paper after a burst, even when no other command is received.
+// The drawing port owns the proof, so it revokes it before asking
+// the display port to release the corresponding version.
+let sheetTimer;
+function retireSheetLater(version){
+ clearTimeout(sheetTimer);
+ const generation=workNumber;
+ const retire=()=>{
+  if(generation!==workNumber||version!==lastSent||!renderer||renderer.disposed)return;
+  if(running||publishing||lastSent!==acknowledged){
+   sheetTimer=setTimeout(retire,500);
+   return;
+  }
+  if(edge?.sheet)dropEdge(renderer.backend);
+  if(flatEdge?.dense)flatEdge=null;
+  postToHost({type:'retirePaper',version});
+ };
+ sheetTimer=setTimeout(retire,4000);
+}
+function dropEdge(b,keepReserve=false){
+ if(!keepReserve&&b.rasterReserve)dropRasterReserve(b);
  if(flatEdge?.swatches)for(const image of flatEdge.swatches)b.release(image);
  inkEdge=inkCandidate=visibilityEdge=flatEdge=null;
  if(b.inkBack){b.release(b.inkBack);b.inkBack=null;}
@@ -776,7 +800,7 @@ function coherentForPatch(){
  return !renderer.strokeFrames.size&&!renderer.mailbox.value&&!renderer.backend.overlayHoldIds.size;
 }
 function residentEdge(b,patch){
- if(!edge||edge.current!==patch.from||edge.surface!==patch.surfaceId||edge.styles!==b.surfaceStyles||
+ if(!edge||edge.sheet||edge.current!==patch.from||edge.surface!==patch.surfaceId||edge.styles!==b.surfaceStyles||
     edge.stack!==b.surfaceStack||edge.keys.size!==patch.tiles.length||
     !(edge.from===patch.to||edge.to===patch.to)||b.dirtyConfirmed.size||b.previews.size||
     renderer.previewStates.size||renderer.document.jobs.length||renderer.inflight||!coherentForPatch())return false;
@@ -831,7 +855,7 @@ function beginEdge(b,patch,keys){
  const g=b.gl;
  if(b.paintTiles?.size||!g||!patch.from||!patch.to||!keys.size||keys.size>128||b.dirtyConfirmed.size||
     b.previews.size||renderer.previewStates.size||renderer.document.jobs.length||renderer.inflight||!coherentForPatch()){
-  dropEdge(b);return null;
+  dropEdge(b,!!patch.storage&&keys.size>128);return null;
  }
  const rect=denseTileRect(keys,b.width,b.height);
  const alloc=()=>b.surface(rect?.w??Math.min(8,keys.size)*TILE,rect?.h??Math.ceil(keys.size/8)*TILE,g.RGBA8,g.UNSIGNED_BYTE);
@@ -970,7 +994,37 @@ function historyComposite(steps,keys){
   submit.restore=inkComposite(b,prior,held);
  return submit;
 }
+// A previous restore proved both the exact revision transition and its
+// GL / paper images. No edit, style change or delayed receipt may have
+// taken ownership away. Reject before modifying either side on a miss.
+async function restoreSheet({patch,geometry,entries,keepIndex,cache}){
+ const r=renderer,b=r.backend,s=session,old=flatEdge;
+ if(!keepIndex||entries.length||cache||s.active||s.records.length||s.redoRecords.length||
+    s.pendingInputs.size||r.guardPreparing||r.document.jobs.length||r.inflight||r.previewStates.size||
+    !coherent()||!coherentForPatch()||!unified||directGroups||!b.tiledPresentation||
+    b.pendingHistory?.length||b.previewGpuPending||b.paintTiles?.size||b.previews.size||
+    b.dirtyConfirmed.size||b.imageHistory.gpuBytes||b.lost||b.error||b.fence||
+    publishing||pendingTiles.size||lastSent!==acknowledged||patch.sequence!==acknowledged||
+    !old?.dense||old.displaySequence!==acknowledged||old.displayEpoch!==visibilityEpoch||
+    old.surface!==patch.surfaceId||old.to!==patch.from||old.from!==patch.to||
+    !edge?.sheet||!edge.before||!edge.check)return {resend:true};
+ r.assertDeviceReady();
+ if(edge.check!==b.coverCheck){
+  const error=b.gl.getError();if(error)throw Error('Sheet GL '+error);
+  edge.check=b.coverCheck={};
+ }
+ if(!reverseDenseRaster(b,patch,edge))return {resend:true};
+ s.hasRasterBase=!!geometry;
+ flatEdge=displayEdge={...old,from:patch.from,to:patch.to};
+ for(const key of old.keys)pendingTiles.add(key);
+ metrics.residentSheets=(metrics.residentSheets??0)+1;
+ publishRequested=true;
+ await publish();
+ await b.presentCurrent();r.proxy?.invalidate();requestPublish();
+ return {resumed:true};
+}
 async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteSurfaceKey=null,verifiedKey=null}){
+ if(patch?.sequence)return restoreSheet({entries,cache,geometry,patch,keepIndex});
  // Resolve every borrowed command list before changing the projection.
  // A missing or moved slot asks the host to resend the full canonical list.
  if(patch&&!keepIndex)for(let i=0;i<entries.length;i++){
@@ -1046,11 +1100,18 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    // Reuse existing textures on writes. Fully erased tiles must disappear
    // from the inventory as well as the composite.
    const removed=cover?null:new Set(patch.tiles.filter(t=>!t.resident&&(t.solid===undefined?!occupiedTile(t.pixels):!t.solid)).map(t=>t.key));
+   if(b.rasterReserve){
+    if(!cover&&!overlay&&!cache&&!entries.length&&!edge&&canStamp&&unified&&!directGroups&&
+       !r.guardPreparing&&!r.document.jobs.length&&!r.inflight)
+     edge=retainDenseRaster(b,patch,keys,removed);
+    if(edge?.sheet)metrics.denseSources=(metrics.denseSources??0)+1;
+    dropRasterReserve(b);
+   }
    // Only overwriting existing pixels requires a second texture.
    // Keep the previous image in its slot for an exact reverse edge.
    if(b.gl)b.bulkTiles=true;
    // Reversing this exact edge then requires no upload or allocation.
-   if(edge){
+   if(edge&&!edge.sheet){
     const solidKeys=b.gl&&b.imageHistory&&!reverse?
      new Set(patch.tiles.filter(t=>t.solid!==undefined).map(t=>t.key)):null;
     for(const key of keys){
@@ -1105,17 +1166,23 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
     }
    }
    if(mixed.length)await seed({version:2,layers:[{surfaceId:patch.surfaceId,tiles:mixed}]},true);
-   if(unified&&!directGroups&&patch.storage&&stableDisplay&&!cached&&!overlay&&!edge&&
+   if(unified&&!directGroups&&patch.storage&&stableDisplay&&!cached&&!overlay&&(!edge||edge.sheet)&&
       !b.paintTiles?.size&&!b.previews.size&&!r.previewStates.size&&coherentForPatch()&&
       !r.guardPreparing&&!r.document.jobs.length&&!r.inflight&&entries.every(e=>e.cached)){
     upload=b.opaqueUploads(patch,mixed,removed);
-    if(upload){upload.styles=b.surfaceStyles;upload.stack=b.surfaceStack;}
+    if(upload){
+     upload.styles=b.surfaceStyles;upload.stack=b.surfaceStack;
+     if(edge?.sheet&&upload.offsets.size===keys.size){
+      flatEdge={dense:true,from:patch.from,to:patch.to,surface:patch.surfaceId,
+       styles:b.surfaceStyles,stack:b.surfaceStack,keys};
+     }
+    }
    }
    b.bulkTiles=null;
    for(const key of reusable)b.dirtyConfirmed.add(key);
    // Keep borrowed edge data even when a complex layer must be composed.
    // No extra copies. Bound retained storage, including array subviews.
-   if(edge){
+   if(edge&&!edge.sheet){
     edge.pixels=new Map();
     let bytes=0;
     for(const t of patch.tiles){
@@ -1224,6 +1291,18 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    metrics.solidCovers=(metrics.solidCovers??0)+1;
    for(const tile of patch.tiles)pendingTiles.add(tile.key);
    if(flatEdge)Object.assign(flatEdge,previous);
+  }
+  // Hardware GL may still have to premultiply translucent cells in
+  // drain(). Its render clears the display candidate. Only authorize
+  // the complete, validated result with precisely the original keys.
+  if(edge?.sheet){
+   if(flatEdge?.dense&&edge.active===b.liveTarget&&edge.styles===b.surfaceStyles&&edge.stack===b.surfaceStack&&
+      !b.dirtyConfirmed.size&&!b.previews.size&&!r.previewStates.size&&coherentForPatch()&&
+      !publishing&&lastSent===acknowledged&&pendingTiles.size===edge.keys.size&&
+      [...pendingTiles].every(k=>edge.keys.has(k))){
+    edge.check=b.coverCheck={};
+    displayEdge=flatEdge;
+   }else dropEdge(b);
   }
   stage('drained');
  }catch(error){
@@ -1350,10 +1429,12 @@ async function settlePictures(){
 const visibilityReads=new Set(['progress','view','styles','stack','pictureAck','drain','read','readTiles','captureStack','readViewport',
  'pixel','pixelArea','layerThumbnail','layerOutline','layerHits','discardRedo','stats']);
 async function command(method,a,request){const r=renderer,s=session;
- // Only the acknowledgement, history release and overlay toggle between
- // consecutive reversals perform no GL work on the tiled drawing context.
- // render(), surface() and release() independently invalidate this proof.
- if(r.backend.coverCheck&&method!=='pictureAck'&&method!=='resumeHistory'&&method!=='overlayEnabled'&&
+ // Idle history preparation suspends only the stroke overlay. An empty
+ // drain(false) likewise issues no GL commands. render(), surface() and
+ // release() invalidate the check independently of this command filter.
+ const quiet=(method==='prepareHistory'||method==='drain'&&a===false)&&
+  !r.inflight&&!r.guardPreparing&&!r.document.jobs.length&&!r.backend.dirtyConfirmed.size;
+ if(r.backend.coverCheck&&!quiet&&method!=='pictureAck'&&method!=='resumeHistory'&&method!=='overlayEnabled'&&
     !(method==='restore'&&a?.keepIndex&&a.patch&&!a.cache))r.backend.coverCheck=null;
  // Replays may touch the whole page. Patches and wet replacement tiles
  // resolve their own bounds. readViewport reconstructs the exterior on
@@ -1441,7 +1522,8 @@ async function command(method,a,request){const r=renderer,s=session;
  case 'restore':{const result=await restore(a);if(result?.resend)return {resend:true};if(a.solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:'settling'});await settlePictures();if(a.solidWhiteSurfaceKey&&diagnostics)postToHost({type:'white-seed-stage',stage:'settled'});// Large packed Core transfers are used only for immediate GL uploads.
   // A display stamp or reversible detail always owns a separate buffer.
   const storage=a.patch?.storage;
-  return {...stats(true),resumed:!!result?.resumed,...(storage?.byteLength?{storage}:{})};
+  const residentSheet=edge?.sheet&&flatEdge?.dense&&flatEdge.displaySequence===acknowledged?acknowledged:undefined;
+  return {...stats(true),resumed:!!result?.resumed,residentSheet,...(storage?.byteLength?{storage}:{})};
  }
  case 'pictureAck':
   if(a.sequence!==lastSent||!sentPacket)return;
@@ -1449,6 +1531,10 @@ async function command(method,a,request){const r=renderer,s=session;
   for(const t of sentPacket.tickets){
    if(a.accepted)t.resolve();
    else readyTickets.add(t);
+  }
+  if(edge?.sheet){
+   if(a.accepted&&a.retained&&sentPacket.hold===flatEdge&&flatEdge?.dense)retireSheetLater(a.sequence);
+   else dropEdge(r.backend);
   }
   if(a.accepted&&a.retained&&sentPacket?.hold&&a.sequence===lastSent){
    sentPacket.hold.displaySequence=a.sequence;sentPacket.hold.displayEpoch=sentPacket.epoch;
@@ -1539,6 +1625,13 @@ async function command(method,a,request){const r=renderer,s=session;
  case 'clearSeamless':r.clearSeamlessPreviews(a);return;
  case 'hide':visibilityEpoch=a.epoch;r.hideStrokePreview(a.id);sink.resend();requestInk();requestPublish();return;
  case 'show':visibilityEpoch=a.epoch;r.restoreStrokePreview(a.id);sink.resend();requestInk();requestPublish();return;
+ case 'prepareRaster':{
+  if(unified&&!directGroups&&!edge&&!flatEdge&&!s.active&&!s.records.length&&!s.pendingInputs.size&&
+     !r.guardPreparing&&!r.document.jobs.length&&!r.previewStates.size&&coherent()&&coherentForPatch()&&
+     !publishing&&!pendingTiles.size&&acknowledged===lastSent&&reserveRaster(r.backend,a))
+   metrics.sheetReserves=(metrics.sheetReserves??0)+1;
+  return;
+ }
  case 'prepareHistory':return r.prepareHistory();
  case 'resumeHistory':return r.resumeHistory();
  case 'prepare':r.proxy?.prepare(a);return;
@@ -1548,7 +1641,7 @@ async function command(method,a,request){const r=renderer,s=session;
  case 'recordGate':if(!diagnostics)throw Error('Diagnostics are disabled');recordGate=!!a;if(!a){const receive=session.worker.onmessage;for(const event of heldRecords.splice(0))receive(event);}return;
  case 'gate':if(!diagnostics)throw Error('Diagnostics are disabled');if(a){if(!formalGate){let release;const promise=new Promise(ok=>release=ok);formalGate={promise,release,stage:a==='picture'?'picture':'formal',held:null};}}else{formalGate?.release();formalGate=null;}return;
  case 'inspect':return stats(true);
- case 'destroy':clearTimeout(receiptTimer);dropEdge(r.backend);s.destroy();close();return;
+ case 'destroy':clearTimeout(sheetTimer);clearTimeout(receiptTimer);dropEdge(r.backend);s.destroy();close();return;
  default:throw Error('Unknown drawing worker command: '+method);
  }
 }

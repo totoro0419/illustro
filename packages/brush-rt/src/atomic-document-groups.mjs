@@ -23,7 +23,7 @@ function retireOldCanvases(items){
   setTimeout(release,0);
 }
 
-export async function publishDocumentGroupsAtomically(presentation,groups,isCurrent=()=>true,retain=false){
+export async function publishDocumentGroupsAtomically(presentation,groups,isCurrent=()=>true,retain=false,dense=false){
   if(!Array.isArray(groups))throw Error('Invalid document display groups');
   const staged=[],seen=new Set;
   let consumed=0,stagingBatchStarted=performance.now(),yieldCount=0;
@@ -73,7 +73,7 @@ export async function publishDocumentGroupsAtomically(presentation,groups,isCurr
     // No await/rAF between replacements. The browser paints only after this
     // task returns, so all groups switch on the same visible frame.
     const oldCanvases=[];
-    const bounded=groups.length<=16||groups.length<=64&&
+    const bounded=groups.length<=16||dense&&groups.length<=36||groups.length<=64&&
       groups.filter(g=>!g.flat).length<=16&&
       groups.filter(g=>presentation.tiles.has(g.key)&&!presentation.tiles.get(g.key).flat).length<=16;
     const prior=retain&&bounded?new Map():null;

@@ -142,6 +142,9 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   renderer=await GpuRenderer.create(new OffscreenCanvas(m.width,m.height),documentWidth,documentHeight,m.backend,{strokeHandoff:true,tileHistory:false});
   postMessage({type:'ready',info:renderer.info,stampSupported:!!renderer.backend.gl});
  }else if(m.method==='view'){view=m.view;again=true;if(refreshTimer!==null){clearTimeout(refreshTimer);refreshTimer=null;}void draw();}
+ else if(m.method==='retirePaper'){
+  if(m.version===version)prior=null;
+ }
  else if(m.method==='prepareStamp'){
   try{prepareStamp(m);}catch{discard();}
  }
@@ -192,7 +195,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
      const p=position(t);
      return !coversGroup({...p,w:Math.min(ATLAS_SIZE,documentWidth-p.x),h:Math.min(ATLAS_SIZE,documentHeight-p.y)},flat.runs,flat.details);
     }).length<=16;
-   if(affected.size<=16||large){
+   if(affected.size<=16||large||m.dense&&affected.size<=36){
     prior=new Map();
     for(const [key,{t,mask,overlay}] of affected){
      const old=groups.get(key);
@@ -242,7 +245,7 @@ self.onmessage=({data:m})=>{Promise.resolve().then(async()=>{
   }else{uploadTilePages(renderer.backend,m.pages);metrics.uploads+=m.pages.length;}
   const tiles=await Promise.all([...changed.values()].map(snapshot));
   metrics.uploadCpuMaxMs=Math.max(metrics.uploadCpuMaxMs,performance.now()-started);epoch=m.epoch;version=m.version;
-  publish(m,tiles,{retain:!!prior});
+  publish(m,tiles,{retain:!!prior,dense:!!(prior&&m.dense)});
   // Ordinary paper already displays the exact retained groups. A view
   // change or special mode still requests the high-resolution viewport.
   if(retainedOnly)return;

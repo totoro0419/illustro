@@ -7,6 +7,11 @@
 // not physical display times. Set HOLD_TRANSFORM=history or move to pause
 // publication. EARLY_CONTACT=undo, drag, after-undo, after-paint, after-save
 // after-reenter, repeat, held-save or return holds a source read. No timings are collected under a gate.
+// TURN=N follows the edit through N Undo/Redo pairs. TURN_PIXELS=1 checks
+// every transition, including hidden RGB and the paper. Run it separately
+// from timings. HISTORY_BRANCH=1 draws a new line after the last Undo.
+// CHECK_IDLE=1 waits for a dense pair to retire, then checks both endpoints.
+import {measureHistoryClicks} from './measure-history.mjs';
 import {createRequire} from 'node:module';
 import {strict as assert} from 'node:assert';
 const require=createRequire(import.meta.url);
@@ -546,7 +551,7 @@ try{
    input:stats(samples.map(s=>s.input)),nextFrame:stats(samples.map(s=>s.raf)),
    gl:samples.filter(s=>s.kind==='bitmap').length}));
  if(process.env.TRACE_MOTION)console.log(JSON.stringify(report));
- if(process.env.CHECK_TRANSFORM)console.log('verified',await page.evaluate(async painted=>{
+ const verify=()=>page.evaluate(async painted=>{
    const {renderer:r,controller:c}=window.__illustroPerformance.probe(),id=c.selectedLayer.id;
    const root=c.document.root,stored=c.document.readBaseRasterPixels(id);
    const layer=await r.read(c.selectedLayer.surface.descriptor.surfaceId);
@@ -587,7 +592,64 @@ try{
    if(painted&&!overlaid)throw Error('All upper layers disappeared');
    if(maxDelta>1)throw Error('Unexpected premultiplied colour difference: '+maxDelta);
    return {visible,checked,overlaid,translucent,premulDifferences,maxDelta,uploads:m.directUploads,captures:m.gpuCaptures,bytes:m.bitmapBytes};
- },painted));
+ },painted);
+ if(process.env.CHECK_TRANSFORM)console.log('verified',await verify());
+ if(process.env.TURN){
+   const rounds=Number(process.env.TURN);
+   assert.ok(Number.isSafeInteger(rounds)&&rounds>0);
+   await clickId('paint');
+   await page.waitForFunction(()=>!window.__illustroPerformance.isDrawingBusy());
+   await paint(3);
+   const head=()=>$('#canvas').getAttribute('data-revision-id');
+   const previous=await page.evaluate(()=>live.rev),after=await head();
+   assert.notEqual(previous,after);
+   await page.evaluate(measureHistoryClicks);
+   const step=async(id,expected)=>{
+     const before=await head();
+     await clickId(id);
+     await page.waitForFunction(old=>{
+       const c=document.querySelector('#canvas').dataset;
+       return c.revisionId!==old&&c.historyBusy==='false'&&!window.__illustroPerformance.isDrawingBusy()&&
+          window.reactions.at(-1)?.raf!=null;
+     },before);
+     assert.equal(await head(),expected);
+   };
+   for(let i=0;i<rounds;i++)for(const id of ['undo','redo']){
+     await step(id,id==='redo'?after:previous);
+     if(process.env.TURN_PIXELS)console.log('verified after '+id,await verify());
+   }
+   console.log(JSON.stringify(await page.evaluate(()=>({
+     reactions:window.reactions,metrics:window.__illustroPerformance.probe().renderer.performanceSummary().publication,
+   }))));
+   if(process.env.CHECK_IDLE){
+     assert.ok(await page.evaluate(()=>window.__illustroPerformance.probe().renderer.documentPresentation.densePair));
+     await page.waitForFunction(()=>{
+       const p=window.__illustroPerformance.probe().renderer.documentPresentation;
+       return !p.prior&&!p.alternate&&!p.densePair;
+     });
+     await step('undo',previous);await verify();
+     await step('redo',after);await verify();
+     console.log('both revisions recovered after releasing the inactive paper');
+   }
+   if(process.env.HISTORY_BRANCH){
+     const digest=()=>page.evaluate(async()=>{
+       const {controller,renderer}=window.__illustroPerformance.probe();
+       const bytes=await renderer.read(controller.selectedLayer.surface.descriptor.surfaceId);
+       return [...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))];
+     });
+     await step('undo',previous);
+     const original=await digest();
+     await page.mouse.move(center[0]-30,center[1]-44);await page.mouse.down();
+     await page.mouse.move(center[0]+32,center[1]+6,{steps:7});await page.mouse.up();
+     await page.waitForFunction(old=>document.querySelector('#canvas').dataset.revisionId!==old&&
+       !window.__illustroPerformance.isDrawingBusy(),previous);
+     const branch=await head(),ink=await digest();
+     assert.notEqual(branch,after);assert.notDeepEqual(ink,original);
+     await step('undo',previous);assert.deepEqual(await digest(),original);
+     await step('redo',branch);assert.deepEqual(await digest(),ink);
+     console.log('branch pixels restored');
+   }
+ }
  if(process.env.MOTION_COMPOSITE){
    await clickId('paint');
    await page.waitForFunction(()=>!window.__illustroPerformance.isDrawingBusy());

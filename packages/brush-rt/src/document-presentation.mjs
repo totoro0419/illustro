@@ -21,7 +21,8 @@ export class DocumentPresentation {
   // on every tile exchange, even when a hidden group is swapped on undo.
  }
  // Only the worker which proved the GPU history edge may request a swap.
- // The previous set has at most 16 bitmap groups. It is display-only.
+ // The inverse is display-only. Only proved, dense reversals may
+ // exceed the ordinary limit of sixteen bitmap groups.
  swap(){
   if(!this.prior)throw Error('Missing display revision');
   const ready=this.compact&&this.plane&&!this.dirty.size;
@@ -34,7 +35,7 @@ export class DocumentPresentation {
    else if(other){this.groupRoot.append(other.element);this.bytes+=other.element.width*other.element.height*4;}
    if(other)this.tiles.set(key,other);else this.tiles.delete(key);
   }
-  if(ready&&this.alternate&&this.plane.canvas.width*this.plane.canvas.height<=1024*1024&&
+  if(ready&&this.alternate&&(this.densePair||this.plane.canvas.width*this.plane.canvas.height<=1024*1024)&&
      !this.alternate.context.isContextLost?.()){
    const shown=this.plane,next=this.alternate;
    this.alternate=shown;this.plane=next;
@@ -48,8 +49,10 @@ export class DocumentPresentation {
  keepForSwap(){
   const old=this.plane;
   this.releaseAlternate();
-  // Only retain a tight crop. Never allocate a second large paper.
-  if(!this.compact||!old||old.canvas.width*old.canvas.height>1024*1024)return;
+  // Small strokes only keep tight crops. The dense path is opt-in,
+  // pixel bounded, and released on the next edit or idle timeout.
+  if(!this.compact||!old||!this.densePair&&old.canvas.width*old.canvas.height>1024*1024)return;
+  if(this.densePair)old.canvas.style.willChange='opacity';
   old.canvas.style.opacity='0';
   this.alternate=old;this.plane=null;
  }
@@ -58,8 +61,15 @@ export class DocumentPresentation {
   this.alternate=null;
   spare.canvas.oncontextlost=null;spare.canvas.remove();spare.canvas.width=spare.canvas.height=1;
  }
- apply(groups,background='transparent'){
+ retirePaper(){
+  if(!this.densePair)return;
+  this.densePair=false;this.prior=null;
   this.releaseAlternate();
+  if(this.plane&&this.plane.canvas.width*this.plane.canvas.height>1024*1024)
+   this.plane.canvas.style.willChange='';
+ }
+ apply(groups,background='transparent'){
+  this.retirePaper();this.releaseAlternate();
   for(const data of groups){let group=this.tiles.get(data.key);if(!group){
     const element=document.createElement('canvas'),context=element.getContext('bitmaprenderer');
     if(!context){data.bitmap.close();throw Error('Document group presentation unavailable');}
@@ -79,14 +89,20 @@ export class DocumentPresentation {
  }
  // Even a first batch can span multiple tasks. Keep it detached while a
  // gesture or a preview retirement may ask for a fresh display.
- async applyCooperatively(groups,isCurrent,retain=false){
+ async applyCooperatively(groups,isCurrent,retain=false,dense=false){
   this.prior=null;
   if(!retain&&groups.length<=1&&!groups[0]?.flat){
    if(isCurrent&&!isCurrent()){for(const group of groups)group.bitmap?.close?.();return false;}
    this.apply(groups);return true;
   }
-  const applied=await publishDocumentGroupsAtomically(this,groups,isCurrent,retain);
-  if(applied)this.releaseAlternate();
+  const applied=await publishDocumentGroupsAtomically(this,groups,isCurrent,retain,dense);
+  if(applied){
+   if(this.densePair&&!dense&&this.plane&&this.plane.canvas.width*this.plane.canvas.height>1024*1024)
+    this.plane.canvas.style.willChange='';
+   this.densePair=!!(dense&&this.prior&&this.view[4]*this.view[5]<=9*1024*1024);
+   if(this.densePair&&this.plane&&!this.plane.context.isContextLost?.())this.keepForSwap();
+   else this.releaseAlternate();
+  }
   return applied;
  }
  update(view,navigating=false){
@@ -143,7 +159,7 @@ export class DocumentPresentation {
     Object.assign(canvas.style,{position:'absolute',left:x+'px',top:y+'px',
      width:canvas.width*step+'px',height:canvas.height*step+'px',imageRendering:'inherit',
      background:'transparent',pointerEvents:'none'});
-    if(this.compact&&canvas.width*canvas.height<=1024*1024)canvas.style.willChange='opacity';
+    if(this.compact&&(this.densePair||canvas.width*canvas.height<=1024*1024))canvas.style.willChange='opacity';
    }
    const context=rebuild?canvas.getContext('2d',{alpha:true}):old.context;
    if(!context||context.isContextLost?.())throw Error('Paper surface unavailable');

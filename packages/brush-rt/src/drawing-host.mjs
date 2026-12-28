@@ -120,7 +120,7 @@ export class DrawingHost {
        this.presentationRequests.delete(m.request);request?.resolve({accepted:false});
        return;
       }
-      const applied=await this.documentPresentation.applyCooperatively(m.tiles,()=>!this.disposed&&m.epoch===this.epoch&&m.version>=this.documentVersion,m.retain);
+      const applied=await this.documentPresentation.applyCooperatively(m.tiles,()=>!this.disposed&&m.epoch===this.epoch&&m.version>=this.documentVersion,m.retain,m.dense);
       complete(applied);
      }).catch(error=>{
       const request=this.presentationRequests.get(m.request);
@@ -172,6 +172,13 @@ export class DrawingHost {
   this.worker=worker??new Worker(url,{type:'module'});this.requests=new Map;this.requestId=0;this.sequence=0;this.epoch=0;this.hiddenStrokeIds=new Set;this.layers=new Map;this.localFaults=[];this.errors=[];this.info={};this.completions=[];this.document={jobs:{length:0},count:0};this.backend={canvas,tiles:new Map,viewTransform:null,read:key=>this.read(key),readViewport:()=>this.call('readViewport'),readTiles:(requests,optional=false)=>this.call('readTiles',optional?{optional:true,requests}:requests)};
   this.proxy={prepare:p=>this.send('prepare',p),setEnabled:value=>this.send('overlayEnabled',value),invalidate:()=>this.send('overlayInvalidate'),pending:{size:0},finalizations:{size:0},footprints:{size:0}};this.session=new DrawingSessionPort(this);this.worker.onmessage=({data:m})=>{
    if(this.disposed||m.workNumber!==this.workNumber){closePicture(m);return;}if(m.state)this.update(m.state);
+   if(m.type==='retirePaper'){
+    if(m.version===this.documentVersion){
+     this.documentPresentation.retirePaper();
+     this.presentation?.postMessage({method:'retirePaper',version:m.version});
+    }
+    return;
+   }
    if(m.type==='mirror'){
     try{
      if(m.epoch!==this.epoch||m.after<this.documentVersion){closePicture(m);return;}
@@ -297,7 +304,7 @@ export class DrawingHost {
     this.presentation.postMessage(swap);
     this.receiveDisplay({data:{...swap,type:'document',swap:true,tiles:[]}});
    }
-   else this.presentation.postMessage({method:'tiles',stage:m.stage,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.flatMap(p=>p.storage?[p.storage]:p.bitmap?[p.bitmap]:[]));
+   else this.presentation.postMessage({method:'tiles',stage:m.stage,dense:m.dense,retain:m.retain,retainedOnly:this.inputFirstProbe&&!this.viewportScene.active&&!this.preciseWaiters.length,pages:m.pages,epoch:m.epoch,version:m.sequence,request},m.pages.flatMap(p=>p.storage?[p.storage]:p.bitmap?[p.bitmap]:[]));
    const installed=await shown;
    if(installed?.accepted===false||this.disposed||m.epoch!==this.epoch){this.acknowledgePicture({sequence:m.sequence,accepted:false});return;}
    // Seamless and reference views have no retained-paper fallback; they must
@@ -647,13 +654,20 @@ export class DrawingSessionPort {
   this.rasterSpare=null;
   if(bytes&&bytes.byteLength>=length&&bytes.byteLength<=length*1.5)return bytes;
  }
+ reversibleSheet(from,to){
+  const last=this.lastEdge,r=this.renderer;
+  if(last?.residentSheet&&last.from===to&&last.to===from&&last.residentSheet===r.documentVersion&&
+     r.documentVersion===r.sequence&&!r.disposed&&!r.presentationRequests.size&&r.documentPresentation?.prior&&
+     this.indexed?.length===0&&!this.recordsByToken.size&&!this.active)
+   return {from,to,surfaceId:last.surfaceId,sequence:last.residentSheet,tiles:[]};
+ }
  async restore(entries,cache,geometry,patch,verifiedKey=null,consumeCache=false){
   const prior=this.indexed,previousId=this.id;
   const keepIndex=!!patch&&prior?.length===entries.length&&this.recordsByToken.size===entries.length&&
    entries.every((e,i)=>e.cached&&e.record===prior[i].record&&this.recordsByToken.get('restored:'+i)===e.record&&
     e.surfaceKey===prior[i].surfaceKey&&e.keys.length===prior[i].keys.length&&e.keys.every((key,j)=>key===prior[i].keys[j]));
-  this.indexed=null;
-  if(!keepIndex){this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;}
+  if(patch?.sequence&&!keepIndex)return false;
+  if(!keepIndex){this.indexed=null;this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;}
   // Uniform fill tiles need only one native RGBA word, including Undo.
   if(patch)patch={...patch,overlay:this.renderer.stampSupported?patch.overlay:undefined,tiles:patch.tiles.map(t=>
    t.solid!==undefined?{key:t.key,solid:t.solid}:t.clippedSolid!==undefined?
@@ -703,6 +717,7 @@ export class DrawingSessionPort {
   }
   const send=(payload,reuse)=>this.renderer.call('restore',{entries:payloads(reuse),cache,geometry,patch:payload,keepIndex,verifiedKey},[...buffers]);
   let state=await send(wire,!!patch&&!!prior&&!wire.storage);
+  if(state.resend&&patch?.sequence)return false;
   if(state.resend)state=await send(patch,false);
   if(state.storage){
    if(typeof WeakRef==='function')this.rasterSpare=new WeakRef(state.storage);
@@ -715,7 +730,7 @@ export class DrawingSessionPort {
   if(!keepIndex&&host.hiddenStrokeIds){
    for(const id of host.hiddenStrokeIds)if(id<=previousId)host.hiddenStrokeIds.delete(id);
   }
-  if(patch?.from&&patch.to&&state.info.unified)this.lastEdge={from:patch.from,to:patch.to,surfaceId:patch.surfaceId};
+  if(patch?.from&&patch.to&&state.info.unified)this.lastEdge={from:patch.from,to:patch.to,surfaceId:patch.surfaceId,residentSheet:state.residentSheet};
   this.indexed=keepIndex?prior:data;this.id=Math.max(this.id,state.session.id);this.renderer.update(state);return state.resumed;
  }
  destroy(){this.renderer.destroy();}

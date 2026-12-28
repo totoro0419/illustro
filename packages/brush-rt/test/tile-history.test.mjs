@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TileHistory,publicationLayer,spareLayer,strokeLayers} from '../dist/rt/tile-history.mjs';
+import {TileHistory,reserveRaster,dropRasterReserve,retainDenseRaster,reverseDenseRaster,publicationLayer,spareLayer,strokeLayers} from '../dist/rt/tile-history.mjs';
 
 function publish(h,plan){h.publish(plan);h.complete(plan);}
 function harness(){
@@ -190,4 +190,56 @@ test('a parked flat-colour handle never becomes a writable history or paint dest
  const write=strokeLayers(b,tile,4);
  assert.equal(write.source,shared);
  assert.notEqual(write.target,shared);
+});
+
+test('a dense transform swaps only complete compatible layer pairs, within the device budget',()=>{
+ const textures=new Set();
+ const gl={createTexture(){const t={};textures.add(t);return t;},createFramebuffer:()=>({}),
+  bindTexture(){},texParameteri(){},texStorage2D(){},bindFramebuffer(){},framebufferTexture2D(){},
+  disable(){},clearColor(){},clear(){},getError:()=>0,isContextLost:()=>false};
+ const liveTarget={w:3000,h:3000},layer='a';
+ const b={gl,width:3000,height:3000,historyBudget:32*1024*1024,liveTarget,
+  tiledPresentation:true,imageHistory:{gpuBytes:0},surfaceStack:[layer],
+  surfaceStyles:new Map([[layer,{visible:true,opacity:1}]]),previews:new Map,dirtyConfirmed:new Set,
+  tiles:new Map,presentationPyramid:{invalidate(){}},release(image){if(image)textures.delete(image.t);},
+  tileFromHistory:(key,surfaceKey)=>({surfaceKey,key,l:0,layer:[null,null]})};
+ const storage=new ArrayBuffer(160*65536);
+ const tiles=Array.from({length:160},(_,i)=>{
+  const key=i%16+','+Math.floor(i/16),cell=b.tileFromHistory(key,layer);
+  cell.layer[0]={};b.tiles.set('a\0'+key,cell);
+  return {key,pixels:new Uint8Array(storage,i*65536,65536)};
+ });
+ const patch={from:'rev1',to:'rev2',surfaceId:layer,tiles,storage},keys=new Set(tiles.map(t=>t.key));
+ assert.equal(reserveRaster(b,layer),undefined);
+ assert.equal(textures.size,0);
+ b.historyBudget=64*1024*1024;
+ const old=b.tiles.get('a\0'+'0,0');
+ old.stroke={};
+ assert.equal(reserveRaster(b,layer),undefined);
+ old.stroke=null;
+ assert.equal(reserveRaster(b,layer),true);
+ dropRasterReserve(b);assert.equal(textures.size,0);
+ gl.createFramebuffer=()=>null;
+ gl.deleteTexture=t=>textures.delete(t);
+ assert.equal(reserveRaster(b,layer),undefined);assert.equal(textures.size,0);
+ gl.createFramebuffer=()=>({});
+ assert.equal(reserveRaster(b,layer),true);
+ assert.equal(textures.size,161);
+ const mismatch=new Set(keys);mismatch.delete('0,0');mismatch.add('18,0');
+ assert.equal(retainDenseRaster(b,patch,mismatch,new Set),undefined);
+ assert.equal(liveTarget,b.liveTarget);
+ const pair=retainDenseRaster(b,patch,keys,new Set);
+ dropRasterReserve(b);
+ const after=b.liveTarget;
+ assert.notEqual(after,liveTarget);assert.notEqual(b.tiles.get('a\0'+'0,0'),old);
+ const back={from:'rev2',to:'rev1',surfaceId:layer};
+ assert.equal(reverseDenseRaster(b,{...back,to:'rev3'},pair),false);
+ const styles=b.surfaceStyles;b.surfaceStyles=new Map(styles);
+ assert.equal(reverseDenseRaster(b,back,pair),false);
+ b.surfaceStyles=styles;
+ assert.equal(reverseDenseRaster(b,back,pair),true);
+ assert.equal(b.liveTarget,liveTarget);assert.equal(b.tiles.get('a\0'+'0,0'),old);
+ assert.equal(reverseDenseRaster(b,back,pair),false);
+ assert.equal(reverseDenseRaster(b,patch,pair),true);
+ assert.equal(b.liveTarget,after);assert.equal(textures.size,161);
 });
