@@ -1,4 +1,5 @@
 import {explainAccess,reportAccess} from '../ui/accessReasons';
+import {installRangeAdjustment} from './rangeAdjustment';
 import {SelectionJobs} from './jobs';
 import {toolDetails} from '../ui/toolDetails';
 import {disclosure} from '../ui/progressive';
@@ -375,6 +376,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     }else if(!brushPreviewFrame)brushPreviewFrame=requestAnimationFrame(paintBrushOverlay);
   }
   function publish(next:MaskData|null,record=true,persist=true,knownBounds?:ReturnType<typeof boundsOfSelection>,keepQueue=false){
+    adjustment.dismiss();
     const doc=source();if(!doc)return;
     if(!keepQueue)jobs.cancel();
     automatic=null;
@@ -465,6 +467,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   const cancelPolygon=asButton('選んでいる点を取り消す',()=>{
     points=[];drawing=null;overlayPath();refresh();
   });
+  undoPoint.id='undoPolygonPoint';finishPolygon.id='endPolygon';
   tools.append(undoPoint,toolConfirmation(finishPolygon,'apply'),toolConfirmation(cancelPolygon,'cancel'));
   cancelPolygon.hidden=true;
   // Pixel-derived selection works with the artwork's actual pixel data.
@@ -487,6 +490,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   brightRange.textContent='明るさの範囲（0〜255）';
   const levels=document.createElement('div');levels.className='c06-selection-brightness';levels.append(low,high);
   brightRange.append(levels);
+  autoColor.id='autoColor';autoBrightness.id='autoBrightness';autoInk.id='autoInk';
   autoTools.append(autoSource,toleranceField,contiguous,brightRange,autoColor,autoBrightness,autoInk,alpha);
   const armAuto=(name:'autoColor'|'autoBrightness'|'autoInk')=>{
     if(!source())return;
@@ -622,6 +626,19 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     }).catch(error=>{if(jobs.owns(current))status.textContent=String(error);})
       .finally(()=>{jobs.finish(current);});
   });
+  let adjustedBounds:ReturnType<typeof boundsOfSelection>=null;
+  const adjustment=installRangeAdjustment({
+    active:()=>active,ready:()=>!jobs.pending&&!!active&&!!selectionBounds,
+    compute:async(initial,radius,kind)=>{
+      const mask=await raster.adjust(initial,radius,kind,selectionBounds);
+      adjustedBounds=raster.takeBounds(mask);
+      return adjustedBounds?mask:null;
+    },
+    preview:next=>{visual?.setVisible(true);visual?.set(next);},
+    restore:()=>{visual?.set(active);visual?.setVisible(showSelection.checked);},
+    apply:next=>publish(next,true,true,adjustedBounds)
+  });
+  actions.append(adjustment.button);
   const grow=asButton('範囲を広げる',()=>void adjust('grow'));
   const shrink=asButton('範囲を縮める',()=>void adjust('shrink'));
   const border=asButton('境界だけ選ぶ',()=>void adjust('border'));
@@ -682,21 +699,6 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
   panel.addEventListener('toggle',()=>{if(panel.open)void named.update();});
   function refresh(){
     modes.hidden=!active;
-    const method=document.querySelector('#selectionMethod span');
-    if(method){
-      const special=tool==='magnetic'||tool==='polygon';
-      const activeButton=special&&tool?shapeButtons.get(tool):undefined;
-      const activeLabel=activeButton?.textContent||'その他の選択方法';
-      const trigger=method.parentElement!;
-      if(trigger.dataset.shape!==(tool??'')){
-        trigger.dataset.shape=tool??'';
-        trigger.innerHTML=icon(tool==='magnetic'?'selectMagnetic':tool==='polygon'?'selectPolygon':'more');
-        trigger.ariaPressed=String(special);
-        trigger.append(method);
-        method.textContent=special?(tool==='magnetic'?'吸着':'多角形'):'その他';
-        trigger.ariaLabel=trigger.title=activeLabel;
-      }
-    }
     for(const [name,button] of shapeButtons){button.setAttribute('aria-pressed',String(tool===name));}
     autoColor.setAttribute('aria-pressed',String(tool==='autoColor'));
     autoBrightness.setAttribute('aria-pressed',String(tool==='autoBrightness'));
@@ -735,6 +737,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
       event.target.closest('button,input,select,textarea,[contenteditable],.c05-reference-frame,.c06-selection-quick,.c06-placement-preview')||
       event.button!==0)return;
     event.preventDefault();event.stopImmediatePropagation();
+    adjustment.dismiss();
     const point=toDoc(event);
     if(tool==='autoColor'||tool==='autoBrightness'||tool==='autoInk'){
       automatic={pointer:event.pointerId};try{viewport.setPointerCapture(event.pointerId);}catch{}
@@ -805,6 +808,7 @@ export function installSelectionWorkbench(callbacks:SelectionCallbacks):Selectio
     clearTimeout(holdTimer);fitted=null;drawing=null;points=[];brushPoints=[];overlayPath();brushOverlayPath();
   },true);
   function releaseGesture(){
+    adjustment.dismiss();
     clearTimeout(holdTimer);fitted=null;
     if(pathFrame)cancelAnimationFrame(pathFrame);
     pathFrame=0;

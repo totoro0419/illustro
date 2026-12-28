@@ -38,6 +38,7 @@ const motifs={
   selectEllipse:'<ellipse cx="12" cy="12" rx="8.2" ry="7" stroke-dasharray="3 2"/>',
   selectLasso:'<path d="M8 17c-6-1.2-6.6-7.8-.8-10.3 4.6-2 12.7-.2 13.1 3.8.3 3.7-3.2 5.8-7.6 5.8-2.7 0-5.4-1-5 1.7.3 2 2.8 2.5 4.7 1.4"/>',
   selectMagnetic:'<path d="M5 6v7a7 7 0 0 0 14 0V6h-4v7a3 3 0 0 1-6 0V6zM5 9h4m6 0h4"/>',
+  correctShape:'<path d="M3 10C5 1 10 15 14 6Q17 1 21 6M5 20l14-7"/><circle cx="4" cy="20" r="1.4"/><circle cx="20" cy="13" r="1.4"/>',
   selectPolygon:'<path d="m4 8 9-5 7 6-3 11H6z" stroke-dasharray="3 2"/>',
   transform:'<path d="M5 7v10m2 2h10M9 5h10v10M19 5 10 14M13 5h6v6"/><g fill="currentColor" stroke="none"><rect x="2.7" y="2.7" width="4.6" height="4.6" rx=".7"/><rect x="2.7" y="16.7" width="4.6" height="4.6" rx=".7"/><rect x="16.7" y="16.7" width="4.6" height="4.6" rx=".7"/></g>',
   move:'<path d="M12 2.5v19M2.5 12h19"/><path d="m8.8 5.7 3.2-3.2 3.2 3.2M8.8 18.3l3.2 3.2 3.2-3.2M5.7 8.8 2.5 12l3.2 3.2m12.6-6.4 3.2 3.2-3.2 3.2"/>',

@@ -199,7 +199,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const toolbar=page.querySelector<HTMLElement>('.layer-toolbar')!;
   const trash=toolbar.querySelector('[data-layer-command="deleteLayer"]')!;
   trash.before(byId('layerClipping'));
-  layerTrigger.innerHTML='<span>操作</span>'+icon('expand');layerTrigger.title=layerTrigger.ariaLabel='レイヤー詳細';
+  layerTrigger.innerHTML=icon('more');layerTrigger.title=layerTrigger.ariaLabel='レイヤー操作';
   const oldFilters=layerMenu.querySelector<HTMLDetailsElement>('.layer-filters')!;
   const filters=document.createElement('div');filters.append(...oldFilters.querySelectorAll('label'));oldFilters.remove();
   const search=document.createElement('button');search.type='button';search.innerHTML=icon('search');
@@ -256,7 +256,27 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   };
   new MutationObserver(syncLock).observe(fullLock,{attributes:true,attributeFilter:['aria-pressed','disabled']});syncLock();
   const locks=partialLocks(byId('layerAlphaLock'),fullLock,byId('layerContentLock'),byId('layerPositionLock'));
-  controls.querySelector('.layer-blend-fields')!.append(locks.quick,lock,search);
+  const mask=document.createElement('button');mask.type='button';mask.id='layerQuickMask';
+  mask.innerHTML=icon('mask');mask.title=mask.ariaLabel='レイヤーマスク';
+  mask.onclick=()=>byId('layerVectorMask').dispatchEvent(new Event('illustro:open-layer-settings'));
+  controls.querySelector('.layer-blend-fields')!.append(locks.quick,lock,mask);
+  const row=document.createElement('div');row.className='layerQuickActions';
+  const batchShortcut=document.createElement('button');batchShortcut.type='button';
+  const batchSource=byId<HTMLButtonElement>('layerBatchToggle');
+  batchShortcut.innerHTML=icon('selection')+'複数選択';
+  batchShortcut.onclick=()=>batchSource.click();
+  const syncBatch=()=>{
+    batchShortcut.disabled=batchSource.disabled;
+    batchShortcut.ariaPressed=batchSource.ariaPressed;
+  };
+  new MutationObserver(syncBatch).observe(batchSource,{attributes:true,attributeFilter:['aria-pressed','disabled']});syncBatch();
+  row.append(batchShortcut,search,layerTrigger);controls.append(row);
+  const merge=byId<HTMLButtonElement>('mergeLayerDown');
+  const down=document.createElement('button');down.type='button';down.innerHTML=icon('merge');
+  down.title=down.ariaLabel='下へ結合';down.onclick=()=>merge.click();
+  const syncMerge=()=>{down.disabled=merge.disabled;};
+  new MutationObserver(syncMerge).observe(merge,{attributes:true,attributeFilter:['disabled']});syncMerge();
+  trash.before(down);
   const layerStart=document.createElement('div');layerStart.className='layer-start-actions';
   const links=document.createElement('button');links.type='button';links.id='layerPlaceImage';
   links.innerHTML=icon('reference')+'画像を配置';
@@ -265,7 +285,10 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     const target=byId('documentBoxBody').querySelector<HTMLDetailsElement>('[data-edit-panel="image-link"]');
     if(target){target.open=true;target.dispatchEvent(new Event('illustro:open-layer-settings'));}
   };
-  layerStart.append(byId('layerBatchToggle'),links);
+  const place=document.createElement('button');place.type='button';
+  place.title=place.ariaLabel='画像を配置';place.innerHTML=icon('reference');
+  place.onclick=()=>links.click();byId('addLayerPage').after(place);
+  layerStart.append(batchSource,links);
   layerMenu.querySelector('.layer-page-meta')!.after(layerStart);
   const batch=byId('layerBatchActions'),done=document.createElement('button');
   done.type='button';done.innerHTML=icon('check');done.ariaLabel=done.title='複数選択を終了';

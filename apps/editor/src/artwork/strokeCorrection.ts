@@ -66,6 +66,7 @@ export function installStrokeCorrection(host:HTMLElement,api:{
   restore:()=>Promise<void>;
 }){
   const panel=document.createElement('details');panel.className='c06-clipboard-panel';
+  panel.dataset.toolPanel='correction';
   const heading=document.createElement('summary');heading.textContent='手描き線の形状補正';
   const fields=document.createElement('div');fields.className='c06-clipboard-grid';
   const enabled=document.createElement('input'),hold=document.createElement('input');
@@ -86,6 +87,7 @@ export function installStrokeCorrection(host:HTMLElement,api:{
   const status=document.createElement('output');status.setAttribute('role','status');
   const preview=document.createElement('canvas');preview.hidden=true;preview.style.maxWidth='100%';
   let source:CorrectionStroke|null=null;
+  let lastInspected:CorrectionStroke|null=null;
   const close=()=>{source=null;editor.hidden=true;preview.hidden=true;};
   const data=()=>fit(source!.record,shape.value as CandidateShape,width.valueAsNumber,angle.valueAsNumber,scale.valueAsNumber/100);
   const refresh=()=>{
@@ -98,7 +100,7 @@ export function installStrokeCorrection(host:HTMLElement,api:{
     }catch(error){status.textContent=String(error);}
   };
   const open=(latest:CorrectionStroke)=>{
-    source=latest;panel.open=true;editor.hidden=false;
+    source=lastInspected=latest;newCandidate.disabled=false;panel.open=true;editor.hidden=false;
     const {raw,preset}=latest.record;
     shape.value=correctionSuggestedShape(raw);examples.sync();
     width.value=String(Math.min(4096,preset.size));angle.value='0';scale.value='100';
@@ -112,7 +114,14 @@ export function installStrokeCorrection(host:HTMLElement,api:{
   };
   const newCandidate=button('直前の線を補正',show,status);
   const restore=button('選んだ補正を元の手描き線に戻す',async()=>{await api.restore();close();status.textContent='元の手描き線に戻しました。';},status);
-  enabled.onchange=()=>{if(!enabled.checked){close();status.textContent='形状補正をオフにしました。';}newCandidate.disabled=!enabled.checked;};
+  const inspect=()=>{
+    panel.open=true;
+    lastInspected=api.latest();
+    newCandidate.disabled=!enabled.checked||!lastInspected;
+    if(enabled.checked&&lastInspected){if(source!==lastInspected)open(lastInspected);return;}
+    close();status.textContent=enabled.checked?'手描き線を1本描いてください。':'形状補正はオフです。';
+  };
+  enabled.onchange=inspect;
   editor.addEventListener('change',refresh);
   editor.append(toolConfirmation(button('この形を適用',async()=>{
     if(!source)throw Error('補正する線を選び直してください。');
@@ -120,15 +129,19 @@ export function installStrokeCorrection(host:HTMLElement,api:{
   },status),'apply'),toolConfirmation(button('取り消す',()=>{close();status.textContent='手描き線を残しました。';},status),'cancel'));
   const settings=document.createElement('details');
   settings.innerHTML='<summary>形状補正の設定</summary>';
-  settings.append(fields,restore);
+  settings.append(hold.parentElement!,delay.parentElement!,restore);
   const reflectHold=()=>{
     hold.parentElement!.hidden=!enabled.checked;
     delay.parentElement!.hidden=!enabled.checked||!hold.checked;
   };
   enabled.addEventListener('change',reflectHold);hold.onchange=reflectHold;reflectHold();
-  panel.append(heading,editor,preview,newCandidate,status,settings);host.append(panel);
+  panel.append(heading,fields,newCandidate,preview,editor,status,settings);host.append(panel);
   return {
-    panel,show,
+    panel,show,inspect,
+    sync:()=>{
+      if(panel.open&&host.dataset.activeToolPanel==='correction'&&enabled.checked&&
+         host.closest('#rightDock.open[data-panel=documentBox]')&&lastInspected!==api.latest())inspect();
+    },
     hold:():CorrectionHold|null=>enabled.checked&&hold.checked&&delay.checkValidity()&&Number.isFinite(delay.valueAsNumber)?{
       delay:delay.valueAsNumber,
       show:()=>{panel.open=true;status.textContent='ペンを離すと形状補正の候補を表示します。';},

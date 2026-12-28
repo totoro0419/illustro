@@ -5729,6 +5729,15 @@ function studioCommand(id:string){
      else openCanvasTool(activeCanvasTool);
      break;
    case 'pick':pickLayerOnCanvas();if(document.body.classList.contains('workspace-sheet'))shellUi.close();break;
+   case 'correction':{
+     if(!strokeCorrection||!documentReady)return;
+     const host=byId('documentBoxBody');
+     if(host.dataset.activeToolPanel==='correction'&&byId('rightDock').classList.contains('open')&&byId('rightDock').dataset.panel==='documentBox'){
+       shellUi.close();break;
+     }
+     shellUi.openBox('documentBox');host.dataset.activeToolPanel='correction';
+     strokeCorrection.inspect();byId('boxStack').scrollTop=0;break;
+   }
    case 'stroke':strokePanel?.show();break;
    case 'export':showStudioExport();break;
    case 'eyedropper':activateEyedropper();break;
@@ -5846,10 +5855,13 @@ if(!qaMode)studioRefresh=installActionBar(shellUi,{
    manage:()=>{shellUi.openBox('brushBox');brushDetailPane.show(false);},
    settings:openBrushSettings
  },
- read:()=>({ready:documentReady&&!!surface,width:documentReady?controller.document.root.width:0,height:documentReady?controller.document.root.height:0,name:documentReady?controller.document.root.name:'作品',
+ read:()=>{
+   if(documentReady)strokeCorrection?.sync();
+   return {ready:documentReady&&!!surface,width:documentReady?controller.document.root.width:0,height:documentReady?controller.document.root.height:0,name:documentReady?controller.document.root.name:'作品',
    parent:documentReady?controller.document.root.groupsForLayer(controller.selectedLayer.id).map(group=>group.name).join(' / '):'',
    target:documentReady?(controller.selectedLayer.implicitRaster?'一筆目で層を作成':controller.selectedLayer.name):'レイヤー',tool:activeCanvasTool==='smudge'?(currentWet()?roleOf(currentWet()):'repairInk'):activeCanvasTool||(selectedTool==='eraser'?'erase':'paint'),
-   selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea()||paintedArea.valid(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke})
+   selected:!!c06Selection?.active(),redoArea:c06Selection?.canRedo?.()??false,straight:rulerPanel?.straightActive()??false,areaReady:activeCanvasTool==='smartFill'&&!!fillPanel?.canUseArea()||paintedArea.valid(),fill:fillPanel?.intent()??null,pending:!!fillPanel?.context().pending,brush:wetPresets.find(w=>w.id===currentWet())?.name??surface?.brushName??'ブラシ',stroke:!!surface?.correctionStroke};
+ }
 });
 if(!qaMode){
   refreshInks=installPaintReturn(foreground,byId('save'),

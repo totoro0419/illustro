@@ -14,6 +14,7 @@ import './studio.css';
 import './instruments.css';
 import './contextTools.css';
 import './discoverability.css';
+import './directTools.css';
 import {installCornerActions} from './cornerActions';
 
 const el=(id:string)=>document.getElementById(id)!;
@@ -221,7 +222,9 @@ export function installActionBar(shell:ShellControl,api:{
  installQuickBrush(brush,{...api.brushes,choose:id=>{returnToInk();api.brushes.choose(id);}});
  installQuickColor(color,api.colors,api.hsvPicker,()=>shell.openBox('colorBox'),returnToInk,api.layerInks);
  const context=document.createElement('div');context.id='studioContext';
- controls.prepend(brush,stroke,context);
+ const correction=button('形状補正','correctShape',()=>api.run('correction'));
+ correction.id='quickCorrection';
+ controls.prepend(brush,stroke,correction,context);
  const tabsPanel=el('rightDock').querySelector('.workspace-tabs')!;
  tabsPanel.prepend(dismiss);
  // All ordinary panels live in a single scrolling list. No page-back button.
@@ -273,7 +276,7 @@ export function installActionBar(shell:ShellControl,api:{
  });
  const shortcuts=document.createElement('div');
  shortcuts.className='selection-shortcuts';shortcuts.role='group';shortcuts.ariaLabel='選択方法';
- for(const [id,label,glyph] of [['autoShape','自動','selection'],['rectangle','四角','selectRectangle'],['ellipse','楕円','selectEllipse'],['lasso','投げ縄','selectLasso']] as const){
+ for(const [id,label,glyph] of [['autoShape','自動','selection'],['rectangle','四角','selectRectangle'],['ellipse','楕円','selectEllipse'],['lasso','投げ縄','selectLasso'],['polygon','多角形','selectPolygon'],['magnetic','磁石','selectMagnetic']] as const){
    const source=document.querySelector<HTMLButtonElement>('[data-select-shape="'+id+'"]')!;
    const choice=button(label,glyph,()=>source.click());
    choice.dataset.quickShape=id;
@@ -281,15 +284,49 @@ export function installActionBar(shell:ShellControl,api:{
    new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['aria-pressed','disabled']});
    shortcuts.append(choice);sync();
  }
+ const colorSelect=button('色選択','color',()=>{});
+ colorSelect.id='quickColorSelection';
+ const colorChoices=quickPicker('selectionByColor','色選択');
+ const colorSources=['autoColor','autoBrightness','autoInk'].map(id=>el(id) as HTMLButtonElement);
+ for(const source of colorSources){
+   const item=quickButton(source.textContent!);
+   item.onclick=()=>{colorChoices.hidePopover();if(source.ariaPressed!=='true')source.click();};
+   const sync=()=>{
+     item.ariaPressed=source.ariaPressed;
+     colorSelect.ariaPressed=String(colorSources.some(b=>b.ariaPressed==='true'));
+   };
+   new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['aria-pressed']});
+   sync();colorChoices.append(item);
+ }
+ const colorOptions=quickButton('色選択の設定','tune');
+ colorOptions.onclick=()=>{
+   colorChoices.hidePopover();api.run('selectionOptions');
+   const section=el('autoColor').closest('details')!;
+   section.open=true;requestAnimationFrame(()=>section.scrollIntoView({block:'center'}));
+ };
+ colorChoices.append(colorOptions);
+ bindChoices(colorSelect,colorChoices,225,()=>{
+   if(!colorSources.some(b=>b.ariaPressed==='true'))colorSources[0]!.click();
+ });
+ shortcuts.append(colorSelect);
+ const polygonActions=document.createElement('div');polygonActions.className='polygonActions';
+ for(const [id,label,glyph] of [['undoPolygonPoint','点を戻す','undo'],['endPolygon','閉じる','check']] as const){
+   const source=el(id) as HTMLButtonElement;
+   const target=button(label,glyph,()=>source.click());
+   const sync=()=>{target.disabled=source.disabled;polygonActions.hidden=source.hidden;};
+   new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['hidden','disabled']});
+   polygonActions.append(target);sync();
+ }
  const everything=button('すべて選ぶ','selectRectangle',()=>api.run('all'));
  everything.id='quickSelectAll';
- const mainSelection=[['移動・変形','transform','transform'],['複製','duplicate','duplicateSelection'],['反転','invert','invert']] as const;
+ const mainSelection=[['移動・変形','transform','transform'],['複製','duplicate','duplicateSelection'],['コピー','copy','copySelection'],['切り取り','cut','cutSelection'],['貼り付け','paste','pasteSelection'],['反転','invert','invert']] as const;
  for(const [name,glyph,id] of mainSelection){
    const b=button(name,glyph,()=>api.run(id));b.dataset.command=id;commands.append(b);
  }
- commands.append(more);
+ const adjust=el('selectionAdjust');adjust.hidden=false;
+ commands.append(adjust,more);
  const extras:[string,IconName,string][]=[['影','layers','shade'],['光','layers','light'],['色を流す','gradient','pour'],['選択方法と演算','selection','selectionOptions'],
-   ...barItems.selection!.filter(([, ,id])=>!['transform','move','duplicateSelection','invert'].includes(id)),['この範囲を保存','save','saveArea'],['境界・保存範囲','tune','selectionDetails']];
+   ...barItems.selection!.filter(([, ,id])=>id!=='move'&&!mainSelection.some(item=>item[2]===id)),['この範囲を保存','save','saveArea'],['境界・保存範囲','tune','selectionDetails']];
  for(const [name,glyph,id] of extras){
    const b=button(name,glyph,()=>{extra.hidePopover();api.run(id);});b.dataset.command=id;extra.append(b);
  }
@@ -328,7 +365,7 @@ export function installActionBar(shell:ShellControl,api:{
  });
  toolSettings.id='transformSettings';
  const redoArea=button('選択をやり直す','redo',()=>api.run('redoSelection'));
- shelf.append(shortcuts,methods,everything,commands,combineQuick,toolSettings,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
+ shelf.append(polygonActions,shortcuts,methods,everything,commands,combineQuick,toolSettings,redoArea,clear);shelf.hidden=true;canvas.prepend(shelf);
  // After leaving selection, keep only the release button in the existing
  // overlay. A retained mask must not resize the drawing surface.
  const overlay=canvas.querySelector<HTMLElement>('.canvas-top')!;
@@ -340,6 +377,11 @@ export function installActionBar(shell:ShellControl,api:{
    }
  };
  fullBar.addEventListener('change',placeSelection);
+ // Keep the exit button fixed. Fade only the clipped end, never the last command.
+ const showOverflow=()=>shelf.toggleAttribute('data-more-right',shelf.scrollWidth-shelf.clientWidth-shelf.scrollLeft>2);
+ shelf.addEventListener('scroll',showOverflow,{passive:true});
+ const resizeSelection=new ResizeObserver(showOverflow);
+ for(const child of [shelf,...shelf.children])resizeSelection.observe(child);
  installSecondaryPages();
  for(const [id,caption] of [['workspaceHistory','履歴'],['workspaceReference','資料'],['morePages','一覧']] as const)
    el(id).dataset.caption=caption;
@@ -379,6 +421,7 @@ export function installActionBar(shell:ShellControl,api:{
    }
    previous=key;
    const tool=['move','transform'].includes(s.tool)?'adjust':['text','vector','gradient'].includes(s.tool)?'shapes':s.tool;
+   correction.hidden=tool!=='paint';
    liveText(title,s.name);
    liveText(el('artworkDimensions'),s.ready?s.width+' × '+s.height+' px':'');
    const layerName=target.querySelector('span')!;
@@ -399,6 +442,8 @@ export function installActionBar(shell:ShellControl,api:{
    shortcuts.hidden=methods.hidden=everything.hidden=tool!=='selection'||s.selected;
    combineQuick.hidden=!s.selected||tool!=='selection';
    if(!s.selected||tool!=='selection')extra.hidePopover();
+   if(tool!=='selection'||s.selected)colorChoices.hidePopover();
+   if(tool!=='selection'||!s.selected)el('rangeAdjustment').hidePopover();
    if(methods.hidden)shapes.hidePopover();
 
    const mode=fillChoices.querySelector<HTMLButtonElement>('[data-command="'+(s.fill??'auto')+'"]');
@@ -409,7 +454,8 @@ export function installActionBar(shell:ShellControl,api:{
    clear.hidden=!visible;
    redoArea.hidden=tool!=='selection'||s.selected||!s.redoArea;
    if(!visible){commands.classList.remove('expanded');more.ariaExpanded='false';}
-   if(visible&&shelf.hidden)commands.scrollLeft=0;
+   if(visible&&(shelf.hidden||shelf.hasAttribute('data-selected')!==s.selected))shelf.scrollLeft=0;
+   shelf.toggleAttribute('data-selected',s.selected);
    shelf.hidden=!visible;
    clear.disabled=clear.hidden;
    for(const b of commands.querySelectorAll<HTMLButtonElement>('[data-command=move],[data-command=transform]'))
@@ -418,7 +464,7 @@ export function installActionBar(shell:ShellControl,api:{
    endLabel.textContent=s.selected?(editingSelection?'解除':'選択解除'):'終了';
    clear.title=clear.ariaLabel=s.selected?'選択を解除':transforming?'変形を終了':'選択を終了';
    for(const [name,id] of [['duplicateSelection','c06Duplicate'],['pasteSelection','c06Paste'],['copySelection','c06CopySelection'],['cutSelection','c06CutSelection']] as const)
-     (name==='duplicateSelection'?commands:extra).querySelector<HTMLButtonElement>('[data-command="'+name+'"]')!.disabled=(el(id) as HTMLButtonElement).disabled;
+     commands.querySelector<HTMLButtonElement>('[data-command="'+name+'"]')!.disabled=(el(id) as HTMLButtonElement).disabled;
    if(context.hidden!==editingSelection)context.hidden=editingSelection;
    document.body.toggleAttribute('data-slim-controls',tool==='selection'||tool==='adjust'&&context.hidden);
    placeSelection();
