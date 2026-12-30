@@ -15,5 +15,5 @@ node --test packages/brush-rt/test/{freehand-v2,work-switch-read,tile-history,op
     src/color/{model,harmonyProof}.test.ts src/brushCatalog.test.ts src/wet/{preview,previewTiles}.test.ts \
     src/persistence/{storageQueue,transformTile,resolvedChanges,saveBoundary,protectionBatch,canvasViews,workGallery,projectionSchedule,navigationBarrier,layerStackRoundTrip,projectionDurability,legacyStrokeIntegrity,format}.test.ts \
     src/transform/{handlePress,handleReplay,blockWarp,layoutRaster,mask,resample,formalTiles,history,motionMesh,motionCoverage,motionWindow,motionRegion,motionField,nativeSource,workerSession,shift,previewStage}.test.ts \
-    src/export/exchange.test.ts src/transform/{quickGeometry,directTouch,sessionValidity,selectedMove,previewReplacement}.test.ts src/fill/{openBoundary,liveExactPreview,boundaries,ink,rasterInput,extension,lineIndex,pixels,liveWorker}.test.ts src/ui/{accessReasons,accentContrast,feedback}.test.ts
+    src/export/exchange.test.ts src/transform/{quickGeometry,directTouch,sessionValidity,selectedMove,previewReplacement}.test.ts src/fill/{openBoundary,liveExactPreview,boundaries,ink,rasterInput,extension,lineIndex,pixels,liveWorker}.test.ts src/ui/{accessReasons,accentContrast,feedback,workEdits,workTransition}.test.ts src/brushUsage.test.ts
 )

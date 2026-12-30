@@ -64,7 +64,12 @@ export function installQuickBrush(button:HTMLButtonElement,api:QuickBrush){
     if(!matches.length){
       const message=document.createElement('span');
       message.textContent=group==='favorites'?'ブラシの管理で星を付けると表示されます':'使ったブラシがここに並びます';
-      list.append(message);
+      const show=quickButton('一覧へ');show.className='quick-empty-action';
+      show.onclick=()=>{
+        const target=bar.querySelector<HTMLButtonElement>('[data-section=all]')!;
+        target.click();target.focus({preventScroll:true});
+      };
+      message.append(show);list.append(message);
     }
     list.scrollTop=positions.get(group)??0;
   }
@@ -72,6 +77,7 @@ export function installQuickBrush(button:HTMLButtonElement,api:QuickBrush){
     const step=({ArrowLeft:-1,ArrowRight:1,ArrowUp:-2,ArrowDown:2} as Record<string,number>)[e.key];
     if(!step||!(e.target instanceof HTMLButtonElement))return;
     e.preventDefault();e.stopPropagation();
+    if(!e.target.hasAttribute('data-preset'))return;
     const i=[...list.children].indexOf(e.target)+step;
     if(i>=0)(list.children.item(i) as HTMLButtonElement|null)?.focus();
   });

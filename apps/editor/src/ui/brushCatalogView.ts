@@ -1,6 +1,7 @@
 import {installPresetMark} from './brushGallery';
 import {strokeSample} from './strokeSample';
 import {installBrushRows} from './brushRows';
+import {installBrushReorder} from './brushReorder';
 import {CanonicalBuilder,cpuReference,type FoundationPreset} from '@illustro/brush-rt';
 import {groups,studioCategory} from '../brushCatalog';
 import {taperChoices,tipEditor} from './brushVisuals';
@@ -8,7 +9,7 @@ import {wetPresets} from '../wet/presets';
 import {icon} from './icons';
 import {installWorkspaceDetails} from './workspaceDetails';
 
-export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:string)=>void,isFavorite:(id:string)=>boolean,apply:(update:(p:FoundationPreset)=>void)=>boolean,move:(id:string,target:string)=>void,previous:()=>void,common:()=>number,syncDetails:()=>void){
+export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:string)=>void,isFavorite:(id:string)=>boolean,apply:(update:(p:FoundationPreset)=>void)=>boolean,move:(id:string,target:string|null)=>void,previous:()=>void,common:()=>number,syncDetails:()=>void){
   const basic=picker.closest<HTMLElement>('.m10-presets')!;
   const catalog=document.createElement('div');catalog.className='brush-catalog';
   catalog.setAttribute('role','group');catalog.setAttribute('aria-label','ブラシ一覧');
@@ -45,6 +46,21 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   const menu=document.createElement('div');menu.className='presetMenu';menu.hidden=true;
   const entries=[get('brushDuplicate'),get('brushRename'),get('brushExport'),get('brushReset'),get('brushDelete')];
   const libraryTools=[get('brushRecoverLast'),get('brushImport')];
+  const reorder=installBrushReorder(catalog,move);
+  function orderCommands(id:string){
+    if(filter.value!=='favorites')return [];
+    const buttons=[...catalog.querySelectorAll<HTMLElement>('[data-brush-id]')];
+    const i=buttons.findIndex(b=>b.dataset.brushId===id);
+    if(i<0)return [];
+    const actions:HTMLButtonElement[]=[];
+    for(const step of [-1,1] as const){
+      if(!buttons[i+step])continue;
+      const item=document.createElement('button');item.type='button';
+      item.textContent=step<0?'一つ上へ':'一つ下へ';
+      item.onclick=()=>{closeMenu();reorder.step(id,step);};actions.push(item);
+    }
+    return actions;
+  }
   const showMenu=(host:HTMLElement,button:HTMLButtonElement)=>{
     const hide=!host.hidden&&button.ariaExpanded==='true';
     for(const item of [more,options])item.ariaExpanded='false';
@@ -53,7 +69,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     // Keep original command nodes connected when changing the menu's owner.
     manage.append(...entries,...libraryTools);
     host.replaceChildren(...entries.filter(b=>b.id!=='brushDuplicate'||!entries[1]!.hasAttribute('disabled')));
-    if(button===more)host.append(...libraryTools);
+    if(button===more){host.prepend(...orderCommands(picker.value));host.append(...libraryTools);}
     host.hidden=false;button.ariaExpanded='true';
     host.onclick=e=>{if((e.target as Element).closest('button')){host.hidden=true;button.ariaExpanded='false';}};
   };
@@ -308,6 +324,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   browse.onclick=()=>{
     const y=catalog.getBoundingClientRect().top;
     const top=[...catalog.querySelectorAll<HTMLElement>('[data-brush-id]')].find(node=>node.getBoundingClientRect().bottom>y);
+    reorder.cancel();
     const grid=catalog.classList.toggle('asGrid');browse.ariaPressed=String(grid);
     browse.innerHTML=grid?'<svg viewBox="0 0 24 24" width="20"><path stroke="currentColor" stroke-width="2" d="M3 7h18M3 17h18"/></svg>':gridIcon;
     browse.title=browse.ariaLabel=grid?'縦列で表示':'格子で表示';
@@ -329,7 +346,9 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   }
   const updateMark=installPresetMark();
   const rows=installBrushRows(catalog,picker,{
-    toggle,move,isFavorite,
+    toggle,reorder,isFavorite,
+    showAll(){chooseGroup('all');filters.querySelector<HTMLButtonElement>('[data-group=all]')?.focus({preventScroll:true});},
+    saveCustom(){save.click();},
     edit(id){
       if(wetPresets.some(w=>w.id===id))adjust.click();
       else details.show(true);
@@ -338,8 +357,10 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       const fav=action('お気に入り','star');fav.textContent=isFavorite(preset.id)?'★を外す':'★に追加';
       fav.onclick=()=>{closeMenu();toggle(preset.id);};
       const desc=document.createElement('strong');desc.textContent=preset.name+'　'+preset.purpose;
-      if(picker.value===preset.id&&!wetPresets.some(w=>w.id===preset.id)){closeMenu();showMenu(menu,more);menu.prepend(desc,fav);}
-      else{manage.append(...entries,...libraryTools);menu.replaceChildren(desc,fav);menu.hidden=false;}
+      closeMenu();
+      if(picker.value===preset.id&&!wetPresets.some(w=>w.id===preset.id)){showMenu(menu,more);menu.prepend(desc,fav);}
+      else{manage.append(...entries,...libraryTools);menu.replaceChildren(desc,fav,...orderCommands(preset.id));menu.hidden=false;}
+      fav.focus({preventScroll:true});
     }
   });
   function render(matches:readonly FoundationPreset[],active:FoundationPreset|undefined,isUser:(id:string)=>boolean){

@@ -67,7 +67,7 @@ try{
   const snapshot=async()=>[await revision(),await $('#studioColor').getAttribute('aria-label'),
     await $('#canvas').screenshot()];
   const before=await snapshot();
-  const rail=()=>$('#toolShelf .tool-button[aria-pressed=true]').first().evaluate(e=>getComputedStyle(e).backgroundImage);
+  const rail=()=>$('#toolShelf .tool-button[aria-pressed=true]').first().evaluate(e=>getComputedStyle(e,'::after').backgroundImage);
   const prior=await rail();
   await select('aurora');assert.notEqual(await rail(),prior);
   assert.match(await rail(),/94, 168, 255.*198, 129, 222/);

@@ -2,6 +2,8 @@ import {CanonicalBuilder,cpuReference,type FoundationPreset} from '@illustro/bru
 import {wetPresets,wetPreview} from '../wet/presets';
 import {preloadSample} from './brushGallery';
 import {icon} from './icons';
+import {motionAllowed} from './panelMotion';
+import type {installBrushReorder} from './brushReorder';
 
 const width=116,height=36;
 function renderPreview(preset:FoundationPreset){
@@ -70,7 +72,9 @@ export function previewQueue(catalog:HTMLElement){
 type Actions={
   isFavorite:(id:string)=>boolean;
   toggle:(id:string)=>void;
-  move:(id:string,target:string)=>void;
+  reorder:ReturnType<typeof installBrushReorder>;
+  showAll:()=>void;
+  saveCustom:()=>void;
   manage:(preset:FoundationPreset)=>void;
   edit:(id:string)=>void;
 };
@@ -88,7 +92,7 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
     button.append(label,sample);button.title=preset.purpose;button.ariaLabel=name+' '+preset.purpose;
     const star=document.createElement('button');star.type='button';star.className='presetStar';
     star.innerHTML=icon('star');star.title=star.ariaLabel=name+'のお気に入り';
-    let timer=0,held=false,dragged=false;
+    let timer=0,held=false;
     button.onpointerdown=e=>{
       if(e.button!==0||!e.isPrimary)return;
       const x=e.clientX,y=e.clientY;held=false;
@@ -109,19 +113,11 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
       if(picker.value===id){actions.edit(id);return;}
       picker.value=id;picker.dispatchEvent(new Event('change',{bubbles:true}));
     };
-    star.onpointerdown=e=>{
-      dragged=false;
-      if(favorites&&e.isPrimary)star.setPointerCapture(e.pointerId);
+    actions.reorder.bind(star,id,()=>actions.toggle(id));
+    button.onkeydown=e=>{
+      if(e.key!=='ContextMenu'&&!(e.shiftKey&&e.key==='F10'))return;
+      e.preventDefault();actions.manage(preset);
     };
-    star.onpointerup=e=>{
-      if(!favorites||!star.hasPointerCapture(e.pointerId))return;
-      const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('button');
-      const dest=target?.classList.contains('presetStar')?target.previousElementSibling:target;
-      const before=(dest as HTMLElement|null)?.dataset.brushId;
-      dragged=before!==id;
-      if(before&&dragged)actions.move(id,before);
-    };
-    star.onclick=e=>{if(!dragged||!e.detail)actions.toggle(id);dragged=false;};
     const text=name+(isUser?' · 自作':'');
     const option=new Option(text,id);
     return {button,star,canvas,option,text};
@@ -139,7 +135,7 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
     const updateOptions=reordered||outside!==extra;
     if(updateOptions&&extra)options.push(new Option('選択中 · '+extra.name,extra.id));
     favorites=section==='favorites';
-    if(reordered)previews.clear();
+    if(reordered){actions.reorder.cancel();previews.clear();}
     let previous='';
     for(const preset of matches){
       if(reordered&&categoryOf){
@@ -155,15 +151,31 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
       const selected=preset===active,favorite=actions.isFavorite(preset.id);
       if(button.ariaPressed!==String(selected))button.ariaPressed=String(selected);
       if(star.ariaPressed!==String(favorite)){
+        const glyph=star.querySelector('svg');
+        if(glyph&&star.ariaPressed!==null){
+          for(const animation of glyph.getAnimations())if(animation.id==='brush-star')animation.cancel();
+          if(favorite&&motionAllowed())
+            glyph.animate([{transform:'scale(.92)'},{transform:'scale(1.1)'},{transform:'scale(1)'}],
+              {id:'brush-star',duration:160,easing:'ease-out'});
+        }
         star.ariaPressed=String(favorite);option.text=(favorite?'★ ':'')+text;
       }
       if(updateOptions)options.push(option);
-      if(reordered){nodes.push(button,star);previews.watch(canvas,preset);}
+      if(reordered){
+        nodes.push(button,star);previews.watch(canvas,preset);
+        star.title=preset.name+'のお気に入り'+(favorites?'（ドラッグまたは上下キーで並べ替え）':'');
+        if(favorites)star.setAttribute('aria-keyshortcuts','ArrowUp ArrowDown');
+        else star.removeAttribute('aria-keyshortcuts');
+      }
     }
     if(updateOptions)picker.replaceChildren(...options);
     if(active&&picker.value!==active.id)picker.value=active.id;
     if(!matches.length){
-      empty.textContent=query?'該当するブラシがありません':favorites?'筆の横の星でお気に入りに追加':section==='recent'?'使ったブラシがここに並びます':section==='user'?'設定で「自作に保存」するとここに並びます':'該当するブラシがありません';
+      const custom=!query&&section==='user',canSave=custom&&active&&!wetPresets.some(w=>w.id===active.id);
+      empty.textContent=query?'該当するブラシがありません':favorites?'筆の横の星でお気に入りに追加':section==='recent'?'使ったブラシがここに並びます':custom?(canSave?'今の筆を自作ブラシにできます':'一覧でペンを選び、ブラシ設定から自作に保存できます'):'該当するブラシがありません';
+      const action=document.createElement('button');action.type='button';
+      action.textContent=canSave?'自作に保存':'一覧へ';action.onclick=canSave?actions.saveCustom:actions.showAll;
+      empty.append(action);
       nodes.push(empty);
     }
     if(reordered){
@@ -175,7 +187,7 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
       if(focus instanceof HTMLButtonElement&&catalog.contains(focus))focus.focus({preventScroll:true});
       else if(removedStar>=0){
         const next=catalog.children.item(Math.min(removedStar,nodes.length-1));
-        const target=next instanceof HTMLButtonElement?next:catalog.parentElement?.querySelector<HTMLButtonElement>('.presetFilters [data-group=favorites]');
+        const target=next instanceof HTMLButtonElement?next:empty.querySelector('button');
         target?.focus({preventScroll:true});
       }
     }

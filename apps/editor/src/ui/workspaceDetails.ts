@@ -1,3 +1,4 @@
+import {panelMotion,stopPanelMotion} from './panelMotion';
 import {icon} from './icons';
 
 // Only one details pane may occupy a dock at a time, even when several
@@ -37,7 +38,9 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
       if(other!==detail)detailClosers.get(other)?.();
     }
     const changed=detail.hidden===visible;
-    detail.getAnimations().forEach(a=>a.cancel());
+    const reversing=detail.inert&&visible;
+    detail.inert=false;
+    if(!visible)stopPanelMotion(detail);
     if(changed&&!visible&&body.clientHeight)position=body.scrollTop;
     detail.hidden=!visible;
     if(changed&&visible&&position)body.scrollTop=position;
@@ -50,6 +53,7 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     document.getElementById('splitter')?.toggleAttribute('data-detail-open',hasDetails);
     if(!hasDetails)dock.style.removeProperty('--detail-dock-width');
     if(changed)options.onVisibility?.(visible);
+    if(visible&&(changed||reversing))panelMotion(detail,true);
   };
   document.addEventListener('illustro:panel-jump',e=>{
     if(!detail.hidden&&(e as CustomEvent<string>).detail!==belongsTo)show(false);
@@ -62,18 +66,17 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
   opener.setAttribute('aria-controls',detail.id);
   opener.setAttribute('aria-expanded','false');
   opener.onclick=()=>{
-    const opening=detail.hidden===true;
+    const opening=detail.hidden===true||detail.inert;
     show(opening);
     if(opening&&!detail.hidden)close.focus({preventScroll:true});
   };
   close.onclick=()=>{
-    if(detail.hidden)return;
-    const finish=()=>{show(false);if(opener.checkVisibility())opener.focus({preventScroll:true});};
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches){finish();return;}
-    if(detail.getAnimations().length)return;
-    const direction=document.body.classList.contains('workspace-left-handed')?-1:1;
-    const motion=detail.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX('+direction*22+'px)'}],{duration:145,easing:'ease-in'});
-    motion.onfinish=finish;
+    if(detail.hidden||detail.inert)return;
+    detail.inert=true;
+    panelMotion(detail,false,()=>{
+      show(false);
+      if(document.activeElement===document.body&&opener.checkVisibility())opener.focus({preventScroll:true});
+    });
   };
   closeIcon.onclick=()=>{show(false);dock.dispatchEvent(new Event('illustro:close-dock'));};
   detail.addEventListener('keydown',event=>{

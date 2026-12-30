@@ -3,6 +3,16 @@ import type {PersistenceCoordinator} from './coordinator';
 import type {WorkEntry} from './workLibrary';
 
 type Catalog={works:WorkEntry[];lastWorkId:string|null};
+type Patch=Partial<Pick<WorkEntry,'favorite'|'catalogFolder'|'catalogTags'|'name'|'updatedAt'|'trashedAt'>>;
+function applyEdits(base:Catalog,edits:Map<string,Patch>):Catalog{
+  if(!edits.size)return base;
+  const works:WorkEntry[]=[];
+  for(const entry of base.works){
+    const patch=edits.get(entry.documentId);
+    if(!patch?.trashedAt)works.push(patch?{...entry,...patch}:entry);
+  }
+  return {works,lastWorkId:base.lastWorkId&&edits.get(base.lastWorkId)?.trashedAt?null:base.lastWorkId};
+}
 type Store=Pick<PersistenceCoordinator,'listWorks'|'storeThumbnail'|'repairThumbnail'>;
 type Source={drawing:{busy:boolean;captureWorkThumbnail:()=>Promise<Blob>};doc:CoreDocument};
 type Ports={
@@ -22,11 +32,28 @@ export function workGallery(persistence:Store,ports:Ports){
   let idle:number|undefined,repairing=false,capturing=false;
   const skipped=new Set<string>();
 
-  async function list(){
-    const ticket=++request;
-    const result=await persistence.listWorks();
-    if(ticket===request)catalog=result;
+  // A read started before a successful write can still arrive afterwards.
+  // Only overlap with the newest in-flight read needs to be remembered.
+  let duringRead:Map<string,Patch>|undefined;
+  const edits=new Map<string,Patch>();
+  function acknowledge(id:string,patch:Patch){
+    for(const map of [edits,duringRead])if(map)map.set(id,{...map.get(id),...patch});
+  }
+  function commitEdits(){
+    catalog=applyEdits(catalog,edits);
+    edits.clear();
     return catalog;
+  }
+  async function list(){
+    const ticket=++request,changes=duringRead=new Map<string,Patch>();
+    try{
+      const result=await persistence.listWorks();
+      if(ticket===request){
+        catalog=applyEdits(result,changes);
+        edits.clear();
+      }
+      return commitEdits();
+    }finally{if(ticket===request)duringRead=undefined;}
   }
   async function refresh(){
     const result=list(),ticket=request;
@@ -67,7 +94,7 @@ export function workGallery(persistence:Store,ports:Ports){
     idle=undefined;
   }
   function reset(){
-    epoch++;request++;cancelPreview();clearTimeout(repairTimer);repairTimer=undefined;
+    epoch++;request++;edits.clear();duringRead=undefined;cancelPreview();clearTimeout(repairTimer);repairTimer=undefined;
     skipped.clear();retries=0;catalog={works:[],lastWorkId:null};
   }
   function schedule(restart=false,delay=120){
@@ -120,5 +147,5 @@ async function storeBlankThumbnail(documentId:string,revisionId:string,backgroun
     await persistence.storeThumbnail(documentId,revisionId,new Blob([png],{type:'image/png'}));
   }catch(error){console.warn('Initial thumbnail deferred:',error);}
 }
-  return {list,refresh,checkpoint,schedule,storeBlankThumbnail,reset};
+  return {list,refresh,acknowledge,commitEdits,checkpoint,schedule,storeBlankThumbnail,reset};
 }

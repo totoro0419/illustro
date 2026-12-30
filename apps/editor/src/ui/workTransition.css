@@ -1,0 +1,13 @@
+body>.ih-artwork-flight{
+ position:fixed;left:0;top:0;transform-origin:top left;
+ z-index:80;pointer-events:none;user-select:none;max-width:none;
+ background:var(--a-surface);box-shadow:0 2px 8px #0002
+}
+body>.ih-artwork-flight[data-direction=back]{z-index:101}
+#ihApp .ih-arriving{visibility:hidden}
+@media(prefers-reduced-motion:reduce){
+ body>.ih-artwork-flight{display:none}
+ #ihApp .ih-arriving{visibility:visible}
+}
+html[data-illustro-reduced-motion] body>.ih-artwork-flight{display:none}
+html[data-illustro-reduced-motion] #ihApp .ih-arriving{visibility:visible}

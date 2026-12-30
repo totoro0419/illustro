@@ -1,3 +1,4 @@
+import {ignoreLiftedClick,onReorderInterrupted,placeLiftedRow} from './reorderGesture';
 type Position={row:HTMLElement;top:number;height:number;center:number;index:number};
 
 /** Original row centers in top-to-bottom display order. At an exact
@@ -18,7 +19,7 @@ export function bindLayerReorder(
  canDrop:(row:HTMLElement)=>boolean,drop:(row:HTMLElement)=>void,step:(direction:1|-1)=>void,
 ){
  let active:number|null=null,startX=0,startY=0,offsetX=0,offsetY=0,point:PointerEvent|null=null,target:HTMLElement|null=null,frame=0;
- let ghost:HTMLElement|null=null;
+ let ghost:HTMLElement|null=null,stopWatching:(()=>void)|undefined;
  let layout:Position[]=[],candidates:Position[]=[],from=-1,shiftedTo=-1,span=0;
  const displaced=new Set<HTMLElement>();
  const animateGap=(to:number)=>{
@@ -59,11 +60,11 @@ export function bindLayerReorder(
    if(next!==scroll)schedule();
    scroll=next;
   }
-  if(!final&&ghost)ghost.style.transform='translate('+ (x-offsetX)+'px,'+(y-offsetY)+'px)';
+  if(!final&&ghost)ghost.style.translate=(x-offsetX)+'px '+(y-offsetY)+'px';
   if(!inside){setTarget();return;}
   // Never hit-test animated rectangles. A final hit also rechecks group
   // membership and locks in case the document changed during the drag.
-  if(final)candidates=layout.filter(allowed);
+  if(final&&target&&!canDrop(target)){setTarget();return;}
   const at=Math.max(rect.top+3,Math.min(rect.bottom-3,y))-rect.top+scroll;
   const found=nearestLayerRow(candidates,at);
   setTarget(found&&found.row!==source&&found.row.isConnected&&canDrop(found.row)?found:undefined);
@@ -75,7 +76,7 @@ export function bindLayerReorder(
  function clear(){
   const row=target;active=null;point=null;press=null;setTarget();
   ghost?.remove();ghost=null;cancelAnimationFrame(frame);frame=0;
-  list.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);
+  list.removeEventListener('scroll',schedule);stopWatching?.();stopWatching=undefined;
   document.removeEventListener('lostpointercapture',lost,true);
   source.classList.remove('layer-dragging');
   for(const item of displaced){item.classList.remove('layer-reorder-shift');item.style.removeProperty('--layer-reorder-shift');}
@@ -100,7 +101,9 @@ export function bindLayerReorder(
   const first=!point;point=event;
   if(first){
    const r=source.getBoundingClientRect();ghost=source.cloneNode(true) as HTMLElement;
-   ghost.className='studio-layer-ghost layer-entry';if(source.dataset.clipSource)ghost.classList.add('layer-clipped');ghost.ariaHidden='true';ghost.inert=true;ghost.removeAttribute('data-layer-drop');
+   ghost.className='studio-layer-ghost layer-entry';if(source.dataset.clipSource)ghost.classList.add('layer-clipped');ghost.removeAttribute('data-layer-drop');
+   placeLiftedRow(ghost,offsetX,offsetY);ignoreLiftedClick(event.pointerId);
+   ghost.style.translate=(event.clientX-offsetX)+'px '+(event.clientY-offsetY)+'px';
    ghost.style.width=r.width+'px';ghost.style.height=r.height+'px';
    const original=source.querySelectorAll('canvas');ghost.querySelectorAll('canvas').forEach((copy,i)=>{if(original[i])copy.getContext('2d')?.drawImage(original[i]!,0,0);});
    const listTop=list.getBoundingClientRect().top,scrollTop=list.scrollTop;
@@ -118,7 +121,8 @@ export function bindLayerReorder(
     if(row.dataset.layerDrop===source.dataset.clipSource)row.classList.add('clip-drag-base');
    }
    document.body.append(ghost);source.classList.add('layer-dragging');
-   list.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);
+   list.addEventListener('scroll',schedule,{passive:true});
+   stopWatching=onReorderInterrupted(list,clear);
    document.addEventListener('lostpointercapture',lost,true);
   }
   schedule();
@@ -129,12 +133,6 @@ export function bindLayerReorder(
   const row=clear();
   if(!moved)return;
   event.preventDefault();
-  // Rendering may replace the source row before the compatibility click.
-  const reset=()=>{document.removeEventListener('click',stopClick,true);document.removeEventListener('pointerdown',reset,true);};
-  const stopClick=(e:MouseEvent)=>{e.preventDefault();e.stopImmediatePropagation();reset();};
-  document.addEventListener('click',stopClick,true);
-  document.addEventListener('pointerdown',reset,true);
-  window.setTimeout(reset,250);
   if(row)drop(row);
  });
  source.addEventListener('pointercancel',event=>{if(active===event.pointerId)clear();});

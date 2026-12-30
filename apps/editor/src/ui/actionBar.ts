@@ -15,6 +15,8 @@ import './instruments.css';
 import './contextTools.css';
 import './discoverability.css';
 import './directTools.css';
+import './response.css';
+import {followTool} from './panelMotion';
 import {installCornerActions} from './cornerActions';
 
 const el=(id:string)=>document.getElementById(id)!;
@@ -386,6 +388,7 @@ export function installActionBar(shell:ShellControl,api:{
  for(const [id,caption] of [['workspaceHistory','履歴'],['workspaceReference','資料'],['morePages','一覧']] as const)
    el(id).dataset.caption=caption;
  const adapt=installAdaptive(shell);
+ followTool(el('toolShelf'));
  // Undo, Redo and fill completion often change only the availability of
  // actions. Do not invalidate the whole toolbar or recreate phone icons.
  const reflectFill=(area:boolean,pending:boolean)=>{

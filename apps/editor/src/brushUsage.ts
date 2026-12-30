@@ -9,7 +9,8 @@ export class BrushUsage{
  private readonly store:Store|null;
  private favoriteList:string[]=[];
  private recentList:string[]=[];
- constructor(store?:Store|null){
+ private storageWarning=false;
+ constructor(store?:Store|null,private readonly warn?:()=>void){
   if(store!==undefined)this.store=store;
   else{let value:Store|null=null;try{value=localStorage;}catch{}this.store=value;}
   try{
@@ -32,17 +33,28 @@ export class BrushUsage{
  toggleFavorite(id:string):boolean{
   if(!id||id.length>160)return false;
   this.favoriteList=this.isFavorite(id)?this.favoriteList.filter(x=>x!==id):[...this.favoriteList.filter(x=>x!==id),id].slice(-128);
-  this.persist();return this.isFavorite(id);
+  this.persist(true);return this.isFavorite(id);
  }
- move(id:string,before:string){
-  if(!this.isFavorite(id)||!this.isFavorite(before)||id===before)return;
-  const ids=this.favoriteList.filter(x=>x!==id);ids.splice(ids.indexOf(before),0,id);
-  this.favoriteList=ids;this.persist();
+ move(id:string,before:string|null){
+  if(!this.isFavorite(id)||(before!==null&&!this.isFavorite(before))||id===before)return;
+  const ids=this.favoriteList.filter(x=>x!==id);
+  const index=before===null?ids.length:ids.indexOf(before);
+  if(this.favoriteList[index]===id)return;
+  ids.splice(index,0,id);
+  this.favoriteList=ids;this.persist(true);
  }
  remove(id:string){
   this.favoriteList=this.favoriteList.filter(x=>x!==id);
   this.recentList=this.recentList.filter(x=>x!==id);
   this.persist();
  }
- private persist(){try{this.store?.setItem(KEY,JSON.stringify({favorites:this.favoriteList,recent:this.recentList}));}catch{/* Storage restrictions are non-fatal. */}}
+ private persist(manual=false){
+  try{
+   if(this.store){
+    this.store.setItem(KEY,JSON.stringify({favorites:this.favoriteList,recent:this.recentList}));
+    this.storageWarning=false;return;
+   }
+  }catch{/* Retain the in-memory choice for this session. */}
+  if(manual&&!this.storageWarning){this.storageWarning=true;this.warn?.();}
+ }
 }

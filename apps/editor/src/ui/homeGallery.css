@@ -70,3 +70,36 @@
 @media(prefers-color-scheme:dark){
  #ihWorkGrid [data-work-action="ゴミ箱へ移動"],#ihWorkBatch #ihWorkTrashSelected{color:#ff91a9}
 }
+
+/* Only the changed work gets a progress marker. Keep text and hit areas still. */
+#ihWorkGrid .ih-favorite-star{display:inline-block;margin-inline-end:.28em;color:var(--a-focus)}
+#ihWorkGrid .ih-copy-slot,#ihWorkGrid article[data-writing]::after{
+ position:absolute;inset:8px 8px auto auto;padding:5px 9px;font-size:12px;font-weight:550;
+ border-radius:8px;color:var(--a-text);background:var(--a-surface);pointer-events:none;box-shadow:var(--a-elevation)
+}
+#ihWorkGrid article[data-writing]::after{content:"保存中";visibility:hidden}
+#ihWorkGrid article[data-writing][data-slow]::after{visibility:visible}
+#ihWorkGrid .ih-copy-slot{inset:6px 6px 50px auto;display:grid;place-content:center;min-width:47%;
+ background:color-mix(in srgb,var(--a-surface) 92%,transparent);color:var(--a-focus)}
+#ihWorkNoResults{padding:28px 0;text-align:center;color:var(--ih-muted)}
+#ihWorksLoading{font-size:13px;color:var(--ih-muted)}
+#ihWorksLoading .ih-placeholder{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,46%),1fr));gap:12px;margin-block:12px}
+#ihWorksLoading i{background:var(--a-surround);border-radius:var(--ih-radius);aspect-ratio:1.16}
+#ihCatalogMessages{
+ position:fixed;inset:auto 82px calc(20px + env(safe-area-inset-bottom)) 12px;
+ width:fit-content;max-width:min(540px,100% - 94px);margin-inline:auto;
+ max-height:38dvh;overflow:auto;z-index:8;overscroll-behavior:contain;border-radius:var(--ih-radius);box-shadow:var(--a-elevation)
+}
+#ihCatalogMessages:empty{display:none}
+.ih-catalog-message{display:flex;gap:4px;align-items:center;padding:4px 6px 4px 14px;font-size:13px;
+ color:var(--a-text);background:var(--a-surface);overflow-wrap:anywhere}
+#ihApp .ih-catalog-message button{flex:none;min-height:44px;min-width:44px;padding:6px;
+ color:var(--a-focus);font-weight:600;border:0;background:transparent}
+#ihApp .ih-catalog-message button:hover{background:var(--a-accent-soft)}
+@keyframes ih-star-mark{0%{transform:scale(.92)}48%{transform:scale(1.1)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-illustro-reduced-motion]) #ihWorkGrid .ih-new-star{animation:ih-star-mark 160ms ease-out}
+}
+#ihApp [data-ih-screen=works]:has(#ihAddWork[hidden]) #ihCatalogMessages{
+  right:12px;max-width:calc(100% - 24px)
+}

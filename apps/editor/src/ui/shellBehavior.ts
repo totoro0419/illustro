@@ -1,3 +1,4 @@
+import {panelMotion,stopPanelMotion,watchPanelMotion} from './panelMotion';
 import {partialLocks,tagChoices} from '../layers/visualControls';
 import {installFeedback} from './feedback';
 import {icon} from './icons';
@@ -64,8 +65,15 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   try{expanded=JSON.parse(safeRead(BOX_KEY)||'{}') as Record<string,boolean>;}catch{expanded={};}
   const minimum=()=>!horizontalTabs&&touch()?320:288;
   const clamp=(value:number)=>Math.min(440,Math.max(minimum(),Math.round(value)));
-  let closeMotion:Animation|null=null;
-  const cancelClose=()=>{if(closeMotion){const motion=closeMotion;closeMotion=null;motion.cancel();rightDock.inert=compact.matches&&!dockOpen;}};
+  watchPanelMotion();
+  let closing=false;
+  const sheetLayout=()=>compact.matches&&matchMedia('(max-width:679px) and (min-height:501px), (max-width:559px)').matches;
+  const cancelClose=()=>{
+    if(!closing)return;
+    closing=false;
+    rightDock.inert=false;
+    panelMotion(rightDock,true,undefined,sheetLayout());
+  };
   const boxStack=byId<HTMLElement>('boxStack');
   const positions=new Map<string,number>();
   let currentPage='',restoreFrame=0;
@@ -108,7 +116,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     syncIndex();
     document.body.classList.toggle('workspace-sheet',isCompact);
     document.body.classList.toggle('workspace-sheet-open',isCompact&&dockOpen);
-    rightDock.inert=!!closeMotion||isCompact&&!dockOpen;
+    const opening=dockOpen&&rightDock.classList.contains('dock-collapsed');
+    rightDock.inert=closing||isCompact&&!dockOpen;
     rightDock.classList.toggle('open',dockOpen);
     if(rightDock.dataset.panel!==destination)rightDock.dataset.panel=destination;
     if(rightDock.dataset.box!==boxId(panel))rightDock.dataset.box=boxId(panel);
@@ -130,11 +139,12 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     for(const button of panelButtons)button.setAttribute('aria-pressed',String(dockOpen&&!layerOpen&&button.dataset.workspacePanel===panel));
     colorButton.setAttribute('aria-expanded',String(dockOpen&&panel==='colorBox'&&!layerOpen));
     brushButton.setAttribute('aria-expanded',String(dockOpen&&panel==='brushBox'&&!layerOpen));
+    if(opening&&!resizing)panelMotion(rightDock,true,undefined,sheetLayout());
   };
   document.addEventListener('illustro:panel-placement-change',()=>{
     if(!layerOpen&&byId(panel+'Body')?.closest('.c04-panel-float')){
       const fallback=['colorBox','brushBox',...RIGHT_BOXES.map(b=>b[2])].find(id=>id!=='layersBox'&&byId(id+'Body')?.closest('#boxStack'));
-      if(fallback){panel=fallback;byId(panel+'Body').hidden=false;byId(panel+'Body').closest('.workspace-box')?.querySelector('.box-toggle')?.setAttribute('aria-expanded','true');}
+      if(fallback){panel=fallback;const body=byId(panel+'Body');stopPanelMotion(body);body.inert=false;body.hidden=false;byId(panel+'Body').closest('.workspace-box')?.querySelector('.box-toggle')?.setAttribute('aria-expanded','true');}
       else dockOpen=false;
     }
     syncPresentation();
@@ -321,8 +331,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     };
     page.append(jump);
   }
-  layer.onclick=event=>layerOpen&&dockOpen?close():setLayerPage(true,event.detail===0);
-  byId<HTMLButtonElement>('workspaceLayers').onclick=event=>index.hidden&&layerOpen&&dockOpen?close():setLayerPage(true,event.detail===0);
+  layer.onclick=event=>layerOpen&&dockOpen&&!closing?close():setLayerPage(true,event.detail===0);
+  byId<HTMLButtonElement>('workspaceLayers').onclick=event=>index.hidden&&layerOpen&&dockOpen&&!closing?close():setLayerPage(true,event.detail===0);
   byId('closeLayerPage').onclick=event=>setLayerPage(false,event.detail===0);
   const vectorMask=byId<HTMLDetailsElement>('layerVectorMask');
   vectorMask.addEventListener('illustro:open-layer-settings',()=>{
@@ -331,22 +341,18 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     showLayerDetail(vectorMask);
   });
   const close=(focus=false,sheetOffset=0)=>{
-    if(!dockOpen||closeMotion)return;
-    const finish=()=>{
+    if(!dockOpen||closing)return;
+    closing=true;
+    rightDock.inert=true;
+    if(focus){
+      const target=dockTrigger.isConnected&&dockTrigger.checkVisibility()&&!rightDock.contains(dockTrigger)?dockTrigger:byId('allFeatures');
+      target.focus({preventScroll:true});
+    }
+    panelMotion(rightDock,false,()=>{
+      closing=false;
       closeOnToolExit=false;
       layerSettings.show(false);dockOpen=false;syncPresentation();
-      if(focus){const target=dockTrigger.isConnected&&dockTrigger.checkVisibility()?dockTrigger:byId('allFeatures');target.focus({preventScroll:true});}
-    };
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches||!rightDock.checkVisibility()){finish();return;}
-    const direction=document.body.classList.contains('workspace-left-handed')?-1:1;
-    const rect=rightDock.getBoundingClientRect(),tabs=rightDock.querySelector('.workspace-tabs')?.getBoundingClientRect();
-    const distance=compact.matches?rect.width:Math.max(0,rect.width-(horizontalTabs?46:tabs?.width??0));
-    const sheet=compact.matches&&matchMedia('(max-width:679px) and (min-height:501px), (max-width:559px)').matches;
-    const start=sheet&&sheetOffset>0?'translateY('+sheetOffset+'px)':'translate(0,0)';
-    const motion=rightDock.animate([{transform:start,opacity:1},{transform:sheet?'translateY(100%)':'translateX('+direction*distance+'px)',opacity:compact.matches?0:1}],{duration:175,easing:'cubic-bezier(.22,.7,.24,1)',fill:'forwards'});
-    // A departing sheet must not swallow a stroke or accept a second click.
-    closeMotion=motion;rightDock.inert=true;
-    motion.onfinish=()=>{if(closeMotion!==motion)return;closeMotion=null;finish();motion.cancel();};
+    },sheetLayout(),sheetOffset);
   };
   rightDock.addEventListener('illustro:close-dock',()=>close());
   rightDock.addEventListener('illustro:open-dialog-page',()=>{cancelClose();dockOpen=true;syncPresentation();});
@@ -414,7 +420,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   }
 
   const toggleWorkspace=(event:MouseEvent)=>{
-    if(dockOpen){close(event.detail===0);return;}
+    if(dockOpen&&!closing){close(event.detail===0);return;}
     cancelClose();
     dockOpen=true;dockTrigger=event.currentTarget as HTMLElement;
     showFeature(false);syncPresentation();
@@ -438,12 +444,12 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   collapse.onclick=()=>{if(dockOpen)close();else{dockOpen=true;syncPresentation();if(layerOpen)onLayerPageChange?.(true);}};
   for(const button of panelButtons)button.onclick=()=>{
     const target=button.dataset.workspacePanel;
-    if(target&&dockOpen&&!layerOpen&&target===panel)close();
+    if(target&&!closing&&dockOpen&&!layerOpen&&target===panel)close();
     else if(target)openBox(target,button);
   };
   byId('layersPage').onclick=event=>setLayerPage(true,event.detail===0);
   const togglePanel=(id:string,button:HTMLElement,event:MouseEvent)=>{
-    if(index.hidden&&dockOpen&&!layerOpen&&panel===id){close();return;}
+    if(index.hidden&&!closing&&dockOpen&&!layerOpen&&panel===id){close();return;}
     openBox(id,button,event.detail===0);
   };
   colorButton.onclick=event=>togglePanel('colorBox',colorButton,event);
@@ -481,7 +487,6 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
   };
   const persistBoxes=()=>safeWrite(BOX_KEY,JSON.stringify(expanded));
-  const boxAnimations=new WeakMap<HTMLElement,Animation>();
   const setBoxExpansion=(section:HTMLElement,open:boolean,interactive=true)=>{
     const id=section.dataset.boxId;if(!id)return;
     const control=section.querySelector<HTMLButtonElement>('.box-toggle');
@@ -489,17 +494,13 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     if(!control||!body)return;
     control.setAttribute('aria-expanded',String(open));
     control.setAttribute('aria-label',section.querySelector('.box-name')?.textContent+'を'+(open?'折りたたむ':'開く'));
-    boxAnimations.get(body)?.cancel();
-    const animate=interactive&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if(open){
+    body.inert=!open;
+    if(!interactive){
+      stopPanelMotion(body);body.hidden=!open;
+    }else if(open){
       body.hidden=false;
-      if(animate)boxAnimations.set(body,body.animate([{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],{duration:130,easing:'ease-out'}));
-    }else if(!body.hidden&&animate){
-      const height=body.getBoundingClientRect().height;
-      const motion=body.animate([{height:height+'px',opacity:1,overflow:'hidden'},{height:'0px',opacity:0,overflow:'hidden',paddingBlock:'0px'}],{duration:150,easing:'ease-in-out'});
-      boxAnimations.set(body,motion);
-      motion.onfinish=()=>{if(control.getAttribute('aria-expanded')==='false')body.hidden=true;};
-    }else body.hidden=true;
+      panelMotion(body,true,undefined,true);
+    }else if(!body.hidden)panelMotion(body,false,()=>{body.hidden=true;},true);
     if(interactive){expanded[id]=open;persistBoxes();}
   };
   for(const [id,,domId,defaultOpen] of RIGHT_BOXES){
@@ -576,7 +577,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     else applyWidth(width);
   };
   window.addEventListener('resize',refreshLayout);
-  compact.addEventListener('change',()=>{dockOpen=!compact.matches;refreshLayout();});
+  compact.addEventListener('change',()=>{stopPanelMotion(rightDock);closing=false;dockOpen=!compact.matches;refreshLayout();});
   const featurePanel=byId<HTMLElement>('allFeaturesPanel'),featureButton=byId<HTMLButtonElement>('allFeatures');
   const categories=byId<HTMLElement>('featuresCategories'),actions=byId<HTMLElement>('featuresActions'),items=byId<HTMLElement>('featuresItems');
   // Keep the palette beside its launcher and inside the usable viewport.
@@ -629,7 +630,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
         const keyboardSelection=event.detail===0;
         index.hidden=true;showFeature(false,keyboardSelection);
         if(id==='layers')setLayerPage(true,keyboardSelection);
-        else if(id!==panel||!dockOpen||layerOpen)openBox(id??'',featureButton,keyboardSelection);
+        else if(id!==panel||!dockOpen||closing||layerOpen)openBox(id??'',featureButton,keyboardSelection);
       };
       container.append(button);
     }
@@ -827,6 +828,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     checkpoint:()=>{
       const saved={dockOpen,panel,layerOpen,dockTrigger};
       return ()=>{
+        stopPanelMotion(rightDock);closing=false;
         ({dockOpen,panel,layerOpen,dockTrigger}=saved);syncPresentation();onLayerPageChange?.(layerOpen);
       };
     },

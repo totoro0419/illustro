@@ -203,13 +203,6 @@ body.studio #app #rightDock #effectsBoxBody>details>summary{font-size:13px;paddi
 body.studio #app #rightDock #documentBoxBody [data-tool-panel=transform] .tool-primary-actions button[data-tool-confirm=apply]:enabled{
  background:var(--a-focus);color:var(--a-selected-ink);font-weight:650
 }
-@media(prefers-reduced-motion:no-preference){
- body.studio #app #rightDock .workspace-details-pane:not([hidden])>.workspace-details-body{
-   animation:studio-detail-enter 115ms ease-out
- }
- body.studio.workspace-left-handed #app #rightDock{--slide-from:-6px}
- @keyframes studio-detail-enter {from{transform:translateX(var(--slide-from,6px))}to{transform:translateX(0)}}
-}
 @media(hover:hover) and (pointer:fine){
  body.studio #app #rightDock #brushBoxBody .brush-catalog button:not([aria-pressed=true]):hover,
  body.studio #app #rightDock #layerPageList .layer-entry:not(:has(.layer-row[aria-pressed=true])):hover{

@@ -46,6 +46,7 @@ import {installPassiveTouchProbe} from './passiveTouchProbe';
 import {installInputFreezeTrace} from './inputFreezeTrace';
 import {HistoryNavigation,type HistoryDirection} from './historyNavigation';
 import {getWork,namedSnapshot,listWorks as listLocalWorks,updateWorkCatalog as updateLocalCatalog} from './persistence/workLibrary';
+import {layerActivity} from './layers/activity';
 import './style.css';
 import './ui/shell.css';
 import './ui/aurora.css';
@@ -235,7 +236,7 @@ const byId=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 let controller=EditorController.restored(new CoreDocument({width:512,height:384,name:'新しい作品',dpi:72}));
 const foreground=new ForegroundColor();
 const brushPresets=new BrushPresetLibrary();
-const brushUsage=new BrushUsage();
+const brushUsage=new BrushUsage(undefined,()=>brushMessage('お気に入りは今回は使えますが、次回に引き継げません。'));
 let paintedBrushes:string[]=[];
 function previousPaint(){
  return paintedBrushes.find(id=>id!==(currentWet()||surface?.brushId)&&(surface?.brushes.some(b=>b.id===id)||wetPresets.some(b=>b.id===id)));
@@ -475,7 +476,16 @@ function changeLayer(label:string, change:(tx:ReturnType<CoreDocument['begin']>)
   updateQa();
 }
 
+let activeLayerTask:ReturnType<typeof layerActivity>|undefined;
 async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:ReadonlySet<LayerId>){
+  if(!surface||!documentReady||!ids.size||activeLayerTask)return;
+  const task=layerActivity(ids,mode==='duplicate'?'複製中':mode==='copy'?'コピー中':'結合中');
+  activeLayerTask=task;
+  try{await commitLayerPixels(mode,new Set(ids));}
+  finally{task.clear();activeLayerTask=undefined;}
+}
+
+async function commitLayerPixels(mode:'duplicate'|'copy'|'merge',ids:ReadonlySet<LayerId>){
   const drawing=surface,document=controller.document;
   if(!drawing||!documentReady||!ids.size)return;
   // A duplicate may wait for an already submitted stroke on its own layer.
@@ -505,6 +515,7 @@ async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:Readonl
   drawing.setInputBarrier(true);
   const label=mode==='duplicate'?'レイヤーを複製':mode==='copy'?'統合コピーを作成':'レイヤーを結合';
   byId('status').textContent=label+'しています。';
+  let committed=false;
   try{
     // Drain pending strokes before taking a merge snapshot so one Undo
     // reverses this atomic merge rather than consuming an older reservation.
@@ -576,6 +587,7 @@ async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:Readonl
       :tx.addRasterSnapshotAbove(reference,pixels!,mode==='copy'?'統合コピー':name,mode==='duplicate',mode==='duplicate');
     tx.setFillInk(id,mergedInk);
     controller.lastPersistenceHandoff=tx.commit().persistence;
+    committed=true;
     controller.selectLayer(id);
     drawing.discardRedoProjection();
     queueLatestCommit();
@@ -583,7 +595,8 @@ async function createLayerFromPixels(mode:'duplicate'|'copy'|'merge',ids:Readonl
     await drawing.restoreDocumentProjection(undefined,head);
     byId('status').textContent=label+'しました。';
   }catch(error){
-    byId('status').textContent=label+'できませんでした。'+(error instanceof Error?error.message:'');
+    if(surface===drawing&&controller.document===document)
+      byId('status').textContent=(committed?label+'しましたが、表示を更新できませんでした。':label+'できませんでした。')+(error instanceof Error?error.message:'');
   }finally{
     geometryBusy=false;
     if(surface===drawing)drawing.setInputBarrier(false);
@@ -1013,6 +1026,7 @@ function renderLayers(){
   layerPanel.renderLayerComps();
   updateVectorMaskControls();
   layerPanel.render();
+  activeLayerTask?.sync();
   refreshReturnTarget?.();refreshInks?.();
   if(activeBlend?.dialog.open&&(!documentReady||activeBlend.drawing!==surface||activeBlend.id!==controller.selectedLayerId))activeBlend.dialog.close('cancel');
   scheduleLayerDrawingThumbnail();
@@ -2875,8 +2889,7 @@ byId<HTMLInputElement>('brushSearch').addEventListener('input',refreshBrushOptio
 byId<HTMLSelectElement>('brushGroup').addEventListener('change',refreshBrushOptions);
 byId<HTMLButtonElement>('brushFavorite').onclick=()=>{
  const id=surface?.preset?.id;if(!id)return;
- const active=brushUsage.toggleFavorite(id);refreshBrushOptions();
- brushMessage(active?'お気に入りに登録しました。':'お気に入りを解除しました。');
+ brushUsage.toggleFavorite(id);refreshBrushOptions();
 };
 // BRU-004: recover the actual saved Foundation brush, not its current catalog version.
 byId<HTMLButtonElement>('brushRecoverLast').onclick=()=>{
@@ -3696,27 +3709,42 @@ async function prepareWorkSwitch(){
   try{librarySaving=true;workBrushes.flush();await persistence.barrier();return true;}
   catch(error){showStorageError(error);return false;}finally{app.inert=wasInert;librarySaving=false;updatePersistenceDisplay();}
 }
+// A cancelled read can retire immediately. A cancelled activation may still
+// own a storage transaction, so retain the latest card tap until it releases.
+let retiringOpen:Promise<void>|undefined,openIntent=0;
 async function openWork(id:string):Promise<boolean>{
-  const started=performance.now();
+  const started=performance.now(),intent=++openIntent;
+  if(retiringOpen){
+    const origin=location.href;
+    await retiringOpen;
+    if(intent!==openIntent||location.href!==origin||!app.inert)return false;
+  }
   if(workSwitchBusy||documentActivationPending||byId<HTMLButtonElement>('new').disabled)return false;workSwitchBusy=true;
-  let leave:(()=>void)|undefined;
+  let leave:((ready?:boolean)=>void)|undefined;
   let cancelled=false;
   let stopReading!:()=>void;
   const interrupted=new Promise<null>(resolve=>{stopReading=()=>resolve(null);});
-  const exit=()=>{cancelled=true;stopReading();leave?.();};
-  try{if(documentReady&&controller.document.root.documentId===id){homeUi?.showEditor();measureCanvasStage('same-work-return',started);return true;}
-    if(!(await prepareWorkSwitch()))return false;
+  let release:(()=>void)|undefined;
+  const exit=()=>{
+    if(cancelled)return;
+    cancelled=true;
+    retiringOpen=new Promise(resolve=>{release=resolve;});
+    stopReading();leave?.();
+  };
+  window.addEventListener('popstate',exit,{once:true});
+  try{if(documentReady&&controller.document.root.documentId===id){homeUi?.showEditor(id);measureCanvasStage('same-work-return',started);return true;}
+    if(!(await prepareWorkSwitch())||cancelled)return false;
     // Reveal the workspace immediately, keeping the old canvas and all
     // document commands inaccessible until the verified work owns them.
     if(app.inert&&homeUi){
-      const end=homeUi.previewEditor();
+      const end=homeUi.previewEditor(id);
       const finish=preparation.start(()=>{exit();void homeUi?.showHome();});
-      leave=()=>{finish();end();leave=undefined;};
-      window.addEventListener('popstate',exit,{once:true});
+      leave=ready=>{finish();end(ready);leave=undefined;};
     }
     // Loading is read-only. A late reply must never activate a cancelled work.
     const loaded=await Promise.race([persistence.loadWork(id),interrupted]);
     if(!loaded||cancelled)return false;
+    homeUi?.verifyPreview(loaded.opened.document.root.documentId,loaded.opened.document.head,!!loaded.fallback);
     try{await activateOpened(loaded.opened,false,loaded.entry.writerEpochId,null,!loaded.fallback);}
     catch(error){
       leave?.();
@@ -3740,11 +3768,14 @@ async function openWork(id:string):Promise<boolean>{
       return false;
     }
     if(cancelled)return false;
-    leave?.();
+    leave?.(true);
     homeUi?.showEditor();measureCanvasStage('open-to-editable',started);window.setTimeout(()=>void refreshWorks(),0);
     if(loaded.fallback)homeUi?.notify('最新の保存を読み込めなかったため、前の正常な保存から開きました。');return true;
   }catch(error){leave?.();showStorageError(error);return false;}
-  finally{window.removeEventListener('popstate',exit);leave?.();workSwitchBusy=false;}
+  finally{
+    window.removeEventListener('popstate',exit);leave?.();workSwitchBusy=false;
+    if(release){retiringOpen=undefined;release();}
+  }
 }
 if(!qaMode){
   // The editor is inert while Home is active. Keep the native file picker outside
@@ -3788,48 +3819,83 @@ if(!qaMode){
       const {document}=await persistence.recover(candidate,true);
       return historyThumbnail(document,document.head);
     },
-    renameWork:async(id,name)=>{
+    currentCatalog:gallery.commitEdits,
+    activeWork:id=>documentReady&&controller.document.root.documentId===id,
+    renameWork:async(id,name,ready)=>{
       const isOpen=documentReady&&controller.document.root.documentId===id;
-      if(isOpen&&!(await prepareWorkSwitch()))throw new Error('現在の操作が終わってから名前を変更してください。');
-      await persistence.renameWork(id,name);
-      if(isOpen){const loaded=await persistence.loadWork(id);await activateOpened(loaded.opened,false,loaded.entry.writerEpochId);}
-      await refreshWorks();
+      if(workSwitchBusy||documentActivationPending)throw Error('別の作品を準備しています。');
+      workSwitchBusy=true;
+      try{
+        if(isOpen&&!(await prepareWorkSwitch()))throw new Error('現在の操作が終わってから名前を変更してください。');
+        ready();
+        await persistence.renameWork(id,name);
+        // Renaming and loading the renamed work are separate outcomes.
+        gallery.acknowledge(id,{name,updatedAt:Date.now()});
+        try{
+          if(isOpen){
+            const loaded=await persistence.loadWork(id);
+            await activateOpened(loaded.opened,false,loaded.entry.writerEpochId);
+          }
+          const saved=await getWork(id);
+          if(saved)gallery.acknowledge(id,{name:saved.name,updatedAt:saved.updatedAt});
+        }catch{
+          homeUi?.notify('名前は保存されました。作品を再読み込みできませんでした。');
+        }
+      }finally{workSwitchBusy=false;}
     },
-    duplicateWork:async(id,defer)=>{
-      if(!(await prepareWorkSwitch()))throw new Error('現在の作品を保存できませんでした。');
-      if(documentReady&&controller.document.root.documentId===id)
-        await c05References.flush();
-      const loaded=await persistence.loadWork(id);
-      let copy=copyOpened(loaded.opened,loaded.entry.name+' のコピー');
-      // Copy the latest reference placements BEFORE exposing the new work.
-      // Keep the image bytes in the shared asset library: they are not
-      // deleted by a placement removal or by ordinary artwork duplication.
-      const copied=await copyReferenceBoard(id,copy.document.root.documentId);
-      if(copied>0){
-        // A stale embedded board from a previous file import must not pop up
-        // and replace the newer local placements we just copied.
-        copy={...copy,preserved:{...copy.preserved,optionalSections:
-          copy.preserved.optionalSections.filter(section=>section.id!=='c05.reference-board')}};
-      }
-      await activateOpened(copy);
-      if(copied>0)homeUi?.notify(copied+'枚の参考資料を含めて作品を複製しました。');
-      if(!defer)await refreshWorks();
+    duplicateWork:async id=>{
+      if(workSwitchBusy||documentActivationPending)throw Error('別の作品を準備しています。');
+      workSwitchBusy=true;
+      try{
+        if(!(await prepareWorkSwitch()))throw new Error('現在の作品を保存できませんでした。');
+        if(documentReady&&controller.document.root.documentId===id)
+          await c05References.flush();
+        const loaded=await persistence.loadWork(id);
+        let copy=copyOpened(loaded.opened,loaded.entry.name+' のコピー');
+        // Copy the latest reference placements BEFORE exposing the new work.
+        // Keep the image bytes in the shared asset library: they are not
+        // deleted by a placement removal or by ordinary artwork duplication.
+        const copied=await copyReferenceBoard(id,copy.document.root.documentId);
+        if(copied>0){
+          // A stale embedded board from a previous file import must not pop up
+          // and replace the newer local placements we just copied.
+          copy={...copy,preserved:{...copy.preserved,optionalSections:
+            copy.preserved.optionalSections.filter(section=>section.id!=='c05.reference-board')}};
+        }
+        try{await activateOpened(copy);}
+        catch(error){
+          // Activation can fail after the copy has been durably published.
+          // Never offer a second copy until its generated id has been checked.
+          const id=copy.document.root.documentId;
+          const entry=await getWork(id).catch(()=>undefined);
+          if(entry===undefined)return id; // Outcome unknown until the next successful catalog read.
+          if(!entry)throw error;
+          homeUi?.notify('複製は保存されました。作品を開けませんでした。');
+        }
+        if(copied>0)homeUi?.notify(copied+'枚の参考資料を含めて作品を複製しました。');
+      }finally{workSwitchBusy=false;}
     },
-    deleteWork:async(id,defer)=>{
-      if(documentReady&&controller.document.root.documentId===id){
-        if(!(await prepareWorkSwitch()))throw Error('現在の作品を保存してからゴミ箱へ移してください。');
-      }
-      await persistence.deleteWork(id);
-      if(documentReady&&controller.document.root.documentId===id){
-        releaseWorkPreviews(controller.document);
-        releaseSurface();surface=null;documentReady=false;projections.reset();
-      }
-      if(!defer)await refreshWorks();
+    deleteWork:async(id,ready)=>{
+      if(workSwitchBusy||documentActivationPending)throw Error('別の作品を準備しています。');
+      workSwitchBusy=true;
+      try{
+        if(documentReady&&controller.document.root.documentId===id){
+          if(!(await prepareWorkSwitch()))throw Error('現在の作品を保存してからゴミ箱へ移してください。');
+        }
+        if(!ready())return false;
+        await persistence.deleteWork(id);
+        gallery.acknowledge(id,{trashedAt:Date.now()});
+        if(documentReady&&controller.document.root.documentId===id){
+          releaseWorkPreviews(controller.document);
+          releaseSurface();surface=null;documentReady=false;projections.reset();
+        }
+        return true;
+      }finally{workSwitchBusy=false;}
     },
     listTrashedWorks:async()=>(await listLocalWorks(true)).filter(work=>!!work.trashedAt),
-    restoreWork:async id=>{await persistence.restoreWork(id);await refreshWorks();},
-    purgeWork:async id=>{await persistence.purgeWork(id);await refreshWorks();},
-    updateWorkCatalog:async(id,changes,defer)=>{await updateLocalCatalog(id,changes);if(!defer)await refreshWorks();},
+    restoreWork:id=>persistence.restoreWork(id),
+    purgeWork:id=>persistence.purgeWork(id),
+    updateWorkCatalog:async(id,changes)=>{gallery.acknowledge(id,await updateLocalCatalog(id,changes));},
     resetWorks:async()=>{
       if(workSwitchBusy||!(await prepareWorkSwitch()))throw new Error('現在の操作が終わってから初期化してください。');
       workSwitchBusy=true;
@@ -3843,6 +3909,14 @@ if(!qaMode){
       }finally{workSwitchBusy=false;}
     },
     hasDocument:()=>documentReady,
+    canResumeEditor:()=>documentReady&&!workSwitchBusy&&!documentActivationPending,
+    travel:{
+      readView:views.read,
+      current:()=>documentReady&&surface?.viewState&&!surface.busy&&!historyPending&&!geometryBusy?{
+        id:controller.document.root.documentId,revision:controller.document.head,
+        view:surface.viewState,presented:surface.presentationFrames>0
+      }:null,
+    },
   });
   byId<HTMLButtonElement>('home').onclick=()=>{void homeUi?.showHome();};
   // Warm exactly the size saved in the new-work dialog, not a hard-coded

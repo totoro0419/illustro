@@ -1,3 +1,4 @@
+import {beforeRemovingLayers} from './activity';
 import {liveText} from '../ui/liveText';
 import {layerBlendNames} from '../ui/layerBlendDialog';
 import type {DocumentRoot,LayerGroup,LayerId,LayerNode} from '@illustro/core';
@@ -452,6 +453,8 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       const list=byId<HTMLDivElement>(id);
       const focused=document.activeElement;
       const focusedRow=focused instanceof HTMLButtonElement&&list.contains(focused)?focused.dataset.layerId:null;
+      const closeGap=previous?.document.deref()===controller.document&&old&&old.rootLayerIds.length>root.rootLayerIds.length
+        ?beforeRemovingLayers(list):undefined;
       const matching=id==='layerPageList'&&filtering?rows.filter(matches):rows;
       if(id==='layerPageList'){
         liveText(byId('layerPageSelected'),selectedName+(matching.includes(selectedLayer)?'':'（絞り込みで一覧に表示されていません）'));
@@ -503,6 +506,7 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
           updateClipping(id,list,selectedLayer,root);
         }
         if(focusedRow&&!focused?.isConnected)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
+        closeGap?.();
         continue;
       }
       const seenGroups=new Set<LayerId>();
@@ -535,6 +539,7 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       updateClipping(id,list,selectedLayer,root);
       if(focusedRow)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
       if(scrollTop!==null)list.scrollTop=scrollTop;
+      closeGap?.();
       if(!entries.length)list.textContent=filtering&&id==='layerPageList'?'条件に合うレイヤーはありません。絞り込みを解除すると全件表示します。':selectedLayer.implicitRaster?'ひと筆描くとレイヤーができます。':'一致するレイヤーがありません。';
     }
   }

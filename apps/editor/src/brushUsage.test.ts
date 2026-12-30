@@ -41,4 +41,27 @@ describe('C02 BRU-004 brush favorites and recently used',()=>{
   expect(usage.recentIds[0]).toBe('brush-99');
   expect(usage.recentIds[29]).toBe('brush-70');
  });
+ it('moves to a neighboring slot or the tail without duplicating IDs, and persists the exact order',()=>{
+  const store=memory(),usage=new BrushUsage(store);
+  for(const id of ['one','two','three','four'])usage.toggleFavorite(id);
+  usage.move('one','three');
+  expect(usage.favoriteIds).toEqual(['two','one','three','four']);
+  usage.move('two',null);
+  usage.move('four','one');
+  usage.move('one','one');
+  usage.move('missing',null);
+  usage.move('four','missing');
+  expect(new BrushUsage(store).favoriteIds).toEqual(['four','one','three','two']);
+ });
+ it('warns once per manual storage failure episode, never for recent picks, and preserves in-memory order',()=>{
+  let n=0,blocked=true;
+  const store={getItem:()=>null,setItem:()=>{if(blocked)throw Error('read only');}};
+  const usage=new BrushUsage(store,()=>n++);
+  usage.markUsed('one');expect(n).toBe(0);
+  usage.toggleFavorite('one');usage.toggleFavorite('two');usage.move('two','one');
+  expect(usage.favoriteIds).toEqual(['two','one']);expect(n).toBe(1);
+  blocked=false;usage.markUsed('two');blocked=true;
+  usage.move('two',null);expect(n).toBe(2);
+  const unavailable=new BrushUsage(null,()=>n++);unavailable.toggleFavorite('one');expect(n).toBe(3);
+ });
 });

@@ -1,5 +1,14 @@
 # 制作版の開発地図
 
+## 2026-12-30　操作の先行表示と中断
+
+- マイ作品の整理は ui/workEdits.ts で作品ごとに順番を管理し、ui/workFeedback.ts で未確定の表示、取消、失敗分だけの再実行を扱う。保存済み一覧は persistence/workGallery.ts が管理。書込完了時に変更を織り込み、古い読込結果で戻らないようにする。作品とその復旧記録はゴミ箱から完全削除を確認するまで残す。保存形式は変更しない。
+- ui/workTransition.ts は表示済みで保存版の一致する縮小画像だけを使用。編集や読込を待たせない。画像の差替え、向き・表示位置の不一致、回転、割込では省略・中止する。main.ts の openWork は中止した作品が保存処理を手放した時点で、同じ画面の最後の選択だけを引き継ぐ。
+- ui/panelMotion.ts は動きの途中から切り替える。アプリと端末の動きを減らす設定を尊重する。ui/reorderGesture.ts で行の移動中断と誤タップを処理する。layers/activity.ts は実在する対象行に作業状態を付ける。処理前の仮レイヤーを選択したり履歴に追加したりしない。
+- 検査は npm run adaptive:check に加え、配布用ビルドで scripts/adaptive-workspace/ の catalog-response.mjs、catalog-feedback.mjs、work-transition.mjs、panel-motion.mjs、brush-motion.mjs、gallery.mjs、brush-list.mjs、accent.mjs を実行。各ファイルにURLを渡し、空のプロファイルを使用する。
+- 手元のChromiumで、保存を止めたまま次のフレームに作品の星を表示。通常の登録で一覧を取得する回数は旧版の2回から0回。処理速度の保証値ではない。作品切替の読込中断と保存先切替の中断で、次の作品を開けることを確認した。実機の表示速度や複数端末の同時操作は未確認。
+
+
 ## 2026-12-28 操作画面のアクセントカラー
 
 - ホームの設定と制作画面の歯車は同じ色見本を共有する。標準はアンバー。単色6種、従来のオーロラ、カスタムから選ぶ。標準に戻しても最後のカスタム色は保持する。端末ごとの設定は ui/accent.ts が `illustro.ui-accent.v1` に保存し、作品や描画色には書き込まない。

@@ -79,7 +79,7 @@ export async function publishWork(entry:WorkEntry,expectedEpoch:string|null){con
 });const read=await getWork(entry.documentId);if(!read||read.revisionId!==entry.revisionId||read.writerEpochId!==entry.writerEpochId)throw new Error('作品の保存結果を確認できませんでした。');}
 export async function updateWork(id:string,change:(entry:WorkEntry)=>WorkEntry){const database=await db();await new Promise<void>((resolve,reject)=>{
   const tx=database.transaction('works','readwrite'),store=tx.objectStore('works'),request=store.get(id);let reason:Error|null=null;
-  request.onsuccess=()=>{if(!request.result){reason=new Error('作品が見つかりません。');tx.abort();return;}store.put(change(request.result));};
+  request.onsuccess=()=>{if(!request.result){reason=new Error('作品が見つかりません。');tx.abort();return;}try{store.put(change(request.result));}catch(error){reason=error instanceof Error?error:Error(String(error));tx.abort();}};
   tx.oncomplete=()=>resolve();tx.onabort=()=>reject(reason??tx.error);
 });}
 /** Ordinary deletion is reversible. Recovery bytes are kept until explicit purge. */
@@ -126,15 +126,21 @@ export async function purgeWork(id:string){
   });
   if(await getWork(id))throw Error('作品を完全に削除できませんでした。');
 }
-export async function updateWorkCatalog(id:string,changes:Readonly<{
-  folder?:string;tags?:readonly string[];favorite?:boolean;
-}>){
-  await updateWork(id,work=>({
-    ...work,
+export type CatalogChanges=Readonly<{folder?:string;tags?:readonly string[];favorite?:boolean}>;
+export function normalizeCatalog(changes:CatalogChanges){
+  return {
     ...(changes.folder!==undefined?{catalogFolder:changes.folder.trim().slice(0,80)}:{}),
     ...(changes.tags!==undefined?{catalogTags:[...new Set(changes.tags.map(v=>v.trim().slice(0,32)).filter(Boolean))].slice(0,16)}:{}),
     ...(changes.favorite!==undefined?{favorite:changes.favorite}:{}),
-  }));
+  };
+}
+export async function updateWorkCatalog(id:string,changes:CatalogChanges){
+  const patch=normalizeCatalog(changes);
+  await updateWork(id,work=>{
+    if(work.trashedAt)throw Error('この作品はゴミ箱にあります。');
+    return {...work,...patch};
+  });
+  return patch;
 }
 /** Clear the My Works catalog without changing the database version. */
 export async function resetWorkLibrary(){const database=await db();await new Promise<void>((resolve,reject)=>{
