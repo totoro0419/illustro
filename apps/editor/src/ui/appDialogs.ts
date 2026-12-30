@@ -1,3 +1,5 @@
+import {enterGroup,cancelMotion} from './motion';
+import {removeAfterExit} from './surfaceMotion';
 import './appDialogs.css';
 
 /** Existing editor dialogs use the same dock page as common prompts.
@@ -31,7 +33,7 @@ export function showEditorDialog(dialog:HTMLDialogElement,modal=true){
     if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();
   };
   const restore=()=>{
-    state.disconnect();
+    state.disconnect();cancelMotion(dialog,'group');
     dialog.removeEventListener('keydown',closeWithEscape);
     for(const node of muted)node.inert=false;
     dialog.classList.remove('illustro-dock-dialog');delete dialog.dataset.dockCurrent;
@@ -40,11 +42,16 @@ export function showEditorDialog(dialog:HTMLDialogElement,modal=true){
     if(earlier?.isConnected&&earlier.matches('dialog[open]'))earlier.dataset.dockCurrent='true';
     else if(!wasOpen&&!dock.querySelector(':scope > .illustro-dock-dialog[open]'))dock.dispatchEvent(new Event('illustro:close-dock'));
     syncDialog();
+    if(wasOpen&&!dock.inert){
+      const back=dock.querySelector<HTMLElement>('.illustro-dock-dialog[open][data-dock-current],.workspace-details-pane:not([hidden])')??
+        document.getElementById(dock.dataset.panel==='layers'?'layerPage':'boxStack');
+      if(back)enterGroup(back,-1);
+    }
     if(previous?.isConnected&&previous.checkVisibility())previous.focus({preventScroll:true});
   };
   dialog.addEventListener('keydown',closeWithEscape);
   dialog.addEventListener('close',restore,{once:true,capture:true});
-  try{dialog.show();syncDialog();}catch(error){dialog.removeEventListener('close',restore,true);restore();throw error;}
+  try{dialog.show();syncDialog();if(wasOpen)enterGroup(dialog,1);}catch(error){dialog.removeEventListener('close',restore,true);restore();throw error;}
 }
 
 /** Nonblocking, accessible Illustro dialogs. No browser prompt/confirm/alert calls. */
@@ -116,7 +123,7 @@ function openDialog(kind:Kind,message:string,initial='',options:InputOptions={},
       accepted=true;dialog.close();
     });
     dialog.addEventListener('close',()=>{
-      dialog.remove();
+      removeAfterExit(dialog);
       if(previous?.isConnected)previous.focus({preventScroll:true});
       resolve(kind==='choice'?choice:kind==='input'?(accepted?input!.value:null):accepted);
     },{once:true});

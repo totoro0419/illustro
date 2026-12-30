@@ -1,3 +1,4 @@
+import {removeAfterExit} from '../ui/surfaceMotion';
 import type {CoreDocument} from '@illustro/core';
 import {appConfirm,appPrompt} from '../ui/appDialogs';
 import type {WorkEntry} from '../persistence/workLibrary';
@@ -151,7 +152,7 @@ export function openBatchExport(works:readonly WorkEntry[],load:(id:string)=>Pro
   dialog.onclose=()=>{
     active?.abort();
     for(const row of rows)if(row.url)URL.revokeObjectURL(row.url);
-    dialog.remove();
+    removeAfterExit(dialog);
   };
   document.body.append(dialog);dialog.showModal();
 }

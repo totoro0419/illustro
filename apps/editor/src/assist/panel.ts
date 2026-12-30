@@ -1,3 +1,4 @@
+import {removeAfterExit} from '../ui/surfaceMotion';
 import {readReferencePalette} from './referencePalette';
 import type {SelectionExample} from './exampleSelection';
 import type {LayerId} from '@illustro/core';
@@ -314,7 +315,7 @@ export function installImageAssist(host:HTMLElement,capture:(kind:Kind)=>Promise
       status.textContent=learning()?'画像で残す例と外す例を指定し、候補を計算してください。':'画像をタップして、つながる範囲を確認できます。';
     };
     for(const input of [target,tolerance,palette,strength,size,cleanup,variantCount,x,y,confidence])input.onchange=()=>{invalidate();clearGallery();if(input===palette)paletteChips();refreshApply();};
-    dialog.onclose=()=>{generation++;cancelJob();dialog.remove();};
+    dialog.onclose=()=>{generation++;cancelJob();removeAfterExit(dialog);};
     visible(current());void load().catch(error=>{status.textContent=String(error.message??error);});
   };
   open.onclick=show;

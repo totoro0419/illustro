@@ -1,3 +1,4 @@
+import {removeAfterExit} from '../ui/surfaceMotion';
 import {appPrompt} from '../ui/appDialogs';
 import {readExchangePresets,updateExchangePresets,type ExchangePreset} from './exchangePresets';
 import {deleteExportProfile,readSavedExportProfile,saveExportProfile} from './rasterPresets';
@@ -279,7 +280,7 @@ export function openExchangePanel(doc:CoreDocument,active:()=>boolean,download:(
     if(dialog.open){download(blob,outputName);status.textContent=outputName+' を作成しました。';}
   },status);
   const close=button('閉じる',()=>dialog.close(),status);
-  dialog.onclose=()=>{proofTicket++;comparison=proof=null;dialog.remove();};
+  dialog.onclose=()=>{proofTicket++;comparison=proof=null;removeAfterExit(dialog);};
   actions.append(see,compareExchange,run,close);section.append(notes,preview,svgComparison,metadata,preferences,print,actions,status);dialog.append(section);
   print.open=showProof;
   document.body.append(dialog);refresh();dialog.showModal();

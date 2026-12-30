@@ -1,3 +1,4 @@
+import {removeAfterExit} from '../ui/surfaceMotion';
 import {icon} from '../ui/icons';
 import {chooseImage,thumbnail,thumbnailObserver} from './imageChoices';
 import {appConfirm,appPrompt} from '../ui/appDialogs';
@@ -316,7 +317,7 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
       if(currentDoc===owner&&notes.value!==item.notes)changeItem(item.id,{notes:notes.value});
       dialog.close();
     };
-    dialog.onclose=()=>dialog.remove();
+    dialog.onclose=()=>removeAfterExit(dialog);
     dialog.append(form);document.body.append(dialog);dialog.showModal();
     notes.focus();
   }

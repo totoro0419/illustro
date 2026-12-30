@@ -88,7 +88,8 @@ try{
    assert.equal(await chosen(),'wet-01');await layers();
    await tap('#studioBrush');await tap(preset(g));
    await tap('#selection');await layers();
-   assert.equal(await $('.selection-shortcuts [data-quick-shape]:visible').count(),4);
+   assert.deepEqual(await $('.selection-shortcuts [data-quick-shape]:visible').evaluateAll(buttons=>buttons.map(b=>b.dataset.quickShape)),
+     ['autoShape','rectangle','ellipse','lasso','polygon','magnetic']);
    await tap('#selectionMethod');await position('#selectionMethod','#quickSelection');
    await key('Escape');
    await tap('[data-quick-shape=ellipse]');

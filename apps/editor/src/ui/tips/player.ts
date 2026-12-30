@@ -1,4 +1,5 @@
 import type {Layout,Scene} from './scene.js';
+import {motionAllowed} from '../motion';
 
 type Tip={id:string;title:string;summary:string};
 const button=(name:string,path:string)=>{
@@ -29,7 +30,7 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement,compact:MediaQuery
   stage.append(canvas);
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let tip:Tip|undefined,scene:Scene|undefined,load:AbortController|undefined;
-  let frame=0,previous=0,seconds=0,visible=false,playing=false,resizeTimer=0;
+  let frame=0,previous=0,seconds=0,visible=false,playing=false,pausedByUser=false,resizeTimer=0;
   const layout=():Layout=>{
     const hand=document.getElementById('handBar')?.getBoundingClientRect();
     return compact.matches?(hand&&hand.height>hand.width?'side':'phone'):'wide';
@@ -86,12 +87,13 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement,compact:MediaQuery
     resizeTimer=window.setTimeout(()=>void start(),110);
   };
   const observe=new MutationObserver(schedule);
-  const motion=()=>{playing=!reduced.matches;sync()};
+  const motion=()=>{playing=motionAllowed()&&!pausedByUser;sync()};
+  const preference=new MutationObserver(motion);
   const full=()=>{zoom.ariaLabel=zoom.title=document.fullscreenElement===stage?'全画面を閉じる':'全画面で見る'};
   const stop=()=>{
     clearTimeout(resizeTimer);load?.abort();scene=tip=undefined;
     playing=visible=false;sync();
-    observe.disconnect();view.disconnect();
+    observe.disconnect();view.disconnect();preference.disconnect();
     window.removeEventListener('resize',resize);
     document.removeEventListener('visibilitychange',sync);
     document.removeEventListener('fullscreenchange',full);
@@ -99,8 +101,8 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement,compact:MediaQuery
     stage.remove();controls.remove();retry.remove();
   };
   retry.onclick=()=>void start();
-  reset.onclick=()=>{seconds=0;playing=true;draw();sync()};
-  toggle.onclick=()=>{playing=!playing;sync()};
+  reset.onclick=()=>{seconds=0;playing=true;pausedByUser=false;draw();sync()};
+  toggle.onclick=()=>{playing=!playing;pausedByUser=!playing;sync()};
   seek.oninput=()=>{seconds=seek.valueAsNumber;draw();previous=0};
   zoom.onclick=()=>void (document.fullscreenElement===stage?document.exitFullscreen():stage.requestFullscreen()).catch(()=>{});
   return (screen:string,card:Tip)=>{
@@ -108,7 +110,7 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement,compact:MediaQuery
     if(!host){if(tip)stop();return}
     if(stage.parentElement===host&&tip?.id===card.id)return;
     stop();
-    tip=card;playing=!reduced.matches;
+    tip=card;pausedByUser=false;playing=motionAllowed();
     canvas.ariaLabel=card.title;canvas.setAttribute('aria-description',card.summary);
 
     if(host===detail)stage.append(retry,controls);
@@ -116,6 +118,7 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement,compact:MediaQuery
     viewport=layout()+'-'+innerWidth;
     window.addEventListener('resize',resize);
     reduced.addEventListener('change',motion);
+    preference.observe(document.documentElement,{attributes:true,attributeFilter:['data-illustro-reduced-motion']});
     document.addEventListener('visibilitychange',sync);
     document.addEventListener('fullscreenchange',full);
     const shelf=document.getElementById('toolShelf');

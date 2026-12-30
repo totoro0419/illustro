@@ -45,7 +45,7 @@ try{
       trigger.click();
       return {opening,closing};
     });
-    assert.deepEqual(durations,{opening:reduced?[]:[140],closing:reduced?[]:[100]});
+    assert.deepEqual(durations,{opening:reduced?[]:[180],closing:reduced?[]:[120]});
     await page.waitForFunction(()=>{
       const pane=document.querySelector('.workspace-details-pane:not([hidden])');
       return pane&&!pane.inert&&!pane.getAnimations().length;

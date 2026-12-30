@@ -51,7 +51,7 @@
   :is(.box-body,#viewActions,#fileActions,dialog) :is(button,summary,select) {
   min-block-size: 48px;
 }
-:root:is([data-illustro-text="large"],[data-illustro-text="extra"]) dialog[open] {
+:root:is([data-illustro-text="large"],[data-illustro-text="extra"]) dialog:is([open],[data-motion-surface]) {
   max-inline-size: calc(100vw - 20px);
   max-block-size: calc(100dvh - 20px);
   overflow: auto;
@@ -76,13 +76,13 @@
   max-inline-size: 100%;
 }
 
-:root:is([data-illustro-text="large"],[data-illustro-text="extra"]) dialog.geometry-dialog[open] {
+:root:is([data-illustro-text="large"],[data-illustro-text="extra"]) dialog.geometry-dialog:is([open],[data-motion-surface]) {
   max-block-size: calc(100dvh - var(--top, 48px) - 90px);
 }
-:root[data-illustro-keyboard] dialog[open] {
+:root[data-illustro-keyboard] dialog:is([open],[data-motion-surface]) {
   max-block-size: max(120px, calc(var(--illustro-visible-height) - 24px));
 }
-:root[data-illustro-keyboard] dialog.geometry-dialog[open] {
+:root[data-illustro-keyboard] dialog.geometry-dialog:is([open],[data-motion-surface]) {
   max-block-size: max(100px, calc(var(--illustro-visible-height) - var(--top, 48px) - 90px));
 }
 

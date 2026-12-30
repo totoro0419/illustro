@@ -1,0 +1,39 @@
+/* Keep all hit boxes and popup anchors still. Only the inner mark compresses.
+   Release on activation also covers quick taps between two animation frames. */
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none){
+  :root:not([data-illustro-reduced-motion]){
+    button:enabled:active:not(.presetStar,.layer-grip) > :is(.ui-icon,.current-color,.preset-mark),
+    button:enabled:active > .tool-glyph > .ui-icon,
+    #uiAccent input:enabled:active + i{
+      /* A new press takes priority over the preceding release animation. */
+      scale:.87!important;
+      transition:scale var(--motion-quick) var(--motion-settle);
+    }
+    #paintReturn button > i,#handSwapColor i,.quick-swatches button::before,.c04-harmony-swatch i{
+      transition:scale var(--motion-shift) var(--motion-spring);
+    }
+    #paintReturn button:enabled:active > i,#handSwapColor:enabled:active i,
+    .quick-swatches button:enabled:active::before,.c04-harmony-swatch:enabled:active i{
+      scale:.85;
+      transition-duration:var(--motion-quick);
+    }
+    input:is([type=checkbox],[type=radio]){
+      transition:background-color var(--motion-quick) var(--motion-settle),border-color var(--motion-quick) var(--motion-settle);
+    }
+    /* Scaling the thumb preserves track endpoints and pointer mapping. */
+    input[type=range]::-webkit-slider-thumb{
+      transition:scale var(--motion-shift) var(--motion-spring);
+    }
+    input[type=range]:enabled:active::-webkit-slider-thumb{
+      scale:1.18;
+      transition-duration:var(--motion-quick);
+    }
+    input[type=range]::-moz-range-thumb{
+      transition:scale var(--motion-shift) var(--motion-spring);
+    }
+    input[type=range]:enabled:active::-moz-range-thumb{
+      scale:1.18;
+      transition-duration:var(--motion-quick);
+    }
+  }
+}

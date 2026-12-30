@@ -1,3 +1,4 @@
+import {motion,motionAllowed,playMotion,enterGroup,cancelMotion} from '../ui/motion';
 import {currentSwatch,palettePreview} from './palettePreview';
 import {installWorkspaceDetails} from '../ui/workspaceDetails';
 import {icon} from '../ui/icons';
@@ -120,11 +121,17 @@ hexField=id<HTMLInputElement>('colorHex'),
  };
  const orbit=installOrbitPicker(orbitPicker,hsvPicker);
  let channelEditing=false,editingHex=false;
- const selectScreen=(next:'color'|'palette',focus=false)=>{
+ const selectScreen=(next:'color'|'palette',focus=false,swiped=false)=>{
+  const target=next==='color'?colorScreen:paletteScreen;
+  const changed=target.hidden;
   colorScreen.hidden=next!=='color';paletteScreen.hidden=next!=='palette';
   showColor.setAttribute('aria-selected',String(next==='color'));showPalette.setAttribute('aria-selected',String(next==='palette'));
   showColor.tabIndex=next==='color'?0:-1;showPalette.tabIndex=next==='palette'?0:-1;
   if(next==='color')orbit.request();
+  if(changed&&!swiped){
+   if(screenMotion)resetScreenMotion();
+   enterGroup(target,next==='color'?-1:1);
+  }
   if(focus)(next==='color'?showColor:showPalette).focus();
  };
  showColor.onclick=()=>selectScreen('color');showPalette.onclick=()=>selectScreen('palette');
@@ -216,7 +223,11 @@ hexField=id<HTMLInputElement>('colorHex'),
  // Use inverse 45-degree rotation for the ibisPaint-style HSB diamond.
  const models=[...document.querySelectorAll<HTMLButtonElement>('.color-models [role=tab]')];
  const channels=id<HTMLElement>('colorValueChannels');
- const selectModel=(next:typeof model,focus=false)=>{
+ const selectModel=(next:typeof model,focus=false,swiped=false)=>{
+  if(next!==model&&!swiped){
+   modelMotion?.cancel();modelMotion=null;modelStage.classList.remove('swiping');
+   enterGroup(channels,Math.sign(models.findIndex(t=>t.value===next)-models.findIndex(t=>t.value===model)));
+  }
   model=next;
   for(const tab of models){
    const selected=tab.value===model;
@@ -282,7 +293,6 @@ hexField=id<HTMLInputElement>('colorHex'),
   document.addEventListener('pointercancel',e=>{if(g&&g.id===e.pointerId&&!g.active)g=null;});
   area.addEventListener('click',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
  }
- const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
  const activeScreen=()=>colorScreen.hidden?paletteScreen:colorScreen;
  let screenMotion:Animation|null=null;
  const resetScreenMotion=()=>{
@@ -295,6 +305,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   allowed:screenAllowed,
   move:(dx,step)=>{
    if(screenMotion)resetScreenMotion();
+   cancelMotion(activeScreen(),'group');
    const current=activeScreen(),next=current===colorScreen?paletteScreen:colorScreen,w=screenStage.clientWidth;
    screenStage.classList.add('swiping');const offset=Math.max(-w,Math.min(w,dx));
    current.style.transform='translateX('+offset+'px)';
@@ -305,23 +316,29 @@ hexField=id<HTMLInputElement>('colorHex'),
    const current=activeScreen(),next=current===colorScreen?paletteScreen:colorScreen;
    const from=(commit?next:current).style.transform||'translateX(0px)';
    resetScreenMotion();
-   if(commit)selectScreen(next===colorScreen?'color':'palette');
-   if(reduced())return;
+   if(commit)selectScreen(next===colorScreen?'color':'palette',false,true);
+   if(!motionAllowed())return;
    const target=activeScreen();screenStage.classList.add('swiping');
-   screenMotion=target.animate([{transform:from},{transform:'translateX(0px)'}],{duration:150,easing:'cubic-bezier(.2,.75,.25,1)'});
-   screenMotion.onfinish=()=>{screenMotion=null;screenStage.classList.remove('swiping');};
+   const flight=playMotion(target,'swipe',[{transform:from},{transform:'none'}],
+    {duration:motion.shift,easing:motion.settle});
+   if(!flight){screenStage.classList.remove('swiping');return;}
+   screenMotion=flight;
+   flight.onfinish=flight.oncancel=()=>{
+    if(screenMotion!==flight)return;
+    screenMotion=null;screenStage.classList.remove('swiping');
+   };
   }
  });
  const modelTabs=models[0]!.parentElement!;
  let modelMotion:Animation|null=null;
- const cycle=(step:number)=>selectModel(models[(models.findIndex(t=>t.value===model)+step+models.length)%models.length]!.value as typeof model);
+ const cycle=(step:number)=>selectModel(models[(models.findIndex(t=>t.value===model)+step+models.length)%models.length]!.value as typeof model,false,true);
  const modelStage=document.createElement('div');modelStage.className='color-model-swipe-stage';channels.before(modelStage);modelStage.append(channels);
  const preview=document.createElement('div');preview.className='color-model-preview';preview.hidden=true;preview.inert=true;preview.ariaHidden='true';modelStage.append(preview);
  let previewModel='';
  const modelHandlers={
   allowed:(_step:number)=>true,
   move:(dx:number,step:number)=>{
-   modelMotion?.cancel();modelMotion=null;
+   modelMotion?.cancel();modelMotion=null;cancelMotion(channels,'group');
    const next=models[(models.findIndex(t=>t.value===model)+step+models.length)%models.length]!.value as typeof model,w=modelStage.clientWidth;
    const offset=Math.max(-w,Math.min(w,dx));
    if(previewModel!==next){previewModel=next;const v=values(next);preview.replaceChildren(...channelDef(next).map(([,label,max],i)=>{
@@ -338,9 +355,16 @@ hexField=id<HTMLInputElement>('colorHex'),
    preview.hidden=true;channels.style.removeProperty('transform');preview.style.removeProperty('transform');previewModel='';
    if(commit)cycle(step);
    modelStage.classList.remove('swiping');
-   if(reduced())return;
-   modelStage.classList.add('swiping');modelMotion=channels.animate([{transform:from},{transform:'translateX(0px)'}],{duration:150,easing:'cubic-bezier(.2,.75,.25,1)'});
-   modelMotion.onfinish=()=>{modelMotion=null;modelStage.classList.remove('swiping');};
+   if(!motionAllowed())return;
+   modelStage.classList.add('swiping');
+   const flight=playMotion(channels,'swipe',[{transform:from},{transform:'none'}],
+    {duration:motion.shift,easing:motion.settle});
+   if(!flight){modelStage.classList.remove('swiping');return;}
+   modelMotion=flight;
+   flight.onfinish=flight.oncancel=()=>{
+    if(modelMotion!==flight)return;
+    modelMotion=null;modelStage.classList.remove('swiping');
+   };
   }
  };
  swipe(modelTabs,modelHandlers,true);swipe(channels,modelHandlers,true);

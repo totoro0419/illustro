@@ -78,7 +78,8 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
       if(document.activeElement===document.body&&opener.checkVisibility())opener.focus({preventScroll:true});
     });
   };
-  closeIcon.onclick=()=>{show(false);dock.dispatchEvent(new Event('illustro:close-dock'));};
+  // Keep the detail visible while its parent exits. The dock observer retires it.
+  closeIcon.onclick=()=>dock.dispatchEvent(new Event('illustro:close-dock'));
   detail.addEventListener('keydown',event=>{
     if(event.key==='Escape'&&!event.defaultPrevented&&!document.querySelector(':popover-open')){
       event.preventDefault();event.stopPropagation();if(!options.onEscape?.())close.click();

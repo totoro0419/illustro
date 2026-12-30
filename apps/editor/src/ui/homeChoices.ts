@@ -1,5 +1,7 @@
+import {removeAfterExit} from './surfaceMotion';
 import type {WorkEntry} from '../persistence/workLibrary';
 import {icon,type IconName} from './icons';
+import {moveUnderline} from './homeMotion';
 import './homeChoices.css';
 
 function choice(label:string,glyph?:IconName){
@@ -69,7 +71,7 @@ export function organizeWorks(works:readonly WorkEntry[],folders:string[],target
     cancel.onclick=()=>dialog.close();actions.append(cancel,save);form.append(actions);
     form.onsubmit=e=>{e.preventDefault();dialog.close('save');};
     dialog.onclose=()=>{
-      dialog.remove();
+      removeAfterExit(dialog);
       resolve(dialog.returnValue==='save'?{folder:folder.value.trim(),...(getTags?{tags:getTags()}:{})}:null);
     };
     dialog.append(form);document.body.append(dialog);
@@ -94,6 +96,8 @@ export function installWorkFilters(root:HTMLElement){
   selector.closest('label')!.hidden=true;
   let previous:readonly string[]|null=null;
   return (values:readonly string[])=>{
+    const move=previous===values&&folders.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.value!==selector.value
+      ?moveUnderline(folders):undefined;
     star.ariaPressed=String(favorites.value==='only');
     if(previous!==values){
       folders.replaceChildren();folders.hidden=!values.length;previous=values;
@@ -108,6 +112,7 @@ export function installWorkFilters(root:HTMLElement){
       }
     }
     for(const b of folders.querySelectorAll('button'))b.ariaPressed=String(b.value===selector.value);
+    move?.();
   };
 }
 
@@ -126,12 +131,13 @@ export function installTipFilters(search:HTMLInputElement,refresh:()=>void){
   let current:readonly string[]=[];
   function select(index:number){
     current=tipGroups[index]![2];
-    Array.from(nav.children).forEach((node,i)=>{node.ariaPressed=String(i===index);});
+    nav.querySelectorAll('button').forEach((node,i)=>{node.ariaPressed=String(i===index);});
   }
   tipGroups.forEach(([glyph,label],index)=>{
     const b=choice(label,glyph);b.title=label;
     b.onclick=()=>{
-      select(index&&b.ariaPressed==='true'?0:index);refresh();
+      const move=moveUnderline(nav);
+      select(index&&b.ariaPressed==='true'?0:index);refresh();move();
       nav.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
     };
     nav.append(b);

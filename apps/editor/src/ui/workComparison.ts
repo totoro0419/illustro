@@ -1,3 +1,4 @@
+import {removeAfterExit} from './surfaceMotion';
 import type {CoreDocument} from '@illustro/core';
 import type {ExternalFileConflict,PersistenceCoordinator} from '../persistence/coordinator';
 import {fingerprintRenderedPixels,sameRenderedPixels,type VisualFingerprint} from '../persistence/visualIntegrity';
@@ -15,7 +16,7 @@ function comparisonImages(dialog:HTMLDialogElement,previews:HTMLElement){
   dialog.addEventListener('close',()=>{
     for(const dispose of views)dispose();
     for(const url of urls)URL.revokeObjectURL(url);
-    dialog.remove();
+    removeAfterExit(dialog);
   },{once:true});
   return (label:string,image:{blob:Blob;width:number;height:number})=>{
     if(!dialog.open)return;

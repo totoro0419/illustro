@@ -2,7 +2,7 @@ import {CanonicalBuilder,cpuReference,type FoundationPreset} from '@illustro/bru
 import {wetPresets,wetPreview} from '../wet/presets';
 import {preloadSample} from './brushGallery';
 import {icon} from './icons';
-import {motionAllowed} from './panelMotion';
+import {motion,playMotion} from './motion';
 import type {installBrushReorder} from './brushReorder';
 
 const width=116,height=36;
@@ -154,9 +154,9 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
         const glyph=star.querySelector('svg');
         if(glyph&&star.ariaPressed!==null){
           for(const animation of glyph.getAnimations())if(animation.id==='brush-star')animation.cancel();
-          if(favorite&&motionAllowed())
-            glyph.animate([{transform:'scale(.92)'},{transform:'scale(1.1)'},{transform:'scale(1)'}],
-              {id:'brush-star',duration:160,easing:'ease-out'});
+          if(favorite)
+            playMotion(glyph,'brush-star',[{transform:'scale(.92)'},{transform:'scale(1.1)'},{transform:'scale(1)'}],
+              {id:'brush-star',duration:motion.enter,easing:motion.settle});
         }
         star.ariaPressed=String(favorite);option.text=(favorite?'★ ':'')+text;
       }

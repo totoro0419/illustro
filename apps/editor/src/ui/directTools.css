@@ -27,7 +27,8 @@ body.studio #app #studioSelection[data-more-right] button[data-command=clear]::b
 @media(max-width:679px){
  body.studio #app #studioSelection .selection-track button{min-width:44px;padding-inline:3px}
 }
-body.studio #app>#rangeAdjustment:popover-open{display:grid;gap:5px;padding:8px}
+body.studio #app>#rangeAdjustment:popover-open{display:grid}
+body.studio #app>#rangeAdjustment[popover]{gap:5px;padding:8px}
 body.studio #app>#rangeAdjustment>div:not(.adjustWidth,.studio-number-pad){display:flex;align-items:center}
 body.studio #app>#rangeAdjustment>div:not(.studio-number-pad)>button{flex:1;white-space:nowrap;min-height:42px}
 body.studio #app>#rangeAdjustment .adjustWidth{gap:2px 6px;padding:0 6px}

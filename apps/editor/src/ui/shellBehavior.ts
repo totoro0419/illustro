@@ -1,4 +1,5 @@
-import {panelMotion,stopPanelMotion,watchPanelMotion} from './panelMotion';
+import {enterGroup} from './motion';
+import {panelMotion,stopPanelMotion} from './panelMotion';
 import {partialLocks,tagChoices} from '../layers/visualControls';
 import {installFeedback} from './feedback';
 import {icon} from './icons';
@@ -65,7 +66,6 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   try{expanded=JSON.parse(safeRead(BOX_KEY)||'{}') as Record<string,boolean>;}catch{expanded={};}
   const minimum=()=>!horizontalTabs&&touch()?320:288;
   const clamp=(value:number)=>Math.min(440,Math.max(minimum(),Math.round(value)));
-  watchPanelMotion();
   let closing=false;
   const sheetLayout=()=>compact.matches&&matchMedia('(max-width:679px) and (min-height:501px), (max-width:559px)').matches;
   const cancelClose=()=>{
@@ -109,6 +109,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   new MutationObserver(syncIndex).observe(index,{attributes:true,attributeFilter:['hidden']});
   const syncPresentation=(fromTool=false)=>{
     const isCompact=compact.matches;
+    const previous=currentPage;
     const destination=layerOpen?'layers':panel;
     if(currentPage&&currentPage!=='layers'&&(!dockOpen||destination!==currentPage)&&boxStack.clientHeight)
       positions.set(currentPage,boxStack.scrollTop);
@@ -140,6 +141,11 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     colorButton.setAttribute('aria-expanded',String(dockOpen&&panel==='colorBox'&&!layerOpen));
     brushButton.setAttribute('aria-expanded',String(dockOpen&&panel==='brushBox'&&!layerOpen));
     if(opening&&!resizing)panelMotion(rightDock,true,undefined,sheetLayout());
+    else if(previous&&previous!==currentPage&&currentPage&&!closing&&!resizing&&!rightDock.inert){
+      const order=['brushBox','colorBox','layers',...panelButtons.map(b=>b.dataset.workspacePanel)];
+      const direction=Math.sign(order.indexOf(currentPage)-order.indexOf(previous));
+      enterGroup(layerOpen?page:boxStack,direction);
+    }
   };
   document.addEventListener('illustro:panel-placement-change',()=>{
     if(!layerOpen&&byId(panel+'Body')?.closest('.c04-panel-float')){

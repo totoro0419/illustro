@@ -1,3 +1,4 @@
+import {enterGroup} from '../ui/motion';
 import {explainAccess} from '../ui/accessReasons';
 import {effectLibrary} from './effectLibrary';
 import {installWorkspaceDetails} from '../ui/workspaceDetails';
@@ -299,6 +300,7 @@ export function installRasterEffects(host:HTMLElement,api:{
       stopPlacement();
     }
   });
+  let lastKind:RasterEffect|undefined;
   function refresh(){
     stopPlacement();
     syncChoices();curve=null;
@@ -337,7 +339,10 @@ export function installRasterEffects(host:HTMLElement,api:{
     fresh.hidden=!steps.length;
     gallery.close();
     syncMenu();
-    if(!step){details.show(false);if(panel.open)browse(false);return;}
+    if(!step){lastKind=undefined;details.show(false);if(panel.open)browse(false);return;}
+    // Never replay on strength, resource or mask updates.
+    if(!details.detail.hidden&&lastKind!==step.kind)enterGroup(parameters);
+    lastKind=step.kind;
     choose.value=step.kind;
     const definition=rasterEffects[step.kind];details.label.textContent=definition.label;
     const fine=document.createElement('details');fine.className='fx-fine';

@@ -1,17 +1,7 @@
+import {motion,motionAllowed,playMotion} from './motion';
 // Only cosmetic state lives here. A reversal starts at the current on-screen
 // position. Never cancel other animations (e.g. a sheet drag or a tool preview).
 const running=new Map<HTMLElement,Animation>();
-export function motionAllowed(){
-  return !document.documentElement.hasAttribute('data-illustro-reduced-motion')&&
-    !matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-function settle(){
-  if(!motionAllowed())for(const animation of running.values())animation.finish();
-}
-export function watchPanelMotion(){
-  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',settle);
-  new MutationObserver(settle).observe(document.documentElement,{attributes:true,attributeFilter:['data-illustro-reduced-motion']});
-}
 export function stopPanelMotion(panel:HTMLElement){
   const old=running.get(panel);
   if(old){running.delete(panel);old.cancel();}
@@ -19,8 +9,8 @@ export function stopPanelMotion(panel:HTMLElement){
 export function panelMotion(panel:HTMLElement,open:boolean,finish?:()=>void,sheet=false,dragOffset=0){
   const direction=document.body.classList.contains('workspace-left-handed')?-1:1;
   const rest={transform:'none',opacity:'1'};
-  const away={transform:sheet?'translateY(6px)':'translateX('+direction*6+'px)',opacity:'0'};
-  let start=open?{...away,opacity:'.55'}:rest;
+  const away={transform:sheet?'translateY(14px)':'translateX('+direction*12+'px)',opacity:'0'};
+  let start=open?{...away,opacity:'.38'}:rest;
   if(running.has(panel)){
     const current=getComputedStyle(panel);
     start={transform:current.transform,opacity:current.opacity};
@@ -31,9 +21,10 @@ export function panelMotion(panel:HTMLElement,open:boolean,finish?:()=>void,shee
     start={transform:'translateY('+dragOffset+'px)',opacity:'1'};
     away.transform='translateY(100%)';
   }
-  const animation=panel.animate([start,open?rest:away],{
-    duration:open?140:100,easing:open?'cubic-bezier(.2,.75,.28,1)':'ease-in',fill:'both'
+  const animation=playMotion(panel,'panel',[start,open?rest:away],{
+    duration:open?motion.enter:motion.exit,easing:open?motion.settle:motion.depart,fill:'both'
   });
+  if(!animation){finish?.();return;}
   running.set(panel,animation);
   animation.onfinish=animation.oncancel=()=>{
     if(running.get(panel)!==animation)return;
@@ -53,12 +44,15 @@ export function followTool(shelf:HTMLElement){
     const next=current(),from=previous;
     if(next===from)return;
     previous=next;
-    flight?.cancel();
+    // Use the visible stripe as the starting point when switching mid-flight.
+    const offset=from&&flight?.playState==='running'
+      ?new DOMMatrixReadOnly(getComputedStyle(from,'::after').transform).m42:0;
+    flight?.cancel();flight=undefined;
     if(!from||!next||!side.matches||!motionAllowed()||shelf.classList.contains('revealed'))return;
-    const a=from.getBoundingClientRect(),b=next.getBoundingClientRect(),dy=a.top-b.top;
-    if(!a.height||!b.height||!dy||Math.abs(a.left-b.left)>2||Math.abs(dy)>b.height*4)return;
-    flight=next.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{
-      duration:90,easing:'ease-out',pseudoElement:'::after'
+    const a=from.getBoundingClientRect(),b=next.getBoundingClientRect(),dy=a.top+offset-b.top;
+    if(!a.height||!b.height||!dy||Math.abs(a.left-b.left)>2)return;
+    flight=playMotion(next,'tool-stripe',[{transform:'translateY('+dy+'px)'},{transform:'none'}],{
+      duration:Math.abs(dy)>b.height*2?motion.travel:motion.shift,easing:motion.settle,pseudoElement:'::after'
     });
   }).observe(shelf,{attributes:true,subtree:true,attributeFilter:['aria-pressed']});
 }

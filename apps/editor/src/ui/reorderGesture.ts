@@ -1,4 +1,4 @@
-import {motionAllowed} from './panelMotion';
+import {motionAllowed} from './motion';
 
 /** Reordering proxies never receive input or move the pointer's anchor. */
 export function placeLiftedRow(ghost:HTMLElement,x:number,y:number){

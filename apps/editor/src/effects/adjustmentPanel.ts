@@ -1,3 +1,4 @@
+import {enterGroup} from '../ui/motion';
 import {editSession} from '../ui/editSession';
 
 import {ADJUSTMENT_KINDS,type LayerAdjustment,type LayerBlend} from '@illustro/core';
@@ -133,7 +134,9 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     mask.parentElement!.hidden=!opened.selected;fields.hidden=false;render();initial.hidden=!!saved;if(!saved)invalidate(false);
     status.textContent=saved?'保存した調整を開きました。':'元の絵を保ったまま、現在のレイヤーの上に調整を追加します。';
   }
-  kind.onchange=()=>{step=newEffect(kind.value as LayerAdjustment['kind']);invalidate();render();};
+  kind.onchange=()=>{
+    step=newEffect(kind.value as LayerAdjustment['kind']);invalidate();render();enterGroup(parameters);
+  };
   for(const control of [target,mask,strength])control.onchange=()=>invalidate();
   function options(){
     if(!session||!readEffectSteps([step])||!strength.validity.valid||!strength.value)throw Error('調整の設定を確認してください。');

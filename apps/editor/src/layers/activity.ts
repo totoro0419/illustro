@@ -1,5 +1,5 @@
 import type {LayerId} from '@illustro/core';
-import {motionAllowed} from '../ui/panelMotion';
+import {motion,motionAllowed,playMotion} from '../ui/motion';
 
 // Mark only real rows. Do not make a selectable or saveable layer placeholder.
 export function layerActivity(ids:ReadonlySet<LayerId>,label:string){
@@ -27,8 +27,8 @@ export function layerActivity(ids:ReadonlySet<LayerId>,label:string){
 }
 
 // Capture only rows intersecting the viewport. A drag has already displaced
-// the neighbours, so this is reserved for removing rows (including a merge).
-export function beforeRemovingLayers(list:HTMLElement){
+// the neighbours, so this is only for insertions, removals and merges.
+export function beforeLayerCountChange(list:HTMLElement,added?:string){
   if(!motionAllowed()||!list.checkVisibility())return;
   const view=list.getBoundingClientRect();
   const before=new Map<string,number>();
@@ -52,9 +52,14 @@ export function beforeRemovingLayers(list:HTMLElement){
   return ()=>{
     for(const [row,top] of visible()){
       const old=before.get(row.dataset.layerDrop!);
-      if(old===undefined||Math.abs(old-top)<1)continue;
-      row.animate([{translate:'0 '+(old-top)+'px'},{translate:'none'}],
-        {duration:135,easing:'cubic-bezier(.2,.8,.2,1)'});
+      if(row.dataset.layerDrop===added){
+        playMotion(row,'layer-row',[{opacity:.25,translate:'0 -7px'},{opacity:1,translate:'none'}],
+          {duration:motion.enter,easing:motion.settle});
+      }else if(old!==undefined&&Math.abs(old-top)>=1){
+        const dy=Math.sign(old-top)*Math.min(row.offsetHeight,Math.abs(old-top));
+        playMotion(row,'layer-row',[{translate:'0 '+dy+'px'},{translate:'none'}],
+          {duration:motion.shift,easing:motion.settle});
+      }
     }
   };
 }

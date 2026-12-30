@@ -1,5 +1,25 @@
 # 制作版の開発地図
 
+## 2026-12-30　Illustroの動きの設計
+
+入力にはその場で反応し、選択の移動は一本の線でつなぐ。手前の面は操作した場所から開き、戻るときは短く引く。絵、ペン先、スライダーの実際の値には遅れを足さない。
+
+| 何が変わるか | 動きと時間 | 実装の入口 |
+| --- | --- | --- |
+| 押下と確定 | 押した印を90msで縮め、離すと少し大きくして戻す。矢印は操作方向、目・鍵・反転は形で変化を伝える | ui/controlMotion.ts と同名のCSS |
+| 選択と移動 | 下線は進行方向にわずかに伸び、210msで次の幅に収まる。押し直すと表示中の位置と長さから進む | ui/motion.ts の glideMark、ui/homeMotion.ts、ui/studioMotion.ts |
+| 画面と一覧 | 見出しから内容へ24msずつ、最大48ms遅らせる。作品は下12pxから50msずつ、先頭16枚まで、遅れの上限200ms。列数や並びの変更は残るカードの位置をつなぐ | ui/homeShell.ts、ui/homeMotion.ts、ui/workTransition.ts |
+| ダイアログとメニュー | 95%から180msで拡大しながら表示、120msで縮小して消える。閉じた瞬間に入力を返す。一時的な要素の破棄だけを遅らせる | ui/surfaceMotion.ts と同名のCSS、ui/appDialogs.ts |
+| 制作パネル | パネルは左右の配置や下端から出入りし、開いたままの切替は中身を135msで送る。スマホの高さ切替は上端の位置から再開する | ui/panelMotion.ts、ui/shellBehavior.ts、ui/adaptive.ts |
+| 部分更新 | レイヤーの増減は画面内の行だけ、選択や補正・効果は内容が変わるときだけ動かす。色のスワイプは指を離した後だけ補間 | layers/activity.ts、ui/actionBar.ts、effects/、color/panel.ts |
+
+### 追加時の判断と検査
+
+- 共通の時間、加減速、途中の差し替えは ui/motion.ts に集約。CSS変数も同じ値を使う。継続中の別の操作を止めないよう、要素と動きの種類を組み合わせて中断する。
+- 端末かアプリのどちらかが動きの軽減を指定した場合、移動や拡縮を止める。使い方の見本は本人が再生できる。閉じる途中の重ね表示に対応しないブラウザでは通常の閉じ方に戻る。
+- 配布用ビルドを新しいブラウザ環境で開き、scripts/adaptive-workspace/ の home-motion.mjs、studio-motion.mjs、control-motion.mjs、surface-motion.mjs で途中位置、連打、終了後の寸法、操作の受付、軽減設定を確認する。panel-motion.mjs と work-transition.mjs で元に戻す操作と作品の往復も確認する。
+- Chromiumのウィンドウ幅変更とタッチ入力で確認。実機のAndroid・Chromebookでの負荷と、Safari・Firefoxでの見え方は未確認。
+
 ## 2026-12-30　操作の先行表示と中断
 
 - マイ作品の整理は ui/workEdits.ts で作品ごとに順番を管理し、ui/workFeedback.ts で未確定の表示、取消、失敗分だけの再実行を扱う。保存済み一覧は persistence/workGallery.ts が管理。書込完了時に変更を織り込み、古い読込結果で戻らないようにする。作品とその復旧記録はゴミ箱から完全削除を確認するまで残す。保存形式は変更しない。

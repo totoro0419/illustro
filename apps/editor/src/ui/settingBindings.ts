@@ -1,3 +1,4 @@
+import {removeAfterExit} from './surfaceMotion';
 import {numericUnit} from './numericEditing';
 import {fromHex,hex,hsvToRgb,rgbToHsv} from '../color/model';
 
@@ -218,7 +219,9 @@ export function installSettingBindings(){
    dialog.addEventListener('beforetoggle',e=>{
      if((e as ToggleEvent).newState!=='closed')return;
      if(f.isConnected&&!f.disabled&&f.value!==initial)emit(f,'change');
-     queueMicrotask(()=>dialog.remove());
+   });
+   dialog.addEventListener('toggle',e=>{
+     if((e as ToggleEvent).newState==='closed')removeAfterExit(dialog);
    });
    dialog.showPopover({source:f});
    const rect=f.getBoundingClientRect();

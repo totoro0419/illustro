@@ -119,7 +119,8 @@ body.right-collapsed .drawing-controls, body.right-overlay .drawing-controls { r
   width: min(430px, calc(100vw - var(--rail) - 16px));
   white-space: normal;
 }
-#viewActions:popover-open { display: flex; flex-wrap: wrap; justify-content: flex-start }
+#viewActions:popover-open { display: flex }
+#viewActions[popover] { flex-wrap: wrap; justify-content: flex-start }
 #viewActions button { min-height: 44px }
 #viewActions button[aria-pressed="true"] { background: var(--a-accent-soft) }
 #viewActions #c04ContextBar { margin: 0; width: 100%; border-top: 1px solid var(--a-border) }

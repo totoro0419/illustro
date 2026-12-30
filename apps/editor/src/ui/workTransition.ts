@@ -1,3 +1,4 @@
+import {motion,playMotion,motionAllowed} from './motion';
 import {CanvasView,type SavedCanvasView,type ViewState} from '../canvasView';
 import type {WorkEntry} from '../persistence/workLibrary';
 import './workTransition.css';
@@ -33,7 +34,7 @@ function samePaper(a:Box,b:Box){
 export function workTransition(root:HTMLElement,area:HTMLElement,host:WorkTravelHost,
   locate:(id:string)=>Source|null){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  const canAnimate=()=>!reduced.matches&&!document.documentElement.hasAttribute('data-illustro-reduced-motion')&&
+  const canAnimate=()=>motionAllowed()&&
     typeof HTMLElement.prototype.animate==='function';
   let trip:Trip|undefined,stop:(()=>void)|undefined;
 
@@ -74,9 +75,9 @@ export function workTransition(root:HTMLElement,area:HTMLElement,host:WorkTravel
     try{
       // Fade on the last part of a slow open so a small preview is never
       // frozen at full size while waiting for an unrelated storage operation.
-      animation=ghost.animate(back?[large,small]:[small,{...large,offset:.84},{...large,opacity:0}],
-        {duration:back?150:200,easing:'cubic-bezier(.2,.65,.3,1)'});
-      animation.onfinish=animation.oncancel=clear;
+      animation=playMotion(ghost,'artwork',back?[large,small]:[small,{...large,offset:.84},{...large,opacity:0}],
+        {duration:back?motion.enter:motion.travel,easing:motion.settle});
+      if(animation)animation.onfinish=animation.oncancel=clear;else clear();
     }catch{clear();}
   }
   function reset(){stop?.();trip=undefined;}

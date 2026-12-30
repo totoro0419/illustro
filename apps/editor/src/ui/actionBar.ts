@@ -16,6 +16,7 @@ import './contextTools.css';
 import './discoverability.css';
 import './directTools.css';
 import './response.css';
+import {enterGroup} from './motion';
 import {followTool} from './panelMotion';
 import {installCornerActions} from './cornerActions';
 
@@ -457,7 +458,8 @@ export function installActionBar(shell:ShellControl,api:{
    clear.hidden=!visible;
    redoArea.hidden=tool!=='selection'||s.selected||!s.redoArea;
    if(!visible){commands.classList.remove('expanded');more.ariaExpanded='false';}
-   if(visible&&(shelf.hidden||shelf.hasAttribute('data-selected')!==s.selected))shelf.scrollLeft=0;
+   const selectionChanged=visible&&(shelf.hidden||shelf.hasAttribute('data-selected')!==s.selected);
+   if(selectionChanged)shelf.scrollLeft=0;
    shelf.toggleAttribute('data-selected',s.selected);
    shelf.hidden=!visible;
    clear.disabled=clear.hidden;
@@ -471,7 +473,8 @@ export function installActionBar(shell:ShellControl,api:{
    if(context.hidden!==editingSelection)context.hidden=editingSelection;
    document.body.toggleAttribute('data-slim-controls',tool==='selection'||tool==='adjust'&&context.hidden);
    placeSelection();
-   if(controls.dataset.action!==tool){
+   const toolChanged=controls.dataset.action!==tool;
+   if(toolChanged){
      controls.dataset.action=tool;
      const items=tool==='selection'?[]:barItems[tool]??[];
      const choices:[string,IconName,string][]=tool==='smartFill'?[['適用','smartFill','commitFill'],['取消','close','cancelFill'],...items.slice(5,7)]:[...items];
@@ -490,6 +493,8 @@ export function installActionBar(shell:ShellControl,api:{
    context.querySelector('[data-command=straight]')?.setAttribute('aria-pressed',String(!!s.straight));
    if(tool==='smartFill')reflectFill(area,pending);
    adapt(s.tool);
+   if(selectionChanged)enterGroup(shelf);
+   if(toolChanged&&s.ready&&!context.hidden&&context.childElementCount)enterGroup(context);
  };
 
  let frame=0;

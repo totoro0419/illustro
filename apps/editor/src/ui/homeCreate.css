@@ -10,7 +10,7 @@
 .ih-dialog-close{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent}
 .ih-dialog-close svg{width:22px;height:22px}
 .ih-new-dialog .ih-dialog-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
-#ihNewDialog[open]{width:min(760px,100vw - 24px);overflow:hidden}
+#ihNewDialog:is([open],[data-motion-surface]){width:min(760px,100vw - 24px);overflow:hidden}
 #ihNewDialog .ih-dialog-content,#ihBlankForm{display:flex;flex-direction:column;min-height:0}
 #ihNewDialog .ih-dialog-content{max-height:calc(100dvh - 26px - var(--phone-keyboard-inset,0px))}
 #ihNewDialog .ih-dialog-head,#ihBlankForm>.ih-dialog-actions{flex:none}
@@ -69,12 +69,12 @@
 #ihNewDialog #ihNewEmptyLayers{width:20px;height:20px;accent-color:var(--a-focus)}
 #ihNewError:empty{display:none}
 #ihNewError{font-size:13px;line-height:1.6}
-.ih-export[open] section{gap:12px}
-.ih-export[open] h2{font-size:20px;touch-action:none}
-.ih-export[open] :is(input,select,button){min-height:42px;border-radius:6px}
-.ih-export[open] .export-actions{display:flex;flex-wrap:wrap;gap:6px}
+.ih-export:is([open],[data-motion-surface]) section{gap:12px}
+.ih-export:is([open],[data-motion-surface]) h2{font-size:20px;touch-action:none}
+.ih-export:is([open],[data-motion-surface]) :is(input,select,button){min-height:42px;border-radius:6px}
+.ih-export:is([open],[data-motion-surface]) .export-actions{display:flex;flex-wrap:wrap;gap:6px}
 @media(max-width:640px){
- .ih-new-dialog[open],#ihNewDialog[open],.ih-export[open]{position:fixed;inset:auto 0 var(--phone-keyboard-inset,0px);width:100%;max-width:none;margin:0;
+ .ih-new-dialog:is([open],[data-motion-surface]),#ihNewDialog:is([open],[data-motion-surface]),.ih-export:is([open],[data-motion-surface]){position:fixed;inset:auto 0 var(--phone-keyboard-inset,0px);width:100%;max-width:none;margin:0;
   border-radius:12px 12px 0 0}
  #ihNewDialog .ih-dialog-content{padding:8px 12px calc(12px + env(safe-area-inset-bottom))}
  #ihNewDialog .ih-dimensions{gap:8px}
@@ -100,7 +100,7 @@
 #ihSizes .ih-size-presets button{background:transparent;border-radius:3px;border:0;border-bottom:2px solid transparent}
 #ihSizes .ih-size-presets button[aria-pressed=true]{background:var(--aurora-selection);border-bottom-color:var(--a-accent);color:var(--a-focus);box-shadow:none}
 @media(min-width:1000px) and (min-height:580px){
- #ihNewDialog[open]{width:980px}
+ #ihNewDialog:is([open],[data-motion-surface]){width:980px}
  #ihBlankForm{display:grid;grid-template-columns:minmax(0,1fr) 202px;grid-template-rows:minmax(0,1fr) auto;column-gap:20px}
  #ihBlankForm>.ih-new-body{grid-area:1 / 1}
  #ihBlankForm>.ih-dialog-actions{grid-column:1 / -1}

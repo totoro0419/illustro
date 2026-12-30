@@ -1,3 +1,4 @@
+import {afterSurfaceExit} from './surfaceMotion';
 import type {FoundationPreset} from '@illustro/brush-rt';
 import {filterBrushCatalog,type BrushCatalogGroup} from '../brushCatalog';
 import {previewQueue} from './brushRows';
@@ -83,11 +84,12 @@ export function installQuickBrush(button:HTMLButtonElement,api:QuickBrush){
   });
   panel.addEventListener('toggle',()=>{
     if(panel.matches(':popover-open'))list.scrollTop=positions.get(group)??0;
+    // Keep the rows painted until the popup leaves the top layer, then drop
+    // references to custom brushes unless the user already opened it again.
+    else afterSurfaceExit(panel,()=>list.replaceChildren());
   });
   bindChoices(button,panel,364,render,()=>{
     positions.set(group,list.scrollTop);
     previews.clear();
-    // Drop references to any custom brushes belonging to the previous work.
-    list.replaceChildren();
   });
 }

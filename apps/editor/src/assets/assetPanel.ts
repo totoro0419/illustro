@@ -1,3 +1,4 @@
+import {removeAfterExit} from '../ui/surfaceMotion';
 import {icon,type IconName} from '../ui/icons';
 import {installBrushAssetPicker,thumbnailObserver,thumbnail} from './imageChoices';
 import {appConfirm} from '../ui/appDialogs';
@@ -330,7 +331,7 @@ export function installAssetPanel(opts:PanelOptions){
     await new Promise<void>((resolve,reject)=>{
       let saving=false;
       dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
-      dialog.addEventListener('close',()=>{dialog.remove();if(previous?.isConnected)previous.focus({preventScroll:true});resolve();},{once:true});
+      dialog.addEventListener('close',()=>{removeAfterExit(dialog);if(previous?.isConnected)previous.focus({preventScroll:true});resolve();},{once:true});
       form.onsubmit=async event=>{
         event.preventDefault();if(saving)return;
         if(!name.value.trim()){message.textContent='素材名は空にできません。';name.focus();return;}
@@ -368,7 +369,7 @@ export function installAssetPanel(opts:PanelOptions){
     metadata.textContent=[ASSET_LABELS[item.kind],item.license,item.origin,item.notes].filter(Boolean).join(' · ');
     const close=button('閉じる',()=>dialog.close());
     dialog.append(title,image,metadata,close);document.body.append(dialog);
-    dialog.addEventListener('close',()=>{URL.revokeObjectURL(url);dialog.remove();},{once:true});
+    dialog.addEventListener('close',()=>{URL.revokeObjectURL(url);removeAfterExit(dialog);},{once:true});
     dialog.showModal();
   }
   function chooseNewVersion(item:AssetInfo){

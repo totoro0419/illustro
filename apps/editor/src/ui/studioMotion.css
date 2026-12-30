@@ -1,0 +1,43 @@
+/* The permanent mark stays native to the selected button. Substitute just
+   the 2px line during travel. No change to text, focus rings or hit targets. */
+:is(.presetFilters,#quickBrush .quick-bar,#exportKinds,#exportPurpose)[data-moving-mark]{position:relative}
+.studio-moving-mark{
+  position:absolute;pointer-events:none;z-index:2;transform-origin:left center;
+  height:2px;background:var(--a-meter)
+}
+.workspace-tabs>.studio-moving-mark{background:var(--aurora-flow)}
+:root body.studio #app #rightDock.open .workspace-tabs[data-moving-mark] button:not(#close):is([aria-pressed=true],[aria-expanded=true]),
+:root body.studio #app :is(.presetFilters,.quick-bar,#exportKinds,#exportPurpose)[data-moving-mark] button[aria-pressed=true],
+#exportDialog :is(#exportKinds,#exportPurpose)[data-moving-mark] button[aria-pressed=true]{
+  background-image:none!important
+}
+#colorBoxBody :is(.color-mode-switch,.color-models)[data-moving-mark]{position:relative}
+#colorBoxBody :is(.color-mode-switch,.color-models)>.studio-moving-mark{background:var(--a-accent)}
+body.studio #app #rightDock #colorBoxBody [data-moving-mark] button[aria-selected=true]{box-shadow:none!important}
+
+/* Existing, non-top-layer menus can exit without holding up the command or
+   remaining interactive. In older browsers they still hide immediately. */
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-illustro-reduced-motion]) {
+    :is(.features-panel,.box-more-menu):not([popover]){
+      transition:opacity var(--motion-enter) var(--motion-settle),scale var(--motion-enter) var(--motion-settle),
+        display var(--motion-enter) allow-discrete;
+      transform-origin:50% 12%;
+    }
+    :is(.features-panel,.box-more-menu):not([popover])[hidden]{
+      opacity:0;scale:.955;pointer-events:none;transition-duration:var(--motion-exit);
+      transition-timing-function:var(--motion-depart);
+    }
+    .box-more-menu[data-placement=above]{transform-origin:50% 90%}
+    @starting-style{
+      :is(.features-panel,.box-more-menu):not([popover]):not([hidden]){opacity:0;scale:.955}
+    }
+    :is(#feedbackLine,#feedbackCompact,#feedbackDetails,#inlineLayerFilters,.filterHint,.adjustment-controls,.tool-confirmation-actions,#exportQualityRow,#exportWebpMode,#exportRasterComparison,#drawingPreparation,#openingHome,#pageIndex,.presetMenu,#brushCategories,#layerActionsMenu,.layer-focused-detail,.c04-panel-float):not([hidden]){
+      animation:illustro-reveal var(--motion-shift) var(--motion-settle);
+    }
+    :is(#rightDock,dialog) details[open]::details-content{
+      animation:illustro-reveal var(--motion-shift) var(--motion-settle);
+    }
+  }
+}
+@keyframes illustro-reveal{from{opacity:.4;translate:0 5px}to{opacity:1;translate:none}}

@@ -1,3 +1,4 @@
+import {removeAfterExit} from '../ui/surfaceMotion';
 import type {CoreDocument,LayerId} from '@illustro/core';
 import {button,paintPreview,selectField} from '../artwork/tools';
 import {captureExport,exportFileName,exportImage,flattenOnWhite,renderFrozenArtworkTiledPreview,type FrozenExport,type ImageFormat} from './basicExport';
@@ -81,7 +82,7 @@ export function openLayerBatch(artwork:CoreDocument,selected:ReadonlySet<LayerId
   buttonRow.append(button('縮小表示を作る',()=>process(true),status),button('画像を作成',()=>process(false),status),
     button('中止',()=>current?.abort(),status),button('閉じる',()=>dialog.close(),status));
   fields.append(note,list,buttonRow,status);dialog.append(fields);
-  dialog.onclose=()=>{current?.abort();clearUrls();dialog.remove();};
+  dialog.onclose=()=>{current?.abort();clearUrls();removeAfterExit(dialog);};
   scope.onchange=format.onchange=update;
   document.body.append(dialog);dialog.showModal();update();
 }

@@ -1,3 +1,5 @@
+import {cancelMotion,motion,motionAllowed,playMotion} from './motion';
+import {panelMotion,stopPanelMotion} from './panelMotion';
 import {icon} from './icons';
 import type {ShellControl} from './shellBehavior';
 
@@ -29,8 +31,17 @@ export function installAdaptive(shell:ShellControl){
  rail.id='toolShelf';tools.setAttribute('aria-controls',rail.id);
  const setOpen=(open:boolean)=>{
    if(open&&dock.classList.contains('open'))shell.close(false);
-   rail.classList.toggle('revealed',open);
    tools.ariaExpanded=String(open);
+   const reset=()=>{rail.classList.remove('shelf-leaving');rail.inert=false;};
+   if(!phone.matches){
+     stopPanelMotion(rail);rail.classList.remove('revealed');reset();return;
+   }
+   if(rail.classList.contains('revealed')===open)return;
+   rail.classList.toggle('revealed',open);
+   // Detach from keyboard and canvas dismissal immediately on close.
+   if(open)reset();
+   else {rail.classList.add('shelf-leaving');rail.inert=true;}
+   panelMotion(rail,open,open?undefined:reset,true);
  };
  tools.onclick=()=>setOpen(!rail.classList.contains('revealed'));
  rail.addEventListener('click',e=>{
@@ -87,6 +98,30 @@ export function installAdaptive(shell:ShellControl){
    }
  },true);
  let dragged=false,frame=0;
+ let settling:Animation|undefined;
+ function stopSettling(){
+   if(!settling)return;
+   settling=undefined;
+   cancelMotion(dock,'sheet');
+   dock.classList.remove('sheet-lift');
+ }
+ // The panel is fixed above the canvas. Use a single full-height layout
+ // during the glide, keeping the hand bar uncovered without resizing per frame.
+ function settleSheet(start:number){
+   if(!phone.matches||!motionAllowed()||dock.inert)return;
+   const end=dock.getBoundingClientRect().top;
+   if(Math.abs(start-end)<1)return;
+   if(start<end)dock.classList.add('sheet-lift');
+   const top=dock.getBoundingClientRect().top;
+   const state=(y:number)=>({translate:'0 '+(y-top)+'px',clipPath:'inset(0 0 '+Math.max(0,y-top)+'px 0)'});
+   const flight=playMotion(dock,'sheet',[state(start),state(end)],{
+     duration:Math.abs(start-end)>50?motion.travel:motion.shift,easing:motion.settle,fill:'both'
+   });
+   if(!flight){dock.classList.remove('sheet-lift');return;}
+   settling=flight;
+   const finish=()=>{if(settling===flight)stopSettling();};
+   flight.finished.then(finish,finish);
+ }
  const heights=new Map<string,boolean>();
  const applyHeight=(v:boolean)=>{
    dock.classList.toggle('tallSheet',v);
@@ -122,6 +157,7 @@ export function installAdaptive(shell:ShellControl){
  }
  grip.onpointerdown=e=>{
    if(drag||e.button!==0)return;
+   stopSettling();stopPanelMotion(dock);
    grip.setPointerCapture(e.pointerId);
    drag={id:e.pointerId,y:e.clientY,dy:0,height:dock.getBoundingClientRect().height,
      panel:dock.dataset.panel??'',lift:dock.classList.contains('tallSheet')?0:null};
@@ -136,19 +172,26 @@ export function installAdaptive(shell:ShellControl){
  grip.onpointerup=e=>{
    if(drag?.id!==e.pointerId)return;
    const dy=e.clientY-drag.y,offset=Math.min(drag.height,dy);
+   const top=dock.getBoundingClientRect().top;
    if(dy< -18)expand(true);
    cancelSheet();
    dragged=Math.abs(dy)>18;
    if(dy>36)shell.close(false,offset);
+   else if(dragged)settleSheet(top);
  };
- grip.onclick=e=>{if(!dragged||!e.detail)expand(!dock.classList.contains('tallSheet'));};
- new MutationObserver(()=>{
+ grip.onclick=e=>{
+   if(dragged&&e.detail)return;
+   const top=dock.getBoundingClientRect().top;
+   stopSettling();expand(!dock.classList.contains('tallSheet'));settleSheet(top);
+ };
+ new MutationObserver(records=>{
    const open=dock.classList.contains('open');
+   if(!open||dock.inert||records.some(r=>r.attributeName==='data-panel'))stopSettling();
    if(drag&&(!open||drag.panel!==(dock.dataset.panel??'')))cancelSheet();
    applyHeight(phone.matches&&open&&!!heights.get(dock.dataset.panel??''));
    if(open&&rail.classList.contains('revealed'))setOpen(false);
- }).observe(dock,{attributes:true,attributeFilter:['class','data-panel']});
- window.addEventListener('resize',cancelSheet);
+ }).observe(dock,{attributes:true,attributeFilter:['class','data-panel','inert']});
+ window.addEventListener('resize',()=>{stopSettling();cancelSheet();});
  const layout=()=>{
    cancelSheet();get('pageIndex').hidden=true;
    setOpen(false);applyHeight(phone.matches&&!!heights.get(dock.dataset.panel??''));

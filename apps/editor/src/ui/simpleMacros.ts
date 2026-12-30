@@ -1,3 +1,4 @@
+import {removeAfterExit} from './surfaceMotion';
 import {appConfirm} from './appDialogs';
 import {decodeMacroArtwork,encodeMacroArtwork,isMacroArtwork,type MacroArtworkStep} from './macroArtwork';
 /**
@@ -382,7 +383,7 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
       decline.onclick=()=>dialog.close();
       section.append(accept,decline);dialog.append(section);
       dialog.addEventListener('keydown',event=>event.stopPropagation());
-      dialog.onclose=()=>{dialog.remove();resolve(confirmed);};
+      dialog.onclose=()=>{removeAfterExit(dialog);resolve(confirmed);};
       document.body.append(dialog);dialog.showModal();decline.focus();
     });
   }

@@ -8,7 +8,7 @@ import {homeStart,newestOthers,recentStrip,standardSizes} from './homeStart';
 import {installLanguageSettings,uiLocale} from './language';
 import {readInputInterruptions} from '../persistence/inputInterruption';
 import {organizeWorks,installWorkFilters,installTipFilters} from './homeChoices';
-import {motionAllowed} from './panelMotion';
+import {enterHome,moveCards,moveUnderline,revealHome,showCards} from './homeMotion';
 import {workFeedback} from './workFeedback';
 import type {WorkEntry} from '../persistence/workLibrary';
 import {icon} from './icons';
@@ -220,6 +220,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   });
   const navigate=(next:Screen,writeHistory=true)=>{
     if(next==='editor'&&!actions.hasDocument()){showNew();return;}
+    const move=screen!==next&&screen!=='editor'&&next!=='editor'?moveUnderline(root.querySelector<HTMLElement>('.ih-nav')!):undefined;
     const returned=screen==='editor'&&next!=='editor'?travel.returning(next):undefined;
     if(screen==='works'&&!root.hidden)worksScroll=root.scrollTop;
     if(next==='works'&&screen!=='works')root.scrollTop=0;
@@ -265,6 +266,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     if(!inEditor){notify('');el('ihMain').scrollTop=0;if(!worksNav)root.scrollTop=0;}
     if(dialog.open)dialog.close();
     const heading=inEditor?app.querySelector<HTMLElement>('#canvas'):root.querySelector<HTMLElement>('[data-ih-screen="'+next+'"] h1');if(heading&&!stayOnHome){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+    if(move)enterHome(root,next,move());
     if(inEditor)travel.arrive();else returned?.();
     if(writeHistory){
       const hash=next==='feature'?'#feature/'+HOME_TRIVIA[featureIndex]!.id:'#'+next;
@@ -289,7 +291,8 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     for(const section of dialog.querySelectorAll<HTMLDetailsElement>('#ihCanvasSetup details'))section.open=false;
     schedulePrefetch();
   };
-  const chooseTrivia=(next:number)=>{
+  const chooseTrivia=(next:number,slide=false)=>{
+    const direction=Math.sign(next-featureIndex);
     featureIndex=(next+HOME_TRIVIA.length)%HOME_TRIVIA.length;const card=HOME_TRIVIA[featureIndex]!;
     el('ihFeatureCounter').textContent=(featureIndex+1)+' / '+HOME_TRIVIA.length;
     el('ihFeatureTitle').textContent=card.title;
@@ -297,6 +300,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     else el('ihFeatureSummary').textContent=card.summary;
     el('ihFeatureVisual').setAttribute('data-art',card.art);
     playTip(screen,card);
+    if(slide)revealHome(root,['#ihFeatureVisual','#ihFeatureMore','#ihFeatureSummary'],direction);
   };
   const showSteps=(card:typeof HOME_TRIVIA[number])=>{
     const labels=card.art==='animation'&&!compact.matches&&card.wideSteps?card.wideSteps:card.steps;
@@ -329,6 +333,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const tipFilter=installTipFilters(findTip,()=>{
     filterTips();
     if(tipButtons[featureIndex]?.hidden)tipButtons.find(b=>!b.hidden)?.click();
+    revealHome(root,[el('ihNoTip').hidden?'#ihTips':'#ihNoTip']);
   });
   const filterTips=()=>{
     const terms=foldTip(findTip.value).trim().split(/\s+/);
@@ -343,7 +348,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   };
   const showFeature=()=>{const card=HOME_TRIVIA[featureIndex]!;
     if(screen!=='feature'){tipFilter.reset();findTip.value='';filterTips();}
-    el('ihTips').querySelector('[aria-current=page]')?.removeAttribute('aria-current');
+    const previous=el('ihTips').querySelector<HTMLButtonElement>('[aria-current=page]');
+    const move=screen==='feature'&&previous&&previous!==tipButtons[featureIndex]?moveUnderline(el('ihTips')):undefined;
+    previous?.removeAttribute('aria-current');
     tipButtons[featureIndex]!.setAttribute('aria-current','page');
     const animated=card.art==='animation';
     el('ihDetailTitle').textContent=card.title;
@@ -359,12 +366,15 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     showSteps(card);
     navigate('feature');
     centerTip();
+    if(move)revealHome(root,['#ihDetailTitle','.ih-detail-copy'],move());
   };
   const run=async(action:()=>Promise<unknown>,button?:HTMLButtonElement)=>{if(button){button.disabled=true;button.setAttribute('aria-busy','true');}try{await action();}catch(error){notify(error instanceof Error?error.message:String(error));}finally{if(button){button.disabled=false;button.removeAttribute('aria-busy');}}};
   const updateBatch=()=>{
 
     el('ihWorkGrid').classList.toggle('picking',selectedWorkIds.size>0);
-    el('ihWorkBatch').hidden=selectedWorkIds.size===0;
+    const batch=el('ihWorkBatch'),wasHidden=batch.hidden;
+    batch.hidden=selectedWorkIds.size===0;
+    if(!batch.hidden&&wasHidden)revealHome(root,['#ihWorkBatch']);
     el('ihWorkSelectionCount').textContent=selectedWorkIds.size+'件';
     el<HTMLButtonElement>('ihWorkSelectAll').disabled=visibleWorkIds.length===0;
   };
@@ -386,7 +396,9 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const updateLibraryState=()=>{
     const empty=works.length===0;
     const pending=loading||!el('ihListFailure').hidden||feedback.removing();
-    root.querySelector<HTMLElement>('.ih-empty-works')!.hidden=!empty||pending;
+    const emptyState=root.querySelector<HTMLElement>('.ih-empty-works')!,wasHidden=emptyState.hidden;
+    emptyState.hidden=!empty||pending;
+    if(!emptyState.hidden&&wasHidden&&screen==='works')revealHome(root,['.ih-empty-works']);
     el('ihSearchTools').hidden=empty;el('ihAddWork').hidden=empty&&!pending;
     if(empty){el('ihFilters').hidden=true;el('ihFilter').setAttribute('aria-expanded','false');}
     if(empty)root.querySelector('.ih-works-count')!.textContent=pending?'':'0作品';
@@ -411,8 +423,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       else onscreen.delete(node);
     }
   },{root});
-  const moves=new WeakMap<HTMLElement,Animation>();
-  const renderWorks=(motion=false)=>{
+  const renderWorks=(cause?:'filter'|'catalog')=>{
     const query=el<HTMLInputElement>('ihWorkSearch').value.trim().toLocaleLowerCase('ja-JP'),sort=el<HTMLSelectElement>('ihWorkSort').value;
     let folder=el<HTMLSelectElement>('ihWorkFolder').value;
     const favoriteOnly=el<HTMLSelectElement>('ihWorkFavorites').value==='only';
@@ -441,8 +452,10 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     root.querySelector('.ih-works-count')!.textContent=(narrowed?filtered.length+' / ':'')+works.length+'作品';
     updateLibraryState();
     const noResults=el('ihWorkNoResults');
+    const wasHidden=noResults.hidden;
     noResults.hidden=works.length===0||filtered.length>0;
     if(!noResults.hidden){
+      if(wasHidden)revealHome(root,['#ihWorkNoResults']);
       const stars=favoriteOnly&&!query&&!folder;
       noResults.querySelector('p')!.textContent=stars?'星を付けた作品がここに並びます':'条件に合う作品がありません';
       const clear=noResults.querySelector('button')!;
@@ -452,11 +465,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     // A longer query or a sort change can leave the exact same rows in the same order.
     if(!dirty&&complete&&previousIds.length===visibleWorkIds.length&&
        previousIds.every((id,i)=>id===visibleWorkIds[i]))return;
-    const before=new Map<string,DOMRect>();
-    if(motion&&complete&&motionAllowed()){
-      for(const card of onscreen)before.set(card.dataset.workId!,card.getBoundingClientRect());
-    }
-    for(const card of onscreen)moves.get(card)?.cancel();
+    const move=moveCards(onscreen,cards,!!cause&&complete);
     previewObserver?.disconnect();
     const grid=el('ihWorkGrid'),ticket=++generation;
     grid.classList.toggle('ih-many',filtered.length>48);
@@ -570,6 +579,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         if(previewObserver)previewObserver.observe(element);else void fetchVisiblePreview(work);
       }
       if(chunk.childElementCount)grid.append(chunk);
+      if(cause==='filter'&&!scroll&&at<=16)showCards(grid,oldCards);
       if(focused&&grid.contains(focused)&&document.activeElement===document.body)focused.focus({preventScroll:true});
       if(restore!==null){root.scrollTop=restore;if(root.scrollTop>=restore-1)restore=null;}
       if(at===filtered.length){
@@ -578,19 +588,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
           const destination=cards.get(focusedCard)??cards.get(visibleWorkIds[Math.max(0,Math.min(visibleWorkIds.length-1,previousIds.indexOf(focusedCard)))]!);
           (destination?.querySelector<HTMLElement>('.ih-work-menu-toggle')??el('ihWorkSearch')).focus({preventScroll:true});
         }
-        if(before.size){
-          const shifts:Array<[HTMLElement,number,number]>=[];
-          for(const [id,from] of before){
-            const card=cards.get(id);if(!card)continue;
-            const to=card.getBoundingClientRect();
-            if(to.bottom<=0||to.top>=innerHeight)continue;
-            const x=from.left-to.left,y=from.top-to.top;
-            if(Math.abs(x)+Math.abs(y)>1)shifts.push([card,x,y]);
-          }
-          for(const [card,x,y] of shifts)moves.set(card,card.animate(
-            [{transform:'translate('+x+'px,'+y+'px)'},{transform:'none'}],
-            {duration:135,easing:'cubic-bezier(.2,.8,.2,1)'}));
-        }
+        move();
         return;
       }
       if(at===16)requestAnimationFrame(()=>setTimeout(append,0));
@@ -664,7 +662,8 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         item.name===old.name&&item.favorite===old.favorite&&item.catalogFolder===old.catalogFolder&&
         JSON.stringify(item.catalogTags)===JSON.stringify(old.catalogTags)))return;
     }
-    renderWorks(local);
+    renderWorks(local?'catalog':undefined);
+    if(!local&&!previous.length&&values.length&&!root.scrollTop)showCards(el('ihWorkGrid'));
   };
   const loadWorks=async(afterWrite=false)=>{
     const ticket=++requestId;loading=true;
@@ -699,7 +698,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   setButton('ihClearFilters',()=>{
     el<HTMLInputElement>('ihWorkSearch').value='';el<HTMLSelectElement>('ihWorkSort').value='updated';
     el<HTMLSelectElement>('ihWorkFolder').value='';el<HTMLSelectElement>('ihWorkFavorites').value='all';
-    renderWorks();el('ihWorkSearch').focus();
+    renderWorks('filter');el('ihWorkSearch').focus();
   });
   let trashRequest=0;
   async function loadTrash(){
@@ -744,7 +743,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       if(screen==='works')renderWorks();else dirty=true;
     });
   });
-  for(const id of ['ihWorkSort','ihWorkFolder','ihWorkFavorites'])el(id).addEventListener('change',()=>renderWorks());
+  for(const id of ['ihWorkSort','ihWorkFolder','ihWorkFavorites'])el(id).addEventListener('change',()=>renderWorks('filter'));
   const grid=el('ihWorkGrid');
   let columns=0;
   const currentColumns=()=>getComputedStyle(grid).gridTemplateColumns.split(' ').length;
@@ -753,10 +752,17 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     grid.style.gridTemplateColumns='repeat('+columns+',minmax(0,1fr))';
     el('ihScale').textContent=columns+'列';
   };
-  setButton('ihScale',()=>scaleGrid(currentColumns()<=1?Math.floor(grid.clientWidth/110):currentColumns()-1));
+  setButton('ihScale',()=>{
+    const move=moveCards(onscreen,cards);
+    scaleGrid(currentColumns()<=1?Math.floor(grid.clientWidth/110):currentColumns()-1);
+    move();
+  });
   el('ihScale').title='列数を変更';
   setButton('ihFilter',()=>{
+    const move=moveCards(onscreen,cards);
     const filters=el('ihFilters');filters.hidden=!filters.hidden;
+    if(!filters.hidden)revealHome(root,['#ihFilters']);
+    move();
     el('ihFilter').setAttribute('aria-expanded',String(!filters.hidden));
   });
   new ResizeObserver(()=>{if(!grid.clientWidth)return;if(columns)scaleGrid(columns);else el('ihScale').textContent=currentColumns()+'列';}).observe(grid);
@@ -910,7 +916,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     };
   }
   setButton('ihWorksStart',()=>showNew());setButton('ihSettingsEditor',()=>actions.hasDocument()?navigate('editor'):showNew());
-  setButton('ihFeaturePrev',()=>chooseTrivia(featureIndex-1));setButton('ihFeatureNext',()=>chooseTrivia(featureIndex+1));
+  setButton('ihFeaturePrev',()=>chooseTrivia(featureIndex-1,true));setButton('ihFeatureNext',()=>chooseTrivia(featureIndex+1,true));
   setButton('ihFeatureVisual',showFeature);setButton('ihFeatureMore',showFeature);
   setButton('ihDetailEditor',()=>actions.hasDocument()?navigate('editor'):showNew());
   setButton('ihNewClose',()=>dialog.close());
@@ -1165,7 +1171,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   })();});
   let swipeStart:number|null=null;
   el('ihFeatureVisual').addEventListener('touchstart',event=>{swipeStart=event.touches[0]?.clientX??null;},{passive:true});
-  el('ihFeatureVisual').addEventListener('touchend',event=>{if(swipeStart===null)return;const delta=(event.changedTouches[0]?.clientX??swipeStart)-swipeStart;swipeStart=null;if(Math.abs(delta)>48){chooseTrivia(featureIndex+(delta<0?1:-1));event.preventDefault();}},{passive:false});
+  el('ihFeatureVisual').addEventListener('touchend',event=>{if(swipeStart===null)return;const delta=(event.changedTouches[0]?.clientX??swipeStart)-swipeStart;swipeStart=null;if(Math.abs(delta)>48){chooseTrivia(featureIndex+(delta<0?1:-1),true);event.preventDefault();}},{passive:false});
   addEventListener('popstate',()=>{void(async()=>{
     if(screen==='editor')void actions.prepareHome().catch(error=>notify('作品情報を更新できませんでした。'+String(error)));
     const value=location.hash.replace(/^#/,'');

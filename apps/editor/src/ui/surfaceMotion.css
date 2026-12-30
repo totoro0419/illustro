@@ -1,0 +1,46 @@
+/* Individual scale composes with the existing centering transforms.
+   Returning to none leaves no containing block after the transition. */
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-illustro-reduced-motion]) [data-motion-surface] {
+    opacity:0;
+    scale:.95;
+    transform-origin:var(--surface-origin,center);
+    transition-property:opacity,scale;
+    transition-duration:var(--motion-exit);
+    transition-timing-function:var(--motion-depart);
+  }
+  :root:not([data-illustro-reduced-motion]) [data-motion-surface]:is([open],:popover-open) {
+    opacity:1;
+    scale:none;
+    transition-duration:var(--motion-enter);
+    transition-timing-function:var(--motion-settle),var(--motion-spring);
+  }
+  :root:not([data-illustro-reduced-motion]) dialog[data-motion-surface]::backdrop {
+    opacity:0;
+    transition:opacity var(--motion-exit) var(--motion-depart);
+  }
+  :root:not([data-illustro-reduced-motion]) dialog[data-motion-surface][open]::backdrop {
+    opacity:1;
+    transition:opacity var(--motion-enter) var(--motion-settle);
+  }
+  @starting-style {
+    :root:not([data-illustro-reduced-motion]) [data-motion-surface]:is([open],:popover-open) {
+      opacity:.32;
+      scale:.95;
+    }
+    :root:not([data-illustro-reduced-motion]) dialog[data-motion-surface][open]::backdrop {opacity:0}
+  }
+  /* Only hold display when the browser can hold the top layer too. */
+  @supports (overlay:auto) and (transition-behavior:allow-discrete) {
+    :root:not([data-illustro-reduced-motion]) [data-motion-surface]:not([open],:popover-open),
+    :root:not([data-illustro-reduced-motion]) [data-motion-surface]:not([open],:popover-open)::backdrop {
+      transition-property:opacity,scale,display,overlay;
+      transition-behavior:allow-discrete;
+      interactivity:inert;
+      pointer-events:none!important;
+    }
+    :root:not([data-illustro-reduced-motion]) [data-motion-surface]:not([open],:popover-open) * {
+      pointer-events:none!important;
+    }
+  }
+}
