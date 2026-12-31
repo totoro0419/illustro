@@ -1266,8 +1266,14 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
   else if(cache&&!resumed)await seed(cache);
   stage('seeded');
   for(const e of entries){const value=remember(e.token,e.record),id=++s.id;s.seedSequence=Math.max(s.seedSequence,value.seed?.[1]??0);s.records.push(value);s.recordIds.set(value,id);s.recordSurfaces.set(value,e.surfaceKey);s.indexRecord(value,e.keys,e.surfaceKey);
-   if(!resumed&&!e.cached){const preset=s.presetForRecord(value);r.document.append(id,preset,value.commands,new Set(e.keys),e.surfaceKey);r.document.end(id,preset,e.surfaceKey);}
    compactWorkerReplay(value);
+   if(!resumed&&!e.cached){
+    const preset=s.presetForRecord(value);
+    r.document.append(id,preset,value.commands,new Set(e.keys),e.surfaceKey);r.document.end(id,preset,e.surfaceKey);
+    // After unpacking, only keep one batch of jobs, finishing whole strokes
+    // in order. Presentation stays held until every batch is complete.
+    if(r.document.count>=32768||r.document.jobs?.length>=4096)await r.drain(false);
+   }
   }
   stage('indexed');
   // The new cover has already taken ownership of every reusable handle.
@@ -1510,7 +1516,14 @@ async function command(method,a,request){const r=renderer,s=session;
   // Off-canvas copies enqueue no jobs. Only await IDs actually submitted.
   return a.wait?waitForPresentation(ids,request):ids;
  }
- case 'commitUndone':a.additional.forEach((value,i)=>remember(a.token+':copy:'+i,value));return s.commitUndoneRecord(record(a.token),a.additional,a.surfaceKey);
+ case 'commitUndone':{
+  a.additional.forEach((value,i)=>remember(a.token+':copy:'+i,value));
+  const primary=record(a.token);
+  s.commitUndoneRecord(primary,a.additional,a.surfaceKey);
+  compactWorkerReplay(primary);
+  for(const copy of a.additional)compactWorkerReplay(copy);
+  return;
+ }
  case 'forget':s.forgetStaged(record(a.token));records.delete(a.token);return;
  case 'discardUncommitted':await s.discardUncommitted(record(a.token));records.delete(a.token);return;
  case 'cancel':return s.cancel();

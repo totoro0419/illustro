@@ -9,7 +9,7 @@ let claimed=false;
 const query=new URLSearchParams(globalThis.location?.search);
 const requested=query.get('backend');
 const backend=requested==='webgl2'||requested==='webgpu'?requested:'auto';
-function discard(){
+export function discardPrimed(){
   clearTimeout(draftTimer);
   pending?.terminate();
   pending=null;
@@ -21,7 +21,7 @@ export function primeDrawing(width?:number,height?:number){
     if(!pending){
       pending=new Worker(url,{type:'module'});
       const worker=pending;
-      worker.onerror=()=>{if(pending===worker)discard();};
+      worker.onerror=()=>{if(pending===worker)discardPrimed();};
       worker.onmessage=event=>{
         if(pending===worker&&event.data?.type==='primedWebGL')worker.primedWebGL=true;
       };
@@ -36,7 +36,7 @@ export function primeDrawing(width?:number,height?:number){
         if(pending===worker&&!document.hidden)worker.postMessage({method:'primeBlank',width,height});
       },80);
     }
-  }catch{discard();}
+  }catch{discardPrimed();}
 }
 // Retain one unattached device while the user chooses a size. Once claimed
 // its lifetime belongs to DrawingHost, including after a return to Home.
@@ -45,17 +45,17 @@ if(typeof document!=='undefined'&&(!location.hash||location.hash==='#home')){
     clearTimeout(timer);
     if(claimed)return;
     if(document.hidden){
-      if(pending)timer=window.setTimeout(discard,30000);
+      if(pending)timer=window.setTimeout(discardPrimed,30000);
     }else if(!location.hash||location.hash==='#home')primeDrawing();
   };
   document.addEventListener('visibilitychange',refresh);
-  window.addEventListener('pagehide',discard);
+  window.addEventListener('pagehide',discardPrimed);
   window.addEventListener('pageshow',refresh);
   refresh();
 }
 export function takePrimed(workerUrl:string,mode:string){
   claimed=true;
-  if(workerUrl!==url||mode!==backend)discard();
+  if(workerUrl!==url||mode!==backend)discardPrimed();
   const worker=pending;
   pending=null;
   clearTimeout(draftTimer);

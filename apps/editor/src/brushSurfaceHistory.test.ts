@@ -1,5 +1,47 @@
 import {describe,it,expect} from 'vitest';
 import {BrushSurface} from './brushSurface';
+import {CanonicalBuilder,referenceBrushes} from '@illustro/brush-rt';
+
+it('keeps one journal payload per verified stroke and still rejects a divergent replay',()=>{
+  const builder=new CanonicalBuilder(referenceBrushes[0]!,[12,34]);
+  for(let i=0;i<80;i++)builder.accept({x:10+i,y:50+i,t:i*8,pressure:.75,pointerType:'pen'});
+  builder.finish();
+  const saved=JSON.parse(JSON.stringify(builder.record()));
+  const s=Object.create(BrushSurface.prototype) as any;
+  s.restoredRecords=new WeakMap();
+  const op={parameters:{strokeRecord:saved}};
+  const validated=s.validatedReplayRecord(op);
+  expect(validated.raw).toBe(saved.raw);
+  expect(validated.geometry).toBe(saved.geometry);
+  expect(validated.commands).toBe(saved.commands);
+  expect(s.strokeRecord(op)).toBe(validated);
+  const corrupt=structuredClone(saved);
+  corrupt.commands[0][0]+=1;
+  expect(()=>s.validatedReplayRecord({parameters:{strokeRecord:corrupt}})).toThrow(/replay mismatch/);
+});
+
+it('opens sparse geometry over logical paper without expanding every layer or detaching history',async()=>{
+  const s=Object.create(BrushSurface.prototype) as any;
+  Object.defineProperties(s,{busy:{value:false},backend:{value:'WebGL2'}});
+  const layers=[{baseColor:'white',surface:{descriptor:{surfaceId:'paper'},tiles:{size:0}}},
+    {id:'ink',surface:{descriptor:{surfaceId:'paint'},tiles:{size:1}}}];
+  const original=new Uint8Array(128*128*4).fill(7);
+  let transfers=0;
+  const doc={head:'b',root:{width:4000,height:4000,documentId:'large'},rasterReplayPlan(){
+    return {operations:[],seededLayers:new Set(),followsGeometry:true};
+  },readBaseRasterTiles(id:string){
+    expect(id).toBe('ink');return [{key:'0,0',pixels:original.slice()}];
+  }};
+  Object.assign(s,{controller:{document:doc,layers},syncLayerStack(){},onStateChanged(){},
+    renderer:{worker:{}},session:{async restore(_entries:unknown,cache:any,_needsSeed:boolean,_patch:unknown,_key:string,consume:boolean){
+      expect(cache.version).toBe(2);expect(cache.layers).toHaveLength(1);
+      expect(consume).toBe(true);
+      const sent=structuredClone(cache,{transfer:[cache.layers[0].tiles[0].pixels.buffer]});
+      expect(sent.layers[0].tiles[0].pixels[0]).toBe(7);transfers++;
+    }}});
+  await s.restoreDocumentProjection(undefined,undefined,undefined,undefined,'epoch');
+  expect(transfers).toBe(1);expect(original.byteLength).toBe(128*128*4);
+});
 
 describe('history preparation without canonical barriers',()=>{
   for(const pending of [true,false])it(`waits only for submitted GPU ownership (pending=${pending})`,async()=>{

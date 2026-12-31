@@ -105,12 +105,41 @@ export class CanonicalTileStore{
   publishPrepared(batch:PreparedBlockBatch){for(const entry of batch.entries){if(this.blocks.has(entry.id))throw new Error('duplicate block id');}
     for(const entry of batch.entries)this.blocks.set(entry.id,entry.block);return Object.freeze(batch.entries.map(x=>x.id));}
   rollbackPrepared(batch:PreparedBlockBatch){for(const entry of batch.entries)this.blocks.delete(entry.id);}
-  restore(id:BlockId,descriptor:RasterBlockDescriptor,bytes:Uint8Array){
-    if(this.blocks.has(id))throw new Error('duplicate block id');validateInput({descriptor,bytes});
-    const packed=pack(Object.freeze({sampleEncoding:descriptor.sampleEncoding,bounds:Object.freeze({...descriptor.bounds})}),bytes);
-    // Uniform and padded tiles contain only values. Only mixed tiles need
-    // an independent copy of the caller's buffer.
-    this.blocks.set(id,packed.data instanceof Uint8Array?Object.freeze({...packed,data:bytes.slice()}):packed);
+  restoreBlocks(descriptors:ReadonlyMap<BlockId,RasterBlockDescriptor>,payloads:ReadonlyMap<string,Uint8Array>,consume=false){
+    // Only the worker path owns the input buffers. Move independent whole
+    // buffers in bounded batches, once even when several blocks share one.
+    // Never detach an arena containing other sections of an imported file.
+    const owners=new Map<ArrayBufferLike,Uint8Array|null>();
+    if(consume&&typeof (globalThis as {structuredClone?:Clone}).structuredClone==='function'){
+      for(const bytes of payloads.values()){
+        const buffer=bytes.buffer;
+        if(!(buffer instanceof ArrayBuffer))continue;
+        if(bytes.byteOffset||bytes.byteLength!==buffer.byteLength)owners.set(buffer,null);
+        else if(!owners.has(buffer))owners.set(buffer,bytes);
+      }
+      const batch:Uint8Array[]=[];
+      const move=()=>{
+        const owned=defaultOwnershipTransfer.transferBatch(batch);
+        for(let i=0;i<batch.length;i++)owners.set(batch[i]!.buffer,owned[i]!);
+        batch.length=0;
+      };
+      for(const bytes of owners.values()){
+        if(bytes)batch.push(bytes);
+        if(batch.length===64)move();
+      }
+      if(batch.length)move();
+    }
+    for(const [id,descriptor] of descriptors){
+      const input=payloads.get(id);
+      if(!input)throw new Error('missing required block payload');
+      if(this.blocks.has(id))throw new Error('duplicate block id');
+      const transferred=owners.get(input.buffer),bytes=transferred??input;
+      validateInput({descriptor,bytes});
+      const packed=pack(descriptor,bytes);
+      // Parsed descriptors are frozen. Only mixed tiles from borrowed
+      // buffers still require a private copy.
+      this.blocks.set(id,!transferred&&packed.data instanceof Uint8Array?Object.freeze({...packed,data:bytes.slice()}):packed);
+    }
   }
   entries(){return Object.freeze([...this.blocks.entries()].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0).map(([id,b])=>Object.freeze({id,descriptor:b.descriptor,bytes:unpack(b)})));}
   readCopy(id:BlockId){const b=this.blocks.get(id);if(!b)throw new Error('missing block');return unpack(b);}

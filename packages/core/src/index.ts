@@ -6,10 +6,10 @@ export type {BlockId,DocumentId,IdFactory,LayerId,OperationKey,RasterSurfaceId,R
 export {DocumentRoot,LAYER_COLOR_TAGS,parseLayerColorTag,validateDocumentInfo,type LayerColorTag,type DocumentInfo,type LayerNode,type DocumentMetadata} from './model';
 export {affineRun,type AffineStep,type AffineRun} from './history';
 export type {Revision,Command,SemanticOperation,CommitStamp,RevisionHistoryState} from './history';
-export type {OwnershipTransfer,RasterBlockDescriptor} from './raster/store';
+export {validateInput as validateRasterBlockInput,type OwnershipTransfer,type RasterBlockDescriptor} from './raster/store';
 export type {PersistenceHandoff} from './recovery';
 export {ProtectionTracker} from './recovery';
-export {CORE_PERSISTENCE_SCHEMA_VERSION,mergeCoreRecovery,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1,type PersistedBlockDescriptor,type PersistedPersistenceHandoff} from './persistence';
+export {CORE_PERSISTENCE_SCHEMA_VERSION,createCoreRecoveryMerger,mergeCoreRecovery,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1,type PersistedBlockDescriptor,type PersistedPersistenceHandoff} from './persistence';
 export {CANONICAL_TILE_SIZE,createRasterSurfaceDescriptor,pixelToTile,tileKey,type DirtyTileHint,type LocalDirtyRect,type RasterSampleEncoding,type RasterSurfaceDescriptor,type RasterTileValue} from './raster/surface';
 
 export type {LayerGroup} from './layerGroups';

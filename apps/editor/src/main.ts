@@ -7,7 +7,8 @@ import {diagnostics} from './diagnostics';
 import {workGallery} from './persistence/workGallery';
 import {installArtworkHistory,loadHistoryUndoLimit,historyLabel} from './ui/artworkHistoryPanel';
 import {projectionSchedule} from './persistence/projectionSchedule';
-import {primeDrawing} from './primeDrawing';
+import {interruptedOpen,recoveryChoices,watchOpen,type OpenMode} from './ui/openRecovery';
+import {discardPrimed,primeDrawing} from './primeDrawing';
 import {centers,snapshotInk,linePixels,retainInk,retainedInk,reuseFillTiles} from './fill/trajectory';
 import {isBoundary} from './fill/brushBoundary';
 import {fillRasterReader} from './fill/rasterInput';
@@ -2217,20 +2218,21 @@ function releaseWorkPreviews(artwork:CoreDocument){
   rasterEffectPanel.releaseDocument();
   adjustmentPanel.releaseDocument();
 }
-async function activateOpened(opened:PortableOpenResult,recovered=false,expectedEpoch:string|null=null,freshWhiteSurfaceKey:string|null=null,verifiedLibrary=false){
+async function activateOpened(opened:PortableOpenResult,recovered=false,expectedEpoch:string|null=null,freshWhiteSurfaceKey:string|null=null,verifiedLibrary=false,light=false,expectedThrough?:string){
   if(documentActivationPending)throw new Error('別の作品を開いています。');
-  const previous=controller,previousPreserved=persistence.preservedData,previousSymmetry=symmetrySettings,wasReady=documentReady;
+  const previous=controller,previousSymmetry=symmetrySettings,wasReady=documentReady;
+  const resumeWriter=persistence.captureWriter();
   const priorInert=app.inert;app.inert=true;
   views.flush();documentActivationPending=true;documentReady=false;c06ClipboardUI?.refresh();
-  // A verified library snapshot and a new document can prepare recovery
-  // storage alongside projection. Bind the loaded work only after replay.
+  // Never rebuild a large storage base alongside replay. The active
+  // gallery record stays untouched until drawing and storage both succeed.
   let newStorageInit:Promise<{ok:true}|{ok:false;error:unknown}>|null=null;
   try{
   updateHistoryButtons();const barrierStarted=performance.now();await historyNavigation?.barrier();
   measureCanvasStage('history-barrier',barrierStarted);
   const nextController=EditorController.restored(opened.document,opened.selectedLayerId);
   loadHistoryUndoLimit(opened.document);
-  if(opened.generationId==='new'||opened.generationId==='library'){
+  if(opened.generationId==='new'||(opened.generationId==='library'&&!light&&opened.document.revisionCount<96&&opened.document.canonicalRasterBytes<8*1024*1024)){
     persistence.clearFileDestination();
     const started=performance.now();
     const newBlank=!qaMode&&opened.generationId==='new';
@@ -2246,7 +2248,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   if(draft&&!draft.completed)await draft.ready;
   discardBlankWarmup(true);
   cancelLayerPreviews();
-  releaseSurface(true,wasReady&&!qaMode);
+  releaseSurface(!light,!light&&wasReady&&!qaMode);
   // Clearing an existing displayed bitmap is a constant-size browser reset.
   // Without it, a second pristine canvas can briefly show pixels from the
   // previous work while its brand-new display Worker prepares the first frame.
@@ -2270,10 +2272,10 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   // Only the library loader can supply the old writer's ID, after the
   // durable journal, referenced blocks and exact head have been verified.
   const verifiedEpoch=verifiedLibrary&&opened.generationId==='library'&&expectedEpoch?expectedEpoch:undefined;
-  try{await initializeCurrentSurface(!firstEmptyCanvas,opened.projectionCache,false,freshWhiteSurfaceKey,opened,verifiedEpoch);}
+  try{await initializeCurrentSurface(!firstEmptyCanvas,opened.projectionCache,false,freshWhiteSurfaceKey,opened,verifiedEpoch,light);}
   catch(error){
     const requested=new URLSearchParams(location.search).get('backend'),selection=surface?.backendSelection as {selected?:string}|null;
-    if(requested!=='webgpu'&&requested!=='webgl2'&&selection?.selected==='webgpu'){
+    if(!light&&requested!=='webgpu'&&requested!=='webgl2'&&selection?.selected==='webgpu'){
       releaseSurface();surface=makeSurface('webgl2');await initializeCurrentSurface(!firstEmptyCanvas,opened.projectionCache,false,freshWhiteSurfaceKey,opened);
     }else throw error;
   }
@@ -2292,7 +2294,7 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   // Restored/imported works retain the existing serialized binding semantics.
   if(!qaMode&&(!newStorageInit||opened.generationId==='library')){
     const started=performance.now();
-    await persistence.bindWork(expectedEpoch);
+    await persistence.bindWork(expectedEpoch,expectedThrough);
     measureCanvasStage('work-bind',started);
   }
   surface?.restoreRectangleSelection(opened.selection??null);
@@ -2344,8 +2346,16 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
     // the previous document, or the late worker reply could replace its state.
     if(newStorageInit)await newStorageInit;
     symmetrySettings=previousSymmetry;symmetryPanel?.restore(previousSymmetry);
-    releaseSurface();const snapshot=previous.document.capturePersistenceSnapshot();controller=EditorController.restored(CoreDocument.restore({snapshot,blockPayloads:previous.document.persistenceBlockPayloads(snapshot)}),previous.selectedLayerId);surface=makeSurface();documentReady=false;
-    if(wasReady){try{await initializeCurrentSurface(true);await persistence.initialize(controller,null,previousPreserved,false);const current=(await persistence.listWorks()).works.find(x=>x.documentId===controller.document.root.documentId);if(!qaMode)await persistence.bindWork(current?.writerEpochId??null);}catch{}}
+    releaseSurface();controller=previous;surface=makeSurface();documentReady=false;projections.reset();
+    if(wasReady){
+      try{
+        if(!qaMode)await resumeWriter();
+        await initializeCurrentSurface(true);
+      }catch(restoreError){
+        documentReady=false;releaseSurface();surface=makeSurface();
+        console.warn('Previous editor could not be resumed',restoreError);
+      }
+    }
     throw error;
   }finally{documentActivationPending=false;app.inert=priorInert;c06ClipboardUI?.refresh();if(!priorInert)scheduleLayerDrawingThumbnail();}
 }
@@ -3717,7 +3727,30 @@ async function prepareWorkSwitch(){
 // A cancelled read can retire immediately. A cancelled activation may still
 // own a storage transaction, so retain the latest card tap until it releases.
 let retiringOpen:Promise<void>|undefined,openIntent=0;
-async function openWork(id:string):Promise<boolean>{
+async function openWork(id:string,rescue=false):Promise<boolean>{
+  let reason:'manual'|'interrupted'|'failed'|undefined=rescue?'manual':interruptedOpen(id)?'interrupted':undefined;
+  while(true){
+    let mode:OpenMode='normal',pictureRevision:string|undefined;
+    if(reason){
+      const entry=await getWork(id);
+      if(!entry||entry.trashedAt)return false;
+      const available=await persistence.rescueOptions(id).catch(()=>({picture:null,backup:false}));
+      pictureRevision=available.picture??undefined;
+      const choice=await recoveryChoices(entry,reason,available);
+      if(!choice)return false;
+      if(choice==='backup'){
+        try{await persistence.downloadLastGood(entry);homeUi?.notify('保存済みファイルのダウンロードを開始しました。');}
+        catch{homeUi?.notify('取り出せる保存済みファイルが見つかりません。');}
+        return false;
+      }
+      mode=choice;
+    }
+    const result=await attemptOpen(id,mode,pictureRevision);
+    if(result!=='failed')return result;
+    reason='failed';
+  }
+}
+async function attemptOpen(id:string,mode:Exclude<OpenMode,'backup'>,pictureRevision?:string):Promise<boolean|'failed'>{
   const started=performance.now(),intent=++openIntent;
   if(retiringOpen){
     const origin=location.href;
@@ -3726,6 +3759,7 @@ async function openWork(id:string):Promise<boolean>{
   }
   if(workSwitchBusy||documentActivationPending||byId<HTMLButtonElement>('new').disabled)return false;workSwitchBusy=true;
   let leave:((ready?:boolean)=>void)|undefined;
+  let clearMarker:(()=>void)|undefined;
   let cancelled=false;
   let stopReading!:()=>void;
   const interrupted=new Promise<null>(resolve=>{stopReading=()=>resolve(null);});
@@ -3737,8 +3771,10 @@ async function openWork(id:string):Promise<boolean>{
     stopReading();leave?.();
   };
   window.addEventListener('popstate',exit,{once:true});
-  try{if(documentReady&&controller.document.root.documentId===id){homeUi?.showEditor(id);measureCanvasStage('same-work-return',started);return true;}
+  try{if(mode==='normal'&&documentReady&&controller.document.root.documentId===id){homeUi?.showEditor(id);measureCanvasStage('same-work-return',started);return true;}
     if(!(await prepareWorkSwitch())||cancelled)return false;
+    clearMarker=watchOpen(id);
+    if(mode!=='normal'){discardBlankWarmup();discardPrimed();}
     // Reveal the workspace immediately, keeping the old canvas and all
     // document commands inaccessible until the verified work owns them.
     if(app.inert&&homeUi){
@@ -3747,25 +3783,32 @@ async function openWork(id:string):Promise<boolean>{
       leave=ready=>{finish();end(ready);leave=undefined;};
     }
     // Loading is read-only. A late reply must never activate a cancelled work.
-    const loaded=await Promise.race([persistence.loadWork(id),interrupted]);
+    const loaded=await Promise.race([persistence.loadWork(id,mode,pictureRevision),interrupted]);
     if(!loaded||cancelled)return false;
-    homeUi?.verifyPreview(loaded.opened.document.root.documentId,loaded.opened.document.head,!!loaded.fallback);
-    try{await activateOpened(loaded.opened,false,loaded.entry.writerEpochId,null,!loaded.fallback);}
+    if(mode==='export'){
+      await persistence.exportLoadedWork(loaded.opened);
+      if(!cancelled)homeUi?.notify('作品ファイルのダウンロードを開始しました。');
+      return false;
+    }
+    const copy=loaded.opened.generationId==='copy';
+    homeUi?.verifyPreview(loaded.opened.document.root.documentId,loaded.opened.document.head,copy);
+    try{await activateOpened(loaded.opened,copy,copy?null:loaded.entry.writerEpochId,null,!copy,mode==='light'||mode==='picture',copy?undefined:loaded.entry.protectedThrough);}
     catch(error){
       leave?.();
       if(cancelled)return false;
       showStorageError(error);
-      const version=loaded.fallback?'前の正常な保存':'読み込めた保存内容';
+      const version=mode==='previous'?'前の保存':'読み込めた保存内容';
       let preview:HTMLElement|undefined;
-      try{
+      if(!copy&&loaded.opened.document.revisionCount<96&&loaded.opened.document.canonicalRasterBytes<8*1024*1024)try{
         const scene=captureExport(loaded.opened.document);
         const scale=Math.min(1,680/scene.width,540/scene.height);
         const w=Math.max(1,Math.round(scene.width*scale)),h=Math.max(1,Math.round(scene.height*scale));
         preview=artworkComparison(w,h,[{label:version+'（閲覧のみ）',pixels:await artworkPreviewPixels(scene,w,h)}]);
       }catch{/* A missing preview must not prevent export of the verified document. */}
       const choice=await appChoose('編集を開始できません。'+version+'をレイヤー付きで書き出せます。',[
-        {value:'export',label:'作品ファイルに救出'},{value:'back',label:'ホームへ戻る'}
+        {value:'export',label:'作品ファイルに救出'},{value:'alternate',label:'別の復元方法'},{value:'back',label:'ホームへ戻る'}
       ],preview);
+      if(choice==='alternate')return 'failed';
       if(choice==='export'){
         await persistence.exportLoadedWork(loaded.opened);
         homeUi?.notify('ダウンロードを開始しました。保存先で作品ファイルを確認してください。');
@@ -3775,9 +3818,17 @@ async function openWork(id:string):Promise<boolean>{
     if(cancelled)return false;
     leave?.(true);
     homeUi?.showEditor();measureCanvasStage('open-to-editable',started);window.setTimeout(()=>void refreshWorks(),0);
-    if(loaded.fallback)homeUi?.notify('最新の保存を読み込めなかったため、前の正常な保存から開きました。');return true;
-  }catch(error){leave?.();showStorageError(error);return false;}
-  finally{
+    if(copy)homeUi?.notify('元の作品を残して復元コピーを開きました。');
+    return true;
+  }catch(error){
+    leave?.();if(cancelled)return false;
+    console.warn('Opening stored artwork failed',error);
+    if(mode!=='normal'){
+      homeUi?.notify('この方法では救出できませんでした。元の作品を残しています。別の復元方法を試してください。');return false;
+    }
+    return 'failed';
+  }finally{
+    clearMarker?.();
     window.removeEventListener('popstate',exit);leave?.();workSwitchBusy=false;
     if(release){retiringOpen=undefined;release();}
   }
@@ -3839,7 +3890,7 @@ if(!qaMode){
         try{
           if(isOpen){
             const loaded=await persistence.loadWork(id);
-            await activateOpened(loaded.opened,false,loaded.entry.writerEpochId);
+            await activateOpened(loaded.opened,false,loaded.entry.writerEpochId,null,true,false,loaded.entry.protectedThrough);
           }
           const saved=await getWork(id);
           if(saved)gallery.acknowledge(id,{name:saved.name,updatedAt:saved.updatedAt});
@@ -3946,7 +3997,10 @@ if(!qaMode){
     }catch{/* Invalid saved preferences do not block the new-work dialog. */}
   },0);
 }
-void refreshRecoveryCandidates();if(!qaMode)void refreshWorks();
+// Prioritize the actual gallery over background recovery inventory. The
+// works route already has a pending list read, never race it with an empty list.
+if(!qaMode&&location.hash!=='#works')void refreshWorks();
+void refreshRecoveryCandidates();
 if('serviceWorker' in navigator){const build=encodeURIComponent(import.meta.env.VITE_COMMIT_SHA??'dev');void navigator.serviceWorker.register('./sw.js?build='+build,{scope:'./'}).catch(()=>{});}
 
 if(qaMode){

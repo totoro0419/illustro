@@ -3,7 +3,7 @@ import {validateArtworkGuides,type ArtworkGuide} from './artworkGuides';
 import {affineRun,RevisionHistory,type Command,type SemanticOperation} from './history';
 import {DocumentRoot,rasterLayer,validateDocumentInfo} from './model';
 import {PagedMap} from './pagedMap';
-import {blockPayloadsForSnapshot,captureCoreRecoveryPacket,captureCoreSnapshot,parseCoreSnapshot,restoreBlocks,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from './persistence';
+import {blockPayloadsForSnapshot,captureCoreRecoveryPacket,captureCoreSnapshot,parseCoreSnapshot,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from './persistence';
 import {CanonicalTileStore,type OwnershipTransfer} from './raster/store';
 import {mutationIntersects,hasMutations,bytesPerPixel,CANONICAL_TILE_SIZE,pixelToTile,parseTileKey,type RasterSampleEncoding} from './raster/surface';
 import {DocumentTransaction} from './transaction';
@@ -11,7 +11,9 @@ import type {PersistenceHandoff} from './recovery';
 import {CORE_INTERNAL,type CoreInternalToken} from './internal';
 
 export type CoreOptions=Readonly<{width:number;height:number;name?:string;colorProfileId?:string;sampleEncoding?:RasterSampleEncoding;blankBackground?:'white';creationBackground?:'white'|'transparent';artworkGuides?:readonly ArtworkGuide[];emptyDrawingLayer?:boolean;dpi?:number;author?:string;description?:string;ids?:IdFactory;clock?:()=>number;transfer?:OwnershipTransfer}>;
-export type CoreRestoreOptions=Readonly<{snapshot:unknown;blockPayloads:ReadonlyMap<string,Uint8Array>;ids?:IdFactory;clock?:()=>number;transfer?:OwnershipTransfer}>;
+export type CoreRestoreOptions=Readonly<{snapshot:unknown;blockPayloads:ReadonlyMap<string,Uint8Array>;
+  /** Opt in only for disposable input. Whole ArrayBuffers may be detached after validation. */
+  consumeBlocks?:boolean;ids?:IdFactory;clock?:()=>number;transfer?:OwnershipTransfer}>;
 export class CoreDocument{
   readonly tileSize=CANONICAL_TILE_SIZE;readonly tileBytes:number;private readonly idsValue:IdFactory;private readonly clockValue:()=>number;
   private readonly storeValue:CanonicalTileStore;private readonly historyValue:RevisionHistory<DocumentRoot>;private commitSequenceValue=0n;
@@ -19,7 +21,9 @@ export class CoreDocument{
   constructor(o:CoreOptions|CoreRestoreOptions){
     this.idsValue=o.ids??cryptoIdFactory;this.clockValue=o.clock??(()=>Date.now());this.writerEpochId=this.idsValue.writerEpoch();this.storeValue=new CanonicalTileStore(this.idsValue,o.transfer);
     if('snapshot' in o){
-      const parsed=parseCoreSnapshot(o.snapshot,o.blockPayloads,this.idsValue);restoreBlocks(this.storeValue,o.snapshot,o.blockPayloads);this.historyValue=RevisionHistory.hydrate(parsed.history,this.idsValue);this.defaultRasterLayerId=parsed.defaultRasterLayerId;
+      const parsed=parseCoreSnapshot(o.snapshot,o.blockPayloads,this.idsValue);
+      this.historyValue=RevisionHistory.hydrate(parsed.history,this.idsValue);this.defaultRasterLayerId=parsed.defaultRasterLayerId;
+      this.storeValue.restoreBlocks(parsed.blockDescriptors,o.blockPayloads,o.consumeBlocks);
       const first=this.root.getLayer(this.defaultRasterLayerId),sampleEncoding=first.surface.descriptor.sampleEncoding;this.tileBytes=CANONICAL_TILE_SIZE*CANONICAL_TILE_SIZE*bytesPerPixel(sampleEncoding);return;
     }
     validSize(o.width);validSize(o.height);const sampleEncoding=o.sampleEncoding??'rgba.unorm8.v1';this.tileBytes=CANONICAL_TILE_SIZE*CANONICAL_TILE_SIZE*bytesPerPixel(sampleEncoding);

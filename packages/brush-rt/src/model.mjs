@@ -672,7 +672,41 @@ class CpuPreviewTiles{
  }
 }
 export class LatestMailbox{constructor(){this.value=null;this.revision=0;this.obsolete=0;}set(v){if(this.value)this.obsolete++;this.value={...v,revision:++this.revision};}take(){const v=this.value;this.value=null;return v;}}
-export function validateRecord(r){if(r?.version===3){if(r.engine!==FOUNDATION||r.random!=='philox4x32-10'||r.smoothing!==(r.context?.freehandStabilizationScale===undefined?LEGACY_SMOOTHING:FREEHAND_SMOOTHING)||!Array.isArray(r.raw)||r.raw.length>500000)throw Error('unsupported foundation record');const b=new CanonicalBuilder(r.foundation,r.seed,0,r.context);for(const s of r.raw)b.accept(s);if(r.releaseInput)b.release(r.releaseInput);b.finish();const regenerated=b.record();for(const key of ['fast','preset','geometry','commands'])if(JSON.stringify(regenerated[key])!==JSON.stringify(r[key]))throw Error('foundation replay mismatch: '+key);return regenerated;}if(!r||r.version!==2||![VERSION,'illustro-rt-2.4'].includes(r.engine)||r.random!=='philox4x32-10'||r.smoothing!==LEGACY_SMOOTHING||!Array.isArray(r.raw)||r.raw.length>500000)throw Error('unsupported record');validatePreset(r.preset);const b=new CanonicalBuilder(r.preset,r.seed,r.fast);b.compatLegacyRadius=r.engine==='illustro-rt-2.4';b.replayEngine=r.engine;for(const s of r.raw)b.accept(s);b.finish();const regenerated=b.record();if(JSON.stringify(regenerated.geometry)!==JSON.stringify(r.geometry)||JSON.stringify(regenerated.commands)!==JSON.stringify(r.commands))throw Error('record replay mismatch');return regenerated;}
+// Compare numeric rows in place. A single long or multi-strand stroke can
+// contain hundreds of thousands of rows. Constructing two full JSON strings
+// to compare them can exceed memory even when the replay itself fits.
+function sameCommands(expected,actual){
+ if(!Array.isArray(actual)||actual.length!==expected.length)return false;
+ for(let i=0;i<expected.length;i++){
+  const row=actual[i],generated=expected[i];
+  if(!Array.isArray(row)||row.length!==generated.length)return false;
+  for(let j=0;j<generated.length;j++)if(row[j]!==generated[j])return false;
+ }
+ return true;
+}
+export function validateRecord(r){
+ if(r?.version===3){
+  if(r.engine!==FOUNDATION||r.random!=='philox4x32-10'||r.smoothing!==(r.context?.freehandStabilizationScale===undefined?LEGACY_SMOOTHING:FREEHAND_SMOOTHING)||!Array.isArray(r.raw)||r.raw.length>500000)throw Error('unsupported foundation record');
+  const b=new CanonicalBuilder(r.foundation,r.seed,0,r.context);
+  for(const s of r.raw)b.accept(s);
+  if(r.releaseInput)b.release(r.releaseInput);
+  b.finish();
+  const regenerated=b.record();
+  for(const key of ['fast','preset','geometry'])if(JSON.stringify(regenerated[key])!==JSON.stringify(r[key]))throw Error('foundation replay mismatch: '+key);
+  if(!sameCommands(regenerated.commands,r.commands))throw Error('foundation replay mismatch: commands');
+  return regenerated;
+ }
+ if(!r||r.version!==2||![VERSION,'illustro-rt-2.4'].includes(r.engine)||r.random!=='philox4x32-10'||r.smoothing!==LEGACY_SMOOTHING||!Array.isArray(r.raw)||r.raw.length>500000)throw Error('unsupported record');
+ validatePreset(r.preset);
+ const b=new CanonicalBuilder(r.preset,r.seed,r.fast);
+ b.compatLegacyRadius=r.engine==='illustro-rt-2.4';
+ b.replayEngine=r.engine;
+ for(const s of r.raw)b.accept(s);
+ b.finish();
+ const regenerated=b.record();
+ if(JSON.stringify(regenerated.geometry)!==JSON.stringify(r.geometry)||!sameCommands(regenerated.commands,r.commands))throw Error('record replay mismatch');
+ return regenerated;
+}
 
 export function solidTileCovered(c,key){
  if(c[19]!==1||c[18]!==c[2]/2||c[18]<1)return false;

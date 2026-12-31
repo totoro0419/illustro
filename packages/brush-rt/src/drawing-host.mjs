@@ -1,6 +1,7 @@
 import {viewAffine} from '@rt/stroke-overlay';
 import {DocumentPresentation} from '@rt/document-presentation';
 import {ViewportScene} from '@rt/viewport-scene';
+import {transferReplayCommands} from '@rt/renderer';
 
 
 // Window-side port: no brush reconstruction, pixel evaluation or GPU commands.
@@ -708,11 +709,11 @@ export class DrawingSessionPort {
   // Restoring a layer can change only the tile clips of an otherwise
   // identical stroke. Refer to the last acknowledged index in that case.
   // Raw input and geometry stay with the journal, never needed for replay.
-  const payloads=reuse=>data.map(({record,token,surfaceKey,keys,cached},i)=>{
+  const payloads=(reuse,transfer)=>data.map(({record,token,surfaceKey,keys,cached},i)=>{
    const entry={token,surfaceKey,keys,cached};
    if(reuse&&record===prior?.[i]?.record)return {...entry,reuse:true};
    const {engine,preset,seed,commands}=record;
-   return {...entry,record:{engine,preset,seed,commands}};
+   return {...entry,record:{engine,preset,seed,...transferReplayCommands(commands,transfer)}};
   });
   // Only an ephemeral Core patch owns its backing store. Keep both
   // the recent edit ring and any worker cache-miss retry intact.
@@ -721,7 +722,10 @@ export class DrawingSessionPort {
   if(wire?.transient&&!wire.resident&&(!prior||keepIndex||wire.storage)){
    for(const tile of wire.tiles)if(tile.pixels)buffers.add(tile.pixels.buffer);
   }
-  const send=(payload,reuse)=>this.renderer.call('restore',{entries:payloads(reuse),cache,geometry,patch:payload,keepIndex,verifiedKey},[...buffers]);
+  const send=(payload,reuse)=>{
+   const transfer=[...buffers],entries=payloads(reuse,transfer);
+   return this.renderer.call('restore',{entries,cache,geometry,patch:payload,keepIndex,verifiedKey},transfer);
+  };
   let state=await send(wire,!!patch&&!!prior&&!wire.storage);
   if(state.resend&&patch?.sequence)return false;
   if(state.resend)state=await send(patch,false);

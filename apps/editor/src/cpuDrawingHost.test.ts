@@ -7,6 +7,32 @@ import {renderFrozenArtworkOnCpu,type FrozenExport} from './export/basicExport';
 
 afterEach(()=>vi.unstubAllGlobals());
 
+it('owns only fresh recovery tiles, retaining their exact pixels across edits and undo',async()=>{
+  vi.stubGlobal('requestAnimationFrame',()=>1);vi.stubGlobal('cancelAnimationFrame',()=>{});
+  const canvas=createCanvas(1,1),element={getContext:(mode:string)=>mode==='2d'?canvas.getContext('2d'):null};
+  const host=new CpuDrawingHost(element as unknown as HTMLCanvasElement,32,32);
+  const pixels=new Uint8Array(TILE*TILE*4).fill(255);
+  const cache={version:2,revisionId:'head',width:32,height:32,tileSize:TILE,
+    layers:[{surfaceId:'paint',tiles:[{key:'0,0',pixels}]}]} as const;
+  await host.session.restore([],cache);
+  const tile=()=>[...host.backend.tiles.values()][0]!;
+  expect(tile().pixels.buffer).not.toBe(pixels.buffer);
+  await host.session.restore([],cache,true,undefined,null,true);
+  expect(tile().pixels.buffer).toBe(pixels.buffer);
+  const {session}=host;
+  session.begin(createPreset('cpu-recovery','CPU',{color:[0,0,0],size:12}),0,{},'paint');
+  session.accept({x:10,y:12,t:0,pressure:1});
+  session.accept({x:17,y:12,t:10,pressure:1});
+  const record=(await session.end(null))!;
+  await host.waitStroke(session.commitRecord(record,[],'paint'));
+  expect(tile().pixels.buffer).not.toBe(pixels.buffer);
+  expect(tile().pixels.some(v=>v<255)).toBe(true);
+  await session.navigateDerived([{record,keys:['0,0'],surfaceKey:'paint',direction:'undo'}]);
+  expect(tile().pixels.buffer).toBe(pixels.buffer);
+  expect(pixels.every(v=>v===255)).toBe(true);
+  host.destroy();
+});
+
 it('commits and restores a canonical mark across CPU tiles',async()=>{
   const make=()=>createCanvas(1,1);
   vi.stubGlobal('document',{createElement:make});

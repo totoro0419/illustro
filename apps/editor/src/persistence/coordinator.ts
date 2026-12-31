@@ -1,4 +1,5 @@
-import {type WorkEntry} from './workLibrary';
+import {pictureCopy} from './pictureRecovery';
+import {getWork,namedSnapshot,type WorkEntry} from './workLibrary';
 import {CoreDocument,type CoreRecoveryPacketV1,type LayerId,type PersistenceHandoff,type RevisionId} from '@illustro/core';
 import workerUrl from './persistence.worker.ts?worker&url';
 import {openDecodedPortableDocument,type PortableOpenResult,type PreservedPortableData} from './portable';
@@ -107,12 +108,23 @@ export class PersistenceCoordinator{
   }
   async initialize(controller:Readonly<{document:CoreDocument;selectedLayerId:LayerId}>,savedRevision:RevisionId|null=null,preserved?:PreservedPortableData,recovered=false,selection:SelectionRect|null=null,newBlank=false,background=false){
     // A previous document's Undo/Redo head write must not cross this switch.
-    await this.flushPrepared();this.queue=[];this.controller=controller;this.preserved=preserved;this.selection=selection;const document=controller.document,snapshot=document.capturePersistenceSnapshot(),{blocks,transfer}=await prepareBlocks(document,snapshot);
+    await this.flushPrepared();this.queue=[];this.controller=controller;this.preserved=preserved;this.selection=selection;const document=controller.document,snapshot=document.capturePersistenceSnapshot();
+    // Stage raster copies in the unpublished writer's own directory. Wait for
+    // verification before copying the next group, including on slow tablets.
+    const identity={documentId:document.root.documentId,writerEpochId:document.writerEpochId};
+    const staged=snapshot.blocks.length>16;
+    if(staged){
+      for(let i=0;i<snapshot.blocks.length;i+=16){
+        const group=await prepareBlocks(document,{...snapshot,blocks:snapshot.blocks.slice(i,i+16)});
+        await this.request('init-blocks',{...identity,blocks:group.blocks,offset:i},group.transfer);
+      }
+    }
+    const {blocks,transfer}=staged?{blocks:[],transfer:[]}:await prepareBlocks(document,snapshot);
     // Quota information is independent of durable storage and binding.
     // An actual failed write still rejects initialization.
     void this.storageStatus(true);
-    const payload={documentId:document.root.documentId,writerEpochId:document.writerEpochId,snapshot,blocks,savedRevisionId:savedRevision,...(newBlank?{newBlank,selectedLayerId:controller.selectedLayerId,preserved,selection}:{})};
-    if(background&&newBlank&&!blocks.length&&!savedRevision&&!recovered){
+    const payload={documentId:document.root.documentId,writerEpochId:document.writerEpochId,snapshot,blocks,staged,savedRevisionId:savedRevision,...(newBlank?{newBlank,selectedLayerId:controller.selectedLayerId,preserved,selection}:{})};
+    if(background&&newBlank&&!snapshot.blocks.length&&!savedRevision&&!recovered){
       this.blankBase=payload;
       this.patch({currentRevision:document.head,savedRevision:null,protectedThrough:'0',backend:'準備中',
         recovered:false,storageError:null,queueLength:0,protectionPending:true,saving:false,
@@ -187,10 +199,41 @@ export class PersistenceCoordinator{
     if(this.stateValue.storageError)throw new Error(this.stateValue.storageError);
   }
   async listWorks():Promise<{works:WorkEntry[];lastWorkId:string|null}>{return this.request('library-list',{});}
-  async bindWork(expectedEpoch:string|null=null){if(!this.controller)throw new Error('作品が開かれていません。');return this.request('library-bind',{selectedLayerId:this.controller.selectedLayerId,expectedEpoch,preserved:this.preserved,selection:this.selection});}
-  async loadWork(documentId:string){const raw=await this.request('library-load',{documentId});
-    const document=CoreDocument.restore({snapshot:raw.snapshot,blockPayloads:new Map(raw.blocks.map((b:{id:string;bytes:Uint8Array})=>[b.id,b.bytes]))});
-    const selected=raw.entry.selectedLayerId;return {opened:{document,selectedLayerId:document.root.hasLayer(selected)?selected:document.root.rootLayerIds[0]!,preserved:raw.entry.preserved??{manifestExtras:{},optionalSections:[]},generationId:'library',snapshotRevisionId:document.head,selection:raw.entry.selection??null,projectionCache:raw.projectionCache??undefined} as PortableOpenResult,entry:raw.entry as WorkEntry,fallback:Boolean(raw.fallback)};}
+  async bindWork(expectedEpoch:string|null=null,expectedThrough?:string){if(!this.controller)throw new Error('作品が開かれていません。');return this.request('library-bind',{selectedLayerId:this.controller.selectedLayerId,expectedEpoch,expectedThrough,preserved:this.preserved,selection:this.selection});}
+  // Called after a successful switch barrier. Keep the original document,
+  // picker and writer together without duplicating the raster in a rollback.
+  captureWriter(){
+    const {controller,preserved,selection,stateValue,fileHandle,externalFingerprint}=this;
+    return async()=>{
+      if(!controller)throw Error('元の保存先を確認できません。');
+      const doc=controller.document;
+      await this.binding;
+      await this.request('resume-writer',{documentId:doc.root.documentId,writerEpochId:doc.writerEpochId,
+        revisionId:doc.head,protectedThrough:doc.commitSequence.toString()});
+      this.cancelRetry();this.blankBase=null;this.controller=controller;this.preserved=preserved;this.selection=selection;
+      this.fileHandle=fileHandle;this.externalFingerprint=externalFingerprint;
+      this.patch(stateValue);
+    };
+  }
+  async rescueOptions(documentId:string):Promise<{picture:string|null;backup:boolean}>{
+    return this.request('rescue-options',{documentId});
+  }
+  async loadWork(documentId:string,mode:'normal'|'light'|'previous'|'prefix'|'export'|'picture'='normal',pictureRevision?:string){
+    if(mode==='picture'){
+      const entry=await getWork(documentId);
+      if(!entry||entry.trashedAt)throw Error('作品が見つかりません。');
+      const opened=await pictureCopy(entry,async surfaceId=>(await this.request('rescue-layer',
+        {documentId,surfaceId,pictureRevision,writerEpochId:entry.writerEpochId,revisionId:entry.revisionId})).tiles);
+      return {entry,opened,fallback:true};
+    }
+    const raw=await this.request('library-load',{documentId,strictHead:true,
+      skipProjection:mode!=='normal',previousOnly:mode==='previous',prefixOnly:mode==='prefix'});
+    // Fork before hydrating. No second full CoreDocument and no writer ever
+    // attached to the damaged original, even if initialization later fails.
+    const copy=mode==='previous'||mode==='prefix'||mode==='light'||raw.fallback;
+    const snapshot=copy?namedSnapshot(raw.snapshot,raw.entry.name.slice(0,108)+'（復元コピー）',crypto.randomUUID()):raw.snapshot;
+    const document=CoreDocument.restore({snapshot,consumeBlocks:true,blockPayloads:new Map(raw.blocks.map((b:{id:string;bytes:Uint8Array})=>[b.id,b.bytes]))});
+    const selected=raw.entry.selectedLayerId;return {opened:{document,selectedLayerId:document.root.hasLayer(selected)?selected:document.root.rootLayerIds[0]!,preserved:raw.entry.preserved??{manifestExtras:{},optionalSections:[]},generationId:copy?'copy':'library',snapshotRevisionId:document.head,selection:raw.fallback?null:raw.entry.selection??null,projectionCache:raw.projectionCache??undefined} as PortableOpenResult,entry:raw.entry as WorkEntry,fallback:Boolean(raw.fallback)};}
   // Export the verified library snapshot without binding a writer or using
   // attachments and file handles from the previously active editor.
   async exportLoadedWork(opened:PortableOpenResult){
@@ -271,8 +314,12 @@ export class PersistenceCoordinator{
   async recover(candidate:Candidate,preview=false){
     const started=performance.now(),result=await this.request('load-recovery',{documentId:candidate.documentId,writerEpochId:candidate.writerEpochId}) as any,blocks=new Map<string,Uint8Array>();
     for(const item of result.blocks as {id:string;bytes:Uint8Array}[])blocks.set(item.id,item.bytes);
-    const document=CoreDocument.restore({snapshot:result.snapshot,blockPayloads:blocks}),selected=document.root.rootLayerIds[0];if(!selected)throw new Error('回復した作品にレイヤーがありません。');
+    const document=CoreDocument.restore({snapshot:result.snapshot,consumeBlocks:true,blockPayloads:blocks}),selected=document.root.rootLayerIds[0];if(!selected)throw new Error('回復した作品にレイヤーがありません。');
     const projectionCache=isProjectionCache(result.projectionCache)?result.projectionCache:undefined;if(!preview)this.patch({recoveryDurationMs:performance.now()-started,recovered:true});return Object.freeze({document,selectedLayerId:selected,selection:result.selection??null,savedRevision:(candidate.savedRevisionId&&document.hasRevision(candidate.savedRevisionId as RevisionId)?candidate.savedRevisionId as RevisionId:null),projectionCache});
+  }
+  async downloadLastGood(entry:WorkEntry){
+    const {bytes}=await this.request('load-last-good',{documentId:entry.documentId,writerEpochId:entry.writerEpochId});
+    downloadBlob(bytes,'Illustro-backup.illustro');
   }
   async reloadLastGood(candidate?:Pick<Candidate,'documentId'|'writerEpochId'>){const payload=candidate?{documentId:candidate.documentId,writerEpochId:candidate.writerEpochId}:{};const raw=await this.request('load-last-good',payload) as any;return this.decodePortable(raw.bytes as Uint8Array);}
   async decodePortable(bytes:Uint8Array):Promise<PortableOpenResult>{

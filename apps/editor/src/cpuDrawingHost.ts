@@ -158,7 +158,12 @@ export class CpuDrawingHost{
   async paint(record:StrokeRecord,surfaceKey:string,keys?:readonly string[]){
     const changes:TileChange[]=[];
     const allowed=keys?new Set(keys):null,hints=await strokeTilesForCanvas(record,this.width,this.height);
+    let started=performance.now();
     for(const {tileX,tileY,bounds,commandIndices} of hints){
+      if(this.restoring&&performance.now()-started>=12){
+        await chunk();started=performance.now();
+      }
+      if(this.disposed)throw Error('描画を中止しました。');
       const x=tileX*CANONICAL_TILE_SIZE,y=tileY*CANONICAL_TILE_SIZE;
       const left=Math.floor((x+bounds.x0)/TILE),right=Math.min(Math.ceil(this.width/TILE)-1,Math.floor((x+bounds.x1-1)/TILE));
       const top=Math.floor((y+bounds.y0)/TILE),bottom=Math.min(Math.ceil(this.height/TILE)-1,Math.floor((y+bounds.y1-1)/TILE));
@@ -220,18 +225,18 @@ export class CpuDrawingHost{
     finally{for(const id of ids)this.waiting.delete(id);}
     return {superseded:this.disposed};
   }
-  async restore(entries:readonly Entry[],cache?:ProjectionCache,patch?:{surfaceId:string;keepLive?:boolean;tiles:readonly {key:string;pixels:Uint8Array}[]}){
+  async restore(entries:readonly Entry[],cache?:ProjectionCache,patch?:{surfaceId:string;keepLive?:boolean;tiles:readonly {key:string;pixels:Uint8Array}[]},ownSeed=false){
     await this.work;
     // The preview is removed as soon as restore resolves. Never publish a
     // partially replayed layer, or release it before the bitmap is installed.
     this.restoring=true;this.presentSerial++;
     cancelAnimationFrame(this.frameId);this.frameId=0;
     try{
-      await this.rebuild(entries,cache,patch);
+      await this.rebuild(entries,cache,patch,ownSeed);
       await this.present();
     }finally{this.restoring=false;}
   }
-  private async rebuild(entries:readonly Entry[],cache:ProjectionCache|undefined,patch:Parameters<CpuDrawingHost['restore']>[2]){
+  private async rebuild(entries:readonly Entry[],cache:ProjectionCache|undefined,patch:Parameters<CpuDrawingHost['restore']>[2],ownSeed:boolean){
     this.patches.clear();this.patchSize=0;
     if(!patch?.keepLive)this.paintTiles('',[],false,true);
     if(patch){
@@ -240,7 +245,11 @@ export class CpuDrawingHost{
     }
     this.backend.tiles.clear();this.completed.clear();this.dirty.clear();
     for(const layer of cache?.layers??[]){
-      if('tiles' in layer)for(const {key,pixels} of layer.tiles)this.write(layer.surfaceId,key,new Uint8Array(pixels));
+      // Fresh recovery tiles have a sole owner. Incoming edits publish new
+      // arrays, so one set of decoded pixels is sufficient even for Undo.
+      if('tiles' in layer)for(const {key,pixels} of layer.tiles)this.write(layer.surfaceId,key,
+        ownSeed&&pixels.buffer instanceof ArrayBuffer
+          ?new Uint8Array(pixels.buffer,pixels.byteOffset,pixels.byteLength):new Uint8Array(pixels));
       else for(let y=0;y<this.height;y+=TILE)for(let x=0;x<this.width;x+=TILE){
         const w=Math.min(TILE,this.width-x),h=Math.min(TILE,this.height-y),pixels=new Uint8Array(TILE*TILE*4);
         for(let row=0;row<h;row++){
@@ -250,9 +259,13 @@ export class CpuDrawingHost{
         if(pixels.some(Boolean))this.write(layer.surfaceId,(x/TILE)+','+(y/TILE),pixels);
       }
     }
-    for(const [i,entry] of entries.entries()){
+    let started=performance.now();
+    for(const entry of entries){
+      if(this.disposed)throw Error('描画を中止しました。');
       if(!entry.cached)await this.paint(entry.record,entry.surfaceKey,entry.keys);
-      if(i%8===7)await chunk();
+      if(performance.now()-started>=12){
+        await chunk();started=performance.now();
+      }
     }
   }
 
@@ -366,7 +379,8 @@ class CpuStrokeSession{
   discardRedo(){}
   setSurfaceStack(_keys:readonly string[]){}
   navigateDerived(steps:readonly DerivedHistoryStep[]){return this.renderer.navigate(steps);}
-  async restore(entries:readonly Entry[],cache?:ProjectionCache,_geometry?:boolean,patch?:Parameters<CpuDrawingHost['restore']>[2]){return this.renderer.restore(entries,cache,patch);}
+  async restore(entries:readonly Entry[],cache?:ProjectionCache,_geometry?:boolean,patch?:Parameters<CpuDrawingHost['restore']>[2],
+    _verifiedKey?:string|null,ownSeed=false){return this.renderer.restore(entries,cache,patch,ownSeed);}
   updatePreview(dirty:Set<string>){
     for(const preview of this.previews.values()){
       if(!preview.changed)continue;

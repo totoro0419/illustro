@@ -2995,10 +2995,21 @@ export class BrushSurface{
           if(keys.length)entries.push(keys.length===entry.keys.length?entry:{...entry,keys});
         }
       }
+      const cpuOpen=!staging&&!paint&&!changes&&!from&&renderer instanceof CpuDrawingHost;
+      let sliceStarted=performance.now();
       for(const operation of plan?.operations??[]){
         const target=operation.targetEntityIds[0];
         if(target&&!root.hasLayer(target))continue;
-        if(operation.kind==='brush.stroke'){const record=this.restoredRecords.get(operation.parameters.strokeRecord as object)??validateRecord(operation.parameters.strokeRecord);this.restoredRecords.set(operation.parameters.strokeRecord as object,record);entries.push({operation,record,surfaceKey:this.surfaceForOperation(operation),keys:this.runtimeKeys(operation)});}
+        if(operation.kind==='brush.stroke'){
+          const record=this.validatedReplayRecord(operation);
+          entries.push({operation,record,surfaceKey:this.surfaceForOperation(operation),keys:this.runtimeKeys(operation)});
+          // A long open must not starve Home/cancel or the browser's event loop.
+          if((verifiedEpoch||cpuOpen)&&performance.now()-sliceStarted>=12){
+            await new Promise<void>(resolve=>setTimeout(resolve,0));
+            if(this.disposed||this.controller.document.root!==root)throw Error('読み込み中に作品が変更されました。');
+            sliceStarted=performance.now();
+          }
+        }
         else if(operation.kind==='raster.strict-delta')throw new Error('Direct raster deltas outside geometry need materialization');
       }
       const savedCache=this.validProjectionCache(cache);
@@ -3028,15 +3039,22 @@ export class BrushSurface{
       // A full seed also needs the materialization plan, even if the
       // adjacent pair has meanwhile been evicted.
       const seedPlan=needsSeed&&!savedCache&&!patch?(plan??this.controller.document.rasterReplayPlan()):null;
+      const ownSeed=(cpuOpen&&!savedCache)||(!!verifiedEpoch&&!staging&&this.hasDrawingWorker&&this.backend==='WebGL2');
       const baseGeometry:ProjectionCache|undefined=needsSeed&&!savedCache&&!patch
-        ?seedPlan?.followsGeometry&&this.controller.layers.some(layer=>layer.baseColor==='white')
+        // Empty white paper is already supplied by the layer style. Do not
+        // expand every layer into a full RGBA canvas just to supply it.
+        ?seedPlan?.followsGeometry&&this.controller.layers.some(layer=>layer.baseColor==='white'&&layer.surface.tiles.size)
           ?{version:1,revisionId:this.controller.document.head,width:root.width,height:root.height,
             layers:this.controller.layers.map(layer=>({
               surfaceId:layer.surface.descriptor.surfaceId,pixels:this.controller.document.readBaseRasterPixels(layer.id)
             }))}
           :{version:2,revisionId:this.controller.document.head,width:root.width,height:root.height,tileSize:TILE,
-            layers:this.controller.layers.filter(layer=>seedPlan?.followsGeometry||seedPlan?.seededLayers.has(layer.id)).map(layer=>({
-              surfaceId:layer.surface.descriptor.surfaceId,tiles:this.historySeed(layer.id,!staging&&this.hasDrawingWorker&&this.backend==='WebGL2')
+            layers:this.controller.layers.filter(layer=>layer.baseColor!=='white'&&(seedPlan?.followsGeometry||seedPlan?.seededLayers.has(layer.id))).map(layer=>({
+              surfaceId:layer.surface.descriptor.surfaceId,
+              // An opening transfer owns fresh decoded bytes. Never detach a
+              // shared history seed or a block stored in the document.
+              tiles:ownSeed?this.controller.document.readBaseRasterTiles(layer.id,this.controller.document.head,'replay',undefined,!cpuOpen)
+                :this.historySeed(layer.id,!staging&&this.hasDrawingWorker&&this.backend==='WebGL2')
             }))}
         :undefined;
       const validCache=savedCache??baseGeometry;
@@ -3048,7 +3066,7 @@ export class BrushSurface{
       const verifiedKey=verifiedEpoch?[root.documentId,verifiedEpoch,to].join('/'):null;
       const ready=renderer&&!paint?beginProjection(renderer,root):undefined;
       const resident=await (session as any).restore(entries.map(e=>({...e,cached:!!patch||exact||cachedKeys.has(e.operation.key)})),
-        validCache,needsSeed,patch,verifiedKey,!!verifiedKey&&!!savedCache&&this.backend==='WebGL2');
+        validCache,needsSeed,patch,verifiedKey,ownSeed&&!!validCache);
       ready?.();
       if(staging)return;
       if(paint)this.paintIndex={head:to,entries};
@@ -3064,6 +3082,19 @@ export class BrushSurface{
         if(!paint){this.historySyncing=false;this.onStateChanged();}
       }
     }
+  }
+  private validatedReplayRecord(operation:SemanticOperation){
+    const saved=operation.parameters.strokeRecord as StrokeRecord;
+    let record=this.restoredRecords.get(saved);
+    if(!record){
+      // Regenerate and compare first. Once verified, the immutable journal
+      // already owns these three large arrays. Keep normalized brush settings
+      // and a stable object identity for Undo, not a second copy of every line.
+      const verified=validateRecord(saved);
+      record={...verified,raw:saved.raw,geometry:saved.geometry,commands:saved.commands};
+      this.restoredRecords.set(saved,record);
+    }
+    return record;
   }
   private validProjectionCache(cache?:ProjectionCache){
     if(!cache||(cache.version!==1&&cache.version!==2)||cache.width!==this.controller.document.root.width||cache.height!==this.controller.document.root.height||!this.controller.document.hasRevision(cache.revisionId as RevisionId))return null;

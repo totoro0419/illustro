@@ -264,18 +264,20 @@ function appendSolidCommand(document,job,c){
 
 // The drawing worker needs only iterable commands for fallback replay.
 // Keep constant columns once, without converting any number to float32.
-// The main document, transport format and active jobs keep their own arrays.
+// Only disposable renderer copies are ever packed or transferred.
 class ReplayCommands {
  constructor(commands){
   this.length=commands.length;
-  this.seed=Float64Array.from(commands[0]);
+  const first=commands[0];
   this.columns=[];
   for(let k=0;k<STRIDE;k++){
-   for(let i=1;i<this.length;i++)if(!Object.is(this.seed[k],commands[i][k])){
+   for(let i=1;i<this.length;i++)if(!Object.is(first[k],commands[i][k])){
     this.columns.push(k);break;
    }
   }
-  const data=this.data=new Float64Array(this.length*this.columns.length);
+  const storage=new Float64Array(STRIDE+this.length*this.columns.length);
+  this.seed=storage.subarray(0,STRIDE);this.seed.set(first);
+  const data=this.data=storage.subarray(STRIDE);
   let at=0;
   for(const command of commands)for(const column of this.columns)data[at++]=command[column];
  }
@@ -288,14 +290,33 @@ class ReplayCommands {
   }
  }
 }
+function packCommands(cs,minimum){
+ if(!Array.isArray(cs)||cs.length<minimum||cs.length>65536||
+    !cs.every(c=>c.length===STRIDE))return null;
+ try{return new ReplayCommands(cs);}
+ catch(error){if(!(error instanceof RangeError))throw error;return null;}
+}
+// A structured clone of a book of nested command arrays used to coexist
+// with both the journal and the packed worker index during a long restore.
+// Ship the worker index itself. Rebuild it on every retry from the journal.
+export function transferReplayCommands(commands,buffers){
+ const packed=packCommands(commands,32);
+ if(!packed)return {commands};
+ buffers.push(packed.seed.buffer);
+ return {packed};
+}
 export function compactWorkerReplay(record){
- const cs=record.commands;
-// Bound additional temporary storage even for exceptional imported traces.
- if(!Array.isArray(cs)||cs.length<128||cs.length>65536||
-    !cs.every(c=>c.length===STRIDE))return;
- // A failed cache allocation cannot invalidate an already accepted stroke.
- try{record.commands=new ReplayCommands(cs);}
- catch(error){if(!(error instanceof RangeError))throw error;}
+ // Drawing workers never export a document. Only Core needs the input
+ // samples and geometry after acknowledging the complete stroke.
+ if(record.raw)record.raw=undefined;
+ if(record.geometry)record.geometry=undefined;
+ if(record.packed){
+  record.commands=Object.assign(Object.create(ReplayCommands.prototype),record.packed);
+  delete record.packed;
+  return;
+ }
+ const packed=packCommands(record.commands,128);
+ if(packed)record.commands=packed;
 }
 
 export class TileDocument {

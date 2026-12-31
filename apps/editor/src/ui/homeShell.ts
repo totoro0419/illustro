@@ -22,7 +22,7 @@ export type HomeActions = Readonly<{
   createDocument: (width:number,height:number,name:string,background:'transparent'|'white',dpi:number,author:string,description:string,emptyDrawingLayer?:boolean,content?:TemplateContent)=>Promise<boolean>;
   onBlankDraftChange?: (width:number,height:number,name:string,background:'transparent'|'white',dpi:number,author:string,description:string)=>void;
   listWorks:()=>Promise<{works:WorkEntry[];lastWorkId:string|null}>;
-  openWork:(id:string)=>Promise<boolean>;
+  openWork:(id:string,rescue?:boolean)=>Promise<boolean>;
   exportWorks:(works:readonly WorkEntry[])=>void;
   readThumbnail:(id:string,revisionId:string)=>Promise<Blob|null>;
   currentCatalog:()=>{works:WorkEntry[];lastWorkId:string|null};
@@ -541,6 +541,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
             await feedback.change([work],changes);
           }],
           ['copy','複製',()=>feedback.copy([work])],
+          ['open','復元・救出',async()=>{if(await actions.openWork(work.documentId,true)&&screen!=='editor')navigate('editor');}],
           ['trash','ゴミ箱へ移動',()=>feedback.remove([work])]
         ] as const){
           const button=document.createElement('button');button.type='button';button.innerHTML=icon(glyph);
@@ -857,7 +858,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       card.className='ih-recovery-item';
       title.textContent=item.title||'名前のない作品';
       const date=item.updatedAt?new Date(item.updatedAt).toLocaleString(uiLocale()):'時刻不明';
-      status.textContent=date+' · 記録 '+item.protectedThrough+'件。プレビューで復元内容を確認できます。';
+      status.textContent=date+' · 記録ファイル '+item.protectedThrough+'件。プレビューで読める範囲を確認できます。';
       status.setAttribute('aria-live','polite');
       button.textContent='復元コピーを開く';
       button.onclick=()=>void run(async()=>{if(await actions.resume(item.documentId,item.writerEpochId)===true)navigate('editor');},button);

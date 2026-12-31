@@ -127,6 +127,21 @@ function freezeRevision<T>(revision:Revision<T>):Revision<T>{return Object.freez
 function validateGraph<T>(revisions:ReadonlyMap<RevisionId,Revision<T>>){
   for(const revision of revisions.values())for(const parent of revision.parentIds){if(parent===revision.id)throw new Error('revision self-parent');if(!revisions.has(parent))throw new Error('revision parent missing');}
   const visiting=new Set<RevisionId>(),done=new Set<RevisionId>();
-  const visit=(id:RevisionId)=>{if(done.has(id))return;if(visiting.has(id))throw new Error('revision cycle');visiting.add(id);const revision=revisions.get(id);if(!revision)throw new Error('revision missing');for(const parent of revision.parentIds)visit(parent);visiting.delete(id);done.add(id);};
-  for(const id of revisions.keys())visit(id);
+  // Older files need not store parents before children. Traverse each
+  // edge once, without one JavaScript call frame per stroke.
+  for(const first of revisions.values()){
+    if(done.has(first.id))continue;
+    const stack=[{revision:first,index:0}];
+    visiting.add(first.id);
+    while(stack.length){
+      const top=stack[stack.length-1]!,parent=top.revision.parentIds[top.index++];
+      if(parent===undefined){
+        stack.pop();visiting.delete(top.revision.id);done.add(top.revision.id);
+      }else if(!done.has(parent)){
+        if(visiting.has(parent))throw new Error('revision cycle');
+        visiting.add(parent);
+        stack.push({revision:revisions.get(parent)!,index:0});
+      }
+    }
+  }
 }

@@ -2,8 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {GpuRenderer} from '../dist/rt/renderer.mjs';
+import {GpuRenderer,compactWorkerReplay} from '../dist/rt/renderer.mjs';
 import {DrawingSessionPort} from '../dist/rt/drawing-host.mjs';
+
+test('large restores transfer packed doubles once per stroke, including a reuse retry',async()=>{
+ const commands=Array.from({length:256},(_,i)=>Array.from({length:24},(_,k)=>k<4?i/3+k:k===4?-0:1));
+ const record={seed:[1,2],preset:{},commands,raw:[{}],geometry:[{}],engine:'test'};
+ const entry={record,surfaceKey:'paint',keys:['0,0'],cached:true};
+ const worker=structuredClone(record);
+ compactWorkerReplay(worker);
+ assert.equal(worker.raw,undefined);assert.equal(worker.geometry,undefined);
+ let attempts=0;
+ const port=new DrawingSessionPort({async call(method,args,transfer){
+   assert.equal(method,'restore');
+   const posted=structuredClone(args,{transfer});
+   if(posted.entries[0].reuse)return {resend:true};
+   attempts++;
+   assert.equal(transfer.length,1);assert.equal(transfer[0].byteLength,0);
+   const copy=posted.entries[0].record;
+   assert.equal(copy.commands,undefined);
+   assert.ok(copy.packed.seed.buffer.byteLength<commands.length*24*8/4);
+   compactWorkerReplay(copy);
+   assert.deepEqual(Array.from(copy.commands,c=>Array.from(c)),commands);
+   return {session:{id:attempts},info:{}};
+ },update(){}});
+ await port.restore([entry],null,false);
+ await port.restore([{...entry,keys:['1,0']}],null,true,{surfaceId:'paint',tiles:[]});
+ assert.equal(attempts,2);
+ assert.equal(record.commands.length,256);assert.equal(record.raw.length,1);assert.equal(record.geometry.length,1);
+});
 
 test('drawing-worker restore applies Core tile clips and marks materialized history',async()=>{
  const file=readFileSync(new URL('../src/drawing.worker.mjs',import.meta.url),'utf8');
@@ -30,6 +57,18 @@ test('drawing-worker restore applies Core tile clips and marks materialized hist
  appends.length=0;
  await context.restoreProjection({entries:[{token:'cached',record,surfaceKey:'L',keys:['2,0'],cached:true}],cache:null,geometry:false});
  assert.equal(appends.length,0);assert.equal(session.hasRasterBase,false);assert.equal(session.id,11);
+  const batches=[];
+  renderer.document.count=0;
+  renderer.document.append=id=>{appends.push(id);renderer.document.count+=8192;};
+  renderer.drain=async()=>{
+   assert.equal(states.at(-1),true);
+   batches.push(renderer.document.count);renderer.document.count=0;
+  };
+  const entries=Array.from({length:9},(_,i)=>({token:String(i),record:{...record},surfaceKey:'L',keys:['2,0'],cached:false}));
+  await context.restoreProjection({entries,cache:null,geometry:false});
+  assert.deepEqual(appends,[12,13,14,15,16,17,18,19,20]);
+  assert.deepEqual(batches,[32768,32768,8192]);
+  assert.equal(states.at(-1),false);
 });
 
 test('undoing the first stroke then restoring an empty index never hides the new branch',async()=>{

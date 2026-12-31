@@ -59,10 +59,11 @@ export async function storeWorkThumbnail(documentId:string,revisionId:string,ima
     tx.oncomplete=()=>resolve(stored);tx.onabort=()=>reject(tx.error);
   });
 }
-export async function publishWork(entry:WorkEntry,expectedEpoch:string|null){const database=await db();await new Promise<void>((resolve,reject)=>{
+export async function publishWork(entry:WorkEntry,expectedEpoch:string|null,expectedHead?:{revisionId:string;protectedThrough:string}){const database=await db();await new Promise<void>((resolve,reject)=>{
   const tx=database.transaction(['works','settings'],'readwrite'),works=tx.objectStore('works'),request=works.get(entry.documentId);let reason:Error|null=null;
   request.onsuccess=()=>{const current=request.result as WorkEntry|undefined;
-    if((current?.writerEpochId??null)!==expectedEpoch){reason=new Error('この作品は別の画面で更新されています。マイ作品から開き直すか、作品ファイルを保存してください。');tx.abort();return;}
+    if((current?.writerEpochId??null)!==expectedEpoch||
+       expectedHead&&(current?.revisionId!==expectedHead.revisionId||current.protectedThrough!==expectedHead.protectedThrough||current.trashedAt)){reason=new Error('この作品は別の画面で更新されています。マイ作品から開き直すか、作品ファイルを保存してください。');tx.abort();return;}
     const merged:WorkEntry={
       ...entry,catalogFolder:current?.catalogFolder??entry.catalogFolder??'',
       catalogTags:current?.catalogTags??entry.catalogTags??[],
