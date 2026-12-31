@@ -103,3 +103,33 @@
 #ihApp [data-ih-screen=works]:has(#ihAddWork[hidden]) #ihCatalogMessages{
   right:12px;max-width:calc(100% - 24px)
 }
+
+/* Preview maintenance shares the existing utility row with the trash. */
+#ihApp .ih-library-tools{position:relative}
+#ihApp #ihRepairPreviews{
+ position:absolute;right:0;top:-2px;min-height:44px;padding:6px 2px;
+ background:transparent;border:0;color:var(--ih-muted);font-size:13px
+}
+#ihApp #ihRepairPreviews:is(:hover,:focus-visible){color:var(--a-focus)}
+#ihWorkGrid .ih-work-preview,[data-home-cover]{position:relative}
+#ihWorkGrid .ih-work-preview[data-preview-state=updating]:empty::after{
+ content:"読み込み中";position:absolute;animation:ih-preview-delay .35s step-end
+}
+#ihWorkGrid .ih-work-preview[data-preview-state=updating]:not(:empty)::after,
+[data-home-cover][data-preview-state=updating]::after,
+[data-home-cover][data-preview-state=failed]::after{
+ content:"更新中";position:absolute;inset:auto 6px 6px auto;pointer-events:none;
+ font-size:11px;line-height:1.35;padding:3px 6px;color:var(--ih-muted);
+ background:var(--a-surface);border-radius:var(--ih-radius)
+}
+[data-home-cover][data-preview-state=failed]::after{content:"要更新"}
+#ihWorkGrid .ih-work-preview[data-preview-state=failed]:empty::after{
+ content:"プレビューなし";padding-bottom:32px
+}
+#ihApp #ihWorkGrid .ih-retry-preview{
+ position:absolute;inset:auto 5px 49px auto;padding:4px 10px;min-height:40px;
+ font-size:12px;border-radius:var(--ih-radius);background:var(--a-surface);
+ color:var(--a-focus);border:1px solid var(--a-border)
+}
+#ihWorkGrid.picking .ih-retry-preview{display:none}
+@keyframes ih-preview-delay{from{opacity:0}to{opacity:1}}

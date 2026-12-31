@@ -1,3 +1,4 @@
+import {previewLayer} from './previewLayers';
 import {needsRecords,recoveryParts,recoveryReader} from './recoveryRecords';
 import {StorageQueue} from './storageQueue';
 import {transformTile} from './transformTile';
@@ -56,7 +57,10 @@ async function bindLibrary(store:WorkingStore,message:RequestMessage,fresh=false
   const entry:WorkEntry={documentId:session.documentId,writerEpochId:session.writerEpochId,revisionId,protectedThrough,
     name:root.name,width:root.width,height:root.height,createdAt:old?.createdAt??root.createdAt,updatedAt:old?.updatedAt??now,openedAt:now,
     selectedLayerId:uuid(message.selectedLayerId,'selected layer'),selection:requestedSelection(message.selection,root.width,root.height),thumbnail:old?.thumbnail??null,thumbnailRevision:old?.thumbnailRevision??null,
-    previewLayers:root.rootLayerIds.map(id=>{const layer=root.layers.find(layer=>layer.id===id);if(!layer)throw new Error('work binding layer missing');return {surfaceId:layer.surface.descriptor.surfaceId,visible:layer.visible&&!(root.layerGroups??[]).some(group=>!group.visible&&group.members.some(member=>member===id)),opacity:layer.opacity,...(layer.baseColor==='white'?{baseColor:'white' as const}:{})};}),
+    previewLayers:root.rootLayerIds.map(id=>{
+      const layer=root.layers.find(layer=>layer.id===id);if(!layer)throw new Error('work binding layer missing');
+      return previewLayer(layer,(root.layerGroups??[]).filter(group=>group.members.some(member=>member===id)));
+    }),
     previous:old?{writerEpochId:old.writerEpochId,revisionId:old.revisionId,protectedThrough:old.protectedThrough}:null,preserved:message.preserved};
   const expectedHead=typeof message.expectedThrough==='string'?{revisionId,protectedThrough:message.expectedThrough}:undefined;
   await publishWork(entry,typeof message.expectedEpoch==='string'?message.expectedEpoch:null,expectedHead);
@@ -139,6 +143,11 @@ async function handle(message:RequestMessage){
   // A rescue request is self-contained. It must work with no storage access,
   // including a rejected or blocked attempt to open the working database.
   if(message.type==='encode-save'&&message.rescue===true)return encodeSave(message);
+  if(message.type==='library-thumbnail'){
+    const stored=await storeWorkThumbnail(uuid(message.documentId,'document id'),String(message.revisionId??''),
+      message.thumbnail as Blob,{imported:message.imported===true});
+    reply(message.id,true,{stored});return;
+  }
   const store=await getStore();
   store.beginRequest();
   switch(message.type){
@@ -181,12 +190,6 @@ async function handle(message:RequestMessage){
       for(const layer of projectionCache?.layers??[]){if('pixels' in layer)transfers.push(layer.pixels.buffer as ArrayBuffer);else for(const tile of layer.tiles)transfers.push(tile.pixels.buffer as ArrayBuffer);}
       reply(message.id,true,loaded,undefined,[...new Set(transfers)]);break;
     }
-    case 'library-thumbnail-read':{
-      const entry=await getWork(uuid(message.documentId,'document id'));
-      const revisionId=String(message.revisionId??'');
-      const image=entry?.thumbnailRevision===revisionId?entry.thumbnail:null;
-      reply(message.id,true,{image});break;
-    }
     case 'library-selection':{
       if(libraryWork)await publishCurrent({selectedLayerId:uuid(message.selectedLayerId,'selected layer')});reply(message.id,true,{});break;
     }
@@ -194,21 +197,31 @@ async function handle(message:RequestMessage){
       if(libraryWork)await publishCurrent({selection:requestedSelection(message.selection,libraryWork.width,libraryWork.height)});
       reply(message.id,true,{});break;
     }
-    case 'library-thumbnail':{
-      const id=uuid(message.documentId,'document id');const stored=await storeWorkThumbnail(id,String(message.revisionId??''),message.thumbnail as Blob);reply(message.id,true,{stored});break;
-    }
     case 'library-preview-step':{
       const id=uuid(message.documentId,'document id'),entry=await getWork(id);
-      if(!entry){previewTask=null;reply(message.id,true,{state:'unavailable'});break;}
-      if(entry.thumbnailRevision===entry.revisionId&&await getWorkThumbnail(id,entry.revisionId)){if(previewTask?.documentId===id)previewTask=null;reply(message.id,true,{state:'current'});break;}
+      if(!entry||entry.trashedAt||!previewRenderer){previewTask=null;reply(message.id,true,{state:'unavailable'});break;}
+      if(message.revisionId!==undefined&&message.revisionId!==entry.revisionId||
+        message.force!==true&&entry.thumbnailRevision===entry.revisionId&&entry.thumbnail){
+        previewTask=null;reply(message.id,true,{state:'current'});break;
+      }
       try{
-        if(!previewTask||previewTask.documentId!==id||previewTask.revisionId!==entry.revisionId||previewTask.writerEpochId!==entry.writerEpochId){
-          previewTask=null;previewTask=await initPreviewTask(store,entry);
+        const manual=message.manual===true;
+        if(!previewTask||previewTask.documentId!==id||previewTask.revisionId!==entry.revisionId||
+          previewTask.writerEpochId!==entry.writerEpochId||previewTask.manual!==manual){
+          previewTask=null;
+          previewTask={documentId:id,revisionId:entry.revisionId,writerEpochId:entry.writerEpochId,
+            token:entry.thumbnailToken??null,manual,
+            advance:previewRenderer(entry,previewSources(store,entry,manual))};
         }
-        if(!previewTask){reply(message.id,true,{state:'unavailable'});break;}
-        const done=await advancePreviewTask(store,previewTask,16);
-        if(done){previewTask=null;reply(message.id,true,{state:'complete'});}
-        else reply(message.id,true,{state:'pending'});
+        if(previewTask.token!==(entry.thumbnailToken??null)){
+          previewTask=null;reply(message.id,true,{state:'current'});break;
+        }
+        const image=await previewTask.advance();
+        if(!image){reply(message.id,true,{state:'pending'});break;}
+        const token=previewTask.token;
+        previewTask=null;
+        const stored=await storeWorkThumbnail(id,entry.revisionId,image,{ifToken:token});
+        reply(message.id,true,{state:stored?'complete':'current'});
       }catch(error){previewTask=null;console.warn('Deferred saved-preview reconstruction:',error);reply(message.id,true,{state:'unavailable'});}
       break;
     }
@@ -397,14 +410,14 @@ async function handle(message:RequestMessage){
   }
 }
 
-function parsePreviewLayers(value:unknown):readonly {surfaceId:string;visible:boolean;opacity:number;baseColor?:'white'}[]{
+function parsePreviewLayers(value:unknown):NonNullable<WorkEntry['previewLayers']>{
   if(!Array.isArray(value)||value.length>100000)throw new Error('Invalid work preview layers');
   const seen=new Set<string>();return value.map(item=>{
     if(!item||typeof item!=='object')throw new Error('Invalid preview layer');
     const x=item as Record<string,unknown>,surfaceId=uuid(x.surfaceId,'preview surface');
     if(seen.has(surfaceId)||typeof x.visible!=='boolean'||typeof x.opacity!=='number'||!Number.isFinite(x.opacity)||x.opacity<0||x.opacity>1)throw new Error('Invalid preview layer state');
     if(x.baseColor!==undefined&&x.baseColor!=='white')throw new Error('Invalid preview base color');
-    seen.add(surfaceId);return {surfaceId,visible:x.visible,opacity:x.opacity,...(x.baseColor==='white'?{baseColor:'white' as const}:{})};
+    seen.add(surfaceId);return {surfaceId,visible:x.visible,opacity:x.opacity,...(x.simpleStack===true?{simpleStack:true as const}:{}),...(x.baseColor==='white'?{baseColor:'white' as const}:{})};
   });
 }
 // Unlike a preview, a rescue never replays the journal and never substitutes
@@ -440,103 +453,130 @@ export async function rescueTiles(store:WorkingStore,path:string,index:Projectio
   }
   return tiles;
 }
+type PreviewStore=Pick<WorkingStore,'get'|'entries'>;
 type PreviewTask={
-  documentId:string;revisionId:string;writerEpochId:string;session:Session;index:ProjectionDeltaIndex|null;legacyIndex:ProjectionIndex|null;offset:number;
-  legacyLayer:number;legacyPixels:Uint8Array|null;
-  layers:readonly {surfaceId:string;visible:boolean;opacity:number;baseColor?:'white'}[];
-  canvases:Map<string,OffscreenCanvas>;contexts:Map<string,OffscreenCanvasRenderingContext2D>;
-  scratch:OffscreenCanvas;scratchContext:OffscreenCanvasRenderingContext2D;scale:number;width:number;height:number;
+  documentId:string;revisionId:string;writerEpochId:string;token:string|null;manual:boolean;
+  advance:()=>Promise<Blob|null>;
 };
-async function initPreviewTask(store:WorkingStore,entry:WorkEntry):Promise<PreviewTask|null>{
-  if(typeof OffscreenCanvas==='undefined'||typeof ImageData==='undefined')return null;
-  const session:Session={documentId:entry.documentId,writerEpochId:entry.writerEpochId,path:sessionPath(entry.documentId,entry.writerEpochId)};
-  const frame=await store.get(session.path+'/projection-v2.frame');
-  let index:ProjectionDeltaIndex|null=null,legacyIndex:ProjectionIndex|null=null;
-  if(frame){try{const parsed=parseProjectionDeltaIndex(await unframeJson(frame));
-    if(parsed.version===PROJECTION_DELTA_VERSION&&parsed.revisionId===entry.revisionId&&parsed.tileSize===128&&parsed.width===entry.width&&parsed.height===entry.height)index=parsed;
-  }catch{}}
-  if(!index){
-    // Older works may only have the original full-layer checkpoint. Decode ONE
-    // layer at a time, and draw only 16 128px cells per background iteration.
-    const oldFrame=await store.get(session.path+'/projection.frame');
-    if(oldFrame)try{const parsed=parseProjectionIndex(await unframeJson(oldFrame));
-      if(parsed.revisionId===entry.revisionId&&parsed.width===entry.width&&parsed.height===entry.height&&parsed.width*parsed.height*4<=RECOVERY_CACHE_BYTES)legacyIndex=parsed;
-    }catch{}
-  }
-  if(!index&&!legacyIndex)return null;
-  const surfaceIds=index?.surfaceIds??legacyIndex!.layers.map(layer=>layer.surfaceId);
-  let layers=entry.previewLayers;
-  if(!layers){
-    // Old catalogs did not carry layer styles. Recover them only for this missing preview.
-    const recovered=await loadRecovery(store,session,entry.revisionId,entry.protectedThrough,{metadataOnly:true});
-    const latest=recovered.snapshot.revisions.find(revision=>revision.id===entry.revisionId);
-    if(!latest)return null;
-    const root=latest.root;
-    layers=root.rootLayerIds.map(id=>{
-      const layer=root.layers.find(l=>l.id===id);
-      if(!layer)throw new Error('Missing preview layer');
-      return {surfaceId:layer.surface.descriptor.surfaceId,visible:layer.visible&&!(root.layerGroups??[]).some(group=>!group.visible&&group.members.some(member=>member===id)),opacity:layer.opacity,...(layer.baseColor==='white'?{baseColor:'white' as const}:{})};
-    });
-  }
-  const sourceWidth=entry.width,sourceHeight=entry.height,scale=Math.min(1,320/sourceWidth,240/sourceHeight);
-  const width=Math.max(1,Math.round(sourceWidth*scale)),height=Math.max(1,Math.round(sourceHeight*scale));
-  const canvases=new Map<string,OffscreenCanvas>(),contexts=new Map<string,OffscreenCanvasRenderingContext2D>();
-  for(const layer of layers){
-    if(!surfaceIds.includes(layer.surfaceId))return null;
-    const canvas=new OffscreenCanvas(width,height),context=canvas.getContext('2d');if(!context)return null;
-    if(layer.baseColor==='white'){context.fillStyle='#fff';context.fillRect(0,0,width,height);}
-    canvases.set(layer.surfaceId,canvas);contexts.set(layer.surfaceId,context);
-  }
-  const scratch=new OffscreenCanvas(128,128),scratchContext=scratch.getContext('2d');if(!scratchContext)return null;
-  return {documentId:entry.documentId,revisionId:entry.revisionId,writerEpochId:entry.writerEpochId,session,index,legacyIndex,offset:0,legacyLayer:0,legacyPixels:null,
-    layers,canvases,contexts,scratch,scratchContext,scale,width,height};
-}
-async function advancePreviewTask(store:WorkingStore,task:PreviewTask,limit:number):Promise<boolean>{
-  if(task.index){
-    const end=Math.min(task.offset+limit,task.index.tiles.length);
-    for(let i=task.offset;i<end;i++){
-      const d=task.index.tiles[i]!,context=task.contexts.get(d.surfaceId);
-      if(!context)throw new Error('Unexpected thumbnail layer');
-      const bytes=await store.get(task.session.path+'/projection-v2/'+d.surfaceId+'/'+tileFileName(d.key,d.digest)+'.bin');
-      if(!bytes||(d.digest&&await digestHex(bytes)!==d.digest))throw new Error('Saved preview source changed');
-      const pixels=await decodeProjectionPixels(bytes,d.encoding,d.rawLength),[tx,ty]=parseTileKey(d.key);
-      const w=Math.min(128,task.index.width-tx*128),h=Math.min(128,task.index.height-ty*128);
-      if(w<1||h<1)throw new Error('Saved preview tile outside canvas');
-      task.scratchContext.putImageData(new ImageData(new Uint8ClampedArray(pixels),128,128),0,0);
-      context.drawImage(task.scratch,0,0,w,h,tx*128*task.scale,ty*128*task.scale,w*task.scale,h*task.scale);
-    }
-    task.offset=end;if(task.offset<task.index.tiles.length)return false;
-  }else if(task.legacyIndex){
-    const index=task.legacyIndex,tilesAcross=Math.ceil(index.width/128),tilesDown=Math.ceil(index.height/128),total=tilesAcross*tilesDown;
-    let remaining=limit;
-    while(remaining>0&&task.legacyLayer<index.layers.length){
-      const layer=index.layers[task.legacyLayer]!;
-      if(!task.legacyPixels){
-        const data=await store.get(task.session.path+'/projection-data/'+index.generationId+'/'+layer.surfaceId+'.bin');
-        if(!data)throw new Error('Legacy preview layer is missing');
-        task.legacyPixels=await decodeProjectionPixels(data,layer.encoding,layer.rawLength);
-      }
-      const source=task.legacyPixels,context=task.contexts.get(layer.surfaceId);if(!context)throw new Error('Legacy preview surface is missing');
-      while(remaining>0&&task.offset<total){
-        const tx=task.offset%tilesAcross,ty=Math.floor(task.offset/tilesAcross),w=Math.min(128,index.width-tx*128),h=Math.min(128,index.height-ty*128);
-        const pixels=new Uint8Array(128*128*4);let occupied=false;
-        for(let y=0;y<h;y++){
-          const start=((ty*128+y)*index.width+tx*128)*4,row=source.subarray(start,start+w*4);
-          pixels.set(row,y*128*4);if(hasPixelData(row))occupied=true;
+export type PreviewProjection={
+  surfaceIds:readonly string[];
+  read:(surfaceId:string,tx:number,ty:number)=>Promise<Uint8Array>;
+};
+export type PreviewSources=ReturnType<typeof previewSources>;
+// The dedicated preview worker installs the rendering code. Keep brush replay
+// and the export compositor out of the startup path for the autosave worker.
+type PreviewRenderer=(entry:WorkEntry,sources:PreviewSources)=>PreviewTask['advance'];
+let previewRenderer:PreviewRenderer|undefined;
+export function installPreviewRenderer(renderer:PreviewRenderer){previewRenderer=renderer;}
+
+export function previewSources(store:PreviewStore,entry:WorkEntry,manual:boolean){
+  const {documentId,writerEpochId,width,height,revisionId,protectedThrough}=entry;
+  const session={documentId,writerEpochId,path:sessionPath(documentId,writerEpochId)};
+  dimension(width,'preview width');dimension(height,'preview height');
+  // Reading a full history for every gallery item can exhaust a tablet.
+  // A bounded replay is optional and never switches to an older revision.
+  async function journal(metadataOnly:boolean){
+    const limit=metadataOnly?(manual?4096:1024):(manual?2048:256);
+    if(!/^\d{1,20}$/.test(protectedThrough)||Number(protectedThrough)>limit)throw Error('Preview replay limit');
+    const mb=1024*1024;
+    let jsonBytes=(manual?16:4)*mb,blockBytes=(manual?48:16)*mb,strokeBytes=(manual?64:24)*mb;
+    const pending=new Map<string,number>();
+    const bounded:PreviewStore={
+      entries:path=>store.entries(path),
+      async get(path){
+        const file=await store.get(path);
+        if(file){
+          if(path.includes('/blocks/'))blockBytes-=file.length;
+          else if(metadataOnly&&path.includes('/commits/')){
+            strokeBytes-=file.length;
+            pending.set(path.split('/').at(-1)!,file.length);
+          }else jsonBytes-=file.length;
+          if(jsonBytes<0||blockBytes<0||strokeBytes<0)throw Error('Preview byte budget exceeded');
         }
-        if(occupied){task.scratchContext.putImageData(new ImageData(new Uint8ClampedArray(pixels),128,128),0,0);
-          context.drawImage(task.scratch,0,0,w,h,tx*128*task.scale,ty*128*task.scale,w*task.scale,h*task.scale);}
-        task.offset++;remaining--;
+        return file;
       }
-      if(task.offset===total){task.legacyPixels=null;task.legacyLayer++;task.offset=0;}
+    };
+    // Keep revision ancestry and layer changes for Undo and branching.
+    // Verified brush-only packets cannot change the stack. Discard their
+    // samples immediately, as finished pixels come from the projection.
+    function stylePacket(packet:CoreRecoveryPacketV1){
+      const filename=packet.handoff.commitSequence.padStart(20,'0')+'.frame';
+      const bytes=pending.get(filename);if(bytes===undefined)throw Error('Preview commit mismatch');
+      pending.delete(filename);
+      const {revision}=packet;
+      if(!packet.layerStates.length&&!packet.blocks.length&&!packet.replacementRoot&&
+        revision.command.operations.every(op=>op.kind==='brush.stroke')){
+        return {...packet,tileChanges:[],revision:{...revision,command:{...revision.command,operations:[]}}};
+      }
+      jsonBytes-=bytes;if(jsonBytes<0)throw Error('Preview style budget exceeded');
+      return packet;
     }
-    if(task.legacyLayer<index.layers.length)return false;
-  }else throw new Error('Missing thumbnail source');
-  const output=new OffscreenCanvas(task.width,task.height),context=output.getContext('2d');if(!context)throw new Error('Thumbnail compositor unavailable');
-  for(const layer of task.layers){if(!layer.visible)continue;context.globalAlpha=Math.max(0,Math.min(1,layer.opacity));context.drawImage(task.canvases.get(layer.surfaceId)!,0,0);}
-  const thumbnail=await output.convertToBlob({type:'image/png'});
-  await storeWorkThumbnail(task.documentId,task.revisionId,thumbnail);
-  return true;
+    const loaded=await loadRecovery(bounded,session,revisionId,protectedThrough,metadataOnly?{metadataOnly:stylePacket}:{});
+    const root=loaded.snapshot.revisions.find(r=>r.id===revisionId)?.root;
+    if(!root||root.width!==width||root.height!==height||root.documentId!==documentId)
+      throw Error('Saved preview identity mismatch');
+    return {root,loaded};
+  }
+  return {
+    projection:()=>previewProjection(store,session.path,entry,manual),
+    metadata:async()=>(await journal(true)).root,
+    async replay(){
+      const {loaded}=await journal(false);
+      return CoreDocument.restore({snapshot:loaded.snapshot,consumeBlocks:true,
+        blockPayloads:new Map(loaded.blocks.map(block=>[block.id,block.bytes]))});
+    },
+  };
+}
+
+async function previewProjection(store:PreviewStore,path:string,entry:WorkEntry,manual:boolean):Promise<PreviewProjection|null>{
+  const {width,height,revisionId}=entry;
+  const matches=(x:ProjectionDeltaIndex|ProjectionIndex)=>x.width===width&&x.height===height&&x.revisionId===revisionId;
+  const frame=await store.get(path+'/projection-v2.frame');
+  const empty=new Uint8Array(128*128*4);
+  if(frame){
+    const index=parseProjectionDeltaIndex(await unframeJson(frame));
+    if(matches(index)&&index.version===PROJECTION_DELTA_VERSION&&index.tileSize===128){
+      const surfaces=new Set(index.surfaceIds);
+      if(surfaces.size!==index.surfaceIds.length)throw Error('Duplicate preview surface');
+      const lookup=new Map<string,typeof index.tiles[number]>();
+      for(const tile of index.tiles){
+        const [x,y]=parseTileKey(tile.key);
+        if(!tile.digest||!surfaces.has(tile.surfaceId)||x*128>=width||y*128>=height||tile.key!==x+','+y)
+          throw Error('Invalid saved preview tile');
+        lookup.set(tile.surfaceId+':'+tile.key,tile);
+      }
+      // Keep only descriptors and the currently composited tile in memory.
+      return {surfaceIds:index.surfaceIds,async read(id,x,y){
+        const d=lookup.get(id+':'+x+','+y);
+        if(!d)return empty;
+        const bytes=await store.get(path+'/projection-v2/'+id+'/'+tileFileName(d.key,d.digest)+'.bin');
+        if(!bytes||await digestHex(bytes)!==d.digest)throw Error('Saved preview tile failed verification');
+        return decodeProjectionPixels(bytes,d.encoding,d.rawLength);
+      }};
+    }
+  }
+  const old=await store.get(path+'/projection.frame');
+  if(!old)return null;
+  const legacy=parseProjectionIndex(await unframeJson(old));
+  if(!matches(legacy)||width*height*4*legacy.layers.length>(manual?48:16)*1024*1024)return null;
+  // Legacy files are entire layers. Bound expanded data before decoding.
+  const layers=new Map(legacy.layers.map(layer=>[layer.surfaceId,layer]));
+  const images=new Map<string,Uint8Array>();
+  return {surfaceIds:[...layers.keys()],async read(id,x,y){
+    let source=images.get(id);
+    if(!source){
+      const layer=layers.get(id),file=await store.get(path+'/projection-data/'+legacy.generationId+'/'+id+'.bin');
+      if(!file||!layer)throw Error('Legacy preview layer is missing');
+      source=await decodeProjectionPixels(file,layer.encoding,layer.rawLength);
+      images.set(id,source);
+    }
+    const pixels=new Uint8Array(128*128*4),w=Math.min(128,width-128*x),h=Math.min(128,height-128*y);
+    for(let row=0;row<h;row++){
+      const start=((128*y+row)*width+128*x)*4;
+      pixels.set(source.subarray(start,start+w*4),row*128*4);
+    }
+    return pixels;
+  }};
 }
 
 function requireSession(message:RequestMessage):Session{
@@ -607,7 +647,7 @@ export async function writeBlocks(store:WorkingStore,path:string,blocks:readonly
   });
   return digests;
 }
-async function scanProtected(store:WorkingStore,session:Session){
+async function scanProtected(store:PreviewStore,session:Session){
   const entries=await store.entries(session.path+'/commits'),seqs=entries.filter(x=>x.kind==='file'&&/^\d{20}\.frame$/.test(x.name)).map(x=>BigInt(x.name.slice(0,20))).sort((a,b)=>a<b?-1:a>b?1:0);
   let expected=1n;for(const seq of seqs){if(seq!==expected)break;const bytes=await store.get(session.path+'/commits/'+seq.toString().padStart(20,'0')+'.frame');if(!bytes)break;
     try{const packet=await unframeJson(bytes) as CoreRecoveryPacketV1;if(packet?.schema!=='illustro.core.recovery-packet'||packet.handoff?.writerEpochId!==session.writerEpochId||packet.handoff?.commitSequence!==seq.toString())break;}catch{break;}expected++;}
@@ -642,7 +682,7 @@ async function writeRecoveryBase(store:WorkingStore,session:Session,snapshot:Cor
   await putVerified(store,path,await frameJson(index));
 }
 
-async function readRecoveryBase(store:WorkingStore,session:Session){
+async function readRecoveryBase(store:PreviewStore,session:Session){
   const frame=await store.get(session.path+'/base.frame');if(!frame)throw Error('recovery base missing');
   const base=await unframeJson(frame) as CorePersistenceSnapshotV1|BaseParts;
   if(base.schema!==BASE_PARTS)return base;
@@ -694,8 +734,8 @@ export async function loadLibraryWork(store:WorkingStore,entry:WorkEntry,options
   return {...loaded,snapshot,entry,fallback,projectionCache};
 }
 
-async function loadRecovery(store:WorkingStore,session:Session,chosenHead?:string,chosenThrough?:string,
-  options:{prefixOnly?:boolean;metadataOnly?:boolean}={}){
+async function loadRecovery(store:PreviewStore,session:Session,chosenHead?:string,chosenThrough?:string,
+  options:{prefixOnly?:boolean;metadataOnly?:(packet:CoreRecoveryPacketV1)=>unknown}={}){
   const base=await readRecoveryBase(store,session);
   if(base.revisions.find(r=>r.id===base.snapshotRevisionId)?.root.documentId!==session.documentId)
     throw Error('recovery base identity mismatch');
@@ -746,7 +786,7 @@ async function loadRecovery(store:WorkingStore,session:Session,chosenHead?:strin
           throw Error('recovery packet identity mismatch');
         rememberDigests(packet.blocks);
         if(options.prefixOnly)await readBlocks(packet.blocks);
-        merger.append(packet);
+        merger.append(options.metadataOnly?options.metadataOnly(packet):packet);
         through++;
       }catch(error){
         if(!options.prefixOnly)throw error;

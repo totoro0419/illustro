@@ -1,3 +1,4 @@
+import {previewRepairs,needsPreview} from './previewRepairs';
 import type {CoreDocument} from '@illustro/core';
 import type {PersistenceCoordinator} from './coordinator';
 import type {WorkEntry} from './workLibrary';
@@ -21,17 +22,32 @@ type Ports={
   deferPreview:()=>boolean;
   deferRepair:()=>boolean;
   publish:(catalog:Catalog)=>void;
+  manualFailure?:()=>void;
+  status?:(id:string,state:'ready'|'failed'|'updating')=>void;
   failed:(error:unknown)=>void;
 };
 
 // Derived previews only. No writer, save barrier or editing commands are owned here.
 export function workGallery(persistence:Store,ports:Ports){
   let catalog:Catalog={works:[],lastWorkId:null};
-  let request=0,epoch=0,preview=0,retries=0;
-  let repairTimer:ReturnType<typeof setTimeout>|undefined,timer:ReturnType<typeof setTimeout>|undefined;
-  let idle:number|undefined,repairing=false,capturing=false;
-  const skipped=new Set<string>();
-
+  let request=0,preview=0,retries=0;
+  let recent:{id:string;head:string}|undefined;
+  let refreshTimer:ReturnType<typeof setTimeout>|undefined,timer:ReturnType<typeof setTimeout>|undefined;
+  let idle:number|undefined,capturing=false;
+  const repairs=previewRepairs({
+    step:(...args)=>persistence.repairThumbnail(...args),
+    home:ports.home,defer:ports.deferRepair,failedManually:()=>ports.manualFailure?.(),
+    status:(id,state)=>ports.status?.(id,state),
+    capture:(work,force)=>{
+      const source=ports.source();
+      if(!source||source.doc.root.documentId!==work.documentId||source.doc.head!==work.revisionId)return false;
+      schedule(true,20,force);return true;
+    },
+    changed:()=>{
+      if(refreshTimer!==undefined)return;
+      refreshTimer=setTimeout(()=>{refreshTimer=undefined;if(ports.home())void refresh();},65);
+    },
+  });
   // A read started before a successful write can still arrive afterwards.
   // Only overlap with the newest in-flight read needs to be remembered.
   let duringRead:Map<string,Patch>|undefined;
@@ -51,6 +67,8 @@ export function workGallery(persistence:Store,ports:Ports){
       if(ticket===request){
         catalog=applyEdits(result,changes);
         edits.clear();
+        recent=undefined;
+        repairs.sync(catalog.works);
       }
       return commitEdits();
     }finally{if(ticket===request)duringRead=undefined;}
@@ -60,33 +78,8 @@ export function workGallery(persistence:Store,ports:Ports){
     try{
       const value=await result;
       if(ticket!==request)return;
-      ports.publish(value);repair();
+      ports.publish(value);
     }catch(error){if(ticket===request)ports.failed(error);}
-  }
-  function repair(delay=750){
-    if(!ports.home()||repairing||repairTimer!==undefined)return;
-    const candidate=catalog.works.find(w=>w.thumbnailRevision!==w.revisionId&&!skipped.has(w.documentId+':'+w.revisionId));
-    if(!candidate)return;
-    const {documentId,revisionId}=candidate,key=documentId+':'+revisionId,generation=epoch;
-    repairTimer=setTimeout(async()=>{
-      repairTimer=undefined;
-      if(!ports.home()||generation!==epoch)return;
-      if(ports.deferRepair()||!catalog.works.some(w=>w.documentId===documentId&&w.revisionId===revisionId&&w.thumbnailRevision!==revisionId)){
-        repair(800);return;
-      }
-      repairing=true;
-      try{
-        const result=await persistence.repairThumbnail(documentId);
-        if(generation!==epoch)return;
-        if(result.state==='unavailable')skipped.add(key);
-        if(result.state==='complete'||result.state==='current')void refresh();
-      }catch{
-        if(generation===epoch)skipped.add(key);
-      }finally{repairing=false;repair(60);}
-    },delay);
-  }
-  function checkpoint(documentId:string,revision:string){
-    skipped.delete(documentId+':'+revision);repair(100);
   }
   function cancelPreview(){
     preview++;clearTimeout(timer);timer=undefined;
@@ -94,20 +87,20 @@ export function workGallery(persistence:Store,ports:Ports){
     idle=undefined;
   }
   function reset(){
-    epoch++;request++;edits.clear();duringRead=undefined;cancelPreview();clearTimeout(repairTimer);repairTimer=undefined;
-    skipped.clear();retries=0;catalog={works:[],lastWorkId:null};
+    request++;edits.clear();duringRead=undefined;cancelPreview();clearTimeout(refreshTimer);refreshTimer=undefined;
+    repairs.reset();recent=undefined;retries=0;catalog={works:[],lastWorkId:null};
   }
-  function schedule(restart=false,delay=120){
+  function schedule(restart=false,delay=120,force=false){
     if(restart)retries=0;
     const source=ports.source();if(!source)return;
     cancelPreview();
     const ticket=preview,{doc,drawing}=source;
     const active=()=>{
       const current=ports.source();
-      return ticket===preview&&ports.home()&&current?.doc===doc&&current.drawing===drawing;
+      return ticket===preview&&current?.doc===doc&&current.drawing===drawing;
     };
     const retry=()=>{
-      if(active()&&retries<12)schedule(false,Math.min(4000,250*2**Math.min(++retries,4)));
+      if(active()&&retries<5)schedule(false,Math.min(2200,140*2**(++retries)),force);
     };
     const run=async()=>{
       if(!active())return;
@@ -116,19 +109,29 @@ export function workGallery(persistence:Store,ports:Ports){
       const id=doc.root.documentId,head=doc.head;
       capturing=true;
       try{
-        if(!catalog.works.some(w=>w.documentId===id&&w.thumbnailRevision===head)){
-          const blob=await drawing.captureWorkThumbnail();
+        // The gallery list need not be re-read after every brush movement.
+        const current=recent?.id===id?recent.head===head:catalog.works.some(w=>w.documentId===id&&w.revisionId===head&&!needsPreview(w));
+        const renew=force||repairs.failed(id);
+        if(renew||!current){
+          let watchdog:ReturnType<typeof setTimeout>|undefined;
+          const blob=await Promise.race([drawing.captureWorkThumbnail(),new Promise<never>((_,reject)=>{
+            watchdog=setTimeout(()=>reject(Error('Preview capture timed out')),8000);
+          })]).finally(()=>clearTimeout(watchdog));
           if(!active()||doc.head!==head)return;
-          await persistence.storeThumbnail(id,head,blob);
+          if(!await persistence.storeThumbnail(id,head,blob)){retry();return;}
+          if(active()){
+            recent={id,head};
+            if(repairs.saved(id,head))return;
+          }
         }
-        if(active()){retries=0;await refresh();}
+        if(active()){retries=0;if(ports.home()&&(renew||!current))await refresh();}
       }catch{retry();}
       finally{capturing=false;}
     };
     timer=setTimeout(()=>{
       timer=undefined;
       if(!active())return;
-      if(typeof window.requestIdleCallback==='function')idle=window.requestIdleCallback(()=>void run(),{timeout:1500});
+      if(typeof window.requestIdleCallback==='function')idle=window.requestIdleCallback(()=>void run(),{timeout:ports.home()?200:1200});
       else void run();
     },delay);
   }
@@ -147,5 +150,5 @@ async function storeBlankThumbnail(documentId:string,revisionId:string,backgroun
     await persistence.storeThumbnail(documentId,revisionId,new Blob([png],{type:'image/png'}));
   }catch(error){console.warn('Initial thumbnail deferred:',error);}
 }
-  return {list,refresh,acknowledge,commitEdits,checkpoint,schedule,storeBlankThumbnail,reset};
+  return {list,refresh,acknowledge,commitEdits,checkpoint:repairs.checkpoint,repairPreview:repairs.request,schedule,storeBlankThumbnail,reset};
 }

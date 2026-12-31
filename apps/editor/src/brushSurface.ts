@@ -1,3 +1,5 @@
+import {captureExportLayers} from './export/basicExport';
+import {captureWorkImage} from './workThumbnail';
 import {SnapGlow} from './transform/snapGlow';
 import {resolvedThumbnail} from './layers/resolvedThumbnail';
 import {resolvedChanges} from './persistence/resolvedChanges';
@@ -2555,46 +2557,15 @@ export class BrushSurface{
     if(this.busy||this.controller.document.head!==revisionId)throw new Error('Projection checkpoint capture is stale');
     return Object.freeze({version:2 as const,ownsPixels:true,replace:operations===undefined&&!changed,...(base?{baseRevisionId:base}:{}),revisionId,width:root.width,height:root.height,tileSize:TILE,surfaceIds:Object.freeze(this.controller.layers.map(layer=>layer.surface.descriptor.surfaceId)),tiles:Object.freeze(tiles.map(tile=>Object.freeze(tile)))});
   }
-  /** Build a small artwork preview from occupied GPU tiles, without allocating full-size layer bitmaps. */
+  /** Use only settled artwork. Never tag a picture of a later edit with an earlier head. */
   async captureWorkThumbnail():Promise<Blob>{
-    if(!this.renderer||this.busy||this.disposed)throw new Error('描画処理が完了していません。');
-    await this.renderer.drain(false);
-    if(this.busy||this.disposed)throw new Error('描画状態が変更されました。');
-    const root=this.controller.document.root,scale=Math.min(1,320/root.width,240/root.height);
-    const width=Math.max(1,Math.round(root.width*scale)),height=Math.max(1,Math.round(root.height*scale));
-    const output=new OffscreenCanvas(width,height),context=output.getContext('2d');
-    if(!context)throw new Error('Thumbnail 2D canvas unavailable');
-    const backend=(this.renderer as unknown as {backend?:any}).backend;
-    if(!backend?.tiles?.values)throw new Error('GPU tile snapshot unavailable');
-    const occupied=[...backend.tiles.values()] as {key:string;surfaceKey:string;x:number;y:number}[];
-    const resolved=resolvedTileSource(this.controller.document,this.controller.layers);
-    const tileCanvas=new OffscreenCanvas(TILE,TILE),tileContext=tileCanvas.getContext('2d');
-    if(!tileContext)throw new Error('Thumbnail tile canvas unavailable');
-    for(const layer of this.controller.layers){
-      if(!root.isLayerVisible(layer.id)||layer.opacity<=0)continue;
-      const key=layer.surface.descriptor.surfaceId;
-      const tiles=occupied.filter(tile=>tile.surfaceKey===key);
-      if(!layer.baseColor&&!tiles.length)continue;
-      const layerCanvas=new OffscreenCanvas(width,height),layerContext=layerCanvas.getContext('2d');
-      if(!layerContext)throw new Error('Thumbnail layer canvas unavailable');
-      if(layer.baseColor==='white'){layerContext.fillStyle='#fff';layerContext.fillRect(0,0,width,height);}
-      const revision=this.controller.document.head,valid=()=>!this.busy&&!this.disposed&&this.controller.document.head===revision;
-      for(let offset=0;offset<tiles.length;offset+=16){
-        if(!valid())throw Error('Thumbnail became stale');
-        const batch=tiles.slice(offset,offset+16),requests=batch.map(tile=>({surfaceId:key,key:tile.key}));
-        const known=requests.map(resolved),pending=requests.filter((_,i)=>!known[i]);
-        const read=pending.length?await readGpuTiles(backend,pending,valid,true):[];
-        let next=0;
-        for(let index=0;index<batch.length;index++){const tile=batch[index]!,pixels=known[index]??read[next++]!.pixels;
-          const imageData=new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer,pixels.byteOffset,pixels.byteLength),TILE,TILE);tileContext.putImageData(imageData,0,0);
-          layerContext.drawImage(tileCanvas,tile.x*scale,tile.y*scale,TILE*scale,TILE*scale);
-        }
-        if(offset+16<tiles.length)await new Promise<void>(resolve=>setTimeout(resolve,0));
-      }
-      context.globalAlpha=layer.opacity;context.drawImage(layerCanvas,0,0);
-    }
-    if(this.busy||this.disposed)throw new Error('Thumbnail became stale');
-    return output.convertToBlob({type:'image/png'});
+    const renderer=this.renderer,doc=this.controller.document,revision=doc.head,root=doc.root;
+    const valid=()=>!this.busy&&!this.gpuPaint&&!this.disposed&&this.renderer===renderer&&
+      this.controller.document===doc&&doc.head===revision;
+    if(!renderer||!valid())throw Error('描画処理が完了していません。');
+    await renderer.drain(false);
+    if(!valid())throw Error('描画状態が変更されました。');
+    return captureWorkImage(renderer,captureExportLayers(root),root.width,root.height,valid);
   }
   /** Small selection clipboard copy without a full-size GPU readback. */
   async captureDocumentLayerRegion(id:LayerId,area:TileCaptureArea,allowEditPreview=false):Promise<Uint8ClampedArray|null>{

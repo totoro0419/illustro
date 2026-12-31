@@ -1,5 +1,9 @@
+import {previewLayer} from './previewLayers';
 import {pictureCopy} from './pictureRecovery';
-import {getWork,namedSnapshot,type WorkEntry} from './workLibrary';
+import previewUrl from './preview.worker.ts?worker&url';
+import {previewChannel} from './previewChannel';
+import type {PreviewSize} from './previewImages';
+import {getWork,getWorkThumbnail,namedSnapshot,type WorkEntry} from './workLibrary';
 import {CoreDocument,type CoreRecoveryPacketV1,type LayerId,type PersistenceHandoff,type RevisionId} from '@illustro/core';
 import workerUrl from './persistence.worker.ts?worker&url';
 import {openDecodedPortableDocument,type PortableOpenResult,type PreservedPortableData} from './portable';
@@ -26,7 +30,7 @@ export type PersistenceState=Readonly<{
   lastProtectionTime:number|null;lastExplicitSaveTime:number|null;saveDurationMs:number|null;snapshotCaptureMs:number|null;reloadDurationMs:number|null;recoveryDurationMs:number|null;
   lastGood:boolean;previousGood:boolean;offline:boolean;
 }>;
-type PreviewLayer=Readonly<{surfaceId:string;visible:boolean;opacity:number}>;
+type PreviewLayer=NonNullable<WorkEntry["previewLayers"]>[number];
 type Pending=Readonly<{selectedLayerId:LayerId;name:string;packet:CoreRecoveryPacketV1;document:CoreDocument;supportedAlgorithms:readonly string[];previewLayers:readonly PreviewLayer[]}>;
 type SaveAttachments=()=>((root:CoreDocument['root'])=>Promise<readonly PortableSectionInput[]>);
 type OrderedEditorState=()=>Readonly<{selectedLayerId:LayerId;selection:SelectionRect|null}>;
@@ -244,8 +248,12 @@ export class PersistenceCoordinator{
       generationId:crypto.randomUUID(),createdAt:Date.now(),rescue:true},transfer);
     downloadBlob(bytes,'Illustro-recovery.illustro');
   }
-  async readThumbnail(documentId:string,revisionId:string):Promise<Blob|null>{const result=await this.request('library-thumbnail-read',{documentId,revisionId});return result.image??null;}
-  async repairThumbnail(documentId:string):Promise<{state:'pending'|'complete'|'current'|'unavailable'}>{return this.request('library-preview-step',{documentId});}
+  private readonly previews=previewChannel(()=>new Worker(previewUrl,{type:'module'}));
+  readThumbnail(documentId:string,revisionId:string,size?:PreviewSize){return getWorkThumbnail(documentId,revisionId,size);}
+  repairThumbnail(documentId:string,revisionId:string,force=false,manual=false){
+    return this.previews.send<{state:'pending'|'complete'|'current'|'unavailable'}>(
+      'library-preview-step',{documentId,revisionId,force,manual});
+  }
   async renameWork(documentId:string,name:string){await this.request('library-rename',{documentId,name});}
   async deleteWork(documentId:string){await this.request('library-delete',{documentId});}
   async restoreWork(documentId:string){await this.request('library-restore',{documentId});}
@@ -261,7 +269,10 @@ export class PersistenceCoordinator{
     this.selection=selection;
     if(this.controller)await this.request('library-editor-selection',{selection});
   }
-  async storeThumbnail(documentId:string,revisionId:string,thumbnail:Blob){await this.request('library-thumbnail',{documentId,revisionId,thumbnail});}
+  async storeThumbnail(documentId:string,revisionId:string,thumbnail:Blob,imported=false){
+    const result=await this.previews.send<{stored:boolean}>('library-thumbnail',{documentId,revisionId,thumbnail,imported});
+    return result.stored;
+  }
   async barrier(){await this.flushPrepared();await this.request('flush',{});if(this.stateValue.storageError)throw new Error(this.stateValue.storageError);}
   private storageFailures=0;
   private retryTimer:number|null=null;
@@ -444,7 +455,7 @@ export class PersistenceCoordinator{
     try{const estimate=storage?.estimate?await storage.estimate():null;usage=estimate?.usage??null;quota=estimate?.quota??null;}catch{}
     this.patch({storagePersisted:persisted,storageUsage:usage,storageQuota:quota});return {persisted,usage,quota};
   }
-  destroy(){this.destroyed=true;this.cancelRetry();this.cancelIdle();this.failWorker(new Error('作品の保護処理が終了しました。'));this.worker.terminate();removeEventListener('online',this.onlineState);removeEventListener('offline',this.onlineState);removeEventListener('beforeunload',this.beforeUnload);document.removeEventListener('visibilitychange',this.visibility,{capture:true});removeEventListener('pagehide',this.pagehide,{capture:true});}
+  destroy(){this.destroyed=true;this.previews.stop();this.cancelRetry();this.cancelIdle();this.failWorker(new Error('作品の保護処理が終了しました。'));this.worker.terminate();removeEventListener('online',this.onlineState);removeEventListener('offline',this.onlineState);removeEventListener('beforeunload',this.beforeUnload);document.removeEventListener('visibilitychange',this.visibility,{capture:true});removeEventListener('pagehide',this.pagehide,{capture:true});}
   private schedule(){if(this.idleHandle!==null||this.activeDrain||this.retryTimer!==null)return;const idle=(window as unknown as {requestIdleCallback?:(fn:()=>void,o?:{timeout:number})=>number}).requestIdleCallback;if(idle)this.idleHandle=idle(()=>{this.idleHandle=null;void this.drain();},{timeout:120});else this.idleHandle=window.setTimeout(()=>{this.idleHandle=null;void this.drain();},60);}
   private cancelIdle(){if(this.idleHandle===null)return;const cancel=(window as unknown as {cancelIdleCallback?:(id:number)=>void}).cancelIdleCallback;if(cancel)cancel(this.idleHandle);else clearTimeout(this.idleHandle);this.idleHandle=null;}
   private async drain(){
@@ -544,7 +555,7 @@ export class PersistenceCoordinator{
 
 function previewLayersFor(document:CoreDocument,revisionId:RevisionId):readonly PreviewLayer[]{
   const root=document.revision(revisionId).root;
-  return root.rootLayerIds.map(id=>{const layer=root.getLayer(id);return {surfaceId:layer.surface.descriptor.surfaceId,visible:root.isLayerVisible(id),opacity:layer.opacity,...(layer.baseColor?{baseColor:layer.baseColor}:{})};});
+  return root.rootLayerIds.map(id=>previewLayer(root.getLayer(id),root.groupsForLayer(id)));
 }
 function runtimeSupportedAlgorithms(packet:CoreRecoveryPacketV1){
   const supported=new Set<string>();for(const operation of packet.revision.command.operations)for(const ref of operation.algorithmVersionRefs)supported.add(ref);return Object.freeze([...supported]);

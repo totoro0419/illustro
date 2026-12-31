@@ -7,7 +7,7 @@ afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();});
 function setup(){
   const doc=new CoreDocument({width:16,height:16});
   const captureWorkThumbnail=vi.fn(async()=>new Blob());
-  const storeThumbnail=vi.fn(async()=>{});
+  const storeThumbnail=vi.fn(async()=>true);
   const listWorks=vi.fn(async()=>({works:[] as WorkEntry[],lastWorkId:null as string|null}));
   const publish=vi.fn();
   const drawing={busy:false,captureWorkThumbnail};

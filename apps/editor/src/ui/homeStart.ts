@@ -1,4 +1,3 @@
-import {revealThumb} from './homeMotion';
 import type {WorkEntry} from '../persistence/workLibrary';
 import {icon} from './icons';
 
@@ -105,7 +104,7 @@ export function newestOthers(works:readonly WorkEntry[],exclude:string|null){
 export function recentStrip(
   section:HTMLElement,
   open:(id:string,button:HTMLButtonElement)=>void,
-  preview:(work:WorkEntry)=>string|undefined
+  preview:(work:WorkEntry,cover:HTMLElement)=>void
 ){
   const list=section.querySelector('#ihRecentList')!;
   const entries=new Map<string,{button:HTMLButtonElement;title:HTMLElement;cover:HTMLElement}>();
@@ -126,10 +125,7 @@ export function recentStrip(
       const {button,title,cover}=row;
       if(title.textContent!==work.name)title.textContent=work.name;
       if(list.children[i]!==button)list.insertBefore(button,list.children[i]??null);
-      const url=preview(work);
-      if(url&&cover.querySelector('img')?.src!==url){
-        const image=new Image();image.alt='';revealThumb(image);image.src=url;cover.replaceChildren(image);
-      }else if(!url)cover.replaceChildren();
+      preview(work,cover);
     });
   };
 }

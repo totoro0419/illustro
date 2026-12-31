@@ -1227,6 +1227,7 @@ renderLayers();
 function queueLatestCommit(){
   const handoff=controller.lastPersistenceHandoff;if(!handoff||handoff.resultRevisionId===lastQueuedRevision)return;lastQueuedRevision=handoff.resultRevisionId;
   inputFreezeTrace?.mark('save-prepare:start');persistence.noteCommit(controller.document,handoff);inputFreezeTrace?.mark('save-prepare:end');if(controller.document.head!==handoff.resultRevisionId)persistence.noteNavigation(controller.document);const revision=controller.document.revision(handoff.resultRevisionId),operations=revision.command?.operations??[];projections.note(operations);
+  if(!qaMode)gallery.schedule(true,480);
   timeline?.record(controller.document,revision.id);
   if(operations.some(operation=>operation.kind==='brush.stroke'))activeMacroService?.recordArtwork(()=>{
     const brushes=operations.filter(operation=>operation.kind==='brush.stroke');
@@ -2304,8 +2305,8 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   if(!qaMode&&opened.previewImage){
     const id=controller.document.root.documentId,revision=controller.document.head,image=opened.previewImage.slice();
     window.setTimeout(()=>{void (async()=>{
-      const blob=new Blob([image.buffer as ArrayBuffer],{type:'image/png'}),bitmap=await createImageBitmap(blob);
-      try{if(bitmap.width>0&&bitmap.height>0&&bitmap.width<=320&&bitmap.height<=240)await persistence.storeThumbnail(id,revision,blob);}finally{bitmap.close();}
+      const blob=new Blob([image.buffer as ArrayBuffer],{type:'image/png'});
+      await persistence.storeThumbnail(id,revision,blob,true);
     })().catch(error=>console.warn('Imported optional preview ignored:',error));},0);
   }
   // Native-file reference contents are optional. Preserve first editable paint
@@ -2624,6 +2625,7 @@ async function applyHistoryBatch(directions:readonly HistoryDirection[],includeP
       refreshRasterControls();
     }else renderLayers();
     projections.note(operations);
+    if(!qaMode)gallery.schedule(true,480);
     const last=changes.at(-1)!;liveText(byId('status'),last.direction==='undo'?'前の状態に戻しました。':'取り消した操作をやり直しました。');
 
 }
@@ -3708,8 +3710,10 @@ function showStorageError(error:unknown){
 const gallery=workGallery(persistence,{
   home:()=>!qaMode&&app.inert,
   source:()=>!qaMode&&documentReady&&surface?{drawing:surface,doc:controller.document}:null,
-  deferPreview:()=>documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog').open||projections.busy,
-  deferRepair:()=>document.hidden||!!surface?.busy||historyPending||geometryBusy||workSwitchBusy||!!document.querySelector('dialog[open]'),
+  status:(id,state)=>homeUi?.previewStatus(id,state),
+  manualFailure:()=>homeUi?.notify('プレビューを作れませんでした。作品を開いてから一覧に戻ると、絵から作り直せます。'),
+  deferPreview:()=>document.hidden||historyPending||geometryBusy||!!surface?.interacting||!!surface?.hasPendingStrokes||persistence.state.protectionPending||documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog').open||projections.busy,
+  deferRepair:()=>document.hidden||documentActivationPending||workSwitchBusy,
   publish:result=>homeUi?.setWorks(result.works,result.lastWorkId),
   failed:showStorageError,
 });
@@ -3842,14 +3846,14 @@ if(!qaMode){
   homeUi=installHomeShell(app,{
     createDocument,
     onBlankDraftChange:(w,h,title,background,dpi,author,description)=>beginBlankWarmup(w,h,title,background,dpi,author,description),
-    onEditorVisible:()=>{surface?.refreshVisibleViewport();scheduleLayerDrawingThumbnail();},
+    onEditorVisible:()=>{surface?.refreshVisibleViewport();scheduleLayerDrawingThumbnail();gallery.schedule(true,850);},
     openFile:()=>byId<HTMLInputElement>('openFile').click(),
     resume:async(documentId,writerEpochId)=>{
       if(!(await prepareWorkSwitch()))return false;
       const candidate=recoveryCandidates.find(item=>item.documentId===documentId&&item.writerEpochId===writerEpochId);
       return candidate?recoverCandidate(candidate):false;
     },
-    prepareHome:async()=>{cancelLayerPreviews();gallery.schedule(true);void refreshWorks();
+    prepareHome:async()=>{cancelLayerPreviews();gallery.schedule(true,10);void refreshWorks();
       const priorSurface=surface;
       // Start durable protection after the Home screen has had a chance to paint.
       window.setTimeout(()=>{
@@ -3870,7 +3874,8 @@ if(!qaMode){
       }
       return (await persistence.loadWork(id)).opened.document;
     })).catch(error=>homeUi?.notify('書き出し画面を開けませんでした。'+String(error))),
-    readThumbnail:(id,revisionId)=>persistence.readThumbnail(id,revisionId),
+    readThumbnail:(id,revisionId,size)=>persistence.readThumbnail(id,revisionId,size),
+    repairPreview:gallery.repairPreview,
     previewRecovery:async(documentId,writerEpochId)=>{
       const candidate=recoveryCandidates.find(item=>item.documentId===documentId&&item.writerEpochId===writerEpochId);
       if(!candidate)throw new Error('作業の復元元が見つかりません。');

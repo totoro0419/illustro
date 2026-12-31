@@ -1,3 +1,4 @@
+import {PREVIEW_VERSION,previewImages,type PreviewSize,type PreviewImages} from './previewImages';
 import type {CorePersistenceSnapshotV1} from '@illustro/core';
 import type {SelectionRect} from '../strokeSelection';
 
@@ -8,8 +9,9 @@ export type WorkEntry=Readonly<{
   documentId:string;writerEpochId:string;revisionId:string;protectedThrough:string;
   name:string;width:number;height:number;createdAt:number;updatedAt:number;openedAt:number;
   selectedLayerId:string;selection?:SelectionRect|null;thumbnail:Blob|null;thumbnailRevision:string|null;
+  thumbnailToken?:string;thumbnailVersion?:number;
   /** Layer order and styles are small metadata for regenerating thumbnails without opening an editor. */
-  previewLayers?:readonly Readonly<{surfaceId:string;visible:boolean;opacity:number;baseColor?:'white'}>[];
+  previewLayers?:readonly Readonly<{surfaceId:string;visible:boolean;opacity:number;baseColor?:'white';simpleStack?:true}>[];
   previous:Readonly<{writerEpochId:string;revisionId:string;protectedThrough:string}>|null;
   preserved?:unknown;
   /** C05 personal catalog state. These fields do not belong to raster history. */
@@ -32,7 +34,7 @@ export async function listWorks(includeDeleted=false):Promise<WorkEntry[]>{const
     page.onsuccess=()=>{
       const rows:WorkEntry[]=page.result;
       for(const work of rows)if(!work.trashedAt||includeDeleted){
-        result.push({...work,thumbnail:null,thumbnailRevision:work.thumbnail instanceof Blob?work.thumbnailRevision:null});
+        result.push({...work,thumbnail:null,thumbnailRevision:work.thumbnail instanceof Blob&&work.thumbnail.size?work.thumbnailRevision:null});
       }
       if(rows.length===64)read(IDBKeyRange.lowerBound(rows[63]!.documentId,true));
     };
@@ -44,20 +46,51 @@ export async function getWork(id:string):Promise<WorkEntry|null>{const database=
   const tx=database.transaction('works','readonly'),request=tx.objectStore('works').get(id);
   tx.oncomplete=()=>resolve(request.result??null);tx.onabort=()=>reject(tx.error);
 });}
-export async function getWorkThumbnail(documentId:string,revisionId:string):Promise<Blob|null>{
-  const entry=await getWork(documentId);
-  return entry?.thumbnailRevision===revisionId?entry.thumbnail:null;
+// The v1 card remains available to old readers and portable exports. Larger
+// and smaller variants live outside the catalog, so autosave never copies them.
+const imageKey=(id:string,size:PreviewSize)=>'work-preview:'+size+':'+id;
+export async function getWorkThumbnail(documentId:string,revisionId:string,size:PreviewSize='card'):Promise<Blob|null>{
+  const database=await db();
+  return new Promise((resolve,reject)=>{
+    const tx=database.transaction(size==='card'?['works']:['works','settings'],'readonly');
+    const req=tx.objectStore('works').get(documentId);
+    const extra=size==='card'?undefined:tx.objectStore('settings').get(imageKey(documentId,size));
+    tx.oncomplete=()=>{
+      const row=req.result as WorkEntry|undefined,item=extra?.result;
+      if(!row||row.thumbnailRevision!==revisionId){resolve(null);return;}
+      resolve(item&&item.token===row.thumbnailToken&&item.image instanceof Blob&&item.image.size?item.image:row.thumbnail);
+    };
+    tx.onabort=()=>reject(tx.error);
+  });
 }
-export async function storeWorkThumbnail(documentId:string,revisionId:string,image:Blob):Promise<boolean>{
-  const database=await db();return new Promise((resolve,reject)=>{
-    const tx=database.transaction('works','readwrite'),works=tx.objectStore('works'),request=works.get(documentId);let stored=false;
+export async function storeWorkThumbnail(documentId:string,revisionId:string,image:Blob,
+  options:{ifToken?:string|null;imported?:boolean}={}):Promise<boolean>{
+  const images=await previewImages(image),database=await db(),token=crypto.randomUUID();
+  const save=(variants:PreviewImages)=>new Promise<boolean>((resolve,reject)=>{
+    const tx=database.transaction(['works','settings'],'readwrite'),works=tx.objectStore('works'),
+      settings=tx.objectStore('settings'),request=works.get(documentId);let stored=false;
     request.onsuccess=()=>{
       const work=request.result as WorkEntry|undefined;
-      if(!work||work.revisionId!==revisionId)return;
-      works.put({...work,thumbnail:image,thumbnailRevision:revisionId});stored=true;
+      // A slow repair must not replace a live capture, even at the same revision.
+      if(!work||work.trashedAt||work.revisionId!==revisionId||
+        (options.ifToken!==undefined&&(work.thumbnailToken??null)!==options.ifToken)||
+        (options.imported&&work.thumbnailRevision===revisionId&&work.thumbnail))return;
+      works.put({...work,thumbnail:variants.card,thumbnailRevision:revisionId,
+        thumbnailVersion:options.imported?0:PREVIEW_VERSION,thumbnailToken:token});
+      for(const size of ['tiny','large'] as const){
+        const key=imageKey(documentId,size);
+        if(variants[size])settings.put({token,image:variants[size]},key);
+        else settings.delete(key);
+      }
+      stored=true;
     };
     tx.oncomplete=()=>resolve(stored);tx.onabort=()=>reject(tx.error);
   });
+  try{return await save(images);}
+  catch(error){
+    if(!(error instanceof DOMException&&error.name==='QuotaExceededError'&&(images.large||images.tiny)))throw error;
+    return save({card:images.card});
+  }
 }
 export async function publishWork(entry:WorkEntry,expectedEpoch:string|null,expectedHead?:{revisionId:string;protectedThrough:string}){const database=await db();await new Promise<void>((resolve,reject)=>{
   const tx=database.transaction(['works','settings'],'readwrite'),works=tx.objectStore('works'),request=works.get(entry.documentId);let reason:Error|null=null;
@@ -65,7 +98,12 @@ export async function publishWork(entry:WorkEntry,expectedEpoch:string|null,expe
     if((current?.writerEpochId??null)!==expectedEpoch||
        expectedHead&&(current?.revisionId!==expectedHead.revisionId||current.protectedThrough!==expectedHead.protectedThrough||current.trashedAt)){reason=new Error('この作品は別の画面で更新されています。マイ作品から開き直すか、作品ファイルを保存してください。');tx.abort();return;}
     const merged:WorkEntry={
-      ...entry,catalogFolder:current?.catalogFolder??entry.catalogFolder??'',
+      ...entry,
+      // Thumbnail generation runs independently of the writer. Keep the image
+      // read in THIS transaction, never the one from a pre-save snapshot.
+      ...(current?{thumbnail:current.thumbnail,thumbnailRevision:current.thumbnailRevision,
+        thumbnailVersion:current.thumbnailVersion??0,thumbnailToken:current.thumbnailToken??''}:{}),
+      catalogFolder:current?.catalogFolder??entry.catalogFolder??'',
       catalogTags:current?.catalogTags??entry.catalogTags??[],
       favorite:current?.favorite??entry.favorite??false,
       trashedAt:current?.trashedAt??entry.trashedAt??null
@@ -122,7 +160,7 @@ export async function purgeWork(id:string){
   const database=await db();
   await new Promise<void>((resolve,reject)=>{
     const tx=database.transaction(['works','settings'],'readwrite'),settings=tx.objectStore('settings');
-    tx.objectStore('works').delete(id);settings.put(true,'deleted:'+id);
+    tx.objectStore('works').delete(id);settings.delete(imageKey(id,'tiny'));settings.delete(imageKey(id,'large'));settings.put(true,'deleted:'+id);
     tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error??Error('作品を完全に削除できませんでした。'));
   });
   if(await getWork(id))throw Error('作品を完全に削除できませんでした。');

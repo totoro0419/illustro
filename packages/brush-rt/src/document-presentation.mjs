@@ -84,6 +84,9 @@ export class DocumentPresentation {
     group.element.style.background='transparent';group.flat=null;
    }
    group.context.transferFromImageBitmap(data.bitmap);
+   // A single-group update reuses its canvas. Gallery downsampling must see
+   // this change too. Atomic replacements already have a new group identity.
+   group.paintSerial=(group.paintSerial??0)+1;
    this.dirty.set(data.key,group);
   }
  }
