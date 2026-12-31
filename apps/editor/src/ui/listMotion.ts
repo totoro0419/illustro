@@ -61,14 +61,17 @@ export function listLayout(list:HTMLElement,added?:string){
     (el.dataset.groupDrop?'folder-'+el.dataset.groupDrop:el.classList.contains('presetStar')?
       'star-'+(el.previousElementSibling as HTMLElement|null)?.dataset.brushId:el);
   const before=new Map<string|HTMLElement,DOMRect>();
+  const wasGrid=list.classList.contains('asGrid');
   const old=visible(list);
   for(const {node,box} of old)before.set(key(node),box);
   for(const {node} of old){
+    for(const part of node.children)cancelMotion(part,'row-ink');
     cancelMotion(node,'row-position');cancelMotion(node,'layer-row');cancelMotion(node,'list-insert');
   }
   return ()=>{
     if(!motionAllowed()||!list.checkVisibility())return;
     const updated=visible(list);
+    const grid=list.classList.contains('asGrid'),changingColumns=wasGrid!==grid;
     const reorderable=list.classList.contains('favoriteList');
     cancelMotion(list,'no-results');
     if(!updated.length&&list.textContent)playMotion(list,'no-results',[{opacity:.32},{opacity:1}],
@@ -86,6 +89,31 @@ export function listLayout(list:HTMLElement,added?:string){
           if(x||y)playMotion(mark,'favorite-slot',[{translate:x+'px '+y+'px',opacity:.25},{translate:'none',opacity:1}],
             {duration:motion.shift,easing:motion.settle});
         }
+        continue;
+      }
+      if(changingColumns&&box.width&&box.height){
+        // Reserve a separate column before joining rows. On the way back,
+        // separate the rows before widening them. This also keeps the star
+        // and the preview from crossing another brush's name.
+        if(!prior){
+          playMotion(node,'list-insert',[{opacity:0},{opacity:1}],
+            {duration:motion.shift,delay:92,fill:'backwards',easing:motion.settle});
+          continue;
+        }
+        const dx=prior.x-box.x,dy=prior.y-box.y,w=prior.width/box.width,h=prior.height/box.height;
+        const move:Keyframe[]=[],ink:Keyframe[]=[];
+        // Keep the outlines of the buttons continuous. Counter the change
+        // in aspect ratio for the name, stroke preview and star inside them.
+        for(let i=0;i<=12;i++){
+          const a=Math.min(i/6,1),b=Math.max(i/6-1,0);
+          const first=1-a*a*(3-2*a),last=(1-b)**3;
+          const u=grid?first:last,v=grid?last:first;
+          const sx=1+(w-1)*u,sy=1+(h-1)*v,fit=Math.min(1,sx,sy);
+          move.push({transformOrigin:'0 0',translate:dx*u+'px '+dy*v+'px',scale:sx+' '+sy});
+          ink.push({scale:fit/sx+' '+fit/sy});
+        }
+        playMotion(node,'row-position',move,{duration:motion.travel});
+        for(const part of node.children)playMotion(part,'row-ink',ink,{duration:motion.travel});
         continue;
       }
       if(!prior){

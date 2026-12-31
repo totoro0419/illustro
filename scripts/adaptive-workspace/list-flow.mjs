@@ -32,11 +32,28 @@ try{
    const button=document.querySelector('#brushGalleryOpen'),row=document.querySelectorAll('.brush-catalog [data-brush-id]')[1];
    const start=row.getBoundingClientRect().left;
    button.click();
-   const a=row.getAnimations().find(a=>a.id==='illustro-row-position');
-   a.pause();a.currentTime=40;
-   const mid=row.getBoundingClientRect().left;
+   const list=row.parentElement;
+   const sample=time=>{
+     const frames=list.getAnimations({subtree:true}).filter(a=>a.id==='illustro-row-position');
+     for(const a of frames){a.pause();a.currentTime=time;}
+     const boxes=frames.map(a=>a.effect.target.getBoundingClientRect());
+     if(boxes.length<4)throw Error('missing brush movements');
+     for(const [i,a] of boxes.entries())for(const b of boxes.slice(i+1)){
+       if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>.6&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>.6)
+         throw Error('brushes overlap at '+time);
+     }
+     return row.getBoundingClientRect().left;
+   };
+   const mid=sample(40);
    button.click();
-   return {start,mid,reversed:row.getBoundingClientRect().left};
+   const reversed=sample(0);
+   for(const ms of [45,95,142,210])sample(ms);
+   button.click();
+   for(const ms of [20,55,96,115,149,210])sample(ms);
+   button.click();
+   for(const ms of [15,44,80,97,120,164,210])sample(ms);
+   for(const a of list.getAnimations({subtree:true}))if(a.id==='illustro-row-position')a.finish();
+   return {start,mid,reversed};
  });
  console.log('grid reversal',grid);assert(grid.mid>grid.start&&Math.abs(grid.mid-grid.reversed)<1);
  await wait();
