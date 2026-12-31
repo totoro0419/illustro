@@ -1,4 +1,5 @@
 import type {FoundationPreset} from '@illustro/brush-rt';
+import {bindPointDrag} from './ui/pointDrag';
 import {addCurvePoint,moveCurvePoint,removeCurvePoint} from './brushEditorModel';
 
 type Hooks={
@@ -28,7 +29,6 @@ const readable=(n:number,decimals=0)=>String(Number(n.toFixed(decimals)));
 export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:FoundationPreset)=>void}{
  let selectedPoint=1,pointCount=0,displayedCurve='';
  let importSequence=0;
- let dragging:number|null=null;
  const chart=el<SVGSVGElement>('brushCurveChart');
  const pointPicker=el<HTMLSelectElement>('brushCurvePoint');
  const xInput=el<HTMLInputElement>('brushCurveX');
@@ -181,32 +181,38 @@ export function installBrushAdvancedEditor(hooks:Hooks):{sync:(preset:Foundation
   const r=chart!.getBoundingClientRect();
   return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,1-(e.clientY-r.top)/r.height))};
  }
- chart?.addEventListener('pointerdown',event=>{
-  if(event.button!==0)return;
+ if(chart)bindPointDrag(chart,event=>{
   const p=hooks.getPreset();if(!p)return;
-  const coord=graphCoord(event);
-  const nearest=p.pressure.curve.map((point,i)=>({i,d:Math.hypot(point[0]-coord.x,point[1]-coord.y)})).sort((a,b)=>a.d-b.d)[0];
+  const previous=selectedPoint,before=p.pressure.curve,coord=graphCoord(event);
+  const nearest=before.map((point,i)=>({i,d:Math.hypot(point[0]-coord.x,point[1]-coord.y)})).sort((a,b)=>a.d-b.d)[0];
   if(nearest&&nearest.d<.12)selectedPoint=nearest.i;
-  else if(p.pressure.curve.length<12&&coord.x>.001&&coord.x<.999){
-   const at=p.pressure.curve.findIndex(point=>point[0]>coord.x);
-   if(apply(draft=>{draft.pressure.curve=addCurvePoint(draft.pressure.curve,coord.x,coord.y);})){selectedPoint=at;}
-   else return;
+  else if(before.length<12&&coord.x>.001&&coord.x<.999){
+   const at=before.findIndex(point=>point[0]>coord.x);
+   if(!apply(draft=>{draft.pressure.curve=addCurvePoint(before,coord.x,coord.y);}))return;
+   selectedPoint=at;
   }else return;
-  dragging=event.pointerId;
-  chart.setPointerCapture(event.pointerId);
+  const index=selectedPoint;
+  let live=hooks.getPreset()!.pressure.curve;
   sync(hooks.getPreset()!);
-  event.preventDefault();
- });
- chart?.addEventListener('pointermove',event=>{
-  if(dragging!==event.pointerId)return;
-  const p=hooks.getPreset();if(!p)return;
-  const coord=graphCoord(event);
-  const min=selectedPoint>0?p.pressure.curve[selectedPoint-1]![0]+.0002:0;
-  const max=selectedPoint<p.pressure.curve.length-1?p.pressure.curve[selectedPoint+1]![0]-.0002:1;
-  apply(draft=>{draft.pressure.curve=moveCurvePoint(draft.pressure.curve,selectedPoint,Math.max(min,Math.min(max,coord.x)),coord.y);});
- });
- for(const type of ['pointerup','pointercancel'])chart?.addEventListener(type,event=>{
-  if(dragging===(event as PointerEvent).pointerId)dragging=null;
+  // The editor replaces the curve on every edit. A different preset or
+  // a separate change to its curve must never receive this drag's rollback.
+  const owns=()=>hooks.getPreset()?.pressure.curve===live;
+  return {
+   move(e){
+    if(!owns())return;
+    const coord=graphCoord(e);
+    const min=index>0?live[index-1]![0]+.0002:0;
+    const max=index<live.length-1?live[index+1]![0]-.0002:1;
+    if(apply(draft=>{draft.pressure.curve=moveCurvePoint(live,index,Math.max(min,Math.min(max,coord.x)),coord.y);}))
+      live=hooks.getPreset()!.pressure.curve;
+   },
+   finish(cancelled){
+    if(!cancelled||!owns())return;
+    selectedPoint=previous;
+    if(live!==before)apply(draft=>{draft.pressure.curve=before;});
+    else sync(hooks.getPreset()!);
+   }
+  };
  });
  function sync(p:FoundationPreset){
   for(const field of numberFields){

@@ -1,6 +1,6 @@
 import {currentSwatch} from '../color/palettePreview';
 import {uiLocale} from './language';
-import {clamp,hex,hsvToRgb,type ForegroundColor,type RGB} from '../color/model';
+import {clamp,hex,hsvToRgb,type ForegroundColor,type RGB,type Triple} from '../color/model';
 import type {installColorPanel} from '../color/panel';
 import {bindChoices,quickButton,quickPicker} from './quickPicker';
 
@@ -25,7 +25,8 @@ export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor
   const marker=document.createElement('i');plane.append(marker);
   const colors=document.createElement('div');colors.className='quick-swatches';
   panel.append(bar,feedback,hue,plane,colors);
-  let editing=false,pointer:number|null=null;
+  let editing=false;
+  let drag:{id:number;before:Triple|null}|null=null;
   let frame=0,pending:PointerEvent|undefined;
   const discard=()=>{
     if(frame)cancelAnimationFrame(frame);
@@ -45,17 +46,37 @@ export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor
     if(!editing){hsv.begin();editing=true;}
     hsv.onPreview(h,s,v);reflect();
   };
-  hue.oninput=()=>{const {s,v}=hsv.getSv();preview(+hue.value,s,v);};
+  // Cancel only the interrupted adjustment. An earlier hue choice in this
+  // visit is still a preview; Escape can still revert the whole visit.
+  function begin(e:PointerEvent){
+    if(e.button!==0||!e.isPrimary||drag){e.preventDefault();return false;}
+    drag={id:e.pointerId,before:editing?{h:hsv.getHue(),...hsv.getSv()}:null};
+    return true;
+  }
+  function cancel(e:PointerEvent){
+    if(drag?.id!==e.pointerId)return;
+    const {before}=drag;drag=null;discard();
+    if(before)hsv.onPreview(before.h,before.s,before.v);
+    else if(editing){hsv.cancel();editing=false;}
+    reflect();
+  }
+  hue.onpointerdown=e=>{if(begin(e))hue.setPointerCapture(e.pointerId);};
+  hue.onpointerup=e=>{if(drag?.id===e.pointerId)drag=null;};
+  hue.onlostpointercapture=hue.onpointercancel=cancel;
+  hue.oninput=()=>{
+    if(!panel.matches(':popover-open'))return;
+    const {s,v}=hsv.getSv();preview(+hue.value,s,v);
+  };
   function sample(e:PointerEvent){
     const r=plane.getBoundingClientRect();
     preview(hsv.getHue(),clamp((e.clientX-r.left)/r.width),clamp((r.bottom-e.clientY)/r.height));
   }
   plane.onpointerdown=e=>{
-    if(e.button||!e.isPrimary||pointer!==null)return;
-    e.preventDefault();pointer=e.pointerId;plane.setPointerCapture(pointer);sample(e);
+    if(!begin(e))return;
+    e.preventDefault();plane.setPointerCapture(e.pointerId);sample(e);
   };
   plane.onpointermove=e=>{
-    if(e.pointerId!==pointer)return;
+    if(e.pointerId!==drag?.id)return;
     pending=e;
     if(!frame)frame=requestAnimationFrame(()=>{
       frame=0;
@@ -64,13 +85,10 @@ export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor
     });
   };
   plane.onpointerup=e=>{
-    if(e.pointerId!==pointer)return;
-    discard();pointer=null;sample(e);panel.hidePopover();
+    if(e.pointerId!==drag?.id)return;
+    discard();drag=null;sample(e);panel.hidePopover();
   };
-  plane.onlostpointercapture=plane.onpointercancel=e=>{
-    if(e.pointerId!==pointer)return;
-    discard();pointer=null;if(editing)hsv.cancel();editing=false;reflect();
-  };
+  plane.onlostpointercapture=plane.onpointercancel=cancel;
   panel.onkeydown=e=>{
     if(e.target!==plane&&e.target!==hue)return;
     if(e.key==='Enter'){e.preventDefault();panel.hidePopover();return;}
@@ -107,9 +125,9 @@ export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor
   },cancel=>{
     discard();
     if(editing){
-      if(cancel||pointer!==null)hsv.cancel();
+      if(cancel||drag)hsv.cancel();
       else{hsv.commit();onPick();}
     }
-    editing=false;pointer=null;
+    editing=false;drag=null;
   });
 }

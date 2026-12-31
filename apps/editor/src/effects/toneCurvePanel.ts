@@ -1,8 +1,9 @@
+import {bindPointDrag} from '../ui/pointDrag';
 import {button,labelledField,numberField,selectField} from '../artwork/tools';
 import {curveFromLegacy,curveTable,MAX_CURVE_POINTS} from './toneCurve';
 import type {EffectStep} from './rasterSettings';
 
-export function installToneCurvePanel(host:HTMLElement,step:EffectStep,change:(step:EffectStep)=>void,status:HTMLOutputElement){
+export function installToneCurvePanel(host:HTMLElement,step:EffectStep,change:(step:EffectStep,preview:boolean)=>void,status:HTMLOutputElement,confirmPreview?:()=>void){
   let points=[...(step.curve??curveFromLegacy(step.values)??[{x:0,y:0},{x:255,y:255}])],selected=0;
   let sample:number|null=null,pointer:{id:number;x:number;out:number}|null=null;
   const channel=selectField(host,'成分',[['0','RGB'],['1','赤'],['2','緑'],['3','青']]);
@@ -12,8 +13,8 @@ export function installToneCurvePanel(host:HTMLElement,step:EffectStep,change:(s
   graph.setAttribute('aria-label','トーンカーブのグラフ。タップで点を追加、点をドラッグして調整。');host.append(graph);
   const point=document.createElement('select');labelledField(host,'編集する点',point);
   const x=numberField(host,'入力',0,0,255),y=numberField(host,'出力',0,0,255);
-  function write(){
-    change({...step,values:[Number(channel.value),...step.values.slice(1)],curve:[...points]});
+  function write(preview=false){
+    change({...step,values:[Number(channel.value),...step.values.slice(1)],curve:[...points]},preview);
   }
   function paint(){
     const ctx=graph.getContext('2d');if(!ctx)return;
@@ -33,15 +34,15 @@ export function installToneCurvePanel(host:HTMLElement,step:EffectStep,change:(s
     x.disabled=remove.disabled=selected===0||selected===points.length-1;
     add.disabled=points.length>=MAX_CURVE_POINTS;paint();
   }
-  function update(px:number,py:number){
+  function update(px:number,py:number,preview=false){
     points[selected]={x:x.disabled?points[selected]!.x:Math.min(Number(x.max),Math.max(Number(x.min),px)),y:Math.max(0,Math.min(255,py))};
-    write();refresh();
+    write(preview);refresh();
   }
-  function insert(px:number,py:number){
+  function insert(px:number,py:number,preview=false){
     if(points.length>=MAX_CURVE_POINTS)return false;
     const i=points.findIndex(p=>p.x>=px);
     if(i<=0||points[i]!.x===px)return false;
-    points.splice(i,0,{x:px,y:py});selected=i;write();refresh();return true;
+    points.splice(i,0,{x:px,y:py});selected=i;write(preview);refresh();return true;
   }
   const add=button('点を追加',()=>{
     let left=points[selected]!,right=points[selected+1]??points[selected]!;
@@ -66,14 +67,29 @@ export function installToneCurvePanel(host:HTMLElement,step:EffectStep,change:(s
     return {x:Math.max(0,Math.min(255,Math.round((event.clientX-rect.left)*255/rect.width))),
       y:Math.max(0,Math.min(255,Math.round((rect.bottom-event.clientY)*255/rect.height)))};
   }
-  graph.onpointerdown=event=>{
-    if(event.button!==0)return;
+  const dragging=bindPointDrag(graph,event=>{
+    if(pointer)return;
+    const before=[...points],previous=selected;
     const p=coordinates(event),index=points.findIndex(k=>Math.hypot(k.x-p.x,k.y-p.y)<13);
     if(index>=0){selected=index;refresh();}
-    else if(!insert(p.x,p.y))return;
-    graph.setPointerCapture(event.pointerId);
-  };
-  graph.onpointermove=event=>{if(graph.hasPointerCapture(event.pointerId)){const p=coordinates(event);update(p.x,p.y);}};
+    else if(!insert(p.x,p.y,true))return;
+    const grabbed=selected;
+    return {
+      move(e){
+        if(selected!==grabbed||!graph.isConnected)return;
+        const p=coordinates(e);update(p.x,p.y,true);
+      },
+      finish(cancelled){
+        if(selected!==grabbed||!graph.isConnected)return;
+        const edited=points.length!==before.length||points[grabbed]!==before[grabbed];
+        if(cancelled){
+          points=before;selected=previous;
+          if(edited)write(true);
+          refresh();
+        }else if(edited)confirmPreview?.();
+      }
+    };
+  });
   refresh();
   return {
     inspect(value:Uint8ClampedArray){
@@ -82,6 +98,7 @@ export function installToneCurvePanel(host:HTMLElement,step:EffectStep,change:(s
       sample=c?value[c-1]!:Math.round(.2126*value[0]!+.7152*value[1]!+.0722*value[2]!);paint();
     },
     drag(event:PointerEvent,deltaY:number|null){
+      if(dragging()||!event.isPrimary)return;
       if(deltaY===null){
         if(sample===null)return;
         const existing=points.findIndex(p=>p.x===sample);

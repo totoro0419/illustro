@@ -131,7 +131,10 @@ export function installAdaptive(shell:ShellControl){
    if(grip.ariaExpanded!==String(v))grip.ariaExpanded=String(v);
  };
  const expand=(v:boolean)=>{heights.set(dock.dataset.panel??'',v);applyHeight(v);};
- let drag:{id:number;y:number;dy:number;initial:number;height:number;panel:string;lift:number|null;scroll?:{node:HTMLElement;top:number}}|null=null;
+ let drag:{id:number;x:number;y:number;dy:number;initial:number;height:number;panel:string;lift:number|null;scroll?:{node:HTMLElement;top:number}}|null=null;
+ // Only a stationary press toggles the sheet. A pull may return all the
+ // way to the start; the final height still depends on the release point.
+ const movedGrip=(e:PointerEvent,start:{x:number;y:number})=>Math.hypot(e.clientX-start.x,e.clientY-start.y)>=8;
  function moveSheet(){
    frame=0;
    if(!drag)return;
@@ -166,19 +169,20 @@ export function installAdaptive(shell:ShellControl){
    if(scroll&&panel===dock.dataset.panel&&!dock.classList.contains('tallSheet'))scroll.node.scrollTop=scroll.top;
  }
  grip.onpointerdown=e=>{
-   if(drag||e.button!==0)return;
+   if(drag||e.button!==0||!e.isPrimary)return;
    const current=dock.getBoundingClientRect().top;
    stopSettling();stopPanelMotion(dock);cancelMotion(grip,'release');
    const resting=dock.getBoundingClientRect();
    finger.begin(e.clientY,e.timeStamp);
    grip.setPointerCapture(e.pointerId);
-   drag={id:e.pointerId,y:e.clientY,dy:0,initial:current-resting.top,height:resting.height,
+   drag={id:e.pointerId,x:e.clientX,y:e.clientY,dy:0,initial:current-resting.top,height:resting.height,
      panel:dock.dataset.panel??'',lift:dock.classList.contains('tallSheet')?0:null};
    if(Math.abs(drag.initial)>.5)moveSheet();
    dragged=false;
  };
  grip.onpointermove=e=>{
    if(drag?.id!==e.pointerId)return;
+   dragged ||= movedGrip(e,drag);
    drag.dy=e.clientY-drag.y;finger.update(e.clientY,e.timeStamp);
    if(!frame)frame=requestAnimationFrame(moveSheet);
  };
@@ -188,9 +192,9 @@ export function installAdaptive(shell:ShellControl){
    const dy=e.clientY-drag.y,speed=finger.read(e.timeStamp);
    const top=dock.getBoundingClientRect().top;
    const offset=Math.max(0,Math.min(drag.height,drag.initial+dy));
+   dragged ||= movedGrip(e,drag);
    if(dy< -18)expand(true);
    cancelSheet();
-   dragged=Math.abs(dy)>18;
    if(dy>36&&offset>0)shell.close(false,offset,Math.max(0,speed));
    else if(dragged)settleSheet(top,speed);
  };

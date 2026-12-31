@@ -1,3 +1,4 @@
+import {bindPointDrag} from '../ui/pointDrag';
 import {editSession} from '../ui/editSession';
 
 import {installWorkspaceDetails} from '../ui/workspaceDetails';
@@ -175,31 +176,45 @@ export function installGradientMapPanel(host:HTMLElement,api:{
   let frame=0,loading:AbortController|undefined;
   const initial=button('この設定で追加',()=>{session.mark();return session.finish();},status);
   initial.hidden=true;settings.detail.append(initial);
-  const changed=()=>{initial.hidden=true;session.mark();if(!frame)frame=requestAnimationFrame(()=>{frame=0;refresh();});};
+  const preview=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;refresh();});};
+  const mark=()=>{initial.hidden=true;session.mark();};
+  const changed=()=>{mark();preview();};
   const positionAt=(event:PointerEvent)=>{
     const rect=track.getBoundingClientRect();
     return Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width));
   };
-  let drag:number|null=null;
-  track.onpointerdown=e=>{
-    if(e.button!==0||!draft||drag!==null)return;
+  bindPointDrag(track,e=>{
+    if(!draft)return;
+    const owner=draft,live=stops,previous=selectedStop;
     const index=(e.target as HTMLElement).closest<HTMLElement>('[data-stop]')?.dataset.stop;
     if(index===undefined){
       if(stops.length>=64)return;
       const at=positionAt(e),ctx=mapping.getContext('2d')!;
       const rgb=ctx.getImageData(Math.round(at*255),20,1,1).data;
       const color='#'+Array.from(rgb.slice(0,3),v=>v.toString(16).padStart(2,'0')).join('');
-      selectedStop=stops.length;stops.push({at,color,opacity:1,midpoint:.5});startStops.push(stops.at(-1)!);changed();
+      selectedStop=stops.length;stops.push({at,color,opacity:1,midpoint:.5});startStops.push(stops.at(-1)!);preview();
     }else selectedStop=Number(index);
-    drag=e.pointerId;track.setPointerCapture(drag);renderStops();e.preventDefault();
-  };
-  track.onpointermove=e=>{
-    if(drag!==e.pointerId)return;
-    const at=positionAt(e);
-    stops[selectedStop]={...stops[selectedStop]!,at};
-    track.querySelector<HTMLElement>('[aria-pressed=true]')!.style.left=at*100+'%';changed();
-  };
-  track.onlostpointercapture=()=>{drag=null;renderStops();};
+    const grabbed=selectedStop,original=stops[grabbed]!;
+    const owns=()=>draft===owner&&live===stops&&grabbed===selectedStop;
+    renderStops();
+    return {
+      move(event){
+        if(!owns())return;
+        const at=positionAt(event);
+        stops[grabbed]={...original,at};
+        track.querySelector<HTMLElement>('[aria-pressed=true]')!.style.left=at*100+'%';preview();
+      },
+      finish(cancelled){
+        if(!owns())return;
+        if(cancelled){
+          if(index===undefined){stops.splice(grabbed,1);startStops.splice(grabbed,1);}
+          else stops[grabbed]=original;
+          selectedStop=previous;preview();
+        }else if(index===undefined||stops[grabbed]!.at!==original.at)mark();
+        renderStops();
+      }
+    };
+  });
   const presets=document.createElement('div');presets.className='map-presets';
   const ramps={
     白黒:'000000 ffffff',反転:'ffffff 000000',セピア:'211713 926445 ffefd2',青灰:'111b2b 627e93 dce7f1',
@@ -233,7 +248,7 @@ export function installGradientMapPanel(host:HTMLElement,api:{
       const pin=document.createElement('button');pin.type='button';pin.dataset.stop=String(i);
       pin.ariaPressed=String(i===selectedStop);pin.ariaLabel='明るさ '+Math.round(s.at*100)+'% '+s.color;
       pin.style.left=s.at*100+'%';pin.style.background=s.color;
-      pin.onclick=()=>{selectedStop=i;renderStops();};
+      pin.onclick=event=>{if(!event.detail){selectedStop=i;renderStops();}};
       return pin;
     }));
     const markers=document.createElement('div');markers.className='gradient-map-stops';

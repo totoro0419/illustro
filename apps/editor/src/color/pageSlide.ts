@@ -64,7 +64,7 @@ export function pageSlide(stage:HTMLElement,pages:Pages){
   return true;
  };
  const speed=releaseSpeed();
- let g:{id:number;x:number;y:number;width:number;base:number;offset:number;active:boolean}|undefined;
+ let g:{id:number;owner:Element;x:number;y:number;lastX:number;width:number;base:number;offset:number;active:boolean}|undefined;
  function bind(area:HTMLElement,nested=false){
   let suppressUntil=0;
   area.addEventListener('pointerdown',e=>{
@@ -72,14 +72,21 @@ export function pageSlide(stage:HTMLElement,pages:Pages){
    if(g||!e.isPrimary||e.button!==0||!(e.target instanceof Element))return;
    if(e.target.closest('input,select,textarea,.workspace-choice,.workspace-options,.color-swatch,.color-orbit-picker,.color-history-strip,dialog,[data-key],button:not([role=tab]),summary'))return;
    if(!nested&&e.target.closest('.color-models,.color-value-channels'))return;
-   g={id:e.pointerId,x:e.clientX,y:e.clientY,width:0,base:0,offset:0,active:false};
+   // A fast first move can already be outside the tab strip. Capture now,
+   // on the pressed tab itself so an ordinary click keeps its real target.
+   const owner=e.target.closest('[role=tab]')??e.target;
+   g={id:e.pointerId,owner,x:e.clientX,y:e.clientY,lastX:e.clientX,width:0,base:0,offset:0,active:false};
+   try{owner.setPointerCapture(e.pointerId);}catch{/* pointer already cancelled */}
    speed.begin(e.clientX,e.timeStamp);
   });
   const move=(e:PointerEvent)=>{
    if(!g||e.pointerId!==g.id)return;
    const dx=e.clientX-g.x,dy=e.clientY-g.y;
    if(!g.active){
-    if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){g=undefined;return;}
+    if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){
+     if(g.owner.hasPointerCapture(e.pointerId))g.owner.releasePointerCapture(e.pointerId);
+     suppressUntil=performance.now()+320;g=undefined;return;
+    }
     if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)*1.25)return;
     g.width=stage.clientWidth;
     if(!g.width){g=undefined;return;}
@@ -89,9 +96,8 @@ export function pageSlide(stage:HTMLElement,pages:Pages){
     }
     cancelMotion(pages.current(),'group');
     stage.classList.add('swiping');g.active=true;
-    try{area.setPointerCapture(e.pointerId);}catch{/* pointer already cancelled */}
    }
-   e.preventDefault();e.stopPropagation();speed.update(e.clientX,e.timeStamp);
+   e.preventDefault();e.stopPropagation();g.lastX=e.clientX;speed.update(e.clientX,e.timeStamp);
    const raw=dx+g.base,step=raw<0?1:-1;
    neighbour(step);
    g.offset=Math.max(-g.width,Math.min(g.width,pages.allowed(step)?raw:raw*.18));
@@ -100,18 +106,20 @@ export function pageSlide(stage:HTMLElement,pages:Pages){
   };
   const finish=(e:PointerEvent,cancel=false)=>{
    if(!g||g.id!==e.pointerId)return;
+   if(!cancel&&e.clientX!==g.lastX)move(e);
+   if(!g)return;
    const last=g;g=undefined;
    if(!last.active)return;
    e.preventDefault();e.stopPropagation();suppressUntil=performance.now()+320;
    const distance=Math.abs(last.offset),velocity=speed.read(e.timeStamp);
    const commit=!cancel&&pages.allowed(side)&&(distance>Math.min(72,last.width*.22)||(-side*velocity>.45&&distance>28));
+   if(last.owner.hasPointerCapture(e.pointerId))last.owner.releasePointerCapture(e.pointerId);
    settle(last.offset,last.width,commit,cancel?0:velocity);
-   if(area.hasPointerCapture(e.pointerId))area.releasePointerCapture(e.pointerId);
   };
   area.addEventListener('pointermove',move);
   area.addEventListener('pointerup',e=>finish(e));
   area.addEventListener('pointercancel',e=>finish(e,true));
-  area.addEventListener('lostpointercapture',e=>{if(e.target===area)finish(e,true);});
+  area.addEventListener('lostpointercapture',e=>{if(e.target===g?.owner)finish(e,true);});
   const abandon=(e:PointerEvent)=>{if(g?.id===e.pointerId&&!g.active)g=undefined;};
   document.addEventListener('pointerup',abandon);
   document.addEventListener('pointercancel',abandon);

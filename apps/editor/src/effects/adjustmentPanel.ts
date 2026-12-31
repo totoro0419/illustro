@@ -79,6 +79,7 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     panel.open=true;fields.scrollIntoView({block:'nearest'});strength.focus({preventScroll:true});
   });
   function discard(){opening=false;status.textContent='';session?.display(null);draft.cancel();session=null;fields.hidden=true;invalidate();}
+  function confirmPreview(){draft.mark();initial.hidden=true;}
   function invalidate(changed=true){
     version++;comparison.hidden=true;
     if(!session){
@@ -86,7 +87,7 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
       cancelAnimationFrame(frame);frame=0;queued=false;built=undefined;markChoice();
       return;
     }
-    if(changed)draft.mark();initial.hidden=draft.dirty();
+    if(changed)confirmPreview();
     schedule();
   }
   function schedule(){
@@ -100,7 +101,7 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   function render(){
     markChoice();parameters.replaceChildren();
     if(step.kind==='curves'){
-      installToneCurvePanel(parameters,step,edited=>{step=edited;invalidate();},status);
+      installToneCurvePanel(parameters,step,(edited,preview)=>{step=edited;invalidate(!preview);},status,confirmPreview);
       return;
     }
     toneEffects[step.kind as LayerAdjustment['kind']].parameters.forEach((param,index)=>{

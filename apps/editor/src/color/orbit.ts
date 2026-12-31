@@ -214,7 +214,14 @@ export function installOrbitPicker(root:HTMLElement,options:{
   // Clockwise screen-space tracing increases the ellipse angle; the spectrum
   // rotates right when hue decreases. Supports multiple uninterrupted turns
   // and reversals, even while passing across the SV diamond.
-  const fade=Math.max(0,1-Math.abs(drag.angleTravel-drag.arcSwitchTravel)/(Math.PI/2));
+  // The correction peaks at the handoff. Bound its support on both
+  // sides so retracing the arc reaches exactly the starting hue, even
+  // when the switch took less than a quarter turn.
+  const direction=Math.sign(drag.arcSwitchTravel);
+  const fromSwitch=(drag.angleTravel-drag.arcSwitchTravel)*direction;
+  const fade=fromSwitch<0
+   ?Math.max(0,1+fromSwitch/Math.abs(drag.arcSwitchTravel))
+   :Math.max(0,1-fromSwitch/(Math.PI/2));
   previewHue(drag.startHue-drag.angleTravel*180/Math.PI+drag.arcOffset*fade);
  };
  root.addEventListener('pointermove',e=>{

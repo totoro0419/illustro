@@ -1,3 +1,4 @@
+import {ignoreLiftedClick} from '../ui/reorderGesture';
 import {measureRows} from '../ui/flowMotion';
 import {enterGroup} from '../ui/motion';
 import {pageSlide} from './pageSlide';
@@ -122,7 +123,25 @@ hexField=id<HTMLInputElement>('colorHex'),
   commit:()=>state.commit(),cancel:()=>{hueMemory=orbitStartHue;saturationMemory=orbitStartSaturation;state.cancel();},
  };
  const orbit=installOrbitPicker(orbitPicker,hsvPicker);
- let channelEditing=false,editingHex=false;
+ // At L=0 or L=1 RGB cannot encode HSL saturation. Only use the
+ // remembered value at those endpoints, never for an ordinary gray.
+ let hslSaturation=0;
+ let channelEdit:{field:HTMLInputElement;hue:number;sv:number;sl:number}|null=null;
+ let editingHex=false;
+ function beginChannel(field:HTMLInputElement){
+  if(channelEdit?.field===field)return;
+  if(channelEdit)endChannel(channelEdit.field,true);
+  channelEdit={field,hue:hueMemory,sv:saturationMemory,sl:hslSaturation};
+  state.begin();
+ }
+ function endChannel(field:HTMLInputElement,cancel=false){
+  if(channelEdit?.field!==field)return;
+  const start=channelEdit;channelEdit=null;
+  if(cancel){
+   hueMemory=start.hue;saturationMemory=start.sv;hslSaturation=start.sl;
+   state.cancel();
+  }else state.commit();
+ }
  const selectScreen=(next:'color'|'palette',focus=false,swiped=false)=>{
   const target=next==='color'?colorScreen:paletteScreen;
   const changed=target.hidden;
@@ -184,7 +203,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   id<HTMLElement>('colorBoxSummary').textContent=value;
   orbit.reflect(hueMemory,displayS,hsv.v);
   if(document.activeElement!==hexField)hexField.value=value;
-  if(!channelEditing)updateChannels();
+  updateChannels();
   // Preview can fire on every pointer move. Touch only chips whose selected
   // state actually changes; avoid walking 2×256 palette controls each move.
   const nextHex=value;
@@ -231,6 +250,7 @@ hexField=id<HTMLInputElement>('colorHex'),
  const models=[...document.querySelectorAll<HTMLButtonElement>('.color-models [role=tab]')];
  const channels=id<HTMLElement>('colorValueChannels');
  const selectModel=(next:typeof model,focus=false,swiped=false)=>{
+  if(channelEdit)endChannel(channelEdit.field,true);
   if(next!==model&&!swiped){
    if(formats.reverse(formatAt(1)===next?1:-1)){
     if(focus)models.find(tab=>tab.value===model)?.focus();
@@ -293,11 +313,21 @@ hexField=id<HTMLInputElement>('colorHex'),
  });
  formats.bind(modelTabs,true);formats.bind(channels,true);
  const channelDef=(format:typeof model=model)=>format==='RGB'?[['R','R',255],['G','G',255],['B','B',255]] as const:format==='HSL'?[['H','色相',360],['S','彩度',100],['L','明るさ',100]] as const:[['H','色相',360],['S','彩度',100],['V','明るさ',100]] as const;
- const values=(format:typeof model=model)=>{const c=state.current,hsv=rgbToHsv(c),hsl=rgbToHsl(c);return format==='RGB'?[c.r*255,c.g*255,c.b*255]:format==='HSL'?[hueMemory,hsl.s*100,hsl.l*100]:[hueMemory,(hsv.v<=1e-7?saturationMemory:hsv.s)*100,hsv.v*100];};
+ const values=(format:typeof model=model)=>{
+  const c=state.current;
+  if(format==='RGB')return [c.r*255,c.g*255,c.b*255];
+  if(format==='HSL'){
+   const {s,l}=rgbToHsl(c);
+   return [hueMemory,(l===0||l===1?hslSaturation:s)*100,l*100];
+  }
+  const {s,v}=rgbToHsv(c);
+  return [hueMemory,(v<=1e-7?saturationMemory:s)*100,v*100];
+ };
  function previewValue(index:number,value:number){
   if(!Number.isFinite(value))return false;const defs=channelDef();if(value<0||value>defs[index]![2])return false;
   const v=values();v[index]=value;if(model!=='RGB'&&index===0)hueMemory=value;
   if(model==='HSV'&&index===1)saturationMemory=value/100;
+  if(model==='HSL')hslSaturation=v[1]!/100;
   state.preview(model==='RGB'?rgb(v[0]!/255,v[1]!/255,v[2]!/255):model==='HSL'?hslToRgb(v[0]!,v[1]!/100,v[2]!/100):hsvToRgb(v[0]!,v[1]!/100,v[2]!/100));return true;
  }
  function renderChannels(container=channels,format=model){
@@ -313,19 +343,35 @@ hexField=id<HTMLInputElement>('colorHex'),
    // Draw the guide once. The actual saturation and value are unchanged.
    if(i===0&&format!=='RGB')slider.style.setProperty('--channel-ramp','linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)');
    if(container!==channels)return;
-   slider.onpointerdown=()=>state.begin();slider.oninput=()=>{state.begin();previewValue(i,Number(slider.value));};
-   slider.onchange=()=>state.commit();slider.onpointercancel=()=>state.cancel();
-   number.onfocus=()=>{channelEditing=true;state.begin();};
-   number.oninput=()=>{number.setCustomValidity('');if(number.value!==''&&number.validity.valid){if(!channelEditing){channelEditing=true;state.begin();}previewValue(i,Number(number.value));}};
-   const finish=()=>{if(!channelEditing)return;const n=Number(number.value);
-    if(number.value===''||!Number.isFinite(n)||!number.validity.valid||!previewValue(i,n)){
+   // A press on the current slider position can end without input or
+   // change. Start only when a value actually arrives.
+   slider.oninput=()=>{beginChannel(slider);previewValue(i,Number(slider.value));};
+   slider.onchange=slider.onpointerup=()=>endChannel(slider);
+   slider.onpointercancel=slider.onlostpointercapture=()=>endChannel(slider,true);
+   number.oninput=()=>{
+    number.setCustomValidity('');
+    if(number.value!==''&&number.validity.valid){
+     beginChannel(number);previewValue(i,Number(number.value));
+    }
+   };
+   const revert=()=>{
+    number.setCustomValidity('');endChannel(number,true);
+    number.value=String(Math.round(values()[i]!*10)/10);
+   };
+   number.addEventListener('studio-scrub-revert',revert);
+   const finish=()=>{
+    if(number.value===''||!Number.isFinite(number.valueAsNumber)||!number.validity.valid){
      if(document.activeElement===number){
       number.setCustomValidity('0〜'+max+'の数字を入力してください。');number.reportValidity();
-     }else{number.setCustomValidity('');channelEditing=false;state.cancel();}
+     }else revert();
      return;
-    }number.setCustomValidity('');channelEditing=false;state.commit();
+    }
+    endChannel(number);
    };
-   number.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();channelEditing=false;number.setCustomValidity('');state.cancel();updateChannels();number.blur();}else if(e.key==='Enter'){e.preventDefault();finish();if(!channelEditing)number.blur();}};
+   number.onkeydown=e=>{
+    if(e.key==='Escape'){e.preventDefault();revert();number.blur();}
+    else if(e.key==='Enter'){e.preventDefault();finish();if(number.validity.valid)number.blur();}
+   };
    number.onchange=finish;number.onblur=finish;
   });updateChannels(container,format);
  }
@@ -344,7 +390,7 @@ hexField=id<HTMLInputElement>('colorHex'),
       const ramp='linear-gradient(to right,'+colors.join(',')+')';
       if(s.style.getPropertyValue('--channel-ramp')!==ramp)s.style.setProperty('--channel-ramp',ramp);
     }
-  }if(f&&document.activeElement!==f)f.value=String(Math.round(n*10)/10);});}
+  }if(f&&channelEdit?.field!==f&&document.activeElement!==f)f.value=String(Math.round(n*10)/10);});}
  // HSB/RGB/HSL values are directly visible below the diamond.
  const list=id<HTMLElement>('colorPaletteList'),manager=id<HTMLElement>('colorPaletteManageList'),history=id<HTMLElement>('colorHistoryList'),selector=id<HTMLSelectElement>('colorPaletteSelect');
  const register=paletteScreen.querySelector<HTMLButtonElement>('[data-color-action="add-current"]')!;
@@ -383,18 +429,32 @@ hexField=id<HTMLInputElement>('colorHex'),
    list.append(makeChip(s.color,'保存した色 '+(i+1)+(s.tags?.length?' タグ: '+s.tags.join('・'):''),()=>state.choose(s.color)));
    const chip=list.lastElementChild as HTMLButtonElement;
    chip.dataset.paletteIndex=String(i);chip.dataset.flowId=s.id;
-   let start:PointerEvent|null=null,over:HTMLElement|null=null;
-   chip.onpointerdown=e=>{if(e.button===0){start=e;chip.setPointerCapture(e.pointerId);}};
-   chip.onpointermove=e=>{
-    if(start?.pointerId!==e.pointerId||Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<5)return;
-    over?.classList.remove('palette-drop');
-    over=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-palette-index]')??null;
-    over?.classList.add('palette-drop');
+   let start:PointerEvent|null=null,over:HTMLElement|null=null,moved=false;
+   const clearDrag=()=>{
+    start=null;over?.classList.remove('palette-drop');over=null;moved=false;
    };
-   chip.onlostpointercapture=chip.onpointercancel=()=>{start=null;over?.classList.remove('palette-drop');over=null;};
+   chip.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary||start)return;
+    start=e;chip.setPointerCapture(e.pointerId);
+   };
+   const track=(e:PointerEvent)=>{
+    if(!start||start.pointerId!==e.pointerId)return;
+    if(!moved){
+     if(Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<5)return;
+     moved=true;ignoreLiftedClick(e.pointerId);
+    }
+    const target=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-palette-index]');
+    const next=target&&target!==chip&&list.contains(target)?target:null;
+    if(over===next)return;
+    over?.classList.remove('palette-drop');over=next;over?.classList.add('palette-drop');
+   };
+   chip.onpointermove=track;
+   chip.onlostpointercapture=chip.onpointercancel=e=>{if(start?.pointerId===e.pointerId)clearDrag();};
    chip.onpointerup=e=>{
-    if(start?.pointerId!==e.pointerId||!over)return;
-    const delta=Number(over.dataset.paletteIndex)-i;
+    if(start?.pointerId!==e.pointerId)return;
+    track(e);
+    const delta=over?Number(over.dataset.paletteIndex)-i:0;
+    clearDrag();
     if(delta)state.moveSwatch(s.id,delta);
    };
    const cell=document.createElement('div');cell.className='color-swatch-cell';

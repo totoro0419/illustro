@@ -1,7 +1,7 @@
 import type {ArtworkAccess} from '../artworkAccess';
 import {editStudioStroke,previewStroke} from '../interaction/strokeEdit';
 import {icon} from './icons';
-import {rgb,hex,fromHex,rgbToHsv,hsvToRgb,type RGB} from '../color/model';
+import {clamp,rgb,hex,fromHex,rgbToHsv,hsvToRgb,type RGB} from '../color/model';
 
 type StrokeHost=Parameters<typeof editStudioStroke>[3]&{
   readonly foreground:RGB;
@@ -25,12 +25,46 @@ export function installStrokePanel(access:ArtworkAccess,host:StrokeHost){
   for(const input of strokePage.querySelectorAll('[data-stroke-hex],[data-color-channel]'))channelsDetail.append(input.closest('label')!);
   const strokeDensity=strokePage.querySelector<HTMLInputElement>('[data-stroke-density]')!,strokeMessage=strokePage.querySelector('output')!;
   const strokeHex=strokePage.querySelector<HTMLInputElement>('[data-stroke-hex]')!,strokeChannels=[...strokePage.querySelectorAll<HTMLInputElement>('[data-color-channel]')];
-  let strokeColor:RGB=rgb(0,0,0),strokeHue=0;
+  let strokeColor:RGB=rgb(0,0,0),strokeHue=0,strokeSaturation=0;
   const strokePlane=strokePage.querySelector<HTMLElement>('.stroke-sv-plane')!,strokeHueInput=strokePage.querySelector<HTMLInputElement>('[data-stroke-hue]')!;
-  function syncStrokePicker(){const hsv=rgbToHsv(strokeColor);if(hsv.s>0&&hsv.v>0)strokeHue=hsv.h;strokeHueInput.value=String(Math.round(strokeHue));strokePlane.style.setProperty('--stroke-hue',hex(hsvToRgb(strokeHue,1,1)));const marker=strokePlane.querySelector('span')!;marker.style.left=hsv.s*100+'%';marker.style.top=(1-hsv.v)*100+'%';}
-  function pickStrokePoint(e:PointerEvent){if(strokeBusy||!displayedStroke)return;const bounds=strokePlane.getBoundingClientRect(),s=Math.max(0,Math.min(1,(e.clientX-bounds.left)/bounds.width)),v=1-Math.max(0,Math.min(1,(e.clientY-bounds.top)/bounds.height));setStrokeColor(hsvToRgb(strokeHue,s,v));}
-  strokePlane.addEventListener('pointerdown',e=>{strokePlane.setPointerCapture(e.pointerId);pickStrokePoint(e);});
-  strokePlane.addEventListener('pointermove',e=>{if(strokePlane.hasPointerCapture(e.pointerId))pickStrokePoint(e);});
+  let planeDrag:{id:number;color:RGB;hue:number;saturation:number;message:string}|null=null;
+  function syncStrokePicker(){
+    const hsv=rgbToHsv(strokeColor);
+    // Black carries no horizontal coordinate in RGB.
+    if(hsv.v>0){strokeSaturation=hsv.s;if(hsv.s>0)strokeHue=hsv.h;}
+    strokeHueInput.value=String(Math.round(strokeHue));
+    strokePlane.style.setProperty('--stroke-hue',hex(hsvToRgb(strokeHue,1,1)));
+    const marker=strokePlane.querySelector('span')!;
+    marker.style.left=strokeSaturation*100+'%';marker.style.top=(1-hsv.v)*100+'%';
+  }
+  function pickStrokePoint(e:PointerEvent){
+    if(planeDrag?.id!==e.pointerId||strokeBusy||!displayedStroke)return;
+    const bounds=strokePlane.getBoundingClientRect();
+    if(!bounds.width||!bounds.height)return;
+    strokeSaturation=clamp((e.clientX-bounds.left)/bounds.width);
+    const v=clamp((bounds.bottom-e.clientY)/bounds.height);
+    setStrokeColor(hsvToRgb(strokeHue,strokeSaturation,v));
+  }
+  function cancelPlane(){
+    if(!planeDrag)return;
+    const before=planeDrag;planeDrag=null;
+    clearStrokeDraft();
+    strokeHue=before.hue;strokeSaturation=before.saturation;
+    strokeMessage.textContent=before.message;
+    setStrokeColor(before.color);
+  }
+  strokePlane.onpointerdown=e=>{
+    if(planeDrag||!e.isPrimary||e.button!==0||strokeBusy||!displayedStroke)return;
+    e.preventDefault();strokePlane.setPointerCapture(e.pointerId);
+    planeDrag={id:e.pointerId,color:strokeColor,hue:strokeHue,saturation:strokeSaturation,message:strokeMessage.textContent};
+    pickStrokePoint(e);
+  };
+  strokePlane.onpointermove=pickStrokePoint;
+  strokePlane.onpointerup=e=>{
+    if(planeDrag?.id!==e.pointerId)return;
+    pickStrokePoint(e);planeDrag=null;
+  };
+  strokePlane.onpointercancel=strokePlane.onlostpointercapture=e=>{if(planeDrag?.id===e.pointerId)cancelPlane();};
   strokeHueInput.addEventListener('input',()=>{strokeHue=Number(strokeHueInput.value);const hsv=rgbToHsv(strokeColor);setStrokeColor(hsvToRgb(strokeHue,hsv.s,hsv.v));});
   function setStrokeColor(value:RGB){strokeColor=value;strokeHex.value=hex(value);strokeChannels.forEach((input,i)=>input.value=String(Math.round([value.r,value.g,value.b][i]!*255)));strokePage.querySelector<HTMLElement>('.stroke-color-swatch')!.style.backgroundColor=hex(value);syncStrokePicker();queueStrokeDraft();}
   function updateStrokeDensity(){strokePage.querySelector('[data-density-value]')!.textContent=strokeDensity.value+'%';queueStrokeDraft();}
@@ -140,6 +174,7 @@ export function installStrokePanel(access:ArtworkAccess,host:StrokeHost){
    if(!strokePageActive()){clearStrokeDraft();return;}if(strokeBusy)return;
    const line=readCurrentStroke();
    if(displayedStroke!==line||!line){
+     planeDrag=null;strokeSaturation=0;
      clearStrokeDraft();displayedStroke=line;strokeMessage.textContent=line?access.controller.document.root.getLayer(line.layer).name:'編集できる一筆がありません';
      const preset=line?.record.version===3?line.record.foundation:line?.record.preset;
      if(line?.record.version===3){
@@ -171,6 +206,7 @@ export function installStrokePanel(access:ArtworkAccess,host:StrokeHost){
    finally{strokeBusy=false;syncStrokePage();}
   }
   strokePage.onclick=e=>{const action=(e.target as Element).closest('button')?.dataset.edit;
+   if(action)cancelPlane();
    if(action==='color'){strokeControls.hidden=!strokeControls.hidden;strokeSwatch.ariaExpanded=String(!strokeControls.hidden);return;}
    if(action==='close'){clearStrokeDraft();displayedStroke=undefined;strokeControls.hidden=true;strokeSwatch.ariaExpanded='false';host.close();return;}
    if(action==='use-foreground'){setStrokeColor(host.foreground);return;}
@@ -185,6 +221,7 @@ export function installStrokePanel(access:ArtworkAccess,host:StrokeHost){
   new MutationObserver(()=>{if(!strokePageActive())clearStrokeDraft();}).observe(byId('documentBoxBody'),{attributes:true,attributeFilter:['data-active-tool-panel']});
   byId('canvas').closest('.surface')?.addEventListener('pointerdown',clearStrokeDraft,{capture:true});
   function reset(){
+    planeDrag=null;
     clearStrokeDraft();
     if(strokePageFrame)cancelAnimationFrame(strokePageFrame);
     strokePageFrame=0;

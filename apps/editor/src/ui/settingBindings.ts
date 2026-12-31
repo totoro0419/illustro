@@ -170,8 +170,12 @@ export function installSettingBindings(){
    if(f.hasPointerCapture(d.id))f.releasePointerCapture(d.id);
    if(!d.moved){if(!cancel&&f.isConnected&&!f.disabled)open(f);return;}
    lastScrub=performance.now();
-   if(cancel){f.value=d.original;emit(f);}
-   else if(d.value!==d.original&&f.isConnected&&!f.disabled){f.value=d.value;emit(f,'change');const state=starts.get(f);if(state)state.last=f.value;valueSettled(f);}
+   // Returning to the start does not fire change. Give live previews a
+   // terminal event without committing a no-op to other field owners.
+   if(cancel||d.value===d.original){
+     if(cancel){f.value=d.original;emit(f);}
+     emit(f,'studio-scrub-revert');
+   }else if(f.isConnected&&!f.disabled){f.value=d.value;emit(f,'change');const state=starts.get(f);if(state)state.last=f.value;valueSettled(f);}
    f.classList.remove('scrubbing');
  }
  document.addEventListener('pointerdown',e=>{
