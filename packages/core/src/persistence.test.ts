@@ -213,3 +213,19 @@ it('keeps document information through recovery, undo, redo and older snapshots'
   const reopened=CoreDocument.restore({snapshot:older.capturePersistenceSnapshot(),blockPayloads:new Map()});
   expect(reopened.root.info.dpi).toBeNull();
 });
+
+it('stages a complete undo and redo history and rejects invalid late revisions',()=>{
+  const d=new CoreDocument({width:64,height:64}),layer=d.defaultRasterLayerId;
+  for(let i=1;i<=18;i++){const tx=d.begin('ink');tx.setPixel(layer,2,2,[i,1,1,255]);tx.commit();}
+  d.undo();
+  const snapshot=d.capturePersistenceSnapshot(),blockPayloads=d.persistenceBlockPayloads(snapshot);
+  const steps=CoreDocument.restoreSteps({snapshot,blockPayloads});
+  expect(steps.next().done).toBe(false);
+  let end=steps.next();while(!end.done)end=steps.next();
+  const doc=end.value;
+  expect(doc.head).toBe(d.head);expect(doc.readPixel(layer,2,2)[0]).toBe(17);
+  doc.redo();expect(doc.readPixel(layer,2,2)[0]).toBe(18);
+  doc.undo();doc.undo();expect(doc.readPixel(layer,2,2)[0]).toBe(16);
+  const invalid={...snapshot,revisions:[...snapshot.revisions,snapshot.revisions[0]]};
+  expect(()=>Array.from(CoreDocument.restoreSteps({snapshot:invalid,blockPayloads}))).toThrow('duplicate revision');
+});

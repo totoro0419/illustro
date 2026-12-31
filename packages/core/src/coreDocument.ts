@@ -3,7 +3,7 @@ import {validateArtworkGuides,type ArtworkGuide} from './artworkGuides';
 import {affineRun,RevisionHistory,type Command,type SemanticOperation} from './history';
 import {DocumentRoot,rasterLayer,validateDocumentInfo} from './model';
 import {PagedMap} from './pagedMap';
-import {blockPayloadsForSnapshot,captureCoreRecoveryPacket,captureCoreSnapshot,parseCoreSnapshot,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from './persistence';
+import {blockPayloadsForSnapshot,captureCoreRecoveryPacket,captureCoreSnapshot,parseCoreSnapshot,parseCoreSnapshotSteps,type CorePersistenceSnapshotV1,type CoreRecoveryPacketV1} from './persistence';
 import {CanonicalTileStore,type OwnershipTransfer} from './raster/store';
 import {mutationIntersects,hasMutations,bytesPerPixel,CANONICAL_TILE_SIZE,pixelToTile,parseTileKey,type RasterSampleEncoding} from './raster/surface';
 import {DocumentTransaction} from './transaction';
@@ -14,6 +14,7 @@ export type CoreOptions=Readonly<{width:number;height:number;name?:string;colorP
 export type CoreRestoreOptions=Readonly<{snapshot:unknown;blockPayloads:ReadonlyMap<string,Uint8Array>;
   /** Opt in only for disposable input. Whole ArrayBuffers may be detached after validation. */
   consumeBlocks?:boolean;ids?:IdFactory;clock?:()=>number;transfer?:OwnershipTransfer}>;
+const verified=new WeakMap<CoreRestoreOptions,ReturnType<typeof parseCoreSnapshot>>();
 export class CoreDocument{
   readonly tileSize=CANONICAL_TILE_SIZE;readonly tileBytes:number;private readonly idsValue:IdFactory;private readonly clockValue:()=>number;
   private readonly storeValue:CanonicalTileStore;private readonly historyValue:RevisionHistory<DocumentRoot>;private commitSequenceValue=0n;
@@ -21,7 +22,7 @@ export class CoreDocument{
   constructor(o:CoreOptions|CoreRestoreOptions){
     this.idsValue=o.ids??cryptoIdFactory;this.clockValue=o.clock??(()=>Date.now());this.writerEpochId=this.idsValue.writerEpoch();this.storeValue=new CanonicalTileStore(this.idsValue,o.transfer);
     if('snapshot' in o){
-      const parsed=parseCoreSnapshot(o.snapshot,o.blockPayloads,this.idsValue);
+      const parsed=verified.get(o)??parseCoreSnapshot(o.snapshot,o.blockPayloads,this.idsValue);
       this.historyValue=RevisionHistory.hydrate(parsed.history,this.idsValue);this.defaultRasterLayerId=parsed.defaultRasterLayerId;
       this.storeValue.restoreBlocks(parsed.blockDescriptors,o.blockPayloads,o.consumeBlocks);
       const first=this.root.getLayer(this.defaultRasterLayerId),sampleEncoding=first.surface.descriptor.sampleEncoding;this.tileBytes=CANONICAL_TILE_SIZE*CANONICAL_TILE_SIZE*bytesPerPixel(sampleEncoding);return;
@@ -45,6 +46,13 @@ export class CoreDocument{
     const root=RevisionHistory.hydrate(parsed.history,ids).current.root;
     bytesPerPixel(root.getLayer(parsed.defaultRasterLayerId).surface.descriptor.sampleEncoding);
     return root;
+  }
+  /** The caller owns this isolated snapshot and its buffers until completion. */
+  static *restoreSteps(options:CoreRestoreOptions):Generator<void,CoreDocument>{
+    const owned={...options};
+    const parsed=yield* parseCoreSnapshotSteps(owned.snapshot,owned.blockPayloads);
+    verified.set(owned,parsed);
+    try{return new CoreDocument(owned);}finally{verified.delete(owned);}
   }
   static restore(options:CoreRestoreOptions){return new CoreDocument(options);}
   get root(){return this.historyValue.current.root;}get head(){return this.historyValue.head;}get revisionCount(){return this.historyValue.count;}get currentRevision(){return this.historyValue.current;}

@@ -42,7 +42,7 @@ async function linkedSource(link:JournalLink){
 }
 let staging:{path:string;ids:string[];digests:Map<string,string>}|null=null;
 let previewTask:PreviewTask|null=null;
-let primed:Awaited<ReturnType<typeof loadLibraryWork>>|undefined;
+
 let justInitializedRoot:Readonly<{documentId:string;writerEpochId:string;revisionId:string;root:CorePersistenceSnapshotV1['revisions'][number]['root']}>|null=null;
 
 const tasks=new StorageQueue<RequestMessage>(async message=>{
@@ -203,9 +203,12 @@ async function handle(message:RequestMessage){
       const tiles=await rescueTiles(store,picture.path,picture.index,surface);
       reply(message.id,true,{tiles},undefined,tiles.map(t=>t.pixels.buffer as ArrayBuffer));break;
     }
-    case 'library-prime':{
-      const entry=await getWork(uuid(message.documentId,'document id'));
-      if(!entry||entry.trashedAt){reply(message.id,true,false);break;}
+    case 'library-prime':
+    case 'library-load':{
+      const entry=await getWork(uuid(message.documentId,'document id'));if(!entry)throw new Error('作品が見つかりません。');
+      previewTask=null;
+      const prime=message.type==='library-prime';
+      if(prime&&entry.trashedAt){reply(message.id,true,null);break;}
       // Speculation is optional. Bound journal, raster and decoded cache
       // independently, even if an old session references many writers.
       let history=6*1024*1024,pixels=24*1024*1024,remaining=1800;
@@ -220,24 +223,10 @@ async function handle(message:RequestMessage){
           }
           return bytes;
         }};
-      primed=await loadLibraryWork(bounded,entry,{strictHead:true});
-      // A budget-limited miss must not force a full replay on click.
-      if(bounded.cacheTooLarge&&!primed.projectionCache)primed=undefined;
-      reply(message.id,true,!!primed);break;
-    }
-    case 'library-claim':
-    case 'library-load':{
-      const entry=await getWork(uuid(message.documentId,'document id'));if(!entry)throw new Error('作品が見つかりません。');
-      previewTask=null;
-      const saved=primed;primed=undefined;
-      if(message.type==='library-claim'&&(!saved||entry.trashedAt||saved.entry.documentId!==entry.documentId||
-        saved.entry.writerEpochId!==entry.writerEpochId||saved.entry.revisionId!==entry.revisionId||
-        saved.entry.protectedThrough!==entry.protectedThrough||saved.entry.name!==entry.name||
-        JSON.stringify(saved.entry.redoIds)!==JSON.stringify(entry.redoIds))){
-        reply(message.id,true,null);break;
-      }
-      const loaded=message.type==='library-claim'?{...saved!,entry}:await loadLibraryWork(store,entry,{skipProjection:message.skipProjection===true,
+      const loaded=prime?await loadLibraryWork(bounded,entry,{strictHead:true}):await loadLibraryWork(store,entry,{skipProjection:message.skipProjection===true,
         previousOnly:message.previousOnly===true,prefixOnly:message.prefixOnly===true,strictHead:message.strictHead===true});
+      // A budget-limited miss must not force a full replay on click.
+      if(prime&&bounded.cacheTooLarge&&!loaded.projectionCache){reply(message.id,true,null);break;}
       const {projectionCache}=loaded;
       const transfers:Transferable[]=loaded.blocks.map(block=>block.bytes.buffer as ArrayBuffer);
       for(const layer of projectionCache?.layers??[]){if('pixels' in layer)transfers.push(layer.pixels.buffer as ArrayBuffer);else for(const tile of layer.tiles)transfers.push(tile.pixels.buffer as ArrayBuffer);}

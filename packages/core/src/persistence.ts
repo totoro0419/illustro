@@ -91,9 +91,17 @@ type ReadCache={
   tiles:WeakMap<object,{layerId:string;key:TileKey;value:RasterTileValue}>;
   checkTile:(value:RasterTileValue)=>void;
 };
-export function parseCoreSnapshot(value:unknown,blockPayloads:ReadonlyMap<string,Uint8Array>,ids:IdFactory):Readonly<{
+type ParsedSnapshot=Readonly<{
   history:RevisionHistoryState<DocumentRoot>;defaultRasterLayerId:LayerId;documentId:DocumentId;blockDescriptors:ReadonlyMap<BlockId,RasterBlockDescriptor>;
-}>{
+}>;
+export function parseCoreSnapshot(value:unknown,blockPayloads:ReadonlyMap<string,Uint8Array>,_ids:IdFactory):ParsedSnapshot{
+  const steps=parseCoreSnapshotSteps(value,blockPayloads);
+  for(;;){const step=steps.next();if(step.done)return step.value;}
+}
+// Never expose a partial history. Synchronous opens and idle preloads
+// share all dependency, branch and redo checks.
+export function* parseCoreSnapshotSteps(value:unknown,blockPayloads:ReadonlyMap<string,Uint8Array>):Generator<void,ParsedSnapshot>{
+  let n=0;
   const raw=record(value,'snapshot');if(raw.schema!=='illustro.core.snapshot'||raw.schemaVersion!==1)throw new Error('unsupported core snapshot');
   const snapshotRevisionId=uuid(raw.snapshotRevisionId,'snapshot revision') as RevisionId;
   if(!Array.isArray(raw.blocks)||raw.blocks.length>MAX_TILES_PER_ROOT*2)throw new Error('invalid block descriptor list');
@@ -119,11 +127,13 @@ export function parseCoreSnapshot(value:unknown,blockPayloads:ReadonlyMap<string
     }
   }};
   for(const item of raw.revisions){
+    if(++n%8===0)yield;
     const parsed=parseRevision(item,blockDescriptors,operationKeys,pages,layerCache);if(revisionIds.has(parsed.id))throw new Error('duplicate revision id');revisionIds.add(parsed.id);documentIds.add(parsed.root.documentId);revisions.push(parsed);
   }
   if(!revisionIds.has(snapshotRevisionId))throw new Error('snapshot revision unavailable');if(documentIds.size!==1)throw new Error('mixed document identities');
   const byRevision=new Map(revisions.map(revision=>[revision.id,revision]));
   for(const revision of revisions){
+    if(++n%32===0)yield;
     for(const parent of revision.parentIds)if(!revisionIds.has(parent))throw new Error('revision parent outside snapshot');
     for(const operation of revision.command?.operations??[])for(const source of operation.sourceRevisionIds)if(!revisionIds.has(source))throw new Error('operation source revision missing');
     for(const id of revision.root.rootLayerIds){

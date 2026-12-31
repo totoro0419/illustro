@@ -381,7 +381,21 @@ function resumeWork(b,id){
 }
 
 // The 512px transport atlas is independent of artwork size and background.
-let prime=null,blankHint=0;
+let prime=null,blankHint=0,earlyStroke=null;
+function primeStroke(url){
+ if(!url||earlyStroke)return;
+ try{
+  const worker=new Worker(url,{type:'module'});
+  earlyStroke={worker,url};
+  worker.onerror=()=>{if(earlyStroke?.worker===worker){worker.terminate();earlyStroke=null;}};
+ }catch{/* Retry through normal init. */}
+}
+function takeStroke(url){
+ const previous=earlyStroke;earlyStroke=null;
+ if(previous&&previous.url===url)return previous.worker;
+ previous?.worker.terminate();
+ return new Worker(url,{type:'module'});
+}
 async function primeDevice(backend){
  // Only the unattached backend exists here. Its initial small target
  // can be replaced without creating a session or history for a dummy work.
@@ -466,7 +480,7 @@ async function init(m){
  }else{
   // The stroke module needs no GPU state. Fetch and evaluate it during
   // device acquisition rather than starting a second load after linking.
-  const worker=new Worker(m.canonicalUrl,{type:'module'});
+  const worker=takeStroke(m.canonicalUrl);
   let failed=false;
   worker.onerror=()=>{failed=true;};
   try{
@@ -1491,16 +1505,32 @@ async function command(method,a,request){const r=renderer,s=session;
  // the CPU without resizing or disturbing the live GL window.
  if(method==='restore'){
   r.assertDeviceReady();
-  if(!a?.patch)r.backend.ensureLiveTarget?.();
+  // A fresh sparse GL projection can size its first composite from the
+  // occupied tiles in fitComposite. A parked work needs its original target.
+  const sparse=freshHost&&unified&&r.backend.windowedComposite&&a?.verifiedKey&&
+   !recentWorks.has(a.verifiedKey)&&a.cache?.verifiedTiles&&a.cache.version===2&&
+   a.entries.every(e=>e.cached)&&!r.backend.liveTarget;
+  if(!a?.patch&&!sparse)r.backend.ensureLiveTarget?.();
  }
  if(visibilityEdge&&!visibilityReads.has(method))visibilityEdge=null;
  switch(method){
- // A fence issued during Home cannot cover the later switch to the
- // editor. Keep the CPU sheet active until that switch has also cleared.
  case 'readyForInk':{
-  if(session.errors.length||r.errors.length)throw Error('Drawing startup failed');
-  if(a?.blank)reserveComposite(r.backend);
-  await Promise.all([canonicalReady(session.worker),readyForInk(r.backend)]);
+  r.assertDeviceReady();
+  if(s.errors.length)throw Error('Stroke worker failed');
+  const b=r.backend;
+  if(a?.blank)reserveComposite(b);
+  // Unified GL displays blank paper independently. A restored work already
+  // drained the raster queue and waited for its display receipt in restore().
+  // GL orders later strokes after setup. Do not fence unrelated GPU work a
+  // second time. Keep the full barrier for unfinished or split rendering.
+  const ordered=unified&&b.gl&&!r.inflight&&!r.guardPreparing&&!r.document.jobs.length&&
+    !b.pending&&!b.presentationHeld&&!b.dirtyConfirmed.size&&!s.active&&!s.pendingInputs.size&&
+    !pendingTiles.size&&!publishing&&lastSent===acknowledged&&
+    (a?.blank?!b.tiles.size&&!documentVersion:!freshHost);
+  if(ordered)b.gl.flush();
+  await Promise.all([canonicalReady(s.worker),ordered?undefined:readyForInk(b)]);
+  r.assertDeviceReady();
+  if(s!==session||s.errors.length||switching)throw Error('Stroke worker unavailable');
   return true;
  }
  case 'begin':{
@@ -1719,7 +1749,7 @@ self.onmessage=({data:m})=>{
   if(m.args===inkInFlight){inkInFlight=0;requestInk();notifySettled();}
   return;
  }
- if(m.method==='prime'&&!workNumber){prime??=primeDevice(m.backend).catch(()=>null);return;}
+ if(m.method==='prime'&&!workNumber){primeStroke(m.canonicalUrl);prime??=primeDevice(m.backend).catch(()=>null);return;}
  if(m.method==='primeBlank'){
   const {width,height}=m;
   if(!workNumber&&prime&&[width,height].every(v=>Number.isSafeInteger(v)&&v>0&&v<=8192)){

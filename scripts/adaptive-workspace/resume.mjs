@@ -7,7 +7,7 @@ url.search='?perf=1';url.hash='home';
 const browser=await chromium.launch({executablePath:process.env.HANDOFF_CHROMIUM,args:['--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
 const p=await browser.newPage({viewport:{width:1180,height:820},locale:'ja-JP',serviceWorkers:'block',reducedMotion:'reduce'});
 const errors=[];p.on('pageerror',e=>errors.push(e.message));
-const ready=()=>p.waitForFunction(()=>location.hash==='#editor'&&!document.querySelector('#app').inert&&
+const ready=()=>p.waitForFunction(()=>location.hash==='#editor'&&!document.querySelector('#app').inert&&!document.querySelector('#app').dataset.preparing&&
   document.querySelector('#canvas').dataset.historyBusy==='false'&&!window.__illustroPerformance.isDrawingBusy()&&
   document.querySelector('#saveState').dataset.autosavePending==='false');
 const id=()=>p.getAttribute('#canvas','data-document-id');

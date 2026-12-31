@@ -45,7 +45,11 @@ export class DrawingHost {
     });
    };
    if(!retained&&mode!=='direct'){
-    const early=new Worker(presentationUrl,{type:'module'});
+    const warmed=host.worker.earlyDisplay;
+    delete host.worker.earlyDisplay;
+    if(warmed&&host.worker.displayUrl!==presentationUrl)warmed.terminate();
+    const early=warmed&&host.worker.displayUrl===presentationUrl?warmed:new Worker(presentationUrl,{type:'module'});
+    host.usedEarlyDisplay=early===warmed;
     early.onerror=e=>host.presentationReject(Error(e.message));
     host.presentation=early;
    }
@@ -71,7 +75,7 @@ export class DrawingHost {
    host.destroy();
    // A device loss or an outstanding old read prevents reuse. Never
    // substitute a partially reset document or skip backend selection.
-   if((reuse||parallelDisplay)&&!abortSignal?.aborted)return DrawingHost.create(canvas,width,height,backend,options,workerUrl,canonicalUrl,diagnostics,presentationUrl,abortSignal);
+   if((reuse||parallelDisplay||host.usedEarlyDisplay)&&!abortSignal?.aborted)return DrawingHost.create(canvas,width,height,backend,options,workerUrl,canonicalUrl,diagnostics,presentationUrl,abortSignal);
    throw error;
   }
   finally{clearTimeout(expiry);abortSignal?.removeEventListener('abort',abort);}

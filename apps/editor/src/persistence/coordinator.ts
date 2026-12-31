@@ -1,3 +1,4 @@
+import type {loadLibraryWork} from './persistence.worker';
 import {resumeReader} from './resumeReader';
 import {linkFrom,type JournalLink} from './journalLink';
 import type {RecoveryHint} from './recoveryStatus';
@@ -75,6 +76,27 @@ async function encodeRescue(payload:Record<string,unknown>,transfer:Transferable
   }finally{clearTimeout(timer);encoder.terminate();}
 }
 
+type LibraryRead=Awaited<ReturnType<typeof loadLibraryWork>>;
+function* prepareWork({snapshot,blocks,...rest}:LibraryRead,copy=false){
+  const source=copy?namedSnapshot(snapshot,rest.entry.name.slice(0,108)+'（復元コピー）',crypto.randomUUID()):snapshot;
+  const document=yield* CoreDocument.restoreSteps({snapshot:source,consumeBlocks:true,
+    blockPayloads:new Map(blocks.map(b=>[b.id,b.bytes]))});
+  return {...rest,document};
+}
+// Large foreground reads (including works outside the preload budget) also
+// yield to input. No writer can be attached until the final dependency check.
+async function openWork(raw:LibraryRead,copy:boolean){
+  const steps=prepareWork(raw,copy);
+  for(;;){
+    const end=performance.now()+8;
+    do{
+      const step=steps.next();
+      if(step.done)return step.value;
+    }while(performance.now()<end);
+    await new Promise<void>(resolve=>setTimeout(resolve,0));
+  }
+}
+
 export class PersistenceCoordinator{
   private destroyed=false;private workerFailure:Error|null=null;private navigationSequence=0;private navigationPending=0;
   private readonly navigationBarrier=new NavigationBarrier();
@@ -113,7 +135,7 @@ export class PersistenceCoordinator{
     this.binding=job;
     return job;
   }
-  readonly resume=resumeReader(()=>new Worker(workerUrl,{type:'module'}));
+  readonly resume=resumeReader(()=>new Worker(workerUrl,{type:'module'}),getWork,prepareWork);
   private readonly links=new WeakMap<CoreDocument,{link:JournalLink;projectionEpoch?:string}>();
   canLink(doc:CoreDocument){
     return this.links.get(doc)?.link.parent.revisionId===doc.head&&doc.commitSequence===0n;
@@ -252,19 +274,21 @@ export class PersistenceCoordinator{
         {documentId,surfaceId,pictureRevision,writerEpochId:entry.writerEpochId,revisionId:entry.revisionId})).tiles);
       return {entry,opened,fallback:true};
     }
-    const raw=await this.resume.take(documentId)??await this.request('library-load',{documentId,strictHead:true,
-      skipProjection:mode!=='normal',previousOnly:mode==='previous',prefixOnly:mode==='prefix'});
-    // Fork before hydrating. No second full CoreDocument and no writer ever
-    // attached to the damaged original, even if initialization later fails.
-    const copy=mode==='previous'||mode==='prefix'||mode==='light'||raw.fallback;
-    const snapshot=copy?namedSnapshot(raw.snapshot,raw.entry.name.slice(0,108)+'（復元コピー）',crypto.randomUUID()):raw.snapshot;
-    const document=CoreDocument.restore({snapshot,consumeBlocks:true,blockPayloads:new Map(raw.blocks.map((b:{id:string;bytes:Uint8Array})=>[b.id,b.bytes]))});
+    let raw=await this.resume.take(documentId);
+    const fork=mode==='previous'||mode==='prefix'||mode==='light';
+    if(!raw){
+      const loaded:LibraryRead=await this.request('library-load',{documentId,strictHead:true,
+        skipProjection:mode!=='normal',previousOnly:mode==='previous',prefixOnly:mode==='prefix'});
+      // Fork before hydrating. Never attach a writer to a damaged original.
+      raw=await openWork(loaded,fork||loaded.fallback);
+    }
+    const {document}=raw,copy=fork||raw.fallback;
     if(mode==='normal'&&!copy&&(raw.link?.segments.length??0)<4096&&
       document.head===raw.entry.revisionId&&document.root.documentId===documentId){
       const link=linkFrom(raw.entry,raw.link,document.writerEpochId,document.redoRevisionIds);
-      this.links.set(document,{link,projectionEpoch:raw.projectionEpoch});
+      this.links.set(document,raw.projectionEpoch?{link,projectionEpoch:raw.projectionEpoch}:{link});
     }
-    const selected=raw.entry.selectedLayerId;return {opened:{document,selectedLayerId:document.root.hasLayer(selected)?selected:document.root.rootLayerIds[0]!,preserved:raw.entry.preserved??{manifestExtras:{},optionalSections:[]},generationId:copy?'copy':'library',snapshotRevisionId:document.head,selection:raw.fallback?null:raw.entry.selection??null,projectionCache:raw.projectionCache??undefined} as PortableOpenResult,entry:raw.entry as WorkEntry,fallback:Boolean(raw.fallback)};}
+    const selected=raw.entry.selectedLayerId as LayerId;return {opened:{document,selectedLayerId:document.root.hasLayer(selected)?selected:document.root.rootLayerIds[0]!,preserved:raw.entry.preserved??{manifestExtras:{},optionalSections:[]},generationId:copy?'copy':'library',snapshotRevisionId:document.head,selection:raw.fallback?null:raw.entry.selection??null,projectionCache:raw.projectionCache??undefined} as PortableOpenResult,entry:raw.entry as WorkEntry,fallback:Boolean(raw.fallback)};}
   // Export the verified library snapshot without binding a writer or using
   // attachments and file handles from the previously active editor.
   async exportLoadedWork(opened:PortableOpenResult){
