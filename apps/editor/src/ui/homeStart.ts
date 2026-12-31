@@ -1,3 +1,4 @@
+import {revealThumb} from './homeMotion';
 import type {WorkEntry} from '../persistence/workLibrary';
 import {icon} from './icons';
 
@@ -127,7 +128,7 @@ export function recentStrip(
       if(list.children[i]!==button)list.insertBefore(button,list.children[i]??null);
       const url=preview(work);
       if(url&&cover.querySelector('img')?.src!==url){
-        const image=new Image();image.alt='';image.src=url;cover.replaceChildren(image);
+        const image=new Image();image.alt='';revealThumb(image);image.src=url;cover.replaceChildren(image);
       }else if(!url)cover.replaceChildren();
     });
   };

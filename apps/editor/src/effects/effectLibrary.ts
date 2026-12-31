@@ -1,3 +1,4 @@
+import {cue,sequence} from '../ui/flowMotion';
 import {applyRasterEffects} from './rasterFilters';
 import {newEffect,rasterEffects,type RasterEffect} from './rasterSettings';
 
@@ -64,6 +65,8 @@ export function effectLibrary(select:HTMLSelectElement,choose:(id:RasterEffect)=
       anchor.onclick=()=>{
         list.scrollTop+=label.getBoundingClientRect().top-list.getBoundingClientRect().top;
         (label.nextElementSibling as HTMLElement)?.focus({preventScroll:true});
+        cue(label);
+        sequence(list,'button','y',4);
       };
       jump.append(anchor);
       for(const id of ids){

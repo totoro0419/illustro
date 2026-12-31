@@ -24,3 +24,22 @@
 #exportDialog #exportDetails #exportCompareRaster{min-height:44px;width:100%}
 #exportDialog #exportDetails #exportRasterComparison{max-width:100%;overflow:auto}
 @media(max-width:420px){#exportDialog #exportForm .export-actions button{padding-inline:8px;font-size:13px}}
+
+#exportDialog #exportScopeChoices[data-travel]{position:relative}
+#exportDialog #exportScopeChoices[data-travel] button[aria-pressed=true]{box-shadow:none}
+#exportDialog .export-scope-mark{
+  pointer-events:none;position:absolute;height:2px;transform-origin:left center;
+  background:var(--a-focus);z-index:1
+}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-illustro-reduced-motion]){
+    #exportDialog #exportScopeChoices button{
+      transition:background-color var(--motion-shift) var(--motion-settle);
+    }
+    #exportDialog #exportRasterComparison:not([hidden]) figure:nth-child(2),
+    .export-dialog li > :is(a[download],canvas):not([hidden]){
+      animation:illustro-output var(--motion-enter) var(--motion-settle);
+    }
+  }
+}
+@keyframes illustro-output{from{opacity:.45;clip-path:inset(0 82% 0 0)}to{opacity:1;clip-path:inset(0)}}

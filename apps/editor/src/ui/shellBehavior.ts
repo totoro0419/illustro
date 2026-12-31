@@ -1,3 +1,4 @@
+import {sequence,cue,menuSizeMotion} from './flowMotion';
 import {enterGroup} from './motion';
 import {panelMotion,stopPanelMotion} from './panelMotion';
 import {partialLocks,tagChoices} from '../layers/visualControls';
@@ -6,7 +7,7 @@ import {icon} from './icons';
 import {FEATURE_CATEGORIES,RIGHT_BOXES} from './shell';
 import {installWorkspaceDetails} from './workspaceDetails';
 
-export type ShellControl={workspace:HTMLElement;drawer:HTMLButtonElement;openBox:(id:string)=>void;openToolPanel:()=>void;close:(focus?:boolean,sheetOffset?:number)=>void;setLayerPage:(value:boolean)=>void;layerPageOpen:()=>boolean;refreshWidth:()=>void;checkpoint:()=>()=>void};
+export type ShellControl={workspace:HTMLElement;drawer:HTMLButtonElement;openBox:(id:string)=>void;openToolPanel:()=>void;close:(focus?:boolean,sheetOffset?:number,speed?:number)=>void;setLayerPage:(value:boolean)=>void;layerPageOpen:()=>boolean;refreshWidth:()=>void;checkpoint:()=>()=>void};
 const byId=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const safeRead=(key:string)=>{try{return localStorage.getItem(key)}catch{return null}};
 const safeWrite=(key:string,value:string)=>{try{localStorage.setItem(key,value)}catch{/* private browsing may disallow storage */}};
@@ -346,7 +347,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     layerSettings.show(true);
     showLayerDetail(vectorMask);
   });
-  const close=(focus=false,sheetOffset=0)=>{
+  const close=(focus=false,sheetOffset=0,speed=0)=>{
     if(!dockOpen||closing)return;
     closing=true;
     rightDock.inert=true;
@@ -358,7 +359,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       closing=false;
       closeOnToolExit=false;
       layerSettings.show(false);dockOpen=false;syncPresentation();
-    },sheetLayout(),sheetOffset);
+    },sheetLayout(),sheetOffset,undefined,speed);
   };
   rightDock.addEventListener('illustro:close-dock',()=>close());
   rightDock.addEventListener('illustro:open-dialog-page',()=>{cancelClose();dockOpen=true;syncPresentation();});
@@ -586,6 +587,7 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   compact.addEventListener('change',()=>{stopPanelMotion(rightDock);closing=false;dockOpen=!compact.matches;refreshLayout();});
   const featurePanel=byId<HTMLElement>('allFeaturesPanel'),featureButton=byId<HTMLButtonElement>('allFeatures');
   const categories=byId<HTMLElement>('featuresCategories'),actions=byId<HTMLElement>('featuresActions'),items=byId<HTMLElement>('featuresItems');
+  const featureSize=menuSizeMotion(featurePanel);
   // Keep the palette beside its launcher and inside the usable viewport.
   // Its height is capped and the category list scrolls rather than covering
   // the entire artwork or opening up at an unrelated screen position.
@@ -606,7 +608,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     featurePanel.style.setProperty('--features-right',(railEdge+margin)+'px');
     featurePanel.style.setProperty('--features-width',panelWidth+'px');
     featurePanel.style.setProperty('--features-max-height',limitHeight+'px');
-    const panelHeight=featurePanel.getBoundingClientRect().height;
+    // The entry scale is still below 1 on first open.
+    const panelHeight=featurePanel.offsetHeight;
     const targetTop=trigger.bottom-panelHeight;
     const panelTop=Math.max(topLimit,Math.min(targetTop,innerHeight-margin-panelHeight));
     featurePanel.style.setProperty('--features-top',Math.round(panelTop)+'px');
@@ -614,10 +617,12 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   const list=byId<HTMLElement>('workspacePanelList');
   const listTitle=byId('workspacePanelTitle');
   function showPanelList(keyboard:boolean){
+    const resize=featureSize.capture();
     if(featurePanel.hidden)showFeature(true);
     categories.hidden=true;actions.hidden=true;list.hidden=false;
     populate(listTitle);
     positionFeature();featurePanel.scrollTop=0;
+    resize?.();sequence(listTitle,'button','x',7);
     if(keyboard)listTitle.querySelector('button')?.focus({preventScroll:true});
   }
   function populate(container:HTMLElement){
@@ -642,12 +647,15 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     }
   }
   byId('workspacePanelBack').onclick=event=>{
-    categories.hidden=false;list.hidden=true;positionFeature();
+    const resize=featureSize.capture();
+    categories.hidden=false;list.hidden=true;positionFeature();resize?.();
+    sequence(categories,'button','x');
     if(event.detail===0)toggle.focus({preventScroll:true});
   };
   let previousCategory:HTMLButtonElement|null=null;
   const showFeature=(open:boolean,returnFocus=false,keyboardOpen=false)=>{
     if(open)closeBoxMenus();
+    featureSize.stop();
     const focusWasInside=featurePanel.contains(document.activeElement);
     featurePanel.hidden=!open;featureButton.setAttribute('aria-expanded',String(open));
     if(open){
@@ -655,6 +663,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       const qa=document.getElementById('qaSummary') as HTMLDetailsElement|null;
       if(qa?.open)qa.open=false; // no overlapping floating panels
       positionFeature();featurePanel.scrollTop=0;
+      if(previousCategory?.isConnected)cue(previousCategory);
+      sequence(categories,'button','x');
       if(keyboardOpen)categories.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true});
     }else if(focusWasInside){
       if(returnFocus)featureButton.focus({preventScroll:true});
@@ -664,12 +674,15 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   featureButton.onclick=event=>showFeature(featurePanel.hidden!==false,false,event.detail===0);
   byId('featuresClose').onclick=event=>showFeature(false,event.detail===0);
   byId('featuresBack').onclick=event=>{
-    categories.hidden=false;actions.hidden=true;positionFeature();
+    const resize=featureSize.capture();
+    categories.hidden=false;actions.hidden=true;positionFeature();resize?.();
+    cue(previousCategory);sequence(categories,'button','x');
     if(event.detail===0)previousCategory?.focus({preventScroll:true});
   };
   categories.querySelectorAll<HTMLButtonElement>('[data-category]').forEach(button=>{
     if(!actionLabels[button.dataset.category??'']?.length){button.hidden=true;return;}
     button.onclick=event=>{
+      const resize=featureSize.capture();
       previousCategory=button;
       const id=button.dataset.category||'',cat=FEATURE_CATEGORIES.find(entry=>entry[1]===id);
       byId('featuresTitle').textContent=cat?.[0]||'機能';
@@ -692,7 +705,8 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
         const btn=document.createElement('button');btn.type='button';btn.textContent=label;
         btn.disabled=!enabled;btn.onclick=event=>run(event.detail===0);items.append(btn);
       }
-      categories.hidden=true;actions.hidden=false;positionFeature();
+      categories.hidden=true;actions.hidden=false;positionFeature();resize?.();
+      sequence(items,'button');
       if(event.detail===0){
         (items.querySelector<HTMLButtonElement>('button')||byId<HTMLButtonElement>('featuresBack')).focus({preventScroll:true});
       }

@@ -6,12 +6,23 @@ export function stopPanelMotion(panel:HTMLElement){
   const old=running.get(panel);
   if(old){running.delete(panel);old.cancel();}
 }
-export function panelMotion(panel:HTMLElement,open:boolean,finish?:()=>void,sheet=false,dragOffset=0){
+export function panelMotion(panel:HTMLElement,open:boolean,finish?:()=>void,sheet=false,dragOffset=0,anchor?:{x:number;y:number},speed=0){
   const direction=document.body.classList.contains('workspace-left-handed')?-1:1;
   const rest={transform:'none',opacity:'1'};
   const away={transform:sheet?'translateY(14px)':'translateX('+direction*12+'px)',opacity:'0'};
+  const reversing=running.has(panel);
+  if(anchor){
+    // Keep the opening edge nearest the trigger fixed. Don't sample the
+    // transformed rectangle again during a reversal.
+    if(open&&!reversing){
+      const rect=panel.getBoundingClientRect();
+      const edge=(v:number,size:number)=>Math.round(Math.max(0,Math.min(size,v)))+'px';
+      panel.style.transformOrigin=edge(anchor.x-rect.left,rect.width)+' '+edge(anchor.y-rect.top,rect.height);
+    }
+    away.transform='scale(.95)';
+  }
   let start=open?{...away,opacity:'.38'}:rest;
-  if(running.has(panel)){
+  if(reversing){
     const current=getComputedStyle(panel);
     start={transform:current.transform,opacity:current.opacity};
     stopPanelMotion(panel);
@@ -22,7 +33,8 @@ export function panelMotion(panel:HTMLElement,open:boolean,finish?:()=>void,shee
     away.transform='translateY(100%)';
   }
   const animation=playMotion(panel,'panel',[start,open?rest:away],{
-    duration:open?motion.enter:motion.exit,easing:open?motion.settle:motion.depart,fill:'both'
+    duration:open?motion.enter:dragOffset?Math.max(motion.quick,motion.exit-speed*12):motion.exit,
+    easing:open?motion.settle:dragOffset?'cubic-bezier(.23,.5,.52,1)':motion.depart,fill:'both'
   });
   if(!animation){finish?.();return;}
   running.set(panel,animation);
@@ -30,6 +42,7 @@ export function panelMotion(panel:HTMLElement,open:boolean,finish?:()=>void,shee
     if(running.get(panel)!==animation)return;
     running.delete(panel);
     animation.cancel();
+    if(!open&&anchor)panel.style.removeProperty('transform-origin');
     finish?.();
   };
 }

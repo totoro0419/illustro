@@ -1,3 +1,4 @@
+import {cue,sequence} from './flowMotion';
 // Browsing settings keeps the draft. A transform is accepted on tool
 // change, while effects and object creation still need explicit approval.
 const owners=new WeakMap<()=>Promise<void>,HTMLDetailsElement>();
@@ -97,13 +98,16 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
    const dock=document.getElementById('rightDock')!;
    const footer=artwork&&owner?.open&&dock.classList.contains('open')&&!dock.classList.contains('dock-collapsed')&&owner.checkVisibility()?owner:null;
    const container=detail??footer??document.getElementById('canvasArea')!;
-   if(bar.parentElement!==container)container.append(bar);
+   const moved=bar.parentElement!==container;
+   if(moved)container.append(bar);
    bar.dataset.owner=tool??'';
    const hidden=tool==='transform'||!hasDraftPreview();
+   const entering=!hidden&&(bar.hidden||moved);
    if(bar.hidden!==hidden)bar.hidden=hidden;
    dock.toggleAttribute('data-draft-actions',!hidden);
    hint.disabled=!(current&&revisit.has(current));
    hint.textContent=label;
+   if(entering)sequence(bar,':scope > button','x',3);
  };
  document.addEventListener('illustro-draft-change',reflect);
  new MutationObserver(()=>{if(current)reflect();}).observe(document.getElementById('rightDock')!,{attributes:true,attributeFilter:['class','data-panel']});
@@ -147,6 +151,7 @@ export function installEditSessions(acceptInk?:(id:string,ready:Promise<void>)=>
      }
      event.preventDefault();event.stopImmediatePropagation();
      hint.textContent='先に適用か破棄を選択';
+     cue(bar);
      return;
    }
    if(finishing&&ink&&acceptInk?.(command,finishing))return;

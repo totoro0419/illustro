@@ -50,6 +50,8 @@ import {getWork,namedSnapshot,listWorks as listLocalWorks,updateWorkCatalog as u
 import {layerActivity} from './layers/activity';
 import {installMotion} from './ui/motion';
 import {installStudioMotion} from './ui/studioMotion';
+import {installStudioFlow} from './ui/studioFlow';
+import {installListMotion} from './ui/listMotion';
 import {installControlMotion} from './ui/controlMotion';
 import {installSurfaceMotion} from './ui/surfaceMotion';
 import './style.css';
@@ -6033,6 +6035,8 @@ if(!qaMode){
   installSurfaceMotion();
   installControlMotion();
   installStudioMotion();
+  installStudioFlow();
+  installListMotion();
   app.style.removeProperty('display');
 }
 function studioFailure(error:unknown){byId('status').textContent=error instanceof Error?error.message:String(error);}

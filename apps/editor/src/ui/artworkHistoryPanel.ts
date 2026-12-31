@@ -1,3 +1,5 @@
+import {cue} from './flowMotion';
+import {motion,playMotion} from './motion';
 import type {CoreDocument,RevisionId,LayerId} from '@illustro/core';
 import {uiLocale} from './language';
 import {appPrompt,showEditorDialog} from './appDialogs';
@@ -241,7 +243,10 @@ function openArtworkHistory(initial?:string){
       compareTabs.replaceChildren(...views.map((view,i)=>{
         const button=document.createElement('button');
         button.type='button';button.textContent=view.figure.querySelector('figcaption')?.textContent??'';
-        button.onclick=()=>choose(i);return button;
+        button.onclick=()=>{
+          choose(i);cue(button);
+          playMotion(view.figure,'compare',[{opacity:.35},{opacity:1}],{duration:motion.shift,easing:motion.settle});
+        };return button;
       }));
       previews.append(...views.map(view=>view.figure));
       compareTabs.hidden=false;choose(0);dialog.classList.add('history-display-comparison');
@@ -313,6 +318,7 @@ function refreshRecentHistory(){
  historyFrame=requestAnimationFrame(()=>{
    historyFrame=0;if(!current()||!historyOpen.checkVisibility())return;
    const doc=current();if(!doc)return;
+   const oldHead=recentHistory.querySelector<HTMLElement>('[aria-current=true]')?.dataset.historyId;
    historyThumbs.disconnect();visibleRows.clear();
    recentHistory.replaceChildren(...[...doc.historyEntries()].sort((a,b)=>b.committedAt-a.committedAt).slice(0,80).map(entry=>{
      const row=document.createElement('button');row.type='button';row.ariaCurrent=String(entry.id===doc.head);
@@ -321,6 +327,10 @@ function refreshRecentHistory(){
      row.dataset.historyId=entry.id;historyThumbs.observe(row);
      row.onclick=()=>openArtworkHistory(entry.id);return row;
    }));
+   if(oldHead!==doc.head){
+     const active=recentHistory.querySelector<HTMLElement>('[aria-current=true]');
+     if(active&&active.offsetTop<recentHistory.scrollTop+recentHistory.clientHeight)cue(active);
+   }
  });
 }
 new MutationObserver(refreshRecentHistory).observe(document.getElementById('rightDock')!,{attributes:true,attributeFilter:['class','data-panel']});

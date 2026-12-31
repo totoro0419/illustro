@@ -90,7 +90,7 @@ export function installTransformPanel(host:HTMLElement,capture:(target:Target,fr
   let quickBase:Transform|null=null;
   const quick=document.createElement('div');
   quick.id='transformQuick';quick.role='group';quick.ariaLabel='変形方法';
-  const outlines={normal:'M4 5H22V19H4Z',stretch:'M1 7H25V17H1Z',trapezoid:'M11 9L21 5V19H5Z'};
+  const outlines={normal:'M4 5L22 5L22 19L4 19Z',stretch:'M1 7L25 7L25 17L1 17Z',trapezoid:'M11 9L21 5L21 19L5 19Z'};
   for(const [mode,label] of [['normal','移動・拡縮'],['stretch','引き伸ばし'],['trapezoid','台形変形']] as const){
     const item=button(label,async()=>{
       if(!source||busy||editingOriginal||item.ariaPressed==='true')return;

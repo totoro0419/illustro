@@ -1,3 +1,5 @@
+import {motion,playMotion} from '../ui/motion';
+import {measureRows} from '../ui/flowMotion';
 import {renderArtwork} from './render';
 import {visualChoices} from './visualChoices';
 import {toolDetails} from '../ui/toolDetails';
@@ -881,6 +883,9 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     redrawStops();
   }
   shape.onchange=()=>{
+    const selected=choices.children[shape.selectedIndex];
+    const changed=selected?.getAttribute('aria-pressed')==='false';
+    const reflow=changed?measureRows(shapeFields):undefined;
     Array.from(choices.children).forEach((item,i)=>item.setAttribute('aria-pressed',String(shape.selectedIndex===i)));
     syncPaint();
     square.parentElement!.hidden=!['rectangle','ellipse'].includes(shape.value);
@@ -888,6 +893,14 @@ export function installShapeGradientPanel(host:HTMLElement,api:ArtworkActions){
     radius.parentElement!.hidden=shape.value!=='rounded';
     sides.parentElement!.hidden=shape.value!=='polygon';
     if(shape.value==='rounded'||shape.value==='polygon')closed.checked=true;
+    reflow?.();
+    const path=changed&&selected?.querySelector('path');
+    if(path&&path.checkVisibility()){
+      playMotion(path,'shape-outline',[
+        {strokeDasharray:'120 120',strokeDashoffset:'120'},
+        {strokeDasharray:'120 120',strokeDashoffset:'0'}
+      ],{duration:motion.enter,easing:motion.settle});
+    }
   };
   type.onchange=()=>{if(draft.dirty()){type.value=type.value==='gradient'?'shape':'gradient';return;}reset();updateFields();editOnCanvas();reflectTarget();};
   boundary.onchange=()=>{applied.checked=false;view.value='follow';};

@@ -1,5 +1,6 @@
+import {motion,playMotion,cancelMotion} from './motion';
 import {accessReason,type AccessReason} from './accessReasons';
-import {feedback} from './feedbackKind';
+import {feedback,imageExportPending} from './feedbackKind';
 import './feedback.css';
 
 const unavailable='button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled=true]';
@@ -40,6 +41,7 @@ export function mountFeedback(status:HTMLElement){
    // Keep the current action above even if its visible label is unchanged.
    if(last&&last.message===note?.message&&last.kind===note?.kind&&last.label===note?.action?.label&&
       last.condensed===condensed&&last.action===!!note?.action)return;
+   const previous=last;
    last={message:note?.message,kind:note?.kind,label:note?.action?.label,condensed,action:!!note?.action};
    line.hidden=!note||condensed;compact.hidden=!note||!condensed;details.hidden=!note;
    action.hidden=more.hidden=!note?.action;
@@ -55,12 +57,35 @@ export function mountFeedback(status:HTMLElement){
    line.dataset.kind=compact.dataset.kind=note.kind;
    title.setAttribute('aria-describedby','feedbackFull');
    line.title=compact.title=note.message;
+   // First appearance is handled by CSS. Replace a live note locally and
+   // never infer a successful save or a percentage from a status string.
+   if(previous?.message&&previous.condensed===condensed&&
+      (previous.kind!==note.kind||note.kind!=='pending'&&previous.message!==note.message)){
+     playMotion(condensed?compact:text,'notice-change',[
+       {opacity:.48,translate:'0 4px'},{opacity:1,translate:'none'}
+     ],{duration:motion.shift,easing:motion.settle});
+   }
+   if((note.kind==='important'||note.kind==='reason')&&note.action&&!condensed){
+     playMotion(action,'reason-action',[
+       {clipPath:'inset(0 55% 0 0)'},{clipPath:'inset(0)'}
+     ],{duration:motion.enter,easing:motion.settle});
+   }
  };
  // Keep the slot in the flex layout even when empty. No resizing on arrival.
  new ResizeObserver(([entry])=>{
    const next=(entry?.contentRect.width??0)<245;
    if(small!==next){small=next;render();}
  }).observe(area);
+ // Follow only explicit file-save stages, never changes to autosave on a stroke.
+ const save=get('saveState')!;
+ new MutationObserver(()=>{
+   const label=get('studioSave');
+   if(!label)return;
+   if(!save.dataset.step||app.inert){cancelMotion(label,'save-step');return;}
+   playMotion(label,'save-step',[
+     {opacity:.6,translate:'0 3px'},{opacity:1,translate:'none'}
+   ],{duration:motion.shift,easing:motion.settle});
+ }).observe(save,{attributes:true,attributeFilter:['data-step']});
  const clearReason=()=>{clearTimeout(reasonTimer);reason=undefined;spoken.textContent='';};
  const clear=()=>{clearTimeout(delay);clearTimeout(expire);notice=undefined;};
  const resolve=()=>{
@@ -90,7 +115,8 @@ export function mountFeedback(status:HTMLElement){
    if(notice?.message===message)return;
    clear();
    if(kind==='important'&&/容量|未保存|失敗|エラー|救出/.test(message))clearReason();
-   if(kind==='pending')delay=window.setTimeout(()=>{notice={message,kind};render();},420);
+   // The export dialog closes before encoding. Keep its immediate handoff visible.
+   if(kind==='pending'&&message!==imageExportPending)delay=window.setTimeout(()=>{notice={message,kind};render();},420);
    else if(kind!=='quiet'){
      notice={message,kind};
      if(kind==='result')expire=window.setTimeout(()=>{
@@ -123,7 +149,13 @@ export function mountFeedback(status:HTMLElement){
  document.addEventListener('pointerup',e=>{
    if(!press||press.id!==e.pointerId)return;
    const {node,x,y}=press;press=undefined;
-   if(node.isConnected&&node.matches(unavailable)&&Math.hypot(x-e.clientX,y-e.clientY)<10)explain(accessReason(node));
+   if(node.isConnected&&node.matches(unavailable)&&Math.hypot(x-e.clientX,y-e.clientY)<10){
+     const glyph=node.querySelector('.ui-icon');
+     if(glyph)playMotion(glyph,'unavailable',[
+       {translate:'none'},{translate:'-2px 0',offset:.24},{translate:'1.5px 0',offset:.62},{translate:'none'}
+     ],{duration:motion.enter,easing:'ease-in-out'});
+     explain(accessReason(node));
+   }
  },true);
  document.addEventListener('click',e=>{
    if(!e.detail&&e.target instanceof Element&&app.contains(e.target)){

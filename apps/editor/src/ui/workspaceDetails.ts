@@ -1,4 +1,6 @@
 import {panelMotion,stopPanelMotion} from './panelMotion';
+import {cue,sequence} from './flowMotion';
+import {detailOrigin} from './studioFlow';
 import {icon} from './icons';
 
 // Only one details pane may occupy a dock at a time, even when several
@@ -26,13 +28,14 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
   const belongs=()=>!dock.classList.contains('dock-collapsed')&&
     (belongsTo==='layers'?dock.dataset.panel==='layers':dock.dataset.panel!=='layers'&&
     (dock.dataset.panel===belongsTo||opener.closest('#boxStack .workspace-box')?.checkVisibility()===true));
-  let position=0;
+  let position=0,anchor:ReturnType<typeof detailOrigin>;
   body.addEventListener('scroll',()=>{if(!detail.hidden&&body.clientHeight)position=body.scrollTop;},{passive:true});
   const show=(open:boolean)=>{
     const visible=open&&belongs();
     // Closing a dock also closes its layer details, even when the user
     // never opened them. Leave an already hidden pane completely alone.
     if(!visible&&detail.hidden)return;
+    if(visible&&detail.hidden)anchor=detailOrigin(opener);
     const width=visible?(parseFloat(dock.style.getPropertyValue('--detail-dock-width'))||dock.getBoundingClientRect().width):0;
     if(visible)for(const other of dock.querySelectorAll<HTMLElement>('.workspace-details-pane:not([hidden])')){
       if(other!==detail)detailClosers.get(other)?.();
@@ -53,7 +56,11 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
     document.getElementById('splitter')?.toggleAttribute('data-detail-open',hasDetails);
     if(!hasDetails)dock.style.removeProperty('--detail-dock-width');
     if(changed)options.onVisibility?.(visible);
-    if(visible&&(changed||reversing))panelMotion(detail,true);
+    if(!visible){anchor=undefined;detail.style.removeProperty('transform-origin');}
+    if(visible&&(changed||reversing)){
+      panelMotion(detail,true,undefined,false,0,anchor);
+      if(changed)sequence(body,':scope > :is(label,section,div,details,fieldset,button)','y',5);
+    }
   };
   document.addEventListener('illustro:panel-jump',e=>{
     if(!detail.hidden&&(e as CustomEvent<string>).detail!==belongsTo)show(false);
@@ -67,16 +74,19 @@ export function installWorkspaceDetails(title:string,belongsTo:string,opener:HTM
   opener.setAttribute('aria-expanded','false');
   opener.onclick=()=>{
     const opening=detail.hidden===true||detail.inert;
-    show(opening);
+    if(!opening){close.click();return;}
+    show(true);
     if(opening&&!detail.hidden)close.focus({preventScroll:true});
   };
   close.onclick=()=>{
     if(detail.hidden||detail.inert)return;
     detail.inert=true;
+    const source=anchor?.origin;
     panelMotion(detail,false,()=>{
       show(false);
+      cue(source?.isConnected&&source.checkVisibility()?source:opener);
       if(document.activeElement===document.body&&opener.checkVisibility())opener.focus({preventScroll:true});
-    });
+    },false,0,anchor);
   };
   // Keep the detail visible while its parent exits. The dock observer retires it.
   closeIcon.onclick=()=>dock.dispatchEvent(new Event('illustro:close-dock'));

@@ -37,6 +37,7 @@ function lift(slot:Slot){
 }
 
 export function installBrushReorder(list:HTMLElement,move:Move){
+  let dropping=false;
   function commit(rows:HTMLButtonElement[],from:number,to:number){
     if(from<0||from===to||!rows[to])return;
     const id=rows[from]!.dataset.brushId!;
@@ -139,11 +140,13 @@ export function installBrushReorder(list:HTMLElement,move:Move){
       cancel();
       if(completed){
         event.preventDefault();
-        commit(completed.slots.map(s=>s.button),completed.from,completed.to);
+        dropping=true;
+        try{commit(completed.slots.map(s=>s.button),completed.from,completed.to);}
+        finally{dropping=false;}
       }
     };
     star.onpointercancel=star.onlostpointercapture=event=>{if(active===event.pointerId&&press===star)cancel();};
     star.onclick=event=>{if(!dragged||!event.detail)toggle();dragged=false;};
   }
-  return {bind,step,cancel};
+  return {bind,step,cancel,committing:()=>dropping};
 }

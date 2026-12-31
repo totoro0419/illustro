@@ -1,3 +1,4 @@
+import {cue,sequence} from '../ui/flowMotion';
 import {toolDetails} from '../ui/toolDetails';
 import {family} from './rulerGeometry';
 import {validateArtworkGuides,type ArtworkGuide} from '@illustro/core';
@@ -106,6 +107,7 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
   const eraser=document.createElement('input');eraser.type='checkbox';labelledField(advanced,'消しゴムにも使う',eraser);
   const positions=['基準点','第2消失点','第3消失点'].map(label=>({
     x:numberField(advanced,label+' X',0,-100000,100000,.1),y:numberField(advanced,label+' Y',0,-100000,100000,.1)}));
+  let previousPreset:string|null=null;
   function refresh(){
     const surface=api.context()?.drawing;
     if(surface!==drawing){
@@ -124,6 +126,13 @@ export function installRulerPanel(host:HTMLElement,api:ArtworkActions,store:Read
     for(const el of presets.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.rulerPreset===active));
     center.disabled=!g;more.opener.disabled=!g;attraction.hidden=details.hidden=fields.hidden=palette.hidden=!g;
     panel.dispatchEvent(new Event('preset-target'));
+    if(active!==previousPreset){
+      previousPreset=active;
+      if(active&&panel.open){
+        cue(presets.querySelector('[aria-pressed=true]'));
+        sequence(palette,'button','x',5);
+      }
+    }
     if(!g)return;
     if(active)presets.after(attraction);else advanced.prepend(attraction);
     for(const el of palette.querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.color===(g.color??'#359ace')));

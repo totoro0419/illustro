@@ -1,3 +1,5 @@
+import {cue,measureRows,sequence} from './flowMotion';
+import {motion,playMotion} from './motion';
 import type {commandSamples} from './commandSamples';
 import {translateUi} from './language';
 import {appConfirm,appPrompt} from './appDialogs';
@@ -534,6 +536,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
       }
       scores.set(command,score);return true;
     }).sort((a,b)=>scores.get(b)!-scores.get(a)!);
+    const reflow=dialog.open?measureRows(results):undefined;
     samples?.reset();results.replaceChildren();
     const shortcuts=(()=>{
       try{
@@ -547,7 +550,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     if(offset>=sorted.length)return;
     const start=offset;offset+=70;
     for(const command of sorted.slice(start,offset)){
-      const row=document.createElement('div');row.className='c04-command-result';row.setAttribute('role','option');
+      const row=document.createElement('div');row.className='c04-command-result';row.dataset.flowId=command.id;row.setAttribute('role','option');
       const run=document.createElement('button');run.type='button';run.className='c04-command-run';
       const name=document.createElement('strong');name.textContent=translateUi(command.label);
       const reason=command.availability();
@@ -578,7 +581,7 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
       row.append(run);if(QUICK_MENU_ENABLED)row.append(pin);row.append(reveal);results.append(row);
     }
     samples?.refreshLayers();requestAnimationFrame(checkNames);
-    };more();
+    };more();reflow?.();
     status.textContent=sorted.length?sorted.length+'件見つかりました。':'一致する機能はありません。';
   }
   const checkNames=()=>{
@@ -601,6 +604,9 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
       if(first){e.preventDefault();first.click();}
     }else if(e.key==='ArrowDown'){e.preventDefault();results.querySelector<HTMLButtonElement>('.c04-command-run:not(:disabled)')?.focus();}
   });
+  results.addEventListener('focusin',event=>{
+    if(event.target instanceof HTMLElement&&event.target.matches('.c04-command-run:focus-visible'))cue(event.target);
+  });
   results.addEventListener('keydown',e=>{
     if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
     if(e.key==='ArrowDown'&&(e.target as HTMLElement).closest('.c04-command-result')===results.lastElementChild)more();
@@ -614,7 +620,17 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
     if(!pickSlot)editingSlot=null;
     quick.hidden=true;quickButton.setAttribute('aria-expanded','false');
     field.value=query;renderSearch();
-    if(!dialog.open)dialog.showModal();
+    if(!dialog.open){
+      dialog.showModal();
+      // Grow the search field from the launcher side, behind a stationary
+      // live caret. The mask affects only the visual content, not hit testing.
+      const side=lastFocus===searchButton&&searchButton.getBoundingClientRect().left>innerWidth/2?'right':'left';
+      playMotion(field,'search-open',[
+        {maskImage:'linear-gradient(black,black)',maskRepeat:'no-repeat',maskPosition:side,maskSize:'10% 100%'},
+        {maskImage:'linear-gradient(black,black)',maskRepeat:'no-repeat',maskPosition:side,maskSize:'100% 100%'}
+      ],{duration:motion.enter,easing:motion.settle});
+      sequence(results,'.c04-command-result','y',5);
+    }
     field.focus();
   }
   dialog.addEventListener('close',()=>{

@@ -8,6 +8,7 @@ it('keeps actionable results while silencing visible edits',()=>{
   for(const message of ['内容はロック中です。','保存に失敗しました。','内容を確認してください。','レイヤーを変更できませんでした。','作品を保存しました。','PNGを書き出しました。','クリップボードにコピーしました。'])
     expect(feedback(message)).not.toBe('quiet');
   expect(feedback('作品を保存しています。')).toBe('pending');
+  expect(feedback('画像を書き出しています。描画は続けられます。')).toBe('pending');
   expect(feedback('変形を計算しています。')).toBe('pending');
 });
 it('keeps explicit units and leaves unlabelled scale values alone',()=>{

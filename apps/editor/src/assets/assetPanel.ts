@@ -1,3 +1,5 @@
+import {measureRows,sequence} from '../ui/flowMotion';
+import {motion,playMotion} from '../ui/motion';
 import {removeAfterExit} from '../ui/surfaceMotion';
 import {icon,type IconName} from '../ui/icons';
 import {installBrushAssetPicker,thumbnailObserver,thumbnail} from './imageChoices';
@@ -62,7 +64,13 @@ export function installAssetPanel(opts:PanelOptions){
     gradient:'gradient',palette:'color',macro:'automation',workspace:'workspace',reference:'reference',shape:'shape',font:'rename'};
   const addChoices=document.createElement('div');addChoices.className='asset-add-choices';addChoices.hidden=true;
   const add=button('',()=>{
+    const reflow=measureRows(root);
     addChoices.hidden=!addChoices.hidden;add.ariaExpanded=String(!addChoices.hidden);
+    const plus=add.querySelector('svg');
+    if(plus)playMotion(plus,'asset-toggle',[{rotate:'0deg'},{rotate:addChoices.hidden?'-45deg':'45deg',offset:.52},{rotate:addChoices.hidden?'-90deg':'90deg'}],
+      {duration:motion.enter,easing:motion.settle});
+    if(!addChoices.hidden)sequence(addChoices,'button','x');
+    reflow?.();
   },'asset-add');
   add.innerHTML=icon('plus');add.append('素材を追加');add.ariaExpanded='false';
   importKind.hidden=true;
@@ -156,15 +164,16 @@ export function installAssetPanel(opts:PanelOptions){
     }).sort(filter.value==='recent'?(a,b)=>(b.lastUsedAt??0)-(a.lastUsedAt??0):sort);
     const previousScroll=results.scrollTop;
     if(selectedAsset&&!visible.some(item=>item.id===selectedAsset))selectedAsset=null;
+    const reflow=measureRows(results);
     thumbnails.disconnect();results.replaceChildren();
     count.textContent=visible.length+'件 / '+all.length+'件（ゴミ箱を含む）';
     if(!visible.length){
       const empty=document.createElement('p');
       empty.textContent=all.length?'この条件に合う素材はありません。絞り込みを変えてください。':'素材はまだありません。画像や素材ファイルを追加できます。';
-      results.append(empty);return;
+      results.append(empty);reflow?.();return;
     }
     for(const item of visible.slice(0,showAdded?visible.length:displayLimit)){
-      const card=document.createElement('article');card.className='c05-asset-entry';
+      const card=document.createElement('article');card.className='c05-asset-entry';card.dataset.flowId=item.id;
       const head=document.createElement('div');head.className='c05-asset-entry-head';
       const h=button(item.name,()=>{
         selectedAsset=selectedAsset===item.id?null:item.id;
@@ -302,7 +311,7 @@ export function installAssetPanel(opts:PanelOptions){
         displayLimit+=200;render();
       }));
     }
-    results.scrollTop=previousScroll;
+    results.scrollTop=previousScroll;reflow?.();
   }
   async function editMetadata(item:AssetInfo){
     const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;

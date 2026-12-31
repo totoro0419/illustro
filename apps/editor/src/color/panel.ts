@@ -1,3 +1,4 @@
+import {measureRows} from '../ui/flowMotion';
 import {motion,motionAllowed,playMotion,enterGroup,cancelMotion} from '../ui/motion';
 import {currentSwatch,palettePreview} from './palettePreview';
 import {installWorkspaceDetails} from '../ui/workspaceDetails';
@@ -439,6 +440,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   return b;
  }
  function renderPalette(){
+  const reflow=measureRows(list);
   previews();
   chipsByHex=paletteChips;paletteChips.clear();
   selector.replaceChildren(...state.availablePalettes.map(p=>{const op=new Option((p.folder?p.folder+' / ':'')+p.name,p.id);op.selected=p.id===state.paletteId;return op;}));
@@ -447,7 +449,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   for(const [i,s] of state.palette.swatches.entries()){
    list.append(makeChip(s.color,'保存した色 '+(i+1)+(s.tags?.length?' タグ: '+s.tags.join('・'):''),()=>state.choose(s.color)));
    const chip=list.lastElementChild as HTMLButtonElement;
-   chip.dataset.paletteIndex=String(i);
+   chip.dataset.paletteIndex=String(i);chip.dataset.flowId=s.id;
    let start:PointerEvent|null=null,over:HTMLElement|null=null;
    chip.onpointerdown=e=>{if(e.button===0){start=e;chip.setPointerCapture(e.pointerId);}};
    chip.onpointermove=e=>{
@@ -479,7 +481,7 @@ hexField=id<HTMLInputElement>('colorHex'),
   register.textContent=list.childElementCount?'＋':'この色を登録';register.ariaLabel='この色を登録';
   register.style.setProperty('--current',hex(state.current));list.append(register);
   if(!manager.childElementCount)manager.innerHTML='<span class="color-empty">保存した色はありません。</span>';
-  renderedPalette=state.paletteVersion;
+  reflow?.();renderedPalette=state.paletteVersion;
  }
  function renderHistory(){
   chipsByHex=historyChips;historyChips.clear();

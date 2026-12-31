@@ -1,0 +1,139 @@
+import {cancelMotion,motion,motionAllowed,playMotion} from './motion';
+import './brushMotion.css';
+
+// Lists are ordered top-to-bottom, including ties in the two-column brush grid.
+// Measure just the visible window, only during navigation or structural edits.
+function visible(list:HTMLElement){
+  const view=list.getBoundingClientRect();
+  const result:{node:HTMLElement;box:DOMRect}[]=[];
+  if(!view.height||!view.width)return result;
+  const rows=list.children;
+  let lo=0,hi=rows.length;
+  while(lo<hi){
+    const mid=(lo+hi)>>>1;
+    if(rows[mid]!.getBoundingClientRect().bottom<=view.top)lo=mid+1;
+    else hi=mid;
+  }
+  for(let i=lo;i<rows.length&&result.length<48;i++){
+    const node=rows[i] as HTMLElement,box=node.getBoundingClientRect();
+    if(box.top>=view.bottom)break;
+    if(box.bottom>view.top&&box.height)result.push({node,box});
+  }
+  return result;
+}
+
+function cue(row:HTMLElement,delay=0){
+  const sample=row.querySelector('.layer-preview,.brush-catalog-sample');
+  if(!sample)return;
+  playMotion(sample,'selected-ink',[
+    {transform:'scaleX(0)',opacity:1},{transform:'scaleX(1)',opacity:1,offset:.64},
+    {transform:'scaleX(1)',opacity:0}
+  ],{duration:motion.travel,delay,easing:motion.settle,pseudoElement:'::before'});
+}
+
+// One sheet, three beats. Only marks and labels slide in, leaving the list
+// boxes, scroll range, footer actions and pressed targets in place.
+function openList(list:HTMLElement,header?:Element|null,footer?:Element|null){
+  if(!motionAllowed()||!list.checkVisibility())return;
+  const rows=visible(list);
+  const fade=(el:Element,delay:number)=>playMotion(el,'list-open',[
+    {opacity:.38},{opacity:1}
+  ],{duration:motion.shift,delay,easing:motion.settle,fill:'backwards'});
+  if(header)fade(header,0);
+  let order=0;
+  for(const {node} of rows){
+    if(node.matches('.presetStar,.brush-heading'))continue;
+    const delay=18+Math.min(order++,5)*14;
+    fade(node,delay);
+    const caption=node.querySelector('.layer-description,[data-brush-id] > span:first-child,[data-preset] > span:first-child');
+    if(caption)playMotion(caption,'list-caption',[{translate:'-8px 0'},{translate:'none'}],
+      {duration:motion.enter,delay,easing:motion.settle,fill:'backwards'});
+    if(node.ariaPressed==='true'||node.querySelector('.layer-row[aria-pressed=true]'))cue(node,delay);
+  }
+  if(footer)fade(footer,Math.min(80,order*14));
+}
+
+// Match by data identity through DOM replacement, including folder headers.
+// Finish a running translation at its current visual position on retarget.
+export function listLayout(list:HTMLElement,added?:string){
+  if(!motionAllowed()||!list.checkVisibility())return;
+  const key=(el:HTMLElement)=>el.dataset.layerDrop??el.dataset.brushId??
+    (el.dataset.groupDrop?'folder-'+el.dataset.groupDrop:el.classList.contains('presetStar')?
+      'star-'+(el.previousElementSibling as HTMLElement|null)?.dataset.brushId:el);
+  const before=new Map<string|HTMLElement,DOMRect>();
+  const old=visible(list);
+  for(const {node,box} of old)before.set(key(node),box);
+  for(const {node} of old){
+    cancelMotion(node,'row-position');cancelMotion(node,'layer-row');cancelMotion(node,'list-insert');
+  }
+  return ()=>{
+    if(!motionAllowed()||!list.checkVisibility())return;
+    const updated=visible(list);
+    const reorderable=list.classList.contains('favoriteList');
+    cancelMotion(list,'no-results');
+    if(!updated.length&&list.textContent)playMotion(list,'no-results',[{opacity:.32},{opacity:1}],
+      {duration:motion.shift,easing:motion.settle});
+    for(const {node,box} of updated){
+      const prior=before.get(key(node));
+      // A star is also a drag handle. Moving its hit box between the initial
+      // pointer location and the first drag sample would corrupt slot picking.
+      // Keep all slots fixed in Favorites and animate only the ink inside.
+      if(reorderable){
+        const mark=node.querySelector('.brush-catalog-sample,svg');
+        if(mark){
+          const x=prior?Math.max(-12,Math.min(12,prior.left-box.left)):0;
+          const y=prior?Math.max(-14,Math.min(14,prior.top-box.top)):5;
+          if(x||y)playMotion(mark,'favorite-slot',[{translate:x+'px '+y+'px',opacity:.25},{translate:'none',opacity:1}],
+            {duration:motion.shift,easing:motion.settle});
+        }
+        continue;
+      }
+      if(!prior){
+        const inserted=!!added&&node.dataset.layerDrop===added;
+        playMotion(node,inserted?'layer-row':'list-insert',
+          [{opacity:.32,translate:inserted?'0 -7px':'0 6px'},{opacity:1,translate:'none'}],
+          {duration:motion.enter,easing:motion.settle});
+        continue;
+      }
+      const x=prior.left-box.left,y=prior.top-box.top;
+      if(Math.abs(x)+Math.abs(y)<1)continue;
+      playMotion(node,'row-position',[{translate:x+'px '+y+'px'},{translate:'none'}],
+        {duration:motion.enter,easing:motion.settle});
+    }
+  };
+}
+
+export function installListMotion(){
+  const dock=document.getElementById('rightDock')!;
+  const layers=document.getElementById('layerPageList')!;
+  const brushes=document.querySelector<HTMLElement>('#brushBoxBody .brush-catalog')!;
+  const quick=document.getElementById('quickBrush')!;
+  const page=()=>dock.classList.contains('open')&&!dock.inert?dock.dataset.panel:'';
+  let active=page();
+  new MutationObserver(()=>{
+    const next=page();
+    if(next===active)return;
+    active=next;
+    if(next==='layers')openList(layers,dock.querySelector('.layer-properties'),dock.querySelector('.layer-toolbar'));
+    if(next==='brushBox')openList(brushes,dock.querySelector('.presetFilters'),dock.querySelector('.presetActions'));
+  }).observe(dock,{attributes:true,attributeFilter:['data-panel','class','inert']});
+  quick.addEventListener('toggle',()=>{
+    if(quick.matches(':popover-open'))openList(quick.querySelector('.quick-brush-list')!,quick.querySelector('.quick-bar'));
+  });
+  // No subtree observer on all rows. Row updates can also be caused by ink.
+  for(const list of [layers,brushes]){
+    list.addEventListener('click',event=>{
+      const target=event.target;
+      if(!(target instanceof Element)||!event.isTrusted||!motionAllowed())return;
+      const row=target.closest<HTMLElement>('[data-brush-id],.layer-row,.layer-inline-name');
+      if(!row)return;
+      const parent=row.closest<HTMLElement>('[data-layer-drop]');
+      if(parent?.querySelector('[aria-pressed=true].layer-row')||row.ariaPressed==='true')return;
+      const id=parent?.dataset.layerDrop;
+      requestAnimationFrame(()=>{
+        const now=id?list.querySelector<HTMLElement>('[data-layer-drop="'+CSS.escape(id)+'"]'):row;
+        if(now?.checkVisibility()&&(now.ariaPressed==='true'||now.querySelector('.layer-row[aria-pressed=true]')))cue(now);
+      });
+    },true);
+  }
+}

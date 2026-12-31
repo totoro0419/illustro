@@ -8,7 +8,10 @@ import {homeStart,newestOthers,recentStrip,standardSizes} from './homeStart';
 import {installLanguageSettings,uiLocale} from './language';
 import {readInputInterruptions} from '../persistence/inputInterruption';
 import {organizeWorks,installWorkFilters,installTipFilters} from './homeChoices';
-import {enterHome,moveCards,moveUnderline,revealHome,showCards} from './homeMotion';
+import './homeFlow.css';
+import {playMotion,motion} from './motion';
+import {swipeDown} from './homeGestures';
+import {resizeProof,revealThumb,carryTip,holdMark,shiftLibrary,enterHome,moveCards,moveUnderline,revealHome,showCards} from './homeMotion';
 import {workFeedback} from './workFeedback';
 import type {WorkEntry} from '../persistence/workLibrary';
 import {icon} from './icons';
@@ -106,7 +109,7 @@ const html = [
   '<dialog id="ihNewDialog" class="ih-new-dialog" aria-labelledby="ihNewTitle"><div class="ih-dialog-content">',
     '<div class="ih-dialog-head"><div><h2 id="ihNewTitle">新しい作品</h2></div><button type="button" id="ihNewClose" class="ih-dialog-close" aria-label="閉じる">'+icon('close')+'</button></div>',
     '<form id="ihBlankForm" novalidate><div id="ihPaperProof" aria-hidden="true"><i></i><strong></strong></div><div class="ih-new-body"><label class="ih-title-field">作品名<input id="ihNewName" name="name" maxlength="160" value="新しい作品" autocomplete="off"></label><details id="ihCanvasSetup" class="ih-canvas-setup" open><summary hidden>キャンバス <span id="ihSizeSummary">512 × 384 px</span></summary><div id="ihSizes"></div><div class="ih-size-controls">',
-      '<div class="ih-custom"><div class="ih-dimensions"><label>幅 <span class="ih-unit"></span><input name="width" id="ihNewWidth" type="number" min="1" max="8192" step="1" required value="512" inputmode="decimal"></label><button type="button" aria-label="縦横を入れ替え" id="ihSwap">⇄</button><label>高さ <span class="ih-unit"></span><input name="height" id="ihNewHeight" type="number" min="1" max="8192" step="1" required value="384" inputmode="decimal"></label></div></div><div class="ih-background"><button type="button" id="ihWhite"><i></i>白</button><button type="button" id="ihTransparent"><i></i>透明</button><select hidden aria-label="背景" id="ihNewBackground"><option value="transparent">透明</option><option value="white">白い背景レイヤー</option></select><span id="ihPixelPreview" aria-live="polite"></span></div></div>',
+      '<div class="ih-custom"><div class="ih-dimensions"><label>幅 <span class="ih-unit"></span><input name="width" id="ihNewWidth" type="number" min="1" max="8192" step="1" required value="512" inputmode="decimal"></label><button type="button" aria-label="縦横を入れ替え" id="ihSwap"><span>⇄</span></button><label>高さ <span class="ih-unit"></span><input name="height" id="ihNewHeight" type="number" min="1" max="8192" step="1" required value="384" inputmode="decimal"></label></div></div><div class="ih-background"><button type="button" id="ihWhite"><i></i>白</button><button type="button" id="ihTransparent"><i></i>透明</button><select hidden aria-label="背景" id="ihNewBackground"><option value="transparent">透明</option><option value="white">白い背景レイヤー</option></select><span id="ihPixelPreview" aria-live="polite"></span></div></div>',
       '<details id="ihAdvanced"><summary>詳細設定</summary><div class="ih-dimensions"><label>単位<select id="ihNewUnit"><option value="px">px（画素）</option><option value="mm">mm（ミリメートル）</option></select></label><label>解像度（DPI）<input id="ihNewDpi" type="number" min="1" max="2400" step="1" value="72" inputmode="numeric"></label></div><label class="ih-name-field"><input type="checkbox" id="ihNewEmptyLayers"> 空のレイヤー構成で始める</label></details><details><summary>作品情報（任意）</summary><label class="ih-name-field">作者<input id="ihNewAuthor" maxlength="160" autocomplete="off"></label><label class="ih-name-field">説明<textarea id="ihNewDescription" maxlength="2000" rows="2"></textarea></label></details><details><summary>テンプレート</summary><label>保存した設定<select id="ihTemplateSelect"><option value="">選択してください</option></select></label><label>新しいテンプレート名<input id="ihTemplateName" maxlength="80" placeholder="例：A4 300DPI"></label><div class="ih-dialog-actions"><button type="button" id="ihTemplateSave" class="ih-quiet-button">設定を保存</button><button type="button" id="ihTemplateDelete" class="ih-quiet-button">選択した設定を削除</button></div></details></details><p id="ihNewError" class="ih-dialog-error" role="status" aria-live="polite"></p></div>',
       '<div class="ih-dialog-actions"><button type="submit" id="ihNewCreate" class="ih-solid-button">作成</button></div>',
     '</form>',
@@ -163,7 +166,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     const cached=workUrls.get(last.documentId);
     if(cached?.revision===last.revisionId){
       if(cover.querySelector('img')?.src!==cached.url){
-        const img=new Image();img.alt='';img.src=cached.url;cover.replaceChildren(img);
+        const img=new Image();img.alt='';revealThumb(img);img.src=cached.url;cover.replaceChildren(img);
       }
     }else{cover.replaceChildren();void fetchVisiblePreview(last);}
   };
@@ -191,7 +194,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       else if(screen==='home'&&others.some(item=>item.documentId===id))renderRecent(others);
       if(!card||card.dataset.workRevision!==revision||card.dataset.thumbnailRevision!==revision)return;
       const button=card.querySelector<HTMLButtonElement>('.ih-work-preview');if(!button)return;
-      const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=url;button.replaceChildren(img);
+      const img=document.createElement('img');img.alt='';img.loading='lazy';revealThumb(img);img.src=url;button.replaceChildren(img);
     }catch(error){console.warn('Preview read deferred:',error);}
     finally{previewPending.delete(key);}
   };
@@ -206,7 +209,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     const notice=el('ihNotice');
     if(notice.textContent===message)return;
     notice.textContent=message;notice.hidden=!message;
-    if(message&&!root.hidden)notice.scrollIntoView({block:'nearest'});
+    if(message&&!root.hidden){notice.scrollIntoView({block:'nearest'});revealHome(root,['#ihNotice']);}
   };
   const travel=workTransition(root,app.querySelector<HTMLElement>('#canvasArea .surface')!,actions.travel,id=>{
     const work=workIndex.get(id);
@@ -221,6 +224,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const navigate=(next:Screen,writeHistory=true)=>{
     if(next==='editor'&&!actions.hasDocument()){showNew();return;}
     const move=screen!==next&&screen!=='editor'&&next!=='editor'?moveUnderline(root.querySelector<HTMLElement>('.ih-nav')!):undefined;
+    const handoff=screen==='home'&&next==='feature'||screen==='feature'&&next==='home'?carryTip(root):undefined;
     const returned=screen==='editor'&&next!=='editor'?travel.returning(next):undefined;
     if(screen==='works'&&!root.hidden)worksScroll=root.scrollTop;
     if(next==='works'&&screen!=='works')root.scrollTop=0;
@@ -267,6 +271,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     if(dialog.open)dialog.close();
     const heading=inEditor?app.querySelector<HTMLElement>('#canvas'):root.querySelector<HTMLElement>('[data-ih-screen="'+next+'"] h1');if(heading&&!stayOnHome){heading.tabIndex=-1;heading.focus({preventScroll:true});}
     if(move)enterHome(root,next,move());
+    handoff?.();
     if(inEditor)travel.arrive();else returned?.();
     if(writeHistory){
       const hash=next==='feature'?'#feature/'+HOME_TRIVIA[featureIndex]!.id:'#'+next;
@@ -369,14 +374,15 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     if(move)revealHome(root,['#ihDetailTitle','.ih-detail-copy'],move());
   };
   const run=async(action:()=>Promise<unknown>,button?:HTMLButtonElement)=>{if(button){button.disabled=true;button.setAttribute('aria-busy','true');}try{await action();}catch(error){notify(error instanceof Error?error.message:String(error));}finally{if(button){button.disabled=false;button.removeAttribute('aria-busy');}}};
-  const updateBatch=()=>{
-
-    el('ihWorkGrid').classList.toggle('picking',selectedWorkIds.size>0);
+  const updateBatch=(direct=false)=>{
     const batch=el('ihWorkBatch'),wasHidden=batch.hidden;
+    const shift=direct&&wasHidden!==(selectedWorkIds.size===0)?shiftLibrary(root,onscreen):undefined;
+    el('ihWorkGrid').classList.toggle('picking',selectedWorkIds.size>0);
     batch.hidden=selectedWorkIds.size===0;
     if(!batch.hidden&&wasHidden)revealHome(root,['#ihWorkBatch']);
     el('ihWorkSelectionCount').textContent=selectedWorkIds.size+'件';
     el<HTMLButtonElement>('ihWorkSelectAll').disabled=visibleWorkIds.length===0;
+    shift?.();
   };
   let loading=false;
   const feedback=workFeedback({
@@ -442,6 +448,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       (!folder||work.catalogFolder===folder)&&(!favoriteOnly||work.favorite)
     ).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name,'ja-JP'):
       sort==='created'?b.createdAt-a.createdAt:sort==='favorite'?(Number(!!b.favorite)-Number(!!a.favorite)||b.updatedAt-a.updatedAt):b.updatedAt-a.updatedAt);
+    const move=moveCards(onscreen,cards,!!cause&&complete);
     const previousIds=visibleWorkIds;
     visibleWorkIds=filtered.map(work=>work.documentId);
     const visible=new Set(visibleWorkIds);
@@ -465,7 +472,6 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     // A longer query or a sort change can leave the exact same rows in the same order.
     if(!dirty&&complete&&previousIds.length===visibleWorkIds.length&&
        previousIds.every((id,i)=>id===visibleWorkIds[i]))return;
-    const move=moveCards(onscreen,cards,!!cause&&complete);
     previewObserver?.disconnect();
     const grid=el('ihWorkGrid'),ticket=++generation;
     grid.classList.toggle('ih-many',filtered.length>48);
@@ -557,7 +563,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       checkbox.onchange=()=>{
         if(checkbox.checked)selectedWorkIds.add(work.documentId);
         else selectedWorkIds.delete(work.documentId);
-        updateBatch();
+        updateBatch(true);
       };
       select.append(checkbox);details.append(meta);swipeDown(details,()=>{if(details.matches(':popover-open'))details.hidePopover();});
       info.append(title,menuToggle,details);card.append(select,open,info);feedback.mark(work.documentId,card);visibility?.observe(card);return card;
@@ -580,7 +586,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
         if(previewObserver)previewObserver.observe(element);else void fetchVisiblePreview(work);
       }
       if(chunk.childElementCount)grid.append(chunk);
-      if(cause==='filter'&&!scroll&&at<=16)showCards(grid,oldCards);
+      if(cause&&!scroll&&at<=16)showCards(grid,oldCards);
       if(focused&&grid.contains(focused)&&document.activeElement===document.body)focused.focus({preventScroll:true});
       if(restore!==null){root.scrollTop=restore;if(root.scrollTop>=restore-1)restore=null;}
       if(at===filtered.length){
@@ -599,7 +605,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   };
   const syncSelection=()=>{
     for(const [id,card] of cards)card.querySelector('input')!.checked=selectedWorkIds.has(id);
-    updateBatch();
+    updateBatch(true);
   };
   const selectedWorks=()=>works.filter(work=>selectedWorkIds.has(work.documentId));
   const batchAction=(id:string,action:()=>Promise<void>)=>{
@@ -708,6 +714,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     try{
       const trashed=await actions.listTrashedWorks();if(ticket!==trashRequest)return;
       grid.replaceChildren();
+      revealHome(root,['#ihWorkTrashGrid']);
       if(!trashed.length){grid.textContent='ゴミ箱は空です。';return;}
       for(const work of trashed){
         const row=document.createElement('div');row.className='ih-work-trash-entry';
@@ -741,7 +748,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   el('ihWorkSearch').addEventListener('input',()=>{
     if(!searchFrame)searchFrame=requestAnimationFrame(()=>{
       searchFrame=0;
-      if(screen==='works')renderWorks();else dirty=true;
+      if(screen==='works')renderWorks('filter');else dirty=true;
     });
   });
   for(const id of ['ihWorkSort','ihWorkFolder','ihWorkFavorites'])el(id).addEventListener('change',()=>renderWorks('filter'));
@@ -760,15 +767,16 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   });
   el('ihScale').title='列数を変更';
   setButton('ihFilter',()=>{
-    const move=moveCards(onscreen,cards);
+    const move=shiftLibrary(root,onscreen);
     const filters=el('ihFilters');filters.hidden=!filters.hidden;
     if(!filters.hidden)revealHome(root,['#ihFilters']);
-    move();
+    move?.();
     el('ihFilter').setAttribute('aria-expanded',String(!filters.hidden));
   });
   new ResizeObserver(()=>{if(!grid.clientWidth)return;if(columns)scaleGrid(columns);else el('ihScale').textContent=currentColumns()+'列';}).observe(grid);
   let hold=0,originX=0,originY=0,pinch=0,base=0,suppress=false;
-  const cancelHold=()=>clearTimeout(hold);
+  let clearMark:(()=>void)|undefined;
+  const cancelHold=()=>{clearTimeout(hold);clearMark?.();clearMark=undefined;};
   grid.addEventListener('pointerdown',e=>{
     cancelHold();
     if(!e.isPrimary||e.button!==0)return;
@@ -776,14 +784,18 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     const card=(e.target as Element).closest<HTMLElement>('.ih-work-card');
     if(!card||!(e.target as Element).closest('.ih-work-preview,.ih-work-title'))return;
     originX=e.clientX;originY=e.clientY;
+    const holdTime=430;
+    if(!selectedWorkIds.has(card.dataset.workId!))clearMark=holdMark(card,holdTime);
     hold=window.setTimeout(()=>{
+      cancelHold();
       if(!card.isConnected||screen!=='works')return;
       suppress=true;const input=card.querySelector('input')!;
       if(!input.checked)input.click();
-    },430);
+    },holdTime);
   });
   grid.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-originX,e.clientY-originY)>9)cancelHold();});
   for(const name of ['pointercancel','pointerup','pointerleave'])grid.addEventListener(name,cancelHold);
+  window.addEventListener('blur',cancelHold);
   root.addEventListener('scroll',cancelHold,{passive:true});
   grid.addEventListener('contextmenu',e=>e.preventDefault());
   grid.addEventListener('click',e=>{if(suppress&&e.detail){e.preventDefault();e.stopPropagation();}},true);
@@ -872,7 +884,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
             if(!card.isConnected)return;
             const image=new Image(),url=URL.createObjectURL(blob);
             recoveryPreviewUrls.add(url);
-            image.src=url;image.alt=title.textContent+'の復元プレビュー';image.className='ih-recovery-preview';
+            revealThumb(image);image.src=url;image.alt=title.textContent+'の復元プレビュー';image.className='ih-recovery-preview';
             card.insertBefore(image,actionsRow);
             status.textContent=date+' · 復元内容を読み込めました。';
             preview.remove();
@@ -926,13 +938,6 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   dialog.addEventListener('keydown',event=>event.stopPropagation());
   dialog.addEventListener('cancel',event=>{if(createButton.disabled)event.preventDefault();});
   setButton('ihSelectFile',actions.openFile);
-  const swipeDown=(handle:HTMLElement,close:()=>void)=>{
-    let y=0;
-    handle.addEventListener('touchstart',e=>{y=e.touches[0]!.clientY;},{passive:true});
-    handle.addEventListener('touchend',e=>{
-      if(innerWidth<=640&&e.changedTouches[0]!.clientY-y>56)close();
-    },{passive:true});
-  };
   swipeDown(dialog.querySelector('.ih-dialog-head')!,()=>{if(!createButton.disabled)dialog.close();});
   swipeDown(rename.querySelector('h2')??rename,()=>rename.close());
   let draftTimer:ReturnType<typeof setTimeout>|null=null;
@@ -954,6 +959,8 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const author=()=>el<HTMLInputElement>('ihNewAuthor').value.trim();
   const description=()=>el<HTMLTextAreaElement>('ihNewDescription').value.trim();
   const proof=el('ihPaperProof');
+  const paper=proof.querySelector('i')!;
+  let dimensions='';
   const sizePreview=()=>{
     for(const label of dialog.querySelectorAll('.ih-unit'))if(label.textContent!==currentUnit)label.textContent=currentUnit;
     try{
@@ -965,8 +972,16 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       for(const swatch of dialog.querySelectorAll<HTMLElement>('.ih-background i'))drawShape(swatch,d.width,d.height,32);
       el('ihSizeSummary').textContent=d.width+' × '+d.height+' px';
       proof.hidden=false;
-      proof.dataset.base=background();
-      drawShape(proof.querySelector('i')!,d.width,d.height,162);
+      const next=background();
+      if(proof.dataset.base!==next){
+        proof.dataset.base=next;
+        if(dialog.open)playMotion(paper,'base',[{opacity:.35},{opacity:1}],{duration:motion.enter,easing:motion.settle});
+      }
+      const dimensionsKey=d.width+'x'+d.height;
+      if(dimensionsKey!==dimensions){
+        resizeProof(paper,()=>drawShape(paper,d.width,d.height,162));
+        dimensions=dimensionsKey;
+      }
       proof.querySelector('strong')!.textContent=el('ihSizeSummary').textContent;
       let divisor=d.width,remainder=d.height;
       while(remainder){[divisor,remainder]=[remainder,divisor%remainder];}
@@ -1040,6 +1055,10 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   setButton('ihSwap',()=>{
     const w=el<HTMLInputElement>('ihNewWidth'),h=el<HTMLInputElement>('ihNewHeight');
     [w.value,h.value]=[h.value,w.value];refreshPresetSelection();
+    playMotion(el('ihSwap').querySelector('span')!,'swap-size',[
+      {rotate:'0deg'},{rotate:'180deg'}
+    ],{duration:motion.travel,easing:motion.settle});
+    for(const field of [w,h])playMotion(field,'size-value',[{opacity:.48},{opacity:1}],{duration:motion.shift,easing:motion.settle});
   });
   const refreshPresetSelection=()=>{
     const d=sizePreview();

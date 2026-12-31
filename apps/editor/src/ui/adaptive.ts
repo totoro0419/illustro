@@ -1,3 +1,4 @@
+import {releaseSpeed,springPath} from './motionPath';
 import {cancelMotion,motion,motionAllowed,playMotion} from './motion';
 import {panelMotion,stopPanelMotion} from './panelMotion';
 import {icon} from './icons';
@@ -107,15 +108,17 @@ export function installAdaptive(shell:ShellControl){
  }
  // The panel is fixed above the canvas. Use a single full-height layout
  // during the glide, keeping the hand bar uncovered without resizing per frame.
- function settleSheet(start:number){
+ const finger=releaseSpeed();
+ function settleSheet(start:number,speed=0){
    if(!phone.matches||!motionAllowed()||dock.inert)return;
    const end=dock.getBoundingClientRect().top;
    if(Math.abs(start-end)<1)return;
    if(start<end)dock.classList.add('sheet-lift');
    const top=dock.getBoundingClientRect().top;
    const state=(y:number)=>({translate:'0 '+(y-top)+'px',clipPath:'inset(0 0 '+Math.max(0,y-top)+'px 0)'});
-   const flight=playMotion(dock,'sheet',[state(start),state(end)],{
-     duration:Math.abs(start-end)>50?motion.travel:motion.shift,easing:motion.settle,fill:'both'
+   const path=springPath(end-start,speed,Math.abs(start-end)<50);
+   const flight=playMotion(dock,'sheet',path.samples.map(p=>state(start+(end-start)*p)),{
+     duration:path.duration,fill:'both'
    });
    if(!flight){dock.classList.remove('sheet-lift');return;}
    settling=flight;
@@ -128,7 +131,7 @@ export function installAdaptive(shell:ShellControl){
    if(grip.ariaExpanded!==String(v))grip.ariaExpanded=String(v);
  };
  const expand=(v:boolean)=>{heights.set(dock.dataset.panel??'',v);applyHeight(v);};
- let drag:{id:number;y:number;dy:number;height:number;panel:string;lift:number|null;scroll?:{node:HTMLElement;top:number}}|null=null;
+ let drag:{id:number;y:number;dy:number;initial:number;height:number;panel:string;lift:number|null;scroll?:{node:HTMLElement;top:number}}|null=null;
  function moveSheet(){
    frame=0;
    if(!drag)return;
@@ -141,7 +144,11 @@ export function installAdaptive(shell:ShellControl){
      dock.classList.add('sheet-lift');
      drag.lift=Math.max(0,dock.getBoundingClientRect().height-drag.height);
    }
-   const lift=drag.lift??0,offset=Math.max(0,Math.min(drag.height+lift,drag.dy+lift));
+   const lift=drag.lift??0,raw=drag.dy+drag.initial+lift;
+   const offset=Math.max(0,Math.min(drag.height+lift,raw));
+   // At the upper limit give the grip a little resistance, never pull the
+   // sheet itself away from the hand bar or alter the canvas viewport.
+   grip.style.translate=raw<0&&motionAllowed()?'0 '+(-9*(1-Math.exp(raw/35)))+'px':'';
    dock.style.translate='0 '+offset+'px';
    dock.style.clipPath='inset(0 0 '+offset+'px 0)';
  }
@@ -150,6 +157,9 @@ export function installAdaptive(shell:ShellControl){
    if(frame)cancelAnimationFrame(frame);
    const {panel,scroll}=drag;
    frame=0;drag=null;
+   const pull=grip.style.translate;
+   grip.style.removeProperty('translate');
+   if(pull)playMotion(grip,'release',[{translate:pull},{translate:'none'}],{duration:motion.shift,easing:motion.spring});
    dock.style.removeProperty('translate');dock.style.removeProperty('clip-path');
    dock.classList.remove('sheet-lift');
    // A temporary expansion can clamp the scroll offset near the end.
@@ -157,27 +167,32 @@ export function installAdaptive(shell:ShellControl){
  }
  grip.onpointerdown=e=>{
    if(drag||e.button!==0)return;
-   stopSettling();stopPanelMotion(dock);
+   const current=dock.getBoundingClientRect().top;
+   stopSettling();stopPanelMotion(dock);cancelMotion(grip,'release');
+   const resting=dock.getBoundingClientRect();
+   finger.begin(e.clientY,e.timeStamp);
    grip.setPointerCapture(e.pointerId);
-   drag={id:e.pointerId,y:e.clientY,dy:0,height:dock.getBoundingClientRect().height,
+   drag={id:e.pointerId,y:e.clientY,dy:0,initial:current-resting.top,height:resting.height,
      panel:dock.dataset.panel??'',lift:dock.classList.contains('tallSheet')?0:null};
+   if(Math.abs(drag.initial)>.5)moveSheet();
    dragged=false;
  };
  grip.onpointermove=e=>{
    if(drag?.id!==e.pointerId)return;
-   drag.dy=e.clientY-drag.y;
+   drag.dy=e.clientY-drag.y;finger.update(e.clientY,e.timeStamp);
    if(!frame)frame=requestAnimationFrame(moveSheet);
  };
  grip.onpointercancel=grip.onlostpointercapture=e=>{if(drag?.id===e.pointerId)cancelSheet();};
  grip.onpointerup=e=>{
    if(drag?.id!==e.pointerId)return;
-   const dy=e.clientY-drag.y,offset=Math.min(drag.height,dy);
+   const dy=e.clientY-drag.y,speed=finger.read(e.timeStamp);
    const top=dock.getBoundingClientRect().top;
+   const offset=Math.max(0,Math.min(drag.height,drag.initial+dy));
    if(dy< -18)expand(true);
    cancelSheet();
    dragged=Math.abs(dy)>18;
-   if(dy>36)shell.close(false,offset);
-   else if(dragged)settleSheet(top);
+   if(dy>36&&offset>0)shell.close(false,offset,Math.max(0,speed));
+   else if(dragged)settleSheet(top,speed);
  };
  grip.onclick=e=>{
    if(dragged&&e.detail)return;

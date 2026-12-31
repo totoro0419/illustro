@@ -1,3 +1,4 @@
+import {installExportMotion} from './exportMotion';
 import type {LayerThumbnailList} from '../ui/layerThumbnailList';
 import type {MaskData} from '../selection/mask';
 import {icon} from '../ui/icons';
@@ -39,9 +40,12 @@ export function installExportScopes(dialog:HTMLDialogElement,thumbnails:LayerThu
   scopeRow.after(get('exportQualityRow'),collapse,presets);
   collapse.append(summary,scale.closest('label')!,dpi,get('exportWebpMode'),meta,get('exportCompareRaster'),get('exportRasterComparison'));
   const refresh=thumbnails.attachList(row);
+  const motion=installExportMotion(dialog,row);
   let full:Size|null=null,part:Size|null=null;
   function sync(){
+    const previous=row.querySelector('[aria-pressed=true]');
     for(const b of row.querySelectorAll('button'))b.ariaPressed=String(scope.value===b.value);
+    motion(previous,row.querySelector('[aria-pressed=true]'));
     const size=scope.value==='selection'?part:full;
     const factor=scale.valueAsNumber;
     dimensions.textContent=size&&scale.validity.valid?size.width*factor+' × '+size.height*factor+' px':'サイズを確認';

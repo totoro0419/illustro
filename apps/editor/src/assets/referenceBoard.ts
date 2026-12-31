@@ -1,3 +1,4 @@
+import {measureRows} from '../ui/flowMotion';
 import {removeAfterExit} from '../ui/surfaceMotion';
 import {icon} from '../ui/icons';
 import {chooseImage,thumbnail,thumbnailObserver} from './imageChoices';
@@ -535,6 +536,7 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
   navigator.addEventListener('toggle',()=>{if(navigator.open)void drawNavigator().catch(error);});
   navSelect.onchange=()=>void drawNavigator().catch(error);
   function drawList(){
+    const reflow=measureRows(list);
     thumbs.disconnect();list.replaceChildren();const current=board;
     const empty=!current?.items.length;
     library.disabled=!current;
@@ -557,7 +559,7 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
     groupToggle.textContent=members.length&&members.every(i=>i.hidden)?'グループを再表示':'グループを隠す';
     show.textContent=temporaryHidden?'資料をすべて再表示':'資料を一時的に隠す';
     for(const item of current.items){
-      const row=document.createElement('div');row.className='c05-reference-row';
+      const row=document.createElement('div');row.className='c05-reference-row';row.dataset.flowId=item.id;
       const name=document.createElement('span');name.dataset.userContent='';
       const groupName=item.group?'（'+item.group+'）':'';
       name.textContent='資料 '+item.assetId.slice(0,8)+groupName;
@@ -587,6 +589,7 @@ export function installReferenceBoard(options:Options):ReferenceBoardService{
       actions.append(summary,groupButton,notes);if(!missing)actions.append(reselect);
       actions.append(remove);row.append(actions);list.append(row);
     }
+    reflow?.();
   }
   async function sampleReferenceAt(
     item:BoardItem,asset:AssetEntry,x:number,y:number,

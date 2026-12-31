@@ -1,5 +1,5 @@
 import type {Layout,Scene} from './scene.js';
-import {motionAllowed} from '../motion';
+import {cancelMotion,motionAllowed} from '../motion';
 
 type Tip={id:string;title:string;summary:string};
 const button=(name:string,path:string)=>{
@@ -108,7 +108,17 @@ export function tipPlayer(home:HTMLElement,detail:HTMLElement,compact:MediaQuery
   return (screen:string,card:Tip)=>{
     const host=screen==='feature'?detail:screen==='home'&&!home.closest('[hidden]')?home:null;
     if(!host){if(tip)stop();return}
-    if(stage.parentElement===host&&tip?.id===card.id)return;
+    if(tip?.id===card.id){
+      if(stage.parentElement===host)return;
+      // Move the exact playing frame. Do not restart the scene, lose a pause
+      // or re-request the illustration just to reveal its controls.
+      if(host===detail)stage.append(retry,controls);
+      else {retry.remove();controls.remove();}
+      host.prepend(stage);
+      if(scene)seek.value=String(seconds);
+      return;
+    }
+    cancelMotion(canvas,'tip-transfer');
     stop();
     tip=card;pausedByUser=false;playing=motionAllowed();
     canvas.ariaLabel=card.title;canvas.setAttribute('aria-description',card.summary);

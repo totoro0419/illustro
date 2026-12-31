@@ -1,3 +1,4 @@
+import {measureRows} from './flowMotion';
 import {removeAfterExit} from './surfaceMotion';
 import {appConfirm} from './appDialogs';
 import {decodeMacroArtwork,encodeMacroArtwork,isMacroArtwork,type MacroArtworkStep} from './macroArtwork';
@@ -212,10 +213,14 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
   }
   function refreshSteps(){
     const lookup=new Map(options().map(c=>[c.id,c.label]));
+    const reflow=measureRows(stepsList);
+    const seen=new Map<string,number>();
     stepsList.replaceChildren();
     for(let i=0;i<steps.length;i++){
       const id=steps[i]!;
       const row=document.createElement('div');row.className='c04-macro-step';
+      const instance=seen.get(id)??0;seen.set(id,instance+1);
+      row.dataset.flowId=instance+'/'+id;
       const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=!muted[i];
       const publicName=lookup.get(id)??(isMacroArtwork(id)?recordedLabel(id):
         id.startsWith('brush:')?'見つからないブラシ':'不明な操作');
@@ -235,7 +240,7 @@ export function installSimpleMacros(commands:CommandService,api?:Readonly<{
       row.prepend(label,up,down,del);stepsList.append(row);
     }
     if(!steps.length){const empty=document.createElement('p');empty.textContent='「操作を追加」から手順を登録してください。';stepsList.append(empty);}
-    syncRunAvailability();
+    reflow?.();syncRunAvailability();
   }
   function stopRecording(message?:string){
     if(!unlisten)return;

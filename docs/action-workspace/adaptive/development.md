@@ -1,5 +1,9 @@
 # 制作版の開発地図
 
+## 2026-12-31　第2次モーション改修
+
+[操作別の監査表、実装方針、検証と残件](motion2.md)。ホームとTipsは homeMotion / homeGestures、ブラシとレイヤーは listMotion、道具と設定は studioFlow / flowMotion、指を離した後の速度計算は motionPath を参照。追加した検査は scripts/adaptive-workspace の home-flow、studio-flow、list-flow、control-flow。
+
 ## 2026-12-30　Illustroの動きの設計
 
 入力にはその場で反応し、選択の移動は一本の線でつなぐ。手前の面は操作した場所から開き、戻るときは短く引く。絵、ペン先、スライダーの実際の値には遅れを足さない。

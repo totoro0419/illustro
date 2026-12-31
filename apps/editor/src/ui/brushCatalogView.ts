@@ -1,3 +1,5 @@
+import {listLayout} from './listMotion';
+import {motion,motionAllowed,playMotion} from './motion';
 import {installPresetMark} from './brushGallery';
 import {strokeSample} from './strokeSample';
 import {installBrushRows} from './brushRows';
@@ -165,7 +167,18 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     find.onclick=()=>{
       categories(false);
       if(search.open)closeSearch();
-      else{search.open=true;query.focus({preventScroll:true});}
+      else{
+        search.open=true;query.focus({preventScroll:true});
+        if(motionAllowed()){
+          const anchor=find.getBoundingClientRect(),field=query.getBoundingClientRect();
+          const center=Math.max(0,Math.min(field.width,anchor.x+anchor.width/2-field.x));
+          const right=Math.max(0,field.width-center-14),left=Math.max(0,center-14);
+          playMotion(query,'search-field',[
+            {clipPath:'inset(0 '+right+'px 0 '+left+'px round 16px)',opacity:.45},
+            {clipPath:'inset(0 0 0 0 round 0px)',opacity:1}
+          ],{duration:motion.enter,easing:motion.settle});
+        }
+      }
     };
     search.addEventListener('toggle',()=>find.ariaExpanded=String(search.open));
     basic.addEventListener('keydown',e=>{
@@ -322,6 +335,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
   browse.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">'+[3,13].flatMap(x=>[3,13].map(y=>'<rect x="'+x+'" y="'+y+'" width="8" height="8" rx="1.6"/>')).join('')+'</svg>';
   const gridIcon=browse.innerHTML;
   browse.onclick=()=>{
+    const reflow=listLayout(catalog);
     const y=catalog.getBoundingClientRect().top;
     const top=[...catalog.querySelectorAll<HTMLElement>('[data-brush-id]')].find(node=>node.getBoundingClientRect().bottom>y);
     reorder.cancel();
@@ -329,6 +343,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     browse.innerHTML=grid?'<svg viewBox="0 0 24 24" width="20"><path stroke="currentColor" stroke-width="2" d="M3 7h18M3 17h18"/></svg>':gridIcon;
     browse.title=browse.ariaLabel=grid?'縦列で表示':'格子で表示';
     top?.scrollIntoView({block:'start'});
+    reflow?.();
     try{localStorage.setItem('illustro.brush.grid',String(grid));}catch{}
   };
   filters.append(browse);

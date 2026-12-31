@@ -1,3 +1,4 @@
+import {cue} from '../ui/flowMotion';
 import {editSession} from '../ui/editSession';
 import {toolDetails} from '../ui/toolDetails';
 import {disclosure} from '../ui/progressive';
@@ -106,7 +107,9 @@ export function installTextPanel(host:HTMLElement,api:ArtworkActions){
   }
   function syncPartial(){
     const selected=text.selectionStart!==text.selectionEnd&&!composing;
+    const reveal=selected&&partial.hidden;
     partial.hidden=!selected;
+    if(reveal)cue(partial.querySelector('summary'));
     if(!selected)partial.open=false;
   }
   text.addEventListener('select',syncPartial);

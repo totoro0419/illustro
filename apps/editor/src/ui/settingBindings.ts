@@ -1,3 +1,4 @@
+import {motion,playMotion} from './motion';
 import {removeAfterExit} from './surfaceMotion';
 import {numericUnit} from './numericEditing';
 import {fromHex,hex,hsvToRgb,rgbToHsv} from '../color/model';
@@ -68,6 +69,11 @@ export function installSettingBindings(){
    pad.style.left=Math.max(left,Math.min(right-w,x))+'px';
    pad.style.top=Math.max(top,Math.min(bottom-h,y))+'px';
  }
+ function valueSettled(f:HTMLInputElement){
+   playMotion(f,'number-commit',[
+     {boxShadow:'inset 0 -3px var(--a-focus)'},{boxShadow:'inset 0 0 transparent'}
+   ],{duration:motion.enter,easing:motion.settle,composite:'add'});
+ }
  function close(commit:boolean){
    if(!field||closing)return;
    if(commit&&!valid(field,draft)){sync();return;}
@@ -77,7 +83,7 @@ export function installSettingBindings(){
    if(pad.matches(':popover-open'))pad.hidePopover();
    if(commit&&f.isConnected&&!f.disabled&&!f.readOnly){
      const next=String(Number(value));
-     if(f.value!==next){f.value=next;emit(f);f.value=next;emit(f,'change');starts.set(f,{value:start,last:f.value});}
+     if(f.value!==next){f.value=next;emit(f);f.value=next;emit(f,'change');starts.set(f,{value:start,last:f.value});valueSettled(f);}
    }
    closing=false;host=null;
  }
@@ -97,7 +103,8 @@ export function installSettingBindings(){
  }
  function key(k:string,coarse=false,fine=false){
    if(!field)return;
-   if(k==='start'){draft=start;fresh=true;sync();return;}
+   const previous=draft;
+   if(k==='start'){draft=start;fresh=true;}
    if(k==='cancel'){close(false);return;}if(k==='ok'){close(true);return;}
    if(k==='plus'||k==='minus'){
      draft=adjusted(field,Number(draft)||0,(k==='plus'?1:-1)*(coarse?10:1),fine);fresh=false;
@@ -113,6 +120,19 @@ export function installSettingBindings(){
      draft+=k;
    }
    sync();
+   if(previous===draft){
+     // At either bound, nudge the limits instead of implying a value changed.
+     if(k==='plus'||k==='minus')playMotion(limits,'number-limit',[
+       {translate:'none'},{translate:k==='plus'?'3px 0':'-3px 0',offset:.32},{translate:'none'}
+     ],{duration:motion.shift,easing:motion.settle});
+     return;
+   }
+   const vertical=k==='plus'||k==='minus'||k==='start';
+   const next=Number(draft),was=Number(previous);
+   const offset=vertical?'0 '+(next>=was?6:-6)+'px':(draft.length>previous.length?5:-5)+'px 0';
+   playMotion(display,'number-edit',[
+     {translate:offset,opacity:.56},{translate:'none',opacity:1}
+   ],{duration:motion.quick,easing:motion.settle});
  }
  pad.addEventListener('click',e=>{
    const b=(e.target as Element).closest<HTMLButtonElement>('button[data-key]');
@@ -151,7 +171,7 @@ export function installSettingBindings(){
    if(!d.moved){if(!cancel&&f.isConnected&&!f.disabled)open(f);return;}
    lastScrub=performance.now();
    if(cancel){f.value=d.original;emit(f);}
-   else if(d.value!==d.original&&f.isConnected&&!f.disabled){f.value=d.value;emit(f,'change');const state=starts.get(f);if(state)state.last=f.value;}
+   else if(d.value!==d.original&&f.isConnected&&!f.disabled){f.value=d.value;emit(f,'change');const state=starts.get(f);if(state)state.last=f.value;valueSettled(f);}
    f.classList.remove('scrubbing');
  }
  document.addEventListener('pointerdown',e=>{

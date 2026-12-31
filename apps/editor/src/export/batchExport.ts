@@ -111,6 +111,7 @@ export function openBatchExport(works:readonly WorkEntry[],load:(id:string)=>Pro
     try{
       for(const row of items){
         if(abort.signal.aborted)break;
+        const item=row.state.parentElement!;item.ariaBusy='true';
         try{
           row.failed=false;row.state.textContent='作成中…';
           const artwork=await load(row.work.documentId);
@@ -141,7 +142,7 @@ export function openBatchExport(works:readonly WorkEntry[],load:(id:string)=>Pro
           row.failed=true;
           if(abort.signal.aborted){row.state.textContent='中止';break;}
           row.state.textContent=error instanceof Error?error.message:'作成に失敗';failures++;
-        }
+        }finally{item.removeAttribute('aria-busy');}
       }
       status.textContent=count+'件を作成'+(failures?' ／ '+failures+'件で失敗':'')+(abort.signal.aborted?' ／ 中止しました':'')+'。';
     }finally{

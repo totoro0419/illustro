@@ -1,4 +1,4 @@
-import {beforeLayerCountChange} from './activity';
+import {listLayout} from '../ui/listMotion';
 import {liveText} from '../ui/liveText';
 import {layerBlendNames} from '../ui/layerBlendDialog';
 import type {DocumentRoot,LayerGroup,LayerId,LayerNode} from '@illustro/core';
@@ -153,8 +153,10 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       const neighbor=root.rootLayerIds[root.rootLayerIds.indexOf(layerId)+direction];
       if(!neighbor||!root.hasLayer(neighbor))return;
       if(root.getLayer(neighbor).baseColor==='white'||!sameParent(root,layerId,neighbor))return;
+      const finish=root.layerGroups.length?undefined:listLayout(list);
       changeLayer('レイヤーの順番を変更しました。',tx=>tx.moveRasterLayer(layerId,direction));
       list.querySelector<HTMLButtonElement>(`[data-layer-drop="${layerId}"] .layer-grip`)?.focus();
+      finish?.();
     });
   }
 
@@ -453,8 +455,13 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       const list=byId<HTMLDivElement>(id);
       const focused=document.activeElement;
       const focusedRow=focused instanceof HTMLButtonElement&&list.contains(focused)?focused.dataset.layerId:null;
-      const animateRows=previous?.document.deref()===controller.document&&old&&old.rootLayerIds.length!==root.rootLayerIds.length
-        ?beforeLayerCountChange(list,old.hasLayer(selectedLayer.id)?undefined:selectedLayer.id):undefined;
+      // This runs after the ink-only fast path. Ordinary drag reorders already
+      // moved their neighbours. Collapse, filtering and folder insertion may
+      // change the visible order even when the layer count stays constant.
+      const animateRows=previous?.document.deref()===controller.document&&old&&
+        (old.rootLayerIds.length!==root.rootLayerIds.length||
+          id==='layerPageList'&&(!simple||!previous.simple)&&previous.key!==nextLayerListKey)
+        ?listLayout(list,old.hasLayer(selectedLayer.id)?undefined:selectedLayer.id):undefined;
       const matching=id==='layerPageList'&&filtering?rows.filter(matches):rows;
       if(id==='layerPageList'){
         liveText(byId('layerPageSelected'),selectedName+(matching.includes(selectedLayer)?'':'（絞り込みで一覧に表示されていません）'));
@@ -539,8 +546,8 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       updateClipping(id,list,selectedLayer,root);
       if(focusedRow)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
       if(scrollTop!==null)list.scrollTop=scrollTop;
-      animateRows?.();
       if(!entries.length)list.textContent=filtering&&id==='layerPageList'?'条件に合うレイヤーはありません。絞り込みを解除すると全件表示します。':selectedLayer.implicitRaster?'ひと筆描くとレイヤーができます。':'一致するレイヤーがありません。';
+      animateRows?.();
     }
   }
 

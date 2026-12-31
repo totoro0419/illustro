@@ -1,3 +1,4 @@
+import {focusReturn} from './studioFlow';
 /** C04 UI-007: screen focus is personal UI state, not artwork transformation. */
 // Temporarily suspend the quick menu without changing saved slots or preferences.
 export const QUICK_MENU_ENABLED=false;
@@ -26,7 +27,7 @@ export function installFocusMode(){
   };
   const toggle=()=>{
     document.body.classList.toggle('illustro-focus-mode');
-    refresh();
+    refresh();focusReturn(document.body.classList.contains('illustro-focus-mode'));
   };
   focus.onclick=toggle;exit.onclick=toggle;
   fullscreen.onclick=async()=>{

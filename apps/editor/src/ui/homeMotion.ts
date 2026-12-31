@@ -105,3 +105,97 @@ export function moveCards(visible:Set<HTMLElement>,cards:Map<string,HTMLElement>
     ],{duration:motion.shift,easing:motion.settle});
   };
 }
+
+// The player reuses the original canvas. Connect its actual painted rectangle,
+// excluding the letterbox, and never animate the surrounding play/seek targets.
+export function carryTip(root:HTMLElement){
+  if(!motionAllowed()||document.fullscreenElement)return;
+  const canvas=root.querySelector<HTMLCanvasElement>('.tip-stage[aria-busy=false] canvas[data-tip]');
+  if(!canvas||canvas.hidden)return;
+  const tip=canvas.dataset.tip;
+  const read=()=>{
+    const r=canvas.getBoundingClientRect();
+    return {x:r.left+r.width/2,y:r.top+r.height/2,scale:Math.min(r.width/canvas.width,r.height/canvas.height)};
+  };
+  const start=read();
+  return ()=>{
+    if(!start.scale||start.y<0||start.y>innerHeight||!canvas.isConnected||canvas.dataset.tip!==tip||!motionAllowed())return;
+    const parent=canvas.closest<HTMLElement>('.ih-detail-copy,.ih-onboarding');
+    if(parent)cancelMotion(parent,'home-content');
+    cancelMotion(canvas,'tip-transfer');
+    const end=read();
+    if(!end.scale||end.y<0||end.y>innerHeight)return;
+    playMotion(canvas,'tip-transfer',[
+      {transform:'translate('+(start.x-end.x)+'px,'+(start.y-end.y)+'px) scale('+start.scale/end.scale+')'},
+      {transform:'none'}
+    ],{duration:motion.travel,easing:motion.settle});
+    const controls=canvas.parentElement!.querySelector('.tip-controls');
+    if(controls)playMotion(controls,'tip-transport',[{opacity:.3},{opacity:1}],
+      {duration:motion.shift,delay:45,fill:'backwards',easing:motion.settle});
+  };
+}
+
+// Make room for the row of batch actions or sort controls. This moves entire
+// rows without reading the coordinates of every document in a large library.
+export function shiftLibrary(root:HTMLElement,onscreen:ReadonlySet<HTMLElement>){
+  if(!motionAllowed())return;
+  const targets=[...root.querySelectorAll<HTMLElement>('#ihWorkBatch,#ihWorkTrash,#ihWorkNoResults')];
+  const grid=root.querySelector<HTMLElement>('#ihWorkGrid')!;
+  // Avoid promoting an entire catalogue to a single oversized compositor layer.
+  if(grid.childElementCount>16)targets.push(...onscreen);
+  else targets.push(grid);
+  const starts=targets.map(node=>node.getBoundingClientRect());
+  return ()=>{
+    for(const node of targets)cancelMotion(node,'gallery-row');
+    const ends=targets.map(node=>node.getBoundingClientRect());
+    targets.forEach((node,i)=>{
+      const a=starts[i]!,b=ends[i]!,offset=a.top-b.top;
+      if(!a.height||!b.height||Math.abs(offset)<1||b.top>innerHeight||b.bottom<0)return;
+      playMotion(node,'gallery-row',[{translate:'0 '+offset+'px'},{translate:'none'}],
+        {duration:motion.enter,easing:motion.settle});
+    });
+  };
+}
+
+// Use the same corner and size as the selection box which replaces this arc.
+// The actual hold timer is independent so a frame stall cannot trigger selection.
+export function holdMark(card:HTMLElement,duration:number){
+  if(!motionAllowed())return;
+  const glyph=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  glyph.classList.add('ih-hold-mark');glyph.setAttribute('aria-hidden','true');
+  glyph.setAttribute('viewBox','0 0 28 28');
+  const circle=document.createElementNS(glyph.namespaceURI,'circle');
+  circle.setAttribute('cx','14');circle.setAttribute('cy','14');circle.setAttribute('r','11');
+  circle.setAttribute('pathLength','1');circle.setAttribute('stroke-dasharray','1');
+  glyph.append(circle);card.append(glyph);
+  const progress=playMotion(circle,'selection-hold',[
+    {strokeDashoffset:1,opacity:0},{strokeDashoffset:.78,opacity:1,offset:.22},{strokeDashoffset:0,opacity:1}
+  ],{duration,fill:'both'});
+  const clear=()=>{cancelMotion(circle,'selection-hold');glyph.remove();};
+  if(progress)progress.finished.then(clear,clear);else clear();
+  return clear;
+}
+
+// No drawing context is allocated for the live paper proof. Use ratios of
+// the measured boxes so an in-progress change or a scaled dialog still fits.
+export function resizeProof(sheet:HTMLElement,resize:()=>void){
+  const start=motionAllowed()&&sheet.checkVisibility()?sheet.getBoundingClientRect():undefined;
+  resize();
+  if(!start?.width||!start.height)return;
+  cancelMotion(sheet,'paper');
+  const end=sheet.getBoundingClientRect();
+  if(!end.width||!end.height)return;
+  playMotion(sheet,'paper',[
+    {scale:start.width/end.width+' '+start.height/end.height},
+    {scale:'none'}
+  ],{duration:motion.travel,easing:motion.settle});
+}
+
+export function revealThumb(image:HTMLImageElement){
+  image.addEventListener('load',()=>{
+    if(!image.isConnected||!motionAllowed())return;
+    const frame=image.getBoundingClientRect();
+    if(frame.width&&frame.bottom>0&&frame.top<innerHeight)
+      playMotion(image,'thumbnail',[{opacity:.25},{opacity:1}],{duration:motion.enter,easing:motion.settle});
+  },{once:true});
+}

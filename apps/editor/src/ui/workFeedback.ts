@@ -1,3 +1,4 @@
+import {playMotion,cancelMotion,motion} from './motion';
 import type {WorkEntry,CatalogChanges} from '../persistence/workLibrary';
 import {normalizeCatalog} from '../persistence/workLibrary';
 import type {HomeActions} from './homeShell';
@@ -42,16 +43,21 @@ export function workFeedback({actions,area,cards,selected,refresh,reload,trash,s
     const row=document.createElement('div'),text=document.createElement('span'),button=document.createElement('button');
     row.className='ih-catalog-message';text.textContent=message;button.type='button';button.textContent=label;
     row.append(text,button);area.append(row);
-    let timer=0;
+    let timer=0,fade=0;
+    const pause=()=>{clearTimeout(timer);clearTimeout(fade);cancelMotion(row,'catalog-expire');};
     function clear(){
-      clearTimeout(timer);row.remove();
+      pause();row.remove();
       if(owner&&targets)for(const {documentId:id} of targets)if(owner.get(id)===clear)owner.delete(id);
     }
     if(owner&&targets)for(const {documentId:id} of targets)owner.set(id,clear);
-    const pause=()=>clearTimeout(timer);
     const resume=()=>{
       pause();
-      if(temporary&&!row.matches(':hover,:focus-within'))timer=window.setTimeout(clear,6000);
+      if(!temporary||row.matches(':hover,:focus-within'))return;
+      // Keep the original expiry. A late frame never delays dismissal.
+      fade=window.setTimeout(()=>playMotion(row,'catalog-expire',[
+        {opacity:1},{opacity:.2,translate:'0 6px'}
+      ],{duration:motion.exit,easing:motion.depart}),6000-motion.exit);
+      timer=window.setTimeout(clear,6000);
     };
     button.onclick=()=>{clear();action();};
     row.onpointerenter=pause;row.onpointerleave=resume;row.addEventListener('focusin',pause);row.addEventListener('focusout',()=>queueMicrotask(()=>{if(row.isConnected)resume();}));

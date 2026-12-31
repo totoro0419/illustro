@@ -1,4 +1,4 @@
-import {motion,motionAllowed,playMotion} from './motion';
+import {cancelMotion,motion,motionAllowed,playMotion} from './motion';
 import './controlMotion.css';
 
 function rebound(mark:Element,pressed='.87'){
@@ -31,10 +31,25 @@ function layerMark(button:HTMLButtonElement,event:MouseEvent){
   }
 }
 
+// A step or a release acknowledges the final value without interpolating
+// or moving the field. The native slider remains in charge during drags.
+function indicateValue(control:Element,direction=0){
+  const field=control.closest('.workspace-range')?.querySelector('input[type=number]');
+  if(!field)return;
+  playMotion(field,'range-value',[
+    {boxShadow:'inset '+(direction*6)+'px -2px var(--a-focus)'},
+    {boxShadow:'inset 0 0 transparent'}
+  ],{duration:motion.enter,easing:motion.settle,composite:'add'});
+}
+
 function activate(event:MouseEvent){
   if(!event.isTrusted||event.defaultPrevented||!(event.target instanceof Element))return;
   const button=event.target.closest('button');
   if(!button||!motionAllowed()||button.matches('.presetStar,.layer-grip'))return;
+  if(button.matches('.workspace-range-plus,.workspace-range-minus,.startValue')){
+    indicateValue(button,button.matches('.workspace-range-plus')?1:button.matches('.workspace-range-minus')?-1:0);
+    return;
+  }
   if(button.matches('.layer-visibility,.layer-folder-toggle'))return layerMark(button,event);
 
   // React to discrete choices only. Never interpolate the working color, or
@@ -86,7 +101,25 @@ function activate(event:MouseEvent){
 
 function check(event:Event){
   const field=event.target;
-  if(!event.isTrusted||!(field instanceof HTMLInputElement)||!field.checked||!motionAllowed())return;
+  if(!motionAllowed())return;
+  // The custom list commits its own change event after focus is restored.
+  if(field instanceof HTMLSelectElement&&field.nextElementSibling===document.activeElement){
+    const value=document.activeElement?.querySelector('.workspace-choice > span');
+    if(value)playMotion(value,'choice-value',[
+      {opacity:.4,translate:'0 4px'},{opacity:1,translate:'none'}
+    ],{duration:motion.shift,easing:motion.settle});
+    return;
+  }
+  if(!event.isTrusted||!(field instanceof HTMLInputElement))return;
+  if(field.type==='range'){indicateValue(field);return;}
+  if(field.type==='checkbox')cancelMotion(field,field.checked?'uncheck':'check');
+  if(field.type==='checkbox'&&!field.checked){
+    playMotion(field,'uncheck',[
+      {boxShadow:'inset 0 0 0 3px var(--a-focus)'},{boxShadow:'inset 0 0 0 0 transparent'}
+    ],{duration:motion.shift,easing:motion.settle,composite:'add'});
+    return;
+  }
+  if(!field.checked)return;
   if(field.name==='uiAccent'&&field.nextElementSibling){
     rebound(field.nextElementSibling,'.8');
   }else if(field.type==='checkbox'){

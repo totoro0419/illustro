@@ -2,7 +2,8 @@ import {CanonicalBuilder,cpuReference,type FoundationPreset} from '@illustro/bru
 import {wetPresets,wetPreview} from '../wet/presets';
 import {preloadSample} from './brushGallery';
 import {icon} from './icons';
-import {motion,playMotion} from './motion';
+import {listLayout} from './listMotion';
+import {motion,playMotion,cancelMotion} from './motion';
 import type {installBrushReorder} from './brushReorder';
 
 const width=116,height=36;
@@ -92,17 +93,27 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
     button.append(label,sample);button.title=preset.purpose;button.ariaLabel=name+' '+preset.purpose;
     const star=document.createElement('button');star.type='button';star.className='presetStar';
     star.innerHTML=icon('star');star.title=star.ariaLabel=name+'のお気に入り';
+    const holdTime=530;
     let timer=0,held=false;
+    const clearHold=()=>{
+      clearTimeout(timer);cancelMotion(sample,'hold');
+    };
     button.onpointerdown=e=>{
       if(e.button!==0||!e.isPrimary)return;
       const x=e.clientX,y=e.clientY;held=false;
+      clearHold();
+      // No visible meter on a quick tap. The same timer governs both the
+      // delay and the action. The preview is never replaced by a progress UI.
+      playMotion(sample,'hold',[{transform:'scaleX(0)',opacity:.75},{transform:'scaleX(1)',opacity:1}],
+        {duration:holdTime-130,delay:130,easing:'linear',pseudoElement:'::before'});
       timer=window.setTimeout(()=>{
+        clearHold();
         if(!button.isConnected)return;
         held=true;actions.manage(preset);
-      },530);
-      button.onpointermove=m=>{if(Math.hypot(m.clientX-x,m.clientY-y)>7)clearTimeout(timer);};
+      },holdTime);
+      button.onpointermove=m=>{if(Math.hypot(m.clientX-x,m.clientY-y)>7)clearHold();};
     };
-    button.onpointerup=button.onpointercancel=button.onpointerleave=button.onlostpointercapture=()=>clearTimeout(timer);
+    button.onpointerup=button.onpointercancel=button.onpointerleave=button.onlostpointercapture=clearHold;
     button.onclick=e=>{
       if(held&&e.detail){held=false;return;}
       if(sample.hasAttribute('data-preview-error')){
@@ -130,6 +141,7 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
   const empty=document.createElement('span');empty.className='catalogEmpty';
   return (matches:readonly FoundationPreset[],active:FoundationPreset|undefined,section:string,query:string,isUser:(id:string)=>boolean,categoryOf?:(p:FoundationPreset)=>string)=>{
     const reordered=headings!==!!categoryOf||group!==section||visible.length!==matches.length||matches.some((p,i)=>p!==visible[i]);
+    const reflow=reordered&&section===group&&!actions.reorder.committing()?listLayout(catalog):undefined;
     const extra=active&&!matches.includes(active)?active:undefined;
     const nodes:HTMLElement[]=[],options:HTMLOptionElement[]=[];
     const updateOptions=reordered||outside!==extra;
@@ -154,9 +166,11 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
         const glyph=star.querySelector('svg');
         if(glyph&&star.ariaPressed!==null){
           for(const animation of glyph.getAnimations())if(animation.id==='brush-star')animation.cancel();
-          if(favorite)
-            playMotion(glyph,'brush-star',[{transform:'scale(.92)'},{transform:'scale(1.1)'},{transform:'scale(1)'}],
-              {id:'brush-star',duration:motion.enter,easing:motion.settle});
+          if(star.isConnected&&catalog.checkVisibility())
+            playMotion(glyph,'brush-star',favorite
+              ?[{transform:'scale(.72) rotate(-14deg)'},{transform:'scale(1.18) rotate(5deg)',offset:.5},{transform:'none'}]
+              :[{transform:'scale(1)'},{transform:'scale(.75)',offset:.4},{transform:'none'}],
+              {id:'brush-star',duration:motion.travel,easing:'ease-out'});
         }
         star.ariaPressed=String(favorite);option.text=(favorite?'★ ':'')+text;
       }
@@ -191,6 +205,7 @@ export function installBrushRows(catalog:HTMLElement,picker:HTMLSelectElement,ac
         target?.focus({preventScroll:true});
       }
     }
+    reflow?.();
     headings=!!categoryOf;group=section;visible=matches;outside=extra;
   };
 }

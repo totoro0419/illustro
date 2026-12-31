@@ -1,3 +1,4 @@
+import {motion,playMotion} from './motion';
 import type {FoundationPreset} from '@illustro/brush-rt';
 import './brushVisuals.css';
 
@@ -31,7 +32,13 @@ export function taperChoices(edit:Edit){
     const outline=[...points.map(([x,y])=>x+','+(8-y)),...points.reverse().map(([x,y])=>x+','+(8+y))];
     button.innerHTML='<svg aria-hidden="true" viewBox="0 0 60 16"><polygon fill="currentColor" points="'+outline.join(' ')+'"/></svg>';
     button.append(name);
-    button.onclick=()=>edit(p=>{p.forceFade=structuredClone(fade);});
+    button.onclick=()=>{
+      if(edit(p=>{p.forceFade=structuredClone(fade);})){
+        playMotion(button.querySelector('svg')!,'taper-sample',[
+          {clipPath:'inset(0 96% 0 0)'},{clipPath:'inset(0 0% 0 0)'}
+        ],{duration:motion.travel,easing:motion.settle});
+      }
+    };
     bar.append(button);
     return {button,fade};
   });
@@ -58,7 +65,14 @@ export function tipEditor(select:HTMLSelectElement,edit:Edit){
     const path=shapes[option.value];if(!path)continue;
     const shape=tile(option.label);shape.dataset.shape=option.value;
     shape.innerHTML='<svg aria-hidden="true" viewBox="-42 -42 84 84"><path fill="currentColor" d="'+path+'"/></svg>';
-    shape.onclick=()=>{if(select.value!==option.value){select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));}};
+    shape.onclick=()=>{
+      if(select.value===option.value)return;
+      select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));
+      // Keep the draggable angle and aspect handles at their actual values.
+      playMotion(shape.querySelector('svg')!,'tip-choice',[
+        {scale:'.72',rotate:'-12deg'},{scale:'1',rotate:'0deg'}
+      ],{duration:motion.enter,easing:motion.spring});
+    };
     choices.append(shape);
   }
   const figure=document.createElement('canvas');figure.width=288;figure.height=256;

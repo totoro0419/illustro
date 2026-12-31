@@ -54,6 +54,7 @@ export function openLayerBatch(artwork:CoreDocument,selected:ReadonlySet<LayerId
     try{
       for(const row of rows){
         abort.signal.throwIfAborted();
+        const item=row.status.parentElement!;item.ariaBusy='true';
         row.status.textContent='処理中…';
         try{
           if(preview){
@@ -73,7 +74,7 @@ export function openLayerBatch(artwork:CoreDocument,selected:ReadonlySet<LayerId
         }catch(error){
           if(abort.signal.aborted){row.status.textContent='中止';throw error;}
           row.status.textContent=error instanceof Error?error.message:String(error);
-        }
+        }finally{item.removeAttribute('aria-busy');}
       }
       status.textContent='処理が終わりました。各ファイルの結果を確認できます。';
     }catch(error){if(!abort.signal.aborted)throw error;status.textContent='処理を中止しました。';}
