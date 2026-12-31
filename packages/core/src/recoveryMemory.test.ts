@@ -77,6 +77,107 @@ it('streams contiguous edits and preserves the previous prefix when an edit is m
   expect(CoreDocument.restore({snapshot:all.finish(),blockPayloads:new Map()}).head).toBe(doc.head);
 });
 
+it('links sessions at explicit boundaries and reopens a deep undo stack across a branch',()=>{
+  const doc=open(),base=doc.capturePersistenceSnapshot(),layer=doc.defaultRasterLayerId;
+  const first=Array.from({length:35},()=>stroke(doc));
+  const detached=doc.head;
+  doc.undo();
+  const branch=doc.head;
+  const merger=createCoreRecoveryMerger(base);
+  expect(merger.hasRevision(branch)).toBe(false);
+  for(const packet of first)merger.append(packet);
+  expect(merger.hasRevision(branch)).toBe(true);
+  const second=CoreDocument.restore({snapshot:mergeCoreRecovery(base,first,branch),blockPayloads:new Map()});
+  const edits=Array.from({length:26},()=>stroke(second));
+  expect(()=>merger.append(edits[0])).toThrow(/mixed/);
+  merger.nextEpoch();
+  expect(()=>merger.append(first[0])).toThrow(/repeated/);
+  expect(()=>merger.append(edits[1])).toThrow(/gap/);
+  for(const packet of edits)merger.append(packet);
+  const final=second.head;
+  for(let i=0;i<44;i++)second.undo();
+  const redo=second.redoRevisionIds;
+  expect(redo).toHaveLength(44);
+  expect(Object.isFrozen(redo)).toBe(true);
+  merger.nextEpoch(); // a third session has navigation only
+  const snapshot=merger.finish(second.head,redo);
+  expect(()=>merger.nextEpoch()).toThrow(/finished/);
+  const restored=CoreDocument.restore({snapshot,blockPayloads:new Map()});
+  expect(restored.head).toBe(second.head);
+  expect(restored.getTileValue(layer,0,0)?.mutations).toHaveLength(16);
+  expect(restored.hasRevision(detached)).toBe(true);
+  for(let i=0;i<44;i++)restored.redo();
+  expect(restored.head).toBe(final);
+  expect(restored.getTileValue(layer,0,0)?.mutations).toHaveLength(60);
+  while(restored.canUndo)restored.undo();
+  expect(restored.head).toBe(base.snapshotRevisionId);
+  expect(restored.getTileValue(layer,0,0)).toBeUndefined();
+  restored.redo();
+  stroke(restored,1);
+  expect(restored.canRedo).toBe(false);
+  expect(restored.revision(final).root.getLayer(layer).surface.getValue(1,0)).toBeUndefined();
+  const roundtrip=CoreDocument.restore({snapshot:restored.capturePersistenceSnapshot(),blockPayloads:new Map()});
+  expect(roundtrip.getTileValue(layer,0,0)?.mutations).toHaveLength(1);
+  expect(roundtrip.getTileValue(layer,1,0)?.mutations).toHaveLength(1);
+  expect(roundtrip.revision(final).root.getLayer(layer).surface.getValue(0,0)?.mutations).toHaveLength(60);
+});
+
+it('retains base redo only before the first edit and rejects an invalid redo path',()=>{
+  const doc=open();
+  stroke(doc);stroke(doc);doc.undo();
+  const base=doc.capturePersistenceSnapshot();
+  const idle=createCoreRecoveryMerger(base);
+  idle.nextEpoch();
+  expect(idle.finish().redoIds).toEqual(base.redoIds);
+  expect(createCoreRecoveryMerger(base).finish(doc.head,[]).redoIds).toBeUndefined();
+  const second=CoreDocument.restore({snapshot:base,blockPayloads:new Map()});
+  const merger=createCoreRecoveryMerger(base);
+  merger.append(stroke(second,1));
+  merger.nextEpoch();
+  expect(merger.finish(doc.head).redoIds).toBeUndefined();
+  expect(()=>createCoreRecoveryMerger(base).finish(doc.head,['missing'])).toThrow(/redo/);
+  const malformed=createCoreRecoveryMerger(base).finish(doc.head,[doc.head]);
+  expect(()=>CoreDocument.restore({snapshot:malformed,blockPayloads:new Map()})).toThrow(/continuation/);
+});
+
+it('checks replaced and reordered tiles even on a non-current branch',()=>{
+  const doc=open(),base=doc.capturePersistenceSnapshot();
+  const packets=[stroke(doc),stroke(doc,1),stroke(doc),stroke(doc,1)];
+  const original=mergeCoreRecovery(base,packets,packets[0]!.revision.id);
+  const corrupt=JSON.parse(JSON.stringify(original));
+  const tiles=corrupt.revisions[3].root.layers[0].surface.tiles;
+  tiles.reverse();
+  const reopened=CoreDocument.restore({snapshot:corrupt,blockPayloads:new Map()});
+  const old=reopened.revision(packets[2]!.revision.id as typeof doc.head).root;
+  expect(old.getLayer(doc.defaultRasterLayerId).surface.getValue(0,0)?.mutations).toHaveLength(2);
+  tiles.reverse();
+  const mutation=tiles[0].value.mutations[1];
+  mutation.operationKey.transactionId=doc.head;
+  expect(()=>CoreDocument.restore({snapshot:corrupt,blockPayloads:new Map()})).toThrow(/mutation operation missing/);
+  tiles[0]=tiles[1];
+  expect(()=>CoreDocument.restore({snapshot:corrupt,blockPayloads:new Map()})).toThrow(/duplicate tile/);
+});
+
+it('allows the first edit of a restored layer table without changing old or neighbouring layers',()=>{
+  const doc=open(),first=doc.defaultRasterLayerId;
+  const others=Array.from({length:75},()=>doc.addRasterLayerAbove(first).layerId);
+  const original=doc.capturePersistenceSnapshot();
+  const restored=CoreDocument.restore({snapshot:original,blockPayloads:new Map()});
+  const prior=restored.root,edit=restored.begin('first edit');
+  edit.setLayerVisibility(first,false);
+  edit.setLayerOpacity(others[0]!,0.4);
+  edit.commit();
+  expect(restored.root.layers.size).toBe(76);
+  for(const id of others.slice(1))expect(restored.root.getLayer(id)).toBe(prior.getLayer(id));
+  expect(prior.getLayer(first).visible).toBe(true);
+  expect(prior.getLayer(others[0]!).opacity).toBe(1);
+  restored.undo();
+  expect(restored.root).toBe(prior);
+  restored.redo();
+  expect(restored.root.getLayer(first).visible).toBe(false);
+  expect(restored.root.getLayer(others[0]!).opacity).toBe(0.4);
+});
+
 it('consumes repeated buffers once and keeps non-owning views independent',()=>{
   const doc=open(),layer=doc.defaultRasterLayerId,tx=doc.begin('identical tiles');
   tx.setPixel(layer,0,0,[1,2,3,4]);tx.setPixel(layer,256,0,[1,2,3,4]);tx.commit();

@@ -16,11 +16,12 @@ import {swipeDown} from './homeGestures';
 import {resizeProof,revealThumb,carryTip,holdMark,shiftLibrary,enterHome,moveCards,moveUnderline,revealHome,showCards} from './homeMotion';
 import {workFeedback} from './workFeedback';
 import type {WorkEntry} from '../persistence/workLibrary';
+import {canRecover,shouldReview,type RecoveryHint} from '../persistence/recoveryStatus';
 import {icon} from './icons';
 import {resolveDocumentDimensions,pixelToMillimeters,listCreationTemplates,storeCreationTemplate,removeCreationTemplate,type DocumentUnit,type TemplateContent} from '../documentSetup';
 
 /** Illustro first-party Home skeleton. Artwork and storage stay owned by the editor. */
-export type RecoverySummary = Readonly<{
+export type RecoverySummary = Readonly<RecoveryHint&{
   documentId: string; writerEpochId: string; title: string; protectedThrough: string; updatedAt: number;
 }>;
 export type HomeActions = Readonly<{
@@ -166,7 +167,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const refreshResume=()=>{
     if(screen!=='home')return;
     const last=lastWorkId?workIndex.get(lastWorkId):undefined;
-    const candidate=recovery.find(r=>!last||(r.documentId===last.documentId&&r.writerEpochId!==last.writerEpochId&&r.updatedAt>last.updatedAt));
+    const candidate=recovery.find(r=>shouldReview(r,last??workIndex.get(r.documentId)));
     el('ihContinue').hidden=!last&&!candidate;
     playTip(screen,HOME_TRIVIA[featureIndex]!);
     renderRecent(others);
@@ -868,7 +869,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   const recoveryPreviewUrls=new Set<string>();
   const showRecovery=(continueLast=false)=>{void run(async()=>{
     const last=works.find(x=>x.documentId===lastWorkId);
-    const newer=last?recovery.filter(x=>x.documentId===last.documentId&&x.writerEpochId!==last.writerEpochId&&x.updatedAt>last.updatedAt):recovery;
+    const newer=recovery.filter(item=>shouldReview(item,last??workIndex.get(item.documentId)));
     if(continueLast&&last&&!newer.length){if(await actions.openWork(last.documentId)&&screen!=='editor')navigate('editor');return;}
     const list=el('ihRecoveryList');list.replaceChildren();
     const interruptions=readInputInterruptions();
@@ -902,7 +903,8 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       card.className='ih-recovery-item';
       title.textContent=item.title||'名前のない作品';
       const date=item.updatedAt?new Date(item.updatedAt).toLocaleString(uiLocale()):'時刻不明';
-      status.textContent=date+' · 記録ファイル '+item.protectedThrough+'件。プレビューで読める範囲を確認できます。';
+      const detail=item.protectedThrough==='0'?'取り消し・やり直し後の状態':'記録ファイル '+item.protectedThrough+'件';
+      status.textContent=date+' · '+detail+'。プレビューで読める範囲を確認できます。';
       status.setAttribute('aria-live','polite');
       button.textContent='復元コピーを開く';
       button.onclick=()=>void run(async()=>{if(await actions.resume(item.documentId,item.writerEpochId)===true)navigate('editor');},button);
@@ -931,7 +933,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     navigate('recovery');
   });};
   const setRecoveryCandidates=(candidates:readonly RecoverySummary[])=>{
-    recovery=candidates.filter(x=>{try{return BigInt(x.protectedThrough)>0n;}catch{return false;}});
+    recovery=candidates.filter(canRecover);
     refreshResume();if(screen==='recovery')showRecovery();
   };
   const showHome=async()=>{

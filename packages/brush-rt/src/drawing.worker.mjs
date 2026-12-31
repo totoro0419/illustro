@@ -18,6 +18,30 @@ let previewMaskId=null,previewMask=null;
 const tokenFor=record=>recordTokens.get(record);
 function remember(token,record){records.set(token,record);recordTokens.set(record,token);return record;}
 function record(token){const value=records.get(token);if(!value)throw Error('Unknown stroke token');return value;}
+// Preserve object identity in the tile and history indexes. Only a
+// history cache miss needs commands from an opened checkpoint. Keep the
+// replies private to this request, bounded and tied to its original work.
+async function readReplay(list){
+ const generation=list[0].deferred;
+ for(let start=0;start<list.length;start+=32){
+  const batch=list.slice(start,start+32),tokens=batch.map(tokenFor);
+  const {port1,port2}=new MessageChannel();
+  try{
+   const reply=new Promise((resolve,reject)=>{
+    port1.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.records);
+    port1.onmessageerror=()=>reject(Error('History replay transfer failed'));
+   });
+   postToHost({type:'readReplay',port:port2,tokens,generation},[port2]);
+   const payload=await reply;
+   for(const [i,item] of batch.entries()){
+    if(records.get(tokens[i])!==item||item.deferred!==generation||
+       !item.seed.every((v,j)=>v===payload[i]?.seed[j]))throw Error('Stale replay record');
+    compactWorkerReplay(payload[i]);
+    Object.assign(item,payload[i]);delete item.deferred;
+   }
+  }finally{port1.close();}
+ }
+}
 function stats(includeTiles=false,moves=null){if(!renderer)return null;const r=renderer,b=r.backend,p=r.performanceSummary();
  if(includeTiles&&diagnostics){
   let images=0;
@@ -1257,7 +1281,7 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
    // Never recycle an input ID after Undo. The host and deferred visibility
    // messages can still refer to the previous journal, including its copies.
    r.retireProjection(s.id);
-   records.clear();s.records=[];s.redoRecords=[];
+   records.clear();s.records=[];s.redoRecords=[];s.readReplay=null;
    s.recordSurfaces=new WeakMap;s.recordTiles=new WeakMap;s.recordIds=new WeakMap;
    s.recordOrder=new WeakMap;s.tileRecords=new Map;s.nextRecordOrder=0;
   }
@@ -1266,6 +1290,11 @@ async function restore({entries,cache,geometry,patch,keepIndex=false,solidWhiteS
   else if(cache&&!resumed)await seed(cache);
   stage('seeded');
   for(const e of entries){const value=remember(e.token,e.record),id=++s.id;s.seedSequence=Math.max(s.seedSequence,value.seed?.[1]??0);s.records.push(value);s.recordIds.set(value,id);s.recordSurfaces.set(value,e.surfaceKey);s.indexRecord(value,e.keys,e.surfaceKey);
+  if(value.deferred){
+    if(!e.cached||!verifiedKey||cache?.version!==2||cache.verifiedTiles!==true||patch)throw Error('Missing verified stroke checkpoint');
+   s.readReplay=readReplay;
+    continue;
+   }
    compactWorkerReplay(value);
    if(!resumed&&!e.cached){
     const preset=s.presetForRecord(value);

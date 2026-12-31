@@ -1,4 +1,5 @@
 import {beforeAll,describe,it,expect,vi} from 'vitest';
+import {linkFrom,validateLink} from './journalLink';
 import {CoreDocument} from '@illustro/core';
 import type {WorkEntry} from './workLibrary';
 
@@ -254,4 +255,64 @@ it('recovers matching layer images without the journal, and rejects damage or ch
   const tile=[...disk.files.keys()].find(k=>k.endsWith('.bin'))!;
   disk.files.get(tile)![0]=255;
   await expect(load()).rejects.toThrow('保存画像');
+});
+
+describe('linked reopen without copying saved pixels',()=>{
+  it('reads only the closed range and keeps undo, redo and a later branch across empty reopens',async()=>{
+    const {store,open,entry,heads,layer,frame}=await journal();
+    const first=hydrate(await open({strictHead:true}));
+    first.undo();
+    const selected={...entry,revisionId:first.head};
+    const link=linkFrom(selected,undefined,first.writerEpochId,first.redoRevisionIds);
+    const path='m05/sessions/'+entry.documentId+'/';
+    await store.frame(path+first.writerEpochId+'/base.frame',link);
+    // Even a valid-looking extra record in a closed writer is outside the published prefix.
+    store.files.set(frame(5),store.files.get(frame(4))!);
+    const bare={...selected,writerEpochId:first.writerEpochId,protectedThrough:'0'};
+    const again=await worker.loadLibraryWork(store as any,bare,{strictHead:true});
+    expect(store.reads).not.toContain(frame(5));
+    const next=hydrate(again);
+    expect(next.readPixel(layer,9,8)).toEqual([3,3,1,255]);
+    const second=linkFrom(bare,again.link,next.writerEpochId,next.redoRevisionIds);
+    expect(second.segments).toEqual(link.segments);
+    await store.frame(path+next.writerEpochId+'/base.frame',second);
+    next.redo();expect(next.head).toBe(heads[4]);next.undo();
+    const edit=next.begin('new branch');edit.setPixel(layer,9,8,[99,3,1,255]);
+    const packet=next.captureRecoveryPacket(edit.commit().persistence);
+    const current=path+next.writerEpochId,tail=current+'/commits/00000000000000000001.frame';
+    await store.frame(tail,packet);
+    for(const [id,bytes] of next.recoveryBlockPayloads(packet))store.files.set(current+'/blocks/'+id+'.bin',bytes);
+    const latest={...bare,writerEpochId:next.writerEpochId,revisionId:next.head,protectedThrough:'1'};
+    const read=async(prefixOnly=false)=>hydrate(await worker.loadLibraryWork(store as any,latest,{strictHead:true,prefixOnly}));
+    const resumed=await read();expect(resumed.readPixel(layer,9,8)).toEqual([99,3,1,255]);
+    resumed.undo();expect(resumed.head).toBe(heads[3]);resumed.redo();expect(resumed.head).toBe(next.head);
+    store.files.delete(tail);
+    await expect(read()).rejects.toThrow('gap');
+    expect((await read(true)).head).toBe(heads[3]);
+    store.files.delete(frame(2));expect((await read(true)).head).toBe(heads[1]);
+  });
+  it('uses an exact previous image after a legacy full reopen, ignoring other revisions',async()=>{
+    const {store,entry,heads}=await journal(2);
+    const epoch=crypto.randomUUID(),path='m05/sessions/'+entry.documentId+'/'+epoch;
+    const row={...entry,previous:{...entry,writerEpochId:epoch}};
+    const read=()=>worker.loadLibraryWork(store as any,row,{strictHead:true});
+    const index={version:4,width:256,height:256,tileSize:128,surfaceIds:[crypto.randomUUID()],tiles:[]};
+    await store.frame(path+'/projection-v2.frame',{...index,revisionId:heads[1]});
+    expect((await read()).projectionCache).toBeNull();
+    await store.frame(path+'/projection-v2.frame',{...index,revisionId:entry.revisionId});
+    const matched=await read();
+    expect(matched.projectionEpoch).toBe(epoch);
+    expect(matched.projectionCache?.revisionId).toBe(entry.revisionId);
+    expect(matched.projectionCache).toMatchObject({verifiedTiles:true});
+  });
+  it('rejects duplicate, mismatched and cyclic references even in a correctly framed file',async()=>{
+    const {store,entry,open}=await journal(2);
+    const writerEpochId=hydrate(await open()).writerEpochId;
+    const link=linkFrom(entry,undefined,writerEpochId);
+    expect(()=>validateLink({...link,segments:[...link.segments,...link.segments]},link)).toThrow('Cyclic');
+    expect(()=>validateLink({...link,parent:{...link.parent,protectedThrough:'1'}},link)).toThrow('mismatch');
+    const row={...entry,writerEpochId,protectedThrough:'0'};
+    await store.frame('m05/sessions/'+entry.documentId+'/'+writerEpochId+'/base.frame',{...link,origin:writerEpochId});
+    await expect(worker.loadLibraryWork(store as any,row,{strictHead:true})).rejects.toThrow('link');
+  });
 });

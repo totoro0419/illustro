@@ -19,7 +19,20 @@ export class RealtimeSession {
  unindexRecord(record){const keys=this.recordTiles.get(record),surfaceKey=this.recordSurfaces.get(record)??'default';if(!keys)throw Error('derived record index missing');for(const key of keys){const qualified=surfaceKey+'\u0000'+key,records=this.tileRecords.get(qualified),index=records?.lastIndexOf(record)??-1;if(index<0)throw Error('derived record index mismatch');records.splice(index,1);if(!records.length)this.tileRecords.delete(qualified);}}
  reindexRecord(record){const keys=this.recordTiles.get(record),surfaceKey=this.recordSurfaces.get(record)??'default';if(!keys)throw Error('derived record index missing');for(const key of keys){const qualified=surfaceKey+'\u0000'+key;let records=this.tileRecords.get(qualified);if(!records)this.tileRecords.set(qualified,records=[]);if(records.includes(record))throw Error('derived record already active');records.push(record);}}
  recordsForKeys(keys,surfaceKey='default'){const wanted=new Set;for(const key of keys)for(const record of this.tileRecords.get(surfaceKey+'\u0000'+key)??[])wanted.add(record);return [...wanted].sort((a,b)=>(this.recordOrder.get(a)??0)-(this.recordOrder.get(b)??0));}
- presetForRecord(r){return {...r.preset,__legacyStarAa:r.engine==='illustro-rt-2.4'};}
+ // A checkpoint token supplies identity and location only. Fetch ink
+ // after the before/after image path has actually missed, and never
+ // evaluate a placeholder as an empty or default brush.
+ async requireReplay(records){
+  const missing=records.filter(r=>r.deferred);
+  if(missing.length)await this.readReplay(missing);
+ }
+ async rebuildHistoryGroups(groups){
+  const selected=[...groups].map(([surfaceKey,keys])=>({surfaceKey,keys:[...keys],records:this.recordsForKeys(keys,surfaceKey)}));
+  if(this.readReplay)await this.requireReplay(selected.flatMap(g=>g.records));
+  await this.renderer.rebuildTileGroups(selected.map(({surfaceKey,keys,records})=>({surfaceKey,keys,
+   entries:records.map(record=>({id:++this.id,preset:this.presetForRecord(record),commands:record.commands}))})));
+ }
+ presetForRecord(r){if(r.deferred)throw Error('Raster baseline restore required');return {...r.preset,__legacyStarAa:r.engine==='illustro-rt-2.4'};}
  begin(p,fast=0,context={},surfaceKey='default',showPreview=true,selectionMask=null){if(context.forceFadeGeometry==='legacy'){const {forceFadeGeometry,...legacy}=context;context=legacy;}else if(p.format==='illustro-brush-preset'&&p.forceFade?.enabled&&context.forceFadeGeometry===undefined)context={...context,forceFadeGeometry:'adaptive-v1'};if(this.active)throw Error('stroke already active');if(typeof surfaceKey!=='string'||!surfaceKey)throw Error('invalid stroke surface');this.renderer.proxy?.prepare(p);const id=this.renderer.strokeHandoff?this.id+1:++this.id;if(this.renderer.strokeHandoff)this.id+=9;const seed=[0x12345678,this.renderer.strokeHandoff?++this.seedSequence:id>>>0],builder=new CanonicalBuilder(p,seed,fast,context);this.active={id,surfaceKey,showPreview,selectionMask,preset:builder.p,seed,fast:builder.fast,builder,stableSource:[],points:[],raw:builder.raw,distance:0,start:0,predicted:[]};this.strokePresets.set(id,this.active.preset);this.strokeSurfaces.set(id,surfaceKey);this.pending=[];
  if(this.renderer.strokeHandoff&&builder.solid&&builder.p.__foundation?.preset.forceFade?.enabled&&
     context.forceFadeGeometry==='adaptive-v1'&&!context.wrapDimensions&&builder.p.size<=32)
@@ -118,8 +131,8 @@ export class RealtimeSession {
   }
   await this.renderer.drain();
  }
- async rebuild(){try{this.fullDocumentRebuilds++;await this.renderer.reset();this.tileRecords.clear();for(const r of this.records){this.seedSequence=Math.max(this.seedSequence,r.seed?.[1]??0);this.fullReplayStrokes++;const id=++this.id,preset=this.presetForRecord(r),surfaceKey=this.recordSurfaces.get(r)??'default';this.recordIds.set(r,id);this.renderer.document.append(id,preset,r.commands,null,surfaceKey);const keys=this.renderer.document.end(id,preset,surfaceKey);this.indexRecord(r,keys,surfaceKey);}await this.renderer.drain();}finally{this.renderer.proxy?.invalidate();}}
- async rebuildDirty(keys,surfaceKey='default'){const records=this.recordsForKeys(keys,surfaceKey),entries=records.map(r=>({id:++this.id,preset:this.presetForRecord(r),commands:r.commands}));await this.renderer.rebuildTiles(keys,entries,surfaceKey);}
+ async rebuild(){try{if(this.readReplay)await this.requireReplay(this.records);this.fullDocumentRebuilds++;await this.renderer.reset();this.tileRecords.clear();for(const r of this.records){this.seedSequence=Math.max(this.seedSequence,r.seed?.[1]??0);this.fullReplayStrokes++;const id=++this.id,preset=this.presetForRecord(r),surfaceKey=this.recordSurfaces.get(r)??'default';this.recordIds.set(r,id);this.renderer.document.append(id,preset,r.commands,null,surfaceKey);const keys=this.renderer.document.end(id,preset,surfaceKey);this.indexRecord(r,keys,surfaceKey);}await this.renderer.drain();}finally{this.renderer.proxy?.invalidate();}}
+ async rebuildDirty(keys,surfaceKey='default'){const records=this.recordsForKeys(keys,surfaceKey);if(this.readReplay)await this.requireReplay(records);const entries=records.map(r=>({id:++this.id,preset:this.presetForRecord(r),commands:r.commands}));await this.renderer.rebuildTiles(keys,entries,surfaceKey);}
  async navigateDerived(steps){try{
   if(this.active)throw Error('Cannot navigate during active input');if(!steps.length){this.renderer.resumeHistory();await this.renderer.drain();return;}
   // A cursor over the applied stack followed by the reversed redo stack
@@ -184,12 +197,13 @@ export class RealtimeSession {
   this.historyReplayFallbacks+=renderPlans.length;
   if(!discarded&&renderPlans.every(p=>p.direction==='redo')){
    // Redo is an exact suffix: reuse the completed base and evaluate only that suffix.
+   if(this.readReplay)await this.requireReplay(renderPlans.map(p=>p.record));
    for(const p of renderPlans){if(p.id!==undefined)this.renderer.dropHistory([p.id]);const id=++this.id,preset=this.presetForRecord(p.record);this.recordIds.set(p.record,id);this.renderer.document.append(id,preset,p.record.commands,new Set(this.recordTiles.get(p.record)),p.surfaceKey);this.renderer.document.end(id,preset,p.surfaceKey);}await this.renderer.drain();return;
   }
   if(this.hasRasterBase)throw Error('Raster baseline restore required');
   // A cold batch reconstructs each changed tile once at the final logical head.
   const groups=baseReused?new Map:pendingKeys;for(const p of renderPlans){let keys=groups.get(p.surfaceKey);if(!keys)groups.set(p.surfaceKey,keys=new Set);for(const key of p.keys)keys.add(key);}
-  await this.renderer.rebuildTileGroups([...groups].map(([surfaceKey,keys])=>({surfaceKey,keys:[...keys],entries:this.recordsForKeys(keys,surfaceKey).map(record=>({id:++this.id,preset:this.presetForRecord(record),commands:record.commands}))})));
+  await this.rebuildHistoryGroups(groups);
  }finally{this.renderer.refreshHistoryPreviews?.();}}
  async navigateImageHistory(plans,move){
   const r=this.renderer,renderPlans=[];
@@ -206,13 +220,14 @@ export class RealtimeSession {
   if(renderPlans.every(p=>p.direction==='redo')){
    // An interrupted after image is intentionally incomplete. Redo recreates
    // that suffix from its unchanged canonical record, then caches full images.
+   if(this.readReplay)await this.requireReplay(renderPlans.map(p=>p.record));
    for(const p of renderPlans){if(p.id!==undefined)r.dropHistory([p.id]);const id=++this.id,preset=this.presetForRecord(p.record);this.recordIds.set(p.record,id);r.document.append(id,preset,p.record.commands,null,p.surfaceKey);r.document.end(id,preset,p.surfaceKey);}
    r.resumeHistory();await r.drain();return;
   }
   // Missing/failed lower-tier data and exceptional mixed navigation retain the
   // exact recovery path. No interrupted image is mistaken for a complete one.
   const groups=new Map;for(const p of renderPlans){let keys=groups.get(p.surfaceKey);if(!keys)groups.set(p.surfaceKey,keys=new Set);for(const key of p.keys)keys.add(key);}
-  r.resumeHistory();await r.rebuildTileGroups([...groups].map(([surfaceKey,keys])=>({surfaceKey,keys:[...keys],entries:this.recordsForKeys(keys,surfaceKey).map(record=>({id:++this.id,preset:this.presetForRecord(record),commands:record.commands}))})));
+  r.resumeHistory();await this.rebuildHistoryGroups(groups);
   }finally{r.resumeHistory();}
  }
  async undoDerived(expected,keys,surfaceKey='default'){try{await this.settle();const record=this.records.at(-1);if(record!==expected)throw Error('Document/Renderer undo mismatch');if((this.recordSurfaces.get(record)??'default')!==surfaceKey)throw Error('Document/Renderer surface mismatch');if(!keys.length)throw Error('history dirty footprint missing');const id=this.recordIds.get(record);this.records.pop();this.redoRecords.push(record);this.unindexRecord(record);const hot=id!==undefined&&await this.renderer.undoCommit(id);if(hot)this.historyPatchHits++;else{this.historyReplayFallbacks++;await this.rebuildDirty(keys,surfaceKey);}}finally{this.renderer.proxy?.invalidate();}}

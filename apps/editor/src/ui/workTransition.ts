@@ -38,26 +38,32 @@ export function workTransition(root:HTMLElement,area:HTMLElement,host:WorkTravel
     typeof HTMLElement.prototype.animate==='function';
   let trip:Trip|undefined,stop:(()=>void)|undefined;
 
-  function preview(source:Source){
+  function preview(source:Source,allowClipping=false){
     const {button,url,work}=source;
     const image=button.querySelector('img');
     if(!url||!image||!image.complete||!image.naturalWidth||image.currentSrc!==url||
-      work.thumbnailRevision!==work.revisionId||!canAnimate())return;
+      work.thumbnailRevision!==work.revisionId)return;
     const box=containedArtwork(image.getBoundingClientRect(),image.naturalWidth,image.naturalHeight);
-    if(box.width<1||box.height<1||box.top<0||box.left<0||box.left+box.width>innerWidth||box.top+box.height>innerHeight)return;
-    return {image,box};
+    const clipped=box.width<1||box.height<1||box.top<0||box.left<0||
+      box.left+box.width>innerWidth||box.top+box.height>innerHeight;
+    if(clipped&&!allowClipping)return;
+    return {image,box,clipped};
   }
   function animate(image:HTMLImageElement,thumb:Box,paper:Box,back:boolean){
-    if(paper.width<=thumb.width||paper.height<=thumb.height)return;
+    const move=canAnimate()&&paper.width>thumb.width&&paper.height>thumb.height;
+    if(back&&!move)return;
     // The same decoded thumbnail is the only extra resource. It never accepts
     // input or controls the lifetime of preparation, loading or the editor.
     const ghost=document.createElement('img');
     ghost.src=image.currentSrc;ghost.alt='';ghost.ariaHidden='true';
-    ghost.className='ih-artwork-flight';
+    ghost.className=move?'ih-artwork-flight':'ih-artwork-still';
     ghost.dataset.direction=back?'back':'open';
     ghost.style.width=thumb.width+'px';ghost.style.height=thumb.height+'px';
     const transform=(box:Box)=>'translate('+box.left+'px,'+box.top+'px) scale('+box.width/thumb.width+')';
     const small={transform:transform(thumb),opacity:1},large={transform:transform(paper),opacity:1};
+    // Leave the decoded image at the exact paper position until the
+    // verified first frame arrives. Reduced motion skips only the travel.
+    if(!back)ghost.style.transform=large.transform;
     document.body.append(ghost);
     if(back)image.classList.add('ih-arriving');
     const abort=new AbortController();
@@ -72,13 +78,37 @@ export function workTransition(root:HTMLElement,area:HTMLElement,host:WorkTravel
     for(const event of ['resize','pointerdown','keydown','pagehide','wheel','touchstart'])window.addEventListener(event,clear,options);
     if(back)root.addEventListener('scroll',()=>{if(!samePaper(thumb,containedArtwork(image.getBoundingClientRect(),image.naturalWidth,image.naturalHeight)))clear();},options);
     reduced.addEventListener('change',clear,options);
+    if(!move)return;
     try{
-      // Fade on the last part of a slow open so a small preview is never
-      // frozen at full size while waiting for an unrelated storage operation.
-      animation=playMotion(ghost,'artwork',back?[large,small]:[small,{...large,offset:.84},{...large,opacity:0}],
+      animation=playMotion(ghost,'artwork',back?[large,small]:[small,large],
         {duration:back?motion.enter:motion.travel,easing:motion.settle});
-      if(animation)animation.onfinish=animation.oncancel=clear;else clear();
+      if(animation){
+        animation.oncancel=clear;
+        if(back)animation.onfinish=clear;
+      }else if(back)clear();
     }catch{clear();}
+  }
+  // Cropped, rotated and reflected views do not have an unobstructed
+  // destination for the travel animation. Clip the still to the viewport.
+  function hold(image:HTMLImageElement,bounds:Box,view:ViewState){
+    if(view.reference||view.seamless)return;
+    const frame=document.createElement('div'),picture=new Image();
+    frame.className='ih-artwork-crop';frame.ariaHidden='true';
+    Object.assign(frame.style,{left:bounds.left+'px',top:bounds.top+'px',
+      width:bounds.width+'px',height:bounds.height+'px'});
+    picture.src=image.currentSrc;picture.alt='';
+    const sx=view.zoom*(view.flipX?-1:1),sy=view.zoom*(view.flipY?-1:1);
+    Object.assign(picture.style,{left:bounds.width/2+view.panX+'px',top:bounds.height/2+view.panY+'px',
+      width:view.documentWidth+'px',height:view.documentHeight+'px',
+      transform:'translate(-50%,-50%) rotate('+view.rotation+'rad) scale('+sx+','+sy+')'});
+    frame.append(picture);document.body.append(frame);
+    const abort=new AbortController();
+    const clear=()=>{
+      if(stop!==clear)return;
+      stop=undefined;abort.abort();frame.remove();
+    };
+    stop=clear;
+    for(const event of ['resize','pagehide'])window.addEventListener(event,clear,{signal:abort.signal});
   }
   function reset(){stop?.();trip=undefined;}
   function begin(id:string,screen:string,sameWork=false){
@@ -87,7 +117,7 @@ export function workTransition(root:HTMLElement,area:HTMLElement,host:WorkTravel
     if(!source)return;
     const {work}=source;
     trip={id,revision:work.revisionId,screen,scroll:root.scrollTop,paper:null,viewportWidth:innerWidth,viewportHeight:innerHeight};
-    const visible=preview(source);
+    const visible=preview(source,true);
     if(!visible)return;
     const bounds=area.getBoundingClientRect();
     if(!bounds.width||!bounds.height)return;
@@ -98,7 +128,9 @@ export function workTransition(root:HTMLElement,area:HTMLElement,host:WorkTravel
     if(saved)model.restore(saved);
     trip.paper=visiblePaper(bounds,model.state);
     // The already active document is editable immediately.
-    if(trip.paper&&!sameWork)animate(visible.image,visible.box,trip.paper,false);
+    if(sameWork)return;
+    if(trip.paper&&!visible.clipped)animate(visible.image,visible.box,trip.paper,false);
+    else hold(visible.image,bounds,model.state);
   }
   function verify(id:string,revision:string,fallback:boolean){
     if(fallback||trip?.id!==id||trip.revision!==revision)reset();
@@ -107,14 +139,14 @@ export function workTransition(root:HTMLElement,area:HTMLElement,host:WorkTravel
     if(!trip)return;
     const current=host.current();
     if(!current||current.id!==trip.id||current.revision!==trip.revision){reset();return;}
-    if(!trip.paper)return;
+    if(!trip.paper){stop?.();return;}
     const actual=visiblePaper(area.getBoundingClientRect(),current.view);
     if(!actual||!samePaper(trip.paper,actual)){trip.paper=null;stop?.();return;}
     if(current.presented){stop?.();return;}
-    const opening=stop;
+    const opening=stop,deadline=performance.now()+1500;
     function check(){
       if(!opening||opening!==stop)return;
-      if(host.current()?.presented)opening();else requestAnimationFrame(check);
+      if(host.current()?.presented||performance.now()>deadline)opening();else requestAnimationFrame(check);
     }
     if(opening)requestAnimationFrame(check);
   }

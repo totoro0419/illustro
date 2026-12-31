@@ -684,9 +684,19 @@ function sameCommands(expected,actual){
  }
  return true;
 }
-export function validateRecord(r){
+// Only a verified local checkpoint can stand in for these pixels. Check
+// the format and the seed (used by the next stroke) immediately, and still
+// regenerate the entire stroke with validateRecord before any replay.
+export function validateRecordHeader(r){
  if(r?.version===3){
   if(r.engine!==FOUNDATION||r.random!=='philox4x32-10'||r.smoothing!==(r.context?.freehandStabilizationScale===undefined?LEGACY_SMOOTHING:FREEHAND_SMOOTHING)||!Array.isArray(r.raw)||r.raw.length>500000)throw Error('unsupported foundation record');
+ }else if(!r||r.version!==2||![VERSION,'illustro-rt-2.4'].includes(r.engine)||r.random!=='philox4x32-10'||r.smoothing!==LEGACY_SMOOTHING||!Array.isArray(r.raw)||r.raw.length>500000)throw Error('unsupported record');
+ if(!Array.isArray(r.seed)||r.seed.length!==2||r.seed.some(x=>!Number.isInteger(x)||x<0||x>0xffffffff))throw Error('invalid seed');
+ if(!r.preset||r.version===3&&!r.foundation||!Array.isArray(r.geometry)||!Array.isArray(r.commands))throw Error('record replay mismatch');
+}
+export function validateRecord(r){
+ validateRecordHeader(r);
+ if(r.version===3){
   const b=new CanonicalBuilder(r.foundation,r.seed,0,r.context);
   for(const s of r.raw)b.accept(s);
   if(r.releaseInput)b.release(r.releaseInput);
@@ -696,7 +706,6 @@ export function validateRecord(r){
   if(!sameCommands(regenerated.commands,r.commands))throw Error('foundation replay mismatch: commands');
   return regenerated;
  }
- if(!r||r.version!==2||![VERSION,'illustro-rt-2.4'].includes(r.engine)||r.random!=='philox4x32-10'||r.smoothing!==LEGACY_SMOOTHING||!Array.isArray(r.raw)||r.raw.length>500000)throw Error('unsupported record');
  validatePreset(r.preset);
  const b=new CanonicalBuilder(r.preset,r.seed,r.fast);
  b.compatLegacyRadius=r.engine==='illustro-rt-2.4';

@@ -20,7 +20,7 @@ export function recoveryChoices(entry:WorkEntry,reason:'manual'|'interrupted'|'f
     {value:'light',label:'軽量モードで復元コピーを開く'},
     {value:'export',label:'開かずに作品ファイルに救出'},
   ];
-  if(entry.protectedThrough!=='0')choices.push({value:'prefix',label:'読めるところまでコピー'});
+  if(entry.protectedThrough!=='0'||entry.previous)choices.push({value:'prefix',label:'読めるところまでコピー'});
   if(entry.previous)choices.push({value:'previous',label:'前の保存からコピー'});
   if(available.picture)choices.push({value:'picture',label:available.picture===entry.revisionId?'履歴なしで画像からコピー':'別の時点の画像からコピー'});
   if(available.backup)choices.push({value:'backup',label:'保存済みファイルを取り出す'});

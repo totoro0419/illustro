@@ -1,4 +1,6 @@
+import {LINK,validateLink,type JournalLink} from './journalLink';
 import {previewLayer} from './previewLayers';
+import {coveredWriters,shouldReview,validCount} from './recoveryStatus';
 import {needsRecords,recoveryParts,recoveryReader} from './recoveryRecords';
 import {StorageQueue} from './storageQueue';
 import {transformTile} from './transformTile';
@@ -20,7 +22,7 @@ type ProjectionIndex=Readonly<{version:1;generationId:string;revisionId:string;w
 // Earlier tile indexes could be incomplete after a canvas size change and Undo.
 const PROJECTION_DELTA_VERSION=4;
 type ProjectionDeltaIndex=Readonly<{version:2|3|typeof PROJECTION_DELTA_VERSION;revisionId:string;width:number;height:number;tileSize:number;surfaceIds:readonly string[];tiles:readonly Readonly<{surfaceId:string;key:string;encoding:ProjectionEncoding;rawLength:number;digest?:string}>[]}>;
-type ProjectionCache=Readonly<{version:1;revisionId:string;width:number;height:number;layers:readonly Readonly<{surfaceId:string;pixels:Uint8Array}>[]}>|Readonly<{version:2;revisionId:string;width:number;height:number;tileSize:128;layers:readonly Readonly<{surfaceId:string;tiles:readonly Readonly<{key:string;pixels:Uint8Array}>[]}>[]}>;
+type ProjectionCache=Readonly<{version:1;revisionId:string;width:number;height:number;layers:readonly Readonly<{surfaceId:string;pixels:Uint8Array}>[]}>|Readonly<{version:2;verifiedTiles?:true;revisionId:string;width:number;height:number;tileSize:128;layers:readonly Readonly<{surfaceId:string;tiles:readonly Readonly<{key:string;pixels:Uint8Array}>[]}>[]}>;
 
 const out=self as unknown as {postMessage:(value:unknown,transfer?:Transferable[])=>void};
 const encoder=new TextEncoder(),decoder=new TextDecoder('utf-8',{fatal:true});
@@ -30,8 +32,17 @@ const BASE_PARTS='illustro.recovery-base-parts.v1';
 type BaseParts={encoding?:'records-v1';schema:typeof BASE_PARTS;documentId:string;writerEpochId:string;snapshotRevisionId:string;name:string;generation:string;hashes:string[]};
 let storePromise:Promise<WorkingStore>|null=null,currentSession:Session|null=null;
 let libraryWork:WorkEntry|null=null;
+let pendingLink:{link:JournalLink;projectionEpoch?:string|undefined}|null=null;
+async function linkedSource(link:JournalLink){
+  const old=await getWork(link.documentId),p=link.parent;
+  if(!old||old.trashedAt||old.writerEpochId!==p.writerEpochId||
+     old.protectedThrough!==p.protectedThrough||old.revisionId!==p.revisionId)
+    throw Error('この作品は別の画面で更新されています。マイ作品から開き直してください。');
+  return old;
+}
 let staging:{path:string;ids:string[];digests:Map<string,string>}|null=null;
 let previewTask:PreviewTask|null=null;
+let primed:Awaited<ReturnType<typeof loadLibraryWork>>|undefined;
 let justInitializedRoot:Readonly<{documentId:string;writerEpochId:string;revisionId:string;root:CorePersistenceSnapshotV1['revisions'][number]['root']}>|null=null;
 
 const tasks=new StorageQueue<RequestMessage>(async message=>{
@@ -43,6 +54,18 @@ self.onmessage=(event:MessageEvent<RequestMessage>)=>tasks.post(event.data);
 // still checks the current writer inside the same atomic gallery transaction.
 async function bindLibrary(store:WorkingStore,message:RequestMessage,fresh=false){
   const session=requireSession(message),cached=justInitializedRoot?.documentId===session.documentId&&justInitializedRoot.writerEpochId===session.writerEpochId?justInitializedRoot:null;
+  if(pendingLink?.link.writerEpochId===session.writerEpochId){
+    const {link,projectionEpoch}=pendingLink,old=await linkedSource(link);
+    if(message.expectedEpoch!==old.writerEpochId||message.expectedThrough!==old.protectedThrough)
+      throw Error('作品の保存先が変わりました。開き直してください。');
+    const entry:WorkEntry={...old,writerEpochId:session.writerEpochId,protectedThrough:'0',
+      previous:link.parent,openedAt:Date.now(),projectionEpoch,redoIds:link.redoIds??[],
+      selectedLayerId:uuid(message.selectedLayerId,'selected layer'),
+      selection:requestedSelection(message.selection,old.width,old.height)};
+    await publishWork(entry,link.parent.writerEpochId,link.parent);
+    libraryWork=entry;pendingLink=null;
+    return entry;
+  }
   // 'init' has already persisted and read-verified the complete root. Reopening the
   // journal and rebuilding Core here was duplicate work on every artwork switch.
   let root:CorePersistenceSnapshotV1['revisions'][number]['root'],revisionId:string,protectedThrough:string;
@@ -158,7 +181,7 @@ async function handle(message:RequestMessage){
       if(!row||row.trashedAt||row.writerEpochId!==session.writerEpochId||
          row.revisionId!==message.revisionId||row.protectedThrough!==message.protectedThrough)
         throw Error('元の作品が別の画面で変更されました。マイ作品から開き直してください。');
-      currentSession=session;libraryWork=row;justInitializedRoot=null;staging=null;
+      pendingLink=null;currentSession=session;libraryWork=row;justInitializedRoot=null;staging=null;
       protectionProofs.clear();
       protectionProofs.set(session.path,new ContiguousProtection<VerifiedHead>(BigInt(row.protectedThrough)));
       reply(message.id,true,{});break;
@@ -180,10 +203,40 @@ async function handle(message:RequestMessage){
       const tiles=await rescueTiles(store,picture.path,picture.index,surface);
       reply(message.id,true,{tiles},undefined,tiles.map(t=>t.pixels.buffer as ArrayBuffer));break;
     }
+    case 'library-prime':{
+      const entry=await getWork(uuid(message.documentId,'document id'));
+      if(!entry||entry.trashedAt){reply(message.id,true,false);break;}
+      // Speculation is optional. Bound journal, raster and decoded cache
+      // independently, even if an old session references many writers.
+      let history=6*1024*1024,pixels=24*1024*1024,remaining=1800;
+      const bounded:PreviewStore={entries:path=>store.entries(path),cacheBudget:32*1024*1024,
+        async get(path){
+          if(path.includes('/commits/')&&--remaining<0)throw Error('History budget');
+          const bytes=await store.get(path);
+          if(bytes){
+            if(path.includes('/blocks/'))pixels-=bytes.length;
+            else if(!path.includes('/projection'))history-=bytes.length;
+            if(history<0||pixels<0)throw Error('Prefetch budget');
+          }
+          return bytes;
+        }};
+      primed=await loadLibraryWork(bounded,entry,{strictHead:true});
+      // A budget-limited miss must not force a full replay on click.
+      if(bounded.cacheTooLarge&&!primed.projectionCache)primed=undefined;
+      reply(message.id,true,!!primed);break;
+    }
+    case 'library-claim':
     case 'library-load':{
       const entry=await getWork(uuid(message.documentId,'document id'));if(!entry)throw new Error('作品が見つかりません。');
       previewTask=null;
-      const loaded=await loadLibraryWork(store,entry,{skipProjection:message.skipProjection===true,
+      const saved=primed;primed=undefined;
+      if(message.type==='library-claim'&&(!saved||entry.trashedAt||saved.entry.documentId!==entry.documentId||
+        saved.entry.writerEpochId!==entry.writerEpochId||saved.entry.revisionId!==entry.revisionId||
+        saved.entry.protectedThrough!==entry.protectedThrough||saved.entry.name!==entry.name||
+        JSON.stringify(saved.entry.redoIds)!==JSON.stringify(entry.redoIds))){
+        reply(message.id,true,null);break;
+      }
+      const loaded=message.type==='library-claim'?{...saved!,entry}:await loadLibraryWork(store,entry,{skipProjection:message.skipProjection===true,
         previousOnly:message.previousOnly===true,prefixOnly:message.prefixOnly===true,strictHead:message.strictHead===true});
       const {projectionCache}=loaded;
       const transfers:Transferable[]=loaded.blocks.map(block=>block.bytes.buffer as ArrayBuffer);
@@ -257,8 +310,28 @@ async function handle(message:RequestMessage){
         if(!(error instanceof DOMException&&error.name==='NotFoundError'))throw error;
       }
       await resetWorkLibrary();
-      currentSession=null;libraryWork=null;staging=null;justInitializedRoot=null;previewTask=null;protectionProofs.clear();
+      pendingLink=null;currentSession=null;libraryWork=null;staging=null;justInitializedRoot=null;previewTask=null;protectionProofs.clear();
       reply(message.id,true,{reset:true});break;
+    }
+    case 'init-linked':{
+      // A validated catalog head can reference immutable, already persisted
+      // data. Only publish this writer once the renderer has also succeeded.
+      const session=readSession(message),link=message.link as JournalLink;
+      validateLink(link,session);
+      const old=await linkedSource(link),now=Date.now(),{path,documentId,writerEpochId}=session;
+      if(await store.exists(path+'/base.frame'))throw Error('writer already exists');
+      const meta={version:1,documentId,writerEpochId,createdAt:now,updatedAt:now,
+        savedRevisionId:null,parent:link.parent,title:old.name};
+      const [saves]=await Promise.all([documentSaveState(store,documentId),(async()=>{
+        await putVerified(store,path+'/base.frame',await frameJson(link));
+        await putVerified(store,path+'/meta.frame',await frameJson(meta));
+      })()]);
+      const projectionEpoch=message.projectionEpoch===old.writerEpochId||message.projectionEpoch===old.projectionEpoch||
+        message.projectionEpoch===old.previous?.writerEpochId
+        ?message.projectionEpoch as string|undefined:undefined;
+      currentSession=session;pendingLink={link,projectionEpoch};
+      justInitializedRoot=null;libraryWork=null;staging=null;protectionProofs.clear();
+      reply(message.id,true,{backend:store.mode,protectedThrough:'0',...saves});break;
     }
     case 'init-blocks':{
       const {path}=readSession(message),blocks=protectionInputs(message.blocks);
@@ -294,7 +367,7 @@ async function handle(message:RequestMessage){
           writeRecoveryBase(store,initialSession,withBlockDigests(snapshot,digests),current.root.name)),
         fresh?metaWrite():undefined]);
       if(!fresh)await metaWrite();
-      currentSession=initialSession;protectionProofs.clear();libraryWork=null;staging=null;
+      pendingLink=null;currentSession=initialSession;protectionProofs.clear();libraryWork=null;staging=null;
       justInitializedRoot={documentId,writerEpochId,revisionId:snapshot.snapshotRevisionId,root:current.root};
       if(message.newBlank===true)await bindLibrary(store,message,fresh);
       reply(message.id,true,{backend:store.mode,protectedThrough:'0',...saves});break;
@@ -335,13 +408,17 @@ async function handle(message:RequestMessage){
           selectedLayerId:item.selectedLayerId,width:root?.width??0,height:root?.height??0});
       }
       const protectedThrough=proof.through;
-      if(proof.value){await writeHead(store,session,proof.value.revisionId);if(libraryWork)await publishCurrent({...proof.value,protectedThrough:protectedThrough.toString(),updatedAt:Date.now(),...(packet.revision.id===proof.value.revisionId?{previewLayers:parsePreviewLayers(message.previewLayers),...(typeof message.name==='string'?{name:message.name}:{})}:{})});}
+      if(proof.value){await writeHead(store,session,proof.value.revisionId,protectedThrough);if(libraryWork)await publishCurrent({...proof.value,redoIds:[],protectedThrough:protectedThrough.toString(),updatedAt:Date.now(),...(packet.revision.id===proof.value.revisionId?{previewLayers:parsePreviewLayers(message.previewLayers),...(typeof message.name==='string'?{name:message.name}:{})}:{})});}
       await touchMeta(store,session,undefined,packet.revision.id===proof.value?.revisionId&&typeof message.name==='string'?message.name:undefined);
       reply(message.id,true,{documentId:session.documentId,sequence:seq.toString(),protectedThrough:protectedThrough.toString(),backend:store.mode,storage:protectionStorageInfo()});break;
     }
     case 'set-head':{
-      const session=requireSession(message),revisionId=uuid(message.revisionId,'revision id');await writeHead(store,session,revisionId);await touchMeta(store,session,undefined,typeof message.name==='string'?message.name:undefined);
-      if(libraryWork)await publishCurrent({revisionId,selectedLayerId:typeof message.selectedLayerId==='string'?uuid(message.selectedLayerId,'selected layer'):libraryWork.selectedLayerId,...(typeof message.name==='string'?{name:message.name}:{}),width:Number(message.width)||libraryWork.width,height:Number(message.height)||libraryWork.height,previewLayers:parsePreviewLayers(message.previewLayers),updatedAt:Date.now()});
+      const session=requireSession(message),revisionId=uuid(message.revisionId,'revision id');
+      const redoIds=Array.isArray(message.redoIds)?message.redoIds.map(id=>uuid(id,'redo revision')):[];
+      await writeHead(store,session,revisionId,protectionProofs.get(session.path)?.through??
+        (libraryWork?.writerEpochId===session.writerEpochId?BigInt(libraryWork.protectedThrough):undefined),redoIds);
+      await touchMeta(store,session,undefined,typeof message.name==='string'?message.name:undefined);
+      if(libraryWork)await publishCurrent({revisionId,redoIds,selectedLayerId:typeof message.selectedLayerId==='string'?uuid(message.selectedLayerId,'selected layer'):libraryWork.selectedLayerId,...(typeof message.name==='string'?{name:message.name}:{}),width:Number(message.width)||libraryWork.width,height:Number(message.height)||libraryWork.height,previewLayers:parsePreviewLayers(message.previewLayers),updatedAt:Date.now()});
       reply(message.id,true,{backend:store.mode});break;
     }
     case 'flush':{
@@ -352,17 +429,25 @@ async function handle(message:RequestMessage){
     }
     case 'store-projection-checkpoint':{
       const session=requireSession(message),revisionId=uuid(message.revisionId,'projection revision'),width=dimension(message.width,'projection width'),height=dimension(message.height,'projection height'),layers=projectionLayerInputs(message.layers,width,height);
-      await storeProjectionCheckpoint(store,session,revisionId,width,height,layers);await touchMeta(store,session);
+      await storeProjectionCheckpoint(store,session,revisionId,width,height,layers);
       reply(message.id,true,{backend:store.mode,revisionId});break;
     }
     case 'store-projection-delta':{
       const session=requireSession(message),revisionId=uuid(message.revisionId,'projection revision'),width=dimension(message.width,'projection width'),height=dimension(message.height,'projection height'),tileSize=integer(message.tileSize,'projection tile size',1),surfaceIds=stringArray(message.surfaceIds,'projection surfaces').map(x=>uuid(x,'projection surface')),tiles=projectionTileInputs(message.tiles,tileSize);
       await storeProjectionDelta(store,session,revisionId,width,height,tileSize,surfaceIds,tiles,message.replace===true,
-        message.baseRevisionId===undefined?undefined:uuid(message.baseRevisionId,'projection base'),tasks.checkpointBreak);await touchMeta(store,session);
+        message.baseRevisionId===undefined?undefined:uuid(message.baseRevisionId,'projection base'),tasks.checkpointBreak);
       reply(message.id,true,{backend:store.mode,revisionId,tileCount:tiles.length});break;
     }
     case 'list-recovery':{
-      const candidates=await listRecoveryCandidates(store);reply(message.id,true,{candidates,backend:store.mode,storage:await storageInfo()});break;
+      const inventory=async()=>{
+        const candidates=await listRecoveryCandidates(store);
+        reply(message.id,true,{candidates,backend:store.mode,storage:await storageInfo()});
+      };
+      // The initial discovery is read-only. Opening one work must not wait
+      // for a complete inventory of every other work and its old writers.
+      if(!currentSession)void inventory().catch(error=>reply(message.id,false,undefined,error));
+      else await inventory();
+      break;
     }
     case 'load-recovery':{
       const documentId=uuid(message.documentId,'document id'),writerEpochId=uuid(message.writerEpochId,'writer epoch'),session={documentId,writerEpochId,path:sessionPath(documentId,writerEpochId)};
@@ -426,7 +511,7 @@ export async function rescueIndex(store:WorkingStore,entry:WorkEntry){
   const layers=entry.previewLayers;
   if(!layers?.length)return null;
   let older:{path:string;index:ProjectionDeltaIndex}|null=null;
-  for(const candidate of [entry,entry.previous]){
+  for(const candidate of [entry,entry.projectionEpoch?{writerEpochId:entry.projectionEpoch}:null,entry.previous]){
     if(!candidate)continue;
     try{
       const path=sessionPath(entry.documentId,uuid(candidate.writerEpochId,'epoch'));
@@ -453,7 +538,7 @@ export async function rescueTiles(store:WorkingStore,path:string,index:Projectio
   }
   return tiles;
 }
-type PreviewStore=Pick<WorkingStore,'get'|'entries'>;
+type PreviewStore=Pick<WorkingStore,'get'|'entries'>&{cacheBudget?:number;cacheTooLarge?:boolean};
 type PreviewTask={
   documentId:string;revisionId:string;writerEpochId:string;token:string|null;manual:boolean;
   advance:()=>Promise<Blob|null>;
@@ -518,7 +603,18 @@ export function previewSources(store:PreviewStore,entry:WorkEntry,manual:boolean
     return {root,loaded};
   }
   return {
-    projection:()=>previewProjection(store,session.path,entry,manual),
+    projection:async()=>{
+      // OPFS may expose a new, still-empty cache file during publication.
+      // The previous cache must also match the exact requested revision.
+      for(const epoch of new Set([writerEpochId,entry.projectionEpoch,entry.previous?.writerEpochId])){
+        if(!epoch||!isUuid(epoch))continue;
+        try{
+          const image=await previewProjection(store,sessionPath(documentId,epoch),entry,manual);
+          if(image)return image;
+        }catch{/* The verified journal is independent of optional image data. */}
+      }
+      return null;
+    },
     metadata:async()=>(await journal(true)).root,
     async replay(){
       const {loaded}=await journal(false);
@@ -682,10 +778,18 @@ async function writeRecoveryBase(store:WorkingStore,session:Session,snapshot:Cor
   await putVerified(store,path,await frameJson(index));
 }
 
-async function readRecoveryBase(store:PreviewStore,session:Session){
+async function readRecoveryBase(store:PreviewStore,session:Session,allowLink=true):
+  Promise<{base:CorePersistenceSnapshotV1;link?:JournalLink}>{
   const frame=await store.get(session.path+'/base.frame');if(!frame)throw Error('recovery base missing');
-  const base=await unframeJson(frame) as CorePersistenceSnapshotV1|BaseParts;
-  if(base.schema!==BASE_PARTS)return base;
+  const base=await unframeJson(frame) as CorePersistenceSnapshotV1|BaseParts|JournalLink;
+  if(base.schema===LINK){
+    if(!allowLink)throw Error('Invalid linked base');
+    validateLink(base,session);
+    const origin={documentId:session.documentId,writerEpochId:base.origin,path:sessionPath(session.documentId,base.origin)};
+    const root=await readRecoveryBase(store,origin,false);
+    return {base:root.base,link:base};
+  }
+  if(base.schema!==BASE_PARTS)return {base};
   if((base.encoding!==undefined&&base.encoding!=='records-v1')||base.documentId!==session.documentId||base.writerEpochId!==session.writerEpochId||
     !isUuid(base.generation)||!Array.isArray(base.hashes)||!base.hashes.length||
     base.hashes.length>1+Math.ceil(M05_PORTABLE_LIMITS.maxSectionBytes/PART_CHARS))throw Error('invalid recovery base index');
@@ -702,18 +806,18 @@ async function readRecoveryBase(store:PreviewStore,session:Session){
   const snapshot=reader?reader.finish():JSON.parse(parts.join('')) as CorePersistenceSnapshotV1;
   if(snapshot.snapshotRevisionId!==base.snapshotRevisionId||snapshot.revisions.find(r=>r.id===snapshot.snapshotRevisionId)?.root.documentId!==session.documentId)
     throw Error('recovery base identity mismatch');
-  return snapshot;
+  return {base:snapshot};
 }
 type LibraryReadOptions={skipProjection?:boolean;previousOnly?:boolean;prefixOnly?:boolean;strictHead?:boolean};
 
 // A recovery choice only reads an existing session. Never publish a partial
 // revision, change the gallery head or start a new writer from this worker.
-export async function loadLibraryWork(store:WorkingStore,entry:WorkEntry,options:LibraryReadOptions={}){
+export async function loadLibraryWork(store:PreviewStore,entry:WorkEntry,options:LibraryReadOptions={}){
   const {documentId}=entry;
   const read=async(head:NonNullable<WorkEntry['previous']>,prefixOnly=false)=>{
     const {writerEpochId,revisionId,protectedThrough}=head;
     const session={documentId,writerEpochId,path:sessionPath(documentId,uuid(writerEpochId,'writer epoch'))};
-    const loaded=await loadRecovery(store,session,revisionId,protectedThrough,{prefixOnly});
+    const loaded=await loadRecovery(store,session,revisionId,protectedThrough,{prefixOnly,redoIds:head===entry&&!prefixOnly?entry.redoIds:undefined});
     return {loaded,session};
   };
   const previous=entry.previous;
@@ -729,14 +833,29 @@ export async function loadLibraryWork(store:WorkingStore,entry:WorkEntry,options
   const snapshot=currentName===entry.name||fallback?loaded.snapshot:namedSnapshot(loaded.snapshot,entry.name);
   // Cache bytes are optional. In a prefix rescue the last valid revision
   // can differ from the gallery and is always rebuilt from the journal.
-  const projectionCache=options.skipProjection||options.prefixOnly?null:
-    await loadProjectionCheckpointRaw(store,session,new Set(snapshot.revisions.map(r=>r.id)));
-  return {...loaded,snapshot,entry,fallback,projectionCache};
+  let projectionCache:ProjectionCache|null=null,projectionEpoch:string|undefined;
+  if(!options.skipProjection&&!options.prefixOnly){
+    const ids=new Set(snapshot.revisions.map(r=>r.id));
+    projectionCache=await loadProjectionCheckpointRaw(store,session,ids);
+    if(projectionCache)projectionEpoch=session.writerEpochId;
+    // Earlier builds created a fresh full base on each open. A quick
+    // close could leave the only complete image in the previous writer.
+    if(!fallback&&!projectionCache){
+      for(const epoch of new Set([entry.projectionEpoch,entry.previous?.writerEpochId])){
+        if(!epoch||!isUuid(epoch)||epoch===session.writerEpochId)continue;
+        const prior={documentId,writerEpochId:epoch,path:sessionPath(documentId,epoch)};
+        const allowed=epoch===entry.projectionEpoch?ids:new Set([snapshot.snapshotRevisionId]);
+        projectionCache=await loadProjectionCheckpointRaw(store,prior,allowed);
+        if(projectionCache){projectionEpoch=epoch;break;}
+      }
+    }
+  }
+  return {...loaded,snapshot,entry,fallback,projectionCache,projectionEpoch};
 }
 
 async function loadRecovery(store:PreviewStore,session:Session,chosenHead?:string,chosenThrough?:string,
-  options:{prefixOnly?:boolean;metadataOnly?:(packet:CoreRecoveryPacketV1)=>unknown}={}){
-  const base=await readRecoveryBase(store,session);
+  options:{prefixOnly?:boolean;redoIds?:readonly string[]|undefined;metadataOnly?:(packet:CoreRecoveryPacketV1)=>unknown}={}){
+  const {base,link}=await readRecoveryBase(store,session);
   if(base.revisions.find(r=>r.id===base.snapshotRevisionId)?.root.documentId!==session.documentId)
     throw Error('recovery base identity mismatch');
   const merger=createCoreRecoveryMerger(base);
@@ -744,8 +863,10 @@ async function loadRecovery(store:PreviewStore,session:Session,chosenHead?:strin
   const end=chosenThrough===undefined?await scanProtected(store,session):BigInt(chosenThrough);
   const blocks=new Map<string,Uint8Array>(),shared=new Map<string,Uint8Array>();
   const digests=new Map<string,string>();
-  const rememberDigests=(items:readonly JournalBlock[])=>{
+  const sources=new Map<string,string>();
+  const rememberDigests=(items:readonly JournalBlock[],path:string)=>{
     for(const {id,sha256} of items){
+      if(!sources.has(id))sources.set(id,path);
       if(sha256===undefined)continue;
       if(typeof sha256!=='string'||!/^[0-9a-f]{64}$/.test(sha256)||digests.has(id)&&digests.get(id)!==sha256)
         throw Error('invalid recovery block digest');
@@ -755,7 +876,7 @@ async function loadRecovery(store:PreviewStore,session:Session,chosenHead?:strin
   const readBlocks=async(descriptors:CorePersistenceSnapshotV1['blocks'])=>{
     for(let offset=0;offset<descriptors.length;offset+=8){
       const group=await Promise.all(descriptors.slice(offset,offset+8).map(async({id,descriptor})=>{
-        const bytes=blocks.get(id)??await store.get(session.path+'/blocks/'+uuid(id,'block id')+'.bin');
+        const bytes=blocks.get(id)??await store.get(sources.get(id)!+'/blocks/'+uuid(id,'block id')+'.bin');
         if(!bytes)throw Error('recovery block dependency missing');
         validateRasterBlockInput({bytes,descriptor});
         const hash=digests.get(id);
@@ -767,35 +888,59 @@ async function loadRecovery(store:PreviewStore,session:Session,chosenHead?:strin
   };
   // Only an explicit rescue reads each packet's blocks *before* accepting
   // the next revision. A damaged tile must stop recovery before its edit.
-  rememberDigests(base.blocks);
+  rememberDigests(base.blocks,link?sessionPath(session.documentId,link.origin):session.path);
   if(options.prefixOnly)await readBlocks(base.blocks);
-  let through=0n;
-  batches:for(let seq=1n;seq<=end;){
-    const reads:Promise<unknown>[]=[];
-    for(let count=0;count<16&&seq<=end;count++,seq++){
-      const file=session.path+'/commits/'+seq.toString().padStart(20,'0')+'.frame';
-      reads.push(store.get(file).then(bytes=>{if(!bytes)throw Error('recovery packet gap');return unframeJson(bytes);}));
-    }
-    // Release parsed packet deltas after every batch. allSettled keeps both
-    // the order and a valid prefix even when a later read fails first.
-    for(const item of await Promise.allSettled(reads)){
-      try{
-        if(item.status==='rejected')throw item.reason;
-        const packet=item.value as CoreRecoveryPacketV1;
-        if(packet.handoff?.documentId!==session.documentId||packet.handoff.writerEpochId!==session.writerEpochId)
-          throw Error('recovery packet identity mismatch');
-        rememberDigests(packet.blocks);
-        if(options.prefixOnly)await readBlocks(packet.blocks);
-        merger.append(options.metadataOnly?options.metadataOnly(packet):packet);
-        through++;
-      }catch(error){
-        if(!options.prefixOnly)throw error;
-        break batches;
+  async function appendRange(writerEpochId:string,end:bigint){
+    const path=sessionPath(session.documentId,writerEpochId);
+    let through=0n;
+    batches:for(let seq=1n;seq<=end;){
+      const reads:Promise<unknown>[]=[];
+      for(let count=0;count<16&&seq<=end;count++,seq++){
+        const file=path+'/commits/'+seq.toString().padStart(20,'0')+'.frame';
+        reads.push(store.get(file).then(bytes=>{if(!bytes)throw Error('recovery packet gap');return unframeJson(bytes);}));
+      }
+      // Release parsed packet deltas after every batch. allSettled keeps both
+      // the order and a valid prefix even when a later read fails first.
+      for(const item of await Promise.allSettled(reads)){
+        try{
+          if(item.status==='rejected')throw item.reason;
+          const packet=item.value as CoreRecoveryPacketV1;
+          if(packet.handoff?.documentId!==session.documentId||packet.handoff.writerEpochId!==writerEpochId)
+            throw Error('recovery packet identity mismatch');
+          rememberDigests(packet.blocks,path);
+          if(options.prefixOnly)await readBlocks(packet.blocks);
+          merger.append(options.metadataOnly?options.metadataOnly(packet):packet);
+          through++;
+        }catch(error){
+          if(!options.prefixOnly)throw error;
+          break batches;
+        }
       }
     }
+    return through;
   }
-  let headRevisionId:string|undefined;const headBytes=chosenHead===undefined?await store.get(session.path+'/head.frame'):null;if(headBytes){try{const head=await unframeJson(headBytes) as {revisionId?:unknown};if(typeof head.revisionId==='string')headRevisionId=head.revisionId;}catch{}}
-  const snapshot=merger.finish(chosenHead??headRevisionId);
+  // A rescue stops at the first bad dependency across *all* writer ranges.
+  // Never join a later range to an incomplete earlier one.
+  let truncated=false,lastHead:string|undefined=base.snapshotRevisionId;
+  for(const part of link?.segments??[]){
+    const count=BigInt(part.protectedThrough);
+    const accepted=await appendRange(part.writerEpochId,count);
+    if(accepted!==count){truncated=true;if(accepted)lastHead=undefined;break;}
+    lastHead=part.revisionId;
+    if(!merger.hasRevision(part.revisionId))throw Error('journal endpoint missing');
+    merger.nextEpoch();
+  }
+  if(!truncated&&link&&!merger.hasRevision(link.parent.revisionId))throw Error('journal parent missing');
+  const through=truncated?0n:await appendRange(session.writerEpochId,end);
+  if(!truncated&&through!==end){
+    truncated=true;
+    lastHead=through===0n?link?.parent.revisionId:undefined;
+  }
+  const recovered=chosenHead===undefined&&!truncated?await readRecoverySelection(store,session,through):undefined;
+  const selected=truncated?lastHead:chosenHead??recovered?.revisionId??(through===0n?link?.parent.revisionId:undefined);
+  const redo=truncated?undefined:options.redoIds??recovered?.redoIds??
+    (link&&through===0n&&selected===link.parent.revisionId?link.redoIds:undefined);
+  const snapshot=merger.finish(selected,redo);
   if(chosenHead!==undefined&&!options.prefixOnly&&snapshot.snapshotRevisionId!==chosenHead)
     throw Error('saved work revision unavailable');
   if(!options.prefixOnly&&!options.metadataOnly)await readBlocks(snapshot.blocks);
@@ -803,7 +948,7 @@ async function loadRecovery(store:PreviewStore,session:Session,chosenHead?:strin
     const bytes=blocks.get(id);if(!bytes)throw Error('recovery block dependency missing');
     return {id,bytes};
   });
-  return {snapshot,blocks:payloads,protectedThrough:through.toString(),documentId:session.documentId,writerEpochId:session.writerEpochId};
+  return {snapshot,link,blocks:payloads,protectedThrough:through.toString(),documentId:session.documentId,writerEpochId:session.writerEpochId};
 }
 
 // Fills and erased layers often contain hundreds of identical 256 KiB
@@ -833,12 +978,16 @@ async function storeProjectionCheckpoint(store:WorkingStore,session:Session,revi
 // Opening should never expand a second unbounded image alongside all undo
 // data. Above this *optional* cache budget, replay from the original data.
 const RECOVERY_CACHE_BYTES=96*1024*1024;
-async function loadProjectionCheckpointRaw(store:WorkingStore,session:Session,allowedRevisions:ReadonlySet<string>):Promise<ProjectionCache|null>{
+async function loadProjectionCheckpointRaw(store:PreviewStore,session:Session,allowedRevisions:ReadonlySet<string>):Promise<ProjectionCache|null>{
   const delta=await loadProjectionDeltaRaw(store,session,allowedRevisions);if(delta)return delta;
   try{
     const frame=await store.get(session.path+'/projection.frame');if(!frame)return null;
     const index=parseProjectionIndex(await unframeJson(frame));
-    if(!allowedRevisions.has(index.revisionId)||index.width*index.height*4*index.layers.length>RECOVERY_CACHE_BYTES)return null;
+    if(!allowedRevisions.has(index.revisionId))return null;
+    if(index.width*index.height*4*index.layers.length>(store.cacheBudget??RECOVERY_CACHE_BYTES)){
+      if(store.cacheBudget)store.cacheTooLarge=true;
+      return null;
+    }
     const layers=[] as Array<{surfaceId:string;pixels:Uint8Array}>;
     // Legacy snapshots stored full layers. Release each compressed source
     // after decoding it rather than holding two copies of the whole work.
@@ -922,7 +1071,7 @@ export async function storeProjectionDelta(store:WorkingStore,session:Session,re
   for(const target of previousFiles)if(!currentFiles.has(target))await cleanup(target);
 }
 type ProjectionTile=ProjectionDeltaIndex['tiles'][number];
-async function loadProjectionDeltaTiles<T>(store:WorkingStore,session:Session,allowedRevisions:ReadonlySet<string>,
+async function loadProjectionDeltaTiles<T>(store:PreviewStore,session:Session,allowedRevisions:ReadonlySet<string>,
   unpack:(descriptor:ProjectionTile,bytes:Uint8Array)=>Promise<T>,forSave=false){
   try{
     const frame=await store.get(session.path+'/projection-v2.frame');if(!frame)return null;
@@ -930,7 +1079,10 @@ async function loadProjectionDeltaTiles<T>(store:WorkingStore,session:Session,al
     // V2/V3 were written without some newer integrity metadata; preserve their
     // historical readable tile filenames while validating any digest present.
     if(![2,3,PROJECTION_DELTA_VERSION].includes(index.version)||!allowedRevisions.has(index.revisionId)||index.tileSize!==128)return null;
-    if(!forSave&&index.tiles.length*index.tileSize*index.tileSize*4>RECOVERY_CACHE_BYTES)return null;
+    if(!forSave&&index.tiles.length*index.tileSize*index.tileSize*4>(store.cacheBudget??RECOVERY_CACHE_BYTES)){
+      if(store.cacheBudget)store.cacheTooLarge=true;
+      return null;
+    }
     const layers=new Map(index.surfaceIds.map(id=>[id,[] as T[]]));
     for(let offset=0;offset<index.tiles.length;offset+=8){
       const batch=index.tiles.slice(offset,offset+8);
@@ -949,7 +1101,7 @@ async function loadProjectionDeltaTiles<T>(store:WorkingStore,session:Session,al
   }catch{return null;}
 }
 
-export async function loadProjectionDeltaRaw(store:WorkingStore,session:Session,allowedRevisions:ReadonlySet<string>):Promise<ProjectionCache|null>{
+export async function loadProjectionDeltaRaw(store:PreviewStore,session:Session,allowedRevisions:ReadonlySet<string>):Promise<ProjectionCache|null>{
   // Each file still passes its own integrity check above. Share only
   // decoded, read-only bytes within this load, including concurrent reads.
   const decoded=new Map<string,Promise<Uint8Array>>();
@@ -968,6 +1120,7 @@ export async function loadProjectionDeltaRaw(store:WorkingStore,session:Session,
   if(!saved)return null;
   const {index,layers}=saved;
   return Object.freeze({version:2 as const,revisionId:index.revisionId,width:index.width,height:index.height,tileSize:128 as const,
+    ...(index.version===PROJECTION_DELTA_VERSION&&index.tiles.every(tile=>tile.digest)?{verifiedTiles:true as const}:{}),
     layers:Object.freeze(index.surfaceIds.map(surfaceId=>Object.freeze({surfaceId,tiles:Object.freeze(layers.get(surfaceId)!.map(tile=>Object.freeze(tile)))})))});
 }
 function parseProjectionDeltaIndex(value:unknown):ProjectionDeltaIndex{
@@ -1067,30 +1220,93 @@ async function decodeProjectionPixels(bytes:Uint8Array,encoding:ProjectionEncodi
 function projectionEncoding(value:unknown):ProjectionEncoding{if(value==='raw-rgba8'||value==='gzip-rgba8')return value;throw new Error('invalid projection encoding');}
 function dimension(value:unknown,name:string){const n=integer(value,name,1);if(n>8192)throw new Error(name+' too large');return n;}
 
+type RecoveryMarker={revisionId:string;protectedThrough?:string;editedAt?:number;redoIds?:readonly string[]};
+type RecoveryStore=Pick<WorkingStore,'exists'|'entries'|'get'>;
+async function readMarker(store:Pick<RecoveryStore,'get'>,path:string):Promise<RecoveryMarker|undefined>{
+  try{
+    const bytes=await store.get(path+'/head.frame');
+    if(!bytes)return;
+    const raw=await unframeJson(bytes) as Record<string,unknown>;
+    return {revisionId:uuid(raw.revisionId,'revision id'),
+      ...(Array.isArray(raw.redoIds)&&raw.redoIds.every(isUuid)?{redoIds:raw.redoIds}:{}),
+      ...(validCount(raw.protectedThrough)?{protectedThrough:raw.protectedThrough}:{}),
+      ...(typeof raw.editedAt==='number'&&Number.isSafeInteger(raw.editedAt)&&raw.editedAt>0?{editedAt:raw.editedAt}:{})};
+  }catch{return;}
+}
+export async function readRecoverySelection(store:Pick<RecoveryStore,'get'>,session:Pick<Session,'path'>,through:bigint){
+  const marker=await readMarker(store,session.path);
+  // A crash after writing a new frame but before writing its head leaves a
+  // valid *old* marker. Restore the most recent verified contiguous frame.
+  // A matching marker can deliberately select an earlier revision after Undo.
+  if(!marker||marker.protectedThrough!==undefined&&BigInt(marker.protectedThrough)!==through)return;
+  return {revisionId:marker.revisionId,...(marker.redoIds?{redoIds:marker.redoIds}:{})};
+}
+async function writeHead(store:WorkingStore,session:Session,revisionId:string,through?:bigint,redoIds?:readonly string[]){
+  await putVerified(store,session.path+'/head.frame',await frameJson({
+    version:1,revisionId:uuid(revisionId,'revision id'),editedAt:Date.now(),...(redoIds?{redoIds}:{}),
+    ...(through!==undefined?{protectedThrough:through.toString()}:{})
+  }));
+}
+
+// Discovery is only an inventory. For a recorded tip, probe for a later
+// interrupted batch without enumerating thousands of already-saved files.
+// Opening a candidate still authenticates each frame and dependency.
+export async function recoveryCount(store:Pick<RecoveryStore,'exists'|'entries'>,path:string,recorded?:string){
+  const dir=path+'/commits',file=(seq:bigint)=>seq.toString().padStart(20,'0')+'.frame';
+  if(validCount(recorded)){
+    const n=BigInt(recorded);
+    if((!n||await store.exists(dir+'/'+file(n)))&&!await store.exists(dir+'/'+file(n+1n)))return n;
+  }
+  const names=new Set((await store.entries(dir)).filter(e=>e.kind==='file').map(e=>e.name));
+  let n=0n;
+  while(names.has(file(n+1n)))n++;
+  return n;
+}
 async function listRecoveryCandidates(store:WorkingStore){
-  const out:Array<Record<string,unknown>>=[],root='m05/sessions';for(const doc of await store.entries(root)){if(doc.kind!=='directory'||!isUuid(doc.name)||await isWorkDeleted(doc.name))continue;for(const epoch of await store.entries(root+'/'+doc.name)){if(epoch.kind!=='directory'||!isUuid(epoch.name))continue;
-      const session={documentId:doc.name,writerEpochId:epoch.name,path:root+'/'+doc.name+'/'+epoch.name};
+  const out:Array<Record<string,unknown>>=[],root='m05/sessions';
+  for(const doc of await store.entries(root)){
+    if(doc.kind!=='directory'||!isUuid(doc.name)||await isWorkDeleted(doc.name))continue;
+    const documentId=doc.name,dir=root+'/'+documentId;
+    const parents=new Map<string,NonNullable<WorkEntry['previous']>>();
+    const records=[];
+    const work=await getWork(documentId).catch(()=>null);
+    for(const epoch of await store.entries(dir)){
+      if(epoch.kind!=='directory'||!isUuid(epoch.name))continue;
+      const writerEpochId=epoch.name,path=dir+'/'+writerEpochId;
       try{
-        // Discovery is an inventory, not an open. Do not parse every base
-        // and replay every stroke from every old session at every start.
-        if(!await store.exists(session.path+'/base.frame'))continue;
-        const commits=await store.entries(session.path+'/commits');
-        const names=new Set(commits.filter(e=>e.kind==='file').map(e=>e.name));
-        let protectedThrough=0n;
-        while(names.has((protectedThrough+1n).toString().padStart(20,'0')+'.frame'))protectedThrough++;
-        if(!protectedThrough)continue;
-        const metaBytes=await store.get(session.path+'/meta.frame').catch(()=>null);
+        if(!await store.exists(path+'/base.frame'))continue;
+        const [marker,metaBytes]=await Promise.all([readMarker(store,path),store.get(path+'/meta.frame').catch(()=>null)]);
         let meta:Record<string,unknown>={};
         if(metaBytes)try{meta=await unframeJson(metaBytes) as Record<string,unknown>;}catch{}
-        const saves=await documentSaveState(store,session.documentId),lastGood=saves.lastGood,previousGood=saves.previousGood;
-        // The gallery title is optional. A gallery DB failure must not hide a recoverable session.
-        const work=await getWork(session.documentId).catch(()=>null);
-        const title=(work?.writerEpochId===session.writerEpochId&&work.name)||
+        const parent=meta.parent as WorkEntry['previous'];
+        if(parent&&meta.documentId===documentId&&meta.writerEpochId===writerEpochId&&
+            isUuid(parent.writerEpochId)&&isUuid(parent.revisionId)&&validCount(parent.protectedThrough)){
+          parents.set(writerEpochId,parent);
+        }
+        const known=work?.writerEpochId===writerEpochId?work:work?.previous?.writerEpochId===writerEpochId?work.previous:null;
+        const count=await recoveryCount(store,path,marker?.protectedThrough??known?.protectedThrough);
+        if(!count&&marker?.protectedThrough!=='0')continue;
+        const title=(work?.writerEpochId===writerEpochId&&work.name)||
           (typeof meta.title==='string'&&meta.title.trim())||'作品';
-        out.push({documentId:session.documentId,writerEpochId:session.writerEpochId,title,protectedThrough:protectedThrough.toString(),updatedAt:typeof meta.updatedAt==='number'?meta.updatedAt:0,savedRevisionId:typeof meta.savedRevisionId==='string'?meta.savedRevisionId:null,lastGood,previousGood});}catch{} }}
+        const head=marker?.protectedThrough!==undefined&&BigInt(marker.protectedThrough)<count?undefined:marker;
+        records.push({documentId,writerEpochId,title,protectedThrough:count.toString(),
+          ...(head?{headRevisionId:head.revisionId}:{}),
+          updatedAt:head?.editedAt??(typeof meta.updatedAt==='number'?meta.updatedAt:0),
+          savedRevisionId:typeof meta.savedRevisionId==='string'?meta.savedRevisionId:null});
+      }catch{/* One unreadable session must not hide another one. */}
+    }
+    if(!records.length)continue;
+    const published=coveredWriters(work,parents);
+    const saves=await documentSaveState(store,documentId).catch(()=>({lastGood:false,previousGood:false}));
+    for(const record of records){
+      const covered=published.get(record.writerEpochId);
+      const candidate={...record,...saves,...(covered?{covered:{revisionId:covered.revisionId,protectedThrough:covered.protectedThrough}}:{})};
+      // Empty, published sessions do not add a distinct manual backup.
+      if(record.protectedThrough!=='0'||shouldReview(candidate,work??undefined))out.push(candidate);
+    }
+  }
   return out.sort((a,b)=>(Number(b.updatedAt)||0)-(Number(a.updatedAt)||0));
 }
-async function writeHead(store:WorkingStore,session:Session,revisionId:string){await putVerified(store,session.path+'/head.frame',await frameJson({version:1,revisionId:uuid(revisionId,'revision id')}));}
 async function touchMeta(store:WorkingStore,session:Session,savedRevisionId?:string,title?:string){
   const path=session.path+'/meta.frame',old=await store.get(path);let meta:Record<string,unknown>={version:1,documentId:session.documentId,writerEpochId:session.writerEpochId,createdAt:Date.now()};
   if(old)try{meta=await unframeJson(old) as Record<string,unknown>;}catch{}meta={...meta,updatedAt:Date.now(),...(savedRevisionId?{savedRevisionId}:{}),...(title?.trim()?{title:title.trim().slice(0,4096)}:{})};await putVerified(store,path,await frameJson(meta));

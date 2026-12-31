@@ -4,6 +4,7 @@ import {installStrokePanel} from './ui/strokePanel';
 import {installCanvasShortcuts} from './ui/canvasShortcuts';
 import {installCanvasViewport} from './ui/canvasViewport';
 import {diagnostics} from './diagnostics';
+import {canRecover} from './persistence/recoveryStatus';
 import {workGallery} from './persistence/workGallery';
 import {installArtworkHistory,loadHistoryUndoLimit,historyLabel} from './ui/artworkHistoryPanel';
 import {projectionSchedule} from './persistence/projectionSchedule';
@@ -1111,7 +1112,7 @@ function updatePersistenceDisplay(){
     const text=hide?'':state.storageError?'保存できませんでした。開いているキャンバスに戻り、保存を再試行してください。':'作品を安全に保存しています。完了するまではこのページを閉じないでください。';
     liveText(homeSaveState,text);
   }
-  const recover=byId<HTMLButtonElement>('recover'),off=!recoveryCandidates.some(candidate=>BigInt(candidate.protectedThrough)>0n);
+  const recover=byId<HTMLButtonElement>('recover'),off=!recoveryCandidates.some(canRecover);
   if(recover.disabled!==off)recover.disabled=off;
 }
 
@@ -2235,7 +2236,9 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
   measureCanvasStage('history-barrier',barrierStarted);
   const nextController=EditorController.restored(opened.document,opened.selectedLayerId);
   loadHistoryUndoLimit(opened.document);
-  if(opened.generationId==='new'||(opened.generationId==='library'&&!light&&opened.document.revisionCount<96&&opened.document.canonicalRasterBytes<8*1024*1024)){
+  const linked=verifiedLibrary&&persistence.canLink(opened.document);
+  if(opened.generationId==='new'||(opened.generationId==='library'&&!light&&(linked||
+      (opened.document.revisionCount<96&&opened.document.canonicalRasterBytes<8*1024*1024)))){
     persistence.clearFileDestination();
     const started=performance.now();
     const newBlank=!qaMode&&opened.generationId==='new';
@@ -2342,7 +2345,11 @@ async function activateOpened(opened:PortableOpenResult,recovered=false,expected
     byId('status').textContent='作品の色一覧を復元できませんでした。元の作品は開いています。'+
       (error instanceof Error?error.message:'');
   }
-  projections.schedule();updatePersistenceDisplay();updateQa();
+  if(linked&&verifiedEpoch&&opened.projectionCache?.version===2&&opened.projectionCache.verifiedTiles&&
+     opened.projectionCache.revisionId===opened.document.head&&surface.projectionCacheRevision===opened.document.head)
+    projections.useSaved(opened.document.head);
+  else projections.schedule();
+  updatePersistenceDisplay();updateQa();
     if(previous.document!==controller.document)releaseWorkPreviews(previous.document);
   }catch(error){
     // A started storage initialization must finish before rollback restores
@@ -3692,13 +3699,13 @@ async function recoverCandidate(candidate:Candidate):Promise<boolean>{
 }
 byId<HTMLButtonElement>('recover').onclick=()=>{
   if(homeUi&&!qaMode){homeUi.showRecovery();return;}
-  const candidate=recoveryCandidates.find(item=>BigInt(item.protectedThrough)>0n);
+  const candidate=recoveryCandidates.find(canRecover);
   if(candidate)void recoverCandidate(candidate);
 };
 let recoveryRequest=0;
 async function refreshRecoveryCandidates(){
   const request=++recoveryRequest;
-  try{const values=await persistence.listRecoveryCandidates();if(request!==recoveryRequest)return;recoveryCandidates=values;updatePersistenceDisplay();homeUi?.setRecoveryCandidates(values);if(recoveryCandidates.some(candidate=>BigInt(candidate.protectedThrough)>0n)&&!documentReady)byId('status').textContent='自動保存から戻せる作業があります。';}catch{}
+  try{const values=await persistence.listRecoveryCandidates();if(request!==recoveryRequest)return;recoveryCandidates=values;updatePersistenceDisplay();homeUi?.setRecoveryCandidates(values);if(recoveryCandidates.some(canRecover)&&!documentReady)byId('status').textContent='自動保存から戻せる作業があります。';}catch{}
 }
 function showStorageError(error:unknown){
  const detail=error instanceof Error?error.message:String(error);
@@ -3714,7 +3721,15 @@ const gallery=workGallery(persistence,{
   manualFailure:()=>homeUi?.notify('プレビューを作れませんでした。作品を開いてから一覧に戻ると、絵から作り直せます。'),
   deferPreview:()=>document.hidden||historyPending||geometryBusy||!!surface?.interacting||!!surface?.hasPendingStrokes||persistence.state.protectionPending||documentActivationPending||workSwitchBusy||byId<HTMLDialogElement>('ihNewDialog').open||projections.busy,
   deferRepair:()=>document.hidden||documentActivationPending||workSwitchBusy,
-  publish:result=>homeUi?.setWorks(result.works,result.lastWorkId),
+  publish:result=>{
+    homeUi?.setWorks(result.works,result.lastWorkId);
+    const id=result.lastWorkId;
+    if(!qaMode&&id&&!documentReady&&!documentActivationPending&&!workSwitchBusy&&
+       location.hash==='#home'&&!document.hidden&&!interruptedOpen(id)&&!byId<HTMLDialogElement>('ihNewDialog').open){
+      const entry=result.works.find(work=>work.documentId===id);
+      if(entry)persistence.resume.start(entry);
+    }
+  },
   failed:showStorageError,
 });
 const refreshWorks=gallery.refresh;
@@ -3774,7 +3789,7 @@ async function attemptOpen(id:string,mode:Exclude<OpenMode,'backup'>,pictureRevi
     if(cancelled)return;
     cancelled=true;
     retiringOpen=new Promise(resolve=>{release=resolve;});
-    stopReading();leave?.();
+    stopReading();persistence.resume.cancel();leave?.();
   };
   window.addEventListener('popstate',exit,{once:true});
   try{if(mode==='normal'&&documentReady&&controller.document.root.documentId===id){homeUi?.showEditor(id);measureCanvasStage('same-work-return',started);return true;}

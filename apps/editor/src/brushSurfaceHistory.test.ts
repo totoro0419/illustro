@@ -20,6 +20,46 @@ it('keeps one journal payload per verified stroke and still rejects a divergent 
   expect(()=>s.validatedReplayRecord({parameters:{strokeRecord:corrupt}})).toThrow(/replay mismatch/);
 });
 
+it('indexes verified checkpoint strokes lazily and still validates every uncovered stroke',async()=>{
+  const builder=new CanonicalBuilder(referenceBrushes[0]!,[12,34]);
+  builder.accept({x:10,y:50,t:0,pressure:.75,pointerType:'pen'});
+  builder.finish();
+  const stroke=(id:string)=>({kind:'brush.stroke',key:{transactionId:id,operationOrdinal:0},targetEntityIds:['ink'],
+    parameters:{strokeRecord:JSON.parse(JSON.stringify(builder.record()))}});
+  const a=stroke('a'),b=stroke('b');
+  const s=Object.create(BrushSurface.prototype) as any;
+  Object.defineProperties(s,{busy:{value:false},backend:{value:'WebGL2'}});
+  const layer={id:'ink',surface:{descriptor:{surfaceId:'surface'}}};
+  const root={width:512,height:384,documentId:'work',rootLayerIds:['ink'],getLayer:()=>layer,hasLayer:()=>true};
+  const doc={head:'b',root,hasRevision:()=>true,revision:()=>({root}),
+    operationsTo:(revision:string)=>revision==='a'?[a]:[a,b],rasterReplayPlan(revision:string){
+      return {operations:this.operationsTo(revision),seededLayers:new Set(),followsGeometry:false};
+    }};
+  const cache={version:2,verifiedTiles:true,revisionId:'a',width:512,height:384,tileSize:128,layers:[{surfaceId:'surface',tiles:[]}]};
+  let packet:any[]=[];
+  Object.assign(s,{controller:{document:doc,layers:[layer]},syncLayerStack(){},onStateChanged(){},
+    runtimeKeys:()=>['0,0'],restoredRecords:new WeakMap(),renderer:{worker:{}},
+    session:{async restore(entries:any[]){packet=entries;}}});
+  const open=(epoch?:string)=>s.restoreDocumentProjection(cache,undefined,undefined,undefined,epoch);
+  await open('verified');
+  expect(packet.map(e=>[e.cached,e.deferred])).toEqual([[true,true],[false,false]]);
+  expect(packet[0].record).toBe(a.parameters.strokeRecord);
+  expect(packet[1].record).toBe(s.strokeRecord(b));
+  cache.revisionId='b';
+  await open('verified');
+  expect(packet.every(e=>e.cached&&e.deferred)).toBe(true);
+  a.parameters.strokeRecord.seed[1]=-1;
+  await expect(open('verified')).rejects.toThrow(/invalid seed/);
+  a.parameters.strokeRecord.seed[1]=34;
+  a.parameters.strokeRecord.commands[0][0]+=1;
+  await expect(open()).rejects.toThrow(/replay mismatch/);
+  cache.verifiedTiles=false;
+  await expect(open('verified')).rejects.toThrow(/replay mismatch/);
+  cache.verifiedTiles=true;
+  cache.width=256;
+  await expect(open('verified')).rejects.toThrow(/replay mismatch/);
+});
+
 it('opens sparse geometry over logical paper without expanding every layer or detaching history',async()=>{
   const s=Object.create(BrushSurface.prototype) as any;
   Object.defineProperties(s,{busy:{value:false},backend:{value:'WebGL2'}});

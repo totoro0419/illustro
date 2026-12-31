@@ -36,7 +36,7 @@ import {selectedStrokeReadbackPlan} from './selection/tileStroke';
 import {rasterReplayKeys} from './rasterReplayKeys';
 import {originalVisibleWithTransformPreview} from './transform/previewReplacement';
 import {CanvasSampler,readCanvasSample,type EyedropperOptions,type SampleRenderer,type SampleSource} from './color/canvasSampler';
-import {CanonicalBuilder,createStrokeInput,TILE,validateRecord,validateFoundation,referenceBrushes,type FoundationPreset,type GpuRenderer,type RealtimeSession,type Sample,type StrokeRecord} from '@illustro/brush-rt';
+import {CanonicalBuilder,createStrokeInput,TILE,validateRecord,validateRecordHeader,validateFoundation,referenceBrushes,type FoundationPreset,type GpuRenderer,type RealtimeSession,type Sample,type StrokeRecord} from '@illustro/brush-rt';
 import {CANONICAL_TILE_SIZE,type RasterPixelTiles,type LayerBlend,type LayerMask,type MaskPoint,type LayerComp,type LayerId,type RevisionId,type SemanticOperation} from '@illustro/core';
 import workerUrl from '../../../packages/brush-rt/dist/rt/canonical.worker.mjs?worker&url';
 import drawingWorkerUrl from '../../../packages/brush-rt/dist/rt/drawing.worker.mjs?worker&url';
@@ -62,7 +62,7 @@ import type {ProjectionCache,ProjectionCacheV1,ProjectionCheckpointDeltaV2} from
 
 export type InputPointerRole='draw'|'pan'|'sample';
 export type PointerRoleSettings=Readonly<{pen:InputPointerRole;mouse:InputPointerRole}>;
-type ProjectedRecord={operation:SemanticOperation;record:StrokeRecord;surfaceKey:string;keys:string[]};
+type ProjectedRecord={operation:SemanticOperation;record:StrokeRecord;surfaceKey:string;keys:string[];deferred?:boolean};
 type CanvasEditGesture=Readonly<{
   fillLoop?:(points:readonly MaskStrokePoint[])=>boolean;
   paintInput?:boolean;
@@ -2967,24 +2967,35 @@ export class BrushSurface{
         }
       }
       const cpuOpen=!staging&&!paint&&!changes&&!from&&renderer instanceof CpuDrawingHost;
+      const savedCache=this.validProjectionCache(cache),to=this.controller.document.head;
+      const exact=savedCache?.revisionId===to;
+      const cachedKeys=new Set(savedCache&&!exact?this.controller.document.rasterReplayPlan(savedCache.revisionId as RevisionId)
+        .operations.filter(op=>op.kind==='brush.stroke').map(op=>op.key):[]);
+      // Keep the Undo index, but do not reconstruct every command of an
+      // already verified local image. The worker asks for the affected
+      // strokes on a cold history miss. Every uncovered stroke (including
+      // edits after the checkpoint) must pass full replay validation now.
+      const deferCovered=!!verifiedEpoch&&savedCache?.version===2&&savedCache.verifiedTiles===true&&!staging&&!paint&&!changes&&!from&&
+        this.hasDrawingWorker&&typeof MessageChannel==='function';
       let sliceStarted=performance.now();
       for(const operation of plan?.operations??[]){
         const target=operation.targetEntityIds[0];
         if(target&&!root.hasLayer(target))continue;
         if(operation.kind==='brush.stroke'){
-          const record=this.validatedReplayRecord(operation);
-          entries.push({operation,record,surfaceKey:this.surfaceForOperation(operation),keys:this.runtimeKeys(operation)});
+          const deferred=deferCovered&&(exact||cachedKeys.has(operation.key));
+          const record=deferred?this.strokeRecord(operation):this.validatedReplayRecord(operation);
+          if(deferred)validateRecordHeader(record);
+          entries.push({operation,record,surfaceKey:this.surfaceForOperation(operation),keys:this.runtimeKeys(operation),deferred});
           // A long open must not starve Home/cancel or the browser's event loop.
           if((verifiedEpoch||cpuOpen)&&performance.now()-sliceStarted>=12){
             await new Promise<void>(resolve=>setTimeout(resolve,0));
-            if(this.disposed||this.controller.document.root!==root)throw Error('読み込み中に作品が変更されました。');
+            if(this.disposed||this.controller.document.root!==root||this.controller.document.head!==to)throw Error('読み込み中に作品が変更されました。');
             sliceStarted=performance.now();
           }
         }
         else if(operation.kind==='raster.strict-delta')throw new Error('Direct raster deltas outside geometry need materialization');
       }
-      const savedCache=this.validProjectionCache(cache);
-      const to=this.controller.document.head,pair=from?this.changeBetween(from,to):undefined;
+      const pair=from?this.changeBetween(from,to):undefined;
       // Skip decoding and transferring a complete raster only if both
       // workers have already acknowledged this precise inverse. A failed
       // authorization falls through to the ordinary immutable Core path.
@@ -3029,11 +3040,6 @@ export class BrushSurface{
             }))}
         :undefined;
       const validCache=savedCache??baseGeometry;
-      // A validated complete checkpoint already covers the active plan.
-      // A geometry-only seed still needs all later ink replayed.
-      const exact=savedCache?.revisionId===to;
-      const cachedKeys=new Set(savedCache&&!exact?this.controller.document.rasterReplayPlan(savedCache.revisionId as RevisionId)
-        .operations.filter(op=>op.kind==='brush.stroke').map(op=>op.key):[]);
       const verifiedKey=verifiedEpoch?[root.documentId,verifiedEpoch,to].join('/'):null;
       const ready=renderer&&!paint?beginProjection(renderer,root):undefined;
       const resident=await (session as any).restore(entries.map(e=>({...e,cached:!!patch||exact||cachedKeys.has(e.operation.key)})),

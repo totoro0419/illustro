@@ -20,6 +20,7 @@ const operationInterval=12,idleMs=800;
 // Only an optional replay accelerator. The durable journal must never wait for this queue.
 export function projectionSchedule(ports:Ports){
   let timer:ReturnType<typeof setTimeout>|undefined;
+  let borrowed:RevisionId|undefined;
   let revision:RevisionId|undefined,operations:SemanticOperation[]=[];
   let busy=false,full=true,count=0,last:number|null=null,cancelled=0;
   let generation=0,seedRequest=0;
@@ -30,13 +31,17 @@ export function projectionSchedule(ports:Ports){
     timer=setTimeout(()=>{timer=undefined;void capture();},delay);
   }
   function requireFull(dropBase=false){
-    full=true;operations=[];seedRequest++;
+    borrowed=undefined;full=true;operations=[];seedRequest++;
     if(dropBase)revision=undefined;
   }
   function reset(){
     cancel();generation++;requireFull(true);operations=[];count=0;last=null;
   }
+  // A linked writer can reuse the previous writer's exact image. It has
+  // no local tiles yet, so seed its own full cache on the first edit.
+  function useSaved(id:RevisionId){cancel();requireFull(true);borrowed=id;}
   function note(batch:readonly SemanticOperation[]){
+    borrowed=undefined;
     if(batch.some(op=>op.kind==='layer.snapshot'&&op.parameters.replacesRaster))requireFull();
     // The optional checkpoint must not retain a growing list of brush
     // paths while the journal continues normally under sustained load.
@@ -51,6 +56,7 @@ export function projectionSchedule(ports:Ports){
     if(busy||ports.blocked()||source.interacting){schedule();return;}
     if(ports.editing()&&(source.hasPendingStrokes||source.deferBackground)){schedule(300);return;}
     const id=ports.head();
+    if(id===borrowed)return;
     // Revision IDs name immutable content. An Undo/Redo loop can return
     // exactly to the verified checkpoint. Its intermediate dirty areas no
     // longer need GPU readback. A full reseed always overrides this shortcut.
@@ -83,7 +89,7 @@ export function projectionSchedule(ports:Ports){
       ports.changed();
     }
   }
-  return {schedule,capture,note,reset,cancel,requireFull,errors,
+  return {schedule,capture,note,reset,cancel,requireFull,useSaved,errors,
     get busy(){return busy;},
     get diagnostics(){return {operationInterval,idleMs,opsSinceLast:count,fullSeedPending:full,lastCheckpointAt:last,cancelled,errors};}};
 }

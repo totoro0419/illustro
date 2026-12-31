@@ -81,3 +81,13 @@ it('drops the optional delta list and reseeds after an extended burst',async()=>
   expect(source.captureProjectionDelta).toHaveBeenLastCalledWith('r',undefined,'r');
   expect(queue.diagnostics.opsSinceLast).toBe(0);
 });
+
+it('keeps a saved image across an empty reopen and fully seeds on first edit',async()=>{
+  const {queue,store,source}=setup();
+  queue.useSaved('r' as RevisionId);
+  await queue.capture();expect(store).not.toHaveBeenCalled();
+  queue.note([]);
+  await queue.capture();
+  expect(source.captureProjectionDelta).toHaveBeenCalledWith('r',undefined,undefined);
+  expect(store).toHaveBeenCalledTimes(1);
+});

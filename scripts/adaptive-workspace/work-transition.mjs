@@ -68,8 +68,10 @@ try{
    },phase);
    await tap(card(0));
    await p.waitForFunction(()=>!!window.releaseRequest);
+   await p.waitForTimeout(280);
+   assert.equal(await p.locator('.ih-artwork-flight[data-direction=open],.ih-artwork-crop,.ih-artwork-still').count(),1);
    await tap('#openingHome');
-   assert.equal(await p.locator('.ih-artwork-flight').count(),0);
+   assert.equal(await p.locator('.ih-artwork-flight,.ih-artwork-crop,.ih-artwork-still').count(),0);
    await tap('#ihNavWorks');
    await tap(card(1));
    await p.evaluate(()=>{window.releaseRequest();delete window.releaseRequest;});

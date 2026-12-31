@@ -86,8 +86,21 @@ try{
  await ready(restored);assert.deepEqual(await ink(restored),expected);
  if(newer){
    const latest=await page.context().newPage();
-   await latest.goto(url.href);await latest.click('#ihContinue');await ready(latest);
+   // A conflicting tab has a real unpublished stroke. Wait for discovery
+   // and exercise both choices, so a race cannot mask either lost version.
+   await latest.goto(url.href);
+   await latest.waitForFunction(()=>document.querySelector('#ihResumeLabel')?.textContent==='復元内容を確認');
+   await latest.click('#ihContinue');
+   const list=latest.locator('#ihRecoveryList');
+   await list.getByRole('button',{name:/マイ作品の保存から続ける/}).click();await ready(latest);
    assert.deepEqual(await ink(latest),newer);assert.notDeepEqual(newer,expected);
+   const other=await page.context().newPage();
+   await other.goto(url.href);
+   await other.waitForFunction(()=>document.querySelector('#ihResumeLabel')?.textContent==='復元内容を確認');
+   await other.click('#ihContinue');
+   await other.locator('#ihRecoveryList').getByRole('button',{name:'復元コピーを開く'}).click();
+   await ready(other);assert.deepEqual(await ink(other),expected);
+   assert.notEqual(await other.getAttribute('#canvas','data-document-id'),await latest.getAttribute('#canvas','data-document-id'));
  }
  console.log('Rescue, fresh import, undo and redo matched',expected);
 }finally{await browser.close();}

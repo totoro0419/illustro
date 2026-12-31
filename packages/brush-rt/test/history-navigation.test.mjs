@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RealtimeSession} from '../dist/rt/session.mjs';
 import {GpuRenderer} from '../dist/rt/renderer.mjs';
+import {CanonicalBuilder,referenceBrushes} from '../dist/rt/index.mjs';
 
 function harness(hot=true){
  const calls={copies:[],rebuilds:[],appends:[]},renderer={document:{jobs:[],append(...args){calls.appends.push(args);},end(){}},async prepareHistory(){},discardPendingForHistory(){return {discarded:false,baseReused:false};},async applyHistory(steps){calls.copies.push(steps);return hot;},async drain(){},dropHistory(){},async rebuildTileGroups(groups){calls.rebuilds.push(groups);}};
@@ -22,6 +23,35 @@ test('a cold inverse pair does not force reconstruction or alter the redo branch
 test('cold mixed history rebuilds only the final affected footprint',async()=>{
  const {session:s,calls,step}=harness(false);await s.navigateDerived([step('undo',2),step('undo',1),step('redo',1)]);
  assert.deepEqual(calls.rebuilds[0].map(g=>[g.surfaceKey,g.keys]),[['layer',['2,0']]]);assert.equal(s.historyReplayFallbacks,1);
+});
+test('a checkpoint rebuild reads only surviving strokes in affected tiles, once per stroke',async()=>{
+ const {session:s,calls,records,step}=harness(false),requests=[];
+ for(const r of records){delete r.commands;delete r.preset;r.deferred=1;}
+ s.unindexRecord(records[1]);s.indexRecord(records[1],['1,0','2,0'],'layer');
+ s.readReplay=async list=>{
+  requests.push(list.map(r=>r.i));
+  for(const r of list){delete r.deferred;r.preset={};r.commands=[[r.i]];}
+ };
+ await s.navigateDerived([step('undo',2)]);
+ assert.deepEqual(requests,[[1]]);
+ assert.deepEqual(calls.rebuilds[0][0].entries[0].commands,[[1]]);
+ await s.navigateDerived([step('redo',2)]);
+ assert.deepEqual(requests,[[1],[2]]);
+ assert.deepEqual(calls.appends[0][2],[[2]]);
+ await s.navigateDerived([step('undo',2)]);
+ assert.deepEqual(requests,[[1],[2]]);
+ assert.equal(records[0].deferred,1);
+});
+test('warm images avoid command requests and a failed cold read cannot repaint an empty layer',async()=>{
+ for(const hot of [true,false]){
+  const {session:s,calls,records,step}=harness(hot);
+  records[1].deferred=1;
+  s.unindexRecord(records[1]);s.indexRecord(records[1],['1,0','2,0'],'layer');
+  s.readReplay=async()=>{throw Error('Failed reading stroke');};
+  const move=s.navigateDerived([step('undo',2)]);
+  if(hot)await move;else await assert.rejects(move,/Failed reading stroke/);
+  assert.equal(calls.rebuilds.length,0);
+ }
 });
 test('a cold net Redo evaluates the suffix without rebuilding the retained base',async()=>{
  const {session:s,calls,records:r,step}=harness(false);s.records.pop();s.redoRecords.push(r[2]);s.unindexRecord(r[2]);
@@ -89,8 +119,12 @@ test('only the first encounter with a lost redo token transfers the canonical su
  const {DrawingSessionPort}=await import('../dist/rt/drawing-host.mjs');
  const requests=[];
  const session=new DrawingSessionPort({call(method,args){assert.equal(method,'navigate');requests.push(args);}});
- const record={engine:'test',preset:{size:3},commands:[[15]],seed:[1,3],raw:[{}],geometry:[{}]};
+ const builder=new CanonicalBuilder(referenceBrushes[0],[1,3]);
+ builder.accept({x:15,y:20,t:0,pressure:.75,pointerType:'pen'});builder.finish();
+ const record=builder.record();
  const step={direction:'redo',record,keys:['0,0'],surfaceKey:'layer'};
+ const damaged=structuredClone(record);damaged.commands[0][0]+=1;
+ assert.throws(()=>session.navigateDerived([{...step,record:damaged}]),/replay mismatch/);
  await session.navigateDerived([step,{...step,direction:'undo'},step]);
  await session.navigateDerived([{...step,direction:'undo'}]);
  const [first,...rest]=requests.flat();

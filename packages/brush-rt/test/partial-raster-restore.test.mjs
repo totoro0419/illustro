@@ -4,6 +4,41 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {GpuRenderer,compactWorkerReplay} from '../dist/rt/renderer.mjs';
 import {DrawingSessionPort} from '../dist/rt/drawing-host.mjs';
+import {CanonicalBuilder,referenceBrushes} from '../dist/rt/index.mjs';
+
+test('checkpoint tokens validate on demand, reject corrupt commands and expire on a new index',async()=>{
+ const builder=new CanonicalBuilder(referenceBrushes[0],[11,39]);
+ for(let i=0;i<50;i++)builder.accept({x:10+i,y:50+i,t:i*8,pressure:.75,pointerType:'pen'});
+ builder.finish();
+ const record=JSON.parse(JSON.stringify(builder.record()));
+ const entry={record,surfaceKey:'paint',keys:['0,0'],deferred:true,cached:true};
+ let posted;
+ const session=new DrawingSessionPort({async call(method,args,transfer){
+   assert.equal(method,'restore');
+   posted=structuredClone(args,{transfer}).entries[0];
+   return {session:{id:1},info:{}};
+ },update(){}});
+ const restore=()=>session.restore([entry],{version:2,verifiedTiles:true,layers:[]},false,undefined,'work/epoch/revision');
+ await restore();
+ const generation=posted.record.deferred;
+ assert.deepEqual(posted.record,{seed:[11,39],deferred:generation});
+ const read=()=>{
+  let response;
+  session.supplyReplay({tokens:[posted.token],generation,port:{
+    postMessage(message,transfer){response=structuredClone(message,{transfer});},close(){}}});
+  return response;
+ };
+ const copy=read().records[0];
+ compactWorkerReplay(copy);
+ assert.deepEqual(Array.from(copy.commands,c=>Array.from(c)),record.commands);
+ assert.equal(copy.raw,undefined);
+ record.commands[0][0]+=1;
+ assert.match(read().error,/replay mismatch/);
+ await restore();
+ assert.match(read().error,/Stale replay index/);
+ await assert.rejects(session.restore([entry],{version:2,layers:[]},false,undefined,'work/epoch/revision'),/Missing verified stroke checkpoint/);
+ await assert.rejects(session.restore([entry],null,false),/Missing verified stroke checkpoint/);
+});
 
 test('large restores transfer packed doubles once per stroke, including a reuse retry',async()=>{
  const commands=Array.from({length:256},(_,i)=>Array.from({length:24},(_,k)=>k<4?i/3+k:k===4?-0:1));

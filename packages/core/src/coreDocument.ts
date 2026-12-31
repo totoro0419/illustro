@@ -51,6 +51,7 @@ export class CoreDocument{
   get canUndo(){return this.historyValue.canUndo;}
   get historyUndoLimit(){return this.historyValue.undoLimit;}
   setHistoryUndoLimit(limit:number|null){this.historyValue.setUndoLimit(limit);}get canRedo(){return this.historyValue.canRedo;}
+  get redoRevisionIds():readonly RevisionId[]{return Object.freeze(this.historyValue.navigationState().redo);}
   get commitSequence(){return this.commitSequenceValue;}get canonicalBlockCount(){return this.storeValue.blockCount;}get canonicalRasterBytes(){return this.storeValue.allocatedBytes;}
   begin(label:string){return new DocumentTransaction(this,label);}
   beginAdjustment(replaced:RevisionId,label:string){

@@ -12,6 +12,7 @@ export type WorkEntry=Readonly<{
   thumbnailToken?:string;thumbnailVersion?:number;
   /** Layer order and styles are small metadata for regenerating thumbnails without opening an editor. */
   previewLayers?:readonly Readonly<{surfaceId:string;visible:boolean;opacity:number;baseColor?:'white';simpleStack?:true}>[];
+  projectionEpoch?:string|undefined;redoIds?:readonly string[];
   previous:Readonly<{writerEpochId:string;revisionId:string;protectedThrough:string}>|null;
   preserved?:unknown;
   /** C05 personal catalog state. These fields do not belong to raster history. */

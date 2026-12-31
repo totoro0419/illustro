@@ -2,6 +2,7 @@ import {viewAffine} from '@rt/stroke-overlay';
 import {DocumentPresentation} from '@rt/document-presentation';
 import {ViewportScene} from '@rt/viewport-scene';
 import {transferReplayCommands} from '@rt/renderer';
+import {validateRecord} from '@rt/model';
 
 
 // Window-side port: no brush reconstruction, pixel evaluation or GPU commands.
@@ -179,6 +180,7 @@ export class DrawingHost {
   this.worker=worker??new Worker(url,{type:'module'});this.requests=new Map;this.requestId=0;this.sequence=0;this.epoch=0;this.hiddenStrokeIds=new Set;this.layers=new Map;this.localFaults=[];this.errors=[];this.info={};this.completions=[];this.document={jobs:{length:0},count:0};this.backend={canvas,tiles:new Map,viewTransform:null,read:key=>this.read(key),readViewport:()=>this.call('readViewport'),readTiles:(requests,optional=false)=>this.call('readTiles',optional?{optional:true,requests}:requests)};
   this.proxy={prepare:p=>this.send('prepare',p),setEnabled:value=>this.send('overlayEnabled',value),invalidate:()=>this.send('overlayInvalidate'),pending:{size:0},finalizations:{size:0},footprints:{size:0}};this.session=new DrawingSessionPort(this);this.worker.onmessage=({data:m})=>{
    if(this.disposed||m.workNumber!==this.workNumber){closePicture(m);return;}if(m.state)this.update(m.state);
+   if(m.type==='readReplay'){this.session.supplyReplay(m);return;}
    if(m.type==='retirePaper'){
     if(m.version===this.documentVersion){
      this.documentPresentation.retirePaper();
@@ -579,7 +581,10 @@ function updateInkImage(layer,data){
  if(image!==prior){layer.element.replaceChildren(image.canvas);layer.image=image;}
 }
 
-function closePicture(m){m.result?.bitmap?.close();m.bitmap?.close();for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();}
+function closePicture(m){
+ if(m.type==='readReplay'){m.port.postMessage({error:'Drawing host disposed'});m.port.close();}
+ m.result?.bitmap?.close();m.bitmap?.close();for(const p of m.pages??[])p.bitmap?.close();for(const l of m.layers??[])l.bitmap?.close();
+}
 
 export class DrawingSessionPort {
  constructor(host){this.seedSequence=0;this.renderer=host;this.completions=new WeakMap;this.prediction=true;this.id=0;this.previewMaskId=0;this.previewMaskBytes=null;this.previewMaskSize='';this.recordIds=new WeakMap;this.tokens=new WeakMap;this.recordsByToken=new Map;this.pending=[];this.pendingRawCount=0;this.rawAccepted=0;this.browserPredictions=0;this.errors=[];}
@@ -638,6 +643,19 @@ export class DrawingSessionPort {
  cancel(){this.pending=[];this.active=null;return this.renderer.call('cancel');}
  discardRedo(){this.renderer.send('discardRedo');}
  setSurfaceStack(keys){this.renderer.setSurfaceStack(keys);}
+ // The worker only requests the surviving strokes needed to rebuild
+ // edited tiles. Regenerate and compare before releasing any commands.
+ supplyReplay({port,tokens,generation}){
+  try{
+   if(generation!==this.replayGeneration)throw Error('Stale replay index');
+   const transfer=[],records=tokens.map(token=>{
+    const {engine,preset,seed,commands}=validateRecord(this.recordsByToken.get(token));
+    return {engine,preset,seed,...transferReplayCommands(commands,transfer)};
+   });
+   port.postMessage({records},transfer);
+  }catch(error){port.postMessage({error:String(error)});}
+  finally{port.close();}
+ }
  navigateDerived(steps){
   this.indexed=null;
   // A raster restore projects just the current head. Its redo suffix is
@@ -647,8 +665,10 @@ export class DrawingSessionPort {
    let token=this.tokens.get(record);
    if(token&&this.recordsByToken.get(token)===record)return {...step,token};
    if(step.direction!=='redo')throw Error('Raster baseline restore required');
+   // A persisted Undo can put a stroke beyond both the checkpoint and
+   // the current index. This is its first actual replay after opening.
+   const {engine,preset,seed,commands}=validateRecord(record);
    token='suffix:'+(this.suffixId=(this.suffixId??0)+1);
-   const {engine,preset,seed,commands}=record;
    this.tokens.set(record,token);this.recordsByToken.set(token,record);
    return {...step,token,suffix:{engine,preset,seed,commands}};
   });
@@ -674,12 +694,12 @@ export class DrawingSessionPort {
    entries.every((e,i)=>e.cached&&e.record===prior[i].record&&this.recordsByToken.get('restored:'+i)===e.record&&
     e.surfaceKey===prior[i].surfaceKey&&e.keys.length===prior[i].keys.length&&e.keys.every((key,j)=>key===prior[i].keys[j]));
   if(patch?.sequence&&!keepIndex)return false;
-  if(!keepIndex){this.indexed=null;this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;}
+  if(!keepIndex){this.indexed=null;this.recordsByToken.clear();this.tokens=new WeakMap;this.recordIds=new WeakMap;this.replayGeneration=(this.replayGeneration??0)+1;}
   // Uniform fill tiles need only one native RGBA word, including Undo.
   if(patch)patch={...patch,overlay:this.renderer.stampSupported?patch.overlay:undefined,tiles:patch.tiles.map(t=>
    t.solid!==undefined?{key:t.key,solid:t.solid}:t.clippedSolid!==undefined?
     {key:t.key,solid:t.clippedSolid,clipped:true}:t)};
-  const data=keepIndex?[]:entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,token};});
+  const data=keepIndex?[]:entries.map((e,i)=>{const token='restored:'+i;this.tokens.set(e.record,token);this.recordsByToken.set(token,e.record);return {record:e.record,surfaceKey:e.surfaceKey,keys:e.keys,cached:e.cached,deferred:e.deferred,token};});
   // The worker must confirm that the inverse still owns these exact slots.
   // A miss is non-mutating and retries with the authoritative payload.
   const last=this.lastEdge;
@@ -709,9 +729,13 @@ export class DrawingSessionPort {
   // Restoring a layer can change only the tile clips of an otherwise
   // identical stroke. Refer to the last acknowledged index in that case.
   // Raw input and geometry stay with the journal, never needed for replay.
-  const payloads=(reuse,transfer)=>data.map(({record,token,surfaceKey,keys,cached},i)=>{
+  const payloads=(reuse,transfer)=>data.map(({record,token,surfaceKey,keys,cached,deferred},i)=>{
    const entry={token,surfaceKey,keys,cached};
-   if(reuse&&record===prior?.[i]?.record)return {...entry,reuse:true};
+   if(deferred){
+    if(!cached||!verifiedKey||cache?.version!==2||cache.verifiedTiles!==true||patch)throw Error('Missing verified stroke checkpoint');
+    return {...entry,record:{seed:record.seed,deferred:this.replayGeneration}};
+   }
+   if(reuse&&record===prior?.[i]?.record&&!prior[i].deferred)return {...entry,reuse:true};
    const {engine,preset,seed,commands}=record;
    return {...entry,record:{engine,preset,seed,...transferReplayCommands(commands,transfer)}};
   });

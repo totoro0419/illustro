@@ -1,3 +1,6 @@
+import {resumeReader} from './resumeReader';
+import {linkFrom,type JournalLink} from './journalLink';
+import type {RecoveryHint} from './recoveryStatus';
 import {previewLayer} from './previewLayers';
 import {pictureCopy} from './pictureRecovery';
 import previewUrl from './preview.worker.ts?worker&url';
@@ -23,7 +26,7 @@ export class ExternalFileConflict extends Error{
   }
 }
 type WorkerReply={id:number;ok:boolean;result?:unknown;error?:string};
-export type Candidate=Readonly<{documentId:string;writerEpochId:string;title:string;protectedThrough:string;updatedAt:number;savedRevisionId:string|null;lastGood:boolean;previousGood:boolean}>;
+export type Candidate=Readonly<RecoveryHint&{documentId:string;writerEpochId:string;title:string;protectedThrough:string;updatedAt:number;savedRevisionId:string|null;lastGood:boolean;previousGood:boolean}>;
 export type PersistenceState=Readonly<{
   currentRevision:RevisionId|null;savedRevision:RevisionId|null;dirty:boolean;protectionPending:boolean;protectedThrough:string;saving:boolean;recovered:boolean;
   storageError:string|null;backend:string;storagePersisted:boolean|null;storageUsage:number|null;storageQuota:number|null;queueLength:number;
@@ -110,9 +113,24 @@ export class PersistenceCoordinator{
     this.binding=job;
     return job;
   }
+  readonly resume=resumeReader(()=>new Worker(workerUrl,{type:'module'}));
+  private readonly links=new WeakMap<CoreDocument,{link:JournalLink;projectionEpoch?:string}>();
+  canLink(doc:CoreDocument){
+    return this.links.get(doc)?.link.parent.revisionId===doc.head&&doc.commitSequence===0n;
+  }
   async initialize(controller:Readonly<{document:CoreDocument;selectedLayerId:LayerId}>,savedRevision:RevisionId|null=null,preserved?:PreservedPortableData,recovered=false,selection:SelectionRect|null=null,newBlank=false,background=false){
+    this.resume.cancel();
     // A previous document's Undo/Redo head write must not cross this switch.
-    await this.flushPrepared();this.queue=[];this.controller=controller;this.preserved=preserved;this.selection=selection;const document=controller.document,snapshot=document.capturePersistenceSnapshot();
+    await this.flushPrepared();this.queue=[];this.controller=controller;this.preserved=preserved;this.selection=selection;const document=controller.document;
+    const resume=!recovered&&!newBlank&&!savedRevision&&this.canLink(document)?this.links.get(document):null;
+    if(resume){
+      const result=await this.request('init-linked',{...resume,documentId:document.root.documentId,writerEpochId:document.writerEpochId});
+      this.links.delete(document);
+      this.initialized(document,savedRevision,recovered,result);
+      void this.storageStatus(true);
+      return;
+    }
+    const snapshot=document.capturePersistenceSnapshot();
     // Stage raster copies in the unpublished writer's own directory. Wait for
     // verification before copying the next group, including on slow tablets.
     const identity={documentId:document.root.documentId,writerEpochId:document.writerEpochId};
@@ -138,6 +156,9 @@ export class PersistenceCoordinator{
       return;
     }
     const result=await this.request('init',payload,transfer);
+    this.initialized(document,savedRevision,recovered,result);
+  }
+  private initialized(document:CoreDocument,savedRevision:RevisionId|null,recovered:boolean,result:Record<string,unknown>){
     this.patch({currentRevision:document.head,savedRevision,protectedThrough:String(result.protectedThrough??'0'),backend:String(result.backend??'unknown'),recovered,
       storageError:null,queueLength:0,protectionPending:false,saving:false,
       lastProtectionTime:null,lastExplicitSaveTime:null,saveDurationMs:null,snapshotCaptureMs:null,recoveryDurationMs:null,lastGood:Boolean(result.lastGood),previousGood:Boolean(result.previousGood)});
@@ -170,7 +191,7 @@ export class PersistenceCoordinator{
     this.schedule();
   }
   noteNavigation(document:CoreDocument){
-    const sequence=++this.navigationSequence,revisionId=document.head;
+    const sequence=++this.navigationSequence,revisionId=document.head,redoIds=document.redoRevisionIds;
     this.navigationPending++;
     this.patch({currentRevision:revisionId,protectionPending:true});
     // Use the commit-only barrier here: the public flushPrepared also waits for
@@ -178,7 +199,7 @@ export class PersistenceCoordinator{
     const write=this.flushCommitted().then(()=>{
       if(this.controller?.document!==document||sequence!==this.navigationSequence||document.head!==revisionId)return;
       return this.request('set-head',{
-        revisionId,name:document.root.name,width:document.root.width,height:document.root.height,
+        revisionId,redoIds,name:document.root.name,width:document.root.width,height:document.root.height,
         selectedLayerId:this.controller?.selectedLayerId,previewLayers:previewLayersFor(document,revisionId),
       });
     }).catch(error=>{this.patch({storageError:message(error)});this.scheduleRetry();}).finally(()=>{
@@ -223,6 +244,7 @@ export class PersistenceCoordinator{
     return this.request('rescue-options',{documentId});
   }
   async loadWork(documentId:string,mode:'normal'|'light'|'previous'|'prefix'|'export'|'picture'='normal',pictureRevision?:string){
+    if(mode!=='normal')this.resume.cancel();
     if(mode==='picture'){
       const entry=await getWork(documentId);
       if(!entry||entry.trashedAt)throw Error('作品が見つかりません。');
@@ -230,13 +252,18 @@ export class PersistenceCoordinator{
         {documentId,surfaceId,pictureRevision,writerEpochId:entry.writerEpochId,revisionId:entry.revisionId})).tiles);
       return {entry,opened,fallback:true};
     }
-    const raw=await this.request('library-load',{documentId,strictHead:true,
+    const raw=await this.resume.take(documentId)??await this.request('library-load',{documentId,strictHead:true,
       skipProjection:mode!=='normal',previousOnly:mode==='previous',prefixOnly:mode==='prefix'});
     // Fork before hydrating. No second full CoreDocument and no writer ever
     // attached to the damaged original, even if initialization later fails.
     const copy=mode==='previous'||mode==='prefix'||mode==='light'||raw.fallback;
     const snapshot=copy?namedSnapshot(raw.snapshot,raw.entry.name.slice(0,108)+'（復元コピー）',crypto.randomUUID()):raw.snapshot;
     const document=CoreDocument.restore({snapshot,consumeBlocks:true,blockPayloads:new Map(raw.blocks.map((b:{id:string;bytes:Uint8Array})=>[b.id,b.bytes]))});
+    if(mode==='normal'&&!copy&&(raw.link?.segments.length??0)<4096&&
+      document.head===raw.entry.revisionId&&document.root.documentId===documentId){
+      const link=linkFrom(raw.entry,raw.link,document.writerEpochId,document.redoRevisionIds);
+      this.links.set(document,{link,projectionEpoch:raw.projectionEpoch});
+    }
     const selected=raw.entry.selectedLayerId;return {opened:{document,selectedLayerId:document.root.hasLayer(selected)?selected:document.root.rootLayerIds[0]!,preserved:raw.entry.preserved??{manifestExtras:{},optionalSections:[]},generationId:copy?'copy':'library',snapshotRevisionId:document.head,selection:raw.fallback?null:raw.entry.selection??null,projectionCache:raw.projectionCache??undefined} as PortableOpenResult,entry:raw.entry as WorkEntry,fallback:Boolean(raw.fallback)};}
   // Export the verified library snapshot without binding a writer or using
   // attachments and file handles from the previously active editor.
@@ -310,7 +337,7 @@ export class PersistenceCoordinator{
     if(this.controller){
       const d=this.controller.document,revisionId=d.head;
       try{
-        await this.request('set-head',{revisionId,selectedLayerId:this.controller.selectedLayerId,name:d.root.name,width:d.root.width,height:d.root.height,previewLayers:previewLayersFor(d,revisionId)});
+        await this.request('set-head',{revisionId,redoIds:d.redoRevisionIds,selectedLayerId:this.controller.selectedLayerId,name:d.root.name,width:d.root.width,height:d.root.height,previewLayers:previewLayersFor(d,revisionId)});
       }catch(error){
         if(owner===this.controller&&!this.destroyed){this.patch({storageError:message(error)});this.scheduleRetry();}
         throw error;
@@ -455,7 +482,7 @@ export class PersistenceCoordinator{
     try{const estimate=storage?.estimate?await storage.estimate():null;usage=estimate?.usage??null;quota=estimate?.quota??null;}catch{}
     this.patch({storagePersisted:persisted,storageUsage:usage,storageQuota:quota});return {persisted,usage,quota};
   }
-  destroy(){this.destroyed=true;this.previews.stop();this.cancelRetry();this.cancelIdle();this.failWorker(new Error('作品の保護処理が終了しました。'));this.worker.terminate();removeEventListener('online',this.onlineState);removeEventListener('offline',this.onlineState);removeEventListener('beforeunload',this.beforeUnload);document.removeEventListener('visibilitychange',this.visibility,{capture:true});removeEventListener('pagehide',this.pagehide,{capture:true});}
+  destroy(){this.destroyed=true;this.resume.cancel();this.previews.stop();this.cancelRetry();this.cancelIdle();this.failWorker(new Error('作品の保護処理が終了しました。'));this.worker.terminate();removeEventListener('online',this.onlineState);removeEventListener('offline',this.onlineState);removeEventListener('beforeunload',this.beforeUnload);document.removeEventListener('visibilitychange',this.visibility,{capture:true});removeEventListener('pagehide',this.pagehide,{capture:true});}
   private schedule(){if(this.idleHandle!==null||this.activeDrain||this.retryTimer!==null)return;const idle=(window as unknown as {requestIdleCallback?:(fn:()=>void,o?:{timeout:number})=>number}).requestIdleCallback;if(idle)this.idleHandle=idle(()=>{this.idleHandle=null;void this.drain();},{timeout:120});else this.idleHandle=window.setTimeout(()=>{this.idleHandle=null;void this.drain();},60);}
   private cancelIdle(){if(this.idleHandle===null)return;const cancel=(window as unknown as {cancelIdleCallback?:(id:number)=>void}).cancelIdleCallback;if(cancel)cancel(this.idleHandle);else clearTimeout(this.idleHandle);this.idleHandle=null;}
   private async drain(){
@@ -550,7 +577,7 @@ export class PersistenceCoordinator{
     event.preventDefault();
     event.returnValue='';
   };
-  private visibility=()=>{if(document.visibilityState==='hidden')void this.flushPrepared().catch(error=>this.patch({storageError:message(error)}));};private pagehide=()=>{void this.flushPrepared().catch(error=>this.patch({storageError:message(error)}));};private onlineState=()=>this.patch({offline:!navigator.onLine});
+  private visibility=()=>{if(document.visibilityState==='hidden'){this.resume.cancel();void this.flushPrepared().catch(error=>this.patch({storageError:message(error)}));}};private pagehide=()=>{this.resume.cancel();void this.flushPrepared().catch(error=>this.patch({storageError:message(error)}));};private onlineState=()=>this.patch({offline:!navigator.onLine});
 }
 
 function previewLayersFor(document:CoreDocument,revisionId:RevisionId):readonly PreviewLayer[]{
