@@ -247,8 +247,10 @@ body.workspace-sheet :is(.color-picker,.color-orbit-picker) {
 #colorBoxBody,.color-mode-switch,.color-models,.color-value-channels{touch-action:pan-y}
 .color-swipe-stage,.color-model-swipe-stage{position:relative;min-width:0}
 .color-swipe-stage.swiping,.color-model-swipe-stage.swiping{overflow:hidden}
-#colorScreen[data-swipe-preview][hidden],#colorPaletteScreen[data-swipe-preview][hidden]{display:flex!important;position:absolute;inset:0 0 auto;width:100%;pointer-events:none;min-height:100%;background:var(--a-surface)}
-.color-model-preview{position:absolute;inset:0 0 auto;width:100%;background:var(--a-surface);pointer-events:none}
+/* Size the moving strip to the taller page, so the short palette never
+   clips the outgoing wheel. Only the inert neighbour can override [hidden]. */
+.color-swipe-stage.swiping{display:grid;grid-template-columns:minmax(0,1fr)}
+.color-swipe-stage.swiping>section{grid-area:1/1;align-self:start}
+#app #colorBoxBody .color-swipe-stage.swiping>section[data-swipe-preview][hidden][inert]{display:flex!important;pointer-events:none}
+.color-model-preview{gap:2px;position:absolute;inset:0 0 auto;width:100%;background:var(--a-surface);pointer-events:none}
 .color-model-preview[hidden]{display:none!important}
-.color-model-preview-row{display:grid;grid-template-columns:1fr auto;gap:8px 6px;padding:7px 2px;font-size:12px;min-height:54px}
-.color-model-preview-row i{grid-column:1/-1;height:4px;background:linear-gradient(to right,var(--a-accent) var(--channel-progress),var(--a-border-strong) var(--channel-progress));align-self:center}

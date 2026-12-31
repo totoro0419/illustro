@@ -1,9 +1,9 @@
 // Durations are in milliseconds. CSS and the Web Animations API share one scale.
 // quick = acknowledge, shift = local change, enter/exit = surfaces, travel = navigation.
 export const motion=Object.freeze({
-  quick:90,shift:135,enter:180,exit:120,travel:210,
-  settle:'cubic-bezier(.2,.8,.22,1)',depart:'cubic-bezier(.4,0,1,1)',
-  spring:'cubic-bezier(.2,.85,.28,1.12)'
+  quick:90,shift:220,enter:280,exit:200,travel:280,
+  settle:'cubic-bezier(.3,.32,.28,1)',depart:'cubic-bezier(.36,.04,.64,1)',
+  spring:'cubic-bezier(.28,.4,.32,1.06)'
 });
 
 let reduced:MediaQueryList|undefined;

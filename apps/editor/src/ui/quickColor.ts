@@ -26,10 +26,15 @@ export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor
   const colors=document.createElement('div');colors.className='quick-swatches';
   panel.append(bar,feedback,hue,plane,colors);
   let editing=false,pointer:number|null=null;
+  let frame=0,pending:PointerEvent|undefined;
+  const discard=()=>{
+    if(frame)cancelAnimationFrame(frame);
+    frame=0;pending=undefined;
+  };
   const reflect=()=>{
     const {s,v}=hsv.getSv(),h=hsv.getHue();
     const color=hex(state.current);
-    saved.button.hidden=editing;if(!editing)saved.sync();
+    saved.button.style.visibility=editing?'hidden':'';if(!editing)saved.sync();
     code.value=color;compare.style.backgroundColor=color;
     hue.value=String(Math.round(h));hue.ariaValueText=hue.value+'°';
     plane.style.setProperty('--pure',hex(hsvToRgb(h,1,1)));
@@ -49,14 +54,22 @@ export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor
     if(e.button||!e.isPrimary||pointer!==null)return;
     e.preventDefault();pointer=e.pointerId;plane.setPointerCapture(pointer);sample(e);
   };
-  plane.onpointermove=e=>{if(e.pointerId===pointer)sample(e);};
+  plane.onpointermove=e=>{
+    if(e.pointerId!==pointer)return;
+    pending=e;
+    if(!frame)frame=requestAnimationFrame(()=>{
+      frame=0;
+      if(pending)sample(pending);
+      pending=undefined;
+    });
+  };
   plane.onpointerup=e=>{
     if(e.pointerId!==pointer)return;
-    pointer=null;sample(e);panel.hidePopover();
+    discard();pointer=null;sample(e);panel.hidePopover();
   };
   plane.onlostpointercapture=plane.onpointercancel=e=>{
     if(e.pointerId!==pointer)return;
-    pointer=null;if(editing)hsv.cancel();editing=false;reflect();
+    discard();pointer=null;if(editing)hsv.cancel();editing=false;reflect();
   };
   panel.onkeydown=e=>{
     if(e.target!==plane&&e.target!==hue)return;
@@ -92,6 +105,7 @@ export function installQuickColor(button:HTMLButtonElement,state:ForegroundColor
     }
     reflect();
   },cancel=>{
+    discard();
     if(editing){
       if(cancel||pointer!==null)hsv.cancel();
       else{hsv.commit();onPick();}

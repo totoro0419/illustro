@@ -13,7 +13,7 @@
     opacity:1;
     scale:none;
     transition-duration:var(--motion-enter);
-    transition-timing-function:var(--motion-settle),var(--motion-spring);
+    transition-timing-function:var(--motion-settle);
   }
   :root:not([data-illustro-reduced-motion]) dialog[data-motion-surface]::backdrop {
     opacity:0;

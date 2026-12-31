@@ -1,4 +1,10 @@
 # 制作版の開発地図
+## 2026-12-31　色選択と画面の動き
+
+- 色相環は楕円の輪郭を固定し、同じ円すい状のグラデーションを回して表示する。手前の厚みには横位置に合わせて色を付ける。移動中は画面更新ごとに最新の入力を反映し、指を離した座標はその場で確定する。タップの許容幅は指4px、ペンとマウス2px。一度超えたらタップに戻さない。
+- color/pageSlide.ts が色相環とパレット、HSV・RGB・HSL の横移動を担当。移動中だけ隣を表示し、入力は選択中の側に限る。途中でつかむと画面上の位置から再開する。color.css の表示例外はこの移動中の操作不能な隣の面だけに限定する。
+- scripts/adaptive-workspace/color-motion.mjs に配布用ビルドのURLを渡す。タップ・短い移動・取消・両画面の境界・再操作・動きの軽減を確認する。実機の滑らかさは別途確認が必要。
+
 
 ## 2026-12-31　描画準備と最初の二筆
 
@@ -35,10 +41,10 @@
 | 何が変わるか | 動きと時間 | 実装の入口 |
 | --- | --- | --- |
 | 押下と確定 | 押した印を90msで縮め、離すと少し大きくして戻す。矢印は操作方向、目・鍵・反転は形で変化を伝える | ui/controlMotion.ts と同名のCSS |
-| 選択と移動 | 下線は進行方向にわずかに伸び、210msで次の幅に収まる。押し直すと表示中の位置と長さから進む | ui/motion.ts の glideMark、ui/homeMotion.ts、ui/studioMotion.ts |
+| 選択と移動 | 下線は進行方向にわずかに伸び、280msで次の幅に収まる。押し直すと表示中の位置と長さから進む | ui/motion.ts の glideMark、ui/homeMotion.ts、ui/studioMotion.ts |
 | 画面と一覧 | 見出しから内容へ24msずつ、最大48ms遅らせる。作品は下12pxから50msずつ、先頭16枚まで、遅れの上限200ms。列数や並びの変更は残るカードの位置をつなぐ | ui/homeShell.ts、ui/homeMotion.ts、ui/workTransition.ts |
-| ダイアログとメニュー | 95%から180msで拡大しながら表示、120msで縮小して消える。閉じた瞬間に入力を返す。一時的な要素の破棄だけを遅らせる | ui/surfaceMotion.ts と同名のCSS、ui/appDialogs.ts |
-| 制作パネル | パネルは左右の配置や下端から出入りし、開いたままの切替は中身を135msで送る。スマホの高さ切替は上端の位置から再開する | ui/panelMotion.ts、ui/shellBehavior.ts、ui/adaptive.ts |
+| ダイアログとメニュー | 95%から280msで拡大しながら表示、200msで縮小して消える。閉じた瞬間に入力を返す。一時的な要素の破棄だけを遅らせる | ui/surfaceMotion.ts と同名のCSS、ui/appDialogs.ts |
+| 制作パネル | パネルは左右の配置や下端から出入りし、開いたままの切替は中身を220msで送る。スマホの高さ切替は上端の位置から再開する | ui/panelMotion.ts、ui/shellBehavior.ts、ui/adaptive.ts |
 | 部分更新 | レイヤーの増減は画面内の行だけ、選択や補正・効果は内容が変わるときだけ動かす。色のスワイプは指を離した後だけ補間 | layers/activity.ts、ui/actionBar.ts、effects/、color/panel.ts |
 
 ### 追加時の判断と検査

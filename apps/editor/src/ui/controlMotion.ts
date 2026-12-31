@@ -4,9 +4,9 @@ import './controlMotion.css';
 function rebound(mark:Element,pressed='.87'){
   playMotion(mark,'control-release',[
     {scale:pressed,offset:0,easing:motion.settle},
-    {scale:'1.06',offset:.58,easing:motion.settle},
+    {scale:'1.035',offset:.58,easing:motion.settle},
     {scale:'1'}
-  ],{duration:motion.enter});
+  ],{duration:motion.shift});
 }
 
 // A change of visibility or folder state can synchronously replace the row.
@@ -22,12 +22,12 @@ function layerMark(button:HTMLButtonElement,event:MouseEvent){
     const chevron=toggle?.querySelector('.layer-folder-icons .ui-icon:last-child');
     if(chevron&&toggle)playMotion(chevron,'folder-turn',[
       {rotate:toggle.ariaExpanded==='true'?'-90deg':'90deg'},{rotate:'0deg'}
-    ],{duration:motion.enter,easing:motion.settle});
+    ],{duration:motion.shift,easing:motion.settle});
   }else{
     const eye=target?.querySelector('.layer-visibility .ui-icon');
     if(eye)playMotion(eye,'visibility',[
       {scale:'1 .22',easing:motion.settle},{scale:'1 1.1',offset:.62,easing:motion.settle},{scale:'1'}
-    ],{duration:motion.enter});
+    ],{duration:motion.shift});
   }
 }
 
@@ -39,7 +39,7 @@ function indicateValue(control:Element,direction=0){
   playMotion(field,'range-value',[
     {boxShadow:'inset '+(direction*6)+'px -2px var(--a-focus)'},
     {boxShadow:'inset 0 0 transparent'}
-  ],{duration:motion.enter,easing:motion.settle,composite:'add'});
+  ],{duration:motion.shift,easing:motion.settle,composite:'add'});
 }
 
 function activate(event:MouseEvent){
@@ -58,7 +58,7 @@ function activate(event:MouseEvent){
     if(button.matches('.color-swatch'))playMotion(button,'ink-ring',[
       {boxShadow:'inset 0 0 0 4px rgb(255 255 255 / .75)'},
       {boxShadow:'inset 0 0 0 0 rgb(255 255 255 / 0)'}
-    ],{duration:motion.enter,easing:motion.settle,composite:'add'});
+    ],{duration:motion.shift,easing:motion.settle,composite:'add'});
     const arrows=button.querySelector('.paint-swap svg,:scope > svg');
     if(arrows)playMotion(arrows,'swap-ink',[{rotate:'-180deg'},{rotate:'0deg'}],
       {duration:motion.travel,easing:motion.settle});
@@ -80,22 +80,22 @@ function activate(event:MouseEvent){
       {scale:'.87',translate:'0',rotate:'0deg',easing:motion.settle},
       {scale:'1',translate:sign*2+'px',rotate:sign*9+'deg',offset:.4,easing:motion.settle},
       {scale:'1',translate:'0',rotate:'0deg'}
-    ],{duration:motion.enter});
+    ],{duration:motion.shift});
   }else if(button.matches('#flipH,#flipV')){
     playMotion(mark,'mirror',[
       {scale:'.87',easing:motion.depart},
       {scale:button.id==='flipH'?'.28 1':'1 .28',offset:.32,easing:motion.spring},
       {scale:'1'}
-    ],{duration:motion.enter});
+    ],{duration:motion.shift});
   }else if(button.matches('#switchDrawingTool,[data-link=switchDrawingTool]')){
     playMotion(mark,'switch-tool',[{rotate:'-25deg',scale:'.7'},{rotate:'0deg',scale:'1'}],
-      {duration:motion.enter,easing:motion.spring});
+      {duration:motion.shift,easing:motion.spring});
   }else if(button.id==='layerQuickLock'){
     const shackle=mark.querySelector('path');
     if(shackle)playMotion(shackle,'lock',button.ariaPressed==='true'
       ?[{translate:'0 -3px',easing:motion.spring},{translate:'0 0'}]
       :[{translate:'0 0',easing:motion.settle},{translate:'0 -3px',offset:.35,easing:motion.settle},{translate:'0 0'}],
-      {duration:motion.enter});
+      {duration:motion.shift});
   }else rebound(mark);
 }
 
@@ -128,7 +128,7 @@ function check(event:Event){
     ],{duration:motion.shift,easing:motion.settle,pseudoElement:'::after'});
   }else if(field.type==='radio'){
     playMotion(field,'radio',[{scale:'.4'},{scale:'1'}],
-      {duration:motion.enter,easing:motion.spring,pseudoElement:'::after'});
+      {duration:motion.shift,easing:motion.spring,pseudoElement:'::after'});
   }
 }
 

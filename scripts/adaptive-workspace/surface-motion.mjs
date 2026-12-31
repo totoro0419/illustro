@@ -41,15 +41,15 @@ try{
       return;
     }
     for(const prop of ['opacity','scale']){
-      assert.equal(r.opening.duration[prop],180,selector);
-      assert.equal(r.closing.duration[prop],120,selector);
+      assert.equal(r.opening.duration[prop],280,selector);
+      assert.equal(r.closing.duration[prop],200,selector);
     }
     if(selector==='#ihNewDialog'){
-      assert.equal(r.opening.duration['opacity::backdrop'],180);
-      assert.equal(r.closing.duration['opacity::backdrop'],120);
+      assert.equal(r.opening.duration['opacity::backdrop'],280);
+      assert.equal(r.closing.duration['opacity::backdrop'],200);
     }
     assert.equal(r.closing.pointer,'none');
-    assert.equal(r.closing.duration.overlay,120);
+    assert.equal(r.closing.duration.overlay,200);
     assert.deepEqual(r.closing.box,r.resting.box,selector+' moved or collapsed on close');
     assert(r.opening.pivot&&r.opening.pivot!=='center',selector);
     return r;

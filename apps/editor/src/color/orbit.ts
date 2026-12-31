@@ -25,28 +25,38 @@ export function installOrbitPicker(root:HTMLElement,options:{
   traceCount:number;wasOnRing:boolean;arcOffset:number;arcSwitchTravel:number;
   startedAt:number;tapX:number;tapY:number;maxDistance:number;};
  let hue=options.getHue(),frame=0,drag:Drag|null=null;
- const reduceMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false;
- void reduceMotion; // No inertial animation: color control tracks the input exactly.
  const radius=ORBIT_WHEEL;
- // The tilted wheel changes colour, never its path geometry. Keep the
- // paths in wheel coordinates so the same segments also work after resize.
- let slices:{path:Path2D;offset:number;side:boolean}[]|undefined;
- let painted=NaN;
- function wheelSlices(){
-  const result=[],n=240,step=2*Math.PI/n;
-  for(const side of [true,false])for(let i=0;i<(side?n/2:n);i++){
-   const a=i*step,b=(i+1)*step+(side?.008:.004),path=new Path2D();
-   const x=side?radius.outerX:radius.innerX,y=side?radius.outerY:radius.innerY,shift=side?radius.depth:0;
-   path.moveTo(radius.cx+radius.outerX*Math.cos(a),radius.cy+radius.outerY*Math.sin(a));
-   path.lineTo(radius.cx+radius.outerX*Math.cos(b),radius.cy+radius.outerY*Math.sin(b));
-   path.lineTo(radius.cx+x*Math.cos(b),radius.cy+y*Math.sin(b)+shift);
-   path.lineTo(radius.cx+x*Math.cos(a),radius.cy+y*Math.sin(a)+shift);
-   path.closePath();
-   result.push({path,offset:(a-Math.PI/2)*180/Math.PI,side});
+ // Reuse the spectrum in circular coordinates. Clipping happens before
+ // scaling, so the two rims retain their independent aspect ratios.
+ let spectrum:CanvasGradient|undefined,painted=NaN;
+ const sideStops=Array.from({length:37},(_,i)=>({
+  t:(1-Math.cos(i*Math.PI/36))/2,offset:90-i*5
+ }));
+ function drawBand(ctx:CanvasRenderingContext2D){
+  const {cx,cy,outerX,outerY,innerX,innerY,depth}=radius;
+  const side=ctx.createLinearGradient(cx-outerX,0,cx+outerX,0);
+  for(const {t,offset} of sideStops)side.addColorStop(t,hex(hsvToRgb(hue+offset,.82,.53)));
+  ctx.beginPath();ctx.ellipse(cx,cy+depth,outerX,outerY,0,0,Math.PI);
+  ctx.ellipse(cx,cy,outerX,outerY,0,Math.PI,0,true);
+  ctx.closePath();ctx.fillStyle=side;ctx.fill();
+  ctx.save();ctx.beginPath();
+  ctx.ellipse(cx,cy,outerX,outerY,0,0,Math.PI*2);
+  ctx.moveTo(cx+innerX,cy);ctx.ellipse(cx,cy,innerX,innerY,0,0,Math.PI*2);
+  ctx.clip('evenodd');
+  ctx.save();
+  ctx.translate(cx,cy);ctx.scale((outerX+innerX)/2,(outerY+innerY)/2);
+  ctx.rotate(-hue*Math.PI/180);
+  if(!spectrum){
+   spectrum=ctx.createConicGradient(Math.PI/2,0,0);
+   for(let i=0;i<=6;i++)spectrum.addColorStop(i/6,hex(hsvToRgb(i*60,1,1)));
   }
-  return result;
+  ctx.fillStyle=spectrum;ctx.fillRect(-2,-2,4,4);ctx.restore();
+  // The caller adds lighting inside the same clip, then restores.
  }
+ let pending:PointerEvent|undefined;
  function render(){
+  const sample=pending;pending=undefined;
+  if(sample)update(sample);
   frame=0;
   if(!root.isConnected||root.hidden)return;
   const bound=wheel.getBoundingClientRect();
@@ -62,15 +72,7 @@ export function installOrbitPicker(root:HTMLElement,options:{
   // The cast shadow is ring-shaped. Never fill the hole with a flat gray disk:
   // the SV diamond must remain visibly joined through the transparent opening.
   ctx.fillStyle='rgba(44,57,76,.13)';ctx.fill('evenodd');
-  for(const {path,offset,side} of slices??=wheelSlices()){
-   const section=(hue+offset+720)%360;
-   ctx.fillStyle=hex(hsvToRgb(section,side?.82:1,side?.53:1));
-   ctx.fill(path);
-  }
-  ctx.save();ctx.beginPath();
-  ctx.ellipse(radius.cx,radius.cy,radius.outerX,radius.outerY,0,0,Math.PI*2);
-  ctx.ellipse(radius.cx,radius.cy,radius.innerX,radius.innerY,0,0,Math.PI*2);
-  ctx.clip('evenodd');
+  drawBand(ctx);
   const shading=ctx.createLinearGradient(0,20,0,135);
   shading.addColorStop(0,'rgba(255,255,255,.24)');
   shading.addColorStop(.45,'rgba(255,255,255,.03)');
@@ -101,7 +103,7 @@ export function installOrbitPicker(root:HTMLElement,options:{
   return {x:(e.clientX-b.left)*radius.width/b.width,y:(e.clientY-b.top)*radius.height/b.height};
  };
  const planeLocal=(e:PointerEvent)=>{
-  const b=plane.getBoundingClientRect(),side=plane.offsetWidth;
+  const b=plane.getBoundingClientRect(),side=b.width/Math.SQRT2;
   // Invert the same clockwise 45° CSS rotation used by Classic.
   const dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2;
   return {s:.5+(dx+dy)/(Math.SQRT2*side),v:1-(.5+(-dx+dy)/(Math.SQRT2*side))};
@@ -128,7 +130,7 @@ export function installOrbitPicker(root:HTMLElement,options:{
  // finger crosses the other surface. Routing on the parent in capture phase
  // avoids the rotated diamond stealing touches from the upper hue ring.
  root.addEventListener('pointerdown',e=>{
-  if(drag!==null)return;
+  if(drag!==null||!e.isPrimary||e.button!==0)return;
   const target=e.target instanceof Element?e.target:null;
   const {x,y}=wheelPoint(e);
   // Geometry is authoritative. SVG hit paths are retained for touch-action
@@ -165,6 +167,8 @@ export function installOrbitPicker(root:HTMLElement,options:{
   const {s,v}=planeLocal(e);
   options.onPreview(options.getHue(),clamp(s),clamp(v));
  };
+ // Once movement is visible the gesture must never turn back into a tap.
+ const slop=(e:PointerEvent)=>e.pointerType==='touch'?4:2;
  const update=(e:PointerEvent)=>{
   if(!drag||drag.id!==e.pointerId)return;
   drag.maxDistance=Math.max(drag.maxDistance,Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY));
@@ -213,26 +217,33 @@ export function installOrbitPicker(root:HTMLElement,options:{
   const fade=Math.max(0,1-Math.abs(drag.angleTravel-drag.arcSwitchTravel)/(Math.PI/2));
   previewHue(drag.startHue-drag.angleTravel*180/Math.PI+drag.arcOffset*fade);
  };
- root.addEventListener('pointermove',update);
+ root.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return;
+  drag.maxDistance=Math.max(drag.maxDistance,Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY));
+  if(drag.part==='wheel'&&drag.maxDistance<=slop(e))return;
+  // Sample and paint in the SAME frame, even on high-rate pen input.
+  pending=e;request();
+ });
  root.addEventListener('pointerup',e=>{
   if(!drag||drag.id!==e.pointerId)return;
   const maxDistance=Math.max(drag.maxDistance,Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY));
+  pending=undefined;
   // Short tap = choose the color ALREADY displayed beneath the finger.
   // Drag = preserve existing back-arc rotation, front slide and full-lap
   // tracing. Never turn a slight touch jitter into a wheel rotation.
   const tap=drag.part==='wheel'&&performance.now()-drag.startedAt<=400&&
-   maxDistance<=(e.pointerType==='touch'?13:8);
+   maxDistance<=slop(e);
   if(tap)previewHue(orbitHueAtPoint(drag.startHue,drag.tapX,drag.tapY));
-  else update(e);
+  else if(drag.part==='plane'||maxDistance>slop(e))update(e);
   drag=null;options.commit();
  });
  root.addEventListener('pointercancel',e=>{
   if(!drag||drag.id!==e.pointerId)return;
-  drag=null;options.cancel();
+  pending=undefined;drag=null;options.cancel();
  });
  root.addEventListener('lostpointercapture',e=>{
   if(!drag||drag.id!==e.pointerId)return;
-  drag=null;options.cancel();
+  pending=undefined;drag=null;options.cancel();
  });
  wheel.addEventListener('keydown',e=>{
   const step=e.key==='ArrowRight'||e.key==='ArrowUp'?1:e.key==='ArrowLeft'||e.key==='ArrowDown'?-1:e.key==='PageUp'?10:e.key==='PageDown'?-10:null;

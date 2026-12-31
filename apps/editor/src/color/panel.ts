@@ -1,5 +1,6 @@
 import {measureRows} from '../ui/flowMotion';
-import {motion,motionAllowed,playMotion,enterGroup,cancelMotion} from '../ui/motion';
+import {enterGroup} from '../ui/motion';
+import {pageSlide} from './pageSlide';
 import {currentSwatch,palettePreview} from './palettePreview';
 import {installWorkspaceDetails} from '../ui/workspaceDetails';
 import {icon} from '../ui/icons';
@@ -125,14 +126,19 @@ hexField=id<HTMLInputElement>('colorHex'),
  const selectScreen=(next:'color'|'palette',focus=false,swiped=false)=>{
   const target=next==='color'?colorScreen:paletteScreen;
   const changed=target.hidden;
+  const step=next==='color'?-1:1;
+  if(changed&&!swiped){
+   if(screens.reverse(step)){
+    if(focus)(next==='color'?showColor:showPalette).focus();
+    return;
+   }
+   screens.reset();
+  }
   colorScreen.hidden=next!=='color';paletteScreen.hidden=next!=='palette';
   showColor.setAttribute('aria-selected',String(next==='color'));showPalette.setAttribute('aria-selected',String(next==='palette'));
   showColor.tabIndex=next==='color'?0:-1;showPalette.tabIndex=next==='palette'?0:-1;
   if(next==='color')orbit.request();
-  if(changed&&!swiped){
-   if(screenMotion)resetScreenMotion();
-   enterGroup(target,next==='color'?-1:1);
-  }
+  if(changed&&!swiped)enterGroup(target,step);
   if(focus)(next==='color'?showColor:showPalette).focus();
  };
  showColor.onclick=()=>selectScreen('color');showPalette.onclick=()=>selectScreen('palette');
@@ -226,7 +232,11 @@ hexField=id<HTMLInputElement>('colorHex'),
  const channels=id<HTMLElement>('colorValueChannels');
  const selectModel=(next:typeof model,focus=false,swiped=false)=>{
   if(next!==model&&!swiped){
-   modelMotion?.cancel();modelMotion=null;modelStage.classList.remove('swiping');
+   if(formats.reverse(formatAt(1)===next?1:-1)){
+    if(focus)models.find(tab=>tab.value===model)?.focus();
+    return;
+   }
+   formats.reset();
    enterGroup(channels,Math.sign(models.findIndex(t=>t.value===next)-models.findIndex(t=>t.value===model)));
   }
   model=next;
@@ -247,128 +257,41 @@ hexField=id<HTMLInputElement>('colorHex'),
    selectModel(models[at]!.value as typeof model,true);
   };
  }
- // Horizontal gestures claim only non-editing regions, after direction lock.
- // The surface follows the pointer in the same frame; vertical scrolling,
- // the orbit wheel, swatches, and sliders retain their existing gestures.
- function swipe(area:HTMLElement,handlers:{allowed:(step:number)=>boolean;move:(dx:number,step:number)=>void;end:(step:number,commit:boolean)=>void},nested=false){
-  let g:{id:number;x:number;y:number;dx:number;step:number;active:boolean;time:number}|null=null;
-  let suppressUntil=0;
-  area.addEventListener('pointerdown',e=>{
-   if(g||!e.isPrimary||e.button!==0||!(e.target instanceof Element))return;
-   // A new intentional gesture may interrupt a still-running slide.
-   // Finish the visual transition before measuring the new gesture.
-   if(nested&&screenMotion)resetScreenMotion();
-   if(e.target.closest('input,select,textarea,.workspace-choice,.workspace-options,.color-swatch,.color-orbit-picker,.color-history-strip,dialog,[data-key]'))return;
-   if(!nested&&e.target.closest('.color-models,.color-value-channels'))return;
-   if(e.target.closest('button:not([role=tab]),summary'))return;
-   g={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,step:0,active:false,time:performance.now()};
-  });
-  const move=(e:PointerEvent)=>{
-   if(!g||e.pointerId!==g.id)return;
-   const dx=e.clientX-g.x,dy=e.clientY-g.y;
-   if(!g.active){
-    if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){g=null;return;}
-    if(Math.abs(dx)<8||Math.abs(dx)<Math.abs(dy)*1.25)return;
-    g.active=true;
-    try{area.setPointerCapture(e.pointerId);}catch{/* pointer already cancelled */}
-   }
-   e.preventDefault();e.stopPropagation();
-   const step=dx<0?1:-1;g.dx=dx;g.step=step;
-   handlers.move(handlers.allowed(step)?dx:dx*.18,step);
-  };
-  const finish=(e:PointerEvent,cancel=false)=>{
-   if(!g||g.id!==e.pointerId)return;const previous=g;g=null;
-   if(!previous.active)return;
-   e.preventDefault();e.stopPropagation();suppressUntil=performance.now()+320;
-   const distance=Math.abs(previous.dx),fast=distance/Math.max(1,performance.now()-previous.time)>.45;
-   handlers.end(previous.step,!cancel&&handlers.allowed(previous.step)&&(distance>Math.min(72,area.clientWidth*.22)||(fast&&distance>28)));
-   if(area.hasPointerCapture(e.pointerId))area.releasePointerCapture(e.pointerId);
-  };
-  area.addEventListener('pointermove',move);
-  area.addEventListener('pointerup',e=>finish(e));
-  area.addEventListener('pointercancel',e=>finish(e,true));
-  // Touch implicitly captures the tab itself; moving capture to the swipe
-  // surface must not cancel the gesture when the child's loss bubbles up.
-  area.addEventListener('lostpointercapture',e=>{if(e.target===area)finish(e,true);});
-  document.addEventListener('pointerup',e=>{if(g&&g.id===e.pointerId&&!g.active)g=null;});
-  document.addEventListener('pointercancel',e=>{if(g&&g.id===e.pointerId&&!g.active)g=null;});
-  area.addEventListener('click',e=>{if(performance.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
- }
  const activeScreen=()=>colorScreen.hidden?paletteScreen:colorScreen;
- let screenMotion:Animation|null=null;
- const resetScreenMotion=()=>{
-  screenMotion?.cancel();screenMotion=null;
-  for(const s of [colorScreen,paletteScreen]){s.style.removeProperty('transform');s.removeAttribute('data-swipe-preview');s.inert=false;}
-  screenStage.classList.remove('swiping');
- };
- const screenAllowed=(step:number)=>step===1?!colorScreen.hidden:!paletteScreen.hidden;
- swipe(showColor.closest<HTMLElement>('#colorBoxBody')!,{
-  allowed:screenAllowed,
-  move:(dx,step)=>{
-   if(screenMotion)resetScreenMotion();
-   cancelMotion(activeScreen(),'group');
-   const current=activeScreen(),next=current===colorScreen?paletteScreen:colorScreen,w=screenStage.clientWidth;
-   screenStage.classList.add('swiping');const offset=Math.max(-w,Math.min(w,dx));
-   current.style.transform='translateX('+offset+'px)';
-   if(screenAllowed(step)){next.dataset.swipePreview='';next.inert=true;next.style.transform='translateX('+(offset+step*w)+'px)';if(next===colorScreen)orbit.request();}
-   else{next.removeAttribute('data-swipe-preview');next.style.removeProperty('transform');next.inert=false;}
+ const screens=pageSlide(screenStage,{
+  current:activeScreen,
+  allowed:step=>step===1?!colorScreen.hidden:!paletteScreen.hidden,
+  adjacent:()=>{
+   const next=colorScreen.hidden?colorScreen:paletteScreen;
+   next.dataset.swipePreview='';next.inert=true;
+   if(next===colorScreen)orbit.request();
+   return next;
   },
-  end:(step,commit)=>{
-   const current=activeScreen(),next=current===colorScreen?paletteScreen:colorScreen;
-   const from=(commit?next:current).style.transform||'translateX(0px)';
-   resetScreenMotion();
-   if(commit)selectScreen(next===colorScreen?'color':'palette',false,true);
-   if(!motionAllowed())return;
-   const target=activeScreen();screenStage.classList.add('swiping');
-   const flight=playMotion(target,'swipe',[{transform:from},{transform:'none'}],
-    {duration:motion.shift,easing:motion.settle});
-   if(!flight){screenStage.classList.remove('swiping');return;}
-   screenMotion=flight;
-   flight.onfinish=flight.oncancel=()=>{
-    if(screenMotion!==flight)return;
-    screenMotion=null;screenStage.classList.remove('swiping');
-   };
+  commit:step=>selectScreen(step===1?'palette':'color',false,true),
+  clear:()=>{
+   for(const page of [colorScreen,paletteScreen]){
+    page.removeAttribute('data-swipe-preview');page.inert=false;
+   }
   }
  });
+ screens.bind(showColor.closest<HTMLElement>('#colorBoxBody')!);
  const modelTabs=models[0]!.parentElement!;
- let modelMotion:Animation|null=null;
- const cycle=(step:number)=>selectModel(models[(models.findIndex(t=>t.value===model)+step+models.length)%models.length]!.value as typeof model,false,true);
+ const formatAt=(step:number)=>models[(models.findIndex(t=>t.value===model)+step+models.length)%models.length]!.value as typeof model;
  const modelStage=document.createElement('div');modelStage.className='color-model-swipe-stage';channels.before(modelStage);modelStage.append(channels);
- const preview=document.createElement('div');preview.className='color-model-preview';preview.hidden=true;preview.inert=true;preview.ariaHidden='true';modelStage.append(preview);
- let previewModel='';
- const modelHandlers={
-  allowed:(_step:number)=>true,
-  move:(dx:number,step:number)=>{
-   modelMotion?.cancel();modelMotion=null;cancelMotion(channels,'group');
-   const next=models[(models.findIndex(t=>t.value===model)+step+models.length)%models.length]!.value as typeof model,w=modelStage.clientWidth;
-   const offset=Math.max(-w,Math.min(w,dx));
-   if(previewModel!==next){previewModel=next;const v=values(next);preview.replaceChildren(...channelDef(next).map(([,label,max],i)=>{
-    const row=document.createElement('div');row.className='color-model-preview-row';
-    const name=document.createElement('span');name.textContent=label;
-    const value=document.createElement('span');value.textContent=String(Math.round(v[i]!*10)/10);
-    const bar=document.createElement('i');bar.style.setProperty('--channel-progress',String(clamp(v[i]!/max)*100)+'%');
-    row.append(name,value,bar);return row;
-   }));}
-   modelStage.classList.add('swiping');preview.hidden=false;channels.style.transform='translateX('+offset+'px)';preview.style.transform='translateX('+(offset+step*w)+'px)';
+ // Use the actual row layout for both sides. The replica never receives
+ // events, IDs or label associations, even while the live inputs are replaced.
+ const preview=document.createElement('div');preview.className='color-model-preview color-value-channels';
+ preview.hidden=true;preview.inert=true;preview.ariaHidden='true';modelStage.append(preview);
+ const formats=pageSlide(modelStage,{
+  current:()=>channels,allowed:()=>true,
+  adjacent:step=>{
+   renderChannels(preview,formatAt(step));preview.hidden=false;
+   return preview;
   },
-  end:(step:number,commit:boolean)=>{
-   const from=(commit?preview:channels).style.transform||'translateX(0px)';
-   preview.hidden=true;channels.style.removeProperty('transform');preview.style.removeProperty('transform');previewModel='';
-   if(commit)cycle(step);
-   modelStage.classList.remove('swiping');
-   if(!motionAllowed())return;
-   modelStage.classList.add('swiping');
-   const flight=playMotion(channels,'swipe',[{transform:from},{transform:'none'}],
-    {duration:motion.shift,easing:motion.settle});
-   if(!flight){modelStage.classList.remove('swiping');return;}
-   modelMotion=flight;
-   flight.onfinish=flight.oncancel=()=>{
-    if(modelMotion!==flight)return;
-    modelMotion=null;modelStage.classList.remove('swiping');
-   };
-  }
- };
- swipe(modelTabs,modelHandlers,true);swipe(channels,modelHandlers,true);
+  commit:step=>selectModel(formatAt(step),false,true),
+  clear:()=>{preview.hidden=true;preview.replaceChildren();}
+ });
+ formats.bind(modelTabs,true);formats.bind(channels,true);
  const channelDef=(format:typeof model=model)=>format==='RGB'?[['R','R',255],['G','G',255],['B','B',255]] as const:format==='HSL'?[['H','色相',360],['S','彩度',100],['L','明るさ',100]] as const:[['H','色相',360],['S','彩度',100],['V','明るさ',100]] as const;
  const values=(format:typeof model=model)=>{const c=state.current,hsv=rgbToHsv(c),hsl=rgbToHsl(c);return format==='RGB'?[c.r*255,c.g*255,c.b*255]:format==='HSL'?[hueMemory,hsl.s*100,hsl.l*100]:[hueMemory,(hsv.v<=1e-7?saturationMemory:hsv.s)*100,hsv.v*100];};
  function previewValue(index:number,value:number){
@@ -377,14 +300,19 @@ hexField=id<HTMLInputElement>('colorHex'),
   if(model==='HSV'&&index===1)saturationMemory=value/100;
   state.preview(model==='RGB'?rgb(v[0]!/255,v[1]!/255,v[2]!/255):model==='HSL'?hslToRgb(v[0]!,v[1]!/100,v[2]!/100):hsvToRgb(v[0]!,v[1]!/100,v[2]!/100));return true;
  }
- function renderChannels(){
-  channels.replaceChildren();channelDef().forEach(([,label,max],i)=>{
+ function renderChannels(container=channels,format=model){
+  container.replaceChildren();channelDef(format).forEach(([,label,max],i)=>{
    const row=document.createElement('div');row.className='color-value-row';
-   row.innerHTML='<label for="colorSlider'+i+'">'+label+'</label><input type="range" id="colorSlider'+i+'" min="0" max="'+max+'" step="0.1" data-unit="'+(model==='RGB'?'':i===0?'°':'%')+'" aria-label="'+label+'のスライダー"><input type="number" id="colorNumber'+i+'" min="0" max="'+max+'" step="0.1" aria-label="'+label+'の数値">';
-   channels.append(row);const slider=id<HTMLInputElement>('colorSlider'+i),number=id<HTMLInputElement>('colorNumber'+i);
+   row.innerHTML='<label for="colorSlider'+i+'">'+label+'</label><input type="range" id="colorSlider'+i+'" min="0" max="'+max+'" step="0.1" data-unit="'+(format==='RGB'?'':i===0?'°':'%')+'" aria-label="'+label+'のスライダー"><input type="number" id="colorNumber'+i+'" min="0" max="'+max+'" step="0.1" aria-label="'+label+'の数値">';
+   const slider=row.querySelector<HTMLInputElement>('input[type=range]')!,number=row.querySelector<HTMLInputElement>('input[type=number]')!;
+   if(container!==channels){
+    slider.removeAttribute('id');number.removeAttribute('id');row.querySelector('label')!.removeAttribute('for');
+   }
+   container.append(row);
    // Hue is a direction on the wheel even when the current color is gray.
    // Draw the guide once. The actual saturation and value are unchanged.
-   if(i===0&&model!=='RGB')slider.style.setProperty('--channel-ramp','linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)');
+   if(i===0&&format!=='RGB')slider.style.setProperty('--channel-ramp','linear-gradient(to right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)');
+   if(container!==channels)return;
    slider.onpointerdown=()=>state.begin();slider.oninput=()=>{state.begin();previewValue(i,Number(slider.value));};
    slider.onchange=()=>state.commit();slider.onpointercancel=()=>state.cancel();
    number.onfocus=()=>{channelEditing=true;state.begin();};
@@ -399,14 +327,19 @@ hexField=id<HTMLInputElement>('colorHex'),
    };
    number.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();channelEditing=false;number.setCustomValidity('');state.cancel();updateChannels();number.blur();}else if(e.key==='Enter'){e.preventDefault();finish();if(!channelEditing)number.blur();}};
    number.onchange=finish;number.onblur=finish;
-  });updateChannels();
+  });updateChannels(container,format);
  }
- function updateChannels(){const v=values();v.forEach((n,i)=>{const s=document.getElementById('colorSlider'+i) as HTMLInputElement|null,f=document.getElementById('colorNumber'+i) as HTMLInputElement|null;if(s){
+ function updateChannels(container=channels,format=model){
+  const v=values(format);
+  v.forEach((n,i)=>{
+   const row=container.children[i],s=row?.querySelector<HTMLInputElement>('input[type=range]'),
+    f=row?.querySelector<HTMLInputElement>('input[type=number]');
+   if(s){
     s.value=String(n);
-    if(i!==0||model==='RGB'){
+    if(i!==0||format==='RGB'){
       const colors=[0,.5,1].map(fraction=>{
-        const a=[...v];a[i]=fraction*channelDef()[i]![2];
-        return hex(model==='RGB'?rgb(a[0]!/255,a[1]!/255,a[2]!/255):model==='HSL'?hslToRgb(a[0]!,a[1]!/100,a[2]!/100):hsvToRgb(a[0]!,a[1]!/100,a[2]!/100));
+        const a=[...v];a[i]=fraction*channelDef(format)[i]![2];
+        return hex(format==='RGB'?rgb(a[0]!/255,a[1]!/255,a[2]!/255):format==='HSL'?hslToRgb(a[0]!,a[1]!/100,a[2]!/100):hsvToRgb(a[0]!,a[1]!/100,a[2]!/100));
       });
       const ramp='linear-gradient(to right,'+colors.join(',')+')';
       if(s.style.getPropertyValue('--channel-ramp')!==ramp)s.style.setProperty('--channel-ramp',ramp);
@@ -547,5 +480,5 @@ hexField=id<HTMLInputElement>('colorHex'),
  window.addEventListener('illustro:language-change',reflect);
  renderChannels();reflect();renderCollections();
  const abandonGamut=installGamutPicker(advanced.body,state);
- return {reflect,hsvPicker,destroy:()=>{window.removeEventListener('illustro:language-change',reflect);unsubscribe();abandonGamut();orbit.destroy();harmony.destroy();},showTab:(n:number)=>{selectScreen(n>=2?'palette':'color');if(n===1)selectModel('RGB');}};
+ return {reflect,hsvPicker,destroy:()=>{screens.reset();formats.reset();window.removeEventListener('illustro:language-change',reflect);unsubscribe();abandonGamut();orbit.destroy();harmony.destroy();},showTab:(n:number)=>{selectScreen(n>=2?'palette':'color');if(n===1)selectModel('RGB');}};
 }
