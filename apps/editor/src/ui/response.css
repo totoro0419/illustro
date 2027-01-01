@@ -1,0 +1,31 @@
+/* Keep input geometry stable. Only the ink, not the hit area, moves. */
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-illustro-reduced-motion]) body.studio :is(#ihApp,.workspace-tabs,.topbar,#toolShelf,#handBar) button{
+    transition:background-color 80ms ease-out,border-color 80ms ease-out;
+  }
+  :root:not([data-illustro-reduced-motion]) body.studio #app :is(.topbar,#toolShelf,.workspace-tabs,#handBar) button{
+    transition:background-color 80ms ease-out,color 80ms ease-out;
+  }
+  :root:not([data-illustro-reduced-motion]) body.studio :is(#ihApp,#app) button:active:enabled{
+    transition-duration:0ms;
+  }
+}
+body.studio #app :is(.topbar,.workspace-tabs,#handBar) button:active:enabled{
+  background-color:var(--a-tool-pressed)!important;
+}
+@media(min-width:680px) and (min-height:501px){
+  body.studio #app #toolShelf:not(.revealed) button.tool-button[aria-pressed=true]{
+    background:var(--a-tool-face)!important;
+  }
+  body.studio #app #toolShelf:not(.revealed) button.tool-button[aria-pressed=true]::after{
+    content:"";position:absolute;display:block;inset:13% auto 13% 0;
+    height:auto;width:3px;background:var(--aurora-side);pointer-events:none;
+  }
+}
+body.studio #app .layer-entry[data-layer-task] .layer-name{
+  color:var(--a-focus);
+}
+body.studio #app .layer-entry[data-layer-task] .layer-description::before{
+  content:attr(data-task);font-size:11px;font-weight:600;color:var(--a-focus);
+  white-space:nowrap;line-height:1.25;
+}

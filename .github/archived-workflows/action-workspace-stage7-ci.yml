@@ -1,0 +1,81 @@
+name: Stage 7 final acceptance
+on:
+  push:
+    branches: [fix/action-workspace-stage7]
+    paths: ['.github/workflows/action-workspace-stage7-ci.yml', 'apps/**', 'packages/**', 'scripts/action-workspace-stage7/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: stage7-final-acceptance
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare
+        run: |
+          mkdir -p evidence
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run brush:build
+          pip install playwright Pillow
+          python -m playwright install --with-deps chromium
+          python scripts/r2-round4-line-fixture.py "$RUNNER_TEMP/line-fixture"
+      - name: Regression tests
+        env:
+          R2_ROUND4_FIXTURE_DIR: ${{ runner.temp }}/line-fixture
+        run: |
+          set -o pipefail
+          npm run core:check |& tee evidence/core.log
+          npm run brush:regression |& tee evidence/brush.log
+          npm --workspace @illustro/editor exec -- tsc --noEmit |& tee evidence/typecheck.log
+          npm --workspace @illustro/editor exec -- vitest run --maxWorkers=2 |& tee evidence/editor.log
+      - name: Check exact published source and fetch live release
+        run: |
+          set -euo pipefail
+          published=133d469e0e0b04f3e63ee067b519585017217870
+          git fetch --no-tags origin "$published"
+          git diff --exit-code "$published" HEAD -- apps packages prototypes package.json package-lock.json scripts/action-workspace-stage7 scripts/r2-ui-overhaul
+          base=https://totoro0419.github.io/illustro/action-workspace-stage7/
+          curl -fsS "${base}release.json?check=$GITHUB_RUN_ID" > evidence/release.json
+          python -c 'import json; r=json.load(open("evidence/release.json")); assert r["sourceCommit"]=="133d469e0e0b04f3e63ee067b519585017217870" and r["storageNamespace"]=="illustro-action-workspace-stage7",r'
+          curl -fsS "$base" > evidence/live-index.html
+          python - <<'PY'
+          import re, urllib.request
+          from pathlib import Path
+          paths=re.findall(r'(?:src|href)="(/illustro/action-workspace-stage7/[^"]+)"',Path('evidence/live-index.html').read_text())
+          assert paths
+          for path in paths:
+              with urllib.request.urlopen('https://totoro0419.github.io'+path,timeout=30) as response:
+                  assert response.status==200 and response.read(),path
+          PY
+      - name: Real browser creation, drawing, fill, selection, transform and effect flows
+        run: |
+          set -o pipefail
+          python scripts/action-workspace-stage7/flow.py https://totoro0419.github.io/illustro/action-workspace-stage7/ |& tee evidence/flow.log
+      - name: Touch, palette, perspective, layers and phone layout
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          python scripts/action-workspace-stage7/input.py https://totoro0419.github.io/illustro/action-workspace-stage7/ |& tee evidence/input.log
+      - name: Existing editor regression through public Stage 7
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          python scripts/action-workspace-editor/smoke.py https://totoro0419.github.io/illustro/action-workspace-stage7/ 133d469e0e0b04f3e63ee067b519585017217870 |& tee evidence/smoke.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage7-final-evidence-${{ github.sha }}
+          path: |
+            evidence/
+            /tmp/*fail.png
+          if-no-files-found: warn

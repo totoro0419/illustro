@@ -1,0 +1,39 @@
+/* Only inline disclosures. Tool pages, floating menus and search replace
+   their surroundings, so their own entry and exit motion stays in charge.
+   The new-work dialog is mounted outside #ihApp. */
+@supports (interpolate-size:allow-keywords) and selector(details::details-content) and (transition-behavior:allow-discrete){
+  :is(
+    #ihGuide,#ihCanvasSetup details,.ih-settings-controls details,#ihWorkTrash,
+    #rightDock details:not([data-tool-panel],.layer-folder-actions,#brushSearchPanel,#colorPaletteTools,
+      .m10-presets>details,.raster-effects>.fx-idle>details,.raster-effects .c06-clipboard-grid>details),
+    dialog:not([id^=ih]) details
+  ){
+    /* A flow root contains the first and last margins even at height:auto.
+       Otherwise they escape the measured height on the final frame. */
+    &::details-content{display:flow-root;transition:none}
+    @media(prefers-reduced-motion:no-preference){
+      :root:not([data-illustro-reduced-motion]) &::details-content{
+        interpolate-size:allow-keywords;
+        overflow:clip;overflow-clip-margin:4px;height:0;opacity:0;
+        transition:height var(--motion-exit) var(--motion-settle),
+          opacity var(--motion-exit) var(--motion-depart),
+          content-visibility var(--motion-exit) allow-discrete;
+      }
+      :root:not([data-illustro-reduced-motion]) &[open]::details-content{
+        height:auto;opacity:1;transition-duration:var(--motion-enter);
+        transition-timing-function:var(--motion-settle);
+      }
+      /* Siblings in an exclusive group share one timeline. Otherwise the
+         rows below reverse direction as the closing panel finishes first. */
+      :root:not([data-illustro-reduced-motion]) &[name]::details-content{
+        transition-duration:var(--motion-enter);
+      }
+    }
+  }
+}
+
+/* Keep the active section's close target accessible in long lists. */
+#ihApp .ih-settings-controls details[open]>summary{
+  position:sticky;top:0;z-index:2;background:var(--ih-page)
+}
+:root[data-illustro-keyboard] #ihApp{padding-bottom:calc(var(--phone-keyboard-inset,0px) + 16px)}

@@ -1,0 +1,62 @@
+Core / editor
+ Test Files  206 passed (206)
+      Tests  931 passed (931)
+   Duration  41.01s (tests 68%, import 18%, transform 12%, worker 2%)
+brush-rt
+ℹ tests 279
+ℹ suites 0
+ℹ pass 279
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7534.817107
+4000 RGBA / restore / save
+{"size": 4000, "name": "home", "ms": 777.0, "backend": "\u672a\u53d6\u5f97"}
+{"size": 4000, "name": "create", "ms": 704.4, "backend": "WebGL2"}
+{"size": 4000, "name": "twoContoursWith700msWait", "ms": 3090.6, "backend": "WebGL2"}
+{"size": 4000, "name": "tap", "ms": 312.4, "backend": "WebGL2"}
+tap (946, 1233, 2791, 2160) [255, 0, 0]
+{"size": 4000, "name": "undo", "ms": 295.1, "backend": "WebGL2"}
+{"size": 4000, "name": "redo", "ms": 278.5, "backend": "WebGL2"}
+{"size": 4000, "name": "undo", "ms": 306.9, "backend": "WebGL2"}
+{"size": 4000, "name": "cross", "ms": 733.2, "backend": "WebGL2"}
+cross (946, 1233, 2791, 2160) [255, 0, 255]
+{"size": 4000, "name": "undo", "ms": 356.5, "backend": "WebGL2"}
+{"size": 4000, "name": "redo", "ms": 428.3, "backend": "WebGL2"}
+{"size": 4000, "name": "undo", "ms": 328.6, "backend": "WebGL2"}
+{"size": 4000, "name": "loop", "ms": 1477.0, "backend": "WebGL2"}
+{"size": 4000, "name": "save", "ms": 1975.0, "backend": "WebGL2"}
+saved, library reopened, pixel match
+portable pixel match None
+portable pixel match undo
+portable pixel match redo
+loop (946, 1233, 2791, 2160) [255, 0, 255]
+{"size": 4000, "name": "undo", "ms": 274.7, "backend": "WebGL2"}
+{"size": 4000, "name": "redo", "ms": 262.4, "backend": "WebGL2"}
+{"size": 4000, "name": "undo", "ms": 261.7, "backend": "WebGL2"}
+peak_child_rss_mib 2247.8
+Colour and line selection
+{"size": 768, "name": "home", "ms": 762.0, "backend": "\u672a\u53d6\u5f97"}
+{"size": 768, "name": "create", "ms": 719.1, "backend": "WebGL2"}
+{"size": 768, "name": "twoContoursWith700msWait", "ms": 2920.5, "backend": "WebGL2"}
+{"size": 768, "name": "undo", "ms": 161.0, "backend": "WebGL2"}
+{"size": 768, "name": "undo", "ms": 126.6, "backend": "WebGL2"}
+{"size": 768, "name": "redo", "ms": 118.9, "backend": "WebGL2"}
+explicit color, switch to automatic, two same-layer fills and exact history (175, 234, 543, 422)
+peak_child_rss_mib 935.9
+Input regression
+touch undo / redo (137, 106, 273, 132)
+palette and color code swipes HSV RGB
+selected pixels moved, exact undo
+four independent perspective corners, commit on tool change, undo
+cross isolated areas, change interpretation to single region
+merge, undo, overshoot and immediate group
+phone layout, undo/redo, nested brush controls
+GitHub Pages content against gh-pages a8b58b7898cd6ae7d561d8743c106c0dd9c58666
+verified release.json c607076aff1669584b028b3f9b69e8630976aa4c
+verified index.html 313a036a42dc6ae8bc0fdd0407f19ccc040a09ab
+verified assets/index-B0JFc_Kd.js a525da21bb35c871ce84037e1ca82059bd98b561
+verified assets/drawing.worker-C3ZA5_rB.js 0bff7a83eda3d360ee29bdf80cc2017498971ed1
+verified assets/main-B6uEMT_9.js c04529528f8c06f823d4669728149a8b2a8e3ba8
+{"sourceCommit":"a27d10125a0013fd0089cb51027455587178bf49","storageNamespace":"illustro-action-workspace-stage8-engine"}

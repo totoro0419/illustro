@@ -1,0 +1,51 @@
+/* Keep the document page separate from tools that reuse the same dock. */
+body.studio #app #documentBoxBody:not([data-active-tool-panel]){
+ & .fileShortcuts button{
+   display:flex;flex-direction:column;align-items:center;justify-content:center;
+   min-height:56px;gap:5px;font-size:12px;line-height:16px;white-space:nowrap
+ }
+ & #artworkDimensions{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;padding:13px 6px 6px;border-top:1px solid var(--a-border)}
+ & .documentCommands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;margin:0}
+ & .documentCommands button{min-height:42px;padding:4px 6px;justify-content:flex-start;text-align:left;gap:5px}
+ & .documentCommands .resizeCommand{
+   grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;
+   border-top:1px solid var(--a-border);font-size:13px;gap:2px 6px
+ }
+ & .resizeCommand span{margin-inline-end:auto}
+ & .resizeCommand small{font-size:11px;color:var(--a-subtle)}
+ & #restoreCropOutside{grid-column:1/-1;order:1;font-size:12px;color:var(--a-subtle)}
+ & .docTools{font-size:14px;margin:12px 6px 6px;line-height:24px}
+ & >details:not([open]){margin:0;padding-block:0}
+ & >details:not([open])>summary{min-height:44px;padding-block:10px;font-weight:500}
+}
+body.studio #app #rightDock .settingsIndex button{
+ display:flex;align-items:center;justify-content:space-between;gap:3px;text-align:left;
+ padding:6px;border-bottom:1px solid var(--a-border);font-size:12px;line-height:1.4
+}
+.settingsIndex button::after{content:"↓";color:var(--a-subtle)}
+.settingsIndex .opensSettings::after{content:"›";font-size:18px}
+body.studio #app #rightDock #layerSettingsTrigger{display:flex;gap:0;align-items:center;justify-content:center;font-size:11px;padding:0;white-space:nowrap}
+body.studio #app #rightDock #layerSettingsTrigger svg{width:14px}
+body.studio #app #rightDock .raster-effects>.fx-idle:has(>details[hidden]){display:none}
+body.studio #app #rightDock #colorBoxBody .color-current .save-current-color{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;aspect-ratio:auto;height:42px;border-radius:0
+}
+#colorBoxBody .save-current-color::after{content:"色登録";font-size:10px;line-height:12px}
+#colorBoxBody .save-current-color:disabled::after{content:"登録済"}
+#colorBoxBody .save-current-color svg{height:18px}
+#fileActionsOpen>span:first-of-type::after{content:"⌄";font-size:12px;margin-inline-start:5px;vertical-align:2px}
+@media(min-width:680px) and (min-height:501px){
+ body.studio #app #rightDock.open .workspace-tabs :is(.workspace-tab-scroll button,#morePages){
+   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0 0 2px
+ }
+ body.studio #app #rightDock.open .workspace-tabs :is(.workspace-tab-scroll button,#morePages)::after{
+   content:attr(data-caption);font:600 10px/12px var(--a-ui-font);white-space:nowrap
+ }
+}
+body.studio #app #handBar #handTools i{bottom:3px;right:2px;border-width:5px;border-top-color:currentColor}
+body.studio:lang(en) #app #rightDock.open .workspace-tabs #workspaceHistory::after{content:"History"}
+body.studio:lang(en) #app #rightDock.open .workspace-tabs #workspaceReference::after{content:"Refs"}
+body.studio:lang(en) #app #rightDock.open .workspace-tabs #morePages::after{content:"Panels"}
+body.studio:lang(en) #app #documentBoxBody .fileShortcuts button span{white-space:normal;line-height:1.1}
+body.studio:lang(en) #colorBoxBody .save-current-color::after{content:"Add"}
+body.studio:lang(en) #colorBoxBody .save-current-color:disabled::after{content:"Saved"}

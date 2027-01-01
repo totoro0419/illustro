@@ -1,0 +1,350 @@
+/* Keep UI marks independent of pigments, artwork and paper previews. */
+:root{
+ --a-background:#f5f5f6;
+ --a-surround:#e3e4e6;
+ --a-canvas-surround:#d6d6d6; /* Matches GPU viewport outside the document. */
+ --a-surface:#FFFFFF;
+ --a-surface-soft:#f7f7f8;
+ --a-border:#dcdde0;
+ --a-border-strong:#c5c7cb;
+ --a-text:#2a2b2d;
+ --a-subtle:#626468;
+ --a-accent:#55575b;
+ --a-accent-soft:#e6e6e8;
+ --a-focus:#414347;
+ --a-danger:#b6333e;
+ --a-rail:#efeff0;
+ --a-selected-ink:#fff;
+ --a-control-radius:5px;
+ --a-action-size:42px;
+ --a-gutter:12px;
+ --a-ui-font:system-ui,"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif;
+ --a-elevation:0 5px 22px #191c2326;
+ --aurora-blue:#5EA8FF;
+ --aurora-periwinkle:#708FFF;
+ --aurora-violet:#8B7CFF;
+ --aurora-pink:#C681DE;
+ --aurora-stops:var(--aurora-blue),var(--aurora-periwinkle) 36%,var(--aurora-violet) 76%,var(--aurora-pink);
+ --aurora-sample:linear-gradient(112deg,var(--aurora-stops));
+ --aurora-flow:var(--aurora-sample);
+ --a-toolbar:#f8f8f9;
+ --a-meter:linear-gradient(var(--a-subtle),var(--a-subtle));
+ --a-track:var(--a-border-strong);
+ --aurora-selection:#e2e3e5;
+ --a-tool-face:#dedfe1;
+ --a-tool-pressed:#c9cbce;
+ --a-muted:var(--a-subtle);
+ --a-scrim:#20212452;
+ --aurora-mark:var(--a-meter) left center/2px 68% no-repeat,var(--aurora-selection);
+ --aurora-tab:var(--aurora-flow) center bottom/62% 2px no-repeat;
+ --aurora-line:var(--a-meter) center bottom/100% 2px no-repeat;
+ --aurora-side:linear-gradient(to bottom,var(--aurora-stops));
+ --aurora-tool:var(--aurora-side) left center/3px 74% no-repeat,var(--a-tool-face);
+ --aurora-tool-ink:#202124;
+ --a-radius:8px;
+}
+/* Reuse the same narrow marks in both styles. The original spectrum
+   remains available in the picker even when the UI uses a solid color. */
+:root[data-ui-accent]:not([data-ui-accent=aurora]){
+ --a-accent:var(--mark-light);
+ --a-meter:linear-gradient(var(--a-accent),var(--a-accent));
+ --aurora-flow:var(--a-meter);
+ --aurora-side:var(--a-meter)
+}
+:root[data-ui-accent]:not([data-ui-accent=aurora],[data-illustro-contrast]){--a-track:var(--a-tool-face)}
+@media(prefers-color-scheme:dark){
+ :root[data-ui-accent]:not([data-ui-accent=aurora]){--a-accent:var(--mark-dark)}
+}
+/* Interpolate just the visible marks, never an inherited color on the whole
+   document. A transparent top layer reveals Aurora. Custom drags stay live. */
+:where(.ih-nav [aria-current=page],#toolShelf .tool-button[aria-pressed=true])::after{transition:none}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+ :root[data-ui-accent]:not([data-illustro-reduced-motion]){
+   --mark-overlay:var(--a-accent);
+   &[data-ui-accent=aurora]{--mark-overlay:transparent}
+   &[data-ui-accent=custom]:has(#uiAccent .accent-editor:is(:focus-within,:active)){--mark-duration:0s}
+   & .ih-nav [aria-current=page]::after,
+   & body.studio #app #toolShelf:not(.revealed) button.tool-button[aria-pressed=true]::after{
+     color:var(--mark-overlay);
+     background-image:linear-gradient(currentColor,currentColor),var(--mark-spectrum,var(--aurora-sample));
+     transition:color var(--mark-duration,var(--motion-shift)) var(--motion-settle)
+   }
+   & #toolShelf{--mark-spectrum:linear-gradient(to bottom,var(--aurora-stops))}
+ }
+}
+body{color:var(--a-text);background:var(--a-surround)}
+.topbar{background:var(--a-surface);border-color:var(--a-border);box-shadow:0 2px 8px #2021240D}
+.brand-mark{flex-basis:32px;width:32px;height:32px;border:1px solid var(--a-border);background:#fff;border-radius:10px;box-shadow:0 2px 7px #2021241E}
+.brand-artwork{display:block;width:100%;height:100%;object-fit:contain;object-position:center;border-radius:inherit}
+.topbar .brand strong{font-weight:750;letter-spacing:-.55px}
+.brand-sub{color:var(--a-subtle)}
+.topbar #save{background:var(--aurora-selection);border-color:var(--a-border-strong)}
+html[data-ui-input="hover"] .topbar #save:hover:not(:disabled){background:var(--a-border);border-color:var(--a-subtle)}
+.topbar #save:disabled{background:var(--a-surface-soft)}
+.topbar #saveState{color:var(--a-subtle)}
+.rail{background:var(--a-surface-soft);border-color:var(--a-border)}
+.rail .tool-button,.rail #allFeatures{color:var(--a-text)}
+html[data-ui-input="hover"] .rail .tool-button:hover:not(:disabled),html[data-ui-input="hover"] .rail #allFeatures:hover{background:var(--a-accent-soft);border-color:var(--a-border)}
+.rail .tool-button[aria-pressed=true]{
+ background:var(--aurora-tool);
+ border-color:transparent;
+ box-shadow:none;
+ color:var(--a-focus);
+}
+.rail .tool-button[aria-pressed=true] .tool-caption{color:var(--a-focus);font-weight:720}
+.rail .tool-caption{color:var(--a-subtle)}
+.rail .all{border-top:1px solid var(--a-border)!important;color:var(--a-focus)}
+.rail .tool-button:disabled{opacity:.78}
+/* Stationary surroundings must not change when a frame is missing or moving. */
+main#canvasArea{background:var(--a-canvas-surround)}
+.canvas-top{background:var(--a-surface);border-color:var(--a-border)}
+#status{color:var(--a-subtle)}
+.document-actions button{border-color:var(--a-border);color:var(--a-text);background:var(--a-surface)}
+html[data-ui-input="hover"] .document-actions button:hover:not(:disabled){background:var(--a-accent-soft)}
+#new{background:var(--aurora-selection);border-color:var(--a-border-strong);color:var(--a-focus)}
+html[data-ui-input="hover"] #new:hover{background:var(--a-border)}
+.surface{border-color:var(--a-border-strong);box-shadow:0 10px 27px #2021242B,0 2px 7px #20212413}
+.right-dock{background:var(--a-surface-soft);border-color:var(--a-border)}
+.box-stack{scrollbar-color:var(--a-border) transparent}
+.workspace-box{background:var(--a-surface);border:1px solid var(--a-border);box-shadow:0 2px 7px #2021240A;border-radius:var(--a-radius)}
+.box-heading{color:var(--a-text)}
+.box-toggle{color:var(--a-subtle)}
+html[data-ui-input="hover"] .box-toggle:hover:not(:disabled){background:var(--a-accent-soft);color:var(--a-focus)}
+.box-title{color:var(--a-text)}
+.box-toggle:focus-visible{outline:2px solid var(--a-focus);outline-offset:-3px}
+.workspace-box:focus-visible{outline:2px solid var(--a-border-strong);outline-offset:2px}
+.box-glyph{display:grid;place-items:center;color:var(--a-subtle);flex:none}
+.box-glyph .ui-icon{width:17px;height:17px}
+.workspace-box:has(.box-toggle[aria-expanded=true]) .box-glyph{color:var(--a-subtle)}
+.box-summary{color:var(--a-subtle)}
+.box-more{color:var(--a-subtle)}
+.box-body{border-top-color:var(--a-accent-soft)}
+.box-more-menu{background:var(--a-surface-soft);border-color:var(--a-border)}
+.scalar-row input[type=number],.box-body #brush{border-color:var(--a-border);color:var(--a-text);background:#fff}
+input[type=range]{accent-color:var(--a-focus)}
+input[type=checkbox]{accent-color:var(--a-focus)}
+.unavailable{border-color:var(--a-border);color:var(--a-subtle);background:var(--a-surface-soft)}
+.layer-row{border-color:var(--a-border);color:var(--a-text)}
+.layer-row[aria-pressed=true]{background:var(--aurora-selection);border-color:var(--a-border-strong);border-left-color:var(--a-subtle)}
+.layer-state{color:var(--a-focus)}
+.commands{border-color:var(--a-border);background:var(--a-surface)}
+.commands button{color:var(--a-text)}
+html[data-ui-input="hover"] .commands button:hover:not(:disabled){background:var(--a-accent-soft)}
+.commands button.selected,.commands button[aria-expanded=true]{color:var(--a-focus);background:var(--aurora-selection)}
+#splitter:before{background:var(--a-border-strong)}
+.resize-grip{color:var(--a-subtle);background:var(--a-surface-soft);border-color:var(--a-border-strong)}
+html[data-ui-input="hover"] #splitter:hover,#splitter.dragging{background:#2021242B}
+.layer-page{background:var(--a-surface-soft)}
+.layer-page-head{border-color:var(--a-border)}
+.layer-page-head small{color:var(--a-subtle)}
+.layer-page-list .layer-row[aria-pressed=true]{box-shadow:0 1px 4px #20212420}
+.layer-page-actions{border-color:var(--a-border)}
+.layer-page-actions button{background:var(--aurora-selection);border-color:var(--a-border-strong);color:var(--a-focus)}
+.features-panel{background:var(--a-surface);border-color:var(--a-border);box-shadow:0 13px 34px #20212431}
+.feature-category{display:flex;justify-content:flex-start;gap:10px;border-color:var(--a-accent-soft)}
+.feature-category .ui-icon{flex:none;width:18px;height:18px;color:var(--a-subtle)}
+.feature-category .feature-label{flex:1;text-align:left}
+.feature-chevron .ui-icon{width:13px;height:13px;transform:rotate(-90deg)}
+.feature-category[data-group-start=true]{border-top-color:var(--a-border)}
+html[data-ui-input="hover"] .feature-category:hover{background:var(--aurora-selection)}
+/* The icon does not change dimensions between active, disabled and hover states. */
+.ui-icon{display:inline-block;flex:none;vertical-align:middle;width:22px;height:22px;pointer-events:none}
+.tool-glyph{display:grid;place-items:center;min-width:26px;min-height:26px}
+.tool-glyph .ui-icon{width:23px;height:23px}
+.rail #allFeatures>.ui-icon{width:22px;height:22px;margin-bottom:3px;color:var(--a-subtle)}
+.chevron .ui-icon{width:15px;height:15px}
+.box-more .ui-icon{width:17px;height:17px}
+.topbar button{display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.topbar button .ui-icon{width:18px;height:18px}
+.commands button .ui-icon{width:22px;height:22px}
+.document-actions button,.box-actions button,.layer-page-actions button,#addLayer,#featuresBack{
+ display:inline-flex;align-items:center;justify-content:center;gap:5px
+}
+.document-actions .ui-icon,.box-actions .ui-icon,#addLayer .ui-icon,.layer-page-actions .ui-icon,#featuresBack .ui-icon{width:16px;height:16px}
+#featuresClose,#closeLayerPage{display:grid;place-items:center}
+#featuresClose .ui-icon,#closeLayerPage .ui-icon{width:18px;height:18px}
+.bottom button{display:flex;align-items:center;justify-content:center;gap:3px}
+.bottom .ui-icon{width:17px;height:17px}
+/* QA placement + skin: the closed sheet has no invisible hit area. */
+.qa-review{
+ position:fixed;left:auto;top:auto;right:calc(var(--workspace) + 12px);bottom:14px;
+ width:min(356px,calc(100vw - var(--rail) - var(--workspace) - 26px));
+ max-width:calc(100vw - var(--rail) - 22px);max-height:min(62dvh,520px);
+ background:var(--a-surface);border:1px solid var(--a-border-strong);
+ box-shadow:0 11px 32px #20212438;
+ padding:0;border-radius:15px;overflow:auto;
+}
+body.right-collapsed .qa-review{right:18px}
+@media(min-width:761px){body.right-overlay .qa-review{right:calc(var(--workspace) + 12px)}}
+@media(max-width:760px){
+ .qa-review{
+  left:auto;top:auto;right:9px;
+  bottom:calc(var(--bottom) + env(safe-area-inset-bottom) + 10px);
+  width:min(318px,calc(100vw - var(--rail) - 18px));
+  max-height:min(61dvh,480px);
+ }
+}
+@media(max-height:640px){
+ .qa-review{max-height:min(61dvh,calc(100dvh - var(--top) - var(--bottom) - 110px))}
+}
+.qa-review>summary{
+ display:flex;align-items:center;gap:9px;
+ background:var(--aurora-selection);
+ color:var(--a-focus);
+ font-weight:740;
+ font-size:13px;
+ padding:12px 13px;
+ cursor:pointer;
+ list-style:none;
+ position:sticky;top:0;z-index:1;
+ border-bottom:1px solid var(--a-border);
+}
+.qa-review>summary::-webkit-details-marker{display:none}
+.qa-review>summary .ui-icon{width:19px;height:19px}
+.qa-summary-hint{margin-left:auto;font-size:10px;font-weight:530;color:var(--a-subtle)}
+.qa-review:not([open]){max-height:45px;width:max-content;max-width:calc(100vw - var(--rail) - 20px)}
+.qa-review .qa-panel{margin:0;border:0;background:transparent;padding:12px 14px 16px}
+.qa-review .qa-panel>summary{font-size:12px;padding:4px 0;color:var(--a-focus)}
+.qa-review .qa-panel ol{padding-left:20px;font-size:12px;line-height:1.55}
+.qa-review .qa-panel li{margin:0 0 6px}
+.qa-review .qa-panel select{min-height:36px;border:1px solid var(--a-border-strong);border-radius:8px}
+.qa-review .qa-panel #qaCopy{background:var(--aurora-selection);border-color:var(--a-border-strong)}
+.qa-review .qa-auto{background:var(--a-surface-soft)}
+@media(max-width:760px){
+  .qa-review{border-radius:11px}
+  .qa-review>summary{padding:9px 10px;font-size:12px}
+  .qa-summary-hint{font-size:9px}
+  .tool-glyph .ui-icon{width:19px;height:19px}
+  .topbar button{gap:2px}
+  .topbar .ui-icon{width:19px;height:19px}
+}
+@media(prefers-reduced-motion:reduce){
+ .ui-icon,.brand-artwork{transition:none}
+}
+
+/* Align the remaining M06 export dialog and Compact toolbar with Aurora. */
+.export-dialog{background:var(--a-surface);border:1px solid var(--a-border);color:var(--a-text);box-shadow:0 17px 55px #20212448}
+.export-dialog #exportTransparencyInfo{background:var(--a-accent-soft);color:var(--a-text)}
+.export-dialog #exportRun{background:var(--aurora-selection);border-color:var(--a-border-strong);color:var(--a-focus)}
+html[data-ui-input="hover"] .export-dialog #exportRun:hover:not(:disabled){background:var(--a-border)}
+.bottom{background:var(--a-surface-soft);border-top:1px solid var(--a-border)}
+.bottom button{color:var(--a-text)}
+.resize-grip{
+ background-color:var(--a-surface-soft);
+ background-image:radial-gradient(circle,var(--a-subtle) 1.2px,transparent 1.5px);
+ background-size:6px 8px;
+ background-repeat:repeat-y;
+ background-position:center center;
+}
+
+/* QA has its own permanent topbar entry: hiding the floating card never
+   removes access to the checklist, and never steals drawing/Export clicks. */
+.topbar #qaEntry{color:var(--a-focus);background:var(--aurora-selection);border:1px solid var(--a-border-strong);border-radius:10px;font-weight:730}
+html[data-ui-input="hover"] .topbar #qaEntry:hover{background:var(--a-border);border-color:var(--a-border-strong)}
+.topbar #qaEntry[aria-expanded=true]{box-shadow:inset 0 -2px var(--a-subtle)}
+.qa-review:not([open]),.qa-review:has(#qaPanel:not([open])){display:none!important}
+@media(max-width:760px){
+ .topbar #qaEntry span{display:inline;font-size:10px}
+ .topbar #qaEntry{padding:3px 5px;min-height:30px}
+ .topbar #qaEntry .ui-icon{width:16px;height:16px}
+}
+
+/* M07 visual repair: a single source of truth for ALL pointer states,
+   not only default backgrounds. No legacy yellow hover / pressed overlay. */
+html[data-ui-input="hover"] button:hover:not(:disabled){background-color:var(--a-accent-soft);border-color:var(--a-border-strong)}
+button:active:not(:disabled){
+ background:var(--a-surround);border-color:var(--a-border-strong);color:var(--a-text);
+ box-shadow:inset 0 1px 2px #2021241C;
+}
+button:disabled{color:var(--a-subtle);background-color:var(--a-surface-soft)}
+.rail .tool-button:active:not(:disabled),
+.rail #allFeatures:active:not(:disabled),
+.feature-category:active:not(:disabled),
+.commands button:active:not(:disabled),
+.box-toggle:active:not(:disabled),
+.box-more:active:not(:disabled),
+.bottom button:active:not(:disabled){background:var(--aurora-selection);color:var(--a-focus);border-color:var(--a-border-strong)}
+.rail .tool-button[aria-pressed=true]:active:not(:disabled){background:var(--aurora-selection)}
+.topbar #qaEntry:active:not(:disabled),#new:active:not(:disabled),
+.export-dialog #exportRun:active:not(:disabled){background:var(--aurora-selection);border-color:var(--a-border-strong)}
+.feature-category:focus-visible,.features-header button:focus-visible{outline-offset:-2px}
+.features-panel{
+ padding:11px 12px;border-radius:13px;
+ background:var(--a-surface);
+ box-shadow:0 14px 34px #20212440,0 2px 6px #20212412;
+}
+.features-header{
+ position:sticky;top:-11px;z-index:1;
+ background:var(--a-surface);border-bottom:1px solid var(--a-accent-soft);
+ margin:-1px -2px 7px;padding:4px 5px 10px;
+}
+.feature-category{min-height:41px;border-radius:8px}
+.feature-categories{gap:3px}
+.feature-actions{min-height:0}
+.feature-actions h3{margin:8px 0;font-weight:700}
+.feature-actions button{border-color:var(--a-accent-soft);background:var(--a-surface)}
+html[data-ui-input="hover"] .feature-actions button:hover:not(:disabled){background:var(--aurora-selection)}
+
+
+/* M08: full drawing viewport. The paper bounds are drawn in GPU view space;
+   a fixed CSS paper rectangle would stay white when the document moves. */
+body.canvas-viewport main#canvasArea{overflow:hidden}
+body.canvas-viewport main#canvasArea>.canvas-top,
+body.canvas-viewport main#canvasArea>.canvas-view-strip{flex:0 0 auto}
+body.canvas-viewport main#canvasArea>.surface{
+ display:block;flex:1 1 0;align-self:stretch;min-width:0;min-height:0;
+ width:100%;max-width:none;height:auto;margin:0;padding:0;
+ background:var(--a-canvas-surround);border:0;border-radius:0;box-shadow:none;overflow:hidden;
+}
+/* Drawing frames, the retained artwork and exposed scene use the same
+   stationary fallback; only the artwork itself moves. */
+body.canvas-viewport main#canvasArea>.surface>.illustro-viewport-scene{
+ background:var(--a-canvas-surround);
+}
+body.canvas-viewport main#canvasArea>.surface>.illustro-viewport-scene>#canvas{
+ display:block;width:100%;height:100%;max-width:none;aspect-ratio:auto;
+ background:var(--a-canvas-surround);touch-action:none;
+}
+/* Header flex buttons must still honor the saved/error visibility state. */
+#retryWorkSave[hidden]{display:none!important}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --a-background:#262728;
+    --a-surround:#242526;
+    --a-canvas-surround:#383838;
+    --a-surface:#303133;
+    --a-surface-soft:#393a3c;
+    --a-border:#4b4c4f;
+    --a-border-strong:#696b6e;
+    --a-text:#f2f3f5;
+    --a-subtle:#bdc0c7;
+    --a-accent:#d4d5d7;
+    --a-accent-soft:#46474a;
+    --a-focus:#e1e2e4;
+    --a-rail:#2b2c2e;
+    --a-danger:#ff9fa9;
+    --a-selected-ink:#252628;
+    --a-toolbar:#303133;
+    --aurora-selection:#48494c;
+    --a-tool-face:#515256;
+    --a-tool-pressed:#65666a;
+    --aurora-tool-ink:#fafafa;
+    --a-scrim:#16161888;
+  }
+  .topbar,.rail { background:var(--a-surface); }
+  .rail .tool-button,.rail #allFeatures { color:var(--a-text); }
+  button:disabled,.topbar #save:disabled { background-color:var(--a-surface-soft); }
+  :is(#app,#ihNewDialog) :is(input:not([type=color],[type=range]),textarea,select,.workspace-choice) {
+    color:var(--a-text);background-color:var(--a-surface);border-color:var(--a-border-strong);
+  }
+  #ihNewDialog,.ih-start-choices button,#ihNewDialog .ih-quiet-button {
+    color:var(--a-text);background:var(--a-surface);border-color:var(--a-border);
+  }
+  #ihNewDialog :is(.ih-dialog-hint,.ih-dimensions label,.ih-name-field) { color:var(--a-subtle); }
+  #ihNewDialog .ih-size-presets button { color:var(--a-text);background:var(--a-surface-soft);border-color:var(--a-border); }
+  #ihNewDialog .ih-size-presets button[aria-pressed=true] { background:var(--aurora-selection);border-color:var(--a-accent); }
+  #ihNewDialog .ih-dialog-close { color:var(--a-text);background:var(--a-surface-soft);border-color:var(--a-border); }
+  #ihBlankForm > .ih-dialog-actions { border-color:var(--a-border); }
+}

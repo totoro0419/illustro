@@ -1,5 +1,7 @@
 # 技術構成と調査入口
 
+> 2026-12-17 時点の記録です。現在の開発本体は [main](../../README.md) です。検査と公開は [開発地図](../action-workspace/adaptive/development.md) を参照してください。
+
 対象: Unified Engine の調査時HEAD 8ceb99c8ec9281df5fa7f35cb9bc88f2d1dbaa8a。main は初期Coreのみ。ブランチ差分は STATUS を参照。ここはコードの探索用地図で、全関数の実装監査ではない。
 
 ## コード

@@ -1,0 +1,30 @@
+body.studio #app #rightDock :is(#inlineLayerFilters,#layerActionsMenu) label[hidden]{display:none!important}
+body.studio #app #rightDock .layer-tag-choices{
+ display:flex;gap:0;align-items:center;grid-column:1/-1;min-width:0;justify-content:space-between
+}
+body.studio #app #rightDock :is(#inlineLayerFilters,#layerActionsMenu) .layer-tag-choices button{
+ display:grid;place-items:center;flex:1 1 30px;width:auto;min-width:0;height:40px;border:0;
+ background:none;box-shadow:none;border-radius:0;padding:0;font-size:12px;color:var(--a-text)
+}
+body.studio #app #rightDock :is(#inlineLayerFilters,#layerActionsMenu) .layer-tag-choices button:not(:has(i)){flex:0 0 auto;padding-inline:4px}
+body.studio #app #rightDock .layer-tag-choices i{display:grid;place-items:center;width:21px;height:21px;border-radius:50%}
+body.studio #app #rightDock .layer-tag-choices button[aria-pressed=true] i::before{
+ content:'';display:block;width:5px;height:10px;border:solid white;border-width:0 2px 2px 0;
+ transform:translateY(-1px) rotate(45deg)
+}
+body.studio #app #rightDock :is(#inlineLayerFilters,#layerActionsMenu) .layer-tag-choices button[aria-pressed=true]{box-shadow:inset 0 -2px var(--a-focus);color:var(--a-focus)}
+#app #rightDock #inlineLayerFilters label:last-of-type{grid-column:1/-1}
+body.studio #app #rightDock .layer-lock-options summary{padding-block:8px;cursor:pointer}
+body.studio #app #rightDock #layerPage .layer-blend-fields .blendCaption{display:none}
+body.studio #app #rightDock #layerPage #layerBlendMode{min-width:0;flex:1;white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.2}
+body.studio #app #rightDock #layerPage :is(#layerQuickAlpha,#layerQuickLock)[aria-pressed=true]{color:var(--a-focus);box-shadow:inset 0 -2px var(--a-focus);background:var(--aurora-mark)}
+body.studio #app #rightDock #layerPageList .layer-edit-shortcuts:has(.linked-image-edit){grid-column:3/-1;grid-row:auto}
+body.studio #app #rightDock #layerPageList .linked-image-edit{display:flex;gap:4px;align-items:center}
+body.studio #app #rightDock #layerActionsMenu .layer-start-actions{display:flex;gap:6px;flex-wrap:wrap}
+body.studio #app #rightDock #layerActionsMenu.layer-detail-active .layer-start-actions{display:none}
+body.studio #app #rightDock #layerActionsMenu .layer-start-actions button{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;background:none;box-shadow:none;border:0;border-bottom:1px solid var(--a-border)}
+body.studio #app #rightDock #layerBatchActions [hidden]{display:none!important}
+body.studio #app #rightDock #layerBatchActions button{font-size:12px;padding-inline:9px;white-space:nowrap}
+body.studio #app #rightDock #layerBatchActions #batchTransform{max-width:124px;text-overflow:ellipsis;overflow:hidden}
+body.studio #app #rightDock #layerBatchActions button:last-child{flex:none;min-width:42px}
+body.studio #app #rightDock #layerBatchActions button:last-child:focus-visible{outline-offset:-3px}

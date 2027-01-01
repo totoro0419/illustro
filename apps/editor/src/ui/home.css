@@ -1,0 +1,234 @@
+@import './homeStart.css';
+@import './homeGallery.css';
+@import './homeCreate.css';
+
+/* Use the same light, dark and high-contrast surfaces as the canvas controls. */
+.ih-root,.ih-new-dialog{
+ --ih-muted:var(--a-muted,var(--a-subtle));
+ --ih-radius:var(--a-control-radius,6px);
+ --ih-input:var(--a-border-strong);
+ --ih-primary:var(--a-focus);
+ --ih-page:var(--a-background);
+ --ih-fill:var(--a-selected-ink,#fff);
+ --ih-gap:clamp(16px,4vw,56px);
+ color:var(--a-text);font-family:var(--a-ui-font,system-ui);font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums
+}
+.ih-root{
+ position:fixed;inset:0;z-index:100;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+ background:var(--ih-page);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);
+ padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)
+}
+.ih-root[hidden],:is(.ih-root,.ih-new-dialog) [hidden]{display:none!important}
+:is(.ih-root,.ih-new-dialog) :is(button,summary){cursor:pointer;touch-action:manipulation}
+:is(.ih-root,.ih-new-dialog) button:disabled{cursor:not-allowed;opacity:.56}
+:is(.ih-root,.ih-new-dialog) :is(button,summary,select,input,textarea):focus-visible{outline:2px solid var(--a-focus);outline-offset:2px}
+.ih-root h1:focus{outline:none}
+.ih-root h1{font-size:clamp(23px,2.3vw,30px);line-height:1.4;letter-spacing:-.025em;font-weight:650;margin:0}
+.ih-root p{line-height:1.7}
+.ih-header{background:var(--a-surface);border-bottom:1px solid var(--a-border)}
+.ih-header-inner,.ih-main{width:min(100% - 2 * var(--ih-gap),1160px);margin-inline:auto}
+.ih-header-inner{min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ih-brand,.ih-nav,.ih-nav button{display:flex;align-items:center;justify-content:center;gap:8px}
+#ihBrand,.ih-nav button{border:0;background:transparent;min-height:44px;padding:0}
+.ih-logo,.ih-logo img{display:block;width:36px;height:36px;object-fit:contain;border-radius:9px}
+.ih-brand-name{font-size:22px;letter-spacing:-.055em;font-weight:750}
+.ih-brand-dot{color:var(--a-focus)}
+.ih-nav button{color:var(--ih-muted);position:relative;font-size:14px;padding-inline:14px;border-radius:var(--ih-radius)}
+.ih-nav .ih-nav-icon{padding:0;width:44px}
+.ih-nav .ih-nav-icon svg{width:21px;height:21px}
+.ih-nav [aria-current=page]{color:var(--a-focus);font-weight:650}
+.ih-nav [aria-current=page]::after{content:"";position:absolute;bottom:0;inset-inline:var(--ih-inset);height:2px;background:var(--aurora-flow)}
+.ih-inner-screen{padding-block:clamp(20px,4vh,40px) 84px}
+.ih-page-top{margin-bottom:20px}
+.ih-page-top p,.ih-detail-copy :is(p,li){margin:8px 0;color:var(--ih-muted);line-height:1.75}
+.ih-root .ih-solid-button,.ih-new-dialog .ih-solid-button,.ih-quiet-button{
+ display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;
+ gap:8px;font-weight:600;border:1px solid var(--ih-input);border-radius:var(--ih-radius);
+ color:var(--a-text);background:var(--a-surface)
+}
+:where(.ih-root,.ih-new-dialog) .ih-solid-button svg,.ih-quiet-button svg{width:20px;height:20px}
+:is(#ihApp,#ihNewDialog) .ih-solid-button{background:var(--ih-primary);color:var(--ih-fill);border-color:transparent}
+:is(#ihApp,#ihNewDialog) .ih-solid-button:active{filter:brightness(.91)}
+@media(hover:hover){
+ :is(#ihApp,#ihNewDialog) .ih-solid-button:hover{filter:brightness(.94)}
+ #ihApp :is(.ih-nav button,#ihTips button,.ih-tip-controls button,#ihMyWorks,.ih-quick-sizes button):hover{background:var(--a-accent-soft)}
+}
+.ih-notice{margin:12px 0;padding:5px 10px;border-inline-start:3px solid var(--a-danger);
+ overflow-wrap:anywhere;color:var(--a-text);font-size:13px;line-height:1.6}
+.ih-save-status:empty{display:none}
+.ih-save-status{font-size:13px;color:var(--ih-muted);margin:12px 0}
+
+.ih-recovery-list{max-width:780px}
+.ih-recovery-item{display:block;padding:16px;margin:12px 0;background:var(--a-surface);border:1px solid var(--a-border);border-radius:var(--ih-radius);text-align:start;overflow-wrap:anywhere}
+.ih-recovery-item h2,.ih-detail-copy h3{font-size:16px;margin:0}
+.ih-recovery-item p{font-size:13px}
+.ih-recovery-item div{display:flex;flex-wrap:wrap;gap:8px}
+.ih-recovery-preview{width:min(160px,100%);height:auto}
+.ih-overline{color:var(--a-focus);font-size:13px;font-weight:600}
+.ih-detail-layout{display:grid;grid-template-columns:minmax(172px,25%) 1fr;gap:28px}
+.ih-detail-copy{max-width:620px}
+.ih-detail-copy ol{padding-inline-start:20px;margin-block:12px 28px}
+.ih-detail-copy h3{margin-top:20px}
+#ihTips{display:flex;flex-direction:column;gap:4px}
+#ihTips button{border:0;min-height:44px;background:transparent;text-align:start;padding:8px 12px}
+#ihTips [aria-current=page]{background:var(--a-accent-soft);color:var(--a-focus);font-weight:650;box-shadow:inset 3px 0 var(--a-accent)}
+
+/* Reuse the actual editor controls when the app is at Home. */
+#ihApp :is([data-ih-screen=settings],[data-ih-screen=recovery]){max-width:780px;margin-inline:auto}
+.ih-settings-controls{display:grid;grid-template-columns:minmax(0,1fr)}
+#ihDisplaySlot:empty{display:none}
+.ih-settings-controls :is(details,#ihColorSettings){border:0;border-bottom:1px solid var(--ih-input);background:transparent;border-radius:0;padding:0;margin:0}
+.ih-settings-controls summary{display:flex;align-items:center;justify-content:space-between;min-height:56px;padding:12px 0;font-size:15px;font-weight:550}
+@media(forced-colors:active){
+ .ih-settings-controls summary::after{content:"＋"}
+ .ih-settings-controls [open]>summary::after{content:"−"}
+}
+.ih-settings-controls [open]>summary{color:var(--a-focus)}
+/* Keep the same intrinsic content height in both directions. */
+.ih-settings-controls details>:not(summary):last-child{margin-bottom:16px}
+@media(forced-colors:none){
+ .ih-settings-controls details>summary::after{
+   content:"";flex:none;width:1em;height:1em;color:var(--a-focus);
+   background:linear-gradient(currentColor,currentColor) center/12px 1.5px no-repeat,
+     linear-gradient(currentColor,currentColor) center/1.5px 12px no-repeat
+ }
+ .ih-settings-controls details[open]>summary::after{background-size:12px 1.5px,1.5px 0}
+}
+.ih-settings-controls :is(button,select,.workspace-choice){min-height:44px;border-radius:var(--ih-radius)}
+.ih-settings-controls input[type=checkbox]{width:20px;height:20px;accent-color:var(--a-focus);flex:none}
+.ih-settings-controls label:has(input[type=checkbox]){display:flex;gap:6px;align-items:center;cursor:pointer;min-height:40px;margin:0}
+.ih-settings-controls :is(.workspace-choice,select){background:var(--a-surface);color:var(--a-text);border:1px solid var(--ih-input);padding:8px 12px;max-width:100%;justify-content:space-between}
+.ih-settings-controls :is(.workspace-choice>span,.c04-shortcut-row span){min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ih-settings-controls .ih-setting-section{display:grid;gap:10px;min-width:0;margin:0;padding:0;border:0;box-shadow:none;background:transparent}
+.ih-settings-controls .ih-setting-section h3{font-size:15px;margin:0}
+.ih-settings-controls .ih-setting-section p,.ih-settings-controls output{display:block;font-size:13px;line-height:1.6;color:var(--ih-muted);margin:0}
+.ih-settings-controls .studio-corner-preview{justify-content:flex-start;gap:8px;padding:0}
+.ih-settings-controls .studio-corner-fields{display:grid;gap:6px;margin:0}
+.ih-settings-controls .studio-corner-fields label{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:12px;font-size:13px;margin:0}
+.ih-settings-controls .studio-corner-fields .workspace-choice{width:100%;min-width:0}
+.ih-settings-controls .c04-workspace-actions,.ih-settings-controls .c04-shortcut-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;margin:4px 0}
+.ih-settings-controls .c04-shortcut-row{justify-content:space-between;font-size:13px}
+.ih-settings-controls #studioCornerReset{justify-self:start}
+.ih-settings-controls #ihSettingsEditor{margin-top:24px;justify-self:start;color:var(--a-focus)}
+#ihDisplaySlot .c06-clipboard-grid{gap:8px 20px}
+#ihDisplaySlot .c06-clipboard-grid label{min-width:0;font-size:14px}
+#ihDisplaySlot small:not(.ih-setting-current){display:block;margin:8px 0;color:var(--ih-muted);font-size:13px}
+#ihColorSettings button:not(.workspace-choice){margin:4px 8px 4px 0;font-size:14px}
+#ihApp .ih-debug-reset{color:#b3314c}
+@media(max-width:700px){
+ .ih-nav{gap:0}
+ .ih-nav button{font-size:13px;padding-inline:9px}
+ .ih-header-inner{min-height:56px}
+ .ih-brand-name{font-size:19px}
+ .ih-logo,.ih-logo img{width:32px;height:32px}
+ .ih-detail-layout{grid-template-columns:minmax(0,1fr);gap:16px}
+ #ihTips{flex-flow:row wrap}
+ #ihDisplaySlot .c06-clipboard-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:425px){.ih-brand-name{display:none}.ih-nav button{padding-inline:7px}}
+@media(max-width:340px){.ih-root{--ih-gap:10px}.ih-nav button{padding-inline:5px}}
+@media(max-height:480px){.ih-header-inner{min-height:48px}.ih-inner-screen{padding-block:12px 72px}.ih-page-top{margin-bottom:12px}}
+
+/* Production replaces QA document shortcuts with Home and the canonical Document routes. */
+body[data-app-mode="production"] .canvas-top .document-actions{display:none!important}
+body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] .scalar-row{display:none!important}
+body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [data-action="new"],
+body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [data-action="open"],
+body[data-app-mode="production"] .workspace-box[data-box-id="right.document"] [data-action="recover"]{display:none!important}
+
+/* The command stays in place and labelled while a real operation runs. */
+@keyframes ih-spin{to{transform:rotate(360deg)}}
+:is(#ihNewCreate,.ih-work-preview,#save)[aria-busy=true],#ihWorksLoading:not([hidden]){cursor:progress}
+:is(#ihNewCreate,.ih-work-preview,#save)[aria-busy=true]::before,#ihWorksLoading:not([hidden])::before{
+ content:'';display:inline-block;inline-size:.85em;block-size:.85em;flex:none;
+ border:2px solid currentColor;border-inline-end-color:transparent;
+ border-radius:50%;margin-inline-end:4px;vertical-align:middle;animation:ih-spin .9s linear infinite
+}
+@media(prefers-reduced-motion:reduce){
+ :is(#ihNewCreate,.ih-work-preview,#save)[aria-busy=true]::before,#ihWorksLoading:not([hidden])::before{animation:none}
+}
+.ih-work-grid.ih-many .ih-work-card{content-visibility:auto;contain-intrinsic-block-size:auto 355px}
+@media(max-width:720px){.ih-work-grid.ih-many .ih-work-card{contain-intrinsic-block-size:auto 270px}}
+
+/* Keep editor layout measurable without painting it underneath Home. */
+#app[aria-hidden="true"][inert]:not([data-preparing=restore]){visibility:hidden}
+
+#ihFeatureVisual[data-art=animation]>svg{display:none}
+.ih-detail-copy,.tip-stage{min-width:0}
+.tip-stage{display:block;width:100%;position:relative;background:#f7f7f5;color:#25273d}
+.tip-stage canvas{display:block;width:100%;height:auto;max-height:56dvh;object-fit:contain;aspect-ratio:8/5}
+.tip-stage[aria-busy=true] canvas,.tip-stage canvas[hidden]{visibility:hidden}
+.tip-stage[aria-busy=true] .tip-controls{pointer-events:none;opacity:.45}
+#ihFeatureVisual .tip-stage,#ihFeatureVisual canvas{height:100%;max-height:100%;background:transparent;pointer-events:none}
+.tip-controls{display:flex;align-items:center;gap:2px;border-top:1px solid var(--a-border);padding-inline:4px;color:var(--a-text);background:var(--a-surface)}
+#ihApp .tip-controls button{display:grid;place-items:center;padding:0;width:44px;min-height:44px;background:transparent;border:0;color:inherit}
+#ihApp .tip-controls input{flex:1;min-width:50px;width:auto;height:42px;accent-color:var(--a-accent);margin:0 10px;touch-action:pan-y}
+#ihApp .tip-controls svg{width:20px;height:20px}
+#ihApp .tip-controls button:hover{background:var(--a-accent-soft)}
+.tip-stage:fullscreen{display:flex;flex-direction:column;justify-content:center}
+.tip-stage:fullscreen canvas{flex:1;min-height:0;max-height:none}
+.tip-retry{position:absolute;inset:40% auto auto 50%;transform:translateX(-50%)}
+@media(max-width:700px){
+ #ihTips{position:relative;flex-flow:row nowrap;overflow-x:auto;min-width:0}
+ #ihTips button{flex:none;white-space:nowrap}
+ #ihTips [aria-current=page]{box-shadow:inset 0 -2px var(--a-accent)}
+}
+.ih-tip-entry{display:block;color:var(--a-text);text-wrap:balance}
+#ihFeatureSummary .ih-tip-entry{color:var(--ih-muted);font-weight:500}
+#ihDetailRoute{margin:14px 0}
+#ihGuide{border:0;border-radius:0;background:transparent;margin:0;padding:0}
+#ihGuide:has(>summary:not([hidden])){border-top:1px solid var(--a-border);margin-bottom:16px}
+#ihGuide>summary{display:flex;align-items:center;gap:10px;min-height:46px;font-size:14px;color:var(--ih-muted);list-style:none}
+#ihGuide>summary::-webkit-details-marker{display:none}
+#ihGuide>summary::before{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+#ihGuide[open]>summary::before{transform:rotate(45deg)}
+.ih-tip-entry .ui-icon{width:1.25em;height:1.25em;vertical-align:-.26em}
+.ih-tip-entry>span+span{display:none}
+@media(max-width:679px),(max-height:500px){
+ .ih-tip-entry>span:first-child{display:none}
+ .ih-tip-entry>span+span{display:inline}
+}
+
+/* Keep the selected demo and its navigation in the same viewport. */
+.ih-tip-library{min-width:0}
+#ihFindTip{display:block;width:100%;min-width:0;height:44px;padding-inline:11px;margin-bottom:8px;border:1px solid var(--ih-input);border-radius:var(--ih-radius);color:inherit;background:var(--a-surface)}
+#ihTips button[hidden]{display:none}
+#ihNoTip{font-size:14px;color:var(--ih-muted)}
+@media(min-width:701px){
+ #ihTips{position:relative;max-height:max(176px,calc(100dvh - 232px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+ #ihTips button{flex-shrink:0;overflow-wrap:anywhere}
+}
+@media(max-width:700px){
+ .ih-tip-library{display:grid;gap:4px;grid-template-columns:minmax(0,1fr)}
+ #ihFindTip{margin:0}
+}
+
+/* Keep the original marks at rest and when motion is disabled. */
+.ih-nav{position:relative;--ih-inset:14px}
+#ihApp :is(#ihTipChoices,#ihFolderChoices){position:relative}
+.ih-marker{
+ position:absolute;bottom:0;height:2px;background:var(--a-accent);
+ transform-origin:left center;pointer-events:none
+}
+.ih-nav>.ih-marker{background:var(--aurora-flow)}
+.ih-nav:has(>.ih-marker) [aria-current=page]::after{opacity:0}
+#ihApp :is(#ihTipChoices,#ihFolderChoices):has(>.ih-marker) button[aria-pressed=true]{box-shadow:none}
+#ihTips:has(>.ih-marker) button[aria-current=page]{box-shadow:none}
+#ihTips>.ih-marker.vertical{bottom:auto;left:0;width:3px;transform-origin:center top}
+
+[data-ih-screen=settings] .ih-page-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#ihChangedSettings{min-height:40px;border:none;padding:4px 10px;background:none;color:var(--ih-muted);font-size:13px;border-radius:var(--ih-radius)}
+#ihChangedSettings[aria-pressed=true]{color:var(--a-text);box-shadow:inset 0 -2px var(--a-accent);background:var(--a-surface)}
+#ihSettingsEmpty{font-size:14px;color:var(--ih-muted)}
+.ih-settings-controls summary .ih-setting-current{
+  margin-inline-start:auto;padding-inline:8px;font-weight:400;font-size:12px;color:var(--ih-muted);white-space:nowrap
+}
+.ih-settings-controls [data-modified] .ih-setting-current::before{
+  content:"";display:inline-block;vertical-align:middle;width:6px;height:6px;border-radius:50%;
+  background:var(--a-accent);margin-inline-end:5px
+}
+#ihApp [data-only-modified] .ih-settings-controls :is(details,#uiAccent,#ihSettingsEditor):not([data-modified]){display:none}
+#ihColorSettings .preference-row{display:flex;min-width:0;align-items:center;gap:3px}
+#ihColorSettings .preference-row>label{min-width:0;flex:1;margin:0;overflow-wrap:anywhere}
+#ihColorSettings .preference-row .workspace-choice{max-width:100%;min-width:0}
+#ihColorSettings .preference-row .preference-reset{min-width:36px;min-height:38px;margin:0;padding:0;background:none;color:var(--a-focus);border:none;font-size:18px}

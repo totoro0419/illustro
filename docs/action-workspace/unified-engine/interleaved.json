@@ -1,0 +1,98 @@
+[
+  {
+    "name": "stage8",
+    "round": 1,
+    "replace": 149.6594729999997,
+    "snapshot": 40.4758240000001,
+    "blocks": 256,
+    "bytes": 939524096
+  },
+  {
+    "name": "unified",
+    "round": 1,
+    "replace": 63.70387800000026,
+    "snapshot": 20.549628999999186,
+    "blocks": 1,
+    "bytes": 872677376
+  },
+  {
+    "name": "unified",
+    "round": 2,
+    "replace": 53.894163999999364,
+    "snapshot": 9.4174550000007,
+    "blocks": 1,
+    "bytes": 872939520
+  },
+  {
+    "name": "stage8",
+    "round": 2,
+    "replace": 130.33860299999924,
+    "snapshot": 50.525824000000284,
+    "blocks": 256,
+    "bytes": 1006632960
+  },
+  {
+    "name": "stage8",
+    "round": 3,
+    "replace": 114.16208300000017,
+    "snapshot": 38.546471999999994,
+    "blocks": 256,
+    "bytes": 1073741824
+  },
+  {
+    "name": "unified",
+    "round": 3,
+    "replace": 90.62932199999977,
+    "snapshot": 10.926800999999614,
+    "blocks": 1,
+    "bytes": 873201664
+  },
+  {
+    "name": "unified",
+    "round": 4,
+    "replace": 53.09371899999951,
+    "snapshot": 8.236245000000054,
+    "blocks": 1,
+    "bytes": 873463808
+  },
+  {
+    "name": "stage8",
+    "round": 4,
+    "replace": 113.03322200000002,
+    "snapshot": 32.26198999999997,
+    "blocks": 256,
+    "bytes": 1140850688
+  },
+  {
+    "name": "stage8",
+    "round": 5,
+    "replace": 116.89896800000042,
+    "snapshot": 43.575095999999576,
+    "blocks": 256,
+    "bytes": 1207959552
+  },
+  {
+    "name": "unified",
+    "round": 5,
+    "replace": 49.59682000000066,
+    "snapshot": 7.154028999999355,
+    "blocks": 1,
+    "bytes": 873725952
+  },
+  {
+    "name": "unified",
+    "round": 6,
+    "replace": 62.52455800000007,
+    "snapshot": 7.685662000000775,
+    "blocks": 1,
+    "bytes": 873988096
+  },
+  {
+    "name": "stage8",
+    "round": 6,
+    "replace": 104.14240299999983,
+    "snapshot": 51.64485500000046,
+    "blocks": 256,
+    "bytes": 1275068416
+  }
+]

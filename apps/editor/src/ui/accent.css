@@ -1,0 +1,108 @@
+/* Leave room for long names and larger text in the narrow studio dock. */
+#uiAccent{
+ container-type:inline-size;min-width:0;margin:0;padding:4px 0 12px;color:var(--a-text);
+ border-bottom:1px solid var(--a-border-strong);font-size:var(--illustro-readable-size,13px)
+}
+#uiAccent [hidden]{display:none!important}
+/* Reserve the reset action's row even at narrow widths and large text. */
+#uiAccent header button[hidden]{display:block!important;visibility:hidden;opacity:0;pointer-events:none}
+#uiAccent header{display:flex;flex-wrap:wrap;gap:0 6px;align-items:center;justify-content:space-between;min-height:44px}
+#uiAccent h3{margin:0;font-size:var(--illustro-readable-size,15px);font-weight:600}
+#uiAccent header button{
+ margin-inline-start:auto;border:0;padding:0 4px;min-height:40px;background:transparent;
+ color:var(--a-subtle);font-size:var(--illustro-readable-size,12px);font-weight:500
+}
+#uiAccent header button:hover{color:var(--a-text);text-decoration:underline}
+#uiAccent .accent-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:4px}
+#uiAccent .accent-options label{
+ display:flex;align-items:center;justify-content:flex-start;flex-direction:column;position:relative;
+ padding:8px 0 5px;gap:7px;cursor:pointer;margin:0;color:var(--a-subtle);text-align:center;
+ font-size:var(--illustro-readable-size,clamp(10px,4cqi,12px));line-height:1.4;
+ overflow-wrap:anywhere;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border-radius:4px;font-weight:500
+}
+#uiAccent .accent-options input{
+ position:absolute;inset:0;width:100%;height:100%;cursor:pointer;opacity:0;margin:0;-webkit-tap-highlight-color:transparent
+}
+#uiAccent .accent-options i{
+ display:grid;place-items:center;width:27px;height:27px;border-radius:50%;
+ box-shadow:inset 0 0 0 1px #80808055;color:var(--a-text);background:var(--a-surface);pointer-events:none
+}
+#workspaceBoxBody #uiAccent{border:0;padding-bottom:0}
+#uiAccent .accent-options svg{width:17px;height:17px}
+#uiAccent label:has(:checked){color:var(--a-text)}
+#uiAccent input:checked+i{outline:2px solid var(--a-text);outline-offset:3px}
+#uiAccent .accent-options label:has(:focus-visible){outline:2px solid var(--a-focus);outline-offset:-1px;border-radius:4px}
+@media(hover:hover){#uiAccent .accent-options label:hover{background:var(--a-accent-soft)}}
+/* Explicitly stop transitions already in flight if motion is disabled. */
+#uiAccent .accent-options :is(label,i),#uiAccent .accent-editor,#uiAccent header button{transition:none}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+ :root:not([data-illustro-reduced-motion]) #uiAccent header button{
+   transition:opacity var(--motion-shift) var(--motion-settle),visibility var(--motion-shift)
+ }
+ :root:not([data-illustro-reduced-motion]) #uiAccent .accent-options{
+   label{transition:color var(--motion-shift) var(--motion-settle),background-color var(--motion-shift) var(--motion-settle)}
+   i{
+     outline:2px solid transparent;outline-offset:3px;
+     transition:scale var(--motion-shift) var(--motion-settle),outline-color var(--motion-shift) var(--motion-settle)
+   }
+   input:checked+i{outline-color:var(--a-text)}
+   input:enabled:active+i{scale:.94;transition-duration:var(--motion-quick),var(--motion-shift)}
+ }
+}
+@container (min-width:46em){
+ #uiAccent .accent-options{grid-template-columns:repeat(8,minmax(0,1fr))}
+ #uiAccent .accent-options i{width:31px;height:31px}
+}
+@container (max-width:19.5em){
+ #uiAccent .accent-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+#uiAccent .accent-editor{display:grid;gap:2px 18px}
+/* Keep the sliders stationary even when touched during expansion. */
+#uiAccent .accent-editor::before{content:"";grid-column:1/-1;height:8px}
+#uiAccent .accent-editor label{
+ display:grid;grid-template-columns:3.5em minmax(0,1fr);align-items:center;gap:10px;min-height:40px;min-width:0;
+ margin:0;color:var(--a-subtle);font-size:var(--illustro-readable-size,13px)
+}
+#uiAccent:lang(en) .accent-editor label{grid-template-columns:5.8em minmax(0,1fr)}
+#uiAccent .accent-editor label:first-child{display:flex}
+@media(prefers-color-scheme:dark){
+ #uiAccent input[value=mono]+i{box-shadow:inset 0 0 0 1px var(--a-subtle)}
+}
+#uiAccent .accent-editor input[type=text]{
+ margin-left:auto;min-width:0;width:calc(9ch + 14px);font:inherit;font-variant-numeric:tabular-nums;
+ min-height:36px;border:1px solid var(--a-border-strong);color:var(--a-text);
+ border-radius:4px;padding:4px 7px;background:var(--a-surface)
+}
+#uiAccent .accent-editor input[aria-invalid=true]{border-color:var(--a-danger)}
+#uiAccent .accent-editor label:first-child::after{
+ content:'';width:34px;height:34px;border-radius:4px;box-shadow:inset 0 0 0 1px #80808080;background:var(--sample)
+}
+#uiAccent .accent-editor input[type=range]{width:calc(100% - 12px);min-width:0;margin:0 6px;min-height:38px;touch-action:pan-y;--knob-edge:var(--a-focus)}
+#uiAccent .accent-editor label:nth-child(2){--ramp:linear-gradient(to right,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}
+#uiAccent .accent-editor label:nth-child(3){--ramp:linear-gradient(to right,var(--gray),var(--saturated))}
+#uiAccent .accent-editor label:nth-child(4){--ramp:linear-gradient(to right,#000,var(--bright))}
+#uiAccent input::-webkit-slider-runnable-track{background:var(--ramp);height:10px;box-shadow:inset 0 0 0 1px #80808055;border-radius:3px}
+#uiAccent input::-webkit-slider-thumb{margin-top:-3px}
+#uiAccent input::-moz-range-track{background:var(--ramp);height:10px;box-shadow:inset 0 0 0 1px #80808055;border-radius:3px}
+@container (min-width:38em){
+ #uiAccent .accent-editor{grid-template-columns:1fr 1fr}
+}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+ @supports (interpolate-size:allow-keywords) and (transition-behavior:allow-discrete){
+  :root:not([data-illustro-reduced-motion]) #uiAccent .accent-editor{
+    interpolate-size:allow-keywords;overflow:clip;overflow-clip-margin:4px;align-content:start;
+    transition:height var(--motion-shift) var(--motion-settle),opacity var(--motion-shift) var(--motion-settle),
+      display var(--motion-shift) allow-discrete;
+    &[hidden]{height:0;opacity:0;pointer-events:none}
+    @starting-style{&:not([hidden]){height:0;opacity:0}}
+  }
+ }
+}
+#uiAccent .accent-error{grid-column:1/-1;color:var(--a-danger);font-size:inherit;margin:0}
+#uiAccent output:empty{display:none}
+#uiAccent output{color:var(--a-danger)}
+@media(forced-colors:active){
+ #uiAccent .accent-options i{forced-color-adjust:none}
+ #uiAccent input:checked+i{outline-color:CanvasText}
+ #uiAccent .accent-options label:has(:checked){text-decoration:underline}
+}

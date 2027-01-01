@@ -1,0 +1,20 @@
+body>.ih-artwork-flight,body>.ih-artwork-still{
+ position:fixed;left:0;top:0;transform-origin:top left;
+ z-index:80;pointer-events:none;user-select:none;max-width:none;
+ background:var(--a-surface);box-shadow:0 2px 8px #0002
+}
+body>.ih-artwork-flight[data-direction=back]{z-index:101}
+#ihApp .ih-arriving{visibility:hidden}
+@media(prefers-reduced-motion:reduce){
+ body>.ih-artwork-flight{display:none}
+ #ihApp .ih-arriving{visibility:visible}
+}
+html[data-illustro-reduced-motion] body>.ih-artwork-flight{display:none}
+html[data-illustro-reduced-motion] #ihApp .ih-arriving{visibility:visible}
+
+body>.ih-artwork-crop{
+ position:fixed;z-index:80;overflow:hidden;pointer-events:none;user-select:none
+}
+body>.ih-artwork-crop>img{
+ position:absolute;max-width:none;max-height:none;background:var(--a-surface)
+}

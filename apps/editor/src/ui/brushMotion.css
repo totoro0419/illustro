@@ -1,0 +1,34 @@
+body.studio #app #rightDock #brushBoxBody .brush-catalog.favoriteList .presetStar{cursor:grab}
+body.studio #app #rightDock #brushBoxBody .brush-catalog .brush-lifted{opacity:.26!important;transition:none}
+body.studio #app #rightDock #brushBoxBody .brush-catalog .brush-shift{transition:translate var(--motion-shift) var(--motion-settle)}
+body.studio>.studio-brush-ghost{
+  pointer-events:none;position:fixed;top:0;left:0;z-index:99999;box-sizing:border-box;
+  background:var(--a-surface);color:var(--a-text);box-shadow:0 3px 10px #0003;
+  display:grid;align-items:center;grid-template-columns: min(45%,126px) 1fr 44px;
+  gap:6px;font-size:13px;overflow:hidden;padding-left:8px
+}
+.studio-brush-ghost>span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.studio-brush-ghost>canvas{width:100%;height:36px}
+.studio-brush-ghost>svg{width:17px;height:17px;justify-self:center;color:var(--a-accent);fill:currentColor}
+body.studio>.studio-brush-ghost.grid{grid-template-columns:minmax(0,1fr) 36px;grid-template-rows:40px auto;text-align:center;padding:4px;gap:0;font-size:12px}
+.studio-brush-ghost.grid>svg{grid-area:1/2/3/3}
+@media(prefers-color-scheme:dark){.studio-brush-ghost>canvas{filter:invert(1) hue-rotate(180deg)}}
+@media(prefers-reduced-motion:reduce){body.studio #app #rightDock #brushBoxBody .brush-catalog .brush-shift{transition:none}}
+body.studio #app #rightDock #brushBoxBody .brush-catalog:has(.catalogEmpty){grid-auto-rows:auto;align-content:safe center}
+body.studio #app #rightDock #brushBoxBody .brush-catalog .catalogEmpty{display:grid;justify-items:center;gap:6px;padding:10px;white-space:normal;overflow:visible}
+body.studio #app #rightDock #brushBoxBody .brush-catalog .catalogEmpty button,
+body.studio #app .quick-brush-list .quick-empty-action{display:block;padding:6px 12px;min-height:40px;margin:0 auto;color:var(--a-focus);text-decoration:underline;text-underline-offset:3px}
+/* Paint above the preview only. No extra nodes in the selectable list. */
+body.studio #app :is(.brush-catalog-sample,.layer-preview)::before{
+  content:"";position:absolute;inset:auto 0 0;height:2px;background:var(--aurora-flow);
+  pointer-events:none;transform-origin:left center;opacity:0;z-index:1
+}
+
+body.studio #app #layerPageList .layer-entry.layer-dragging{opacity:.26!important}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-illustro-reduced-motion]) body.studio>:is(.studio-layer-ghost,.studio-brush-ghost){
+    box-shadow:0 10px 24px #16172036,0 2px 6px #16172021;
+    animation:lift-shadow var(--motion-shift) var(--motion-settle)
+  }
+}
+@keyframes lift-shadow{from{box-shadow:0 1px 3px #16172022}}

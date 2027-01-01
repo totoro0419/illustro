@@ -1,0 +1,51 @@
+/* Keep the seven layer commands anchored below the list and the list tools above it. */
+body.studio #app #rightDock #layerPage .layerQuickActions{
+ display:flex;align-items:center;gap:4px;grid-column:1/-1;width:100%;border-top:1px solid var(--a-border)
+}
+body.studio #app #rightDock #layerPage .layerQuickActions button{
+ display:flex;gap:6px;align-items:center;justify-content:center;min-height:40px;min-width:40px;
+ padding:0 6px;background:none;border:0;box-shadow:none;color:var(--a-text);font-size:12px
+}
+body.studio #app #rightDock #layerPage .layerQuickActions button:first-child{margin-inline-end:auto}
+body.studio #app #rightDock #layerPage #layerSettingsTrigger svg{width:22px}
+body.studio #app #rightDock #layerPage .layerQuickActions button[aria-pressed=true]{background:var(--aurora-tab);font-weight:600}
+body.studio #app #rightDock #layerPage .layer-toolbar button{min-width:34px;flex:1 0 34px}
+body.studio #app #rightDock #layerPage .layer-toolbar{overflow-x:auto;scrollbar-width:thin}
+body.studio #app #studioSelection .selection-track:not([hidden]){
+ display:flex;flex:0 0 auto;gap:1px;overflow:visible;align-items:center
+}
+body.studio #app #studioSelection .selection-track button{flex:none;white-space:nowrap;min-width:46px;padding:0 6px}
+body.studio #app #studioSelection .polygonActions:not([hidden]){display:flex;gap:2px;flex:none}
+body.studio #app #studioSelection .polygonActions button{display:flex;flex-direction:column;gap:1px;align-items:center;justify-content:center;font-size:10px;min-width:48px}
+body.studio #app #studioSelection .polygonActions:has(+.selection-shortcuts[hidden]){display:none}
+body.studio #app #studioSelection:not([hidden]){touch-action:pan-x;overscroll-behavior-x:contain}
+body.studio #app #studioSelection button[data-command=clear]{flex-shrink:0;box-shadow:-1px 0 var(--a-border)}
+body.studio #app #studioSelection:not([hidden]){justify-content:safe center;scroll-padding-inline-end:66px}
+body.studio #app #studioSelection[data-more-right] button[data-command=clear]::before{
+ content:"";pointer-events:none;position:absolute;inset:0 100% 0 -18px;background:linear-gradient(to left,var(--a-surface),transparent)
+}
+@media(max-width:679px){
+ body.studio #app #studioSelection .selection-track button{min-width:44px;padding-inline:3px}
+}
+body.studio #app>#rangeAdjustment:popover-open{display:grid}
+body.studio #app>#rangeAdjustment[popover]{gap:5px;padding:8px}
+body.studio #app>#rangeAdjustment>div:not(.adjustWidth,.studio-number-pad){display:flex;align-items:center}
+body.studio #app>#rangeAdjustment>div:not(.studio-number-pad)>button{flex:1;white-space:nowrap;min-height:42px}
+body.studio #app>#rangeAdjustment .adjustWidth{gap:2px 6px;padding:0 6px}
+body.studio #app>#rangeAdjustment input[type=range]{flex:1;min-width:0;height:40px;accent-color:var(--a-accent)}
+body.studio #app>#rangeAdjustment input[type=number]{width:56px;min-height:38px;text-align:center;background:none;color:inherit;border:1px solid var(--a-border)}
+body.studio #app>#rangeAdjustment>output{font-size:12px;text-align:center}
+body.studio #app>#rangeAdjustment>output:empty{display:none}
+body.studio #app>#rangeAdjustment>div:not(.studio-number-pad)>button:disabled{opacity:.45}
+body.studio #app>#rangeAdjustment>div:not(.studio-number-pad)>button:is([aria-pressed=true],:last-child:enabled:has(svg)){background:var(--aurora-tab);font-weight:650}
+body.studio #app>#selectionByColor button{width:100%}
+body.studio #app>.drawing-controls #quickCorrection:not([hidden]){
+ display:flex;order:2;flex:none;flex-direction:column;align-items:center;justify-content:center;
+ gap:2px;min-width:44px;height:44px;padding:0 3px;font-size:10px;line-height:12px;border:0;background:none
+}
+body.studio #app>.drawing-controls #quickCorrection span{display:block;white-space:nowrap}
+body.studio #app #documentBoxBody[data-active-tool-panel=correction]>:not([data-tool-panel=correction]),
+body.studio #app #documentBoxBody[data-active-tool-panel=links]>:not([data-tool-panel=links]),
+body.studio #app #documentBoxBody[data-active-tool-panel=correction]>[data-tool-panel=correction]>summary{display:none!important}
+body.studio #app #documentBoxBody[data-active-tool-panel=correction] canvas{display:block;margin:6px auto;max-height:175px;object-fit:contain}
+body.studio #app #documentBoxBody[data-active-tool-panel=correction] canvas[hidden]{display:none}

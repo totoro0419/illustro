@@ -1,0 +1,2816 @@
+[
+  {
+    "key": "1440x900-light",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 757,
+            "y": 834.6875,
+            "width": 207,
+            "height": 50
+          },
+          "cancel": {
+            "x": 632,
+            "y": 834.6875,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 68,
+            "y": 56,
+            "width": 1028,
+            "height": 771
+          },
+          "canvas": {
+            "x": 68,
+            "y": 56,
+            "width": 1028,
+            "height": 771
+          },
+          "dock": {
+            "x": 806,
+            "y": 56,
+            "width": 634,
+            "height": 771
+          },
+          "aside": true,
+          "splitter": true,
+          "before": {
+            "scale": "none",
+            "zoom": "188.7"
+          },
+          "after": {
+            "scale": "none",
+            "zoom": "188.7"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": [
+            {
+              "text": "元に戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "やり直す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシで描く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "消しゴム",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤー画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ぼかし・混色",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スマート塗り",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "変形",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スポイト",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを追加",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "別名で作品を保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "新しいキャンバス",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "自動保存から復元",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "PNG・JPEG・WebPで書き出す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲を選択する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択を解除する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "見えている絵をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲の合成をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲を切り取る",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "コピーした絵を中央へ貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "元の位置に貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像を端末のクリップボードへ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末から画像を取り込む",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像ファイルを配置する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品全体を表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "100%表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "実画素の倍率",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の回転を戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "左右反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "上下反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を拡大",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を縮小",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "キャンバス移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーの合成モード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選んだレイヤーだけ表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをクリッピング",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "透明部分を保護",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを複数選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の情報",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の大きさを変更",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直線定規の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄を開閉",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "Quick Controllerを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "集中表示を切り替える",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面いっぱいに表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ホーム画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの一覧",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "履歴",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "参考資料ボード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "素材庫",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "操作セットを記録・再生",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末で使える操作と処理時間",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面の見やすさを調整",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "修復ブラシ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲パッチ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "クローン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "1pxのドットペン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "制作記録を開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直前の手描き線を補正",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーのフィルターを開く",
+              "horizontal": false,
+              "vertical": true
+            }
+          ]
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 800.390625,
+            "y": 842,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 76,
+            "y": 604,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            199,
+            175,
+            192,
+            828,
+            175,
+            174
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "1440x900-dark",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 757,
+            "y": 834.6875,
+            "width": 207,
+            "height": 50
+          },
+          "cancel": {
+            "x": 632,
+            "y": 834.6875,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 68,
+            "y": 56,
+            "width": 1028,
+            "height": 771
+          },
+          "canvas": {
+            "x": 68,
+            "y": 56,
+            "width": 1028,
+            "height": 771
+          },
+          "dock": {
+            "x": 806,
+            "y": 56,
+            "width": 634,
+            "height": 771
+          },
+          "aside": true,
+          "splitter": true,
+          "before": {
+            "scale": "none",
+            "zoom": "188.7"
+          },
+          "after": {
+            "scale": "none",
+            "zoom": "188.7"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": [
+            {
+              "text": "元に戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "やり直す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシで描く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "消しゴム",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤー画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ぼかし・混色",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スマート塗り",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "変形",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スポイト",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを追加",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "別名で作品を保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "新しいキャンバス",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "自動保存から復元",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "PNG・JPEG・WebPで書き出す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲を選択する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択を解除する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "見えている絵をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲の合成をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲を切り取る",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "コピーした絵を中央へ貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "元の位置に貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像を端末のクリップボードへ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末から画像を取り込む",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像ファイルを配置する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品全体を表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "100%表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "実画素の倍率",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の回転を戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "左右反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "上下反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を拡大",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を縮小",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "キャンバス移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーの合成モード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選んだレイヤーだけ表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをクリッピング",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "透明部分を保護",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを複数選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の情報",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の大きさを変更",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直線定規の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄を開閉",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "Quick Controllerを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "集中表示を切り替える",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面いっぱいに表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ホーム画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの一覧",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "履歴",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "参考資料ボード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "素材庫",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "操作セットを記録・再生",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末で使える操作と処理時間",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面の見やすさを調整",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "修復ブラシ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲パッチ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "クローン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "1pxのドットペン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "制作記録を開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直前の手描き線を補正",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーのフィルターを開く",
+              "horizontal": false,
+              "vertical": true
+            }
+          ]
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 800.390625,
+            "y": 842,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 76,
+            "y": 604,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            194,
+            174,
+            203,
+            169,
+            196,
+            233
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "1280x800-light",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 677,
+            "y": 821.6875,
+            "width": 207,
+            "height": 50
+          },
+          "cancel": {
+            "x": 552,
+            "y": 821.6875,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 68,
+            "y": 56,
+            "width": 868,
+            "height": 671
+          },
+          "canvas": {
+            "x": 68,
+            "y": 56,
+            "width": 868,
+            "height": 671
+          },
+          "dock": {
+            "x": 646,
+            "y": 56,
+            "width": 634,
+            "height": 671
+          },
+          "aside": true,
+          "splitter": true,
+          "before": {
+            "scale": "none",
+            "zoom": "159.4"
+          },
+          "after": {
+            "scale": "none",
+            "zoom": "159.4"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": [
+            {
+              "text": "元に戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "やり直す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシで描く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "消しゴム",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤー画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ぼかし・混色",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スマート塗り",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "変形",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スポイト",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを追加",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "別名で作品を保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "新しいキャンバス",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "自動保存から復元",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "PNG・JPEG・WebPで書き出す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲を選択する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択を解除する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "見えている絵をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲の合成をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲を切り取る",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "コピーした絵を中央へ貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "元の位置に貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像を端末のクリップボードへ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末から画像を取り込む",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像ファイルを配置する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品全体を表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "100%表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "実画素の倍率",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の回転を戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "左右反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "上下反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を拡大",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を縮小",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "キャンバス移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーの合成モード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選んだレイヤーだけ表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをクリッピング",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "透明部分を保護",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを複数選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の情報",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の大きさを変更",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直線定規の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄を開閉",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "Quick Controllerを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "集中表示を切り替える",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面いっぱいに表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ホーム画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの一覧",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "履歴",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "参考資料ボード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "素材庫",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "操作セットを記録・再生",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末で使える操作と処理時間",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面の見やすさを調整",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "修復ブラシ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲パッチ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "クローン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "1pxのドットペン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "制作記録を開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直前の手描き線を補正",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーのフィルターを開く",
+              "horizontal": false,
+              "vertical": true
+            }
+          ]
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 718.796875,
+            "y": 742,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 76,
+            "y": 504,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            181,
+            184,
+            175,
+            235,
+            211,
+            185
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "1280x800-dark",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 677,
+            "y": 821.6875,
+            "width": 207,
+            "height": 50
+          },
+          "cancel": {
+            "x": 552,
+            "y": 821.6875,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 68,
+            "y": 56,
+            "width": 868,
+            "height": 671
+          },
+          "canvas": {
+            "x": 68,
+            "y": 56,
+            "width": 868,
+            "height": 671
+          },
+          "dock": {
+            "x": 646,
+            "y": 56,
+            "width": 634,
+            "height": 671
+          },
+          "aside": true,
+          "splitter": true,
+          "before": {
+            "scale": "none",
+            "zoom": "159.4"
+          },
+          "after": {
+            "scale": "none",
+            "zoom": "159.4"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": [
+            {
+              "text": "元に戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "やり直す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシで描く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "消しゴム",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤー画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ぼかし・混色",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スマート塗り",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "変形",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スポイト",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを追加",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "別名で作品を保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "新しいキャンバス",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "自動保存から復元",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "PNG・JPEG・WebPで書き出す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲を選択する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択を解除する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "見えている絵をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲の合成をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲を切り取る",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "コピーした絵を中央へ貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "元の位置に貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像を端末のクリップボードへ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末から画像を取り込む",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像ファイルを配置する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品全体を表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "100%表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "実画素の倍率",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の回転を戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "左右反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "上下反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を拡大",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を縮小",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "キャンバス移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーの合成モード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選んだレイヤーだけ表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをクリッピング",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "透明部分を保護",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを複数選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の情報",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の大きさを変更",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直線定規の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄を開閉",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "Quick Controllerを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "集中表示を切り替える",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面いっぱいに表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ホーム画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの一覧",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "履歴",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "参考資料ボード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "素材庫",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "操作セットを記録・再生",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末で使える操作と処理時間",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面の見やすさを調整",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "修復ブラシ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲パッチ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "クローン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "1pxのドットペン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "制作記録を開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直前の手描き線を補正",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーのフィルターを開く",
+              "horizontal": false,
+              "vertical": true
+            }
+          ]
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 718.796875,
+            "y": 742,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 76,
+            "y": 504,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            233,
+            227,
+            896,
+            1812,
+            242,
+            249
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "800x1280-light",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 437,
+            "y": 1024.6875,
+            "width": 207,
+            "height": 50
+          },
+          "cancel": {
+            "x": 312,
+            "y": 1024.6875,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 68,
+            "y": 56,
+            "width": 732,
+            "height": 1151
+          },
+          "canvas": {
+            "x": 68,
+            "y": 56,
+            "width": 732,
+            "height": 1151
+          },
+          "dock": {
+            "x": 150,
+            "y": 56,
+            "width": 650,
+            "height": 1151
+          },
+          "aside": true,
+          "splitter": true,
+          "before": {
+            "scale": "none",
+            "zoom": "134.4"
+          },
+          "after": {
+            "scale": "none",
+            "zoom": "134.4"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": [
+            {
+              "text": "元に戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "やり直す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシで描く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "消しゴム",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤー画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ぼかし・混色",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スマート塗り",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "変形",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スポイト",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを追加",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "別名で作品を保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "新しいキャンバス",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "自動保存から復元",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "PNG・JPEG・WebPで書き出す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲を選択する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択を解除する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "見えている絵をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲の合成をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲を切り取る",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "コピーした絵を中央へ貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "元の位置に貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像を端末のクリップボードへ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末から画像を取り込む",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像ファイルを配置する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品全体を表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "100%表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "実画素の倍率",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の回転を戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "左右反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "上下反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を拡大",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を縮小",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "キャンバス移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーの合成モード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選んだレイヤーだけ表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをクリッピング",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "透明部分を保護",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを複数選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の情報",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の大きさを変更",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直線定規の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄を開閉",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "Quick Controllerを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "集中表示を切り替える",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面いっぱいに表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ホーム画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの一覧",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "履歴",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "参考資料ボード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "素材庫",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "操作セットを記録・再生",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末で使える操作と処理時間",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面の見やすさを調整",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "修復ブラシ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲パッチ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "クローン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "1pxのドットペン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "制作記録を開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直前の手描き線を補正",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーのフィルターを開く",
+              "horizontal": false,
+              "vertical": true
+            }
+          ]
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 491,
+            "y": 1222,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 76,
+            "y": 984,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            182,
+            182,
+            171,
+            273,
+            183,
+            228
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "800x1280-dark",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 437,
+            "y": 1024.6875,
+            "width": 207,
+            "height": 50
+          },
+          "cancel": {
+            "x": 312,
+            "y": 1024.6875,
+            "width": 114,
+            "height": 50
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": true,
+        "evidence": {
+          "initial": {
+            "x": 68,
+            "y": 56,
+            "width": 732,
+            "height": 1151
+          },
+          "canvas": {
+            "x": 68,
+            "y": 56,
+            "width": 732,
+            "height": 1151
+          },
+          "dock": {
+            "x": 150,
+            "y": 56,
+            "width": 650,
+            "height": 1151
+          },
+          "aside": true,
+          "splitter": true,
+          "before": {
+            "scale": "none",
+            "zoom": "134.4"
+          },
+          "after": {
+            "scale": "none",
+            "zoom": "134.4"
+          }
+        }
+      },
+      "search": {
+        "pass": true,
+        "evidence": {
+          "count": 70,
+          "horizontal": [],
+          "vertical": [
+            {
+              "text": "元に戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "やり直す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシで描く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "消しゴム",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤー画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ぼかし・混色",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スマート塗り",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "変形",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "スポイト",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを追加",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "別名で作品を保存",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品ファイルを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "新しいキャンバス",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "自動保存から復元",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "PNG・JPEG・WebPで書き出す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲を選択する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択を解除する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "見えている絵をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲の合成をコピー",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選択範囲を切り取る",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "コピーした絵を中央へ貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "元の位置に貼り付け",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像を端末のクリップボードへ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末から画像を取り込む",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画像ファイルを配置する",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品全体を表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "100%表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "実画素の倍率",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の回転を戻す",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "左右反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "上下反転して確認",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を拡大",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面を縮小",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "キャンバス移動",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーの合成モード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "選んだレイヤーだけ表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーをクリッピング",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "透明部分を保護",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーを複数選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の情報",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作品の大きさを変更",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直線定規の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄を開閉",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "Quick Controllerを開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "集中表示を切り替える",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面いっぱいに表示",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ホーム画面",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "ブラシの一覧",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "色の選択",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "履歴",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "作業欄の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "表示の設定",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "参考資料ボード",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "素材庫",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "操作セットを記録・再生",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "端末で使える操作と処理時間",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "画面の見やすさを調整",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "修復ブラシ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "範囲パッチ",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "クローン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "1pxのドットペン",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "制作記録を開く",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "直前の手描き線を補正",
+              "horizontal": false,
+              "vertical": true
+            },
+            {
+              "text": "レイヤーのフィルターを開く",
+              "horizontal": false,
+              "vertical": true
+            }
+          ]
+        }
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 491,
+            "y": 1222,
+            "width": 76,
+            "height": 44
+          },
+          "menu": {
+            "x": 76,
+            "y": 984,
+            "width": 430,
+            "height": 217
+          }
+        }
+      },
+      "geometry": {
+        "pass": true,
+        "evidence": null
+      },
+      "drawing-and-undo": {
+        "pass": true,
+        "evidence": {
+          "samplesMs": [
+            264,
+            180,
+            191,
+            1079,
+            369,
+            262
+          ]
+        }
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "390x844-light",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 157.171875,
+            "y": 816.453125,
+            "width": 194.828125,
+            "height": 74
+          },
+          "cancel": {
+            "x": 38,
+            "y": 816.453125,
+            "width": 108.171875,
+            "height": 74
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": false,
+        "error": "TimeoutError: locator.click: Timeout 9000ms exceeded."
+      },
+      "search": {
+        "pass": false,
+        "error": "TimeoutError: locator.click: Timeout 9000ms exceeded."
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 338,
+            "y": 743,
+            "width": 44,
+            "height": 44
+          },
+          "menu": {
+            "x": 64,
+            "y": 492,
+            "width": 318,
+            "height": 190
+          }
+        }
+      },
+      "geometry": {
+        "pass": false,
+        "error": "TimeoutError: locator.click: Timeout 9000ms exceeded."
+      },
+      "drawing-and-undo": {
+        "pass": false,
+        "error": "TimeoutError: locator.click: Timeout 9000ms exceeded."
+      }
+    },
+    "errors": []
+  },
+  {
+    "key": "390x844-dark",
+    "checks": {
+      "create": {
+        "pass": true,
+        "evidence": {
+          "create": {
+            "x": 157.171875,
+            "y": 816.453125,
+            "width": 194.828125,
+            "height": 74
+          },
+          "cancel": {
+            "x": 38,
+            "y": 816.453125,
+            "width": 108.171875,
+            "height": 74
+          },
+          "theme": "normal"
+        }
+      },
+      "panel-details": {
+        "pass": false,
+        "error": "TimeoutError: locator.click: Timeout 9000ms exceeded."
+      },
+      "search": {
+        "pass": false,
+        "error": "TimeoutError: locator.click: Timeout 9000ms exceeded."
+      },
+      "view-menu": {
+        "pass": true,
+        "evidence": {
+          "anchor": {
+            "x": 338,
+            "y": 743,
+            "width": 44,
+            "height": 44
+          },
+          "menu": {
+            "x": 64,
+            "y": 492,
+            "width": 318,
+            "height": 190
+          }
+        }
+      },
+      "geometry": {
+        "pass": false,
+        "error": "TimeoutError: locator.click: Timeout 9000ms exceeded."
+      },
+      "drawing-and-undo": {
+        "pass": false,
+        "error": "TimeoutError: locator.click: Timeout 9000ms exceeded."
+      }
+    },
+    "errors": []
+  }
+]

@@ -1,5 +1,7 @@
 # 検証・開発環境・公開手順
 
+> 2026-12-17 時点の記録です。現在の開発本体は [main](../../README.md) です。検査と公開は [開発地図](../action-workspace/adaptive/development.md) を参照してください。
+
 ## 開発環境
 対象枝を先に選ぶ。mainのP0と現行editorは別。Node 24、Ubuntu 24.04、Python 3.12/Playwright Chromiumは現行の独立公開・操作検査で使用。現行の lockfile と workflow を優先。クリーンな使い捨て checkout で行う。
 

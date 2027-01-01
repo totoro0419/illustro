@@ -1,0 +1,37 @@
+import {expect,it} from 'vitest';
+import {CoreDocument} from '@illustro/core';
+import {EditorController} from '../controller';
+import type {ArtworkAccess} from '../artworkAccess';
+import {paintedAreaActions} from './editor';
+import {fullSelection,type MaskData} from './mask';
+import type {SelectionWorkbench} from './panel';
+
+it('keeps fill actions scoped to the original document, selected layer, revision and exact mask',async()=>{
+  let controller=EditorController.restored(new CoreDocument({width:32,height:32}));
+  const original=controller.selectedLayerId,other=controller.addRasterLayer();
+  const mask=fullSelection(32,32);
+  let active:MaskData|null=null;
+  const access:ArtworkAccess={get controller(){return controller;},drawing:null,run:async()=>{throw Error('unexpected edit');}};
+  const selection={active:()=>active} as SelectionWorkbench;
+  const fill={canUseArea:()=>true,takeArea:()=>{active=mask;}};
+  const tools:string[]=[];
+  const area=paintedAreaActions(access,selection,fill,id=>tools.push(id),{} as HTMLElement);
+  expect(area.valid()).toBe(false);
+  await area.use('moveFill',true);
+  expect(tools).toEqual(['move']);
+  expect(area.valid()).toBe(true);
+  active=fullSelection(32,32);
+  expect(area.valid()).toBe(false);
+  active=mask;
+  controller.selectLayer(original);
+  expect(area.valid()).toBe(false);
+  controller.selectLayer(other);
+  expect(area.valid()).toBe(true);
+  const tx=controller.document.begin('later edit');
+  tx.setPixel(other,0,0,[255,0,0,255]);tx.commit();
+  expect(area.valid()).toBe(false);
+  controller=EditorController.restored(new CoreDocument({width:32,height:32}));
+  expect(area.valid()).toBe(false);
+  await area.use('pour',false);
+  expect(tools).toEqual(['move']);
+});

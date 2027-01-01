@@ -1,5 +1,13 @@
 # Illustro 引き継ぎ基盤
 
+## 2027-01-01 正式版の移行
+
+- 開発本体と公開元は `main`。制作版 `design/adaptive-workspace` の [4ce89ae](https://github.com/totoro0419/illustro/commit/4ce89ae38ceb66f7b6c7e06ac99cf1399774dbbf) を採用。両方の履歴を保持し、旧 main の [5f82e68](https://github.com/totoro0419/illustro/commit/5f82e680a317a4ce23cd21ae191766b8f2ff68f8) は `archive/main-before-adaptive-20270101` に保管。
+- [公開先](https://totoro0419.github.io/illustro/adaptive-workspace/) と作品の保存領域 `illustro-adaptive-workspace` は維持。旧検査・配布設定は `.github/archived-workflows/` に保管。
+- [開発地図と現行検査](../action-workspace/adaptive/development.md) を参照。以下は移行前の履歴。
+
+## 旧資料
+
 2026-12-17 整備。最初の入口は main の [AGENTS.md](../../AGENTS.md)。ここは新しいAI・環境から必要な正本に到達するための索引で、既存の詳細仕様を置き換えない。
 
 ## 読む順序

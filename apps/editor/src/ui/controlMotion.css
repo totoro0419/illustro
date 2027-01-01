@@ -1,0 +1,95 @@
+@import './disclosureMotion.css';
+
+/* Keep the transition on the resting mark. The browser can then reverse
+   from its displayed scale on release, cancellation and another press. */
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none){
+  :root:not([data-illustro-reduced-motion]){
+    button:not(.presetStar,.layer-grip) > :is(.ui-icon,.current-color,.preset-mark),
+    button > .tool-glyph > .ui-icon,
+    #paintReturn button > i,#handSwapColor i,.quick-swatches button::before,.c04-harmony-swatch i{
+      transition:scale var(--motion-shift) var(--motion-settle),translate var(--motion-shift) var(--motion-settle);
+    }
+    button:enabled:active:not(.presetStar,.layer-grip) > :is(.ui-icon,.current-color,.preset-mark),
+    button:enabled:active > .tool-glyph > .ui-icon,
+    #paintReturn button:enabled:active > i,#handSwapColor:enabled:active i,
+    .quick-swatches button:enabled:active::before,.c04-harmony-swatch:enabled:active i{
+      scale:.94;
+      transition-duration:var(--motion-quick);
+    }
+    input:is([type=checkbox],[type=radio]){
+      transition:background-color var(--motion-quick) var(--motion-settle),border-color var(--motion-quick) var(--motion-settle);
+    }
+    /* Scaling the thumb preserves track endpoints and pointer mapping. */
+    input[type=range]::-webkit-slider-thumb{
+      transition:scale var(--motion-shift) var(--motion-spring);
+    }
+    input[type=range]:enabled:active::-webkit-slider-thumb{
+      scale:1.18;
+      transition-duration:var(--motion-quick);
+    }
+    input[type=range]::-moz-range-thumb{
+      transition:scale var(--motion-shift) var(--motion-spring);
+    }
+    input[type=range]:enabled:active::-moz-range-thumb{
+      scale:1.18;
+      transition-duration:var(--motion-quick);
+    }
+  }
+}
+
+/* A hover lifts the glyph, never its hit area. Touch browsers with a sticky
+   hover state retain their ordinary pressed feedback. */
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+  :root:not([data-illustro-reduced-motion]) {
+    :is(.topbar,#toolShelf,.workspace-tabs,.box-actions,.ih-nav,.export-actions) button:enabled:hover:not(:active) > .ui-icon{
+      translate:0 -1.5px;
+    }
+  }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none){
+  :root:not([data-illustro-reduced-motion]) {
+    /* The real focus outline is present from the first frame. */
+    :is(input:not([type=range],[type=checkbox],[type=radio]),textarea,.workspace-choice):focus-visible,
+    input.studio-number-active{
+      animation:illustro-field-focus var(--motion-travel) var(--motion-settle);
+    }
+    .workspace-choice[aria-expanded] > .ui-icon{
+      transition:rotate var(--motion-shift) var(--motion-settle);
+    }
+    .workspace-choice[aria-expanded=true] > .ui-icon{rotate:180deg}
+    .workspace-options:popover-open [role=option][aria-selected=true]::before{
+      animation:illustro-option-tick var(--motion-enter) var(--motion-settle);
+    }
+    .workspace-options:popover-open [role=option].active{
+      animation:illustro-option-focus var(--motion-shift) var(--motion-settle);
+    }
+    .c05-asset-entry>details>summary::before{
+      transition:transform var(--motion-enter) var(--motion-settle)
+    }
+    .workspace-range .workspace-range-value{
+      transition:color var(--motion-quick) var(--motion-settle);
+    }
+    .workspace-range.tuning .workspace-range-value{color:var(--a-focus)}
+    .workspace-range .startValue:not([hidden]){
+      transform-origin:right center;
+      animation:illustro-start-value var(--motion-shift) var(--motion-settle);
+    }
+    .studio-number-grid button:active{transition:background-color var(--motion-quick) var(--motion-settle)}
+    .studio-number-error:not(:empty),.studio-color input[aria-invalid=true]{
+      animation:illustro-validation var(--motion-travel) var(--motion-settle);
+    }
+  }
+}
+@keyframes illustro-field-focus{
+  from{box-shadow:0 0 0 0 color-mix(in srgb,var(--a-focus) 28%,transparent)}
+  to{box-shadow:0 0 0 6px transparent}
+}
+@keyframes illustro-option-focus{from{outline-offset:-5px}to{outline-offset:-2px}}
+@keyframes illustro-option-tick{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@keyframes illustro-start-value{from{opacity:.3;clip-path:inset(0 0 0 78%)}to{opacity:1;clip-path:inset(0)}}
+@keyframes illustro-validation{0%,100%{box-shadow:inset 0 0 transparent}40%{box-shadow:inset 0 -2px var(--a-danger)}}
+
+:is(#erase,#switchDrawingTool,[data-link=switchDrawingTool],[data-corner-action=erase]){
+  touch-action:none;-webkit-touch-callout:none
+}
+#app button[data-holding-eraser]{box-shadow:inset 0 -3px var(--a-accent);color:var(--a-focus)}

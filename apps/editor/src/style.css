@@ -1,0 +1,130 @@
+/* M07 editor structural foundation.
+ * Brand-specific colors and tool states belong to ui/aurora.css.
+ * This stylesheet deliberately has no legacy yellow / olive theme.
+ */
+*{box-sizing:border-box}
+html,body,#app{margin:0;min-height:100%}
+button,input,select,textarea{font:inherit}
+button{padding:8px;border:1px solid var(--a-border,#dfe5ef);border-radius:8px;background:var(--a-surface,#fff);color:inherit;cursor:pointer}
+button:disabled{cursor:not-allowed;color:var(--a-subtle,#627086);background:var(--a-surface-soft,#f8faff)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{
+ outline:3px solid var(--a-focus,#5865cc);outline-offset:2px
+}
+label{display:block;margin:9px 0;font-size:13px}
+input[type=range],select,input[type=number],textarea{width:100%;margin-top:6px}
+input[type=checkbox]{width:auto}
+details{border:1px solid var(--a-border,#dfe5ef);border-radius:8px;background:var(--a-surface,#fff);margin-bottom:7px;padding:9px}
+summary{cursor:pointer}
+details p{font-size:13px}
+.surface{position:relative}
+.layer-list{display:grid;gap:5px;margin:9px 0}
+.layer-entry{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:stretch;gap:4px}
+.layer-entry>button{min-height:40px}
+.layer-group-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;background:var(--a-surface-soft,#f8faff);border-radius:8px;padding:4px}
+.layer-group-row button:first-child{flex:1 1 105px;text-align:left;min-width:0;overflow-wrap:anywhere}
+.layer-drop-target{outline:2px solid var(--a-accent,#596bd8);outline-offset:-2px;border-radius:8px}
+.layer-page-fields{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.layer-page-fields label{display:flex;align-items:center;gap:8px;max-width:100%}
+.layer-page-fields input{min-width:0}
+#layerComps,#layerVectorMask{margin:8px 0;max-height:40%;overflow:auto;flex-shrink:0}
+#layerComps label,#layerVectorMask label{display:inline-flex;align-items:center;gap:4px;max-width:100%;margin-inline-end:8px}
+#layerComps input,#layerComps select{min-width:0;max-width:100%}
+#layerCompStatus{display:block}
+.layer-mode-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.layer-batch-actions:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px}
+.layer-row{width:100%;min-height:40px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;padding:7px 9px;border-left:4px solid transparent}
+.layer-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layer-state{font-size:11px;font-weight:700;white-space:nowrap}
+.layer-row[data-color-tag="red"]{border-left-color:#cb3b47}
+.layer-row[data-color-tag="orange"]{border-left-color:#e47325}
+.layer-row[data-color-tag="yellow"]{border-left-color:#bc8a00}
+.layer-row[data-color-tag="green"]{border-left-color:#32815b}
+.layer-row[data-color-tag="blue"]{border-left-color:#3373bd}
+.layer-row[data-color-tag="purple"]{border-left-color:#8a53bc}
+.layer-row[aria-pressed=false] .layer-state:empty::after{content:' ';white-space:pre}
+.compact-only{display:none}
+#splitter{position:fixed;right:var(--workspace);top:var(--top);bottom:var(--bottom);width:8px;cursor:ew-resize;touch-action:none;z-index:9}
+.qa-panel{position:static;width:auto;min-width:0;max-height:none;overflow:visible;box-shadow:none;background:transparent}
+.qa-panel>summary{font-weight:700}
+.qa-panel ol{padding-left:22px;font-size:13px;line-height:1.55}
+.qa-panel textarea{resize:vertical}
+.qa-panel button{width:100%}
+.qa-auto{margin-top:8px;background:var(--a-surface-soft,#f8faff)}
+.qa-auto pre{white-space:pre-wrap;word-break:break-word;font-size:11px;line-height:1.4}
+.bottom{display:none}
+/* M06 export functionality, refreshed with the same Aurora tokens used by M07. */
+.export-dialog{
+ border:1px solid var(--a-border-strong,#ced8e7);border-radius:14px;
+ background:var(--a-surface,#fff);color:var(--a-text,#222c40);
+ box-sizing:border-box;width:min(428px,calc(100vw - 32px));max-width:calc(100vw - 32px);
+ max-height:calc(100dvh - 32px);overflow:auto;padding:20px;
+ box-shadow:0 15px 48px #2d3b6533
+}
+.export-dialog::backdrop{background:#2636548c}
+.export-dialog h2{font-size:19px;margin:0 0 8px}
+.export-dialog p{font-size:13px;line-height:1.6}
+.export-dialog select,.export-dialog input[type=range]{min-height:35px}
+.export-dialog label{font-size:14px;font-weight:600}
+.export-dialog #exportTransparencyInfo{background:var(--a-accent-soft,#e9eeff);padding:10px;border-radius:8px}
+.export-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.export-actions button{min-height:42px;padding:9px 15px}
+#exportRun{background:var(--a-accent-soft,#e9eeff);border-color:var(--a-border-strong,#ced8e7);font-weight:700}
+#exportStatus{min-height:20px;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .compact-only{display:block}
+ #splitter{display:none}
+ .bottom{
+  position:fixed;left:var(--rail);right:env(safe-area-inset-right);bottom:0;
+  display:flex;height:calc(var(--bottom) + env(safe-area-inset-bottom));
+  padding:5px 5px calc(5px + env(safe-area-inset-bottom));gap:5px;
+  background:var(--a-surface-soft,#f8faff);z-index:12;
+ }
+ .bottom button{flex:1;min-width:0;font-size:12px}
+ .export-dialog{padding:16px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+
+.artwork-history-dialog{width:min(88vw,920px);max-height:90dvh}
+.artwork-history-dialog select{max-width:100%}
+.artwork-history-previews{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.artwork-history-previews figure{margin:0;min-width:0}
+.history-image-viewport{position:relative;height:clamp(150px,34dvh,450px);overflow:hidden;touch-action:none;cursor:grab;background:#edf0f3}
+.history-image-viewport img{position:absolute;inset:0 auto auto 0;max-width:none;max-height:none;transform-origin:0 0;pointer-events:none}
+.history-image-controls{display:flex;flex-wrap:wrap;gap:.3rem}
+.history-pinned:not([hidden]){display:flex;gap:.4rem;overflow:auto}
+.history-pinned button{display:flex;flex-direction:column;align-items:start;justify-content:end;min-width:96px;gap:.25rem}
+.history-pinned img{width:96px;height:72px;object-fit:contain}
+
+#layerPage{overflow-y:auto}
+#layerPageList{flex:1 0 120px;min-height:120px}
+
+.history-cleanup-list { max-height: 25dvh; overflow: auto; }
+
+
+/* C03-012: history can stay open while the user works on the canvas. */
+.artwork-history-panel[open]:not(:modal){
+ position:fixed;
+ inset:auto max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) auto;
+ margin:0;width:min(440px,calc(100vw - 24px));max-width:calc(100vw - 24px);
+ max-height:min(85dvh,740px);z-index:35;
+}
+.artwork-history-panel .history-image-viewport{height:clamp(128px,24dvh,300px)}
+@media(max-width:540px){.artwork-history-panel[open]:not(:modal){max-height:66dvh}}
+
+/* Layer-page only: direct edit buttons for layers that already contain
+ * a transform, image link or mask. Keep the primary name and controls stable. */
+.layer-edit-shortcut{padding:5px 7px;min-width:40px;white-space:nowrap;font-size:12px}
+
+.artwork-history-panel.history-display-comparison[open] {
+  width:min(1080px,calc(100vw - 24px));
+}
+.history-display-comparison .artwork-history-previews { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.history-display-comparison .history-image-viewport { height:clamp(175px,39dvh,360px); background:var(--a-canvas-surround); }
+.history-compare-tabs { display:none; }
+@media (max-width:900px), (orientation:portrait) {
+  .history-compare-tabs:not([hidden]) { display:flex; gap:6px; margin-block:10px; }
+  .history-compare-tabs button { min-height:44px; }
+  .history-compare-tabs button[aria-pressed=true] { background:var(--a-accent-soft); }
+  .history-display-comparison .artwork-history-previews { grid-template-columns:minmax(0,1fr); }
+  .history-display-comparison .artwork-history-previews figure:not([data-current]) { display:none; }
+}

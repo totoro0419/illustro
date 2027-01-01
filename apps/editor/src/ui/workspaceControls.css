@@ -1,0 +1,197 @@
+select.workspace-choice-source { display: none !important }
+.workspace-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 40px;
+  padding-inline: 6px;
+  text-align: start;
+  border: 0;
+  border-bottom: 1px solid var(--a-border-strong, #a5b0c3);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+.workspace-choice > span { min-width: 0; overflow-wrap: anywhere }
+.workspace-choice .ui-icon { flex: none; width: 16px; height: 16px }
+.workspace-choice[hidden], .workspace-options:not(:popover-open) { display: none }
+.workspace-options {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 4px;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  background: var(--a-surface, #fff);
+  color: var(--a-text, #222c40);
+  border: 1px solid var(--a-border, #c7d0df);
+  border-radius: 9px;
+  box-shadow: 0 8px 26px #19294330;
+}
+.workspace-options [role=option] {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.workspace-options [role=option][aria-selected=true] { font-weight: 700 }
+.workspace-options [role=option][aria-selected=true]::before { content: '✓'; margin-inline-end: 6px }
+.workspace-options [role=option][aria-disabled=true] { opacity: .47; cursor: default }
+.workspace-options [role=option].active { outline: 2px solid var(--a-focus, #565aad); outline-offset: -2px }
+.workspace-range:not([hidden]) {
+  display: grid;
+  grid-template-columns: var(--range-step-width, 36px) minmax(0, 1fr) var(--range-step-width, 36px);
+  gap: 0 5px;
+  align-items: center;
+  min-width: 0;
+}
+.workspace-range-from-label { margin-block: 5px; font-size: 13px }
+.workspace-range-header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.workspace-range .workspace-range-header > label {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}
+.workspace-range-value {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.workspace-range-value > input[type=number] {
+  appearance: textfield;
+  width: 7ch;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 3px;
+  text-align: end;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: text;
+}
+.workspace-range-value > input[type=number]::-webkit-inner-spin-button,
+.workspace-range-value > input[type=number]::-webkit-outer-spin-button { appearance: none; margin: 0 }
+.workspace-range-value > input[type=number]:focus {
+  background: var(--a-surface, #fff);
+  outline: 1px solid var(--a-focus, #565aad);
+  outline-offset: -1px;
+}
+.workspace-range-value > input[type=number]:focus-visible { outline-width: 2px }
+.workspace-range-value > input[type=number]:disabled { opacity: .55; cursor: default }
+.workspace-range > input[type=range] { grid-area: 2 / 2; width: 100%; min-width: 0; min-height: 28px; margin: 0 }
+/* Keep legacy output nodes for existing value updates, but never render duplicate values below the slider. */
+.workspace-range > output { display: none !important }
+.workspace-range-minus, .workspace-range-plus { grid-row: 2; min-height: 36px; padding: 0 }
+.workspace-range-minus { grid-column: 1 }
+.workspace-range-plus { grid-column: 3 }
+
+/* Use native input semantics with Aurora surfaces and a quiet editing baseline. */
+body :is(input[type=number],.workspace-range-value input[type=number],.workspace-choice) {
+  border:0!important;border-bottom:1px solid var(--a-border-strong)!important;
+  border-radius:0!important;background:transparent!important;color:inherit;
+  box-shadow:none!important;font-variant-numeric:tabular-nums;
+}
+body input[type=number]{appearance:textfield;-moz-appearance:textfield;touch-action:pan-y;cursor:ew-resize;min-height:32px}
+body input[type=number]::-webkit-inner-spin-button,body input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
+body input[type=number]:focus{cursor:text;border-color:var(--a-focus)!important}
+body input[type=number]:invalid{border-color:#c85449!important}
+body input[type=number].scrubbing{cursor:ew-resize;background:var(--a-accent-soft)!important}
+body .workspace-choice:focus-visible,body input:focus-visible{outline:2px solid var(--a-focus);outline-offset:1px}
+body .workspace-options{border-radius:5px;box-shadow:0 4px 14px #18234a20}
+body .workspace-options [role=option]{min-height:34px;border-radius:2px;gap:4px}
+body .workspace-options [aria-selected=true]{background:var(--a-accent-soft)}
+body .workspace-options [role=option]:hover{background:var(--a-surround)}
+body .workspace-options [role=option].active{outline-width:1px}
+body #layerPage .workspace-options [role=option] canvas,body .workspace-options [role=option] canvas{margin-inline-start:auto;flex:none;width:54px!important;height:18px!important;min-width:0;min-height:0;position:static}
+body input[type=range]{appearance:none;background:transparent;min-height:26px;cursor:pointer}
+body input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--a-border-strong)}
+body input[type=range]{--knob-face:var(--a-surface);--knob-edge:var(--a-focus)}
+:where(html[data-ui-accent]:not([data-ui-accent=aurora])) :is(.workspace-range,.tip-controls,#rangeAdjustment) input[type=range]:not(.paint-color-values *){--knob-edge:var(--a-accent)}
+body input[type=range]::-webkit-slider-thumb{margin-top:-6px;appearance:none;position:relative;z-index:1;box-sizing:border-box;width:16px;height:16px;border:3px solid var(--knob-edge);border-radius:50%;background:var(--knob-face);box-shadow:0 0 0 1px var(--knob-face)}
+body input[type=range]::-moz-range-thumb{appearance:none;position:relative;z-index:1;box-sizing:border-box;width:16px;height:16px;border:3px solid var(--knob-edge);border-radius:50%;background:var(--knob-face);box-shadow:0 0 0 1px var(--knob-face)}
+body input[type=range]::-moz-range-track{border-radius:2px;background:var(--a-track);height:4px}
+body :is(input[type=checkbox],input[type=radio]){appearance:none;display:inline-grid;place-content:center;width:17px;height:17px;flex:none;vertical-align:middle;border:1px solid var(--a-subtle);border-radius:3px;padding:0;background:var(--a-surface)}
+body input[type=radio]{border-radius:50%}
+body :is(input[type=checkbox],input[type=radio]):checked{background:var(--a-focus);border-color:transparent}
+body input[type=checkbox]:checked:after{content:'';width:8px;height:4px;border:solid var(--a-surface);border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+body input[type=radio]:checked:after{content:'';width:7px;height:7px;background:var(--a-surface);border-radius:50%}
+body input:indeterminate:after{content:'';width:9px;border-bottom:2px solid var(--a-focus)}
+body :is(input,button):disabled{opacity:.52;cursor:default}
+*{scrollbar-width:thin;scrollbar-color:var(--a-border-strong) transparent}
+.studio-color{background:var(--a-surface);color:var(--a-text);border:1px solid var(--a-border);border-radius:8px;width:min(340px,94vw);padding:18px}
+.studio-color{margin:0;inset:auto;max-height:95dvh;overflow:auto}
+.studio-color-head{display:flex;gap:10px;align-items:center}
+.studio-color input[aria-invalid=true]{outline:2px solid #ce5731}
+.studio-color i{width:50px;height:34px}
+.studio-color input[type=text]{flex:1;min-width:0}
+.studio-color button{min-height:40px;padding:4px 14px}
+
+@media(any-pointer:coarse){body input[type=number],body .workspace-options [role=option]{min-height:40px}}
+@media(forced-colors:active){body input:is([type=checkbox],[type=radio],[type=range]){appearance:auto}}
+
+
+/* App-owned keypad; no editable input or native keyboard inside. */
+.studio-number-pad{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(252px,calc(100vw - 12px));max-height:calc(100dvh - 12px);overflow:auto;padding:8px;background:var(--a-surface,#fff);color:var(--a-text,#222);border:1px solid var(--a-border-strong,#a8acb0);border-radius:5px;box-shadow:0 3px 12px #0002;outline:none}
+.studio-number-pad header,.studio-number-pad footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.studio-number-pad header strong{font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.studio-number-pad header button{min-width:36px;min-height:36px;border:0;background:none;font-size:20px}
+.studio-number-display{display:block;text-align:right;font-variant-numeric:tabular-nums;font-size:25px;line-height:1.3;padding:6px 4px;border-bottom:1px solid var(--a-focus);overflow-wrap:anywhere}
+.studio-number-display.fresh{color:var(--a-focus)}
+.studio-number-limits,.studio-number-error{display:block;font-size:10px;min-height:14px;line-height:1.4;padding:3px 0;color:var(--a-subtle)}
+.studio-number-error{color:var(--a-danger)}
+.studio-number-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+.studio-number-grid button,.studio-number-pad footer button{min-width:0;min-height:42px;border:0;border-radius:3px;background:var(--a-surround,#eee);color:inherit;font-size:18px;touch-action:manipulation}
+.studio-number-grid button:active,.studio-number-pad footer button:active{background:var(--a-accent-soft)}
+.studio-number-pad footer button{flex:1;font-size:13px}
+.studio-number-pad footer [data-key=ok]{background:var(--a-focus,#565aad);color:var(--a-selected-ink)}
+body input[type=number].studio-number-active{border-color:var(--a-focus)!important;caret-color:transparent}
+body input[type=number]{caret-color:transparent}
+@media(max-height:440px){.studio-number-pad{padding:4px}.studio-number-grid button,.studio-number-pad footer button{min-height:34px}.studio-number-pad header button{min-height:28px}.studio-number-display{font-size:20px;padding:2px}}
+.studio-operation-icon>.ui-icon{width:18px;height:18px;flex:none;vertical-align:middle;margin-inline-end:5px}
+.studio-operation-icon:disabled>.ui-icon{opacity:.6}
+
+body .workspace-options [role=option] canvas[data-blend-sample]{width:96px!important;height:32px!important;object-fit:contain}
+body .workspace-options:has(canvas[data-blend-sample]) [role=option]{min-height:40px;gap:8px}
+
+body .workspace-options [role=option] canvas[data-blend-sample]{width:112px!important;height:64px!important;object-fit:contain}
+body .workspace-options:has(canvas[data-blend-sample]) [role=option]{min-height:68px;gap:8px}
+
+/* Keep the drawing bar's hit area and width fixed, including on phones. */
+body.studio #app>.drawing-controls .drawing-ticks{
+  grid-area:2/1;position:relative;pointer-events:none;align-self:center;margin-inline:8px;height:0
+}
+.drawing-ticks i{
+  position:absolute;top:-10px;width:2px;height:5px;margin-left:-1px;border-radius:1px;
+  background:var(--ink-signal,var(--a-focus))
+}
+.studio-number-pad .drawing-mark-keys:not([hidden]){
+  display:flex;align-items:center;gap:3px;margin-block:2px 5px;min-height:34px
+}
+.drawing-mark-keys button{
+  min-height:34px;min-width:0;flex:1;border:none;border-radius:4px;background:var(--a-accent-soft);
+  padding:0 1px;font-size:12px;color:var(--a-text);overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums
+}
+.drawing-mark-keys button:first-child{flex:0 0 36px;font-size:19px;background:transparent}
+.drawing-mark-keys small{font-size:12px;color:var(--a-subtle)}
+.workspace-range input[data-precision]{touch-action:pan-y}
+.workspace-range input[data-precision=fine]{--knob-edge:var(--a-focus)}
+.workspace-range:has(>input[data-precision=fine]) .workspace-range-value{background:var(--a-accent-soft);border-radius:3px}

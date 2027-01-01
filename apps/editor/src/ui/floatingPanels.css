@@ -1,0 +1,47 @@
+/* C04 detachable panels live in document.body, outside the scrolling dock. */
+.c04-panel-placeholder{min-height:43px;margin-bottom:8px;padding:5px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px dashed var(--a-border-strong,#c8c7c0);border-radius:8px;color:var(--a-subtle,#63676b);font-size:11px}
+.c04-panel-placeholder[hidden]{display:none}
+.c04-panel-placeholder button{min-height:32px;border:1px solid var(--a-border,#ddd);border-radius:7px;padding:5px 8px;background:var(--a-surface,#fff);color:inherit}
+.workspace-box.c04-panel-float{position:fixed!important;margin:0!important;z-index:23!important;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);min-height:170px;min-width:240px;box-shadow:0 13px 46px #10182855;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--a-border-strong,#c6c4be);border-radius:12px}
+.c04-panel-float .box-heading{flex:none;min-width:0;background:var(--a-surface-soft,#fbfbfa);border-bottom:1px solid var(--a-border,#ddd)}
+.c04-panel-float .box-body{min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;padding-bottom:28px}
+.c04-panel-float .box-more-menu{z-index:25;position:absolute}
+.c04-float-handle{flex:none;min-width:39px;min-height:34px;touch-action:none;cursor:grab;border:1px solid var(--a-border,#ddd);border-radius:6px;background:var(--a-accent-soft,#ffeebe);font-size:10px;color:inherit}
+.c04-float-handle:active{cursor:grabbing}
+.c04-float-resize{position:absolute;right:1px;bottom:1px;z-index:9;touch-action:none;cursor:nwse-resize;min-width:39px;min-height:39px;border:1px solid var(--a-border-strong,#ccc);border-radius:8px 0 8px 0;background:var(--a-accent-soft,#ffeebe);color:inherit;font-size:21px}
+.c04-float-menu{width:100%;min-height:36px;text-align:left}
+body.illustro-focus-mode>.c04-panel-float{display:none!important}
+@media(max-width:760px){.workspace-box.c04-panel-float{min-width:240px}.c04-float-handle{min-width:44px;min-height:40px}}
+.c04-float-return{min-height:36px;padding-inline:6px;white-space:nowrap}
+.c04-float-return[hidden]{display:none}
+
+/* Drag affordance belongs to the actual header, not an extra settings card. */
+.c04-panel-drag-heading{touch-action:none;cursor:grab;user-select:none}
+.c04-panel-drag-heading button{cursor:pointer}
+.c04-panel-moving .c04-panel-drag-heading,.c04-panel-moving .c04-float-handle{cursor:grabbing}
+.workspace-box.c04-panel-float{border:0!important;border-radius:4px!important;box-shadow:0 4px 18px #10182828;background:var(--a-surface)}
+.c04-panel-float .box-heading{border:0;background:var(--a-surface-soft)}
+.c04-float-handle,.c04-float-return,.c04-float-resize{border:0!important;border-radius:0!important;background:transparent}
+.c04-panel-placeholder,.c04-panel-placeholder button{border:0!important;border-radius:0!important;background:transparent}
+body:has(#app[inert])>.c04-panel-float{display:none!important}
+
+/* Centered grip, with a real touch target; title and summary remain readable. */
+.workspace-box .box-heading.c04-panel-drag-heading{display:grid;grid-template-columns:minmax(0,1fr) 42px minmax(0,1fr);grid-template-rows:auto;position:relative;gap:2px;cursor:default;touch-action:pan-y;min-height:42px!important;padding:0 3px}
+.workspace-box .c04-panel-drag-heading .box-toggle{grid-column:1;grid-row:1;justify-self:start;width:28px;min-width:28px;height:36px;min-height:36px;z-index:1}
+.workspace-box .c04-panel-drag-heading .box-title{grid-column:1;grid-row:1;margin-left:29px;min-width:0;gap:3px}
+.workspace-box .c04-panel-drag-heading .box-glyph{display:none}
+.workspace-box .c04-panel-drag-heading .box-summary{grid-column:3;grid-row:1;justify-content:flex-end;min-width:0}
+.workspace-box .c04-panel-drag-heading .box-more.c04-float-handle{grid-column:2;grid-row:1;justify-self:center;display:grid;place-items:center;width:42px;min-width:42px;height:40px;min-height:40px;padding:0;color:var(--a-subtle);background:transparent!important;border:0!important;box-shadow:none!important;touch-action:none;cursor:grab}
+.workspace-box .c04-panel-drag-heading .box-more .ui-icon{width:25px;height:25px}
+.workspace-box.c04-panel-moving .box-more.c04-float-handle{cursor:grabbing;color:var(--a-focus)}
+.workspace-box.c04-panel-moving{z-index:28!important}
+.workspace-box .box-more-menu{right:auto;left:50%;transform:translateX(-50%);border:0!important;border-radius:4px;box-shadow:0 3px 12px #10182828}
+.c04-magnet-guide{position:fixed;z-index:27;pointer-events:none;display:grid;place-items:center;color:var(--a-focus,#565aad);font-size:13px;font-weight:650;background:color-mix(in srgb,var(--a-accent,#565aad) 17%,transparent);outline:2px solid var(--a-focus,#565aad);outline-offset:-2px}
+.c04-magnet-line{position:fixed;z-index:29;pointer-events:none;background:var(--a-focus,#565aad)}
+.c04-magnet-guide[hidden],.c04-magnet-line[hidden]{display:none!important}
+
+#boxStack>[data-panel-insert=before]{box-shadow:inset 0 3px var(--a-focus)!important}
+#boxStack>[data-panel-insert=after]{box-shadow:inset 0 -3px var(--a-focus)!important}
+
+/* Detached panels occupy no visual space in the scrolling stack. */
+#boxStack > .c04-panel-placeholder{display:none!important;margin:0!important;padding:0!important;min-height:0!important}
