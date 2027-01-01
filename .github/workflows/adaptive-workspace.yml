@@ -24,7 +24,21 @@ jobs:
         with:
           ref: gh-pages
           path: site
+      - name: Check for a newer release before publishing
+        id: revision
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin refs/heads/main
+          # Documentation-only commits do not schedule a replacement release.
+          if git diff --quiet HEAD FETCH_HEAD -- apps packages package.json package-lock.json prototypes/brush-rt scripts/r2-ui-overhaul/prepare-preview.mjs scripts/adaptive-workspace/build.sh .github/workflows/adaptive-workspace.yml; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            echo "::notice::Newer release inputs on main, skipping this revision"
+          fi
       - name: Publish only the adaptive directory
+        if: steps.revision.outputs.current == 'true'
         run: |
           set -euo pipefail
           dir=adaptive-workspace
@@ -53,6 +67,7 @@ jobs:
           done
           git push origin HEAD:gh-pages
       - name: Verify deployed revision and entry
+        if: steps.revision.outputs.current == 'true'
         run: |
           set -euo pipefail
           base=https://totoro0419.github.io/illustro/adaptive-workspace/
