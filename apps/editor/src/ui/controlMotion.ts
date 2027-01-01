@@ -1,12 +1,12 @@
-import {cancelMotion,motion,motionAllowed,playMotion} from './motion';
+import {cancelMotion,motion,motionAllowed,playMotion,pulseMark} from './motion';
 import './controlMotion.css';
 
-function rebound(mark:Element,pressed='.87'){
-  playMotion(mark,'control-release',[
-    {scale:pressed,offset:0,easing:motion.settle},
-    {scale:'1.035',offset:.58,easing:motion.settle},
-    {scale:'1'}
-  ],{duration:motion.shift});
+// Only for indirect changes and presses too short to show :active. Let
+// an existing press, release or pulse finish instead of restarting it.
+function pulse(mark:Element){
+  if(mark.closest('button:active')||mark.getAnimations().some(a=>
+    'transitionProperty' in a&&a.transitionProperty==='scale'))return;
+  pulseMark(mark,'control-release',{scale:'1'},{scale:'.94'});
 }
 
 // A change of visibility or folder state can synchronously replace the row.
@@ -25,9 +25,7 @@ function layerMark(button:HTMLButtonElement,event:MouseEvent){
     ],{duration:motion.shift,easing:motion.settle});
   }else{
     const eye=target?.querySelector('.layer-visibility .ui-icon');
-    if(eye)playMotion(eye,'visibility',[
-      {scale:'1 .22',easing:motion.settle},{scale:'1 1.1',offset:.62,easing:motion.settle},{scale:'1'}
-    ],{duration:motion.shift});
+    if(eye)pulseMark(eye,'visibility',{scale:'1'},{scale:'1 .45'});
   }
 }
 
@@ -63,12 +61,12 @@ function activate(event:MouseEvent){
     if(arrows)playMotion(arrows,'swap-ink',[{rotate:'-180deg'},{rotate:'0deg'}],
       {duration:motion.travel,easing:motion.settle});
     const current=document.querySelector('#studioColor .current-color');
-    if(current)rebound(current,'.72');
+    if(current)pulse(current);
     return;
   }
   if(button.id==='studioBrush'){
     // The wide toolbar shows a stroke sample. Compact toolbars use an icon.
-    for(const sample of button.querySelectorAll('.presetSample,.preset-mark:not([hidden])'))rebound(sample);
+    for(const sample of button.querySelectorAll('.presetSample,.preset-mark:not([hidden])'))pulse(sample);
     return;
   }
 
@@ -76,27 +74,15 @@ function activate(event:MouseEvent){
   if(!mark)return;
   if(button.matches('#undo,#redo,#compactUndo,#compactRedo,[data-link=undo],[data-link=redo]')){
     const sign=button.matches('#undo,#compactUndo,[data-link=undo]')?-1:1;
-    playMotion(mark,'history',[
-      {scale:'.87',translate:'0',rotate:'0deg',easing:motion.settle},
-      {scale:'1',translate:sign*2+'px',rotate:sign*9+'deg',offset:.4,easing:motion.settle},
-      {scale:'1',translate:'0',rotate:'0deg'}
-    ],{duration:motion.shift});
+    pulseMark(mark,'history',{translate:'0',rotate:'0deg'},{translate:sign*2+'px',rotate:sign*9+'deg'});
   }else if(button.matches('#flipH,#flipV')){
-    playMotion(mark,'mirror',[
-      {scale:'.87',easing:motion.depart},
-      {scale:button.id==='flipH'?'.28 1':'1 .28',offset:.32,easing:motion.spring},
-      {scale:'1'}
-    ],{duration:motion.shift});
+    pulseMark(mark,'mirror',{scale:'1'},{scale:button.id==='flipH'?'.28 1':'1 .28'});
   }else if(button.matches('#switchDrawingTool,[data-link=switchDrawingTool]')){
-    playMotion(mark,'switch-tool',[{rotate:'-25deg',scale:'.7'},{rotate:'0deg',scale:'1'}],
-      {duration:motion.shift,easing:motion.spring});
+    pulseMark(mark,'switch-tool',{rotate:'0deg'},{rotate:'-18deg'});
   }else if(button.id==='layerQuickLock'){
     const shackle=mark.querySelector('path');
-    if(shackle)playMotion(shackle,'lock',button.ariaPressed==='true'
-      ?[{translate:'0 -3px',easing:motion.spring},{translate:'0 0'}]
-      :[{translate:'0 0',easing:motion.settle},{translate:'0 -3px',offset:.35,easing:motion.settle},{translate:'0 0'}],
-      {duration:motion.shift});
-  }else rebound(mark);
+    if(shackle)pulseMark(shackle,'lock',{translate:'0 0'},{translate:'0 -3px'});
+  }else pulse(mark);
 }
 
 function check(event:Event){
@@ -119,10 +105,9 @@ function check(event:Event){
     ],{duration:motion.shift,easing:motion.settle,composite:'add'});
     return;
   }
-  if(!field.checked)return;
-  if(field.name==='uiAccent'&&field.nextElementSibling){
-    rebound(field.nextElementSibling,'.8');
-  }else if(field.type==='checkbox'){
+  // Accent radios use their persistent selection ring, including keyboard changes.
+  if(!field.checked||field.name==='uiAccent')return;
+  if(field.type==='checkbox'){
     playMotion(field,'check',[
       {clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)'}
     ],{duration:motion.shift,easing:motion.settle,pseudoElement:'::after'});

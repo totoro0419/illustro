@@ -25,7 +25,8 @@ try{
   await page.goto(process.argv[2]+'#settings');
   const amber=at('#uiAccent input[value=amber]');
   await amber.press('ArrowRight');
-  assert.equal((await feedback('control-release'))?.owner,'uiAccent');
+  assert(await at('#uiAccent input[value=blue]').isChecked());
+  assert.equal(await feedback('control-release'),undefined);
   await at('#uiAccent input[value=custom]').tap();
   const range=at('#uiAccent input[type=range]').first();
   const r=await range.boundingBox();
@@ -48,8 +49,11 @@ try{
   await page.mouse.down();
   await page.waitForFunction(()=>parseFloat(getComputedStyle(document.querySelector('#ihStart .ui-icon')).scale)<1);
   assert.deepEqual(await start.boundingBox(),box);
+  await start.evaluate(b=>{
+    b.addEventListener('pointerup',()=>window.releasedScale=Number(getComputedStyle(b.querySelector('.ui-icon')).scale),{once:true});
+  });
   await page.mouse.up();
-  assert.equal((await feedback('control-release'))?.owner,'ihStart');
+  assert(await page.evaluate(()=>window.releasedScale>=.93&&window.releasedScale<1));
   await click('#ihAdvanced summary >> nth=0');await click('#ihNewEmptyLayers');
   assert.equal((await feedback('check'))?.owner,'ihNewEmptyLayers');
   await click('#ihNewEmptyLayers');
@@ -63,7 +67,8 @@ try{
   const current=await paint();
   await click('#quickColor .quick-swatches button:first-child');
   assert.notEqual(current,await paint());
-  assert.equal((await feedback('control-release'))?.frames[0].scale,'.72');
+  const pulse=await feedback('control-release');
+  assert.deepEqual(pulse.frames.map(f=>f.scale),['1','.94','1']);
   await click('#paintReturn button:first-child');
   assert.equal(current,await paint());
   assert.equal((await feedback('swap-ink'))?.tag,'svg');

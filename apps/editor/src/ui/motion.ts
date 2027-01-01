@@ -2,7 +2,8 @@
 // quick = acknowledge, shift = local change, enter/exit = surfaces, travel = navigation.
 export const motion=Object.freeze({
   quick:90,shift:220,enter:280,exit:200,travel:280,
-  settle:'cubic-bezier(.3,.32,.28,1)',depart:'cubic-bezier(.36,.04,.64,1)',
+  // Zero speed at both ends, including when two motion segments meet.
+  settle:'cubic-bezier(.3,0,.3,1)',depart:'cubic-bezier(.36,.04,.64,1)',
   spring:'cubic-bezier(.28,.4,.32,1.06)'
 });
 
@@ -45,6 +46,15 @@ export function playMotion(element:Element,key:string,frames:Keyframe[],options:
   animation.addEventListener('finish',release,{once:true});
   animation.addEventListener('cancel',release,{once:true});
   return animation;
+}
+
+// Feedback on an existing mark must start and finish at its current pose.
+// Repeated actions still commit immediately, without cutting a pulse short.
+export function pulseMark(mark:Element,key:string,rest:Keyframe,peak:Keyframe){
+  if(channels.get(mark)?.has(key))return;
+  playMotion(mark,key,[
+    {...rest,easing:motion.settle},{...peak,offset:.4,easing:motion.settle},rest
+  ],{duration:motion.shift,composite:'add'});
 }
 
 export function glideMark(line:HTMLElement,dx:number,start:number,end:number,vertical=false){

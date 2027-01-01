@@ -55,6 +55,23 @@
 @media(prefers-color-scheme:dark){
  :root[data-ui-accent]:not([data-ui-accent=aurora]){--a-accent:var(--mark-dark)}
 }
+/* Interpolate just the visible marks, never an inherited color on the whole
+   document. A transparent top layer reveals Aurora. Custom drags stay live. */
+:where(.ih-nav [aria-current=page],#toolShelf .tool-button[aria-pressed=true])::after{transition:none}
+@media(prefers-reduced-motion:no-preference) and (forced-colors:none){
+ :root[data-ui-accent]:not([data-illustro-reduced-motion]){
+   --mark-overlay:var(--a-accent);
+   &[data-ui-accent=aurora]{--mark-overlay:transparent}
+   &[data-ui-accent=custom]:has(#uiAccent .accent-editor:is(:focus-within,:active)){--mark-duration:0s}
+   & .ih-nav [aria-current=page]::after,
+   & body.studio #app #toolShelf:not(.revealed) button.tool-button[aria-pressed=true]::after{
+     color:var(--mark-overlay);
+     background-image:linear-gradient(currentColor,currentColor),var(--mark-spectrum,var(--aurora-sample));
+     transition:color var(--mark-duration,var(--motion-shift)) var(--motion-settle)
+   }
+   & #toolShelf{--mark-spectrum:linear-gradient(to bottom,var(--aurora-stops))}
+ }
+}
 body{color:var(--a-text);background:var(--a-surround)}
 .topbar{background:var(--a-surface);border-color:var(--a-border);box-shadow:0 2px 8px #2021240D}
 .brand-mark{flex-basis:32px;width:32px;height:32px;border:1px solid var(--a-border);background:#fff;border-radius:10px;box-shadow:0 2px 7px #2021241E}

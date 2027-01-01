@@ -1,4 +1,4 @@
-import {motion,playMotion} from './motion';
+import {motion,playMotion,pulseMark} from './motion';
 import type {FoundationPreset} from '@illustro/brush-rt';
 import './brushVisuals.css';
 
@@ -69,9 +69,7 @@ export function tipEditor(select:HTMLSelectElement,edit:Edit){
       if(select.value===option.value)return;
       select.value=option.value;select.dispatchEvent(new Event('change',{bubbles:true}));
       // Keep the draggable angle and aspect handles at their actual values.
-      playMotion(shape.querySelector('svg')!,'tip-choice',[
-        {scale:'.72',rotate:'-12deg'},{scale:'1',rotate:'0deg'}
-      ],{duration:motion.enter,easing:motion.spring});
+      pulseMark(shape.querySelector('svg')!,'tip-choice',{scale:'1',rotate:'0deg'},{scale:'.94',rotate:'-8deg'});
     };
     choices.append(shape);
   }

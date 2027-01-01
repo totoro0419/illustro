@@ -1,4 +1,4 @@
-import {cancelMotion,glideMark,motion,motionAllowed,playMotion} from '../ui/motion';
+import {cancelMotion,glideMark,motion,motionAllowed,playMotion,pulseMark} from '../ui/motion';
 
 // The thumbnail and value stay attached to the real scope buttons. Animate
 // only the current mark, including a two-row layout on a phone.
@@ -52,8 +52,6 @@ export function installExportMotion(dialog:HTMLDialogElement,row:HTMLElement){
     const finish=()=>{if(flight===animation)reset();};
     animation.finished.then(finish,finish);
     window.addEventListener('resize',reset);
-    if(next.firstElementChild)playMotion(next.firstElementChild,'scope-thumbnail',[
-      {scale:'.82',opacity:.56},{scale:'1',opacity:1}
-    ],{duration:motion.enter,easing:motion.spring});
+    if(next.firstElementChild)pulseMark(next.firstElementChild,'scope-thumbnail',{scale:'1'},{scale:'.94'});
   };
 }

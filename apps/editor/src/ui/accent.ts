@@ -1,6 +1,7 @@
 import {fromHex,hex,hsvToRgb,rgbToHsv} from '../color/model';
 import {accentMark} from './accentContrast';
 import {icon} from './icons';
+import {motionAllowed} from './motion';
 import './accent.css';
 
 const key='illustro.ui-accent.v1';
@@ -98,9 +99,18 @@ export function accentSettings(){
     radio.checked=true;
     reset.hidden=choice===standard;
     editor.hidden=choice[0]!=='custom';
+    editor.inert=editor.hidden;
     if(!editor.hidden){
       code.value=custom;syncRanges();
-      if(persist)editor.scrollIntoView({block:'nearest'});
+      if(persist){
+        // Measure the final height. A reversal cancels the pending scroll.
+        const reveal=()=>{
+          if(!editor.hidden&&editor.isConnected)editor.scrollIntoView({block:'nearest',behavior:motionAllowed()?'smooth':'instant'});
+        };
+        const opening=editor.getAnimations().find(a=>'transitionProperty' in a&&a.transitionProperty==='height');
+        if(opening)opening.finished.then(reveal,()=>{});
+        else reveal();
+      }
     }
     apply();
     if(persist)save();

@@ -28,7 +28,7 @@
    #ihNewDialog :is(.ih-size-presets,.ih-background) button{
      transition:background-color var(--motion-shift) var(--motion-settle),border-color var(--motion-shift) var(--motion-settle);
    }
-   #ihSizes button[aria-pressed=true] i{animation:ih-pick-size var(--motion-enter) var(--motion-spring)}
+   #ihSizes button[aria-pressed=true] i{animation:ih-pick-size var(--motion-shift) var(--motion-settle)}
    .ih-background button[aria-pressed=true] i{animation:ih-paper-base var(--motion-enter) var(--motion-settle)}
    :is(.ih-catalog-message,.ih-copy-slot,#ihListFailure,#ihNewError:not(:empty),.ih-work-trash-entry>div:not([hidden])){
      animation:ih-status-arrive var(--motion-enter) var(--motion-settle);
@@ -44,5 +44,5 @@
  }
 }
 @keyframes ih-status-arrive{from{translate:0 7px;opacity:.25}to{translate:none;opacity:1}}
-@keyframes ih-pick-size{from{scale:.78;rotate:-7deg}to{scale:1;rotate:0deg}}
+@keyframes ih-pick-size{40%{scale:.94;rotate:-5deg}}
 @keyframes ih-paper-base{from{clip-path:inset(0 0 100%)}to{clip-path:inset(0)}}

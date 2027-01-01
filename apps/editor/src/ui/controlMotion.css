@@ -1,20 +1,17 @@
-/* Keep all hit boxes and popup anchors still. Only the inner mark compresses.
-   Release on activation also covers quick taps between two animation frames. */
+/* Keep the transition on the resting mark. The browser can then reverse
+   from its displayed scale on release, cancellation and another press. */
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none){
   :root:not([data-illustro-reduced-motion]){
+    button:not(.presetStar,.layer-grip) > :is(.ui-icon,.current-color,.preset-mark),
+    button > .tool-glyph > .ui-icon,
+    #paintReturn button > i,#handSwapColor i,.quick-swatches button::before,.c04-harmony-swatch i{
+      transition:scale var(--motion-shift) var(--motion-settle),translate var(--motion-shift) var(--motion-settle);
+    }
     button:enabled:active:not(.presetStar,.layer-grip) > :is(.ui-icon,.current-color,.preset-mark),
     button:enabled:active > .tool-glyph > .ui-icon,
-    #uiAccent input:enabled:active + i{
-      /* A new press takes priority over the preceding release animation. */
-      scale:.87!important;
-      transition:scale var(--motion-quick) var(--motion-settle);
-    }
-    #paintReturn button > i,#handSwapColor i,.quick-swatches button::before,.c04-harmony-swatch i{
-      transition:scale var(--motion-shift) var(--motion-spring);
-    }
     #paintReturn button:enabled:active > i,#handSwapColor:enabled:active i,
     .quick-swatches button:enabled:active::before,.c04-harmony-swatch:enabled:active i{
-      scale:.85;
+      scale:.94;
       transition-duration:var(--motion-quick);
     }
     input:is([type=checkbox],[type=radio]){
@@ -42,9 +39,6 @@
    hover state retain their ordinary pressed feedback. */
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none){
   :root:not([data-illustro-reduced-motion]) {
-    :is(.topbar,#toolShelf,.workspace-tabs,.box-actions,.ih-nav,.export-actions) button:enabled:not(:active) > .ui-icon{
-      transition:translate var(--motion-shift) var(--motion-settle);
-    }
     :is(.topbar,#toolShelf,.workspace-tabs,.box-actions,.ih-nav,.export-actions) button:enabled:hover:not(:active) > .ui-icon{
       translate:0 -1.5px;
     }
