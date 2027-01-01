@@ -6,9 +6,9 @@ import './accent.css';
 
 const key='illustro.ui-accent.v1';
 const choices=[
-  ['amber','アンバー','#F5A000'],['blue','ブルー','#3478F6'],
-  ['green','グリーン','#16A376'],['violet','バイオレット','#8758E8'],
-  ['rose','ローズ','#E05275'],['mono','モノクロ','#363636'],
+  ['rose','ローズ','#E05275'],['amber','アンバー','#F5A000'],
+  ['blue','ブルー','#3478F6'],['green','グリーン','#16A376'],
+  ['violet','バイオレット','#8758E8'],['mono','モノクロ','#363636'],
   ['aurora','オーロラ','var(--aurora-sample)'],['custom','カスタム','']
 ] as const;
 type Choice=typeof choices[number];

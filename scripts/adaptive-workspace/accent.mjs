@@ -22,6 +22,8 @@ try{
   await radio('rose').waitFor();
   assert(await radio('rose').isChecked());
   assert.equal(await $('#uiAccent').getByRole('radio').count(),8);
+  assert.deepEqual(await $('#uiAccent input[type=radio]').evaluateAll(items=>items.map(item=>item.value)),
+    ['rose','amber','blue','green','violet','mono','aurora','custom']);
   await select('amber');
   const amber=await mark();
   await radio('amber').press('ArrowRight');
