@@ -1,8 +1,8 @@
-name: Adaptive workspace isolated preview
+name: Illustro main release
 on:
   push:
-    branches: [design/adaptive-workspace]
-    paths: ['apps/**','packages/**','.github/workflows/adaptive-workspace.yml','scripts/adaptive-workspace/build.sh']
+    branches: [main]
+    paths: ['apps/**','packages/**','package.json','package-lock.json','prototypes/brush-rt/**','scripts/r2-ui-overhaul/prepare-preview.mjs','.github/workflows/adaptive-workspace.yml','scripts/adaptive-workspace/build.sh']
 permissions:
   contents: write
 concurrency:
@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   preview:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
