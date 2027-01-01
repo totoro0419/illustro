@@ -1,3 +1,4 @@
+import {reportSettings} from './settingsOverview';
 import './cornerActions.css';
 import {icon,type IconName} from './icons';
 
@@ -86,6 +87,7 @@ export function installCornerActions(utility:HTMLElement){
  const flips=['flipH','flipV'] as const;
  const viewCopies=new Map(flips.map(id=>[id,proxy(id)]));
  function render(){
+   reportSettings(details,assignments.filter((id,i)=>id!==defaults[i]).length);
    for(const id of ['undo','redo'] as const)if(!assignments.includes(id))history.append(source(id));
    if(!assignments.includes('switchDrawingTool'))parked.append(source('switchDrawingTool'));
    for(const id of flips){

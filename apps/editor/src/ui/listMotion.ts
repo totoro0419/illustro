@@ -31,9 +31,37 @@ function cue(row:HTMLElement,delay=0){
   ],{duration:motion.travel,delay,easing:motion.settle,pseudoElement:'::before'});
 }
 
+// Scroll only the list. scrollIntoView can also move the surrounding sheet
+// and even the viewport. Reuse the resting position if the row already fits.
+const pending=new WeakMap<HTMLElement,()=>void>();
+export function revealListItem(list:HTMLElement,row:HTMLElement|null,opening=false){
+  pending.get(list)?.();
+  if(!row||!list.checkVisibility()||!list.clientHeight||!row.offsetHeight)return;
+  const view=list.getBoundingClientRect(),box=row.getBoundingClientRect();
+  const scale=view.height/list.offsetHeight;
+  if(!scale)return;
+  const top=(box.top-view.top)/scale-list.clientTop;
+  const bottom=top+box.height/scale-list.clientHeight;
+  const delta=top<-.5?top:bottom>.5?Math.min(top,bottom):0;
+  const smooth=!opening&&motionAllowed()&&Math.abs(delta)>1;
+  if(smooth){
+    const input=new AbortController();
+    const clear=()=>{input.abort();pending.delete(list);};
+    const stop=()=>{clear();list.scrollTo({top:list.scrollTop,behavior:'instant'});};
+    pending.set(list,stop);
+    for(const event of ['pointerdown','wheel','keydown'])
+      list.addEventListener(event,stop,{capture:true,passive:true,signal:input.signal});
+    list.addEventListener('scrollend',clear,{signal:input.signal});
+  }
+  if(delta)list.scrollTo({top:list.scrollTop+delta,behavior:smooth?'smooth':'instant'});
+  if(!opening&&motionAllowed())cue(row,smooth?motion.shift:0);
+}
+
 // One sheet, three beats. Only marks and labels slide in, leaving the list
 // boxes, scroll range, footer actions and pressed targets in place.
 function openList(list:HTMLElement,header?:Element|null,footer?:Element|null){
+  const selected=list.querySelector<HTMLElement>(':scope > [aria-pressed=true]:not(.presetStar),.layer-row[aria-pressed=true]');
+  revealListItem(list,selected?.closest<HTMLElement>('[data-layer-drop]')??selected,true);
   if(!motionAllowed()||!list.checkVisibility())return;
   const rows=visible(list);
   const fade=(el:Element,delay:number)=>playMotion(el,'list-open',[
@@ -148,20 +176,4 @@ export function installListMotion(){
   quick.addEventListener('toggle',()=>{
     if(quick.matches(':popover-open'))openList(quick.querySelector('.quick-brush-list')!,quick.querySelector('.quick-bar'));
   });
-  // No subtree observer on all rows. Row updates can also be caused by ink.
-  for(const list of [layers,brushes]){
-    list.addEventListener('click',event=>{
-      const target=event.target;
-      if(!(target instanceof Element)||!event.isTrusted||!motionAllowed())return;
-      const row=target.closest<HTMLElement>('[data-brush-id],.layer-row,.layer-inline-name');
-      if(!row)return;
-      const parent=row.closest<HTMLElement>('[data-layer-drop]');
-      if(parent?.querySelector('[aria-pressed=true].layer-row')||row.ariaPressed==='true')return;
-      const id=parent?.dataset.layerDrop;
-      requestAnimationFrame(()=>{
-        const now=id?list.querySelector<HTMLElement>('[data-layer-drop="'+CSS.escape(id)+'"]'):row;
-        if(now?.checkVisibility()&&(now.ariaPressed==='true'||now.querySelector('.layer-row[aria-pressed=true]')))cue(now);
-      });
-    },true);
-  }
 }

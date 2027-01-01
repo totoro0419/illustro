@@ -4,6 +4,7 @@ import {editSession} from '../ui/editSession';
 import {ADJUSTMENT_KINDS,type LayerAdjustment,type LayerBlend} from '@illustro/core';
 import {button,labelledField,numberField,paintPreview,selectField} from '../artwork/tools';
 import {observeSamples} from './effectLibrary';
+import {comparisonHold} from './comparisonHold';
 import {applyRasterEffects} from './rasterFilters';
 import {newEffect,readEffectSteps,toneEffects,type EffectStep} from './rasterSettings';
 import {installToneCurvePanel} from './toneCurvePanel';
@@ -66,6 +67,14 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     actions.hidden=!session;syncEdit();
   }
   let session:Session|null=null,step=newEffect('brightness'),version=0;
+  // The adjustment preview is already bounded to 360px. Keep the latest
+  // comparison pair until this session closes, including while tuning.
+  let shown:readonly [ImageData,ImageData]|undefined;
+  const hold=comparisonHold(()=>{
+    if(!session||!shown)return false;
+    session.display(shown[0]);return true;
+  },()=>{if(shown)session?.display(shown[1]);});
+  hold.button.disabled=true;fields.prepend(hold.button);
   let frame=0,opening=false,busy=false,queued=false;
   let preview:AbortController|undefined;
   let built:{step:EffectStep;blend:LayerBlend}|undefined;
@@ -83,6 +92,7 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   function invalidate(changed=true){
     version++;comparison.hidden=true;
     if(!session){
+      hold.reset();hold.button.disabled=true;shown=undefined;
       preview?.abort();
       cancelAnimationFrame(frame);frame=0;queued=false;built=undefined;markChoice();
       return;
@@ -156,7 +166,8 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
     try{
       const [a,b]=await current.preview(...values,preview.signal);
       if(session!==current||step.kind!==effect||values[2]!==(target.value==='clip')||values[3]!==mask.checked)return;
-      current.display(b);
+      shown=[a,b];hold.button.disabled=false;
+      if(!hold.held())current.display(b);
       if(ticket!==version)return;
       paintPreview(before,a.data,a.width,a.height);paintPreview(after,b.data,b.width,b.height);comparison.hidden=false;
       status.textContent='選んだ範囲と強さを反映した比較です。';
@@ -167,8 +178,8 @@ export function installAdjustmentPanel(host:HTMLElement,open:(edit:boolean)=>Pro
   actions.append(button('前後を比較',compare,status),initial);
   const editLayer=button('選んだ調整レイヤーを編集',()=>start(true),status);
   const syncEdit=()=>{editLayer.hidden=!canEdit()||!!session;};
-  panel.addEventListener('toggle',()=>{if(!panel.open&&!draft.dirty())discard();if(panel.open)syncEdit();});
-  document.addEventListener('illustro:panel-jump',()=>{if(panel.open)syncEdit();});
+  panel.addEventListener('toggle',()=>{if(!panel.open)hold.release();if(!panel.open&&!draft.dirty())discard();if(panel.open)syncEdit();});
+  document.addEventListener('illustro:panel-jump',()=>{hold.release();if(panel.open)syncEdit();});
   document.addEventListener('click',event=>{
     if((session||opening)&&!draft.dirty()&&event.target instanceof Element&&!panel.contains(event.target)
        &&event.target.closest('#paint,#erase,#smartFill,#selection,#shapes,#rulers,#transform,#layerPageList button,#home,[data-command],[data-action-id],#handTools button,#sheetClose,#studioDismiss,#effectsBoxBody summary'))discard();

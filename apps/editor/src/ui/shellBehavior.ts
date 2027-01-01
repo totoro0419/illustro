@@ -77,13 +77,24 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
   };
   const boxStack=byId<HTMLElement>('boxStack');
   const positions=new Map<string,number>();
-  let currentPage='',restoreFrame=0;
+  let currentPage='',scrollKey='',restoreFrame=0;
+  const pageKey=(page:string)=>{
+    const tool=page==='documentBox'&&byId('documentBoxBody').dataset.activeToolPanel;
+    return tool?page+':'+tool:page;
+  };
+  // A tool may hide its content before opening its successor. Remember the
+  // last usable position before the shorter page clamps the shared scroller.
+  boxStack.addEventListener('scroll',()=>{
+    if(scrollKey&&scrollKey===pageKey(currentPage)&&scrollKey!==currentPage&&boxStack.clientHeight)
+      positions.set(scrollKey,boxStack.scrollTop);
+  },{passive:true});
   const showPage=(next:string,fromTool=false)=>{
     const changed=next!==currentPage;
-    if(changed){
-      currentPage=next;
-      cancelAnimationFrame(restoreFrame);
-    }
+    const key=fromTool?'':pageKey(next);
+    const restore=changed||key!==scrollKey;
+    currentPage=next;
+    if(restore)cancelAnimationFrame(restoreFrame);
+    scrollKey=key;
     const id=boxId(next);
     for(const section of boxStack.querySelectorAll<HTMLElement>(':scope > .workspace-box, :scope > .c04-panel-placeholder')){
       const hidden=!next||next==='layers'||section.dataset.boxId!==id;
@@ -93,9 +104,13 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
       // The tool sets its active section and expands details in this task.
       // Scroll once with the final layout, before the first paint.
       cancelAnimationFrame(restoreFrame);
-      restoreFrame=requestAnimationFrame(()=>{if(currentPage===next)boxStack.scrollTop=0;});
-    }else if(changed&&next&&next!=='layers'){
-      const top=positions.get(next)??0;
+      restoreFrame=requestAnimationFrame(()=>{
+        if(currentPage!==next)return;
+        scrollKey=pageKey(next);
+        boxStack.scrollTop=positions.get(scrollKey)??0;
+      });
+    }else if(restore&&next&&next!=='layers'){
+      const top=positions.get(key)??0;
       if(top||positions.size)boxStack.scrollTop=top;
       if(top&&boxStack.scrollTop!==top)restoreFrame=requestAnimationFrame(()=>{boxStack.scrollTop=top;});
     }
@@ -112,8 +127,9 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     const isCompact=compact.matches;
     const previous=currentPage;
     const destination=layerOpen?'layers':panel;
-    if(currentPage&&currentPage!=='layers'&&(!dockOpen||destination!==currentPage)&&boxStack.clientHeight)
-      positions.set(currentPage,boxStack.scrollTop);
+    if(scrollKey&&scrollKey!=='layers'&&(!dockOpen||destination!==currentPage)&&
+      scrollKey===pageKey(currentPage)&&boxStack.clientHeight)
+      positions.set(scrollKey,boxStack.scrollTop);
     if(!dockOpen)index.hidden=true;
     syncIndex();
     document.body.classList.toggle('workspace-sheet',isCompact);
@@ -584,7 +600,13 @@ export function installShellUi(onLayerPageChange?:(open:boolean)=>void):ShellCon
     else applyWidth(width);
   };
   window.addEventListener('resize',refreshLayout);
-  compact.addEventListener('change',()=>{stopPanelMotion(rightDock);closing=false;dockOpen=!compact.matches;refreshLayout();});
+  compact.addEventListener('change',()=>{
+    // Keep the current edit on screen when the side panel becomes a sheet.
+    // A gallery alone, a dismissed panel or a hidden draft must stay closed.
+    const editing=dockOpen&&!closing&&!layerOpen&&index.hidden&&panel==='effectsBox'&&
+      rightDock.querySelector('.fx-editor:not([hidden],[inert]),#effectsBoxBody details[open] > .adjustment-controls:not([hidden])')?.checkVisibility();
+    stopPanelMotion(rightDock);closing=false;dockOpen=!compact.matches||!!editing;refreshLayout();
+  });
   const featurePanel=byId<HTMLElement>('allFeaturesPanel'),featureButton=byId<HTMLButtonElement>('allFeatures');
   const categories=byId<HTMLElement>('featuresCategories'),actions=byId<HTMLElement>('featuresActions'),items=byId<HTMLElement>('featuresItems');
   const featureSize=menuSizeMotion(featurePanel);

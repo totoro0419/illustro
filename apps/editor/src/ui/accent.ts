@@ -113,7 +113,7 @@ export function accentSettings(){
       }
     }
     apply();
-    if(persist)save();
+    if(persist){save();window.dispatchEvent(new Event('illustro:settings-changed'));}
   }
   reset.onclick=()=>{choose(standard);radios[0]!.focus({preventScroll:true});};
   code.onfocus=()=>code.select();

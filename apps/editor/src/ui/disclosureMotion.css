@@ -31,3 +31,9 @@
     }
   }
 }
+
+/* Keep the active section's close target accessible in long lists. */
+#ihApp .ih-settings-controls details[open]>summary{
+  position:sticky;top:0;z-index:2;background:var(--ih-page)
+}
+:root[data-illustro-keyboard] #ihApp{padding-bottom:calc(var(--phone-keyboard-inset,0px) + 16px)}

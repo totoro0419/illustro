@@ -17,6 +17,7 @@ type Eraser={
   brush:string;
   tool:string;
   phase:'held'|'returning';
+  pointer:number|undefined;
 };
 
 // Only the pressed shortcut owns a return target. Finishing an active stroke
@@ -65,7 +66,7 @@ export function temporaryTools(host:ShortcutHost){
       sample.phase='released';
       if(!host.drawing?.samplingColor)host.restoreDrawingTool();
     },
-    holdEraser(event:KeyboardEvent){
+    holdEraser(event:KeyboardEvent|PointerEvent,pointer?:number){
       const drawing=host.drawing;
       if(eraser||!host.ready||!drawing||drawing.inputActive)return;
       const tool=previousTool();
@@ -73,12 +74,12 @@ export function temporaryTools(host:ShortcutHost){
       const brush=drawing.brushId;
       if(!drawing.brushes.some(b=>b.id===brush))return;
       event.preventDefault();
-      eraser={brush,tool,phase:'held'};
+      eraser={brush,tool,phase:'held',pointer};
       try{host.startEraser(drawing.brushSize);}
       catch{resetEraser();}
     },
-    releaseEraser(){
-      if(eraser?.phase!=='held')return;
+    releaseEraser(pointer?:number){
+      if(eraser?.phase!=='held'||eraser.pointer!==pointer)return;
       eraser.phase='returning';
       restoreEraser();
     },
@@ -89,6 +90,7 @@ export function temporaryTools(host:ShortcutHost){
 // Installed once for the app shell. Key release must work after focus changes.
 export function installCanvasShortcuts(app:HTMLElement,host:ShortcutHost,history:(direction:'undo'|'redo')=>boolean){
   const keys=temporaryTools(host);
+  installHeldEraser(app,host,keys);
   document.addEventListener('keydown',event=>{
     if(isTextEditingTarget(event.target))return;
     const key=event.key.toLowerCase();
@@ -115,4 +117,55 @@ export function installCanvasShortcuts(app:HTMLElement,host:ShortcutHost,history
     else host.activateEyedropper();
   });
   return keys;
+}
+
+// A normal tap still switches tools. Only a completed hold consumes the
+// release click, and only the pointer that started it may return the brush.
+function installHeldEraser(app:HTMLElement,host:ShortcutHost,keys:ReturnType<typeof temporaryTools>){
+  const selector='#erase,#switchDrawingTool,[data-link=switchDrawingTool],[data-corner-action=erase]';
+  let hold:{id:number;button:HTMLElement;timer:number;held:boolean;events:AbortController}|undefined;
+  let suppress:HTMLElement|undefined;
+  function release(){
+    if(!hold)return;
+    const {id,button,held,timer,events}=hold;
+    hold=undefined;
+    clearTimeout(timer);events.abort();
+    if(!held)return;
+    button.removeAttribute('data-holding-eraser');
+    suppress=button;
+    keys.releaseEraser(id);
+  }
+  document.addEventListener('pointerdown',e=>{
+    suppress=undefined;
+    if(hold||!e.isTrusted||e.button!==0||app.inert||!(e.target instanceof Element))return;
+    const button=e.target.closest<HTMLElement>(selector);
+    if(!button||button.matches(':disabled')||host.selected!=='brush'||!host.ready)return;
+    const events=new AbortController(),options={signal:events.signal,capture:true};
+    const timer=window.setTimeout(()=>{
+      if(!hold||app.inert||!button.checkVisibility()||button.matches(':disabled')||host.selected!=='brush'||
+         keys.originalBrush||document.querySelector('dialog[open]'))return;
+      keys.holdEraser(e,e.pointerId);
+      if(!keys.originalBrush)return;
+      hold.held=true;
+      button.setAttribute('data-holding-eraser','');
+      try{button.setPointerCapture(e.pointerId);}catch{release();}
+    },280);
+    hold={id:e.pointerId,button,timer,held:false,events};
+    window.addEventListener('pointermove',move=>{
+      if(move.pointerId===e.pointerId&&!hold?.held&&Math.hypot(move.clientX-e.clientX,move.clientY-e.clientY)>10)release();
+    },options);
+    for(const type of ['pointerup','pointercancel','lostpointercapture'] as const)
+      window.addEventListener(type,end=>{if(end.pointerId===e.pointerId&&(type!=='lostpointercapture'||end.target===button))release();},options);
+    button.addEventListener('contextmenu',event=>event.preventDefault(),options);
+    window.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&hold?.held){event.preventDefault();event.stopImmediatePropagation();release();}
+    },options);
+    window.addEventListener('blur',release,{signal:events.signal});
+    window.addEventListener('pagehide',release,{signal:events.signal});
+    document.addEventListener('visibilitychange',release,{signal:events.signal});
+  },true);
+  window.addEventListener('click',e=>{
+    if(!suppress||!e.isTrusted||!e.detail||!e.composedPath().includes(suppress))return;
+    suppress=undefined;e.preventDefault();e.stopImmediatePropagation();
+  },true);
 }

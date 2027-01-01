@@ -1,5 +1,6 @@
 import {forwardAccess} from './accessReasons';
 import {bindDrawingRecall} from './drawingRecall';
+import {bindPrecisionRange} from './precisionRange';
 import {numericUnit} from './numericEditing';
 import {installSettingBindings} from './settingBindings';
 import {blendArtworkPixel} from '@illustro/brush-rt';
@@ -393,6 +394,7 @@ function bindRange(range: HTMLInputElement) {
     if (event.key === 'Escape' && range.id !== 'size') number.value = range.value;
     number.blur();
   });
+  if(document.body.dataset.appMode==='production')bindPrecisionRange(range,number);
   if((range.id==='size'||range.id==='brushOpacity')&&document.body.dataset.appMode==='production'){
     bindDrawingRecall(range,number,caption);
     range.addEventListener('input',sync);
@@ -426,7 +428,7 @@ function bindRange(range: HTMLInputElement) {
   range.addEventListener('pointermove',e=>{if(dragStart&&e.buttons)row.classList.add('tuning');});
   const end=(cancel:boolean)=>{
     row.classList.remove('tuning');
-    if(cancel&&dragStart){range.value=dragStart;commitRange();}
+    if(cancel&&dragStart&&range.id!=='layerOpacity'&&dragStart!==range.value){range.value=dragStart;commitRange();}
     dragStart='';
   };
   range.addEventListener('pointercancel',()=>end(true));

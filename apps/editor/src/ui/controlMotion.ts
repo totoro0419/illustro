@@ -96,6 +96,7 @@ function check(event:Event){
     ],{duration:motion.shift,easing:motion.settle});
     return;
   }
+  if(field instanceof HTMLInputElement&&field.type==='range'&&event instanceof CustomEvent&&event.detail==='precision-range'){indicateValue(field);return;}
   if(!event.isTrusted||!(field instanceof HTMLInputElement))return;
   if(field.type==='range'){indicateValue(field);return;}
   if(field.type==='checkbox')cancelMotion(field,field.checked?'uncheck':'check');

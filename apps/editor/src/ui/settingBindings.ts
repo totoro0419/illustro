@@ -1,4 +1,5 @@
 import {motion,playMotion} from './motion';
+import {drawingMarkKeys} from './drawingMarks';
 import {removeAfterExit} from './surfaceMotion';
 import {numericUnit} from './numericEditing';
 import {fromHex,hex,hsvToRgb,rgbToHsv} from '../color/model';
@@ -26,6 +27,7 @@ export function installSettingBindings(){
    starts.set(f,{value,last:f.value});return value;
  }
  let field:HTMLInputElement|null=null,draft='',fresh=true,closing=false,lastScrub=-1000,host:Element|null=null;
+ const showMarks=drawingMarkKeys(pad,value=>{draft=value;fresh=true;sync();});
  const stepFor=(f:HTMLInputElement,start:number)=>f.step==='any'?(f.id==='sizeNumber'?Math.max(.01,10**(Math.floor(Math.log10(Math.max(.1,Math.abs(start))))-1)):.1):Number(f.step)||1;
  function adjusted(f:HTMLInputElement,start:number,ticks:number,fine=false){
    const any=f.step==='any',step=stepFor(f,start),min=f.min===''?-Infinity:Number(f.min),max=f.max===''?Infinity:Number(f.max);
@@ -50,6 +52,7 @@ export function installSettingBindings(){
    restore.disabled=start===draft;
    restore.textContent='開始時 '+start+unit;display.classList.toggle('fresh',fresh);
    const good=valid(field,draft);ok.disabled=!good;
+   showMarks(field,draft,unit,good);
    error.value=good||draft===''?'':'入力できる範囲・刻みに合わせてください';
    pad.querySelector<HTMLButtonElement>('[data-key=sign]')!.disabled=field.min!==''&&Number(field.min)>=0;
    const step=stepFor(field,Number(draft)||0);

@@ -1,3 +1,4 @@
+import {reportSettings} from './settingsOverview';
 import './accessibility.css';
 
 const viewingModes=[
@@ -115,6 +116,19 @@ export function installAccessibility(host:HTMLElement){
       (settings.sound&&!sounded?' この端末では音を再生できませんでした。':'')+
       (settings.vibration&&!vibrated?' この端末では振動できませんでした。':'');
   };
+  const rows=Object.entries({text,density,contrast,motion,view:vision,sound,vibration}).map(([name,field])=>{
+    const key=name as keyof Preferences;
+    const label=field.closest('label')!;
+    const row=document.createElement('div');row.className='preference-row';
+    const undo=document.createElement('button');undo.type='button';undo.className='preference-reset';undo.textContent='↺';
+    undo.title=undo.ariaLabel=(label.firstChild?.textContent?.trim()||label.textContent?.trim()||'設定')+'を標準に戻す';
+    undo.onclick=()=>{
+      settings={...settings,[key]:defaults[key]};save();
+      (field.nextElementSibling instanceof HTMLButtonElement?field.nextElementSibling:field).focus({preventScroll:true});
+    };
+    label.before(row);row.append(label,undo);
+    return {key,undo};
+  });
   function apply(){
     root.dataset.illustroText=settings.text;
     root.dataset.illustroDensity=settings.density;density.value=settings.density;
@@ -123,6 +137,12 @@ export function installAccessibility(host:HTMLElement){
     root.dataset.illustroVision=settings.view;
     text.value=settings.text;contrast.checked=settings.contrast;motion.checked=settings.motion;vision.value=settings.view;
     sound.checked=settings.sound&&!sound.disabled;vibration.checked=settings.vibration&&!vibration.disabled;
+    let modified=0;
+    for(const {key,undo} of rows){
+      undo.hidden=settings[key]===defaults[key];
+      if(!undo.hidden)modified++;
+    }
+    reportSettings(panel,modified);
   }
   function save(){
     apply();

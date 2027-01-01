@@ -662,7 +662,7 @@ export class BrushSurface{
     if(!this.navigation)return;
     e.preventDefault();this.navigation.wheelZoom(e.deltaY,this.pointerLocation(e));
   };
-  private updateView(immediate=false,backing?:readonly number[]){
+  private updateView(immediate=false,backing?:readonly number[],notify=true){
     if(!this.view||!this.renderer||this.hiddenDraft)return;
     const size=backing??(this.renderer as unknown as {backend:{viewTransform?:Float32Array}}).backend.viewTransform??[this.canvas.width,this.canvas.height];
     this.renderer.setViewTransform(this.view.uniform(size[0]!,size[1]!));
@@ -672,7 +672,7 @@ export class BrushSurface{
     // other DOM overlays only once for the pose actually being presented.
     if(immediate||!this.frameId){
       this.updateViewOverlays();
-      if(immediate)this.onStateChanged('view-command');
+      if(immediate&&notify)this.onStateChanged('view-command');
     }
   }
   private updateViewOverlays(){
@@ -690,6 +690,11 @@ export class BrushSurface{
     if(this.committedFill)this.positionDocumentOverlay(this.committedFill);
     if(this.maskInspection)this.positionDocumentOverlay(this.maskInspection);
     if(this.layerOutline)this.positionDocumentOverlay(this.layerOutline);
+  }
+  get editHandles(){return this.editGesture?.pointEdit?.points;}
+  // Temporary panel offsets do not replace the user's saved view.
+  shiftForSheet(dx:number,dy:number){
+    if(this.view&&(dx||dy)){this.view.pan(dx,dy);this.updateView(true,undefined,false);}
   }
   get viewState(){return this.view?.state??null;}
   restoreView(state:SavedCanvasView){this.view?.restore(state);this.updateView(true);}

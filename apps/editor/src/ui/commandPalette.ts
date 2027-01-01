@@ -1,5 +1,6 @@
+import {disclosureLimits} from './disclosureReveal';
 import {cue,measureRows,sequence} from './flowMotion';
-import {motion,playMotion} from './motion';
+import {motion,motionAllowed,playMotion} from './motion';
 import type {commandSamples} from './commandSamples';
 import {translateUi} from './language';
 import {appConfirm,appPrompt} from './appDialogs';
@@ -12,6 +13,39 @@ import {fromHex,hex,type ForegroundColor} from '../color/model';
 import {FAVORITE_ACTIONS_LABEL,QUICK_MENU_ENABLED} from './focusMode';
 import vocabulary from './searchVocabulary.json';
 import {icon,type IconName} from './icons';
+
+const settingTargets:Record<string,string>={
+  correctionSettings:'#brushStabilization',
+  keySettings:'.c04-shortcut-settings h3',
+  input:'#studioInput > summary',
+  gesture:'.c04-gesture-settings > summary',
+  appearance:'#ihColorSettings > summary',
+  accent:'#uiAccentTitle',
+};
+let settingFrame=0;
+export function revealSetting(key:string){
+  cancelAnimationFrame(settingFrame);
+  const selector=settingTargets[key];
+  if(!selector)return;
+  settingFrame=requestAnimationFrame(()=>{
+    const target=document.querySelector<HTMLElement>(selector);
+    if(!target||target.closest('[hidden],[inert]'))return;
+    for(let n=target.parentElement;n;n=n.parentElement)if(n instanceof HTMLDetailsElement)n.open=true;
+    const mark=target.closest<HTMLElement>('.workspace-range')??target;
+    if(target.matches('h3'))target.tabIndex=-1;
+    target.focus({preventScroll:true});
+    // Leave room for the controls below a heading. Avoid scrolling when the
+    // heading and enough of its content are already in view.
+    const port=document.getElementById('boxStack')!;
+    const limits=disclosureLimits(port),box=mark.getBoundingClientRect();
+    const top=limits.top+8,bottom=limits.bottom;
+    const behavior=motionAllowed()?'smooth':'instant';
+    if(key==='correctionSettings')mark.scrollIntoView({block:'nearest',behavior});
+    else if(box.top<top||box.bottom+Math.min(180,(bottom-top)*.45)>bottom)
+      port.scrollBy({top:box.top-top,behavior});
+    cue(mark,motion.shift);
+  });
+}
 
 export type CommandDefinition=Readonly<{
   id:string;label:string;category:string;aliases:string;
@@ -511,7 +545,14 @@ export function installCommandPalette(shell:Pick<ShellControl,'openBox'|'setLaye
   const vocabularyByCommand=new Map(Object.entries(vocabulary).map(([id,s])=>[id,s.toLocaleLowerCase('ja-JP')]));
   const fold=(value:string)=>value.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
   const terms:Record<string,string>={colorAdjustment:'色調補正 しきちょうほせい',undo:'もどす 取り消し',redo:'やりなおす',save:'ほぞん',erase:'けしごむ',brushPage:'ふで ぶらし',guideEnabled:'じょうぎ'};
-  for(const [id,label,aliases] of [['liquifySettings','ゆがみブラシ','歪み ゆがみ 変形'],['lineEditor','線編集','ベクター 線の編集'],['correctionSettings','ブラシ補正','手ブレ 手ぶれ補正 てぶれ ほせい'],['keySettings','ショートカット','キー設定 キーボード']] as const){
+  for(const [id,label,aliases] of [
+    ['liquifySettings','ゆがみブラシ','歪み ゆがみ 変形'],['lineEditor','線編集','ベクター 線の編集'],
+    ['correctionSettings','ブラシ補正','手ブレ 手ぶれ補正 てぶれ ほせい'],['keySettings','ショートカット','キー設定 キーボード'],
+    ['input','ペン・指の設定','筆圧 パームリジェクション 指で描く ペン入力'],
+    ['gesture','指で戻す・やり直す','ジェスチャー 二本指 三本指'],
+    ['appearance','画面の見やすさ・通知','文字サイズ コントラスト 動きを減らす 振動'],
+    ['accent','アクセントカラー','テーマ色 設定の色 オーロラ']
+  ] as const){
     known.push({id,label,category:'設定',aliases,availability:()=>null,execute:()=>{document.dispatchEvent(new CustomEvent('studio-setting',{detail:id}));}});
   }
   let more=()=>{};

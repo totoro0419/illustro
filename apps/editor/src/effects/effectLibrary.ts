@@ -1,4 +1,5 @@
 import {cue,sequence} from '../ui/flowMotion';
+import {motionAllowed} from '../ui/motion';
 import {applyRasterEffects} from './rasterFilters';
 import {newEffect,rasterEffects,type RasterEffect} from './rasterSettings';
 
@@ -63,7 +64,8 @@ export function effectLibrary(select:HTMLSelectElement,choose:(id:RasterEffect)=
       anchor.type='button';anchor.textContent=title.split('・')[0]!.replace('最近使った効果','最近').replace('色','色・特殊');
       anchor.ariaLabel=title;
       anchor.onclick=()=>{
-        list.scrollTop+=label.getBoundingClientRect().top-list.getBoundingClientRect().top;
+        list.scrollBy({top:label.getBoundingClientRect().top-list.getBoundingClientRect().top,
+          behavior:motionAllowed()?'smooth':'instant'});
         (label.nextElementSibling as HTMLElement)?.focus({preventScroll:true});
         cue(label);
         sequence(list,'button','y',4);
@@ -79,7 +81,9 @@ export function effectLibrary(select:HTMLSelectElement,choose:(id:RasterEffect)=
     section('最近使った効果',recent);
     for(const group of select.querySelectorAll('optgroup'))
       section(group.label,[...group.children].map(opt=>(opt as HTMLOptionElement).value as RasterEffect));
-    list.scrollTop=0;
+    const active=list.querySelector<HTMLElement>('button[aria-pressed=true]');
+    list.scrollTop=active?list.scrollTop+active.getBoundingClientRect().top-list.getBoundingClientRect().top-
+      (list.clientHeight-active.clientHeight)/2:0;
   }
   function remember(ids:RasterEffect[]){
     recent=[...new Set([...ids.reverse(),...recent])].slice(0,3);

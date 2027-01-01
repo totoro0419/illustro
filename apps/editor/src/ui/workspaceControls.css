@@ -173,3 +173,25 @@ body .workspace-options:has(canvas[data-blend-sample]) [role=option]{min-height:
 
 body .workspace-options [role=option] canvas[data-blend-sample]{width:112px!important;height:64px!important;object-fit:contain}
 body .workspace-options:has(canvas[data-blend-sample]) [role=option]{min-height:68px;gap:8px}
+
+/* Keep the drawing bar's hit area and width fixed, including on phones. */
+body.studio #app>.drawing-controls .drawing-ticks{
+  grid-area:2/1;position:relative;pointer-events:none;align-self:center;margin-inline:8px;height:0
+}
+.drawing-ticks i{
+  position:absolute;top:-10px;width:2px;height:5px;margin-left:-1px;border-radius:1px;
+  background:var(--ink-signal,var(--a-focus))
+}
+.studio-number-pad .drawing-mark-keys:not([hidden]){
+  display:flex;align-items:center;gap:3px;margin-block:2px 5px;min-height:34px
+}
+.drawing-mark-keys button{
+  min-height:34px;min-width:0;flex:1;border:none;border-radius:4px;background:var(--a-accent-soft);
+  padding:0 1px;font-size:12px;color:var(--a-text);overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums
+}
+.drawing-mark-keys button:first-child{flex:0 0 36px;font-size:19px;background:transparent}
+.drawing-mark-keys small{font-size:12px;color:var(--a-subtle)}
+.workspace-range input[data-precision]{touch-action:pan-y}
+.workspace-range input[data-precision=fine]{--knob-edge:var(--a-focus)}
+.workspace-range:has(>input[data-precision=fine]) .workspace-range-value{background:var(--a-accent-soft);border-radius:3px}

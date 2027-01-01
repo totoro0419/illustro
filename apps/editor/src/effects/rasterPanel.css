@@ -1,6 +1,12 @@
 .raster-effect-recipe { list-style:none; display:grid; gap:4px; padding:0; }
 .raster-effect-recipe li { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 .raster-effect-recipe [aria-pressed="true"] { font-weight:700; }
+#rightDock .fx-hold,#rightDock .raster-effects .fx-revisit{
+  grid-column:1/-1;min-height:44px;width:100%;margin-block:0 6px;background:var(--a-surface-soft);
+  border:1px solid var(--a-border);color:var(--a-text);border-radius:var(--a-control-radius);
+}
+#rightDock .fx-hold{touch-action:none;user-select:none;-webkit-touch-callout:none}
+#rightDock .fx-hold[aria-pressed=true]{background:var(--a-tool-pressed);box-shadow:inset 0 -2px var(--a-accent)}
 .raster-effect-comparison:not([hidden]) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
 .raster-effect-comparison figure { margin:0; }
 .raster-effect-comparison canvas { max-width:100%; height:auto; background:repeating-conic-gradient(#ddd 0% 25%,#fff 0% 50%) 0 0/12px 12px; }

@@ -1,4 +1,4 @@
-import {listLayout} from '../ui/listMotion';
+import {listLayout,revealListItem} from '../ui/listMotion';
 import {liveText} from '../ui/liveText';
 import {layerBlendNames} from '../ui/layerBlendDialog';
 import type {DocumentRoot,LayerGroup,LayerId,LayerNode} from '@illustro/core';
@@ -155,7 +155,9 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       if(root.getLayer(neighbor).baseColor==='white'||!sameParent(root,layerId,neighbor))return;
       const finish=root.layerGroups.length?undefined:listLayout(list);
       changeLayer('レイヤーの順番を変更しました。',tx=>tx.moveRasterLayer(layerId,direction));
-      list.querySelector<HTMLButtonElement>(`[data-layer-drop="${layerId}"] .layer-grip`)?.focus();
+      const moved=list.querySelector<HTMLElement>(`[data-layer-drop="${layerId}"]`);
+      moved?.querySelector<HTMLButtonElement>('.layer-grip')?.focus({preventScroll:true});
+      if(root.layerGroups.length)revealListItem(list,moved);
       finish?.();
     });
   }
@@ -437,6 +439,14 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
     const reordered=stable&&old!==root&&(old.rootLayerIds.length!==rows.length||
       root.rootLayerIds.some((key,i)=>old.rootLayerIds[i]!==key));
     const move=reordered?singleRowMove(old.rootLayerIds,root.rootLayerIds):null;
+    // Match the result by its ID, never an index that belonged to a removed
+    // row. Metadata/paint updates and temporary filters do not move the view.
+    // Adjacent swaps have two equivalent representations. Follow the grip
+    // for keyboard moves and the selected layer for toolbar moves.
+    const moving=move&&document.activeElement?.closest<HTMLElement>('[data-layer-drop]')?.dataset.layerDrop;
+    const swapped=move&&Math.abs(move.to-move.from)===1&&rows[move.from]?.id===(moving||selectedLayer.id);
+    const follow=previous?.id!==selectedLayer.id?selectedLayer.id:
+      move?rows[swapped?move.from:move.to]?.id:undefined;
     const clipsChanged=stable&&old!==root&&(reordered||
       rows.some(layer=>old.getLayer(layer.id).clipSourceId!==layer.clipSourceId));
     const changed=stable?rows.flatMap((layer,i)=>{
@@ -463,6 +473,11 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
           id==='layerPageList'&&(!simple||!previous.simple)&&previous.key!==nextLayerListKey)
         ?listLayout(list,old.hasLayer(selectedLayer.id)?undefined:selectedLayer.id):undefined;
       const matching=id==='layerPageList'&&filtering?rows.filter(matches):rows;
+      const finishRows=()=>{
+        if(follow&&documentReady&&!host.app.inert&&!batch.batchMode)
+          revealListItem(list,list.querySelector<HTMLElement>('[data-layer-drop="'+CSS.escape(follow)+'"]'));
+        animateRows?.();
+      };
       if(id==='layerPageList'){
         liveText(byId('layerPageSelected'),selectedName+(matching.includes(selectedLayer)?'':'（絞り込みで一覧に表示されていません）'));
       }
@@ -513,7 +528,7 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
           updateClipping(id,list,selectedLayer,root);
         }
         if(focusedRow&&!focused?.isConnected)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
-        animateRows?.();
+        finishRows();
         continue;
       }
       const seenGroups=new Set<LayerId>();
@@ -547,7 +562,7 @@ export function installLayerRows(host:RowHost,batch:LayerListState,
       if(focusedRow)list.querySelector<HTMLElement>('[data-layer-id="'+CSS.escape(focusedRow)+'"]')?.focus({preventScroll:true});
       if(scrollTop!==null)list.scrollTop=scrollTop;
       if(!entries.length)list.textContent=filtering&&id==='layerPageList'?'条件に合うレイヤーはありません。絞り込みを解除すると全件表示します。':selectedLayer.implicitRaster?'ひと筆描くとレイヤーができます。':'一致するレイヤーがありません。';
-      animateRows?.();
+      finishRows();
     }
   }
 

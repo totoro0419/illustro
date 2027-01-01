@@ -1,3 +1,4 @@
+import {reportSettings} from './settingsOverview';
 import {isTextEditingTarget} from './editingTarget';
 import {appConfirm} from './appDialogs';
 /** C04 GST-002/005: user shortcuts invoke the same command handlers as the UI. */
@@ -76,7 +77,7 @@ export function installShortcutSettings(commands:CommandService,canSwitchTools:(
   const parent=el('ihShortcutSettings')??el('workspaceBoxBody');if(!parent)return;
   let bindings:Binding[]=[];
   try{const saved=read();if(saved)bindings=parse(JSON.parse(saved));}catch{/* invalid old settings remain in storage; user may import a valid file */}
-  const details=document.createElement('section');details.className='c04-shortcut-settings ih-setting-section';
+  const details=document.createElement('section');details.className='c04-shortcut-settings ih-setting-section';details.id='shortcutAssignments';
   const summary=document.createElement('h3');summary.textContent='左手デバイス・キーボード';
   const help=document.createElement('p');help.textContent='キー入力に対応した左手デバイスやキーボードのキーを押して登録します。システムや既定のキーとの衝突は防ぎます。';
   const commandSelect=document.createElement('select');commandSelect.id='shortcutCommand';commandSelect.setAttribute('aria-label','登録する機能');
@@ -115,6 +116,7 @@ export function installShortcutSettings(commands:CommandService,canSwitchTools:(
   let holdEpoch=0;
   const latestHoldEpoch=new Map<string,number>();
   function render(){
+    reportSettings(details,bindings.length);
     list.replaceChildren();
     for(const id of ['undo','redo']){
       const command=document.getElementById(id);

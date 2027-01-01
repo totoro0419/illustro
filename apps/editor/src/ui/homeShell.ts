@@ -1,3 +1,4 @@
+import {installSettingsOverview} from './settingsOverview';
 import {workTransition,type WorkTravelHost} from './workTransition';
 import {accentSettings} from './accent';
 import {showTipEntry,animatedTips,tipIndexFor,nextHomeTip} from './homeTips';
@@ -157,7 +158,8 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     }
   });
   const selectedWorkIds=new Set<string>();
-  let visibleWorkIds:string[]=[],worksScroll=0;
+  let visibleWorkIds:string[]=[],worksScroll=0,settingsScroll=0;
+  const resetOverview=installSettingsOverview(root);
   let others:readonly WorkEntry[]=[];
   const renderRecent=recentStrip(el('ihRecent'),(id,button)=>{
     void run(async()=>{if(await actions.openWork(id)&&screen!=='editor')navigate('editor');},button);
@@ -258,6 +260,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     const move=screen!==next&&screen!=='editor'&&next!=='editor'?moveUnderline(root.querySelector<HTMLElement>('.ih-nav')!):undefined;
     const handoff=screen==='home'&&next==='feature'||screen==='feature'&&next==='home'?carryTip(root):undefined;
     const returned=screen==='editor'&&next!=='editor'?travel.returning(next):undefined;
+    if(screen==='settings'&&!root.hidden)settingsScroll=root.scrollTop;
     if(screen==='works'&&!root.hidden)worksScroll=root.scrollTop;
     if(next==='works'&&screen!=='works')root.scrollTop=0;
 
@@ -299,7 +302,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
       void loadWorks();
       if(dirty||!complete)renderWorks();else {root.scrollTop=worksScroll;worksScroll=0;}
     }else if(!complete){generation++;previewObserver?.disconnect();}
-    if(!inEditor){notify('');el('ihMain').scrollTop=0;if(!worksNav)root.scrollTop=0;}
+    if(!inEditor){notify('');el('ihMain').scrollTop=0;if(!worksNav)root.scrollTop=next==='settings'?settingsScroll:0;}
     if(dialog.open)dialog.close();
     const heading=inEditor?app.querySelector<HTMLElement>('#canvas'):root.querySelector<HTMLElement>('[data-ih-screen="'+next+'"] h1');if(heading&&!stayOnHome){heading.tabIndex=-1;heading.focus({preventScroll:true});}
     if(move)enterHome(root,next,move());
@@ -938,6 +941,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
   };
   const showHome=async()=>{
     const leavingEditor=screen==='editor';
+    if(leavingEditor)resetOverview();
     navigate('home');
     if(leavingEditor)void actions.prepareHome().catch(error=>notify('作品情報を更新できませんでした。'+String(error)));
   };
@@ -1245,6 +1249,7 @@ export function installHomeShell(app:HTMLElement,actions:HomeActions):HomeShell{
     navigate(first,location.hash!=='#'+first);
   }
   installLanguageSettings(el('ihLanguageSettings'),()=>{dirty=true;if(screen==='works')renderWorks();});
+  resetOverview();
   const previewEditor=(id:string)=>{
     if(screen==='works')worksScroll=root.scrollTop;
     travel.begin(id,screen);

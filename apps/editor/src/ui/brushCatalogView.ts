@@ -1,4 +1,4 @@
-import {listLayout} from './listMotion';
+import {listLayout,revealListItem} from './listMotion';
 import {motion,motionAllowed,playMotion} from './motion';
 import {installPresetMark} from './brushGallery';
 import {strokeSample} from './strokeSample';
@@ -259,8 +259,7 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     input.append(velocity);
     get('workspaceBoxBody').prepend(input);
     const jump=document.createElement('button');jump.type='button';jump.textContent='端末の入力設定';
-    jump.onclick=()=>{document.dispatchEvent(new CustomEvent('studio-setting',{detail:'input'}));input.open=true;
-      requestAnimationFrame(()=>input.scrollIntoView({behavior:motionAllowed()?'smooth':'instant'}));};
+    jump.onclick=()=>document.dispatchEvent(new CustomEvent('studio-setting',{detail:'input'}));
     const wrap=(name:string,...nodes:HTMLElement[])=>{
       const d=document.createElement('details'),title=document.createElement('summary');
       title.textContent=name;d.append(title,...nodes);return d;
@@ -395,12 +394,16 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       fav.focus({preventScroll:true});
     }
   });
+  let selected:string|undefined,querySelection:string|undefined;
   function render(matches:readonly FoundationPreset[],active:FoundationPreset|undefined,isUser:(id:string)=>boolean){
     const group=filter.value;
     if(group==='tool')prior='';
     const changed=last!==group,searchChanged=query.value!==lastQuery;
     // An active query is a temporary view, never a group's saved position.
     if((changed||searchChanged)&&!lastQuery)positions.set(last,catalog.scrollTop);
+    if(query.value&&!lastQuery)querySelection=selected;
+    const follow=selected!==active?.id||!!lastQuery&&!query.value&&querySelection!==active?.id;
+    selected=active?.id;
     const top=searchChanged||changed?(query.value?0:positions.get(group)??0):undefined;
     lastQuery=query.value;
     if(changed||!category.title){
@@ -432,6 +435,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
       rows(matches,active,group,query.value,isUser);
     }
     if(top!==undefined)catalog.scrollTop=top;
+    if(follow&&active&&!reorder.committing())
+      revealListItem(catalog,catalog.querySelector<HTMLElement>('[data-brush-id][aria-pressed=true]'));
   }
   function preview(p:FoundationPreset){onPreview(p);}
   return {render,details,preview,wetState};

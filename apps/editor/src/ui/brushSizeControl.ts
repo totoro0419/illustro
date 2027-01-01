@@ -18,6 +18,10 @@ export function sliderSize(preset:FoundationPreset,position:number){
 
 export function syncBrushSize(slider:HTMLInputElement,number:HTMLInputElement,preset:FoundationPreset){
  const {min,max,minimum,maximum}=sizeRange(preset),logScale=min>0;
+ const source=preset.id;
+ if(slider.dataset.sizeSource!==source)slider.dataset.sizeSource=source;
+ if(slider.dataset.sizeLow!==String(min))slider.dataset.sizeLow=String(min);
+ if(slider.dataset.sizeHigh!==String(max))slider.dataset.sizeHigh=String(max);
  const lo=String(logScale?0:min),hi=String(logScale?1000:max),step=logScale?'1':'0.01';
  if(slider.min!==lo)slider.min=lo;
  if(slider.max!==hi)slider.max=hi;

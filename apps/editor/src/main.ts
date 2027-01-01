@@ -1,3 +1,5 @@
+import {installSheetArtwork} from './ui/sheetArtwork';
+import {installDisclosureReveal} from './ui/disclosureReveal';
 import {drawingPreparation} from './ui/drawingPreparation';
 import {installAccessState,drawingReason,reportAccess,accessReason} from './ui/accessReasons';
 import {installStrokePanel} from './ui/strokePanel';
@@ -130,7 +132,7 @@ import {liveText} from './ui/liveText';
 import {installEditSessions,hasDraftPreview,cancelDraftPreview,finishTransformBefore} from './ui/editSession';
 import {installWorkspaceControls} from './ui/workspaceControls';
 import {commandSamples} from './ui/commandSamples';
-import {installCommandPalette} from './ui/commandPalette';
+import {installCommandPalette,revealSetting} from './ui/commandPalette';
 import {installSimpleMacros,type SimpleMacroService} from './ui/simpleMacros';
 import {moveRecordedBrush} from './ui/macroArtwork';
 import {installWorkspaceProfiles} from './ui/workspaceProfiles';
@@ -2726,7 +2728,7 @@ function wetPaintControls(){
 }
 function drawingSizePreset(p:FoundationPreset){
  const wet=wetPaintControls();
- return wet?{...p,size:wet.size,limits:{...p.limits,size:[1,256] as [number,number]},uiSizeRange:[1,256] as [number,number]}:p;
+ return wet?{...p,id:currentWet()||p.id,size:wet.size,limits:{...p.limits,size:[1,256] as [number,number]},uiSizeRange:[1,256] as [number,number]}:p;
 }
 function syncDrawingSliders(){
  const p=surface?.preset;if(!p)return;
@@ -5984,11 +5986,7 @@ document.addEventListener('studio-setting',event=>{
  else if(key==='lineEditor'){studioCommand('vector');return;}
  else if(key==='liquifySettings'){selectCanvasTool('transform',()=>transformPanel?.open(Boolean(c06Selection?.active()),false,true));return;}
  else shellUi.openBox('workspaceBox');
- requestAnimationFrame(()=>{
-   const target=document.querySelector<HTMLElement>(key==='correctionSettings'?'#brushStabilization':key==='keySettings'?'.c04-shortcut-settings h3':key==='input'?'#studioInput > summary':'.c04-gesture-settings select');
-   for(let node=target?.parentElement;node;node=node.parentElement)if(node instanceof HTMLDetailsElement)node.open=true;
-   target?.scrollIntoView({block:'center'});target?.focus({preventScroll:true});
- });
+ revealSetting(key);
 });
 document.addEventListener('illustro:resume-edit',e=>{
  const owner=(e as CustomEvent<HTMLDetailsElement>).detail;
@@ -6054,6 +6052,9 @@ strokePanel=installStrokePanel(artworkAccess,{
 if(!qaMode){
   installSurfaceMotion();
   installControlMotion();
+  installDisclosureReveal();
+  installSheetArtwork(byId('rightDock'),()=>documentReady&&!app.inert?surface:null,
+    ()=>c06Selection?.activeBounds?.()??null,()=>activeCanvasTool==='transform'||activeCanvasTool==='move');
   installStudioMotion();
   installStudioFlow();
   installListMotion();

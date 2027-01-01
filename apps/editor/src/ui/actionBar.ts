@@ -85,7 +85,6 @@ export function installActionBar(shell:ShellControl,api:{
  el('navigatorBoxBody').querySelector('.box-actions')?.append(toggleScreen);
  const settings=button('設定','settings',()=>{
    shell.openBox('workspaceBox');
-   el('boxStack').scrollTop=0;
  });settings.id='studioSettings';
  const settingsIndex=document.createElement('nav');settingsIndex.className='settingsIndex';
  el('workspaceBoxBody').prepend(settingsIndex);
