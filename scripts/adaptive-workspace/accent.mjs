@@ -19,9 +19,10 @@ try{
   const mark=()=>$('#ihNavSettings').evaluate(e=>getComputedStyle(e,'::after').backgroundImage);
   const settings=new URL(process.argv[2]);settings.hash='settings';
   await page.goto(settings.href);
-  await radio('amber').waitFor();
-  assert(await radio('amber').isChecked());
+  await radio('rose').waitFor();
+  assert(await radio('rose').isChecked());
   assert.equal(await $('#uiAccent').getByRole('radio').count(),8);
+  await select('amber');
   const amber=await mark();
   await radio('amber').press('ArrowRight');
   assert(await radio('blue').isChecked());
@@ -71,7 +72,7 @@ try{
   const prior=await rail();
   await select('aurora');assert.notEqual(await rail(),prior);
   assert.match(await rail(),/94, 168, 255.*198, 129, 222/);
-  await tap('#uiAccent header button');assert(await radio('amber').isChecked());
+  await tap('#uiAccent header button');assert(await radio('rose').isChecked());
   const after=await snapshot();
   assert.equal(before[0],after[0]);assert.equal(before[1],after[1]);assert(before[2].equals(after[2]));
   await page.setViewportSize({width:390,height:800});

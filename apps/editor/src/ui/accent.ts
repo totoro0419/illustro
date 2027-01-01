@@ -12,7 +12,7 @@ const choices=[
   ['aurora','オーロラ','var(--aurora-sample)'],['custom','カスタム','']
 ] as const;
 type Choice=typeof choices[number];
-const standard=choices[0];
+const standard=choices.find(([id])=>id==='rose')!;
 
 function readAccent(){
   try{
@@ -115,7 +115,7 @@ export function accentSettings(){
     apply();
     if(persist){save();window.dispatchEvent(new Event('illustro:settings-changed'));}
   }
-  reset.onclick=()=>{choose(standard);radios[0]!.focus({preventScroll:true});};
+  reset.onclick=()=>{choose(standard);radios[choices.indexOf(standard)]!.focus({preventScroll:true});};
   code.onfocus=()=>code.select();
   code.oninput=()=>{
     const color=fromHex(code.value);
