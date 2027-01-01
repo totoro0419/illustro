@@ -1,5 +1,6 @@
 name: Illustro main release
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths: ['apps/**','packages/**','package.json','package-lock.json','prototypes/brush-rt/**','scripts/r2-ui-overhaul/prepare-preview.mjs','.github/workflows/adaptive-workspace.yml','scripts/adaptive-workspace/build.sh']
@@ -33,7 +34,8 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -- "$dir"
-          git commit -m "Adaptive workspace preview $GITHUB_SHA"
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Illustro main release $GITHUB_SHA"
           # Retry transient GitHub errors. A concurrent change to this
           # directory is a conflict, never overwrite it or force a push.
           patch=$(git rev-parse HEAD)
