@@ -253,6 +253,7 @@ function splineKnot(controls,radius,duration,scale) {
 // only supplies one contact per frame. Distances are in display pixels.
 export class SplinePath extends FreehandPath {
   controls = [];
+  smoothDense = true;
 
   position(point, previous, pointerType) {
     const last = this.tip;
@@ -362,8 +363,25 @@ export class SplinePath extends FreehandPath {
     // Sparse, consistently bending controls describe an arc. Keep the
     // short, original curve interpolation when a long average cuts inside.
     const bend=Math.max(Math.abs(this.turn)*step,Math.abs(dx*(prior.dy??0)-dy*(prior.dx??0))*scale*scale/Math.max(1,step));
-    const mix = (assist+(1-assist)*spline)*(1-clamp((bend-3.2)/2.2)*clamp((step-9)/7));
-    return {...point,x:base.x+(x-base.x)*mix,y:base.y+(y-base.y)*mix};
+    // Dense, slow contacts need temporal damping too. Estimate forward
+    // travel from multiple chords so vibration does not turn it off.
+    const spacing=norm*scale/(count*count);
+    const dense=this.smoothDense ? clamp((.55-spacing/dt)/.25)*clamp((7-spacing)/2) : 0;
+    const mix = (1-.65*dense)*(assist+(1-assist)*spline)*(1-clamp((bend-3.2)/2.2)*clamp((step-9)/7));
+    x=base.x+(x-base.x)*mix;
+    y=base.y+(y-base.y)*mix;
+    if(dense){
+      const alpha=dense*Math.exp(-dt/(strength*(touch?22:18)));
+      x+=(last.x-x)*alpha;
+      y+=(last.y-y)*alpha;
+      // A quick flick after a slow start can outrun the average speed.
+      const gap=Math.hypot(x-point.x,y-point.y)*scale;
+      if(gap>bound){
+        x=point.x+(x-point.x)*bound/gap;
+        y=point.y+(y-point.y)*bound/gap;
+      }
+    }
+    return {...point,x,y};
   }
 
   segment(earlier,start,end,chord) {

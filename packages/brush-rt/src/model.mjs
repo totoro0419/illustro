@@ -292,7 +292,7 @@ function releasePosition(e,c,totalDistance,totalTime){return e.unit==='time'?Mat
 function releaseScale(e,c,totalDistance,totalTime){const v=e.length?releasePosition(e,c,totalDistance,totalTime)/e.length:1;return e.minimum+(1-e.minimum)*curve(e.curve,clamp(v));}
 function releaseReady(e,c,totalDistance,totalTime){if(!e)return true;return releasePosition(e,c,totalDistance,totalTime)>=e.length;}
 function finalizeFoundationCommands(commands,start,p,totalDistance,totalTime,forRecord=false){
- const refined=['freehand-v2','freehand-v3'].includes(p.__foundation.context.stabilizationGeometry);
+ const refined=['freehand-v2','freehand-v3','freehand-v4'].includes(p.__foundation.context.stabilizationGeometry);
  const dot=totalDistance===0&&refined&&p.__foundation.solid;
  const release=!dot&&commands.length>1?releaseEnvelope(p):null,out=[];
  const blocks=forRecord?null:new CommandBlocks(Math.min(128,commands.length-start));
@@ -329,9 +329,10 @@ export class CanonicalBuilder {
   // generated mask atlas. Keep an independent snapshot for the journal's
   // original preset, and preserve isolation for external render providers.
   this.p=this.foundation&&nativePreset(this.foundation)?p:structuredClone(p);this.seed=[...seed];this.fast=fast;
-  const Path=context.stabilizationGeometry==='freehand-v3'?SplinePath:FreehandPath;
+  const Path=['freehand-v3','freehand-v4'].includes(context.stabilizationGeometry)?SplinePath:FreehandPath;
   this.path=this.foundation&&context.freehandStabilizationScale!==undefined
     ?new Path(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode,context.strongFreehand,context.distanceCorrection,context.studioInput,Path===SplinePath||context.stabilizationGeometry==='freehand-v2'):null;
+  if(this.path && context.stabilizationGeometry==='freehand-v3')this.path.smoothDense=false;
   this.filter=new Stabilizer(p,fast,!!this.foundation&&context.stabilizationGeometry==='adaptive-v2',this.path);
   this.raw=[];this.geometry=[];this.commands=[];this.distance=0;this.index=0;this.carry=0;this.finished=false;this.published=0;
   this.strands=p.__foundation?.strandSweep?strandProfile(p,this.seed):null;

@@ -40,7 +40,7 @@ function fit(record:StrokeRecord,shape:CandidateShape,width:number,angle:number,
   // Include the accepted release just as the straight ruler does. Keep
   // intermediate raw contacts for ellipse and rectangle bounds.
   const end=record.geometry.at(-1);
-  const contacts=record.version===3&&(record.context.stabilizationGeometry==='freehand-v2'||record.context.stabilizationGeometry==='freehand-v3')&&end&&record.geometry.length>record.raw.length
+  const contacts=record.version===3&&['freehand-v2','freehand-v3','freehand-v4'].includes(record.context.stabilizationGeometry??'')&&end&&record.geometry.length>record.raw.length
     ?[...record.raw,end]:record.raw;
   const first=contacts[0]!;
   let minX=first.x,maxX=first.x,minY=first.y,maxY=first.y;

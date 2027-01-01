@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {CanonicalBuilder,createPreset,createStrokeInput,referenceBrushes,validateRecord} from '../dist/rt/index.mjs';
 
-const context={strongFreehand:true,distanceCorrection:true,studioInput:true,freehandStabilizationScale:1,stabilizationGeometry:'freehand-v3'};
+const context={strongFreehand:true,distanceCorrection:true,studioInput:true,freehandStabilizationScale:1,stabilizationGeometry:'freehand-v4'};
 const brush=createPreset('spline-test','手ブレ補正');
 const contact=(x,y,t)=>({x,y,t,pointerType:'touch'});
 const trace=(step,noise,rate=60)=>Array.from({length:120},(_,i)=>contact(i*step,noise(i),1000*i/rate));
@@ -115,4 +115,22 @@ test('preserve replay, sensor response, dots and rejection of a stray lift',()=>
   const dot=draw([points[0]],1,{},lift);
   assert.equal(dot.geometry.length,1);
   assert.throws(()=>draw(points,1,{freehandStabilizationScale:undefined}),/unsupported stabilization/);
+});
+
+test('v4 damps slow finger motion without changing saved v3 geometry or trailing a sudden flick',()=>{
+  const points=trace(2,ripple);
+  const old=draw(points,1,{stabilizationGeometry:'freehand-v3'});
+  assert.deepEqual(validateRecord(JSON.parse(JSON.stringify(old))),old);
+  assert.ok(rms(old)>.4 && rms(old)<.43);
+  assert.ok(rms(draw(points))<.15);
+  for(const rate of [60,120,240]){
+    let seed=32;
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const input=trace(120/rate,()=>random()*4-2,rate);
+    assert.ok(rms(draw(input))<rms(draw(input,1,{stabilizationGeometry:'freehand-v3'})));
+    const tail=input.at(-1);
+    input.push(contact(tail.x+100,0,tail.t+8));
+    const final=draw(input).geometry[input.length-1];
+    assert.ok(Math.hypot(final.x-tail.x-100,final.y)<=13.00001);
+  }
 });

@@ -1,7 +1,7 @@
 # 制作版の開発地図
 ## 2027-01-01　手ブレ補正と強い補正時の追従
 
-- 新しい自由描画は freehand-v3。brushSurface.ts と ui/brushCatalogView.ts で選び、水彩などの入力も createStrokeInput から同じ SplinePath を通す。保存済みの freehand-v2 とそれ以前の線は旧計算を維持。定規の adaptive-v2 は変更しない。
+- 新しい自由描画は freehand-v4。低速時は以前の時間方向の補正も併用する。brushSurface.ts と ui/brushCatalogView.ts で選び、水彩などの入力も createStrokeInput から同じ SplinePath を通す。保存済みの freehand-v3 とそれ以前の線は旧計算を維持。定規の adaptive-v2 は変更しない。
 - packages/brush-rt/src/freehand.mjs では指とペンで補正量を変え、65～80％で近くの代表点を使う3次Bスプラインへ徐々に移行する。強い補正では、直線で進行方向に約30ms分までの遅れを許す。直近32点分までの中点だけを保持し、既に描いた部分は動かさない。離したときの終点、角への追従、筆圧だけの更新は通常ブラシと水彩で共通。
 - ブラシ生成後に node --test packages/brush-rt/test/freehand*.test.mjs で試験。補正による位置の遅れは実機の画面表示までの待ち時間とは別。Androidのタッチ操作の感触は実機で確認が必要。
 

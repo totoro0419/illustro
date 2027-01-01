@@ -1457,7 +1457,7 @@ export class BrushSurface{
         ...(this.paintBehind&&preset.blend!=='erase'?{paintBehind:true}:{}),
         ...(this.view!.seamless?{wrapDimensions:[w,h] as const}:{}),
         // Ruler strokes already have a prescribed path. Preserve their existing evaluation.
-        ...(!this.activeGuide&&!this.multiAxis?{freehandStabilizationScale:this.recorded.get(e)?.zoom??this.view!.zoom,strongFreehand:true,distanceCorrection:true,studioInput,stabilizationGeometry:'freehand-v3' as const}:{stabilizationGeometry:'adaptive-v2' as const}),
+        ...(!this.activeGuide&&!this.multiAxis?{freehandStabilizationScale:this.recorded.get(e)?.zoom??this.view!.zoom,strongFreehand:true,distanceCorrection:true,studioInput,stabilizationGeometry:'freehand-v4' as const}:{stabilizationGeometry:'adaptive-v2' as const}),
         ...(layer.alphaLocked?{alphaLocked:true}:{}),
         ...(this.pressureCalibrationMidpoint===0.5?{}:{deviceCurve:[[0,0],[0.5,this.pressureCalibrationMidpoint],[1,1]] as const}),
         ...(preset.stabilization.scope==='common'?{commonStabilization:{constant:this.commonStabilization,fast:preset.stabilization.fast,speedMode:preset.stabilization.speedMode,post:preset.stabilization.post}}:{})
