@@ -79,11 +79,21 @@
 #ihDisplaySlot:empty{display:none}
 .ih-settings-controls :is(details,#ihColorSettings){border:0;border-bottom:1px solid var(--ih-input);background:transparent;border-radius:0;padding:0;margin:0}
 .ih-settings-controls summary{display:flex;align-items:center;justify-content:space-between;min-height:56px;padding:12px 0;font-size:15px;font-weight:550}
-.ih-settings-controls summary::after{content:"＋";color:var(--a-focus)}
-.ih-settings-controls [open]>summary::after{content:"−"}
+@media(forced-colors:active){
+ .ih-settings-controls summary::after{content:"＋"}
+ .ih-settings-controls [open]>summary::after{content:"−"}
+}
 .ih-settings-controls [open]>summary{color:var(--a-focus)}
-.ih-settings-controls [open]{padding-bottom:16px}
-.ih-settings-controls [open]>:not(summary):last-child{margin-bottom:16px}
+/* Keep the same intrinsic content height in both directions. */
+.ih-settings-controls details>:not(summary):last-child{margin-bottom:16px}
+@media(forced-colors:none){
+ .ih-settings-controls details>summary::after{
+   content:"";flex:none;width:1em;height:1em;color:var(--a-focus);
+   background:linear-gradient(currentColor,currentColor) center/12px 1.5px no-repeat,
+     linear-gradient(currentColor,currentColor) center/1.5px 12px no-repeat
+ }
+ .ih-settings-controls details[open]>summary::after{background-size:12px 1.5px,1.5px 0}
+}
 .ih-settings-controls :is(button,select,.workspace-choice){min-height:44px;border-radius:var(--ih-radius)}
 .ih-settings-controls input[type=checkbox]{width:20px;height:20px;accent-color:var(--a-focus);flex:none}
 .ih-settings-controls label:has(input[type=checkbox]){display:flex;gap:6px;align-items:center;cursor:pointer;min-height:40px;margin:0}

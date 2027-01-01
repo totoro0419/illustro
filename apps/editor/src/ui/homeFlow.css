@@ -7,23 +7,7 @@
 @media(prefers-reduced-motion:no-preference){
  :root:not([data-illustro-reduced-motion]) #ihApp {
    #ihGuide>summary::before{transition:transform var(--motion-enter) var(--motion-settle)}
-   .ih-settings-controls summary::after{transition:rotate var(--motion-enter) var(--motion-settle)}
-   .ih-settings-controls [open]>summary::after{rotate:180deg}
-   /* Animate the native disclosure box, leaving focus, keyboard and named
-      groups to the browser. Unsupported engines keep native open/close. */
-   @supports (interpolate-size:allow-keywords) and selector(details::details-content){
-     :is(#ihGuide,#ihCanvasSetup details,.ih-settings-controls>details,#ihDisplaySlot>details,#ihWorkTrash)::details-content{
-       interpolate-size:allow-keywords;
-       overflow:clip;overflow-clip-margin:4px;height:0;opacity:0;
-       transition:height var(--motion-exit) var(--motion-settle),
-         opacity var(--motion-exit) var(--motion-depart),
-         content-visibility var(--motion-exit) allow-discrete;
-     }
-     :is(#ihGuide,#ihCanvasSetup details,.ih-settings-controls>details,#ihDisplaySlot>details,#ihWorkTrash)[open]::details-content{
-       height:auto;opacity:1;transition-duration:var(--motion-enter);
-       transition-timing-function:var(--motion-settle);
-     }
-   }
+   .ih-settings-controls summary::after{transition:background-size var(--motion-shift) var(--motion-settle)}
    #ihSizes .ih-size-presets{scroll-behavior:smooth}
    #ihNewDialog :is(.ih-size-presets,.ih-background) button{
      transition:background-color var(--motion-shift) var(--motion-settle),border-color var(--motion-shift) var(--motion-settle);

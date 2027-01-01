@@ -16,7 +16,7 @@ import './contextTools.css';
 import './discoverability.css';
 import './directTools.css';
 import './response.css';
-import {enterGroup} from './motion';
+import {enterGroup,motionAllowed} from './motion';
 import {followTool} from './panelMotion';
 import {installCornerActions} from './cornerActions';
 
@@ -98,9 +98,10 @@ export function installActionBar(shell:ShellControl,api:{
      for(let n:HTMLElement|null=section;n;n=n.parentElement)if(n instanceof HTMLDetailsElement)n.open=true;
      requestAnimationFrame(()=>{
        const stack=el('boxStack');
-       if(!stack.contains(section)){section.scrollIntoView({block:'start'});return;}
+       const behavior=motionAllowed()?'smooth':'instant';
+       if(!stack.contains(section)){(section.closest('details')??section).scrollIntoView({block:'start',behavior});return;}
        const header=section.closest('.workspace-box')?.querySelector('.box-heading');
-       stack.scrollTop+=section.getBoundingClientRect().top-stack.getBoundingClientRect().top-(header?.clientHeight??0)-8;
+       stack.scrollBy({top:section.getBoundingClientRect().top-stack.getBoundingClientRect().top-(header?.clientHeight??0)-8,behavior});
      });
    };settingsIndex.append(b);
  }
@@ -305,7 +306,7 @@ export function installActionBar(shell:ShellControl,api:{
  colorOptions.onclick=()=>{
    colorChoices.hidePopover();api.run('selectionOptions');
    const section=el('autoColor').closest('details')!;
-   section.open=true;requestAnimationFrame(()=>section.scrollIntoView({block:'center'}));
+   section.open=true;requestAnimationFrame(()=>section.scrollIntoView({block:'center',behavior:motionAllowed()?'smooth':'instant'}));
  };
  colorChoices.append(colorOptions);
  bindChoices(colorSelect,colorChoices,225,()=>{

@@ -259,7 +259,8 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     input.append(velocity);
     get('workspaceBoxBody').prepend(input);
     const jump=document.createElement('button');jump.type='button';jump.textContent='端末の入力設定';
-    jump.onclick=()=>{document.dispatchEvent(new CustomEvent('studio-setting',{detail:'input'}));input.open=true;requestAnimationFrame(()=>input.scrollIntoView());};
+    jump.onclick=()=>{document.dispatchEvent(new CustomEvent('studio-setting',{detail:'input'}));input.open=true;
+      requestAnimationFrame(()=>input.scrollIntoView({behavior:motionAllowed()?'smooth':'instant'}));};
     const wrap=(name:string,...nodes:HTMLElement[])=>{
       const d=document.createElement('details'),title=document.createElement('summary');
       title.textContent=name;d.append(title,...nodes);return d;
@@ -280,11 +281,27 @@ export function installBrushCatalogView(picker:HTMLSelectElement,toggle:(id:stri
     const groups=[first,wrap('筆圧と入り抜き',body(fade),wrap('筆圧を細かく調整',body(curve)),jump),wrap('先端',body(tip)),wrap('質感と散布',body(paper),body(scatter)),wrap('動き',body(dynamics)),mode];
     settings.replaceChildren(...groups);
     const positions=new Map<string,number>();
+    // The preceding section may still be collapsing. Its old height is
+    // not part of the scroll destination. Give any new input priority.
+    let revealTimer=0;
+    const cancelReveal=()=>window.clearTimeout(revealTimer);
+    for(const type of ['pointerdown','wheel','keydown'])settings.addEventListener(type,cancelReveal,{passive:true});
     for(const [i,d] of groups.entries()){
       d.classList.add('brushSection');d.name='brushAccordion';
       d.addEventListener('toggle',()=>{if(!d.open||!current)return;
         positions.set(current.id,i);
-        if(!details.detail.hidden)settings.scrollTop=d.offsetTop-groups[0]!.offsetTop;
+        cancelReveal();
+        if(details.detail.hidden)return;
+        if(!motionAllowed()){
+          settings.scrollTop=d.offsetTop-groups[0]!.offsetTop;
+          return;
+        }
+        revealTimer=window.setTimeout(()=>{
+          if(!d.open||!d.checkVisibility())return;
+          const box=d.getBoundingClientRect(),view=settings.getBoundingClientRect();
+          if(box.top<view.top||box.bottom>view.bottom)
+            settings.scrollTo({top:d.offsetTop-groups[0]!.offsetTop,behavior:motionAllowed()?'smooth':'instant'});
+        },motion.enter);
       });
     }
     const sample=strokeSample('筆跡見本・ここに試し描き',(canvas,trial,before)=>{

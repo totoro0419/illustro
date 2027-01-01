@@ -1,3 +1,5 @@
+@import './disclosureMotion.css';
+
 /* Keep the transition on the resting mark. The browser can then reverse
    from its displayed scale on release, cancellation and another press. */
 @media (prefers-reduced-motion:no-preference) and (forced-colors:none){

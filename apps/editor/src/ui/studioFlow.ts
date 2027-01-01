@@ -93,6 +93,8 @@ export function installStudioFlow(){
     if(button.localName!=='summary'||!button.closest('#rightDock,dialog:not([id^=ih])'))return;
     const details=button.parentElement;
     if(!(details instanceof HTMLDetailsElement)||!details.parentElement||!details.isConnected)return;
+    // Height interpolation already carries the children and following rows.
+    if(getComputedStyle(details,'::details-content').transitionProperty.includes('height'))return;
     const wasOpen=details.open;
     const settle=measureRows(details.parentElement,()=>{
       const nodes:HTMLElement[]=[];

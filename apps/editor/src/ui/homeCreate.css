@@ -28,7 +28,6 @@
 #ihNewDialog :is(#ihCanvasSetup,#ihCanvasSetup details){padding:0;margin:0;border:none;border-radius:0;background:transparent}
 #ihNewDialog #ihCanvasSetup details{border-top:1px solid var(--a-border)}
 #ihCanvasSetup summary{padding:12px 0;cursor:pointer;font-size:14px;min-height:44px}
-#ihCanvasSetup details[open]{padding-bottom:10px}
 #ihNewDialog .ih-dimensions{display:flex;align-items:end;gap:12px}
 #ihNewDialog .ih-dimensions label{flex:1;min-width:0;margin:0}
 #ihNewDialog .ih-dimensions input{font-size:16px;min-height:44px}

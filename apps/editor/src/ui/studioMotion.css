@@ -35,9 +35,6 @@ body.studio #app #rightDock #colorBoxBody [data-moving-mark] button[aria-selecte
     :is(#feedbackLine,#feedbackCompact,#feedbackDetails,#inlineLayerFilters,.filterHint,.adjustment-controls,.tool-confirmation-actions,#exportQualityRow,#exportWebpMode,#exportRasterComparison,#drawingPreparation,#openingHome,#pageIndex,.presetMenu,#brushCategories,#layerActionsMenu,.layer-focused-detail,.c04-panel-float):not([hidden]){
       animation:illustro-reveal var(--motion-shift) var(--motion-settle);
     }
-    :is(#rightDock,dialog:not([id^=ih])) details[open]::details-content{
-      animation:illustro-reveal var(--motion-shift) var(--motion-settle);
-    }
   }
 }
 @keyframes illustro-reveal{from{opacity:.4;translate:0 5px}to{opacity:1;translate:none}}
