@@ -2,7 +2,7 @@ import {normalize} from '@legacy/input';
 import {makeDab,curve} from '@legacy/dynamics';
 import {validatePreset} from '@legacy/record';
 import {coverage} from '@legacy/coverage';
-import {FreehandPath} from '@rt/freehand';
+import {FreehandPath,SplinePath} from '@rt/freehand';
 import {FOUNDATION,compilePreset,nativePreset,copyNativePreset,evaluateDynamics,foundationDabs,strandProfile,textureFactor,interpolateAngle} from '@rt/foundation';
 
 export const VERSION='illustro-rt-2.5';
@@ -52,7 +52,7 @@ export class Stabilizer {
   // smoother or make the next real motion lose its incoming direction.
   if(this.path?.refined&&this.last&&q.x===this.last.x&&q.y===this.last.y&&q.t-this.last.t<=100)
    return this.applyPressure(q,{...q,x:this.output.x,y:this.output.y});
-  if(this.path)return this.applyPressure(q,this.path.position(q,this.last));
+  if(this.path)return this.applyPressure(q,this.path.position(q,this.last,s.pointerType));
   const dx=q.x-(this.last?.x??q.x),dy=q.y-(this.last?.y??q.y),len=Math.hypot(dx,dy);
   const dir=len>0?[dx/len,dy/len]:this.direction;
   const corner=!!(len>6&&dir&&this.direction&&dir[0]*this.direction[0]+dir[1]*this.direction[1]<.5);
@@ -292,7 +292,7 @@ function releasePosition(e,c,totalDistance,totalTime){return e.unit==='time'?Mat
 function releaseScale(e,c,totalDistance,totalTime){const v=e.length?releasePosition(e,c,totalDistance,totalTime)/e.length:1;return e.minimum+(1-e.minimum)*curve(e.curve,clamp(v));}
 function releaseReady(e,c,totalDistance,totalTime){if(!e)return true;return releasePosition(e,c,totalDistance,totalTime)>=e.length;}
 function finalizeFoundationCommands(commands,start,p,totalDistance,totalTime,forRecord=false){
- const refined=p.__foundation.context.stabilizationGeometry==='freehand-v2';
+ const refined=['freehand-v2','freehand-v3'].includes(p.__foundation.context.stabilizationGeometry);
  const dot=totalDistance===0&&refined&&p.__foundation.solid;
  const release=!dot&&commands.length>1?releaseEnvelope(p):null,out=[];
  const blocks=forRecord?null:new CommandBlocks(Math.min(128,commands.length-start));
@@ -329,8 +329,9 @@ export class CanonicalBuilder {
   // generated mask atlas. Keep an independent snapshot for the journal's
   // original preset, and preserve isolation for external render providers.
   this.p=this.foundation&&nativePreset(this.foundation)?p:structuredClone(p);this.seed=[...seed];this.fast=fast;
+  const Path=context.stabilizationGeometry==='freehand-v3'?SplinePath:FreehandPath;
   this.path=this.foundation&&context.freehandStabilizationScale!==undefined
-    ?new FreehandPath(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode,context.strongFreehand,context.distanceCorrection,context.studioInput,context.stabilizationGeometry==='freehand-v2'):null;
+    ?new Path(context.freehandStabilizationScale,p.stabilization,fast,p.__foundation.preset.stabilization.speedMode,context.strongFreehand,context.distanceCorrection,context.studioInput,Path===SplinePath||context.stabilizationGeometry==='freehand-v2'):null;
   this.filter=new Stabilizer(p,fast,!!this.foundation&&context.stabilizationGeometry==='adaptive-v2',this.path);
   this.raw=[];this.geometry=[];this.commands=[];this.distance=0;this.index=0;this.carry=0;this.finished=false;this.published=0;
   this.strands=p.__foundation?.strandSweep?strandProfile(p,this.seed):null;
@@ -357,7 +358,18 @@ export class CanonicalBuilder {
   this.geometry.push(q);
   if(!a){this.start=q.t;this.nextExposure=q.t+this.p.exposureMs;this.emit(q,null,0,0);return;}
   const curve=this.path?.segment(earlier,a,q,length);
-  if(curve){
+  this.emitPath(a,q,length,curve);
+ }
+
+ emitPath(a,q,length,curve){
+  if(curve?.via){
+   // Finish the incoming arm at the vertex before turning. The pressure
+   // belongs to the previous contact, even when its position was delayed.
+   const vertex={...a,...curve.via};
+   this.emitSegment(a,vertex);
+   this.emitSegment(vertex,q);
+   q.distance=this.distance;
+  }else if(curve){
    let previous=a;
    for(let step=1;step<curve.steps;step++){
     const f=step/curve.steps,remaining=1-f;
@@ -540,8 +552,9 @@ export class CanonicalBuilder {
    // or let pressure=0 on pointerup collapse the tip a second time.
    const q={...previous,x:end.x,y:end.y,t:end.t,distance:this.distance+travel,elapsed:end.t-this.start,
     velocity:travel*1000/Math.max(1,end.t-previous.t),direction:Math.atan2(dy,dx)};
+   const curve=this.path.finishSegment?.(this.geometry.at(-2),previous,q,travel);
    this.geometry.push(q);
-   this.emitSegment(previous,q);
+   this.emitPath(previous,q,travel,curve);
   }
   const taper=this.p.__foundation.preset.taper.size;
   const tapSpan=Math.min(1.5,taper.start.length,taper.end.length);

@@ -218,3 +218,169 @@ export class FreehandPath {
     return {steps, nx: -dy / length, ny: dx / length, first, last};
   }
 }
+
+function splineKnot(controls,radius,duration,scale) {
+  const mid=controls.at(-1);
+  let sx=mid.x,sy=mid.y;
+  // Integrate each piece of the input polyline over three equal
+  // intervals. Averaging inside each bin prevents aliasing on dense
+  // tablets. Evaluate a uniform cubic B-spline at the central knot
+  // of those control averages (weights 1/6, 4/6, 1/6).
+  let d=0;
+  for(let i=controls.length-1; i>0 && d<3; i--){
+    const a=controls[i], b=controls[i-1];
+    const span=1.5*Math.max(Math.hypot(a.x-b.x,a.y-b.y)*scale/radius,(a.t-b.t)/duration);
+    const start=d,stop=Math.min(3,d+span);
+    while(d<stop){
+      const bin=Math.floor(d), next=Math.min(stop,bin+1);
+      const f=((d-start)+(next-start))/(2*span);
+      const w=(next-d)*(bin===1?4:1)/6;
+      sx+=w*(a.x-mid.x+(b.x-a.x)*f);
+      sy+=w*(a.y-mid.y+(b.y-a.y)*f);
+      d=next;
+    }
+  }
+  if(d<3){
+    const w=(clamp(1-d)+4*clamp(2-d)+clamp(3-d))/6;
+    sx+=w*(controls[0].x-mid.x);
+    sy+=w*(controls[0].y-mid.y);
+  }
+  return {sx,sy};
+}
+
+// New strokes only. Keep the old position filter intact for recorded artwork.
+// Controls are midpoints: alternating offsets cancel even when the digitizer
+// only supplies one contact per frame. Distances are in display pixels.
+export class SplinePath extends FreehandPath {
+  controls = [];
+
+  position(point, previous, pointerType) {
+    const last = this.tip;
+    this.tip = this.follow(point, previous, pointerType, last);
+    return this.tip;
+  }
+
+  follow(point, previous, pointerType, last) {
+    const incoming = this.motion;
+    const aligned = this.aligned;
+    const approach = this.runLength;
+    const base = super.position(point, previous);
+    this.pivot = null;
+    const controls = this.controls;
+    const strength = this.strength;
+    if (!previous || !strength || point.t - previous.t > 100) {
+      controls.length = 0;
+      return base;
+    }
+
+    const {scale, motion} = this;
+    const touch = pointerType === 'touch';
+    // An isolated change of bearing after a consistent approach can be a
+    // vertex. Never infer a series of corners from two long chords alone.
+    const dot = incoming && (incoming.dx*motion.dx + incoming.dy*motion.dy)*scale*scale;
+    const steady = aligned >= 3 && approach >= (touch ? 6 : 2);
+    const firstBend = controls.length===1 && incoming && Math.min(incoming.length,motion.length)>=12;
+    this.corner = !!(incoming && (steady || firstBend) &&
+      motion.length >= (touch ? 1 : .15) && dot < .48*incoming.length*motion.length);
+    if (this.corner) {
+      controls.length = 0;
+      this.pivot = previous;
+      return point;
+    }
+
+    const mid = {x:(previous.x+point.x)/2, y:(previous.y+point.y)/2,
+      t:(previous.t+point.t)/2};
+    const prior = controls.at(-1);
+    const reach = clamp((strength-.65)/.35);
+    const bound = 1 + strength*(touch ? 5 : 4) + 7*reach**2;
+    if (controls.length === 32) controls.shift();
+    controls.push(mid);
+    if (!prior) {
+      this.turn=0;
+      // Start moving immediately, leaving room for the first curve.
+      const delay = reach*Math.min(.55,bound/motion.length,30/Math.max(1,point.t-previous.t));
+      return {...point,x:base.x-(base.x-previous.x)*delay,y:base.y-(base.y-previous.y)*delay};
+    }
+    const dx = mid.x-prior.x, dy = mid.y-prior.y;
+    mid.dx=dx;mid.dy=dy;
+    const step = Math.hypot(dx,dy)*scale;
+    const dt = Math.max(1,mid.t-prior.t);
+
+    // Blend the ordinary low-lag response into a local uniform cubic
+    // B-spline. Its knot spacing grows towards 100%, without buffering
+    // the tip until another event arrives.
+    const u = clamp((strength-.65)/.15);
+    const spline = u*u*(3-2*u);
+    const radius = Math.max(step*(.85+.85*reach), (touch ? 6 : 5) + (touch ? 12 : 10)*reach);
+    const duration = 16 + (touch ? 26 : 20)*reach;
+    let x = (mid.x+prior.x)/2, y = (mid.y+prior.y)/2;
+    if (spline) {
+      const {sx,sy}=splineKnot(controls,radius,duration,scale);
+      x+=(sx-x)*spline; y+=(sy-y)*spline;
+    }
+
+    // Use an averaged heading rather than the last noisy chord for
+    // catch-up. Confidence drops on reversals and near a stationary tip.
+    const count=Math.min(controls.length>>1,Math.max(4,Math.min(10,Math.round(48/dt))));
+    let tx=0,ty=0;
+    for(let i=0;i<count;i++){
+      tx+=controls.at(-1-i).x-controls.at(-1-count-i).x;
+      ty+=controls.at(-1-i).y-controls.at(-1-count-i).y;
+    }
+    const norm=Math.max(1e-9,Math.hypot(tx,ty));
+    tx/=norm;ty/=norm;
+    // Compare the heading to its earlier estimate to avoid cutting
+    // across an intentional curve when catching up.
+    const past = controls.at(-1-count);
+    let turn=0;
+    if(past?.count===count && count>=3 && norm*scale>count*6){
+      const angle=Math.atan2(ty*past.tx-tx*past.ty,tx*past.tx+ty*past.ty);
+      turn=angle/count;
+    }
+    mid.tx=tx; mid.ty=ty; mid.count=count;
+    this.turn=this.turn*.45+turn*.55;
+    const rotate=this.turn*(count-.6-reach*2.4);
+    const cos=Math.cos(rotate), sin=Math.sin(rotate);
+    [tx,ty]=[tx*cos-ty*sin,ty*cos+tx*sin];
+    const confidence=clamp(norm*scale/(count*5));
+    const along=Math.max(0,tx*(point.x-x)+ty*(point.y-y));
+    // A sudden increase in speed must never pull the tip back over
+    // already painted ink. Limit lag by recent time and screen distance.
+    const progress=(point.x-last.x)*tx+(point.y-last.y)*ty;
+    const lag=Math.min(bound*.82, norm*scale/count/count*30/dt, Math.max(0,progress)*scale*.83);
+    const recover=Math.max(along*confidence*(.95-.85*reach),along-lag/scale);
+    x+=tx*recover;
+    y+=ty*recover;
+    const limit = Math.min(1,bound/Math.max(1e-9,Math.hypot(x-point.x,y-point.y)*scale));
+    x=point.x+(x-point.x)*limit;
+    y=point.y+(y-point.y)*limit;
+
+    // The v2 time filter already suppresses dense slow input. Add a
+    // speed-independent response for sparse input, especially finger ink.
+    const sparse = clamp(Math.max(step/7,step/dt/.6));
+    const assist = clamp(strength*(touch ? 1.55 : 1.1))*(.1+.9*sparse);
+    // Sparse, consistently bending controls describe an arc. Keep the
+    // short, original curve interpolation when a long average cuts inside.
+    const bend=Math.max(Math.abs(this.turn)*step,Math.abs(dx*(prior.dy??0)-dy*(prior.dx??0))*scale*scale/Math.max(1,step));
+    const mix = (assist+(1-assist)*spline)*(1-clamp((bend-3.2)/2.2)*clamp((step-9)/7));
+    return {...point,x:base.x+(x-base.x)*mix,y:base.y+(y-base.y)*mix};
+  }
+
+  segment(earlier,start,end,chord) {
+    const pivot = this.pivot;
+    this.pivot = null;
+    if (pivot && Math.hypot(pivot.x-start.x,pivot.y-start.y)*this.scale > .05) {
+      this.tangent = undefined;
+      const before=Math.hypot(pivot.x-start.x,pivot.y-start.y);
+      const after=Math.hypot(pivot.x-end.x,pivot.y-end.y);
+      return {via:{x:pivot.x,y:pivot.y,t:start.t+(end.t-start.t)*before/(before+after)}};
+    }
+    return super.segment(earlier,start,end,chord);
+  }
+
+  // Join the outstanding tip to the accepted contact with the same tangent
+  // as the live stroke. Never extrapolate beyond the contact on release.
+  finishSegment(earlier,start,end,chord) {
+    return this.strength>.65 ? super.segment(earlier,start,end,chord) : null;
+  }
+}

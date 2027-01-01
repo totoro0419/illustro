@@ -1,7 +1,7 @@
 import {nativeBrushSensors} from '../brushInput';
 import {defaultPressureRange,readPressureRange} from './inputDiagnostics';
 
-export type SamplePoint={x:number;y:number;t:number;pressure:number;pointerType:string};
+export type SamplePoint={x:number;y:number;t:number;pressure:number;pointerType:string;phase?:'release'};
 export function strokeSample(label:string,render:(canvas:HTMLCanvasElement,path:SamplePoint[],compare:boolean)=>{changed:boolean;scale:number},ownResolution=false){
   const root=document.createElement('div');root.className='strokeSample';
   const fold=document.createElement('button'),restore=document.createElement('button'),compare=document.createElement('button');
@@ -43,10 +43,10 @@ export function strokeSample(label:string,render:(canvas:HTMLCanvasElement,path:
     const r=canvas.getBoundingClientRect();
     const sensors=nativeBrushSensors(e),raw=sensors.pressure;
     const pressure=raw!==undefined&&raw>0?range.fixed??Math.max(0,Math.min(1,(raw-range.minimum)/(range.maximum-range.minimum))):raw;
-    const p={...sensors,x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,t:e.timeStamp-origin,
+    const p:SamplePoint={...sensors,...(e.type==='pointerup'?{phase:'release' as const}:{}),x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,t:e.timeStamp-origin,
       pressure:pressure??.76,pointerType:e.pointerType};
     const last=path.at(-1);
-    if(last&&last.x===p.x&&last.y===p.y&&(e.type==='pointerup'||last.pressure===p.pressure&&last.t===p.t))return;
+    if(last&&!p.phase&&last.x===p.x&&last.y===p.y&&last.pressure===p.pressure&&last.t===p.t)return;
     if(last)p.t=Math.max(p.t,last.t);
     if(e.pointerType==='pen'&&e.pressure<=0)p.pressure=e.type==='pointerup'?0:last?.pressure??.05;
     if(path.length>=720){

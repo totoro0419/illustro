@@ -86,7 +86,7 @@ export function compilePreset(input,context={}){
  const p=copyNativePreset(validateFoundation(input));
  keys(context,['commonStabilization','commonForceFade','deviceCurve','knownLength','knownDuration','forceFadeGeometry','stabilizationGeometry','alphaLocked','freehandStabilizationScale','strongFreehand','distanceCorrection','studioInput','wrapDimensions','paintBehind'],'stroke context');
  if(context.stabilizationGeometry!==undefined&&context.stabilizationGeometry!=='adaptive-v2'&&
-   !(context.stabilizationGeometry==='freehand-v2'&&context.freehandStabilizationScale!==undefined))throw Error('unsupported stabilization geometry');
+   !(['freehand-v2','freehand-v3'].includes(context.stabilizationGeometry)&&context.freehandStabilizationScale!==undefined))throw Error('unsupported stabilization geometry');
  if(context.paintBehind!==undefined&&typeof context.paintBehind!=='boolean')throw Error('invalid behind mode');
  if(context.wrapDimensions!==undefined&&(!Array.isArray(context.wrapDimensions)||context.wrapDimensions.length!==2||
     !context.wrapDimensions.every(value=>Number.isInteger(value)&&value>=1&&value<=8192)))throw Error('invalid wrap dimensions');
